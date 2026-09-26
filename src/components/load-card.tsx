@@ -1,32 +1,18 @@
 import { useEffect, useState } from "react"
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Field } from "@/components/common"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
+import { PATTERNS } from "@/sim/catalog"
 import { controller, useSimSnapshot } from "@/sim/controller"
-import type { WorkloadId } from "@/sim/types"
+import type { PatternId, WorkloadId } from "@/sim/types"
 import { WORKLOADS } from "@/sim/workloads"
-
-function Field({ label, htmlFor, value, hint, children }: { label: string; htmlFor: string; value?: string; hint: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={htmlFor} className="text-sm font-medium">
-          {label}
-        </label>
-        {value && <output className="text-sm font-medium tabular-nums">{value}</output>}
-      </div>
-      {children}
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
-  )
-}
 
 export function LoadCard() {
   const snap = useSimSnapshot()
   const wl = WORKLOADS[snap.wl]
   const step = wl.max > 300 ? 10 : wl.max > 60 ? 2 : 1
-  // local slider state so dragging stays smooth between 4 Hz snapshots
   const [rate, setRate] = useState(snap.rps)
   const [skew, setSkew] = useState(snap.skew)
   useEffect(() => setRate(snap.rps), [snap.rps])
@@ -35,9 +21,10 @@ export function LoadCard() {
   const top = snap.topClientShare
 
   return (
-    <Card style={{ animationDelay: "200ms" }}>
+    <Card>
       <CardHeader>
         <CardTitle>Load</CardTitle>
+        <CardDescription>What the clients send.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <Field label="Workload" htmlFor="workload" hint={wl.hint}>
@@ -54,7 +41,26 @@ export function LoadCard() {
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Request rate" htmlFor="rate" value={`${rate} req/s`} hint={`${Math.round(load * 100)}% of total pod CPU`}>
+        <Field label="Traffic pattern" htmlFor="pattern" hint={PATTERNS[snap.pattern].note}>
+          <Select value={snap.pattern} onValueChange={(v) => controller.setPattern(v as PatternId)}>
+            <SelectTrigger id="pattern" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(PATTERNS).map(([id, p]) => (
+                <SelectItem key={id} value={id}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field
+          label={snap.pattern === "steady" ? "Request rate" : "Peak request rate"}
+          htmlFor="rate"
+          value={`${rate} req/s`}
+          hint={`${Math.round(load * 100)}% of what the ready pods can serve at full CPU`}
+        >
           <Slider
             id="rate"
             min={step}
@@ -67,7 +73,7 @@ export function LoadCard() {
             }}
           />
         </Field>
-        <Field label="Client skew" htmlFor="skew" value={skew.toFixed(2)} hint={`Busiest client sends ${(top * 100).toFixed(top < 0.1 ? 1 : 0)}% of traffic`}>
+        <Field label="Client skew" htmlFor="skew" value={skew.toFixed(2)} hint={`Busiest of 500 clients sends ${(top * 100).toFixed(top < 0.1 ? 1 : 0)}% of traffic. Matters for consistent hashing.`}>
           <Slider
             id="skew"
             min={0}
