@@ -1,0 +1,96 @@
+/** Theme colors for canvas drawing, read from the CSS variables in index.css. */
+export interface Tokens {
+  card: string
+  fg: string
+  muted: string
+  mutedFg: string
+  border: string
+  primary: string
+  primaryFg: string
+  success: string
+  warning: string
+  destructive: string
+  pod: string[]
+  dark: boolean
+}
+
+let cache: Tokens | null = null
+
+function read(): Tokens {
+  const cs = getComputedStyle(document.documentElement)
+  const g = (v: string) => cs.getPropertyValue(v).trim()
+  return {
+    card: g("--card"),
+    fg: g("--foreground"),
+    muted: g("--muted"),
+    mutedFg: g("--muted-foreground"),
+    border: g("--border"),
+    primary: g("--primary"),
+    primaryFg: g("--primary-foreground"),
+    success: g("--success"),
+    warning: g("--warning"),
+    destructive: g("--destructive"),
+    pod: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => g(`--pod-${i}`)),
+    dark: document.documentElement.classList.contains("dark"),
+  }
+}
+
+export function tokens(): Tokens {
+  if (!cache) cache = read()
+  return cache
+}
+
+if (typeof window !== "undefined") {
+  new MutationObserver(() => (cache = null)).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "style"],
+  })
+}
+
+/** hex color with alpha */
+export function alpha(col: string, a: number) {
+  const m = /^#([0-9a-f]{6})$/i.exec(col)
+  if (!m) return col
+  const n = parseInt(m[1], 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
+}
+
+/** mix a hex color toward white (t > 0) or black (t < 0) */
+export function shade(col: string, t: number) {
+  const m = /^#([0-9a-f]{6})$/i.exec(col)
+  if (!m) return col
+  const n = parseInt(m[1], 16)
+  const target = t > 0 ? 255 : 0
+  const k = Math.abs(t)
+  const ch = (v: number) => Math.round(v + (target - v) * k)
+  return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`
+}
+
+export const DPR = () => Math.min(2, window.devicePixelRatio || 1)
+
+/** size a canvas to its CSS width and a fixed CSS height; returns the CSS width */
+export function fitCanvas(el: HTMLCanvasElement, height: number) {
+  const w = el.clientWidth
+  if (!w) return 0
+  const d = DPR()
+  if (el.width !== Math.round(w * d) || el.height !== Math.round(height * d)) {
+    el.width = Math.round(w * d)
+    el.height = Math.round(height * d)
+    el.style.height = `${height}px`
+  }
+  return w
+}
+
+export function rrect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2))
+  c.beginPath()
+  c.moveTo(x + rr, y)
+  c.arcTo(x + w, y, x + w, y + h, rr)
+  c.arcTo(x + w, y + h, x, y + h, rr)
+  c.arcTo(x, y + h, x, y, rr)
+  c.arcTo(x, y, x + w, y, rr)
+  c.closePath()
+}
+
+export const SANS = '"Geist Variable", ui-sans-serif, system-ui, sans-serif'
+export const MONO = '"Geist Mono Variable", ui-monospace, Menlo, monospace'
