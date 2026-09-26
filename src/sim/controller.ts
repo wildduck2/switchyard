@@ -1,11 +1,31 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
 
-import { MAXPODS, PREWARM, WIN } from "./constants"
+import { BALANCER_BY_ID } from "./algorithms"
+import { MIGRATIONS } from "./catalog"
+import { PREWARM, WIN } from "./constants"
 import { Sim } from "./engine"
-import { runRace, type RaceRow } from "./race"
-import { SCENARIO_BY_ID } from "./scenarios"
-import type { Pod, PodState, Req, ScenarioId, SimConfig, SimHooks, TopologyMove, WorkloadId } from "./types"
+import { defaultConfig, SCENARIO_BY_ID } from "./scenarios"
+import type {
+  DbConfig,
+  HpaConfig,
+  InstanceTypeId,
+  LogEvent,
+  PatternId,
+  Pod,
+  PodState,
+  PodTemplate,
+  ReleaseQuality,
+  Req,
+  ResilienceConfig,
+  RolloutState,
+  SimConfig,
+  SimHooks,
+  Strategy,
+  TopologyMove,
+  WorkloadId,
+} from "./types"
 import { byNum, h32, quantile } from "./util"
+import type { RaceResult, WorkerRequest, WorkerResponse } from "./worker"
 import { WORKLOADS } from "./workloads"
 
 /** A pod as the map draws it, recorded every frame so the map can replay it with a delay. */
@@ -20,6 +40,7 @@ export interface PodRecord {
 }
 
 export interface Dot {
+  uid: number
   slot: number
   t0: number
   /** -1..1, sideways position inside the tunnel */
@@ -27,15 +48,22 @@ export interface Dot {
 }
 
 export interface VisEvent {
-  slot: number
+  uid: number
   t: number
   kind: "error" | "crash"
   shownAt?: number
 }
 
 export interface PodRow {
+  uid: number
   slot: number
   name: string
+  short: string
+  version: string
+  revision: number
+  canary: boolean
+  node: string | null
+  zone: string | null
   state: PodState
   vcpu: number
   memLimit: number
@@ -49,31 +77,116 @@ export interface PodRow {
   removed: boolean
 }
 
+export interface NodeRow {
+  id: number
+  name: string
+  zone: string
+  type: InstanceTypeId
+  price: number
+  cpu: number
+  mem: number
+  cpuReq: number
+  memReq: number
+  /** actual CPU used by its pods, vCPU */
+  cpuUsed: number
+  speed: number
+  ready: boolean
+  provisioning: boolean
+  pods: { uid: number; slot: number; short: string; state: PodState }[]
+}
+
+export interface RolloutRow {
+  id: number
+  revision: number
+  from: string
+  to: string
+  quality: ReleaseQuality
+  strategy: Strategy
+  state: RolloutState
+  step: string
+  progress: number
+  startedAt: number
+  endedAt: number | null
+  reason: string | null
+}
+
+export interface PlanRow {
+  pods: number
+  p99: number
+  err: number
+  cpu: number
+  nodes: number
+  cost: number
+  meets: boolean
+}
+
 export interface Snapshot {
+  t: number
   running: boolean
   speed: number
+  scenario: string
   alg: string
-  scenario: ScenarioId
   wl: WorkloadId
   rps: number
+  pattern: PatternId
   skew: number
   capacity: number
   topClientShare: number
   thr: number
   p99: number
+  p50: number
   err: number
+  codes: Record<string, number>
   ready: number
+  desired: number
   total: number
   restarts: number
   ooms: number
+  costPerHour: number
   pods: PodRow[]
-  canScaleUp: boolean
-  canScaleDown: boolean
+  nodes: NodeRow[]
+  downZones: string[]
+  autoscaler: boolean
+  nodeType: InstanceTypeId
+  replicas: number
+  hpa: HpaConfig
+  hpaInfo: { util: number; reactive: number; predictive: number }
+  resilience: ResilienceConfig
+  retriesPerSec: number
+  amplification: number
+  ejected: number
+  db: DbConfig & { active: number; waiting: number; p99: number; slow: boolean }
+  migration: { id: string; name: string; progress: number; locked: boolean } | null
+  migrationsRun: string[]
+  current: { id: string; revision: number; quality: ReleaseQuality; template: PodTemplate }
+  rollout: RolloutRow | null
+  history: RolloutRow[]
+  versionStats: { revision: number; p99: number; err: number; n: number }[]
+  forecastNext: number | null
+  events: LogEvent[]
   lastMove: TopologyMove | null
-  race: RaceRow[] | null
+  race: RaceResult[] | null
+  plan: { rows: PlanRow[]; best: number | null; busy: boolean; rps: number; sloMs: number }
 }
 
 type FrameCallback = (now: number, dt: number) => void
+
+function rolloutRow(r: NonNullable<Sim["rollout"]>): RolloutRow {
+  return {
+    id: r.id,
+    revision: r.to.revision,
+    from: r.from.id,
+    to: r.to.id,
+    quality: r.to.quality,
+    strategy: r.strategy,
+    state: r.state,
+    step: r.step,
+    progress: r.progress,
+    startedAt: r.startedAt,
+    endedAt: r.endedAt,
+    reason: r.reason,
+  }
+}
 
 /**
  * Owns the running simulation, the animation loop and the visual state the
@@ -85,18 +198,16 @@ export class SimController {
   speed = 0.25
   running = true
   alg = "rr"
-  scenario: ScenarioId = "small"
-  race: RaceRow[] | null = null
+  scenario = "noisy"
+  race: RaceResult[] | null = null
+  plan: Snapshot["plan"] = { rows: [], best: null, busy: false, rps: 600, sloMs: 150 }
 
   dotsIn: Req[] = []
   dotsOut: Dot[] = []
   events: VisEvent[] = []
   pulses: number[] = []
   history = new Map<number, PodRecord[]>()
-  /** grows while running; drives the flowing stripes in the tunnels */
   flow = 0
-  /** bumped whenever pods are added or removed so the map re-lays out */
-  topoVersion = 0
 
   private visOn = false
   private lastErr = new Map<number, number>()
@@ -108,6 +219,12 @@ export class SimController {
   private lastFrame = 0
   private lastSnap = 0
   private raceTimer: ReturnType<typeof setTimeout> | undefined
+  private worker: Worker | null = null
+  private reqId = 0
+  private raceReq = 0
+  private planReq = 0
+  private retryRate = 0
+  private lastCounters = { t: 0, retries: 0 }
 
   private hooks: SimHooks = {
     incoming: (req) => {
@@ -115,7 +232,7 @@ export class SimController {
     },
     dispatch: (req, pod) => {
       if (!this.visOn) return
-      this.dotsOut.push({ slot: pod.slot, t0: this.sim.t, lane: ((h32(`r${req.id}`) % 1000) / 1000) * 2 - 1 })
+      this.dotsOut.push({ uid: pod.uid, slot: pod.slot, t0: this.sim.t, lane: ((h32(`r${req.id}`) % 1000) / 1000) * 2 - 1 })
       const now = performance.now()
       if (now - this.lastPulse > 160) {
         this.lastPulse = now
@@ -123,24 +240,21 @@ export class SimController {
       }
     },
     error: (pod) => {
-      const last = this.lastErr.get(pod.slot) ?? -1e9
+      const last = this.lastErr.get(pod.uid) ?? -1e9
       if (this.sim.t - last < 60) return
-      this.lastErr.set(pod.slot, this.sim.t)
-      this.events.push({ slot: pod.slot, t: this.sim.t, kind: "error" })
+      this.lastErr.set(pod.uid, this.sim.t)
+      this.events.push({ uid: pod.uid, t: this.sim.t, kind: "error" })
     },
     crash: (pod) => {
-      this.events.push({ slot: pod.slot, t: this.sim.t, kind: "crash" })
-    },
-    pool: () => {
-      this.topoVersion++
+      this.events.push({ uid: pod.uid, t: this.sim.t, kind: "crash" })
     },
     lbReject: () => {
-      this.events.push({ slot: -1, t: this.sim.t, kind: "error" })
+      this.events.push({ uid: -1, t: this.sim.t, kind: "error" })
     },
   }
 
   constructor() {
-    this.applyScenario("small", false)
+    this.applyScenario("noisy", false)
     this.snap = this.computeSnapshot()
   }
 
@@ -153,10 +267,8 @@ export class SimController {
   get delay() {
     return this.travelMs * this.speed
   }
-
-  /** the pod as it was `delay` ago, which is when requests now arriving on screen reached it */
   podView(p: Pod): PodRecord {
-    const h = this.history.get(p.slot)
+    const h = this.history.get(p.uid)
     if (!h || !h.length) return this.record(p)
     const target = this.sim.t - this.delay
     for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= target) return h[i]
@@ -196,9 +308,43 @@ export class SimController {
     }
     this.raf = requestAnimationFrame(tick)
   }
+  /** short histories for the small charts, sampled at every snapshot */
+  series = { dbActive: [] as number[], dbP99: [] as number[], retries: [] as number[] }
   private emit() {
     this.snap = this.computeSnapshot()
+    const push = (a: number[], v: number) => {
+      a.push(Number.isFinite(v) ? v : 0)
+      if (a.length > 80) a.shift()
+    }
+    if (this.running) {
+      push(this.series.dbActive, this.snap.db.active)
+      push(this.series.dbP99, this.snap.db.p99)
+      push(this.series.retries, this.snap.retriesPerSec)
+    }
     for (const l of this.listeners) l()
+  }
+
+  /* ---------- worker ---------- */
+  private getWorker() {
+    if (this.worker || typeof Worker === "undefined") return this.worker
+    this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
+    this.worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
+      const m = e.data
+      if (m.kind === "race" && m.id === this.raceReq) {
+        this.race = m.rows
+        this.emit()
+      } else if (m.kind === "plan-row" && m.id === this.planReq) {
+        this.plan = { ...this.plan, rows: [...this.plan.rows, m.row] }
+        this.emit()
+      } else if (m.kind === "plan-done" && m.id === this.planReq) {
+        this.plan = { ...this.plan, best: m.best, busy: false }
+        this.emit()
+      }
+    }
+    return this.worker
+  }
+  private post(msg: WorkerRequest) {
+    this.getWorker()?.postMessage(msg)
   }
 
   /* ---------- actions ---------- */
@@ -219,14 +365,22 @@ export class SimController {
     this.emit()
   }
   setWorkload(id: WorkloadId) {
-    this.sim.setWorkload(id)
-    const rate = Math.max(1, Math.round(this.sim.capacity() * 0.65))
-    this.sim.setRate(Math.min(rate, WORKLOADS[id].max))
-    this.dotsIn = []
-    this.changed()
+    const cfg = this.currentConfig()
+    const wl = WORKLOADS[id]
+    cfg.wl = id
+    cfg.template = { ...cfg.template, workers: wl.workers }
+    const perPod = (cfg.template.vcpu * 1000) / wl.cpu
+    cfg.rps = Math.min(wl.max, Math.max(1, Math.round(perPod * cfg.replicas * 0.65)))
+    this.start(cfg, [])
+    this.sim.logEvent("info", `Switched workload to ${wl.name}`)
   }
   setRate(r: number) {
     this.sim.setRate(r)
+    this.dotsIn = []
+    this.changed()
+  }
+  setPattern(p: PatternId) {
+    this.sim.setPattern(p)
     this.dotsIn = []
     this.changed()
   }
@@ -234,69 +388,135 @@ export class SimController {
     this.sim.setSkew(s)
     this.changed()
   }
-  setPodVcpu(slot: number, v: number) {
-    const p = this.pod(slot)
-    if (p) this.sim.setVcpu(p, v)
+  setReplicas(n: number) {
+    this.sim.setReplicas(n)
     this.changed()
   }
-  setPodMem(slot: number, m: number) {
-    const p = this.pod(slot)
-    if (p) this.sim.setMem(p, m)
+  setHpa(h: Partial<HpaConfig>) {
+    this.sim.setHpa(h)
     this.changed()
   }
-  setPodWorkers(slot: number, w: number) {
-    const p = this.pod(slot)
-    if (p) this.sim.setWorkers(p, w)
+  setResilience(r: Partial<ResilienceConfig>) {
+    this.sim.setResilience(r)
     this.changed()
   }
-  killPod(slot: number) {
-    const p = this.pod(slot)
-    if (p) this.sim.crash(p, "crash")
+  setDb(d: Partial<DbConfig>) {
+    this.sim.setDb(d)
+    this.changed()
+  }
+  slowDb() {
+    this.sim.slowDb()
     this.emit()
   }
-  scaleUp() {
-    this.sim.addPod(1, 512)
+  runMigration(id: string) {
+    const m = MIGRATIONS.find((x) => x.id === id)
+    if (m) this.sim.runMigration(m)
+    this.emit()
+  }
+  deploy(opts: { quality?: ReleaseQuality; template?: PodTemplate; strategy: Strategy; autoRollback: boolean }) {
+    this.sim.deploy(opts)
+    this.emit()
+  }
+  pauseRollout(p: boolean) {
+    this.sim.pauseRollout(p)
+    this.emit()
+  }
+  rollback() {
+    this.sim.rollback()
+    this.emit()
+  }
+  killPod(uid: number) {
+    const p = this.sim.pods.find((x) => x.uid === uid)
+    if (p) this.sim.killPod(p)
+    this.emit()
+  }
+  failNode(id: number) {
+    const n = this.sim.nodes.find((x) => x.id === id)
+    if (n) this.sim.failNode(n)
+    this.emit()
+  }
+  recoverNode(id: number) {
+    const n = this.sim.nodes.find((x) => x.id === id)
+    if (n) this.sim.recoverNode(n)
+    this.emit()
+  }
+  toggleNoisy(id: number) {
+    const n = this.sim.nodes.find((x) => x.id === id)
+    if (n) this.sim.setNodeSpeed(n, n.speed < 1 ? 1 : 0.5)
     this.changed()
   }
-  scaleDown() {
-    this.sim.removePod()
-    this.changed()
+  failZone(z: string) {
+    this.sim.failZone(z)
+    this.emit()
+  }
+  recoverZone(z: string) {
+    this.sim.recoverZone(z)
+    this.emit()
+  }
+  addNode(zone?: string) {
+    this.sim.addNode(zone)
+    this.emit()
+  }
+  setClusterAutoscaler(on: boolean) {
+    this.sim.setClusterAutoscaler(on)
+    this.emit()
+  }
+  setNodeType(t: InstanceTypeId) {
+    this.sim.setNodeType(t)
+    this.emit()
   }
   restart() {
-    this.start(this.currentConfig(), SCENARIO_BY_ID[this.scenario].crashes)
+    this.start(this.currentConfig(), SCENARIO_BY_ID[this.scenario]?.script ?? [])
   }
-  applyScenario(id: ScenarioId, emit = true) {
-    this.scenario = id
+  applyScenario(id: string, emit = true) {
     const s = SCENARIO_BY_ID[id]
-    this.start({ alg: this.alg, wl: s.wl, rps: s.rps, skew: s.skew, pods: s.pods.map((p) => ({ ...p })) }, s.crashes, emit)
+    if (!s) return
+    this.scenario = id
+    const cfg = defaultConfig()
+    cfg.alg = this.alg
+    s.config?.(cfg)
+    this.start(cfg, s.script ?? [], emit)
+  }
+  planCapacity(rps: number, sloMs: number) {
+    this.planReq = ++this.reqId
+    this.plan = { rows: [], best: null, busy: true, rps, sloMs }
+    this.post({ id: this.planReq, kind: "plan", cfg: this.currentConfig(), rps, sloMs })
+    this.emit()
   }
   currentConfig(): SimConfig {
+    const s = this.sim
     return {
       alg: this.alg,
-      wl: this.sim.workloadId,
-      rps: this.sim.rps,
-      skew: this.sim.skew,
-      pods: this.sim.pods.filter((p) => !p.removed).map((p) => ({ vcpu: p.vcpu, mem: p.memLimit, workers: p.workers })),
+      wl: s.workloadId,
+      rps: s.rps,
+      pattern: s.pattern,
+      skew: s.skew,
+      replicas: s.hpa.enabled ? s.hpaDesired : s.replicas,
+      template: { ...s.current.template },
+      hpa: { ...s.hpa },
+      resilience: { ...s.res },
+      db: { ...s.dbCfg },
+      cluster: {
+        nodes: s.nodes.filter((n) => n.ready || n.provisioning).map((n) => ({ zone: n.zone, type: n.type.id, speed: n.speed })),
+        autoscaler: s.autoscaler,
+        nodeType: s.nodeType,
+      },
     }
   }
 
   /* ---------- internals ---------- */
-  private pod(slot: number) {
-    return this.sim.pods.find((p) => p.slot === slot)
-  }
   private changed() {
     this.emit()
     this.raceSoon()
   }
-  private raceSoon(ms = 350) {
+  private raceSoon(ms = 400) {
     clearTimeout(this.raceTimer)
     this.raceTimer = setTimeout(() => {
-      const { wl, rps, skew, pods } = this.currentConfig()
-      this.race = runRace({ wl, rps, skew, pods })
-      this.emit()
+      this.raceReq = ++this.reqId
+      this.post({ id: this.raceReq, kind: "race", cfg: this.currentConfig() })
     }, ms)
   }
-  private start(cfg: SimConfig, crashes?: [number, number][], emit = true) {
+  private start(cfg: SimConfig, script: [number, (sim: Sim) => void][], emit = true) {
     this.visOn = false
     this.dotsIn = []
     this.dotsOut = []
@@ -304,25 +524,22 @@ export class SimController {
     this.pulses = []
     this.history.clear()
     this.lastErr.clear()
+    this.race = null
     this.sim = new Sim(cfg, (Math.random() * 4294967296) >>> 0, this.hooks)
-    for (const [t, slot] of crashes ?? []) {
-      this.sim.at(PREWARM + t, (S) => {
-        const p = S.pods.find((x) => x.slot === slot)
-        if (p) S.crash(p, "crash")
-      })
-    }
+    for (const [t, fn] of script) this.sim.at(PREWARM + t, fn)
     this.sim.step(PREWARM)
     this.sim.restarts = 0
     this.sim.ooms = 0
     for (const p of this.sim.pods) p.restarts = 0
+    this.sim.log = []
+    this.sim.logEvent("info", `Scenario started: ${SCENARIO_BY_ID[this.scenario]?.label ?? "custom"}`)
+    this.lastCounters = { t: this.sim.t, retries: this.sim.counters.retries }
+    this.retryRate = 0
     this.events = []
     this.visOn = true
     this.recordHistory()
-    this.topoVersion++
-    if (emit) {
-      this.emit()
-      this.raceSoon(30)
-    } else this.raceSoon(30)
+    if (emit) this.emit()
+    this.raceSoon(60)
   }
   private record(p: Pod): PodRecord {
     return {
@@ -337,14 +554,17 @@ export class SimController {
   }
   private recordHistory() {
     const keepFrom = this.sim.t - this.delay - 1000
+    const alive = new Set<number>()
     for (const p of this.sim.pods) {
-      let h = this.history.get(p.slot)
-      if (!h) this.history.set(p.slot, (h = []))
+      alive.add(p.uid)
+      let h = this.history.get(p.uid)
+      if (!h) this.history.set(p.uid, (h = []))
       h.push(this.record(p))
       let i = 0
       while (i < h.length - 1 && h[i + 1].t < keepFrom) i++
       if (i) h.splice(0, i)
     }
+    if (this.history.size > alive.size + 8) for (const k of this.history.keys()) if (!alive.has(k)) this.history.delete(k)
   }
   private computeSnapshot(): Snapshot {
     const s = this.sim
@@ -352,52 +572,120 @@ export class SimController {
     const lats: number[] = []
     let err = 0
     let tot = 0
+    const codes: Record<string, number> = {}
     for (let i = s.resp.length - 1; i >= 0; i--) {
       const r = s.resp[i]
       if (r.t < from) break
       tot++
-      if (r.ok) lats.push(r.lat)
+      codes[r.code] = (codes[r.code] ?? 0) + 1
+      if (r.code === 200) lats.push(r.lat)
       else err++
     }
     lats.sort(byNum)
-    const pods: PodRow[] = s.pods.map((p) => ({
-      slot: p.slot,
-      name: p.name,
-      state: s.podState(p),
-      vcpu: p.vcpu,
-      memLimit: p.memLimit,
-      workers: p.workers,
-      active: p.active.size,
-      queue: p.queue.length,
-      cpu: s.cpu(p),
-      mem: s.memUsed(p),
-      restarts: p.restarts,
-      down: p.down,
-      removed: p.removed,
-    }))
+    const dt = s.t - this.lastCounters.t
+    if (dt >= 200) {
+      const rate = ((s.counters.retries - this.lastCounters.retries) * 1000) / dt
+      this.retryRate = this.retryRate * 0.6 + rate * 0.4
+      this.lastCounters = { t: s.t, retries: s.counters.retries }
+    }
+    const pods: PodRow[] = [...s.pods]
+      .sort((a, b) => a.uid - b.uid)
+      .map((p) => ({
+        uid: p.uid,
+        slot: p.slot,
+        name: p.name,
+        short: p.short,
+        version: p.version.id,
+        revision: p.version.revision,
+        canary: p.canary,
+        node: p.node?.name ?? null,
+        zone: p.node?.zone ?? null,
+        state: s.podState(p),
+        vcpu: p.vcpu,
+        memLimit: p.memLimit,
+        workers: p.workers,
+        active: p.active.size,
+        queue: p.queue.length,
+        cpu: s.cpu(p),
+        mem: s.memUsed(p),
+        restarts: p.restarts,
+        down: p.down,
+        removed: p.removed,
+      }))
+    const nodes: NodeRow[] = s.nodes.map((n) => {
+      const on = s.pods.filter((p) => p.node === n)
+      const use = s.nodeUsage(n)
+      return {
+        id: n.id,
+        name: n.name,
+        zone: n.zone,
+        type: n.type.id,
+        price: n.type.price,
+        cpu: n.cpu,
+        mem: n.mem,
+        cpuReq: use.cpu,
+        memReq: use.mem,
+        cpuUsed: on.reduce((a, p) => a + s.cpu(p) * s.cap(p), 0),
+        speed: n.speed,
+        ready: n.ready,
+        provisioning: n.provisioning,
+        pods: on.sort((a, b) => a.uid - b.uid).map((p) => ({ uid: p.uid, slot: p.slot, short: p.short, state: s.podState(p) })),
+      }
+    })
     const live = pods.filter((p) => !p.removed)
+    const dbl = s.dbLat.map((x) => x.lat).sort(byNum)
+    const mg = s.migration
+    const vs = s.versionStats(8000)
+    const nextF = s.forecast.find((f) => f.t >= s.t + 10000)
     return {
+      t: s.t,
       running: this.running,
       speed: this.speed,
-      alg: this.alg,
       scenario: this.scenario,
+      alg: this.alg,
       wl: s.workloadId,
       rps: s.rps,
+      pattern: s.pattern,
       skew: s.skew,
       capacity: s.capacity(),
       topClientShare: s.zipf[0],
       thr: lats.length / (WIN / 1000),
       p99: quantile(lats, 0.99),
+      p50: quantile(lats, 0.5),
       err: tot ? err / tot : 0,
+      codes,
       ready: live.filter((p) => p.state === "running").length,
+      desired: s.desired(),
       total: live.length,
       restarts: s.restarts,
       ooms: s.ooms,
+      costPerHour: s.costPerHour(),
       pods,
-      canScaleUp: s.pods.length < MAXPODS,
-      canScaleDown: live.length > 1,
+      nodes,
+      downZones: [...s.downZones],
+      autoscaler: s.autoscaler,
+      nodeType: s.nodeType,
+      replicas: s.replicas,
+      hpa: { ...s.hpa },
+      hpaInfo: { ...s.hpaInfo },
+      resilience: { ...s.res },
+      retriesPerSec: this.retryRate,
+      amplification: s.counters.requests ? s.counters.attempts / Math.max(1, s.counters.requests - s.counters.limited) : 1,
+      ejected: s.pods.filter((p) => p.ejectedUntil > s.t).length,
+      db: { ...s.dbCfg, active: s.dbActive, waiting: s.dbWaiting.length, p99: quantile(dbl, 0.99), slow: s.t < s.dbSlowUntil },
+      migration: mg
+        ? { id: mg.m.id, name: mg.m.name, progress: Math.min(1, (s.t - mg.start) / mg.m.duration), locked: mg.m.lockMs > 0 && s.t < mg.start + mg.m.lockMs }
+        : null,
+      migrationsRun: [...s.migrationsRun],
+      current: { id: s.current.id, revision: s.current.revision, quality: s.current.quality, template: { ...s.current.template } },
+      rollout: s.rollout ? rolloutRow(s.rollout) : null,
+      history: s.history.map(rolloutRow),
+      versionStats: [...vs.entries()].map(([revision, v]) => ({ revision, ...v })),
+      forecastNext: nextF ? nextF.v : null,
+      events: s.log.slice(-80),
       lastMove: s.lastMove,
       race: this.race,
+      plan: this.plan,
     }
   }
 }
@@ -414,3 +702,5 @@ export function useFrame(cb: FrameCallback) {
   ref.current = cb
   useEffect(() => controller.onFrame((now, dt) => ref.current(now, dt)), [])
 }
+
+export const balancerName = (id: string) => BALANCER_BY_ID[id]?.name ?? id

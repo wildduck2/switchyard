@@ -30,7 +30,7 @@ function read(): Tokens {
     success: g("--success"),
     warning: g("--warning"),
     destructive: g("--destructive"),
-    pod: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => g(`--pod-${i}`)),
+    pod: Array.from({ length: 16 }, (_, i) => g(`--pod-${i + 1}`)),
     dark: document.documentElement.classList.contains("dark"),
   }
 }

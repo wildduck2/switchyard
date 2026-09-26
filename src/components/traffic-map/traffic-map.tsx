@@ -15,15 +15,16 @@ export function TrafficMap() {
     if (!el) return
     const W = el.clientWidth
     if (!W) return
-    const slots = controller.sim.pods.map((p) => p.slot)
-    const key = `${W}:${slots.join(",")}`
+    const uids = controller.sim.pods.map((p) => p.uid).sort((a, b) => a - b)
+    const key = `${W}:${uids.join(",")}`
     if (layout.current?.key !== key) {
-      const L = computeLayout(W, slots)
+      const L = computeLayout(W, uids)
       const d = DPR()
       el.width = Math.round(W * d)
       el.height = Math.round(L.H * d)
       el.style.height = `${L.H}px`
       layout.current = { key, L }
+      for (const k of vis.current.keys()) if (!uids.includes(k)) vis.current.delete(k)
     }
     const c = el.getContext("2d")
     if (c) drawMap(c, layout.current.L, controller, vis.current, now, dt)
