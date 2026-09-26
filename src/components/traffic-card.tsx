@@ -1,9 +1,7 @@
 import { TrafficMap } from "@/components/traffic-map/traffic-map"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { controller, useSimSnapshot } from "@/sim/controller"
-import { SCENARIO_BY_ID, SCENARIOS } from "@/sim/scenarios"
-import type { ScenarioId } from "@/sim/types"
+import { useSimSnapshot } from "@/sim/controller"
+import { SCENARIO_BY_ID } from "@/sim/scenarios"
 
 function Legend() {
   return (
@@ -43,22 +41,12 @@ export function TrafficCard() {
   const snap = useSimSnapshot()
   return (
     <Card style={{ animationDelay: "140ms" }}>
-      <CardHeader className="gap-2">
-        <CardTitle>Traffic</CardTitle>
-        <CardDescription key={snap.scenario} className="max-w-[70ch] animate-in fade-in-0 duration-300">
-          {SCENARIO_BY_ID[snap.scenario].note}
+      <CardHeader>
+        <CardTitle>Live traffic</CardTitle>
+        <CardDescription key={snap.scenario} className="max-w-[72ch] animate-in fade-in-0 duration-300">
+          {SCENARIO_BY_ID[snap.scenario]?.note}
         </CardDescription>
-        <CardAction>
-          <Tabs value={snap.scenario} onValueChange={(v) => controller.applyScenario(v as ScenarioId)}>
-            <TabsList aria-label="Scenario" className="h-auto">
-              {SCENARIOS.map((s) => (
-                <TabsTrigger key={s.id} value={s.id}>
-                  {s.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </CardAction>
+        <CardAction className="text-xs text-muted-foreground tabular-nums">{Math.round(snap.rps)} req/s peak</CardAction>
       </CardHeader>
       <CardContent className="px-3">
         <TrafficMap />

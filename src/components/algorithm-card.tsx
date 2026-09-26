@@ -1,5 +1,5 @@
 import { HashRing } from "@/components/charts"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
 import { BALANCERS } from "@/sim/algorithms"
@@ -10,9 +10,10 @@ export function AlgorithmCard() {
   const snap = useSimSnapshot()
   const move = snap.lastMove
   return (
-    <Card style={{ animationDelay: "160ms" }}>
+    <Card>
       <CardHeader>
-        <CardTitle>Algorithm</CardTitle>
+        <CardTitle>Balancing algorithm</CardTitle>
+        <CardDescription>How the load balancer picks a pod.</CardDescription>
       </CardHeader>
       <CardContent>
         <RadioGroup value={snap.alg} onValueChange={(v) => controller.setAlg(v)} className="gap-1.5" aria-label="Algorithm">
@@ -39,11 +40,10 @@ export function AlgorithmCard() {
             <p className="text-xs leading-relaxed text-muted-foreground">
               {move ? (
                 <>
-                  <span className="font-medium text-foreground">{move.label}:</span> {pct(move.ring)} of clients moved. Hash mod N would move{" "}
-                  {pct(move.mod)}.
+                  <span className="font-medium text-foreground">{move.label}:</span> {pct(move.ring)} of clients moved. Hash mod N would move {pct(move.mod)}.
                 </>
               ) : (
-                "Ticks are virtual nodes, dots are the busiest clients in their pod's color. Kill a pod to see how few clients move."
+                "Ticks are virtual nodes, dots are the busiest clients in their pod's color. Kill or scale a pod to see how few clients move."
               )}
             </p>
           </div>

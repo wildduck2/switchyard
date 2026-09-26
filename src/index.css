@@ -6,7 +6,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* shadcn zinc tokens, plus a few extras the simulator uses:
-   --page (app background), --success, --warning, and --pod-1..8 (one color per pod) */
+   --page (app background), --success, --warning, and --pod-1..16 (one color per pod) */
 :root {
   --radius: 0.625rem;
   --page: #fafafa;
@@ -38,6 +38,14 @@
   --pod-6: #0891b2;
   --pod-7: #65a30d;
   --pod-8: #ca8a04;
+  --pod-9: #4f46e5;
+  --pod-10: #c2410c;
+  --pod-11: #7c3aed;
+  --pod-12: #059669;
+  --pod-13: #be185d;
+  --pod-14: #0369a1;
+  --pod-15: #a16207;
+  --pod-16: #9333ea;
 }
 
 .dark {
@@ -70,6 +78,14 @@
   --pod-6: #22d3ee;
   --pod-7: #a3e635;
   --pod-8: #facc15;
+  --pod-9: #818cf8;
+  --pod-10: #fb923c;
+  --pod-11: #a78bfa;
+  --pod-12: #34d399;
+  --pod-13: #f472b6;
+  --pod-14: #38bdf8;
+  --pod-15: #fbbf24;
+  --pod-16: #c084fc;
 }
 
 @theme inline {
