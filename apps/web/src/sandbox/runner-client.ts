@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react"
 
 import type { ExecResult } from "@switchyard/kit/grading"
-import { type ClientMsg, DEFAULT_RUNNER_PORT, PROTOCOL, type SandboxInfo, type ServerMsg } from "@switchyard/kit/protocol-v1"
+import { type ClientMsg, DEFAULT_RUNNER_PORT, PROTOCOL, type ProfileInfo, STOPPED, type SandboxInfo, type ServerMsg, termId } from "@switchyard/kit/protocol"
 
 export type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
 
@@ -14,6 +14,7 @@ export interface RunnerState {
   port: number
   paired: boolean
   version?: string
+  profiles: ProfileInfo[]
   sandbox: SandboxInfo
   deniedReason?: string
   logs: string[]
@@ -21,6 +22,8 @@ export interface RunnerState {
 
 const STORE = "switchyard.runner"
 const MAX_BUFFER = 256 * 1024
+/** the one terminal this client opens until pages ask for nodes themselves */
+const TERM = termId(1)
 
 interface Saved {
   port: number
@@ -57,7 +60,8 @@ class RunnerClient {
     status: this.saved ? "connecting" : "unpaired",
     port: this.saved?.port ?? DEFAULT_RUNNER_PORT,
     paired: !!this.saved,
-    sandbox: { phase: "stopped", ports: [] },
+    profiles: [],
+    sandbox: STOPPED,
     logs: [],
   }
 
@@ -146,7 +150,10 @@ class RunnerClient {
     switch (m.t) {
       case "welcome":
         this.retry = 0
-        this.set({ status: "connected", version: m.version, sandbox: m.sandbox, deniedReason: undefined })
+        this.set({ status: "connected", version: m.version, profiles: m.profiles, sandbox: m.sandbox, deniedReason: undefined })
+        this.request((id) => ({ t: "sandbox.ensure", id, req: { profile: "docker", nodes: 1 } }), 600_000).catch((e: Error) =>
+          this.set({ logs: [...this.state.logs.slice(-199), `The sandbox did not start: ${e.message}`] }),
+        )
         if (this.termWanted) this.startTerminal()
         break
       case "denied":
@@ -165,10 +172,12 @@ class RunnerClient {
         this.set({ logs: [...this.state.logs.slice(-199), m.line] })
         break
       case "term.data":
+        if (m.term !== TERM) return
         this.buffer = (this.buffer + m.data).slice(-MAX_BUFFER)
         for (const l of this.dataListeners) l(m.data)
         break
       case "term.exit":
+        if (m.term !== TERM) return
         this.termStarted = false
         this.emitData("\r\n\x1b[2m[shell exited, press Enter for a new one]\x1b[0m\r\n")
         break
@@ -228,20 +237,20 @@ class RunnerClient {
     this.termSize = { cols, rows }
     if (this.termStarted || !this.ready) return
     this.termStarted = true
-    this.send({ t: "term.start", cols, rows })
+    this.send({ t: "term.start", term: TERM, node: 1, cols, rows })
   }
   input(data: string) {
     if (!this.termStarted) {
       if (data === "\r") this.startTerminal()
       return
     }
-    this.send({ t: "term.input", data })
+    this.send({ t: "term.input", term: TERM, data })
   }
   resize(cols: number, rows: number) {
     // bash redraws its prompt on every SIGWINCH, so only send real changes
     if (cols === this.termSize.cols && rows === this.termSize.rows && this.termStarted) return
     this.termSize = { cols, rows }
-    if (this.termStarted) this.send({ t: "term.resize", cols, rows })
+    if (this.termStarted) this.send({ t: "term.resize", term: TERM, cols, rows })
   }
   /** type a command into the shell and run it */
   run(cmd: string) {

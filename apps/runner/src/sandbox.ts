@@ -1,63 +1,56 @@
 /**
- * The learner's sandbox: one privileged Docker-in-Docker container with its own Docker
- * daemon. Everything the learner creates lives inside it, so resetting or removing it
- * cleans up completely and nothing touches the containers on the learner's machine.
+ * The learner's sandbox: one to nine node containers from a profile in sandboxes/, on a
+ * private network of their own. Everything the learner creates lives inside the nodes,
+ * so resetting or removing them cleans up completely and nothing touches the containers
+ * on the learner's machine.
  */
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 import net from "node:net"
 import path from "node:path"
 
-import type { ExecResult, SandboxInfo } from "@switchyard/kit/protocol-v1"
-import { type Docker, type DockerError, demux, type RawStream, tarFiles } from "./docker"
+import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
+import { STOPPED } from "@switchyard/kit/protocol"
+import { type Docker, DockerError, demux, type RawStream, tarFiles } from "./docker"
+import type { LoadedProfile } from "./profiles"
 
 export const LABEL = "dev.switchyard"
 
-export interface SandboxOptions {
-  /** Docker-in-Docker base image */
-  baseImage: string
-  /** repository for the prepared image (tag is the recipe hash) */
-  imageRepo: string
-  name: string
-  memoryMb: number
-  cpus: number
-  /** sandbox ports to publish on the learner's 127.0.0.1 (same number) */
-  ports: number[]
+export class SandboxError extends Error {
+  constructor(
+    message: string,
+    public code?: ErrorCode,
+  ) {
+    super(message)
+    this.name = "SandboxError"
+  }
 }
 
-const PROFILE = String.raw`
-# Switchyard sandbox shell setup
-export PS1='\[\e[1;32m\]learner@sandbox\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
-export HISTFILE=/root/.bash_history
-alias ll='ls -la'
-if [ -n "$BASH_VERSION" ] && [ -f /usr/share/bash-completion/bash_completion ]; then . /usr/share/bash-completion/bash_completion; fi
-if [ -z "$SWITCHYARD_MOTD" ]; then
-  export SWITCHYARD_MOTD=1
-  printf '\033[2mSwitchyard sandbox: a private Docker host. Nothing here touches your machine.\n'
-  printf 'Your files go in /root/lab. Reset the sandbox from the app at any time.\033[0m\n\n'
-fi
-`
+/** runner flags that override the profile's defaults */
+export interface Overrides {
+  memory?: number
+  cpus?: number
+  ports?: number[]
+}
 
-/** what the prepared image adds on top of docker:dind */
-const RECIPE = [
-  "set -e",
-  "apk add --no-cache bash bash-completion curl jq tree nano less ncurses >/dev/null",
-  "mkdir -p /root/lab /usr/share/bash-completion/completions",
-  "docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true",
-].join("\n")
+export interface Shell {
+  write(d: string): void
+  resize(cols: number, rows: number): void
+  close(): void
+  onData(cb: (d: string) => void): void
+  onExit(cb: (code: number) => void): void
+}
 
-const SOFT_RESET = [
-  "docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1",
-  "docker network prune -f >/dev/null 2>&1",
-  "docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1",
-  "docker builder prune -af >/dev/null 2>&1",
-  "docker image prune -f >/dev/null 2>&1",
-  "find /root/lab -mindepth 1 -delete 2>/dev/null",
-  "mkdir -p /root/lab",
-  "true",
-].join("; ")
-
-const SHELL = ["sh", "-c", "cd /root; if command -v bash >/dev/null; then exec bash -l; else exec sh -l; fi"]
+interface Active {
+  lp: LoadedProfile
+  image: string
+  network: string
+  memory: number
+  cpus: number
+  /** node 1 ports actually published */
+  ports: number[]
+  startedAt: number
+}
 
 function portFree(port: number) {
   return new Promise<boolean>((resolve) => {
@@ -68,112 +61,151 @@ function portFree(port: number) {
   })
 }
 
-export interface Shell extends EventEmitter {
-  write(data: string): void
-  resize(cols: number, rows: number): void
-  close(): void
-}
+const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export class Sandbox extends EventEmitter {
-  info: SandboxInfo = { phase: "stopped", ports: [] }
-  private id: string | null = null
-  private starting: Promise<void> | null = null
-  private image: string | null = null
+  info: SandboxInfo = STOPPED
+  private active: Active | null = null
+  private nodes = new Map<number, { id: string; name: string }>()
+  private nodeInfo = new Map<number, NodeInfo>()
+  private status: { phase?: SandboxPhase; message?: string } = {}
+  private lastReq: SandboxReq | null = null
   private shells = new Set<Shell>()
+  /** ensure, reset and destroy run one at a time; this never rejects */
+  private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
     private docker: Docker,
-    private opts: SandboxOptions,
+    private profiles: Map<string, LoadedProfile>,
+    private overrides: Overrides,
     private log: (line: string) => void,
   ) {
     super()
   }
 
-  private set(patch: Partial<SandboxInfo>) {
-    this.info = { ...this.info, ...patch }
+  profilesInfo(): ProfileInfo[] {
+    return [...this.profiles.values()].map(({ profile: p }) => ({ name: p.name, title: p.title, maxNodes: p.nodes.max }))
+  }
+
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn)
+    this.queue = run.catch(() => {})
+    return run
+  }
+
+  private publish(status: { phase?: SandboxPhase; message?: string } = this.status) {
+    this.status = status
+    const nodes = [...this.nodeInfo.values()].sort((a, b) => a.n - b.n)
+    const phase = status.phase ?? (!nodes.length ? "stopped" : nodes.every((n) => n.phase === "ready") ? "ready" : "starting")
+    const a = this.active
+    this.info = { phase, message: status.message, profile: a?.lp.profile.name ?? null, memory: a?.memory, nodes, ports: a?.ports ?? [], startedAt: a?.startedAt }
     this.emit("info", this.info)
   }
 
-  get recipeTag() {
-    return crypto.createHash("sha256").update(this.opts.baseImage + RECIPE).digest("hex").slice(0, 12)
-  }
-
-  /** remove sandboxes left behind by earlier runs */
+  /** remove nodes, builders and networks left behind by earlier runs */
   async removeStale() {
-    const filters = encodeURIComponent(JSON.stringify({ label: [`${LABEL}`] }))
+    const filters = encodeURIComponent(JSON.stringify({ label: [LABEL] }))
     const list = (await this.docker.json<{ Id: string; Names: string[] }[]>("GET", `/containers/json?all=1&filters=${filters}`)) ?? []
     for (const c of list) {
       this.log(`Removing leftover ${c.Names[0]?.replace(/^\//, "") ?? c.Id.slice(0, 12)}`)
       await this.docker.buffer("DELETE", `/containers/${c.Id}?force=1&v=1`).catch(() => {})
     }
-  }
-
-  /** create and start the sandbox if it is not running; safe to call repeatedly */
-  ensure(): Promise<void> {
-    if (this.info.phase === "ready" && this.id) return Promise.resolve()
-    if (!this.starting) {
-      this.starting = this.start().finally(() => {
-        this.starting = null
-      })
+    const nets = (await this.docker.json<{ Id: string; Name: string }[]>("GET", `/networks?filters=${filters}`)) ?? []
+    for (const n of nets) {
+      this.log(`Removing leftover network ${n.Name}`)
+      await this.docker.buffer("DELETE", `/networks/${n.Id}`).catch(() => {})
     }
-    return this.starting
   }
 
-  private async start() {
+  /**
+   * start the profile's nodes, or add nodes to the running sandbox. Asking for a different
+   * profile or more memory needs `replace`, because it throws the learner's work away.
+   */
+  ensure(req: SandboxReq, replace = false): Promise<SandboxInfo> {
+    return this.serial(() => this.ensureNow(req, replace))
+  }
+
+  private async ensureNow(req: SandboxReq, replace: boolean): Promise<SandboxInfo> {
+    const lp = this.profiles.get(req.profile)
+    if (!lp) throw new SandboxError(`This runner has no "${req.profile}" sandbox. Update the runner: git pull && bun install`, "unknown-profile")
+    const p = lp.profile
+    if (req.nodes > p.nodes.max) throw new SandboxError(`The ${p.title} sandbox has at most ${p.nodes.max} nodes; this needs ${req.nodes}.`, "too-many-nodes")
+    const memory = Math.max(req.memory ?? 0, this.overrides.memory ?? p.resources.memory)
+    let count = req.nodes
+    if (this.active && this.active.lp.profile.name !== p.name) {
+      if (!replace) throw new SandboxError(`The running sandbox is ${this.active.lp.profile.title}; this needs ${p.title}.`, "profile-mismatch")
+      await this.teardown()
+    } else if (this.active && memory > this.active.memory) {
+      if (!replace) throw new SandboxError(`This needs ${memory} MiB per node; the running sandbox has ${this.active.memory} MiB.`, "needs-recreate")
+      count = Math.max(req.nodes, this.nodes.size)
+      await this.teardown()
+    }
+    this.lastReq = req
+    if (this.active && this.nodes.size >= count && this.info.phase === "ready") return this.info
+
+    const fresh = !this.active
+    const added: number[] = []
     try {
-      this.set({ phase: "building", message: "Preparing the sandbox image" })
-      this.image ??= await this.prepareImage()
-      this.set({ phase: "starting", message: "Starting the sandbox" })
-      await this.create()
-      await this.waitReady()
+      if (!this.active) {
+        this.publish({ phase: "building", message: "Preparing the sandbox image" })
+        const image = await this.prepareImage(lp)
+        const network = await this.ensureNetwork(p.name)
+        this.active = { lp, image, network, memory, cpus: this.overrides.cpus ?? p.resources.cpus, ports: [], startedAt: Date.now() }
+      }
+      for (let n = this.nodes.size + 1; n <= count; n++) {
+        added.push(n)
+        this.publish({ message: `Starting node ${n}` })
+        await this.createNode(n)
+        await this.waitReady(n)
+      }
+      this.publish({})
+      return this.info
     } catch (e) {
-      await this.removeContainer()
-      this.set({ phase: "error", message: (e as Error).message })
+      // a failed first start leaves nothing behind; a failed scale-up keeps the nodes that work
+      if (fresh) await this.teardown()
+      else for (const n of added) await this.removeNode(n)
+      this.publish(fresh ? { phase: "error", message: (e as Error).message } : {})
       throw e
     }
   }
 
-  private async prepareImage() {
-    const tag = `${this.opts.imageRepo}:${this.recipeTag}`
+  private async prepareImage(lp: LoadedProfile) {
+    const p = lp.profile
+    const tag = `switchyard-sandbox-${p.name}:${lp.hash}`
     const have = await this.docker.json("GET", `/images/${encodeURIComponent(tag)}/json`).catch(() => null)
     if (have) return tag
 
-    const [repo, baseTag = "latest"] = this.opts.baseImage.split(/:(?=[^/:]+$)/)
-    const haveBase = await this.docker.json("GET", `/images/${encodeURIComponent(this.opts.baseImage)}/json`).catch(() => null)
-    if (!haveBase) await this.pullBase(repo, baseTag)
+    const haveBase = await this.docker.json("GET", `/images/${encodeURIComponent(p.base)}/json`).catch(() => null)
+    if (!haveBase) await this.pullBase(p.base)
 
-    this.log("Installing shell tools into the sandbox image")
-    const base = (await this.docker.json<{ Config: { Env?: string[]; Entrypoint?: string[]; Cmd?: string[]; Volumes?: Record<string, object> } }>(
-      "GET",
-      `/images/${encodeURIComponent(this.opts.baseImage)}/json`,
-    ))!
+    this.log(`Preparing the ${p.title} sandbox image`)
+    const base = (await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(p.base)}/json`))!
     const tmp = (await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
-      body: { Image: this.opts.baseImage, Entrypoint: ["sh", "-c"], Cmd: [RECIPE], Labels: { [LABEL]: "builder" } },
+      body: { Image: p.base, Entrypoint: ["sh", "-c"], Cmd: [`set -e\n${p.prepare}`], Labels: { [LABEL]: "builder" } },
     }))!
     try {
+      if (lp.files.length) {
+        await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
+      }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
       const wait = (await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 300_000 }))!
       if (wait.StatusCode !== 0) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${tmp.Id}/logs?stdout=1&stderr=1&tail=20`))
-        this.log(`Could not install the extra tools (exit ${wait.StatusCode}); using ${this.opts.baseImage} as is.`)
-        for (const l of (logs.stdout + logs.stderr).trim().split("\n").slice(-5)) this.log(`  ${l}`)
-        return this.opts.baseImage
+        const tail = (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n")
+        throw new Error(`Preparing the ${p.title} image failed (exit ${wait.StatusCode}):\n${tail}`)
       }
-      const env = (base.Config.Env ?? []).filter((e) => !e.startsWith("DOCKER_TLS_CERTDIR="))
-      await this.docker.buffer(
-        "POST",
-        `/commit?container=${tmp.Id}&repo=${encodeURIComponent(this.opts.imageRepo)}&tag=${this.recipeTag}&comment=${encodeURIComponent("switchyard sandbox")}`,
-        {
-          body: {
-            Entrypoint: base.Config.Entrypoint ?? ["dockerd-entrypoint.sh"],
-            Cmd: base.Config.Cmd ?? [],
-            Env: [...env, "DOCKER_TLS_CERTDIR="],
-            WorkingDir: "/root",
-            Volumes: base.Config.Volumes ?? { "/var/lib/docker": {} },
-            Labels: { [LABEL]: "image" },
-          },
+      const [repo, version] = tag.split(":")
+      await this.docker.buffer("POST", `/commit?container=${tmp.Id}&repo=${encodeURIComponent(repo)}&tag=${version}&comment=${encodeURIComponent("switchyard sandbox")}`, {
+        body: {
+          Entrypoint: p.entrypoint,
+          Cmd: [],
+          Env: base.Config.Env ?? [],
+          WorkingDir: "/root",
+          Volumes: base.Config.Volumes ?? {},
+          Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name },
         },
-      )
+      })
       this.log(`Built ${tag}`)
       return tag
     } finally {
@@ -181,8 +213,9 @@ export class Sandbox extends EventEmitter {
     }
   }
 
-  private async pullBase(repo: string, tag: string) {
-    this.log(`Pulling ${this.opts.baseImage} (first run only)`)
+  private async pullBase(ref: string) {
+    const [repo, tag = "latest"] = ref.split(/:(?=[^/:]+$)/)
+    this.log(`Pulling ${ref} (first run only)`)
     let lastStatus = ""
     await this.docker.progress("POST", `/images/create?fromImage=${encodeURIComponent(repo)}&tag=${encodeURIComponent(tag)}`, {}, (o) => {
       const s = String(o.status ?? "")
@@ -191,60 +224,81 @@ export class Sandbox extends EventEmitter {
     })
   }
 
-  private async create() {
-    const ports: number[] = []
-    for (const p of this.opts.ports) {
-      if (await portFree(p)) ports.push(p)
-      else this.log(`Port ${p} is busy on this machine; it will not be published from the sandbox`)
+  private async ensureNetwork(profile: string) {
+    const name = `switchyard-${profile}`
+    const have = await this.docker.json("GET", `/networks/${name}`).catch(() => null)
+    if (!have) {
+      await this.docker.json("POST", "/networks/create", {
+        body: { Name: name, Driver: "bridge", Labels: { [LABEL]: "1", [`${LABEL}.profile`]: profile } },
+      })
     }
-    const body = {
-      Image: this.image,
-      Hostname: "sandbox",
-      Labels: { [LABEL]: "sandbox" },
-      Env: ["DOCKER_TLS_CERTDIR="],
-      // only the unix socket: no TCP listener inside the sandbox
-      Cmd: ["dockerd", "--host=unix:///var/run/docker.sock"],
-      ExposedPorts: Object.fromEntries(ports.map((p) => [`${p}/tcp`, {}])),
-      HostConfig: {
-        Privileged: true,
-        Memory: this.opts.memoryMb * 1024 * 1024,
-        MemorySwap: this.opts.memoryMb * 1024 * 1024 * 2,
-        NanoCpus: Math.round(this.opts.cpus * 1e9),
-        PidsLimit: 4096,
-        PortBindings: Object.fromEntries(ports.map((p) => [`${p}/tcp`, [{ HostIp: "127.0.0.1", HostPort: String(p) }]])),
-      },
-    }
-    const created = (await this.docker.json<{ Id: string }>("POST", `/containers/create?name=${encodeURIComponent(this.opts.name)}`, { body }))!
-    this.id = created.Id
-    await this.docker.buffer("POST", `/containers/${this.id}/start`)
-    this.set({ container: this.opts.name, image: this.image ?? undefined, ports, startedAt: Date.now() })
+    return name
   }
 
-  private async waitReady() {
-    const until = Date.now() + 90_000
+  private async createNode(n: number) {
+    const a = this.active!
+    const p = a.lp.profile
+    const first = n === 1
+    if (first) {
+      a.ports = []
+      for (const x of this.overrides.ports ?? p.ports) {
+        if (await portFree(x)) a.ports.push(x)
+        else this.log(`Port ${x} is busy on this machine; it will not be published from the sandbox`)
+      }
+    }
+    const ports = first ? a.ports : []
+    const name = `switchyard-${p.name}-${n}`
+    const body = {
+      Image: a.image,
+      Hostname: `node${n}`,
+      Labels: { [LABEL]: "1", [`${LABEL}.profile`]: p.name, [`${LABEL}.node`]: String(n) },
+      ExposedPorts: Object.fromEntries(ports.map((x) => [`${x}/tcp`, {}])),
+      HostConfig: {
+        Privileged: p.privileged,
+        Init: true,
+        Memory: a.memory * 1024 * 1024,
+        MemorySwap: a.memory * 1024 * 1024 * 2,
+        NanoCpus: Math.round(a.cpus * 1e9),
+        PidsLimit: 4096,
+        NetworkMode: a.network,
+        PortBindings: Object.fromEntries(ports.map((x) => [`${x}/tcp`, [{ HostIp: "127.0.0.1", HostPort: String(x) }]])),
+      },
+      NetworkingConfig: { EndpointsConfig: { [a.network]: { Aliases: [`node${n}`] } } },
+    }
+    const created = (await this.docker.json<{ Id: string }>("POST", `/containers/create?name=${encodeURIComponent(name)}`, { body }))!
+    this.nodes.set(n, { id: created.Id, name })
+    this.nodeInfo.set(n, { n, container: name, phase: "starting" })
+    this.publish()
+    await this.docker.buffer("POST", `/containers/${created.Id}/start`)
+  }
+
+  private async waitReady(n: number) {
+    const p = this.active!.lp.profile
+    const { id } = this.nodes.get(n)!
+    const until = Date.now() + p.ready.timeout * 1000
     while (Date.now() < until) {
-      const r = await this.execRaw(["docker", "info", "--format", "{{.ServerVersion}}"], 10_000).catch(() => null)
+      const r = await this.execRaw(id, ["sh", "-c", p.ready.run], 10_000).catch(() => null)
       if (r && r.code === 0) {
-        await this.execRaw(["mkdir", "-p", "/root/lab", "/etc/profile.d"], 5000)
-        await this.put("/etc/profile.d/switchyard.sh", PROFILE)
-        this.set({ phase: "ready", message: undefined, engine: r.stdout.trim() })
-        this.log(`Sandbox ready (Docker ${r.stdout.trim()} inside)`)
+        await this.execRaw(id, ["mkdir", "-p", p.workdir], 5000)
+        const engine = r.stdout.trim()
+        this.nodeInfo.set(n, { ...this.nodeInfo.get(n)!, phase: "ready", engine })
+        this.publish()
+        this.log(`Node ${n} ready (${p.title} ${engine})`)
         return
       }
-      const state = await this.docker.json<{ State: { Running: boolean; ExitCode: number } }>("GET", `/containers/${this.id}/json`)
+      const state = await this.docker.json<{ State: { Running: boolean; ExitCode: number } }>("GET", `/containers/${id}/json`)
       if (!state?.State.Running) {
-        const logs = demux(await this.docker.buffer("GET", `/containers/${this.id}/logs?stdout=1&stderr=1&tail=15`))
-        throw new Error(`The sandbox stopped while starting (exit ${state?.State.ExitCode}). ${(logs.stderr || logs.stdout).trim().split("\n").slice(-3).join(" ")}`)
+        const logs = demux(await this.docker.buffer("GET", `/containers/${id}/logs?stdout=1&stderr=1&tail=15`))
+        throw new Error(`Node ${n} stopped while starting (exit ${state?.State.ExitCode}). ${(logs.stderr || logs.stdout).trim().split("\n").slice(-3).join(" ")}`)
       }
-      await new Promise((r) => setTimeout(r, 500))
+      await sleep(500)
     }
-    throw new Error("The Docker daemon inside the sandbox did not start within 90 s.")
+    throw new Error(`${p.title} on node ${n} did not become ready within ${p.ready.timeout} s.`)
   }
 
-  private async execRaw(cmd: string[], timeoutMs: number): Promise<ExecResult> {
-    if (!this.id) throw new Error("The sandbox is not running.")
+  private async execRaw(container: string, cmd: string[], timeoutMs: number): Promise<ExecResult> {
     const secs = Math.max(1, Math.ceil(timeoutMs / 1000))
-    const ex = (await this.docker.json<{ Id: string }>("POST", `/containers/${this.id}/exec`, {
+    const ex = (await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: { AttachStdout: true, AttachStderr: true, Tty: false, WorkingDir: "/root", Env: ["HOME=/root"], Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd] },
     }))!
     const started = Date.now()
@@ -255,73 +309,104 @@ export class Sandbox extends EventEmitter {
     return { code: info.ExitCode, stdout, stderr, timedOut }
   }
 
-  /** run a shell command inside the sandbox (checks, setup scripts) */
-  async exec(cmd: string, timeoutMs = 30_000) {
-    await this.ensure()
-    return this.execRaw(["sh", "-c", cmd], Math.min(timeoutMs, 300_000))
+  /** the container of a running node, after any start or reset in progress */
+  private async node(n = 1) {
+    await this.queue
+    const node = this.nodes.get(n)
+    if (!node) throw new SandboxError(`Node ${n} is not running`)
+    return node.id
   }
 
-  /** write a file inside the sandbox, creating its folder */
-  async write(file: string, content: string, mode = 0o644) {
-    await this.ensure()
-    await this.put(file, content, mode)
+  /** run a shell command on a node (checks, setup scripts) */
+  async exec(cmd: string, opts: { node?: number; timeoutMs?: number } = {}) {
+    const id = await this.node(opts.node)
+    return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, 300_000))
   }
 
-  private async put(file: string, content: string, mode = 0o644) {
+  /** write a file on a node, creating its folder */
+  async write(file: string, content: string, opts: { mode?: number; node?: number } = {}) {
     if (!file.startsWith("/")) throw new Error("Path must be absolute")
+    const id = await this.node(opts.node)
     const dir = path.posix.dirname(file)
-    await this.execRaw(["mkdir", "-p", dir], 10_000)
-    await this.docker.buffer("PUT", `/containers/${this.id}/archive?path=${encodeURIComponent(dir)}`, {
-      raw: tarFiles([{ name: path.posix.basename(file), content: new TextEncoder().encode(content), mode }]),
+    await this.execRaw(id, ["mkdir", "-p", dir], 10_000)
+    await this.docker.buffer("PUT", `/containers/${id}/archive?path=${encodeURIComponent(dir)}`, {
+      raw: tarFiles([{ name: path.posix.basename(file), content: new TextEncoder().encode(content), mode: opts.mode ?? 0o644 }]),
       contentType: "application/x-tar",
     })
   }
 
   /**
-   * soft: remove every container, network, volume and build cache inside the sandbox and
-   * empty /root/lab, keeping pulled images. hard: throw the sandbox away and start fresh.
+   * soft: run the profile's reset on every node, which keeps pulled images.
+   * hard: throw the nodes away and start the last requested sandbox again.
    */
-  async reset(mode: "soft" | "hard") {
-    if (mode === "soft" && this.info.phase === "ready") {
-      this.set({ phase: "resetting", message: "Removing containers, networks and volumes" })
-      try {
-        await this.execRaw(["sh", "-c", SOFT_RESET], 120_000)
-      } finally {
-        this.set({ phase: "ready", message: undefined })
+  reset(mode: "soft" | "hard"): Promise<void> {
+    return this.serial(async () => {
+      const a = this.active
+      if (mode === "soft" && a && this.info.phase === "ready") {
+        this.publish({ phase: "resetting", message: "Resetting the sandbox" })
+        try {
+          await Promise.all(
+            [...this.nodes].map(async ([n, { id }]) => {
+              const r = await this.execRaw(id, ["sh", "-c", a.lp.profile.reset], 120_000)
+              if (r.code !== 0) this.log(`Node ${n}: reset finished with exit ${r.code}`)
+            }),
+          )
+        } finally {
+          this.publish({})
+        }
+        this.log(`Sandbox reset (${this.nodes.size} node${this.nodes.size === 1 ? "" : "s"})`)
+        return
       }
-      this.log("Sandbox reset: containers, networks, volumes and /root/lab cleared")
-      return
-    }
-    this.set({ phase: "resetting", message: "Recreating the sandbox" })
-    await this.destroy()
-    await this.ensure()
-    this.log("Sandbox recreated from scratch")
-  }
-
-  private async removeContainer() {
-    for (const s of this.shells) s.close()
-    this.shells.clear()
-    if (!this.id) return
-    const id = this.id
-    this.id = null
-    await this.docker.buffer("DELETE", `/containers/${id}?force=1&v=1`).catch((e: DockerError) => {
-      if (e.status !== 404) this.log(`Could not remove the sandbox: ${e.message}`)
+      const req = this.lastReq
+      this.publish({ phase: "resetting", message: "Recreating the sandbox" })
+      await this.teardown()
+      this.publish({})
+      if (!req) return
+      await this.ensureNow(req, true)
+      this.log("Sandbox recreated from scratch")
     })
   }
 
-  async destroy() {
-    await this.starting?.catch(() => {})
-    await this.removeContainer()
-    this.set({ phase: "stopped", message: undefined, ports: [], engine: undefined, startedAt: undefined })
+  private async removeNode(n: number) {
+    const node = this.nodes.get(n)
+    this.nodes.delete(n)
+    this.nodeInfo.delete(n)
+    if (!node) return
+    await this.docker.buffer("DELETE", `/containers/${node.id}?force=1&v=1`).catch((e: DockerError) => {
+      if (!(e instanceof DockerError) || e.status !== 404) this.log(`Could not remove ${node.name}: ${e.message}`)
+    })
   }
 
-  /** interactive shell with a TTY */
-  async openShell(cols: number, rows: number): Promise<Shell> {
-    await this.ensure()
+  private async teardown() {
+    for (const s of this.shells) s.close()
+    this.shells.clear()
+    await Promise.all([...this.nodes.keys()].map((n) => this.removeNode(n)))
+    const network = this.active?.network
+    this.active = null
+    if (network) {
+      await this.docker.buffer("DELETE", `/networks/${network}`).catch((e: DockerError) => {
+        if (!(e instanceof DockerError) || e.status !== 404) this.log(`Could not remove the network ${network}: ${e.message}`)
+      })
+    }
+  }
+
+  /** remove every node and the network */
+  destroy(): Promise<void> {
+    return this.serial(async () => {
+      await this.teardown()
+      this.publish({})
+    })
+  }
+
+  /** interactive shell with a TTY on a node */
+  async openShell(n: number, cols: number, rows: number): Promise<Shell> {
+    const container = await this.node(n)
+    const p = this.active!.lp.profile
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
-    const ex = (await this.docker.json<{ Id: string }>("POST", `/containers/${this.id}/exec`, {
+    const start = `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+    const ex = (await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
         AttachStdin: true,
         AttachStdout: true,
@@ -329,35 +414,41 @@ export class Sandbox extends EventEmitter {
         Tty: true,
         WorkingDir: "/root",
         Env: ["TERM=xterm-256color", "LANG=C.UTF-8", "HOME=/root", `SWITCHYARD_SESSION=${session}`],
-        Cmd: SHELL,
+        Cmd: ["sh", "-c", start],
       },
     }))!
     const sock: RawStream = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
-    const shell = new EventEmitter() as Shell
-    const dec = new TextDecoder()
+    const exitCbs: ((code: number) => void)[] = []
     let closed = false
-    sock.onData((b) => shell.emit("data", dec.decode(b, { stream: true })))
     const finish = async () => {
       if (closed) return
       closed = true
       this.shells.delete(shell)
       const info = await this.docker.json<{ ExitCode: number | null }>("GET", `/exec/${ex.Id}/json`).catch(() => null)
-      shell.emit("exit", info?.ExitCode ?? 0)
+      for (const cb of exitCbs) cb(info?.ExitCode ?? 0)
+    }
+    const shell: Shell = {
+      write: (d) => {
+        if (!closed) sock.write(d)
+      },
+      resize: (c, r) => {
+        if (closed) return
+        this.docker.buffer("POST", `/exec/${ex.Id}/resize?h=${Math.max(1, r)}&w=${Math.max(1, c)}`).catch(() => {})
+      },
+      close: () => {
+        if (closed) return
+        sock.end()
+        const kill = `for p in /proc/[0-9]*; do grep -q 'SWITCHYARD_SESSION=${session}' "$p/environ" 2>/dev/null && kill -HUP "\${p#/proc/}" 2>/dev/null; done; true`
+        this.execRaw(container, ["sh", "-c", kill], 10_000).catch(() => {})
+      },
+      onData: (cb) => {
+        // one decoder per listener: a UTF-8 character can arrive split across chunks
+        const dec = new TextDecoder()
+        sock.onData((b) => cb(dec.decode(b, { stream: true })))
+      },
+      onExit: (cb) => void exitCbs.push(cb),
     }
     sock.onClose(finish)
-    shell.write = (d) => {
-      if (!closed) sock.write(d)
-    }
-    shell.resize = (c, r) => {
-      if (closed) return
-      this.docker.buffer("POST", `/exec/${ex.Id}/resize?h=${Math.max(1, r)}&w=${Math.max(1, c)}`).catch(() => {})
-    }
-    shell.close = () => {
-      if (closed) return
-      sock.end()
-      const kill = `for p in /proc/[0-9]*; do grep -q 'SWITCHYARD_SESSION=${session}' "$p/environ" 2>/dev/null && kill -HUP "\${p#/proc/}" 2>/dev/null; done; true`
-      if (this.id) this.execRaw(["sh", "-c", kill], 10_000).catch(() => {})
-    }
     this.shells.add(shell)
     return shell
   }

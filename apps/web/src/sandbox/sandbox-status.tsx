@@ -16,7 +16,7 @@ export function describe(s: RunnerState): { tone: Tone; label: string; detail: s
   if (s.status === "connecting") return { tone: "busy", label: "Connecting", detail: `Looking for the runner on 127.0.0.1:${s.port}` }
   switch (s.sandbox.phase) {
     case "ready":
-      return { tone: "ok", label: "Sandbox ready", detail: `Docker ${s.sandbox.engine ?? ""} inside, runner ${s.version ?? ""}`.trim() }
+      return { tone: "ok", label: "Sandbox ready", detail: `Docker ${s.sandbox.nodes[0]?.engine ?? ""} inside, runner ${s.version ?? ""}`.trim() }
     case "error":
       return { tone: "bad", label: "Sandbox failed", detail: s.sandbox.message ?? "The sandbox could not start." }
     case "stopped":

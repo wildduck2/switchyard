@@ -9,8 +9,7 @@
     "./protocol": "./src/protocol.ts",
     "./compiler": "./src/compiler/index.ts",
     "./profile": "./src/profile.ts",
-    "./fs": "./cli/fs.ts",
-    "./protocol-v1": "./src/protocol-v1.ts"
+    "./fs": "./cli/fs.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

@@ -18,6 +18,7 @@ export interface Profile {
   entrypoint: string[]
   privileged: boolean
   shell: string[]
+  /** the learner's working folder, created when a node is ready; shells start in $HOME */
   workdir: string
   /** per node: memory in MiB and CPUs */
   resources: { memory: number; cpus: number }

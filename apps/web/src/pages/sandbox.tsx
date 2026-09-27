@@ -50,9 +50,9 @@ export function SandboxPage() {
               <dt className="text-muted-foreground">Runner</dt>
               <dd>{s.version} on 127.0.0.1:{s.port}</dd>
               <dt className="text-muted-foreground">Container</dt>
-              <dd className="font-mono text-[13px]">{s.sandbox.container ?? "starting"}</dd>
+              <dd className="font-mono text-[13px]">{s.sandbox.nodes[0]?.container ?? "starting"}</dd>
               <dt className="text-muted-foreground">Docker inside</dt>
-              <dd>{s.sandbox.engine ?? "starting"}</dd>
+              <dd>{s.sandbox.nodes[0]?.engine ?? "starting"}</dd>
               <dt className="text-muted-foreground">Ports on localhost</dt>
               <dd>
                 {s.sandbox.ports.length ? (

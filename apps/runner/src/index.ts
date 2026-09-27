@@ -4,8 +4,8 @@
  *   bun run runner                    start on ws://127.0.0.1:4839
  *   bun run runner --origin https://your-app.vercel.app
  *
- * Starts a Docker-in-Docker sandbox on this machine and lets the Switchyard web app open
- * a terminal in it, run task checks and reset it. Ctrl-C removes the sandbox.
+ * Starts sandboxes from the profiles in sandboxes/ on this machine and lets the Switchyard
+ * web app open terminals in them, run task checks and reset them. Ctrl-C removes them.
  */
 import crypto from "node:crypto"
 import fs from "node:fs"
@@ -13,9 +13,11 @@ import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
+import { findRoot } from "@switchyard/kit/fs"
 import { parsePorts } from "@switchyard/kit/profile"
 import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
 import { Docker } from "./docker"
+import { loadProfiles } from "./profiles"
 import { Sandbox } from "./sandbox"
 import { startServer } from "./server"
 
@@ -30,10 +32,10 @@ Options:
   --origin <url>      also accept the app from this origin (repeatable), for example
                       https://switchyard.vercel.app. localhost is always accepted.
   --app-url <url>     app address used in the pairing link (default http://localhost:5173)
-  --image <ref>       Docker-in-Docker base image (default docker:dind)
-  --memory <MiB>      sandbox memory limit (default 2048)
-  --cpus <n>          sandbox CPU limit (default 2)
-  --ports <list>      sandbox ports published on 127.0.0.1, e.g. 8080-8089,9090
+  --memory <MiB>      memory per sandbox node (default: the profile's)
+  --cpus <n>          CPUs per sandbox node (default: the profile's)
+  --ports <list>      node 1 ports published on 127.0.0.1, e.g. 8080-8089,9090
+                      (default: the profile's)
   --idle <minutes>    remove the sandbox after this long with no app connected (default 60, 0 = never)
   --new-token         forget the saved pairing code and make a new one
   -h, --help          show this help
@@ -70,10 +72,9 @@ async function main() {
       port: { type: "string", default: String(DEFAULT_RUNNER_PORT) },
       origin: { type: "string", multiple: true, default: [] },
       "app-url": { type: "string", default: "http://localhost:5173" },
-      image: { type: "string", default: "docker:dind" },
-      memory: { type: "string", default: "2048" },
-      cpus: { type: "string", default: "2" },
-      ports: { type: "string", default: "8080-8089,9090" },
+      memory: { type: "string" },
+      cpus: { type: "string" },
+      ports: { type: "string" },
       idle: { type: "string", default: "60" },
       "new-token": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -85,6 +86,27 @@ async function main() {
   }
 
   const log = (s: string) => console.log(`${c.dim(new Date().toLocaleTimeString())} ${s}`)
+  let profiles: ReturnType<typeof loadProfiles>
+  try {
+    profiles = loadProfiles(findRoot(import.meta.dir))
+  } catch (e) {
+    console.error(c.red(`Cannot read the sandbox profiles: ${(e as Error).message}`))
+    process.exit(1)
+  }
+  if (!profiles.size) {
+    console.error(c.red("No sandbox profiles found in sandboxes/. Run the runner from a Switchyard checkout."))
+    process.exit(1)
+  }
+  const overrides = {
+    memory: values.memory ? Number(values.memory) : undefined,
+    cpus: values.cpus ? Number(values.cpus) : undefined,
+    ports: values.ports ? parsePorts(values.ports) : undefined,
+  }
+  if ((overrides.memory !== undefined && !(overrides.memory >= 128)) || (overrides.cpus !== undefined && !(overrides.cpus > 0))) {
+    console.error(c.red("--memory must be at least 128 (MiB) and --cpus above 0."))
+    process.exit(1)
+  }
+
   const docker = new Docker()
   let engine: { Version: string }
   try {
@@ -98,22 +120,11 @@ async function main() {
   const port = Number(values.port)
   const token = loadToken(values["new-token"])
   const origins = [...values.origin, ...(process.env.SWITCHYARD_ORIGINS ?? "").split(",")].map((o) => o.trim().replace(/\/$/, "")).filter(Boolean)
-  const sandbox = new Sandbox(
-    docker,
-    {
-      baseImage: values.image,
-      imageRepo: "switchyard-sandbox",
-      name: "switchyard-sandbox",
-      memoryMb: Number(values.memory),
-      cpus: Number(values.cpus),
-      ports: parsePorts(values.ports),
-    },
-    log,
-  )
+  const sandbox = new Sandbox(docker, profiles, overrides, log)
 
   await sandbox.removeStale()
   try {
-    await startServer(sandbox, { port, token, origins, version: VERSION, idleMinutes: Number(values.idle) }, log)
+    startServer(sandbox, { port, token, origins, version: VERSION, idleMinutes: Number(values.idle) }, log)
   } catch (e) {
     console.error(c.red(`Cannot listen on 127.0.0.1:${port}: ${(e as Error).message}`))
     process.exit(1)
@@ -124,10 +135,11 @@ async function main() {
 ${c.bold("Switchyard sandbox runner")} ${c.dim(VERSION)}
   Docker        ${engine.Version} ${c.dim(`at ${docker.describe()}`)}
   Listening     ws://127.0.0.1:${port}
+  Profiles      ${[...profiles.values()].map(({ profile: p }) => `${p.name} ${c.dim(`(${p.title}, up to ${p.nodes.max} node${p.nodes.max === 1 ? "" : "s"})`)}`).join(", ")}
   Pairing code  ${c.cyan(token)}
   Pair link     ${c.cyan(`${appUrl}/#/sandbox?pair=${token}${port === DEFAULT_RUNNER_PORT ? "" : `&port=${port}`}`)}
 ${origins.length ? `  Also allows   ${origins.join(", ")}\n` : ""}
-${c.dim("The sandbox starts when the app connects. Ctrl-C stops the runner and removes the sandbox.")}
+${c.dim("A sandbox starts when a lesson needs one. Ctrl-C stops the runner and removes it.")}
 `)
 
   let stopping = false
