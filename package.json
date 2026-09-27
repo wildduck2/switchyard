@@ -10,7 +10,7 @@
     "courses/*"
   ],
   "scripts": {
-    "dev": "turbo run dev --filter=@switchyard/web --filter=@switchyard/runner",
+    "dev": "turbo run dev --continue --filter=@switchyard/web --filter=@switchyard/runner",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
