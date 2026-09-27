@@ -11,8 +11,3 @@ export {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "./alert-dialog"
-
-export {
-  MotionAlertDialog,
-  MotionAlertDialogContent,
-} from "./motion-alert-dialog"

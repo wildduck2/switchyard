@@ -1,4 +1,3 @@
-export { MotionSelect, MotionSelectContent, MotionSelectTrigger } from "./motion-select"
 export type { ISelectTriggerProps } from "./select"
 export {
   Select,

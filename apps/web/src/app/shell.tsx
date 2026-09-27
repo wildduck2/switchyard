@@ -1,5 +1,5 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
@@ -9,15 +9,9 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
 import { getCourse } from "@/content"
 import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
 import { runner } from "@/sandbox/runner-client"
-import { CoursePage } from "@/pages/course"
-import { ExamPage } from "@/pages/exam"
 import { CatalogPage } from "@/pages/catalog"
-import { LessonPage } from "@/pages/lesson"
-import { ModulePage } from "@/pages/module"
 import { NotFound } from "@/pages/not-found"
-import { ProgressPage } from "@/pages/progress"
-import { ResourcesPage } from "@/pages/resources"
-import { SandboxPage } from "@/pages/sandbox"
+import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, SandboxPage, prefetchPages } from "@/app/pages"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
@@ -121,6 +115,11 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
     }
   }, [query])
 
+  useEffect(() => {
+    const t = setTimeout(prefetchPages, 1500)
+    return () => clearTimeout(t)
+  }, [])
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll to the top whenever the route changes
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
@@ -129,7 +128,9 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   const content = (
     <div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
       <div key={routeKey} className="animate-in fade-in-0 duration-300">
-        <Page route={route} query={query} />
+        <Suspense fallback={null}>
+          <Page route={route} query={query} />
+        </Suspense>
       </div>
     </div>
   )

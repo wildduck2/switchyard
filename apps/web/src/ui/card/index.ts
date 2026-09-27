@@ -7,5 +7,3 @@ export {
   CardHeader,
   CardTitle,
 } from "./card"
-
-export { MotionCard, MotionCardContent, MotionCardFooter, MotionCardHeader } from "./motion-card"

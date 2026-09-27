@@ -1,4 +1,3 @@
-export { MotionSidebar } from "./motion-sidebar"
 export {
   Sidebar,
   SidebarContent,
