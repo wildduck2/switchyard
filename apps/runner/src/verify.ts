@@ -17,7 +17,7 @@ import WebSocket from "ws"
 
 import { compileExam, compileLesson, expandIncludes } from "@switchyard/kit/compiler"
 import { evaluateCheck } from "@switchyard/kit/grading"
-import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
+import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol-v1"
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 
 const root = path.resolve(import.meta.dirname, "../../../courses")

@@ -10,7 +10,7 @@ import path from "node:path"
 import { StringDecoder } from "node:string_decoder"
 import type { Duplex } from "node:stream"
 
-import type { ExecResult, SandboxInfo } from "@switchyard/kit/protocol"
+import type { ExecResult, SandboxInfo } from "@switchyard/kit/protocol-v1"
 import { Docker, DockerError, demux, tarFile } from "./docker"
 
 export const LABEL = "dev.switchyard"
