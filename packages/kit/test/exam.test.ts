@@ -18,6 +18,11 @@ it("allows a practical checklist and forbids optional tasks", () => {
   expect(() => compileExam(exam("  intro: nothing\n"), "e.yaml", { sandbox: null })).toThrow(/needs a practical checklist/)
 })
 
+it("needs a practical part, so passing always means both parts", () => {
+  expect(() => compileExam(exam("  intro: nothing\n"), "e.yaml", { sandbox: one })).toThrow(/needs a practical part/)
+  expect(() => compileExam(exam("  intro: nothing\n"), "e.yaml")).toThrow(/needs a practical part/)
+})
+
 it("keeps ids unique across questions, tasks and the checklist, and bounds nodes", () => {
   expect(() => compileExam(exam("  checklist: { id: q, title: T, items: [{ id: a, text: A }] }\n"), "e.yaml", { sandbox: null })).toThrow(/duplicate id "q"/)
   expect(() =>

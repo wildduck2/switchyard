@@ -33,6 +33,8 @@ export function compileExam(src: string, file: string, opts: { sandbox?: Sandbox
   } else if (opts.sandbox) {
     for (const t of tasks) boundItem(t, opts.sandbox, "module", file, null)
   }
+  // the app marks an exam passed when both parts are, so an empty practical would never pass
+  if (!tasks.length && !checklist) throw new ContentError(file, null, "exam needs a practical part: tasks, a checklist, or both")
   const ids = new Set<string>()
   for (const x of [...questions, ...tasks, ...(checklist ? [checklist] : [])]) {
     if (ids.has(x.id)) throw new ContentError(file, null, `duplicate id "${x.id}"`)

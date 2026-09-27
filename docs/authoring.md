@@ -273,7 +273,7 @@ practical:
         text: You know where the course outline is.
 ```
 
-A module with no sandbox must have a practical checklist and no tasks. Question, task and checklist ids must be unique within the exam. The module passes when the theory part reaches `passPercent` and every practical task and checklist item is done.
+Every exam needs a practical part: tasks, a checklist, or both. A module with no sandbox uses a checklist and no tasks. Question, task and checklist ids must be unique within the exam. The module passes when the theory part reaches `passPercent` and every practical task and checklist item is done.
 
 ## Diagrams
 
