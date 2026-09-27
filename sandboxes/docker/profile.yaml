@@ -5,9 +5,17 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps >/dev/null
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
+  # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
+  # build, and never kept in the repo; every node shares them because they share the image.
+  ssh-keygen -A >/dev/null
+  mkdir -p -m 700 /root/.ssh
+  ssh-keygen -q -t ed25519 -N '' -C switchyard-sandbox -f /root/.ssh/id_ed25519
+  cp /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys
+  echo "node* $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
+  echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" > /root/.ssh/environment
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
@@ -20,8 +28,8 @@ ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
-  docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
   docker swarm leave --force >/dev/null 2>&1 || true
+  docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
   docker network prune -f >/dev/null 2>&1
   docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
   docker builder prune -af >/dev/null 2>&1

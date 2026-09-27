@@ -2,7 +2,7 @@
 # Runs dockerd inside a Switchyard sandbox node and restarts it on request, so lessons can
 # change daemon.json without killing the node.
 #
-#   sandbox-dockerd supervise      the container's entrypoint
+#   sandbox-dockerd supervise      the container's entrypoint; also starts sshd, if installed
 #   sandbox-dockerd restart        restart dockerd and wait until it answers
 #   sandbox-dockerd reload         send SIGHUP to dockerd (reloads the options that allow it)
 #   sandbox-dockerd config-reset   restore the default daemon.json; restart only if it changed
@@ -29,6 +29,8 @@ case "${1:-}" in
     # plain unix socket, no TLS: the node is only reachable from its own network
     export DOCKER_TLS_CERTDIR=
     [ -f "$CONF" ] || cp "$DEFAULT" "$CONF"
+    # lets the nodes run commands on each other: ssh node2 docker info
+    [ -x /usr/sbin/sshd ] && /usr/sbin/sshd -E /var/log/sshd.log
     echo $$ >"$PIDFILE"
     child=""
     stop=0

@@ -80,6 +80,7 @@ A failing `prepare` stops the start and shows its last lines in the app.
 Each node is a container named `switchyard-<profile>-<n>` with the hostname `node<n>`, on a bridge network `switchyard-<profile>` where the others reach it by that name. So `curl node1:8080` and `docker swarm join … node1:2377` work between nodes.
 
 - Only node 1 publishes ports, and only on `127.0.0.1`. A port already in use on the machine is skipped with a log line.
+- In the Docker profile the nodes reach each other over ssh as root: `ssh node2 docker info`, `docker -H ssh://node2 ps` or a `docker context`. That is how a single task's `setup`, running on one node, can build a whole swarm (see `courses/docker/modules/swarm/shared/cluster.sh`).
 - Every node gets the same memory and CPU limits, a PID limit of 4096 and an init process.
 - Adding nodes to a running sandbox keeps the ones already there. A lesson that needs more nodes offers to add them.
 - Switching to another profile, or needing more memory than the running nodes have, recreates the sandbox. The app asks the learner first.
@@ -88,7 +89,7 @@ Everything a learner creates lives inside the nodes, so resetting or removing th
 
 ## sandbox-dockerd
 
-The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/docker/files/usr/local/bin/`) instead of the stock entrypoint. It keeps `dockerd` running and restarts it on request, so lessons can change `/etc/docker/daemon.json` without killing the node:
+The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/docker/files/usr/local/bin/`) instead of the stock entrypoint. It starts `sshd`, keeps `dockerd` running and restarts it on request, so lessons can change `/etc/docker/daemon.json` without killing the node:
 
 | Command | |
 | --- | --- |
@@ -137,6 +138,7 @@ The sandbox phase is one of `starting`, `building`, `ready`, `resetting`, `error
 - Before upgrading a connection it checks that the `Host` header names the runner itself, which blocks DNS rebinding, and that the `Origin` is localhost or one passed with `--origin`.
 - The first message must carry the pairing code, compared in constant time. The code is stored in `~/.config/switchyard/runner.json` (or under `$XDG_CONFIG_HOME`), and `--new-token` replaces it.
 - The browser sends profile names, node numbers and commands to run inside the nodes. It never picks an image, a mount or a container option.
+- The ssh keys between nodes are made when the image is built, so each machine gets its own and none is in the repo. Only key logins are accepted, and the private key never leaves the image.
 - The Docker profile's nodes are **privileged**, which Docker-in-Docker needs. A privileged container can reach the host kernel, so treat the sandbox as an isolated workspace, not a security boundary against hostile code.
 - With no app connected for `--idle` minutes (default 60), the runner removes the sandbox.
 
