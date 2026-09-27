@@ -5,6 +5,7 @@ import { BuildCache, BuildFlow } from "./builds"
 import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
+import { DebugSidecar, ExitTriage, LogFlow } from "./debugging"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
 import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
@@ -43,4 +44,7 @@ export const DIAGRAMS: Record<DiagramName, ComponentType<{ caption?: string }>> 
   "compose-env": ComposeEnv,
   "startup-order": StartupOrder,
   "compose-merge": ComposeMerge,
+  "log-flow": LogFlow,
+  "debug-sidecar": DebugSidecar,
+  "exit-triage": ExitTriage,
 }

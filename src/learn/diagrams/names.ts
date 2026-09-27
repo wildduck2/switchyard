@@ -31,6 +31,9 @@ export const DIAGRAM_NAMES = [
   "compose-env",
   "startup-order",
   "compose-merge",
+  "log-flow",
+  "debug-sidecar",
+  "exit-triage",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]
