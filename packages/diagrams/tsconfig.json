@@ -1,0 +1,6 @@
+{
+  "extends": "@switchyard/tsconfig/react.json",
+  "include": [
+    "src"
+  ]
+}

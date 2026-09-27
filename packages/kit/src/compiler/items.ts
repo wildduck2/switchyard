@@ -1,0 +1,103 @@
+import type { Check, ChoiceOption, CommandItem, ExerciseItem, QuizItem, TaskItem } from "../types"
+import { ContentError } from "./errors"
+import { list, type Obj, regexOk, str, texts } from "./yaml"
+
+function checks(o: Obj, file: string, line: number | null): Check[] {
+  const raw = list(o, "checks")
+  if (!raw.length) throw new ContentError(file, line, `"checks" needs at least one check`)
+  return raw.map((c, i) => {
+    if (!c || typeof c !== "object") throw new ContentError(file, line, `check ${i + 1} must be a mapping`)
+    const co = c as Obj
+    const check: Check = { name: str(co, "name", file, line), run: str(co, "run", file, line) }
+    if (co.expect !== undefined) check.expect = String(co.expect).trim()
+    if (co.match !== undefined) {
+      check.match = String(co.match)
+      regexOk(check.match, file, line, `check "${check.name}" match`)
+    }
+    if (co.exit !== undefined) check.exit = Number(co.exit)
+    if (co.wait !== undefined) check.wait = Number(co.wait)
+    return check
+  })
+}
+
+export function compileQuiz(o: Obj, file: string, line: number | null): QuizItem {
+  const id = str(o, "id", file, line)
+  const options: ChoiceOption[] = list(o, "options").map((op) => {
+    if (typeof op === "string" || typeof op === "number") return { text: String(op), correct: false }
+    const oo = op as Obj
+    return { text: str(oo, "text", file, line), correct: oo.correct === true, why: oo.why ? String(oo.why) : undefined }
+  })
+  if (options.length < 2) throw new ContentError(file, line, `quiz "${id}" needs at least two options`)
+  const nCorrect = options.filter((x) => x.correct).length
+  if (!nCorrect) throw new ContentError(file, line, `quiz "${id}" has no option marked correct: true`)
+  return {
+    kind: "quiz",
+    id,
+    question: str(o, "question", file, line),
+    options,
+    multiple: o.multiple === true || nCorrect > 1,
+    explain: str(o, "explain", file, line, false) || undefined,
+    shuffle: o.shuffle !== false,
+  }
+}
+
+export function compileCommand(o: Obj, file: string, line: number | null): CommandItem {
+  const id = str(o, "id", file, line)
+  const accept = texts(o, "accept", file, line)
+  const pattern = str(o, "pattern", file, line, false) || undefined
+  if (!accept.length && !pattern) throw new ContentError(file, line, `command "${id}" needs "accept" or "pattern"`)
+  if (pattern) regexOk(pattern, file, line, `command "${id}" pattern`)
+  if (pattern) {
+    const re = new RegExp(pattern)
+    for (const a of accept) if (!re.test(a)) throw new ContentError(file, line, `command "${id}": accepted answer "${a}" does not match its own pattern`)
+  }
+  return {
+    kind: "command",
+    id,
+    question: str(o, "question", file, line),
+    accept,
+    pattern,
+    placeholder: str(o, "placeholder", file, line, false) || undefined,
+    explain: str(o, "explain", file, line, false) || undefined,
+  }
+}
+
+export function compileTask(o: Obj, file: string, line: number | null): TaskItem {
+  return {
+    kind: "task",
+    id: str(o, "id", file, line),
+    title: str(o, "title", file, line),
+    goal: str(o, "goal", file, line),
+    hints: texts(o, "hints", file, line),
+    checks: checks(o, file, line),
+    solution: str(o, "solution", file, line, false) || undefined,
+    setup: str(o, "setup", file, line, false) || undefined,
+  }
+}
+
+export function compileExercise(o: Obj, file: string, line: number | null): ExerciseItem {
+  const id = str(o, "id", file, line)
+  const path = str(o, "file", file, line)
+  if (!path.startsWith("/")) throw new ContentError(file, line, `exercise "${id}": "file" must be an absolute path in the sandbox`)
+  const lint = list(o, "lint").map((l) => {
+    const lo = l as Obj
+    const r = { name: str(lo, "name", file, line), match: lo.match ? String(lo.match) : undefined, not: lo.not ? String(lo.not) : undefined }
+    if (r.match) regexOk(r.match, file, line, `lint "${r.name}"`)
+    if (r.not) regexOk(r.not, file, line, `lint "${r.name}"`)
+    return r
+  })
+  return {
+    kind: "exercise",
+    id,
+    title: str(o, "title", file, line),
+    prompt: str(o, "prompt", file, line),
+    file: path,
+    lang: str(o, "lang", file, line, false) || "shell",
+    starter: o.starter === undefined ? "" : String(o.starter),
+    lint,
+    before: str(o, "before", file, line, false) || undefined,
+    checks: checks(o, file, line),
+    solution: o.solution === undefined ? undefined : String(o.solution),
+    setup: str(o, "setup", file, line, false) || undefined,
+  }
+}
