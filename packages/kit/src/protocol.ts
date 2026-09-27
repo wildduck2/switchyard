@@ -1,10 +1,18 @@
 /**
- * Wire protocol between the web app and the local sandbox runner (runner/).
+ * Wire protocol between the web app and the local sandbox runner (apps/runner).
  * JSON messages over one WebSocket on 127.0.0.1.
  */
 
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 export const DEFAULT_RUNNER_PORT = 4839
+
+/** what a lesson, module or course needs; resolved by the compiler, never an image or a command */
+export interface SandboxReq {
+  profile: string
+  nodes: number
+  /** MiB per node; raises the profile default */
+  memory?: number
+}
 
 export interface ExecResult {
   code: number
@@ -15,33 +23,57 @@ export interface ExecResult {
 
 export type SandboxPhase = "starting" | "building" | "ready" | "resetting" | "error" | "stopped"
 
+export interface ProfileInfo {
+  name: string
+  title: string
+  maxNodes: number
+}
+
+export interface NodeInfo {
+  n: number
+  container: string
+  phase: SandboxPhase
+  /** engine version inside the node, from the profile's ready check */
+  engine?: string
+}
+
 export interface SandboxInfo {
   phase: SandboxPhase
   message?: string
-  container?: string
-  image?: string
-  /** Docker Engine version inside the sandbox */
-  engine?: string
-  /** sandbox ports published on the learner's 127.0.0.1 */
+  profile: string | null
+  /** MiB per node */
+  memory?: number
+  nodes: NodeInfo[]
+  /** node 1 ports published on the learner's 127.0.0.1 */
   ports: number[]
   startedAt?: number
 }
 
+export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile" | "too-many-nodes"
+
 export type ClientMsg =
   | { t: "hello"; token: string; protocol: number }
-  | { t: "term.start"; cols: number; rows: number }
-  | { t: "term.input"; data: string }
-  | { t: "term.resize"; cols: number; rows: number }
-  | { t: "exec"; id: number; cmd: string; timeoutMs?: number }
-  | { t: "write"; id: number; path: string; content: string; mode?: number }
+  | { t: "sandbox.ensure"; id: number; req: SandboxReq; replace?: boolean }
+  | { t: "term.start"; term: string; node: number; cols: number; rows: number }
+  | { t: "term.input"; term: string; data: string }
+  | { t: "term.resize"; term: string; cols: number; rows: number }
+  | { t: "term.close"; term: string }
+  | { t: "exec"; id: number; cmd: string; node?: number; timeoutMs?: number }
+  | { t: "write"; id: number; path: string; content: string; mode?: number; node?: number }
   | { t: "reset"; id: number; mode: "soft" | "hard" }
 
 export type ServerMsg =
-  | { t: "welcome"; protocol: number; version: string; sandbox: SandboxInfo }
+  | { t: "welcome"; protocol: number; version: string; profiles: ProfileInfo[]; sandbox: SandboxInfo }
   | { t: "denied"; reason: string }
   | { t: "sandbox"; sandbox: SandboxInfo }
   | { t: "log"; line: string }
-  | { t: "term.data"; data: string }
-  | { t: "term.exit"; code: number }
+  | { t: "term.data"; term: string; data: string }
+  | { t: "term.exit"; term: string; code: number }
   | { t: "result"; id: number; ok: true; data: unknown }
-  | { t: "result"; id: number; ok: false; error: string }
+  | { t: "result"; id: number; ok: false; error: string; code?: ErrorCode }
+
+/** one terminal per node */
+export const termId = (node: number) => `node${node}`
+export const nodeOfTerm = (term: string): number | null => (/^node[1-9]$/.test(term) ? Number(term.slice(4)) : null)
+
+export const STOPPED: SandboxInfo = { phase: "stopped", profile: null, nodes: [], ports: [] }

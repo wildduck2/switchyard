@@ -91,8 +91,8 @@ To keep a port on your own machine, put the address first: `-p 127.0.0.1:8080:80
 $ docker run -d --name local-httpd -p 127.0.0.1:9090:80 httpd:alpine
 $ docker port local-httpd 80/tcp
 127.0.0.1:9090
-$ curl -s 127.0.0.1:9090
-<html><body><h1>It works!</h1></body></html>
+$ curl -s 127.0.0.1:9090 | grep '<p>'
+<p>It works!</p>
 ```
 
 ```warning Databases and public IPs
@@ -211,7 +211,7 @@ checks:
     expect: 127.0.0.1:9090
   - name: Apache answers on 127.0.0.1:9090
     run: wget -qO- 127.0.0.1:9090
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
 solution: docker run -d --name local-httpd -p 127.0.0.1:9090:80 httpd:alpine
 ```
 

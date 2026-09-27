@@ -149,7 +149,7 @@ checks:
     expect: 127.0.0.1:8087
   - name: public-web reaches private-api
     run: docker exec public-web wget -qO- -T 3 http://private-api
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
 solution: |
   docker network inspect appnet >/dev/null 2>&1 || docker network create appnet
   docker run -d --name private-api --network appnet httpd:alpine

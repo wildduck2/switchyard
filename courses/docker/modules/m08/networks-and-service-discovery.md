@@ -42,8 +42,8 @@ services:
 ```
 
 ```console
-$ docker compose exec web wget -qO- http://api
-<html><body><h1>It works!</h1></body></html>
+$ docker compose exec web wget -qO- http://api | grep '<p>'
+<p>It works!</p>
 ```
 
 So applications are configured with names like `http://api:8080` or `postgres://db:5432`, never IP addresses. With several replicas of a service, the name resolves to all of them. The container name (`shop-api-1`) also works, but the service name is what you want in configuration.
@@ -159,7 +159,7 @@ checks:
     expect: "true"
   - name: proxy reaches api by service name
     run: docker exec netdemo-proxy-1 wget -qO- -T 3 http://api
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
     wait: 2
   - name: proxy cannot reach cache, api can
     run: docker exec netdemo-proxy-1 sh -c 'nc -z -w 2 cache 6379 >/dev/null 2>&1 && echo proxy-reached || echo proxy-blocked'; docker exec netdemo-api-1 sh -c 'nc -z -w 2 cache 6379 && echo api-reached'
@@ -215,14 +215,14 @@ checks:
     expect: api db proxy
   - name: proxy reaches the API as backend
     run: sleep 2; docker exec netlab-proxy-1 wget -qO- -T 3 http://backend
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
   - name: api reaches db on 5432, proxy does not
     run: sleep 2; docker exec netlab-api-1 sh -c 'nc -z -w 2 db 5432 && echo api-db'; docker exec netlab-proxy-1 sh -c 'nc -z -w 2 db 5432 >/dev/null 2>&1 && echo proxy-db || echo proxy-blocked'
     expect: |-
       api-db
       proxy-blocked
   - name: Only proxy publishes a port, and back is internal
-    run: docker ps --filter label=com.docker.compose.project=netlab --format '{{.Label "com.docker.compose.service"}}={{.Ports}}' | grep -c '0\.0\.0\.0'; docker port netlab-proxy-1 80/tcp | grep -c ':8115$'; docker network inspect -f '{{.Internal}}' netlab_back
+    run: docker ps --filter label=com.docker.compose.project=netlab --format '{{.Label "com.docker.compose.service"}}={{.Ports}}' | grep -c '0\.0\.0\.0'; docker port netlab-proxy-1 80/tcp | grep -c '^0\.0\.0\.0:8115$'; docker network inspect -f '{{.Internal}}' netlab_back
     expect: |-
       1
       1

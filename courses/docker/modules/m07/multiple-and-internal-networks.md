@@ -183,7 +183,7 @@ checks:
     expect: twice-ok
   - name: web reaches app over HTTP
     run: docker exec web wget -qO- -T 3 http://app
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
   - name: app reaches db, web does not
     run: docker exec app sh -c 'nc -z -w 2 db 6379 && echo app-to-db'; docker exec web sh -c 'nc -z -w 2 db 6379 >/dev/null 2>&1 && echo web-to-db || echo web-blocked'
     expect: |-

@@ -143,8 +143,8 @@ curl -s "http://$ip/"
 ```
 
 ```console
-$ curl -s "http://$ip/"
-<html><body><h1>It works!</h1></body></html>
+$ curl -s "http://$ip/" | grep '<p>'
+<p>It works!</p>
 ```
 
 In your sandbox the shell runs on the Docker host, so this works. On Docker Desktop for Mac or Windows, the Docker host is a hidden virtual machine, so container IPs are not reachable from your laptop. Publishing is the portable way.
@@ -193,7 +193,7 @@ checks:
     run: |
       port=$(docker port pub-all 80/tcp | head -1 | awk -F: '{print $NF}')
       wget -qO- "localhost:$port"
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
 solution: |
   docker run -d --name pub-all -P httpd:alpine
   docker port pub-all
@@ -226,7 +226,7 @@ checks:
     run: echo "$(docker inspect -f '{{.State.Running}}' hidden) $(docker port hidden | wc -l)"
     expect: true 0
   - name: The saved page is Apache's
-    run: grep -c 'It works!' /root/lab/m02/hidden.html
+    run: grep -c '<p>It works!</p>' /root/lab/m02/hidden.html
     expect: "1"
 solution: |
   docker run -d --name hidden httpd:alpine

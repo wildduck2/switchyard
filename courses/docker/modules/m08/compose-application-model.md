@@ -236,7 +236,7 @@ checks:
     run: cd /root/lab/m08/translate && docker compose up -d >/dev/null 2>&1; docker ps --filter label=com.docker.compose.project=translate --format '{{.Label "com.docker.compose.service"}}' | sort | tr '\n' ' '
     expect: cache web
   - name: web is published on 8114
-    run: docker port translate-web-1 80/tcp | grep -c ':8114$'
+    run: docker port translate-web-1 80/tcp | grep -c '^0\.0\.0\.0:8114$'
     expect: "1"
   - name: cache keeps /data in the volume translate_cache-data
     run: docker inspect -f '{{range .Mounts}}{{.Name}}:{{.Destination}}{{end}}' translate-cache-1

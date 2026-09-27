@@ -203,7 +203,7 @@ checks:
     run: docker exec overdemo-web-1 printenv STAGE
     expect: override
   - name: Port 8112 is published once
-    run: docker port overdemo-web-1 80/tcp | grep -c ':8112$'
+    run: docker port overdemo-web-1 80/tcp | grep -c '^0\.0\.0\.0:8112$'
     expect: "1"
 solution: |
   mkdir -p /root/lab/m08/override && cd /root/lab/m08/override

@@ -270,7 +270,7 @@ practical:
       checks:
         - name: exam-web reaches the API as api
           run: docker exec exam-web wget -qO- -T 3 http://api
-          expect: <html><body><h1>It works!</h1></body></html>
+          match: '[\s\S]*It works![\s\S]*'
         - name: exam-web is published on 127.0.0.1:8100 only
           run: docker port exam-web 80/tcp
           expect: 127.0.0.1:8100
@@ -324,7 +324,7 @@ practical:
             10.20.30.40
             127.0.0.11
         - name: exam-job has only loopback
-          run: docker exec exam-job ls /sys/class/net
+          run: "docker exec exam-job ip -o link show up | cut -d: -f2 | tr -d ' '"
           expect: lo
       solution: |
         docker network inspect exam-net >/dev/null 2>&1 || docker network create exam-net
