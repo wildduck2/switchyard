@@ -1,5 +1,4 @@
-/** diagram names lessons may use in ```diagram fences; checked at build time */
-export const DIAGRAM_NAMES = [
+[
   "container-vs-vm",
   "client-daemon",
   "image-layers",
@@ -41,7 +40,5 @@ export const DIAGRAM_NAMES = [
   "stop-signals",
   "tag-scheme",
   "capstone-arch",
-  "release-flow",
-] as const
-
-export type DiagramName = (typeof DIAGRAM_NAMES)[number]
+  "release-flow"
+]

@@ -1,10 +1,10 @@
 import { BugIcon, InfoIcon, LightbulbIcon, TriangleAlertIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { DIAGRAMS } from "../../../../courses/docker/diagrams/registry"
 import { progress, useProgress } from "@/progress/store"
 import type { Block } from "@switchyard/kit/types"
 import { Markdown } from "./markdown"
+import { Diagram } from "./diagram"
 import { CommandBlock, QuizBlock } from "./quiz"
 import { ExerciseBlock, TaskBlock } from "./task"
 
@@ -43,10 +43,8 @@ export function Blocks({ blocks, lessonKey, onItem }: { blocks: Block[]; lessonK
             return <Markdown key={i}>{b.md}</Markdown>
           case "callout":
             return <Callout key={i} tone={b.tone} title={b.title} md={b.md} />
-          case "diagram": {
-            const D = DIAGRAMS[b.name as keyof typeof DIAGRAMS]
-            return D ? <D key={i} caption={b.caption} /> : null
-          }
+          case "diagram":
+            return <Diagram key={i} course={lessonKey.split("/")[0]} name={b.name} caption={b.caption} />
           case "quiz":
             return <QuizBlock key={b.id} item={b} state={items?.[b.id]} onResult={record(b.id)} />
           case "command":

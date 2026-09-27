@@ -19,6 +19,10 @@ export function compileExam(src: string, file: string, opts: { sandbox?: Sandbox
     throw new ContentError(file, null, `question ${i + 1}: unknown kind "${String(kind)}"`)
   })
   if (!questions.length) throw new ContentError(file, null, "exam needs questions")
+  const draw = o.draw ?? 0
+  if (typeof draw !== "number" || !Number.isInteger(draw) || draw < 0 || draw > questions.length) {
+    throw new ContentError(file, null, `draw must be a whole number from 0 (all) to ${questions.length}, the number of questions`)
+  }
   const p = (o.practical ?? {}) as Obj
   const tasks = list(p, "tasks").map((t) => compileTask(t as Obj, file, null))
   const checklist = p.checklist === undefined ? undefined : compileChecklist(p.checklist as Obj, file, null)
@@ -40,7 +44,7 @@ export function compileExam(src: string, file: string, opts: { sandbox?: Sandbox
     intro: str(o, "intro", file, null, false),
     passPercent: Number(o.passPercent ?? 80),
     minutes: Number(o.minutes ?? 30),
-    draw: Number(o.draw ?? 0),
+    draw,
     questions,
     practical: { intro: str(p, "intro", file, null, false), setup: str(p, "setup", file, null, false) || undefined, tasks, ...(checklist ? { checklist } : {}) },
   }

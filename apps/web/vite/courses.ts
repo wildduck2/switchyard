@@ -1,156 +1,148 @@
 /**
- * Vite plugin for course content.
+ * Vite plugin for course content: every `courses/<id>/` folder with a course.yaml.
  *
- *   courses/<course>/course.yaml                   outline: modules and lessons
- *   courses/<course>/modules/<module>/<lesson>.md  lesson (Markdown + interactive blocks)
- *   courses/<course>/modules/<module>/exam.yaml    module exam
- *
- * `import { courses, loadLesson, loadExam } from "virtual:courses"` gives the outlines and
- * lazy loaders; each lesson and exam is compiled at build time into its own chunk, and
- * content errors fail the build with the file and line.
+ * `import { courses, profiles, loadLesson, loadExam, loadResources, loadDiagrams } from "virtual:courses"`
+ * gives the outlines, the sandbox profiles and lazy loaders. Each lesson and exam is
+ * compiled at build time into its own chunk, through the same entry as `switchyard check`,
+ * so content errors fail the build with the file and line. Draft courses only show in dev.
  */
 import fs from "node:fs"
 import path from "node:path"
-import type { Plugin } from "vite"
+import type { Plugin, ViteDevServer } from "vite"
 
-import { compileCourse, compileExam, compileLesson, courseResources, expandIncludes, type LessonHead, lessonHead, lessonLinks, type ProfileLimits } from "@switchyard/kit/compiler"
-import { readProfiles } from "@switchyard/kit/fs"
-import type { Course } from "@switchyard/kit/types"
-import { DIAGRAM_NAMES } from "../../../courses/docker/diagrams/names.ts"
+import { type BuildEnv, buildExam, buildLesson, buildResources, type CourseSource, checkCourse, type Fs, readOutline } from "@switchyard/kit/build"
+import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
 
 const VIRTUAL = "virtual:courses"
-const RESOLVED = "\0virtual:courses"
-const VIRTUAL_RES = "virtual:course-resources"
-const RESOLVED_RES = "\0virtual:course-resources"
+const RESOURCES = "virtual:course-resources/"
 
-export function courses(opts: { dir?: string } = {}): Plugin {
+interface Entry {
+  dir: string
+  fs: Fs
+  env: BuildEnv
+  src: CourseSource
+}
+
+export function courses(): Plugin {
   let root = process.cwd()
-  let dir = ""
-  let profiles: ProfileLimits = new Map()
-  /** compiled outlines by course id, so a lesson can find its effective sandbox */
-  const outlines = new Map<string, Course>()
-  const isContent = (id: string) => id.startsWith(dir + path.sep) || id.startsWith(dir + "/")
+  let serve = false
+  let cache: Map<string, Entry> | null = null
+  const coursesDir = () => path.join(root, "courses")
+  const inside = (file: string, ...dirs: string[]) => dirs.some((d) => file.startsWith(path.join(root, d) + path.sep))
 
-  type Found = { id: string; file: string; lessons: Map<string, LessonHead & { file: string }>; exams: Map<string, string> }
-  function scan() {
-    const list: Found[] = []
-    if (!fs.existsSync(dir)) return list
-    for (const c of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!c.isDirectory()) continue
-      const cdir = path.join(dir, c.name)
-      const file = path.join(cdir, "course.yaml")
-      if (!fs.existsSync(file)) continue
-      const lessons = new Map<string, LessonHead & { file: string }>()
-      const exams = new Map<string, string>()
-      const mdir = path.join(cdir, "modules")
-      for (const m of fs.existsSync(mdir) ? fs.readdirSync(mdir, { withFileTypes: true }) : []) {
-        if (!m.isDirectory()) continue
-        for (const f of fs.readdirSync(path.join(mdir, m.name))) {
-          const full = path.join(mdir, m.name, f)
-          if (f === "exam.yaml") exams.set(m.name, full)
-          else if (f.endsWith(".md")) lessons.set(`${m.name}/${f.slice(0, -3)}`, { ...lessonHead(fs.readFileSync(full, "utf8"), path.relative(root, full)), file: full })
-        }
-      }
-      list.push({ id: c.name, file, lessons, exams })
+  /** every course folder, compiled lazily and kept until content changes */
+  function all() {
+    if (cache) return cache
+    const profiles = readProfiles(root)
+    const found = new Map<string, Entry>()
+    for (const d of fs.existsSync(coursesDir()) ? fs.readdirSync(coursesDir(), { withFileTypes: true }) : []) {
+      const dir = path.join(coursesDir(), d.name)
+      if (!d.isDirectory() || !fs.existsSync(path.join(dir, "course.yaml"))) continue
+      const cfs = dirFs(dir)
+      const env = { folder: d.name, prefix: `courses/${d.name}`, profiles }
+      found.set(d.name, { dir, fs: cfs, env, src: readOutline(cfs, env) })
     }
-    return list
+    cache = found
+    return found
+  }
+  const shipped = () =>
+    [...all().values()].filter((e) => serve || e.src.course.status === "published").sort((a, b) => a.src.course.order - b.src.course.order || a.src.course.title.localeCompare(b.src.course.title))
+
+  function virtualCourses() {
+    const list = shipped()
+    const lessons: string[] = []
+    const exams: string[] = []
+    const resources: string[] = []
+    const diagrams: string[] = []
+    for (const { dir, src } of list) {
+      const id = src.course.id
+      for (const m of src.course.modules) {
+        for (const l of m.lessons) {
+          const rel = src.lessons.get(`${m.id}/${l.id}`)
+          if (rel) lessons.push(`${JSON.stringify(`${id}/${m.id}/${l.id}`)}: () => import(${JSON.stringify(path.join(dir, rel))})`)
+        }
+        const exam = src.exams.get(m.id)
+        if (exam) exams.push(`${JSON.stringify(`${id}/${m.id}`)}: () => import(${JSON.stringify(path.join(dir, exam))})`)
+      }
+      resources.push(`${JSON.stringify(id)}: () => import(${JSON.stringify(RESOURCES + id)})`)
+      const registry = path.join(dir, "diagrams/registry.tsx")
+      if (fs.existsSync(registry)) diagrams.push(`${JSON.stringify(id)}: () => import(${JSON.stringify(registry)})`)
+    }
+    const profiles = [...readProfiles(root).values()].map(({ name, title, description, nodes }) => ({ name, title, description, maxNodes: nodes.max }))
+    return [
+      `export const courses = ${JSON.stringify(list.map((e) => e.src.course))}`,
+      `export const profiles = ${JSON.stringify(profiles)}`,
+      `const lessons = {${lessons.join(",\n")}}`,
+      `const exams = {${exams.join(",\n")}}`,
+      `const resources = {${resources.join(",\n")}}`,
+      `const diagrams = {${diagrams.join(",\n")}}`,
+      `const load = (loaders, key, pick) => (loaders[key] ? loaders[key]().then(pick) : Promise.resolve(null))`,
+      `export const loadLesson = (key) => load(lessons, key, (m) => m.default)`,
+      `export const loadExam = (key) => load(exams, key, (m) => m.default)`,
+      `export const loadResources = (course) => load(resources, course, (m) => m.default)`,
+      `export const loadDiagrams = (course) => load(diagrams, course, (m) => m.DIAGRAMS).then((d) => d ?? {})`,
+    ].join("\n")
   }
 
-  function outline(c: Found) {
-    const course = compileCourse(fs.readFileSync(c.file, "utf8"), path.relative(root, c.file), c.lessons, new Set(c.exams.keys()), profiles)
-    if (course.id !== c.id) throw new Error(`${path.relative(root, c.file)}: id "${course.id}" must match its folder "${c.id}"`)
-    outlines.set(c.id, course)
-    return course
-  }
-
-  /** the outline of the course a content file belongs to */
-  function outlineOf(file: string) {
-    const course = path.relative(dir, file).split(path.sep)[0]
-    return outlines.get(course) ?? scan().filter((c) => c.id === course).map(outline)[0]
+  function reload(server: ViteDevServer) {
+    cache = null
+    for (const mod of server.moduleGraph.idToModuleMap.values()) {
+      if (mod.id?.startsWith(`\0${VIRTUAL}`)) server.moduleGraph.invalidateModule(mod)
+    }
+    server.ws.send({ type: "full-reload" })
   }
 
   return {
     name: "switchyard-courses",
     enforce: "pre",
     configResolved(cfg) {
-      // content paths in errors are relative to the repo root
-      root = path.resolve(cfg.root, "../..")
-      dir = path.resolve(root, opts.dir ?? "courses")
-      profiles = readProfiles(root)
+      root = findRoot(cfg.root)
+      serve = cfg.command === "serve"
+    },
+    configureServer(server) {
+      // content lives outside apps/web; new and deleted files change the outline too
+      server.watcher.add([coursesDir(), path.join(root, "sandboxes")])
+      const onFile = (file: string) => inside(file, "courses", "sandboxes") && reload(server)
+      server.watcher.on("add", onFile)
+      server.watcher.on("unlink", onFile)
+    },
+    buildStart() {
+      if (serve) return
+      // every file of every shipped course, including ones no outline links to
+      const errors = shipped().flatMap((e) => checkCourse(e.fs, e.env).errors)
+      if (errors.length) this.error(`content errors:\n${errors.join("\n")}`)
     },
     resolveId(id) {
-      if (id === VIRTUAL) return RESOLVED
-      if (id === VIRTUAL_RES) return RESOLVED_RES
+      if (id === VIRTUAL || id.startsWith(RESOURCES)) return `\0${id}`
     },
     load(id) {
-      if (id === RESOLVED_RES) {
-        const index: Record<string, unknown> = {}
-        for (const c of scan()) {
-          this.addWatchFile(c.file)
-          const lessons = [...c.lessons].map(([key, info]) => {
-            this.addWatchFile(info.file)
-            const [module, lesson] = key.split("/")
-            return { module, lesson, ...lessonLinks(fs.readFileSync(info.file, "utf8"), path.relative(root, info.file)) }
-          })
-          index[c.id] = { course: c.id, general: courseResources(fs.readFileSync(c.file, "utf8"), path.relative(root, c.file)), lessons }
-        }
-        return `export const index = ${JSON.stringify(index)}`
+      if (id === `\0${VIRTUAL}`) return virtualCourses()
+      if (id.startsWith(`\0${RESOURCES}`)) {
+        const e = all().get(id.slice(RESOURCES.length + 1))
+        return e ? `export default ${JSON.stringify(buildResources(e.src, e.fs, e.env))}` : "export default null"
       }
-      if (id !== RESOLVED) return
-      const found = scan()
-      const list: Course[] = []
-      const lessonLoaders: string[] = []
-      const examLoaders: string[] = []
-      for (const c of found) {
-        this.addWatchFile(c.file)
-        list.push(outline(c))
-        for (const [key, info] of c.lessons) {
-          this.addWatchFile(info.file)
-          lessonLoaders.push(`${JSON.stringify(`${c.id}/${key}`)}: () => import(${JSON.stringify(info.file)})`)
-        }
-        for (const [mid, file] of c.exams) {
-          this.addWatchFile(file)
-          examLoaders.push(`${JSON.stringify(`${c.id}/${mid}`)}: () => import(${JSON.stringify(file)})`)
-        }
-      }
-      return [
-        `export const courses = ${JSON.stringify(list)}`,
-        `const lessons = {${lessonLoaders.join(",\n")}}`,
-        `const exams = {${examLoaders.join(",\n")}}`,
-        `export const loadLesson = (key) => (lessons[key] ? lessons[key]().then((m) => m.default) : Promise.resolve(null))`,
-        `export const loadExam = (key) => (exams[key] ? exams[key]().then((m) => m.default) : Promise.resolve(null))`,
-        `export const loadResources = (course) => import(${JSON.stringify(VIRTUAL_RES)}).then((m) => m.index[course] ?? null)`,
-      ].join("\n")
     },
-    transform(code, id) {
+    transform(_code, id) {
       const file = id.split("?")[0]
-      if (!isContent(file)) return
-      const rel = path.relative(root, file)
-      if (file.endsWith(".md") || path.basename(file) === "exam.yaml") {
-        const seen: string[] = []
-        code = expandIncludes(code, rel, (p) => fs.readFileSync(path.resolve(root, p), "utf8"), seen)
-        for (const s of seen) this.addWatchFile(path.resolve(root, s))
-      }
-      // courses/<course>/modules/<module>/<file>
-      const [, , mid] = path.relative(dir, file).split(path.sep)
-      const mod = outlineOf(file)?.modules.find((m) => m.id === mid)
-      if (file.endsWith(".md")) {
-        const expected = path.basename(file, ".md")
-        const ref = mod?.lessons.find((l) => l.id === expected)
-        const lesson = compileLesson(code, rel, { diagrams: DIAGRAM_NAMES, sandbox: ref ? ref.sandbox : undefined })
-        if (lesson.id !== expected) this.error(`${rel}: frontmatter id "${lesson.id}" must match the file name "${expected}"`)
-        return { code: `export default ${JSON.stringify(lesson)}`, map: null }
-      }
-      if (path.basename(file) === "exam.yaml") return { code: `export default ${JSON.stringify(compileExam(code, rel, { sandbox: mod ? mod.sandbox : undefined }))}`, map: null }
+      if (!inside(file, "courses")) return
+      // courses/<course>/modules/<module>/<lesson>.md or …/exam.yaml
+      const [course, modules, mid, name, ...rest] = path.relative(coursesDir(), file).split(path.sep)
+      if (modules !== "modules" || !name || rest.length) return
+      const e = all().get(course)
+      if (!e) return
+      const seen: string[] = []
+      let data: unknown
+      if (name === "exam.yaml") data = buildExam(e.src, mid, e.fs, e.env, seen)
+      else if (name.endsWith(".md")) data = buildLesson(e.src, `${mid}/${name.slice(0, -3)}`, e.fs, e.env, seen)
+      else return
+      for (const s of seen) this.addWatchFile(path.join(e.dir, s))
+      return { code: `export default ${JSON.stringify(data)}`, map: null }
     },
     handleHotUpdate(ctx) {
-      if (!isContent(ctx.file)) return
-      outlines.clear()
-      for (const id of [RESOLVED, RESOLVED_RES]) {
-        const mod = ctx.server.moduleGraph.getModuleById(id)
-        if (mod) ctx.server.moduleGraph.invalidateModule(mod)
-      }
-      ctx.server.ws.send({ type: "full-reload" })
+      if (!inside(ctx.file, "courses", "sandboxes")) return
+      // diagrams are components: let React refresh them
+      if (/\.[jt]sx?$/.test(ctx.file)) return
+      reload(ctx.server)
       return []
     },
   }

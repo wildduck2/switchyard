@@ -18,3 +18,8 @@ it("keeps ids unique across questions, tasks and the checklist, and bounds nodes
   expect(() => compileExam(exam("  tasks:\n    - { id: t, title: T, goal: G, node: 2, checks: [{ name: c, run: 'true' }] }\n"), "e.yaml", { sandbox: one })).toThrow(/uses node 2/)
   expect(compileExam(exam("  tasks:\n    - { id: t, title: T, goal: G, checks: [{ name: c, run: 'true' }] }\n"), "e.yaml").practical.tasks).toHaveLength(1)
 })
+
+it("draws no more questions than it has", () => {
+  expect(compileExam(`${exam("  checklist: { id: pc, title: T, items: [{ id: a, text: A }] }\n")}draw: 1\n`, "e.yaml").draw).toBe(1)
+  expect(() => compileExam(`${exam("  checklist: { id: pc, title: T, items: [{ id: a, text: A }] }\n")}draw: 2\n`, "e.yaml")).toThrow(/draw must be a whole number from 0 \(all\) to 1/)
+})

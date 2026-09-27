@@ -10,7 +10,11 @@
     "./compiler": "./src/compiler/index.ts",
     "./profile": "./src/profile.ts",
     "./aliases": "./src/aliases.ts",
+    "./build": "./src/build.ts",
     "./fs": "./cli/fs.ts"
+  },
+  "bin": {
+    "switchyard": "cli/switchyard.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
