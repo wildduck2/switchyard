@@ -72,7 +72,8 @@ export function seededOrder(n: number, seed: string) {
   const rand = () => {
     h = Math.imul(h ^ (h >>> 15), 2246822507)
     h = Math.imul(h ^ (h >>> 13), 3266489909)
-    return ((h ^= h >>> 16) >>> 0) / 4294967296
+    h ^= h >>> 16
+    return (h >>> 0) / 4294967296
   }
   const a = Array.from({ length: n }, (_, i) => i)
   for (let i = n - 1; i > 0; i--) {

@@ -52,7 +52,10 @@ export function modulesByPart(course: Course): PartGroup[] {
   const groups = new Map<string | undefined, PartGroup>()
   course.modules.forEach((module, index) => {
     let g = groups.get(module.part)
-    if (!g) groups.set(module.part, (g = { part: module.part, modules: [] }))
+    if (!g) {
+      g = { part: module.part, modules: [] }
+      groups.set(module.part, g)
+    }
     g.modules.push({ module, index })
   })
   return [...groups.values()]

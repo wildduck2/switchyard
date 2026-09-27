@@ -44,6 +44,14 @@ function routeSandbox(route: Route): SandboxReq | null | undefined {
   return route.page === "exam" ? m.sandbox : m.lessons.find((l) => l.id === route.lesson)?.sandbox
 }
 
+function savePref(open: boolean) {
+  try {
+    localStorage.setItem(TERM_KEY, open ? "open" : "closed")
+  } catch {
+    /* ignore */
+  }
+}
+
 function useTerminalOpen(req: SandboxReq | null | undefined) {
   const [pref, setPref] = useState<boolean | null>(() => {
     try {
@@ -57,14 +65,13 @@ function useTerminalOpen(req: SandboxReq | null | undefined) {
   const open = pref ?? (!!req && wide)
   const set = (v: boolean) => {
     setPref(v)
-    try {
-      localStorage.setItem(TERM_KEY, v ? "open" : "closed")
-    } catch {
-      /* ignore */
-    }
+    savePref(v)
   }
   useEffect(() => {
-    const on = () => set(true)
+    const on = () => {
+      setPref(true)
+      savePref(true)
+    }
     window.addEventListener("switchyard:terminal", on)
     return () => window.removeEventListener("switchyard:terminal", on)
   }, [])
@@ -114,6 +121,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
     }
   }, [query])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll to the top whenever the route changes
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [routeKey])

@@ -43,6 +43,7 @@ export function OptionList({
         const bad = !!reveal && on && !o.correct
         return (
           <div key={i} className="flex flex-col">
+            {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is checkbox or radio, and both take aria-checked */}
             <button
               type="button"
               role={item.multiple ? "checkbox" : "radio"}

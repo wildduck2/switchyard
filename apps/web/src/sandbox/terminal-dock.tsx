@@ -52,6 +52,14 @@ function resetCopy(profile?: ProfileInfo) {
   }
 }
 
+function saveTab(n: number) {
+  try {
+    sessionStorage.setItem(TAB, String(n))
+  } catch {
+    /* private mode */
+  }
+}
+
 /** Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear */
 export function TerminalDock({ onClose, className }: { onClose?: () => void; className?: string }) {
   const sb = useSandbox()
@@ -64,16 +72,16 @@ export function TerminalDock({ onClose, className }: { onClose?: () => void; cla
   const copy = resetCopy(sb.profile)
   const pick = (n: number) => {
     setTab(n)
-    try {
-      sessionStorage.setItem(TAB, String(n))
-    } catch {
-      /* private mode */
-    }
+    saveTab(n)
   }
 
   // "Run" on a code block switches to the node it runs on
   useEffect(() => {
-    const onRun = (e: Event) => pick((e as CustomEvent<{ node?: number }>).detail?.node ?? 1)
+    const onRun = (e: Event) => {
+      const n = (e as CustomEvent<{ node?: number }>).detail?.node ?? 1
+      setTab(n)
+      saveTab(n)
+    }
     window.addEventListener("switchyard:terminal", onRun)
     return () => window.removeEventListener("switchyard:terminal", onRun)
   }, [])
@@ -88,6 +96,7 @@ export function TerminalDock({ onClose, className }: { onClose?: () => void; cla
             {nodes.map((n) => (
               <button
                 key={n}
+                type="button"
                 role="tab"
                 aria-selected={n === node}
                 onClick={() => pick(n)}

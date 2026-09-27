@@ -61,11 +61,13 @@ export function SandboxGate({ req, children }: { req: SandboxReq | null; childre
       })
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new requirement clears the last answer and error
   useEffect(() => {
     setDeclined(false)
     setError(null)
   }, [key])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: react to what changed, not to every render
   useEffect(() => {
     if (!req || declined || error) return
     if (need.kind === "start") ensure(false)
@@ -84,7 +86,6 @@ export function SandboxGate({ req, children }: { req: SandboxReq | null; childre
         replace: false,
       })
     if (need.kind === "memory") setAsk(recreate(need.memory))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- react to what changed, not to every render
   }, [need.kind, key, declined, error])
 
   const failed = error ?? (need.kind === "failed" ? (s.sandbox.message ?? "The sandbox could not start.") : null)

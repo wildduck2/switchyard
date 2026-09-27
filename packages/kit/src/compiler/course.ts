@@ -48,7 +48,10 @@ export function compileCourse(src: string, file: string, heads: ReadonlyMap<stri
         objective: str(lo, "objective", file, null, false),
         ready: !!head,
         minutes: head?.minutes,
-        aliases: texts(lo, "aliases", file, null).map((a) => (a.split("/").forEach((part) => slug(part, "lesson alias", file)), a)),
+        aliases: texts(lo, "aliases", file, null).map((a) => {
+          for (const part of a.split("/")) slug(part, "lesson alias", file)
+          return a
+        }),
         sandbox: mergeSandbox(msandbox, head?.sandbox, profiles, file, null),
       }
     })

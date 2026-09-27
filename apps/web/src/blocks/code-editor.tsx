@@ -74,6 +74,7 @@ export function CodeEditor({
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the editor owns its document after mount; `value` changes are pushed below
   useEffect(() => {
     const v = new EditorView({
       parent: host.current!,
@@ -103,8 +104,6 @@ export function CodeEditor({
     })
     view.current = v
     return () => v.destroy()
-    // the editor owns its document after mount; `value` changes are pushed below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang, readOnly])
 
   useEffect(() => {

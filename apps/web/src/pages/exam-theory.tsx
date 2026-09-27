@@ -96,7 +96,7 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
           {clock(left)}
         </span>
       </div>
-      <div className="flex flex-wrap gap-1.5" role="navigation" aria-label="Questions">
+      <nav className="flex flex-wrap gap-1.5" aria-label="Questions">
         {attempt.questions.map((id, n) => (
           <button
             key={id}
@@ -112,7 +112,7 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
             {n + 1}
           </button>
         ))}
-      </div>
+      </nav>
       <div key={q.id} className="flex flex-col gap-4 animate-in fade-in-0 duration-200">
         <div className="flex flex-col gap-1">
           <InlineMarkdown className="text-base leading-7 font-medium">{q.question}</InlineMarkdown>

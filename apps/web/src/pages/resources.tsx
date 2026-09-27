@@ -35,7 +35,11 @@ function matches(e: Entry, q: string, kind: string) {
 
 function groups(course: Course, index: ResourceIndex): LessonGroup[] {
   const order = new Map<string, number>()
-  course.modules.forEach((m, mi) => m.lessons.forEach((l, li) => order.set(`${m.id}/${l.id}`, mi * 1000 + li)))
+  course.modules.forEach((m, mi) => {
+    m.lessons.forEach((l, li) => {
+      order.set(`${m.id}/${l.id}`, mi * 1000 + li)
+    })
+  })
   return index.lessons
     .map((l) => {
       const title = course.modules.find((m) => m.id === l.module)?.lessons.find((x) => x.id === l.lesson)?.title ?? l.lesson
@@ -115,7 +119,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Kind">
+        <fieldset className="flex flex-wrap gap-1.5" aria-label="Kind">
           <Chip active={kind === ALL} onClick={() => update({ kind: ALL })}>
             All <span className="text-muted-foreground tabular-nums">{total}</span>
           </Chip>
@@ -128,7 +132,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
               </Chip>
             )
           })}
-        </div>
+        </fieldset>
       </div>
 
       {nothing && (
