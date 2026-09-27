@@ -8,6 +8,10 @@ export const DIAGRAM_NAMES = [
   "container-lifecycle",
   "port-publishing",
   "logs-and-exec",
+  "entrypoint-and-cmd",
+  "env-precedence",
+  "restart-policies",
+  "resource-limits",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

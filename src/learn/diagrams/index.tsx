@@ -1,6 +1,7 @@
 import type { ComponentType } from "react"
 
 import type { DiagramName } from "./names"
+import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
 import { ClientDaemon, ContainerLifecycle, ContainerVsVm, DockerRunSteps, ImageLayers, ImageReference, LogsAndExec, PortPublishing } from "./docker-basics"
 
 /** diagrams lessons can use with ```diagram <name> */
@@ -13,4 +14,8 @@ export const DIAGRAMS: Record<DiagramName, ComponentType<{ caption?: string }>> 
   "container-lifecycle": ContainerLifecycle,
   "port-publishing": PortPublishing,
   "logs-and-exec": LogsAndExec,
+  "entrypoint-and-cmd": EntrypointAndCmd,
+  "env-precedence": EnvPrecedence,
+  "restart-policies": RestartPolicies,
+  "resource-limits": ResourceLimits,
 }
