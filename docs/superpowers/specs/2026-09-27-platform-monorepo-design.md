@@ -55,8 +55,8 @@ switchyard/
       modules/<module-slug>/<lesson>.md
       modules/<module-slug>/exam.yaml
       modules/<module-slug>/shared/…      @include targets
-      diagrams/names.ts                   diagram names (no React; read by the compiler)
-      diagrams/registry.tsx               name → lazy component
+      diagrams/names.json                 diagram names (plain JSON; read by the compiler under Node or Bun)
+      diagrams/registry.tsx               name → component; loaded as one lazy chunk per course
       diagrams/*.tsx
   sandboxes/
     docker/
@@ -158,7 +158,7 @@ packages/kit/
 - `compiler.ts` (407 lines today) is split along the lines above, with no behavior change beyond §5.
 - `engine.test.ts` moves to `packages/kit/test/` and is split by area.
 - The Vite plugin and `switchyard check` share one validation entry point in kit, so the build and `check` always reject the same content. The only difference is that the plugin also drops `draft` courses from production builds.
-- `switchyard check` does what the Vite plugin does at build time for one course: compile every lesson and exam, validate diagram names against the course's `diagrams/names.ts`, validate sandbox requirements against `sandboxes/*/profile.yaml`, and validate links. It prints `file:line: message` and exits non-zero on the first error in each file.
+- `switchyard check` does what the Vite plugin does at build time for one course: compile every lesson and exam, validate diagram names against the course's `diagrams/names.json`, validate sandbox requirements against `sandboxes/*/profile.yaml`, and validate links. It prints `file:line: message` and exits non-zero on the first error in each file.
 
 ## 4. Sandbox profiles and the runner
 
@@ -217,7 +217,7 @@ services: []                           # helper containers (for example a Git se
 
 - Only one profile is active at a time. Starting a different profile requires `replace: true`, and the web app asks the learner first.
 - A module that needs more nodes than are running asks the learner, then adds them.
-- A memory requirement above the current limit recreates the sandbox, after asking the learner.
+- A memory requirement above the current limit needs the sandbox recreated. Without `replace: true` the runner answers `needs-recreate`, and the app asks the learner before sending `replace: true`.
 - These stay as today:
   - it listens on `127.0.0.1` only
   - it checks the `Host` and `Origin` headers
@@ -260,7 +260,7 @@ type ServerMsg =
   | { t: "term.data"; term: string; data: string }
   | { t: "term.exit"; term: string; code: number }
   | { t: "result"; id: number; ok: true; data: unknown }
-  | { t: "result"; id: number; ok: false; error: string; code?: "profile-mismatch" | "unknown-profile" | "too-many-nodes" }
+  | { t: "result"; id: number; ok: false; error: string; code?: "profile-mismatch" | "needs-recreate" | "unknown-profile" | "too-many-nodes" }
 
 interface ProfileInfo { name: string; title: string; maxNodes: number }
 interface NodeInfo { n: number; container: string; phase: SandboxPhase; engine?: string }
@@ -328,7 +328,7 @@ modules:
         objective: …
 ```
 
-A lesson's front matter may set `sandbox: none`, or a partial requirement, over its module's. The effective requirement is lesson over module over course.
+A lesson's front matter may set `sandbox: none`, or a partial requirement, over its module's. The effective requirement is lesson over module over course. The compiler resolves it into the outline (`Module.sandbox` and `LessonRef.sandbox`), so the shell knows whether to offer the terminal without loading the lesson.
 
 ### New and changed blocks
 
@@ -350,9 +350,10 @@ A lesson's front matter may set `sandbox: none`, or a partial requirement, over 
 
 - The shared SVG building blocks (today's `src/learn/diagrams/kit.tsx`) move to `@switchyard/diagrams`.
 - Each course keeps its own diagrams in `courses/<id>/diagrams/`:
-  - `names.ts` exports `DIAGRAM_NAMES`
-  - `registry.tsx` maps each name to `() => import("./x.tsx")`
-- The Vite plugin exposes `loadDiagram(course, name)`, so only the current course's diagram chunks load.
+  - `names.json` is a JSON array of names
+  - `registry.tsx` exports `DIAGRAMS: Record<string, ComponentType<{ caption?: string }>>`
+  - a course test checks that the registry's keys equal `names.json`
+- The Vite plugin exposes `loadDiagrams(course)`, which imports that course's `registry.tsx` as one lazy chunk, so one course's diagrams never load for another.
 
 ### New validation (fails `check` and the build, with file and line)
 
@@ -363,6 +364,7 @@ A lesson's front matter may set `sandbox: none`, or a partial requirement, over 
 - Exams contain no optional tasks.
 - A module with no sandbox has no tasks or exercises, and neither does a lesson with `sandbox: none`.
 - `status` is `draft` or `published`.
+- Reserved IDs are rejected: a module can't be named `resources`, and a lesson can't be named `exam`. Both would collide with routes.
 
 ### Progress migration
 
