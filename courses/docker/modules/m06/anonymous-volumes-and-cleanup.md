@@ -42,16 +42,16 @@ A volume gets a random 64-character name when nobody names it. Two things create
 - An image that declares `VOLUME /path` in its Dockerfile. Every container from it gets a fresh anonymous volume at that path, unless you mount something there yourself.
 
 ```console
-$ docker image inspect -f '{{json .Config.Volumes}}' redis:alpine
-{"/data":{}}
-$ docker run -d --name redis-anon redis:alpine
-$ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}' redis-anon
-volume 7ae6cdcea9e270b93f110e661493baec04e6749f3f6a731ecf963de928cffe2e /data
+$ docker image inspect -f '{{json .Config.Volumes}}' registry:3
+{"/var/lib/registry":{}}
+$ docker run -d --name reg-anon registry:3
+$ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}' reg-anon
+volume 7ae6cdcea9e270b93f110e661493baec04e6749f3f6a731ecf963de928cffe2e /var/lib/registry
 ```
 
-Docker labels them `com.docker.volume.anonymous`, and they are not reused: the next `docker run redis:alpine` gets another new volume. Run a database image a few dozen times while experimenting and you have a few dozen orphaned volumes.
+Docker labels them `com.docker.volume.anonymous`, and they are not reused: the next `docker run registry:3` gets another new volume. Run an image like this a few dozen times while experimenting and you have a few dozen orphaned volumes.
 
-To keep a database's data across containers, give it a **named** volume at the declared path: `-v redis-data:/data`.
+Which images declare a `VOLUME` changes over time (recent `redis:alpine` images no longer do), so check `.Config.Volumes` rather than assume. To keep the data across containers, give it a **named** volume at the declared path: `-v registry-data:/var/lib/registry`.
 
 ## What removes a volume, and what does not
 
@@ -143,26 +143,26 @@ pattern: '^docker volume prune ((-af|-fa|-a -f|-f -a|--all --force|--force --all
 ## Practice
 
 ```task
-id: redis-anon
+id: anon-volume
 title: Remove a container with its anonymous volume
 goal: |
-  Run `redis:alpine` in the background as `redis-anon`. Save the name of its anonymous volume into `/root/lab/m06/anon.txt`, then remove the container **together with** that volume in one command.
+  Run `registry:3` in the background as `reg-anon`. Save the name of its anonymous volume into `/root/lab/m06/anon.txt`, then remove the container **together with** that volume in one command.
 hints:
-  - "`docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' redis-anon > /root/lab/m06/anon.txt`"
-  - "`docker rm -fv redis-anon`"
+  - "`docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' reg-anon > /root/lab/m06/anon.txt`"
+  - "`docker rm -fv reg-anon`"
 setup: mkdir -p /root/lab/m06
 checks:
   - name: anon.txt holds a volume name
     run: grep -cxE '[0-9a-f]{64}' /root/lab/m06/anon.txt
     expect: "1"
   - name: That volume is gone, and so is the container
-    run: '! docker volume inspect "$(cat /root/lab/m06/anon.txt)" >/dev/null 2>&1 && ! docker inspect redis-anon >/dev/null 2>&1 && echo removed'
+    run: '! docker volume inspect "$(cat /root/lab/m06/anon.txt)" >/dev/null 2>&1 && ! docker inspect reg-anon >/dev/null 2>&1 && echo removed'
     expect: removed
 solution: |
   mkdir -p /root/lab/m06
-  docker run -d --name redis-anon redis:alpine
-  docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' redis-anon > /root/lab/m06/anon.txt
-  docker rm -fv redis-anon
+  docker run -d --name reg-anon registry:3
+  docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' reg-anon > /root/lab/m06/anon.txt
+  docker rm -fv reg-anon
 ```
 
 ```task

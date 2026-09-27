@@ -5,7 +5,7 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses >/dev/null
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
 files: files/

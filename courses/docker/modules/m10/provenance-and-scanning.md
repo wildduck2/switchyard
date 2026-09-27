@@ -182,33 +182,35 @@ solution: |
   cd /root
 ```
 
-```exercise
+```task
 id: pin-base
 title: Pin the base image
-prompt: |
-  Pin this Dockerfile's base image to the **digest** of the `alpine:3.22` image in your sandbox, keeping the tag in the reference for readability.
+goal: |
+  The button below writes `/root/lab/m10/pinned/Dockerfile` with `FROM alpine:3.22`. Pin its base image to the **digest** of the `alpine:3.22` image in your sandbox, keeping the tag in the reference for readability, then build it.
 
-  The checker compares your digest with `docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22` and builds the image.
-file: /root/lab/m10/pinned/Dockerfile
-lang: dockerfile
-starter: |
-  FROM alpine:3.22
-  RUN echo pinned > /pinned.txt
-  CMD ["cat", "/pinned.txt"]
-lint:
-  - name: FROM names a tag and a digest
-    match: '^FROM alpine:3\.22@sha256:[0-9a-f]{64}'
-before: docker pull -q alpine:3.22 >/dev/null 2>&1; true
+  The checker compares your digest with `docker images --digests --format '{{.Digest}}' alpine:3.22`.
+setup: |
+  docker pull -q alpine:3.22 >/dev/null
+  mkdir -p /root/lab/m10/pinned && cd /root/lab/m10/pinned
+  [ -f Dockerfile ] || printf 'FROM alpine:3.22\nRUN echo pinned > /pinned.txt\nCMD ["cat", "/pinned.txt"]\n' > Dockerfile
 checks:
+  - name: FROM names the tag and a digest
+    run: grep -Eo '^FROM alpine:3\.22@sha256:[0-9a-f]{64}' /root/lab/m10/pinned/Dockerfile | cut -c1-24
+    expect: 'FROM alpine:3.22@sha256:'
   - name: The digest is alpine:3.22's
     run: '[ "$(sed -n "s/^FROM alpine:3.22@//p" /root/lab/m10/pinned/Dockerfile)" = "$(docker images --digests --format "{{.Digest}}" alpine:3.22)" ] && echo pinned'
     expect: pinned
   - name: It builds and runs
     run: cd /root/lab/m10/pinned && docker build -q -t pinned:check . >/dev/null && docker run --rm pinned:check
     expect: pinned
+hints:
+  - "`docker images --digests --format '{{.Digest}}' alpine:3.22` prints just the digest."
+  - "`sed -i` can rewrite the `FROM` line in place."
 solution: |
-  # your digest may differ: take it from docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22
-  FROM alpine:3.22@sha256:62ae2a965de8f04298b060f77bed0534501f2290000e2861bb091b2b056956a8
-  RUN echo pinned > /pinned.txt
-  CMD ["cat", "/pinned.txt"]
+  cd /root/lab/m10/pinned
+  digest=$(docker images --digests --format '{{.Digest}}' alpine:3.22)
+  sed -i "s|^FROM alpine:3.22.*|FROM alpine:3.22@$digest|" Dockerfile
+  cat Dockerfile
+  docker build -t pinned .
+  cd /root
 ```
