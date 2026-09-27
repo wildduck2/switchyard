@@ -6,7 +6,7 @@ import { type ITheme, Terminal as XTerm } from "@xterm/xterm"
 import { useEffect, useRef } from "react"
 
 import { cn } from "@/lib/utils"
-import { runner } from "../engine/runner-client"
+import { runner } from "@/sandbox/runner-client"
 
 let probe: CanvasRenderingContext2D | null = null
 

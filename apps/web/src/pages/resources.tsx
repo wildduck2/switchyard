@@ -7,9 +7,9 @@ import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select"
 import { Skeleton } from "@/ui/skeleton"
-import { courses, moduleNumber, useResources } from "../content"
-import { RESOURCE_KINDS, type Course, type Resource, type ResourceIndex, type ResourceKind } from "../engine/types"
-import { domain, KINDS, ResourceRow } from "../components/resources"
+import { courses, moduleNumber, useResources } from "@/content"
+import { RESOURCE_KINDS, type Course, type Resource, type ResourceIndex, type ResourceKind } from "@switchyard/kit/types"
+import { domain, KINDS, ResourceRow } from "@/blocks/resources"
 
 type Entry = Resource & { source?: boolean }
 interface LessonGroup {

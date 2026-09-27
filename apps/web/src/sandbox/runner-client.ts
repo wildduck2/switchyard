@@ -4,8 +4,8 @@
  */
 import { useSyncExternalStore } from "react"
 
-import type { ExecResult } from "./grading"
-import { type ClientMsg, DEFAULT_RUNNER_PORT, PROTOCOL, type SandboxInfo, type ServerMsg } from "./protocol"
+import type { ExecResult } from "@switchyard/kit/grading"
+import { type ClientMsg, DEFAULT_RUNNER_PORT, PROTOCOL, type SandboxInfo, type ServerMsg } from "@switchyard/kit/protocol"
 
 export type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
 

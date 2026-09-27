@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** the docker build client talks to builders, each a BuildKit instance behind a driver */
 export function BuildxBuilders({ caption }: { caption?: string }) {

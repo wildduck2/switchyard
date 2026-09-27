@@ -13,7 +13,7 @@ import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
-import { DEFAULT_RUNNER_PORT } from "../src/learn/engine/protocol"
+import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
 import { Docker } from "./docker"
 import { Sandbox } from "./sandbox"
 import { startServer } from "./server"

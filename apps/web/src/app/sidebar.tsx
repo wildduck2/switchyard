@@ -21,11 +21,11 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from "@/ui/sidebar"
-import { courses, examKey, lessonKey } from "../content"
-import { examPassed, useProgress } from "../engine/progress"
-import type { Course, Module } from "../engine/types"
-import { StatusDot, useSandbox } from "../components/sandbox-status"
-import { StatusIcon, useLessonStatus, useModuleProgress } from "../components/status"
+import { courses, examKey, lessonKey } from "@/content"
+import { examPassed, useProgress } from "@/progress/store"
+import type { Course, Module } from "@switchyard/kit/types"
+import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { StatusIcon, useLessonStatus, useModuleProgress } from "@/blocks/status"
 
 function LessonLink({ course, module, lesson, active }: { course: Course; module: Module; lesson: Module["lessons"][number]; active: boolean }) {
   const status = useLessonStatus(lessonKey(course.id, module.id, lesson.id), lesson.ready)
@@ -139,7 +139,7 @@ function CourseTree({ course, route }: { course: Course; route: Route }) {
   )
 }
 
-export function LearnSidebar({ route }: { route: Route }) {
+export function AppSidebar({ route }: { route: Route }) {
   const sb = useSandbox()
   const page = route.page
   const nav = [

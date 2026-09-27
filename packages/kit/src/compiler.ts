@@ -23,7 +23,7 @@ import type {
   ResourceKind,
   Source,
   TaskItem,
-} from "./types.ts"
+} from "./types"
 import { RESOURCE_KINDS } from "./types"
 
 export class ContentError extends Error {

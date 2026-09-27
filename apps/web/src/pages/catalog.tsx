@@ -3,11 +3,11 @@ import { ArrowRightIcon, BookOpenTextIcon, FileCheck2Icon, TerminalSquareIcon } 
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card"
-import { courses, flatLessons } from "../content"
-import { useProgress } from "../engine/progress"
-import type { Course } from "../engine/types"
-import { StatusDot, useSandbox } from "../components/sandbox-status"
-import { ProgressRing, useCourseProgress } from "../components/status"
+import { courses, flatLessons } from "@/content"
+import { useProgress } from "@/progress/store"
+import type { Course } from "@switchyard/kit/types"
+import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { ProgressRing, useCourseProgress } from "@/blocks/status"
 
 /** the lesson to continue with: the last visited one if unfinished, else the first unfinished */
 export function useContinue(course: Course) {
@@ -84,7 +84,7 @@ const STEPS = [
   { icon: FileCheck2Icon, title: "Prove it in the exam", text: "Each module ends with a timed theory part and a practical part graded in the sandbox." },
 ]
 
-export function HomePage() {
+export function CatalogPage() {
   const sb = useSandbox()
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-10 md:px-8">

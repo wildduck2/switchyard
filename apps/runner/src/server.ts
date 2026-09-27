@@ -6,7 +6,7 @@ import crypto from "node:crypto"
 import http from "node:http"
 import { type WebSocket, WebSocketServer } from "ws"
 
-import { type ClientMsg, PROTOCOL, type ServerMsg } from "../src/learn/engine/protocol"
+import { type ClientMsg, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
 import type { Sandbox, Shell } from "./sandbox"
 
 export interface ServerOptions {

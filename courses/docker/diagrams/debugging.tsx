@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** stdout and stderr go through a logging driver; docker logs reads them back */
 export function LogFlow({ caption }: { caption?: string }) {

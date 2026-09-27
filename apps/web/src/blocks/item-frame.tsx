@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
-import type { ItemState } from "../engine/progress"
+import type { ItemState } from "@/progress/store"
 
 export type ItemStatus = "todo" | "passed" | "failed" | "skipped"
 

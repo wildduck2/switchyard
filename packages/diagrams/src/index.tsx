@@ -4,7 +4,7 @@
  */
 import { type ReactNode, useId } from "react"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@gentleduck/libs/cn"
 
 export function Figure({ children, caption, viewBox, minWidth = 560, label }: { children: ReactNode; caption?: string; viewBox: string; minWidth?: number; label: string }) {
   return (

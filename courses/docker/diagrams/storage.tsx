@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** each container gets its own thin writable layer on top of the shared, read-only image layers */
 export function WritableLayer({ caption }: { caption?: string }) {

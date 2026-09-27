@@ -8,21 +8,21 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button } from "@/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/ui/resizable"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
-import { getCourse, moduleNumber } from "../content"
-import { DEFAULT_RUNNER_PORT } from "../engine/protocol"
-import { runner } from "../engine/runner-client"
-import { CoursePage } from "../pages/course"
-import { ExamPage } from "../pages/exam"
-import { HomePage } from "../pages/home"
-import { LessonPage } from "../pages/lesson"
-import { ModulePage } from "../pages/module"
-import { NotFound } from "../pages/not-found"
-import { ProgressPage } from "../pages/progress"
-import { ResourcesPage } from "../pages/resources"
-import { SandboxPage } from "../pages/sandbox"
-import { StatusDot, useSandbox } from "../components/sandbox-status"
-import { TerminalDock } from "../components/terminal-dock"
-import { LearnSidebar } from "./learn-sidebar"
+import { getCourse, moduleNumber } from "@/content"
+import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
+import { runner } from "@/sandbox/runner-client"
+import { CoursePage } from "@/pages/course"
+import { ExamPage } from "@/pages/exam"
+import { CatalogPage } from "@/pages/catalog"
+import { LessonPage } from "@/pages/lesson"
+import { ModulePage } from "@/pages/module"
+import { NotFound } from "@/pages/not-found"
+import { ProgressPage } from "@/pages/progress"
+import { ResourcesPage } from "@/pages/resources"
+import { SandboxPage } from "@/pages/sandbox"
+import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { TerminalDock } from "@/sandbox/terminal-dock"
+import { AppSidebar } from "@/app/sidebar"
 
 const TERM_KEY = "switchyard.terminal"
 
@@ -106,7 +106,7 @@ function Crumbs({ route }: { route: Route }) {
 function Page({ route, query }: { route: Route; query: URLSearchParams }) {
   switch (route.page) {
     case "catalog":
-      return <HomePage />
+      return <CatalogPage />
     case "course":
       return <CoursePage courseId={route.course} />
     case "module":
@@ -126,7 +126,7 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
   }
 }
 
-export function LearnApp({ route, query }: { route: Route; query: URLSearchParams }) {
+export function AppShell({ route, query }: { route: Route; query: URLSearchParams }) {
   const [open, setOpen] = useTerminalOpen(route)
   const sb = useSandbox()
   const desktop = useMedia("(min-width: 1024px)")
@@ -157,7 +157,7 @@ export function LearnApp({ route, query }: { route: Route; query: URLSearchParam
 
   return (
     <SidebarProvider>
-      <LearnSidebar route={route} />
+      <AppSidebar route={route} />
       <SidebarInset className="h-svh min-w-0 overflow-hidden">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-background/80 px-3 backdrop-blur md:px-4">
           <SidebarTrigger className="-ms-1" />

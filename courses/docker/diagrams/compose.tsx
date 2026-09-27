@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** one compose.yaml becomes a project: a network, containers and volumes, all named after the project */
 export function ComposeModel({ caption }: { caption?: string }) {

@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** tag -> index -> per-platform manifest -> config + layers, each addressed by digest */
 export function ImageAnatomy({ caption }: { caption?: string }) {

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 declare module "virtual:courses" {
-  import type { Course, Exam, Lesson, ResourceIndex } from "@/learn/engine/types"
+  import type { Course, Exam, Lesson, ResourceIndex } from "@switchyard/kit/types"
   export const courses: Course[]
   /** key: "<course>/<module>/<lesson>" */
   export function loadLesson(key: string): Promise<Lesson | null>

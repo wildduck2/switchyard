@@ -3,15 +3,15 @@ import { lazy, Suspense, useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
-import { type CheckOutcome, evaluateCheck } from "../engine/grading"
-import type { ItemState } from "../engine/progress"
-import { runner } from "../engine/runner-client"
-import type { Check, ExerciseItem, TaskItem } from "../engine/types"
+import { type CheckOutcome, evaluateCheck } from "@switchyard/kit/grading"
+import type { ItemState } from "@/progress/store"
+import { runner } from "@/sandbox/runner-client"
+import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
 import { Feedback, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
-import { useSandbox } from "./sandbox-status"
+import { useSandbox } from "@/sandbox/sandbox-status"
 
 const CodeEditor = lazy(() => import("./code-editor").then((m) => ({ default: m.CodeEditor })))
 

@@ -11,7 +11,10 @@ export default defineConfig({
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
     },
+    dedupe: ["react", "react-dom"],
   },
+  // lessons, diagrams and shared packages live outside apps/web
+  server: { fs: { allow: [path.resolve(import.meta.dirname, "../..")] } },
   build: {
     chunkSizeWarningLimit: 700,
   },

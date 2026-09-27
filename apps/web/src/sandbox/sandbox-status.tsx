@@ -4,8 +4,8 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
-import { DEFAULT_RUNNER_PORT } from "../engine/protocol"
-import { type RunnerState, runner, useRunner } from "../engine/runner-client"
+import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
+import { type RunnerState, runner, useRunner } from "@/sandbox/runner-client"
 
 export type Tone = "ok" | "busy" | "off" | "bad"
 

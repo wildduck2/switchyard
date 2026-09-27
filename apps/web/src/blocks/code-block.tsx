@@ -3,9 +3,9 @@ import { useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
-import { runner } from "../engine/runner-client"
+import { runner } from "@/sandbox/runner-client"
 import { highlight } from "./highlight"
-import { CopyButton, useSandbox } from "./sandbox-status"
+import { CopyButton, useSandbox } from "@/sandbox/sandbox-status"
 
 const RUNNABLE = new Set(["sh", "bash", "shell"])
 

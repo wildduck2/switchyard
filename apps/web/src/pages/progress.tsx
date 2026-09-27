@@ -2,11 +2,11 @@ import { DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { Button } from "@/ui/button"
-import { courses, examKey, lessonKey } from "../content"
-import { bestAttempt, progress, useProgress } from "../engine/progress"
-import type { Course } from "../engine/types"
-import { Confirm } from "../components/confirm"
-import { ProgressRing, useCourseProgress } from "../components/status"
+import { courses, examKey, lessonKey } from "@/content"
+import { bestAttempt, progress, useProgress } from "@/progress/store"
+import type { Course } from "@switchyard/kit/types"
+import { Confirm } from "@/blocks/confirm"
+import { ProgressRing, useCourseProgress } from "@/blocks/status"
 
 function CourseStats({ course }: { course: Course }) {
   const p = useCourseProgress(course)

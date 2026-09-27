@@ -4,8 +4,8 @@ import { lazy, Suspense, useState } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
-import { runner } from "../engine/runner-client"
-import { Confirm } from "./confirm"
+import { runner } from "@/sandbox/runner-client"
+import { Confirm } from "@/blocks/confirm"
 import { ConnectSteps, StatusDot, useSandbox } from "./sandbox-status"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))

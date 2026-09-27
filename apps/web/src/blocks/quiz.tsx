@@ -3,9 +3,9 @@ import { useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
-import { correctIndexes, gradeCommand, gradeQuiz, seededOrder } from "../engine/grading"
-import type { ItemState } from "../engine/progress"
-import type { CommandItem, QuizItem } from "../engine/types"
+import { correctIndexes, gradeCommand, gradeQuiz, seededOrder } from "@switchyard/kit/grading"
+import type { ItemState } from "@/progress/store"
+import type { CommandItem, QuizItem } from "@switchyard/kit/types"
 import { Feedback, ItemFrame, statusOf } from "./item-frame"
 import { InlineMarkdown, Markdown } from "./markdown"
 

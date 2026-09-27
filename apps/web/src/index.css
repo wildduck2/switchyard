@@ -6,8 +6,10 @@
 @custom-variant dark (&:is(.dark *));
 
 /* duck-ui packages ship Tailwind class strings in their JS; let Tailwind see them */
-@source "../node_modules/@gentleduck/motion/dist";
-@source "../node_modules/@gentleduck/primitives/dist";
+@source "../../../node_modules/@gentleduck/motion/dist";
+@source "../../../node_modules/@gentleduck/primitives/dist";
+@source "../../../packages/diagrams/src";
+@source "../../../courses/*/diagrams";
 
 /* zinc theme */
 :root {

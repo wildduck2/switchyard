@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 export function ContainerVsVm({ caption }: { caption?: string }) {
   const vm = [20, 138, 256]

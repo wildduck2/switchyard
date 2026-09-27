@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** the capstone stack: web on front, cache on an internal back network, api on both */
 export function CapstoneArch({ caption }: { caption?: string }) {

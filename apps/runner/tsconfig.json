@@ -1,18 +1,7 @@
 {
-  "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.runner.tsbuildinfo",
-    "target": "ES2023",
-    "lib": ["ES2023"],
-    "module": "ESNext",
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "verbatimModuleSyntax": true,
-    "moduleDetection": "force",
-    "noEmit": true,
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "types": ["bun"]
-  },
-  "include": ["runner/**/*.ts"]
+  "extends": "@switchyard/tsconfig/bun.json",
+  "include": [
+    "src",
+    "test"
+  ]
 }

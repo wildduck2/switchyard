@@ -4,6 +4,30 @@
   "workspaces": {
     "": {
       "name": "switchyard",
+      "devDependencies": {
+        "@types/bun": "^1.3.10",
+        "turbo": "^2.11.4",
+        "typescript": "~5.9.3",
+      },
+    },
+    "apps/runner": {
+      "name": "@switchyard/runner",
+      "version": "0.1.0",
+      "dependencies": {
+        "@switchyard/kit": "workspace:*",
+        "ws": "^8.22.0",
+        "yaml": "^2.9.1",
+      },
+      "devDependencies": {
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/ws": "^8.18.1",
+        "typescript": "~5.9.3",
+      },
+    },
+    "apps/web": {
+      "name": "@switchyard/web",
+      "version": "0.1.0",
       "dependencies": {
         "@codemirror/commands": "^6.11.1",
         "@codemirror/lang-yaml": "^6.1.3",
@@ -20,6 +44,8 @@
         "@gentleduck/variants": "^1.0.0",
         "@gentleduck/vim": "^0.3.0",
         "@lezer/highlight": "^1.2.4",
+        "@switchyard/diagrams": "workspace:*",
+        "@switchyard/kit": "workspace:*",
         "@xterm/addon-fit": "^0.11.0",
         "@xterm/addon-web-links": "^0.12.0",
         "@xterm/xterm": "^6.0.0",
@@ -36,19 +62,67 @@
         "vaul": "^1.1.2",
       },
       "devDependencies": {
+        "@switchyard/tsconfig": "workspace:*",
         "@tailwindcss/vite": "^4.3.3",
         "@types/bun": "^1.3.10",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
-        "@types/ws": "^8.18.1",
         "@vitejs/plugin-react": "^6.1.1",
         "tailwindcss": "^4.3.3",
         "tw-animate-css": "^1.4.0",
         "typescript": "~5.9.3",
         "vite": "^8.3.1",
-        "ws": "^8.22.0",
+      },
+    },
+    "courses/docker": {
+      "name": "@switchyard/course-docker",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
+    "packages/diagrams": {
+      "name": "@switchyard/diagrams",
+      "version": "0.0.0",
+      "dependencies": {
+        "@gentleduck/libs": "^1.0.0",
+      },
+      "devDependencies": {
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
+    "packages/kit": {
+      "name": "@switchyard/kit",
+      "version": "0.0.0",
+      "dependencies": {
         "yaml": "^2.9.1",
       },
+      "devDependencies": {
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "typescript": "~5.9.3",
+      },
+    },
+    "packages/tsconfig": {
+      "name": "@switchyard/tsconfig",
+      "version": "0.0.0",
     },
   },
   "packages": {
@@ -194,6 +268,18 @@
 
     "@shikijs/vscode-textmate": ["@shikijs/vscode-textmate@10.0.2", "", {}, "sha512-83yeghZ2xxin3Nj8z1NMd/NCuca+gsYXswywDy5bHvwlWL8tpTQmzGeUuHd9FC3E/SBEMvzJRwWEOz5gGes9Qg=="],
 
+    "@switchyard/course-docker": ["@switchyard/course-docker@workspace:courses/docker"],
+
+    "@switchyard/diagrams": ["@switchyard/diagrams@workspace:packages/diagrams"],
+
+    "@switchyard/kit": ["@switchyard/kit@workspace:packages/kit"],
+
+    "@switchyard/runner": ["@switchyard/runner@workspace:apps/runner"],
+
+    "@switchyard/tsconfig": ["@switchyard/tsconfig@workspace:packages/tsconfig"],
+
+    "@switchyard/web": ["@switchyard/web@workspace:apps/web"],
+
     "@tailwindcss/node": ["@tailwindcss/node@4.3.3", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "enhanced-resolve": "^5.24.1", "jiti": "^2.7.0", "lightningcss": "1.32.0", "magic-string": "^0.30.21", "source-map-js": "^1.2.1", "tailwindcss": "4.3.3" } }, "sha512-/T8IKEsf9VTU6tLjgC7+sv2mOPtQxzE2jMw7u4Tt40Tx+QSZxpzh95/H6cMKoja9XuW7iMdLJYBB0o9G1CaAgg=="],
 
     "@tailwindcss/oxide": ["@tailwindcss/oxide@4.3.3", "", { "optionalDependencies": { "@tailwindcss/oxide-android-arm64": "4.3.3", "@tailwindcss/oxide-darwin-arm64": "4.3.3", "@tailwindcss/oxide-darwin-x64": "4.3.3", "@tailwindcss/oxide-freebsd-x64": "4.3.3", "@tailwindcss/oxide-linux-arm-gnueabihf": "4.3.3", "@tailwindcss/oxide-linux-arm64-gnu": "4.3.3", "@tailwindcss/oxide-linux-arm64-musl": "4.3.3", "@tailwindcss/oxide-linux-x64-gnu": "4.3.3", "@tailwindcss/oxide-linux-x64-musl": "4.3.3", "@tailwindcss/oxide-wasm32-wasi": "4.3.3", "@tailwindcss/oxide-win32-arm64-msvc": "4.3.3", "@tailwindcss/oxide-win32-x64-msvc": "4.3.3" } }, "sha512-krXjAikiaFSPaK/FkAQT5UTx3VormQaiZ5hBFlJZ9UFQGB/rwg1MZIhHAG9smMQRTdyJxP6Qt5MwMtdyU5FWrA=="],
@@ -223,6 +309,18 @@
     "@tailwindcss/oxide-win32-x64-msvc": ["@tailwindcss/oxide-win32-x64-msvc@4.3.3", "", { "os": "win32", "cpu": "x64" }, "sha512-yJ0pwIVc/nYeGoV02WtsN8KYyLQv7kyI2wDnkezyJlGGjkd4QLwDGAwl47YpPJeuI0M0ObaXGSPjvWDPeTPggw=="],
 
     "@tailwindcss/vite": ["@tailwindcss/vite@4.3.3", "", { "dependencies": { "@tailwindcss/node": "4.3.3", "@tailwindcss/oxide": "4.3.3", "tailwindcss": "4.3.3" }, "peerDependencies": { "vite": "^5.2.0 || ^6 || ^7 || ^8" } }, "sha512-yYU8cogLeSh/ms2jh8Fj7jaba/EWa7Ja6GoUqYZaraEuCI5YS6ms6ObZgjjedm+jm6XZjdNRWBpPP6Z86oOxcw=="],
+
+    "@turbo/darwin-64": ["@turbo/darwin-64@2.11.4", "", { "os": "darwin", "cpu": "x64" }, "sha512-fEmcQVa95k79tZjcay5b2A4cpR/VrlNUki4AN7EbA+32vj5C5rBUE1q3i2yOFxsB2n01sOlzIZ+s2p2zADCTig=="],
+
+    "@turbo/darwin-arm64": ["@turbo/darwin-arm64@2.11.4", "", { "os": "darwin", "cpu": "arm64" }, "sha512-SgXCVgBC1v+bdE6+KQGV6Kob7nBYo75zxzNFFuA4jLdM0J8lYamdTUoZSHLR0dy+kXVEYZqSC98CKqC17NG3Og=="],
+
+    "@turbo/linux-64": ["@turbo/linux-64@2.11.4", "", { "os": [ "linux", "android", ], "cpu": "x64" }, "sha512-MWM7Au6NPJMBmHJAzFzQ/PACYNRpBOqnBkj+7csdR+YhJ+0XBg4Z64wFwLnGFDac0gc+YlasWOZ5t05bGs54aQ=="],
+
+    "@turbo/linux-arm64": ["@turbo/linux-arm64@2.11.4", "", { "os": [ "linux", "android", ], "cpu": "arm64" }, "sha512-rRVOh0UNlLbKPuf70FokqjahO/hCGgBmgvZcNXUPayn8Wk0zXIsVoNKpr0UQUhhR+KMiibvBKkVAGDViDFQHKA=="],
+
+    "@turbo/windows-64": ["@turbo/windows-64@2.11.4", "", { "os": "win32", "cpu": "x64" }, "sha512-COr+++1GwDg09XbJdm3sP1gEQApeV43UknYP9h82qet1tAGJrGQAxKVTMrf2JMsMw8MkJRnQj3gAVuQmV1kIyQ=="],
+
+    "@turbo/windows-arm64": ["@turbo/windows-arm64@2.11.4", "", { "os": "win32", "cpu": "arm64" }, "sha512-gh5lwDA2d4aBdLvTANhFsFEgxbBqKZ4m4dCyChw9GoX8b+Esk8H3p25Q+rlWCUVJ2o6Hne10ZTL0QSFfWD4gIA=="],
 
     "@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 
@@ -545,6 +643,8 @@
     "trough": ["trough@2.2.0", "", {}, "sha512-tmMpK00BjZiUyVyvrBK7knerNgmgvcV/KLVyuma/SC+TQN167GrMRciANTz09+k3zW8L8t60jWO1GpfkZdjTaw=="],
 
     "tslib": ["tslib@2.8.1", "", {}, "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="],
+
+    "turbo": ["turbo@2.11.4", "", { "optionalDependencies": { "@turbo/darwin-64": "2.11.4", "@turbo/darwin-arm64": "2.11.4", "@turbo/linux-64": "2.11.4", "@turbo/linux-arm64": "2.11.4", "@turbo/windows-64": "2.11.4", "@turbo/windows-arm64": "2.11.4" }, "bin": { "turbo": "bin/turbo" } }, "sha512-nedZtJ2hjWpU/JBFq7Aj1GQBxQ56si+kIUmNZBUX35O35TIuhSBR6/u3yHHmk81U+RBdBcVjvLQ3/iOFzMwKsA=="],
 
     "tw-animate-css": ["tw-animate-css@1.4.0", "", {}, "sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ=="],
 

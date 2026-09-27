@@ -1,9 +1,9 @@
 import { CheckIcon, LockIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { examKey, lessonKey } from "../content"
-import { bestAttempt, examPassed, useProgress } from "../engine/progress"
-import type { Course, Module } from "../engine/types"
+import { examKey, lessonKey } from "@/content"
+import { bestAttempt, examPassed, useProgress } from "@/progress/store"
+import type { Course, Module } from "@switchyard/kit/types"
 
 export type LessonStatus = "done" | "started" | "todo" | "planned"
 

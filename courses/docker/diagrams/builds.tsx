@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** docker build: the context (minus .dockerignore) goes to BuildKit, which runs the Dockerfile and stores an image */
 export function BuildFlow({ caption }: { caption?: string }) {

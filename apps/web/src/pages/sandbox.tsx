@@ -1,10 +1,10 @@
 import { BoxIcon, LaptopIcon, LockKeyholeIcon, RotateCcwIcon, ShieldCheckIcon, Trash2Icon, UnplugIcon } from "lucide-react"
 
 import { Button } from "@/ui/button"
-import { runner } from "../engine/runner-client"
-import { Confirm } from "../components/confirm"
-import { ConnectSteps, StatusDot, useSandbox } from "../components/sandbox-status"
-import { TerminalDock } from "../components/terminal-dock"
+import { runner } from "@/sandbox/runner-client"
+import { Confirm } from "@/blocks/confirm"
+import { ConnectSteps, StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { TerminalDock } from "@/sandbox/terminal-dock"
 
 /** 8080,8081,…,8089,9090 → "8080-8089, 9090" */
 function portRanges(ports: number[]) {

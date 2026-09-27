@@ -1,9 +1,9 @@
 /**
  * Vite plugin for course content.
  *
- *   content/courses/<course>/course.yaml          outline: modules and lessons
- *   content/courses/<course>/<module>/<lesson>.md lesson (Markdown + interactive blocks)
- *   content/courses/<course>/<module>/exam.yaml   module exam
+ *   courses/<course>/course.yaml                   outline: modules and lessons
+ *   courses/<course>/modules/<module>/<lesson>.md  lesson (Markdown + interactive blocks)
+ *   courses/<course>/modules/<module>/exam.yaml    module exam
  *
  * `import { courses, loadLesson, loadExam } from "virtual:courses"` gives the outlines and
  * lazy loaders; each lesson and exam is compiled at build time into its own chunk, and
@@ -13,8 +13,8 @@ import fs from "node:fs"
 import path from "node:path"
 import type { Plugin } from "vite"
 
-import { compileCourse, compileExam, compileLesson, courseResources, expandIncludes, lessonLinks, lessonMinutes } from "../src/learn/engine/compiler.ts"
-import { DIAGRAM_NAMES } from "../src/learn/diagrams/names.ts"
+import { compileCourse, compileExam, compileLesson, courseResources, expandIncludes, lessonLinks, lessonMinutes } from "@switchyard/kit/compiler"
+import { DIAGRAM_NAMES } from "../../../courses/docker/diagrams/names.ts"
 
 const VIRTUAL = "virtual:courses"
 const RESOLVED = "\0virtual:courses"
@@ -36,10 +36,11 @@ export function courses(opts: { dir?: string } = {}): Plugin {
       if (!fs.existsSync(file)) continue
       const lessons = new Map<string, { minutes: number; file: string }>()
       const exams = new Map<string, string>()
-      for (const m of fs.readdirSync(cdir, { withFileTypes: true })) {
+      const mdir = path.join(cdir, "modules")
+      for (const m of fs.existsSync(mdir) ? fs.readdirSync(mdir, { withFileTypes: true }) : []) {
         if (!m.isDirectory()) continue
-        for (const f of fs.readdirSync(path.join(cdir, m.name))) {
-          const full = path.join(cdir, m.name, f)
+        for (const f of fs.readdirSync(path.join(mdir, m.name))) {
+          const full = path.join(mdir, m.name, f)
           if (f === "exam.yaml") exams.set(m.name, full)
           else if (f.endsWith(".md")) lessons.set(`${m.name}/${f.slice(0, -3)}`, { minutes: lessonMinutes(fs.readFileSync(full, "utf8"), full), file: full })
         }
@@ -53,8 +54,9 @@ export function courses(opts: { dir?: string } = {}): Plugin {
     name: "switchyard-courses",
     enforce: "pre",
     configResolved(cfg) {
-      root = cfg.root
-      dir = path.resolve(root, opts.dir ?? "content/courses")
+      // content paths in errors are relative to the repo root
+      root = path.resolve(cfg.root, "../..")
+      dir = path.resolve(root, opts.dir ?? "courses")
     },
     resolveId(id) {
       if (id === VIRTUAL) return RESOLVED

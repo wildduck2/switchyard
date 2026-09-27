@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { courses, loadExam, loadLesson, loadResources } from "virtual:courses"
 
-import type { Course, Exam, Gradable, Lesson, LessonRef, Module, ResourceIndex } from "./engine/types"
+import type { Course, Exam, Gradable, Lesson, LessonRef, Module, ResourceIndex } from "@switchyard/kit/types"
 
 export { courses }
 

@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** health states and the transitions between them */
 export function HealthStates({ caption }: { caption?: string }) {

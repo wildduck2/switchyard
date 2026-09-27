@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** the layers of protection around a container process, from outside in */
 export function SecurityLayers({ caption }: { caption?: string }) {

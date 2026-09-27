@@ -15,12 +15,12 @@ import os from "node:os"
 import path from "node:path"
 import WebSocket from "ws"
 
-import { compileExam, compileLesson, expandIncludes } from "../src/learn/engine/compiler"
-import { evaluateCheck } from "../src/learn/engine/grading"
-import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type ServerMsg } from "../src/learn/engine/protocol"
-import type { Check, ExerciseItem, TaskItem } from "../src/learn/engine/types"
+import { compileExam, compileLesson, expandIncludes } from "@switchyard/kit/compiler"
+import { evaluateCheck } from "@switchyard/kit/grading"
+import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
+import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 
-const root = path.resolve(import.meta.dirname, "../content/courses")
+const root = path.resolve(import.meta.dirname, "../../../courses")
 const args = process.argv.slice(2)
 const negative = args.includes("--negative")
 const [scope = "", only = ""] = args.filter((a) => !a.startsWith("--"))
@@ -100,9 +100,9 @@ type Item = { where: string; item: TaskItem | ExerciseItem }
 const items: Item[] = []
 for (const course of fs.readdirSync(root)) {
   const cdir = path.join(root, course)
-  if (!fs.statSync(cdir).isDirectory()) continue
-  for (const mod of fs.readdirSync(cdir)) {
-    const mdir = path.join(cdir, mod)
+  if (!fs.existsSync(path.join(cdir, "modules"))) continue
+  for (const mod of fs.readdirSync(path.join(cdir, "modules"))) {
+    const mdir = path.join(cdir, "modules", mod)
     if (!fs.statSync(mdir).isDirectory() || (scope && !`${course}/${mod}`.startsWith(scope))) continue
     for (const f of fs.readdirSync(mdir).sort()) {
       const full = path.join(mdir, f)

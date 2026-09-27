@@ -2,10 +2,11 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "bun:test"
 
-import { DIAGRAM_NAMES } from "../diagrams/names"
-import { compileCourse, compileExam, compileLesson, ContentError, expandIncludes, lessonMinutes } from "./compiler"
-import { evaluateCheck, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, seededOrder } from "./grading"
-import type { CommandItem, QuizItem } from "./types"
+import { compileCourse, compileExam, compileLesson, ContentError, expandIncludes, lessonMinutes } from "../src/compiler"
+import { evaluateCheck, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, seededOrder } from "../src/grading"
+import type { CommandItem, QuizItem } from "../src/types"
+
+const DIAGRAM_NAMES = ["container-vs-vm"]
 
 const lesson = (body: string, fm = "id: x\ntitle: X") => compileLesson(`---\n${fm}\n---\n${body}`, "x.md")
 
@@ -146,20 +147,22 @@ describe("expandIncludes", () => {
 })
 
 describe("course content", () => {
-  const root = path.resolve(__dirname, "../../../content/courses")
+  const root = path.resolve(import.meta.dir, "../../../courses")
   for (const course of fs.readdirSync(root)) {
     const cdir = path.join(root, course)
-    it(`${course} compiles`, () => {
+    const mdir = path.join(cdir, "modules")
+    it(`${course} compiles`, async () => {
+      const { DIAGRAM_NAMES: names } = await import(path.join(cdir, "diagrams/names.ts"))
       const lessons = new Map<string, { minutes: number }>()
       const exams = new Set<string>()
-      for (const m of fs.readdirSync(cdir, { withFileTypes: true })) {
+      for (const m of fs.readdirSync(mdir, { withFileTypes: true })) {
         if (!m.isDirectory()) continue
-        for (const f of fs.readdirSync(path.join(cdir, m.name))) {
+        for (const f of fs.readdirSync(path.join(mdir, m.name))) {
           if (!f.endsWith(".md") && f !== "exam.yaml") continue
-          const full = path.join(cdir, m.name, f)
+          const full = path.join(mdir, m.name, f)
           const src = expandIncludes(fs.readFileSync(full, "utf8"), full, (p) => fs.readFileSync(p, "utf8"))
           if (f.endsWith(".md")) {
-            const l = compileLesson(src, f, { diagrams: DIAGRAM_NAMES })
+            const l = compileLesson(src, f, { diagrams: names })
             expect(l.id).toBe(f.replace(/\.md$/, ""))
             lessons.set(`${m.name}/${l.id}`, { minutes: l.minutes })
           } else if (f === "exam.yaml") {

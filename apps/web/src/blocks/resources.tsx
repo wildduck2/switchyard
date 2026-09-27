@@ -14,7 +14,7 @@ import {
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import type { Resource, ResourceKind, Source } from "../engine/types"
+import type { Resource, ResourceKind, Source } from "@switchyard/kit/types"
 import { InlineMarkdown } from "./markdown"
 
 export const KINDS: Record<ResourceKind, { label: string; plural: string; icon: LucideIcon }> = {

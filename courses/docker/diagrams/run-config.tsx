@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** how ENTRYPOINT and CMD combine into the process Docker starts, and what each override replaces */
 export function EntrypointAndCmd({ caption }: { caption?: string }) {

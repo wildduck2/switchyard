@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, LibraryBigIcon } from "lucide-react"
 
-import { getCourse } from "../content"
+import { getCourse } from "@/content"
 import { ModuleCard } from "./course"
 import { NotFound } from "./not-found"
 

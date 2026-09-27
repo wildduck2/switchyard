@@ -1,9 +1,9 @@
 import { BugIcon, InfoIcon, LightbulbIcon, TriangleAlertIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { DIAGRAMS } from "../diagrams"
-import { progress, useProgress } from "../engine/progress"
-import type { Block } from "../engine/types"
+import { DIAGRAMS } from "../../../../courses/docker/diagrams/registry"
+import { progress, useProgress } from "@/progress/store"
+import type { Block } from "@switchyard/kit/types"
 import { Markdown } from "./markdown"
 import { CommandBlock, QuizBlock } from "./quiz"
 import { ExerciseBlock, TaskBlock } from "./task"

@@ -1,4 +1,4 @@
-import { Arrow, Box, Figure, Text } from "./kit"
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 
 /** bridge, host and none: how much of the network a container gets */
 export function NetworkDrivers({ caption }: { caption?: string }) {
