@@ -7,11 +7,9 @@ import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 import net from "node:net"
 import path from "node:path"
-import { StringDecoder } from "node:string_decoder"
-import type { Duplex } from "node:stream"
 
 import type { ExecResult, SandboxInfo } from "@switchyard/kit/protocol-v1"
-import { Docker, DockerError, demux, tarFile } from "./docker"
+import { type Docker, type DockerError, demux, type RawStream, tarFiles } from "./docker"
 
 export const LABEL = "dev.switchyard"
 
@@ -274,7 +272,7 @@ export class Sandbox extends EventEmitter {
     const dir = path.posix.dirname(file)
     await this.execRaw(["mkdir", "-p", dir], 10_000)
     await this.docker.buffer("PUT", `/containers/${this.id}/archive?path=${encodeURIComponent(dir)}`, {
-      raw: tarFile(path.posix.basename(file), Buffer.from(content), mode),
+      raw: tarFiles([{ name: path.posix.basename(file), content: new TextEncoder().encode(content), mode }]),
       contentType: "application/x-tar",
     })
   }
@@ -334,11 +332,11 @@ export class Sandbox extends EventEmitter {
         Cmd: SHELL,
       },
     }))!
-    const sock: Duplex = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
+    const sock: RawStream = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
     const shell = new EventEmitter() as Shell
-    const dec = new StringDecoder("utf8")
+    const dec = new TextDecoder()
     let closed = false
-    sock.on("data", (b: Buffer) => shell.emit("data", dec.write(b)))
+    sock.onData((b) => shell.emit("data", dec.decode(b, { stream: true })))
     const finish = async () => {
       if (closed) return
       closed = true
@@ -346,9 +344,7 @@ export class Sandbox extends EventEmitter {
       const info = await this.docker.json<{ ExitCode: number | null }>("GET", `/exec/${ex.Id}/json`).catch(() => null)
       shell.emit("exit", info?.ExitCode ?? 0)
     }
-    sock.on("end", finish)
-    sock.on("close", finish)
-    sock.on("error", finish)
+    sock.onClose(finish)
     shell.write = (d) => {
       if (!closed) sock.write(d)
     }
@@ -359,7 +355,6 @@ export class Sandbox extends EventEmitter {
     shell.close = () => {
       if (closed) return
       sock.end()
-      sock.destroy()
       const kill = `for p in /proc/[0-9]*; do grep -q 'SWITCHYARD_SESSION=${session}' "$p/environ" 2>/dev/null && kill -HUP "\${p#/proc/}" 2>/dev/null; done; true`
       if (this.id) this.execRaw(["sh", "-c", kill], 10_000).catch(() => {})
     }

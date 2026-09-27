@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "bun src/index.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test"
   },
   "dependencies": {
     "@switchyard/kit": "workspace:*",
