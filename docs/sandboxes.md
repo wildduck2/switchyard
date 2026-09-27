@@ -1,0 +1,159 @@
+# Sandboxes
+
+A sandbox is where a learner's commands run: one to nine containers ("nodes") on the learner's own machine, started by the runner (`apps/runner`) from a **profile** in `sandboxes/`. The web app never runs anything itself. It talks to the runner over a WebSocket on `127.0.0.1` and asks for a profile by name.
+
+```
+browser ──ws://127.0.0.1:4839──▶ runner (Bun) ──Docker API──▶ switchyard-docker-1  (node1)
+                                                          ├──▶ switchyard-docker-2  (node2)
+                                                          └──  network switchyard-docker
+```
+
+Courses say which profile they need (see [authoring.md](authoring.md#sandbox-requirements)). The runner only starts profiles it finds in the repo, so a page can never name an image, a command or a mount.
+
+## Running the runner
+
+```sh
+bun run runner                                       # the app on localhost
+bun run runner --origin https://your-app.vercel.app  # also accept a deployed app
+```
+
+It needs Docker running and Bun 1.3 or newer. On start it removes nodes, builders and networks left behind by an earlier run, then prints a pairing link. Open it, or paste the pairing code on the Sandbox page. Stopping it with Ctrl-C removes the sandbox.
+
+| Flag | Default | |
+| --- | --- | --- |
+| `--port <n>` | `4839` | port on `127.0.0.1` |
+| `--origin <url>` | localhost only | also accept the app from this origin; repeatable |
+| `--app-url <url>` | `http://localhost:5173` | the app address used in the pairing link |
+| `--memory <MiB>` | the profile's | memory per node |
+| `--cpus <n>` | the profile's | CPUs per node |
+| `--ports <list>` | the profile's | node 1 ports published on `127.0.0.1`, for example `8080-8089,9090` |
+| `--idle <minutes>` | `60` | remove the sandbox after this long with no app connected; `0` means never |
+| `--new-token` | | forget the saved pairing code and make a new one |
+
+The runner reads the profiles when it starts, so restart it after editing one.
+
+## Profile format
+
+`sandboxes/<name>/profile.yaml`. The Docker profile, with every field:
+
+```yaml
+name: docker                     # lowercase letters, digits and dashes; what courses ask for
+title: Docker Engine             # shown in the app
+description: >-                  # shown on the Sandbox page
+  Docker-in-Docker. Each node runs its own Docker Engine in a privileged container.
+base: docker:dind                # image the sandbox image is built from
+prepare: |                       # shell run once, in a container from `base`, to build the image
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps >/dev/null
+  mkdir -p /root/lab
+files: files/                    # optional: this folder's tree is copied to / before `prepare` runs
+entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]   # what each node runs
+privileged: true                 # default false
+shell: [bash, -l]                # the terminal's command
+workdir: /root/lab               # the learner's folder, created when a node is ready; default /root
+resources: { memory: 2048, cpus: 2 }   # per node; defaults 2048 MiB and 2 CPUs
+nodes: { default: 1, max: 3 }    # 1 to 9; defaults 1 and 1
+ports: [8080-8089, 9090]         # node 1 ports published on the learner's 127.0.0.1
+ready:
+  run: docker info --format '{{.ServerVersion}}'   # a node is ready when this exits 0
+  timeout: 60                    # seconds; default 60, at most 600
+reset: |                         # soft reset, run on every node
+  docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
+  find /root/lab -mindepth 1 -delete 2>/dev/null
+```
+
+The output of `ready.run` is shown as the node's engine version in the app. `services` is reserved and rejected for now.
+
+## How images are prepared
+
+The first time a profile starts, the runner:
+
+1. pulls `base` if it is not there,
+2. creates a container from it, copies the `files` tree into it with each file's mode, and runs `prepare` under `sh -c` with `set -e`,
+3. commits the result as `switchyard-sandbox-<name>:<hash>`, with the profile's `entrypoint` and the base image's environment and volumes.
+
+The tag is the first 12 hex characters of a SHA-256 over `base`, `prepare`, `entrypoint` and every file's path, mode and content. Editing any of them gives a new tag, so the next start rebuilds the image, and an unchanged profile reuses the image it built before. Changing any other field, such as `ready`, `reset`, `shell` or `nodes`, does not rebuild anything.
+
+A failing `prepare` stops the start and shows its last lines in the app.
+
+## Nodes and networking
+
+Each node is a container named `switchyard-<profile>-<n>` with the hostname `node<n>`, on a bridge network `switchyard-<profile>` where the others reach it by that name. So `curl node1:8080` and `docker swarm join … node1:2377` work between nodes.
+
+- Only node 1 publishes ports, and only on `127.0.0.1`. A port already in use on the machine is skipped with a log line.
+- Every node gets the same memory and CPU limits, a PID limit of 4096 and an init process.
+- Adding nodes to a running sandbox keeps the ones already there. A lesson that needs more nodes offers to add them.
+- Switching to another profile, or needing more memory than the running nodes have, recreates the sandbox. The app asks the learner first.
+
+Everything a learner creates lives inside the nodes, so resetting or removing them cleans up completely and nothing touches the containers and images already on the machine.
+
+## sandbox-dockerd
+
+The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/docker/files/usr/local/bin/`) instead of the stock entrypoint. It keeps `dockerd` running and restarts it on request, so lessons can change `/etc/docker/daemon.json` without killing the node:
+
+| Command | |
+| --- | --- |
+| `sandbox-dockerd restart` | restart `dockerd` and wait until it answers |
+| `sandbox-dockerd reload` | send `SIGHUP` to `dockerd`, which reloads the options that allow it |
+| `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
+| `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
+
+The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. The profile's `reset` ends with `config-reset`, so a soft reset also undoes daemon configuration changes.
+
+## Reset
+
+- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
+- **Recreate** (hard) throws every node away and starts the last requested sandbox again, pulled images included.
+
+The app asks before either. `bun run verify` soft-resets before each lesson and exam, and `--negative` also recreates the sandbox once at the start and soft-resets before every item.
+
+## Protocol
+
+The app and the runner exchange JSON messages over one WebSocket. The types are in `packages/kit/src/protocol.ts`; the current version is **2**.
+
+| From the app | |
+| --- | --- |
+| `hello {token, protocol}` | the first message: the pairing code and protocol version |
+| `sandbox.ensure {id, req, replace?}` | start, grow or (with `replace`) recreate the sandbox for `req = {profile, nodes, memory?}` |
+| `term.start {term, node, cols, rows}` | open the terminal for a node (`term` is `node<n>`) |
+| `term.input`, `term.resize`, `term.close` | drive that terminal |
+| `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node, for setup and checks |
+| `write {id, path, content, mode?, node?}` | write a file on a node, for exercises |
+| `reset {id, mode}` | `soft` or `hard` |
+
+| From the runner | |
+| --- | --- |
+| `welcome {protocol, version, profiles, sandbox}` | after a good `hello`: the profiles it offers and the sandbox state |
+| `denied {reason}` | bad pairing code or protocol version; the socket closes |
+| `sandbox {sandbox}` | the sandbox state changed: phase, profile, memory, nodes, ports |
+| `log {line}` | a runner log line, shown while a sandbox starts |
+| `term.data`, `term.exit` | terminal output and exit |
+| `result {id, ok, data \| error, code?}` | the answer to a request with an `id` |
+
+The sandbox phase is one of `starting`, `building`, `ready`, `resetting`, `error` or `stopped`. An `ensure` the runner cannot do without losing work fails with `profile-mismatch` or `needs-recreate`, and the app then asks the learner before sending it again with `replace: true`. `unknown-profile` means the runner is older than the app, and `too-many-nodes` means the request exceeds the profile's `nodes.max`.
+
+## Security
+
+- The runner listens on `127.0.0.1` only.
+- Before upgrading a connection it checks that the `Host` header names the runner itself, which blocks DNS rebinding, and that the `Origin` is localhost or one passed with `--origin`.
+- The first message must carry the pairing code, compared in constant time. The code is stored in `~/.config/switchyard/runner.json` (or under `$XDG_CONFIG_HOME`), and `--new-token` replaces it.
+- The browser sends profile names, node numbers and commands to run inside the nodes. It never picks an image, a mount or a container option.
+- The Docker profile's nodes are **privileged**, which Docker-in-Docker needs. A privileged container can reach the host kernel, so treat the sandbox as an isolated workspace, not a security boundary against hostile code.
+- With no app connected for `--idle` minutes (default 60), the runner removes the sandbox.
+
+Chrome asks once before a public site may talk to `127.0.0.1`. Safari blocks `ws://` from `https://` pages, so Safari users should run the app locally.
+
+## Windows
+
+The runner talks to Docker over a Unix socket, so on Windows it runs inside **WSL 2**:
+
+1. Install Docker Desktop with the WSL 2 backend and turn on integration for your distro, or install Docker Engine inside the distro.
+2. In the WSL 2 shell, install Bun, clone the repo, and run `bun install` and `bun run runner`.
+3. Open the app in a Windows browser. WSL 2 forwards `localhost` ports to Windows, so the pairing link and `127.0.0.1:4839` work as they do on macOS and Linux.
+
+The runner also finds Docker Desktop's socket on macOS and Linux, a rootless Docker socket, and `DOCKER_HOST` when it is a `unix://` or `tcp://` address.
+
+## Adding a profile
+
+1. Create `sandboxes/<name>/profile.yaml`, plus a `files/` folder if the image needs files.
+2. Restart the runner. The first start builds the image, and the Sandbox page lists the profile.
+3. Point a course, module or lesson at it with `sandbox: { profile: <name> }`, then run `bun run check` and `bun run verify <course>`.
