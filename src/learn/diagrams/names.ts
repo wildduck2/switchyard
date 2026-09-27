@@ -37,6 +37,9 @@ export const DIAGRAM_NAMES = [
   "security-layers",
   "daemon-socket",
   "secret-paths",
+  "health-states",
+  "stop-signals",
+  "tag-scheme",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

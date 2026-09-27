@@ -68,7 +68,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let marker = 0
 /** type lines into the shell and wait until they have all run */
 async function type(script: string, timeoutMs = 120_000) {
-  const lines = script.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#"))
+  // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
+  const lines = script.replace(/\s+$/, "").split("\n")
   for (const l of lines) {
     send({ t: "term.input", data: `${l}\r` })
     await sleep(l.includes(" -it ") ? 1500 : 250)
