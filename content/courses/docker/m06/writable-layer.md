@@ -32,6 +32,10 @@ resources:
     url: https://docs.docker.com/reference/cli/docker/container/cp/
     kind: reference
     note: "Copy files in and out of containers, running or stopped, including tar streams."
+  - title: "Container filesystem from scratch (iximiuz)"
+    url: https://labs.iximiuz.com/tutorials/container-filesystem-from-scratch
+    kind: lab
+    note: "Build a container's root filesystem and overlay mounts by hand to see what Docker does for you."
 ---
 
 ## Where writes go

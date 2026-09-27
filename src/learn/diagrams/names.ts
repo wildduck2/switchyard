@@ -24,6 +24,9 @@ export const DIAGRAM_NAMES = [
   "writable-layer",
   "mount-types",
   "volume-backup",
+  "network-drivers",
+  "embedded-dns",
+  "multi-network",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

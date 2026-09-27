@@ -10,7 +10,7 @@ export function Figure({ children, caption, viewBox, minWidth = 560, label }: { 
   return (
     <figure className="not-prose my-7">
       <div className="overflow-x-auto rounded-xl border bg-card px-3 py-4 sm:px-5">
-        <svg viewBox={viewBox} role="img" aria-label={label} className="mx-auto block h-auto w-full" style={{ minWidth }}>
+        <svg viewBox={viewBox} role="img" aria-label={label} className="mx-auto block h-auto w-full" style={{ minWidth, fontFeatureSettings: '"calt" 0, "liga" 0' }}>
           {children}
         </svg>
       </div>
