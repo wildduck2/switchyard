@@ -1,0 +1,141 @@
+import { ArrowRightIcon, ClockIcon, FileCheck2Icon } from "lucide-react"
+
+import { cn } from "@/lib/utils"
+import { Badge } from "@/ui/badge"
+import { Button } from "@/ui/button"
+import { getCourse, lessonKey } from "../content"
+import type { Course, Module } from "../engine/types"
+import { InlineMarkdown } from "../components/markdown"
+import { ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "../components/status"
+import { useContinue } from "./home"
+import { NotFound } from "./not-found"
+
+function LessonRow({ course, module, lesson, n }: { course: Course; module: Module; lesson: Module["lessons"][number]; n: number }) {
+  const status = useLessonStatus(lessonKey(course.id, module.id, lesson.id), lesson.ready)
+  const body = (
+    <>
+      <StatusIcon status={status} className="mt-0.5" />
+      <span className="min-w-0 flex-1">
+        <span className={cn("block text-sm font-medium", !lesson.ready && "text-muted-foreground")}>
+          <span className="me-1.5 text-muted-foreground tabular-nums">{n}.</span>
+          {lesson.title}
+        </span>
+        {lesson.objective && <InlineMarkdown className="mt-0.5 block text-xs leading-5 text-muted-foreground">{lesson.objective}</InlineMarkdown>}
+      </span>
+      {lesson.ready ? (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{lesson.minutes} min</span>
+      ) : (
+        <Badge variant="outline" size="sm" className="shrink-0 text-muted-foreground">
+          soon
+        </Badge>
+      )}
+    </>
+  )
+  return lesson.ready ? (
+    <a href={`#/learn/${course.id}/${module.id}/${lesson.id}`} className="flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent/60">
+      {body}
+    </a>
+  ) : (
+    <div className="flex items-start gap-3 px-3 py-2.5">{body}</div>
+  )
+}
+
+export function ModuleCard({ course, module, index, open }: { course: Course; module: Module; index: number; open?: boolean }) {
+  const p = useModuleProgress(course, module)
+  const planned = p.ready === 0
+  return (
+    <section className={cn("overflow-hidden rounded-xl border bg-card", planned && "bg-card/60")}>
+      <a href={`#/learn/${course.id}/${module.id}`} className="flex items-start gap-4 border-b px-5 py-4 transition-colors hover:bg-accent/40">
+        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums", planned ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground")}>
+          {index + 1}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">{module.title}</span>
+            {planned && (
+              <Badge variant="outline" size="sm" className="text-muted-foreground">
+                in the works
+              </Badge>
+            )}
+            {p.examPassed && (
+              <Badge variant="outline" size="sm" className="gap-1 border-success/30 bg-success/10 text-success">
+                <FileCheck2Icon className="size-3" />
+                Exam passed
+              </Badge>
+            )}
+          </span>
+          <span className="mt-1 block text-sm leading-6 text-muted-foreground">{module.outcome}</span>
+        </span>
+        {!planned && (
+          <ProgressRing value={p.done / p.ready} size={40}>
+            {p.done}/{p.ready}
+          </ProgressRing>
+        )}
+      </a>
+      {open !== false && (
+        <div className="flex flex-col p-2">
+          {module.lessons.map((l, i) => (
+            <LessonRow key={l.id} course={course} module={module} lesson={l} n={i + 1} />
+          ))}
+          {module.hasExam && (
+            <a href={`#/learn/${course.id}/${module.id}/exam`} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/60">
+              <FileCheck2Icon className={cn("size-4", p.examPassed ? "text-success" : "text-muted-foreground")} />
+              <span className="flex-1">Module exam</span>
+              <span className="text-xs text-muted-foreground">{p.examScore !== null ? `best ${Math.round(p.examScore)}%` : "theory and practical"}</span>
+            </a>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function CoursePage({ courseId }: { courseId: string }) {
+  const course = getCourse(courseId)
+  return course ? <CourseView course={course} /> : <NotFound />
+}
+
+function CourseView({ course }: { course: Course }) {
+  const p = useCourseProgress(course)
+  const next = useContinue(course)
+  const minutes = course.modules.flatMap((m) => m.lessons).reduce((a, l) => a + (l.minutes ?? 0), 0)
+  const firstPlanned = course.modules.findIndex((m) => !m.lessons.some((l) => l.ready))
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-10 md:px-8">
+      <header className="flex flex-col gap-4">
+        <div className="flex flex-wrap gap-1.5">
+          <Badge variant="secondary" size="sm">
+            {course.level}
+          </Badge>
+          <Badge variant="outline" size="sm" className="gap-1">
+            <ClockIcon className="size-3" />
+            {Math.round(minutes / 60) || 1} h ready, more coming
+          </Badge>
+        </div>
+        <h1 className="text-3xl font-semibold tracking-tight text-balance">{course.title}</h1>
+        <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          {next && (
+            <Button asChild>
+              <a href={next.href}>
+                {next.started ? "Continue" : p.done ? "Next lesson" : "Start with lesson 1"}
+                <ArrowRightIcon />
+              </a>
+            </Button>
+          )}
+          <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <ProgressRing value={p.ready ? p.done / p.ready : 0} size={28} stroke={3} />
+            {p.done} of {p.ready} available lessons done, {p.total} planned
+          </span>
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-4">
+        {course.modules.map((m, i) => (
+          <ModuleCard key={m.id} course={course} module={m} index={i} open={firstPlanned < 0 || i <= firstPlanned} />
+        ))}
+      </div>
+    </div>
+  )
+}

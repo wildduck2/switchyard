@@ -1,0 +1,182 @@
+/**
+ * Content model for the study engine. Courses are written as YAML and Markdown under
+ * /content/courses and compiled to these shapes at build time (see compiler.ts).
+ */
+
+export interface Source {
+  title: string
+  url: string
+}
+
+export const RESOURCE_KINDS = ["docs", "reference", "guide", "article", "video", "lab", "spec", "tool", "book"] as const
+export type ResourceKind = (typeof RESOURCE_KINDS)[number]
+
+/** a link to go further: shown at the end of a lesson and in the Resources library */
+export interface Resource extends Source {
+  kind: ResourceKind
+  /** one line on why it is worth opening */
+  note?: string
+}
+
+/** every link of one course, for the Resources page; built at build time, loaded lazily */
+export interface ResourceIndex {
+  course: string
+  /** course-wide picks from course.yaml */
+  general: Resource[]
+  lessons: { module: string; lesson: string; sources: Source[]; resources: Resource[] }[]
+}
+
+/* ---------- gradable items ---------- */
+
+export interface ChoiceOption {
+  text: string
+  correct: boolean
+  /** shown after answering, next to this option */
+  why?: string
+}
+
+/** single or multiple choice question */
+export interface QuizItem {
+  kind: "quiz"
+  id: string
+  question: string
+  options: ChoiceOption[]
+  /** true when more than one option is correct */
+  multiple: boolean
+  explain?: string
+  /** shuffle options when shown (default true) */
+  shuffle: boolean
+}
+
+/** "type the command" question, graded by exact match (after normalizing) or regex */
+export interface CommandItem {
+  kind: "command"
+  id: string
+  question: string
+  accept: string[]
+  pattern?: string
+  placeholder?: string
+  explain?: string
+}
+
+export interface Check {
+  name: string
+  /** shell command run inside the sandbox with sh -c */
+  run: string
+  /** stdout (trimmed) must equal this */
+  expect?: string
+  /** stdout (trimmed) must fully match this regex (multiline allowed) */
+  match?: string
+  /** expected exit code (default 0 unless expect/match is given, then any) */
+  exit?: number
+  /** seconds to wait before running */
+  wait?: number
+}
+
+/** hands-on task done in the sandbox terminal, graded by checks */
+export interface TaskItem {
+  kind: "task"
+  id: string
+  title: string
+  goal: string
+  hints: string[]
+  checks: Check[]
+  solution?: string
+  /** commands run in the sandbox when the learner asks to set up the task */
+  setup?: string
+}
+
+/** write a file (script, Dockerfile, compose file…) that is copied into the sandbox and graded */
+export interface ExerciseItem {
+  kind: "exercise"
+  id: string
+  title: string
+  prompt: string
+  /** absolute path in the sandbox the file is written to */
+  file: string
+  lang: string
+  starter: string
+  /** checks on the text itself, run in the browser */
+  lint: { name: string; match?: string; not?: string }[]
+  /** run in the sandbox right before the checks, for example to create containers the file acts on */
+  before?: string
+  checks: Check[]
+  solution?: string
+  setup?: string
+}
+
+export type Gradable = QuizItem | CommandItem | TaskItem | ExerciseItem
+
+/* ---------- lesson blocks ---------- */
+
+export type Block =
+  | { kind: "markdown"; md: string }
+  | { kind: "callout"; tone: "note" | "tip" | "warning" | "mistakes"; title?: string; md: string }
+  | { kind: "diagram"; name: string; caption?: string }
+  | Gradable
+
+export interface LessonMeta {
+  id: string
+  title: string
+  summary: string
+  minutes: number
+  objectives: string[]
+  /** the documentation the lesson is built on */
+  sources: Source[]
+  /** further reading, videos, labs and tools */
+  resources: Resource[]
+}
+
+export interface Lesson extends LessonMeta {
+  blocks: Block[]
+}
+
+/* ---------- exams ---------- */
+
+export interface Exam {
+  id: string
+  title: string
+  intro: string
+  /** percent needed to pass each part */
+  passPercent: number
+  /** time limit for the theory part */
+  minutes: number
+  /** questions drawn per attempt (all when 0 or more than the pool) */
+  draw: number
+  questions: (QuizItem | CommandItem)[]
+  practical: {
+    intro: string
+    /** run before the practical part starts */
+    setup?: string
+    tasks: TaskItem[]
+  }
+}
+
+/* ---------- course outline ---------- */
+
+export interface LessonRef {
+  id: string
+  title: string
+  objective: string
+  /** true when the lesson file exists */
+  ready: boolean
+  minutes?: number
+}
+
+export interface Module {
+  id: string
+  title: string
+  outcome: string
+  lessons: LessonRef[]
+  hasExam: boolean
+}
+
+export interface Course {
+  id: string
+  title: string
+  tagline: string
+  description: string
+  level: string
+  sandbox: { image: string; notes: string }
+  modules: Module[]
+}

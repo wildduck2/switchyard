@@ -1,0 +1,207 @@
+import { ArrowLeftIcon, ArrowRightIcon, CheckCircle2Icon, ClockIcon, FileCheck2Icon, RotateCcwIcon, TargetIcon } from "lucide-react"
+import { useEffect, useMemo } from "react"
+
+import { cn } from "@/lib/utils"
+import { Badge } from "@/ui/badge"
+import { Button } from "@/ui/button"
+import { Skeleton } from "@/ui/skeleton"
+import { flatLessons, getCourse, isGradable, lessonKey, moduleNumber, useLesson } from "../content"
+import { progress, useProgress } from "../engine/progress"
+import type { Course, Gradable, Lesson, Module } from "../engine/types"
+import { Blocks } from "../components/blocks"
+import { Confirm } from "../components/confirm"
+import { InlineMarkdown } from "../components/markdown"
+import { LessonResources } from "../components/resources"
+import { NotFound } from "./not-found"
+
+const KIND_LABEL: Record<Gradable["kind"], string> = { quiz: "question", command: "command", task: "task", exercise: "exercise" }
+
+function Outcome({ lessonKey: key, items, next, exam }: { lessonKey: string; items: Gradable[]; next?: { href: string; title: string }; exam?: string }) {
+  const s = useProgress((st) => st.lessons[key])
+  const done = items.filter((i) => s?.items[i.id]?.ok || s?.items[i.id]?.skipped)
+  const left = items.filter((i) => !(s?.items[i.id]?.ok || s?.items[i.id]?.skipped))
+  const complete = !!s?.completed
+  return (
+    <section className={cn("flex flex-col gap-4 rounded-xl border p-5", complete ? "border-success/30 bg-success/5" : "bg-card")}>
+      <div className="flex items-start gap-3">
+        {complete ? <CheckCircle2Icon className="mt-0.5 size-5 text-success" /> : <TargetIcon className="mt-0.5 size-5 text-muted-foreground" />}
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">{complete ? "Lesson complete" : items.length ? "Finish the lesson" : "Done reading?"}</h2>
+          <p className="text-sm text-muted-foreground">
+            {complete
+              ? "Nice work. Everything here is saved in this browser."
+              : items.length
+                ? `${done.length} of ${items.length} done. The lesson completes when every question and task passes.`
+                : "Mark it complete to move on."}
+          </p>
+        </div>
+      </div>
+      {!complete && left.length > 0 && (
+        <ul className="flex flex-col gap-1 text-sm">
+          {left.map((i) => (
+            <li key={i.id}>
+              <a href={`#item-${i.id}`} onClick={(e) => {
+                e.preventDefault()
+                document.getElementById(`item-${i.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                {"title" in i ? i.title : `A ${KIND_LABEL[i.kind]}`}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!complete && !items.length && (
+          <Button onClick={() => progress.complete(key)}>
+            <CheckCircle2Icon />
+            Mark as complete
+          </Button>
+        )}
+        {next && (
+          <Button asChild variant={complete ? "default" : "outline"}>
+            <a href={next.href}>
+              {next.title}
+              <ArrowRightIcon />
+            </a>
+          </Button>
+        )}
+        {!next && exam && (
+          <Button asChild variant={complete ? "default" : "outline"}>
+            <a href={exam}>
+              <FileCheck2Icon />
+              Take the module exam
+            </a>
+          </Button>
+        )}
+        {(s?.completed || Object.keys(s?.items ?? {}).length > 0) && (
+          <Confirm
+            title="Start this lesson over?"
+            description="Clears your answers and task results for this lesson. Your sandbox is not touched."
+            action="Start over"
+            onConfirm={() => progress.resetLesson(key)}
+          >
+            <Button variant="ghost" className="ms-auto text-muted-foreground">
+              <RotateCcwIcon />
+              Start over
+            </Button>
+          </Confirm>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function LessonView({ course, module, lesson }: { course: Course; module: Module; lesson: Lesson }) {
+  const key = lessonKey(course.id, module.id, lesson.id)
+  const items = useMemo(() => lesson.blocks.filter(isGradable), [lesson])
+  const all = flatLessons(course)
+  const idx = all.findIndex((l) => l.key === key)
+  const prev = all[idx - 1]
+  const next = all[idx + 1]
+  const inModule = module.lessons.filter((l) => l.ready)
+  const pos = inModule.findIndex((l) => l.id === lesson.id) + 1
+  const counts = items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.kind]: (a[i.kind] ?? 0) + 1 }), {})
+
+  useEffect(() => progress.visit(key), [key])
+
+  const nextLink =
+    next && next.module.id === module.id
+      ? { href: `#/learn/${course.id}/${next.module.id}/${next.lesson.id}`, title: `Next: ${next.lesson.title}` }
+      : next && !module.hasExam
+        ? { href: `#/learn/${course.id}/${next.module.id}/${next.lesson.id}`, title: `Next module: ${next.module.title}` }
+        : undefined
+
+  return (
+    <article className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-5 py-10 md:px-8">
+      <header className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <a href={`#/learn/${course.id}/${module.id}`} className="font-medium hover:text-foreground">
+            Module {moduleNumber(course, module.id)} · {module.title}
+          </a>
+          <span>·</span>
+          <span>
+            Lesson {pos} of {inModule.length}
+          </span>
+        </div>
+        <h1 className="text-3xl font-semibold tracking-tight text-balance">{lesson.title}</h1>
+        {lesson.summary && <InlineMarkdown className="block text-base leading-7 text-muted-foreground">{lesson.summary}</InlineMarkdown>}
+        <div className="flex flex-wrap gap-1.5">
+          <Badge variant="outline" size="sm" className="gap-1">
+            <ClockIcon className="size-3" />
+            {lesson.minutes} min
+          </Badge>
+          {Object.entries(counts).map(([k, n]) => (
+            <Badge key={k} variant="secondary" size="sm">
+              {n} {KIND_LABEL[k as Gradable["kind"]]}
+              {n > 1 ? "s" : ""}
+            </Badge>
+          ))}
+        </div>
+        {lesson.objectives.length > 0 && (
+          <div className="rounded-xl border bg-muted/30 px-5 py-4">
+            <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">You will be able to</p>
+            <ul className="flex flex-col gap-1.5 text-sm">
+              {lesson.objectives.map((o, i) => (
+                <li key={i} className="flex gap-2">
+                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <InlineMarkdown>{o}</InlineMarkdown>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </header>
+
+      <div className="flex flex-col">
+        <Blocks blocks={lesson.blocks} lessonKey={key} onItem={() => progress.settle(key, items.map((i) => i.id))} />
+      </div>
+
+      <LessonResources sources={lesson.sources} resources={lesson.resources} moduleHref={`#/resources?module=${module.id}`} />
+
+      <Outcome lessonKey={key} items={items} next={nextLink} exam={module.hasExam ? `#/learn/${course.id}/${module.id}/exam` : undefined} />
+
+      <nav className="grid grid-cols-2 gap-3 text-sm">
+        {prev ? (
+          <a href={`#/learn/${course.id}/${prev.module.id}/${prev.lesson.id}`} className="flex flex-col gap-0.5 rounded-lg border px-4 py-3 transition-colors hover:bg-accent/50">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <ArrowLeftIcon className="size-3" /> Previous
+            </span>
+            <span className="truncate font-medium">{prev.lesson.title}</span>
+          </a>
+        ) : (
+          <span />
+        )}
+        {next && (
+          <a href={`#/learn/${course.id}/${next.module.id}/${next.lesson.id}`} className="flex flex-col items-end gap-0.5 rounded-lg border px-4 py-3 text-end transition-colors hover:bg-accent/50">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              Next <ArrowRightIcon className="size-3" />
+            </span>
+            <span className="max-w-full truncate font-medium">{next.lesson.title}</span>
+          </a>
+        )}
+      </nav>
+    </article>
+  )
+}
+
+export function LessonPage({ courseId, moduleId, lessonId }: { courseId: string; moduleId: string; lessonId: string }) {
+  const course = getCourse(courseId)
+  const module = course?.modules.find((m) => m.id === moduleId)
+  const ref = module?.lessons.find((l) => l.id === lessonId)
+  const state = useLesson(lessonKey(courseId, moduleId, lessonId))
+  if (!course || !module || !ref) return <NotFound />
+  if (!ref.ready)
+    return <NotFound title={ref.title} text={`This lesson is still being written. It will teach you to ${ref.objective.charAt(0).toLowerCase()}${ref.objective.slice(1)}`} />
+  if (state.status === "loading")
+    return (
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-10 md:px-8">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-9 w-3/4" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="mt-6 h-40 w-full" />
+      </div>
+    )
+  if (state.status !== "ready") return <NotFound title="Could not load the lesson" text={state.status === "error" ? state.error : "The lesson file is missing."} />
+  return <LessonView course={course} module={module} lesson={state.data} />
+}

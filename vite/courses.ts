@@ -1,0 +1,132 @@
+/**
+ * Vite plugin for course content.
+ *
+ *   content/courses/<course>/course.yaml          outline: modules and lessons
+ *   content/courses/<course>/<module>/<lesson>.md lesson (Markdown + interactive blocks)
+ *   content/courses/<course>/<module>/exam.yaml   module exam
+ *
+ * `import { courses, loadLesson, loadExam } from "virtual:courses"` gives the outlines and
+ * lazy loaders; each lesson and exam is compiled at build time into its own chunk, and
+ * content errors fail the build with the file and line.
+ */
+import fs from "node:fs"
+import path from "node:path"
+import type { Plugin } from "vite"
+
+import { compileCourse, compileExam, compileLesson, courseResources, expandIncludes, lessonLinks, lessonMinutes } from "../src/learn/engine/compiler.ts"
+import { DIAGRAM_NAMES } from "../src/learn/diagrams/names.ts"
+
+const VIRTUAL = "virtual:courses"
+const RESOLVED = "\0virtual:courses"
+const VIRTUAL_RES = "virtual:course-resources"
+const RESOLVED_RES = "\0virtual:course-resources"
+
+export function courses(opts: { dir?: string } = {}): Plugin {
+  let root = process.cwd()
+  let dir = ""
+  const isContent = (id: string) => id.startsWith(dir + path.sep) || id.startsWith(dir + "/")
+
+  function scan() {
+    const list: { id: string; file: string; lessons: Map<string, { minutes: number; file: string }>; exams: Map<string, string> }[] = []
+    if (!fs.existsSync(dir)) return list
+    for (const c of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!c.isDirectory()) continue
+      const cdir = path.join(dir, c.name)
+      const file = path.join(cdir, "course.yaml")
+      if (!fs.existsSync(file)) continue
+      const lessons = new Map<string, { minutes: number; file: string }>()
+      const exams = new Map<string, string>()
+      for (const m of fs.readdirSync(cdir, { withFileTypes: true })) {
+        if (!m.isDirectory()) continue
+        for (const f of fs.readdirSync(path.join(cdir, m.name))) {
+          const full = path.join(cdir, m.name, f)
+          if (f === "exam.yaml") exams.set(m.name, full)
+          else if (f.endsWith(".md")) lessons.set(`${m.name}/${f.slice(0, -3)}`, { minutes: lessonMinutes(fs.readFileSync(full, "utf8"), full), file: full })
+        }
+      }
+      list.push({ id: c.name, file, lessons, exams })
+    }
+    return list
+  }
+
+  return {
+    name: "switchyard-courses",
+    enforce: "pre",
+    configResolved(cfg) {
+      root = cfg.root
+      dir = path.resolve(root, opts.dir ?? "content/courses")
+    },
+    resolveId(id) {
+      if (id === VIRTUAL) return RESOLVED
+      if (id === VIRTUAL_RES) return RESOLVED_RES
+    },
+    load(id) {
+      if (id === RESOLVED_RES) {
+        const index: Record<string, unknown> = {}
+        for (const c of scan()) {
+          this.addWatchFile(c.file)
+          const lessons = [...c.lessons].map(([key, info]) => {
+            this.addWatchFile(info.file)
+            const [module, lesson] = key.split("/")
+            return { module, lesson, ...lessonLinks(fs.readFileSync(info.file, "utf8"), path.relative(root, info.file)) }
+          })
+          index[c.id] = { course: c.id, general: courseResources(fs.readFileSync(c.file, "utf8"), path.relative(root, c.file)), lessons }
+        }
+        return `export const index = ${JSON.stringify(index)}`
+      }
+      if (id !== RESOLVED) return
+      const found = scan()
+      const outlines = []
+      const lessonLoaders: string[] = []
+      const examLoaders: string[] = []
+      for (const c of found) {
+        this.addWatchFile(c.file)
+        const course = compileCourse(fs.readFileSync(c.file, "utf8"), path.relative(root, c.file), c.lessons, new Set(c.exams.keys()))
+        if (course.id !== c.id) this.error(`${path.relative(root, c.file)}: id "${course.id}" must match its folder "${c.id}"`)
+        outlines.push(course)
+        for (const [key, info] of c.lessons) {
+          this.addWatchFile(info.file)
+          lessonLoaders.push(`${JSON.stringify(`${c.id}/${key}`)}: () => import(${JSON.stringify(info.file)})`)
+        }
+        for (const [mid, file] of c.exams) {
+          this.addWatchFile(file)
+          examLoaders.push(`${JSON.stringify(`${c.id}/${mid}`)}: () => import(${JSON.stringify(file)})`)
+        }
+      }
+      return [
+        `export const courses = ${JSON.stringify(outlines)}`,
+        `const lessons = {${lessonLoaders.join(",\n")}}`,
+        `const exams = {${examLoaders.join(",\n")}}`,
+        `export const loadLesson = (key) => (lessons[key] ? lessons[key]().then((m) => m.default) : Promise.resolve(null))`,
+        `export const loadExam = (key) => (exams[key] ? exams[key]().then((m) => m.default) : Promise.resolve(null))`,
+        `export const loadResources = (course) => import(${JSON.stringify(VIRTUAL_RES)}).then((m) => m.index[course] ?? null)`,
+      ].join("\n")
+    },
+    transform(code, id) {
+      const file = id.split("?")[0]
+      if (!isContent(file)) return
+      const rel = path.relative(root, file)
+      if (file.endsWith(".md") || path.basename(file) === "exam.yaml") {
+        const seen: string[] = []
+        code = expandIncludes(code, rel, (p) => fs.readFileSync(path.resolve(root, p), "utf8"), seen)
+        for (const s of seen) this.addWatchFile(path.resolve(root, s))
+      }
+      if (file.endsWith(".md")) {
+        const lesson = compileLesson(code, rel, { diagrams: DIAGRAM_NAMES })
+        const expected = path.basename(file, ".md")
+        if (lesson.id !== expected) this.error(`${rel}: frontmatter id "${lesson.id}" must match the file name "${expected}"`)
+        return { code: `export default ${JSON.stringify(lesson)}`, map: null }
+      }
+      if (path.basename(file) === "exam.yaml") return { code: `export default ${JSON.stringify(compileExam(code, rel))}`, map: null }
+    },
+    handleHotUpdate(ctx) {
+      if (!isContent(ctx.file)) return
+      for (const id of [RESOLVED, RESOLVED_RES]) {
+        const mod = ctx.server.moduleGraph.getModuleById(id)
+        if (mod) ctx.server.moduleGraph.invalidateModule(mod)
+      }
+      ctx.server.ws.send({ type: "full-reload" })
+      return []
+    },
+  }
+}

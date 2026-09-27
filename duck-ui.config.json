@@ -1,0 +1,22 @@
+{
+  "schema": "https://gentleduck.org/schema.json",
+  "rsc": false,
+  "monorepo": false,
+  "workspace": {
+    "project": ".",
+    "root": "."
+  },
+  "tailwind": {
+    "baseColor": "zinc",
+    "css": "./src/index.css",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "aliases": {
+    "ui": "@/ui",
+    "libs": "@/libs",
+    "hooks": "@/hooks",
+    "pages": "@/pages",
+    "layouts": "@/layouts"
+  }
+}

@@ -1,0 +1,315 @@
+id: m11-exam
+title: "Module 11 exam: Production practices"
+intro: |
+  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to build, release and run containers the way you would in production, graded by inspecting the result. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hc-purpose
+    question: What problem does a healthcheck solve?
+    options:
+      - text: A process can be running while the service does not work
+        correct: true
+      - Containers use too much memory
+      - Images are too large
+      - Logs fill the disk
+    explain: It tests what users depend on, such as an HTTP answer.
+
+  - id: e-hc-exit
+    question: Which exit codes should a healthcheck command use?
+    options:
+      - text: 0 for healthy and 1 for unhealthy
+        correct: true
+      - Any non-zero code for healthy
+      - 2 for healthy
+      - HTTP status codes
+    explain: End shell checks with `|| exit 1`; 2 is reserved.
+
+  - id: e-hc-defaults
+    question: What are the default interval and retries of HEALTHCHECK?
+    options:
+      - text: 30 seconds and 3 retries
+        correct: true
+      - 5 seconds and 1 retry
+      - 60 seconds and 5 retries
+      - There are no defaults
+    explain: Timeout also defaults to 30 seconds, start interval to 5 seconds.
+
+  - id: e-hc-start-period
+    question: Why give a database container a long start period?
+    options:
+      - text: Failures during it do not count, so a slow first start is not reported unhealthy
+        correct: true
+      - It delays the container's start
+      - It speeds up the checks
+      - It is required for Compose
+    explain: A short start interval then reports healthy as soon as it is ready.
+
+  - id: e-hc-restart
+    question: What does Docker do on its own when a container becomes unhealthy?
+    options:
+      - text: Nothing beyond reporting it
+        correct: true
+      - Restarts it
+      - Stops it
+      - Removes it
+    explain: Compose conditions, orchestrators and your automation act on health.
+
+  - id: e-hc-last
+    question: A Dockerfile has two HEALTHCHECK instructions. Which one applies?
+    options:
+      - text: The last one
+        correct: true
+      - The first one
+      - Both
+      - Neither; the build fails
+    explain: HEALTHCHECK NONE removes an inherited one.
+
+  - id: e-rm-layer
+    question: Why does `RUN rm /big` in its own step not shrink an image?
+    options:
+      - text: The earlier layer that created /big still contains it
+        correct: true
+      - rm does not work during builds
+      - Layers are copied twice
+      - Docker ignores deletions
+    explain: Create, use and delete in one RUN, or use a multi-stage build.
+
+  - id: e-multistage-size
+    question: What makes multi-stage builds so effective for size?
+    options:
+      - text: Build tools and sources stay in earlier stages; only the result is copied into the final image
+        correct: true
+      - They compress layers
+      - They remove the base image
+      - They merge all layers into one
+    explain: Module 5 showed the pattern.
+
+  - id: e-alpine-tradeoff
+    question: What is the main trade-off of Alpine-based images?
+    options:
+      - text: They use musl instead of glibc, which some native software needs care with
+        correct: true
+      - They are larger than Debian
+      - They cannot run shells
+      - They have no package manager
+    explain: Test the application on the base you choose.
+
+  - id: e-latest
+    question: Why should deployments avoid `latest`?
+    options:
+      - text: The tag moves, so restarts and different servers may run different code
+        correct: true
+      - It is slower to pull
+      - Registries delete it
+      - It cannot be pushed
+    explain: Deploy an exact version or a digest.
+
+  - id: e-semver-tags
+    question: Release 2.4.1 is tagged 2.4.1, 2.4 and 2. Which tags move when 2.4.2 is released?
+    options:
+      - text: 2.4 and 2
+        correct: true
+      - Only 2
+      - All three
+      - None
+    explain: Exact version tags never move.
+
+  - id: e-oci-labels
+    question: What is `org.opencontainers.image.revision` for?
+    options:
+      - text: Recording the source commit an image was built from
+        correct: true
+      - Choosing the base image
+      - Setting the image's version tag
+      - Signing the image
+    explain: Standard OCI label keys are understood by many tools.
+
+  - id: e-digest-run
+    question: How do you run exactly the image that was pushed, even if its tags later move?
+    options:
+      - text: By its digest, `name@sha256:...`
+        correct: true
+      - By `latest`
+      - By its short ID
+      - By its label
+    explain: Digests identify content and never change.
+
+  - id: e-stop-sequence
+    question: What does `docker stop` do by default?
+    options:
+      - text: Sends the stop signal (SIGTERM unless the image says otherwise), waits 10 seconds, then SIGKILL
+        correct: true
+      - Sends SIGKILL immediately
+      - Sends SIGHUP and waits forever
+      - Pauses the container
+    explain: --stop-timeout and stop_grace_period change the wait.
+
+  - id: e-pid1
+    question: Why does `sleep` running as PID 1 ignore `docker stop`'s SIGTERM?
+    options:
+      - text: The kernel ignores signals for PID 1 unless it has installed a handler
+        correct: true
+      - sleep blocks all signals
+      - SIGTERM only works on shells
+      - Docker sends the signal to the wrong container
+    explain: --init or a handler fixes it.
+
+  - id: e-137-143
+    question: A container stopped with 137, another with 143. What is the difference?
+    options:
+      - text: 137 was killed after the timeout; 143 died promptly from SIGTERM
+        correct: true
+      - 137 is healthy, 143 is not
+      - 143 was out of memory
+      - There is none
+    explain: 128 + 9 versus 128 + 15.
+
+  - id: e-exec
+    question: Why end an entrypoint script with `exec myserver`?
+    options:
+      - text: The server replaces the shell as PID 1 and receives the stop signal directly
+        correct: true
+      - It runs the server faster
+      - It is required for exec-form CMD
+      - It restarts the server on crash
+    explain: Without exec, the shell stays PID 1 and the signal never reaches the server.
+
+  - id: e-init
+    question: What does `--init` add to a container?
+    options:
+      - text: A tiny init as PID 1 that forwards signals and reaps zombies
+        correct: true
+      - A systemd instance
+      - A healthcheck
+      - A restart policy
+    explain: In Compose, init true.
+
+  - id: e-stopsignal
+    question: The official nginx image sets `STOPSIGNAL SIGQUIT`. What does that change?
+    options:
+      - text: docker stop sends SIGQUIT, which nginx treats as a graceful shutdown
+        correct: true
+      - nginx cannot be stopped
+      - docker kill sends SIGQUIT
+      - Logs are written on stop
+    explain: The image knows which signal its program expects.
+
+  - id: e-unless-stopped
+    question: Which restart policy fits most long-running production services?
+    options:
+      - text: "`unless-stopped`"
+        correct: true
+      - "`no`"
+      - "`on-failure:1`"
+      - "`always` with --rm"
+    explain: Restarts after crashes and reboots, but respects a deliberate stop.
+
+  - id: e-limits
+    question: Why set memory and PID limits on every production container?
+    options:
+      - text: So one leaking or runaway container cannot take down the whole host
+        correct: true
+      - To make containers faster
+      - Docker requires them
+      - To reduce image size
+    explain: Module 2 covered the flags; Compose has mem_limit and pids_limit.
+
+  - id: e-live-restore
+    question: 'What does `"live-restore": true` in daemon.json do?'
+    options:
+      - text: Keeps containers running while the Docker daemon restarts
+        correct: true
+      - Restarts crashed containers
+      - Restores deleted volumes
+      - Pulls images again after a reboot
+    explain: Useful for upgrading Docker without downtime.
+
+  - id: e-prune-defaults
+    question: Which objects does `docker system prune -f` leave alone?
+    options:
+      - text: Named volumes and tagged images that no container uses
+        correct: true
+      - Stopped containers
+      - Dangling images
+      - Unused networks
+    explain: -a adds unused images; volumes need their own prune.
+
+  - id: e-dangling
+    question: What is a dangling image?
+    options:
+      - text: An image with no name, such as the result of `docker build` without `-t`
+        correct: true
+      - An image no container uses
+      - An image older than a week
+      - An image with vulnerabilities
+    explain: image prune removes dangling images; -a removes all unused ones.
+
+  - id: e-prune-filter
+    question: How do you prune only the containers you marked as temporary?
+    options:
+      - text: "`docker container prune -f --filter label=lifecycle=temp`"
+        correct: true
+      - "`docker rm $(docker ps -aq)`"
+      - "`docker system prune -af`"
+      - "`docker container prune -a`"
+    explain: Label temporary objects at creation so cleanups can target them.
+
+practical:
+  intro: Starting resets the sandbox. Work under /root/lab/m11/exam.
+  tasks:
+    - id: p-web
+      title: A healthy, versioned, quickly stopping image
+      goal: |
+        In `/root/lab/m11/exam/web`, write a Dockerfile `FROM nginx:alpine` that adds a healthcheck fetching `http://127.0.0.1/` every **3 seconds**, and the label `org.opencontainers.image.version=2.0.0`. Build it as `exam-web:2.0.0` and run it in the background as `exam-web` on port **8133**. Wait until it is healthy.
+      checks:
+        - name: exam-web is healthy
+          run: docker inspect -f '{{.State.Health.Status}}' exam-web
+          expect: healthy
+          wait: 5
+        - name: The image has the version label and a 3 second check
+          run: docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}} {{.Config.Healthcheck.Interval}}' exam-web:2.0.0
+          expect: 2.0.0 3s
+        - name: docker stop is quick and clean
+          run: s=$(date +%s); docker stop exam-web >/dev/null; e=$(date +%s); echo "$(docker inspect -f '{{.State.ExitCode}}' exam-web) $(( e - s < 5 ))"
+          expect: 0 1
+      solution: |
+        mkdir -p /root/lab/m11/exam/web && cd /root/lab/m11/exam/web
+        printf 'FROM nginx:alpine\nLABEL org.opencontainers.image.version=2.0.0\nHEALTHCHECK --interval=3s --timeout=2s --retries=3 CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1\n' > Dockerfile
+        docker build -t exam-web:2.0.0 .
+        docker run -d --name exam-web -p 8133:80 exam-web:2.0.0
+        sleep 5
+        cd /root
+
+    - id: p-release
+      title: Release 3.1.0
+      goal: |
+        The button below starts `registry:3` on port 5000. Tag `alpine:3.22` as release **3.1.0** of `localhost:5000/exam-tool`, with the tags `3.1.0`, `3.1` and `3`, and push all of them.
+      setup: |
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null; sleep 1
+      checks:
+        - name: The registry lists the three tags
+          run: curl -s localhost:5000/v2/exam-tool/tags/list | jq -r '.tags | sort | join(",")'
+          expect: 3,3.1,3.1.0
+      solution: |
+        for t in 3.1.0 3.1 3; do docker tag alpine:3.22 localhost:5000/exam-tool:$t; done
+        docker push --all-tags localhost:5000/exam-tool
+
+    - id: p-prod
+      title: A production-ready cache
+      goal: |
+        Run `redis:alpine` in the background as `exam-cache` with: restart unless stopped, a **64m** memory limit, at most **50** processes, the `local` log driver with `max-size` **1m**, a read-only root filesystem with the named volume `exam-cache-data` at `/data`, Docker's init as PID 1, and a `redis-cli ping` healthcheck every **3 seconds**.
+      checks:
+        - name: exam-cache is healthy
+          run: docker inspect -f '{{.State.Health.Status}}' exam-cache
+          expect: healthy
+          wait: 5
+        - name: The production settings are there
+          run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}} {{.HostConfig.Memory}} {{.HostConfig.PidsLimit}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Init}} {{range .Mounts}}{{.Name}}{{end}}' exam-cache
+          expect: unless-stopped 67108864 50 local 1m true true exam-cache-data
+      solution: |
+        docker run -d --name exam-cache --restart unless-stopped -m 64m --pids-limit 50 --log-driver local --log-opt max-size=1m --read-only -v exam-cache-data:/data --init --health-cmd 'redis-cli ping | grep -q PONG' --health-interval 3s redis:alpine
+        sleep 5

@@ -1,0 +1,207 @@
+/**
+ * Learner progress, kept in localStorage. One store for lessons, items and exams,
+ * read from React with useProgress(selector).
+ */
+import { useRef, useSyncExternalStore } from "react"
+
+export interface ItemState {
+  ok: boolean
+  tries: number
+  /** last answer (option indexes, typed command, file contents) */
+  answer?: unknown
+  /** the learner looked at the solution before passing */
+  assisted?: boolean
+  /** skipped (sandbox tasks only) */
+  skipped?: boolean
+  at: number
+}
+
+export interface LessonState {
+  started: number
+  completed?: number
+  items: Record<string, ItemState>
+}
+
+export interface ExamAttempt {
+  id: string
+  started: number
+  deadline: number
+  finished?: number
+  /** question ids in the order shown */
+  questions: string[]
+  /** per question: option order (quiz) */
+  orders: Record<string, number[]>
+  answers: Record<string, number[] | string>
+  correct?: number
+  score?: number
+  passed?: boolean
+}
+
+export interface ExamState {
+  attempts: ExamAttempt[]
+  practical: Record<string, ItemState>
+  practicalPassedAt?: number
+}
+
+interface State {
+  v: 1
+  lessons: Record<string, LessonState>
+  exams: Record<string, ExamState>
+  /** last visited lesson key */
+  last?: string
+}
+
+const KEY = "switchyard.learn.v1"
+const empty = (): State => ({ v: 1, lessons: {}, exams: {} })
+
+function load(): State {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return empty()
+    const s = JSON.parse(raw) as State
+    return s?.v === 1 ? { ...empty(), ...s } : empty()
+  } catch {
+    return empty()
+  }
+}
+
+let state: State = load()
+const listeners = new Set<() => void>()
+
+function commit(next: State) {
+  state = next
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state))
+  } catch {
+    /* storage full or blocked: progress lives for this session only */
+  }
+  for (const l of listeners) l()
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === KEY) {
+      state = load()
+      for (const l of listeners) l()
+    }
+  })
+}
+
+function shallowEqual(a: unknown, b: unknown) {
+  if (Object.is(a, b)) return true
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  return ka.length === kb.length && ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
+/** read from the store; the selector may build objects, results are compared shallowly */
+export function useProgress<T>(select: (s: State) => T): T {
+  const cache = useRef<{ state: State; value: T } | null>(null)
+  return useSyncExternalStore(subscribe, () => {
+    const c = cache.current
+    if (c && c.state === state) return c.value
+    const value = select(state)
+    if (c && shallowEqual(c.value, value)) {
+      cache.current = { state, value: c.value }
+      return c.value
+    }
+    cache.current = { state, value }
+    return value
+  })
+}
+
+const lessonOf = (s: State, key: string): LessonState => s.lessons[key] ?? { started: Date.now(), items: {} }
+
+export const progress = {
+  get: () => state,
+
+  visit(lessonKey: string) {
+    const l = lessonOf(state, lessonKey)
+    commit({ ...state, last: lessonKey, lessons: { ...state.lessons, [lessonKey]: l } })
+  },
+
+  /** record an attempt on an item; `ok` stays true once earned */
+  record(lessonKey: string, itemId: string, patch: { ok: boolean; answer?: unknown; assisted?: boolean; skipped?: boolean }) {
+    const l = lessonOf(state, lessonKey)
+    const prev = l.items[itemId]
+    const item: ItemState = {
+      ok: patch.ok || (prev?.ok ?? false),
+      tries: (prev?.tries ?? 0) + (patch.skipped ? 0 : 1),
+      answer: patch.answer ?? prev?.answer,
+      assisted: patch.assisted || prev?.assisted,
+      skipped: patch.ok ? false : (patch.skipped ?? prev?.skipped),
+      at: Date.now(),
+    }
+    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, items: { ...l.items, [itemId]: item } } } })
+  },
+
+  markAssisted(lessonKey: string, itemId: string) {
+    const l = lessonOf(state, lessonKey)
+    const prev = l.items[itemId] ?? { ok: false, tries: 0, at: Date.now() }
+    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, items: { ...l.items, [itemId]: { ...prev, assisted: true } } } } })
+  },
+
+  /** complete the lesson when every listed item is passed or skipped */
+  settle(lessonKey: string, itemIds: string[]) {
+    const l = lessonOf(state, lessonKey)
+    if (l.completed) return
+    if (itemIds.every((id) => l.items[id]?.ok || l.items[id]?.skipped)) this.complete(lessonKey)
+  },
+
+  complete(lessonKey: string) {
+    const l = lessonOf(state, lessonKey)
+    if (l.completed) return
+    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, completed: Date.now() } } })
+  },
+
+  resetLesson(lessonKey: string) {
+    const lessons = { ...state.lessons }
+    delete lessons[lessonKey]
+    commit({ ...state, lessons })
+  },
+
+  /* ---------- exams ---------- */
+  exam: (examKey: string): ExamState => state.exams[examKey] ?? { attempts: [], practical: {} },
+
+  saveAttempt(examKey: string, attempt: ExamAttempt) {
+    const e = progress.exam(examKey)
+    const attempts = e.attempts.some((a) => a.id === attempt.id) ? e.attempts.map((a) => (a.id === attempt.id ? attempt : a)) : [...e.attempts, attempt]
+    commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, attempts } } })
+  },
+
+  recordPractical(examKey: string, taskId: string, ok: boolean, taskIds: string[]) {
+    const e = progress.exam(examKey)
+    const prev = e.practical[taskId]
+    const practical = { ...e.practical, [taskId]: { ok: ok || (prev?.ok ?? false), tries: (prev?.tries ?? 0) + 1, at: Date.now() } }
+    const done = taskIds.every((id) => practical[id]?.ok)
+    commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, practical, practicalPassedAt: e.practicalPassedAt ?? (done ? Date.now() : undefined) } } })
+  },
+
+  resetExam(examKey: string) {
+    const exams = { ...state.exams }
+    delete exams[examKey]
+    commit({ ...state, exams })
+  },
+
+  /* ---------- whole store ---------- */
+  export: () => JSON.stringify(state, null, 2),
+  import(json: string) {
+    const s = JSON.parse(json) as State
+    if (s?.v !== 1) throw new Error("Not a Switchyard progress file")
+    commit({ ...empty(), ...s })
+  },
+  clear: () => commit(empty()),
+}
+
+export const bestAttempt = (e: ExamState) =>
+  e.attempts.filter((a) => a.finished).reduce<ExamAttempt | null>((b, a) => (!b || (a.score ?? 0) > (b.score ?? 0) ? a : b), null)
+
+export const examPassed = (e: ExamState, hasPractical: boolean) => !!bestAttempt(e)?.passed && (!hasPractical || !!e.practicalPassedAt)

@@ -1,0 +1,329 @@
+id: m09-exam
+title: "Module 9 exam: Debugging and observability"
+intro: |
+  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part gives you containers to investigate and one to repair, graded by what you find and fix. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-captured
+    question: What does `docker logs` show?
+    options:
+      - text: What the container's main process wrote to stdout and stderr
+        correct: true
+      - Every file under /var/log in the container
+      - The Docker daemon's log
+      - Only errors
+    explain: Log files inside the container are invisible unless linked to stdout or stderr.
+
+  - id: e-tail-both
+    question: "`docker logs -n 10 app 2>/dev/null` prints only 4 lines. Why?"
+    options:
+      - text: The last 10 lines include both streams, and the shell dropped the 6 stderr lines
+        correct: true
+      - The container only logged 4 lines
+      - "-n counts pages"
+      - The log was rotated
+    explain: -n picks lines over both streams before your redirections split them.
+
+  - id: e-grep
+    question: How do you search both streams of a container's logs with grep?
+    options:
+      - text: "`docker logs app 2>&1 | grep ERROR`"
+        correct: true
+      - "`docker logs app | grep ERROR`"
+      - "`docker logs --grep ERROR app`"
+      - "`docker logs -e app | grep ERROR`"
+    explain: Without 2>&1 the pipe carries only stdout.
+
+  - id: e-since
+    question: Which command shows the last 30 minutes of logs with timestamps?
+    options:
+      - text: "`docker logs -t --since 30m app`"
+        correct: true
+      - "`docker logs -n 30 app`"
+      - "`docker logs --until 30m app`"
+      - "`docker logs -f 30m app`"
+    explain: --until 30m would show everything older than 30 minutes.
+
+  - id: e-logs-rm
+    question: When are a container's logs deleted with the default driver?
+    options:
+      - text: When the container is removed
+        correct: true
+      - When it stops
+      - Every night
+      - Never
+    explain: They survive stop and restart, and are rotated only if configured.
+
+  - id: e-default-driver
+    question: What is Docker's default logging driver, and its main risk?
+    options:
+      - text: "`json-file`, which does not rotate logs unless configured"
+        correct: true
+      - "`local`, which compresses too much"
+      - "`syslog`, which needs a server"
+      - "`none`, which loses logs"
+    explain: Use local, or max-size and max-file.
+
+  - id: e-local
+    question: What does the `local` driver keep by default?
+    options:
+      - text: Five compressed files of 20 MB each per container
+        correct: true
+      - Everything forever
+      - The last 1000 lines
+      - Nothing on disk
+    explain: About 100 MB per container, rotated.
+
+  - id: e-daemon-json
+    question: After changing the default log driver in daemon.json and restarting Docker, which containers use it?
+    options:
+      - text: Containers created afterwards
+        correct: true
+      - All containers
+      - Only running containers
+      - None until the host reboots
+    explain: Existing containers keep their own configuration. Recreate them.
+
+  - id: e-none-driver
+    question: What does `docker logs` do for a container using the `none` driver?
+    options:
+      - text: It fails, because the driver does not support reading
+        correct: true
+      - It shows the logs
+      - It shows an empty result
+      - It shows the daemon log instead
+    explain: none discards output entirely.
+
+  - id: e-index
+    question: Why use `index` in `{{index .Config.Labels "com.example.team"}}`?
+    options:
+      - text: The key contains dots, so it cannot be written as a dotted field path
+        correct: true
+      - Labels are numbered
+      - index is required for all maps
+      - It sorts the labels
+    explain: index looks the key up literally.
+
+  - id: e-json-func
+    question: What does `docker inspect -f '{{json .Mounts}}' app` print?
+    options:
+      - text: The container's mounts as JSON
+        correct: true
+      - A table of mounts
+      - Only mount names
+      - The mounts as YAML
+    explain: json turns any value into JSON, for jq or for reading.
+
+  - id: e-filter-logic
+    question: What does `docker ps --filter status=exited --filter status=dead` list?
+    options:
+      - text: Containers that are exited or dead
+        correct: true
+      - Containers that are both exited and dead
+      - Nothing
+      - All containers
+    explain: The same key twice is OR; different keys are AND.
+
+  - id: e-format-table
+    question: What does the `table` prefix do in `docker ps --format 'table {{.Names}}\t{{.Status}}'`?
+    options:
+      - text: Adds column headers and aligns the columns
+        correct: true
+      - Outputs HTML
+      - Sorts by name
+      - Outputs JSON
+    explain: Leave it out for script-friendly output without headers.
+
+  - id: e-exec-user
+    question: How do you run `id` in the running container `app` as the user `nobody`?
+    options:
+      - text: "`docker exec -u nobody app id`"
+        correct: true
+      - "`docker run -u nobody app id`"
+      - "`docker exec app su nobody id`"
+      - "`docker exec --user=app nobody id`"
+    explain: -u picks the user, -w the folder, -e extra variables.
+
+  - id: e-cp-stopped
+    question: How do you get a file out of a container that exited and will not start again?
+    options:
+      - text: "`docker cp NAME:/path/file .`"
+        correct: true
+      - "`docker exec NAME cat /path/file`"
+      - It is impossible
+      - "`docker logs NAME`"
+    explain: docker cp reads the writable layer, running or not.
+
+  - id: e-sidecar
+    question: An image has no shell or tools. How do you list its processes and test its localhost port?
+    options:
+      - text: Run a tools container with `--pid container:NAME --network container:NAME`
+        correct: true
+      - "`docker exec -it NAME sh`"
+      - Rebuild the image with tools and redeploy
+      - It is impossible
+    explain: The sidecar shares its process and network namespaces without changing it.
+
+  - id: e-events-die
+    question: Which event carries a container's exit code?
+    options:
+      - text: "`die`"
+        correct: true
+      - "`stop`"
+      - "`kill`"
+      - "`destroy`"
+    explain: In the exitCode attribute.
+
+  - id: e-events-until
+    question: Why add `--until` to `docker events --since 1h`?
+    options:
+      - text: So the command prints the recorded events and exits instead of streaming forever
+        correct: true
+      - To limit the output to one hour ahead
+      - To include future events
+      - It is required with --since
+    explain: Without --until, events keeps waiting for new ones.
+
+  - id: e-health-event
+    question: How does a failing healthcheck show up in the events stream?
+    options:
+      - text: "As a `health_status: unhealthy` event for the container"
+        correct: true
+      - As a die event
+      - As an oom event
+      - It does not appear
+    explain: Filter with --filter event=health_status.
+
+  - id: e-cpu
+    question: A container shows `150%` CPU in docker stats. What does that mean?
+    options:
+      - text: It uses about one and a half CPU cores
+        correct: true
+      - It exceeds its limit by 50%
+      - The measurement is broken
+      - It is throttled at 100%
+    explain: 100% is one core.
+
+  - id: e-df
+    question: Which command shows how much space images, containers, volumes and the build cache take, and what could be reclaimed?
+    options:
+      - text: "`docker system df`"
+        correct: true
+      - "`docker stats`"
+      - "`docker info`"
+      - "`du -sh /var/lib/docker` inside a container"
+    explain: -v breaks it down per object.
+
+  - id: e-125
+    question: What does exit code 125 from `docker run` point to?
+    options:
+      - text: Docker could not run the container, for example a bad flag or a name conflict
+        correct: true
+      - The application crashed
+      - The command was not found
+      - Out of memory
+    explain: The error message comes from Docker, not from the app.
+
+  - id: e-127-created
+    question: A `docker run --name web` failed with 127. What is left behind?
+    options:
+      - text: A container named web in the Created state, which blocks reusing the name
+        correct: true
+      - Nothing
+      - A running container
+      - A dangling image
+    explain: Remove it, or use --rm while experimenting.
+
+  - id: e-137
+    question: A container exited with 137. How do you tell whether memory was the reason?
+    options:
+      - text: "Check `.State.OOMKilled` in docker inspect"
+        correct: true
+      - 137 always means out of memory
+      - Check docker logs for the word memory
+      - Check docker stats
+    explain: 137 is only SIGKILL, which docker kill and stop timeouts also cause.
+
+  - id: e-entrypoint-shell
+    question: An image's command fails at once. How do you get a shell in that image to investigate?
+    options:
+      - text: "`docker run --rm -it --entrypoint sh IMAGE`"
+        correct: true
+      - "`docker exec -it CONTAINER sh`"
+      - "`docker start -ai CONTAINER`"
+      - "`docker attach CONTAINER`"
+    explain: exec needs a running container; a new one with another entrypoint does not.
+
+practical:
+  intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
+  tasks:
+    - id: p-errors
+      title: Collect the errors
+      goal: |
+        The button below starts `exam-app`, which logs `INFO`, `WARN` and `ERROR` lines on both streams. Save **every** line containing `ERROR`, from both streams, **with timestamps**, into `/root/lab/m09/exam/errors.txt`.
+      setup: |
+        mkdir -p /root/lab/m09/exam
+        docker rm -f exam-app >/dev/null 2>&1
+        docker run -d --name exam-app busybox sh -c 'echo "INFO boot"; echo "ERROR cache miss storm" >&2; echo "WARN slow"; echo "ERROR upstream 502"; echo "INFO ready"; echo "ERROR disk 91%" >&2; sleep 1d' >/dev/null
+        sleep 1
+      checks:
+        - name: errors.txt has the three ERROR lines with timestamps
+          run: sed -E 's/^[0-9-]+T[0-9:.]+Z /TS /' /root/lab/m09/exam/errors.txt | sort
+          expect: |-
+            TS ERROR cache miss storm
+            TS ERROR disk 91%
+            TS ERROR upstream 502
+      solution: |
+        docker logs -t exam-app 2>&1 | grep ERROR > /root/lab/m09/exam/errors.txt
+
+    - id: p-report
+      title: A state report
+      goal: |
+        The button below creates several containers labeled `exam=9`, some running and some exited. Write `/root/lab/m09/exam/report.txt` with one line per container labeled `exam=9`, sorted by name, in the form `NAME STATUS EXITCODE`, where STATUS is the container's state (`running`, `exited`, ...).
+      hints:
+        - "`docker ps -aq --filter label=exam=9` gives the IDs; `docker inspect -f` formats them."
+      setup: |
+        mkdir -p /root/lab/m09/exam
+        docker rm -f r-api r-job r-cron r-other >/dev/null 2>&1
+        docker run -d --name r-api -l exam=9 busybox sleep 1d >/dev/null
+        docker run --name r-job -l exam=9 busybox sh -c 'exit 4' >/dev/null
+        docker run --name r-cron -l exam=9 busybox true >/dev/null
+        docker run -d --name r-other busybox sleep 1d >/dev/null
+      checks:
+        - name: report.txt lists the three labeled containers
+          run: cat /root/lab/m09/exam/report.txt
+          expect: |-
+            r-api running 0
+            r-cron exited 0
+            r-job exited 4
+      solution: |
+        docker inspect -f '{{slice .Name 1}} {{.State.Status}} {{.State.ExitCode}}' $(docker ps -aq --filter label=exam=9) | sort > /root/lab/m09/exam/report.txt
+
+    - id: p-repair
+      title: Repair a cache that will not start
+      goal: |
+        The button below starts `exam-cache`, a `redis:alpine` container meant to run with a memory cap of 64 MB, which exits right after starting. Find out why, then replace it with a container of the same name and image that stays up with Redis's `maxmemory` set to **64mb**.
+      hints:
+        - Start with the exit code and the logs.
+        - "`docker exec exam-cache redis-cli config get maxmemory` shows the setting in bytes."
+      setup: |
+        docker rm -f exam-cache >/dev/null 2>&1
+        docker run -d --name exam-cache redis:alpine redis-server --maxmemory 64 megabytes >/dev/null
+        sleep 2
+      checks:
+        - name: exam-cache is running
+          run: docker inspect -f '{{.State.Status}}' exam-cache
+          expect: running
+          wait: 1
+        - name: Redis runs with maxmemory 64mb
+          run: docker exec exam-cache redis-cli config get maxmemory | tail -1
+          expect: "67108864"
+      solution: |
+        docker inspect -f '{{.State.ExitCode}}' exam-cache
+        docker logs exam-cache
+        docker rm -f exam-cache
+        docker run -d --name exam-cache redis:alpine redis-server --maxmemory 64mb
+        sleep 1
