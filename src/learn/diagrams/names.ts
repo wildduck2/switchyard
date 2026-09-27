@@ -12,6 +12,9 @@ export const DIAGRAM_NAMES = [
   "env-precedence",
   "restart-policies",
   "resource-limits",
+  "image-anatomy",
+  "push-pull",
+  "commit-snapshot",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]
