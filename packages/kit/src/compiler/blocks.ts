@@ -1,14 +1,38 @@
+import type { SandboxReq } from "../protocol"
 import type { Block } from "../types"
 import { ContentError } from "./errors"
-import { compileCommand, compileExercise, compileQuiz, compileTask } from "./items"
+import { compileChecklist, compileCommand, compileExercise, compileQuiz, compileTask } from "./items"
+import { boundItem, boundNode } from "./sandbox"
 import { yamlAt } from "./yaml"
 
 const CALLOUTS = new Set(["note", "tip", "warning", "mistakes"])
-const ITEMS = new Set(["quiz", "command", "task", "exercise"])
+const ITEMS = new Set(["quiz", "command", "task", "exercise", "checklist"])
+const SHELLS = new Set(["sh", "bash", "shell"])
 
 export interface BlockOptions {
   /** known diagram names; unknown names are an error when given */
   diagrams?: readonly string[]
+  /**
+   * the lesson's effective sandbox. undefined skips the sandbox checks; null means the
+   * lesson has none, so tasks and exercises are an error; a requirement bounds `node`.
+   */
+  sandbox?: SandboxReq | null
+}
+
+function compileItem(lang: string, src: string, file: string, at: number) {
+  const o = yamlAt(src, file, at + 1)
+  switch (lang) {
+    case "quiz":
+      return compileQuiz(o, file, at)
+    case "command":
+      return compileCommand(o, file, at)
+    case "task":
+      return compileTask(o, file, at)
+    case "exercise":
+      return compileExercise(o, file, at)
+    default:
+      return compileChecklist(o, file, at)
+  }
 }
 
 /** split a lesson body into Markdown, callouts, diagrams and interactive items */
@@ -38,16 +62,12 @@ export function parseBlocks(body: string, bodyLine: number, file: string, opts: 
     const at = bodyLine + start
     if (ITEMS.has(lang)) {
       flush()
-      const o = yamlAt(inner.join("\n"), file, at + 1)
-      blocks.push(
-        lang === "quiz"
-          ? compileQuiz(o, file, at)
-          : lang === "command"
-            ? compileCommand(o, file, at)
-            : lang === "task"
-              ? compileTask(o, file, at)
-              : compileExercise(o, file, at),
-      )
+      const item = compileItem(lang, inner.join("\n"), file, at)
+      if ((item.kind === "task" || item.kind === "exercise") && opts.sandbox !== undefined) {
+        if (!opts.sandbox) throw new ContentError(file, at, `${item.kind} "${item.id}" needs a sandbox, but this lesson has no sandbox`)
+        boundItem(item, opts.sandbox, "lesson", file, at)
+      }
+      blocks.push(item)
     } else if (CALLOUTS.has(lang)) {
       flush()
       blocks.push({ kind: "callout", tone: lang as "note", title: info.trim() || undefined, md: inner.join("\n").trim() })
@@ -58,6 +78,10 @@ export function parseBlocks(body: string, bodyLine: number, file: string, opts: 
       if (opts.diagrams && !opts.diagrams.includes(name)) throw new ContentError(file, at, `unknown diagram "${name}". Known: ${opts.diagrams.join(", ")}`)
       blocks.push({ kind: "diagram", name, caption: inner.join("\n").trim() || undefined })
     } else {
+      // a command meant for another node's terminal: ```sh node=2
+      const n = SHELLS.has(lang) ? /\bnode=(\d+)\b/.exec(info) : null
+      if (n && opts.sandbox === null) throw new ContentError(file, at, `this block uses node ${n[1]}, but this lesson has no sandbox`)
+      if (n && opts.sandbox) boundNode("this block", Number(n[1]), opts.sandbox, "lesson", file, at)
       md.push(lines.slice(start, i).join("\n"))
     }
   }

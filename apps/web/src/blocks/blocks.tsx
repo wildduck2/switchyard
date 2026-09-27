@@ -55,6 +55,8 @@ export function Blocks({ blocks, lessonKey, onItem }: { blocks: Block[]; lessonK
             return <TaskBlock key={b.id} item={b} state={items?.[b.id]} onResult={record(b.id)} />
           case "exercise":
             return <ExerciseBlock key={b.id} item={b} state={items?.[b.id]} onResult={record(b.id)} />
+          case "checklist":
+            return null
         }
       })}
     </>

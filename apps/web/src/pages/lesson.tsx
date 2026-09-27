@@ -14,7 +14,7 @@ import { InlineMarkdown } from "@/blocks/markdown"
 import { LessonResources } from "@/blocks/resources"
 import { NotFound } from "./not-found"
 
-const KIND_LABEL: Record<Gradable["kind"], string> = { quiz: "question", command: "command", task: "task", exercise: "exercise" }
+const KIND_LABEL: Record<Gradable["kind"], string> = { quiz: "question", command: "command", task: "task", exercise: "exercise", checklist: "checklist" }
 
 function Outcome({ lessonKey: key, items, next, exam }: { lessonKey: string; items: Gradable[]; next?: { href: string; title: string }; exam?: string }) {
   const s = useProgress((st) => st.lessons[key])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
-import { compileLesson, ContentError, lessonMinutes } from "../src/compiler"
+import { compileLesson, ContentError, lessonHead } from "../src/compiler"
 
 const DIAGRAM_NAMES = ["container-vs-vm"]
 
@@ -74,7 +74,37 @@ describe("compileLesson", () => {
     expect(() => lesson("B", fm("  - title: A\n    url: https://example.com/a\n    kind: article\n    note: See [this](https://x.y)"))).toThrow(/cannot contain links/)
   })
 
-  it("reads minutes from frontmatter", () => {
-    expect(lessonMinutes("---\nid: x\ntitle: X\nminutes: 7\n---\n", "x.md")).toBe(7)
+  it("reads the lesson head", () => {
+    expect(lessonHead("---\nid: x\ntitle: X\nminutes: 7\nsandbox: none\n---\n", "x.md")).toEqual({ minutes: 7, sandbox: "none" })
+    expect(lessonHead("---\nid: x\ntitle: X\n---\n", "x.md")).toEqual({ minutes: 10 })
+    expect(() => lessonHead("---\nid: x\ntitle: X\nsandbox: { image: x }\n---\n", "x.md")).toThrow(/x.md:2: sandbox: unknown key "image"/)
+  })
+})
+
+const one = { profile: "docker", nodes: 1 }
+const three = { profile: "docker", nodes: 3 }
+
+describe("course format v2 blocks", () => {
+  it("compiles a checklist and rejects duplicate entry ids", () => {
+    const l = lesson("```checklist\nid: c1\ntitle: Settings\nitems:\n  - id: mem\n    text: Set **memory**\n  - id: cpu\n    text: Set CPUs\n```")
+    expect(l.blocks[0]).toEqual({ kind: "checklist", id: "c1", title: "Settings", intro: undefined, items: [{ id: "mem", text: "Set **memory**" }, { id: "cpu", text: "Set CPUs" }] })
+    expect(() => lesson("```checklist\nid: c1\ntitle: T\nitems:\n  - { id: a, text: x }\n  - { id: a, text: y }\n```")).toThrow(/duplicate checklist item "a"/)
+    expect(() => lesson("```checklist\nid: c1\ntitle: T\n```")).toThrow(/at least one item/)
+  })
+
+  it("bounds node on tasks, checks and sh fences by the effective requirement", () => {
+    const task = (extra: string) => `\`\`\`task\nid: t\ntitle: T\ngoal: G\n${extra}checks:\n  - name: c\n    run: "true"\n    node: 2\n\`\`\``
+    expect(compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 3\n")}`, "x.md", { sandbox: three }).blocks[0]).toMatchObject({ node: 3, checks: [{ node: 2 }] })
+    expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${task("")}`, "x.md", { sandbox: one })).toThrow(/x.md:\d+: check "c" uses node 2, but this lesson's sandbox has 1 node/)
+    expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 4\n")}`, "x.md", { sandbox: three })).toThrow(/task "t" uses node 4/)
+    expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 0\n")}`, "x.md")).toThrow(/"node" must be a whole number from 1 to 9/)
+    expect(() => compileLesson("---\nid: x\ntitle: X\n---\n```sh node=3\nls\n```", "x.md", { sandbox: three })).not.toThrow()
+    expect(() => compileLesson("---\nid: x\ntitle: X\n---\n```sh node=2\nls\n```", "x.md", { sandbox: one })).toThrow(/x.md:5: .*node 2/)
+  })
+
+  it("marks optional items and forbids tasks without a sandbox", () => {
+    const t = "```task\nid: t\ntitle: T\ngoal: G\noptional: true\nchecks:\n  - { name: c, run: 'true' }\n```"
+    expect(compileLesson(`---\nid: x\ntitle: X\n---\n${t}`, "x.md", { sandbox: one }).blocks[0]).toMatchObject({ optional: true })
+    expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${t}`, "x.md", { sandbox: null })).toThrow(/has no sandbox/)
   })
 })

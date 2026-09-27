@@ -6,11 +6,10 @@ description: >-
   A hands-on course built on the official Docker documentation. Every lesson explains one idea,
   shows it in a real terminal, then checks that you can do it yourself in a private sandbox.
   Each module ends with an exam: a timed theory part and a practical part graded in the sandbox.
-sandbox:
-  image: docker:dind
-  notes: >-
-    Tasks run in a Docker-in-Docker sandbox on your machine. Nothing you do there touches the
-    containers or images you already have, and a reset wipes it clean.
+sandbox: { profile: docker, nodes: 1 }
+sandboxNotes: >-
+  Tasks run in a Docker-in-Docker sandbox on your machine. Nothing you do there touches the
+  containers or images you already have, and a reset wipes it clean.
 resources:
   - title: "Docker documentation"
     url: https://docs.docker.com/

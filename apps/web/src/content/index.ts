@@ -27,7 +27,8 @@ export function flatLessons(course: Course): FlatLesson[] {
 
 export const moduleNumber = (course: Course, moduleId: string) => course.modules.findIndex((m) => m.id === moduleId) + 1
 
-export const isGradable = (b: { kind: string }): b is Gradable => b.kind === "quiz" || b.kind === "command" || b.kind === "task" || b.kind === "exercise"
+export const isGradable = (b: { kind: string }): b is Gradable =>
+  b.kind === "quiz" || b.kind === "command" || b.kind === "task" || b.kind === "exercise" || b.kind === "checklist"
 
 /* ---------- async loading with a small cache ---------- */
 
