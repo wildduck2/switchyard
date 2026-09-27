@@ -1,4 +1,4 @@
-import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, LayoutGridIcon, LibraryBigIcon, TerminalSquareIcon } from "lucide-react"
+import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, LayoutGridIcon, LibraryBigIcon, RotateCcwIcon, TerminalSquareIcon } from "lucide-react"
 import { Fragment, useEffect, useState } from "react"
 
 import { Logo } from "@/app/logo"
@@ -176,6 +176,7 @@ export function AppSidebar({ route }: { route: Route }) {
     { href: "#/", label: "Catalog", icon: LayoutGridIcon, active: page === "catalog" },
     { href: "#/sandbox", label: "Sandbox", icon: TerminalSquareIcon, active: page === "sandbox", dot: true },
     { href: "#/progress", label: "Progress", icon: BarChart3Icon, active: page === "progress" },
+    { href: "#/review", label: "Review", icon: RotateCcwIcon, active: page === "review" },
   ]
   return (
     <Sidebar collapsible="icon">

@@ -11,7 +11,7 @@ import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
 import { runner } from "@/sandbox/runner-client"
 import { CatalogPage } from "@/pages/catalog"
 import { NotFound } from "@/pages/not-found"
-import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, SandboxPage, prefetchPages } from "@/app/pages"
+import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
@@ -90,6 +90,8 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
       return <SandboxPage />
     case "progress":
       return <ProgressPage />
+    case "review":
+      return <ReviewPage />
     case "resources":
       return <ResourcesPage courseId={route.course} query={query} />
     default:

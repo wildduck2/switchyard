@@ -15,14 +15,13 @@ import { useEffect, useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
-import { gradeCommand, gradeQuiz, seededOrder } from "@switchyard/kit/grading"
+import { seededOrder } from "@switchyard/kit/grading"
 import { bestAttempt, type ExamAttempt, progress, useProgress } from "@/progress/store"
-import type { CommandItem, Exam, QuizItem } from "@switchyard/kit/types"
+import { answeredRight } from "@/progress/review"
+import type { Exam } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
 import { InlineMarkdown, Markdown } from "@/blocks/markdown"
 import { OptionList } from "@/blocks/quiz"
-
-type Q = QuizItem | CommandItem
 
 function newAttempt(exam: Exam): ExamAttempt {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -36,11 +35,6 @@ function newAttempt(exam: Exam): ExamAttempt {
   return { id, started: now, deadline: now + exam.minutes * 60_000, questions, orders, answers: {} }
 }
 
-function isCorrect(q: Q, a: number[] | string | undefined) {
-  if (a === undefined) return false
-  return q.kind === "quiz" ? gradeQuiz(q, a as number[]) : gradeCommand(q, a as string)
-}
-
 /** the attempt's questions that are still in the exam; a course update may have removed some */
 function questionsOf(exam: Exam, a: ExamAttempt) {
   const byId = new Map(exam.questions.map((q) => [q.id, q]))
@@ -49,7 +43,7 @@ function questionsOf(exam: Exam, a: ExamAttempt) {
 
 function finish(exam: Exam, key: string, a: ExamAttempt) {
   const qs = questionsOf(exam, a)
-  const correct = qs.filter((q) => isCorrect(q, a.answers[q.id])).length
+  const correct = qs.filter((q) => answeredRight(q, a.answers[q.id])).length
   const score = qs.length ? (correct / qs.length) * 100 : 0
   progress.saveAttempt(key, { ...a, finished: Date.now(), correct, score, passed: score >= exam.passPercent })
 }
@@ -188,7 +182,7 @@ function Review({ exam, attempt }: { exam: Exam; attempt: ExamAttempt }) {
     <ol className="flex flex-col gap-3">
       {questionsOf(exam, attempt).map((q, n) => {
         const a = attempt.answers[q.id]
-        const ok = isCorrect(q, a)
+        const ok = answeredRight(q, a)
         return (
           <li key={q.id} className={cn("flex flex-col gap-3 rounded-xl border p-4", ok ? "border-success/25" : "border-destructive/25")}>
             <div className="flex items-start gap-2">

@@ -20,6 +20,7 @@ export function searchIndex(courses: Course[]): SearchEntry[] {
     { kind: "page", title: "Catalog", context: "All courses", text: "home start", href: "#/" },
     { kind: "page", title: "Sandbox", context: "Runner, pairing and nodes", text: "terminal runner pair reset docker", href: "#/sandbox" },
     { kind: "page", title: "Progress", context: "Scores, export and import", text: "stats export import erase", href: "#/progress" },
+    { kind: "page", title: "Review", context: "Missed questions to try again", text: "mistakes wrong practice", href: "#/review" },
   ]
   for (const c of courses) {
     out.push({ kind: "course", title: c.title, context: c.level, text: plain(c.tagline), href: `#/learn/${c.id}` })

@@ -26,6 +26,7 @@ describe("parse and href", () => {
       "#/learn/docker/storage/exam",
       "#/sandbox",
       "#/progress",
+      "#/review",
     ])
       expect(href(parse(h, "docker").route)).toBe(h)
   })
