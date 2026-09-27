@@ -1,15 +1,13 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { Fragment, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
-import { cn } from "@/lib/utils"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/ui/breadcrumb"
 import { Button } from "@/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/ui/resizable"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
-import { getCourse, moduleNumber } from "@/content"
-import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
+import { getCourse } from "@/content"
+import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
 import { runner } from "@/sandbox/runner-client"
 import { CoursePage } from "@/pages/course"
 import { ExamPage } from "@/pages/exam"
@@ -23,6 +21,7 @@ import { SandboxPage } from "@/pages/sandbox"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
+import { Crumbs } from "@/app/crumbs"
 
 const TERM_KEY = "switchyard.terminal"
 
@@ -37,7 +36,23 @@ function useMedia(q: string) {
   return m
 }
 
-function useTerminalOpen(route: Route) {
+/** what the page needs from the sandbox: null = nothing, so no terminal; undefined = the page does not say */
+function routeSandbox(route: Route): SandboxReq | null | undefined {
+  if (route.page !== "lesson" && route.page !== "exam") return undefined
+  const m = getCourse(route.course)?.modules.find((x) => x.id === route.module)
+  if (!m) return undefined
+  return route.page === "exam" ? m.sandbox : m.lessons.find((l) => l.id === route.lesson)?.sandbox
+}
+
+function savePref(open: boolean) {
+  try {
+    localStorage.setItem(TERM_KEY, open ? "open" : "closed")
+  } catch {
+    /* ignore */
+  }
+}
+
+function useTerminalOpen(req: SandboxReq | null | undefined) {
   const [pref, setPref] = useState<boolean | null>(() => {
     try {
       const v = localStorage.getItem(TERM_KEY)
@@ -47,60 +62,20 @@ function useTerminalOpen(route: Route) {
     }
   })
   const wide = useMedia("(min-width: 1180px)")
-  const hands = (route.page === "lesson" || route.page === "exam")
-  const open = pref ?? (hands && wide)
+  const open = pref ?? (!!req && wide)
   const set = (v: boolean) => {
     setPref(v)
-    try {
-      localStorage.setItem(TERM_KEY, v ? "open" : "closed")
-    } catch {
-      /* ignore */
-    }
+    savePref(v)
   }
   useEffect(() => {
-    const on = () => set(true)
+    const on = () => {
+      setPref(true)
+      savePref(true)
+    }
     window.addEventListener("switchyard:terminal", on)
     return () => window.removeEventListener("switchyard:terminal", on)
   }, [])
   return [open, set] as const
-}
-
-function Crumbs({ route }: { route: Route }) {
-  const items: { label: string; href?: string }[] = []
-  if (route.page === "catalog") items.push({ label: "Home" })
-  if (route.page === "sandbox") items.push({ label: "Sandbox" })
-  if (route.page === "progress") items.push({ label: "Progress" })
-  if (route.page === "resources") items.push({ label: "Resources" })
-  if ("course" in route) {
-    const c = getCourse(route.course)
-    items.push({ label: c?.title ?? route.course, href: route.page === "course" ? undefined : `#/learn/${route.course}` })
-    if ("module" in route && c) {
-      const m = c.modules.find((x) => x.id === route.module)
-      items.push({ label: `Module ${moduleNumber(c, route.module)}${m ? `: ${m.title}` : ""}`, href: route.page === "module" ? undefined : `#/learn/${c.id}/${route.module}` })
-      if (route.page === "lesson") items.push({ label: m?.lessons.find((l) => l.id === route.lesson)?.title ?? route.lesson })
-      if (route.page === "exam") items.push({ label: "Exam" })
-    }
-  }
-  return (
-    <Breadcrumb className="min-w-0">
-      <BreadcrumbList className="flex-nowrap">
-        {items.map((it, i) => (
-          <Fragment key={i}>
-            {i > 0 && <BreadcrumbSeparator className="hidden md:block" />}
-            <BreadcrumbItem className={cn("min-w-0", i < items.length - 1 && "hidden md:inline-flex")}>
-              {it.href ? (
-                <BreadcrumbLink href={it.href} className="truncate">
-                  {it.label}
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage className="truncate">{it.label}</BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-          </Fragment>
-        ))}
-      </BreadcrumbList>
-    </Breadcrumb>
-  )
 }
 
 function Page({ route, query }: { route: Route; query: URLSearchParams }) {
@@ -120,19 +95,22 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
     case "progress":
       return <ProgressPage />
     case "resources":
-      return <ResourcesPage query={query} />
+      return <ResourcesPage courseId={route.course} query={query} />
     default:
       return <NotFound />
   }
 }
 
 export function AppShell({ route, query }: { route: Route; query: URLSearchParams }) {
-  const [open, setOpen] = useTerminalOpen(route)
+  const req = routeSandbox(route)
+  const [open, setOpen] = useTerminalOpen(req)
   const sb = useSandbox()
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
   const routeKey = JSON.stringify(route)
-  const showDock = open && route.page !== "sandbox"
+  // the sandbox page has its own terminal, and pages without a sandbox have none
+  const terminal = route.page !== "sandbox" && req !== null
+  const showDock = open && terminal
 
   // #/sandbox?pair=TOKEN pairs this browser with the runner
   useEffect(() => {
@@ -143,6 +121,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
     }
   }, [query])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll to the top whenever the route changes
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [routeKey])
@@ -164,12 +143,21 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           <div className="h-4 w-px bg-border" />
           <Crumbs route={route} />
           <div className="ms-auto flex items-center gap-1">
-            <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
-              <StatusDot tone={sb.tone} />
-              {sb.label}
-            </Button>
-            {route.page !== "sandbox" && (
-              <Button variant="ghost" size="icon" onClick={() => setOpen(!open)} aria-label={open ? "Hide the terminal" : "Show the terminal"} aria-pressed={open}>
+            {/* the sandbox page and the open terminal already show the status */}
+            {route.page !== "sandbox" && !showDock && (
+              <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
+                <StatusDot tone={sb.tone} />
+                {sb.label}
+              </Button>
+            )}
+            {terminal && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setOpen(!open)}
+                aria-label={open ? "Hide the terminal" : "Show the terminal"}
+                aria-pressed={open}
+              >
                 {open ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
               </Button>
             )}

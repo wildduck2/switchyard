@@ -6,11 +6,29 @@ import { type ReactNode, useId } from "react"
 
 import { cn } from "@gentleduck/libs/cn"
 
-export function Figure({ children, caption, viewBox, minWidth = 560, label }: { children: ReactNode; caption?: string; viewBox: string; minWidth?: number; label: string }) {
+export function Figure({
+  children,
+  caption,
+  viewBox,
+  minWidth = 560,
+  label,
+}: {
+  children: ReactNode
+  caption?: string
+  viewBox: string
+  minWidth?: number
+  label: string
+}) {
   return (
     <figure className="not-prose my-7">
       <div className="overflow-x-auto rounded-xl border bg-card px-3 py-4 sm:px-5">
-        <svg viewBox={viewBox} role="img" aria-label={label} className="mx-auto block h-auto w-full" style={{ minWidth, fontFeatureSettings: '"calt" 0, "liga" 0' }}>
+        <svg
+          viewBox={viewBox}
+          role="img"
+          aria-label={label}
+          className="mx-auto block h-auto w-full"
+          style={{ minWidth, fontFeatureSettings: '"calt" 0, "liga" 0' }}
+        >
           {children}
         </svg>
       </div>
@@ -26,9 +44,18 @@ const TONE: Record<Tone, { box: string; text: string }> = {
   muted: { box: "fill-muted stroke-border", text: "fill-foreground" },
   accent: { box: "fill-[color-mix(in_oklab,var(--info)_10%,var(--card))] stroke-[color-mix(in_oklab,var(--info)_45%,var(--card))]", text: "fill-foreground" },
   strong: { box: "fill-primary stroke-primary", text: "fill-primary-foreground" },
-  success: { box: "fill-[color-mix(in_oklab,var(--success)_12%,var(--card))] stroke-[color-mix(in_oklab,var(--success)_50%,var(--card))]", text: "fill-foreground" },
-  warning: { box: "fill-[color-mix(in_oklab,var(--warning)_14%,var(--card))] stroke-[color-mix(in_oklab,var(--warning)_55%,var(--card))]", text: "fill-foreground" },
-  danger: { box: "fill-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] stroke-[color-mix(in_oklab,var(--destructive)_45%,var(--card))]", text: "fill-foreground" },
+  success: {
+    box: "fill-[color-mix(in_oklab,var(--success)_12%,var(--card))] stroke-[color-mix(in_oklab,var(--success)_50%,var(--card))]",
+    text: "fill-foreground",
+  },
+  warning: {
+    box: "fill-[color-mix(in_oklab,var(--warning)_14%,var(--card))] stroke-[color-mix(in_oklab,var(--warning)_55%,var(--card))]",
+    text: "fill-foreground",
+  },
+  danger: {
+    box: "fill-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] stroke-[color-mix(in_oklab,var(--destructive)_45%,var(--card))]",
+    text: "fill-foreground",
+  },
 }
 
 export function Box({
@@ -64,12 +91,24 @@ export function Box({
     <g className={className}>
       <rect x={x} y={y} width={w} height={h} rx={r} className={cn(t.box, "stroke-[1.25]")} strokeDasharray={dashed ? "4 4" : undefined} />
       {label && (
-        <text x={x + w / 2} y={cy} textAnchor="middle" dominantBaseline="central" className={cn(t.text, "text-[14px] font-semibold", mono && "font-mono text-[13px]")}>
+        <text
+          x={x + w / 2}
+          y={cy}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className={cn(t.text, "text-[14px] font-semibold", mono && "font-mono text-[13px]")}
+        >
           {label}
         </text>
       )}
       {sub && (
-        <text x={x + w / 2} y={cy + 17} textAnchor="middle" dominantBaseline="central" className={cn(tone === "strong" ? "fill-primary-foreground/75" : "fill-muted-foreground", "text-[12px]")}>
+        <text
+          x={x + w / 2}
+          y={cy + 17}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className={cn(tone === "strong" ? "fill-primary-foreground/75" : "fill-muted-foreground", "text-[12px]")}
+        >
           {sub}
         </text>
       )}
@@ -77,7 +116,27 @@ export function Box({
   )
 }
 
-export function Text({ x, y, children, size = 12, anchor = "middle", muted, mono, bold, className }: { x: number; y: number; children: ReactNode; size?: number; anchor?: "start" | "middle" | "end"; muted?: boolean; mono?: boolean; bold?: boolean; className?: string }) {
+export function Text({
+  x,
+  y,
+  children,
+  size = 12,
+  anchor = "middle",
+  muted,
+  mono,
+  bold,
+  className,
+}: {
+  x: number
+  y: number
+  children: ReactNode
+  size?: number
+  anchor?: "start" | "middle" | "end"
+  muted?: boolean
+  mono?: boolean
+  bold?: boolean
+  className?: string
+}) {
   return (
     <text
       x={x}
@@ -93,9 +152,24 @@ export function Text({ x, y, children, size = 12, anchor = "middle", muted, mono
 }
 
 /** straight or elbow arrow; pass points as [x, y] pairs */
-export function Arrow({ points, label, labelAt, dashed, tone = "muted", mono = true }: { points: [number, number][]; label?: string; labelAt?: [number, number]; dashed?: boolean; tone?: "muted" | "strong" | "success" | "danger"; mono?: boolean }) {
+export function Arrow({
+  points,
+  label,
+  labelAt,
+  dashed,
+  tone = "muted",
+  mono = true,
+}: {
+  points: [number, number][]
+  label?: string
+  labelAt?: [number, number]
+  dashed?: boolean
+  tone?: "muted" | "strong" | "success" | "danger"
+  mono?: boolean
+}) {
   const id = useId().replace(/:/g, "")
-  const cls = tone === "strong" ? "stroke-foreground" : tone === "success" ? "stroke-success" : tone === "danger" ? "stroke-destructive" : "stroke-muted-foreground"
+  const cls =
+    tone === "strong" ? "stroke-foreground" : tone === "success" ? "stroke-success" : tone === "danger" ? "stroke-destructive" : "stroke-muted-foreground"
   const head = tone === "strong" ? "fill-foreground" : tone === "success" ? "fill-success" : tone === "danger" ? "fill-destructive" : "fill-muted-foreground"
   const d = points.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ")
   const mid = labelAt ?? [(points[0][0] + points[points.length - 1][0]) / 2, (points[0][1] + points[points.length - 1][1]) / 2 - 10]
@@ -106,10 +180,26 @@ export function Arrow({ points, label, labelAt, dashed, tone = "muted", mono = t
           <path d="M0,0 L10,5 L0,10 z" className={head} />
         </marker>
       </defs>
-      <path d={d} fill="none" className={cn(cls, "stroke-[1.5]")} strokeDasharray={dashed ? "5 4" : undefined} markerEnd={`url(#${id})`} strokeLinejoin="round" />
+      <path
+        d={d}
+        fill="none"
+        className={cn(cls, "stroke-[1.5]")}
+        strokeDasharray={dashed ? "5 4" : undefined}
+        markerEnd={`url(#${id})`}
+        strokeLinejoin="round"
+      />
       {label && (
         <g>
-          <text x={mid[0]} y={mid[1]} textAnchor="middle" dominantBaseline="central" className={cn("fill-muted-foreground text-[12.5px]", mono && "font-mono")} paintOrder="stroke" stroke="var(--card)" strokeWidth={5}>
+          <text
+            x={mid[0]}
+            y={mid[1]}
+            textAnchor="middle"
+            dominantBaseline="central"
+            className={cn("fill-muted-foreground text-[12.5px]", mono && "font-mono")}
+            paintOrder="stroke"
+            stroke="var(--card)"
+            strokeWidth={5}
+          >
             {label}
           </text>
         </g>
@@ -117,4 +207,3 @@ export function Arrow({ points, label, labelAt, dashed, tone = "muted", mono = t
     </g>
   )
 }
-

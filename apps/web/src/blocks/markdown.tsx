@@ -53,11 +53,14 @@ const components: Components = {
   code: ({ children, className }) => (
     <code className={cn("rounded-md border bg-muted/60 px-1.5 py-0.5 font-mono text-[0.86em] font-medium break-words", className)}>{children}</code>
   ),
-  pre: ({ children }) => {
+  pre: ({ children, node }) => {
     const code = isValidElement(children) ? (children as ReactElement<{ className?: string; children?: ReactNode }>) : null
     const lang = /language-([\w-]+)/.exec(code?.props.className ?? "")?.[1] ?? ""
     const text = String(code?.props.children ?? "").replace(/\n$/, "")
-    return <CodeBlock code={text} lang={lang} />
+    // the fence info after the language, as in ```sh node=2
+    const meta = (node?.children?.[0] as { data?: { meta?: string } } | undefined)?.data?.meta ?? ""
+    const on = /\bnode=(\d+)\b/.exec(meta)?.[1]
+    return <CodeBlock code={text} lang={lang} node={on ? Number(on) : undefined} />
   },
 }
 

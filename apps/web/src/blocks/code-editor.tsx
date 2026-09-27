@@ -45,7 +45,9 @@ const theme = EditorView.theme({
   ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--muted) 60%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--foreground)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection": { backgroundColor: "color-mix(in oklab, var(--ring) 35%, transparent) !important" },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection": {
+    backgroundColor: "color-mix(in oklab, var(--ring) 35%, transparent) !important",
+  },
   ".cm-cursor": { borderLeftColor: "var(--foreground)" },
   ".cm-placeholder": { color: "var(--muted-foreground)" },
 })
@@ -72,6 +74,7 @@ export function CodeEditor({
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the editor owns its document after mount; `value` changes are pushed below
   useEffect(() => {
     const v = new EditorView({
       parent: host.current!,
@@ -101,8 +104,6 @@ export function CodeEditor({
     })
     view.current = v
     return () => v.destroy()
-    // the editor owns its document after mount; `value` changes are pushed below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang, readOnly])
 
   useEffect(() => {

@@ -10,7 +10,7 @@
     "courses/*"
   ],
   "scripts": {
-    "dev": "turbo run dev --filter=@switchyard/web --filter=@switchyard/runner",
+    "dev": "turbo run dev --continue --filter=@switchyard/web --filter=@switchyard/runner",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
@@ -22,6 +22,7 @@
     "new:course": "bun packages/kit/cli/switchyard.ts new-course"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.14",
     "@types/bun": "^1.3.10",
     "turbo": "^2.11.4",
     "typescript": "~5.9.3"

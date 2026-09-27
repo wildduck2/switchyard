@@ -1,0 +1,316 @@
+id: images-and-registries-exam
+title: "Module 3 exam: Images and registries"
+intro: |
+  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part gives you three tasks in your sandbox, graded by the images, containers and registry contents you actually produce. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-layer-immutable
+    question: What happens to an image's layers when a container deletes a file that came from the image?
+    options:
+      - The layer is rewritten without the file
+      - text: Nothing. The deletion is recorded in the container's writable layer
+        correct: true
+      - The image gets a new version
+      - Other containers from the image lose the file too
+    explain: Image layers are read-only and shared. Each container hides files in its own layer.
+
+  - id: e-shared-layers
+    question: Why is pulling a second image based on `alpine:3.22` usually faster than the first?
+    options:
+      - Docker compresses it better
+      - text: The Alpine base layers are already local and are not downloaded again
+        correct: true
+      - Registries cache it for you
+      - It skips verification
+    explain: Layers are content-addressed, so identical layers are stored and downloaded once.
+
+  - id: e-zero-b
+    question: In `docker image history`, what does a 0B row for `EXPOSE 80/tcp` mean?
+    options:
+      - The step failed
+      - text: The step changed only the configuration and added no layer
+        correct: true
+      - Port 80 is closed
+      - The layer is compressed
+    explain: Metadata instructions do not touch the filesystem.
+
+  - id: e-missing
+    question: What does `<missing>` in the IMAGE column of `docker image history` indicate for a pulled image?
+    options:
+      - text: The intermediate step exists only as history, not as a local image
+        correct: true
+      - The layer is corrupt
+      - The image must be pulled again
+      - The registry is offline
+    explain: Only the final image is transferred. Earlier steps are recorded in its history.
+
+  - id: e-rootfs
+    question: Which field lists an image's layers?
+    options:
+      - "`.Config.Layers`"
+      - text: "`.RootFS.Layers`"
+        correct: true
+      - "`.History`"
+      - "`.GraphDriver.Layers`"
+    explain: "`.RootFS.Layers` lists the layer digests, bottom first."
+
+  - id: e-fqn
+    question: What does `redis:7.4` expand to?
+    options:
+      - text: "`docker.io/library/redis:7.4`"
+        correct: true
+      - "`hub.docker.com/redis:7.4`"
+      - "`docker.io/redis/redis:7.4`"
+      - "`localhost/redis:7.4`"
+    explain: Default registry docker.io, default namespace library.
+
+  - id: e-registry-part
+    question: When does Docker treat the first part of a name as a registry host?
+    options:
+      - Always
+      - When it has more than eight characters
+      - text: When it contains a dot or a colon, or is `localhost`
+        correct: true
+      - Only when you pass `--registry`
+    explain: That is how `localhost:5000/app` and `ghcr.io/org/app` are told apart from Docker Hub paths.
+
+  - id: e-lowercase
+    question: Which name is invalid?
+    options:
+      - "`myorg/app:1.0`"
+      - text: "`MyOrg/App:1.0`"
+        correct: true
+      - "`localhost:5000/team/app:v2`"
+      - "`app:1.0-rc.1`"
+    explain: Repository names must be lowercase. Tags may use upper and lower case letters.
+
+  - id: e-tag-pointer
+    question: What does `docker tag alpine:3.22 learn/base:1` do?
+    options:
+      - Copies the image under a new name
+      - text: Adds a second name that points to the same image
+        correct: true
+      - Pushes the image to Docker Hub
+      - Renames the image
+    explain: Tags are pointers. Both names share one image ID.
+
+  - id: e-digest
+    question: Which reference always refers to exactly the same content?
+    options:
+      - "`nginx:1.29`"
+      - "`nginx:latest`"
+      - text: "`nginx@sha256:…`"
+        correct: true
+      - "`nginx:stable`"
+    explain: A digest is computed from the content. Tags can be moved.
+
+  - id: e-tag-digest
+    question: What does Docker use when a reference has both a tag and a digest, as in `app:2.0@sha256:…`?
+    options:
+      - The tag
+      - text: The digest
+        correct: true
+      - Whichever is newer
+      - It is an error
+    explain: The digest decides. The tag is kept only as a hint for humans.
+
+  - id: e-pull-default
+    question: What is the default pull policy of `docker run`?
+    options:
+      - "`always`"
+      - text: "`missing`"
+        correct: true
+      - "`never`"
+      - "`newer`"
+    explain: Docker pulls only when the image is not in the local store.
+
+  - id: e-pull-never
+    question: What does `docker run --pull never app:1` do when `app:1` is not local?
+    options:
+      - Pulls it anyway
+      - text: Fails with `No such image` and exit code 125
+        correct: true
+      - Builds it
+      - Waits for it to appear
+    explain: "`never` forbids pulling, and Docker's own errors use exit code 125."
+
+  - id: e-index
+    question: What does a multi-platform tag point to?
+    options:
+      - A single manifest with layers for every CPU
+      - text: An index listing one manifest per platform
+        correct: true
+      - A folder per architecture
+      - Separate tags per platform only
+    explain: Docker picks the manifest that matches the host's platform from the index.
+
+  - id: e-platform-flag
+    question: Which option pulls the ARM 64-bit variant of an image?
+    options:
+      - "`--arch arm64`"
+      - text: "`--platform linux/arm64`"
+        correct: true
+      - "`--os arm64`"
+      - "`-a arm64`"
+    explain: Platforms are written `os/architecture[/variant]`.
+
+  - id: e-exec-format
+    question: An amd64 Linux host without emulation runs a `linux/arm64` image. What happens?
+    options:
+      - It runs at native speed
+      - Docker converts the binaries
+      - text: It fails with `exec format error`
+        correct: true
+      - Docker picks the amd64 variant silently
+    explain: The CPU cannot execute ARM code without an emulator such as QEMU.
+
+  - id: e-diff-markers
+    question: In `docker diff` output, what does `D /etc/motd` mean?
+    options:
+      - The file is a directory
+      - text: The container deleted the file
+        correct: true
+      - The file differs from the host
+      - The file is damaged
+    explain: A added, C changed, D deleted.
+
+  - id: e-commit-change
+    question: Which instruction can `docker commit -c` not apply?
+    options:
+      - "`CMD`"
+      - "`ENV`"
+      - text: "`RUN`"
+        correct: true
+      - "`WORKDIR`"
+    explain: A commit records existing files. It cannot run commands.
+
+  - id: e-commit-why-not
+    question: Why are committed images a poor way to ship software?
+    options:
+      - They cannot be pushed
+      - text: They record no recipe, so they cannot be rebuilt, updated or reviewed reliably
+        correct: true
+      - They are always larger
+      - They cannot have a CMD
+    explain: A Dockerfile is the repeatable recipe. A commit is a one-off snapshot.
+
+  - id: e-push-destination
+    question: Where does `docker push learn/app:1.0` send the image?
+    options:
+      - To `localhost:5000`
+      - text: To Docker Hub, in the `learn` namespace
+        correct: true
+      - To the last registry you used
+      - Nowhere without `--registry`
+    explain: The destination comes from the name.
+
+  - id: e-layer-exists
+    question: What does `Layer already exists` mean during a push?
+    options:
+      - The push failed
+      - text: The registry already has that blob, so it is not uploaded again
+        correct: true
+      - The tag already exists and was not changed
+      - The layer is corrupt
+    explain: Registries deduplicate blobs by digest.
+
+  - id: e-https
+    question: Which registry may Docker use over plain HTTP by default?
+    options:
+      - Any registry on port 5000
+      - text: "A registry on a loopback address such as `localhost:5000`"
+        correct: true
+      - Any registry in your company network
+      - None, ever
+    explain: Loopback addresses are treated as insecure registries by default. Anything else needs TLS.
+
+  - id: e-rmi-in-use
+    question: "`docker rmi app:1` fails because a stopped container uses it. What is the clean fix?"
+    options:
+      - "`docker rmi -f app:1`"
+      - text: Remove the container, then remove the image
+        correct: true
+      - Restart the container
+      - "`docker image prune`"
+    explain: "`-f` only untags. The layers stay until the container is gone."
+
+  - id: e-prune-a
+    question: What does `docker image prune -a` remove?
+    options:
+      - Only dangling images
+      - text: Every image that no container uses, including ones you pulled on purpose
+        correct: true
+      - Every image, even ones in use
+      - Only images older than 24 hours
+    explain: Plain `prune` removes dangling images. `-a` removes all unused ones.
+
+  - id: e-save-cmd
+    kind: command
+    question: Save `app:1.0` and `worker:1.0` into one file, `/root/lab/bundle.tar`.
+    accept:
+      - docker save -o /root/lab/bundle.tar app:1.0 worker:1.0
+      - docker save --output /root/lab/bundle.tar app:1.0 worker:1.0
+      - docker image save -o /root/lab/bundle.tar app:1.0 worker:1.0
+      - docker save app:1.0 worker:1.0 -o /root/lab/bundle.tar
+      - docker save app:1.0 worker:1.0 > /root/lab/bundle.tar
+    pattern: '^docker (image )?save ((-o|--output)[ =]/root/lab/bundle\.tar app:1\.0 worker:1\.0|app:1\.0 worker:1\.0 ((-o|--output)[ =]/root/lab/bundle\.tar|> ?/root/lab/bundle\.tar))$'
+
+practical:
+  intro: Starting resets the sandbox, so earlier containers do not get in the way. Images you already pulled stay.
+  tasks:
+    - id: p-registry
+      title: A registry with a pinned image
+      goal: |
+        Run `registry:3` in the background as `m03-registry`, published on port **5001** of the host. Push `busybox:latest` to it as `localhost:5001/tools/busybox:1`.
+      checks:
+        - name: m03-registry runs registry:3 on port 5001
+          run: echo "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' m03-registry) $(docker port m03-registry 5000/tcp | head -1)"
+          match: 'registry:3 true (0\.0\.0\.0|127\.0\.0\.1):5001'
+        - name: The registry has tools/busybox with tag 1
+          run: curl -s localhost:5001/v2/tools/busybox/tags/list
+          expect: '{"name":"tools/busybox","tags":["1"]}'
+      solution: |
+        docker run -d --name m03-registry -p 5001:5000 registry:3
+        sleep 2
+        docker pull -q busybox:latest
+        docker tag busybox:latest localhost:5001/tools/busybox:1
+        docker push localhost:5001/tools/busybox:1
+
+    - id: p-commit
+      title: Snapshot a configured container
+      goal: |
+        Run a container named `m03-src` from `alpine:3.22` that writes `release 3` into `/release.txt`. Commit it as `learn/release:3` with the default command `cat /release.txt` and the label `stage=exam`.
+      checks:
+        - name: learn/release:3 prints release 3
+          run: docker run --rm learn/release:3
+          expect: release 3
+        - name: It carries the label stage=exam
+          run: docker image inspect -f '{{index .Config.Labels "stage"}}' learn/release:3
+          expect: exam
+      solution: |
+        docker run --name m03-src alpine:3.22 sh -c 'echo "release 3" > /release.txt'
+        docker commit -c 'CMD ["cat", "/release.txt"]' -c 'LABEL stage=exam' m03-src learn/release:3
+
+    - id: p-offline
+      title: Ship it offline, then clean up
+      goal: |
+        Save `learn/release:3` to `/root/lab/m03/release.tar`. Then remove the image **and** the `m03-src` container, and finally load the image back from the file.
+      checks:
+        - name: release.tar exists and holds learn/release:3
+          run: tar -xOf /root/lab/m03/release.tar manifest.json | jq -r '.[].RepoTags[]'
+          expect: learn/release:3
+        - name: m03-src is gone
+          run: docker ps -aq --filter name=^m03-src$ | wc -l
+          expect: "0"
+        - name: The image was deleted and loaded back
+          run: echo "$(docker events --since 60m --until "$(( $(date +%s) + 1 ))" --filter type=image --filter event=load --format '{{.Action}}' | head -1) $(docker run --rm learn/release:3)"
+          expect: load release 3
+      solution: |
+        mkdir -p /root/lab/m03
+        docker save -o /root/lab/m03/release.tar learn/release:3
+        docker rm -f m03-src
+        docker rmi learn/release:3
+        docker load -i /root/lab/m03/release.tar

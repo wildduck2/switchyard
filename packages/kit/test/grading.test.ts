@@ -5,7 +5,18 @@ import type { CommandItem, QuizItem } from "../src/types"
 
 describe("grading", () => {
   const cmd: CommandItem = { kind: "command", id: "c", question: "", accept: ["docker ps -a"], pattern: "^docker (ps|container ls) (-a|--all)$" }
-  const quiz: QuizItem = { kind: "quiz", id: "q", question: "", multiple: true, shuffle: true, options: [{ text: "a", correct: true }, { text: "b", correct: false }, { text: "c", correct: true }] }
+  const quiz: QuizItem = {
+    kind: "quiz",
+    id: "q",
+    question: "",
+    multiple: true,
+    shuffle: true,
+    options: [
+      { text: "a", correct: true },
+      { text: "b", correct: false },
+      { text: "c", correct: true },
+    ],
+  }
 
   it("normalizes typed commands", () => {
     expect(normalizeCommand("  $ docker   ps  -a ")).toBe("docker ps -a")

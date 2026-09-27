@@ -13,8 +13,18 @@ export function WritableLayer({ caption }: { caption?: string }) {
       </Text>
       <Box x={10} y={44} w={200} h={54} tone="success" dashed label="writable layer" sub="A /root/note.txt" />
       <Box x={230} y={44} w={200} h={54} tone="success" dashed label="writable layer" sub="C /etc/nginx/nginx.conf" />
-      <Arrow points={[[110, 98], [110, 128]]} />
-      <Arrow points={[[330, 98], [330, 128]]} />
+      <Arrow
+        points={[
+          [110, 98],
+          [110, 128],
+        ]}
+      />
+      <Arrow
+        points={[
+          [330, 98],
+          [330, 128],
+        ]}
+      />
       {layers.map((l, i) => (
         <Box key={l} x={10} y={130 + i * 46} w={420} h={38} tone="muted" label={l} />
       ))}
@@ -46,7 +56,14 @@ export function MountTypes({ caption }: { caption?: string }) {
         return (
           <g key={r.kind}>
             <Box x={26} y={y} w={268} h={56} tone={r.tone} label={r.host} sub={r.hsub} />
-            <Arrow points={[[294, y + 28], [466, y + 28]]} label={r.kind} labelAt={[380, y + 14]} />
+            <Arrow
+              points={[
+                [294, y + 28],
+                [466, y + 28],
+              ]}
+              label={r.kind}
+              labelAt={[380, y + 14]}
+            />
             <Box x={466} y={y} w={268} h={56} tone="plain" label={r.path} mono />
           </g>
         )
@@ -58,23 +75,47 @@ export function MountTypes({ caption }: { caption?: string }) {
 /** backing up a volume through a helper container and restoring it into a new volume */
 export function VolumeBackup({ caption }: { caption?: string }) {
   return (
-    <Figure viewBox="0 0 760 250" label="Backup: a helper container reads the volume and writes a tar file to a bind mount. Restore: another helper unpacks it into a new volume" caption={caption}>
+    <Figure
+      viewBox="0 0 760 250"
+      label="Backup: a helper container reads the volume and writes a tar file to a bind mount. Restore: another helper unpacks it into a new volume"
+      caption={caption}
+    >
       <Text x={10} y={22} anchor="start" bold size={12}>
         back up
       </Text>
       <Box x={10} y={34} w={180} h={64} tone="success" label="volume appdata" sub="mounted at /data" />
-      <Arrow points={[[190, 66], [220, 66]]} />
+      <Arrow
+        points={[
+          [190, 66],
+          [220, 66],
+        ]}
+      />
       <Box x={220} y={34} w={320} h={64} tone="strong" label="helper: alpine" sub="tar cf /backup/appdata.tar -C /data ." mono />
-      <Arrow points={[[540, 66], [570, 66]]} />
+      <Arrow
+        points={[
+          [540, 66],
+          [570, 66],
+        ]}
+      />
       <Box x={570} y={34} w={180} h={64} tone="accent" label="appdata.tar" sub="host folder at /backup" />
 
       <Text x={10} y={146} anchor="start" bold size={12}>
         restore
       </Text>
       <Box x={10} y={158} w={180} h={64} tone="accent" label="appdata.tar" sub="the same host folder" />
-      <Arrow points={[[190, 190], [220, 190]]} />
+      <Arrow
+        points={[
+          [190, 190],
+          [220, 190],
+        ]}
+      />
       <Box x={220} y={158} w={320} h={64} tone="strong" label="helper: alpine" sub="tar xf /backup/appdata.tar -C /data" mono />
-      <Arrow points={[[540, 190], [570, 190]]} />
+      <Arrow
+        points={[
+          [540, 190],
+          [570, 190],
+        ]}
+      />
       <Box x={570} y={158} w={180} h={64} tone="success" label="appdata-restore" sub="new volume, then filled" />
     </Figure>
   )

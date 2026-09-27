@@ -9,12 +9,17 @@
     "./protocol": "./src/protocol.ts",
     "./compiler": "./src/compiler/index.ts",
     "./profile": "./src/profile.ts",
-    "./fs": "./cli/fs.ts",
-    "./protocol-v1": "./src/protocol-v1.ts"
+    "./aliases": "./src/aliases.ts",
+    "./build": "./src/build.ts",
+    "./fs": "./cli/fs.ts"
+  },
+  "bin": {
+    "switchyard": "cli/switchyard.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "lint": "biome check ."
   },
   "dependencies": {
     "yaml": "^2.9.1"

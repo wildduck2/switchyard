@@ -1,6 +1,23 @@
-import type { Check, ChoiceOption, CommandItem, ExerciseItem, QuizItem, TaskItem } from "../types"
+import { MAX_NODES } from "../profile"
+import type { Check, ChecklistItem, ChoiceOption, CommandItem, ExerciseItem, QuizItem, TaskItem } from "../types"
 import { ContentError } from "./errors"
 import { list, type Obj, regexOk, str, texts } from "./yaml"
+
+/** `node:` on a task, exercise or check */
+function node(o: Obj, file: string, line: number | null): { node?: number } {
+  const v = o.node
+  if (v === undefined) return {}
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > MAX_NODES)
+    throw new ContentError(file, line, `"node" must be a whole number from 1 to ${MAX_NODES}`)
+  return { node: v }
+}
+
+/** `optional: true` on a task or exercise */
+function optional(o: Obj, file: string, line: number | null): { optional?: true } {
+  if (o.optional === undefined || o.optional === false) return {}
+  if (o.optional !== true) throw new ContentError(file, line, `"optional" must be true or false`)
+  return { optional: true }
+}
 
 function checks(o: Obj, file: string, line: number | null): Check[] {
   const raw = list(o, "checks")
@@ -16,6 +33,7 @@ function checks(o: Obj, file: string, line: number | null): Check[] {
     }
     if (co.exit !== undefined) check.exit = Number(co.exit)
     if (co.wait !== undefined) check.wait = Number(co.wait)
+    Object.assign(check, node(co, file, line))
     return check
   })
 }
@@ -72,6 +90,8 @@ export function compileTask(o: Obj, file: string, line: number | null): TaskItem
     checks: checks(o, file, line),
     solution: str(o, "solution", file, line, false) || undefined,
     setup: str(o, "setup", file, line, false) || undefined,
+    ...node(o, file, line),
+    ...optional(o, file, line),
   }
 }
 
@@ -99,5 +119,22 @@ export function compileExercise(o: Obj, file: string, line: number | null): Exer
     checks: checks(o, file, line),
     solution: o.solution === undefined ? undefined : String(o.solution),
     setup: str(o, "setup", file, line, false) || undefined,
+    ...node(o, file, line),
+    ...optional(o, file, line),
   }
+}
+
+export function compileChecklist(o: Obj, file: string, line: number | null): ChecklistItem {
+  const id = str(o, "id", file, line)
+  const raw = list(o, "items")
+  if (!raw.length) throw new ContentError(file, line, `checklist "${id}" needs at least one item`)
+  const seen = new Set<string>()
+  const items = raw.map((x, i) => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) throw new ContentError(file, line, `checklist "${id}" item ${i + 1} needs an id and a text`)
+    const entry = { id: str(x as Obj, "id", file, line), text: str(x as Obj, "text", file, line) }
+    if (seen.has(entry.id)) throw new ContentError(file, line, `duplicate checklist item "${entry.id}"`)
+    seen.add(entry.id)
+    return entry
+  })
+  return { kind: "checklist", id, title: str(o, "title", file, line), intro: str(o, "intro", file, line, false) || undefined, items }
 }

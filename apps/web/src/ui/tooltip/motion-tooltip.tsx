@@ -1,21 +1,15 @@
-'use client'
+"use client"
 
-import { cn } from '@gentleduck/libs/cn'
-import { loadDomAnimation } from '@gentleduck/motion/motion-features'
-import { createTooltipPreset } from '@gentleduck/motion/presets/tooltip'
-import { springBouncy } from '@gentleduck/motion/transitions/springs'
-import { MotionRootContext, useMotionContent, useMotionMount, useMotionRoot } from '@gentleduck/motion/use-motion-root'
-import * as TooltipPrimitive from '@gentleduck/primitives/tooltip'
-import { LazyMotion, m } from 'motion/react'
-import * as React from 'react'
+import { cn } from "@gentleduck/libs/cn"
+import { loadDomAnimation } from "@gentleduck/motion/motion-features"
+import { createTooltipPreset } from "@gentleduck/motion/presets/tooltip"
+import { springBouncy } from "@gentleduck/motion/transitions/springs"
+import { MotionRootContext, useMotionContent, useMotionMount, useMotionRoot } from "@gentleduck/motion/use-motion-root"
+import * as TooltipPrimitive from "@gentleduck/primitives/tooltip"
+import { LazyMotion, m } from "motion/react"
+import * as React from "react"
 
-function MotionTooltip({
-  children,
-  open,
-  defaultOpen,
-  onOpenChange,
-  ...rest
-}: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Root>) {
+function MotionTooltip({ children, open, defaultOpen, onOpenChange, ...rest }: React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Root>) {
   const { rootProps, contextValue } = useMotionRoot({ open, defaultOpen, onOpenChange })
   return (
     <MotionRootContext.Provider value={contextValue}>
@@ -25,14 +19,14 @@ function MotionTooltip({
     </MotionRootContext.Provider>
   )
 }
-MotionTooltip.displayName = 'MotionTooltip'
+MotionTooltip.displayName = "MotionTooltip"
 
 const MotionTooltipContent = React.forwardRef<
   React.ComponentRef<typeof TooltipPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>
->(({ className, sideOffset = 4, side = 'top', children, ...props }, ref) => {
+>(({ className, sideOffset = 4, side = "top", children, ...props }, ref) => {
   const { isOpen } = useMotionContent()
-  const preset = React.useMemo(() => createTooltipPreset(side ?? 'top'), [side])
+  const preset = React.useMemo(() => createTooltipPreset(side ?? "top"), [side])
   const shouldRender = useMotionMount(isOpen)
 
   if (!shouldRender) return null
@@ -43,12 +37,13 @@ const MotionTooltipContent = React.forwardRef<
         <TooltipPrimitive.Content ref={ref} sideOffset={sideOffset} side={side} forceMount asChild {...props}>
           <m.div
             className={cn(
-              'z-50 origin-(--gentleduck-tooltip-content-transform-origin) overflow-hidden rounded-md border bg-background px-3 py-1.5 text-base text-foreground',
+              "z-50 origin-(--gentleduck-tooltip-content-transform-origin) overflow-hidden rounded-md border bg-background px-3 py-1.5 text-base text-foreground",
               className,
             )}
             initial={preset.initial}
-            animate={isOpen ? preset.animate : { ...preset.exit, pointerEvents: 'none' }}
-            transition={springBouncy}>
+            animate={isOpen ? preset.animate : { ...preset.exit, pointerEvents: "none" }}
+            transition={springBouncy}
+          >
             {children}
           </m.div>
         </TooltipPrimitive.Content>
@@ -56,6 +51,6 @@ const MotionTooltipContent = React.forwardRef<
     </LazyMotion>
   )
 })
-MotionTooltipContent.displayName = 'MotionTooltipContent'
+MotionTooltipContent.displayName = "MotionTooltipContent"
 
 export { MotionTooltip, MotionTooltipContent }

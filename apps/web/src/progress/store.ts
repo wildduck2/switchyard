@@ -4,6 +4,8 @@
  */
 import { useRef, useSyncExternalStore } from "react"
 
+import { type AliasMap, migrateProgress } from "@switchyard/kit/aliases"
+
 export interface ItemState {
   ok: boolean
   tries: number
@@ -13,6 +15,8 @@ export interface ItemState {
   assisted?: boolean
   /** skipped (sandbox tasks only) */
   skipped?: boolean
+  /** checked off by the learner (checklists): `ok` follows the current answer */
+  self?: boolean
   at: number
 }
 
@@ -43,7 +47,7 @@ export interface ExamState {
   practicalPassedAt?: number
 }
 
-interface State {
+export interface State {
   v: 1
   lessons: Record<string, LessonState>
   exams: Record<string, ExamState>
@@ -54,19 +58,37 @@ interface State {
 const KEY = "switchyard.learn.v1"
 const empty = (): State => ({ v: 1, lessons: {}, exams: {} })
 
-function load(): State {
+/** parse saved progress and move entries kept under old module and lesson ids */
+export function loadState(raw: string | null, map: AliasMap): State {
+  if (!raw) return empty()
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return empty()
     const s = JSON.parse(raw) as State
-    return s?.v === 1 ? { ...empty(), ...s } : empty()
+    return s?.v === 1 ? migrateProgress({ ...empty(), ...s }, map) : empty()
   } catch {
     return empty()
   }
 }
 
-let state: State = load()
+const readRaw = () => {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+let state: State = empty()
+let aliases: AliasMap = { modules: new Map(), lessons: new Map() }
 const listeners = new Set<() => void>()
+
+/** load saved progress; main.tsx calls this once, before the first render */
+export function initProgress(map: AliasMap) {
+  aliases = map
+  const raw = readRaw()
+  state = loadState(raw, map)
+  // save migrated keys right away, so the next load has nothing to move
+  if (raw && JSON.stringify(state) !== raw) commit(state)
+}
 
 function commit(next: State) {
   state = next
@@ -81,7 +103,7 @@ function commit(next: State) {
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (e.key === KEY) {
-      state = load()
+      state = loadState(e.newValue, aliases)
       for (const l of listeners) l()
     }
   })
@@ -118,6 +140,20 @@ export function useProgress<T>(select: (s: State) => T): T {
   })
 }
 
+export type ItemPatch = { ok: boolean; answer?: unknown; assisted?: boolean; skipped?: boolean; self?: boolean }
+
+function nextItem(prev: ItemState | undefined, patch: ItemPatch): ItemState {
+  return {
+    ok: patch.self ? patch.ok : patch.ok || (prev?.ok ?? false),
+    tries: (prev?.tries ?? 0) + (patch.skipped || patch.self ? 0 : 1),
+    answer: patch.answer ?? prev?.answer,
+    assisted: patch.assisted || prev?.assisted,
+    skipped: patch.ok ? false : (patch.skipped ?? prev?.skipped),
+    ...(patch.self ? { self: true } : {}),
+    at: Date.now(),
+  }
+}
+
 const lessonOf = (s: State, key: string): LessonState => s.lessons[key] ?? { started: Date.now(), items: {} }
 
 export const progress = {
@@ -128,19 +164,10 @@ export const progress = {
     commit({ ...state, last: lessonKey, lessons: { ...state.lessons, [lessonKey]: l } })
   },
 
-  /** record an attempt on an item; `ok` stays true once earned */
-  record(lessonKey: string, itemId: string, patch: { ok: boolean; answer?: unknown; assisted?: boolean; skipped?: boolean }) {
+  /** record an attempt on an item; `ok` stays true once earned, except for self-checks */
+  record(lessonKey: string, itemId: string, patch: ItemPatch) {
     const l = lessonOf(state, lessonKey)
-    const prev = l.items[itemId]
-    const item: ItemState = {
-      ok: patch.ok || (prev?.ok ?? false),
-      tries: (prev?.tries ?? 0) + (patch.skipped ? 0 : 1),
-      answer: patch.answer ?? prev?.answer,
-      assisted: patch.assisted || prev?.assisted,
-      skipped: patch.ok ? false : (patch.skipped ?? prev?.skipped),
-      at: Date.now(),
-    }
-    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, items: { ...l.items, [itemId]: item } } } })
+    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, items: { ...l.items, [itemId]: nextItem(l.items[itemId], patch) } } } })
   },
 
   markAssisted(lessonKey: string, itemId: string) {
@@ -177,11 +204,11 @@ export const progress = {
     commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, attempts } } })
   },
 
-  recordPractical(examKey: string, taskId: string, ok: boolean, taskIds: string[]) {
+  /** record a practical task or the practical checklist; the practical passes once every required id is ok */
+  recordPractical(examKey: string, id: string, patch: ItemPatch, requiredIds: string[]) {
     const e = progress.exam(examKey)
-    const prev = e.practical[taskId]
-    const practical = { ...e.practical, [taskId]: { ok: ok || (prev?.ok ?? false), tries: (prev?.tries ?? 0) + 1, at: Date.now() } }
-    const done = taskIds.every((id) => practical[id]?.ok)
+    const practical = { ...e.practical, [id]: nextItem(e.practical[id], patch) }
+    const done = requiredIds.every((x) => practical[x]?.ok)
     commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, practical, practicalPassedAt: e.practicalPassedAt ?? (done ? Date.now() : undefined) } } })
   },
 
@@ -196,7 +223,7 @@ export const progress = {
   import(json: string) {
     const s = JSON.parse(json) as State
     if (s?.v !== 1) throw new Error("Not a Switchyard progress file")
-    commit({ ...empty(), ...s })
+    commit(migrateProgress({ ...empty(), ...s }, aliases))
   },
   clear: () => commit(empty()),
 }

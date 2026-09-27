@@ -1,4 +1,4 @@
-export { MotionSidebar } from './motion-sidebar'
+export { MotionSidebar } from "./motion-sidebar"
 export {
   Sidebar,
   SidebarContent,
@@ -23,7 +23,7 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
-} from './sidebar'
+} from "./sidebar"
 export {
   SIDEBAR_COOKIE_MAX_AGE,
   SIDEBAR_COOKIE_NAME,
@@ -32,8 +32,8 @@ export {
   SIDEBAR_WIDTH_ICON,
   SIDEBAR_WIDTH_MOBILE,
   sidebarMenuButtonVariants,
-} from './sidebar.constants'
-export { SidebarContext, useSidebar } from './sidebar.hooks'
+} from "./sidebar.constants"
+export { SidebarContext, useSidebar } from "./sidebar.hooks"
 export type {
   ISidebarContextProps,
   ISidebarProps,
@@ -42,4 +42,4 @@ export type {
   SidebarDirection,
   SidebarProps,
   SidebarProviderProps,
-} from './sidebar.types'
+} from "./sidebar.types"

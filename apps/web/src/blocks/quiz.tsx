@@ -43,6 +43,7 @@ export function OptionList({
         const bad = !!reveal && on && !o.correct
         return (
           <div key={i} className="flex flex-col">
+            {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is checkbox or radio, and both take aria-checked */}
             <button
               type="button"
               role={item.multiple ? "checkbox" : "radio"}
@@ -211,11 +212,15 @@ export function CommandBlock({ item, state, onResult }: ItemProps<CommandItem>) 
           {item.explain && <Markdown className="text-sm text-muted-foreground">{item.explain}</Markdown>}
           {item.accept.length > 1 && (
             <p className="mt-1 text-xs text-muted-foreground">
-              Also accepted: {item.accept.filter((a) => a !== value.trim()).slice(0, 3).map((a, i) => (
-                <code key={i} className="me-1.5 rounded bg-muted px-1 py-0.5 font-mono">
-                  {a}
-                </code>
-              ))}
+              Also accepted:{" "}
+              {item.accept
+                .filter((a) => a !== value.trim())
+                .slice(0, 3)
+                .map((a, i) => (
+                  <code key={i} className="me-1.5 rounded bg-muted px-1 py-0.5 font-mono">
+                    {a}
+                  </code>
+                ))}
             </p>
           )}
         </Feedback>

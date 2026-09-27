@@ -1,11 +1,12 @@
 import { EraserIcon, ExternalLinkIcon, RotateCcwIcon, TerminalIcon, Trash2Icon, XIcon } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
+import type { ProfileInfo } from "@switchyard/kit/protocol"
 import { ConnectSteps, StatusDot, useSandbox } from "./sandbox-status"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
@@ -23,41 +24,104 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
   )
 }
 
-/** Sandbox terminal with its toolbar: status, reset, recreate, clear */
+const TAB = "switchyard.terminal.node"
+
+function readTab() {
+  try {
+    return Number(sessionStorage.getItem(TAB)) || 1
+  } catch {
+    return 1
+  }
+}
+
+/** what Reset and Recreate do, in the active profile's terms */
+function resetCopy(profile?: ProfileInfo) {
+  const docker = profile?.name === "docker"
+  const name = profile ? `the ${profile.title} sandbox` : "the sandbox"
+  return {
+    reset: {
+      title: `Reset ${name}?`,
+      text: docker
+        ? "Removes every container, network and volume on every node and empties the lab folder. Pulled images stay, so nothing needs downloading again."
+        : "Removes what you created on every node and empties the lab folder.",
+    },
+    recreate: {
+      title: `Recreate ${name} from scratch?`,
+      text: `Throws every node away${docker ? ", pulled images included," : ""} and starts new ones. Use it when something is badly broken.`,
+    },
+  }
+}
+
+function saveTab(n: number) {
+  try {
+    sessionStorage.setItem(TAB, String(n))
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear */
 export function TerminalDock({ onClose, className }: { onClose?: () => void; className?: string }) {
   const sb = useSandbox()
   const [epoch, setEpoch] = useState(0)
+  const [tab, setTab] = useState(readTab)
+  const nodes = sb.state.sandbox.nodes.map((n) => n.n)
+  const node = nodes.includes(tab) ? tab : 1
   const busy = sb.state.sandbox.phase === "resetting" || sb.state.sandbox.phase === "starting" || sb.state.sandbox.phase === "building"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
+  const copy = resetCopy(sb.profile)
+  const pick = (n: number) => {
+    setTab(n)
+    saveTab(n)
+  }
+
+  // "Run" on a code block switches to the node it runs on
+  useEffect(() => {
+    const onRun = (e: Event) => {
+      const n = (e as CustomEvent<{ node?: number }>).detail?.node ?? 1
+      setTab(n)
+      saveTab(n)
+    }
+    window.addEventListener("switchyard:terminal", onRun)
+    return () => window.removeEventListener("switchyard:terminal", onRun)
+  }, [])
 
   return (
     <section className={cn("flex h-full min-h-0 flex-col bg-card", className)} aria-label="Sandbox terminal">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1.5">
         <TerminalIcon className="size-4 text-muted-foreground" />
         <span className="text-sm font-semibold">Sandbox</span>
+        {nodes.length > 1 ? (
+          <div role="tablist" aria-label="Nodes" className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
+            {nodes.map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="tab"
+                aria-selected={n === node}
+                onClick={() => pick(n)}
+                className={cn(
+                  "rounded px-2 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground",
+                  n === node && "bg-background text-foreground shadow-sm",
+                )}
+              >
+                node{n}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <StatusDot tone={sb.tone} />
           <span className="truncate">{sb.label}</span>
         </span>
         <div className="ms-auto flex items-center">
-          <Confirm
-            title="Reset the sandbox?"
-            description="Removes every container, network and volume in the sandbox and empties /root/lab. Pulled images stay, so nothing needs downloading again."
-            action="Reset"
-            onConfirm={() => reset("soft")}
-          >
+          <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
             <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground" disabled={!sb.ready}>
               <RotateCcwIcon className="size-3.5" />
               Reset
             </Button>
           </Confirm>
-          <Confirm
-            title="Recreate the sandbox from scratch?"
-            description="Throws the whole sandbox away, including pulled images, and starts a new one. Use it when something is badly broken."
-            action="Recreate"
-            destructive
-            onConfirm={() => reset("hard")}
-          >
+          <Confirm title={copy.recreate.title} description={copy.recreate.text} action="Recreate" destructive onConfirm={() => reset("hard")}>
             <span>
               <IconAction label="Recreate from scratch" disabled={sb.state.status !== "connected" || busy}>
                 <Trash2Icon className="size-3.5" />
@@ -67,7 +131,7 @@ export function TerminalDock({ onClose, className }: { onClose?: () => void; cla
           <IconAction
             label="Clear the screen"
             onClick={() => {
-              runner.clearBuffer()
+              runner.clearBuffer(node)
               setEpoch((e) => e + 1)
             }}
           >
@@ -86,7 +150,7 @@ export function TerminalDock({ onClose, className }: { onClose?: () => void; cla
       {sb.ready || (sb.state.status === "connected" && busy) ? (
         <div className="relative min-h-0 flex-1">
           <Suspense fallback={<div className="h-full bg-card" />}>
-            <Terminal key={epoch} />
+            <Terminal key={`${node}:${epoch}`} node={node} />
           </Suspense>
           {busy && (
             <div className="absolute inset-0 flex items-center justify-center bg-card/80 text-sm backdrop-blur-[1px]">

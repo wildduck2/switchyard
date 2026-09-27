@@ -10,17 +10,31 @@ export function BuildFlow({ caption }: { caption?: string }) {
       <Box x={24} y={130} w={188} h={30} tone="danger" dashed label="secret.env, logs/" mono />
       <Box x={24} y={178} w={188} h={56} tone="warning" label=".dockerignore" sub="drops matching paths" mono />
 
-      <Arrow points={[[228, 108], [300, 108]]} label="context" labelAt={[264, 94]} tone="strong" />
+      <Arrow
+        points={[
+          [228, 108],
+          [300, 108],
+        ]}
+        label="context"
+        labelAt={[264, 94]}
+        tone="strong"
+      />
       <Text x={264} y={130} muted size={11} mono>
         build .
       </Text>
 
       <Box x={300} y={40} w={250} h={196} tone="accent" label="BuildKit builder" align="top" />
-      {["FROM alpine:3.22", "WORKDIR /app", "COPY app.sh .", "CMD [\"sh\", \"app.sh\"]"].map((t, i) => (
+      {["FROM alpine:3.22", "WORKDIR /app", "COPY app.sh .", 'CMD ["sh", "app.sh"]'].map((t, i) => (
         <Box key={t} x={318} y={78 + i * 38} w={214} h={30} tone={i === 0 ? "muted" : "plain"} label={t} mono />
       ))}
 
-      <Arrow points={[[550, 138], [610, 138]]} tone="strong" />
+      <Arrow
+        points={[
+          [550, 138],
+          [610, 138],
+        ]}
+        tone="strong"
+      />
       <Text x={580} y={124} muted size={11} mono>
         -t
       </Text>
@@ -39,13 +53,13 @@ export function BuildCache({ caption }: { caption?: string }) {
     { t: "COPY deps.txt .", s: "CACHED", tone: "success" },
     { t: "RUN install deps (slow)", s: "CACHED", tone: "success" },
     { t: "COPY app.sh .", s: "changed, runs", tone: "warning" },
-    { t: "CMD [\"sh\", \"app.sh\"]", s: "runs", tone: "warning" },
+    { t: 'CMD ["sh", "app.sh"]', s: "runs", tone: "warning" },
   ] as const
   const bad = [
     { t: "FROM alpine:3.22", s: "CACHED", tone: "success" },
     { t: "COPY . .", s: "changed, runs", tone: "warning" },
     { t: "RUN install deps (slow)", s: "runs again", tone: "danger" },
-    { t: "CMD [\"sh\", \"app.sh\"]", s: "runs", tone: "warning" },
+    { t: 'CMD ["sh", "app.sh"]', s: "runs", tone: "warning" },
   ] as const
   return (
     <Figure viewBox="0 0 760 320" label="Build cache: put slow steps before the files that change often" caption={caption}>
@@ -59,14 +73,28 @@ export function BuildCache({ caption }: { caption?: string }) {
         <g key={r.t}>
           <Box x={10} y={36 + i * 52} w={230} h={40} tone="plain" label={r.t} mono />
           <Box x={250} y={36 + i * 52} w={120} h={40} tone={r.tone} label={r.s} />
-          {i < good.length - 1 && <Arrow points={[[125, 76 + i * 52], [125, 88 + i * 52]]} />}
+          {i < good.length - 1 && (
+            <Arrow
+              points={[
+                [125, 76 + i * 52],
+                [125, 88 + i * 52],
+              ]}
+            />
+          )}
         </g>
       ))}
       {bad.map((r, i) => (
         <g key={r.t}>
           <Box x={400} y={36 + i * 52} w={230} h={40} tone="plain" label={r.t} mono />
           <Box x={640} y={36 + i * 52} w={110} h={40} tone={r.tone} label={r.s} />
-          {i < bad.length - 1 && <Arrow points={[[515, 76 + i * 52], [515, 88 + i * 52]]} />}
+          {i < bad.length - 1 && (
+            <Arrow
+              points={[
+                [515, 76 + i * 52],
+                [515, 88 + i * 52],
+              ]}
+            />
+          )}
         </g>
       ))}
       <Text x={575} y={260} muted size={11}>

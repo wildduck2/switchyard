@@ -1,0 +1,31 @@
+id: __ID__
+title: __TITLE__
+# draft courses show in `bun run dev` only; set published to ship it
+status: draft
+# catalog position, lowest first
+order: 100
+tagline: One line that says what learners will be able to do.
+level: Beginner
+description: >-
+  A few sentences for the course page: who it is for, what it covers and how it is taught.
+
+# The sandbox lessons run in. `none` means reading, quizzes and checklists only.
+# A course with hands-on tasks names a profile from sandboxes/, for example:
+#   sandbox: { profile: docker, nodes: 1 }
+# Modules and lessons can override it, for example `sandbox: { nodes: 3 }` on one module.
+sandbox: none
+# shown on the course page when the course has a sandbox
+# sandboxNotes: >-
+#   Tasks run in a private sandbox on your machine, and a reset wipes it clean.
+
+# links for the whole course, listed on its resources page
+resources: []
+
+modules:
+  - id: getting-started
+    title: "Getting started"
+    outcome: "Know how this course works and what you will build."
+    lessons:
+      - id: welcome
+        title: "Welcome"
+        objective: "Find your way around a lesson: reading, quizzes and checklists."

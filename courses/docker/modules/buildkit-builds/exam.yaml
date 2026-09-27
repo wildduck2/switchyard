@@ -1,0 +1,360 @@
+id: buildkit-builds-exam
+title: "Module 5 exam: Advanced builds with BuildKit"
+intro: |
+  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-buildx-buildkit
+    question: How do Buildx and BuildKit share the work of `docker build`?
+    options:
+      - text: Buildx is the client that sends the build; BuildKit is the server that runs it
+        correct: true
+      - Buildx builds images, BuildKit pushes them
+      - They are two names for the same program
+      - BuildKit is only used for multi-platform builds
+    explain: "`docker build` is a shorthand for `docker buildx build`, which talks to a BuildKit builder."
+
+  - id: e-default-builder
+    question: Where does the `default` builder's BuildKit run?
+    options:
+      - text: Inside the Docker daemon, using the `docker` driver
+        correct: true
+      - In a container named `buildx_buildkit_default0`
+      - On Docker Hub
+      - In a Kubernetes pod
+    explain: The `docker-container` driver is the one that starts a BuildKit container.
+
+  - id: e-container-load
+    question: You build with a `docker-container` builder and then cannot find the image in `docker image ls`. What was missing?
+    options:
+      - "`--no-cache`"
+      - text: "`--load` (or `--push` to send it to a registry)"
+        correct: true
+      - "`--platform`"
+      - "`--pull`"
+    explain: A container builder keeps results in its own cache unless you export them.
+
+  - id: e-buildx-use
+    question: What does `docker buildx use learnbuilder` change?
+    options:
+      - text: Later builds use `learnbuilder` unless told otherwise
+        correct: true
+      - It starts a build right away
+      - It deletes the default builder
+      - It only affects the next build
+    explain: "`--builder NAME` picks a builder for one build only."
+
+  - id: e-multi-run
+    question: Which step fails in an amd64 multi-platform build for `linux/arm64` without emulation?
+    options:
+      - "`COPY app.sh /`"
+      - text: "`RUN apk add curl`"
+        correct: true
+      - "`LABEL version=1`"
+      - "`ENV MODE=prod`"
+    explain: RUN executes arm64 programs, which needs QEMU or an arm64 builder.
+
+  - id: e-build-platform
+    question: What does `FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build` achieve in a multi-platform build?
+    options:
+      - text: The build stage runs natively on the build machine, and can cross-compile for each `TARGETARCH`
+        correct: true
+      - It forces every stage to amd64
+      - It disables multi-platform builds
+      - It pulls every platform of the Go image
+    explain: This avoids emulating the compiler for other CPUs.
+
+  - id: e-last-stage
+    question: Without `--target`, which stage of a multi-stage Dockerfile becomes the image?
+    options:
+      - The first
+      - The one named `final`
+      - text: The last
+        correct: true
+      - The largest
+    explain: "`--target NAME` picks another."
+
+  - id: e-skipped-stage
+    question: A `test` stage comes before `prod`, but `prod` never copies from it. What happens on `docker build .`?
+    options:
+      - text: BuildKit skips the `test` stage
+        correct: true
+      - The test stage runs first, then prod
+      - The build fails
+      - Both stages become images
+    explain: Only the stages the target depends on are built. Make the target copy from `test`, or build `--target test`.
+
+  - id: e-copy-from-image
+    question: What does `COPY --from=busybox:musl /bin/busybox /busybox` copy from?
+    options:
+      - A stage named busybox
+      - The build context
+      - text: The `busybox:musl` image, without needing a stage for it
+        correct: true
+      - The host's `/bin`
+    explain: "`--from` accepts a stage name, a stage number, or an image reference."
+
+  - id: e-scratch
+    question: Which program can run in an image built `FROM scratch` with a single `COPY`?
+    options:
+      - A shell script
+      - A dynamically linked binary
+      - text: A statically linked binary
+        correct: true
+      - Anything installed with apk
+    explain: Scratch has no shell and no libraries.
+
+  - id: e-global-arg
+    question: "`ARG VERSION=1.0` is declared before `FROM`. Why does `RUN echo $VERSION` inside the stage print an empty line?"
+    options:
+      - text: Global arguments are only visible to FROM lines until the stage declares `ARG VERSION` again
+        correct: true
+      - Build arguments never reach RUN
+      - The value needs quotes
+      - "`--build-arg` is required"
+    explain: Redeclare it without a value inside the stage to inherit the global default.
+
+  - id: e-stage-scope
+    question: An `ARG MODE` is declared in stage `build`. Is `$MODE` set in the next stage?
+    options:
+      - Yes, arguments carry over
+      - text: No, each stage has its own scope; declare it again there
+        correct: true
+      - Only if it has a default
+      - Only for RUN steps
+    explain: A new FROM starts a new scope.
+
+  - id: e-targetarch
+    question: What must you write before using `$TARGETARCH` in a RUN step?
+    options:
+      - Nothing, it is always set
+      - text: "`ARG TARGETARCH` in that stage"
+        correct: true
+      - "`ENV TARGETARCH`"
+      - "`--build-arg TARGETARCH=amd64`"
+    explain: The automatic platform arguments live in the global scope.
+
+  - id: e-arg-env
+    question: How do you make a build argument's value visible to the running container?
+    options:
+      - Build arguments are always visible
+      - text: "`ENV APP_VERSION=$APP_VERSION` after `ARG APP_VERSION`"
+        correct: true
+      - "`LABEL APP_VERSION`"
+      - "`docker run --build-arg`"
+    explain: ARG exists only during the build. ENV is stored in the image configuration.
+
+  - id: e-cache-mount-image
+    question: Where do files written to a `RUN --mount=type=cache` target end up?
+    options:
+      - In the image layer of that step
+      - text: In the builder's cache, reused by later builds but never in the image
+        correct: true
+      - In the build context
+      - In `/run/secrets`
+    explain: That is why cache mounts keep images small and rebuilds fast.
+
+  - id: e-cache-empty
+    question: A CI runner starts fresh on every job. What does a cache mount give its builds?
+    options:
+      - The cache from the previous job
+      - text: An empty cache, so the step must work without it
+        correct: true
+      - A build error
+      - Docker Hub's shared cache
+    explain: Cache mounts live on the builder. Only layer cache can be exported to registries or CI caches.
+
+  - id: e-apt-locked
+    question: Why do apt cache mounts use `sharing=locked`?
+    options:
+      - To make them read-only
+      - text: So parallel builds wait for each other instead of corrupting apt's lock files
+        correct: true
+      - To hide them from the image
+      - Because apt needs root
+    explain: "`shared` lets concurrent builds use the cache at the same time."
+
+  - id: e-bind-mount
+    question: What does `RUN --mount=type=bind,source=big.csv,target=/data/big.csv ./index /data/big.csv` add to the image?
+    options:
+      - big.csv, in /data
+      - text: Only what `./index` writes outside the mount; big.csv is not copied
+        correct: true
+      - A volume
+      - Nothing, bind mounts disable RUN output
+    explain: The bind mount exists only during the step.
+
+  - id: e-arg-secret
+    question: Why is `--build-arg TOKEN=...` the wrong way to pass a token?
+    options:
+      - text: RUN steps that use it record the value in the image history
+        correct: true
+      - Build arguments are limited to 16 characters
+      - Tokens need the ENV instruction
+      - It is fine if the stage is not the last one
+    explain: "`docker image history --no-trunc` prints it. Use a secret mount."
+
+  - id: e-secret-path
+    question: Where does `RUN --mount=type=secret,id=npmrc` put the secret by default?
+    options:
+      - In `/root/.npmrc`
+      - text: In `/run/secrets/npmrc`, only while that step runs
+        correct: true
+      - In the environment of every step
+      - In the image configuration
+    explain: Use `target=` for another path or `env=` for an environment variable.
+
+  - id: e-secret-env
+    question: Which command passes the environment variable `GH_TOKEN` as the secret `gh`?
+    options:
+      - "`docker build --build-arg gh=$GH_TOKEN .`"
+      - text: "`docker build --secret id=gh,env=GH_TOKEN .`"
+        correct: true
+      - "`docker build --env GH_TOKEN .`"
+      - "`docker build --secret GH_TOKEN .`"
+    explain: "`src=` reads a file instead."
+
+  - id: e-secret-required
+    question: What does `required=true` add to a secret mount?
+    options:
+      - It encrypts the secret
+      - text: The build fails when the secret was not passed, instead of running without it
+        correct: true
+      - It keeps the secret in the image
+      - It makes the secret available to every stage
+    explain: Without it, a missing secret is just a missing file.
+
+  - id: e-secret-cache
+    question: You change a secret's value and rebuild. The step that uses it shows `CACHED`. Why?
+    options:
+      - text: Secret values are not part of the cache key
+        correct: true
+      - The secret was not passed
+      - Secrets are stored in layers
+      - "`--no-cache` is ignored for secrets"
+    explain: Change a build argument the step uses to force it to rerun.
+
+  - id: e-export-scratch
+    question: Why export from a `FROM scratch` stage with `--target` instead of the final `FROM alpine` stage?
+    options:
+      - Scratch builds faster
+      - text: The local exporter writes the stage's whole filesystem, so a scratch stage holds only your files
+        correct: true
+      - The local exporter only supports scratch
+      - Alpine images cannot be exported
+    explain: From an alpine stage you get `bin`, `etc`, `usr` and everything else.
+
+  - id: e-push-flag
+    question: What does `docker build -t localhost:5000/team/app:1 --push .` do?
+    options:
+      - Builds, then waits for a separate `docker push`
+      - text: Builds and pushes the result to the registry at localhost:5000 in one step
+        correct: true
+      - Pushes to Docker Hub
+      - Exports a tar file named app:1
+    explain: It is the image exporter with `push=true`.
+
+practical:
+  intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.
+  tasks:
+    - id: p-publish
+      title: Test, build and publish
+      goal: |
+        The button below creates `/root/lab/m05/exam/app` with `app.sh` and `test.sh`, and starts `registry:3` as `registry` on port 5000. Write a multi-stage Dockerfile based on `alpine:3.22` with:
+
+        - a stage `test` that runs `sh test.sh` on the two scripts
+        - a final stage with `app.sh` in `/app`, run by default with `sh app.sh`, that **depends on the test stage** so a plain build cannot skip it, and that does not contain `test.sh`
+        - a build argument `APP_VERSION` (default `dev`) that reaches the container as the environment variable `APP_VERSION`
+
+        Build it with `APP_VERSION=1.0.0` and push it as `localhost:5000/m05/app:1.0.0` in one command.
+      setup: |
+        mkdir -p /root/lab/m05/exam/app && cd /root/lab/m05/exam/app
+        printf 'echo "app $APP_VERSION"\n' > app.sh
+        printf '[ "$(APP_VERSION=t sh app.sh)" = "app t" ] && echo pass > /tests-passed\n' > test.sh
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null; sleep 1
+      checks:
+        - name: Pulled from the registry, it prints app 1.0.0
+          run: docker run --rm --pull always localhost:5000/m05/app:1.0.0
+          expect: app 1.0.0
+        - name: test.sh is not in the image
+          run: docker run --rm localhost:5000/m05/app:1.0.0 sh -c 'find / -name test.sh -not -path "/proc/*" 2>/dev/null | wc -l'
+          expect: "0"
+        - name: Breaking app.sh makes a plain build fail
+          run: cd /root/lab/m05/exam/app && cp app.sh app.sh.bak && printf 'echo "broken"\n' > app.sh && if docker build -q -t m05-app:broken . >/dev/null 2>&1; then r=built-anyway; else r=failed; fi; mv app.sh.bak app.sh; echo $r
+          expect: failed
+      solution: |
+        cd /root/lab/m05/exam/app
+        cat > Dockerfile <<'EOF'
+        FROM alpine:3.22 AS test
+        WORKDIR /src
+        COPY app.sh test.sh ./
+        RUN sh test.sh
+
+        FROM alpine:3.22
+        ARG APP_VERSION=dev
+        ENV APP_VERSION=$APP_VERSION
+        WORKDIR /app
+        COPY --from=test /tests-passed /tmp/tests-passed
+        COPY app.sh .
+        CMD ["sh", "app.sh"]
+        EOF
+        docker build --build-arg APP_VERSION=1.0.0 -t localhost:5000/m05/app:1.0.0 --push .
+        cd /root
+
+    - id: p-crossbuild
+      title: Files for two platforms, no emulation
+      goal: |
+        In `/root/lab/m05/exam/cross`, write a Dockerfile whose stage `gen` writes the **target** architecture into `/arch` with a `RUN` step, and a `FROM scratch` stage `dist` that holds only `/arch`. Build `dist` for **linux/amd64 and linux/arm64** in one command and export it with the local exporter into `/root/lab/m05/exam/cross/dist`.
+
+        The sandbox has no emulation for arm64, so the `RUN` step must not run as arm64.
+      hints:
+        - "`FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen` and `ARG TARGETARCH`."
+      checks:
+        - name: Each platform folder names its architecture
+          run: cat /root/lab/m05/exam/cross/dist/linux_amd64/arch /root/lab/m05/exam/cross/dist/linux_arm64/arch | tr '\n' ' '
+          expect: amd64 arm64
+        - name: The export holds only the arch file
+          run: find /root/lab/m05/exam/cross/dist -type f | sort | tr '\n' ' '
+          expect: /root/lab/m05/exam/cross/dist/linux_amd64/arch /root/lab/m05/exam/cross/dist/linux_arm64/arch
+      solution: |
+        mkdir -p /root/lab/m05/exam/cross && cd /root/lab/m05/exam/cross
+        cat > Dockerfile <<'EOF'
+        FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen
+        ARG TARGETARCH
+        RUN echo "$TARGETARCH" > /arch
+
+        FROM scratch AS dist
+        COPY --from=gen /arch /
+        EOF
+        docker build --platform linux/amd64,linux/arm64 --target dist -o dist .
+        cd /root
+
+    - id: p-secret
+      title: A fingerprint, not the secret
+      goal: |
+        The button below creates `/root/lab/m05/exam/secret/creds.txt`. In that folder, write a Dockerfile based on `alpine:3.22` whose `RUN` step receives `creds.txt` as the secret `creds`, **fails the build when the secret is missing**, and writes the SHA-256 hash of the secret (the hash only, 64 hex characters) to `/creds.sha`. Build it as `m05-secret:1`.
+      hints:
+        - "`sha256sum < /run/secrets/creds | cut -d' ' -f1 > /creds.sha`"
+        - "`required=true` on the mount."
+      setup: |
+        mkdir -p /root/lab/m05/exam/secret && cd /root/lab/m05/exam/secret
+        printf 'exam-token-9f8e7d6c5b' > creds.txt
+      checks:
+        - name: /creds.sha matches the hash of creds.txt
+          run: '[ "$(docker run --rm m05-secret:1 cat /creds.sha)" = "$(sha256sum < /root/lab/m05/exam/secret/creds.txt | cut -d" " -f1)" ] && echo match'
+          expect: match
+        - name: The token is not in the history or configuration
+          run: docker image inspect m05-secret:1 >/dev/null && (docker image history --no-trunc m05-secret:1; docker image inspect m05-secret:1) | grep -c exam-token
+          expect: "0"
+        - name: Without the secret, the build fails
+          run: cd /root/lab/m05/exam/secret && if docker build -q --no-cache -t m05-secret:nosecret . >/dev/null 2>&1; then echo built-anyway; else echo failed; fi
+          expect: failed
+      solution: |
+        cd /root/lab/m05/exam/secret
+        printf '%s\n' 'FROM alpine:3.22' "RUN --mount=type=secret,id=creds,required=true sha256sum < /run/secrets/creds | cut -d' ' -f1 > /creds.sha" > Dockerfile
+        docker build --secret id=creds,src=creds.txt -t m05-secret:1 .
+        cd /root

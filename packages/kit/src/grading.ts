@@ -5,7 +5,10 @@ export type { ExecResult }
 
 /** trim, drop a leading "$ " prompt, collapse runs of whitespace */
 export function normalizeCommand(s: string) {
-  return s.trim().replace(/^\$\s*/, "").replace(/\s+/g, " ")
+  return s
+    .trim()
+    .replace(/^\$\s*/, "")
+    .replace(/\s+/g, " ")
 }
 
 export function gradeCommand(item: CommandItem, input: string) {
@@ -50,7 +53,9 @@ export function evaluateCheck(check: Check, res: ExecResult): CheckOutcome {
     return { ok: false, reason: `Exit code ${res.code}, expected ${check.exit}.`, got: out || normalizeOutput(res.stderr) }
   }
   if (check.expect !== undefined) {
-    return out === normalizeOutput(check.expect) ? { ok: true } : { ok: false, reason: "The output is not what the check expects.", got: out || normalizeOutput(res.stderr) }
+    return out === normalizeOutput(check.expect)
+      ? { ok: true }
+      : { ok: false, reason: "The output is not what the check expects.", got: out || normalizeOutput(res.stderr) }
   }
   if (check.match !== undefined) {
     const re = new RegExp(`^(?:${check.match})$`)
@@ -67,7 +72,8 @@ export function seededOrder(n: number, seed: string) {
   const rand = () => {
     h = Math.imul(h ^ (h >>> 15), 2246822507)
     h = Math.imul(h ^ (h >>> 13), 3266489909)
-    return ((h ^= h >>> 16) >>> 0) / 4294967296
+    h ^= h >>> 16
+    return (h >>> 0) / 4294967296
   }
   const a = Array.from({ length: n }, (_, i) => i)
   for (let i = n - 1; i > 0; i--) {

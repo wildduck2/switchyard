@@ -2,10 +2,11 @@
  * Content check for course authors: runs every task's solution in the sandbox and
  * confirms its checks pass. Needs a running runner (bun run runner).
  *
- *   bun run verify                 all courses
- *   bun run verify docker/m01      one module
- *   bun run verify docker/m01 ps-demo   one item
- *   bun run verify --negative      checks must fail on a fresh sandbox (catches checks that always pass)
+ *   bun run verify                      all courses
+ *   bun run verify docker               one course
+ *   bun run verify docker/storage       one module (an old id from its aliases works too)
+ *   bun run verify docker/storage vol   one item
+ *   bun run verify --negative           checks must fail on a fresh sandbox (catches checks that always pass)
  *
  * Tasks are typed into a real terminal session, so interactive solutions
  * (docker run -it …, then commands, then exit) work too.
@@ -13,134 +14,229 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import WebSocket from "ws"
 
-import { compileExam, compileLesson, expandIncludes } from "@switchyard/kit/compiler"
+import { buildAliasMap, resolveModule } from "@switchyard/kit/aliases"
+import { buildExam, buildLesson, readOutline } from "@switchyard/kit/build"
+import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
 import { evaluateCheck } from "@switchyard/kit/grading"
-import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol-v1"
+import {
+  type ClientMsg,
+  DEFAULT_RUNNER_PORT,
+  type ExecResult,
+  PROTOCOL,
+  type SandboxInfo,
+  type SandboxReq,
+  type ServerMsg,
+  termId,
+} from "@switchyard/kit/protocol"
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 
-const root = path.resolve(import.meta.dirname, "../../../courses")
+const repo = findRoot(import.meta.dir)
 const args = process.argv.slice(2)
 const negative = args.includes("--negative")
 const [scope = "", only = ""] = args.filter((a) => !a.startsWith("--"))
 const port = Number(process.env.RUNNER_PORT ?? DEFAULT_RUNNER_PORT)
-const token = (JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config"), "switchyard/runner.json"), "utf8")) as { token: string }).token
+const tokenFile = path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config"), "switchyard/runner.json")
 
 const c = { green: (s: string) => `\x1b[32m${s}\x1b[0m`, red: (s: string) => `\x1b[31m${s}\x1b[0m`, dim: (s: string) => `\x1b[2m${s}\x1b[0m` }
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+let token: string
+try {
+  token = (JSON.parse(fs.readFileSync(tokenFile, "utf8")) as { token: string }).token
+} catch {
+  console.error(c.red(`No pairing code in ${tokenFile}. Start the runner once with bun run runner.`))
+  process.exit(1)
+}
+
+/* ---------- collect items ---------- */
+/** a task or exercise with the sandbox its lesson or exam needs */
+type Item = { where: string; req: SandboxReq; item: TaskItem | ExerciseItem }
+const items: Item[] = []
+const profiles = readProfiles(repo)
+const [scopeCourse = "", scopeModule = ""] = scope.split("/")
+for (const folder of fs.readdirSync(path.join(repo, "courses")).sort()) {
+  const dir = path.join(repo, "courses", folder)
+  if (!fs.existsSync(path.join(dir, "course.yaml")) || (scopeCourse && folder !== scopeCourse)) continue
+  const cfs = dirFs(dir)
+  const env = { folder, prefix: `courses/${folder}`, profiles }
+  const src = readOutline(cfs, env)
+  const course = src.course
+  const mid = scopeModule && (resolveModule(buildAliasMap([course]), course.id, scopeModule) ?? scopeModule)
+  if (mid && !course.modules.some((m) => m.id === mid)) {
+    console.error(c.red(`${course.id} has no module "${scopeModule}".`))
+    process.exit(1)
+  }
+  for (const m of course.modules) {
+    if (mid && m.id !== mid) continue
+    for (const l of m.lessons) {
+      if (!l.ready || !l.sandbox) continue
+      for (const b of buildLesson(src, `${m.id}/${l.id}`, cfs, env).blocks)
+        if (b.kind === "task" || b.kind === "exercise") items.push({ where: `${course.id}/${m.id}/${l.id}`, req: l.sandbox, item: b })
+    }
+    if (m.hasExam && m.sandbox)
+      for (const t of buildExam(src, m.id, cfs, env).practical.tasks) items.push({ where: `${course.id}/${m.id}/exam`, req: m.sandbox, item: t })
+  }
+}
 
 /* ---------- runner connection ---------- */
-const ws = new WebSocket(`ws://127.0.0.1:${port}/`, { headers: { Origin: `http://localhost:${port}` } })
+const ws = new WebSocket(`ws://127.0.0.1:${port}/`, { headers: { Origin: `http://localhost:${port}` } } as unknown as string[])
 let nextId = 1
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
-let term = ""
-let readyResolve: () => void
-const ready = new Promise<void>((r) => (readyResolve = r))
+/** terminal output per term id */
+const terms = new Map<string, string>()
+let sandbox: SandboxInfo | null = null
+let welcomed: () => void
+const welcome = new Promise<void>((r) => (welcomed = r))
+
 const send = (m: ClientMsg) => ws.send(JSON.stringify(m))
-ws.on("message", (raw) => {
-  const m = JSON.parse(String(raw)) as ServerMsg
+ws.addEventListener("message", (ev) => {
+  const m = JSON.parse(String(ev.data)) as ServerMsg
   if (m.t === "result") {
     const p = pending.get(m.id)
     pending.delete(m.id)
     if (m.ok) p?.resolve(m.data)
     else p?.reject(new Error(m.error))
-  } else if (m.t === "term.data") term += m.data
-  else if ((m.t === "welcome" || m.t === "sandbox") && m.sandbox.phase === "ready") readyResolve()
+  } else if (m.t === "term.data") terms.set(m.term, (terms.get(m.term) ?? "") + m.data)
+  else if (m.t === "term.exit") terms.delete(m.term)
+  else if (m.t === "welcome") {
+    sandbox = m.sandbox
+    welcomed()
+  } else if (m.t === "sandbox") sandbox = m.sandbox
   else if (m.t === "denied") {
     console.error(c.red(m.reason))
     process.exit(1)
   }
 })
-ws.on("open", () => send({ t: "hello", token, protocol: PROTOCOL }))
-ws.on("error", (e) => {
-  console.error(c.red(`Cannot reach the runner on 127.0.0.1:${port}: ${e.message}. Start it with bun run runner.`))
+ws.addEventListener("open", () => send({ t: "hello", token, protocol: PROTOCOL }))
+ws.addEventListener("error", () => {
+  console.error(c.red(`Cannot reach the runner on 127.0.0.1:${port}. Start it with bun run runner.`))
   process.exit(1)
 })
+ws.addEventListener("close", (ev) => {
+  if (ev.code !== 1000) {
+    console.error(c.red(`The runner closed the connection (${ev.code} ${ev.reason}).`))
+    process.exit(1)
+  }
+})
+
 const call = <T>(build: (id: number) => ClientMsg) =>
   new Promise<T>((resolve, reject) => {
     const id = nextId++
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
     send(build(id))
   })
-const exec = (cmd: string, timeoutMs = 60_000) => call<ExecResult>((id) => ({ t: "exec", id, cmd, timeoutMs }))
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const exec = (cmd: string, node = 1, timeoutMs = 60_000) => call<ExecResult>((id) => ({ t: "exec", id, cmd, node, timeoutMs }))
+const reset = () => call((id) => ({ t: "reset", id, mode: "soft" }))
+
+/** open the node's terminal once; later calls reuse it */
+async function terminal(node: number) {
+  const term = termId(node)
+  if (terms.has(term)) return term
+  terms.set(term, "")
+  send({ t: "term.start", term, node, cols: 160, rows: 50 })
+  await settle(term, 30_000)
+  return term
+}
+
+/** wait until the terminal has been quiet for a moment and ends in a prompt */
+async function settle(term: string, maxMs: number) {
+  const until = Date.now() + maxMs
+  let last = terms.get(term) ?? ""
+  let quietSince = Date.now()
+  await sleep(300)
+  while (Date.now() < until) {
+    await sleep(100)
+    const now = terms.get(term) ?? ""
+    if (now !== last) {
+      last = now
+      quietSince = Date.now()
+      continue
+    }
+    const quiet = Date.now() - quietSince
+    if ((quiet >= 500 && /[#$>] $/.test(now)) || quiet >= 3000) return
+  }
+}
+
+const interactive = /\s-(it|ti)\b|\s-i\s+-t\b|\s-t\s+-i\b/
 
 let marker = 0
-/** type lines into the shell and wait until they have all run */
-async function type(script: string, timeoutMs = 120_000) {
+/** type lines into a node's shell and wait until they have all run */
+async function type(node: number, script: string, timeoutMs = 300_000) {
+  const term = await terminal(node)
   // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
-  const lines = script.replace(/\s+$/, "").split("\n")
-  for (const l of lines) {
-    send({ t: "term.input", data: `${l}\r` })
-    await sleep(l.includes(" -it ") ? 1500 : 250)
+  for (const l of script.replace(/\s+$/, "").split("\n")) {
+    send({ t: "term.input", term, data: `${l}\r` })
+    // an interactive container may pull an image first; wait for its prompt before typing on
+    if (interactive.test(l)) await settle(term, 90_000)
+    else await sleep(250)
   }
   const tag = `__verify_${++marker}__`
-  send({ t: "term.input", data: `echo ${tag}\r` })
+  send({ t: "term.input", term, data: `echo ${tag}\r` })
   const until = Date.now() + timeoutMs
+  const done = new RegExp(`(^|[\\n\\r])${tag}\\r?\\n`)
   while (Date.now() < until) {
-    if (new RegExp(`(^|[\\n\\r])${tag}\\r?\\n`).test(term)) return
+    if (done.test(terms.get(term) ?? "")) return
     await sleep(200)
   }
   throw new Error("the solution did not finish in time")
 }
 
-async function runChecks(checks: Check[]) {
+/** run each check on its node, or the item's */
+async function runChecks(checks: Check[], node: number) {
   const failures: string[] = []
   for (const ch of checks) {
     if (ch.wait) await sleep(ch.wait * 1000)
-    const res = await exec(ch.run, 30_000)
+    const res = await exec(ch.run, ch.node ?? node, 30_000)
     const out = evaluateCheck(ch, res)
     if (!out.ok) failures.push(`${ch.name}: ${out.reason ?? ""}${out.got ? `\n        got: ${out.got.split("\n").join("\n             ")}` : ""}`)
   }
   return failures
 }
 
-/* ---------- collect items ---------- */
-type Item = { where: string; item: TaskItem | ExerciseItem }
-const items: Item[] = []
-for (const course of fs.readdirSync(root)) {
-  const cdir = path.join(root, course)
-  if (!fs.existsSync(path.join(cdir, "modules"))) continue
-  for (const mod of fs.readdirSync(path.join(cdir, "modules"))) {
-    const mdir = path.join(cdir, "modules", mod)
-    if (!fs.statSync(mdir).isDirectory() || (scope && !`${course}/${mod}`.startsWith(scope))) continue
-    for (const f of fs.readdirSync(mdir).sort()) {
-      const full = path.join(mdir, f)
-      if (!f.endsWith(".md") && f !== "exam.yaml") continue
-      const src = expandIncludes(fs.readFileSync(full, "utf8"), full, (p) => fs.readFileSync(p, "utf8"))
-      if (f.endsWith(".md")) {
-        const l = compileLesson(src, full)
-        for (const b of l.blocks) if (b.kind === "task" || b.kind === "exercise") items.push({ where: `${course}/${mod}/${l.id}`, item: b })
-      } else if (f === "exam.yaml") {
-        for (const t of compileExam(src, full).practical.tasks) items.push({ where: `${course}/${mod}/exam`, item: t })
-      }
-    }
-  }
+/** start the module's sandbox, replacing whatever runs, and wait for every node */
+let current = ""
+async function ensure(req: SandboxReq) {
+  const key = JSON.stringify(req)
+  if (key === current && sandbox?.phase === "ready") return
+  process.stdout.write(c.dim(`starting ${req.profile} with ${req.nodes} node${req.nodes === 1 ? "" : "s"}…\n`))
+  await call((id) => ({ t: "sandbox.ensure", id, req, replace: true }))
+  current = key
 }
 
 /* ---------- run ---------- */
-await ready
-send({ t: "term.start", cols: 160, rows: 50 })
-await sleep(1500)
+await welcome
 let passed = 0
 let failed = 0
 let skipped = 0
 let lastWhere = ""
-for (const { where, item } of items) {
+let recreated = false
+for (const { where, req, item } of items) {
   if (only && item.id !== only) continue
   const label = `${where} › ${item.id}`
+  const node = item.node ?? 1
   if (!item.solution && !negative) {
     skipped++
     console.log(`${c.dim("skip")}  ${label} ${c.dim("(no solution to run)")}`)
     continue
   }
+  try {
+    await ensure(req)
+  } catch (e) {
+    failed++
+    console.log(`${c.red("FAIL")}  ${label}: the sandbox did not start: ${(e as Error).message}`)
+    continue
+  }
   if (negative) {
-    await call((id) => ({ t: "reset", id, mode: "soft" }))
-    if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: 0o755 }))
-    if (item.kind === "exercise" && item.before) await exec(item.before, 60_000)
+    // a fresh daemon once: checks may read `docker events`, which a soft reset keeps
+    if (!recreated) await call((id) => ({ t: "reset", id, mode: "hard" }))
+    recreated = true
+    await reset()
+    if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: 0o755, node }))
+    if (item.kind === "exercise" && item.before) await exec(item.before, node, 60_000)
     // a task's setup is what the learner's "prepare" button does, so it is part of the untouched state
-    if (item.kind === "task" && item.setup) await exec(item.setup, 120_000)
-    const failures = await runChecks(item.checks)
+    if (item.kind === "task" && item.setup) await exec(item.setup, node, 120_000)
+    const failures = await runChecks(item.checks, node)
     if (failures.length) {
       passed++
       console.log(`${c.green("ok")}    ${label} ${c.dim(`(${failures.length} of ${item.checks.length} checks fail untouched)`)}`)
@@ -152,16 +248,16 @@ for (const { where, item } of items) {
   }
   try {
     // reset once per lesson: later tasks may build on earlier ones, as they do for a learner
-    if (where !== lastWhere) await call((id) => ({ t: "reset", id, mode: "soft" }))
+    if (where !== lastWhere) await reset()
     lastWhere = where
-    if (item.setup) await exec(item.setup, 120_000)
+    if (item.setup) await exec(item.setup, node, 120_000)
     if (item.kind === "exercise") {
-      await call((id) => ({ t: "write", id, path: item.file, content: item.solution!, mode: item.file.endsWith(".sh") ? 0o755 : 0o644 }))
-      if (item.before) await exec(item.before, 60_000)
+      await call((id) => ({ t: "write", id, path: item.file, content: item.solution!, mode: item.file.endsWith(".sh") ? 0o755 : 0o644, node }))
+      if (item.before) await exec(item.before, node, 60_000)
     } else {
-      await type(item.solution ?? "")
+      await type(node, item.solution ?? "")
     }
-    const failures = await runChecks(item.checks)
+    const failures = await runChecks(item.checks, node)
     if (failures.length) {
       failed++
       console.log(`${c.red("FAIL")}  ${label}`)
@@ -176,5 +272,5 @@ for (const { where, item } of items) {
   }
 }
 console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`)
-ws.close()
+ws.close(1000)
 process.exit(failed ? 1 : 0)

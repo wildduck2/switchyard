@@ -1,12 +1,12 @@
-import { ArrowRightIcon, ClockIcon, FileCheck2Icon } from "lucide-react"
+import { ArrowRightIcon, BoxIcon, FileCheck2Icon, LibraryBigIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
-import { getCourse, lessonKey } from "@/content"
+import { getCourse, lessonKey, modulesByPart } from "@/content"
 import type { Course, Module } from "@switchyard/kit/types"
-import { InlineMarkdown } from "@/blocks/markdown"
-import { ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
+import { InlineMarkdown, Markdown } from "@/blocks/markdown"
+import { lessonCount, ProgressBar, ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useContinue } from "./catalog"
 import { NotFound } from "./not-found"
 
@@ -46,7 +46,12 @@ export function ModuleCard({ course, module, index, open }: { course: Course; mo
   return (
     <section className={cn("overflow-hidden rounded-xl border bg-card", planned && "bg-card/60")}>
       <a href={`#/learn/${course.id}/${module.id}`} className="flex items-start gap-4 border-b px-5 py-4 transition-colors hover:bg-accent/40">
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums", planned ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground")}>
+        <span
+          className={cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums",
+            planned ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground",
+          )}
+        >
           {index + 1}
         </span>
         <span className="min-w-0 flex-1">
@@ -78,7 +83,10 @@ export function ModuleCard({ course, module, index, open }: { course: Course; mo
             <LessonRow key={l.id} course={course} module={module} lesson={l} n={i + 1} />
           ))}
           {module.hasExam && (
-            <a href={`#/learn/${course.id}/${module.id}/exam`} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/60">
+            <a
+              href={`#/learn/${course.id}/${module.id}/exam`}
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/60"
+            >
               <FileCheck2Icon className={cn("size-4", p.examPassed ? "text-success" : "text-muted-foreground")} />
               <span className="flex-1">Module exam</span>
               <span className="text-xs text-muted-foreground">{p.examScore !== null ? `best ${Math.round(p.examScore)}%` : "theory and practical"}</span>
@@ -104,18 +112,16 @@ function CourseView({ course }: { course: Course }) {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-4">
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="secondary" size="sm">
-            {course.level}
-          </Badge>
-          <Badge variant="outline" size="sm" className="gap-1">
-            <ClockIcon className="size-3" />
-            {Math.round(minutes / 60) || 1} h ready, more coming
-          </Badge>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {[course.level, `${course.modules.length} modules`, lessonCount(p.ready, p.total), `~${Math.max(1, Math.round(minutes / 60))} h`].join(" · ")}
+        </p>
         <h1 className="text-3xl font-semibold tracking-tight text-balance">{course.title}</h1>
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex max-w-md flex-col gap-1.5">
+          <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
+          <p className="text-xs text-muted-foreground tabular-nums">{p.done ? `${p.done} of ${p.ready} lessons done` : "Not started yet"}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {next && (
             <Button asChild>
               <a href={next.href}>
@@ -124,18 +130,30 @@ function CourseView({ course }: { course: Course }) {
               </a>
             </Button>
           )}
-          <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-            <ProgressRing value={p.ready ? p.done / p.ready : 0} size={28} stroke={3} />
-            {p.done} of {p.ready} available lessons done, {p.total} planned
-          </span>
+          <Button variant="ghost" asChild>
+            <a href={`#/learn/${course.id}/resources`}>
+              <LibraryBigIcon />
+              Resources
+            </a>
+          </Button>
         </div>
       </header>
 
-      <div className="flex flex-col gap-4">
-        {course.modules.map((m, i) => (
-          <ModuleCard key={m.id} course={course} module={m} index={i} open={firstPlanned < 0 || i <= firstPlanned} />
-        ))}
-      </div>
+      {course.sandboxNotes && (
+        <section className="flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
+          <BoxIcon className="mt-1 size-4 shrink-0 text-muted-foreground" />
+          <Markdown className="min-w-0 text-sm text-muted-foreground">{course.sandboxNotes}</Markdown>
+        </section>
+      )}
+
+      {modulesByPart(course).map((g) => (
+        <section key={g.part ?? ""} className="flex flex-col gap-4">
+          {g.part && <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">{g.part}</h2>}
+          {g.modules.map(({ module, index }) => (
+            <ModuleCard key={module.id} course={course} module={module} index={index} open={firstPlanned < 0 || index <= firstPlanned} />
+          ))}
+        </section>
+      ))}
     </div>
   )
 }

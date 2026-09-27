@@ -1,2 +1,2 @@
-export { MotionSeparator } from './motion-separator'
-export { Separator } from './separator'
+export { MotionSeparator } from "./motion-separator"
+export { Separator } from "./separator"

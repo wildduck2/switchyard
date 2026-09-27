@@ -1,11 +1,12 @@
 import { PlayIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useContext, useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
 import { highlight } from "./highlight"
 import { CopyButton, useSandbox } from "@/sandbox/sandbox-status"
+import { SandboxReqContext } from "@/sandbox/sandbox-gate"
 
 const RUNNABLE = new Set(["sh", "bash", "shell"])
 
@@ -13,7 +14,10 @@ function useHighlighted(code: string, lang: string) {
   const [html, setHtml] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
-    highlight(code, lang).then((h) => alive && setHtml(h), () => {})
+    highlight(code, lang).then(
+      (h) => alive && setHtml(h),
+      () => {},
+    )
     return () => {
       alive = false
     }
@@ -45,10 +49,14 @@ function ConsoleBody({ code }: { code: string }) {
   )
 }
 
-export function CodeBlock({ code, lang, title, runnable }: { code: string; lang: string; title?: string; runnable?: boolean }) {
+/** `node` is the sandbox node a shell block runs on (```sh node=2) */
+export function CodeBlock({ code, lang, title, runnable, node }: { code: string; lang: string; title?: string; runnable?: boolean; node?: number }) {
   const sb = useSandbox()
+  // a page without a sandbox has nothing to run commands in
+  const noSandbox = useContext(SandboxReqContext) === null
   const isConsole = lang === "console" || lang === "shellsession"
-  const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole
+  const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole && !noSandbox
+  const ready = sb.ready && runner.nodeReady(node ?? 1)
   const html = useHighlighted(code, isConsole ? "" : lang)
   const commands = isConsole
     ? code
@@ -62,15 +70,22 @@ export function CodeBlock({ code, lang, title, runnable }: { code: string; lang:
     <figure className="group/code not-prose my-5 overflow-hidden rounded-lg border bg-card">
       <figcaption className="flex h-9 items-center gap-2 border-b bg-muted/40 ps-3 pe-1 text-xs text-muted-foreground">
         <span className="font-medium">{label}</span>
+        {node && <span className="font-mono">node{node}</span>}
         <span className="ms-auto flex items-center gap-0.5">
           {canRun && (
             <Button
               variant="ghost"
               size="sm"
               className="h-7 gap-1.5 px-2 text-xs"
-              disabled={!sb.ready}
-              title={sb.ready ? "Type this into the sandbox terminal and run it" : "Connect the sandbox to run commands"}
-              onClick={() => runner.run(code)}
+              disabled={!ready}
+              title={
+                ready
+                  ? `Type this into the terminal of node ${node ?? 1} and run it`
+                  : sb.ready
+                    ? `Node ${node ?? 1} is not running`
+                    : "Connect the sandbox to run commands"
+              }
+              onClick={() => runner.run(code, node ?? 1)}
             >
               <PlayIcon className="size-3" />
               Run

@@ -7,9 +7,10 @@ import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select"
 import { Skeleton } from "@/ui/skeleton"
-import { courses, moduleNumber, useResources } from "@/content"
+import { getCourse, moduleNumber, useResources } from "@/content"
 import { RESOURCE_KINDS, type Course, type Resource, type ResourceIndex, type ResourceKind } from "@switchyard/kit/types"
 import { domain, KINDS, ResourceRow } from "@/blocks/resources"
+import { NotFound } from "./not-found"
 
 type Entry = Resource & { source?: boolean }
 interface LessonGroup {
@@ -34,7 +35,11 @@ function matches(e: Entry, q: string, kind: string) {
 
 function groups(course: Course, index: ResourceIndex): LessonGroup[] {
   const order = new Map<string, number>()
-  course.modules.forEach((m, mi) => m.lessons.forEach((l, li) => order.set(`${m.id}/${l.id}`, mi * 1000 + li)))
+  course.modules.forEach((m, mi) => {
+    m.lessons.forEach((l, li) => {
+      order.set(`${m.id}/${l.id}`, mi * 1000 + li)
+    })
+  })
   return index.lessons
     .map((l) => {
       const title = course.modules.find((m) => m.id === l.module)?.lessons.find((x) => x.id === l.lesson)?.title ?? l.lesson
@@ -82,9 +87,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
     .filter((g) => mod === ALL || g.module === mod)
     .map((g) => ({ ...g, entries: g.entries.filter((e) => matches(e, dq, kind)) }))
     .filter((g) => g.entries.length)
-  const byModule = modulesWithLinks
-    .map((m) => ({ m, lessons: shown.filter((g) => g.module === m.id) }))
-    .filter((x) => x.lessons.length)
+  const byModule = modulesWithLinks.map((m) => ({ m, lessons: shown.filter((g) => g.module === m.id) })).filter((x) => x.lessons.length)
   const nothing = !shownGeneral.length && !byModule.length
   const filtered = !!dq || kind !== ALL || mod !== ALL
 
@@ -116,7 +119,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Kind">
+        <fieldset className="flex flex-wrap gap-1.5" aria-label="Kind">
           <Chip active={kind === ALL} onClick={() => update({ kind: ALL })}>
             All <span className="text-muted-foreground tabular-nums">{total}</span>
           </Chip>
@@ -129,7 +132,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
               </Chip>
             )
           })}
-        </div>
+        </fieldset>
       </div>
 
       {nothing && (
@@ -167,7 +170,10 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
               <span className="me-2 text-muted-foreground tabular-nums">{moduleNumber(course, m.id)}.</span>
               {m.title}
             </h2>
-            <a href={`#/learn/${course.id}/${m.id}`} className="shrink-0 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            <a
+              href={`#/learn/${course.id}/${m.id}`}
+              className="shrink-0 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
               Open module
             </a>
           </div>
@@ -191,7 +197,12 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
                     <li className="text-muted-foreground">Built on:</li>
                     {docs.map((d) => (
                       <li key={d.url}>
-                        <a href={d.url} target="_blank" rel="noreferrer" className="text-muted-foreground underline underline-offset-4 decoration-border hover:text-foreground">
+                        <a
+                          href={d.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-muted-foreground underline underline-offset-4 decoration-border hover:text-foreground"
+                        >
                           {d.title}
                         </a>
                       </li>
@@ -237,21 +248,25 @@ function CourseLibrary({ course, query }: { course: Course; query: URLSearchPara
   return <Library course={course} index={state.data} query={query} />
 }
 
-export function ResourcesPage({ query }: { query: URLSearchParams }) {
-  const course = courses[0]
+export function ResourcesPage({ courseId, query }: { courseId: string; query: URLSearchParams }) {
+  const course = getCourse(courseId)
+  if (!course) return <NotFound />
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <LibraryBigIcon className="size-4" />
-          {course?.title}
+          <a href={`#/learn/${course.id}`} className="hover:text-foreground">
+            {course.title}
+          </a>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">Resources</h1>
         <p className="max-w-2xl text-muted-foreground">
-          Every link in the course in one place: the Docker docs each lesson is built on, plus guides, talks, hands-on labs, specs and tools picked to take you further.
+          Every link in {course.title} in one place: the docs each lesson is built on, plus guides, talks, hands-on labs, specs and tools picked to take you
+          further.
         </p>
       </header>
-      {course ? <CourseLibrary course={course} query={query} /> : <p className="text-sm text-muted-foreground">No course yet.</p>}
+      <CourseLibrary course={course} query={query} />
     </div>
   )
 }

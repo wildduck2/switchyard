@@ -2,7 +2,7 @@ export {
   Checkbox,
   CheckboxGroup,
   CheckboxWithLabel,
-} from './checkbox'
+} from "./checkbox"
 export type {
   CheckboxGroupProps,
   CheckboxGroupSubtasks,
@@ -11,5 +11,5 @@ export type {
   ICheckboxGroupSubtask,
   ICheckboxProps,
   ICheckboxWithLabelProps,
-} from './checkbox.types'
-export { MotionCheckbox, MotionCheckboxGroup, MotionCheckboxWithLabel } from './motion-checkbox'
+} from "./checkbox.types"
+export { MotionCheckbox, MotionCheckboxGroup, MotionCheckboxWithLabel } from "./motion-checkbox"

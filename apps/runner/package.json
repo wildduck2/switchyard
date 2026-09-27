@@ -6,17 +6,15 @@
   "scripts": {
     "dev": "bun src/index.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "lint": "biome check ."
   },
   "dependencies": {
-    "@switchyard/kit": "workspace:*",
-    "ws": "^8.22.0",
-    "yaml": "^2.9.1"
+    "@switchyard/kit": "workspace:*"
   },
   "devDependencies": {
     "@switchyard/tsconfig": "workspace:*",
     "@types/bun": "^1.3.10",
-    "@types/ws": "^8.18.1",
     "typescript": "~5.9.3"
   }
 }

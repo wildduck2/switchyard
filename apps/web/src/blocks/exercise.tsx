@@ -1,0 +1,134 @@
+import { CheckCircle2Icon, CircleIcon, FileCode2Icon, Loader2Icon, PlayIcon, RotateCcwIcon, SkipForwardIcon } from "lucide-react"
+import { lazy, Suspense, useMemo, useState } from "react"
+
+import { cn } from "@/lib/utils"
+import { Button } from "@/ui/button"
+import { runner } from "@/sandbox/runner-client"
+import type { ExerciseItem } from "@switchyard/kit/types"
+import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, type TaskProps } from "./checks"
+import { CodeBlock } from "./code-block"
+import { Confirm } from "./confirm"
+import { Feedback, ItemFrame, statusOf } from "./item-frame"
+import { Markdown } from "./markdown"
+import { useSandbox } from "@/sandbox/sandbox-status"
+
+const CodeEditor = lazy(() => import("./code-editor").then((m) => ({ default: m.CodeEditor })))
+
+export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<ExerciseItem>) {
+  const sb = useSandbox()
+  const node = item.node ?? 1
+  const ready = sb.ready && runner.nodeReady(node)
+  const [code, setCode] = useState(() => (typeof state?.answer === "string" ? state.answer : item.starter))
+  const [runs, setRuns] = useState<Run[]>([])
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<boolean | null>(null)
+  const [showSolution, setShowSolution] = useState(false)
+  const lint = useMemo(
+    () =>
+      item.lint.map((l) => ({
+        name: l.name,
+        ok: (!l.match || new RegExp(l.match, "m").test(code)) && (!l.not || !new RegExp(l.not, "m").test(code)),
+      })),
+    [item.lint, code],
+  )
+
+  const check = async () => {
+    setBusy(true)
+    setResult(null)
+    try {
+      await runner.writeFile(item.file, code.endsWith("\n") ? code : `${code}\n`, {
+        mode: item.lang === "shell" || item.file.endsWith(".sh") ? 0o755 : 0o644,
+        node,
+      })
+      if (item.before) {
+        const r = await runner.exec(item.before, { node, timeoutMs: 60_000 })
+        if (r.code !== 0) throw new Error(`Could not prepare the check: ${(r.stderr || r.stdout).trim().split("\n").slice(-2).join(" ")}`)
+      }
+      const ok = lint.every((l) => l.ok) && (await runChecks(item.checks, setRuns, node))
+      setResult(ok)
+      onResult({ ok, answer: code, assisted: (showSolution && !state?.ok) || undefined })
+    } catch (e) {
+      setRuns([{ name: "Prepare the check", ok: false, reason: (e as Error).message, state: "done" }])
+      setResult(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ItemFrame
+      icon={FileCode2Icon}
+      kind={exam ? "Practical task" : "Write the code"}
+      title={item.title}
+      status={statusOf(state, result === false)}
+      assisted={state?.assisted}
+      optional={item.optional}
+      node={item.node}
+      id={`item-${item.id}`}
+    >
+      <Markdown className="text-[15px]">{item.prompt}</Markdown>
+      {item.setup && <SetupButton script={item.setup} node={node} />}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="font-mono">{item.file}</span>
+          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setCode(item.starter)}>
+            <RotateCcwIcon className="size-3" />
+            Start over
+          </Button>
+        </div>
+        <Suspense fallback={<div className="h-[140px] rounded-lg border bg-background" />}>
+          <CodeEditor value={code} onChange={setCode} lang={item.lang} minHeight={140} />
+        </Suspense>
+      </div>
+      {lint.length > 0 && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {lint.map((l) => (
+            <li key={l.name} className={cn("inline-flex items-center gap-1.5 transition-colors", l.ok ? "text-success" : "text-muted-foreground")}>
+              {l.ok ? <CheckCircle2Icon className="size-3.5" /> : <CircleIcon className="size-3.5" />}
+              {l.name}
+            </li>
+          ))}
+        </ul>
+      )}
+      <SandboxNotice node={node} />
+      <CheckResults runs={runs} />
+      {result === true && (
+        <Feedback ok>
+          <span className="font-medium">All checks passed.</span>
+        </Feedback>
+      )}
+      {showSolution && item.solution && (
+        <div className="flex flex-col gap-2">
+          <CodeBlock code={item.solution} lang={item.lang} title="One way to write it" runnable={false} />
+          <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(item.solution!)}>
+            Use this in the editor
+          </Button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={check} disabled={!ready || busy}>
+          {busy ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
+          {busy ? "Checking" : "Save to sandbox and check"}
+        </Button>
+        {!exam && item.solution && !showSolution && (
+          <Confirm
+            title="Show a solution?"
+            description="Writing it yourself is the point of the exercise. If you look, the exercise is marked as passed with help."
+            action="Show solution"
+            onConfirm={() => setShowSolution(true)}
+          >
+            <Button variant="ghost" className="text-muted-foreground">
+              Show solution
+            </Button>
+          </Confirm>
+        )}
+        {!exam && !state?.ok && !state?.skipped && !ready && (
+          <Button variant="ghost" className="ms-auto gap-1.5 text-muted-foreground" onClick={() => onResult({ ok: false, skipped: true, answer: code })}>
+            <SkipForwardIcon className="size-4" />
+            Skip for now
+          </Button>
+        )}
+      </div>
+    </ItemFrame>
+  )
+}

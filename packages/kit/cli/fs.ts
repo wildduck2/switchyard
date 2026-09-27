@@ -2,6 +2,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import type { Fs } from "../src/build"
 import { type Profile, parseProfile } from "../src/profile"
 
 /** the nearest folder at or above `from` whose package.json declares workspaces */
@@ -30,4 +31,17 @@ export function readProfiles(root: string): Map<string, Profile & { dir: string 
     out.set(p.name, { ...p, dir: path.join(base, d.name) })
   }
   return out
+}
+
+/** a course folder as the build entry reads it: posix paths, no node_modules */
+export function dirFs(dir: string): Fs {
+  return {
+    files: () =>
+      (fs.readdirSync(dir, { recursive: true, withFileTypes: true }) as fs.Dirent[])
+        .filter((d) => d.isFile())
+        .map((d) => path.relative(dir, path.join(d.parentPath, d.name)).split(path.sep).join("/"))
+        .filter((rel) => !rel.split("/").includes("node_modules"))
+        .sort(),
+    read: (rel) => fs.readFileSync(path.join(dir, rel), "utf8"),
+  }
 }

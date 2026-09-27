@@ -1,7 +1,11 @@
 /**
  * Content model for the study engine. Courses are written as YAML and Markdown under
- * /content/courses and compiled to these shapes at build time (see compiler.ts).
+ * courses/ and compiled to these shapes at build time (see compiler/).
  */
+import type { SandboxReq } from "./protocol"
+
+/** what a course, module or lesson asks for: "none", or fields that override the level above */
+export type SandboxSpec = "none" | { profile?: string; nodes?: number; memory?: number }
 
 export interface Source {
   title: string
@@ -71,6 +75,8 @@ export interface Check {
   exit?: number
   /** seconds to wait before running */
   wait?: number
+  /** the node the check runs on (default: the item's node) */
+  node?: number
 }
 
 /** hands-on task done in the sandbox terminal, graded by checks */
@@ -84,6 +90,10 @@ export interface TaskItem {
   solution?: string
   /** commands run in the sandbox when the learner asks to set up the task */
   setup?: string
+  /** the node whose terminal the task is done in (default 1) */
+  node?: number
+  /** not needed to complete the lesson */
+  optional?: boolean
 }
 
 /** write a file (script, Dockerfile, compose file…) that is copied into the sandbox and graded */
@@ -103,9 +113,28 @@ export interface ExerciseItem {
   checks: Check[]
   solution?: string
   setup?: string
+  /** the node the file is written to (default 1) */
+  node?: number
+  /** not needed to complete the lesson */
+  optional?: boolean
 }
 
-export type Gradable = QuizItem | CommandItem | TaskItem | ExerciseItem
+export interface ChecklistEntry {
+  id: string
+  /** Markdown */
+  text: string
+}
+
+/** steps the learner ticks off by hand, for work that happens outside the sandbox */
+export interface ChecklistItem {
+  kind: "checklist"
+  id: string
+  title: string
+  intro?: string
+  items: ChecklistEntry[]
+}
+
+export type Gradable = QuizItem | CommandItem | TaskItem | ExerciseItem | ChecklistItem
 
 /* ---------- lesson blocks ---------- */
 
@@ -149,6 +178,8 @@ export interface Exam {
     /** run before the practical part starts */
     setup?: string
     tasks: TaskItem[]
+    /** for modules without a sandbox, or work the sandbox cannot check */
+    checklist?: ChecklistItem
   }
 }
 
@@ -161,12 +192,21 @@ export interface LessonRef {
   /** true when the lesson file exists */
   ready: boolean
   minutes?: number
+  /** old ids ("<lesson>" or "<module>/<lesson>") that still lead here */
+  aliases: string[]
+  /** the effective requirement: lesson over module over course */
+  sandbox: SandboxReq | null
 }
 
 export interface Module {
   id: string
   title: string
   outcome: string
+  /** heading the sidebar groups modules under */
+  part?: string
+  /** old module ids that still lead here */
+  aliases: string[]
+  sandbox: SandboxReq | null
   lessons: LessonRef[]
   hasExam: boolean
 }
@@ -174,9 +214,15 @@ export interface Module {
 export interface Course {
   id: string
   title: string
+  /** draft courses are left out of production builds */
+  status: "draft" | "published"
+  /** catalog position, lowest first */
+  order: number
   tagline: string
   description: string
   level: string
-  sandbox: { image: string; notes: string }
+  sandbox: SandboxReq | null
+  /** shown where the course introduces its sandbox */
+  sandboxNotes: string
   modules: Module[]
 }

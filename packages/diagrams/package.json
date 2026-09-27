@@ -7,7 +7,8 @@
     ".": "./src/index.tsx"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check ."
   },
   "dependencies": {
     "@gentleduck/libs": "^1.0.0"

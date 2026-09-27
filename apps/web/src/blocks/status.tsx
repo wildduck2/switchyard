@@ -45,7 +45,7 @@ export function useModuleProgress(course: Course, m: Module) {
       examPassed: e ? examPassed(e, true) : false,
       examScore: e ? (bestAttempt(e)?.score ?? null) : null,
     }
-  }, )
+  })
 }
 
 export function useCourseProgress(course: Course) {
@@ -62,12 +62,46 @@ export function useCourseProgress(course: Course) {
   })
 }
 
-export function ProgressRing({ value, size = 36, stroke = 3.5, className, children }: { value: number; size?: number; stroke?: number; className?: string; children?: React.ReactNode }) {
+/** a thin bar for "n of m done" */
+export function ProgressBar({ value, label, className }: { value: number; label: string; className?: string }) {
+  const v = Math.max(0, Math.min(1, value))
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(v * 100)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}
+    >
+      <div className="h-full rounded-full bg-success transition-[width] duration-700 ease-out" style={{ width: `${v * 100}%` }} />
+    </div>
+  )
+}
+
+/** "76 lessons", or "60 of 76 lessons ready" while some are still being written */
+export function lessonCount(ready: number, total: number) {
+  return ready === total ? `${total} lesson${total === 1 ? "" : "s"}` : `${ready} of ${total} lessons ready`
+}
+
+export function ProgressRing({
+  value,
+  size = 36,
+  stroke = 3.5,
+  className,
+  children,
+}: {
+  value: number
+  size?: number
+  stroke?: number
+  className?: string
+  children?: React.ReactNode
+}) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   return (
     <span className={cn("relative inline-flex shrink-0 items-center justify-center", className)} style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-muted" />
         <circle
           cx={size / 2}

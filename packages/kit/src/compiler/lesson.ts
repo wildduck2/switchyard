@@ -1,7 +1,8 @@
-import type { Lesson } from "../types"
+import type { Lesson, SandboxSpec } from "../types"
 import { type BlockOptions, parseBlocks } from "./blocks"
 import { frontmatter } from "./frontmatter"
 import { links } from "./resources"
+import { parseSandboxSpec } from "./sandbox"
 import { str, texts } from "./yaml"
 
 export function compileLesson(src: string, file: string, opts: BlockOptions = {}): Lesson {
@@ -19,8 +20,15 @@ export function compileLesson(src: string, file: string, opts: BlockOptions = {}
   }
 }
 
+/** what the outline needs from a lesson file: its length and its own sandbox, if any */
+export interface LessonHead {
+  minutes: number
+  sandbox?: SandboxSpec
+}
+
 /** lesson frontmatter only, used to build the outline cheaply */
-export function lessonMinutes(src: string, file: string): number {
+export function lessonHead(src: string, file: string): LessonHead {
   const { meta } = frontmatter(src.replace(/\r\n/g, "\n"), file)
-  return Number(meta.minutes ?? 10)
+  const sandbox = parseSandboxSpec(meta.sandbox, file, 2)
+  return sandbox === undefined ? { minutes: Number(meta.minutes ?? 10) } : { minutes: Number(meta.minutes ?? 10), sandbox }
 }

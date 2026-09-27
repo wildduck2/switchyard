@@ -1,13 +1,14 @@
 /**
  * Local WebSocket server the web app talks to. Listens on 127.0.0.1 only, checks the
- * Host and Origin headers, and requires the pairing token before anything else.
+ * Host and Origin headers before upgrading, and requires the pairing token before
+ * anything else.
  */
 import crypto from "node:crypto"
-import http from "node:http"
-import { type WebSocket, WebSocketServer } from "ws"
+import type { Server, ServerWebSocket } from "bun"
 
-import { type ClientMsg, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol-v1"
-import type { Sandbox, Shell } from "./sandbox"
+import { nodeOfTerm, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
+import { parseClientMsg } from "./messages"
+import { type Sandbox, SandboxError, type Shell } from "./sandbox"
 
 export interface ServerOptions {
   port: number
@@ -19,7 +20,28 @@ export interface ServerOptions {
   idleMinutes: number
 }
 
+interface Session {
+  origin: string | null
+  authed: boolean
+  authTimer?: ReturnType<typeof setTimeout>
+  /** open terminals by term id */
+  shells: Map<string, Shell>
+  starting: Set<string>
+  /** input typed while a terminal is still opening */
+  pending: Map<string, string[]>
+}
+
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
+
+/** the Host header names this runner, so a DNS-rebinding page cannot reach it */
+export function hostOk(host: string | null, port: number): boolean {
+  return !!host && new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(host)
+}
+
+/** no Origin (a CLI such as verify), a local page, or an origin the learner allowed */
+export function originOk(origin: string | null, allowed: string[]): boolean {
+  return !origin || LOCAL_ORIGIN.test(origin) || allowed.includes(origin.replace(/\/$/, ""))
+}
 
 function sameToken(a: string, b: string) {
   const x = Buffer.from(a)
@@ -27,16 +49,29 @@ function sameToken(a: string, b: string) {
   return x.length === y.length && crypto.timingSafeEqual(x, y)
 }
 
-export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: string) => void) {
-  const clients = new Set<WebSocket>()
+export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: string) => void): Server<Session> {
+  const clients = new Set<ServerWebSocket<Session>>()
   const recentLogs: string[] = []
   let idleTimer: ReturnType<typeof setTimeout> | undefined
 
-  const broadcast = (m: ServerMsg) => {
-    const s = JSON.stringify(m)
-    for (const c of clients) if (c.readyState === c.OPEN) c.send(s)
+  const send = (ws: ServerWebSocket<Session>, m: ServerMsg) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m))
   }
-  sandbox.on("info", (sandbox) => broadcast({ t: "sandbox", sandbox }))
+  const broadcast = (m: ServerMsg) => {
+    for (const ws of clients) send(ws, m)
+  }
+  sandbox.on("info", (info: typeof sandbox.info) => {
+    broadcast({ t: "sandbox", sandbox: info })
+    // terminals on nodes that are gone
+    for (const ws of clients) {
+      for (const [term, shell] of ws.data.shells) {
+        if (!info.nodes.some((n) => n.n === nodeOfTerm(term))) {
+          ws.data.shells.delete(term)
+          shell.close()
+        }
+      }
+    }
+  })
   const logLine = (line: string) => {
     log(line)
     recentLogs.push(line)
@@ -44,131 +79,136 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
     broadcast({ t: "log", line })
   }
 
-  const originOk = (origin: string | undefined) => !origin || LOCAL_ORIGIN.test(origin) || opts.origins.includes(origin.replace(/\/$/, ""))
-  const hostOk = (host: string | undefined) => !!host && new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${opts.port}$`).test(host)
-
-  const server = http.createServer((req, res) => {
-    // a tiny health endpoint; everything else happens over the WebSocket
-    if (req.url === "/health" && hostOk(req.headers.host)) {
-      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-      res.end(JSON.stringify({ ok: true, name: "switchyard-runner", version: opts.version, protocol: PROTOCOL }))
-      return
+  const reply = async (ws: ServerWebSocket<Session>, id: number, fn: () => Promise<unknown>) => {
+    try {
+      send(ws, { t: "result", id, ok: true, data: (await fn()) ?? null })
+    } catch (e) {
+      const code = e instanceof SandboxError ? e.code : undefined
+      send(ws, { t: "result", id, ok: false, error: (e as Error).message, ...(code ? { code } : {}) })
     }
-    res.writeHead(404)
-    res.end()
-  })
+  }
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 })
-  server.on("upgrade", (req, socket, head) => {
-    if (!hostOk(req.headers.host) || !originOk(req.headers.origin)) {
-      log(`Refused a connection from origin ${req.headers.origin ?? "(none)"}. Allow it with --origin ${req.headers.origin ?? ""}`)
-      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
-      socket.destroy()
-      return
+  const startTerm = async (ws: ServerWebSocket<Session>, term: string, node: number, cols: number, rows: number) => {
+    const s = ws.data
+    if (s.shells.has(term) || s.starting.has(term)) return
+    s.starting.add(term)
+    try {
+      const shell = await sandbox.openShell(node, cols, rows)
+      if (ws.readyState !== WebSocket.OPEN) return shell.close()
+      s.shells.set(term, shell)
+      shell.onData((data) => send(ws, { t: "term.data", term, data }))
+      shell.onExit((code) => {
+        if (s.shells.get(term) === shell) s.shells.delete(term)
+        send(ws, { t: "term.exit", term, code })
+      })
+      for (const d of s.pending.get(term) ?? []) shell.write(d)
+    } catch (e) {
+      send(ws, { t: "term.data", term, data: `\r\n\x1b[31mCould not open a shell: ${(e as Error).message}\x1b[0m\r\n` })
+      send(ws, { t: "term.exit", term, code: 1 })
+    } finally {
+      s.starting.delete(term)
+      s.pending.delete(term)
     }
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req))
-  })
+  }
 
-  wss.on("connection", (ws: WebSocket, req: http.IncomingMessage) => {
-    let authed = false
-    let shell: Shell | null = null
-    let shellStarting = false
-    const pendingInput: string[] = []
-    const send = (m: ServerMsg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
-    const authTimer = setTimeout(() => !authed && ws.close(4001, "no hello"), 5000)
-
-    const reply = async (id: number, fn: () => Promise<unknown>) => {
-      try {
-        send({ t: "result", id, ok: true, data: (await fn()) ?? null })
-      } catch (e) {
-        send({ t: "result", id, ok: false, error: (e as Error).message })
-      }
-    }
-
-    ws.on("message", async (raw) => {
-      let m: ClientMsg
-      try {
-        m = JSON.parse(String(raw)) as ClientMsg
-      } catch {
+  const onMessage = (ws: ServerWebSocket<Session>, raw: string | Buffer) => {
+    const m = parseClientMsg(raw)
+    if (!m) return
+    const s = ws.data
+    if (!s.authed) {
+      if (m.t !== "hello" || !sameToken(m.token, opts.token)) {
+        send(ws, { t: "denied", reason: "The pairing code does not match this runner. Copy the code it printed when it started." })
+        ws.close(4003, "denied")
         return
       }
-      if (!authed) {
-        if (m.t !== "hello" || typeof m.token !== "string" || !sameToken(m.token, opts.token)) {
-          send({ t: "denied", reason: "The pairing code does not match this runner. Copy the code it printed when it started." })
-          ws.close(4003, "denied")
-          return
-        }
-        if (m.protocol !== PROTOCOL) {
-          send({ t: "denied", reason: `This runner speaks protocol ${PROTOCOL}, the app speaks ${m.protocol}. Update the runner.` })
-          ws.close(4004, "protocol")
-          return
-        }
-        authed = true
-        clearTimeout(authTimer)
-        clients.add(ws)
-        clearTimeout(idleTimer)
-        log(`App connected (${req.headers.origin ?? "no origin"})`)
-        send({ t: "welcome", protocol: PROTOCOL, version: opts.version, sandbox: sandbox.info })
-        for (const l of recentLogs.slice(-10)) send({ t: "log", line: l })
-        sandbox.ensure().catch((e: Error) => logLine(`Sandbox failed to start: ${e.message}`))
+      if (m.protocol !== PROTOCOL) {
+        send(ws, { t: "denied", reason: `This runner speaks protocol ${PROTOCOL}, the app speaks ${m.protocol}. Update both: git pull && bun install` })
+        ws.close(4004, "protocol")
         return
       }
+      s.authed = true
+      clearTimeout(s.authTimer)
+      clients.add(ws)
+      clearTimeout(idleTimer)
+      log(`App connected (${s.origin ?? "no origin"})`)
+      send(ws, { t: "welcome", protocol: PROTOCOL, version: opts.version, profiles: sandbox.profilesInfo(), sandbox: sandbox.info })
+      for (const line of recentLogs.slice(-10)) send(ws, { t: "log", line })
+      return
+    }
 
-      switch (m.t) {
-        case "term.start": {
-          if (shell || shellStarting) return
-          shellStarting = true
-          try {
-            shell = await sandbox.openShell(m.cols, m.rows)
-            shell.on("data", (data: string) => send({ t: "term.data", data }))
-            shell.on("exit", (code: number) => {
-              shell = null
-              send({ t: "term.exit", code })
-            })
-            for (const d of pendingInput.splice(0)) shell.write(d)
-          } catch (e) {
-            send({ t: "term.data", data: `\r\n\x1b[31mCould not open a shell: ${(e as Error).message}\x1b[0m\r\n` })
-            send({ t: "term.exit", code: 1 })
-          } finally {
-            shellStarting = false
-          }
-          return
+    switch (m.t) {
+      case "sandbox.ensure":
+        return void reply(ws, m.id, () => sandbox.ensure(m.req, m.replace))
+      case "term.start":
+        return void startTerm(ws, m.term, m.node, m.cols, m.rows)
+      case "term.input": {
+        const shell = s.shells.get(m.term)
+        if (shell) shell.write(m.data)
+        else if (s.starting.has(m.term)) s.pending.set(m.term, [...(s.pending.get(m.term) ?? []), m.data])
+        return
+      }
+      case "term.resize":
+        return s.shells.get(m.term)?.resize(m.cols, m.rows)
+      case "term.close": {
+        const shell = s.shells.get(m.term)
+        s.shells.delete(m.term)
+        return shell?.close()
+      }
+      case "exec":
+        return void reply(ws, m.id, () => sandbox.exec(m.cmd, { node: m.node, timeoutMs: m.timeoutMs }))
+      case "write":
+        return void reply(ws, m.id, () => sandbox.write(m.path, m.content, { mode: m.mode, node: m.node }))
+      case "reset":
+        return void reply(ws, m.id, async () => {
+          logLine(m.mode === "hard" ? "Recreating the sandbox" : "Resetting the sandbox")
+          await sandbox.reset(m.mode)
+        })
+    }
+  }
+
+  const onClose = (ws: ServerWebSocket<Session>) => {
+    const s = ws.data
+    clearTimeout(s.authTimer)
+    for (const shell of s.shells.values()) shell.close()
+    s.shells.clear()
+    if (!clients.delete(ws)) return
+    log("App disconnected")
+    if (!clients.size && opts.idleMinutes > 0) {
+      idleTimer = setTimeout(() => {
+        logLine(`No app connected for ${opts.idleMinutes} min; removing the sandbox`)
+        sandbox.destroy().catch(() => {})
+      }, opts.idleMinutes * 60_000)
+    }
+  }
+
+  return Bun.serve<Session>({
+    hostname: "127.0.0.1",
+    port: opts.port,
+    fetch(req, server) {
+      const url = new URL(req.url)
+      const host = req.headers.get("host")
+      if (url.pathname === "/health" && hostOk(host, opts.port)) {
+        return Response.json({ ok: true, name: "switchyard-runner", version: opts.version, protocol: PROTOCOL }, { headers: { "Cache-Control": "no-store" } })
+      }
+      if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+        const origin = req.headers.get("origin")
+        if (!hostOk(host, opts.port) || !originOk(origin, opts.origins)) {
+          log(`Refused a connection from origin ${origin ?? "(none)"}. Allow it with --origin ${origin ?? ""}`)
+          return new Response("Forbidden", { status: 403 })
         }
-        case "term.input":
-          if (shell) shell.write(m.data)
-          else if (shellStarting) pendingInput.push(m.data)
-          return
-        case "term.resize":
-          shell?.resize(m.cols, m.rows)
-          return
-        case "exec":
-          return reply(m.id, () => sandbox.exec(m.cmd, m.timeoutMs))
-        case "write":
-          return reply(m.id, () => sandbox.write(m.path, m.content, m.mode))
-        case "reset":
-          return reply(m.id, async () => {
-            logLine(m.mode === "hard" ? "Recreating the sandbox" : "Resetting the sandbox")
-            await sandbox.reset(m.mode)
-          })
+        const data: Session = { origin, authed: false, shells: new Map(), starting: new Set(), pending: new Map() }
+        if (server.upgrade(req, { data })) return undefined
+        return new Response("Upgrade failed", { status: 400 })
       }
-    })
-
-    ws.on("close", () => {
-      clearTimeout(authTimer)
-      shell?.close()
-      if (!clients.delete(ws)) return
-      log("App disconnected")
-      if (!clients.size && opts.idleMinutes > 0) {
-        idleTimer = setTimeout(() => {
-          logLine(`No app connected for ${opts.idleMinutes} min; removing the sandbox`)
-          sandbox.destroy().catch(() => {})
-        }, opts.idleMinutes * 60_000)
-      }
-    })
-  })
-
-  return new Promise<http.Server>((resolve, reject) => {
-    server.once("error", reject)
-    server.listen(opts.port, "127.0.0.1", () => resolve(server))
+      return new Response(null, { status: 404 })
+    },
+    websocket: {
+      maxPayloadLength: 4 * 1024 * 1024,
+      open(ws) {
+        ws.data.authTimer = setTimeout(() => !ws.data.authed && ws.close(4001, "no hello"), 5000)
+      },
+      message: onMessage,
+      close: onClose,
+    },
   })
 }
