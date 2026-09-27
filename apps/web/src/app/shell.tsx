@@ -1,5 +1,5 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { Suspense, useEffect, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
@@ -16,6 +16,7 @@ import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
 import { Crumbs } from "@/app/crumbs"
+import { SearchButton, SearchPalette, useSearchShortcut } from "@/app/search-palette"
 
 const TERM_KEY = "switchyard.terminal"
 
@@ -101,6 +102,8 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   const sb = useSandbox()
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
+  const [searching, setSearching] = useState(false)
+  useSearchShortcut(useCallback(() => setSearching(true), []))
   const routeKey = JSON.stringify(route)
   // the sandbox page has its own terminal, and pages without a sandbox have none
   const terminal = route.page !== "sandbox" && req !== null
@@ -144,6 +147,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           <div className="h-4 w-px bg-border" />
           <Crumbs route={route} />
           <div className="ms-auto flex items-center gap-1">
+            <SearchButton onClick={() => setSearching(true)} />
             {/* the sandbox page and the open terminal already show the status */}
             {route.page !== "sandbox" && !showDock && (
               <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
@@ -186,6 +190,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           )}
         </div>
       </SidebarInset>
+      <SearchPalette open={searching} onOpenChange={setSearching} />
     </SidebarProvider>
   )
 }
