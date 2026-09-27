@@ -1,0 +1,34 @@
+id: getting-started-exam
+title: "Module 1 exam: Getting started"
+intro: |
+  A short theory part and a checklist. You need 80% in the theory part and every checklist item ticked to pass the module.
+passPercent: 80
+minutes: 5
+
+questions:
+  - id: e-progress
+    question: Where is your progress kept?
+    options:
+      - On a server
+      - text: In this browser
+        correct: true
+    explain: Export it from the Progress page to move it to another machine.
+
+  - id: e-lesson
+    question: What does each lesson teach?
+    options:
+      - text: One idea
+        correct: true
+      - A whole module
+    explain: Short lessons, one idea at a time.
+
+practical:
+  intro: This module has no sandbox, so the practical part is a checklist you tick off yourself.
+  checklist:
+    id: p-done
+    title: Show you are set up
+    items:
+      - id: course
+        text: You know where the course outline and its resources are.
+      - id: progress
+        text: You exported your progress once from the Progress page.

@@ -18,8 +18,13 @@ if (cmd === "check") {
   const lessons = course!.modules.flatMap((m) => m.lessons).filter((l) => l.ready).length
   console.log(`${course!.id}: ${course!.modules.length} modules, ${lessons} lessons OK`)
 } else if (cmd === "new-course") {
-  console.error("new-course is not available yet")
-  process.exit(2)
+  const { newCourse } = await import("./new-course")
+  try {
+    await newCourse(arg)
+  } catch (e) {
+    console.error((e as Error).message)
+    process.exit(1)
+  }
 } else {
   console.error("usage: switchyard check <course-dir> | switchyard new-course <id>")
   process.exit(2)
