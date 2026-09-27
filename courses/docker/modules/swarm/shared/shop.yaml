@@ -1,0 +1,22 @@
+services:
+  web:
+    image: nginx:alpine
+    ports:
+      - "8083:80"
+    networks: [back]
+    deploy:
+      replicas: 2
+      update_config:
+        parallelism: 1
+        order: start-first
+  cache:
+    image: redis:alpine
+    networks: [back]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+networks:
+  back:
+    driver: overlay
