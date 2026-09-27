@@ -41,10 +41,16 @@ function isCorrect(q: Q, a: number[] | string | undefined) {
   return q.kind === "quiz" ? gradeQuiz(q, a as number[]) : gradeCommand(q, a as string)
 }
 
-function finish(exam: Exam, key: string, a: ExamAttempt) {
+/** the attempt's questions that are still in the exam; a course update may have removed some */
+function questionsOf(exam: Exam, a: ExamAttempt) {
   const byId = new Map(exam.questions.map((q) => [q.id, q]))
-  const correct = a.questions.filter((id) => isCorrect(byId.get(id)!, a.answers[id])).length
-  const score = (correct / a.questions.length) * 100
+  return a.questions.flatMap((id) => byId.get(id) ?? [])
+}
+
+function finish(exam: Exam, key: string, a: ExamAttempt) {
+  const qs = questionsOf(exam, a)
+  const correct = qs.filter((q) => isCorrect(q, a.answers[q.id])).length
+  const score = qs.length ? (correct / qs.length) * 100 : 0
   progress.saveAttempt(key, { ...a, finished: Date.now(), correct, score, passed: score >= exam.passPercent })
 }
 
@@ -68,15 +74,17 @@ function useNow(active: boolean) {
 function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attempt: ExamAttempt }) {
   const [i, setI] = useState(0)
   const now = useNow(true)
-  const byId = useMemo(() => new Map(exam.questions.map((q) => [q.id, q])), [exam])
+  const qs = useMemo(() => questionsOf(exam, attempt), [exam, attempt])
   const left = attempt.deadline - now
-  const q = byId.get(attempt.questions[i])!
-  const a = attempt.answers[q.id]
-  const unanswered = attempt.questions.filter((id) => !answered(attempt.answers[id])).length
+  const q = qs[Math.min(i, qs.length - 1)]
+  const unanswered = qs.filter((x) => !answered(attempt.answers[x.id])).length
 
   useEffect(() => {
-    if (left <= 0) finish(exam, examId, attempt)
-  }, [left, exam, examId, attempt])
+    if (left <= 0 || !qs.length) finish(exam, examId, attempt)
+  }, [left, qs.length, exam, examId, attempt])
+
+  if (!q) return null
+  const a = attempt.answers[q.id]
 
   const setAnswer = (v: number[] | string) => progress.saveAttempt(examId, { ...attempt, answers: { ...attempt.answers, [q.id]: v } })
 
@@ -84,7 +92,7 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
     <section className="flex flex-col gap-5 rounded-xl border bg-card p-5">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold">
-          Question {i + 1} of {attempt.questions.length}
+          Question {i + 1} of {qs.length}
         </span>
         <span
           className={cn(
@@ -97,7 +105,7 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
         </span>
       </div>
       <nav className="flex flex-wrap gap-1.5" aria-label="Questions">
-        {attempt.questions.map((id, n) => (
+        {qs.map(({ id }, n) => (
           <button
             key={id}
             type="button"
@@ -149,7 +157,7 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
           <ArrowLeftIcon />
           Previous
         </Button>
-        {i < attempt.questions.length - 1 ? (
+        {i < qs.length - 1 ? (
           <Button variant="outline" onClick={() => setI(i + 1)}>
             Next
             <ArrowRightIcon />
@@ -176,16 +184,13 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
 }
 
 function Review({ exam, attempt }: { exam: Exam; attempt: ExamAttempt }) {
-  const byId = new Map(exam.questions.map((q) => [q.id, q]))
   return (
     <ol className="flex flex-col gap-3">
-      {attempt.questions.map((id, n) => {
-        const q = byId.get(id)
-        if (!q) return null
-        const a = attempt.answers[id]
+      {questionsOf(exam, attempt).map((q, n) => {
+        const a = attempt.answers[q.id]
         const ok = isCorrect(q, a)
         return (
-          <li key={id} className={cn("flex flex-col gap-3 rounded-xl border p-4", ok ? "border-success/25" : "border-destructive/25")}>
+          <li key={q.id} className={cn("flex flex-col gap-3 rounded-xl border p-4", ok ? "border-success/25" : "border-destructive/25")}>
             <div className="flex items-start gap-2">
               {ok ? <CheckCircle2Icon className="mt-1 size-4 shrink-0 text-success" /> : <CircleXIcon className="mt-1 size-4 shrink-0 text-destructive" />}
               <InlineMarkdown className="leading-7 font-medium">{`${n + 1}. ${q.question}`}</InlineMarkdown>
@@ -193,7 +198,7 @@ function Review({ exam, attempt }: { exam: Exam; attempt: ExamAttempt }) {
             {q.kind === "quiz" ? (
               <OptionList
                 item={q}
-                order={attempt.orders[id] ?? q.options.map((_, i) => i)}
+                order={attempt.orders[q.id] ?? q.options.map((_, i) => i)}
                 selected={(a as number[]) ?? []}
                 onToggle={() => {}}
                 reveal="all"

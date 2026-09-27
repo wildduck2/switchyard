@@ -114,12 +114,12 @@ export class Sandbox extends EventEmitter {
   /** remove nodes, builders and networks left behind by earlier runs */
   async removeStale() {
     const filters = encodeURIComponent(JSON.stringify({ label: [LABEL] }))
-    const list = (await this.docker.json<{ Id: string; Names: string[] }[]>("GET", `/containers/json?all=1&filters=${filters}`)) ?? []
+    const list = await this.docker.json<{ Id: string; Names: string[] }[]>("GET", `/containers/json?all=1&filters=${filters}`)
     for (const c of list) {
       this.log(`Removing leftover ${c.Names[0]?.replace(/^\//, "") ?? c.Id.slice(0, 12)}`)
       await this.docker.buffer("DELETE", `/containers/${c.Id}?force=1&v=1`).catch(() => {})
     }
-    const nets = (await this.docker.json<{ Id: string; Name: string }[]>("GET", `/networks?filters=${filters}`)) ?? []
+    const nets = await this.docker.json<{ Id: string; Name: string }[]>("GET", `/networks?filters=${filters}`)
     for (const n of nets) {
       this.log(`Removing leftover network ${n.Name}`)
       await this.docker.buffer("DELETE", `/networks/${n.Id}`).catch(() => {})
@@ -188,19 +188,16 @@ export class Sandbox extends EventEmitter {
     if (!haveBase) await this.pullBase(p.base)
 
     this.log(`Preparing the ${p.title} sandbox image`)
-    const base = (await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>(
-      "GET",
-      `/images/${encodeURIComponent(p.base)}/json`,
-    ))!
-    const tmp = (await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
+    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(p.base)}/json`)
+    const tmp = await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
       body: { Image: p.base, Entrypoint: ["sh", "-c"], Cmd: [`set -e\n${p.prepare}`], Labels: { [LABEL]: "builder" } },
-    }))!
+    })
     try {
       if (lp.files.length) {
         await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
-      const wait = (await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 300_000 }))!
+      const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 300_000 })
       if (wait.StatusCode !== 0) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${tmp.Id}/logs?stdout=1&stderr=1&tail=20`))
         const tail = (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n")
@@ -251,7 +248,7 @@ export class Sandbox extends EventEmitter {
   }
 
   private async createNode(n: number) {
-    const a = this.active!
+    const a = this.running
     const p = a.lp.profile
     const first = n === 1
     if (first) {
@@ -280,7 +277,7 @@ export class Sandbox extends EventEmitter {
       },
       NetworkingConfig: { EndpointsConfig: { [a.network]: { Aliases: [`node${n}`] } } },
     }
-    const created = (await this.docker.json<{ Id: string }>("POST", `/containers/create?name=${encodeURIComponent(name)}`, { body }))!
+    const created = await this.docker.json<{ Id: string }>("POST", `/containers/create?name=${encodeURIComponent(name)}`, { body })
     this.nodes.set(n, { id: created.Id, name })
     this.nodeInfo.set(n, { n, container: name, phase: "starting" })
     this.publish()
@@ -288,24 +285,27 @@ export class Sandbox extends EventEmitter {
   }
 
   private async waitReady(n: number) {
-    const p = this.active!.lp.profile
-    const { id } = this.nodes.get(n)!
+    const p = this.running.lp.profile
+    // runs inside the queued start, so it cannot wait on the queue like node() does
+    const id = this.nodes.get(n)?.id
+    if (!id) throw new SandboxError(`Node ${n} is not running`)
     const until = Date.now() + p.ready.timeout * 1000
     while (Date.now() < until) {
       const r = await this.execRaw(id, ["sh", "-c", p.ready.run], 10_000).catch(() => null)
       if (r && r.code === 0) {
         await this.execRaw(id, ["mkdir", "-p", p.workdir], 5000)
         const engine = r.stdout.trim()
-        this.nodeInfo.set(n, { ...this.nodeInfo.get(n)!, phase: "ready", engine })
+        const info = this.nodeInfo.get(n)
+        if (info) this.nodeInfo.set(n, { ...info, phase: "ready", engine })
         this.publish()
         this.log(`Node ${n} ready (${p.title} ${engine})`)
         return
       }
       const state = await this.docker.json<{ State: { Running: boolean; ExitCode: number } }>("GET", `/containers/${id}/json`)
-      if (!state?.State.Running) {
+      if (!state.State.Running) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${id}/logs?stdout=1&stderr=1&tail=15`))
         throw new Error(
-          `Node ${n} stopped while starting (exit ${state?.State.ExitCode}). ${(logs.stderr || logs.stdout).trim().split("\n").slice(-3).join(" ")}`,
+          `Node ${n} stopped while starting (exit ${state.State.ExitCode}). ${(logs.stderr || logs.stdout).trim().split("\n").slice(-3).join(" ")}`,
         )
       }
       await sleep(500)
@@ -315,7 +315,7 @@ export class Sandbox extends EventEmitter {
 
   private async execRaw(container: string, cmd: string[], timeoutMs: number): Promise<ExecResult> {
     const secs = Math.max(1, Math.ceil(timeoutMs / 1000))
-    const ex = (await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
+    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
         AttachStdout: true,
         AttachStderr: true,
@@ -324,16 +324,22 @@ export class Sandbox extends EventEmitter {
         Env: ["HOME=/root"],
         Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd],
       },
-    }))!
+    })
     const started = Date.now()
     const raw = await this.docker.buffer("POST", `/exec/${ex.Id}/start`, { body: { Detach: false, Tty: false }, timeoutMs: timeoutMs + 5000 })
-    const info = (await this.docker.json<{ ExitCode: number }>("GET", `/exec/${ex.Id}/json`))!
+    const info = await this.docker.json<{ ExitCode: number }>("GET", `/exec/${ex.Id}/json`)
     const { stdout, stderr } = demux(raw)
     const timedOut = info.ExitCode === 137 && Date.now() - started >= secs * 1000 - 50
     return { code: info.ExitCode, stdout, stderr, timedOut }
   }
 
   /** the container of a running node, after any start or reset in progress */
+  /** the running sandbox, for steps that only happen once it has started */
+  private get running() {
+    if (!this.active) throw new SandboxError("No sandbox is running")
+    return this.active
+  }
+
   private async node(n = 1) {
     await this.queue
     const node = this.nodes.get(n)
@@ -425,12 +431,12 @@ export class Sandbox extends EventEmitter {
   /** interactive shell with a TTY on a node */
   async openShell(n: number, cols: number, rows: number): Promise<Shell> {
     const container = await this.node(n)
-    const p = this.active!.lp.profile
+    const p = this.running.lp.profile
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
     const start = `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
-    const ex = (await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
+    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
         AttachStdin: true,
         AttachStdout: true,
@@ -440,7 +446,7 @@ export class Sandbox extends EventEmitter {
         Env: ["TERM=xterm-256color", "LANG=C.UTF-8", "HOME=/root", `SWITCHYARD_SESSION=${session}`],
         Cmd: ["sh", "-c", start],
       },
-    }))!
+    })
     const sock: RawStream = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
     const exitCbs: ((code: number) => void)[] = []
     let closed = false

@@ -1,22 +1,28 @@
 import { cva } from "@gentleduck/variants"
 
-export const SIDEBAR_COOKIE_NAME = "sidebar_state"
-export const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
+export const SIDEBAR_STORAGE_KEY = "switchyard.sidebar"
 export const SIDEBAR_WIDTH = "16rem"
 export const SIDEBAR_WIDTH_MOBILE = "18rem"
 export const SIDEBAR_WIDTH_ICON = "3rem"
 export const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 
-/**
- * Write the sidebar open state to the cookie used by SSR on the next visit.
- * Hardened with `SameSite=Lax` (CSRF-tightening) and `Secure` on https origins
- * — keeps the open-state opaque to cross-site forgeries.
- */
+/** remember whether the sidebar is open for the next visit */
 export function persistSidebarOpen(open: boolean): void {
-  if (typeof document === "undefined") return
-  const isSecure = typeof location !== "undefined" && location.protocol === "https:"
-  const secure = isSecure ? "; Secure" : ""
-  document.cookie = `${SIDEBAR_COOKIE_NAME}=${open}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax${secure}`
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, String(open))
+  } catch {
+    // storage can be off (private windows); the sidebar just opens by default next time
+  }
+}
+
+/** the open state saved by the last visit, if any */
+export function savedSidebarOpen(): boolean | null {
+  try {
+    const v = localStorage.getItem(SIDEBAR_STORAGE_KEY)
+    return v === null ? null : v === "true"
+  } catch {
+    return null
+  }
 }
 
 export const sidebarMenuButtonVariants = cva(

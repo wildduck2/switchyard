@@ -14,9 +14,9 @@ if (cmd === "check") {
   const root = findRoot(dir)
   const { course, errors } = checkCourse(dirFs(dir), { folder: path.basename(dir), prefix: path.relative(root, dir), profiles: readProfiles(root) })
   for (const e of errors) console.error(e)
-  if (errors.length) process.exit(1)
-  const lessons = course!.modules.flatMap((m) => m.lessons).filter((l) => l.ready).length
-  console.log(`${course!.id}: ${course!.modules.length} modules, ${lessons} lessons OK`)
+  if (errors.length || !course) process.exit(1)
+  const lessons = course.modules.flatMap((m) => m.lessons).filter((l) => l.ready).length
+  console.log(`${course.id}: ${course.modules.length} modules, ${lessons} lessons OK`)
 } else if (cmd === "new-course") {
   const { newCourse } = await import("./new-course")
   try {

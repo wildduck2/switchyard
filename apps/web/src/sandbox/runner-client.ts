@@ -148,7 +148,8 @@ class RunnerClient {
       return
     }
     this.ws = ws
-    ws.onopen = () => this.send({ t: "hello", token: this.saved!.token, protocol: PROTOCOL })
+    const { token } = this.saved
+    ws.onopen = () => this.send({ t: "hello", token, protocol: PROTOCOL })
     ws.onmessage = (e) => this.onMessage(JSON.parse(String(e.data)) as ServerMsg)
     ws.onclose = (ev) => {
       if (this.ws === ws) this.ws = null
@@ -222,9 +223,9 @@ class RunnerClient {
       case "term.exit": {
         const node = nodeOfTerm(m.term)
         const t = node === null ? undefined : this.terms.get(node)
-        if (!t?.started) return
+        if (node === null || !t?.started) return
         t.started = false
-        this.emit(node!, "\r\n\x1b[2m[shell exited, press Enter for a new one]\x1b[0m\r\n")
+        this.emit(node, "\r\n\x1b[2m[shell exited, press Enter for a new one]\x1b[0m\r\n")
         break
       }
       case "result": {

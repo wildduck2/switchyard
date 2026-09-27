@@ -61,7 +61,7 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   const commands = isConsole
     ? code
         .split("\n")
-        .flatMap((l) => (/^\$ ?(.*)$/.exec(l)?.[1] ? [/^\$ ?(.*)$/.exec(l)![1]] : []))
+        .flatMap((l) => /^\$ ?(.*)$/.exec(l)?.[1] || [])
         .join("\n")
     : code
   const label = title ?? (isConsole ? "Terminal" : canRun ? "Shell" : lang || "Code")

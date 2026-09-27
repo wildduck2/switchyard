@@ -58,6 +58,7 @@ export function ComposeModel({ caption }: { caption?: string }) {
 export function ComposeEnv({ caption }: { caption?: string }) {
   const rows = [
     { l: "docker compose run -e KEY=value", s: "one-off runs only", t: "strong" },
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose's own ${VAR} syntax, shown as text
     { l: "environment: or env_file: with ${VAR}", s: "value from the shell, .env or --env-file", t: "accent" },
     { l: "environment: KEY: value", s: "written in compose.yaml", t: "plain" },
     { l: "env_file: app.env", s: "variables read from a file", t: "plain" },

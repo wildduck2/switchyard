@@ -17,6 +17,7 @@ import { Skeleton } from "../skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip"
 import {
   persistSidebarOpen,
+  savedSidebarOpen,
   SIDEBAR_KEYBOARD_SHORTCUT,
   SIDEBAR_WIDTH,
   SIDEBAR_WIDTH_ICON,
@@ -31,7 +32,7 @@ function SidebarProvider({ defaultOpen = true, open: openProp, onOpenChange: set
   const [openMobile, setOpenMobile] = React.useState(false)
   const direction = useDirection(toDirection(dir))
 
-  const [internalOpen, setInternalOpen] = React.useState(defaultOpen)
+  const [internalOpen, setInternalOpen] = React.useState(() => savedSidebarOpen() ?? defaultOpen)
   const open = openProp ?? internalOpen
 
   // Latest-value refs keep `setOpen`/`toggleSidebar` stable so context only invalidates on real shape changes.
@@ -50,7 +51,6 @@ function SidebarProvider({ defaultOpen = true, open: openProp, onOpenChange: set
     } else {
       setInternalOpen(openState)
     }
-    // Persist so SSR can read initial state on next visit.
     persistSidebarOpen(openState)
   }, [])
 

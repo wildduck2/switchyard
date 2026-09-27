@@ -20,10 +20,7 @@ function language(lang: string): Extension {
       return yaml() as LanguageSupport
     case "json":
       return StreamLanguage.define(json)
-    case "sh":
-    case "bash":
-    case "shell":
-    default:
+    default: // sh, bash, shell and anything unknown
       return StreamLanguage.define(shell)
   }
 }
@@ -76,8 +73,10 @@ export function CodeEditor({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the editor owns its document after mount; `value` changes are pushed below
   useEffect(() => {
+    const parent = host.current
+    if (!parent) return
     const v = new EditorView({
-      parent: host.current!,
+      parent,
       state: EditorState.create({
         doc: value,
         extensions: [

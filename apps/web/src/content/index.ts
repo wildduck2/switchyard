@@ -72,10 +72,14 @@ const examCache = new Map<string, Exam>()
 type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "missing" } | { status: "error"; error: string }
 
 function useLoad<T>(key: string, cache: Map<string, T>, load: (k: string) => Promise<T | null>): Load<T> {
-  const [state, setState] = useState<Load<T>>(() => (cache.has(key) ? { status: "ready", data: cache.get(key)! } : { status: "loading" }))
+  const [state, setState] = useState<Load<T>>(() => {
+    const hit = cache.get(key)
+    return hit === undefined ? { status: "loading" } : { status: "ready", data: hit }
+  })
   useEffect(() => {
-    if (cache.has(key)) {
-      setState({ status: "ready", data: cache.get(key)! })
+    const hit = cache.get(key)
+    if (hit !== undefined) {
+      setState({ status: "ready", data: hit })
       return
     }
     let alive = true

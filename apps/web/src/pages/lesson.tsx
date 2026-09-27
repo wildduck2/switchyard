@@ -109,7 +109,8 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
   const next = all[idx + 1]
   const inModule = module.lessons.filter((l) => l.ready)
   const pos = inModule.findIndex((l) => l.id === lesson.id) + 1
-  const counts = items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.kind]: (a[i.kind] ?? 0) + 1 }), {})
+  const counts: Record<string, number> = {}
+  for (const i of items) counts[i.kind] = (counts[i.kind] ?? 0) + 1
 
   useEffect(() => progress.visit(key), [key])
 

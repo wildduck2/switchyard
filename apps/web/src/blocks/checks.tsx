@@ -20,7 +20,8 @@ export async function runChecks(checks: Check[], update: (runs: Run[]) => void, 
     runs[i] = { ...runs[i], state: "running" }
     update([...runs])
     const c = checks[i]
-    if (c.wait) await new Promise((r) => setTimeout(r, c.wait! * 1000))
+    const wait = c.wait
+    if (wait) await new Promise((r) => setTimeout(r, wait * 1000))
     try {
       const res = await runner.exec(c.run, { node: c.node ?? node, timeoutMs: 30_000 })
       runs[i] = { ...runs[i], ...evaluateCheck(c, res), state: "done" }

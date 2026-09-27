@@ -251,11 +251,13 @@ for (const { where, req, item } of items) {
     if (where !== lastWhere) await reset()
     lastWhere = where
     if (item.setup) await exec(item.setup, node, 120_000)
+    // items without a solution were skipped above
+    const solution = item.solution ?? ""
     if (item.kind === "exercise") {
-      await call((id) => ({ t: "write", id, path: item.file, content: item.solution!, mode: item.file.endsWith(".sh") ? 0o755 : 0o644, node }))
+      await call((id) => ({ t: "write", id, path: item.file, content: solution, mode: item.file.endsWith(".sh") ? 0o755 : 0o644, node }))
       if (item.before) await exec(item.before, node, 60_000)
     } else {
-      await type(node, item.solution ?? "")
+      await type(node, solution)
     }
     const failures = await runChecks(item.checks, node)
     if (failures.length) {
