@@ -136,6 +136,8 @@ for (const { where, item } of items) {
     await call((id) => ({ t: "reset", id, mode: "soft" }))
     if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: 0o755 }))
     if (item.kind === "exercise" && item.before) await exec(item.before, 60_000)
+    // a task's setup is what the learner's "prepare" button does, so it is part of the untouched state
+    if (item.kind === "task" && item.setup) await exec(item.setup, 120_000)
     const failures = await runChecks(item.checks)
     if (failures.length) {
       passed++

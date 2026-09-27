@@ -27,6 +27,10 @@ export const DIAGRAM_NAMES = [
   "network-drivers",
   "embedded-dns",
   "multi-network",
+  "compose-model",
+  "compose-env",
+  "startup-order",
+  "compose-merge",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

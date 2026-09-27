@@ -64,6 +64,13 @@ const list = (o: Obj, k: string): unknown[] => {
   return Array.isArray(v) ? v : [v]
 }
 
+/** a list of plain text entries; a stray "key: value" inside an entry would otherwise become an object */
+const texts = (o: Obj, k: string, file: string, line: number | null): string[] =>
+  list(o, k).map((v, i) => {
+    if (typeof v !== "string" && typeof v !== "number") throw new ContentError(file, line, `"${k}" entry ${i + 1} must be text (quote it if it contains ": ")`)
+    return String(v)
+  })
+
 function regexOk(p: string, file: string, line: number | null, what: string) {
   try {
     new RegExp(p)
@@ -113,7 +120,7 @@ export function compileQuiz(o: Obj, file: string, line: number | null): QuizItem
 
 export function compileCommand(o: Obj, file: string, line: number | null): CommandItem {
   const id = str(o, "id", file, line)
-  const accept = list(o, "accept").map(String)
+  const accept = texts(o, "accept", file, line)
   const pattern = str(o, "pattern", file, line, false) || undefined
   if (!accept.length && !pattern) throw new ContentError(file, line, `command "${id}" needs "accept" or "pattern"`)
   if (pattern) regexOk(pattern, file, line, `command "${id}" pattern`)
@@ -138,7 +145,7 @@ export function compileTask(o: Obj, file: string, line: number | null): TaskItem
     id: str(o, "id", file, line),
     title: str(o, "title", file, line),
     goal: str(o, "goal", file, line),
-    hints: list(o, "hints").map(String),
+    hints: texts(o, "hints", file, line),
     checks: checks(o, file, line),
     solution: str(o, "solution", file, line, false) || undefined,
     setup: str(o, "setup", file, line, false) || undefined,
@@ -282,7 +289,7 @@ export function compileLesson(src: string, file: string, opts: { diagrams?: read
     title: str(meta, "title", file, 2),
     summary: str(meta, "summary", file, 2, false),
     minutes: Number(meta.minutes ?? 10),
-    objectives: list(meta, "objectives").map(String),
+    objectives: texts(meta, "objectives", file, 2),
     ...links(meta, file),
     blocks,
   }

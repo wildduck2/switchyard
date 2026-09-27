@@ -4,6 +4,7 @@ import type { DiagramName } from "./names"
 import { BuildCache, BuildFlow } from "./builds"
 import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
+import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
 import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
@@ -38,4 +39,8 @@ export const DIAGRAMS: Record<DiagramName, ComponentType<{ caption?: string }>> 
   "network-drivers": NetworkDrivers,
   "embedded-dns": EmbeddedDns,
   "multi-network": MultiNetwork,
+  "compose-model": ComposeModel,
+  "compose-env": ComposeEnv,
+  "startup-order": StartupOrder,
+  "compose-merge": ComposeMerge,
 }
