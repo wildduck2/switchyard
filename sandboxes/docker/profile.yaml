@@ -1,0 +1,31 @@
+name: docker
+title: Docker Engine
+description: >-
+  Docker-in-Docker. Each node runs its own Docker Engine in a privileged container,
+  isolated from your machine's containers and images.
+base: docker:dind
+prepare: |
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses >/dev/null
+  mkdir -p /root/lab /usr/share/bash-completion/completions
+  docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
+files: files/
+entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
+privileged: true
+shell: [bash, -l]
+workdir: /root/lab
+resources: { memory: 2048, cpus: 2 }
+nodes: { default: 1, max: 3 }
+ports: [8080-8089, 9090]
+ready:
+  run: docker info --format '{{.ServerVersion}}'
+  timeout: 60
+reset: |
+  docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
+  docker swarm leave --force >/dev/null 2>&1 || true
+  docker network prune -f >/dev/null 2>&1
+  docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
+  docker builder prune -af >/dev/null 2>&1
+  docker image prune -f >/dev/null 2>&1
+  find /root/lab -mindepth 1 -delete 2>/dev/null
+  mkdir -p /root/lab
+  sandbox-dockerd config-reset

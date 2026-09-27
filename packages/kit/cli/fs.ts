@@ -1,0 +1,33 @@
+/** Filesystem helpers shared by the Vite plugin, the CLI and the runner (kit/src stays fs-free). */
+import fs from "node:fs"
+import path from "node:path"
+
+import { type Profile, parseProfile } from "../src/profile"
+
+/** the nearest folder at or above `from` whose package.json declares workspaces */
+export function findRoot(from: string): string {
+  let dir = path.resolve(from)
+  for (;;) {
+    const pkg = path.join(dir, "package.json")
+    if (fs.existsSync(pkg) && (JSON.parse(fs.readFileSync(pkg, "utf8")) as { workspaces?: unknown }).workspaces) return dir
+    const up = path.dirname(dir)
+    if (up === dir) throw new Error(`no workspace root above ${from}`)
+    dir = up
+  }
+}
+
+/** every `sandboxes/<name>/profile.yaml` under the repo root, keyed by name */
+export function readProfiles(root: string): Map<string, Profile & { dir: string }> {
+  const out = new Map<string, Profile & { dir: string }>()
+  const base = path.join(root, "sandboxes")
+  if (!fs.existsSync(base)) return out
+  for (const d of fs.readdirSync(base, { withFileTypes: true })) {
+    const file = path.join(base, d.name, "profile.yaml")
+    if (!d.isDirectory() || !fs.existsSync(file)) continue
+    const rel = path.relative(root, file)
+    const p = parseProfile(fs.readFileSync(file, "utf8"), rel)
+    if (p.name !== d.name) throw new Error(`${rel}: name "${p.name}" must match its folder "${d.name}"`)
+    out.set(p.name, { ...p, dir: path.join(base, d.name) })
+  }
+  return out
+}

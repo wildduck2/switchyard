@@ -13,6 +13,7 @@ import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
+import { parsePorts } from "@switchyard/kit/profile"
 import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
 import { Docker } from "./docker"
 import { Sandbox } from "./sandbox"
@@ -44,15 +45,6 @@ const c = {
   green: (s: string) => `\x1b[32m${s}\x1b[0m`,
   red: (s: string) => `\x1b[31m${s}\x1b[0m`,
   cyan: (s: string) => `\x1b[36m${s}\x1b[0m`,
-}
-
-function parsePorts(s: string) {
-  const out = new Set<number>()
-  for (const part of s.split(",").map((x) => x.trim()).filter(Boolean)) {
-    const [a, b] = part.split("-").map(Number)
-    for (let p = a; p <= (b || a); p++) if (p > 0 && p < 65536) out.add(p)
-  }
-  return [...out]
 }
 
 function loadToken(fresh: boolean) {
