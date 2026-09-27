@@ -40,6 +40,8 @@ export const DIAGRAM_NAMES = [
   "health-states",
   "stop-signals",
   "tag-scheme",
+  "capstone-arch",
+  "release-flow",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

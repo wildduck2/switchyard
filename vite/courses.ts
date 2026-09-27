@@ -13,7 +13,7 @@ import fs from "node:fs"
 import path from "node:path"
 import type { Plugin } from "vite"
 
-import { compileCourse, compileExam, compileLesson, courseResources, lessonLinks, lessonMinutes } from "../src/learn/engine/compiler.ts"
+import { compileCourse, compileExam, compileLesson, courseResources, expandIncludes, lessonLinks, lessonMinutes } from "../src/learn/engine/compiler.ts"
 import { DIAGRAM_NAMES } from "../src/learn/diagrams/names.ts"
 
 const VIRTUAL = "virtual:courses"
@@ -106,6 +106,11 @@ export function courses(opts: { dir?: string } = {}): Plugin {
       const file = id.split("?")[0]
       if (!isContent(file)) return
       const rel = path.relative(root, file)
+      if (file.endsWith(".md") || path.basename(file) === "exam.yaml") {
+        const seen: string[] = []
+        code = expandIncludes(code, rel, (p) => fs.readFileSync(path.resolve(root, p), "utf8"), seen)
+        for (const s of seen) this.addWatchFile(path.resolve(root, s))
+      }
       if (file.endsWith(".md")) {
         const lesson = compileLesson(code, rel, { diagrams: DIAGRAM_NAMES })
         const expected = path.basename(file, ".md")

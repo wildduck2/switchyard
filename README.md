@@ -139,6 +139,8 @@ Callouts: note, tip, warning, mistakes.
 ```
 ````
 
+**Shared setup scripts.** Tasks that build on each other (the Module 12 capstone restores the previous lesson's result before each task) can share scripts. A line `@include shared/checkpoint.sh`, alone on its line inside any block, is replaced by that file at build time, indented to match, so it works inside YAML block scalars. Paths are relative to the lesson's folder and must stay inside it; included files may include others.
+
 Content is compiled at build time by `vite/courses.ts`: a broken quiz, an invalid regex or an accepted answer that does not match its own pattern fails the build with the file and line. Each lesson and exam becomes its own chunk.
 
 **Check your checks.** With the runner up, `pnpm verify docker/m01` runs every solution in the sandbox (typed into a real terminal, so interactive solutions work) and confirms the checks pass. `pnpm verify docker/m01 --negative` confirms each task's checks fail on a clean sandbox, which catches checks that pass no matter what.

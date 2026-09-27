@@ -341,7 +341,7 @@ modules:
         objective: "Reclaim disk space deliberately without deleting what you still need."
   - id: m12
     title: "Capstone: ship a production-ready stack"
-    outcome: "Build, harden, publish, and verify a three-service application end to end using everything from m01 to m11."
+    outcome: "Build, harden, publish, operate and recover a three-service application end to end, using everything from Modules 1 to 11."
     lessons:
       - id: brief-and-scaffold
         title: "Brief and scaffold"
@@ -354,7 +354,10 @@ modules:
         objective: "Wire the three services with networks, a volume, a secret, and health-gated startup."
       - id: harden-and-limit
         title: "Harden and limit"
-        objective: "Apply the security and production settings from m10 and m11 to every service."
+        objective: "Apply the security and production settings from Modules 10 and 11 to every service."
       - id: release-and-verify
         title: "Release and verify"
         objective: "Publish the API image, deploy by digest, and prove the stack survives a restart."
+      - id: operate-and-recover
+        title: "Operate and recover"
+        objective: "Back up the stack's data, diagnose failures from symptoms, and roll back a bad release by digest."

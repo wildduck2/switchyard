@@ -8,6 +8,7 @@ import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import { DebugSidecar, ExitTriage, LogFlow } from "./debugging"
 import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { HealthStates, StopSignals, TagScheme } from "./production"
+import { CapstoneArch, ReleaseFlow } from "./capstone"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
 import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
@@ -55,4 +56,6 @@ export const DIAGRAMS: Record<DiagramName, ComponentType<{ caption?: string }>> 
   "health-states": HealthStates,
   "stop-signals": StopSignals,
   "tag-scheme": TagScheme,
+  "capstone-arch": CapstoneArch,
+  "release-flow": ReleaseFlow,
 }
