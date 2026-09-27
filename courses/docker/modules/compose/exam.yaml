@@ -1,4 +1,4 @@
-id: m08-exam
+id: compose-exam
 title: "Module 8 exam: Docker Compose"
 intro: |
   Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to write three Compose projects, graded by what they run. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.

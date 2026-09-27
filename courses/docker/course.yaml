@@ -1,5 +1,7 @@
 id: docker
 title: Docker from zero to production
+status: published
+order: 1
 tagline: Containers, images, builds, storage, networking, Compose and security, learned hands-on.
 level: Beginner to advanced
 description: >-
@@ -84,7 +86,9 @@ resources:
     kind: tool
     note: "Write tests for an image's files, metadata and commands, and run them in CI."
 modules:
-  - id: m01
+  - id: containers-from-zero
+    aliases: [m01]
+    part: Foundations
     title: "Containers from zero"
     outcome: "Explain what containers, images, and registries are, and run, inspect, stop, and remove containers with confidence."
     lessons:
@@ -109,7 +113,9 @@ modules:
       - id: publishing-ports
         title: "Publishing a port"
         objective: "Make a containerized web server reachable from the host and control which interface and port it uses."
-  - id: m02
+  - id: configuring-containers
+    aliases: [m02]
+    part: Foundations
     title: "Configuring containers at run time"
     outcome: "Control a container's command, environment, ports, restart behavior, resources, and identity with `docker run` flags."
     lessons:
@@ -131,7 +137,9 @@ modules:
       - id: user-workdir-hostname-labels
         title: "User, working directory, hostname, and labels"
         objective: "Set the identity and metadata of a container and find containers by label."
-  - id: m03
+  - id: images-and-registries
+    aliases: [m03]
+    part: Foundations
     title: "Images and registries"
     outcome: "Find, pull, inspect, tag, push, save, and remove images, and reference them by tag or by digest."
     lessons:
@@ -153,7 +161,9 @@ modules:
       - id: save-load-and-remove
         title: "Saving, loading, and removing images"
         objective: "Move images without a registry and remove images and tags safely."
-  - id: m04
+  - id: writing-dockerfiles
+    aliases: [m04]
+    part: Building images
     title: "Writing Dockerfiles"
     outcome: "Write Dockerfiles that build correct, lint-clean, cache-efficient images from a controlled build context."
     lessons:
@@ -175,7 +185,9 @@ modules:
       - id: build-checks-and-heredocs
         title: "Build checks and heredocs"
         objective: "Lint Dockerfiles with build checks and write multi-line steps with heredocs."
-  - id: m05
+  - id: buildkit-builds
+    aliases: [m05]
+    part: Building images
     title: "Advanced builds with BuildKit"
     outcome: "Use Buildx and BuildKit features: builders, multi-stage builds, build arguments, cache and bind mounts, build secrets, and exporters."
     lessons:
@@ -197,7 +209,9 @@ modules:
       - id: outputs-and-exporters
         title: "Build outputs and exporters"
         objective: "Send build results to the image store, a registry, or the local filesystem."
-  - id: m06
+  - id: storage
+    aliases: [m06]
+    part: Data and networks
     title: "Storage"
     outcome: "Choose and use volumes, bind mounts, and tmpfs mounts to persist, share, back up, and protect container data."
     lessons:
@@ -219,7 +233,9 @@ modules:
       - id: backup-restore-and-sharing
         title: "Backup, restore, and sharing volumes"
         objective: "Back up a volume to a tar file and restore it into a new volume."
-  - id: m07
+  - id: networking
+    aliases: [m07]
+    part: Data and networks
     title: "Networking"
     outcome: "Connect containers through bridge, user-defined, internal, host, and none networks and control what is reachable from where."
     lessons:
@@ -241,7 +257,9 @@ modules:
       - id: exposure-and-publishing
         title: "Exposure and publishing decisions"
         objective: "Publish only what outside clients need and keep internal services unpublished."
-  - id: m08
+  - id: compose
+    aliases: [m08]
+    part: Multi-container apps
     title: "Docker Compose"
     outcome: "Define, run, and operate multi-service applications with Compose files, including networks, volumes, healthchecks, profiles, and builds."
     lessons:
@@ -266,7 +284,9 @@ modules:
       - id: build-and-operate
         title: "Building and operating services"
         objective: "Build images from Compose and run day-to-day operations on a stack."
-  - id: m09
+  - id: debugging
+    aliases: [m09]
+    part: Operating the Engine
     title: "Debugging and observability"
     outcome: "Diagnose containers with logs, logging drivers, inspect templates, exec, events, stats, and exit codes."
     lessons:
@@ -291,7 +311,9 @@ modules:
       - id: troubleshooting
         title: "Troubleshooting failing containers"
         objective: "Work from symptom to cause for containers that will not start or keep dying."
-  - id: m10
+  - id: security
+    aliases: [m10]
+    part: Security and supply chain
     title: "Security"
     outcome: "Reduce a container's privileges and exposure with non-root users, capabilities, read-only filesystems, seccomp, secrets handling, and supply-chain checks."
     lessons:
@@ -316,7 +338,9 @@ modules:
       - id: provenance-and-scanning
         title: "Image provenance and scanning basics"
         objective: "Pick trustworthy base images, pin them, and produce an SBOM to scan."
-  - id: m11
+  - id: production
+    aliases: [m11]
+    part: Production and orchestration
     title: "Production practices"
     outcome: "Ship images and containers that are healthy, small, well-tagged, signal-aware, bounded in resources, and cleaned up."
     lessons:
@@ -338,7 +362,9 @@ modules:
       - id: cleanup-and-disk
         title: "Cleanup and disk management"
         objective: "Reclaim disk space deliberately without deleting what you still need."
-  - id: m12
+  - id: capstone-single-host
+    aliases: [m12]
+    part: Capstones
     title: "Capstone: ship a production-ready stack"
     outcome: "Build, harden, publish, operate and recover a three-service application end to end, using everything from Modules 1 to 11."
     lessons:

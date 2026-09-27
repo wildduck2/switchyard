@@ -1,4 +1,4 @@
-id: m06-exam
+id: storage-exam
 title: "Module 6 exam: Storage"
 intro: |
   Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to persist, move and mount data in your sandbox, graded by what your containers and volumes hold. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.

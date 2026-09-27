@@ -4,8 +4,8 @@
  *
  *   bun run verify                      all courses
  *   bun run verify docker               one course
- *   bun run verify docker/m01           one module
- *   bun run verify docker/m01 ps-demo   one item
+ *   bun run verify docker/storage       one module (an old id from its aliases works too)
+ *   bun run verify docker/storage vol   one item
  *   bun run verify --negative           checks must fail on a fresh sandbox (catches checks that always pass)
  *
  * Tasks are typed into a real terminal session, so interactive solutions
@@ -15,13 +15,14 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { compileExam, compileLesson, expandIncludes } from "@switchyard/kit/compiler"
-import { findRoot } from "@switchyard/kit/fs"
+import { buildAliasMap, resolveModule } from "@switchyard/kit/aliases"
+import { buildExam, buildLesson, readOutline } from "@switchyard/kit/build"
+import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
 import { evaluateCheck } from "@switchyard/kit/grading"
 import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type SandboxInfo, type SandboxReq, type ServerMsg, termId } from "@switchyard/kit/protocol"
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 
-const root = path.join(findRoot(import.meta.dir), "courses")
+const repo = findRoot(import.meta.dir)
 const args = process.argv.slice(2)
 const negative = args.includes("--negative")
 const [scope = "", only = ""] = args.filter((a) => !a.startsWith("--"))
@@ -40,30 +41,33 @@ try {
 }
 
 /* ---------- collect items ---------- */
-type Item = { course: string; mod: string; where: string; item: TaskItem | ExerciseItem }
+/** a task or exercise with the sandbox its lesson or exam needs */
+type Item = { where: string; req: SandboxReq; item: TaskItem | ExerciseItem }
 const items: Item[] = []
-for (const course of fs.readdirSync(root).sort()) {
-  const mods = path.join(root, course, "modules")
-  if (!fs.existsSync(mods)) continue
-  for (const mod of fs.readdirSync(mods).sort()) {
-    const mdir = path.join(mods, mod)
-    if (!fs.statSync(mdir).isDirectory() || (scope && !`${course}/${mod}/`.startsWith(scope.replace(/\/?$/, "/")))) continue
-    for (const f of fs.readdirSync(mdir).sort()) {
-      const full = path.join(mdir, f)
-      if (!f.endsWith(".md") && f !== "exam.yaml") continue
-      const src = expandIncludes(fs.readFileSync(full, "utf8"), full, (p) => fs.readFileSync(p, "utf8"))
-      if (f.endsWith(".md")) {
-        const l = compileLesson(src, full)
-        for (const b of l.blocks) if (b.kind === "task" || b.kind === "exercise") items.push({ course, mod, where: `${course}/${mod}/${l.id}`, item: b })
-      } else {
-        for (const t of compileExam(src, full).practical.tasks) items.push({ course, mod, where: `${course}/${mod}/exam`, item: t })
-      }
+const profiles = readProfiles(repo)
+const [scopeCourse = "", scopeModule = ""] = scope.split("/")
+for (const folder of fs.readdirSync(path.join(repo, "courses")).sort()) {
+  const dir = path.join(repo, "courses", folder)
+  if (!fs.existsSync(path.join(dir, "course.yaml")) || (scopeCourse && folder !== scopeCourse)) continue
+  const cfs = dirFs(dir)
+  const env = { folder, prefix: `courses/${folder}`, profiles }
+  const src = readOutline(cfs, env)
+  const course = src.course
+  const mid = scopeModule && (resolveModule(buildAliasMap([course]), course.id, scopeModule) ?? scopeModule)
+  if (mid && !course.modules.some((m) => m.id === mid)) {
+    console.error(c.red(`${course.id} has no module "${scopeModule}".`))
+    process.exit(1)
+  }
+  for (const m of course.modules) {
+    if (mid && m.id !== mid) continue
+    for (const l of m.lessons) {
+      if (!l.ready || !l.sandbox) continue
+      for (const b of buildLesson(src, `${m.id}/${l.id}`, cfs, env).blocks)
+        if (b.kind === "task" || b.kind === "exercise") items.push({ where: `${course.id}/${m.id}/${l.id}`, req: l.sandbox, item: b })
     }
+    if (m.hasExam && m.sandbox) for (const t of buildExam(src, m.id, cfs, env).practical.tasks) items.push({ where: `${course.id}/${m.id}/exam`, req: m.sandbox, item: t })
   }
 }
-
-/** the sandbox a module needs; the course outline replaces this default once it declares one */
-const requirement = (_course: string, _mod: string): SandboxReq => ({ profile: "docker", nodes: 1 })
 
 /* ---------- runner connection ---------- */
 const ws = new WebSocket(`ws://127.0.0.1:${port}/`, { headers: { Origin: `http://localhost:${port}` } } as unknown as string[])
@@ -168,11 +172,12 @@ async function type(node: number, script: string, timeoutMs = 300_000) {
   throw new Error("the solution did not finish in time")
 }
 
-async function runChecks(checks: Check[]) {
+/** run each check on its node, or the item's */
+async function runChecks(checks: Check[], node: number) {
   const failures: string[] = []
   for (const ch of checks) {
     if (ch.wait) await sleep(ch.wait * 1000)
-    const res = await exec(ch.run, 1, 30_000)
+    const res = await exec(ch.run, ch.node ?? node, 30_000)
     const out = evaluateCheck(ch, res)
     if (!out.ok) failures.push(`${ch.name}: ${out.reason ?? ""}${out.got ? `\n        got: ${out.got.split("\n").join("\n             ")}` : ""}`)
   }
@@ -196,16 +201,17 @@ let failed = 0
 let skipped = 0
 let lastWhere = ""
 let recreated = false
-for (const { course, mod, where, item } of items) {
+for (const { where, req, item } of items) {
   if (only && item.id !== only) continue
   const label = `${where} › ${item.id}`
+  const node = item.node ?? 1
   if (!item.solution && !negative) {
     skipped++
     console.log(`${c.dim("skip")}  ${label} ${c.dim("(no solution to run)")}`)
     continue
   }
   try {
-    await ensure(requirement(course, mod))
+    await ensure(req)
   } catch (e) {
     failed++
     console.log(`${c.red("FAIL")}  ${label}: the sandbox did not start: ${(e as Error).message}`)
@@ -216,11 +222,11 @@ for (const { course, mod, where, item } of items) {
     if (!recreated) await call((id) => ({ t: "reset", id, mode: "hard" }))
     recreated = true
     await reset()
-    if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: 0o755 }))
-    if (item.kind === "exercise" && item.before) await exec(item.before, 1, 60_000)
+    if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: 0o755, node }))
+    if (item.kind === "exercise" && item.before) await exec(item.before, node, 60_000)
     // a task's setup is what the learner's "prepare" button does, so it is part of the untouched state
-    if (item.kind === "task" && item.setup) await exec(item.setup, 1, 120_000)
-    const failures = await runChecks(item.checks)
+    if (item.kind === "task" && item.setup) await exec(item.setup, node, 120_000)
+    const failures = await runChecks(item.checks, node)
     if (failures.length) {
       passed++
       console.log(`${c.green("ok")}    ${label} ${c.dim(`(${failures.length} of ${item.checks.length} checks fail untouched)`)}`)
@@ -234,14 +240,14 @@ for (const { course, mod, where, item } of items) {
     // reset once per lesson: later tasks may build on earlier ones, as they do for a learner
     if (where !== lastWhere) await reset()
     lastWhere = where
-    if (item.setup) await exec(item.setup, 1, 120_000)
+    if (item.setup) await exec(item.setup, node, 120_000)
     if (item.kind === "exercise") {
-      await call((id) => ({ t: "write", id, path: item.file, content: item.solution!, mode: item.file.endsWith(".sh") ? 0o755 : 0o644 }))
-      if (item.before) await exec(item.before, 1, 60_000)
+      await call((id) => ({ t: "write", id, path: item.file, content: item.solution!, mode: item.file.endsWith(".sh") ? 0o755 : 0o644, node }))
+      if (item.before) await exec(item.before, node, 60_000)
     } else {
-      await type(1, item.solution ?? "")
+      await type(node, item.solution ?? "")
     }
-    const failures = await runChecks(item.checks)
+    const failures = await runChecks(item.checks, node)
     if (failures.length) {
       failed++
       console.log(`${c.red("FAIL")}  ${label}`)
