@@ -1,5 +1,5 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
@@ -16,7 +16,8 @@ import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
 import { Crumbs } from "@/app/crumbs"
-import { SearchButton, SearchPalette, useSearchShortcut } from "@/app/search-palette"
+import { SearchButton, SearchPalette } from "@/app/search-palette"
+import { ShortcutsDialog, useShortcuts } from "@/app/shortcuts"
 
 const TERM_KEY = "switchyard.terminal"
 
@@ -103,11 +104,12 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
   const [searching, setSearching] = useState(false)
-  useSearchShortcut(useCallback(() => setSearching(true), []))
+  const [helping, setHelping] = useState(false)
   const routeKey = JSON.stringify(route)
   // the sandbox page has its own terminal, and pages without a sandbox have none
   const terminal = route.page !== "sandbox" && req !== null
   const showDock = open && terminal
+  useShortcuts({ search: () => setSearching(true), help: () => setHelping(true), terminal: terminal ? () => setOpen(!open) : undefined })
 
   // #/sandbox?pair=TOKEN pairs this browser with the runner
   useEffect(() => {
@@ -191,6 +193,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
         </div>
       </SidebarInset>
       <SearchPalette open={searching} onOpenChange={setSearching} />
+      <ShortcutsDialog open={helping} onOpenChange={setHelping} />
     </SidebarProvider>
   )
 }

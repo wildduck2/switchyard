@@ -32,14 +32,14 @@ export function ModulePage({ courseId, moduleId }: { courseId: string; moduleId:
       )}
       <nav className="flex justify-between gap-3 text-sm">
         {prev ? (
-          <a href={`#/learn/${course.id}/${prev.id}`} className="text-muted-foreground hover:text-foreground">
+          <a href={`#/learn/${course.id}/${prev.id}`} rel="prev" className="text-muted-foreground hover:text-foreground">
             ← Module {index}: {prev.title}
           </a>
         ) : (
           <span />
         )}
         {next && (
-          <a href={`#/learn/${course.id}/${next.id}`} className="text-end text-muted-foreground hover:text-foreground">
+          <a href={`#/learn/${course.id}/${next.id}`} rel="next" className="text-end text-muted-foreground hover:text-foreground">
             Module {index + 2}: {next.title} →
           </a>
         )}

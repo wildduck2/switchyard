@@ -184,6 +184,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
           {prev ? (
             <a
               href={`#/learn/${course.id}/${prev.module.id}/${prev.lesson.id}`}
+              rel="prev"
               className="flex flex-col gap-0.5 rounded-lg border px-4 py-3 transition-colors hover:bg-accent/50"
             >
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -197,6 +198,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
           {next && (
             <a
               href={`#/learn/${course.id}/${next.module.id}/${next.lesson.id}`}
+              rel="next"
               className="flex flex-col items-end gap-0.5 rounded-lg border px-4 py-3 text-end transition-colors hover:bg-accent/50"
             >
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
