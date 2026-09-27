@@ -143,10 +143,13 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           <div className="h-4 w-px bg-border" />
           <Crumbs route={route} />
           <div className="ms-auto flex items-center gap-1">
-            <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
-              <StatusDot tone={sb.tone} />
-              {sb.label}
-            </Button>
+            {/* the sandbox page and the open terminal already show the status */}
+            {route.page !== "sandbox" && !showDock && (
+              <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
+                <StatusDot tone={sb.tone} />
+                {sb.label}
+              </Button>
+            )}
             {terminal && (
               <Button
                 variant="ghost"

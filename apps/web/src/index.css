@@ -141,7 +141,7 @@
 
 @layer base {
   * {
-    @apply border-border font-medium;
+    @apply border-border;
   }
 
   html {
