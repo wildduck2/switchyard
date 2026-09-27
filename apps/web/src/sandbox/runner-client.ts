@@ -1,11 +1,23 @@
 /**
  * Browser side of the sandbox runner connection. One shared WebSocket to the runner on
- * 127.0.0.1, used by the terminal, task checks and resets.
+ * 127.0.0.1, used by the terminals (one per node), task checks and resets.
  */
 import { useSyncExternalStore } from "react"
 
 import type { ExecResult } from "@switchyard/kit/grading"
-import { type ClientMsg, DEFAULT_RUNNER_PORT, PROTOCOL, type ProfileInfo, STOPPED, type SandboxInfo, type ServerMsg, termId } from "@switchyard/kit/protocol"
+import {
+  type ClientMsg,
+  DEFAULT_RUNNER_PORT,
+  type ErrorCode,
+  nodeOfTerm,
+  PROTOCOL,
+  type ProfileInfo,
+  STOPPED,
+  type SandboxInfo,
+  type SandboxReq,
+  type ServerMsg,
+  termId,
+} from "@switchyard/kit/protocol"
 
 export type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
 
@@ -20,41 +32,61 @@ export interface RunnerState {
   logs: string[]
 }
 
+/** a failed request, with the runner's error code when it sent one */
+export class RunnerError extends Error {
+  readonly code?: ErrorCode
+  constructor(message: string, code?: ErrorCode) {
+    super(message)
+    this.name = "RunnerError"
+    this.code = code
+  }
+}
+
 const STORE = "switchyard.runner"
+/** the last requirement asked for, so a restarted runner comes back with the same sandbox */
+const REQ_STORE = "switchyard.runner.req"
 const MAX_BUFFER = 256 * 1024
-/** the one terminal this client opens until pages ask for nodes themselves */
-const TERM = termId(1)
 
 interface Saved {
   port: number
   token: string
 }
 
-function readSaved(): Saved | null {
+function readJson<T>(key: string): T | null {
   try {
-    const s = JSON.parse(localStorage.getItem(STORE) ?? "null") as Saved | null
-    return s?.token ? s : null
+    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null
   } catch {
     return null
   }
 }
 
+function readSaved(): Saved | null {
+  const s = readJson<Saved>(STORE)
+  return s?.token ? s : null
+}
+
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
+
+interface Term {
+  /** a shell is open on the runner */
+  started: boolean
+  /** a view wants this shell; it starts once the node is ready */
+  wanted: boolean
+  size: { cols: number; rows: number }
+  /** recent output, replayed when a terminal view mounts */
+  buffer: string
+  listeners: Set<(d: string) => void>
+}
 
 class RunnerClient {
   private ws: WebSocket | null = null
   private saved = readSaved()
   private listeners = new Set<() => void>()
-  private dataListeners = new Set<(d: string) => void>()
   private pending = new Map<number, Pending>()
   private nextId = 1
   private retry = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
-  private termStarted = false
-  private termSize = { cols: 100, rows: 30 }
-  private termWanted = false
-  /** recent terminal output, replayed when a terminal view mounts */
-  buffer = ""
+  private terms = new Map<number, Term>()
 
   state: RunnerState = {
     status: this.saved ? "connecting" : "unpaired",
@@ -82,6 +114,9 @@ class RunnerClient {
   private set(patch: Partial<RunnerState>) {
     this.state = { ...this.state, ...patch }
     for (const l of this.listeners) l()
+  }
+  private log(line: string) {
+    this.set({ logs: [...this.state.logs.slice(-199), line] })
   }
 
   /* ---------- pairing ---------- */
@@ -115,14 +150,16 @@ class RunnerClient {
     this.ws = ws
     ws.onopen = () => this.send({ t: "hello", token: this.saved!.token, protocol: PROTOCOL })
     ws.onmessage = (e) => this.onMessage(JSON.parse(String(e.data)) as ServerMsg)
-    ws.onclose = () => {
-      this.ws = null
-      this.termStarted = false
+    ws.onclose = (ev) => {
+      if (this.ws === ws) this.ws = null
+      for (const t of this.terms.values()) t.started = false
       for (const p of this.pending.values()) {
         clearTimeout(p.timer)
-        p.reject(new Error("The sandbox connection closed."))
+        p.reject(new RunnerError("The sandbox connection closed."))
       }
       this.pending.clear()
+      // a runner on another protocol version closes with 4004
+      if (ev.code === 4004) this.set({ status: "denied", deniedReason: this.state.deniedReason ?? "The runner speaks another protocol version. Update it: git pull && bun install" })
       if (this.state.status === "denied") return
       this.set({ status: "offline" })
       this.scheduleRetry()
@@ -148,63 +185,63 @@ class RunnerClient {
 
   private onMessage(m: ServerMsg) {
     switch (m.t) {
-      case "welcome":
+      case "welcome": {
         this.retry = 0
         this.set({ status: "connected", version: m.version, profiles: m.profiles, sandbox: m.sandbox, deniedReason: undefined })
-        this.request((id) => ({ t: "sandbox.ensure", id, req: { profile: "docker", nodes: 1 } }), 600_000).catch((e: Error) =>
-          this.set({ logs: [...this.state.logs.slice(-199), `The sandbox did not start: ${e.message}`] }),
-        )
-        if (this.termWanted) this.startTerminal()
+        const saved = readJson<SandboxReq>(REQ_STORE)
+        if (saved && m.sandbox.phase === "stopped") this.ensure(saved).catch((e: Error) => this.log(`The sandbox did not start: ${e.message}`))
+        this.startWanted()
         break
+      }
       case "denied":
         this.set({ status: "denied", deniedReason: m.reason })
         break
       case "sandbox": {
-        const wasReady = this.state.sandbox.phase === "ready"
         this.set({ sandbox: m.sandbox })
-        if (m.sandbox.phase === "ready" && !wasReady && this.termWanted) {
-          this.termStarted = false
-          this.startTerminal()
+        for (const [node, t] of this.terms) {
+          if (t.started && !m.sandbox.nodes.some((n) => n.n === node)) {
+            t.started = false
+            this.emit(node, `\r\n\x1b[2m[node ${node} was removed]\x1b[0m\r\n`)
+          }
         }
+        this.startWanted()
         break
       }
       case "log":
-        this.set({ logs: [...this.state.logs.slice(-199), m.line] })
+        this.log(m.line)
         break
-      case "term.data":
-        if (m.term !== TERM) return
-        this.buffer = (this.buffer + m.data).slice(-MAX_BUFFER)
-        for (const l of this.dataListeners) l(m.data)
+      case "term.data": {
+        const node = nodeOfTerm(m.term)
+        if (node !== null && this.terms.has(node)) this.emit(node, m.data)
         break
-      case "term.exit":
-        if (m.term !== TERM) return
-        this.termStarted = false
-        this.emitData("\r\n\x1b[2m[shell exited, press Enter for a new one]\x1b[0m\r\n")
+      }
+      case "term.exit": {
+        const node = nodeOfTerm(m.term)
+        const t = node === null ? undefined : this.terms.get(node)
+        if (!t?.started) return
+        t.started = false
+        this.emit(node!, "\r\n\x1b[2m[shell exited, press Enter for a new one]\x1b[0m\r\n")
         break
+      }
       case "result": {
         const p = this.pending.get(m.id)
         if (!p) return
         this.pending.delete(m.id)
         clearTimeout(p.timer)
         if (m.ok) p.resolve(m.data)
-        else p.reject(new Error(m.error))
+        else p.reject(new RunnerError(m.error, m.code))
         break
       }
     }
   }
 
-  private emitData(d: string) {
-    this.buffer = (this.buffer + d).slice(-MAX_BUFFER)
-    for (const l of this.dataListeners) l(d)
-  }
-
   private request<T>(build: (id: number) => ClientMsg, timeoutMs: number): Promise<T> {
-    if (this.state.status !== "connected") return Promise.reject(new Error("The sandbox is not connected."))
+    if (this.state.status !== "connected") return Promise.reject(new RunnerError("The sandbox is not connected."))
     const id = this.nextId++
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error("The sandbox did not answer in time."))
+        reject(new RunnerError("The sandbox did not answer in time."))
       }, timeoutMs + 5000)
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
       this.send(build(id))
@@ -215,52 +252,85 @@ class RunnerClient {
   get ready() {
     return this.state.status === "connected" && this.state.sandbox.phase === "ready"
   }
-  exec(cmd: string, timeoutMs = 30_000) {
-    return this.request<ExecResult>((id) => ({ t: "exec", id, cmd, timeoutMs }), timeoutMs)
+  nodeReady(node: number) {
+    return this.ready && this.state.sandbox.nodes.some((n) => n.n === node && n.phase === "ready")
   }
-  writeFile(path: string, content: string, mode = 0o644) {
-    return this.request<void>((id) => ({ t: "write", id, path, content, mode }), 15_000)
+  /** start the sandbox or add nodes; `replace` recreates a sandbox that does not fit */
+  ensure(req: SandboxReq, replace = false) {
+    localStorage.setItem(REQ_STORE, JSON.stringify(req))
+    return this.request<SandboxInfo>((id) => ({ t: "sandbox.ensure", id, req, ...(replace ? { replace } : {}) }), 600_000)
+  }
+  exec(cmd: string, { node = 1, timeoutMs = 30_000 }: { node?: number; timeoutMs?: number } = {}) {
+    return this.request<ExecResult>((id) => ({ t: "exec", id, cmd, node, timeoutMs }), timeoutMs)
+  }
+  writeFile(path: string, content: string, { mode = 0o644, node = 1 }: { mode?: number; node?: number } = {}) {
+    return this.request<void>((id) => ({ t: "write", id, path, content, mode, node }), 15_000)
   }
   reset(mode: "soft" | "hard") {
     return this.request<void>((id) => ({ t: "reset", id, mode }), 180_000)
   }
 
-  /* ---------- terminal ---------- */
-  onData(l: (d: string) => void) {
-    this.dataListeners.add(l)
+  /* ---------- terminals, one per node ---------- */
+  private term(node: number) {
+    let t = this.terms.get(node)
+    if (!t) {
+      t = { started: false, wanted: false, size: { cols: 100, rows: 30 }, buffer: "", listeners: new Set() }
+      this.terms.set(node, t)
+    }
+    return t
+  }
+  private emit(node: number, d: string) {
+    const t = this.term(node)
+    t.buffer = (t.buffer + d).slice(-MAX_BUFFER)
+    for (const l of t.listeners) l(d)
+  }
+  /** open the shells views asked for on nodes that are ready now */
+  private startWanted() {
+    for (const [node, t] of this.terms) if (t.wanted && !t.started) this.startTerminal(node)
+  }
+
+  onData(node: number, l: (d: string) => void) {
+    const t = this.term(node)
+    t.listeners.add(l)
     return () => {
-      this.dataListeners.delete(l)
+      t.listeners.delete(l)
     }
   }
-  startTerminal(cols = this.termSize.cols, rows = this.termSize.rows) {
-    this.termWanted = true
-    this.termSize = { cols, rows }
-    if (this.termStarted || !this.ready) return
-    this.termStarted = true
-    this.send({ t: "term.start", term: TERM, node: 1, cols, rows })
+  buffer(node: number) {
+    return this.terms.get(node)?.buffer ?? ""
   }
-  input(data: string) {
-    if (!this.termStarted) {
-      if (data === "\r") this.startTerminal()
+  clearBuffer(node: number) {
+    this.term(node).buffer = ""
+  }
+  startTerminal(node: number, cols?: number, rows?: number) {
+    const t = this.term(node)
+    t.wanted = true
+    if (cols && rows) t.size = { cols, rows }
+    if (t.started || !this.nodeReady(node)) return
+    t.started = true
+    this.send({ t: "term.start", term: termId(node), node, ...t.size })
+  }
+  input(node: number, data: string) {
+    const t = this.term(node)
+    if (!t.started) {
+      if (data === "\r") this.startTerminal(node)
       return
     }
-    this.send({ t: "term.input", term: TERM, data })
+    this.send({ t: "term.input", term: termId(node), data })
   }
-  resize(cols: number, rows: number) {
+  resize(node: number, cols: number, rows: number) {
+    const t = this.term(node)
     // bash redraws its prompt on every SIGWINCH, so only send real changes
-    if (cols === this.termSize.cols && rows === this.termSize.rows && this.termStarted) return
-    this.termSize = { cols, rows }
-    if (this.termStarted) this.send({ t: "term.resize", term: TERM, cols, rows })
+    if (cols === t.size.cols && rows === t.size.rows && t.started) return
+    t.size = { cols, rows }
+    if (t.started) this.send({ t: "term.resize", term: termId(node), cols, rows })
   }
-  /** type a command into the shell and run it */
-  run(cmd: string) {
-    window.dispatchEvent(new CustomEvent("switchyard:terminal"))
-    this.startTerminal()
+  /** type a command into a node's shell and run it */
+  run(cmd: string, node = 1) {
+    window.dispatchEvent(new CustomEvent("switchyard:terminal", { detail: { node } }))
+    this.startTerminal(node)
     // Ctrl-U clears whatever is half typed, then the command
-    this.input(`\x15${cmd.replace(/\n/g, "\r")}\r`)
-  }
-  clearBuffer() {
-    this.buffer = ""
+    this.input(node, `\x15${cmd.replace(/\n/g, "\r")}\r`)
   }
 }
 

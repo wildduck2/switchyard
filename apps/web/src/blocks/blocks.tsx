@@ -1,12 +1,14 @@
 import { BugIcon, InfoIcon, LightbulbIcon, TriangleAlertIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { progress, useProgress } from "@/progress/store"
+import { type ItemPatch, progress, useProgress } from "@/progress/store"
 import type { Block } from "@switchyard/kit/types"
 import { Markdown } from "./markdown"
+import { ChecklistBlock } from "./checklist"
 import { Diagram } from "./diagram"
+import { ExerciseBlock } from "./exercise"
 import { CommandBlock, QuizBlock } from "./quiz"
-import { ExerciseBlock, TaskBlock } from "./task"
+import { TaskBlock } from "./task"
 
 const CALLOUT = {
   note: { icon: InfoIcon, title: "Note", cls: "border-[color-mix(in_oklab,var(--info)_35%,var(--border))] bg-[color-mix(in_oklab,var(--info)_6%,var(--card))]", icls: "text-[var(--info)]" },
@@ -31,7 +33,7 @@ export function Callout({ tone, title, md }: { tone: keyof typeof CALLOUT; title
 /** render a lesson's blocks, wiring gradable items to progress under `lessonKey` */
 export function Blocks({ blocks, lessonKey, onItem }: { blocks: Block[]; lessonKey: string; onItem?: () => void }) {
   const items = useProgress((s) => s.lessons[lessonKey]?.items)
-  const record = (id: string) => (r: { ok: boolean; answer?: unknown; assisted?: boolean; skipped?: boolean }) => {
+  const record = (id: string) => (r: ItemPatch) => {
     progress.record(lessonKey, id, r)
     onItem?.()
   }
@@ -54,7 +56,7 @@ export function Blocks({ blocks, lessonKey, onItem }: { blocks: Block[]; lessonK
           case "exercise":
             return <ExerciseBlock key={b.id} item={b} state={items?.[b.id]} onResult={record(b.id)} />
           case "checklist":
-            return null
+            return <ChecklistBlock key={b.id} item={b} state={items?.[b.id]} onResult={record(b.id)} />
         }
       })}
     </>

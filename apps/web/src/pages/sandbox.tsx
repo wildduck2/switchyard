@@ -1,7 +1,13 @@
-import { BoxIcon, LaptopIcon, LockKeyholeIcon, RotateCcwIcon, ShieldCheckIcon, Trash2Icon, UnplugIcon } from "lucide-react"
+import { LaptopIcon, LayersIcon, LockKeyholeIcon, PlayIcon, RepeatIcon, RotateCcwIcon, ShieldCheckIcon, Trash2Icon, UnplugIcon } from "lucide-react"
+import { useState } from "react"
+import { profiles as described } from "virtual:courses"
 
+import { cn } from "@/lib/utils"
+import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
-import { runner } from "@/sandbox/runner-client"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table"
+import type { ProfileInfo } from "@switchyard/kit/protocol"
+import { type RunnerError, runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
 import { ConnectSteps, StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
@@ -20,26 +26,27 @@ function portRanges(ports: number[]) {
 }
 
 const FACTS = [
-  { icon: LaptopIcon, title: "Runs on your machine", text: "The runner is a small Node program. It talks to your Docker and to this page, nothing else." },
-  { icon: BoxIcon, title: "A Docker host inside a container", text: "Your commands go to a private Docker daemon inside one sandbox container, not to your own Docker." },
-  { icon: RotateCcwIcon, title: "Clean after every session", text: "Reset clears containers, networks and volumes. Stopping the runner removes the sandbox entirely." },
+  { icon: LaptopIcon, title: "Runs on your machine", text: "The runner is a small Bun program. It starts sandboxes with your Docker and talks to this page, nothing else." },
+  { icon: LayersIcon, title: "Apart from your own work", text: "Every node is a container with its own filesystem and network. Nothing you do there touches your files or your containers." },
+  { icon: RotateCcwIcon, title: "Clean after every session", text: "Reset empties the sandbox. Stopping the runner removes it entirely." },
   { icon: LockKeyholeIcon, title: "Local and paired", text: "It listens on 127.0.0.1 only and answers pages that know the pairing code it prints." },
 ]
 
 export function SandboxPage() {
   const sb = useSandbox()
   const s = sb.state
+  const { nodes } = s.sandbox
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>
         <p className="max-w-2xl text-base leading-7 text-muted-foreground">
-          Tasks and exams run against a real Docker Engine. The runner starts it as a Docker-in-Docker container on your machine, so everything you create stays inside and disappears when you reset.
+          Tasks and exams run against real systems in a sandbox on your machine. Lessons ask for the kind of sandbox they need, and everything you create in it stays inside and disappears when you reset.
         </p>
       </header>
 
       <section className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
-        <div className="flex flex-col gap-4 rounded-xl border bg-card p-5">
+        <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5">
           <div className="flex items-center gap-2">
             <StatusDot tone={sb.tone} />
             <h2 className="font-semibold">{sb.label}</h2>
@@ -48,26 +55,52 @@ export function SandboxPage() {
           {s.status === "connected" && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Runner</dt>
-              <dd>{s.version} on 127.0.0.1:{s.port}</dd>
-              <dt className="text-muted-foreground">Container</dt>
-              <dd className="font-mono text-[13px]">{s.sandbox.nodes[0]?.container ?? "starting"}</dd>
-              <dt className="text-muted-foreground">Docker inside</dt>
-              <dd>{s.sandbox.nodes[0]?.engine ?? "starting"}</dd>
-              <dt className="text-muted-foreground">Ports on localhost</dt>
               <dd>
-                {s.sandbox.ports.length ? (
-                  <span className="font-mono text-[13px]">{portRanges(s.sandbox.ports)}</span>
-                ) : (
-                  "none published"
-                )}
+                {s.version} on 127.0.0.1:{s.port}
               </dd>
+              {sb.profile && (
+                <>
+                  <dt className="text-muted-foreground">Profile</dt>
+                  <dd>{sb.profile.title}</dd>
+                </>
+              )}
+              {s.sandbox.memory && (
+                <>
+                  <dt className="text-muted-foreground">Memory</dt>
+                  <dd>{s.sandbox.memory} MiB per node</dd>
+                </>
+              )}
+              <dt className="text-muted-foreground">Ports on localhost</dt>
+              <dd>{s.sandbox.ports.length ? <span className="font-mono text-[13px]">{portRanges(s.sandbox.ports)}</span> : "none published"}</dd>
             </dl>
+          )}
+          {s.status === "connected" && nodes.length > 0 && (
+            <Table className="text-sm">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Node</TableHead>
+                  <TableHead>Container</TableHead>
+                  <TableHead>State</TableHead>
+                  <TableHead>Engine</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {nodes.map((n) => (
+                  <TableRow key={n.n}>
+                    <TableCell className="font-mono text-[13px]">node{n.n}</TableCell>
+                    <TableCell className="max-w-40 truncate font-mono text-[13px]">{n.container}</TableCell>
+                    <TableCell>{n.phase}</TableCell>
+                    <TableCell className="text-muted-foreground">{n.engine ?? "starting"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
           {s.status === "connected" ? (
             <div className="flex flex-wrap gap-2">
               <Confirm
                 title="Reset the sandbox?"
-                description="Removes every container, network and volume in the sandbox and empties /root/lab. Pulled images stay."
+                description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
                 action="Reset"
                 onConfirm={() => runner.reset("soft").catch(() => {})}
               >
@@ -78,12 +111,12 @@ export function SandboxPage() {
               </Confirm>
               <Confirm
                 title="Recreate the sandbox?"
-                description="Deletes the sandbox with everything in it, including pulled images, and starts a fresh one."
+                description="Deletes every node with everything in it and starts fresh ones."
                 action="Recreate"
                 destructive
                 onConfirm={() => runner.reset("hard").catch(() => {})}
               >
-                <Button variant="outline">
+                <Button variant="outline" disabled={s.sandbox.phase === "stopped"}>
                   <Trash2Icon />
                   Recreate
                 </Button>
@@ -116,6 +149,17 @@ export function SandboxPage() {
         </div>
       </section>
 
+      {s.status === "connected" && s.profiles.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">Profiles</h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {s.profiles.map((p) => (
+              <ProfileCard key={p.name} profile={p} running={s.sandbox.profile} busy={s.sandbox.phase === "starting" || s.sandbox.phase === "building" || s.sandbox.phase === "resetting"} />
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {FACTS.map((f) => (
           <div key={f.title} className="flex flex-col gap-2 rounded-xl border p-4">
@@ -129,9 +173,59 @@ export function SandboxPage() {
       <section className="flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
         <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="leading-6 text-muted-foreground">
-          Docker-in-Docker needs a privileged container, the same as CI systems use for building images. The sandbox has its own daemon, filesystem and network, and it is capped at 2 CPUs and 2 GiB of memory by default (change with <code className="font-mono">--cpus</code> and <code className="font-mono">--memory</code>). Only run the runner from a copy of this project you trust.
+          Each profile says what its sandbox can do on your machine, and nodes are capped at the profile's CPUs and memory (change with <code className="font-mono">--cpus</code> and{" "}
+          <code className="font-mono">--memory</code>). Only run the runner from a copy of this project you trust.
         </p>
       </section>
+    </div>
+  )
+}
+
+/** one sandbox profile the runner offers, with a button to start it or switch to it */
+function ProfileCard({ profile, running, busy }: { profile: ProfileInfo; running: string | null; busy: boolean }) {
+  const [error, setError] = useState<string | null>(null)
+  const active = running === profile.name
+  const description = described.find((d) => d.name === profile.name)?.description
+  const start = (replace: boolean) => {
+    setError(null)
+    runner.ensure({ profile: profile.name, nodes: 1 }, replace).catch((e: RunnerError) => setError(e.message))
+  }
+  return (
+    <div className={cn("flex flex-col gap-3 rounded-xl border p-4", active && "border-success/30")}>
+      <div className="flex items-center gap-2">
+        <h3 className="font-semibold">{profile.title}</h3>
+        <span className="font-mono text-xs text-muted-foreground">{profile.name}</span>
+        {active && (
+          <Badge variant="outline" size="sm" className="ms-auto border-success/30 bg-success/10 text-success">
+            Running
+          </Badge>
+        )}
+      </div>
+      {description && <p className="text-sm leading-6 text-muted-foreground">{description}</p>}
+      <p className="text-xs text-muted-foreground">
+        Up to {profile.maxNodes} node{profile.maxNodes === 1 ? "" : "s"}
+      </p>
+      {!active &&
+        (running ? (
+          <Confirm
+            title={`Switch the sandbox to ${profile.title}?`}
+            description="Switching removes the running sandbox and everything in it."
+            action="Switch"
+            destructive
+            onConfirm={() => start(true)}
+          >
+            <Button variant="outline" size="sm" className="w-fit" disabled={busy}>
+              <RepeatIcon />
+              Switch to this profile
+            </Button>
+          </Confirm>
+        ) : (
+          <Button variant="outline" size="sm" className="w-fit" disabled={busy} onClick={() => start(false)}>
+            <PlayIcon />
+            Start
+          </Button>
+        ))}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   )
 }

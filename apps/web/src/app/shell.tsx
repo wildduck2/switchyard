@@ -9,7 +9,7 @@ import { Button } from "@/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/ui/resizable"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
 import { getCourse, moduleNumber } from "@/content"
-import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
+import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
 import { runner } from "@/sandbox/runner-client"
 import { CoursePage } from "@/pages/course"
 import { ExamPage } from "@/pages/exam"
@@ -37,7 +37,15 @@ function useMedia(q: string) {
   return m
 }
 
-function useTerminalOpen(route: Route) {
+/** what the page needs from the sandbox: null = nothing, so no terminal; undefined = the page does not say */
+function routeSandbox(route: Route): SandboxReq | null | undefined {
+  if (route.page !== "lesson" && route.page !== "exam") return undefined
+  const m = getCourse(route.course)?.modules.find((x) => x.id === route.module)
+  if (!m) return undefined
+  return route.page === "exam" ? m.sandbox : m.lessons.find((l) => l.id === route.lesson)?.sandbox
+}
+
+function useTerminalOpen(req: SandboxReq | null | undefined) {
   const [pref, setPref] = useState<boolean | null>(() => {
     try {
       const v = localStorage.getItem(TERM_KEY)
@@ -47,8 +55,7 @@ function useTerminalOpen(route: Route) {
     }
   })
   const wide = useMedia("(min-width: 1180px)")
-  const hands = (route.page === "lesson" || route.page === "exam")
-  const open = pref ?? (hands && wide)
+  const open = pref ?? (!!req && wide)
   const set = (v: boolean) => {
     setPref(v)
     try {
@@ -127,12 +134,15 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
 }
 
 export function AppShell({ route, query }: { route: Route; query: URLSearchParams }) {
-  const [open, setOpen] = useTerminalOpen(route)
+  const req = routeSandbox(route)
+  const [open, setOpen] = useTerminalOpen(req)
   const sb = useSandbox()
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
   const routeKey = JSON.stringify(route)
-  const showDock = open && route.page !== "sandbox"
+  // the sandbox page has its own terminal, and pages without a sandbox have none
+  const terminal = route.page !== "sandbox" && req !== null
+  const showDock = open && terminal
 
   // #/sandbox?pair=TOKEN pairs this browser with the runner
   useEffect(() => {
@@ -168,7 +178,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
               <StatusDot tone={sb.tone} />
               {sb.label}
             </Button>
-            {route.page !== "sandbox" && (
+            {terminal && (
               <Button variant="ghost" size="icon" onClick={() => setOpen(!open)} aria-label={open ? "Hide the terminal" : "Show the terminal"} aria-pressed={open}>
                 {open ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
               </Button>

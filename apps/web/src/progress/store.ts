@@ -13,6 +13,8 @@ export interface ItemState {
   assisted?: boolean
   /** skipped (sandbox tasks only) */
   skipped?: boolean
+  /** checked off by the learner (checklists): `ok` follows the current answer */
+  self?: boolean
   at: number
 }
 
@@ -118,6 +120,20 @@ export function useProgress<T>(select: (s: State) => T): T {
   })
 }
 
+export type ItemPatch = { ok: boolean; answer?: unknown; assisted?: boolean; skipped?: boolean; self?: boolean }
+
+function nextItem(prev: ItemState | undefined, patch: ItemPatch): ItemState {
+  return {
+    ok: patch.self ? patch.ok : patch.ok || (prev?.ok ?? false),
+    tries: (prev?.tries ?? 0) + (patch.skipped || patch.self ? 0 : 1),
+    answer: patch.answer ?? prev?.answer,
+    assisted: patch.assisted || prev?.assisted,
+    skipped: patch.ok ? false : (patch.skipped ?? prev?.skipped),
+    ...(patch.self ? { self: true } : {}),
+    at: Date.now(),
+  }
+}
+
 const lessonOf = (s: State, key: string): LessonState => s.lessons[key] ?? { started: Date.now(), items: {} }
 
 export const progress = {
@@ -128,19 +144,10 @@ export const progress = {
     commit({ ...state, last: lessonKey, lessons: { ...state.lessons, [lessonKey]: l } })
   },
 
-  /** record an attempt on an item; `ok` stays true once earned */
-  record(lessonKey: string, itemId: string, patch: { ok: boolean; answer?: unknown; assisted?: boolean; skipped?: boolean }) {
+  /** record an attempt on an item; `ok` stays true once earned, except for self-checks */
+  record(lessonKey: string, itemId: string, patch: ItemPatch) {
     const l = lessonOf(state, lessonKey)
-    const prev = l.items[itemId]
-    const item: ItemState = {
-      ok: patch.ok || (prev?.ok ?? false),
-      tries: (prev?.tries ?? 0) + (patch.skipped ? 0 : 1),
-      answer: patch.answer ?? prev?.answer,
-      assisted: patch.assisted || prev?.assisted,
-      skipped: patch.ok ? false : (patch.skipped ?? prev?.skipped),
-      at: Date.now(),
-    }
-    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, items: { ...l.items, [itemId]: item } } } })
+    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, items: { ...l.items, [itemId]: nextItem(l.items[itemId], patch) } } } })
   },
 
   markAssisted(lessonKey: string, itemId: string) {
@@ -177,11 +184,11 @@ export const progress = {
     commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, attempts } } })
   },
 
-  recordPractical(examKey: string, taskId: string, ok: boolean, taskIds: string[]) {
+  /** record a practical task or the practical checklist; the practical passes once every required id is ok */
+  recordPractical(examKey: string, id: string, patch: ItemPatch, requiredIds: string[]) {
     const e = progress.exam(examKey)
-    const prev = e.practical[taskId]
-    const practical = { ...e.practical, [taskId]: { ok: ok || (prev?.ok ?? false), tries: (prev?.tries ?? 0) + 1, at: Date.now() } }
-    const done = taskIds.every((id) => practical[id]?.ok)
+    const practical = { ...e.practical, [id]: nextItem(e.practical[id], patch) }
+    const done = requiredIds.every((x) => practical[x]?.ok)
     commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, practical, practicalPassedAt: e.practicalPassedAt ?? (done ? Date.now() : undefined) } } })
   },
 

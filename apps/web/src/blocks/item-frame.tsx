@@ -14,12 +14,12 @@ export function statusOf(s: ItemState | undefined, failedNow = false): ItemStatu
   return "todo"
 }
 
-export function StatusBadge({ status, assisted }: { status: ItemStatus; assisted?: boolean }) {
+export function StatusBadge({ status, assisted, self }: { status: ItemStatus; assisted?: boolean; self?: boolean }) {
   if (status === "passed")
     return (
       <Badge variant="outline" size="sm" className="gap-1 border-success/30 bg-success/10 text-success">
         <CheckCircle2Icon className="size-3" />
-        {assisted ? "Passed with help" : "Passed"}
+        {self ? "Done" : assisted ? "Passed with help" : "Passed"}
       </Badge>
     )
   if (status === "failed")
@@ -51,6 +51,9 @@ export function ItemFrame({
   title,
   status,
   assisted,
+  self,
+  optional,
+  node,
   children,
   className,
   id,
@@ -60,6 +63,11 @@ export function ItemFrame({
   title?: ReactNode
   status: ItemStatus
   assisted?: boolean
+  /** checked off by the learner, not by the sandbox */
+  self?: boolean
+  optional?: boolean
+  /** the sandbox node the item works on */
+  node?: number
   children: ReactNode
   className?: string
   id?: string
@@ -76,8 +84,14 @@ export function ItemFrame({
       <header className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2.5">
         <Icon className="size-4 text-muted-foreground" />
         <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{kind}</span>
+        {optional && (
+          <Badge variant="outline" size="sm" className="text-muted-foreground">
+            Optional
+          </Badge>
+        )}
+        {node && <span className="font-mono text-xs text-muted-foreground">node{node}</span>}
         <span className="ms-auto">
-          <StatusBadge status={status} assisted={assisted} />
+          <StatusBadge status={status} assisted={assisted} self={self} />
         </span>
       </header>
       <div className="flex flex-col gap-4 p-4">

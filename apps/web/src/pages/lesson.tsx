@@ -7,11 +7,12 @@ import { Button } from "@/ui/button"
 import { Skeleton } from "@/ui/skeleton"
 import { flatLessons, getCourse, isGradable, lessonKey, moduleNumber, useLesson } from "@/content"
 import { progress, useProgress } from "@/progress/store"
-import type { Course, Gradable, Lesson, Module } from "@switchyard/kit/types"
+import type { Course, Gradable, Lesson, LessonRef, Module } from "@switchyard/kit/types"
 import { Blocks } from "@/blocks/blocks"
 import { Confirm } from "@/blocks/confirm"
 import { InlineMarkdown } from "@/blocks/markdown"
 import { LessonResources } from "@/blocks/resources"
+import { SandboxGate } from "@/sandbox/sandbox-gate"
 import { NotFound } from "./not-found"
 
 const KIND_LABEL: Record<Gradable["kind"], string> = { quiz: "question", command: "command", task: "task", exercise: "exercise", checklist: "checklist" }
@@ -91,9 +92,13 @@ function Outcome({ lessonKey: key, items, next, exam }: { lessonKey: string; ite
   )
 }
 
-function LessonView({ course, module, lesson }: { course: Course; module: Module; lesson: Lesson }) {
+/** optional items never hold a lesson back */
+const required = (items: Gradable[]) => items.filter((i) => !("optional" in i && i.optional))
+
+function LessonView({ course, module, entry, lesson }: { course: Course; module: Module; entry: LessonRef; lesson: Lesson }) {
   const key = lessonKey(course.id, module.id, lesson.id)
   const items = useMemo(() => lesson.blocks.filter(isGradable), [lesson])
+  const needed = useMemo(() => required(items), [items])
   const all = flatLessons(course)
   const idx = all.findIndex((l) => l.key === key)
   const prev = all[idx - 1]
@@ -113,6 +118,7 @@ function LessonView({ course, module, lesson }: { course: Course; module: Module
 
   return (
     <article className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-5 py-10 md:px-8">
+      <SandboxGate req={entry.sandbox}>
       <header className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <a href={`#/learn/${course.id}/${module.id}`} className="font-medium hover:text-foreground">
@@ -153,12 +159,12 @@ function LessonView({ course, module, lesson }: { course: Course; module: Module
       </header>
 
       <div className="flex flex-col">
-        <Blocks blocks={lesson.blocks} lessonKey={key} onItem={() => progress.settle(key, items.map((i) => i.id))} />
+        <Blocks blocks={lesson.blocks} lessonKey={key} onItem={() => progress.settle(key, needed.map((i) => i.id))} />
       </div>
 
       <LessonResources sources={lesson.sources} resources={lesson.resources} moduleHref={`#/resources?module=${module.id}`} />
 
-      <Outcome lessonKey={key} items={items} next={nextLink} exam={module.hasExam ? `#/learn/${course.id}/${module.id}/exam` : undefined} />
+      <Outcome lessonKey={key} items={needed} next={nextLink} exam={module.hasExam ? `#/learn/${course.id}/${module.id}/exam` : undefined} />
 
       <nav className="grid grid-cols-2 gap-3 text-sm">
         {prev ? (
@@ -180,6 +186,7 @@ function LessonView({ course, module, lesson }: { course: Course; module: Module
           </a>
         )}
       </nav>
+      </SandboxGate>
     </article>
   )
 }
@@ -203,5 +210,5 @@ export function LessonPage({ courseId, moduleId, lessonId }: { courseId: string;
       </div>
     )
   if (state.status !== "ready") return <NotFound title="Could not load the lesson" text={state.status === "error" ? state.error : "The lesson file is missing."} />
-  return <LessonView course={course} module={module} lesson={state.data} />
+  return <LessonView course={course} module={module} entry={ref} lesson={state.data} />
 }

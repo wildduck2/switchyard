@@ -56,8 +56,8 @@ function theme(): ITheme {
   }
 }
 
-/** xterm.js view onto the shared sandbox shell */
-export function Terminal({ className }: { className?: string }) {
+/** xterm.js view onto a node's shell */
+export function Terminal({ node, className }: { node: number; className?: string }) {
   const host = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -76,41 +76,41 @@ export function Terminal({ className }: { className?: string }) {
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon())
     term.open(el)
-    if (runner.buffer) term.write(runner.buffer)
+    const replay = runner.buffer(node)
+    if (replay) term.write(replay)
 
     const doFit = () => {
       if (!el.offsetWidth || !el.offsetHeight) return
       try {
         fit.fit()
-        runner.resize(term.cols, term.rows)
+        runner.resize(node, term.cols, term.rows)
       } catch {
         /* not attached yet */
       }
     }
     doFit()
-    runner.startTerminal(term.cols, term.rows)
+    runner.startTerminal(node, term.cols, term.rows)
 
-    const offData = runner.onData((d) => term.write(d))
-    const inputSub = term.onData((d) => runner.input(d))
+    const offData = runner.onData(node, (d) => term.write(d))
+    const inputSub = term.onData((d) => runner.input(node, d))
     const ro = new ResizeObserver(() => requestAnimationFrame(doFit))
     ro.observe(el)
     const mo = new MutationObserver(() => (term.options.theme = theme()))
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
-    const focus = () => term.focus()
+    const focus = (e: Event) => {
+      if (((e as CustomEvent<{ node?: number }>).detail?.node ?? 1) === node) term.focus()
+    }
     window.addEventListener("switchyard:terminal", focus)
-    // start the shell again after the sandbox is recreated
-    const offState = runner.subscribe(() => runner.startTerminal(term.cols, term.rows))
 
     return () => {
       offData()
-      offState()
       inputSub.dispose()
       ro.disconnect()
       mo.disconnect()
       window.removeEventListener("switchyard:terminal", focus)
       term.dispose()
     }
-  }, [])
+  }, [node])
 
   return <div ref={host} className={cn("h-full min-h-0 w-full overflow-hidden bg-card px-3 py-2 [&_.xterm-viewport]:!bg-transparent", className)} />
 }
