@@ -108,7 +108,7 @@ docker image inspect -f '{{.Os}}/{{.Architecture}}' alpine:3.22
 
 ```quiz
 id: index-digest
-question: "`docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22` on an amd64 host and on an arm64 host print the same digest. Why?"
+question: "`docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22` on an amd64 host and on an arm64 host print the same digest. Why?"
 options:
   - The two hosts downloaded identical layers
   - text: It is the digest of the multi-platform index, which is the same everywhere

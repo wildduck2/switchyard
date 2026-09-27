@@ -106,10 +106,17 @@ REPOSITORY   TAG       DIGEST                                                   
 alpine       3.22      sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1   4bcff63911fc   3 weeks ago   13.3MB
 ```
 
+`RepoDigests` lists every name that points to this content, so after `docker tag alpine:3.22 learn/base:1` it holds a `learn/base@sha256:…` entry too, with the same digest. To get the reference for one name, ask `docker images` for that name:
+
+```console
+$ docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22
+alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+```
+
 Use a digest anywhere you would use a tag, after `@`:
 
 ```sh
-d=$(docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22)
+d=$(docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22)
 echo "$d"
 docker run --rm "$d" echo pinned
 ```
@@ -188,17 +195,17 @@ id: by-digest
 title: Run an image by its digest
 goal: Find the digest reference of `alpine:3.22` (pull it first if needed), then run a container named `by-digest` from that digest reference, printing `pinned`. Keep the container.
 hints:
-  - "`docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22` prints `alpine@sha256:…`."
+  - "`docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22` prints `alpine@sha256:…`."
 checks:
   - name: by-digest was created from a digest reference
     run: docker inspect -f '{{.Config.Image}}' by-digest
     match: 'alpine@sha256:[a-f0-9]{64}'
   - name: It is the digest of alpine:3.22, and it printed pinned
-    run: echo "$(docker inspect -f '{{.Config.Image}}' by-digest | grep -c "$(docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22 | cut -d@ -f2)") $(docker logs by-digest)"
+    run: echo "$(docker inspect -f '{{.Config.Image}}' by-digest | grep -c "$(docker images --digests --format '{{.Digest}}' alpine:3.22)") $(docker logs by-digest)"
     expect: 1 pinned
 solution: |
   docker pull -q alpine:3.22
-  d=$(docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22)
+  d=$(docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22)
   docker run --name by-digest "$d" echo pinned
 ```
 

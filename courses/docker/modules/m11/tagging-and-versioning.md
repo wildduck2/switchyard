@@ -98,7 +98,7 @@ $ curl -s localhost:5000/v2/shop-api/tags/list
 After a push the image has a **repo digest**, which never changes and can be run directly:
 
 ```console
-$ docker image inspect -f '{{index .RepoDigests 0}}' localhost:5000/shop-api:1.4.2
+$ docker images --digests --format '{{.Repository}}@{{.Digest}}' localhost:5000/shop-api:1.4.2
 localhost:5000/shop-api@sha256:9e928cebac6bf519517b9b30dec3474fdfea658d7d2cf8ba4e94d1cc78f7417b
 $ docker run --rm localhost:5000/shop-api@sha256:9e928ceb...
 shop-api

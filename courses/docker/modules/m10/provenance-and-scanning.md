@@ -57,7 +57,7 @@ Anything else is someone's personal account. Read its Dockerfile, or build your 
 A tag can move: `alpine:3.22` today is not `alpine:3.22` after the next patch release. For builds that must be reproducible, pin the **digest**:
 
 ```console
-$ docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22
+$ docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22
 alpine@sha256:62ae2a965de8f04298b060f77bed0534501f2290000e2861bb091b2b056956a8
 ```
 
@@ -188,7 +188,7 @@ title: Pin the base image
 prompt: |
   Pin this Dockerfile's base image to the **digest** of the `alpine:3.22` image in your sandbox, keeping the tag in the reference for readability.
 
-  The checker compares your digest with `docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22` and builds the image.
+  The checker compares your digest with `docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22` and builds the image.
 file: /root/lab/m10/pinned/Dockerfile
 lang: dockerfile
 starter: |
@@ -201,13 +201,13 @@ lint:
 before: docker pull -q alpine:3.22 >/dev/null 2>&1; true
 checks:
   - name: The digest is alpine:3.22's
-    run: '[ "$(sed -n "s/^FROM alpine:3.22@//p" /root/lab/m10/pinned/Dockerfile)" = "$(docker image inspect -f "{{index .RepoDigests 0}}" alpine:3.22 | cut -d@ -f2)" ] && echo pinned'
+    run: '[ "$(sed -n "s/^FROM alpine:3.22@//p" /root/lab/m10/pinned/Dockerfile)" = "$(docker images --digests --format "{{.Digest}}" alpine:3.22)" ] && echo pinned'
     expect: pinned
   - name: It builds and runs
     run: cd /root/lab/m10/pinned && docker build -q -t pinned:check . >/dev/null && docker run --rm pinned:check
     expect: pinned
 solution: |
-  # your digest may differ: take it from docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.22
+  # your digest may differ: take it from docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22
   FROM alpine:3.22@sha256:62ae2a965de8f04298b060f77bed0534501f2290000e2861bb091b2b056956a8
   RUN echo pinned > /pinned.txt
   CMD ["cat", "/pinned.txt"]
