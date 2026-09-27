@@ -5,9 +5,27 @@ import { WebLinksAddon } from "@xterm/addon-web-links"
 import { type ITheme, Terminal as XTerm } from "@xterm/xterm"
 import { useEffect, useRef } from "react"
 
-import { toHex } from "@/lib/canvas"
 import { cn } from "@/lib/utils"
 import { runner } from "../engine/runner-client"
+
+let probe: CanvasRenderingContext2D | null = null
+
+/** resolve any CSS color (oklch, hsl, named…) to #rrggbb, which xterm needs */
+function toHex(css: string) {
+  if (/^#[0-9a-f]{6}$/i.test(css)) return css
+  if (!probe) {
+    const c = document.createElement("canvas")
+    c.width = c.height = 1
+    probe = c.getContext("2d", { willReadFrequently: true })
+  }
+  if (!probe || !css) return css
+  probe.clearRect(0, 0, 1, 1)
+  probe.fillStyle = "#000"
+  probe.fillStyle = css
+  probe.fillRect(0, 0, 1, 1)
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data
+  return `#${[r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")}`
+}
 
 function theme(): ITheme {
   const cs = getComputedStyle(document.documentElement)

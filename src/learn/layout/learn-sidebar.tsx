@@ -1,4 +1,4 @@
-import { BarChart3Icon, ChevronRightIcon, CloudIcon, FileCheck2Icon, HomeIcon, LibraryBigIcon, TerminalSquareIcon } from "lucide-react"
+import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, HomeIcon, LibraryBigIcon, TerminalSquareIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Logo } from "@/app/logo"
@@ -69,7 +69,7 @@ function ExamLink({ course, module, active }: { course: Course; module: Module; 
 
 function ModuleItem({ course, module, index, route, open, onToggle }: { course: Course; module: Module; index: number; route: Route; open: boolean; onToggle: () => void }) {
   const p = useModuleProgress(course, module)
-  const here = route.area === "learn" && "module" in route && route.course === course.id && route.module === module.id
+  const here = "module" in route && route.course === course.id && route.module === module.id
   const planned = p.ready === 0
   return (
     <SidebarMenuItem>
@@ -86,9 +86,9 @@ function ModuleItem({ course, module, index, route, open, onToggle }: { course: 
       {open && (
         <SidebarMenuSub className="animate-in fade-in-0 slide-in-from-top-1 duration-200">
           {module.lessons.map((l) => (
-            <LessonLink key={l.id} course={course} module={module} lesson={l} active={route.area === "learn" && route.page === "lesson" && here && route.lesson === l.id} />
+            <LessonLink key={l.id} course={course} module={module} lesson={l} active={route.page === "lesson" && here && route.lesson === l.id} />
           ))}
-          {module.hasExam && <ExamLink course={course} module={module} active={route.area === "learn" && route.page === "exam" && here} />}
+          {module.hasExam && <ExamLink course={course} module={module} active={route.page === "exam" && here} />}
           <SidebarMenuSubItem>
             <SidebarMenuSubButton asChild size="sm" className="text-muted-foreground">
               <a href={`#/learn/${course.id}/${module.id}`}>Module overview</a>
@@ -101,7 +101,7 @@ function ModuleItem({ course, module, index, route, open, onToggle }: { course: 
 }
 
 function CourseTree({ course, route }: { course: Course; route: Route }) {
-  const current = route.area === "learn" && "module" in route && route.course === course.id ? route.module : null
+  const current = "module" in route && route.course === course.id ? route.module : null
   const [open, setOpen] = useState<Set<string>>(() => new Set([current ?? course.modules[0]?.id]))
   useEffect(() => {
     if (current) setOpen((s) => (s.has(current) ? s : new Set(s).add(current)))
@@ -141,9 +141,9 @@ function CourseTree({ course, route }: { course: Course; route: Route }) {
 
 export function LearnSidebar({ route }: { route: Route }) {
   const sb = useSandbox()
-  const page = route.area === "learn" ? route.page : null
+  const page = route.page
   const nav = [
-    { href: "#/", label: "Home", icon: HomeIcon, active: page === "home" },
+    { href: "#/", label: "Home", icon: HomeIcon, active: page === "catalog" },
     { href: "#/sandbox", label: "Sandbox", icon: TerminalSquareIcon, active: page === "sandbox", dot: true },
     { href: "#/progress", label: "Progress", icon: BarChart3Icon, active: page === "progress" },
     { href: "#/resources", label: "Resources", icon: LibraryBigIcon, active: page === "resources" },
@@ -190,21 +190,6 @@ export function LearnSidebar({ route }: { route: Route }) {
         {courses.map((c) => (
           <CourseTree key={c.id} course={c} route={route} />
         ))}
-        <SidebarGroup>
-          <SidebarGroupLabel>Explore</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Cloud simulator">
-                  <a href="#/sim/overview">
-                    <CloudIcon />
-                    <span>Cloud simulator</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="group-data-[collapsible=icon]:hidden">
         <a href="#/sandbox" className="flex items-start gap-2.5 rounded-lg border bg-sidebar-accent/40 px-3 py-2.5 transition-colors hover:bg-sidebar-accent">

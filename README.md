@@ -1,6 +1,6 @@
 # Switchyard
 
-Learn infrastructure by running it. Switchyard is a study platform with short lessons, a real terminal wired to a Docker sandbox on your own machine, and exams that grade what you actually did. The first course is **Docker from zero to production**, built on the official Docker documentation. A live cloud simulator (load balancers, rollouts, autoscaling, zone failures) sits next to it under `#/sim`.
+Learn infrastructure by running it. Switchyard is a study platform with short lessons, a real terminal wired to a Docker sandbox on your own machine, and exams that grade what you actually did. The first course is **Docker from zero to production**, built on the official Docker documentation.
 
 Built with Vite, React 19, TypeScript, Tailwind CSS v4 and [duck-ui](https://gentleduck.org/duck-ui) (zinc theme).
 
@@ -159,10 +159,6 @@ pnpm runner --origin https://your-app.vercel.app
 
 Chrome asks once before a public site may talk to `127.0.0.1`. Safari blocks `ws://` from `https://` pages, so Safari users should run the app locally.
 
-## Cloud simulator
-
-`#/sim/overview`. A discrete-event simulation of a small cluster: pods with vCPU and memory limits, workers and queues, a shared database, nodes in three zones, rolling, canary and blue/green rollouts with automatic rollback, an HPA with predictive scaling, retries, outlier detection, rate limiting and load shedding. Scenarios in the top bar set up a situation in one click. The engine is in `src/sim/` (no React), the UI in `src/dashboard/`.
-
 ## Layout
 
 ```
@@ -177,8 +173,6 @@ src/
     diagrams/              SVG diagrams lessons can embed
     layout/, pages/        sidebar, shell and pages
   ui/                      duck-ui components (added with @gentleduck/cli, zinc)
-  sim/                     simulator engine
-  dashboard/               simulator UI
 ```
 
 Add duck-ui components with `npx @gentleduck/cli add <component>`.

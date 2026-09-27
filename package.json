@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Learn by doing: interactive courses with a local Docker sandbox, plus a live cloud simulator.",
+  "description": "Learn by doing: short lessons, a real terminal in a private sandbox, and exams that grade what you actually did.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

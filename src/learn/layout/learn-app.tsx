@@ -47,7 +47,7 @@ function useTerminalOpen(route: Route) {
     }
   })
   const wide = useMedia("(min-width: 1180px)")
-  const hands = route.area === "learn" && (route.page === "lesson" || route.page === "exam")
+  const hands = (route.page === "lesson" || route.page === "exam")
   const open = pref ?? (hands && wide)
   const set = (v: boolean) => {
     setPref(v)
@@ -66,9 +66,8 @@ function useTerminalOpen(route: Route) {
 }
 
 function Crumbs({ route }: { route: Route }) {
-  if (route.area !== "learn") return null
   const items: { label: string; href?: string }[] = []
-  if (route.page === "home") items.push({ label: "Home" })
+  if (route.page === "catalog") items.push({ label: "Home" })
   if (route.page === "sandbox") items.push({ label: "Sandbox" })
   if (route.page === "progress") items.push({ label: "Progress" })
   if (route.page === "resources") items.push({ label: "Resources" })
@@ -105,9 +104,8 @@ function Crumbs({ route }: { route: Route }) {
 }
 
 function Page({ route, query }: { route: Route; query: URLSearchParams }) {
-  if (route.area !== "learn") return null
   switch (route.page) {
-    case "home":
+    case "catalog":
       return <HomePage />
     case "course":
       return <CoursePage courseId={route.course} />
@@ -134,7 +132,7 @@ export function LearnApp({ route, query }: { route: Route; query: URLSearchParam
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
   const routeKey = JSON.stringify(route)
-  const showDock = open && !(route.area === "learn" && route.page === "sandbox")
+  const showDock = open && route.page !== "sandbox"
 
   // #/sandbox?pair=TOKEN pairs this browser with the runner
   useEffect(() => {
@@ -170,7 +168,7 @@ export function LearnApp({ route, query }: { route: Route; query: URLSearchParam
               <StatusDot tone={sb.tone} />
               {sb.label}
             </Button>
-            {!(route.area === "learn" && route.page === "sandbox") && (
+            {route.page !== "sandbox" && (
               <Button variant="ghost" size="icon" onClick={() => setOpen(!open)} aria-label={open ? "Hide the terminal" : "Show the terminal"} aria-pressed={open}>
                 {open ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
               </Button>

@@ -9,7 +9,7 @@ import { CommandBlock, QuizBlock } from "./quiz"
 import { ExerciseBlock, TaskBlock } from "./task"
 
 const CALLOUT = {
-  note: { icon: InfoIcon, title: "Note", cls: "border-[color-mix(in_oklab,var(--pod-1)_35%,var(--border))] bg-[color-mix(in_oklab,var(--pod-1)_6%,var(--card))]", icls: "text-[var(--pod-1)]" },
+  note: { icon: InfoIcon, title: "Note", cls: "border-[color-mix(in_oklab,var(--info)_35%,var(--border))] bg-[color-mix(in_oklab,var(--info)_6%,var(--card))]", icls: "text-[var(--info)]" },
   tip: { icon: LightbulbIcon, title: "Tip", cls: "border-success/30 bg-success/5", icls: "text-success" },
   warning: { icon: TriangleAlertIcon, title: "Careful", cls: "border-warning/40 bg-warning/5", icls: "text-warning" },
   mistakes: { icon: BugIcon, title: "Common mistakes", cls: "border-destructive/25 bg-destructive/[0.04]", icls: "text-destructive" },

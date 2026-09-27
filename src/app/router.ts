@@ -1,7 +1,7 @@
 /**
  * Hash routes, so the app deploys as static files anywhere.
  *
- *   #/                                   learn home
+ *   #/                                   catalog of courses
  *   #/learn/<course>                     course outline
  *   #/learn/<course>/<module>            module page
  *   #/learn/<course>/<module>/<lesson>   lesson
@@ -9,25 +9,19 @@
  *   #/sandbox                            sandbox setup and full terminal
  *   #/progress                           progress, export and reset
  *   #/resources?module=&kind=&q=         every link in the course, filterable
- *   #/sim/<page>                         cloud simulator dashboard
  */
 import { useEffect, useState } from "react"
 
-export type SimPage = "overview" | "traffic" | "deployments" | "autoscaling" | "cluster" | "resilience"
-
 export type Route =
-  | { area: "learn"; page: "home" }
-  | { area: "learn"; page: "course"; course: string }
-  | { area: "learn"; page: "module"; course: string; module: string }
-  | { area: "learn"; page: "lesson"; course: string; module: string; lesson: string }
-  | { area: "learn"; page: "exam"; course: string; module: string }
-  | { area: "learn"; page: "sandbox" }
-  | { area: "learn"; page: "progress" }
-  | { area: "learn"; page: "resources" }
-  | { area: "learn"; page: "notfound" }
-  | { area: "sim"; page: SimPage }
-
-const SIM_PAGES: SimPage[] = ["overview", "traffic", "deployments", "autoscaling", "cluster", "resilience"]
+  | { page: "catalog" }
+  | { page: "course"; course: string }
+  | { page: "module"; course: string; module: string }
+  | { page: "lesson"; course: string; module: string; lesson: string }
+  | { page: "exam"; course: string; module: string }
+  | { page: "sandbox" }
+  | { page: "progress" }
+  | { page: "resources" }
+  | { page: "notfound" }
 
 export function parse(hash: string): { route: Route; query: URLSearchParams } {
   const raw = hash.replace(/^#\/?/, "")
@@ -35,25 +29,21 @@ export function parse(hash: string): { route: Route; query: URLSearchParams } {
   const parts = pathPart.split("/").filter(Boolean).map(decodeURIComponent)
   const query = new URLSearchParams(q)
   const [a, b, c, d] = parts
-  let route: Route = { area: "learn", page: "notfound" }
-  if (!a) route = { area: "learn", page: "home" }
-  else if (a === "sim") route = { area: "sim", page: SIM_PAGES.includes(b as SimPage) ? (b as SimPage) : "overview" }
-  else if (a === "sandbox") route = { area: "learn", page: "sandbox" }
-  else if (a === "progress") route = { area: "learn", page: "progress" }
-  else if (a === "resources") route = { area: "learn", page: "resources" }
-  else if (a === "learn" && b && !c) route = { area: "learn", page: "course", course: b }
-  else if (a === "learn" && b && c && !d) route = { area: "learn", page: "module", course: b, module: c }
-  else if (a === "learn" && b && c && d === "exam") route = { area: "learn", page: "exam", course: b, module: c }
-  else if (a === "learn" && b && c && d) route = { area: "learn", page: "lesson", course: b, module: c, lesson: d }
-  // old simulator links (#/overview, #/traffic…) still work
-  else if (SIM_PAGES.includes(a as SimPage)) route = { area: "sim", page: a as SimPage }
+  let route: Route = { page: "notfound" }
+  if (!a) route = { page: "catalog" }
+  else if (a === "sandbox" && !b) route = { page: "sandbox" }
+  else if (a === "progress" && !b) route = { page: "progress" }
+  else if (a === "resources" && !b) route = { page: "resources" }
+  else if (a === "learn" && b && !c) route = { page: "course", course: b }
+  else if (a === "learn" && b && c && !d) route = { page: "module", course: b, module: c }
+  else if (a === "learn" && b && c && d === "exam" && parts.length === 4) route = { page: "exam", course: b, module: c }
+  else if (a === "learn" && b && c && d && parts.length === 4) route = { page: "lesson", course: b, module: c, lesson: d }
   return { route, query }
 }
 
 export function href(r: Route): string {
-  if (r.area === "sim") return `#/sim/${r.page}`
   switch (r.page) {
-    case "home":
+    case "catalog":
       return "#/"
     case "course":
       return `#/learn/${r.course}`

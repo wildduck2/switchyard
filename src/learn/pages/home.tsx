@@ -1,4 +1,4 @@
-import { ArrowRightIcon, BookOpenTextIcon, CloudIcon, FileCheck2Icon, TerminalSquareIcon } from "lucide-react"
+import { ArrowRightIcon, BookOpenTextIcon, FileCheck2Icon, TerminalSquareIcon } from "lucide-react"
 
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
@@ -136,16 +136,6 @@ export function HomePage() {
         ))}
       </section>
 
-      <a href="#/sim/overview" className="group flex items-center gap-4 rounded-xl border bg-card p-5 transition-colors hover:bg-accent/50">
-        <span className="flex size-10 items-center justify-center rounded-lg bg-muted">
-          <CloudIcon className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">Cloud simulator</span>
-          <span className="block text-sm text-muted-foreground">Load balancers, rollouts, autoscaling and zone failures in a live cluster you can break on purpose.</span>
-        </span>
-        <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-      </a>
     </div>
   )
 }

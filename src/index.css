@@ -49,22 +49,7 @@
   /* app extras (not part of the duck-ui theme) */
   --page: oklch(0.985 0 0);
   --success: oklch(0.627 0.17 149.2);
-  --pod-1: #2662d9;
-  --pod-2: #2a9d90;
-  --pod-3: #e88c30;
-  --pod-4: #af57db;
-  --pod-5: #e23670;
-  --pod-6: #0891b2;
-  --pod-7: #65a30d;
-  --pod-8: #ca8a04;
-  --pod-9: #4f46e5;
-  --pod-10: #c2410c;
-  --pod-11: #7c3aed;
-  --pod-12: #059669;
-  --pod-13: #be185d;
-  --pod-14: #0369a1;
-  --pod-15: #a16207;
-  --pod-16: #9333ea;
+  --info: #3b7bf0;
 }
 
 .dark {
@@ -104,22 +89,7 @@
   --sidebar-ring: oklch(0.478 0 0);
   --page: oklch(0.145 0 0);
   --success: oklch(0.723 0.19 149.6);
-  --pod-1: #3b7bf0;
-  --pod-2: #34b8a9;
-  --pod-3: #f09a45;
-  --pod-4: #bf6fe6;
-  --pod-5: #ec5585;
-  --pod-6: #22d3ee;
-  --pod-7: #a3e635;
-  --pod-8: #facc15;
-  --pod-9: #818cf8;
-  --pod-10: #fb923c;
-  --pod-11: #a78bfa;
-  --pod-12: #34d399;
-  --pod-13: #f472b6;
-  --pod-14: #38bdf8;
-  --pod-15: #fbbf24;
-  --pod-16: #c084fc;
+  --info: #60a5fa;
 }
 
 @theme inline {
@@ -127,6 +97,7 @@
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-page: var(--page);
   --color-success: var(--success);
+  --color-info: var(--info);
   --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   @keyframes rise {
     from { opacity: 0; transform: translateY(8px); }
