@@ -13,11 +13,13 @@ import fs from "node:fs"
 import path from "node:path"
 import type { Plugin } from "vite"
 
-import { compileCourse, compileExam, compileLesson, lessonMinutes } from "../src/learn/engine/compiler.ts"
+import { compileCourse, compileExam, compileLesson, courseResources, lessonLinks, lessonMinutes } from "../src/learn/engine/compiler.ts"
 import { DIAGRAM_NAMES } from "../src/learn/diagrams/names.ts"
 
 const VIRTUAL = "virtual:courses"
 const RESOLVED = "\0virtual:courses"
+const VIRTUAL_RES = "virtual:course-resources"
+const RESOLVED_RES = "\0virtual:course-resources"
 
 export function courses(opts: { dir?: string } = {}): Plugin {
   let root = process.cwd()
@@ -56,8 +58,22 @@ export function courses(opts: { dir?: string } = {}): Plugin {
     },
     resolveId(id) {
       if (id === VIRTUAL) return RESOLVED
+      if (id === VIRTUAL_RES) return RESOLVED_RES
     },
     load(id) {
+      if (id === RESOLVED_RES) {
+        const index: Record<string, unknown> = {}
+        for (const c of scan()) {
+          this.addWatchFile(c.file)
+          const lessons = [...c.lessons].map(([key, info]) => {
+            this.addWatchFile(info.file)
+            const [module, lesson] = key.split("/")
+            return { module, lesson, ...lessonLinks(fs.readFileSync(info.file, "utf8"), path.relative(root, info.file)) }
+          })
+          index[c.id] = { course: c.id, general: courseResources(fs.readFileSync(c.file, "utf8"), path.relative(root, c.file)), lessons }
+        }
+        return `export const index = ${JSON.stringify(index)}`
+      }
       if (id !== RESOLVED) return
       const found = scan()
       const outlines = []
@@ -83,6 +99,7 @@ export function courses(opts: { dir?: string } = {}): Plugin {
         `const exams = {${examLoaders.join(",\n")}}`,
         `export const loadLesson = (key) => (lessons[key] ? lessons[key]().then((m) => m.default) : Promise.resolve(null))`,
         `export const loadExam = (key) => (exams[key] ? exams[key]().then((m) => m.default) : Promise.resolve(null))`,
+        `export const loadResources = (course) => import(${JSON.stringify(VIRTUAL_RES)}).then((m) => m.index[course] ?? null)`,
       ].join("\n")
     },
     transform(code, id) {
@@ -99,8 +116,10 @@ export function courses(opts: { dir?: string } = {}): Plugin {
     },
     handleHotUpdate(ctx) {
       if (!isContent(ctx.file)) return
-      const mod = ctx.server.moduleGraph.getModuleById(RESOLVED)
-      if (mod) ctx.server.moduleGraph.invalidateModule(mod)
+      for (const id of [RESOLVED, RESOLVED_RES]) {
+        const mod = ctx.server.moduleGraph.getModuleById(id)
+        if (mod) ctx.server.moduleGraph.invalidateModule(mod)
+      }
       ctx.server.ws.send({ type: "full-reload" })
       return []
     },

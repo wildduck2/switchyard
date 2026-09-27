@@ -17,6 +17,23 @@ sources:
     url: https://docs.docker.com/reference/cli/docker/container/run/
   - title: docker container create
     url: https://docs.docker.com/reference/cli/docker/container/create/
+resources:
+  - title: "How Containers Work! (zine)"
+    url: https://wizardzines.com/zines/containers/
+    kind: book
+    note: "Julia Evans' illustrated zine on what happens when a container starts."
+  - title: "Docker Engine API"
+    url: https://docs.docker.com/reference/api/engine/
+    kind: reference
+    note: "The REST API the docker CLI calls for every command, including the create and start behind docker run."
+  - title: "containerd"
+    url: https://containerd.io/
+    kind: docs
+    note: "The runtime dockerd hands containers to. Useful to know what sits between Docker and the kernel."
+  - title: "runc"
+    url: https://github.com/opencontainers/runc
+    kind: tool
+    note: "The low-level tool that actually creates the namespaces and starts your process."
 ---
 
 ## The shape of the command

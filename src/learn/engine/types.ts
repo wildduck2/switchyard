@@ -8,6 +8,24 @@ export interface Source {
   url: string
 }
 
+export const RESOURCE_KINDS = ["docs", "reference", "guide", "article", "video", "lab", "spec", "tool", "book"] as const
+export type ResourceKind = (typeof RESOURCE_KINDS)[number]
+
+/** a link to go further: shown at the end of a lesson and in the Resources library */
+export interface Resource extends Source {
+  kind: ResourceKind
+  /** one line on why it is worth opening */
+  note?: string
+}
+
+/** every link of one course, for the Resources page; built at build time, loaded lazily */
+export interface ResourceIndex {
+  course: string
+  /** course-wide picks from course.yaml */
+  general: Resource[]
+  lessons: { module: string; lesson: string; sources: Source[]; resources: Resource[] }[]
+}
+
 /* ---------- gradable items ---------- */
 
 export interface ChoiceOption {
@@ -103,7 +121,10 @@ export interface LessonMeta {
   summary: string
   minutes: number
   objectives: string[]
+  /** the documentation the lesson is built on */
   sources: Source[]
+  /** further reading, videos, labs and tools */
+  resources: Resource[]
 }
 
 export interface Lesson extends LessonMeta {

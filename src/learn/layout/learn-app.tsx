@@ -18,6 +18,7 @@ import { LessonPage } from "../pages/lesson"
 import { ModulePage } from "../pages/module"
 import { NotFound } from "../pages/not-found"
 import { ProgressPage } from "../pages/progress"
+import { ResourcesPage } from "../pages/resources"
 import { SandboxPage } from "../pages/sandbox"
 import { StatusDot, useSandbox } from "../components/sandbox-status"
 import { TerminalDock } from "../components/terminal-dock"
@@ -70,6 +71,7 @@ function Crumbs({ route }: { route: Route }) {
   if (route.page === "home") items.push({ label: "Home" })
   if (route.page === "sandbox") items.push({ label: "Sandbox" })
   if (route.page === "progress") items.push({ label: "Progress" })
+  if (route.page === "resources") items.push({ label: "Resources" })
   if ("course" in route) {
     const c = getCourse(route.course)
     items.push({ label: c?.title ?? route.course, href: route.page === "course" ? undefined : `#/learn/${route.course}` })
@@ -102,7 +104,7 @@ function Crumbs({ route }: { route: Route }) {
   )
 }
 
-function Page({ route }: { route: Route }) {
+function Page({ route, query }: { route: Route; query: URLSearchParams }) {
   if (route.area !== "learn") return null
   switch (route.page) {
     case "home":
@@ -119,6 +121,8 @@ function Page({ route }: { route: Route }) {
       return <SandboxPage />
     case "progress":
       return <ProgressPage />
+    case "resources":
+      return <ResourcesPage query={query} />
     default:
       return <NotFound />
   }
@@ -148,7 +152,7 @@ export function LearnApp({ route, query }: { route: Route; query: URLSearchParam
   const content = (
     <div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
       <div key={routeKey} className="animate-in fade-in-0 duration-300">
-        <Page route={route} />
+        <Page route={route} query={query} />
       </div>
     </div>
   )

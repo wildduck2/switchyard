@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, BookMarkedIcon, CheckCircle2Icon, ClockIcon, ExternalLinkIcon, FileCheck2Icon, RotateCcwIcon, TargetIcon } from "lucide-react"
+import { ArrowLeftIcon, ArrowRightIcon, CheckCircle2Icon, ClockIcon, FileCheck2Icon, RotateCcwIcon, TargetIcon } from "lucide-react"
 import { useEffect, useMemo } from "react"
 
 import { cn } from "@/lib/utils"
@@ -11,6 +11,7 @@ import type { Course, Gradable, Lesson, Module } from "../engine/types"
 import { Blocks } from "../components/blocks"
 import { Confirm } from "../components/confirm"
 import { InlineMarkdown } from "../components/markdown"
+import { LessonResources } from "../components/resources"
 import { NotFound } from "./not-found"
 
 const KIND_LABEL: Record<Gradable["kind"], string> = { quiz: "question", command: "command", task: "task", exercise: "exercise" }
@@ -155,24 +156,7 @@ function LessonView({ course, module, lesson }: { course: Course; module: Module
         <Blocks blocks={lesson.blocks} lessonKey={key} onItem={() => progress.settle(key, items.map((i) => i.id))} />
       </div>
 
-      {lesson.sources.length > 0 && (
-        <section className="flex flex-col gap-2 border-t pt-6">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <BookMarkedIcon className="size-4 text-muted-foreground" />
-            Read more in the Docker docs
-          </h2>
-          <ul className="flex flex-col gap-1 text-sm">
-            {lesson.sources.map((s) => (
-              <li key={s.url}>
-                <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-                  {s.title}
-                  <ExternalLinkIcon className="size-3" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <LessonResources sources={lesson.sources} resources={lesson.resources} moduleHref={`#/resources?module=${module.id}`} />
 
       <Outcome lessonKey={key} items={items} next={nextLink} exam={module.hasExam ? `#/learn/${course.id}/${module.id}/exam` : undefined} />
 

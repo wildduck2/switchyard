@@ -65,6 +65,18 @@ describe("compileLesson", () => {
     expect(l.blocks[0].kind).toBe("markdown")
   })
 
+  it("reads sources and resources, and rejects bad links", () => {
+    const fm = (res: string) =>
+      `id: x\ntitle: X\nsources:\n  - title: Run\n    url: https://docs.docker.com/engine/containers/run/\nresources:\n${res}`
+    const ok = lesson("Body", fm("  - title: namespaces(7)\n    url: https://man7.org/linux/man-pages/man7/namespaces.7.html\n    kind: reference\n    note: The kernel side."))
+    expect(ok.sources).toEqual([{ title: "Run", url: "https://docs.docker.com/engine/containers/run/" }])
+    expect(ok.resources).toEqual([{ title: "namespaces(7)", url: "https://man7.org/linux/man-pages/man7/namespaces.7.html", kind: "reference", note: "The kernel side." }])
+    expect(() => lesson("B", fm("  - title: A\n    url: https://example.com/a\n    kind: podcast"))).toThrow(/kind "podcast"/)
+    expect(() => lesson("B", fm("  - title: A\n    url: http://example.com/a\n    kind: article"))).toThrow(/https/)
+    expect(() => lesson("B", fm("  - title: A\n    url: https://docs.docker.com/engine/containers/run\n    kind: docs"))).toThrow(/listed twice/)
+    expect(() => lesson("B", fm("  - title: A\n    url: https://example.com/a\n    kind: article\n    note: See [this](https://x.y)"))).toThrow(/cannot contain links/)
+  })
+
   it("reads minutes from frontmatter", () => {
     expect(lessonMinutes("---\nid: x\ntitle: X\nminutes: 7\n---\n", "x.md")).toBe(7)
   })

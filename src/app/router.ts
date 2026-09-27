@@ -8,6 +8,7 @@
  *   #/learn/<course>/<module>/exam       module exam
  *   #/sandbox                            sandbox setup and full terminal
  *   #/progress                           progress, export and reset
+ *   #/resources?module=&kind=&q=         every link in the course, filterable
  *   #/sim/<page>                         cloud simulator dashboard
  */
 import { useEffect, useState } from "react"
@@ -22,6 +23,7 @@ export type Route =
   | { area: "learn"; page: "exam"; course: string; module: string }
   | { area: "learn"; page: "sandbox" }
   | { area: "learn"; page: "progress" }
+  | { area: "learn"; page: "resources" }
   | { area: "learn"; page: "notfound" }
   | { area: "sim"; page: SimPage }
 
@@ -38,6 +40,7 @@ export function parse(hash: string): { route: Route; query: URLSearchParams } {
   else if (a === "sim") route = { area: "sim", page: SIM_PAGES.includes(b as SimPage) ? (b as SimPage) : "overview" }
   else if (a === "sandbox") route = { area: "learn", page: "sandbox" }
   else if (a === "progress") route = { area: "learn", page: "progress" }
+  else if (a === "resources") route = { area: "learn", page: "resources" }
   else if (a === "learn" && b && !c) route = { area: "learn", page: "course", course: b }
   else if (a === "learn" && b && c && !d) route = { area: "learn", page: "module", course: b, module: c }
   else if (a === "learn" && b && c && d === "exam") route = { area: "learn", page: "exam", course: b, module: c }
@@ -64,6 +67,8 @@ export function href(r: Route): string {
       return "#/sandbox"
     case "progress":
       return "#/progress"
+    case "resources":
+      return "#/resources"
     default:
       return "#/"
   }
@@ -85,6 +90,18 @@ export function useRoute() {
     return () => window.removeEventListener("hashchange", on)
   }, [])
   return state
+}
+
+/** replace the query part of the hash without adding a history entry */
+export function setQuery(params: Record<string, string | null | undefined>) {
+  const [path, q = ""] = window.location.hash.split("?")
+  const sp = new URLSearchParams(q)
+  for (const [k, v] of Object.entries(params)) {
+    if (v) sp.set(k, v)
+    else sp.delete(k)
+  }
+  const s = sp.toString()
+  history.replaceState(null, "", `${path || "#/"}${s ? `?${s}` : ""}`)
 }
 
 /** remove the query part of the hash without adding a history entry */

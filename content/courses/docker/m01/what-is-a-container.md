@@ -14,6 +14,35 @@ sources:
     url: https://docs.docker.com/get-started/docker-overview/
   - title: Docker Engine security
     url: https://docs.docker.com/engine/security/
+resources:
+  - title: "Containers From Scratch (Liz Rice, GOTO 2018)"
+    url: https://www.youtube.com/watch?v=8fi7uSYlOdc
+    kind: video
+    note: "Builds a container in about 70 lines of Go, live on stage. The clearest way to see that a container is just a process with namespaces."
+  - title: "What even is a container: namespaces and cgroups"
+    url: https://jvns.ca/blog/2016/10/10/what-even-is-a-container/
+    kind: article
+    note: "Julia Evans explains the two kernel features behind containers in plain language."
+  - title: "Learning Containers From The Bottom Up"
+    url: https://iximiuz.com/en/posts/container-learning-path/
+    kind: guide
+    note: "A learning path from Linux processes up to images, runtimes and orchestrators, by Ivan Velichko."
+  - title: "namespaces(7)"
+    url: https://man7.org/linux/man-pages/man7/namespaces.7.html
+    kind: reference
+    note: "The kernel manual page for the isolation primitive: PID, network, mount, UTS, IPC, user and cgroup namespaces."
+  - title: "cgroups(7)"
+    url: https://man7.org/linux/man-pages/man7/cgroups.7.html
+    kind: reference
+    note: "How Linux groups processes to account for and limit CPU, memory and I/O. Docker's resource limits sit on top of this."
+  - title: "Namespaces in operation, part 1"
+    url: https://lwn.net/Articles/531114/
+    kind: article
+    note: "Michael Kerrisk's LWN series on namespaces, with small C programs you can run."
+  - title: "OCI Runtime Specification"
+    url: https://github.com/opencontainers/runtime-spec
+    kind: spec
+    note: "The open standard that defines what running a container means, implemented by runc underneath Docker."
 ---
 
 ## The problem containers solve

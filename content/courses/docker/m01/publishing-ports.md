@@ -14,6 +14,23 @@ sources:
     url: https://docs.docker.com/engine/network/port-publishing/
   - title: docker container port
     url: https://docs.docker.com/reference/cli/docker/container/port/
+resources:
+  - title: "How Container Networking Works: Building a Bridge Network From Scratch"
+    url: https://labs.iximiuz.com/tutorials/container-networking-from-scratch
+    kind: lab
+    note: "Ivan Velichko wires up veth pairs and a bridge by hand, the same plumbing Docker creates for you."
+  - title: "Packet filtering and firewalls"
+    url: https://docs.docker.com/engine/network/packet-filtering-firewalls/
+    kind: docs
+    note: "The iptables rules behind -p, and why published ports can bypass host firewalls such as UFW."
+  - title: "Networking overview"
+    url: https://docs.docker.com/engine/network/
+    kind: docs
+    note: "The big picture of Docker networking, which Module 7 covers hands-on."
+  - title: "ss(8)"
+    url: https://man7.org/linux/man-pages/man8/ss.8.html
+    kind: reference
+    note: "List listening sockets on a host, for example to find out what already holds port 8080."
 ---
 
 ## Why publish

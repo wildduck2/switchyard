@@ -15,6 +15,27 @@ sources:
     url: https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-registry/
   - title: docker image pull
     url: https://docs.docker.com/reference/cli/docker/image/pull/
+resources:
+  - title: "dive"
+    url: https://github.com/wagoodman/dive
+    kind: tool
+    note: "Explore an image layer by layer and see which files each layer adds, changes or wastes."
+  - title: "Docker Hub"
+    url: https://hub.docker.com/
+    kind: tool
+    note: "Search images, read their tags and check which ones are Docker Official Images."
+  - title: "Trusted content on Docker Hub"
+    url: https://docs.docker.com/docker-hub/image-library/trusted-content/
+    kind: docs
+    note: "What the Official, Verified Publisher and Sponsored OSS badges mean, and why they matter when picking an image."
+  - title: "OCI Image Format Specification"
+    url: https://github.com/opencontainers/image-spec
+    kind: spec
+    note: "The standard behind image manifests, layers and configs. Every registry and runtime speaks it."
+  - title: "OCI Distribution Specification"
+    url: https://github.com/opencontainers/distribution-spec
+    kind: spec
+    note: "The HTTP API registries implement, so any client can push and pull from any registry."
 ---
 
 ## Images

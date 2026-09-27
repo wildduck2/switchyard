@@ -17,6 +17,23 @@ sources:
     url: https://docs.docker.com/reference/cli/docker/container/rm/
   - title: docker container kill
     url: https://docs.docker.com/reference/cli/docker/container/kill/
+resources:
+  - title: "Why Your Dockerized Application Isn't Receiving Signals"
+    url: https://hynek.me/articles/docker-signals/
+    kind: article
+    note: "Hynek Schlawack on why docker stop sometimes waits the full 10 seconds, and how to fix it."
+  - title: "signal(7)"
+    url: https://man7.org/linux/man-pages/man7/signal.7.html
+    kind: reference
+    note: "What SIGTERM, SIGKILL and friends mean, and which ones a process can catch."
+  - title: "Format command and log output"
+    url: https://docs.docker.com/engine/cli/formatting/
+    kind: docs
+    note: "Go templates for --format, so docker ps and inspect print exactly the fields you want."
+  - title: "docker container prune"
+    url: https://docs.docker.com/reference/cli/docker/container/prune/
+    kind: reference
+    note: "Remove stopped containers in bulk, with filters such as until= and label=."
 ---
 
 ## States

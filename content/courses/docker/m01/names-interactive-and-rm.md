@@ -16,6 +16,19 @@ sources:
     url: https://docs.docker.com/reference/cli/docker/container/attach/
   - title: docker container rename
     url: https://docs.docker.com/reference/cli/docker/container/rename/
+resources:
+  - title: "The TTY demystified"
+    url: https://www.linusakesson.net/programming/tty/
+    kind: article
+    note: "What a terminal really is, and why -t changes how a program behaves."
+  - title: "pty(7)"
+    url: https://man7.org/linux/man-pages/man7/pty.7.html
+    kind: reference
+    note: "The pseudo-terminal pair Docker allocates when you pass -t."
+  - title: "Play with Docker"
+    url: https://labs.play-with-docker.com/
+    kind: lab
+    note: "A free Docker host in your browser. Handy for trying commands on a second machine."
 ---
 
 ## Names

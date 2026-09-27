@@ -66,9 +66,14 @@ summary: One or two sentences under the title.
 minutes: 12
 objectives:
   - Describe a container as an isolated process
-sources:
+sources:                    # the docs the lesson is built on
   - title: What is a container?
     url: https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/
+resources:                  # links to go further, shown at the end of the lesson
+  - title: namespaces(7)
+    url: https://man7.org/linux/man-pages/man7/namespaces.7.html
+    kind: reference         # docs, reference, guide, article, video, lab, spec, tool, book
+    note: One line on why it is worth opening.
 ---
 
 Plain Markdown. `sh` blocks get a Run button that types into the sandbox terminal,
@@ -137,6 +142,8 @@ Callouts: note, tip, warning, mistakes.
 Content is compiled at build time by `vite/courses.ts`: a broken quiz, an invalid regex or an accepted answer that does not match its own pattern fails the build with the file and line. Each lesson and exam becomes its own chunk.
 
 **Check your checks.** With the runner up, `pnpm verify docker/m01` runs every solution in the sandbox (typed into a real terminal, so interactive solutions work) and confirms the checks pass. `pnpm verify docker/m01 --negative` confirms each task's checks fail on a clean sandbox, which catches checks that pass no matter what.
+
+Every lesson ends with a Resources section: the docs it is built on, then the `resources` from its frontmatter. The **Resources** page collects every link in the course, plus the course-wide picks under `resources:` in `course.yaml`, with search and filters by module and kind. Links must be `https://`, and a link listed twice in one lesson fails the build.
 
 Progress is stored in the browser (`localStorage`) and can be exported and imported on the Progress page.
 

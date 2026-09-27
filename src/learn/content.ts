@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
-import { courses, loadExam, loadLesson } from "virtual:courses"
+import { courses, loadExam, loadLesson, loadResources } from "virtual:courses"
 
-import type { Course, Exam, Gradable, Lesson, LessonRef, Module } from "./engine/types"
+import type { Course, Exam, Gradable, Lesson, LessonRef, Module, ResourceIndex } from "./engine/types"
 
 export { courses }
 
@@ -61,7 +61,10 @@ function useLoad<T>(key: string, cache: Map<string, T>, load: (k: string) => Pro
   return state
 }
 
+const resourceCache = new Map<string, ResourceIndex>()
+
 export const useLesson = (key: string) => useLoad(key, lessonCache, loadLesson)
+export const useResources = (course: string) => useLoad(course, resourceCache, loadResources)
 export const useExam = (key: string) => useLoad(key, examCache, loadExam)
 
 /** gradable item ids per lesson, needed for progress without loading every lesson */

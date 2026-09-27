@@ -16,6 +16,23 @@ sources:
     url: https://docs.docker.com/engine/logging/
   - title: docker container exec
     url: https://docs.docker.com/reference/cli/docker/container/exec/
+resources:
+  - title: "The Twelve-Factor App: Logs"
+    url: https://12factor.net/logs
+    kind: article
+    note: "Why apps should write logs to stdout as an event stream, which is exactly what docker logs reads."
+  - title: "JSON File logging driver"
+    url: https://docs.docker.com/engine/logging/drivers/json-file/
+    kind: docs
+    note: "The default driver behind docker logs, and the options that cap log size."
+  - title: "Configure logging drivers"
+    url: https://docs.docker.com/engine/logging/configure/
+    kind: docs
+    note: "Pick a driver per container or for the whole daemon, and choose blocking or non-blocking delivery."
+  - title: "nsenter(1)"
+    url: https://man7.org/linux/man-pages/man1/nsenter.1.html
+    kind: reference
+    note: "Enter another process's namespaces. docker exec does the same thing for you."
 ---
 
 ## Foreground and background

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from "lucide-react"
+import { ArrowLeftIcon, LibraryBigIcon } from "lucide-react"
 
 import { getCourse } from "../content"
 import { ModuleCard } from "./course"
@@ -18,6 +18,18 @@ export function ModulePage({ courseId, moduleId }: { courseId: string; moduleId:
         {course.title}
       </a>
       <ModuleCard course={course} module={module} index={index} />
+      {module.lessons.some((l) => l.ready) && (
+        <a
+          href={`#/resources?module=${module.id}`}
+          className="flex items-center gap-3 rounded-xl border bg-card px-5 py-4 transition-colors hover:bg-accent/40"
+        >
+          <LibraryBigIcon className="size-5 text-muted-foreground" />
+          <span className="flex flex-col">
+            <span className="font-medium">Resources for this module</span>
+            <span className="text-sm text-muted-foreground">The docs behind each lesson, plus guides, talks, labs and tools to go further.</span>
+          </span>
+        </a>
+      )}
       <nav className="flex justify-between gap-3 text-sm">
         {prev ? (
           <a href={`#/learn/${course.id}/${prev.id}`} className="text-muted-foreground hover:text-foreground">

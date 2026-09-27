@@ -1,4 +1,4 @@
-import { BarChart3Icon, ChevronRightIcon, CloudIcon, FileCheck2Icon, HomeIcon, TerminalSquareIcon } from "lucide-react"
+import { BarChart3Icon, ChevronRightIcon, CloudIcon, FileCheck2Icon, HomeIcon, LibraryBigIcon, TerminalSquareIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Logo } from "@/app/logo"
@@ -146,6 +146,7 @@ export function LearnSidebar({ route }: { route: Route }) {
     { href: "#/", label: "Home", icon: HomeIcon, active: page === "home" },
     { href: "#/sandbox", label: "Sandbox", icon: TerminalSquareIcon, active: page === "sandbox", dot: true },
     { href: "#/progress", label: "Progress", icon: BarChart3Icon, active: page === "progress" },
+    { href: "#/resources", label: "Resources", icon: LibraryBigIcon, active: page === "resources" },
   ]
   return (
     <Sidebar collapsible="icon">

@@ -11,6 +11,51 @@ sandbox:
   notes: >-
     Tasks run in a Docker-in-Docker sandbox on your machine. Nothing you do there touches the
     containers or images you already have, and a reset wipes it clean.
+resources:
+  - title: "Docker documentation"
+    url: https://docs.docker.com/
+    kind: docs
+    note: "The official manuals, guides and reference. Every lesson here links into it."
+  - title: "Docker CLI reference"
+    url: https://docs.docker.com/reference/cli/docker/
+    kind: reference
+    note: "Every command and flag, with examples. Keep it open in a tab."
+  - title: "iximiuz Labs"
+    url: https://labs.iximiuz.com/
+    kind: lab
+    note: "Hands-on playgrounds, tutorials and challenges for containers, Linux and networking."
+  - title: "Play with Docker"
+    url: https://labs.play-with-docker.com/
+    kind: lab
+    note: "A free, disposable Docker host in your browser, for four hours at a time."
+  - title: "Learning Containers From The Bottom Up"
+    url: https://iximiuz.com/en/posts/container-learning-path/
+    kind: guide
+    note: "A reading path from Linux processes to images, runtimes and orchestrators."
+  - title: "Docker Curriculum"
+    url: https://docker-curriculum.com/
+    kind: guide
+    note: "A free, beginner-friendly tutorial that builds and deploys a small web app with Docker."
+  - title: "Awesome Docker"
+    url: https://github.com/veggiemonk/awesome-docker
+    kind: guide
+    note: "A community-curated list of Docker tools, articles and projects."
+  - title: "Awesome Compose"
+    url: https://github.com/docker/awesome-compose
+    kind: guide
+    note: "Official sample apps with Compose files, from simple web servers to full stacks."
+  - title: "Docker on YouTube"
+    url: https://www.youtube.com/@DockerIo
+    kind: video
+    note: "Talks, demos and DockerCon sessions from the Docker team."
+  - title: "Open Container Initiative"
+    url: https://opencontainers.org/
+    kind: spec
+    note: "The standards body behind the image, runtime and distribution specs Docker implements."
+  - title: "Docker Security Cheat Sheet (OWASP)"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html
+    kind: guide
+    note: "A checklist of rules for running containers safely. Module 10 covers most of it."
 modules:
   - id: m01
     title: "Containers from zero"
