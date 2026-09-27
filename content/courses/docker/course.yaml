@@ -56,6 +56,34 @@ resources:
     url: https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html
     kind: guide
     note: "A checklist of rules for running containers safely. Module 10 covers most of it."
+  - title: "Building best practices"
+    url: https://docs.docker.com/build/building/best-practices/
+    kind: docs
+    note: "Docker's own guide to small, cache-friendly and secure Dockerfiles. Worth rereading after Module 5."
+  - title: "hadolint"
+    url: https://github.com/hadolint/hadolint
+    kind: tool
+    note: "A Dockerfile linter that goes beyond the build checks, including shell checks inside RUN steps."
+  - title: "dive"
+    url: https://github.com/wagoodman/dive
+    kind: tool
+    note: "Browse an image layer by layer and see what each step added or wasted."
+  - title: "lazydocker"
+    url: https://github.com/jesseduffield/lazydocker
+    kind: tool
+    note: "A terminal UI for containers, images, volumes and logs. Handy once the commands are second nature."
+  - title: "Trivy"
+    url: https://github.com/aquasecurity/trivy
+    kind: tool
+    note: "Scan images, filesystems and Dockerfiles for known vulnerabilities and misconfigurations."
+  - title: "Docker Bench for Security"
+    url: https://github.com/docker/docker-bench-security
+    kind: tool
+    note: "A script that checks a Docker host against the CIS Docker Benchmark."
+  - title: "Container Structure Tests"
+    url: https://github.com/GoogleContainerTools/container-structure-test
+    kind: tool
+    note: "Write tests for an image's files, metadata and commands, and run them in CI."
 modules:
   - id: m01
     title: "Containers from zero"

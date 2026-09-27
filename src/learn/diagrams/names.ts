@@ -17,6 +17,10 @@ export const DIAGRAM_NAMES = [
   "commit-snapshot",
   "build-flow",
   "build-cache",
+  "buildx-builders",
+  "multi-stage",
+  "build-mounts",
+  "exporters",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 
 import type { DiagramName } from "./names"
 import { BuildCache, BuildFlow } from "./builds"
+import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
 import { ClientDaemon, ContainerLifecycle, ContainerVsVm, DockerRunSteps, ImageLayers, ImageReference, LogsAndExec, PortPublishing } from "./docker-basics"
@@ -25,4 +26,8 @@ export const DIAGRAMS: Record<DiagramName, ComponentType<{ caption?: string }>> 
   "commit-snapshot": CommitSnapshot,
   "build-flow": BuildFlow,
   "build-cache": BuildCache,
+  "buildx-builders": BuildxBuilders,
+  "multi-stage": MultiStage,
+  "build-mounts": BuildMounts,
+  "exporters": Exporters,
 }
