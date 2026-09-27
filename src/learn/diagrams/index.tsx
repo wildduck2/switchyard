@@ -4,6 +4,7 @@ import type { DiagramName } from "./names"
 import { BuildCache, BuildFlow } from "./builds"
 import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
+import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
 import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
 import { ClientDaemon, ContainerLifecycle, ContainerVsVm, DockerRunSteps, ImageLayers, ImageReference, LogsAndExec, PortPublishing } from "./docker-basics"
 
@@ -30,4 +31,7 @@ export const DIAGRAMS: Record<DiagramName, ComponentType<{ caption?: string }>> 
   "multi-stage": MultiStage,
   "build-mounts": BuildMounts,
   "exporters": Exporters,
+  "writable-layer": WritableLayer,
+  "mount-types": MountTypes,
+  "volume-backup": VolumeBackup,
 }

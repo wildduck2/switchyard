@@ -21,6 +21,9 @@ export const DIAGRAM_NAMES = [
   "multi-stage",
   "build-mounts",
   "exporters",
+  "writable-layer",
+  "mount-types",
+  "volume-backup",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]
