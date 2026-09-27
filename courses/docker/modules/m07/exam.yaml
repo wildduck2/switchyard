@@ -324,7 +324,7 @@ practical:
             10.20.30.40
             127.0.0.11
         - name: exam-job has only loopback
-          run: docker exec exam-job ls /sys/class/net
+          run: "docker exec exam-job ip -o link show up | cut -d: -f2 | tr -d ' '"
           expect: lo
       solution: |
         docker network inspect exam-net >/dev/null 2>&1 || docker network create exam-net

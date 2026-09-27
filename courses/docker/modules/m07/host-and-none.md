@@ -65,13 +65,14 @@ explain: In host mode the app binds to the host's ports itself.
 
 ```console
 $ docker run -d --name isolated --network none alpine:3.22 sleep 1d
-$ docker exec isolated ls /sys/class/net
-lo
+$ docker exec isolated ip link show up
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
 $ docker exec isolated wget -qO- -T 2 http://1.1.1.1
 wget: can't connect to remote host (1.1.1.1): Network unreachable
 ```
 
-The container has only the loopback interface. Nothing gets in, nothing gets out. Use it for jobs that only transform files, such as converting documents or processing uploads from a volume, so that even a compromised job cannot phone home or attack other services.
+The only interface that is up is loopback. On some hosts `ls /sys/class/net` also lists tunnel devices such as `tunl0` or `sit0`: the kernel adds them to every network namespace, but they stay down and carry nothing. Nothing gets in, nothing gets out. Use it for jobs that only transform files, such as converting documents or processing uploads from a volume, so that even a compromised job cannot phone home or attack other services.
 
 ```diagram network-drivers
 ```
@@ -90,13 +91,13 @@ explain: If a job needs no network, taking it away removes a whole class of atta
 
 ```command
 id: none-cmd
-question: Run a throwaway `alpine:3.22` container with no networking at all that lists its network interfaces from `/sys/class/net`.
+question: Run a throwaway `alpine:3.22` container with no networking at all that lists the network interfaces that are up, with `ip link show up`.
 accept:
-  - docker run --rm --network none alpine:3.22 ls /sys/class/net
-  - docker run --rm --net none alpine:3.22 ls /sys/class/net
-  - docker run --rm --network=none alpine:3.22 ls /sys/class/net
-  - docker run --rm --net=none alpine:3.22 ls /sys/class/net
-pattern: '^docker (container )?run --rm (--network|--net)[ =]none alpine:3\.22 ls /sys/class/net$'
+  - docker run --rm --network none alpine:3.22 ip link show up
+  - docker run --rm --net none alpine:3.22 ip link show up
+  - docker run --rm --network=none alpine:3.22 ip link show up
+  - docker run --rm --net=none alpine:3.22 ip link show up
+pattern: '^docker (container )?run --rm (--network|--net)[ =]none alpine:3\.22 ip link show up$'
 ```
 
 ```mistakes
@@ -136,13 +137,13 @@ title: No network at all
 goal: |
   Run `alpine:3.22` in the background as `isolated` (`sleep 1d`) with no networking, and check which network interfaces it has.
 checks:
-  - name: Only loopback exists
-    run: docker exec isolated ls /sys/class/net
+  - name: Only loopback is up
+    run: "docker exec isolated ip -o link show up | cut -d: -f2 | tr -d ' '"
     expect: lo
   - name: It is on the none network
     run: docker inspect -f '{{.HostConfig.NetworkMode}}' isolated
     expect: none
 solution: |
   docker run -d --name isolated --network none alpine:3.22 sleep 1d
-  docker exec isolated ls /sys/class/net
+  docker exec isolated ip link show up
 ```

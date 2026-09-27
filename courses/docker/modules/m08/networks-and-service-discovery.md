@@ -222,7 +222,7 @@ checks:
       api-db
       proxy-blocked
   - name: Only proxy publishes a port, and back is internal
-    run: docker ps --filter label=com.docker.compose.project=netlab --format '{{.Label "com.docker.compose.service"}}={{.Ports}}' | grep -c '0\.0\.0\.0'; docker port netlab-proxy-1 80/tcp | grep -c ':8115$'; docker network inspect -f '{{.Internal}}' netlab_back
+    run: docker ps --filter label=com.docker.compose.project=netlab --format '{{.Label "com.docker.compose.service"}}={{.Ports}}' | grep -c '0\.0\.0\.0'; docker port netlab-proxy-1 80/tcp | grep -c '^0\.0\.0\.0:8115$'; docker network inspect -f '{{.Internal}}' netlab_back
     expect: |-
       1
       1

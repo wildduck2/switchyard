@@ -180,7 +180,7 @@ checks:
     run: docker exec storefront wget -qO- -T 3 http://products
     match: '[\s\S]*It works![\s\S]*'
   - name: storefront is published on 8093, catalog is not published
-    run: docker port storefront 80/tcp | grep -c ':8093$'; docker port catalog | wc -l
+    run: docker port storefront 80/tcp | grep -c '^0\.0\.0\.0:8093$'; docker port catalog | wc -l
     expect: |-
       1
       0

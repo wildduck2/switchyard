@@ -226,7 +226,7 @@ checks:
     run: echo "$(docker inspect -f '{{.State.Running}}' hidden) $(docker port hidden | wc -l)"
     expect: true 0
   - name: The saved page is Apache's
-    run: grep -c 'It works!' /root/lab/m02/hidden.html
+    run: grep -c '<p>It works!</p>' /root/lab/m02/hidden.html
     expect: "1"
 solution: |
   docker run -d --name hidden httpd:alpine
