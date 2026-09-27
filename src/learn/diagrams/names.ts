@@ -15,6 +15,8 @@ export const DIAGRAM_NAMES = [
   "image-anatomy",
   "push-pull",
   "commit-snapshot",
+  "build-flow",
+  "build-cache",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

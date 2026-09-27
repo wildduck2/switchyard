@@ -24,11 +24,11 @@ type Tone = "plain" | "muted" | "accent" | "strong" | "success" | "warning" | "d
 const TONE: Record<Tone, { box: string; text: string }> = {
   plain: { box: "fill-card stroke-border", text: "fill-foreground" },
   muted: { box: "fill-muted stroke-border", text: "fill-foreground" },
-  accent: { box: "fill-[color-mix(in_oklch,var(--pod-1)_10%,var(--card))] stroke-[color-mix(in_oklch,var(--pod-1)_45%,var(--card))]", text: "fill-foreground" },
+  accent: { box: "fill-[color-mix(in_oklab,var(--pod-1)_10%,var(--card))] stroke-[color-mix(in_oklab,var(--pod-1)_45%,var(--card))]", text: "fill-foreground" },
   strong: { box: "fill-primary stroke-primary", text: "fill-primary-foreground" },
-  success: { box: "fill-[color-mix(in_oklch,var(--success)_12%,var(--card))] stroke-[color-mix(in_oklch,var(--success)_50%,var(--card))]", text: "fill-foreground" },
-  warning: { box: "fill-[color-mix(in_oklch,var(--warning)_14%,var(--card))] stroke-[color-mix(in_oklch,var(--warning)_55%,var(--card))]", text: "fill-foreground" },
-  danger: { box: "fill-[color-mix(in_oklch,var(--destructive)_10%,var(--card))] stroke-[color-mix(in_oklch,var(--destructive)_45%,var(--card))]", text: "fill-foreground" },
+  success: { box: "fill-[color-mix(in_oklab,var(--success)_12%,var(--card))] stroke-[color-mix(in_oklab,var(--success)_50%,var(--card))]", text: "fill-foreground" },
+  warning: { box: "fill-[color-mix(in_oklab,var(--warning)_14%,var(--card))] stroke-[color-mix(in_oklab,var(--warning)_55%,var(--card))]", text: "fill-foreground" },
+  danger: { box: "fill-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] stroke-[color-mix(in_oklab,var(--destructive)_45%,var(--card))]", text: "fill-foreground" },
 }
 
 export function Box({
