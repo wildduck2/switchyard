@@ -2,6 +2,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { yaml } from "@codemirror/lang-yaml"
 import { bracketMatching, HighlightStyle, indentOnInput, type LanguageSupport, StreamLanguage, syntaxHighlighting } from "@codemirror/language"
 import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile"
+import { json } from "@codemirror/legacy-modes/mode/javascript"
 import { shell } from "@codemirror/legacy-modes/mode/shell"
 import { EditorState, type Extension } from "@codemirror/state"
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder as ph } from "@codemirror/view"
@@ -17,6 +18,8 @@ function language(lang: string): Extension {
     case "yaml":
     case "yml":
       return yaml() as LanguageSupport
+    case "json":
+      return StreamLanguage.define(json)
     case "sh":
     case "bash":
     case "shell":

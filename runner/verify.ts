@@ -15,7 +15,7 @@ import os from "node:os"
 import path from "node:path"
 import WebSocket from "ws"
 
-import { compileExam, compileLesson } from "../src/learn/engine/compiler"
+import { compileExam, compileLesson, expandIncludes } from "../src/learn/engine/compiler"
 import { evaluateCheck } from "../src/learn/engine/grading"
 import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type ServerMsg } from "../src/learn/engine/protocol"
 import type { Check, ExerciseItem, TaskItem } from "../src/learn/engine/types"
@@ -68,7 +68,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let marker = 0
 /** type lines into the shell and wait until they have all run */
 async function type(script: string, timeoutMs = 120_000) {
-  const lines = script.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#"))
+  // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
+  const lines = script.replace(/\s+$/, "").split("\n")
   for (const l of lines) {
     send({ t: "term.input", data: `${l}\r` })
     await sleep(l.includes(" -it ") ? 1500 : 250)
@@ -105,7 +106,8 @@ for (const course of fs.readdirSync(root)) {
     if (!fs.statSync(mdir).isDirectory() || (scope && !`${course}/${mod}`.startsWith(scope))) continue
     for (const f of fs.readdirSync(mdir).sort()) {
       const full = path.join(mdir, f)
-      const src = fs.readFileSync(full, "utf8")
+      if (!f.endsWith(".md") && f !== "exam.yaml") continue
+      const src = expandIncludes(fs.readFileSync(full, "utf8"), full, (p) => fs.readFileSync(p, "utf8"))
       if (f.endsWith(".md")) {
         const l = compileLesson(src, full)
         for (const b of l.blocks) if (b.kind === "task" || b.kind === "exercise") items.push({ where: `${course}/${mod}/${l.id}`, item: b })

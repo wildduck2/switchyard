@@ -34,6 +34,14 @@ export const DIAGRAM_NAMES = [
   "log-flow",
   "debug-sidecar",
   "exit-triage",
+  "security-layers",
+  "daemon-socket",
+  "secret-paths",
+  "health-states",
+  "stop-signals",
+  "tag-scheme",
+  "capstone-arch",
+  "release-flow",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]

@@ -1,0 +1,77 @@
+name: capstone
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+
+services:
+  web:
+    <<: *hardening
+    image: nginx:alpine
+    ports:
+      - "8100:80"
+    volumes:
+      - ./proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+    tmpfs:
+      - /var/cache/nginx
+      - /run
+    cap_add: [CHOWN, SETGID, SETUID]
+    mem_limit: 64m
+    pids_limit: 50
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [front]
+
+  api:
+    <<: *hardening
+    build: ./api
+    image: capstone/api:1.0.0
+    environment:
+      REDIS_HOST: cache
+    secrets:
+      - api_token
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 50
+    depends_on:
+      cache:
+        condition: service_healthy
+    networks: [front, back]
+
+  cache:
+    <<: *hardening
+    image: redis:alpine
+    user: redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - cache-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    mem_limit: 256m
+    pids_limit: 50
+    networks: [back]
+
+networks:
+  front: {}
+  back:
+    internal: true
+
+volumes:
+  cache-data: {}
+
+secrets:
+  api_token:
+    file: ./secrets/api_token.txt

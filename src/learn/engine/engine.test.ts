@@ -3,7 +3,7 @@ import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { DIAGRAM_NAMES } from "../diagrams/names"
-import { compileCourse, compileExam, compileLesson, ContentError, lessonMinutes } from "./compiler"
+import { compileCourse, compileExam, compileLesson, ContentError, expandIncludes, lessonMinutes } from "./compiler"
 import { evaluateCheck, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, seededOrder } from "./grading"
 import type { CommandItem, QuizItem } from "./types"
 
@@ -124,6 +124,27 @@ describe("grading", () => {
   })
 })
 
+describe("expandIncludes", () => {
+  const files: Record<string, string> = { "m/shared/a.sh": "echo a\n\necho b\n", "m/shared/outer.sh": "@include inner.sh\necho outer", "m/shared/inner.sh": "echo inner" }
+  const read = (p: string) => {
+    if (!(p in files)) throw new Error("missing")
+    return files[p]
+  }
+  it("indents included lines and keeps blank lines empty", () => {
+    expect(expandIncludes("setup: |\n  @include shared/a.sh\n  echo c", "m/x.md", read)).toBe("setup: |\n  echo a\n\n  echo b\n  echo c")
+  })
+  it("resolves nested includes relative to the including file", () => {
+    expect(expandIncludes("@include shared/outer.sh", "m/x.md", read)).toBe("echo inner\necho outer")
+  })
+  it("rejects missing files and paths outside the folder", () => {
+    expect(() => expandIncludes("  @include shared/nope.sh", "m/x.md", read)).toThrow(/x.md:1: @include "shared\/nope.sh": file not found/)
+    expect(() => expandIncludes("@include ../y.sh", "m/x.md", read)).toThrow(/inside the lesson's folder/)
+  })
+  it("leaves text without directives alone", () => {
+    expect(expandIncludes("a @include b", "m/x.md", read)).toBe("a @include b")
+  })
+})
+
 describe("course content", () => {
   const root = path.resolve(__dirname, "../../../content/courses")
   for (const course of fs.readdirSync(root)) {
@@ -134,7 +155,9 @@ describe("course content", () => {
       for (const m of fs.readdirSync(cdir, { withFileTypes: true })) {
         if (!m.isDirectory()) continue
         for (const f of fs.readdirSync(path.join(cdir, m.name))) {
-          const src = fs.readFileSync(path.join(cdir, m.name, f), "utf8")
+          if (!f.endsWith(".md") && f !== "exam.yaml") continue
+          const full = path.join(cdir, m.name, f)
+          const src = expandIncludes(fs.readFileSync(full, "utf8"), full, (p) => fs.readFileSync(p, "utf8"))
           if (f.endsWith(".md")) {
             const l = compileLesson(src, f, { diagrams: DIAGRAM_NAMES })
             expect(l.id).toBe(f.replace(/\.md$/, ""))

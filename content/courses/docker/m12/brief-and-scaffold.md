@@ -1,0 +1,296 @@
+---
+id: brief-and-scaffold
+title: Brief and scaffold
+summary: The capstone starts the way real work does, with a short brief. Turn each requirement into a Docker decision, plan the services, networks, storage, secrets and ports before writing any YAML, then lay out the project and write the parts that are not Docker at all, the API code, the proxy configuration and the token.
+minutes: 14
+objectives:
+  - Turn each requirement of a brief into a concrete Docker decision
+  - Plan services, networks, volumes, secrets and published ports before writing YAML
+  - Lay out a project so that secrets can never end up in a build context
+  - Create a secret file that exactly one container user can read
+sources:
+  - title: The Compose application model
+    url: https://docs.docker.com/compose/intro/compose-application-model/
+  - title: Multi-container applications
+    url: https://docs.docker.com/get-started/docker-concepts/running-containers/multi-container-applications/
+  - title: "Compose file reference: secrets"
+    url: https://docs.docker.com/reference/compose-file/secrets/
+resources:
+  - title: "The Twelve-Factor App"
+    url: https://12factor.net/
+    kind: guide
+    note: "Config, backing services, disposability and logs: the ideas behind this brief."
+  - title: "awesome-compose"
+    url: https://github.com/docker/awesome-compose
+    kind: guide
+    note: "Docker's sample stacks with proxies, APIs and databases, to compare with yours."
+  - title: "Redis serialization protocol specification"
+    url: https://redis.io/docs/latest/develop/reference/protocol-spec/
+    kind: spec
+    note: "The wire format the API speaks to Redis with nothing but a socket."
+  - title: "Networking in Compose"
+    url: https://docs.docker.com/compose/how-tos/networking/
+    kind: docs
+    note: "Service names as host names, and custom networks per service."
+  - title: "NGINX reverse proxy"
+    url: https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/
+    kind: guide
+    note: "proxy_pass, passing headers and buffering, from the NGINX admin guide."
+---
+
+## The brief
+
+Eleven modules taught one idea at a time. The capstone puts them together on one small but complete application, the way you would at work: start from what is asked, decide, build, harden, release, and keep it running. Every step is checked in your sandbox, and every lesson starts with a button that restores the previous lesson's result, so you can also jump in anywhere.
+
+Here is the brief:
+
+> The team wants a hit counter behind its status page.
+>
+> 1. There is **one** public entrypoint, a reverse proxy on port **8100**. Nothing else is reachable from outside.
+> 2. An API counts visits in Redis. The count survives restarts, redeploys and reboots.
+> 3. Only the API can talk to Redis, and Redis has no way out to the internet.
+> 4. The API receives an access token as a **secret file**: never in an environment variable, never in an image.
+> 5. Nothing runs as root unless it must. Every container is read-only, has only the capabilities it needs, and has resource limits.
+> 6. The stack starts in the right order and reports itself healthy, or fails loudly.
+> 7. Releases go to the registry at `localhost:5000` and are deployed **by digest**, so a rollback is a one-line change.
+> 8. Whoever is on call can back up the data and roll back a bad release.
+
+Each line maps to something you already know:
+
+| Requirement | Docker decision | Module |
+| --- | --- | --- |
+| 1 | only `web` gets `ports:`, everything else talks over networks | 2, 7 |
+| 2 | a named volume for Redis, append-only persistence | 6 |
+| 3 | two networks, the back one `internal: true` | 7 |
+| 4 | a Compose secret, mounted at `/run/secrets/api_token` | 8, 10 |
+| 5 | non-root users, `read_only`, `cap_drop`, limits | 10, 11 |
+| 6 | healthchecks, `depends_on` conditions, `up --wait` | 8, 11 |
+| 7 | tags, push, digests | 3, 11 |
+| 8 | volume backups, logs, rollbacks | 6, 9, 11 |
+
+## The plan
+
+Decide the shape before writing YAML. Three services:
+
+```diagram capstone-arch
+```
+
+| Service | Image | Networks | Published | Storage | Secret | Health |
+| --- | --- | --- | --- | --- | --- | --- |
+| `web` | `nginx:alpine` | front | `8100:80` | config file, read-only bind mount | none | the process |
+| `api` | `capstone/api`, built here | front, back | none | none | `api_token` | `GET /healthz` |
+| `cache` | `redis:alpine` | back | none | volume `cache-data` | none | `redis-cli ping` |
+
+The two networks are the security design. `web` and `api` share `front`; `api` and `cache` share `back`. A container can only reach names on its own networks, so `web` cannot even look up `cache`: if the proxy is ever compromised, the database is not one hop away. Making `back` internal removes its route to the outside world as well.
+
+```quiz
+id: why-two-networks
+question: Why does the plan put `cache` on a separate network that `web` is not on?
+options:
+  - Redis needs its own subnet to run
+  - text: So the proxy, the only exposed service, has no network path to the database
+    correct: true
+  - Compose requires one network per image
+  - To make Redis faster
+explain: Networks are the firewall between services. `api` joins both because it is the only one that needs both.
+```
+
+## The layout
+
+```text
+/root/lab/m12
+├── compose.yaml          Lesson 3
+├── api/                  the build context: only what the image needs
+│   ├── app.py
+│   ├── Dockerfile        Lesson 2
+│   └── .dockerignore
+├── proxy/
+│   └── default.conf      mounted read-only into web
+└── secrets/
+    └── api_token.txt     outside api/, so never in a build context
+```
+
+The build context is `api/`, not the project root. Whatever sits in `secrets/` can never be sent to the builder, copied by a careless `COPY . .`, or baked into a layer.
+
+## The API
+
+The API is deliberately small and uses only Python's standard library, so the image needs nothing but Python:
+
+```python
+import json
+import os
+import signal
+import socket
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+CACHE = (os.environ.get("REDIS_HOST", "cache"), 6379)
+TOKEN_FILE = "/run/secrets/api_token"
+
+
+def incr(key):
+    with socket.create_connection(CACHE, timeout=2) as s:
+        s.sendall(f"*2\r\n$4\r\nINCR\r\n${len(key)}\r\n{key}\r\n".encode())
+        return int(s.recv(64).decode()[1:])
+
+
+def secret_loaded():
+    try:
+        with open(TOKEN_FILE) as f:
+            return bool(f.read().strip())
+    except OSError:
+        return False
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/healthz":
+            code, body = 200, {"status": "ok", "secret_loaded": secret_loaded()}
+        elif self.path == "/hits":
+            try:
+                code, body = 200, {"hits": incr("hits")}
+            except OSError as e:
+                code, body = 503, {"error": f"cache unavailable: {e}"}
+        else:
+            code, body = 404, {"error": "not found"}
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def stop(signum, frame):
+    print("SIGTERM received, shutting down", flush=True)
+    sys.exit(0)
+
+
+signal.signal(signal.SIGTERM, stop)
+print("api listening on :8000", flush=True)
+HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+```
+
+- `GET /hits` sends Redis an `INCR hits` command in Redis's wire format and returns the new count. If Redis is down it answers `503` instead of crashing.
+- `GET /healthz` says the process works and whether the token file is readable. It does **not** check Redis: if it did, a Redis restart would mark the API unhealthy too, and anything acting on health would restart the wrong thing.
+- The `SIGTERM` handler makes `docker stop` finish in milliseconds (Module 11).
+- The Redis host comes from `REDIS_HOST`, defaulting to the service name `cache`.
+
+```quiz
+id: healthz-scope
+question: Why does `/healthz` ignore whether Redis is reachable?
+options:
+  - Python cannot check Redis in a healthcheck
+  - text: The API's health should describe the API; a Redis outage would otherwise make a healthy API look broken
+    correct: true
+  - Healthchecks must never open network connections
+  - Redis has no way to report health
+explain: "Keep health about the container itself. The /hits endpoint already reports a Redis outage as a 503."
+```
+
+## The proxy
+
+`proxy/default.conf` replaces the default site of `nginx:alpine`:
+
+```nginx
+server {
+    listen 80;
+
+    location / {
+        proxy_pass http://api:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+`api` is the Compose service name, resolved by Docker's embedded DNS on the `front` network. nginx looks it up once, when it starts: if `api` does not exist at that moment, nginx refuses to start. Startup order (Lesson 3) takes care of that.
+
+## The token
+
+```sh
+cd /root/lab/m12
+head -c 30 /dev/urandom | base64 > secrets/api_token.txt
+chown 10001 secrets/api_token.txt
+chmod 400 secrets/api_token.txt
+```
+
+Thirty random bytes make a 40-character token. The ownership matters more than it looks. Compose delivers a secret that comes from a `file:` as a **bind mount** of that file, so the container sees the host's owner and mode; the `uid`, `gid` and `mode` options of the long secret syntax are ignored for file secrets. The API will run as user `10001` (Lesson 2). A token owned by root with mode `600` would be visible at `/run/secrets/api_token` and unreadable to the API. Owned by `10001` with mode `400`, only the API's user and root can read it.
+
+```command
+id: chown-token
+question: In `/root/lab/m12`, make user ID `10001` the owner of `secrets/api_token.txt`.
+accept:
+  - chown 10001 secrets/api_token.txt
+  - chown 10001:10001 secrets/api_token.txt
+  - chown 10001 ./secrets/api_token.txt
+pattern: '^chown 10001(:10001)? (\./)?secrets/api_token\.txt$'
+```
+
+```quiz
+id: secret-outside-context
+question: What does keeping `secrets/` outside `api/` guarantee?
+options:
+  - The token is encrypted on disk
+  - text: The token is never part of the API's build context, so no Dockerfile instruction can copy it into an image
+    correct: true
+  - Compose refuses to mount files from inside a build context
+  - The token is deleted after the build
+explain: A .dockerignore would also work, but a file that is not in the context at all cannot leak by mistake.
+```
+
+```mistakes
+- **Publishing every service** "to be able to test it". Only the entrypoint gets `ports:`; test the rest from inside the network.
+- **One flat network**, so the proxy can reach the database directly.
+- **Tokens in `environment:`**, where `docker inspect` and every child process can read them.
+- **Secrets inside the build context**, one `COPY . .` away from an image layer.
+- **A secret file the container user cannot read**, which looks fine on the host and fails only at runtime.
+```
+
+## Practice
+
+```task
+id: scaffold
+title: Scaffold the project
+goal: |
+  The button below writes `api/app.py` from this lesson into `/root/lab/m12`. Create the rest of the scaffold there:
+
+  - `api/.dockerignore` that excludes `__pycache__`, `*.pyc` and `.env`
+  - `proxy/default.conf` that proxies every request to `http://api:8000`
+  - `secrets/api_token.txt` with a random token of at least 32 characters, owned by user ID `10001` and readable only by its owner
+setup: |
+  @include shared/app.sh
+checks:
+  - name: The layout is there
+    run: cd /root/lab/m12 && ls api/app.py api/.dockerignore proxy/default.conf secrets/api_token.txt >/dev/null && echo scaffolded
+    expect: scaffolded
+  - name: .dockerignore excludes caches, bytecode and .env
+    run: f=/root/lab/m12/api/.dockerignore; grep -Eq '(^|/)__pycache__/?$' $f && grep -Eq '(^|/)\*\.pyc$' $f && grep -Eq '(^|/)\.env$' $f && echo ignored
+    expect: ignored
+  - name: The proxy configuration is valid and points at api:8000
+    run: grep -cE 'proxy_pass +http://api:8000/?;' /root/lab/m12/proxy/default.conf; docker run --rm --add-host api:127.0.0.1 -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t 2>&1 | grep -c 'syntax is ok'
+    expect: |-
+      1
+      1
+  - name: The token is long enough and only user 10001 can read it
+    run: f=/root/lab/m12/secrets/api_token.txt; [ "$(tr -d '\n' < $f | wc -c)" -ge 32 ] && echo long; stat -c '%u %a' $f
+    match: '^long\n10001 [46]00$'
+solution: |
+  mkdir -p /root/lab/m12/api /root/lab/m12/proxy /root/lab/m12/secrets && cd /root/lab/m12
+  printf '__pycache__\n*.pyc\n.env\n' > api/.dockerignore
+  cat > proxy/default.conf <<'EOF'
+  server {
+      listen 80;
+
+      location / {
+          proxy_pass http://api:8000;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      }
+  }
+  EOF
+  head -c 30 /dev/urandom | base64 > secrets/api_token.txt
+  chown 10001 secrets/api_token.txt
+  chmod 400 secrets/api_token.txt
+  cd /root
+```

@@ -1,0 +1,593 @@
+id: m12-exam
+title: "Module 12 exam: Capstone"
+intro: |
+  The final exam. The theory part draws 15 questions from a pool of 26 about the decisions behind the capstone stack, and gives you 20 minutes. The practical part asks you to containerize a service, compose and harden a stack from a brief, and repair a stack someone else broke, graded by inspecting the result. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-one-entrypoint
+    question: In the capstone stack, which services have `ports:` in compose.yaml?
+    options:
+      - text: Only web, the reverse proxy
+        correct: true
+      - web and api
+      - All three, so they can be tested
+      - None; Compose publishes them automatically
+    explain: The other services are reached over Compose networks by name.
+
+  - id: e-api-two-networks
+    question: Why is `api` the only service on both `front` and `back`?
+    options:
+      - text: It is the only service that needs to talk to both web and cache, so web has no path to cache
+        correct: true
+      - Python needs two network interfaces
+      - Healthchecks run on the second network
+      - Compose requires one service to bridge all networks
+    explain: Networks are the firewall between services.
+
+  - id: e-internal
+    question: 'What does `internal: true` on the back network give the cache?'
+    options:
+      - text: Containers on it can reach each other, but there is no route to the outside world
+        correct: true
+      - Encrypted traffic
+      - A fixed IP address
+      - Faster DNS
+    explain: A database rarely needs the internet, and an attacker would like it to have it.
+
+  - id: e-context
+    question: Why does the token live in `secrets/` rather than in `api/`?
+    options:
+      - text: api/ is the build context, so anything in it can be sent to the builder and copied into a layer
+        correct: true
+      - Compose only reads secrets from folders named secrets
+      - Files in api/ are world-readable
+      - The Dockerfile cannot read files outside api/
+    explain: A file outside the context cannot leak into an image by mistake.
+
+  - id: e-file-secret-mode
+    question: A Compose secret comes from `file:`. What decides its owner and permissions inside the container?
+    options:
+      - text: The host file's owner and mode, because file secrets are bind mounts; uid, gid and mode are ignored
+        correct: true
+      - The uid, gid and mode options of the long syntax
+      - Always root with mode 0444
+      - The USER of the image
+    explain: That is why the token is owned by UID 10001 with mode 400.
+
+  - id: e-secret-unreadable
+    question: "The token file is owned by root with mode 600, and `/healthz` reports `secret_loaded: false`. Why?"
+    options:
+      - text: The API runs as UID 10001, which may not read a file only root can read
+        correct: true
+      - Compose did not mount the secret
+      - The secret name is misspelled
+      - Mode 600 hides the file
+    explain: The file exists in /run/secrets, but opening it fails with permission denied.
+
+  - id: e-healthz-scope
+    question: Why does the API's `/healthz` not check whether Redis answers?
+    options:
+      - text: So a Redis outage does not make a working API look unhealthy
+        correct: true
+      - Healthchecks may not open sockets
+      - Redis has its own healthcheck, which Docker combines
+      - It would make the image larger
+    explain: Keep health about the container itself; /hits reports the outage as a 503.
+
+  - id: e-numeric-user
+    question: What does `USER 10001` offer over `USER app`?
+    options:
+      - text: Platforms can verify that the user is not root without reading the image's /etc/passwd
+        correct: true
+      - Fewer capabilities
+      - A smaller image
+      - Faster startup
+    explain: Kubernetes' runAsNonRoot, for example, needs a numeric user to verify.
+
+  - id: e-code-owner
+    question: Why copy `app.py` without `--chown`?
+    options:
+      - text: It stays owned by root, so the application can read its code but not change it
+        correct: true
+      - chown makes builds slower
+      - The file would otherwise be unreadable
+      - COPY --chown is deprecated
+    explain: Give an application write access only where it needs to write.
+
+  - id: e-start-interval
+    question: What does `--start-interval=1s` add to a HEALTHCHECK with `--interval=10s --start-period=10s`?
+    options:
+      - text: During the start period the check runs every second, so the container turns healthy about a second after it is ready
+        correct: true
+      - The check runs every second forever
+      - The first check waits one second longer
+      - Failures during the first second are ignored
+    explain: It also makes docker compose up --wait return sooner.
+
+  - id: e-build-check
+    question: Which two problems does `docker build --check` report in `ENV API_TOKEN=abc` followed by `CMD python app.py`?
+    options:
+      - text: A secret-looking value in ENV, and a shell-form command
+        correct: true
+      - A missing USER and a missing HEALTHCHECK
+      - An unpinned base image and a missing LABEL
+      - Nothing; both are valid
+    explain: The rules are SecretsUsedInArgOrEnv and JSONArgsRecommended.
+
+  - id: e-build-and-image
+    question: 'A service has `build: ./api` and `image: capstone/api:1.0.0`. What does Compose do?'
+    options:
+      - text: Builds ./api when needed and tags the result capstone/api:1.0.0
+        correct: true
+      - Pulls the image and ignores build
+      - Fails, because both are set
+      - Builds, and ignores the name
+    explain: The tag is what gets pushed later.
+
+  - id: e-service-healthy
+    question: 'What does `condition: service_healthy` under `depends_on` add over the short form?'
+    options:
+      - text: The dependent service starts only after the dependency's healthcheck passes, not merely after it starts
+        correct: true
+      - It restarts the dependency when it fails
+      - It adds a healthcheck to the dependent service
+      - Nothing
+    explain: The short form only orders container starts.
+
+  - id: e-up-wait
+    question: "`docker compose up -d --wait` ends with `container capstone-api-1 is unhealthy`. What does that mean for a deployment script?"
+    options:
+      - text: The command exits with an error, so the script can stop and report the failed deployment
+        correct: true
+      - The command succeeded; health is only informational
+      - Compose rolled back automatically
+      - The stack was removed
+    explain: That is why deployment scripts use --wait.
+
+  - id: e-appendonly
+    question: What does `--appendonly yes` change for the cache?
+    options:
+      - text: Every write is logged to the volume, so a crash loses at most about a second of writes instead of everything since the last snapshot
+        correct: true
+      - Redis refuses writes
+      - Data is kept only in memory
+      - The volume becomes read-only
+    explain: The default fsync policy for the append-only file is once per second.
+
+  - id: e-upstream
+    question: "web keeps restarting with `host not found in upstream \"api\"`. What happened?"
+    options:
+      - text: nginx resolves api when it starts, and no container named api existed at that moment
+        correct: true
+      - The API's port is wrong
+      - The cache is down
+      - The proxy configuration is not mounted
+    explain: Start api first; depends_on does that for you.
+
+  - id: e-nginx-caps
+    question: 'Why does web keep CHOWN, SETUID and SETGID after `cap_drop: [ALL]`?'
+    options:
+      - text: The nginx master process hands its temporary directories to the nginx user and starts workers as that user
+        correct: true
+      - To bind port 80
+      - To read its configuration file
+      - To write logs
+    explain: Low ports need no capability inside a container's network namespace.
+
+  - id: e-redis-user
+    question: 'With `cap_drop: [ALL]` and no `user:`, Redis logs `Can''t open or create append-only dir appendonlydir: Permission denied`. What is the best fix?'
+    options:
+      - text: Run the service as the redis user, so the entrypoint has nothing to switch and no capability is needed
+        correct: true
+      - Add CAP_DAC_OVERRIDE
+      - Make the volume world-writable
+      - Remove read_only
+    explain: Without SETUID and SETGID the entrypoint stays root, and root without capabilities cannot write to redis's directory.
+
+  - id: e-merge
+    question: 'A service uses `<<: *hardening` and sets its own `security_opt`. What happens to the anchored `security_opt`?'
+    options:
+      - text: It is replaced by the service's own list
+        correct: true
+      - Both lists are combined
+      - The anchored one wins
+      - Compose reports a conflict
+    explain: YAML merge keys are shallow. Check the result with docker compose config.
+
+  - id: e-digest
+    question: Why does the deployed compose.yaml name the API as `localhost:5000/capstone/api@sha256:...`?
+    options:
+      - text: A digest identifies exact content and cannot move, so every server runs the same bytes and a rollback is the previous digest
+        correct: true
+      - Digests pull faster
+      - Tags do not work with private registries
+      - Compose requires digests for built images
+    explain: Tags are for people; digests are for deployments.
+
+  - id: e-no-build
+    question: Why is `build:` removed from the deployed compose.yaml?
+    options:
+      - text: So a server can never build its own, different image; the only way to get the API is to pull the release
+        correct: true
+      - Compose cannot combine build with a registry name
+      - Builds need an internet connection
+      - It saves disk space
+    explain: Deploy the artifact you tested.
+
+  - id: e-registry-digest
+    question: Where should a release script read the digest to deploy?
+    options:
+      - text: From the registry the servers pull from, for example with docker buildx imagetools inspect
+        correct: true
+      - From the image ID of the local build
+      - From the tag name
+      - From docker compose ps
+    explain: The registry's answer is what every server will get.
+
+  - id: e-down-v
+    question: What is the difference between `docker compose down` and `docker compose down -v` for this stack?
+    options:
+      - text: Only -v also deletes the named volume, and with it the counter
+        correct: true
+      - Only -v stops the containers
+      - down -v keeps the networks
+      - None
+    explain: Keep -v out of deployment scripts.
+
+  - id: e-smoke
+    question: Why does a smoke test call `curl -f`?
+    options:
+      - text: HTTP errors such as 502 or 503 make curl exit with an error, so the script fails
+        correct: true
+      - It follows redirects
+      - It makes requests faster
+      - It retries failed requests
+    explain: Without -f, curl succeeds on any HTTP response, including error pages.
+
+  - id: e-backup
+    question: Why stop the cache before archiving its volume, and what makes the archive trustworthy?
+    options:
+      - text: A stopped writer gives consistent files; restoring the archive once into a scratch volume proves it works
+        correct: true
+      - Docker locks running volumes; the tar exit code proves it works
+      - Stopping compresses the data; the file size proves it works
+      - It is not needed; volumes are snapshotted automatically
+    explain: A backup that was never restored is a hope, not a backup.
+
+  - id: e-rollback-file
+    question: 1.0.1 crashes in production. Why change the digest in compose.yaml instead of starting the old image by hand?
+    options:
+      - text: The file is what the next docker compose up deploys; changed by hand, the next up brings the broken release back
+        correct: true
+      - Containers started by hand cannot be healthy
+      - docker run cannot pull digests
+      - Compose removes foreign containers
+    explain: Keep the file in version control, and every rollback is a commit.
+
+practical:
+  intro: Starting resets the sandbox. Work under /root/lab/m12/exam; each task's button prepares what it needs.
+  tasks:
+    - id: p-image
+      title: Containerize the notes service
+      goal: |
+        The button below writes a small Python service to `/root/lab/m12/exam/notes`: `app.py` listens on port **9000** and answers `GET /health`. The folder also contains a `.env` file. Write a Dockerfile there and build it as `exam12/notes:2.0.0`:
+
+        - based on `python:3.12-alpine`, with the label `org.opencontainers.image.version=2.0.0`
+        - running as the numeric user **20001**
+        - a healthcheck on `/health` that turns healthy within a few seconds
+        - `.env` must not end up in the image, `docker build --check` must report no warnings, and `docker stop` must end it quickly with exit code 0
+      setup: |
+        mkdir -p /root/lab/m12/exam/notes && cd /root/lab/m12/exam/notes
+        cat > app.py <<'EOF'
+        import json
+        import signal
+        import sys
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                code, body = (200, {"ok": True}) if self.path == "/health" else (404, {"ok": False})
+                data = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        HTTPServer(("0.0.0.0", 9000), Handler).serve_forever()
+        EOF
+        printf 'NOTES_TOKEN=do-not-ship-me\n' > .env
+      checks:
+        - name: The Dockerfile passes the build checks
+          run: cd /root/lab/m12/exam/notes && docker build --check . >/dev/null 2>&1 && echo lint-clean
+          expect: lint-clean
+        - name: The image runs as 20001 and is labelled 2.0.0
+          run: docker image inspect -f '{{.Config.User}} {{index .Config.Labels "org.opencontainers.image.version"}}' exam12/notes:2.0.0
+          match: '^20001(:[0-9]+)? 2\.0\.0$'
+        - name: .env is not in the image
+          run: docker run --rm --entrypoint sh exam12/notes:2.0.0 -c 'find / -xdev -name .env 2>/dev/null | wc -l'
+          expect: "0"
+        - name: It turns healthy on its own, then stops cleanly within 5 seconds
+          run: 'docker rm -f notes-check >/dev/null 2>&1; docker run -d --name notes-check exam12/notes:2.0.0 >/dev/null; for i in $(seq 20); do [ "$(docker inspect -f "{{.State.Health.Status}}" notes-check)" = healthy ] && break; sleep 1; done; docker inspect -f "{{.State.Health.Status}}" notes-check; s=$(date +%s); docker stop notes-check >/dev/null; echo "$(docker inspect -f "{{.State.ExitCode}}" notes-check) $(( $(date +%s) - s < 5 ))"; docker rm notes-check >/dev/null'
+          expect: |-
+            healthy
+            0 1
+      solution: |
+        cd /root/lab/m12/exam/notes
+        cat > Dockerfile <<'EOF'
+        FROM python:3.12-alpine
+        LABEL org.opencontainers.image.version="2.0.0"
+        RUN adduser -D -H -u 20001 notes
+        WORKDIR /app
+        COPY app.py .
+        USER 20001
+        EXPOSE 9000
+        HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --start-interval=1s \
+          CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=2)"]
+        CMD ["python", "app.py"]
+        EOF
+        docker build -t exam12/notes:2.0.0 .
+        cd /root
+
+    - id: p-stack
+      title: Compose and harden a stack from a brief
+      goal: |
+        The button below builds `capstone/api:1.0.0` if it is missing and prepares `/root/lab/m12/exam/stack` with `default.conf` (the capstone proxy configuration) and `token.txt`. There, write and start (`docker compose up -d --wait`) the Compose project **`exam12`**:
+
+        - `web`: `nginx:alpine` on the network `public`, published on host port **8112**, with `default.conf` mounted read-only as `/etc/nginx/conf.d/default.conf`; starts when `api` is healthy
+        - `api`: `capstone/api:1.0.0` on `public` and `private`, with the secret `api_token` from `token.txt`; starts when `cache` is healthy
+        - `cache`: `redis:alpine` with append-only persistence, data in the named volume `counts`, a `redis-cli ping` healthcheck, on `private` only, running as the `redis` user
+        - `private` is internal
+        - every service: read-only root filesystem, all capabilities dropped, `no-new-privileges` and a memory limit; only `web` adds back `CHOWN`, `SETGID` and `SETUID`
+      setup: |
+        @include shared/files.sh
+        @include shared/image.sh
+        mkdir -p /root/lab/m12/exam/stack && cd /root/lab/m12/exam/stack
+        cp /root/lab/m12/proxy/default.conf default.conf
+        [ -s token.txt ] || { head -c 30 /dev/urandom | base64 > token.txt; chown 10001 token.txt; chmod 400 token.txt; }
+      checks:
+        - name: Hits count up on port 8112, and the secret is loaded
+          run: a=$(curl -s localhost:8112/hits | jq -r .hits); b=$(curl -s localhost:8112/hits | jq -r .hits); [ "$b" -gt "$a" ] 2>/dev/null && echo counting; curl -s localhost:8112/healthz | jq -r .secret_loaded
+          expect: |-
+            counting
+            true
+        - name: Only web is published, private is internal, and web cannot reach cache
+          run: for s in web api cache; do echo "$s $(docker inspect -f '{{len .HostConfig.PortBindings}}' exam12-$s-1)"; done; docker network inspect -f '{{.Internal}}' exam12_private; docker exec exam12-web-1 sh -c 'nc -z -w 2 cache 6379 >/dev/null 2>&1 && echo reached || echo isolated'
+          expect: |-
+            web 1
+            api 0
+            cache 0
+            true
+            isolated
+        - name: The cache keeps its data in exam12_counts and runs as UID 999
+          run: docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' exam12-cache-1; docker top exam12-cache-1 -o pid,uid,args | awk '/redis-server/ {print $2; exit}'
+          expect: |-
+            exam12_counts
+            999
+        - name: Every service is hardened and limited
+          run: 'for s in web api cache; do c=exam12-$s-1; m=$(docker inspect -f "{{.HostConfig.Memory}}" $c); echo "$s $(docker inspect -f "{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{len .HostConfig.CapAdd}} {{range .HostConfig.SecurityOpt}}{{.}}{{end}}" $c) $([ "$m" -gt 0 ] 2>/dev/null && echo limited)"; done'
+          match: '^web true \["ALL"\] 3 no-new-privileges(:true)? limited\napi true \["ALL"\] 0 no-new-privileges(:true)? limited\ncache true \["ALL"\] 0 no-new-privileges(:true)? limited$'
+      solution: |
+        cd /root/lab/m12/exam/stack
+        cat > compose.yaml <<'EOF'
+        name: exam12
+
+        x-hardening: &hardening
+          read_only: true
+          cap_drop: [ALL]
+          security_opt:
+            - no-new-privileges:true
+
+        services:
+          web:
+            <<: *hardening
+            image: nginx:alpine
+            ports:
+              - "8112:80"
+            volumes:
+              - ./default.conf:/etc/nginx/conf.d/default.conf:ro
+            tmpfs:
+              - /var/cache/nginx
+              - /run
+            cap_add: [CHOWN, SETGID, SETUID]
+            mem_limit: 64m
+            depends_on:
+              api:
+                condition: service_healthy
+            networks: [public]
+
+          api:
+            <<: *hardening
+            image: capstone/api:1.0.0
+            secrets:
+              - api_token
+            mem_limit: 128m
+            depends_on:
+              cache:
+                condition: service_healthy
+            networks: [public, private]
+
+          cache:
+            <<: *hardening
+            image: redis:alpine
+            user: redis
+            command: ["redis-server", "--appendonly", "yes"]
+            volumes:
+              - counts:/data
+            healthcheck:
+              test: ["CMD", "redis-cli", "ping"]
+              interval: 10s
+              timeout: 3s
+              retries: 3
+              start_period: 10s
+              start_interval: 1s
+            mem_limit: 256m
+            networks: [private]
+
+        networks:
+          public: {}
+          private:
+            internal: true
+
+        volumes:
+          counts: {}
+
+        secrets:
+          api_token:
+            file: ./token.txt
+        EOF
+        docker compose up -d --wait
+        cd /root
+
+    - id: p-recover
+      title: Repair a broken hardening
+      goal: |
+        A colleague hardened the project in `/root/lab/m12/exam/broken` (project `exam12r`, port **8113**), and now it does not work. The button below writes it and tries to start it. Make it work **without weakening it**:
+
+        - keep `read_only`, `cap_drop: [ALL]` and `no-new-privileges` on every service
+        - add no capability beyond the three `web` already has
+        - keep `token.txt` readable only by the API's user
+
+        It works when `http://localhost:8113/hits` counts up and `/healthz` reports the secret as loaded. Use `ps`, `logs` and `inspect` to find each problem.
+      setup: |
+        @include shared/files.sh
+        @include shared/image.sh
+        mkdir -p /root/lab/m12/exam/broken && cd /root/lab/m12/exam/broken
+        docker compose down -v >/dev/null 2>&1
+        cp /root/lab/m12/proxy/default.conf default.conf
+        head -c 30 /dev/urandom | base64 > token.txt; chown 0:0 token.txt; chmod 600 token.txt
+        cat > compose.yaml <<'EOF'
+        name: exam12r
+
+        x-hardening: &hardening
+          read_only: true
+          cap_drop: [ALL]
+          security_opt:
+            - no-new-privileges:true
+
+        services:
+          web:
+            <<: *hardening
+            image: nginx:alpine
+            ports:
+              - "8113:80"
+            volumes:
+              - ./default.conf:/etc/nginx/conf.d/default.conf:ro
+            cap_add: [CHOWN, SETGID, SETUID]
+            depends_on:
+              api:
+                condition: service_healthy
+
+          api:
+            <<: *hardening
+            image: capstone/api:1.0.0
+            secrets:
+              - api_token
+            depends_on:
+              cache:
+                condition: service_healthy
+
+          cache:
+            <<: *hardening
+            image: redis:alpine
+            command: ["redis-server", "--appendonly", "yes"]
+            volumes:
+              - data:/data
+            healthcheck:
+              test: ["CMD", "redis-cli", "ping"]
+              interval: 10s
+              timeout: 3s
+              retries: 3
+              start_period: 10s
+              start_interval: 1s
+
+        volumes:
+          data: {}
+
+        secrets:
+          api_token:
+            file: ./token.txt
+        EOF
+        docker compose up -d >/dev/null 2>&1; true
+      checks:
+        - name: Hits count up on port 8113, and the secret is loaded
+          run: a=$(curl -s localhost:8113/hits | jq -r .hits); b=$(curl -s localhost:8113/hits | jq -r .hits); [ "$b" -gt "$a" ] 2>/dev/null && echo counting; curl -s localhost:8113/healthz | jq -r .secret_loaded
+          expect: |-
+            counting
+            true
+        - name: The hardening is intact
+          run: for s in web api cache; do echo "$s $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{len .HostConfig.CapAdd}} {{range .HostConfig.SecurityOpt}}{{.}}{{end}}' exam12r-$s-1)"; done
+          match: '^web true \["ALL"\] 3 no-new-privileges(:true)?\napi true \["ALL"\] 0 no-new-privileges(:true)?\ncache true \["ALL"\] 0 no-new-privileges(:true)?$'
+        - name: Only the API's user can read the token
+          run: stat -c '%u %a' /root/lab/m12/exam/broken/token.txt
+          match: '^10001 [46]00$'
+      solution: |
+        cd /root/lab/m12/exam/broken
+        docker compose ps -a
+        docker compose logs cache | tail -2
+        chown 10001 token.txt
+        chmod 400 token.txt
+        cat > compose.yaml <<'EOF'
+        name: exam12r
+
+        x-hardening: &hardening
+          read_only: true
+          cap_drop: [ALL]
+          security_opt:
+            - no-new-privileges:true
+
+        services:
+          web:
+            <<: *hardening
+            image: nginx:alpine
+            ports:
+              - "8113:80"
+            volumes:
+              - ./default.conf:/etc/nginx/conf.d/default.conf:ro
+            tmpfs:
+              - /var/cache/nginx
+              - /run
+            cap_add: [CHOWN, SETGID, SETUID]
+            depends_on:
+              api:
+                condition: service_healthy
+
+          api:
+            <<: *hardening
+            image: capstone/api:1.0.0
+            secrets:
+              - api_token
+            depends_on:
+              cache:
+                condition: service_healthy
+
+          cache:
+            <<: *hardening
+            image: redis:alpine
+            user: redis
+            command: ["redis-server", "--appendonly", "yes"]
+            volumes:
+              - data:/data
+            healthcheck:
+              test: ["CMD", "redis-cli", "ping"]
+              interval: 10s
+              timeout: 3s
+              retries: 3
+              start_period: 10s
+              start_interval: 1s
+
+        volumes:
+          data: {}
+
+        secrets:
+          api_token:
+            file: ./token.txt
+        EOF
+        docker compose up -d --wait
+        cd /root
