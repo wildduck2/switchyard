@@ -16,9 +16,28 @@ export interface Tokens {
 
 let cache: Tokens | null = null
 
+let probe: CanvasRenderingContext2D | null = null
+
+/** Resolve any CSS color (oklch, hsl, named…) to #rrggbb so alpha() and shade() can work with it. */
+export function toHex(css: string) {
+  if (/^#[0-9a-f]{6}$/i.test(css)) return css
+  if (!probe) {
+    const c = document.createElement("canvas")
+    c.width = c.height = 1
+    probe = c.getContext("2d", { willReadFrequently: true })
+  }
+  if (!probe || !css) return css
+  probe.clearRect(0, 0, 1, 1)
+  probe.fillStyle = "#000"
+  probe.fillStyle = css
+  probe.fillRect(0, 0, 1, 1)
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data
+  return `#${[r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")}`
+}
+
 function read(): Tokens {
   const cs = getComputedStyle(document.documentElement)
-  const g = (v: string) => cs.getPropertyValue(v).trim()
+  const g = (v: string) => toHex(cs.getPropertyValue(v).trim())
   return {
     card: g("--card"),
     fg: g("--foreground"),

@@ -308,6 +308,10 @@ export class SimController {
     }
     this.raf = requestAnimationFrame(tick)
   }
+  stopLoop() {
+    cancelAnimationFrame(this.raf)
+    this.raf = 0
+  }
   /** short histories for the small charts, sampled at every snapshot */
   series = { dbActive: [] as number[], dbP99: [] as number[], retries: [] as number[] }
   private emit() {

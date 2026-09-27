@@ -1,0 +1,333 @@
+id: m01-exam
+title: "Module 1 exam: Containers from zero"
+intro: |
+  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part gives you three tasks in your sandbox, graded only by what you actually build. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ps-running
+    question: Which command shows only running containers?
+    options:
+      - text: "`docker ps`"
+        correct: true
+      - "`docker ps -a`"
+      - "`docker image ls`"
+      - "`docker container prune`"
+    explain: "`docker ps` lists running containers by default; `-a` adds the rest."
+
+  - id: e-shared-kernel
+    question: What do containers on one host share that separate virtual machines do not?
+    options:
+      - A process tree
+      - text: The host kernel
+        correct: true
+      - A filesystem
+      - An IP address
+    explain: Containers are isolated processes on one kernel. Each VM boots its own.
+
+  - id: e-image-vs-container
+    question: Which statement is true?
+    options:
+      - A container is a read-only template; an image is a running instance
+      - text: An image is a read-only, layered template; a container is a runnable instance with its own writable layer
+        correct: true
+      - Images and containers are the same object
+      - A container modifies its image when it writes files
+    explain: Images are immutable layers. Containers add a thin writable layer on top.
+
+  - id: e-run-missing
+    question: You run `docker run redis:alpine` and the image is not local. What happens?
+    options:
+      - Docker fails with "No such image"
+      - text: Docker pulls the image, creates the container, and starts it
+        correct: true
+      - Docker builds the image from source
+      - Docker starts a container from `redis:latest` instead
+    explain: The default pull policy is `missing`.
+
+  - id: e-stop-grace
+    question: How many seconds does `docker stop` wait by default before sending SIGKILL to a Linux container?
+    options:
+      - "0"
+      - "5"
+      - text: "10"
+        correct: true
+      - "30"
+    explain: The default is 10 seconds for Linux containers, unless `-t` or `--stop-timeout` says otherwise.
+
+  - id: e-stop-signal
+    question: Which signal does `docker stop` send first when the image defines no `STOPSIGNAL`?
+    options:
+      - SIGKILL
+      - SIGINT
+      - text: SIGTERM
+        correct: true
+      - SIGHUP
+    explain: SIGTERM first; SIGKILL only after the grace period.
+
+  - id: e-detached-prints
+    question: What does `docker run -d nginx:alpine` print when it succeeds?
+    options:
+      - The nginx startup logs
+      - text: The full container ID
+        correct: true
+      - The image digest
+      - Nothing
+    explain: Detached mode prints the new container's ID and returns your prompt.
+
+  - id: e-valid-name
+    question: Which is a valid container name?
+    options:
+      - "`my app`"
+      - "`_web`"
+      - "`z`"
+      - text: "`shop-api.v2_blue`"
+        correct: true
+    explain: First character a letter or digit, then letters, digits, `_`, `.` or `-`, at least two characters.
+
+  - id: e-exec-stopped
+    question: "`docker exec web ls` returns `container … is not running`. What state is `web` in?"
+    options:
+      - Running
+      - text: Stopped (created or exited)
+        correct: true
+      - Removed
+      - Restarting normally
+    explain: "`exec` needs a running container. A removed one would give `No such container`."
+
+  - id: e-registry-repo
+    question: Registry versus repository. Which is correct?
+    options:
+      - "`docker.io` is a repository and `library/nginx` is a registry"
+      - text: "`docker.io` is a registry and `library/nginx` is a repository in it"
+        correct: true
+      - Both are tags
+      - Both refer to local image storage
+    explain: A registry stores many repositories; a repository groups tagged images.
+
+  - id: e-137
+    question: A container running `sleep 300` exits with code 137 after `docker stop`. What does 137 tell you?
+    options:
+      - The command was not found
+      - text: The process was killed with SIGKILL after ignoring SIGTERM
+        correct: true
+      - Docker failed to create the container
+      - The container exited normally
+    explain: 137 is 128 plus 9 (SIGKILL). As PID 1, sleep ignored SIGTERM, so the grace period ran out.
+
+  - id: e-127
+    question: "`docker run alpine sleepp 1` fails. Which exit code does the CLI return?"
+    options:
+      - "1"
+      - "125"
+      - "126"
+      - text: "127"
+        correct: true
+    explain: 127 means the container's command could not be found.
+
+  - id: e-rm-restart
+    question: What happens with `docker run --rm --restart always alpine true`?
+    options:
+      - The container restarts forever
+      - The container runs once and is removed
+      - text: Docker refuses with a "conflicting options" error
+        correct: true
+      - "`--restart` is silently ignored"
+    explain: "`--rm` and `--restart` cannot be combined; the CLI exits with 125."
+
+  - id: e-run-steps
+    question: Which steps happen during `docker run IMAGE` when the image is not local?
+    options:
+      - text: Docker pulls the image from the configured registry
+        correct: true
+      - Docker builds the image from a Dockerfile in the current directory
+      - text: Docker creates a container with a new writable layer
+        correct: true
+      - text: Docker attaches the container to the default network and gives it an IP
+        correct: true
+      - Docker publishes all exposed ports on the host
+      - text: Docker starts the container's command
+        correct: true
+    explain: run pulls, creates (with a writable layer), connects to the default network and starts. It never builds, and ports are only published with `-p` or `-P`.
+
+  - id: e-remove-running
+    question: Which commands remove the running container `web`?
+    options:
+      - text: "`docker rm -f web`"
+        correct: true
+      - text: "`docker stop web && docker rm web`"
+        correct: true
+      - "`docker rm web`"
+      - "`docker rmi web`"
+      - text: "`docker kill web && docker rm web`"
+        correct: true
+    explain: A container must be stopped or force-removed. Plain `rm` on a running container fails, and `rmi` removes images.
+
+  - id: e-identify
+    question: Which values can identify a container in `docker stop`?
+    options:
+      - text: Its full ID
+        correct: true
+      - text: A unique prefix of its ID
+        correct: true
+      - text: Its name
+        correct: true
+      - The image it was created from, such as `nginx:alpine`
+    explain: IDs, unique ID prefixes and names work. An image reference is not a container.
+
+  - id: e-logs-facts
+    question: Which statements about `docker logs` are true?
+    options:
+      - text: It shows the main process's standard output and standard error
+        correct: true
+      - text: "`-f` keeps streaming new output"
+        correct: true
+      - text: It works on a stopped container that has not been removed
+        correct: true
+      - It shows the logs of containers removed with `--rm`
+      - It reads every file under `/var/log` inside the container
+    explain: Logs come from stdout and stderr and are kept until the container is removed. Files inside the container are not read.
+
+  - id: e-it-flags
+    question: For an interactive shell with `docker run`, which flags do you need?
+    options:
+      - text: "`-i`"
+        correct: true
+      - text: "`-t`"
+        correct: true
+      - "`-d`"
+      - "`-p`"
+      - "`--rm`"
+    explain: "`-i` keeps standard input open and `-t` gives a terminal. The others are optional or unrelated."
+
+  - id: e-cmd-ps-all
+    kind: command
+    question: List all containers, including stopped ones.
+    accept:
+      - docker ps -a
+      - docker ps --all
+      - docker container ls -a
+      - docker container ls --all
+      - docker container list -a
+      - docker container ps -a
+    pattern: '^docker (ps|container (ls|list|ps)) (-a|--all)$'
+
+  - id: e-cmd-run-web
+    kind: command
+    question: Run `nginx:alpine` in the background, name it `web`, and publish host port 8080 to container port 80.
+    accept:
+      - docker run -d --name web -p 8080:80 nginx:alpine
+      - docker run --name web -d -p 8080:80 nginx:alpine
+      - docker run -dp 8080:80 --name web nginx:alpine
+      - docker container run -d --name web -p 8080:80 nginx:alpine
+      - docker run --detach --name=web --publish=8080:80 nginx:alpine
+    pattern: '^docker (container )?run(?=.*\s(-d|--detach|-dp)\b)(?=.*\s--name[ =]web\b)(?=.*\s(-p|-dp|--publish)[ =]8080:80\b)\s.*\snginx:alpine$'
+
+  - id: e-cmd-follow
+    kind: command
+    question: Follow the log output of the container `api`.
+    accept:
+      - docker logs -f api
+      - docker logs --follow api
+      - docker container logs -f api
+      - docker container logs --follow api
+    pattern: '^docker (container )?logs (-f|--follow) api$'
+
+  - id: e-cmd-exec-sh
+    kind: command
+    question: Open an interactive `sh` shell inside the running container `web`.
+    accept:
+      - docker exec -it web sh
+      - docker exec -ti web sh
+      - docker exec -i -t web sh
+      - docker exec --interactive --tty web sh
+      - docker container exec -it web sh
+    pattern: '^docker (container )?exec (-it|-ti|-i -t|-t -i|--interactive --tty|--tty --interactive) web sh$'
+
+  - id: e-cmd-stop-3
+    kind: command
+    question: Stop the container `db`, waiting at most 3 seconds before it is killed.
+    accept:
+      - docker stop -t 3 db
+      - docker stop --timeout 3 db
+      - docker stop --timeout=3 db
+      - docker container stop -t 3 db
+    pattern: '^docker (container )?stop (-t|--timeout)[ =]3 db$'
+
+  - id: e-cmd-prune
+    kind: command
+    question: Remove all stopped containers without a confirmation prompt.
+    accept:
+      - docker container prune -f
+      - docker container prune --force
+    pattern: '^docker container prune (-f|--force)$'
+
+  - id: e-cmd-port
+    kind: command
+    question: Show which host address and port container port 80 of `web` is published on.
+    accept:
+      - docker port web 80
+      - docker port web 80/tcp
+      - docker container port web 80
+      - docker container port web 80/tcp
+    pattern: '^docker (container )?port web 80(/tcp)?$'
+
+practical:
+  intro: Starting resets the sandbox, so earlier containers do not get in the way.
+  tasks:
+    - id: p-cache
+      title: A private cache
+      goal: Run a Redis server in the background from `redis:alpine`, named `exam-cache`. It must not publish any port.
+      checks:
+        - name: exam-cache runs redis:alpine
+          run: docker inspect -f '{{.Config.Image}} {{.State.Running}}' exam-cache
+          expect: redis:alpine true
+        - name: Redis answers inside the container
+          run: docker exec exam-cache redis-cli ping
+          expect: PONG
+        - name: No port is published
+          run: docker port exam-cache | wc -l
+          expect: "0"
+      solution: docker run -d --name exam-cache redis:alpine
+
+    - id: p-site
+      title: Serve your own page
+      goal: |
+        Run `httpd:alpine` in the background as `exam-site`, reachable on host port 8088 on all interfaces. Then, without building an image, replace its home page, `/usr/local/apache2/htdocs/index.html`, so that it returns exactly `exam ok`.
+      checks:
+        - name: Port 80 is published on 0.0.0.0:8088
+          run: docker port exam-site 80/tcp | head -1
+          expect: 0.0.0.0:8088
+        - name: The page says exam ok
+          run: wget -qO- localhost:8088
+          expect: exam ok
+      solution: |
+        docker run -d --name exam-site -p 8088:80 httpd:alpine
+        docker exec exam-site sh -c 'echo "exam ok" > /usr/local/apache2/htdocs/index.html'
+
+    - id: p-job
+      title: Lifecycle and cleanup
+      goal: |
+        First run `hello-world` at least twice, so there are some leftover containers. Then:
+
+        1. Create, without starting it, a container named `exam-job` from `busybox` whose command prints `job done`.
+        2. Start it attached so it runs to completion. It must still exist afterwards.
+        3. Remove every container created from `hello-world`, without touching `exam-job`.
+      checks:
+        - name: exam-job ran to completion and still exists
+          run: docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' exam-job
+          expect: exited 0
+        - name: It printed job done
+          run: docker logs exam-job
+          expect: job done
+        - name: No hello-world containers are left
+          run: docker ps -aq --filter ancestor=hello-world | wc -l
+          expect: "0"
+      solution: |
+        docker run hello-world
+        docker run hello-world
+        docker create --name exam-job busybox echo "job done"
+        docker start -a exam-job
+        docker rm $(docker ps -aq --filter ancestor=hello-world)

@@ -1,0 +1,332 @@
+id: docker
+title: Docker from zero to production
+tagline: Containers, images, builds, storage, networking, Compose and security, learned hands-on.
+level: Beginner to advanced
+description: >-
+  A hands-on course built on the official Docker documentation. Every lesson explains one idea,
+  shows it in a real terminal, then checks that you can do it yourself in a private sandbox.
+  Each module ends with an exam: a timed theory part and a practical part graded in the sandbox.
+sandbox:
+  image: docker:dind
+  notes: >-
+    Tasks run in a Docker-in-Docker sandbox on your machine. Nothing you do there touches the
+    containers or images you already have, and a reset wipes it clean.
+resources:
+  - title: "Docker documentation"
+    url: https://docs.docker.com/
+    kind: docs
+    note: "The official manuals, guides and reference. Every lesson here links into it."
+  - title: "Docker CLI reference"
+    url: https://docs.docker.com/reference/cli/docker/
+    kind: reference
+    note: "Every command and flag, with examples. Keep it open in a tab."
+  - title: "iximiuz Labs"
+    url: https://labs.iximiuz.com/
+    kind: lab
+    note: "Hands-on playgrounds, tutorials and challenges for containers, Linux and networking."
+  - title: "Play with Docker"
+    url: https://labs.play-with-docker.com/
+    kind: lab
+    note: "A free, disposable Docker host in your browser, for four hours at a time."
+  - title: "Learning Containers From The Bottom Up"
+    url: https://iximiuz.com/en/posts/container-learning-path/
+    kind: guide
+    note: "A reading path from Linux processes to images, runtimes and orchestrators."
+  - title: "Docker Curriculum"
+    url: https://docker-curriculum.com/
+    kind: guide
+    note: "A free, beginner-friendly tutorial that builds and deploys a small web app with Docker."
+  - title: "Awesome Docker"
+    url: https://github.com/veggiemonk/awesome-docker
+    kind: guide
+    note: "A community-curated list of Docker tools, articles and projects."
+  - title: "Awesome Compose"
+    url: https://github.com/docker/awesome-compose
+    kind: guide
+    note: "Official sample apps with Compose files, from simple web servers to full stacks."
+  - title: "Docker on YouTube"
+    url: https://www.youtube.com/@DockerIo
+    kind: video
+    note: "Talks, demos and DockerCon sessions from the Docker team."
+  - title: "Open Container Initiative"
+    url: https://opencontainers.org/
+    kind: spec
+    note: "The standards body behind the image, runtime and distribution specs Docker implements."
+  - title: "Docker Security Cheat Sheet (OWASP)"
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html
+    kind: guide
+    note: "A checklist of rules for running containers safely. Module 10 covers most of it."
+modules:
+  - id: m01
+    title: "Containers from zero"
+    outcome: "Explain what containers, images, and registries are, and run, inspect, stop, and remove containers with confidence."
+    lessons:
+      - id: what-is-a-container
+        title: "What a container is"
+        objective: "Describe a container as an isolated process that shares the host kernel, and contrast it with a VM and a normal process."
+      - id: images-and-registries
+        title: "Images, containers, and registries"
+        objective: "Distinguish images from containers and registries from repositories, and pull images by name and tag."
+      - id: first-docker-run
+        title: "Your first docker run"
+        objective: "Explain the pull, create, start sequence behind `docker run` and reproduce it step by step."
+      - id: container-lifecycle
+        title: "Listing, stopping, starting, and removing"
+        objective: "Move containers through created, running, and exited states and remove them safely."
+      - id: names-interactive-and-rm
+        title: "Names, interactive shells, and --rm"
+        objective: "Name containers correctly, open an interactive shell, and create throwaway containers."
+      - id: detached-logs-exec
+        title: "Background containers, logs, and exec"
+        objective: "Run containers in the background, read their output, and run extra commands inside them."
+      - id: publishing-ports
+        title: "Publishing a port"
+        objective: "Make a containerized web server reachable from the host and control which interface and port it uses."
+  - id: m02
+    title: "Configuring containers at run time"
+    outcome: "Control a container's command, environment, ports, restart behavior, resources, and identity with `docker run` flags."
+    lessons:
+      - id: command-and-entrypoint-overrides
+        title: "Override the command and entrypoint"
+        objective: "Replace an image's default command or entrypoint at run time and interpret the resulting exit codes."
+      - id: environment-variables
+        title: "Environment variables"
+        objective: "Pass configuration into containers with `-e` and `--env-file` and override variables baked into images."
+      - id: port-publishing-in-depth
+        title: "Port publishing in depth"
+        objective: "Choose between explicit, loopback-only, ephemeral, and publish-all port mappings and read the result."
+      - id: restart-policies
+        title: "Restart policies"
+        objective: "Pick the right restart policy and change it on a live container."
+      - id: resource-limits
+        title: "Memory, CPU, and PID limits"
+        objective: "Cap a container's memory, CPU, and process count, observe usage, and recognize an OOM kill."
+      - id: user-workdir-hostname-labels
+        title: "User, working directory, hostname, and labels"
+        objective: "Set the identity and metadata of a container and find containers by label."
+  - id: m03
+    title: "Images and registries"
+    outcome: "Find, pull, inspect, tag, push, save, and remove images, and reference them by tag or by digest."
+    lessons:
+      - id: image-layers-and-history
+        title: "Layers and history"
+        objective: "Read an image's layers and configuration and explain why layers are shared and immutable."
+      - id: names-tags-and-digests
+        title: "Names, tags, and digests"
+        objective: "Decode a full image reference and pin an image by its content digest."
+      - id: pull-policies-and-platforms
+        title: "Pull policies and platforms"
+        objective: "Control when Docker pulls and which platform variant it uses."
+      - id: commit-a-container
+        title: "Creating an image from a container"
+        objective: "Capture a container's changes as a new image and explain why a Dockerfile is preferred."
+      - id: tag-and-push
+        title: "Tagging and pushing to a registry"
+        objective: "Tag an image for a registry, push it, and pull it back."
+      - id: save-load-and-remove
+        title: "Saving, loading, and removing images"
+        objective: "Move images without a registry and remove images and tags safely."
+  - id: m04
+    title: "Writing Dockerfiles"
+    outcome: "Write Dockerfiles that build correct, lint-clean, cache-efficient images from a controlled build context."
+    lessons:
+      - id: first-dockerfile
+        title: "Your first Dockerfile"
+        objective: "Write a Dockerfile with `FROM`, `WORKDIR`, `COPY`, and `CMD` and build a tagged image."
+      - id: core-instructions
+        title: "RUN, ENV, ARG, LABEL, EXPOSE"
+        objective: "Use the core instructions and know which ones persist into the running container."
+      - id: cmd-vs-entrypoint
+        title: "CMD vs ENTRYPOINT"
+        objective: "Combine `ENTRYPOINT` and `CMD` so an image behaves like a command with overridable defaults."
+      - id: build-context-and-dockerignore
+        title: "Build context and .dockerignore"
+        objective: "Control exactly which files reach the builder."
+      - id: layers-and-build-cache
+        title: "Layers and the build cache"
+        objective: "Order instructions so that code changes do not invalidate slow steps."
+      - id: build-checks-and-heredocs
+        title: "Build checks and heredocs"
+        objective: "Lint Dockerfiles with build checks and write multi-line steps with heredocs."
+  - id: m05
+    title: "Advanced builds with BuildKit"
+    outcome: "Use Buildx and BuildKit features: builders, multi-stage builds, build arguments, cache and bind mounts, build secrets, and exporters."
+    lessons:
+      - id: buildx-and-builders
+        title: "Buildx, BuildKit, and builders"
+        objective: "Explain the Buildx client and BuildKit server split and manage builders."
+      - id: multi-stage-builds
+        title: "Multi-stage builds"
+        objective: "Separate build tooling from the runtime image and build specific stages."
+      - id: build-arguments
+        title: "Build arguments and scope"
+        objective: "Parameterize builds with `ARG`, including the base image, and read platform arguments."
+      - id: cache-and-bind-mounts
+        title: "RUN cache mounts and bind mounts"
+        objective: "Speed up and slim builds with `RUN --mount=type=cache` and `RUN --mount=type=bind`."
+      - id: build-secrets
+        title: "Build secrets"
+        objective: "Use credentials during a build without leaving them in layers, metadata, or cache."
+      - id: outputs-and-exporters
+        title: "Build outputs and exporters"
+        objective: "Send build results to the image store, a registry, or the local filesystem."
+  - id: m06
+    title: "Storage"
+    outcome: "Choose and use volumes, bind mounts, and tmpfs mounts to persist, share, back up, and protect container data."
+    lessons:
+      - id: writable-layer
+        title: "The container writable layer"
+        objective: "Explain where container writes go and why they disappear with the container."
+      - id: named-volumes
+        title: "Named volumes"
+        objective: "Persist data beyond a container's life with named volumes."
+      - id: anonymous-volumes-and-cleanup
+        title: "Anonymous volumes and cleanup"
+        objective: "Recognize anonymous volumes and remove volumes without losing data you need."
+      - id: bind-mounts
+        title: "Bind mounts"
+        objective: "Share host files with a container and protect the host with read-only mounts."
+      - id: tmpfs-mounts
+        title: "tmpfs mounts"
+        objective: "Keep temporary or sensitive data in memory only."
+      - id: backup-restore-and-sharing
+        title: "Backup, restore, and sharing volumes"
+        objective: "Back up a volume to a tar file and restore it into a new volume."
+  - id: m07
+    title: "Networking"
+    outcome: "Connect containers through bridge, user-defined, internal, host, and none networks and control what is reachable from where."
+    lessons:
+      - id: default-bridge
+        title: "The default bridge network"
+        objective: "Describe what containers on the default bridge can and cannot do."
+      - id: user-defined-bridges
+        title: "User-defined bridge networks"
+        objective: "Create a network where containers find each other by name and alias."
+      - id: multiple-and-internal-networks
+        title: "Multiple networks and internal networks"
+        objective: "Build a front/back topology where only chosen containers reach the backend."
+      - id: dns-and-hosts
+        title: "DNS, hostnames, and hosts entries"
+        objective: "Control how a container names itself and resolves other names."
+      - id: host-and-none
+        title: "Host and none networking"
+        objective: "Know when to remove network isolation entirely and when to remove networking entirely."
+      - id: exposure-and-publishing
+        title: "Exposure and publishing decisions"
+        objective: "Publish only what outside clients need and keep internal services unpublished."
+  - id: m08
+    title: "Docker Compose"
+    outcome: "Define, run, and operate multi-service applications with Compose files, including networks, volumes, healthchecks, profiles, and builds."
+    lessons:
+      - id: compose-application-model
+        title: "The Compose application model"
+        objective: "Describe an app as services in `compose.yaml` and run its lifecycle."
+      - id: environment-and-interpolation
+        title: "Environment and interpolation"
+        objective: "Configure services from `.env`, `environment`, and `env_file`, and predict which value wins."
+      - id: networks-and-service-discovery
+        title: "Networks and service discovery"
+        objective: "Reach services by name and isolate tiers with custom Compose networks."
+      - id: volumes-in-compose
+        title: "Volumes and bind mounts in Compose"
+        objective: "Persist service data across `down`/`up` and remove it deliberately."
+      - id: healthchecks-and-startup-order
+        title: "Healthchecks and startup order"
+        objective: "Start services only when their dependencies are ready."
+      - id: profiles-and-multiple-files
+        title: "Profiles and multiple Compose files"
+        objective: "Enable optional services on demand and layer environment-specific overrides."
+      - id: build-and-operate
+        title: "Building and operating services"
+        objective: "Build images from Compose and run day-to-day operations on a stack."
+  - id: m09
+    title: "Debugging and observability"
+    outcome: "Diagnose containers with logs, logging drivers, inspect templates, exec, events, stats, and exit codes."
+    lessons:
+      - id: logs-deep-dive
+        title: "Logs in depth"
+        objective: "Extract exactly the log lines you need from a container."
+      - id: logging-drivers
+        title: "Logging drivers and rotation"
+        objective: "Choose a logging driver and prevent logs from filling the disk."
+      - id: inspect-and-templates
+        title: "Inspect and Go templates"
+        objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."
+      - id: exec-cp-and-namespaces
+        title: "Exec, cp, and debug sidecars"
+        objective: "Investigate a running container from inside and from a helper container."
+      - id: events
+        title: "The events stream"
+        objective: "Reconstruct what happened to a container from daemon events."
+      - id: stats-top-and-disk
+        title: "Stats, processes, and disk usage"
+        objective: "Measure live resource use and find what consumes disk."
+      - id: troubleshooting
+        title: "Troubleshooting failing containers"
+        objective: "Work from symptom to cause for containers that will not start or keep dying."
+  - id: m10
+    title: "Security"
+    outcome: "Reduce a container's privileges and exposure with non-root users, capabilities, read-only filesystems, seccomp, secrets handling, and supply-chain checks."
+    lessons:
+      - id: security-model
+        title: "The Docker security model"
+        objective: "Explain what isolates containers and why access to the daemon equals root."
+      - id: non-root-containers
+        title: "Running as non-root"
+        objective: "Build images that run as an unprivileged user and override users at run time."
+      - id: capabilities
+        title: "Capabilities and privileges"
+        objective: "Drop every capability a container does not need and avoid `--privileged`."
+      - id: read-only-rootfs
+        title: "Read-only root filesystem"
+        objective: "Make a container's filesystem immutable while keeping the paths it must write."
+      - id: seccomp-and-lsm
+        title: "Seccomp and security profiles"
+        objective: "Understand the default seccomp profile and apply a custom one."
+      - id: handling-secrets
+        title: "Handling secrets"
+        objective: "Keep secrets out of images, environment dumps, and history."
+      - id: provenance-and-scanning
+        title: "Image provenance and scanning basics"
+        objective: "Pick trustworthy base images, pin them, and produce an SBOM to scan."
+  - id: m11
+    title: "Production practices"
+    outcome: "Ship images and containers that are healthy, small, well-tagged, signal-aware, bounded in resources, and cleaned up."
+    lessons:
+      - id: healthchecks
+        title: "Healthchecks"
+        objective: "Give images a meaningful healthcheck and read health state."
+      - id: small-images
+        title: "Small and lean images"
+        objective: "Cut image size without breaking the app."
+      - id: tagging-and-versioning
+        title: "Tagging and versioning"
+        objective: "Tag releases so humans get convenience and deployments get immutability."
+      - id: signals-and-init
+        title: "PID 1, init, and graceful shutdown"
+        objective: "Make containers stop quickly and cleanly."
+      - id: runtime-hardening-defaults
+        title: "Production runtime defaults"
+        objective: "Combine restart, resource, logging, filesystem, and health settings into one production run command."
+      - id: cleanup-and-disk
+        title: "Cleanup and disk management"
+        objective: "Reclaim disk space deliberately without deleting what you still need."
+  - id: m12
+    title: "Capstone: ship a production-ready stack"
+    outcome: "Build, harden, publish, and verify a three-service application end to end using everything from m01 to m11."
+    lessons:
+      - id: brief-and-scaffold
+        title: "Brief and scaffold"
+        objective: "Translate requirements into a project layout and a service/network/volume plan."
+      - id: containerize-the-api
+        title: "Containerize the API"
+        objective: "Produce a small, non-root, signal-aware, self-checking API image."
+      - id: compose-the-stack
+        title: "Compose the stack"
+        objective: "Wire the three services with networks, a volume, a secret, and health-gated startup."
+      - id: harden-and-limit
+        title: "Harden and limit"
+        objective: "Apply the security and production settings from m10 and m11 to every service."
+      - id: release-and-verify
+        title: "Release and verify"
+        objective: "Publish the API image, deploy by digest, and prove the stack survives a restart."
