@@ -19,7 +19,16 @@ import { buildAliasMap, resolveModule } from "@switchyard/kit/aliases"
 import { buildExam, buildLesson, readOutline } from "@switchyard/kit/build"
 import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
 import { evaluateCheck } from "@switchyard/kit/grading"
-import { type ClientMsg, DEFAULT_RUNNER_PORT, type ExecResult, PROTOCOL, type SandboxInfo, type SandboxReq, type ServerMsg, termId } from "@switchyard/kit/protocol"
+import {
+  type ClientMsg,
+  DEFAULT_RUNNER_PORT,
+  type ExecResult,
+  PROTOCOL,
+  type SandboxInfo,
+  type SandboxReq,
+  type ServerMsg,
+  termId,
+} from "@switchyard/kit/protocol"
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 
 const repo = findRoot(import.meta.dir)
@@ -65,7 +74,8 @@ for (const folder of fs.readdirSync(path.join(repo, "courses")).sort()) {
       for (const b of buildLesson(src, `${m.id}/${l.id}`, cfs, env).blocks)
         if (b.kind === "task" || b.kind === "exercise") items.push({ where: `${course.id}/${m.id}/${l.id}`, req: l.sandbox, item: b })
     }
-    if (m.hasExam && m.sandbox) for (const t of buildExam(src, m.id, cfs, env).practical.tasks) items.push({ where: `${course.id}/${m.id}/exam`, req: m.sandbox, item: t })
+    if (m.hasExam && m.sandbox)
+      for (const t of buildExam(src, m.id, cfs, env).practical.tasks) items.push({ where: `${course.id}/${m.id}/exam`, req: m.sandbox, item: t })
   }
 }
 

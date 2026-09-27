@@ -141,8 +141,10 @@ export function SandboxGate({ req, children }: { req: SandboxReq | null; childre
 }
 
 function pendingText(need: Need, req: SandboxReq, title: (name: string) => string) {
-  if (need.kind === "switch") return `This lesson uses ${title(req.profile)}, and the sandbox runs ${title(need.from)}. Tasks cannot be checked until it switches.`
-  if (need.kind === "grow") return `This module uses ${req.nodes} nodes, and the sandbox has ${req.nodes - need.add}. Tasks on the other nodes cannot be checked yet.`
+  if (need.kind === "switch")
+    return `This lesson uses ${title(req.profile)}, and the sandbox runs ${title(need.from)}. Tasks cannot be checked until it switches.`
+  if (need.kind === "grow")
+    return `This module uses ${req.nodes} nodes, and the sandbox has ${req.nodes - need.add}. Tasks on the other nodes cannot be checked yet.`
   if (need.kind === "memory") return `This module needs ${need.memory} MiB per node. Tasks may fail until the sandbox is recreated with more memory.`
   return "The sandbox is not running."
 }

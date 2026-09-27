@@ -8,7 +8,18 @@
  *   modules/<module>/exam.yaml       module exam
  *   diagrams/names.json              diagram names lessons may use
  */
-import { compileCourse, compileExam, compileLesson, ContentError, courseResources, expandIncludes, type LessonHead, lessonHead, lessonLinks, type ProfileLimits } from "./compiler"
+import {
+  compileCourse,
+  compileExam,
+  compileLesson,
+  ContentError,
+  courseResources,
+  expandIncludes,
+  type LessonHead,
+  lessonHead,
+  lessonLinks,
+  type ProfileLimits,
+} from "./compiler"
 import type { Course, Exam, Lesson, ResourceIndex } from "./types"
 
 /** paths are posix and relative to the course folder */

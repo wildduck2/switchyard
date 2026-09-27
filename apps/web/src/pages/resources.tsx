@@ -83,9 +83,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
     .filter((g) => mod === ALL || g.module === mod)
     .map((g) => ({ ...g, entries: g.entries.filter((e) => matches(e, dq, kind)) }))
     .filter((g) => g.entries.length)
-  const byModule = modulesWithLinks
-    .map((m) => ({ m, lessons: shown.filter((g) => g.module === m.id) }))
-    .filter((x) => x.lessons.length)
+  const byModule = modulesWithLinks.map((m) => ({ m, lessons: shown.filter((g) => g.module === m.id) })).filter((x) => x.lessons.length)
   const nothing = !shownGeneral.length && !byModule.length
   const filtered = !!dq || kind !== ALL || mod !== ALL
 
@@ -168,7 +166,10 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
               <span className="me-2 text-muted-foreground tabular-nums">{moduleNumber(course, m.id)}.</span>
               {m.title}
             </h2>
-            <a href={`#/learn/${course.id}/${m.id}`} className="shrink-0 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            <a
+              href={`#/learn/${course.id}/${m.id}`}
+              className="shrink-0 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
               Open module
             </a>
           </div>
@@ -192,7 +193,12 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
                     <li className="text-muted-foreground">Built on:</li>
                     {docs.map((d) => (
                       <li key={d.url}>
-                        <a href={d.url} target="_blank" rel="noreferrer" className="text-muted-foreground underline underline-offset-4 decoration-border hover:text-foreground">
+                        <a
+                          href={d.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-muted-foreground underline underline-offset-4 decoration-border hover:text-foreground"
+                        >
                           {d.title}
                         </a>
                       </li>
@@ -252,7 +258,8 @@ export function ResourcesPage({ courseId, query }: { courseId: string; query: UR
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">Resources</h1>
         <p className="max-w-2xl text-muted-foreground">
-          Every link in {course.title} in one place: the docs each lesson is built on, plus guides, talks, hands-on labs, specs and tools picked to take you further.
+          Every link in {course.title} in one place: the docs each lesson is built on, plus guides, talks, hands-on labs, specs and tools picked to take you
+          further.
         </p>
       </header>
       <CourseLibrary course={course} query={query} />

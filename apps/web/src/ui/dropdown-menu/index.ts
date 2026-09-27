@@ -15,10 +15,10 @@ export {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from './dropdown-menu'
+} from "./dropdown-menu"
 export {
   MotionDropdownMenu,
   MotionDropdownMenuContent,
   MotionDropdownMenuSub,
   MotionDropdownMenuSubContent,
-} from './motion-dropdown-menu'
+} from "./motion-dropdown-menu"

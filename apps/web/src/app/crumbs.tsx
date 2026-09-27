@@ -17,7 +17,10 @@ export function Crumbs({ route }: { route: Route }) {
     if (route.page === "resources") items.push({ label: "Resources" })
     if ("module" in route && c) {
       const m = c.modules.find((x) => x.id === route.module)
-      items.push({ label: `Module ${moduleNumber(c, route.module)}${m ? `: ${m.title}` : ""}`, href: route.page === "module" ? undefined : `#/learn/${c.id}/${route.module}` })
+      items.push({
+        label: `Module ${moduleNumber(c, route.module)}${m ? `: ${m.title}` : ""}`,
+        href: route.page === "module" ? undefined : `#/learn/${c.id}/${route.module}`,
+      })
       if (route.page === "lesson") items.push({ label: m?.lessons.find((l) => l.id === route.lesson)?.title ?? route.lesson })
       if (route.page === "exam") items.push({ label: "Exam" })
     }

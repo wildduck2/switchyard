@@ -106,24 +106,13 @@ export function TerminalDock({ onClose, className }: { onClose?: () => void; cla
           <span className="truncate">{sb.label}</span>
         </span>
         <div className="ms-auto flex items-center">
-          <Confirm
-            title={copy.reset.title}
-            description={copy.reset.text}
-            action="Reset"
-            onConfirm={() => reset("soft")}
-          >
+          <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
             <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground" disabled={!sb.ready}>
               <RotateCcwIcon className="size-3.5" />
               Reset
             </Button>
           </Confirm>
-          <Confirm
-            title={copy.recreate.title}
-            description={copy.recreate.text}
-            action="Recreate"
-            destructive
-            onConfirm={() => reset("hard")}
-          >
+          <Confirm title={copy.recreate.title} description={copy.recreate.text} action="Recreate" destructive onConfirm={() => reset("hard")}>
             <span>
               <IconAction label="Recreate from scratch" disabled={sb.state.status !== "connected" || busy}>
                 <Trash2Icon className="size-3.5" />

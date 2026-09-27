@@ -86,9 +86,7 @@ export function ConnectSteps({ compact = false }: { compact?: boolean }) {
       <li className="flex gap-3">
         <Step n={1} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p>
-            Have Docker running on your machine, then start the runner from a clone of this repo. It needs Bun 1.3 or newer.
-          </p>
+          <p>Have Docker running on your machine, then start the runner from a clone of this repo. It needs Bun 1.3 or newer.</p>
           <CommandLine text={cmd} />
         </div>
       </li>
@@ -104,7 +102,13 @@ export function ConnectSteps({ compact = false }: { compact?: boolean }) {
               setCode("")
             }}
           >
-            <Input value={code} onChange={(e) => setCode(e.currentTarget.value)} placeholder="Pairing code" className="h-9 font-mono" aria-label="Pairing code" />
+            <Input
+              value={code}
+              onChange={(e) => setCode(e.currentTarget.value)}
+              placeholder="Pairing code"
+              className="h-9 font-mono"
+              aria-label="Pairing code"
+            />
             <Button type="submit" disabled={!code.trim()}>
               <PlugZapIcon />
               Pair

@@ -5,7 +5,14 @@ const courses = [
   {
     id: "docker",
     modules: [
-      { id: "containers-from-zero", aliases: ["m01"], lessons: [{ id: "what-is-a-container", aliases: [] }, { id: "moved-in", aliases: ["m04/old-name"] }] },
+      {
+        id: "containers-from-zero",
+        aliases: ["m01"],
+        lessons: [
+          { id: "what-is-a-container", aliases: [] },
+          { id: "moved-in", aliases: ["m04/old-name"] },
+        ],
+      },
       { id: "storage", aliases: ["m06"], lessons: [{ id: "volumes", aliases: ["named-volumes"] }] },
     ],
   },

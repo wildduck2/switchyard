@@ -1,16 +1,16 @@
-'use client'
+"use client"
 
-import { loadDomAnimation } from '@gentleduck/motion/motion-features'
-import { useMotionPreset } from '@gentleduck/motion/motion-presets'
-import { scaleIn } from '@gentleduck/motion/presets/scale-in'
-import { springBouncy } from '@gentleduck/motion/transitions/springs'
-import type { Variants } from '@gentleduck/variants'
-import { LazyMotion, m } from 'motion/react'
-import React from 'react'
-import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from './empty'
-import type { emptyMediaVariants } from './empty.constants'
+import { loadDomAnimation } from "@gentleduck/motion/motion-features"
+import { useMotionPreset } from "@gentleduck/motion/motion-presets"
+import { scaleIn } from "@gentleduck/motion/presets/scale-in"
+import { springBouncy } from "@gentleduck/motion/transitions/springs"
+import type { Variants } from "@gentleduck/variants"
+import { LazyMotion, m } from "motion/react"
+import React from "react"
+import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "./empty"
+import type { emptyMediaVariants } from "./empty.constants"
 
-const MotionEmpty = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'>>((props, ref) => {
+const MotionEmpty = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
   return (
     <LazyMotion features={loadDomAnimation}>
@@ -20,12 +20,9 @@ const MotionEmpty = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'>
     </LazyMotion>
   )
 })
-MotionEmpty.displayName = 'MotionEmpty'
+MotionEmpty.displayName = "MotionEmpty"
 
-const MotionEmptyMedia = React.forwardRef<
-  HTMLDivElement,
-  React.ComponentProps<'div'> & Variants.VariantProps<typeof emptyMediaVariants>
->((props, ref) => {
+const MotionEmptyMedia = React.forwardRef<HTMLDivElement, React.ComponentProps<"div"> & Variants.VariantProps<typeof emptyMediaVariants>>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.05 })
   return (
     <LazyMotion features={loadDomAnimation}>
@@ -35,9 +32,9 @@ const MotionEmptyMedia = React.forwardRef<
     </LazyMotion>
   )
 })
-MotionEmptyMedia.displayName = 'MotionEmptyMedia'
+MotionEmptyMedia.displayName = "MotionEmptyMedia"
 
-const MotionEmptyTitle = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'>>((props, ref) => {
+const MotionEmptyTitle = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.1 })
   return (
     <LazyMotion features={loadDomAnimation}>
@@ -47,9 +44,9 @@ const MotionEmptyTitle = React.forwardRef<HTMLDivElement, React.ComponentProps<'
     </LazyMotion>
   )
 })
-MotionEmptyTitle.displayName = 'MotionEmptyTitle'
+MotionEmptyTitle.displayName = "MotionEmptyTitle"
 
-const MotionEmptyDescription = React.forwardRef<HTMLDivElement, React.ComponentProps<'p'>>((props, ref) => {
+const MotionEmptyDescription = React.forwardRef<HTMLDivElement, React.ComponentProps<"p">>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.15 })
   return (
     <LazyMotion features={loadDomAnimation}>
@@ -59,9 +56,9 @@ const MotionEmptyDescription = React.forwardRef<HTMLDivElement, React.ComponentP
     </LazyMotion>
   )
 })
-MotionEmptyDescription.displayName = 'MotionEmptyDescription'
+MotionEmptyDescription.displayName = "MotionEmptyDescription"
 
-const MotionEmptyContent = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'>>((props, ref) => {
+const MotionEmptyContent = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.2 })
   return (
     <LazyMotion features={loadDomAnimation}>
@@ -71,6 +68,6 @@ const MotionEmptyContent = React.forwardRef<HTMLDivElement, React.ComponentProps
     </LazyMotion>
   )
 })
-MotionEmptyContent.displayName = 'MotionEmptyContent'
+MotionEmptyContent.displayName = "MotionEmptyContent"
 
 export { MotionEmpty, MotionEmptyContent, MotionEmptyDescription, MotionEmptyMedia, MotionEmptyTitle }

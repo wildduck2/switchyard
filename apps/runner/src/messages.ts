@@ -57,7 +57,15 @@ export function parseClientMsg(raw: string | Buffer): ClientMsg | null {
       if (!id(m.id) || !text(m.cmd) || !opt(m.node, node) || !opt(m.timeoutMs, (x): x is number => int(x, 1, 300_000))) return null
       return clean({ t: "exec" as const, id: m.id, cmd: m.cmd, node: m.node, timeoutMs: m.timeoutMs })
     case "write":
-      if (!id(m.id) || !text(m.path) || !m.path.startsWith("/") || !text(m.content) || !opt(m.mode, (x): x is number => int(x, 0, 0o7777)) || !opt(m.node, node)) return null
+      if (
+        !id(m.id) ||
+        !text(m.path) ||
+        !m.path.startsWith("/") ||
+        !text(m.content) ||
+        !opt(m.mode, (x): x is number => int(x, 0, 0o7777)) ||
+        !opt(m.node, node)
+      )
+        return null
       return clean({ t: "write" as const, id: m.id, path: m.path, content: m.content, mode: m.mode, node: m.node })
     case "reset":
       return id(m.id) && (m.mode === "soft" || m.mode === "hard") ? { t: "reset", id: m.id, mode: m.mode } : null

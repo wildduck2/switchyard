@@ -67,7 +67,21 @@ function ExamLink({ course, module, active }: { course: Course; module: Module; 
   )
 }
 
-function ModuleItem({ course, module, index, route, open, onToggle }: { course: Course; module: Module; index: number; route: Route; open: boolean; onToggle: () => void }) {
+function ModuleItem({
+  course,
+  module,
+  index,
+  route,
+  open,
+  onToggle,
+}: {
+  course: Course
+  module: Module
+  index: number
+  route: Route
+  open: boolean
+  onToggle: () => void
+}) {
   const p = useModuleProgress(course, module)
   const here = "module" in route && route.course === course.id && route.module === module.id
   const planned = p.ready === 0
@@ -118,7 +132,9 @@ function CourseTree({ course, route }: { course: Course; route: Route }) {
           {modulesByPart(course).map((g) => (
             <Fragment key={g.part ?? ""}>
               {g.part && (
-                <li className="px-2 pt-2.5 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground/80 uppercase group-data-[collapsible=icon]:hidden">{g.part}</li>
+                <li className="px-2 pt-2.5 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground/80 uppercase group-data-[collapsible=icon]:hidden">
+                  {g.part}
+                </li>
               )}
               {g.modules.map(({ module: m, index }) => (
                 <ModuleItem

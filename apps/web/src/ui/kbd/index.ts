@@ -1,2 +1,2 @@
-export { Kbd, KbdGroup } from './kbd'
-export { MotionKbd } from './motion-kbd'
+export { Kbd, KbdGroup } from "./kbd"
+export { MotionKbd } from "./motion-kbd"

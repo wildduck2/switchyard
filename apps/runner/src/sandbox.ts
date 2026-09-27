@@ -99,7 +99,15 @@ export class Sandbox extends EventEmitter {
     const nodes = [...this.nodeInfo.values()].sort((a, b) => a.n - b.n)
     const phase = status.phase ?? (!nodes.length ? "stopped" : nodes.every((n) => n.phase === "ready") ? "ready" : "starting")
     const a = this.active
-    this.info = { phase, message: status.message, profile: a?.lp.profile.name ?? null, memory: a?.memory, nodes, ports: a?.ports ?? [], startedAt: a?.startedAt }
+    this.info = {
+      phase,
+      message: status.message,
+      profile: a?.lp.profile.name ?? null,
+      memory: a?.memory,
+      nodes,
+      ports: a?.ports ?? [],
+      startedAt: a?.startedAt,
+    }
     this.emit("info", this.info)
   }
 
@@ -180,7 +188,10 @@ export class Sandbox extends EventEmitter {
     if (!haveBase) await this.pullBase(p.base)
 
     this.log(`Preparing the ${p.title} sandbox image`)
-    const base = (await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(p.base)}/json`))!
+    const base = (await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>(
+      "GET",
+      `/images/${encodeURIComponent(p.base)}/json`,
+    ))!
     const tmp = (await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
       body: { Image: p.base, Entrypoint: ["sh", "-c"], Cmd: [`set -e\n${p.prepare}`], Labels: { [LABEL]: "builder" } },
     }))!
@@ -196,16 +207,20 @@ export class Sandbox extends EventEmitter {
         throw new Error(`Preparing the ${p.title} image failed (exit ${wait.StatusCode}):\n${tail}`)
       }
       const [repo, version] = tag.split(":")
-      await this.docker.buffer("POST", `/commit?container=${tmp.Id}&repo=${encodeURIComponent(repo)}&tag=${version}&comment=${encodeURIComponent("switchyard sandbox")}`, {
-        body: {
-          Entrypoint: p.entrypoint,
-          Cmd: [],
-          Env: base.Config.Env ?? [],
-          WorkingDir: "/root",
-          Volumes: base.Config.Volumes ?? {},
-          Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name },
+      await this.docker.buffer(
+        "POST",
+        `/commit?container=${tmp.Id}&repo=${encodeURIComponent(repo)}&tag=${version}&comment=${encodeURIComponent("switchyard sandbox")}`,
+        {
+          body: {
+            Entrypoint: p.entrypoint,
+            Cmd: [],
+            Env: base.Config.Env ?? [],
+            WorkingDir: "/root",
+            Volumes: base.Config.Volumes ?? {},
+            Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name },
+          },
         },
-      })
+      )
       this.log(`Built ${tag}`)
       return tag
     } finally {
@@ -289,7 +304,9 @@ export class Sandbox extends EventEmitter {
       const state = await this.docker.json<{ State: { Running: boolean; ExitCode: number } }>("GET", `/containers/${id}/json`)
       if (!state?.State.Running) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${id}/logs?stdout=1&stderr=1&tail=15`))
-        throw new Error(`Node ${n} stopped while starting (exit ${state?.State.ExitCode}). ${(logs.stderr || logs.stdout).trim().split("\n").slice(-3).join(" ")}`)
+        throw new Error(
+          `Node ${n} stopped while starting (exit ${state?.State.ExitCode}). ${(logs.stderr || logs.stdout).trim().split("\n").slice(-3).join(" ")}`,
+        )
       }
       await sleep(500)
     }
@@ -299,7 +316,14 @@ export class Sandbox extends EventEmitter {
   private async execRaw(container: string, cmd: string[], timeoutMs: number): Promise<ExecResult> {
     const secs = Math.max(1, Math.ceil(timeoutMs / 1000))
     const ex = (await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
-      body: { AttachStdout: true, AttachStderr: true, Tty: false, WorkingDir: "/root", Env: ["HOME=/root"], Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd] },
+      body: {
+        AttachStdout: true,
+        AttachStderr: true,
+        Tty: false,
+        WorkingDir: "/root",
+        Env: ["HOME=/root"],
+        Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd],
+      },
     }))!
     const started = Date.now()
     const raw = await this.docker.buffer("POST", `/exec/${ex.Id}/start`, { body: { Detach: false, Tty: false }, timeoutMs: timeoutMs + 5000 })

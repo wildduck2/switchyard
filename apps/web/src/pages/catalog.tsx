@@ -26,7 +26,9 @@ function useLastLesson() {
     if (!s.last) return null
     const course = getCourse(s.last.split("/")[0])
     const l = course && flatLessons(course).find((x) => x.key === s.last)
-    return l ? { href: `#/learn/${l.course.id}/${l.module.id}/${l.lesson.id}`, course: l.course.title, title: l.lesson.title, done: !!s.lessons[l.key]?.completed } : null
+    return l
+      ? { href: `#/learn/${l.course.id}/${l.module.id}/${l.lesson.id}`, course: l.course.title, title: l.lesson.title, done: !!s.lessons[l.key]?.completed }
+      : null
   })
 }
 
@@ -39,7 +41,9 @@ function ContinueCard() {
         <PlayIcon className="size-4" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-xs text-muted-foreground">{last.done ? "Last visited" : "Continue where you left off"} · {last.course}</span>
+        <span className="text-xs text-muted-foreground">
+          {last.done ? "Last visited" : "Continue where you left off"} · {last.course}
+        </span>
         <span className="truncate font-medium">{last.title}</span>
       </span>
       <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -119,7 +123,11 @@ function CourseCard({ course }: { course: Course }) {
 
 const STEPS = [
   { icon: BookOpenTextIcon, title: "Read one idea at a time", text: "Short lessons built on the official docs, with diagrams and real terminal output." },
-  { icon: TerminalSquareIcon, title: "Do it in a real sandbox", text: "A private machine on your computer, set up per course. Tasks are checked by inspecting what you actually did." },
+  {
+    icon: TerminalSquareIcon,
+    title: "Do it in a real sandbox",
+    text: "A private machine on your computer, set up per course. Tasks are checked by inspecting what you actually did.",
+  },
   { icon: FileCheck2Icon, title: "Prove it in the exam", text: "Each module ends with a timed theory part and a practical part graded in the sandbox." },
 ]
 
@@ -134,7 +142,8 @@ export function CatalogPage() {
         </Badge>
         <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-balance md:text-4xl">Learn infrastructure by running it.</h1>
         <p className="max-w-2xl text-base leading-7 text-muted-foreground">
-          Lessons that teach from zero, a terminal wired to a sandbox on your own machine, and exams that check what you really did. When you are done, the sandbox is wiped clean.
+          Lessons that teach from zero, a terminal wired to a sandbox on your own machine, and exams that check what you really did. When you are done, the
+          sandbox is wiped clean.
         </p>
       </section>
 
@@ -169,16 +178,18 @@ export function CatalogPage() {
           </CardFooter>
         </Card>
         <div className="grid gap-4 md:grid-cols-3">
-        {STEPS.map((s, i) => (
-          <div key={s.title} className="flex flex-col gap-2 rounded-xl border p-5">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground tabular-nums">{i + 1}</span>
-              <s.icon className="size-4" />
+          {STEPS.map((s, i) => (
+            <div key={s.title} className="flex flex-col gap-2 rounded-xl border p-5">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span className="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground tabular-nums">
+                  {i + 1}
+                </span>
+                <s.icon className="size-4" />
+              </div>
+              <h3 className="font-semibold">{s.title}</h3>
+              <p className="text-sm leading-6 text-muted-foreground">{s.text}</p>
             </div>
-            <h3 className="font-semibold">{s.title}</h3>
-            <p className="text-sm leading-6 text-muted-foreground">{s.text}</p>
-          </div>
-        ))}
+          ))}
         </div>
       </section>
     </div>

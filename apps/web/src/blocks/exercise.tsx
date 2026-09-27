@@ -36,7 +36,10 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
     setBusy(true)
     setResult(null)
     try {
-      await runner.writeFile(item.file, code.endsWith("\n") ? code : `${code}\n`, { mode: item.lang === "shell" || item.file.endsWith(".sh") ? 0o755 : 0o644, node })
+      await runner.writeFile(item.file, code.endsWith("\n") ? code : `${code}\n`, {
+        mode: item.lang === "shell" || item.file.endsWith(".sh") ? 0o755 : 0o644,
+        node,
+      })
       if (item.before) {
         const r = await runner.exec(item.before, { node, timeoutMs: 60_000 })
         if (r.code !== 0) throw new Error(`Could not prepare the check: ${(r.stderr || r.stdout).trim().split("\n").slice(-2).join(" ")}`)

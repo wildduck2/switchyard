@@ -26,8 +26,16 @@ function portRanges(ports: number[]) {
 }
 
 const FACTS = [
-  { icon: LaptopIcon, title: "Runs on your machine", text: "The runner is a small Bun program. It starts sandboxes with your Docker and talks to this page, nothing else." },
-  { icon: LayersIcon, title: "Apart from your own work", text: "Every node is a container with its own filesystem and network. Nothing you do there touches your files or your containers." },
+  {
+    icon: LaptopIcon,
+    title: "Runs on your machine",
+    text: "The runner is a small Bun program. It starts sandboxes with your Docker and talks to this page, nothing else.",
+  },
+  {
+    icon: LayersIcon,
+    title: "Apart from your own work",
+    text: "Every node is a container with its own filesystem and network. Nothing you do there touches your files or your containers.",
+  },
   { icon: RotateCcwIcon, title: "Clean after every session", text: "Reset empties the sandbox. Stopping the runner removes it entirely." },
   { icon: LockKeyholeIcon, title: "Local and paired", text: "It listens on 127.0.0.1 only and answers pages that know the pairing code it prints." },
 ]
@@ -41,7 +49,8 @@ export function SandboxPage() {
       <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>
         <p className="max-w-2xl text-base leading-7 text-muted-foreground">
-          Tasks and exams run against real systems in a sandbox on your machine. Lessons ask for the kind of sandbox they need, and everything you create in it stays inside and disappears when you reset.
+          Tasks and exams run against real systems in a sandbox on your machine. Lessons ask for the kind of sandbox they need, and everything you create in it
+          stays inside and disappears when you reset.
         </p>
       </header>
 
@@ -140,7 +149,9 @@ export function SandboxPage() {
           {s.logs.length > 0 && (
             <details className="text-sm">
               <summary className="cursor-pointer text-muted-foreground">Runner log</summary>
-              <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{s.logs.join("\n")}</pre>
+              <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                {s.logs.join("\n")}
+              </pre>
             </details>
           )}
         </div>
@@ -154,7 +165,12 @@ export function SandboxPage() {
           <h2 className="text-lg font-semibold">Profiles</h2>
           <div className="grid gap-4 md:grid-cols-2">
             {s.profiles.map((p) => (
-              <ProfileCard key={p.name} profile={p} running={s.sandbox.profile} busy={s.sandbox.phase === "starting" || s.sandbox.phase === "building" || s.sandbox.phase === "resetting"} />
+              <ProfileCard
+                key={p.name}
+                profile={p}
+                running={s.sandbox.profile}
+                busy={s.sandbox.phase === "starting" || s.sandbox.phase === "building" || s.sandbox.phase === "resetting"}
+              />
             ))}
           </div>
         </section>
@@ -173,8 +189,8 @@ export function SandboxPage() {
       <section className="flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
         <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="leading-6 text-muted-foreground">
-          Each profile says what its sandbox can do on your machine, and nodes are capped at the profile's CPUs and memory (change with <code className="font-mono">--cpus</code> and{" "}
-          <code className="font-mono">--memory</code>). Only run the runner from a copy of this project you trust.
+          Each profile says what its sandbox can do on your machine, and nodes are capped at the profile's CPUs and memory (change with{" "}
+          <code className="font-mono">--cpus</code> and <code className="font-mono">--memory</code>). Only run the runner from a copy of this project you trust.
         </p>
       </section>
     </div>

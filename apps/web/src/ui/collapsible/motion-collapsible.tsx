@@ -1,16 +1,16 @@
-'use client'
+"use client"
 
-import { cn } from '@gentleduck/libs/cn'
-import { loadDomAnimation } from '@gentleduck/motion/motion-features'
-import { heightAuto } from '@gentleduck/motion/presets/height-auto'
-import { tweenExpand } from '@gentleduck/motion/transitions/tweens'
-import { LazyMotion, m } from 'motion/react'
-import * as React from 'react'
-import { useCollapsible } from './collapsible'
+import { cn } from "@gentleduck/libs/cn"
+import { loadDomAnimation } from "@gentleduck/motion/motion-features"
+import { heightAuto } from "@gentleduck/motion/presets/height-auto"
+import { tweenExpand } from "@gentleduck/motion/transitions/tweens"
+import { LazyMotion, m } from "motion/react"
+import * as React from "react"
+import { useCollapsible } from "./collapsible"
 
 const MotionCollapsibleContent = React.forwardRef<
   HTMLDivElement,
-  Omit<React.HTMLAttributes<HTMLDivElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'>
+  Omit<React.HTMLAttributes<HTMLDivElement>, "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart">
 >(({ children, className, ...props }, ref) => {
   const { open, contentId } = useCollapsible()
 
@@ -20,18 +20,19 @@ const MotionCollapsibleContent = React.forwardRef<
         animate={open ? heightAuto.open : heightAuto.closed}
         initial={false}
         transition={tweenExpand}
-        style={{ overflow: 'hidden' }}
+        style={{ overflow: "hidden" }}
         aria-hidden={!open}
         inert={!open || undefined}
         data-slot="collapsible-content"
         id={contentId}
         ref={ref}
-        {...props}>
+        {...props}
+      >
         <div className={cn(className)}>{children}</div>
       </m.section>
     </LazyMotion>
   )
 })
-MotionCollapsibleContent.displayName = 'MotionCollapsibleContent'
+MotionCollapsibleContent.displayName = "MotionCollapsibleContent"
 
 export { MotionCollapsibleContent }

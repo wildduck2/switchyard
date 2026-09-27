@@ -20,7 +20,8 @@ const titleOf = (id: string) =>
 /** copy the template into courses/<id>, filling in __ID__ and __TITLE__; returns the new folder */
 export async function newCourse(id: string | undefined, opts: { root?: string; log?: (s: string) => void } = {}): Promise<string> {
   const log = opts.log ?? console.log
-  if (!id || !/^[a-z][a-z0-9-]*$/.test(id)) throw new Error(`"${id ?? ""}" is not a course id: use lowercase letters, digits and dashes, starting with a letter`)
+  if (!id || !/^[a-z][a-z0-9-]*$/.test(id))
+    throw new Error(`"${id ?? ""}" is not a course id: use lowercase letters, digits and dashes, starting with a letter`)
   const root = opts.root ?? findRoot(process.cwd())
   const dir = path.join(root, "courses", id)
   if (await fs.exists(dir)) throw new Error(`courses/${id} already exists`)

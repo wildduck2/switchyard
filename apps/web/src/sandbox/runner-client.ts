@@ -159,7 +159,11 @@ class RunnerClient {
       }
       this.pending.clear()
       // a runner on another protocol version closes with 4004
-      if (ev.code === 4004) this.set({ status: "denied", deniedReason: this.state.deniedReason ?? "The runner speaks another protocol version. Update it: git pull && bun install" })
+      if (ev.code === 4004)
+        this.set({
+          status: "denied",
+          deniedReason: this.state.deniedReason ?? "The runner speaks another protocol version. Update it: git pull && bun install",
+        })
       if (this.state.status === "denied") return
       this.set({ status: "offline" })
       this.scheduleRetry()

@@ -14,7 +14,10 @@ export const aliasMap = buildAliasMap(courses)
 
 export const known: Known = {
   module: (c, m) => !!getCourse(c)?.modules.some((x) => x.id === m),
-  lesson: (c, m, l) => !!getCourse(c)?.modules.find((x) => x.id === m)?.lessons.some((x) => x.id === l),
+  lesson: (c, m, l) =>
+    !!getCourse(c)
+      ?.modules.find((x) => x.id === m)
+      ?.lessons.some((x) => x.id === l),
 }
 
 export const lessonKey = (course: string, module: string, lesson: string) => `${course}/${module}/${lesson}`
@@ -31,7 +34,8 @@ export interface FlatLesson {
 /** every ready lesson of a course in order */
 export function flatLessons(course: Course): FlatLesson[] {
   const out: FlatLesson[] = []
-  for (const m of course.modules) for (const l of m.lessons) if (l.ready) out.push({ course, module: m, lesson: l, key: lessonKey(course.id, m.id, l.id), index: out.length })
+  for (const m of course.modules)
+    for (const l of m.lessons) if (l.ready) out.push({ course, module: m, lesson: l, key: lessonKey(course.id, m.id, l.id), index: out.length })
   return out
 }
 

@@ -1,4 +1,4 @@
-import type { Toaster as Sonner } from 'sonner'
+import type { Toaster as Sonner } from "sonner"
 
 export type IToasterProps = React.ComponentProps<typeof Sonner>
 export type ToasterProps = IToasterProps

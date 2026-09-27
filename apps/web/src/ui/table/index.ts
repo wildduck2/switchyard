@@ -1,4 +1,4 @@
-export { MotionTable, MotionTableRow } from './motion-table'
+export { MotionTable, MotionTableRow } from "./motion-table"
 export {
   Table,
   TableBody,
@@ -8,4 +8,4 @@ export {
   TableHead,
   TableHeader,
   TableRow,
-} from './table'
+} from "./table"

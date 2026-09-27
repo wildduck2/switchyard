@@ -7,7 +7,8 @@ import { list, type Obj, regexOk, str, texts } from "./yaml"
 function node(o: Obj, file: string, line: number | null): { node?: number } {
   const v = o.node
   if (v === undefined) return {}
-  if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > MAX_NODES) throw new ContentError(file, line, `"node" must be a whole number from 1 to ${MAX_NODES}`)
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > MAX_NODES)
+    throw new ContentError(file, line, `"node" must be a whole number from 1 to ${MAX_NODES}`)
   return { node: v }
 }
 

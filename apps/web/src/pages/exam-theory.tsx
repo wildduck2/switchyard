@@ -1,4 +1,15 @@
-import { ArrowLeftIcon, ArrowRightIcon, CheckCircle2Icon, CircleXIcon, ClockIcon, FileCheck2Icon, FlagIcon, RotateCcwIcon, TimerIcon, TrophyIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckCircle2Icon,
+  CircleXIcon,
+  ClockIcon,
+  FileCheck2Icon,
+  FlagIcon,
+  RotateCcwIcon,
+  TimerIcon,
+  TrophyIcon,
+} from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -19,7 +30,8 @@ function newAttempt(exam: Exam): ExamAttempt {
   const picked = seededOrder(exam.questions.length, id).slice(0, n)
   const questions = picked.map((i) => exam.questions[i].id)
   const orders: Record<string, number[]> = {}
-  for (const q of exam.questions) if (q.kind === "quiz" && questions.includes(q.id)) orders[q.id] = q.shuffle ? seededOrder(q.options.length, id + q.id) : q.options.map((_, i) => i)
+  for (const q of exam.questions)
+    if (q.kind === "quiz" && questions.includes(q.id)) orders[q.id] = q.shuffle ? seededOrder(q.options.length, id + q.id) : q.options.map((_, i) => i)
   const now = Date.now()
   return { id, started: now, deadline: now + exam.minutes * 60_000, questions, orders, answers: {} }
 }
@@ -74,7 +86,12 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
         <span className="text-sm font-semibold">
           Question {i + 1} of {attempt.questions.length}
         </span>
-        <span className={cn("ms-auto inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-sm tabular-nums", left < 120_000 && "border-warning/50 text-warning")}>
+        <span
+          className={cn(
+            "ms-auto inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-sm tabular-nums",
+            left < 120_000 && "border-warning/50 text-warning",
+          )}
+        >
           <TimerIcon className="size-3.5" />
           {clock(left)}
         </span>
@@ -140,7 +157,11 @@ function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attemp
         ) : null}
         <Confirm
           title="Submit your answers?"
-          description={unanswered ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} still unanswered and will count as wrong.` : "You answered every question. You cannot change answers after submitting."}
+          description={
+            unanswered
+              ? `${unanswered} question${unanswered === 1 ? " is" : "s are"} still unanswered and will count as wrong.`
+              : "You answered every question. You cannot change answers after submitting."
+          }
           action="Submit"
           onConfirm={() => finish(exam, examId, attempt)}
         >
@@ -170,7 +191,14 @@ function Review({ exam, attempt }: { exam: Exam; attempt: ExamAttempt }) {
               <InlineMarkdown className="leading-7 font-medium">{`${n + 1}. ${q.question}`}</InlineMarkdown>
             </div>
             {q.kind === "quiz" ? (
-              <OptionList item={q} order={attempt.orders[id] ?? q.options.map((_, i) => i)} selected={(a as number[]) ?? []} onToggle={() => {}} reveal="all" disabled />
+              <OptionList
+                item={q}
+                order={attempt.orders[id] ?? q.options.map((_, i) => i)}
+                selected={(a as number[]) ?? []}
+                onToggle={() => {}}
+                reveal="all"
+                disabled
+              />
             ) : (
               <div className="flex flex-col gap-1 text-sm">
                 <span>
@@ -246,7 +274,12 @@ export function Theory({ exam, examId }: { exam: Exam; examId: string }) {
           <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
             Attempts:
             {finished.map((a) => (
-              <button key={a.id} type="button" onClick={() => setReviewing(a.id)} className={cn("rounded px-1.5 tabular-nums hover:bg-accent", a.passed ? "text-success" : "")}>
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setReviewing(a.id)}
+                className={cn("rounded px-1.5 tabular-nums hover:bg-accent", a.passed ? "text-success" : "")}
+              >
                 {Math.round(a.score ?? 0)}%
               </button>
             ))}

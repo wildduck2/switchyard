@@ -1,6 +1,6 @@
-'use client'
+"use client"
 
-import { useKeyBind } from '@gentleduck/vim/react'
+import { useKeyBind } from "@gentleduck/vim/react"
 
 /**
  * Renderless component that binds a global keyboard shortcut while mounted

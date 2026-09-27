@@ -1,29 +1,16 @@
-'use client'
+"use client"
 
-import { cn } from '@gentleduck/libs/cn'
-import { checkersStylePattern } from '@gentleduck/motion/variants'
-import { useSvgIndicator } from '@gentleduck/primitives/checkers'
-import type { IDirection } from '@gentleduck/primitives/direction'
-import { useDirection } from '@gentleduck/primitives/direction'
-import * as React from 'react'
-import { Label } from '../label'
-import type { CheckedState, ICheckboxGroupProps, ICheckboxProps, ICheckboxWithLabelProps } from './checkbox.types'
+import { cn } from "@gentleduck/libs/cn"
+import { checkersStylePattern } from "@gentleduck/motion/variants"
+import { useSvgIndicator } from "@gentleduck/primitives/checkers"
+import type { IDirection } from "@gentleduck/primitives/direction"
+import { useDirection } from "@gentleduck/primitives/direction"
+import * as React from "react"
+import { Label } from "../label"
+import type { CheckedState, ICheckboxGroupProps, ICheckboxProps, ICheckboxWithLabelProps } from "./checkbox.types"
 
 const Checkbox = React.forwardRef<HTMLInputElement, ICheckboxProps>(
-  (
-    {
-      className,
-      indicator,
-      checkedIndicator,
-      style,
-      checked: controlledChecked,
-      defaultChecked = false,
-      onCheckedChange,
-      dir,
-      ...props
-    },
-    ref,
-  ) => {
+  ({ className, indicator, checkedIndicator, style, checked: controlledChecked, defaultChecked = false, onCheckedChange, dir, ...props }, ref) => {
     const direction = useDirection(dir as IDirection.Kind)
     const { indicatorReady, checkedIndicatorReady, inputStyle, SvgIndicator } = useSvgIndicator({
       checkedIndicator,
@@ -40,7 +27,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, ICheckboxProps>(
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: changeCheckedState is stable and defined in render scope
     React.useEffect(() => {
-      if (ref && typeof ref !== 'function' && checked === 'indeterminate' && ref.current) {
+      if (ref && typeof ref !== "function" && checked === "indeterminate" && ref.current) {
         ref.current.indeterminate = true
         changeCheckedState(checked, ref.current)
       }
@@ -48,14 +35,14 @@ const Checkbox = React.forwardRef<HTMLInputElement, ICheckboxProps>(
     }, [checked, ref])
 
     function changeCheckedState(state: CheckedState, input: HTMLInputElement) {
-      if (state === 'indeterminate') {
+      if (state === "indeterminate") {
         input.indeterminate = true
         input.checked = false
       } else {
         input.indeterminate = false
         input.checked = state as boolean
       }
-      input.setAttribute('data-checked', `${state}`)
+      input.setAttribute("data-checked", `${state}`)
     }
 
     return (
@@ -65,27 +52,27 @@ const Checkbox = React.forwardRef<HTMLInputElement, ICheckboxProps>(
             checkersStylePattern({
               indicatorState:
                 indicatorReady && checkedIndicatorReady
-                  ? 'both'
+                  ? "both"
                   : indicatorReady
-                    ? 'indicatorReady'
+                    ? "indicatorReady"
                     : checkedIndicatorReady
-                      ? 'checkedIndicatorReady'
-                      : 'default',
-              type: 'checkbox',
+                      ? "checkedIndicatorReady"
+                      : "default",
+              type: "checkbox",
             }),
-            'transition-all transition-discrete duration-[200ms,150ms] ease-(--gentleduck-motion-ease)',
-            '[&:before,&:after]:transition-gpu [&:before,&:after]:duration-200 [&:before,&:after]:ease-[cubic-bezier(0.34,1.56,0.64,1)] [&:before,&:after]:will-change-[inherit]',
+            "transition-all transition-discrete duration-[200ms,150ms] ease-(--gentleduck-motion-ease)",
+            "[&:before,&:after]:transition-gpu [&:before,&:after]:duration-200 [&:before,&:after]:ease-[cubic-bezier(0.34,1.56,0.64,1)] [&:before,&:after]:will-change-[inherit]",
             (indicatorReady && checkedIndicatorReady) || indicatorReady
-              ? ''
-              : 'after:mb-0.5 after:h-2.25 after:w-1 after:border-2 after:border-t-0 after:border-l-0 after:bg-transparent',
+              ? ""
+              : "after:mb-0.5 after:h-2.25 after:w-1 after:border-2 after:border-t-0 after:border-l-0 after:bg-transparent",
             'data-[checked="indeterminate"]:border-primary data-[checked="indeterminate"]:bg-primary data-[checked="indeterminate"]:text-primary-foreground',
             'data-[checked="indeterminate"]:after:mask-none data-[checked="indeterminate"]:after:mb-0 data-[checked="indeterminate"]:after:h-0.5 data-[checked="indeterminate"]:after:w-2 data-[checked="indeterminate"]:after:rotate-0 data-[checked="indeterminate"]:after:scale-100 data-[checked="indeterminate"]:after:rounded-full data-[checked="indeterminate"]:after:border-0 data-[checked="indeterminate"]:after:bg-current data-[checked="indeterminate"]:after:opacity-100',
-            'rounded-sm bg-transparent',
+            "rounded-sm bg-transparent",
             className,
           )}
           data-slot="checkbox"
           onChange={(e) => {
-            const nextChecked = e.target.checked ? true : e.target.indeterminate ? 'indeterminate' : false
+            const nextChecked = e.target.checked ? true : e.target.indeterminate ? "indeterminate" : false
             e.target.indeterminate = false
             changeCheckedState(nextChecked, e.target)
             handleChange(nextChecked)
@@ -101,47 +88,39 @@ const Checkbox = React.forwardRef<HTMLInputElement, ICheckboxProps>(
     )
   },
 )
-Checkbox.displayName = 'Checkbox'
+Checkbox.displayName = "Checkbox"
 
-const CheckboxWithLabel = React.forwardRef<HTMLDivElement, Omit<ICheckboxWithLabelProps, 'ref'>>(
-  ({ id, checkbox, label, className, ...props }, ref) => {
-    const { className: labelClassName, ...labelProps } = label
-    return (
-      <div
-        className={cn('flex items-center justify-start gap-2', className)}
-        ref={ref}
-        {...props}
-        data-slot="checkbox-with-label">
-        <Checkbox id={id} {...checkbox} />
-        <Label className={cn('cursor-pointer', labelClassName)} htmlFor={id} {...labelProps} />
-      </div>
-    )
-  },
-)
-CheckboxWithLabel.displayName = 'CheckboxWithLabel'
+const CheckboxWithLabel = React.forwardRef<HTMLDivElement, Omit<ICheckboxWithLabelProps, "ref">>(({ id, checkbox, label, className, ...props }, ref) => {
+  const { className: labelClassName, ...labelProps } = label
+  return (
+    <div className={cn("flex items-center justify-start gap-2", className)} ref={ref} {...props} data-slot="checkbox-with-label">
+      <Checkbox id={id} {...checkbox} />
+      <Label className={cn("cursor-pointer", labelClassName)} htmlFor={id} {...labelProps} />
+    </div>
+  )
+})
+CheckboxWithLabel.displayName = "CheckboxWithLabel"
 
-const CheckboxGroup = React.forwardRef<HTMLDivElement, Omit<ICheckboxGroupProps, 'ref'>>(
-  ({ subtasks, defaults, ...props }, ref) => {
-    const { checkbox, label } = defaults || {}
-    return (
-      <div className={cn('mb-3 flex flex-col gap-2')} {...props} data-slot="checkbox-group" ref={ref}>
-        {subtasks.map(({ id, title, checked }) => (
-          <CheckboxWithLabel
-            checkbox={{
-              ...checkbox,
-              checked,
-              className: 'w-4 h-4 rounded-full border-muted-foreground/80',
-            }}
-            label={{ ...label, children: title }}
-            data-slot="checkbox-with-label"
-            id={id}
-            key={id}
-          />
-        ))}
-      </div>
-    )
-  },
-)
-CheckboxGroup.displayName = 'CheckboxGroup'
+const CheckboxGroup = React.forwardRef<HTMLDivElement, Omit<ICheckboxGroupProps, "ref">>(({ subtasks, defaults, ...props }, ref) => {
+  const { checkbox, label } = defaults || {}
+  return (
+    <div className={cn("mb-3 flex flex-col gap-2")} {...props} data-slot="checkbox-group" ref={ref}>
+      {subtasks.map(({ id, title, checked }) => (
+        <CheckboxWithLabel
+          checkbox={{
+            ...checkbox,
+            checked,
+            className: "w-4 h-4 rounded-full border-muted-foreground/80",
+          }}
+          label={{ ...label, children: title }}
+          data-slot="checkbox-with-label"
+          id={id}
+          key={id}
+        />
+      ))}
+    </div>
+  )
+})
+CheckboxGroup.displayName = "CheckboxGroup"
 
 export { Checkbox, CheckboxGroup, CheckboxWithLabel }

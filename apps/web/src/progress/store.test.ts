@@ -37,7 +37,15 @@ test("the practical passes once its tasks and its checklist are done", () => {
 const map = buildAliasMap([{ id: "docker", modules: [{ id: "storage", aliases: ["m06"], lessons: [{ id: "volumes", aliases: [] }] }] }] as never)
 
 test("a v1 store migrates on load", () => {
-  const s = loadState(JSON.stringify({ v: 1, lessons: { "docker/m06/volumes": { started: 1, items: {} } }, exams: { "docker/m06": { attempts: [], practical: {} } }, last: "docker/m06/volumes" }), map)
+  const s = loadState(
+    JSON.stringify({
+      v: 1,
+      lessons: { "docker/m06/volumes": { started: 1, items: {} } },
+      exams: { "docker/m06": { attempts: [], practical: {} } },
+      last: "docker/m06/volumes",
+    }),
+    map,
+  )
   expect(Object.keys(s.lessons)).toEqual(["docker/storage/volumes"])
   expect(Object.keys(s.exams)).toEqual(["docker/storage"])
   expect(s.last).toBe("docker/storage/volumes")

@@ -6,6 +6,6 @@ export {
   CardFooter,
   CardHeader,
   CardTitle,
-} from './card'
+} from "./card"
 
-export { MotionCard, MotionCardContent, MotionCardFooter, MotionCardHeader } from './motion-card'
+export { MotionCard, MotionCardContent, MotionCardFooter, MotionCardHeader } from "./motion-card"

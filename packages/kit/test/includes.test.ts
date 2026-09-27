@@ -3,7 +3,11 @@ import { describe, expect, it } from "bun:test"
 import { expandIncludes } from "../src/compiler"
 
 describe("expandIncludes", () => {
-  const files: Record<string, string> = { "m/shared/a.sh": "echo a\n\necho b\n", "m/shared/outer.sh": "@include inner.sh\necho outer", "m/shared/inner.sh": "echo inner" }
+  const files: Record<string, string> = {
+    "m/shared/a.sh": "echo a\n\necho b\n",
+    "m/shared/outer.sh": "@include inner.sh\necho outer",
+    "m/shared/inner.sh": "echo inner",
+  }
   const read = (p: string) => {
     if (!(p in files)) throw new Error("missing")
     return files[p]

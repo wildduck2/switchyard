@@ -46,7 +46,12 @@ export function ModuleCard({ course, module, index, open }: { course: Course; mo
   return (
     <section className={cn("overflow-hidden rounded-xl border bg-card", planned && "bg-card/60")}>
       <a href={`#/learn/${course.id}/${module.id}`} className="flex items-start gap-4 border-b px-5 py-4 transition-colors hover:bg-accent/40">
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums", planned ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground")}>
+        <span
+          className={cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums",
+            planned ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground",
+          )}
+        >
           {index + 1}
         </span>
         <span className="min-w-0 flex-1">
@@ -78,7 +83,10 @@ export function ModuleCard({ course, module, index, open }: { course: Course; mo
             <LessonRow key={l.id} course={course} module={module} lesson={l} n={i + 1} />
           ))}
           {module.hasExam && (
-            <a href={`#/learn/${course.id}/${module.id}/exam`} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/60">
+            <a
+              href={`#/learn/${course.id}/${module.id}/exam`}
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/60"
+            >
               <FileCheck2Icon className={cn("size-4", p.examPassed ? "text-success" : "text-muted-foreground")} />
               <span className="flex-1">Module exam</span>
               <span className="text-xs text-muted-foreground">{p.examScore !== null ? `best ${Math.round(p.examScore)}%` : "theory and practical"}</span>

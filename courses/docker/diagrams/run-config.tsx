@@ -4,7 +4,14 @@ import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 export function EntrypointAndCmd({ caption }: { caption?: string }) {
   const rows = [
     { cmd: "docker run nginx:alpine", ep: "/docker-entrypoint.sh", args: "nginx -g 'daemon off;'", epTone: "accent", argTone: "muted", note: "image defaults" },
-    { cmd: "docker run nginx:alpine nginx -v", ep: "/docker-entrypoint.sh", args: "nginx -v", epTone: "accent", argTone: "strong", note: "arguments replace CMD" },
+    {
+      cmd: "docker run nginx:alpine nginx -v",
+      ep: "/docker-entrypoint.sh",
+      args: "nginx -v",
+      epTone: "accent",
+      argTone: "strong",
+      note: "arguments replace CMD",
+    },
     { cmd: "docker run --entrypoint ls nginx:alpine /", ep: "ls", args: "/", epTone: "strong", argTone: "strong", note: "CMD is cleared too" },
     { cmd: 'docker run --entrypoint "" nginx:alpine id', ep: "(none)", args: "id", epTone: "plain", argTone: "strong", note: "no entrypoint at all" },
   ] as const
@@ -24,7 +31,12 @@ export function EntrypointAndCmd({ caption }: { caption?: string }) {
         return (
           <g key={r.cmd}>
             <Box x={4} y={y} w={336} h={46} tone="plain" label={r.cmd} mono />
-            <Arrow points={[[340, y + 23], [370, y + 23]]} />
+            <Arrow
+              points={[
+                [340, y + 23],
+                [370, y + 23],
+              ]}
+            />
             <Box x={372} y={y} w={180} h={46} tone={r.epTone} label={r.ep} mono dashed={r.ep === "(none)"} />
             <Text x={563} y={y + 23} bold size={16} muted>
               +
@@ -55,7 +67,14 @@ export function EnvPrecedence({ caption }: { caption?: string }) {
           <Box x={20} y={200 - i * 52} w={430} h={42} tone={l.tone} label={l.label} sub={l.sub} />
         </g>
       ))}
-      <Arrow points={[[476, 230], [476, 48]]} tone="strong" label="" />
+      <Arrow
+        points={[
+          [476, 230],
+          [476, 48],
+        ]}
+        tone="strong"
+        label=""
+      />
       <Text x={490} y={48} anchor="start" bold size={12}>
         higher priority wins
       </Text>
@@ -83,7 +102,8 @@ export function RestartPolicies({ caption }: { caption?: string }) {
     { x: 380, t: "process exits non-zero" },
     { x: 580, t: "daemon restarts" },
   ]
-  const tone = (s: string): "success" | "warning" | "muted" => (s.startsWith("restarts") || s.startsWith("starts again") ? "success" : s.startsWith("unless") ? "warning" : "muted")
+  const tone = (s: string): "success" | "warning" | "muted" =>
+    s.startsWith("restarts") || s.startsWith("starts again") ? "success" : s.startsWith("unless") ? "warning" : "muted"
   return (
     <Figure viewBox="0 0 760 300" label="What each restart policy does" caption={caption}>
       <Text x={96} y={20} bold size={12} mono>
@@ -121,9 +141,21 @@ export function ResourceLimits({ caption }: { caption?: string }) {
       <Box x={54} y={92} w={290} h={40} tone="accent" label="-m 128m" sub="memory ceiling: over it, the OOM killer" />
       <Box x={54} y={146} w={290} h={40} tone="accent" label="--cpus 0.5" sub="half a CPU per 100 ms period, then throttled" />
       <Box x={54} y={200} w={290} h={40} tone="accent" label="--pids-limit 64" sub="fork fails past 64 processes" />
-      <Arrow points={[[364, 112], [430, 112]]} />
+      <Arrow
+        points={[
+          [364, 112],
+          [430, 112],
+        ]}
+      />
       <Box x={430} y={70} w={296} h={84} tone="success" label="cgroup of the container" sub="memory.max, cpu.max, pids.max" />
-      <Arrow points={[[578, 154], [578, 196]]} label="docker stats" labelAt={[636, 176]} />
+      <Arrow
+        points={[
+          [578, 154],
+          [578, 196],
+        ]}
+        label="docker stats"
+        labelAt={[636, 176]}
+      />
       <Box x={430} y={196} w={296} h={62} tone="plain" label="usage you can watch" sub="MEM USAGE / LIMIT, CPU %, PIDS" />
     </Figure>
   )

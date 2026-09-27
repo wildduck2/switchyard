@@ -8,7 +8,9 @@ const heads = (...keys: string[]) => new Map(keys.map((k) => [k, { minutes: 5 }]
 
 it("resolves status, order, parts, aliases and sandbox per module and lesson", () => {
   const c = compileCourse(
-    yaml("  - id: basics\n    part: Foundations\n    aliases: [m01]\n    title: B\n    lessons:\n      - { id: a, title: A }\n      - { id: b, title: B, aliases: [m09/old-b] }\n  - id: swarm\n    title: S\n    sandbox: { nodes: 3 }\n    lessons:\n      - { id: s, title: S }\n"),
+    yaml(
+      "  - id: basics\n    part: Foundations\n    aliases: [m01]\n    title: B\n    lessons:\n      - { id: a, title: A }\n      - { id: b, title: B, aliases: [m09/old-b] }\n  - id: swarm\n    title: S\n    sandbox: { nodes: 3 }\n    lessons:\n      - { id: s, title: S }\n",
+    ),
     "course.yaml",
     new Map([
       ["basics/a", { minutes: 5 }],
@@ -26,7 +28,13 @@ it("resolves status, order, parts, aliases and sandbox per module and lesson", (
 })
 
 it("gives planned lessons the module's sandbox and reads draft, order and notes", () => {
-  const c = compileCourse(yaml("  - id: m\n    title: M\n    lessons: [{ id: later, title: Later }]\n", "status: draft\norder: 5\nsandboxNotes: Runs locally.\nsandbox: none"), "course.yaml", heads(), new Set(), P)
+  const c = compileCourse(
+    yaml("  - id: m\n    title: M\n    lessons: [{ id: later, title: Later }]\n", "status: draft\norder: 5\nsandboxNotes: Runs locally.\nsandbox: none"),
+    "course.yaml",
+    heads(),
+    new Set(),
+    P,
+  )
   expect(c).toMatchObject({ status: "draft", order: 5, sandboxNotes: "Runs locally.", sandbox: null })
   expect(c.modules[0].lessons[0]).toMatchObject({ ready: false, sandbox: null })
 })

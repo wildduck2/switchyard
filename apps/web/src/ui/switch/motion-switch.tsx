@@ -1,28 +1,28 @@
-'use client'
+"use client"
 
-import { cn } from '@gentleduck/libs/cn'
-import { loadDomAnimation } from '@gentleduck/motion/motion-features'
-import { springBouncy } from '@gentleduck/motion/transitions/springs'
-import type { IDirection } from '@gentleduck/primitives/direction'
-import { useDirection } from '@gentleduck/primitives/direction'
-import { LazyMotion, m } from 'motion/react'
-import * as React from 'react'
+import { cn } from "@gentleduck/libs/cn"
+import { loadDomAnimation } from "@gentleduck/motion/motion-features"
+import { springBouncy } from "@gentleduck/motion/transitions/springs"
+import type { IDirection } from "@gentleduck/primitives/direction"
+import { useDirection } from "@gentleduck/primitives/direction"
+import { LazyMotion, m } from "motion/react"
+import * as React from "react"
 
 const TRACK_TRANSITION = { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const } as const
 const THUMB_TRANSITION = {
   x: { ...springBouncy, mass: 0.6 },
-  scaleX: { type: 'tween', duration: 0.12, ease: 'easeOut' },
-  scaleY: { type: 'tween', duration: 0.12, ease: 'easeOut' },
+  scaleX: { type: "tween", duration: 0.12, ease: "easeOut" },
+  scaleY: { type: "tween", duration: 0.12, ease: "easeOut" },
 } as const
 
 const MotionSwitch = React.forwardRef<
   HTMLInputElement,
-  Omit<React.HTMLProps<HTMLInputElement>, 'ref' | 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'> & {
+  Omit<React.HTMLProps<HTMLInputElement>, "ref" | "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart"> & {
     onCheckedChange?: (checked: boolean) => void
   }
 >(({ className, onCheckedChange, onChange, checked, defaultChecked, dir, disabled, style, ...props }, ref) => {
   const direction = useDirection(dir as IDirection.Kind)
-  const isRtl = direction === 'rtl'
+  const isRtl = direction === "rtl"
   const isControlled = checked !== undefined
   const [internalChecked, setInternalChecked] = React.useState<boolean>(defaultChecked ?? false)
   const value = isControlled ? (checked ?? false) : internalChecked
@@ -40,12 +40,12 @@ const MotionSwitch = React.forwardRef<
   const releasePress = React.useCallback(() => setPressed(false), [])
   const handlePointerDown = React.useCallback(() => setPressed(true), [])
 
-  const stretchOrigin = !value ? (isRtl ? 'right center' : 'left center') : isRtl ? 'left center' : 'right center'
+  const stretchOrigin = !value ? (isRtl ? "right center" : "left center") : isRtl ? "left center" : "right center"
 
   const trackAnimate = React.useMemo(
     () => ({
-      backgroundColor: value ? 'var(--primary)' : 'var(--border)',
-      borderColor: value ? 'var(--primary)' : 'var(--border)',
+      backgroundColor: value ? "var(--primary)" : "var(--border)",
+      borderColor: value ? "var(--primary)" : "var(--border)",
     }),
     [value],
   )
@@ -57,11 +57,11 @@ const MotionSwitch = React.forwardRef<
       <m.label
         dir={direction}
         data-slot="switch"
-        data-state={value ? 'checked' : 'unchecked'}
+        data-state={value ? "checked" : "unchecked"}
         className={cn(
-          'relative inline-flex h-[1.75em] w-[3em] shrink-0 cursor-pointer items-center rounded-full border p-[0.125em]',
-          'ring-offset-background focus-within:outline-hidden focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
-          disabled && 'pointer-events-none cursor-not-allowed opacity-50',
+          "relative inline-flex h-[1.75em] w-[3em] shrink-0 cursor-pointer items-center rounded-full border p-[0.125em]",
+          "ring-offset-background focus-within:outline-hidden focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2",
+          disabled && "pointer-events-none cursor-not-allowed opacity-50",
           className,
         )}
         style={style}
@@ -72,7 +72,8 @@ const MotionSwitch = React.forwardRef<
         onPointerDown={disabled ? undefined : handlePointerDown}
         onPointerUp={releasePress}
         onPointerLeave={releasePress}
-        onPointerCancel={releasePress}>
+        onPointerCancel={releasePress}
+      >
         <input
           ref={ref}
           type="checkbox"
@@ -91,7 +92,7 @@ const MotionSwitch = React.forwardRef<
           className="pointer-events-none block size-[1.375em] rounded-full bg-background shadow-sm"
           style={thumbStyle}
           animate={{
-            x: value ? (isRtl ? '-1.25em' : '1.25em') : '0em',
+            x: value ? (isRtl ? "-1.25em" : "1.25em") : "0em",
             scaleX: pressed ? 1.3 : 1,
             scaleY: pressed ? 0.92 : 1,
           }}
@@ -101,6 +102,6 @@ const MotionSwitch = React.forwardRef<
     </LazyMotion>
   )
 })
-MotionSwitch.displayName = 'MotionSwitch'
+MotionSwitch.displayName = "MotionSwitch"
 
 export { MotionSwitch }

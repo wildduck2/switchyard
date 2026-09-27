@@ -6,6 +6,6 @@ export {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from './breadcrumb'
+} from "./breadcrumb"
 
-export { MotionBreadcrumbItem, MotionBreadcrumbList, MotionBreadcrumbSeparator } from './motion-breadcrumb'
+export { MotionBreadcrumbItem, MotionBreadcrumbList, MotionBreadcrumbSeparator } from "./motion-breadcrumb"

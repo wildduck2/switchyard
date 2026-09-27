@@ -140,7 +140,13 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
               {sb.label}
             </Button>
             {terminal && (
-              <Button variant="ghost" size="icon" onClick={() => setOpen(!open)} aria-label={open ? "Hide the terminal" : "Show the terminal"} aria-pressed={open}>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setOpen(!open)}
+                aria-label={open ? "Hide the terminal" : "Show the terminal"}
+                aria-pressed={open}
+              >
                 {open ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
               </Button>
             )}

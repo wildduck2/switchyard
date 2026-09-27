@@ -5,7 +5,10 @@ export type { ExecResult }
 
 /** trim, drop a leading "$ " prompt, collapse runs of whitespace */
 export function normalizeCommand(s: string) {
-  return s.trim().replace(/^\$\s*/, "").replace(/\s+/g, " ")
+  return s
+    .trim()
+    .replace(/^\$\s*/, "")
+    .replace(/\s+/g, " ")
 }
 
 export function gradeCommand(item: CommandItem, input: string) {
@@ -50,7 +53,9 @@ export function evaluateCheck(check: Check, res: ExecResult): CheckOutcome {
     return { ok: false, reason: `Exit code ${res.code}, expected ${check.exit}.`, got: out || normalizeOutput(res.stderr) }
   }
   if (check.expect !== undefined) {
-    return out === normalizeOutput(check.expect) ? { ok: true } : { ok: false, reason: "The output is not what the check expects.", got: out || normalizeOutput(res.stderr) }
+    return out === normalizeOutput(check.expect)
+      ? { ok: true }
+      : { ok: false, reason: "The output is not what the check expects.", got: out || normalizeOutput(res.stderr) }
   }
   if (check.match !== undefined) {
     const re = new RegExp(`^(?:${check.match})$`)

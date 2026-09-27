@@ -45,7 +45,7 @@ export function useModuleProgress(course: Course, m: Module) {
       examPassed: e ? examPassed(e, true) : false,
       examScore: e ? (bestAttempt(e)?.score ?? null) : null,
     }
-  }, )
+  })
 }
 
 export function useCourseProgress(course: Course) {
@@ -62,7 +62,19 @@ export function useCourseProgress(course: Course) {
   })
 }
 
-export function ProgressRing({ value, size = 36, stroke = 3.5, className, children }: { value: number; size?: number; stroke?: number; className?: string; children?: React.ReactNode }) {
+export function ProgressRing({
+  value,
+  size = 36,
+  stroke = 3.5,
+  className,
+  children,
+}: {
+  value: number
+  size?: number
+  stroke?: number
+  className?: string
+  children?: React.ReactNode
+}) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   return (

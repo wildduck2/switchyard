@@ -1,10 +1,10 @@
-import type { IDirection } from '@gentleduck/primitives/direction'
-import type { Dispatch, SetStateAction } from 'react'
+import type { IDirection } from "@gentleduck/primitives/direction"
+import type { Dispatch, SetStateAction } from "react"
 
 export type SidebarDirection = IDirection.Kind
 
 export interface ISidebarContextProps {
-  state: 'expanded' | 'collapsed'
+  state: "expanded" | "collapsed"
   open: boolean
   setOpen: Dispatch<SetStateAction<boolean>>
   openMobile: boolean
@@ -15,17 +15,17 @@ export interface ISidebarContextProps {
 }
 export type SidebarContextProps = ISidebarContextProps
 
-export interface ISidebarProviderProps extends React.ComponentProps<'div'> {
+export interface ISidebarProviderProps extends React.ComponentProps<"div"> {
   defaultOpen?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
 export type SidebarProviderProps = ISidebarProviderProps
 
-export interface ISidebarProps extends React.ComponentProps<'div'> {
-  side?: 'left' | 'right'
-  variant?: 'sidebar' | 'floating' | 'inset'
-  collapsible?: 'offcanvas' | 'icon' | 'none'
+export interface ISidebarProps extends React.ComponentProps<"div"> {
+  side?: "left" | "right"
+  variant?: "sidebar" | "floating" | "inset"
+  collapsible?: "offcanvas" | "icon" | "none"
   mobileTitle?: string
   mobileDescription?: string
 }

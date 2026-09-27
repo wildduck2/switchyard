@@ -1,11 +1,11 @@
-'use client'
+"use client"
 
-import { cn } from '@gentleduck/libs/cn'
-import type { IDirection } from '@gentleduck/primitives/direction'
-import { useDirection } from '@gentleduck/primitives/direction'
-import { MountMinimal } from '@gentleduck/primitives/mount'
-import * as React from 'react'
-import { Button } from '../button'
+import { cn } from "@gentleduck/libs/cn"
+import type { IDirection } from "@gentleduck/primitives/direction"
+import { useDirection } from "@gentleduck/primitives/direction"
+import { MountMinimal } from "@gentleduck/primitives/mount"
+import * as React from "react"
+import { Button } from "../button"
 
 const CollapsibleContext = React.createContext<{
   open: boolean
@@ -19,7 +19,7 @@ const CollapsibleContext = React.createContext<{
 export function useCollapsible() {
   const context = React.useContext(CollapsibleContext)
   if (!context) {
-    throw new Error('useCollapsible must be used within a Collapsible')
+    throw new Error("useCollapsible must be used within a Collapsible")
   }
   return context
 }
@@ -49,7 +49,7 @@ const Collapsible = React.forwardRef<
   )
 
   const handleClick = React.useCallback(() => {
-    const nextOpen = triggerRef.current?.getAttribute('data-open') === 'true'
+    const nextOpen = triggerRef.current?.getAttribute("data-open") === "true"
     onOpenChange?.(nextOpen)
   }, [onOpenChange])
 
@@ -61,8 +61,8 @@ const Collapsible = React.forwardRef<
 
   React.useEffect(() => {
     const node = triggerRef.current
-    node?.addEventListener('click', handleClick)
-    return () => node?.removeEventListener('click', handleClick)
+    node?.addEventListener("click", handleClick)
+    return () => node?.removeEventListener("click", handleClick)
   }, [handleClick])
 
   const ctxValue = React.useMemo(
@@ -73,90 +73,90 @@ const Collapsible = React.forwardRef<
   return (
     <CollapsibleContext.Provider value={ctxValue}>
       <div
-        className={cn('flex flex-col gap-2', className)}
+        className={cn("flex flex-col gap-2", className)}
         dir={direction}
         data-slot="collapsible"
         ref={(node) => {
           ;(wrapperRef as React.RefObject<HTMLDivElement | null>).current = node
-          if (typeof ref === 'function') {
+          if (typeof ref === "function") {
             ref(node)
           } else if (ref) {
             ref.current = node
           }
         }}
         {...props}
-        data-open={open}>
+        data-open={open}
+      >
         {children}
       </div>
     </CollapsibleContext.Provider>
   )
 })
-Collapsible.displayName = 'Collapsible'
+Collapsible.displayName = "Collapsible"
 
-const CollapsibleTrigger = React.forwardRef<HTMLButtonElement, React.ComponentPropsWithoutRef<typeof Button>>(
-  ({ children, onClick, ...props }, ref) => {
-    const { open, onOpenChange, triggerRef, contentId } = useCollapsible()
-
-    return (
-      <Button
-        aria-controls={contentId}
-        aria-expanded={open}
-        data-open={open}
-        data-slot="collapsible-trigger"
-        onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
-          onOpenChange?.(!open)
-          onClick?.(e)
-        }}
-        ref={(node) => {
-          ;(triggerRef as React.RefObject<HTMLButtonElement | null>).current = node
-          if (typeof ref === 'function') {
-            ref(node)
-          } else if (ref) {
-            ref.current = node
-          }
-        }}
-        variant="ghost"
-        {...props}>
-        {children}
-      </Button>
-    )
-  },
-)
-CollapsibleTrigger.displayName = 'CollapsibleTrigger'
-
-const CollapsibleContent = React.forwardRef<
-  HTMLElement,
-  React.HTMLAttributes<HTMLDivElement> & { forceMount?: boolean }
->(({ children, forceMount = false, className, ...props }, ref) => {
-  const { open, contentRef, contentId } = useCollapsible()
+const CollapsibleTrigger = React.forwardRef<HTMLButtonElement, React.ComponentPropsWithoutRef<typeof Button>>(({ children, onClick, ...props }, ref) => {
+  const { open, onOpenChange, triggerRef, contentId } = useCollapsible()
 
   return (
-    <section
-      aria-hidden={!open}
-      className={cn(
-        'h-0 overflow-hidden transition-all data-[open=true]:h-auto',
-        'transition-all transition-discrete duration-[200ms,150ms] ease-(--gentleduck-motion-ease)',
-        className,
-      )}
+    <Button
+      aria-controls={contentId}
+      aria-expanded={open}
       data-open={open}
-      inert={!open || undefined}
-      data-slot="collapsible-content"
-      id={contentId}
+      data-slot="collapsible-trigger"
+      onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+        onOpenChange?.(!open)
+        onClick?.(e)
+      }}
       ref={(node) => {
-        ;(contentRef as React.RefObject<HTMLDivElement | null>).current = node as HTMLDivElement
-        if (typeof ref === 'function') {
+        ;(triggerRef as React.RefObject<HTMLButtonElement | null>).current = node
+        if (typeof ref === "function") {
           ref(node)
         } else if (ref) {
           ref.current = node
         }
       }}
-      {...props}>
-      <MountMinimal forceMount={forceMount} open={open} ref={contentRef as never}>
-        {children}
-      </MountMinimal>
-    </section>
+      variant="ghost"
+      {...props}
+    >
+      {children}
+    </Button>
   )
 })
-CollapsibleContent.displayName = 'CollapsibleContent'
+CollapsibleTrigger.displayName = "CollapsibleTrigger"
+
+const CollapsibleContent = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLDivElement> & { forceMount?: boolean }>(
+  ({ children, forceMount = false, className, ...props }, ref) => {
+    const { open, contentRef, contentId } = useCollapsible()
+
+    return (
+      <section
+        aria-hidden={!open}
+        className={cn(
+          "h-0 overflow-hidden transition-all data-[open=true]:h-auto",
+          "transition-all transition-discrete duration-[200ms,150ms] ease-(--gentleduck-motion-ease)",
+          className,
+        )}
+        data-open={open}
+        inert={!open || undefined}
+        data-slot="collapsible-content"
+        id={contentId}
+        ref={(node) => {
+          ;(contentRef as React.RefObject<HTMLDivElement | null>).current = node as HTMLDivElement
+          if (typeof ref === "function") {
+            ref(node)
+          } else if (ref) {
+            ref.current = node
+          }
+        }}
+        {...props}
+      >
+        <MountMinimal forceMount={forceMount} open={open} ref={contentRef as never}>
+          {children}
+        </MountMinimal>
+      </section>
+    )
+  },
+)
+CollapsibleContent.displayName = "CollapsibleContent"
 
 export { Collapsible, CollapsibleContent, CollapsibleTrigger }

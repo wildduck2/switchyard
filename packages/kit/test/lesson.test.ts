@@ -48,7 +48,9 @@ describe("compileLesson", () => {
   it("rejects duplicate ids, bad regexes and inconsistent command answers", () => {
     const q = "```quiz\nid: same\nquestion: Q\noptions:\n  - text: a\n    correct: true\n  - b\n```\n"
     expect(() => lesson(q + q)).toThrow(/duplicate item id "same"/)
-    expect(() => lesson("```task\nid: t\ntitle: T\ngoal: G\nchecks:\n  - name: c\n    run: 'true'\n    match: '('\n```")).toThrow(/not a valid regular expression/)
+    expect(() => lesson("```task\nid: t\ntitle: T\ngoal: G\nchecks:\n  - name: c\n    run: 'true'\n    match: '('\n```")).toThrow(
+      /not a valid regular expression/,
+    )
     expect(() => lesson("```command\nid: c\nquestion: Q\naccept: [docker ps -a]\npattern: '^docker ps$'\n```")).toThrow(/does not match its own pattern/)
   })
 
@@ -63,15 +65,21 @@ describe("compileLesson", () => {
   })
 
   it("reads sources and resources, and rejects bad links", () => {
-    const fm = (res: string) =>
-      `id: x\ntitle: X\nsources:\n  - title: Run\n    url: https://docs.docker.com/engine/containers/run/\nresources:\n${res}`
-    const ok = lesson("Body", fm("  - title: namespaces(7)\n    url: https://man7.org/linux/man-pages/man7/namespaces.7.html\n    kind: reference\n    note: The kernel side."))
+    const fm = (res: string) => `id: x\ntitle: X\nsources:\n  - title: Run\n    url: https://docs.docker.com/engine/containers/run/\nresources:\n${res}`
+    const ok = lesson(
+      "Body",
+      fm("  - title: namespaces(7)\n    url: https://man7.org/linux/man-pages/man7/namespaces.7.html\n    kind: reference\n    note: The kernel side."),
+    )
     expect(ok.sources).toEqual([{ title: "Run", url: "https://docs.docker.com/engine/containers/run/" }])
-    expect(ok.resources).toEqual([{ title: "namespaces(7)", url: "https://man7.org/linux/man-pages/man7/namespaces.7.html", kind: "reference", note: "The kernel side." }])
+    expect(ok.resources).toEqual([
+      { title: "namespaces(7)", url: "https://man7.org/linux/man-pages/man7/namespaces.7.html", kind: "reference", note: "The kernel side." },
+    ])
     expect(() => lesson("B", fm("  - title: A\n    url: https://example.com/a\n    kind: podcast"))).toThrow(/kind "podcast"/)
     expect(() => lesson("B", fm("  - title: A\n    url: http://example.com/a\n    kind: article"))).toThrow(/https/)
     expect(() => lesson("B", fm("  - title: A\n    url: https://docs.docker.com/engine/containers/run\n    kind: docs"))).toThrow(/listed twice/)
-    expect(() => lesson("B", fm("  - title: A\n    url: https://example.com/a\n    kind: article\n    note: See [this](https://x.y)"))).toThrow(/cannot contain links/)
+    expect(() => lesson("B", fm("  - title: A\n    url: https://example.com/a\n    kind: article\n    note: See [this](https://x.y)"))).toThrow(
+      /cannot contain links/,
+    )
   })
 
   it("reads the lesson head", () => {
@@ -87,15 +95,29 @@ const three = { profile: "docker", nodes: 3 }
 describe("course format v2 blocks", () => {
   it("compiles a checklist and rejects duplicate entry ids", () => {
     const l = lesson("```checklist\nid: c1\ntitle: Settings\nitems:\n  - id: mem\n    text: Set **memory**\n  - id: cpu\n    text: Set CPUs\n```")
-    expect(l.blocks[0]).toEqual({ kind: "checklist", id: "c1", title: "Settings", intro: undefined, items: [{ id: "mem", text: "Set **memory**" }, { id: "cpu", text: "Set CPUs" }] })
+    expect(l.blocks[0]).toEqual({
+      kind: "checklist",
+      id: "c1",
+      title: "Settings",
+      intro: undefined,
+      items: [
+        { id: "mem", text: "Set **memory**" },
+        { id: "cpu", text: "Set CPUs" },
+      ],
+    })
     expect(() => lesson("```checklist\nid: c1\ntitle: T\nitems:\n  - { id: a, text: x }\n  - { id: a, text: y }\n```")).toThrow(/duplicate checklist item "a"/)
     expect(() => lesson("```checklist\nid: c1\ntitle: T\n```")).toThrow(/at least one item/)
   })
 
   it("bounds node on tasks, checks and sh fences by the effective requirement", () => {
     const task = (extra: string) => `\`\`\`task\nid: t\ntitle: T\ngoal: G\n${extra}checks:\n  - name: c\n    run: "true"\n    node: 2\n\`\`\``
-    expect(compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 3\n")}`, "x.md", { sandbox: three }).blocks[0]).toMatchObject({ node: 3, checks: [{ node: 2 }] })
-    expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${task("")}`, "x.md", { sandbox: one })).toThrow(/x.md:\d+: check "c" uses node 2, but this lesson's sandbox has 1 node/)
+    expect(compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 3\n")}`, "x.md", { sandbox: three }).blocks[0]).toMatchObject({
+      node: 3,
+      checks: [{ node: 2 }],
+    })
+    expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${task("")}`, "x.md", { sandbox: one })).toThrow(
+      /x.md:\d+: check "c" uses node 2, but this lesson's sandbox has 1 node/,
+    )
     expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 4\n")}`, "x.md", { sandbox: three })).toThrow(/task "t" uses node 4/)
     expect(() => compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 0\n")}`, "x.md")).toThrow(/"node" must be a whole number from 1 to 9/)
     expect(() => compileLesson("---\nid: x\ntitle: X\n---\n```sh node=3\nls\n```", "x.md", { sandbox: three })).not.toThrow()

@@ -41,10 +41,14 @@ function Outcome({ lessonKey: key, items, next, exam }: { lessonKey: string; ite
         <ul className="flex flex-col gap-1 text-sm">
           {left.map((i) => (
             <li key={i.id}>
-              <a href={`#item-${i.id}`} onClick={(e) => {
-                e.preventDefault()
-                document.getElementById(`item-${i.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              <a
+                href={`#item-${i.id}`}
+                onClick={(e) => {
+                  e.preventDefault()
+                  document.getElementById(`item-${i.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }}
+                className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
                 {"title" in i ? i.title : `A ${KIND_LABEL[i.kind]}`}
               </a>
             </li>
@@ -119,73 +123,88 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
   return (
     <article className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-5 py-10 md:px-8">
       <SandboxGate req={entry.sandbox}>
-      <header className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <a href={`#/learn/${course.id}/${module.id}`} className="font-medium hover:text-foreground">
-            Module {moduleNumber(course, module.id)} · {module.title}
-          </a>
-          <span>·</span>
-          <span>
-            Lesson {pos} of {inModule.length}
-          </span>
-        </div>
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">{lesson.title}</h1>
-        {lesson.summary && <InlineMarkdown className="block text-base leading-7 text-muted-foreground">{lesson.summary}</InlineMarkdown>}
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="outline" size="sm" className="gap-1">
-            <ClockIcon className="size-3" />
-            {lesson.minutes} min
-          </Badge>
-          {Object.entries(counts).map(([k, n]) => (
-            <Badge key={k} variant="secondary" size="sm">
-              {n} {KIND_LABEL[k as Gradable["kind"]]}
-              {n > 1 ? "s" : ""}
-            </Badge>
-          ))}
-        </div>
-        {lesson.objectives.length > 0 && (
-          <div className="rounded-xl border bg-muted/30 px-5 py-4">
-            <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">You will be able to</p>
-            <ul className="flex flex-col gap-1.5 text-sm">
-              {lesson.objectives.map((o, i) => (
-                <li key={i} className="flex gap-2">
-                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  <InlineMarkdown>{o}</InlineMarkdown>
-                </li>
-              ))}
-            </ul>
+        <header className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <a href={`#/learn/${course.id}/${module.id}`} className="font-medium hover:text-foreground">
+              Module {moduleNumber(course, module.id)} · {module.title}
+            </a>
+            <span>·</span>
+            <span>
+              Lesson {pos} of {inModule.length}
+            </span>
           </div>
-        )}
-      </header>
+          <h1 className="text-3xl font-semibold tracking-tight text-balance">{lesson.title}</h1>
+          {lesson.summary && <InlineMarkdown className="block text-base leading-7 text-muted-foreground">{lesson.summary}</InlineMarkdown>}
+          <div className="flex flex-wrap gap-1.5">
+            <Badge variant="outline" size="sm" className="gap-1">
+              <ClockIcon className="size-3" />
+              {lesson.minutes} min
+            </Badge>
+            {Object.entries(counts).map(([k, n]) => (
+              <Badge key={k} variant="secondary" size="sm">
+                {n} {KIND_LABEL[k as Gradable["kind"]]}
+                {n > 1 ? "s" : ""}
+              </Badge>
+            ))}
+          </div>
+          {lesson.objectives.length > 0 && (
+            <div className="rounded-xl border bg-muted/30 px-5 py-4">
+              <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">You will be able to</p>
+              <ul className="flex flex-col gap-1.5 text-sm">
+                {lesson.objectives.map((o, i) => (
+                  <li key={i} className="flex gap-2">
+                    <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <InlineMarkdown>{o}</InlineMarkdown>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </header>
 
-      <div className="flex flex-col">
-        <Blocks blocks={lesson.blocks} lessonKey={key} onItem={() => progress.settle(key, needed.map((i) => i.id))} />
-      </div>
+        <div className="flex flex-col">
+          <Blocks
+            blocks={lesson.blocks}
+            lessonKey={key}
+            onItem={() =>
+              progress.settle(
+                key,
+                needed.map((i) => i.id),
+              )
+            }
+          />
+        </div>
 
-      <LessonResources sources={lesson.sources} resources={lesson.resources} moduleHref={`#/learn/${course.id}/resources?module=${module.id}`} />
+        <LessonResources sources={lesson.sources} resources={lesson.resources} moduleHref={`#/learn/${course.id}/resources?module=${module.id}`} />
 
-      <Outcome lessonKey={key} items={needed} next={nextLink} exam={module.hasExam ? `#/learn/${course.id}/${module.id}/exam` : undefined} />
+        <Outcome lessonKey={key} items={needed} next={nextLink} exam={module.hasExam ? `#/learn/${course.id}/${module.id}/exam` : undefined} />
 
-      <nav className="grid grid-cols-2 gap-3 text-sm">
-        {prev ? (
-          <a href={`#/learn/${course.id}/${prev.module.id}/${prev.lesson.id}`} className="flex flex-col gap-0.5 rounded-lg border px-4 py-3 transition-colors hover:bg-accent/50">
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <ArrowLeftIcon className="size-3" /> Previous
-            </span>
-            <span className="truncate font-medium">{prev.lesson.title}</span>
-          </a>
-        ) : (
-          <span />
-        )}
-        {next && (
-          <a href={`#/learn/${course.id}/${next.module.id}/${next.lesson.id}`} className="flex flex-col items-end gap-0.5 rounded-lg border px-4 py-3 text-end transition-colors hover:bg-accent/50">
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              Next <ArrowRightIcon className="size-3" />
-            </span>
-            <span className="max-w-full truncate font-medium">{next.lesson.title}</span>
-          </a>
-        )}
-      </nav>
+        <nav className="grid grid-cols-2 gap-3 text-sm">
+          {prev ? (
+            <a
+              href={`#/learn/${course.id}/${prev.module.id}/${prev.lesson.id}`}
+              className="flex flex-col gap-0.5 rounded-lg border px-4 py-3 transition-colors hover:bg-accent/50"
+            >
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <ArrowLeftIcon className="size-3" /> Previous
+              </span>
+              <span className="truncate font-medium">{prev.lesson.title}</span>
+            </a>
+          ) : (
+            <span />
+          )}
+          {next && (
+            <a
+              href={`#/learn/${course.id}/${next.module.id}/${next.lesson.id}`}
+              className="flex flex-col items-end gap-0.5 rounded-lg border px-4 py-3 text-end transition-colors hover:bg-accent/50"
+            >
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                Next <ArrowRightIcon className="size-3" />
+              </span>
+              <span className="max-w-full truncate font-medium">{next.lesson.title}</span>
+            </a>
+          )}
+        </nav>
       </SandboxGate>
     </article>
   )
@@ -198,7 +217,12 @@ export function LessonPage({ courseId, moduleId, lessonId }: { courseId: string;
   const state = useLesson(lessonKey(courseId, moduleId, lessonId))
   if (!course || !module || !ref) return <NotFound />
   if (!ref.ready)
-    return <NotFound title={ref.title} text={`This lesson is still being written. It will teach you to ${ref.objective.charAt(0).toLowerCase()}${ref.objective.slice(1)}`} />
+    return (
+      <NotFound
+        title={ref.title}
+        text={`This lesson is still being written. It will teach you to ${ref.objective.charAt(0).toLowerCase()}${ref.objective.slice(1)}`}
+      />
+    )
   if (state.status === "loading")
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-10 md:px-8">
@@ -209,6 +233,7 @@ export function LessonPage({ courseId, moduleId, lessonId }: { courseId: string;
         <Skeleton className="mt-6 h-40 w-full" />
       </div>
     )
-  if (state.status !== "ready") return <NotFound title="Could not load the lesson" text={state.status === "error" ? state.error : "The lesson file is missing."} />
+  if (state.status !== "ready")
+    return <NotFound title="Could not load the lesson" text={state.status === "error" ? state.error : "The lesson file is missing."} />
   return <LessonView course={course} module={module} entry={ref} lesson={state.data} />
 }

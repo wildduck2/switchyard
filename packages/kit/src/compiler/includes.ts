@@ -18,7 +18,8 @@ export function expandIncludes(src: string, file: string, read: (path: string) =
       const m = INCLUDE.exec(line)
       if (!m) return line
       const [, indent, rel] = m
-      if (rel.startsWith("/") || rel.split("/").includes("..")) throw new ContentError(file, i + 1, `@include "${rel}" must be a relative path inside the lesson's folder`)
+      if (rel.startsWith("/") || rel.split("/").includes(".."))
+        throw new ContentError(file, i + 1, `@include "${rel}" must be a relative path inside the lesson's folder`)
       if (depth > 4) throw new ContentError(file, i + 1, `@include "${rel}" is nested too deeply`)
       const target = dir + rel
       let text: string

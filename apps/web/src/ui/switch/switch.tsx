@@ -1,15 +1,15 @@
-'use client'
+"use client"
 
-import { cn } from '@gentleduck/libs/cn'
-import { checkersStylePattern } from '@gentleduck/motion/variants'
-import { useSvgIndicator } from '@gentleduck/primitives/checkers'
-import type { IDirection } from '@gentleduck/primitives/direction'
-import { useDirection } from '@gentleduck/primitives/direction'
-import * as React from 'react'
+import { cn } from "@gentleduck/libs/cn"
+import { checkersStylePattern } from "@gentleduck/motion/variants"
+import { useSvgIndicator } from "@gentleduck/primitives/checkers"
+import type { IDirection } from "@gentleduck/primitives/direction"
+import { useDirection } from "@gentleduck/primitives/direction"
+import * as React from "react"
 
 const Switch = React.forwardRef<
   HTMLInputElement,
-  Omit<React.HTMLProps<HTMLInputElement>, 'ref'> & {
+  Omit<React.HTMLProps<HTMLInputElement>, "ref"> & {
     indicator?: React.ReactElement
     checkedIndicator?: React.ReactElement
     onCheckedChange?: (checked: boolean) => void
@@ -28,20 +28,20 @@ const Switch = React.forwardRef<
           checkersStylePattern({
             indicatorState:
               indicatorReady && checkedIndicatorReady
-                ? 'both'
+                ? "both"
                 : indicatorReady
-                  ? 'indicatorReady'
+                  ? "indicatorReady"
                   : checkedIndicatorReady
-                    ? 'checkedIndicatorReady'
-                    : 'default',
-            type: 'switch',
+                    ? "checkedIndicatorReady"
+                    : "default",
+            type: "switch",
           }),
-          'transition-all transition-discrete duration-[200ms,150ms] ease-(--gentleduck-motion-ease)',
-          '[&:before,&:after]:transition-gpu [&:before,&:after]:duration-[inherit] [&:before,&:after]:ease-[inherit] [&:before,&:after]:will-change-[inherit]',
-          '[&[dir=ltr]:checked]:after:translate-x-full [&[dir=ltr]]:after:translate-x-0',
-          '[&[dir=rtl]:checked]:after:-translate-x-full [&[dir=rtl]]:after:translate-x-0',
-          '[&:checked]:after:origin-left [&:not(:checked)]:after:origin-right',
-          'active:after:scale-x-125 active:after:scale-y-110',
+          "transition-all transition-discrete duration-[200ms,150ms] ease-(--gentleduck-motion-ease)",
+          "[&:before,&:after]:transition-gpu [&:before,&:after]:duration-[inherit] [&:before,&:after]:ease-[inherit] [&:before,&:after]:will-change-[inherit]",
+          "[&[dir=ltr]:checked]:after:translate-x-full [&[dir=ltr]]:after:translate-x-0",
+          "[&[dir=rtl]:checked]:after:-translate-x-full [&[dir=rtl]]:after:translate-x-0",
+          "[&:checked]:after:origin-left [&:not(:checked)]:after:origin-right",
+          "active:after:scale-x-125 active:after:scale-y-110",
           className,
         )}
         onChange={(e) => {
@@ -61,6 +61,6 @@ const Switch = React.forwardRef<
     </>
   )
 })
-Switch.displayName = 'Switch'
+Switch.displayName = "Switch"
 
 export { Switch }

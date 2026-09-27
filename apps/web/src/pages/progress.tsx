@@ -137,7 +137,13 @@ export function ProgressPage() {
             e.currentTarget.value = ""
           }}
         />
-        <Confirm title="Erase all progress?" description="Lessons, answers and exam attempts in this browser are deleted. This cannot be undone." action="Erase" destructive onConfirm={() => progress.clear()}>
+        <Confirm
+          title="Erase all progress?"
+          description="Lessons, answers and exam attempts in this browser are deleted. This cannot be undone."
+          action="Erase"
+          destructive
+          onConfirm={() => progress.clear()}
+        >
           <Button variant="ghost" className="text-destructive">
             <Trash2Icon />
             Erase everything

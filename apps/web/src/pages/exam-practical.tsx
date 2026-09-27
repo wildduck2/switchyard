@@ -81,16 +81,15 @@ export function Practical({ exam, examId }: { exam: Exam; examId: string }) {
       </div>
       {started &&
         tasks.map((t) => (
-          <TaskBlock
-            key={t.id}
-            item={t}
-            exam
-            state={state?.practical[t.id]}
-            onResult={(r) => progress.recordPractical(examId, t.id, r, required)}
-          />
+          <TaskBlock key={t.id} item={t} exam state={state?.practical[t.id]} onResult={(r) => progress.recordPractical(examId, t.id, r, required)} />
         ))}
       {started && checklist && (
-        <ChecklistBlock item={checklist} kind="Practical" state={state?.practical[checklist.id]} onResult={(r) => progress.recordPractical(examId, checklist.id, r, required)} />
+        <ChecklistBlock
+          item={checklist}
+          kind="Practical"
+          state={state?.practical[checklist.id]}
+          onResult={(r) => progress.recordPractical(examId, checklist.id, r, required)}
+        />
       )}
     </section>
   )

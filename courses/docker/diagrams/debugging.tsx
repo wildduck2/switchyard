@@ -3,13 +3,27 @@ import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
 /** stdout and stderr go through a logging driver; docker logs reads them back */
 export function LogFlow({ caption }: { caption?: string }) {
   return (
-    <Figure viewBox="0 0 760 270" label="The app writes to stdout and stderr, Docker hands both streams to the logging driver, and docker logs reads them back" caption={caption}>
+    <Figure
+      viewBox="0 0 760 270"
+      label="The app writes to stdout and stderr, Docker hands both streams to the logging driver, and docker logs reads them back"
+      caption={caption}
+    >
       <Box x={10} y={20} w={200} h={220} tone="muted" label="container" align="top" />
       <Box x={30} y={62} w={160} h={44} tone="plain" label="app" sub="PID 1" />
       <Box x={30} y={130} w={75} h={40} tone="success" label="stdout" mono />
       <Box x={115} y={130} w={75} h={40} tone="warning" label="stderr" mono />
-      <Arrow points={[[68, 106], [68, 130]]} />
-      <Arrow points={[[152, 106], [152, 130]]} />
+      <Arrow
+        points={[
+          [68, 106],
+          [68, 130],
+        ]}
+      />
+      <Arrow
+        points={[
+          [152, 106],
+          [152, 130],
+        ]}
+      />
       <Text x={110} y={210} muted size={11}>
         files are not captured,
       </Text>
@@ -17,12 +31,29 @@ export function LogFlow({ caption }: { caption?: string }) {
         unless linked to stdout
       </Text>
 
-      <Arrow points={[[210, 150], [280, 150]]} label="both" labelAt={[245, 136]} />
+      <Arrow
+        points={[
+          [210, 150],
+          [280, 150],
+        ]}
+        label="both"
+        labelAt={[245, 136]}
+      />
       <Box x={280} y={100} w={200} h={100} tone="strong" label="logging driver" sub="json-file, local, syslog, none..." />
 
-      <Arrow points={[[480, 130], [560, 70]]} />
+      <Arrow
+        points={[
+          [480, 130],
+          [560, 70],
+        ]}
+      />
       <Box x={560} y={40} w={190} h={60} tone="accent" label="files on the host" sub="rotated if configured" />
-      <Arrow points={[[480, 170], [560, 200]]} />
+      <Arrow
+        points={[
+          [480, 170],
+          [560, 200],
+        ]}
+      />
       <Box x={560} y={180} w={190} h={60} tone="plain" label="remote system" sub="syslog, journald, fluentd" />
       <Text x={655} y={262} muted size={11}>
         docker logs reads them back
@@ -45,7 +76,15 @@ export function DebugSidecar({ caption }: { caption?: string }) {
       <Box x={420} y={20} w={330} h={220} tone="accent" label="debug: busybox" sub="--pid container:webdbg --network container:webdbg" align="top" mono />
       <Box x={440} y={80} w={290} h={44} tone="strong" label="ps, wget localhost, nc, ..." mono />
       <Box x={440} y={134} w={290} h={60} tone="plain" label="sees webdbg's processes" sub="and its localhost, ports and interfaces" />
-      <Arrow points={[[420, 110], [340, 110]]} label="shares" labelAt={[380, 96]} tone="strong" />
+      <Arrow
+        points={[
+          [420, 110],
+          [340, 110],
+        ]}
+        label="shares"
+        labelAt={[380, 96]}
+        tone="strong"
+      />
     </Figure>
   )
 }
@@ -60,7 +99,11 @@ export function ExitTriage({ caption }: { caption?: string }) {
     { code: "143", what: "stopped by SIGTERM", look: "usually a normal docker stop" },
   ] as const
   return (
-    <Figure viewBox="0 0 760 320" label="Exit codes point to causes: 125 Docker, 126 and 127 the command, small codes the app, 137 SIGKILL or OOM, 143 SIGTERM" caption={caption}>
+    <Figure
+      viewBox="0 0 760 320"
+      label="Exit codes point to causes: 125 Docker, 126 and 127 the command, small codes the app, 137 SIGKILL or OOM, 143 SIGTERM"
+      caption={caption}
+    >
       <Text x={55} y={18} bold size={12}>
         exit code
       </Text>
@@ -76,7 +119,12 @@ export function ExitTriage({ caption }: { caption?: string }) {
           <g key={r.code}>
             <Box x={10} y={y} w={90} h={46} tone="strong" label={r.code} mono />
             <Box x={110} y={y} w={250} h={46} tone={r.code === "137" ? "danger" : r.code === "125" ? "warning" : "plain"} label={r.what} />
-            <Arrow points={[[360, y + 23], [380, y + 23]]} />
+            <Arrow
+              points={[
+                [360, y + 23],
+                [380, y + 23],
+              ]}
+            />
             <Box x={380} y={y} w={370} h={46} tone="muted" label={r.look} />
           </g>
         )

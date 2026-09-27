@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test"
 import { buildExam, buildLesson, buildResources, checkCourse, type Fs, readOutline } from "../src/build"
 import { parseProfile } from "../src/profile"
 
-const profile = parseProfile("name: docker\ntitle: D\ndescription: d\nbase: b\nprepare: p\nentrypoint: [x]\nshell: [sh]\nready: { run: 'true' }\nreset: 'true'\nnodes: { default: 1, max: 3 }", "p.yaml")
+const profile = parseProfile(
+  "name: docker\ntitle: D\ndescription: d\nbase: b\nprepare: p\nentrypoint: [x]\nshell: [sh]\nready: { run: 'true' }\nreset: 'true'\nnodes: { default: 1, max: 3 }",
+  "p.yaml",
+)
 const env = { folder: "demo", prefix: "courses/demo", profiles: new Map([["docker", profile]]) }
 const mem = (files: Record<string, string>): Fs => ({
   files: () => Object.keys(files),
@@ -11,12 +14,18 @@ const mem = (files: Record<string, string>): Fs => ({
     return files[p]
   },
 })
-const course = "id: demo\ntitle: Demo\nsandbox: { profile: docker, nodes: 1 }\nmodules:\n  - id: one\n    title: One\n    lessons:\n      - { id: hello, title: Hello }\n  - id: swarm\n    title: Swarm\n    sandbox: { nodes: 3 }\n    lessons:\n      - { id: join, title: Join }\n"
+const course =
+  "id: demo\ntitle: Demo\nsandbox: { profile: docker, nodes: 1 }\nmodules:\n  - id: one\n    title: One\n    lessons:\n      - { id: hello, title: Hello }\n  - id: swarm\n    title: Swarm\n    sandbox: { nodes: 3 }\n    lessons:\n      - { id: join, title: Join }\n"
 const lesson = (id: string, body = "Hi") => `---\nid: ${id}\ntitle: T\n---\n${body}\n`
 
 describe("build", () => {
   it("reads the outline and compiles lessons with their effective sandbox", () => {
-    const fs = mem({ "course.yaml": course, "diagrams/names.json": "[]", "modules/one/hello.md": lesson("hello"), "modules/swarm/join.md": lesson("join", "```sh node=3\ndocker swarm join\n```") })
+    const fs = mem({
+      "course.yaml": course,
+      "diagrams/names.json": "[]",
+      "modules/one/hello.md": lesson("hello"),
+      "modules/swarm/join.md": lesson("join", "```sh node=3\ndocker swarm join\n```"),
+    })
     const src = readOutline(fs, env)
     expect(src.course.modules[1].lessons[0]).toMatchObject({ ready: true, sandbox: { nodes: 3 } })
     expect(buildLesson(src, "swarm/join", fs, env).id).toBe("join")
@@ -37,7 +46,9 @@ describe("build", () => {
     ])
   })
   it("rejects a course whose id does not match its folder, and unknown profiles", () => {
-    expect(checkCourse(mem({ "course.yaml": course.replace("id: demo", "id: other") }), env).errors[0]).toMatch(/courses\/demo\/course\.yaml: id "other" must match its folder "demo"/)
+    expect(checkCourse(mem({ "course.yaml": course.replace("id: demo", "id: other") }), env).errors[0]).toMatch(
+      /courses\/demo\/course\.yaml: id "other" must match its folder "demo"/,
+    )
     expect(checkCourse(mem({ "course.yaml": course.replace("profile: docker", "profile: k8s") }), env).errors[0]).toMatch(/unknown sandbox profile "k8s"/)
   })
   it("expands includes relative to the module folder", () => {
@@ -54,7 +65,11 @@ describe("build", () => {
   })
   it("indexes course and lesson links in outline order", () => {
     const links = "---\nid: hello\ntitle: T\nsources: [https://docs.docker.com/engine/]\n---\nHi\n"
-    const fs = mem({ "course.yaml": `${course}resources:\n  - { title: Docs, url: https://docs.docker.com/, kind: docs }\n`, "modules/one/hello.md": links, "modules/swarm/join.md": lesson("join") })
+    const fs = mem({
+      "course.yaml": `${course}resources:\n  - { title: Docs, url: https://docs.docker.com/, kind: docs }\n`,
+      "modules/one/hello.md": links,
+      "modules/swarm/join.md": lesson("join"),
+    })
     const idx = buildResources(readOutline(fs, env), fs, env)
     expect(idx.general.map((r) => r.title)).toEqual(["Docs"])
     expect(idx.lessons.map((l) => `${l.module}/${l.lesson}:${l.sources.length}`)).toEqual(["one/hello:1", "swarm/join:0"])

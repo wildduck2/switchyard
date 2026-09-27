@@ -1,11 +1,7 @@
 {
   "extends": "@switchyard/tsconfig/react.json",
   "compilerOptions": {
-    "types": [
-      "bun"
-    ]
+    "types": ["bun"]
   },
-  "include": [
-    "diagrams"
-  ]
+  "include": ["diagrams"]
 }

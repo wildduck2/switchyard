@@ -12,5 +12,10 @@ it("hashes the recipe and the files", () => {
   const changed = [...d.files.slice(1), { ...d.files[0], content: new TextEncoder().encode("x") }]
   expect(profileHash(d.profile, changed)).not.toBe(d.hash)
   expect(profileHash({ ...d.profile, prepare: "echo" }, d.files)).not.toBe(d.hash)
-  expect(profileHash(d.profile, d.files.map((f, i) => (i === 0 ? { ...f, mode: 0o600 } : f)))).not.toBe(d.hash)
+  expect(
+    profileHash(
+      d.profile,
+      d.files.map((f, i) => (i === 0 ? { ...f, mode: 0o600 } : f)),
+    ),
+  ).not.toBe(d.hash)
 })

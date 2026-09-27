@@ -46,7 +46,9 @@ export function courses(): Plugin {
     return found
   }
   const shipped = () =>
-    [...all().values()].filter((e) => serve || e.src.course.status === "published").sort((a, b) => a.src.course.order - b.src.course.order || a.src.course.title.localeCompare(b.src.course.title))
+    [...all().values()]
+      .filter((e) => serve || e.src.course.status === "published")
+      .sort((a, b) => a.src.course.order - b.src.course.order || a.src.course.title.localeCompare(b.src.course.title))
 
   function virtualCourses() {
     const list = shipped()

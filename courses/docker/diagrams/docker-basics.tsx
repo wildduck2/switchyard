@@ -42,15 +42,34 @@ export function ClientDaemon({ caption }: { caption?: string }) {
   return (
     <Figure viewBox="0 0 760 230" label="The docker CLI talks to the dockerd daemon, which pulls from a registry" caption={caption}>
       <Box x={6} y={85} w={96} h={60} label="You" sub="type commands" />
-      <Arrow points={[[102, 115], [128, 115]]} />
+      <Arrow
+        points={[
+          [102, 115],
+          [128, 115],
+        ]}
+      />
       <Box x={128} y={80} w={112} h={70} tone="strong" label="docker" sub="the client" mono />
-      <Arrow points={[[240, 115], [330, 115]]} label="REST API" labelAt={[285, 101]} />
+      <Arrow
+        points={[
+          [240, 115],
+          [330, 115],
+        ]}
+        label="REST API"
+        labelAt={[285, 101]}
+      />
       <Box x={330} y={20} w={260} h={190} tone="accent" label="dockerd" sub="the daemon" align="top" />
       <Box x={348} y={84} w={108} h={46} label="Images" />
       <Box x={464} y={84} w={108} h={46} label="Containers" />
       <Box x={348} y={140} w={108} h={46} label="Networks" />
       <Box x={464} y={140} w={108} h={46} label="Volumes" />
-      <Arrow points={[[640, 115], [590, 115]]} label="pull" labelAt={[615, 100]} />
+      <Arrow
+        points={[
+          [640, 115],
+          [590, 115],
+        ]}
+        label="pull"
+        labelAt={[615, 100]}
+      />
       <Box x={640} y={80} w={110} h={70} label="Registry" sub="Docker Hub" />
       <Text x={285} y={131} muted size={11}>
         over a socket
@@ -84,7 +103,13 @@ export function ImageLayers({ caption }: { caption?: string }) {
           <Box x={x} y={142} w={160} h={78} tone="plain" dashed label="image layers" sub="shared, not copied" />
         </g>
       ))}
-      <Arrow points={[[300, 181], [380, 181]]} dashed />
+      <Arrow
+        points={[
+          [300, 181],
+          [380, 181],
+        ]}
+        dashed
+      />
       <Text x={470} y={248} muted size={11}>
         Writes go to the container's own layer and disappear when the container is removed.
       </Text>
@@ -155,7 +180,14 @@ export function DockerRunSteps({ caption }: { caption?: string }) {
             <Text x={x + 16} y={44} bold size={11}>
               {i + 1}
             </Text>
-            {i < steps.length - 1 && <Arrow points={[[x + w, 80], [x + w + gap, 80]]} />}
+            {i < steps.length - 1 && (
+              <Arrow
+                points={[
+                  [x + w, 80],
+                  [x + w + gap, 80],
+                ]}
+              />
+            )}
           </g>
         )
       })}
@@ -190,14 +222,73 @@ export function ContainerLifecycle({ caption }: { caption?: string }) {
       <Box x={580} y={70} w={150} h={52} tone="warning" label="exited" mono />
       <Box x={305} y={232} w={150} h={52} tone="danger" dashed label="removed" mono />
 
-      <Arrow points={[[380, 10], [380, 70]]} label="docker run" labelAt={[440, 26]} />
-      <Arrow points={[[105, 10], [105, 70]]} label="docker create" labelAt={[170, 26]} />
-      <Arrow points={[[180, 96], [305, 96]]} label="docker start" labelAt={[242, 84]} />
-      <Arrow points={[[455, 86], [580, 86]]} label="docker stop / kill" labelAt={[517, 74]} />
-      <Arrow points={[[580, 108], [455, 108]]} label="docker start / restart" labelAt={[517, 124]} />
-      <Arrow points={[[655, 122], [655, 258], [455, 258]]} label="docker rm" labelAt={[700, 190]} />
-      <Arrow points={[[105, 122], [105, 258], [305, 258]]} label="docker rm" labelAt={[60, 190]} />
-      <Arrow points={[[380, 122], [380, 232]]} label="docker rm -f" labelAt={[430, 178]} tone="danger" />
+      <Arrow
+        points={[
+          [380, 10],
+          [380, 70],
+        ]}
+        label="docker run"
+        labelAt={[440, 26]}
+      />
+      <Arrow
+        points={[
+          [105, 10],
+          [105, 70],
+        ]}
+        label="docker create"
+        labelAt={[170, 26]}
+      />
+      <Arrow
+        points={[
+          [180, 96],
+          [305, 96],
+        ]}
+        label="docker start"
+        labelAt={[242, 84]}
+      />
+      <Arrow
+        points={[
+          [455, 86],
+          [580, 86],
+        ]}
+        label="docker stop / kill"
+        labelAt={[517, 74]}
+      />
+      <Arrow
+        points={[
+          [580, 108],
+          [455, 108],
+        ]}
+        label="docker start / restart"
+        labelAt={[517, 124]}
+      />
+      <Arrow
+        points={[
+          [655, 122],
+          [655, 258],
+          [455, 258],
+        ]}
+        label="docker rm"
+        labelAt={[700, 190]}
+      />
+      <Arrow
+        points={[
+          [105, 122],
+          [105, 258],
+          [305, 258],
+        ]}
+        label="docker rm"
+        labelAt={[60, 190]}
+      />
+      <Arrow
+        points={[
+          [380, 122],
+          [380, 232],
+        ]}
+        label="docker rm -f"
+        labelAt={[430, 178]}
+        tone="danger"
+      />
       <Text x={517} y={56} muted size={11}>
         (or its main process ends)
       </Text>
@@ -209,12 +300,25 @@ export function PortPublishing({ caption }: { caption?: string }) {
   return (
     <Figure viewBox="0 0 760 250" label="Publishing host port 8080 to container port 80" caption={caption}>
       <Box x={10} y={98} w={140} h={60} label="curl or a browser" sub="localhost:8080" />
-      <Arrow points={[[150, 128], [216, 128]]} />
+      <Arrow
+        points={[
+          [150, 128],
+          [216, 128],
+        ]}
+      />
       <Box x={190} y={16} w={560} h={220} tone="plain" dashed label="Docker host" align="top" />
       <Box x={216} y={98} w={150} h={60} tone="accent" label=":8080" sub="on all interfaces" mono />
       <Box x={460} y={52} w={270} h={160} tone="muted" label="container web" align="top" />
       <Box x={495} y={100} w={200} h={58} tone="strong" label="nginx" sub="listening on :80" />
-      <Arrow points={[[366, 128], [495, 128]]} label="-p 8080:80" labelAt={[430, 114]} tone="strong" />
+      <Arrow
+        points={[
+          [366, 128],
+          [495, 128],
+        ]}
+        label="-p 8080:80"
+        labelAt={[430, 114]}
+        tone="strong"
+      />
       <Text x={291} y={186} muted size={11}>
         -p 127.0.0.1:8080:80
       </Text>
@@ -231,12 +335,31 @@ export function LogsAndExec({ caption }: { caption?: string }) {
       <Box x={16} y={16} w={380} h={218} tone="plain" dashed label="container ticker" align="top" />
       <Box x={40} y={60} w={200} h={58} tone="strong" label="PID 1: the command" sub="main process" />
       <Box x={40} y={150} w={200} h={58} tone="accent" dashed label="PID 7: sh" sub="started by docker exec" />
-      <Arrow points={[[240, 89], [456, 89]]} label="stdout + stderr" labelAt={[330, 75]} />
+      <Arrow
+        points={[
+          [240, 89],
+          [456, 89],
+        ]}
+        label="stdout + stderr"
+        labelAt={[330, 75]}
+      />
       <Box x={456} y={60} w={130} h={58} tone="muted" label="json-file" sub="logging driver" mono />
-      <Arrow points={[[586, 89], [620, 89]]} />
+      <Arrow
+        points={[
+          [586, 89],
+          [620, 89],
+        ]}
+      />
       <Box x={620} y={60} w={126} h={58} label="docker logs" sub="reads it back" mono />
       <Box x={456} y={150} w={290} h={58} label="docker exec -it ticker sh" sub="a new process in a running container" mono />
-      <Arrow points={[[456, 179], [240, 179]]} label="starts" labelAt={[330, 165]} />
+      <Arrow
+        points={[
+          [456, 179],
+          [240, 179],
+        ]}
+        label="starts"
+        labelAt={[330, 165]}
+      />
     </Figure>
   )
 }

@@ -3,6 +3,6 @@ export {
   CollapsibleContent,
   CollapsibleTrigger,
   useCollapsible,
-} from './collapsible'
+} from "./collapsible"
 
-export { MotionCollapsibleContent } from './motion-collapsible'
+export { MotionCollapsibleContent } from "./motion-collapsible"

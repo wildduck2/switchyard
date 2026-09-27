@@ -10,9 +10,9 @@ export {
   AlertDialogPortal,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from './alert-dialog'
+} from "./alert-dialog"
 
 export {
   MotionAlertDialog,
   MotionAlertDialogContent,
-} from './motion-alert-dialog'
+} from "./motion-alert-dialog"

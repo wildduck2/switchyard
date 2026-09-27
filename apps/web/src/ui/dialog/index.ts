@@ -9,7 +9,7 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
-} from './dialog'
+} from "./dialog"
 export {
   DialogCloseResponsive,
   DialogContentResponsive,
@@ -19,8 +19,8 @@ export {
   DialogResponsive,
   DialogTitleResponsive,
   DialogTriggerResponsive,
-} from './dialog-responsive'
+} from "./dialog-responsive"
 export {
   MotionDialog,
   MotionDialogContent,
-} from './motion-dialog'
+} from "./motion-dialog"

@@ -1,12 +1,12 @@
-'use client'
+"use client"
 
-import { loadDomAnimation } from '@gentleduck/motion/motion-features'
-import { useMotionPreset } from '@gentleduck/motion/motion-presets'
-import { scaleIn } from '@gentleduck/motion/presets/scale-in'
-import { springBouncy } from '@gentleduck/motion/transitions/springs'
-import { LazyMotion, m } from 'motion/react'
-import * as React from 'react'
-import { Card, CardContent, CardFooter, CardHeader } from './card'
+import { loadDomAnimation } from "@gentleduck/motion/motion-features"
+import { useMotionPreset } from "@gentleduck/motion/motion-presets"
+import { scaleIn } from "@gentleduck/motion/presets/scale-in"
+import { springBouncy } from "@gentleduck/motion/transitions/springs"
+import { LazyMotion, m } from "motion/react"
+import * as React from "react"
+import { Card, CardContent, CardFooter, CardHeader } from "./card"
 
 const MotionCard = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof Card>>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
@@ -18,7 +18,7 @@ const MotionCard = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutR
     </LazyMotion>
   )
 })
-MotionCard.displayName = 'MotionCard'
+MotionCard.displayName = "MotionCard"
 
 const MotionCardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.05 })
@@ -30,7 +30,7 @@ const MotionCardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<H
     </LazyMotion>
   )
 })
-MotionCardHeader.displayName = 'MotionCardHeader'
+MotionCardHeader.displayName = "MotionCardHeader"
 
 const MotionCardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.1 })
@@ -42,7 +42,7 @@ const MotionCardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<
     </LazyMotion>
   )
 })
-MotionCardContent.displayName = 'MotionCardContent'
+MotionCardContent.displayName = "MotionCardContent"
 
 const MotionCardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.15 })
@@ -54,6 +54,6 @@ const MotionCardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<H
     </LazyMotion>
   )
 })
-MotionCardFooter.displayName = 'MotionCardFooter'
+MotionCardFooter.displayName = "MotionCardFooter"
 
 export { MotionCard, MotionCardContent, MotionCardFooter, MotionCardHeader }

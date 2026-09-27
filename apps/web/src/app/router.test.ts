@@ -3,7 +3,9 @@ import { describe, expect, it } from "bun:test"
 import { buildAliasMap } from "@switchyard/kit/aliases"
 import { canonical, href, parse } from "./router"
 
-const map = buildAliasMap([{ id: "docker", modules: [{ id: "images-and-registries", aliases: ["m03"], lessons: [{ id: "names-tags-and-digests", aliases: [] }] }] }] as never)
+const map = buildAliasMap([
+  { id: "docker", modules: [{ id: "images-and-registries", aliases: ["m03"], lessons: [{ id: "names-tags-and-digests", aliases: [] }] }] },
+] as never)
 const known = {
   module: (c: string, m: string) => c === "docker" && m === "images-and-registries",
   lesson: (c: string, m: string, l: string) => c === "docker" && m === "images-and-registries" && l === "names-tags-and-digests",
@@ -15,7 +17,16 @@ const canon = (h: string) => {
 
 describe("parse and href", () => {
   it("round-trips every page", () => {
-    for (const h of ["#/", "#/learn/docker", "#/learn/docker/resources", "#/learn/docker/storage", "#/learn/docker/storage/volumes", "#/learn/docker/storage/exam", "#/sandbox", "#/progress"])
+    for (const h of [
+      "#/",
+      "#/learn/docker",
+      "#/learn/docker/resources",
+      "#/learn/docker/storage",
+      "#/learn/docker/storage/volumes",
+      "#/learn/docker/storage/exam",
+      "#/sandbox",
+      "#/progress",
+    ])
       expect(href(parse(h, "docker").route)).toBe(h)
   })
   it("keeps the query", () => {

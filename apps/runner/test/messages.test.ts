@@ -16,7 +16,11 @@ describe("parseClientMsg", () => {
 
   it("drops unknown keys", () => {
     expect(p(j({ t: "term.close", term: "node1", extra: 1 }))).toEqual({ t: "term.close", term: "node1" })
-    expect(p(j({ t: "sandbox.ensure", id: 1, req: { profile: "docker", nodes: 1, image: "evil" } }))).toEqual({ t: "sandbox.ensure", id: 1, req: { profile: "docker", nodes: 1 } })
+    expect(p(j({ t: "sandbox.ensure", id: 1, req: { profile: "docker", nodes: 1, image: "evil" } }))).toEqual({
+      t: "sandbox.ensure",
+      id: 1,
+      req: { profile: "docker", nodes: 1 },
+    })
   })
 
   it("rejects junk", () => {

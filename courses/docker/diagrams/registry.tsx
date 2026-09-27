@@ -35,7 +35,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "buildx-builders": BuildxBuilders,
   "multi-stage": MultiStage,
   "build-mounts": BuildMounts,
-  "exporters": Exporters,
+  exporters: Exporters,
   "writable-layer": WritableLayer,
   "mount-types": MountTypes,
   "volume-backup": VolumeBackup,

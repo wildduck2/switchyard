@@ -1,4 +1,4 @@
-export { MotionPopover, MotionPopoverContent } from './motion-popover'
+export { MotionPopover, MotionPopoverContent } from "./motion-popover"
 export {
   Popover,
   PopoverAnchor,
@@ -6,4 +6,4 @@ export {
   PopoverClose,
   PopoverContent,
   PopoverTrigger,
-} from './popover'
+} from "./popover"

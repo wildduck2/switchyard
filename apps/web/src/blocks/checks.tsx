@@ -53,7 +53,11 @@ export function CheckResults({ runs }: { runs: Run[] }) {
           {r.state === "done" && !r.ok && (
             <div className="ms-6.5 flex flex-col gap-1 text-xs text-muted-foreground">
               {r.reason && <span>{r.reason}</span>}
-              {r.got && <pre className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-foreground/80">{r.got.slice(0, 1200)}</pre>}
+              {r.got && (
+                <pre className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-foreground/80">
+                  {r.got.slice(0, 1200)}
+                </pre>
+              )}
             </div>
           )}
         </li>
@@ -66,7 +70,11 @@ export function CheckResults({ runs }: { runs: Run[] }) {
 export function SandboxNotice({ node = 1 }: { node?: number }) {
   const sb = useSandbox()
   if (sb.ready && runner.nodeReady(node)) return null
-  const text = !sb.ready ? (sb.state.status === "connected" ? sb.label : "Connect your sandbox to run the checks.") : `This task runs on node ${node}, which is not running.`
+  const text = !sb.ready
+    ? sb.state.status === "connected"
+      ? sb.label
+      : "Connect your sandbox to run the checks."
+    : `This task runs on node ${node}, which is not running.`
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed px-3 py-2.5 text-sm">
       <span className="text-muted-foreground">{text}</span>
@@ -92,9 +100,11 @@ export function Hints({ hints }: { hints: string[] }) {
         <Button variant="ghost" size="sm" className="w-fit gap-1.5 text-muted-foreground" onClick={() => setN(n + 1)}>
           <LightbulbIcon className="size-3.5" />
           {n === 0 ? "Show a hint" : "Another hint"}
-          {hints.length > 1 && <span className="text-xs tabular-nums">
+          {hints.length > 1 && (
+            <span className="text-xs tabular-nums">
               ({n + 1}/{hints.length})
-            </span>}
+            </span>
+          )}
         </Button>
       )}
     </div>

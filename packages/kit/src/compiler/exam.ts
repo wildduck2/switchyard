@@ -46,6 +46,11 @@ export function compileExam(src: string, file: string, opts: { sandbox?: Sandbox
     minutes: Number(o.minutes ?? 30),
     draw,
     questions,
-    practical: { intro: str(p, "intro", file, null, false), setup: str(p, "setup", file, null, false) || undefined, tasks, ...(checklist ? { checklist } : {}) },
+    practical: {
+      intro: str(p, "intro", file, null, false),
+      setup: str(p, "setup", file, null, false) || undefined,
+      tasks,
+      ...(checklist ? { checklist } : {}),
+    },
   }
 }

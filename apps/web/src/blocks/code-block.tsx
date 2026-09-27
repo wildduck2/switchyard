@@ -14,7 +14,10 @@ function useHighlighted(code: string, lang: string) {
   const [html, setHtml] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
-    highlight(code, lang).then((h) => alive && setHtml(h), () => {})
+    highlight(code, lang).then(
+      (h) => alive && setHtml(h),
+      () => {},
+    )
     return () => {
       alive = false
     }
@@ -75,7 +78,13 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
               size="sm"
               className="h-7 gap-1.5 px-2 text-xs"
               disabled={!ready}
-              title={ready ? `Type this into the terminal of node ${node ?? 1} and run it` : sb.ready ? `Node ${node ?? 1} is not running` : "Connect the sandbox to run commands"}
+              title={
+                ready
+                  ? `Type this into the terminal of node ${node ?? 1} and run it`
+                  : sb.ready
+                    ? `Node ${node ?? 1} is not running`
+                    : "Connect the sandbox to run commands"
+              }
               onClick={() => runner.run(code, node ?? 1)}
             >
               <PlayIcon className="size-3" />

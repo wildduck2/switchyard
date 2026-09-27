@@ -23,13 +23,26 @@ export function ComposeModel({ caption }: { caption?: string }) {
       <Text x={46} y={192} anchor="start" mono size={11}>
         db-data:
       </Text>
-      <Arrow points={[[210, 140], [280, 140]]} label="up" labelAt={[245, 126]} tone="strong" />
+      <Arrow
+        points={[
+          [210, 140],
+          [280, 140],
+        ]}
+        label="up"
+        labelAt={[245, 126]}
+        tone="strong"
+      />
 
       <Box x={280} y={10} w={470} h={260} tone="muted" label="project shop" align="top" />
       <Box x={300} y={50} w={430} h={130} tone="accent" label="network shop_default" sub="service names resolve here: web, db" align="top" />
       <Box x={320} y={104} w={180} h={56} tone="plain" label="shop-web-1" sub="service web" mono />
       <Box x={530} y={104} w={180} h={56} tone="plain" label="shop-db-1" sub="service db" mono />
-      <Arrow points={[[620, 160], [620, 206]]} />
+      <Arrow
+        points={[
+          [620, 160],
+          [620, 206],
+        ]}
+      />
       <Box x={530} y={206} w={180} h={48} tone="success" label="shop_db-data" sub="named volume" mono />
       <Text x={410} y={222} muted size={11}>
         every object carries
@@ -51,11 +64,20 @@ export function ComposeEnv({ caption }: { caption?: string }) {
     { l: "ENV in the image", s: "the Dockerfile's defaults", t: "muted" },
   ] as const
   return (
-    <Figure viewBox="0 0 760 300" label="Compose environment precedence: run -e, then interpolated values, then environment, then env_file, then the image's ENV" caption={caption}>
+    <Figure
+      viewBox="0 0 760 300"
+      label="Compose environment precedence: run -e, then interpolated values, then environment, then env_file, then the image's ENV"
+      caption={caption}
+    >
       <Text x={20} y={20} anchor="start" bold size={12}>
         wins
       </Text>
-      <Arrow points={[[40, 32], [40, 276]]} />
+      <Arrow
+        points={[
+          [40, 32],
+          [40, 276],
+        ]}
+      />
       <Text x={20} y={292} anchor="start" muted size={12}>
         loses
       </Text>
@@ -73,12 +95,27 @@ export function StartupOrder({ caption }: { caption?: string }) {
       <Text x={20} y={24} anchor="start" muted size={11}>
         time
       </Text>
-      <Arrow points={[[60, 20], [750, 20]]} />
+      <Arrow
+        points={[
+          [60, 20],
+          [750, 20],
+        ]}
+      />
       <Box x={20} y={44} w={250} h={48} tone="warning" label="db starting" sub="healthcheck: pg_isready fails" />
       <Box x={280} y={44} w={470} h={48} tone="success" label="db healthy" sub="pg_isready succeeds, service_healthy is met" />
-      <Arrow points={[[290, 92], [290, 120]]} />
+      <Arrow
+        points={[
+          [290, 92],
+          [290, 120],
+        ]}
+      />
       <Box x={290} y={120} w={220} h={48} tone="accent" label="migrate runs" sub="then exits with code 0" />
-      <Arrow points={[[510, 168], [520, 196]]} />
+      <Arrow
+        points={[
+          [510, 168],
+          [520, 196],
+        ]}
+      />
       <Box x={520} y={196} w={230} h={48} tone="strong" label="app starts" sub="db healthy and migrate completed" />
       <Text x={150} y={150} muted size={11}>
         without conditions, all three
@@ -93,13 +130,32 @@ export function StartupOrder({ caption }: { caption?: string }) {
 /** compose.yaml plus compose.override.yaml, merged into one configuration */
 export function ComposeMerge({ caption }: { caption?: string }) {
   return (
-    <Figure viewBox="0 0 760 260" label="Compose merges compose.yaml and compose.override.yaml: single values are replaced, lists such as ports are combined" caption={caption}>
+    <Figure
+      viewBox="0 0 760 260"
+      label="Compose merges compose.yaml and compose.override.yaml: single values are replaced, lists such as ports are combined"
+      caption={caption}
+    >
       <Box x={10} y={20} w={220} h={100} tone="plain" label="compose.yaml" sub="image, ports 8112:80, STAGE=base" mono />
       <Box x={10} y={140} w={220} h={100} tone="accent" label="compose.override.yaml" sub="STAGE=override, DEBUG=1" mono />
-      <Arrow points={[[230, 70], [300, 120]]} />
-      <Arrow points={[[230, 190], [300, 140]]} />
+      <Arrow
+        points={[
+          [230, 70],
+          [300, 120],
+        ]}
+      />
+      <Arrow
+        points={[
+          [230, 190],
+          [300, 140],
+        ]}
+      />
       <Box x={300} y={80} w={200} h={100} tone="strong" label="docker compose up" sub="loads both, in that order" />
-      <Arrow points={[[500, 130], [540, 130]]} />
+      <Arrow
+        points={[
+          [500, 130],
+          [540, 130],
+        ]}
+      />
       <Box x={540} y={40} w={210} h={180} tone="success" label="effective config" align="top" />
       <Text x={645} y={96} mono size={11}>
         image: nginx:alpine
