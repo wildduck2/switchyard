@@ -15,9 +15,7 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "types": [
-      "node"
-    ]
+    "types": ["bun"]
   },
   "include": [
     "vite.config.ts",

@@ -12,7 +12,7 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "types": ["node"]
+    "types": ["bun"]
   },
   "include": ["runner/**/*.ts"]
 }

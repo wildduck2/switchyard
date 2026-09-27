@@ -7,23 +7,23 @@ Built with Vite, React 19, TypeScript, Tailwind CSS v4 and [duck-ui](https://gen
 ## Run it
 
 ```sh
-pnpm install
-pnpm dev          # the app on http://localhost:5173
-pnpm runner       # the sandbox runner, in a second terminal (needs Docker running)
+bun install
+bun run dev          # the app on http://localhost:5173
+bun run runner       # the sandbox runner, in a second terminal (needs Docker running)
 ```
 
 The runner prints a pairing link. Open it, or paste the pairing code on the Sandbox page, and the terminal in every lesson is live.
 
 ```sh
-pnpm build        # typecheck and production build into dist/
-pnpm test         # engine and content tests
-pnpm verify       # run every task's solution in the sandbox and check it passes
+bun run build        # typecheck and production build into dist/
+bun run test         # engine and content tests
+bun run verify       # run every task's solution in the sandbox and check it passes
 ```
 
 ## The sandbox
 
 ```
-browser  ──ws://127.0.0.1:4839──▶  runner (Node, on your machine)  ──Docker API──▶  switchyard-sandbox
+browser  ──ws://127.0.0.1:4839──▶  runner (Bun, on your machine)  ──Docker API──▶  switchyard-sandbox
                                                                                      (docker:dind, its own dockerd)
 ```
 
@@ -33,7 +33,7 @@ browser  ──ws://127.0.0.1:4839──▶  runner (Node, on your machine)  ─
 - Sandbox ports 8080 to 8089 and 9090 are forwarded to `localhost` on the machine, so a learner can open what they publish in their browser.
 - Docker-in-Docker needs a privileged container. The sandbox is capped at 2 CPUs and 2 GiB by default.
 
-Runner options (`pnpm runner --help`):
+Runner options (`bun run runner --help`):
 
 | Flag | Default | |
 | --- | --- | --- |
@@ -143,7 +143,7 @@ Callouts: note, tip, warning, mistakes.
 
 Content is compiled at build time by `vite/courses.ts`: a broken quiz, an invalid regex or an accepted answer that does not match its own pattern fails the build with the file and line. Each lesson and exam becomes its own chunk.
 
-**Check your checks.** With the runner up, `pnpm verify docker/m01` runs every solution in the sandbox (typed into a real terminal, so interactive solutions work) and confirms the checks pass. `pnpm verify docker/m01 --negative` confirms each task's checks fail on a clean sandbox, which catches checks that pass no matter what.
+**Check your checks.** With the runner up, `bun run verify docker/m01` runs every solution in the sandbox (typed into a real terminal, so interactive solutions work) and confirms the checks pass. `bun run verify docker/m01 --negative` confirms each task's checks fail on a clean sandbox, which catches checks that pass no matter what.
 
 Every lesson ends with a Resources section: the docs it is built on, then the `resources` from its frontmatter. The **Resources** page collects every link in the course, plus the course-wide picks under `resources:` in `course.yaml`, with search and filters by module and kind. Links must be `https://`, and a link listed twice in one lesson fails the build.
 
@@ -151,10 +151,10 @@ Progress is stored in the browser (`localStorage`) and can be exported and impor
 
 ## Deploy on Vercel
 
-Import the repo at [vercel.com/new](https://vercel.com/new). Vercel detects Vite: build command `pnpm build`, output directory `dist`. Learners on the deployed site start the runner with your URL allowed:
+Import the repo at [vercel.com/new](https://vercel.com/new). Vercel detects Vite: build command `bun run build`, output directory `dist`. Learners on the deployed site start the runner with your URL allowed:
 
 ```sh
-pnpm runner --origin https://your-app.vercel.app
+bun run runner --origin https://your-app.vercel.app
 ```
 
 Chrome asks once before a public site may talk to `127.0.0.1`. Safari blocks `ws://` from `https://` pages, so Safari users should run the app locally.

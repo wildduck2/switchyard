@@ -1,11 +1,11 @@
 /**
  * Content check for course authors: runs every task's solution in the sandbox and
- * confirms its checks pass. Needs a running runner (pnpm runner).
+ * confirms its checks pass. Needs a running runner (bun run runner).
  *
- *   pnpm verify                 all courses
- *   pnpm verify docker/m01      one module
- *   pnpm verify docker/m01 ps-demo   one item
- *   pnpm verify --negative      checks must fail on a fresh sandbox (catches checks that always pass)
+ *   bun run verify                 all courses
+ *   bun run verify docker/m01      one module
+ *   bun run verify docker/m01 ps-demo   one item
+ *   bun run verify --negative      checks must fail on a fresh sandbox (catches checks that always pass)
  *
  * Tasks are typed into a real terminal session, so interactive solutions
  * (docker run -it …, then commands, then exit) work too.
@@ -53,7 +53,7 @@ ws.on("message", (raw) => {
 })
 ws.on("open", () => send({ t: "hello", token, protocol: PROTOCOL }))
 ws.on("error", (e) => {
-  console.error(c.red(`Cannot reach the runner on 127.0.0.1:${port}: ${e.message}. Start it with pnpm runner.`))
+  console.error(c.red(`Cannot reach the runner on 127.0.0.1:${port}: ${e.message}. Start it with bun run runner.`))
   process.exit(1)
 })
 const call = <T>(build: (id: number) => ClientMsg) =>

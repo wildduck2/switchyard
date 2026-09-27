@@ -1,8 +1,8 @@
 /**
  * Switchyard sandbox runner.
  *
- *   pnpm runner                    start on ws://127.0.0.1:4839
- *   pnpm runner --origin https://your-app.vercel.app
+ *   bun run runner                    start on ws://127.0.0.1:4839
+ *   bun run runner --origin https://your-app.vercel.app
  *
  * Starts a Docker-in-Docker sandbox on this machine and lets the Switchyard web app open
  * a terminal in it, run task checks and reset it. Ctrl-C removes the sandbox.
@@ -22,7 +22,7 @@ const VERSION = "0.1.0"
 
 const HELP = `Switchyard sandbox runner ${VERSION}
 
-Usage: pnpm runner [options]
+Usage: bun run runner [options]
 
 Options:
   --port <n>          port on 127.0.0.1 (default ${DEFAULT_RUNNER_PORT})
