@@ -211,7 +211,8 @@ explain: A digest is computed from the content itself, so it cannot point anywhe
 ```task
 id: pull-two
 title: Pull by tag and by default tag
-goal: Pull `alpine` with the tag `3.22`, and pull `busybox` without giving a tag.
+goal: Pull `alpine` with the tag `3.22`, and pull `busybox` without giving a tag. The button below removes any copies you already have, so you see the pulls happen.
+setup: docker rmi -f alpine:3.22 busybox:latest >/dev/null 2>&1; true
 hints:
   - "`docker pull IMAGE:TAG` pulls a specific tag."
   - "Leaving the tag out pulls `latest`."

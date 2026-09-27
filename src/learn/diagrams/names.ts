@@ -17,6 +17,23 @@ export const DIAGRAM_NAMES = [
   "commit-snapshot",
   "build-flow",
   "build-cache",
+  "buildx-builders",
+  "multi-stage",
+  "build-mounts",
+  "exporters",
+  "writable-layer",
+  "mount-types",
+  "volume-backup",
+  "network-drivers",
+  "embedded-dns",
+  "multi-network",
+  "compose-model",
+  "compose-env",
+  "startup-order",
+  "compose-merge",
+  "log-flow",
+  "debug-sidecar",
+  "exit-triage",
 ] as const
 
 export type DiagramName = (typeof DIAGRAM_NAMES)[number]
