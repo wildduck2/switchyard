@@ -18,7 +18,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "lint": "biome check ."
   },
   "dependencies": {
     "yaml": "^2.9.1"

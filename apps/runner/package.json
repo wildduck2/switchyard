@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "bun src/index.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "lint": "biome check ."
   },
   "dependencies": {
     "@switchyard/kit": "workspace:*"
