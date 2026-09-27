@@ -126,7 +126,9 @@ export function ProgressPage() {
           accept="application/json"
           className="hidden"
           onChange={async (e) => {
-            const f = e.currentTarget.files?.[0]
+            // React clears currentTarget once the handler yields, so keep the input
+            const input = e.currentTarget
+            const f = input.files?.[0]
             if (!f) return
             try {
               progress.import(await f.text())
@@ -134,7 +136,7 @@ export function ProgressPage() {
             } catch (err) {
               setMsg((err as Error).message)
             }
-            e.currentTarget.value = ""
+            input.value = ""
           }}
         />
         <Confirm
