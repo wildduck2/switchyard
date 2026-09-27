@@ -386,3 +386,30 @@ modules:
       - id: operate-and-recover
         title: "Operate and recover"
         objective: "Back up the stack's data, diagnose failures from symptoms, and roll back a bad release by digest."
+  - id: swarm
+    part: Orchestration
+    title: "Swarm mode"
+    outcome: "Run services across a three-node cluster: build the swarm, scale and heal services, route traffic, roll out and roll back releases, deploy stacks with secrets, and decide where tasks run."
+    sandbox: { nodes: 3 }
+    lessons:
+      - id: swarm-cluster
+        title: "Build a swarm"
+        objective: "Turn three Docker Engines into a swarm with one manager and two workers."
+      - id: services-and-tasks
+        title: "Services, tasks and scaling"
+        objective: "Run a replicated service, scale it, run one on every node, and watch the swarm heal it."
+      - id: routing-mesh-and-overlays
+        title: "The routing mesh and overlay networks"
+        objective: "Reach a service on any node and connect services across nodes by name."
+      - id: rolling-updates
+        title: "Registries, rolling updates and rollbacks"
+        objective: "Ship a new image to every node without downtime and roll back a bad release."
+      - id: stacks
+        title: "Stacks"
+        objective: "Deploy, update and remove a multi-service app from a Compose file."
+      - id: secrets-and-configs
+        title: "Secrets and configs"
+        objective: "Give services passwords and configuration files without baking them into images."
+      - id: placement-and-maintenance
+        title: "Placement and node maintenance"
+        objective: "Control where tasks run, take nodes out of service safely, and add managers."
