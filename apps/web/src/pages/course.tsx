@@ -40,7 +40,20 @@ function LessonRow({ course, module, lesson, n }: { course: Course; module: Modu
   )
 }
 
-export function ModuleCard({ course, module, index, open }: { course: Course; module: Module; index: number; open?: boolean }) {
+export function ModuleCard({
+  course,
+  module,
+  index,
+  open,
+  heading: Heading = "h3",
+}: {
+  course: Course
+  module: Module
+  index: number
+  open?: boolean
+  /** h1 on the module's own page, h3 under the course's part headings */
+  heading?: "h1" | "h3"
+}) {
   const p = useModuleProgress(course, module)
   const planned = p.ready === 0
   return (
@@ -54,9 +67,9 @@ export function ModuleCard({ course, module, index, open }: { course: Course; mo
         >
           {index + 1}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">{module.title}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Heading className="font-semibold">{module.title}</Heading>
             {planned && (
               <Badge variant="outline" size="sm" className="text-muted-foreground">
                 in the works
@@ -68,9 +81,9 @@ export function ModuleCard({ course, module, index, open }: { course: Course; mo
                 Exam passed
               </Badge>
             )}
-          </span>
-          <span className="mt-1 block text-sm leading-6 text-muted-foreground">{module.outcome}</span>
-        </span>
+          </div>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">{module.outcome}</p>
+        </div>
         {!planned && (
           <ProgressRing value={p.done / p.ready} size={40}>
             {p.done}/{p.ready}

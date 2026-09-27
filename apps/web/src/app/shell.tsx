@@ -133,7 +133,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   }, [routeKey])
 
   const content = (
-    <div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
+    <div ref={scroller} tabIndex={-1} className="h-full overflow-y-auto overscroll-contain outline-none">
       <div key={routeKey} className="animate-in fade-in-0 duration-300">
         <Suspense fallback={null}>
           <Page route={route} query={query} />
@@ -144,6 +144,14 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
 
   return (
     <SidebarProvider>
+      {/* the hash holds the route, so this moves focus rather than linking to an id */}
+      <button
+        type="button"
+        onClick={() => scroller.current?.focus()}
+        className="fixed start-3 top-3 z-50 -translate-y-16 rounded-md border bg-background px-3 py-2 text-sm shadow-md transition-transform focus:translate-y-0"
+      >
+        Skip to content
+      </button>
       <AppSidebar route={route} />
       <SidebarInset className="h-svh min-w-0 overflow-hidden">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-background/80 px-3 backdrop-blur md:px-4">
