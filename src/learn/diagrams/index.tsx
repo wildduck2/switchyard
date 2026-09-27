@@ -1,0 +1,16 @@
+import type { ComponentType } from "react"
+
+import type { DiagramName } from "./names"
+import { ClientDaemon, ContainerLifecycle, ContainerVsVm, DockerRunSteps, ImageLayers, ImageReference, LogsAndExec, PortPublishing } from "./docker-basics"
+
+/** diagrams lessons can use with ```diagram <name> */
+export const DIAGRAMS: Record<DiagramName, ComponentType<{ caption?: string }>> = {
+  "container-vs-vm": ContainerVsVm,
+  "client-daemon": ClientDaemon,
+  "image-layers": ImageLayers,
+  "image-reference": ImageReference,
+  "docker-run-steps": DockerRunSteps,
+  "container-lifecycle": ContainerLifecycle,
+  "port-publishing": PortPublishing,
+  "logs-and-exec": LogsAndExec,
+}

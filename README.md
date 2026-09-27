@@ -1,91 +1,175 @@
 # Switchyard
 
-A live cloud simulator. Requests flow from clients through a load balancer into pods running on nodes across three availability zones. Pods have real vCPU and memory limits, a fixed number of workers, a queue, and a shared database behind them. Ship releases, run migrations, scale on forecasts, fail zones, and watch what the traffic does.
+Learn infrastructure by running it. Switchyard is a study platform with short lessons, a real terminal wired to a Docker sandbox on your own machine, and exams that grade what you actually did. The first course is **Docker from zero to production**, built on the official Docker documentation. A live cloud simulator (load balancers, rollouts, autoscaling, zone failures) sits next to it under `#/sim`.
 
-Built with Vite, React 19, TypeScript, Tailwind CSS v4 and shadcn/ui. No backend: the whole cluster is a discrete-event simulation in the browser.
+Built with Vite, React 19, TypeScript, Tailwind CSS v4 and [duck-ui](https://gentleduck.org/duck-ui) (zinc theme).
 
 ## Run it
 
 ```sh
 pnpm install
-pnpm dev        # http://localhost:5173
-pnpm build      # typecheck + production build into dist/
+pnpm dev          # the app on http://localhost:5173
+pnpm runner       # the sandbox runner, in a second terminal (needs Docker running)
 ```
+
+The runner prints a pairing link. Open it, or paste the pairing code on the Sandbox page, and the terminal in every lesson is live.
+
+```sh
+pnpm build        # typecheck and production build into dist/
+pnpm test         # engine and content tests
+pnpm verify       # run every task's solution in the sandbox and check it passes
+```
+
+## The sandbox
+
+```
+browser  ──ws://127.0.0.1:4839──▶  runner (Node, on your machine)  ──Docker API──▶  switchyard-sandbox
+                                                                                     (docker:dind, its own dockerd)
+```
+
+- The runner starts one **Docker-in-Docker** container. The learner's shell, and every container they create, live inside it, so nothing touches the containers and images on the machine.
+- **Reset** removes every container, network, volume and build cache inside the sandbox and empties `/root/lab`, keeping pulled images. **Recreate** throws the sandbox away. Stopping the runner (Ctrl-C) removes it, and after 60 minutes with no app connected it is removed too.
+- The runner listens on `127.0.0.1` only, checks the `Host` and `Origin` headers, and requires the pairing code it prints (stored in `~/.config/switchyard/runner.json`).
+- Sandbox ports 8080 to 8089 and 9090 are forwarded to `localhost` on the machine, so a learner can open what they publish in their browser.
+- Docker-in-Docker needs a privileged container. The sandbox is capped at 2 CPUs and 2 GiB by default.
+
+Runner options (`pnpm runner --help`):
+
+| Flag | Default | |
+| --- | --- | --- |
+| `--origin <url>` | localhost only | also accept the app from this origin, e.g. your Vercel URL |
+| `--port <n>` | `4839` | |
+| `--image <ref>` | `docker:dind` | base image; the runner adds bash, curl, jq and friends on first run |
+| `--memory`, `--cpus` | `2048`, `2` | sandbox limits |
+| `--ports <list>` | `8080-8089,9090` | sandbox ports forwarded to localhost |
+| `--idle <min>` | `60` | remove the sandbox after this long with no app (0 = never) |
+| `--new-token` | | make a new pairing code |
+
+## Writing lessons
+
+Courses live in `content/courses/<course>/`:
+
+```
+content/courses/docker/
+  course.yaml                     outline: modules and lessons (planned lessons show as "soon")
+  m01/what-is-a-container.md      a lesson; the file name is its id
+  m01/exam.yaml                   the module exam
+```
+
+A lesson is Markdown with YAML frontmatter. Fenced blocks with these languages become interactive:
+
+````md
+---
+id: what-is-a-container
+title: What a container is
+summary: One or two sentences under the title.
+minutes: 12
+objectives:
+  - Describe a container as an isolated process
+sources:
+  - title: What is a container?
+    url: https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/
+---
+
+Plain Markdown. `sh` blocks get a Run button that types into the sandbox terminal,
+`console` blocks render a sample session.
+
+```diagram container-vs-vm
+Optional caption.
+```
+
+```quiz
+id: shared-kernel
+question: What do all containers on the same host share?
+options:
+  - One root filesystem
+  - text: The host's kernel
+    correct: true
+    why: Shown next to the option after answering.
+explain: Shown after a correct answer. Two or more correct options make it multiple choice.
+```
+
+```command
+id: ps-all
+question: List all containers, including stopped ones.
+accept: [docker ps -a, docker ps --all]
+pattern: '^docker (ps|container ls) (-a|--all)$'
+```
+
+```task
+id: visible
+title: Look from the outside
+goal: Start `alpine` running `sleep 1000` in the background, named `visible`.
+hints: ["`-d` goes before the image name."]
+checks:
+  - name: The container is running
+    run: docker inspect -f '{{.State.Running}}' visible
+    expect: "true"          # or match: a regex the whole output must match, or exit: a code
+solution: docker run -d --name visible alpine sleep 1000
+```
+
+```exercise
+id: cleanup-script
+title: Clean up by image
+prompt: Write a script that removes every container created from `alpine`.
+file: /root/lab/m01/cleanup.sh
+lang: shell                 # shell, dockerfile or yaml
+starter: |
+  #!/bin/sh
+lint:                        # checked in the browser as the learner types
+  - name: Uses a filter
+    match: '--filter'
+before: docker run -d --name keep-me busybox sleep 600   # runs before the checks
+checks:
+  - name: No alpine containers are left
+    run: docker ps -aq --filter ancestor=alpine | wc -l
+    expect: "0"
+solution: |
+  #!/bin/sh
+  docker rm -f $(docker ps -aq --filter ancestor=alpine)
+```
+
+```tip Optional title
+Callouts: note, tip, warning, mistakes.
+```
+````
+
+Content is compiled at build time by `vite/courses.ts`: a broken quiz, an invalid regex or an accepted answer that does not match its own pattern fails the build with the file and line. Each lesson and exam becomes its own chunk.
+
+**Check your checks.** With the runner up, `pnpm verify docker/m01` runs every solution in the sandbox (typed into a real terminal, so interactive solutions work) and confirms the checks pass. `pnpm verify docker/m01 --negative` confirms each task's checks fail on a clean sandbox, which catches checks that pass no matter what.
+
+Progress is stored in the browser (`localStorage`) and can be exported and imported on the Progress page.
 
 ## Deploy on Vercel
 
-Import the repo at [vercel.com/new](https://vercel.com/new). Vercel detects Vite: build command `pnpm build`, output directory `dist`. Every push to `main` redeploys; other branches get preview URLs.
+Import the repo at [vercel.com/new](https://vercel.com/new). Vercel detects Vite: build command `pnpm build`, output directory `dist`. Learners on the deployed site start the runner with your URL allowed:
 
-## Pages
-
-| Page | What you can do |
-| --- | --- |
-| Overview | Health at a glance: traffic, p99, errors, pods, cost, recent events |
-| Traffic | Live traffic map, balancing algorithm, workload, pattern, pods table, head-to-head race |
-| Deployments | Rolling, canary and blue/green releases with automatic rollback, pod template changes, database migrations, revision history |
-| Autoscaling | HPA with CPU target, predictive scaling from a traffic forecast, capacity planner |
-| Cluster | Nodes per zone, scheduling, pending pods, cluster autoscaler, node and zone failures, cost |
-| Resilience | Retries with backoff, outlier detection, rate limiting, load shedding, database pool and cache |
-
-Scenarios in the top bar set up a situation in one click: noisy neighbour, crash loop, memory leak, hot client, bad deploy, traffic spike, daily cycle, zone outage, blocking migration.
-
-## How the model works
-
-- **Pod**: runs `workers` requests at once. Each request waits on I/O (cache or database), then needs CPU. Running requests share the pod's vCPUs, one core at most each.
-- **Queue**: requests over the worker limit wait in a queue of 100. Past that the pod answers 503.
-- **Memory**: idle memory plus `workload.mem` per running request. Over the limit the pod is OOMKilled and restarts.
-- **Database**: one connection pool for all pods. Cache hits skip it. Migrations can lock a table, and queries that need it hold their connection until the lock clears.
-- **Balancer**: drops a pod on a failed connection and retries elsewhere, adds it back after 2 passing health checks. Optional retries, outlier ejection, token-bucket rate limiting and queue-time shedding. Upstream timeout is 5 s.
-- **Scheduler**: spreads pods across zones, then picks the least allocated node. Pods that fit nowhere stay Pending until a node frees up or the cluster autoscaler adds one.
-- **Rollouts**: a controller reconciles every 500 ms. Rolling uses maxSurge 1, maxUnavailable 0. Canary compares the new pod against the old ones for 12 s. Blue/green starts a full set, switches, and keeps the old set for 12 s.
-- **HPA**: every 3 s, sizes for the target CPU, scales down only after 20 s of lower recommendations. Predictive mode also sizes for the forecast 10 s ahead (seasonal naive or Holt's linear trend).
-- **Map**: shows each pod as it was when the requests now arriving on screen reached it, so dots and queues line up at any speed.
-
-## Make it yours
-
-| What | Where |
-| --- | --- |
-| Add a balancing algorithm | `src/sim/algorithms.ts`, append to `BALANCERS` |
-| Add or tune a workload | `src/sim/workloads.ts` |
-| Releases, instance types, migrations, traffic patterns | `src/sim/catalog.ts` |
-| Add a scenario | `src/sim/scenarios.ts` |
-| Limits, timeouts, queue size, zones | `src/sim/constants.ts` |
-| Forecasting | `src/sim/forecast.ts` |
-| Colors, radius, fonts | `src/index.css` (shadcn tokens, plus `--pod-1..16`) |
-| Add a page | `src/components/layout/pages.ts` and `src/components/pages/` |
-
-A balancer is one function:
-
-```ts
-{
-  id: "random",
-  name: "Random",
-  short: "random",
-  description: "Any pod, equal odds.",
-  pick: (ctx, _req, pods) => pods[Math.floor(ctx.random() * pods.length)],
-}
+```sh
+pnpm runner --origin https://your-app.vercel.app
 ```
 
-It appears in the Algorithm card and the head-to-head table automatically.
+Chrome asks once before a public site may talk to `127.0.0.1`. Safari blocks `ws://` from `https://` pages, so Safari users should run the app locally.
 
-Add more shadcn components with `pnpm dlx shadcn@latest add <component>`.
+## Cloud simulator
+
+`#/sim/overview`. A discrete-event simulation of a small cluster: pods with vCPU and memory limits, workers and queues, a shared database, nodes in three zones, rolling, canary and blue/green rollouts with automatic rollback, an HPA with predictive scaling, retries, outlier detection, rate limiting and load shedding. Scenarios in the top bar set up a situation in one click. The engine is in `src/sim/` (no React), the UI in `src/dashboard/`.
 
 ## Layout
 
 ```
+content/courses/           course content (Markdown and YAML)
+runner/                    sandbox runner: Docker API client, sandbox, WebSocket server, verify
+vite/courses.ts            content compiler plugin
 src/
-  sim/                 simulation, no React
-    engine.ts          discrete-event model: nodes, pods, queues, CPU, memory, database, rollouts, HPA
-    algorithms.ts      pluggable balancers
-    forecast.ts        traffic forecast
-    race.ts            head-to-head runner and capacity planner
-    worker.ts          runs race and planner off the main thread
-    controller.ts      animation loop, snapshots, React bindings
-  components/
-    ui/                shadcn/ui components
-    layout/            sidebar, top bar, routing
-    pages/             one file per page
-    deploy/            release, template, migrations, history cards
-    traffic-map/       canvas map: tunnels, queues, pods
-    charts.tsx         latency, autoscale, sparklines, hash ring
+  app/                     router, root app, theme toggle
+  learn/
+    engine/                types, compiler, grading, progress store, runner protocol and client
+    components/            blocks, quiz, tasks, terminal, code editor, Markdown
+    diagrams/              SVG diagrams lessons can embed
+    layout/, pages/        sidebar, shell and pages
+  ui/                      duck-ui components (added with @gentleduck/cli, zinc)
+  sim/                     simulator engine
+  dashboard/               simulator UI
 ```
+
+Add duck-ui components with `npx @gentleduck/cli add <component>`.

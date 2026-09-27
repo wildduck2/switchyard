@@ -1,0 +1,13 @@
+/** diagram names lessons may use in ```diagram fences; checked at build time */
+export const DIAGRAM_NAMES = [
+  "container-vs-vm",
+  "client-daemon",
+  "image-layers",
+  "image-reference",
+  "docker-run-steps",
+  "container-lifecycle",
+  "port-publishing",
+  "logs-and-exec",
+] as const
+
+export type DiagramName = (typeof DIAGRAM_NAMES)[number]
