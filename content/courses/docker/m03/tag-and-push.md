@@ -199,6 +199,7 @@ checks:
     expect: '{"name":"learn/snapshot","has":true}'
 solution: |
   docker run -d --name registry -p 5000:5000 registry:3
+  sleep 2
   docker tag learn/snapshot:1.0 localhost:5000/learn/snapshot:1.0
   docker push localhost:5000/learn/snapshot:1.0
 ```

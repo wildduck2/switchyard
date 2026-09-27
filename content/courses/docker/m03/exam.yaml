@@ -274,6 +274,7 @@ practical:
           expect: '{"name":"tools/busybox","tags":["1"]}'
       solution: |
         docker run -d --name m03-registry -p 5001:5000 registry:3
+        sleep 2
         docker pull -q busybox:latest
         docker tag busybox:latest localhost:5001/tools/busybox:1
         docker push localhost:5001/tools/busybox:1
