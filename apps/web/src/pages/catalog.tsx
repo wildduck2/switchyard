@@ -1,14 +1,12 @@
-import { ArrowRightIcon, BookOpenTextIcon, BoxIcon, FileCheck2Icon, PlayIcon, TerminalSquareIcon } from "lucide-react"
+import { ArrowRightIcon, BookOpenTextIcon, FileCheck2Icon, PlayIcon, TerminalSquareIcon } from "lucide-react"
 import { profiles } from "virtual:courses"
 
-import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card"
 import { courses, flatLessons, getCourse } from "@/content"
 import { useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
-import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
-import { ProgressRing, useCourseProgress } from "@/blocks/status"
+import { useSandbox } from "@/sandbox/sandbox-status"
+import { lessonCount, ProgressBar, useCourseProgress } from "@/blocks/status"
 
 /** the lesson to continue with: the last visited one if unfinished, else the first unfinished */
 export function useContinue(course: Course) {
@@ -51,59 +49,31 @@ function ContinueCard() {
   )
 }
 
-function SandboxBadge({ course }: { course: Course }) {
-  const title = course.sandbox ? (profiles.find((p) => p.name === course.sandbox!.profile)?.title ?? course.sandbox.profile) : null
-  return (
-    <Badge variant="outline" size="sm" className="gap-1 text-muted-foreground">
-      <BoxIcon className="size-3" />
-      {title ?? "No sandbox"}
-    </Badge>
-  )
-}
-
 function CourseCard({ course }: { course: Course }) {
   const p = useCourseProgress(course)
   const next = useContinue(course)
   const minutes = course.modules.flatMap((m) => m.lessons).reduce((a, l) => a + (l.minutes ?? 0), 0)
+  const sandbox = course.sandbox ? (profiles.find((x) => x.name === course.sandbox?.profile)?.title ?? course.sandbox.profile) : "No sandbox"
+  const meta = [course.level, `${course.modules.length} modules`, lessonCount(p.ready, p.total), `~${Math.max(1, Math.round(minutes / 60))} h`, sandbox]
   return (
-    <Card className="gap-5">
-      <CardHeader>
-        <div className="flex items-start gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              <Badge variant="secondary" size="sm">
-                {course.level}
-              </Badge>
-              <Badge variant="outline" size="sm">
-                {course.modules.length} modules
-              </Badge>
-              <SandboxBadge course={course} />
-            </div>
-            <CardTitle className="text-xl">{course.title}</CardTitle>
-            <CardDescription className="mt-2 leading-6">{course.tagline}</CardDescription>
-          </div>
-          <ProgressRing value={p.ready ? p.done / p.ready : 0} size={52} stroke={4.5}>
-            {p.ready ? Math.round((p.done / p.ready) * 100) : 0}%
-          </ProgressRing>
-        </div>
-      </CardHeader>
-      <CardContent className="grid grid-cols-3 gap-3 text-sm">
-        <div className="rounded-lg bg-muted/60 px-3 py-2">
-          <div className="font-semibold tabular-nums">
-            {p.done}/{p.ready}
-          </div>
-          <div className="text-xs text-muted-foreground">lessons done</div>
-        </div>
-        <div className="rounded-lg bg-muted/60 px-3 py-2">
-          <div className="font-semibold tabular-nums">{p.total}</div>
-          <div className="text-xs text-muted-foreground">lessons planned</div>
-        </div>
-        <div className="rounded-lg bg-muted/60 px-3 py-2">
-          <div className="font-semibold tabular-nums">~{Math.max(1, Math.round(minutes / 60))} h</div>
-          <div className="text-xs text-muted-foreground">ready to study</div>
-        </div>
-      </CardContent>
-      <CardFooter className="flex-wrap justify-start gap-2">
+    <article className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs">
+      <div className="flex flex-col gap-1.5">
+        <p className="text-xs text-muted-foreground">{meta.filter(Boolean).join(" · ")}</p>
+        <h3 className="text-lg font-semibold tracking-tight">
+          <a href={`#/learn/${course.id}`} className="hover:underline hover:underline-offset-4">
+            {course.title}
+          </a>
+        </h3>
+        <p className="text-sm leading-6 text-muted-foreground">{course.tagline}</p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {p.done ? `${p.done} of ${p.ready} lessons done` : "Not started"}
+          {next && p.done ? ` · next: ${next.title}` : ""}
+        </p>
+      </div>
+      <div className="mt-auto flex flex-wrap gap-2">
         {next && (
           <Button asChild>
             <a href={next.href}>
@@ -112,12 +82,11 @@ function CourseCard({ course }: { course: Course }) {
             </a>
           </Button>
         )}
-        <Button variant="outline" asChild>
-          <a href={`#/learn/${course.id}`}>Course outline</a>
+        <Button variant="ghost" asChild>
+          <a href={`#/learn/${course.id}`}>Outline</a>
         </Button>
-        {next && <span className="basis-full text-xs text-muted-foreground">Up next: {next.title}</span>}
-      </CardFooter>
-    </Card>
+      </div>
+    </article>
   )
 }
 
@@ -126,7 +95,8 @@ const STEPS = [
   {
     icon: TerminalSquareIcon,
     title: "Do it in a real sandbox",
-    text: "A private machine on your computer, set up per course. Tasks are checked by inspecting what you actually did.",
+    text: "A private machine on your computer. Tasks are checked against what you actually did.",
+    setup: true,
   },
   { icon: FileCheck2Icon, title: "Prove it in the exam", text: "Each module ends with a timed theory part and a practical part graded in the sandbox." },
 ]
@@ -134,16 +104,11 @@ const STEPS = [
 export function CatalogPage() {
   const sb = useSandbox()
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-10 md:px-8">
-      <section className="flex flex-col gap-4">
-        <Badge variant="outline" size="sm" className="gap-1.5">
-          <StatusDot tone={sb.tone} />
-          {sb.label}
-        </Badge>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-10 md:px-8 md:py-14">
+      <section className="flex flex-col gap-3">
         <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-balance md:text-4xl">Learn infrastructure by running it.</h1>
         <p className="max-w-2xl text-base leading-7 text-muted-foreground">
-          Lessons that teach from zero, a terminal wired to a sandbox on your own machine, and exams that check what you really did. When you are done, the
-          sandbox is wiped clean.
+          Short lessons, a terminal wired to a sandbox on your own machine, and exams that check what you really did.
         </p>
       </section>
 
@@ -158,39 +123,27 @@ export function CatalogPage() {
         </div>
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-[1fr_2fr]">
-        <Card className="gap-4">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TerminalSquareIcon className="size-4" />
-              Your sandbox
-            </CardTitle>
-            <CardDescription className="leading-6">{sb.detail}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex items-center gap-2 text-sm">
-            <StatusDot tone={sb.tone} />
-            <span className="font-medium">{sb.label}</span>
-          </CardContent>
-          <CardFooter className="mt-auto">
-            <Button variant={sb.ready ? "outline" : "default"} asChild>
-              <a href="#/sandbox">{sb.ready ? "Open the sandbox" : "Set it up"}</a>
-            </Button>
-          </CardFooter>
-        </Card>
-        <div className="grid gap-4 md:grid-cols-3">
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">How it works</h2>
+        <ol className="grid gap-6 md:grid-cols-3">
           {STEPS.map((s, i) => (
-            <div key={s.title} className="flex flex-col gap-2 rounded-xl border p-5">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <li key={s.title} className="flex flex-col gap-2">
+              <span className="flex items-center gap-2 text-sm text-muted-foreground">
                 <span className="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground tabular-nums">
                   {i + 1}
                 </span>
                 <s.icon className="size-4" />
-              </div>
+              </span>
               <h3 className="font-semibold">{s.title}</h3>
               <p className="text-sm leading-6 text-muted-foreground">{s.text}</p>
-            </div>
+              {s.setup && !sb.ready && (
+                <a href="#/sandbox" className="w-fit text-sm font-medium underline underline-offset-4">
+                  Set up the sandbox
+                </a>
+              )}
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
     </div>
   )

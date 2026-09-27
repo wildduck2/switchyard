@@ -62,6 +62,28 @@ export function useCourseProgress(course: Course) {
   })
 }
 
+/** a thin bar for "n of m done" */
+export function ProgressBar({ value, label, className }: { value: number; label: string; className?: string }) {
+  const v = Math.max(0, Math.min(1, value))
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(v * 100)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}
+    >
+      <div className="h-full rounded-full bg-success transition-[width] duration-700 ease-out" style={{ width: `${v * 100}%` }} />
+    </div>
+  )
+}
+
+/** "76 lessons", or "60 of 76 lessons ready" while some are still being written */
+export function lessonCount(ready: number, total: number) {
+  return ready === total ? `${total} lesson${total === 1 ? "" : "s"}` : `${ready} of ${total} lessons ready`
+}
+
 export function ProgressRing({
   value,
   size = 36,

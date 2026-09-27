@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils"
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -221,15 +220,6 @@ export function AppSidebar({ route }: { route: Route }) {
           <CourseTree key={c.id} course={c} route={route} />
         ))}
       </SidebarContent>
-      <SidebarFooter className="group-data-[collapsible=icon]:hidden">
-        <a href="#/sandbox" className="flex items-start gap-2.5 rounded-lg border bg-sidebar-accent/40 px-3 py-2.5 transition-colors hover:bg-sidebar-accent">
-          <StatusDot tone={sb.tone} className="mt-1.5" />
-          <span className="min-w-0">
-            <span className="block text-sm font-medium">{sb.label}</span>
-            <span className="line-clamp-2 block text-xs text-muted-foreground">{sb.detail}</span>
-          </span>
-        </a>
-      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )

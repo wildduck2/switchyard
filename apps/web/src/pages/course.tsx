@@ -1,4 +1,4 @@
-import { ArrowRightIcon, BoxIcon, ClockIcon, FileCheck2Icon, LibraryBigIcon } from "lucide-react"
+import { ArrowRightIcon, BoxIcon, FileCheck2Icon, LibraryBigIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
@@ -6,7 +6,7 @@ import { Button } from "@/ui/button"
 import { getCourse, lessonKey, modulesByPart } from "@/content"
 import type { Course, Module } from "@switchyard/kit/types"
 import { InlineMarkdown, Markdown } from "@/blocks/markdown"
-import { ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
+import { lessonCount, ProgressBar, ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useContinue } from "./catalog"
 import { NotFound } from "./not-found"
 
@@ -112,18 +112,16 @@ function CourseView({ course }: { course: Course }) {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-4">
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="secondary" size="sm">
-            {course.level}
-          </Badge>
-          <Badge variant="outline" size="sm" className="gap-1">
-            <ClockIcon className="size-3" />
-            {Math.round(minutes / 60) || 1} h ready, more coming
-          </Badge>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {[course.level, `${course.modules.length} modules`, lessonCount(p.ready, p.total), `~${Math.max(1, Math.round(minutes / 60))} h`].join(" · ")}
+        </p>
         <h1 className="text-3xl font-semibold tracking-tight text-balance">{course.title}</h1>
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex max-w-md flex-col gap-1.5">
+          <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
+          <p className="text-xs text-muted-foreground tabular-nums">{p.done ? `${p.done} of ${p.ready} lessons done` : "Not started yet"}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {next && (
             <Button asChild>
               <a href={next.href}>
@@ -132,16 +130,12 @@ function CourseView({ course }: { course: Course }) {
               </a>
             </Button>
           )}
-          <Button variant="outline" asChild>
+          <Button variant="ghost" asChild>
             <a href={`#/learn/${course.id}/resources`}>
               <LibraryBigIcon />
               Resources
             </a>
           </Button>
-          <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-            <ProgressRing value={p.ready ? p.done / p.ready : 0} size={28} stroke={3} />
-            {p.done} of {p.ready} available lessons done, {p.total} planned
-          </span>
         </div>
       </header>
 
