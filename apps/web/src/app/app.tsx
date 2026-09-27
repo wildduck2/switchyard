@@ -1,4 +1,4 @@
-import { useRoute } from "@/app/router"
+import { useRoute } from "@/app/use-route"
 import { AppShell } from "@/app/shell"
 import { TooltipProvider } from "@/ui/tooltip"
 

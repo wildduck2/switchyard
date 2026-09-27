@@ -162,7 +162,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
         <Blocks blocks={lesson.blocks} lessonKey={key} onItem={() => progress.settle(key, needed.map((i) => i.id))} />
       </div>
 
-      <LessonResources sources={lesson.sources} resources={lesson.resources} moduleHref={`#/resources?module=${module.id}`} />
+      <LessonResources sources={lesson.sources} resources={lesson.resources} moduleHref={`#/learn/${course.id}/resources?module=${module.id}`} />
 
       <Outcome lessonKey={key} items={needed} next={nextLink} exam={module.hasExam ? `#/learn/${course.id}/${module.id}/exam` : undefined} />
 

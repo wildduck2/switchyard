@@ -4,6 +4,8 @@
  */
 import { useRef, useSyncExternalStore } from "react"
 
+import { type AliasMap, migrateProgress } from "@switchyard/kit/aliases"
+
 export interface ItemState {
   ok: boolean
   tries: number
@@ -45,7 +47,7 @@ export interface ExamState {
   practicalPassedAt?: number
 }
 
-interface State {
+export interface State {
   v: 1
   lessons: Record<string, LessonState>
   exams: Record<string, ExamState>
@@ -56,19 +58,37 @@ interface State {
 const KEY = "switchyard.learn.v1"
 const empty = (): State => ({ v: 1, lessons: {}, exams: {} })
 
-function load(): State {
+/** parse saved progress and move entries kept under old module and lesson ids */
+export function loadState(raw: string | null, map: AliasMap): State {
+  if (!raw) return empty()
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return empty()
     const s = JSON.parse(raw) as State
-    return s?.v === 1 ? { ...empty(), ...s } : empty()
+    return s?.v === 1 ? migrateProgress({ ...empty(), ...s }, map) : empty()
   } catch {
     return empty()
   }
 }
 
-let state: State = load()
+const readRaw = () => {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+let state: State = empty()
+let aliases: AliasMap = { modules: new Map(), lessons: new Map() }
 const listeners = new Set<() => void>()
+
+/** load saved progress; main.tsx calls this once, before the first render */
+export function initProgress(map: AliasMap) {
+  aliases = map
+  const raw = readRaw()
+  state = loadState(raw, map)
+  // save migrated keys right away, so the next load has nothing to move
+  if (raw && JSON.stringify(state) !== raw) commit(state)
+}
 
 function commit(next: State) {
   state = next
@@ -83,7 +103,7 @@ function commit(next: State) {
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (e.key === KEY) {
-      state = load()
+      state = loadState(e.newValue, aliases)
       for (const l of listeners) l()
     }
   })
@@ -203,7 +223,7 @@ export const progress = {
   import(json: string) {
     const s = JSON.parse(json) as State
     if (s?.v !== 1) throw new Error("Not a Switchyard progress file")
-    commit({ ...empty(), ...s })
+    commit(migrateProgress({ ...empty(), ...s }, aliases))
   },
   clear: () => commit(empty()),
 }

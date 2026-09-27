@@ -1,5 +1,5 @@
-import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, HomeIcon, LibraryBigIcon, TerminalSquareIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, LayoutGridIcon, LibraryBigIcon, TerminalSquareIcon } from "lucide-react"
+import { Fragment, useEffect, useState } from "react"
 
 import { Logo } from "@/app/logo"
 import type { Route } from "@/app/router"
@@ -21,7 +21,7 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from "@/ui/sidebar"
-import { courses, examKey, lessonKey } from "@/content"
+import { courses, examKey, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
@@ -115,24 +115,39 @@ function CourseTree({ course, route }: { course: Course; route: Route }) {
       </SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
-          {course.modules.map((m, i) => (
-            <ModuleItem
-              key={m.id}
-              course={course}
-              module={m}
-              index={i}
-              route={route}
-              open={open.has(m.id)}
-              onToggle={() =>
-                setOpen((s) => {
-                  const n = new Set(s)
-                  if (n.has(m.id)) n.delete(m.id)
-                  else n.add(m.id)
-                  return n
-                })
-              }
-            />
+          {modulesByPart(course).map((g) => (
+            <Fragment key={g.part ?? ""}>
+              {g.part && (
+                <li className="px-2 pt-2.5 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground/80 uppercase group-data-[collapsible=icon]:hidden">{g.part}</li>
+              )}
+              {g.modules.map(({ module: m, index }) => (
+                <ModuleItem
+                  key={m.id}
+                  course={course}
+                  module={m}
+                  index={index}
+                  route={route}
+                  open={open.has(m.id)}
+                  onToggle={() =>
+                    setOpen((s) => {
+                      const n = new Set(s)
+                      if (n.has(m.id)) n.delete(m.id)
+                      else n.add(m.id)
+                      return n
+                    })
+                  }
+                />
+              ))}
+            </Fragment>
           ))}
+          <SidebarMenuItem className="mt-1">
+            <SidebarMenuButton asChild isActive={route.page === "resources" && route.course === course.id} tooltip="Resources">
+              <a href={`#/learn/${course.id}/resources`}>
+                <LibraryBigIcon />
+                <span>Resources</span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
@@ -143,10 +158,9 @@ export function AppSidebar({ route }: { route: Route }) {
   const sb = useSandbox()
   const page = route.page
   const nav = [
-    { href: "#/", label: "Home", icon: HomeIcon, active: page === "catalog" },
+    { href: "#/", label: "Catalog", icon: LayoutGridIcon, active: page === "catalog" },
     { href: "#/sandbox", label: "Sandbox", icon: TerminalSquareIcon, active: page === "sandbox", dot: true },
     { href: "#/progress", label: "Progress", icon: BarChart3Icon, active: page === "progress" },
-    { href: "#/resources", label: "Resources", icon: LibraryBigIcon, active: page === "resources" },
   ]
   return (
     <Sidebar collapsible="icon">

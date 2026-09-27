@@ -7,9 +7,10 @@ import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select"
 import { Skeleton } from "@/ui/skeleton"
-import { courses, moduleNumber, useResources } from "@/content"
+import { getCourse, moduleNumber, useResources } from "@/content"
 import { RESOURCE_KINDS, type Course, type Resource, type ResourceIndex, type ResourceKind } from "@switchyard/kit/types"
 import { domain, KINDS, ResourceRow } from "@/blocks/resources"
+import { NotFound } from "./not-found"
 
 type Entry = Resource & { source?: boolean }
 interface LessonGroup {
@@ -237,21 +238,24 @@ function CourseLibrary({ course, query }: { course: Course; query: URLSearchPara
   return <Library course={course} index={state.data} query={query} />
 }
 
-export function ResourcesPage({ query }: { query: URLSearchParams }) {
-  const course = courses[0]
+export function ResourcesPage({ courseId, query }: { courseId: string; query: URLSearchParams }) {
+  const course = getCourse(courseId)
+  if (!course) return <NotFound />
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <LibraryBigIcon className="size-4" />
-          {course?.title}
+          <a href={`#/learn/${course.id}`} className="hover:text-foreground">
+            {course.title}
+          </a>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">Resources</h1>
         <p className="max-w-2xl text-muted-foreground">
-          Every link in the course in one place: the Docker docs each lesson is built on, plus guides, talks, hands-on labs, specs and tools picked to take you further.
+          Every link in {course.title} in one place: the docs each lesson is built on, plus guides, talks, hands-on labs, specs and tools picked to take you further.
         </p>
       </header>
-      {course ? <CourseLibrary course={course} query={query} /> : <p className="text-sm text-muted-foreground">No course yet.</p>}
+      <CourseLibrary course={course} query={query} />
     </div>
   )
 }

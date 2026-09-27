@@ -20,7 +20,7 @@ export function ModulePage({ courseId, moduleId }: { courseId: string; moduleId:
       <ModuleCard course={course} module={module} index={index} />
       {module.lessons.some((l) => l.ready) && (
         <a
-          href={`#/resources?module=${module.id}`}
+          href={`#/learn/${course.id}/resources?module=${module.id}`}
           className="flex items-center gap-3 rounded-xl border bg-card px-5 py-4 transition-colors hover:bg-accent/40"
         >
           <LibraryBigIcon className="size-5 text-muted-foreground" />

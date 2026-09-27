@@ -1,11 +1,11 @@
-import { ArrowRightIcon, ClockIcon, FileCheck2Icon } from "lucide-react"
+import { ArrowRightIcon, BoxIcon, ClockIcon, FileCheck2Icon, LibraryBigIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
-import { getCourse, lessonKey } from "@/content"
+import { getCourse, lessonKey, modulesByPart } from "@/content"
 import type { Course, Module } from "@switchyard/kit/types"
-import { InlineMarkdown } from "@/blocks/markdown"
+import { InlineMarkdown, Markdown } from "@/blocks/markdown"
 import { ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useContinue } from "./catalog"
 import { NotFound } from "./not-found"
@@ -124,6 +124,12 @@ function CourseView({ course }: { course: Course }) {
               </a>
             </Button>
           )}
+          <Button variant="outline" asChild>
+            <a href={`#/learn/${course.id}/resources`}>
+              <LibraryBigIcon />
+              Resources
+            </a>
+          </Button>
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
             <ProgressRing value={p.ready ? p.done / p.ready : 0} size={28} stroke={3} />
             {p.done} of {p.ready} available lessons done, {p.total} planned
@@ -131,11 +137,21 @@ function CourseView({ course }: { course: Course }) {
         </div>
       </header>
 
-      <div className="flex flex-col gap-4">
-        {course.modules.map((m, i) => (
-          <ModuleCard key={m.id} course={course} module={m} index={i} open={firstPlanned < 0 || i <= firstPlanned} />
-        ))}
-      </div>
+      {course.sandboxNotes && (
+        <section className="flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
+          <BoxIcon className="mt-1 size-4 shrink-0 text-muted-foreground" />
+          <Markdown className="min-w-0 text-sm text-muted-foreground">{course.sandboxNotes}</Markdown>
+        </section>
+      )}
+
+      {modulesByPart(course).map((g) => (
+        <section key={g.part ?? ""} className="flex flex-col gap-4">
+          {g.part && <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">{g.part}</h2>}
+          {g.modules.map(({ module, index }) => (
+            <ModuleCard key={module.id} course={course} module={module} index={index} open={firstPlanned < 0 || index <= firstPlanned} />
+          ))}
+        </section>
+      ))}
     </div>
   )
 }

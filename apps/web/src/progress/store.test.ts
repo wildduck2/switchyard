@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "bun:test"
 
-import { progress } from "./store"
+import { buildAliasMap } from "@switchyard/kit/aliases"
+import { loadState, progress } from "./store"
 
 beforeEach(() => progress.clear())
 
@@ -31,4 +32,19 @@ test("the practical passes once its tasks and its checklist are done", () => {
   expect(progress.get().exams["c/m"].practicalPassedAt).toBeUndefined()
   progress.recordPractical("c/m", "p-list", { ok: true, self: true }, required)
   expect(progress.get().exams["c/m"].practicalPassedAt).toBeNumber()
+})
+
+const map = buildAliasMap([{ id: "docker", modules: [{ id: "storage", aliases: ["m06"], lessons: [{ id: "volumes", aliases: [] }] }] }] as never)
+
+test("a v1 store migrates on load", () => {
+  const s = loadState(JSON.stringify({ v: 1, lessons: { "docker/m06/volumes": { started: 1, items: {} } }, exams: { "docker/m06": { attempts: [], practical: {} } }, last: "docker/m06/volumes" }), map)
+  expect(Object.keys(s.lessons)).toEqual(["docker/storage/volumes"])
+  expect(Object.keys(s.exams)).toEqual(["docker/storage"])
+  expect(s.last).toBe("docker/storage/volumes")
+})
+
+test("junk and nothing load as an empty store", () => {
+  expect(loadState("{nope", map)).toEqual({ v: 1, lessons: {}, exams: {} })
+  expect(loadState(null, map)).toEqual({ v: 1, lessons: {}, exams: {} })
+  expect(loadState(JSON.stringify({ v: 9 }), map)).toEqual({ v: 1, lessons: {}, exams: {} })
 })

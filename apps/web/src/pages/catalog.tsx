@@ -1,9 +1,10 @@
-import { ArrowRightIcon, BookOpenTextIcon, FileCheck2Icon, TerminalSquareIcon } from "lucide-react"
+import { ArrowRightIcon, BookOpenTextIcon, BoxIcon, FileCheck2Icon, PlayIcon, TerminalSquareIcon } from "lucide-react"
+import { profiles } from "virtual:courses"
 
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/ui/card"
-import { courses, flatLessons } from "@/content"
+import { courses, flatLessons, getCourse } from "@/content"
 import { useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
@@ -17,6 +18,43 @@ export function useContinue(course: Course) {
     const next = last ?? all.find((l) => !s.lessons[l.key]?.completed)
     return next ? { href: `#/learn/${course.id}/${next.module.id}/${next.lesson.id}`, title: next.lesson.title, started: !!s.lessons[next.key] } : null
   })
+}
+
+/** the last lesson visited in any course, while it is still there */
+function useLastLesson() {
+  return useProgress((s) => {
+    if (!s.last) return null
+    const course = getCourse(s.last.split("/")[0])
+    const l = course && flatLessons(course).find((x) => x.key === s.last)
+    return l ? { href: `#/learn/${l.course.id}/${l.module.id}/${l.lesson.id}`, course: l.course.title, title: l.lesson.title, done: !!s.lessons[l.key]?.completed } : null
+  })
+}
+
+function ContinueCard() {
+  const last = useLastLesson()
+  if (!last) return null
+  return (
+    <a href={last.href} className="group flex items-center gap-4 rounded-xl border bg-card px-5 py-4 shadow-xs transition-colors hover:bg-muted/40">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+        <PlayIcon className="size-4" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-xs text-muted-foreground">{last.done ? "Last visited" : "Continue where you left off"} · {last.course}</span>
+        <span className="truncate font-medium">{last.title}</span>
+      </span>
+      <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    </a>
+  )
+}
+
+function SandboxBadge({ course }: { course: Course }) {
+  const title = course.sandbox ? (profiles.find((p) => p.name === course.sandbox!.profile)?.title ?? course.sandbox.profile) : null
+  return (
+    <Badge variant="outline" size="sm" className="gap-1 text-muted-foreground">
+      <BoxIcon className="size-3" />
+      {title ?? "No sandbox"}
+    </Badge>
+  )
 }
 
 function CourseCard({ course }: { course: Course }) {
@@ -35,6 +73,7 @@ function CourseCard({ course }: { course: Course }) {
               <Badge variant="outline" size="sm">
                 {course.modules.length} modules
               </Badge>
+              <SandboxBadge course={course} />
             </div>
             <CardTitle className="text-xl">{course.title}</CardTitle>
             <CardDescription className="mt-2 leading-6">{course.tagline}</CardDescription>
@@ -80,7 +119,7 @@ function CourseCard({ course }: { course: Course }) {
 
 const STEPS = [
   { icon: BookOpenTextIcon, title: "Read one idea at a time", text: "Short lessons built on the official docs, with diagrams and real terminal output." },
-  { icon: TerminalSquareIcon, title: "Do it in a real sandbox", text: "A private Docker host on your machine. Tasks are checked by inspecting what you actually did." },
+  { icon: TerminalSquareIcon, title: "Do it in a real sandbox", text: "A private machine on your computer, set up per course. Tasks are checked by inspecting what you actually did." },
   { icon: FileCheck2Icon, title: "Prove it in the exam", text: "Each module ends with a timed theory part and a practical part graded in the sandbox." },
 ]
 
@@ -99,17 +138,25 @@ export function CatalogPage() {
         </p>
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        {courses.map((c) => (
-          <CourseCard key={c.id} course={c} />
-        ))}
+      <ContinueCard />
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">Courses</h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          {courses.map((c) => (
+            <CourseCard key={c.id} course={c} />
+          ))}
+        </div>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-[1fr_2fr]">
         <Card className="gap-4">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <TerminalSquareIcon className="size-4" />
               Your sandbox
             </CardTitle>
-            <CardDescription className="leading-6">{sb.ready ? sb.detail : "Tasks and exams run in a Docker-in-Docker sandbox that the runner starts on your machine."}</CardDescription>
+            <CardDescription className="leading-6">{sb.detail}</CardDescription>
           </CardHeader>
           <CardContent className="flex items-center gap-2 text-sm">
             <StatusDot tone={sb.tone} />
@@ -121,9 +168,7 @@ export function CatalogPage() {
             </Button>
           </CardFooter>
         </Card>
-      </section>
-
-      <section className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-3">
         {STEPS.map((s, i) => (
           <div key={s.title} className="flex flex-col gap-2 rounded-xl border p-5">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -134,8 +179,8 @@ export function CatalogPage() {
             <p className="text-sm leading-6 text-muted-foreground">{s.text}</p>
           </div>
         ))}
+        </div>
       </section>
-
     </div>
   )
 }

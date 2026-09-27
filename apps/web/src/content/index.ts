@@ -1,11 +1,21 @@
 import { useEffect, useState } from "react"
 import { courses, loadExam, loadLesson, loadResources } from "virtual:courses"
 
+import { buildAliasMap } from "@switchyard/kit/aliases"
 import type { Course, Exam, Gradable, Lesson, LessonRef, Module, ResourceIndex } from "@switchyard/kit/types"
+import type { Known } from "@/app/router"
 
 export { courses }
 
 export const getCourse = (id: string): Course | undefined => courses.find((c) => c.id === id)
+
+/** old module and lesson ids, for redirects and saved progress */
+export const aliasMap = buildAliasMap(courses)
+
+export const known: Known = {
+  module: (c, m) => !!getCourse(c)?.modules.some((x) => x.id === m),
+  lesson: (c, m, l) => !!getCourse(c)?.modules.find((x) => x.id === m)?.lessons.some((x) => x.id === l),
+}
 
 export const lessonKey = (course: string, module: string, lesson: string) => `${course}/${module}/${lesson}`
 export const examKey = (course: string, module: string) => `${course}/${module}`
@@ -26,6 +36,23 @@ export function flatLessons(course: Course): FlatLesson[] {
 }
 
 export const moduleNumber = (course: Course, moduleId: string) => course.modules.findIndex((m) => m.id === moduleId) + 1
+
+export interface PartGroup {
+  /** undefined for modules that name no part */
+  part?: string
+  modules: { module: Module; index: number }[]
+}
+
+/** modules grouped under their `part`, parts in order of first appearance */
+export function modulesByPart(course: Course): PartGroup[] {
+  const groups = new Map<string | undefined, PartGroup>()
+  course.modules.forEach((module, index) => {
+    let g = groups.get(module.part)
+    if (!g) groups.set(module.part, (g = { part: module.part, modules: [] }))
+    g.modules.push({ module, index })
+  })
+  return [...groups.values()]
+}
 
 export const isGradable = (b: { kind: string }): b is Gradable =>
   b.kind === "quiz" || b.kind === "command" || b.kind === "task" || b.kind === "exercise" || b.kind === "checklist"

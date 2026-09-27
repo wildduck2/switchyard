@@ -1,14 +1,12 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { Fragment, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
-import { cn } from "@/lib/utils"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/ui/breadcrumb"
 import { Button } from "@/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/ui/resizable"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
-import { getCourse, moduleNumber } from "@/content"
+import { getCourse } from "@/content"
 import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
 import { runner } from "@/sandbox/runner-client"
 import { CoursePage } from "@/pages/course"
@@ -23,6 +21,7 @@ import { SandboxPage } from "@/pages/sandbox"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
+import { Crumbs } from "@/app/crumbs"
 
 const TERM_KEY = "switchyard.terminal"
 
@@ -72,44 +71,6 @@ function useTerminalOpen(req: SandboxReq | null | undefined) {
   return [open, set] as const
 }
 
-function Crumbs({ route }: { route: Route }) {
-  const items: { label: string; href?: string }[] = []
-  if (route.page === "catalog") items.push({ label: "Home" })
-  if (route.page === "sandbox") items.push({ label: "Sandbox" })
-  if (route.page === "progress") items.push({ label: "Progress" })
-  if (route.page === "resources") items.push({ label: "Resources" })
-  if ("course" in route) {
-    const c = getCourse(route.course)
-    items.push({ label: c?.title ?? route.course, href: route.page === "course" ? undefined : `#/learn/${route.course}` })
-    if ("module" in route && c) {
-      const m = c.modules.find((x) => x.id === route.module)
-      items.push({ label: `Module ${moduleNumber(c, route.module)}${m ? `: ${m.title}` : ""}`, href: route.page === "module" ? undefined : `#/learn/${c.id}/${route.module}` })
-      if (route.page === "lesson") items.push({ label: m?.lessons.find((l) => l.id === route.lesson)?.title ?? route.lesson })
-      if (route.page === "exam") items.push({ label: "Exam" })
-    }
-  }
-  return (
-    <Breadcrumb className="min-w-0">
-      <BreadcrumbList className="flex-nowrap">
-        {items.map((it, i) => (
-          <Fragment key={i}>
-            {i > 0 && <BreadcrumbSeparator className="hidden md:block" />}
-            <BreadcrumbItem className={cn("min-w-0", i < items.length - 1 && "hidden md:inline-flex")}>
-              {it.href ? (
-                <BreadcrumbLink href={it.href} className="truncate">
-                  {it.label}
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage className="truncate">{it.label}</BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-          </Fragment>
-        ))}
-      </BreadcrumbList>
-    </Breadcrumb>
-  )
-}
-
 function Page({ route, query }: { route: Route; query: URLSearchParams }) {
   switch (route.page) {
     case "catalog":
@@ -127,7 +88,7 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
     case "progress":
       return <ProgressPage />
     case "resources":
-      return <ResourcesPage query={query} />
+      return <ResourcesPage courseId={route.course} query={query} />
     default:
       return <NotFound />
   }
