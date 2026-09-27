@@ -279,9 +279,7 @@ practical:
             exam8_db-data
         - name: web reaches api, and is published on 8118
           run: docker exec exam8-web-1 wget -qO- -T 3 http://api; docker port exam8-web-1 80/tcp | grep -c ':8118$'
-          expect: |-
-            <html><body><h1>It works!</h1></body></html>
-            1
+          match: '[\s\S]*It works![\s\S]*\n1'
         - name: web cannot reach db, api can
           run: docker exec exam8-web-1 sh -c 'nc -z -w 2 db 5432 >/dev/null 2>&1 && echo web-db || echo web-blocked'; docker exec exam8-api-1 sh -c 'nc -z -w 2 db 5432 && echo api-db'
           expect: |-

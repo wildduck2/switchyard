@@ -43,7 +43,7 @@ docker run --rm --network appnet busybox wget -qO- http://api
 docker run --rm --network appnet busybox wget -qO- http://backend
 ```
 
-Both requests print `<html><body><h1>It works!</h1></body></html>`. On a **user-defined** network, a container can reach another by:
+Both requests print Apache's default page, which says `It works!`. On a **user-defined** network, a container can reach another by:
 
 - its **container name** (`api`)
 - any **alias** given with `--network-alias` (`backend`), which several containers can share
@@ -136,7 +136,7 @@ goal: |
 checks:
   - name: backend answers on appnet
     run: docker run --rm --network appnet busybox wget -qO- -T 3 http://backend
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
   - name: api is invisible from the default bridge
     run: docker run --rm busybox wget -qO- -T 2 http://api 2>&1 | grep -o 'bad address' | head -1
     expect: bad address
@@ -178,7 +178,7 @@ checks:
     expect: twice-ok
   - name: storefront reaches catalog as products
     run: docker exec storefront wget -qO- -T 3 http://products
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
   - name: storefront is published on 8093, catalog is not published
     run: docker port storefront 80/tcp | grep -c ':8093$'; docker port catalog | wc -l
     expect: |-

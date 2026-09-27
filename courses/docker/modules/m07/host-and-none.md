@@ -34,8 +34,8 @@ With `--network host` the container gets **no network namespace of its own**. It
 
 ```console
 $ docker run -d --name hostnet --network host httpd:alpine
-$ curl -s localhost:80
-<html><body><h1>It works!</h1></body></html>
+$ curl -s localhost:80 | grep '<p>'
+<p>It works!</p>
 $ docker inspect -f '{{.HostConfig.NetworkMode}}' hostnet
 host
 ```
@@ -119,7 +119,7 @@ checks:
     expect: host
   - name: The page answers on the host's port 80
     run: curl -s localhost:80
-    expect: <html><body><h1>It works!</h1></body></html>
+    match: '[\s\S]*It works![\s\S]*'
     wait: 1
   - name: Docker published nothing
     run: docker port hostnet | wc -l
