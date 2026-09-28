@@ -96,5 +96,6 @@
   "cross-compile",
   "cache-backends",
   "imagetools-merge",
-  "build-drivers"
+  "build-drivers",
+  "named-contexts"
 ]

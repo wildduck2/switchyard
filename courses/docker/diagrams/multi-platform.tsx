@@ -182,3 +182,36 @@ export function BuildDrivers({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** named build contexts, each answering a name the Dockerfile uses */
+export function NamedContexts({ caption }: { caption?: string }) {
+  const rows = [
+    { flag: "alpine:3.22=docker-image://alpine:3.21", sub: "an image instead of the one named", use: "FROM alpine:3.22" },
+    { flag: "docs=./docs", sub: "a directory on the client", use: "COPY --from=docs . /usr/share/doc/app/" },
+    { flag: "scripts=./scripts", sub: "a directory on the client", use: "RUN --mount=from=scripts …" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 250"
+      label="Each --build-context flag gives a name a source: an image, or a directory on the client. Wherever the Dockerfile uses that name, in FROM, COPY --from or RUN --mount=from, the build reads the named context instead"
+      caption={caption}
+    >
+      <Box x={400} y={10} w={350} h={230} tone="muted" label="app/Dockerfile" align="top" />
+      {rows.map((r, i) => {
+        const y = 40 + i * 70
+        return (
+          <g key={r.flag}>
+            <Box x={10} y={y} w={320} h={56} tone="accent" label={r.flag} sub={r.sub} mono />
+            <Arrow
+              points={[
+                [330, y + 28],
+                [415, y + 28],
+              ]}
+            />
+            <Box x={415} y={y + 4} w={320} h={48} tone="plain" label={r.use} mono />
+          </g>
+        )
+      })}
+    </Figure>
+  )
+}

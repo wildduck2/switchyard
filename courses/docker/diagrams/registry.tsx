@@ -3,7 +3,7 @@ import type { ComponentType } from "react"
 import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
 import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
-import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge } from "./multi-platform"
+import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
@@ -148,4 +148,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "cache-backends": CacheBackends,
   "imagetools-merge": ImagetoolsMerge,
   "build-drivers": BuildDrivers,
+  "named-contexts": NamedContexts,
 }
