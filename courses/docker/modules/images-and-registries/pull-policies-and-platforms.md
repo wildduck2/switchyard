@@ -127,10 +127,16 @@ $ docker pull -q --platform linux/arm64 busybox:1.37
 docker.io/library/busybox:1.37
 $ docker image ls --tree busybox
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
-busybox:1.37            f85340bf132a       4.42MB         1.9MB
-├─ linux/amd64          9c0a3a5bb5c1           0B            0B
-├─ linux/arm64/v8       ea7e6dc2ab57       4.42MB         1.9MB
-└─ linux/arm/v7         2c69ca5e2b69           0B            0B
+busybox:1.37            bdf57e528e45       6.14MB          1.9MB
+├─ linux/amd64          66a6306db78b           0B             0B
+├─ linux/arm/v5         88132f86ce62           0B             0B
+├─ linux/arm/v6         80ddcd89e4e9           0B             0B
+├─ linux/arm/v7         91aa2a66a996           0B             0B
+├─ linux/arm64/v8       d82c2ab94640       6.14MB          1.9MB
+├─ linux/386            a88c21a22c5d           0B             0B
+├─ linux/ppc64le        025d95c7d9b6           0B             0B
+├─ linux/riscv64        be2e8702261d           0B             0B
+└─ linux/s390x          7f0d4675ec87           0B             0B
 $ docker image inspect --platform linux/arm64 -f '{{.Os}}/{{.Architecture}}' busybox:1.37
 linux/arm64
 ```

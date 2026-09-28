@@ -60,7 +60,7 @@ $ docker compose up -d
  Container hello-web-1 Started
 $ docker compose ps
 NAME          IMAGE          COMMAND                  SERVICE   CREATED         STATUS         PORTS
-hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       2 seconds ago   Up 1 second    0.0.0.0:8110->80/tcp
+hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       2 seconds ago   Up 1 second    0.0.0.0:8110->80/tcp, [::]:8110->80/tcp
 ```
 
 - A **service** is one kind of container in your application: its image, command, ports, environment and so on. Most keys map to a `docker run` flag you already know.

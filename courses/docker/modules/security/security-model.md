@@ -53,10 +53,10 @@ Docker adds more layers by default, which the next lessons tune:
 
 ```console
 $ docker info --format '{{json .SecurityOptions}}'
-["name=seccomp,profile=builtin"]
+["name=seccomp,profile=builtin","name=cgroupns"]
 ```
 
-On Ubuntu hosts you would also see `name=apparmor`, and on hosts configured for it, `name=userns` or `name=rootless`.
+`name=cgroupns` means each container gets a cgroup namespace of its own, the default on cgroup v2. On Ubuntu hosts you would also see `name=apparmor,profile=docker-default`, and on hosts configured for it, `name=userns` or `name=rootless`.
 
 ## Root in a container is root
 

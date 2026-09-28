@@ -62,6 +62,7 @@ docker exec public-web wget -qO- http://private-api     # works, nothing publish
 $ docker run -d --name pub-all -p 8095:80 nginx:alpine
 $ docker port pub-all
 80/tcp -> 0.0.0.0:8095
+80/tcp -> [::]:8095
 $ docker port public-web 80/tcp
 127.0.0.1:8087
 $ docker port private-api | wc -l

@@ -163,7 +163,7 @@ An image cannot be removed while any container, running or stopped, still uses i
 
 ```console
 $ docker rmi hello-world
-Error response from daemon: conflict: unable to delete hello-world:latest (must be forced) - container 9c1e4a7b2d30 is using its referenced image 1b44b5a3e06a
+Error response from daemon: conflict: unable to delete hello-world:latest (must be forced) - container 9c1e4a7b2d30 is using its referenced image a0dfb02aac21
 ```
 
 Remove the container first, then the image.

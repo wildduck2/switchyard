@@ -37,7 +37,7 @@ resources:
 ## What docker stop does
 
 1. It sends the container's **stop signal** to PID 1: `SIGTERM` by default, or what the image sets with `STOPSIGNAL` (nginx uses `SIGQUIT`).
-2. It waits, 10 seconds by default.
+2. It waits, 10 seconds by default, or what `default-stop-timeout` in `daemon.json` sets for every container that has no timeout of its own.
 3. If the container is still running, it sends `SIGKILL`, which cannot be caught.
 
 The exit code tells you which ending happened: **0** or another code the app chose means it shut down itself, **143** (128 + 15) means it died from SIGTERM, **137** (128 + 9) means it was killed after the timeout.

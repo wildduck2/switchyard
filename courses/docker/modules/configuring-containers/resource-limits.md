@@ -110,7 +110,7 @@ explain: 137 means the process received SIGKILL, which also happens after a `doc
 CPU works differently from memory: running out of it makes things slow, not dead.
 
 - `--cpus 0.5` caps the container at **half a CPU's worth** of time. The kernel measures in periods of 100 ms and throttles the container once it has used 50 ms in a period. On a 4-core host, `--cpus 2` means up to two cores' worth, spread over any cores.
-- `--cpu-shares` is a **relative weight**, 1024 by default. It only matters when containers compete for CPU. A container with 2048 gets twice the time of one with 1024 under load, and all of it when the others are idle.
+- `--cpu-shares` is a **relative weight**, 1024 by default. It only matters when containers compete for CPU. A container with 2048 gets more time than one with 1024 under load, and all of it when the others are idle. On cgroup v2 the runtime maps shares to `cpu.weight` on a curve, 1024 to 100 and 2048 to 174, so "more" is about 1.7 times, not exactly double.
 - `--cpuset-cpus 0,1` pins the container to specific cores.
 
 ```sh

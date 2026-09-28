@@ -90,7 +90,7 @@ explain: Save and load move images as files, with their names, layers and config
 ```console
 $ docker run -d --name holder alpine:3.22 sleep 1d
 $ docker rmi alpine:3.22
-Error response from daemon: conflict: unable to delete alpine:3.22 (must be forced) - container 58c158e9d02e is using its referenced image 276d81b17684
+Error response from daemon: conflict: unable to delete alpine:3.22 (must be forced) - container 58c158e9d02e is using its referenced image 4bcff63911fc
 ```
 
 The clean fix is to remove the containers first, then the image. `docker rmi -f` **untags** the image anyway, but the layers stay as long as the container exists, and `docker ps` then shows the container's image as a bare ID. Forcing rarely achieves what you wanted.

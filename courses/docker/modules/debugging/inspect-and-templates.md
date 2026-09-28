@@ -88,7 +88,7 @@ Commands that list things take `--format` too, with their own placeholders:
 ```console
 $ docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 NAMES     STATUS          PORTS
-probe     Up 1 second     0.0.0.0:8120->80/tcp
+probe     Up 1 second     0.0.0.0:8120->80/tcp, [::]:8120->80/tcp
 $ docker ps --format '{{.Names}} {{.Label "tier"}}'
 probe web
 $ docker ps --format json | jq -r .Names

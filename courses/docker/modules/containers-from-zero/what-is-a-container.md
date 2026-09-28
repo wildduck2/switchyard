@@ -125,15 +125,15 @@ Docker Desktop, for Mac, Windows and Linux, bundles the daemon, the client, Comp
 ```console
 $ docker version
 Client: Docker Engine - Community
- Version:           29.4.3
- API version:       1.54
+ Version:           29.8.1
+ API version:       1.56
  OS/Arch:           linux/amd64
  Context:           default
 
 Server: Docker Engine - Community
  Engine:
-  Version:          29.4.3
-  API version:      1.54 (minimum version 1.40)
+  Version:          29.8.1
+  API version:      1.56 (minimum version 1.40)
   ...
 ```
 
@@ -153,7 +153,7 @@ Both commands accept `--format` with a Go template when you only want one value.
 
 ```console
 $ docker version --format '{{.Server.Version}}'
-29.4.3
+29.8.1
 ```
 
 ```quiz
