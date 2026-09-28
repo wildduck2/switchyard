@@ -64,12 +64,12 @@ hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       2 seconds ago 
 ```
 
 - A **service** is one kind of container in your application: its image, command, ports, environment and so on. Most keys map to a `docker run` flag you already know.
-- `docker compose` looks for `compose.yaml` in the current folder (older names such as `docker-compose.yml` still work).
+- `docker compose` looks for `compose.yaml` in the current folder, then in each parent folder (older names such as `docker-compose.yml` still work).
 - `up -d` creates whatever is missing and starts everything in the background. Run it again after editing the file and Compose changes only what changed.
 
 ## Projects and names
 
-Everything Compose creates belongs to a **project**. The project name comes from the `name:` key, or else from the folder name. It prefixes everything:
+Everything Compose creates belongs to a **project**. The project name comes from `-p` or `COMPOSE_PROJECT_NAME` if you set one, else from the `name:` key, else from the folder name. It prefixes everything:
 
 | Object | Name |
 | --- | --- |
@@ -161,7 +161,7 @@ pattern: '^docker compose logs ((-f|--follow) api|api (-f|--follow))$'
 ```
 
 ```mistakes
-- **Running `docker compose` in the wrong folder.** It reads `compose.yaml` from the current folder, or the file given with `-f`.
+- **Running `docker compose` in the wrong folder.** It reads the `compose.yaml` of the current folder or, failing that, of the nearest parent folder that has one, unless `-f` names a file.
 - **Forgetting the top-level `volumes:` entry** for a named volume.
 - **Deleting containers by hand** instead of `docker compose down`, leaving the network behind.
 - **Relying on the folder name** as project name, then renaming the folder and getting a second copy of everything.

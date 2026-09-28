@@ -16,10 +16,6 @@ sources:
   - title: "docker container run: --add-host"
     url: https://docs.docker.com/reference/cli/docker/container/run/#add-host
 resources:
-  - title: "docker container run: --dns"
-    url: https://docs.docker.com/reference/cli/docker/container/run/#dns
-    kind: reference
-    note: "--dns, --dns-search and --dns-option in one place."
   - title: "resolv.conf(5) manual page"
     url: https://man7.org/linux/man-pages/man5/resolv.conf.5.html
     kind: reference

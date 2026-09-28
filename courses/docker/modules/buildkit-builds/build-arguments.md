@@ -66,7 +66,7 @@ ARG APP_VERSION                        # bring the global one into this stage
 RUN echo "version: $APP_VERSION"      # prints "version: 1.0"
 ```
 
-The empty output is not an error, so this bug is easy to miss. Docker's `UndefinedVar` build check warns about some of these cases.
+The empty output is not an error, so this bug is easy to miss. Docker's `UndefinedVar` build check catches some of these cases, but not this one: it skips shell-form `RUN`, `CMD` and `ENTRYPOINT`, whose variables the shell expands.
 
 ```quiz
 id: global-arg
@@ -86,8 +86,8 @@ Some arguments exist without being passed:
 
 | Argument | Meaning, for example |
 | --- | --- |
-| `TARGETPLATFORM` | the platform being built: `linux/arm64` |
-| `TARGETOS`, `TARGETARCH`, `TARGETVARIANT` | its parts: `linux`, `arm64`, `v8` |
+| `TARGETPLATFORM` | the platform being built: `linux/arm/v7` |
+| `TARGETOS`, `TARGETARCH`, `TARGETVARIANT` | its parts: `linux`, `arm`, `v7` |
 | `BUILDPLATFORM`, `BUILDOS`, `BUILDARCH` | the platform of the machine running the build |
 
 They live in the global scope, so declare them inside a stage to use them:
@@ -137,7 +137,7 @@ ENV APP_VERSION=$APP_VERSION
 
 Two more details:
 
-- A `--build-arg` that no `ARG` in the target declares triggers a warning, `One or more build-args [NAME] were not consumed`. Usually it is a typo.
+- BuildKit does not warn about a `--build-arg` that no `ARG` declares: a typo in its name is silently ignored, and the default is used.
 - Values used by `RUN` steps are recorded in the image history. Build arguments are for versions and switches, never for secrets. Lesson 5 shows how to handle secrets.
 
 ```command

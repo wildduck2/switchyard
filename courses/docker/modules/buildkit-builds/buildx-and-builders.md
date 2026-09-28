@@ -66,7 +66,7 @@ How a builder runs is its **driver**:
 | Driver | Where BuildKit runs | Good for |
 | --- | --- | --- |
 | `docker` | inside the Docker daemon | everyday builds; results land straight in the image store |
-| `docker-container` | in a container started from `moby/buildkit` | the latest BuildKit version, exporting cache, custom BuildKit configuration |
+| `docker-container` | in a container started from `moby/buildkit` | a BuildKit version you choose, the s3 and azblob cache backends, custom BuildKit configuration |
 | `kubernetes` | in pods of a Kubernetes cluster | shared build farms |
 | `remote` | a BuildKit daemon you run yourself | anything else |
 

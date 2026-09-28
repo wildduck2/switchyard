@@ -108,7 +108,7 @@ nginx-html        0         119B
 appdata           0         13B
 ```
 
-`LINKS` counts the containers using a volume; `0` means a prune would take it.
+`LINKS` counts the containers using a volume. `0` means unused: `docker volume prune` removes it if it is anonymous, `docker volume prune -a` even if it is named.
 
 ```quiz
 id: prune-a
