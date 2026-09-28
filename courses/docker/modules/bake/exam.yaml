@@ -1,0 +1,513 @@
+id: bake-exam
+title: "[[bake]] exam: Bake"
+intro: |
+  The practical part asks you to write a versioned Bake file that rejects bad versions, build matrix variants on a base target, add a CI file that pushes and records what it pushed, and change a build from the command line alone.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-default
+    question: A directory has a `docker-bake.hcl` with a `default` group of `app` and `api`, and a target `docs`. What does a plain `docker buildx bake` build?
+    options:
+      - Every target in the file, `docs` included
+      - text: "`app` and `api`"
+        correct: true
+      - Nothing, until a target is named
+      - The first target in the file
+    explain: "The `default` group is what Bake builds when no target is named. Without one, a plain `docker buildx bake` fails with `failed to find target default`."
+
+  - id: e-print
+    question: What does `docker buildx bake --print app` do?
+    options:
+      - Builds `app` and prints its image ID
+      - Prints the Dockerfile of `app`
+      - text: Prints the resolved definition of `app` as JSON, after every file, variable and override, and builds nothing
+        correct: true
+      - Prints the targets `app` depends on
+    explain: "`--print` is the way to see what Bake will build. Its progress goes to stderr, so add `2>/dev/null` before piping it into `jq`."
+
+  - id: e-override-file
+    question: "`docker-bake.hcl` sets `app`'s context, arguments and `tags = [\"app:dev\"]`. `docker-bake.override.hcl` sets only `tags = [\"app:local\"]` on `app`. What does `app` get?"
+    options:
+      - text: "The context and arguments from `docker-bake.hcl`, and the tag `app:local`"
+        correct: true
+      - "Only the tag `app:local`, with the context `.`"
+      - "Both tags"
+      - "An error, because `app` is defined twice"
+    explain: Bake reads both files and merges a target attribute by attribute; the later file wins.
+
+  - id: e-dash-f
+    question: "A directory has `docker-bake.hcl` and `docker-bake.override.hcl`. What does `docker buildx bake -f ci.hcl` read?"
+    options:
+      - All three files, `ci.hcl` last
+      - "`docker-bake.hcl` and `ci.hcl`"
+      - text: "Only `ci.hcl`"
+        correct: true
+      - "`ci.hcl`, then the override file"
+    explain: "`-f` replaces the search for default files. Name every file you want, in order."
+
+  - id: e-compose
+    question: 'Bake reads a `compose.yaml` with the services `web`, which has a `build` section, and `db`, which has only `image: postgres:17`. Which targets exist?'
+    options:
+      - "`web` and `db`"
+      - text: "Only `web`"
+        correct: true
+      - "None: Bake needs a `docker-bake.hcl`"
+      - "One target called `default`"
+    explain: Only services Bake can build become targets. `x-bake` inside `build` adds Bake attributes Compose has no field for.
+
+  - id: e-allow
+    question: "A target's context is `../shared`, outside the working directory. What does Bake do?"
+    options:
+      - Builds it, since the path is relative
+      - text: "Stops and asks for `--allow=fs.read=../shared`"
+        correct: true
+      - Copies the directory into the working directory first
+      - Ignores the context and builds `.`
+    explain: "Bake reads and writes outside the working directory only when allowed, because a Bake file can come from someone else."
+
+  - id: e-var-order
+    question: "`TAG` has `default = \"dev\"`, and `docker-bake.override.hcl` has `TAG = \"mine\"`. Which value does `TAG=ci docker buildx bake --var TAG=flag` use?"
+    options:
+      - "`dev`"
+      - "`mine`"
+      - "`ci`"
+      - text: "`flag`"
+        correct: true
+    explain: "`--var` beats the environment, which beats later files, which beat the default."
+
+  - id: e-empty-env
+    question: "A CI job exports `TAG=` with an empty value, and the Bake file has `tags = [\"app:${TAG}\"]` with `default = \"dev\"`. Which tag results?"
+    options:
+      - "`app:dev`, since an empty value is ignored"
+      - text: "`app:`, since an empty value counts as set"
+        correct: true
+      - "`app:latest`"
+      - "An error: `TAG is empty`"
+    explain: "An environment variable of the variable's name sets it, even when it is empty."
+
+  - id: e-list-type
+    question: "`variable \"PLATFORMS\" { default = [\"linux/amd64\"] }` has no `type`. What does `PLATFORMS=linux/amd64,linux/arm64 docker buildx bake` do?"
+    options:
+      - Builds for both platforms
+      - Ignores the environment variable
+      - text: "Fails with `unsupported type tuple`, until the block gets `type = list(string)`"
+        correct: true
+      - Builds for one platform named `linux/amd64,linux/arm64`
+    explain: "With `type = list(string)`, a comma-separated value becomes the list."
+
+  - id: e-home
+    question: A Bake file declares `variable "HOME" { default = "/srv/app" }` and uses it in a build argument. What value does the argument get on a developer's machine?
+    options:
+      - text: "The developer's home directory, from the environment"
+        correct: true
+      - "`/srv/app`"
+      - An empty string
+      - An error, because `HOME` is a reserved name
+    explain: "Every variable is looked up in the environment by name. Pick names no shell sets."
+
+  - id: e-bool
+    question: "`PUSH_LATEST` has `type = bool`. What does `PUSH_LATEST=yes docker buildx bake` do?"
+    options:
+      - Treats `yes` as true
+      - Treats anything but `true` as false
+      - text: "Fails with `failed to parse PUSH_LATEST as bool`"
+        correct: true
+      - Ignores the value and uses the default
+    explain: "A bool takes `true`, `false`, `1` or `0` from the environment."
+
+  - id: e-validation
+    question: When does a `validation` block in a `variable` run?
+    options:
+      - After the build, on the image's labels
+      - Only with `--check`
+      - text: Before anything builds, every time Bake evaluates the file, `--print` included
+        correct: true
+      - Only when the variable is set from the environment
+    explain: "A failing condition stops Bake with `Validation failed;` and the `error_message`."
+
+  - id: e-function
+    question: Which of these can a `function` block's `result` use?
+    options:
+      - text: Its parameters, variables and other functions
+        correct: true
+      - Its parameters only
+      - Targets, such as `target.app.context`
+      - Build arguments of the target that calls it
+    explain: "Targets are not visible inside a function: `target.app.context` fails with `variable \"target\" does not exist`."
+
+  - id: e-inherit-map
+    question: "`_common` has `args = { MODE = \"prod\", MSG = \"common\" }`. `app` inherits it and sets `args = { MSG = \"app\" }`. What are `app`'s arguments?"
+    options:
+      - "`{ MSG = \"app\" }`"
+      - text: "`{ MODE = \"prod\", MSG = \"app\" }`"
+        correct: true
+      - "`{ MODE = \"prod\", MSG = \"common\" }`"
+      - "An error: `MSG` is set twice"
+    explain: Maps merge key by key and the target's own keys win. Lists such as `tags` are replaced whole.
+
+  - id: e-inherit-order
+    question: "`ab` has `inherits = [\"a\", \"b\"]`, and both `a` and `b` set the argument `X`. Which `X` does `ab` get?"
+    options:
+      - "`a`'s, the first parent"
+      - text: "`b`'s, the last parent"
+        correct: true
+      - Both, joined with a comma
+      - Neither; Bake stops on the conflict
+    explain: Parents are applied in list order, so a later one wins.
+
+  - id: e-underscore
+    question: What does naming a target `_common` do?
+    options:
+      - Makes it impossible to build
+      - Makes every other target inherit it
+      - text: "Leaves it out of `--list targets`; it can still be named and built"
+        correct: true
+      - Nothing at all
+    explain: The leading `_` is a convention Bake's list honours, so nobody builds a helper target by accident.
+
+  - id: e-set-platform
+    question: Which `--set` builds every target for linux/arm64?
+    options:
+      - "`--set '*.platforms=linux/arm64'`"
+      - text: "`--set '*.platform=linux/arm64'`"
+        correct: true
+      - "`--set default.platform=linux/arm64`"
+      - "`--set platform=linux/arm64`"
+    explain: "The key is `platform`, singular, and `*` matches every target. `platforms` fails with `unknown key`, and `default` is a group, which `--set` does not match."
+
+  - id: e-set-append
+    question: "`app` has `tags = [\"app:1\"]`. What does `docker buildx bake --set app.tags+=app:extra --print app` show?"
+    options:
+      - "`[\"app:extra\"]`"
+      - text: "`[\"app:1\",\"app:extra\"]`"
+        correct: true
+      - "`[\"app:1+app:extra\"]`"
+      - "An error: `+=` is for arguments"
+    explain: "`+=` adds to a list. It does not work on maps: `app.args+=X=1` fails, and `app.args.X=1` sets one key."
+
+  - id: e-matrix-count
+    question: "A matrix has `mode = [\"dev\", \"prod\"]` and `alpine = [\"3.21\", \"3.22\"]`. How many targets does it make?"
+    options:
+      - "2"
+      - text: "4"
+        correct: true
+      - "3"
+      - "1, with both lists as arguments"
+    explain: One target per combination of every key.
+
+  - id: e-matrix-name
+    question: "A matrix target has `name = \"app-${alpine}\"` with `alpine = [\"3.21\", \"3.22\"]`. What happens?"
+    options:
+      - text: "Bake stops: a name may only contain letters, digits, `_` and `-`"
+        correct: true
+      - It builds `app-3.21` and `app-3.22`
+      - It builds `app-321` and `app-322`
+      - It builds one target called `app`
+    explain: "`replace(alpine, \".\", \"-\")` in the name fixes it; the tag can keep the dots."
+
+  - id: e-matrix-group
+    question: "After a matrix target `app` expands into `app-dev` and `app-prod`, what is `app`?"
+    options:
+      - A third target with the matrix's first values
+      - text: A group of `app-dev` and `app-prod`
+        correct: true
+      - Nothing; the name disappears
+      - A hidden target used for inheritance
+    explain: "`docker buildx bake app` builds every variant. Because `app` is a group, `--set app.…` and `inherits = [\"app\"]` do not work; use `app-*` or a generated name."
+
+  - id: e-matrix-objects
+    question: Two variants need different Alpine versions *and* different modes, and no mix of the two. How is the matrix written?
+    options:
+      - Two keys, `alpine` and `mode`, each with two values
+      - text: "One key whose values are objects, such as `{ name = \"lts\", alpine = \"3.21\", mode = \"legacy\" }`"
+        correct: true
+      - Two matrix blocks in one target
+      - It cannot; write two targets
+    explain: Two keys make every combination, four here. A list of objects makes exactly the variants listed.
+
+  - id: e-target-context
+    question: "`app` has `contexts = { base = \"target:base\" }`, and its Dockerfile starts with `FROM base`. What does `docker buildx bake app` do with `base`?"
+    options:
+      - Pulls an image called `base` from Docker Hub
+      - Builds `base`, loads it as an image, then builds `app`
+      - text: Builds `base` as part of `app`'s build, once, and exports nothing for it
+        correct: true
+      - Fails unless `base` is in the same group
+    explain: A target used as a context is a step of the other build. Only targets you ask for are exported.
+
+  - id: e-group-failure
+    question: "The default group holds `test` and `app`. `test` fails during `docker buildx bake --push`. What about `app`?"
+    options:
+      - text: "It may already have been pushed, because targets in a group do not wait for each other; Bake exits 1"
+        correct: true
+      - Bake cancels it before it is pushed
+      - Bake retries `test` before pushing `app`
+      - "`app` is pushed and Bake exits 0"
+    explain: "Run `docker buildx bake test` first, or make the release depend on the test result, to gate a push on tests."
+
+  - id: e-cacheonly
+    question: What does `output = ["type=cacheonly"]` give a test target?
+    options:
+      - text: The build runs and fills the cache, and no image is exported
+        correct: true
+      - The test runs only when the cache is empty
+      - The image is loaded without its layers
+      - The build reads only from the cache and never runs a step
+    explain: Without it, a target with no tags is still loaded, as an untagged image.
+
+  - id: e-metadata
+    question: A job pushes with `docker buildx bake --push --metadata-file md.json`. How should a later step deploy exactly the image that was built?
+    options:
+      - By the tag, which is the same as the build's
+      - text: "By the digest in `md.json`'s `containerimage.digest` for that target"
+        correct: true
+      - By the `buildx.build.ref`
+      - By pulling `latest`
+    explain: A tag can move before the deploy runs; a digest cannot.
+
+  - id: e-meta-tags
+    question: "`app` inherits `docker-metadata-action` and keeps its own `tags = [\"app:dev\"]`. In CI, the action's file sets tags on `docker-metadata-action`. What does `app` get?"
+    options:
+      - The action's tags
+      - Both
+      - text: "Only `app:dev`; the action's labels still arrive"
+        correct: true
+      - An error about conflicting tags
+    explain: "A target's own attributes beat inherited ones. Put the local default tag in the placeholder target instead."
+
+  - id: e-cwd
+    question: "`docker buildx bake https://github.com/acme/app.git#v2` must also read `ci.hcl` from the runner's working directory. How is it passed?"
+    options:
+      - "`-f ci.hcl`"
+      - text: "`-f cwd://ci.hcl`"
+        correct: true
+      - "`--allow=fs.read=ci.hcl`"
+      - "`--set ci.hcl`"
+    explain: "Next to a Git definition, file names are read from the repository. `docker/bake-action` builds from the Git context by default too, so the metadata file needs `cwd://`."
+
+  - id: e-cache-ref
+    question: "A job adds `--set '*.cache-to=type=registry,ref=ghcr.io/acme/cache,mode=max'` for a group of three targets. What goes wrong?"
+    options:
+      - Nothing; the targets share one cache well
+      - text: "Every target writes to the same ref, so each overwrites the others' cache"
+        correct: true
+      - Bake refuses a pattern in `cache-to`
+      - Only the first target exports a cache
+    explain: Give each target its own ref, in the file with a variable for the registry, or with one `--set` per target.
+
+practical:
+  intro: Four tasks, each in its own directory under `/root/lab/bake/exam`. Build with the default builder.
+  tasks:
+    - id: p-version
+      title: Versions that make sense
+      goal: |
+        The button below creates `/root/lab/bake/exam/ver`, whose `app` prints its `VERSION` build argument. Write `/root/lab/bake/exam/ver/docker-bake.hcl` with:
+
+        - a variable `VERSION`, default `0.1.0`, that stops Bake with a validation error unless it is three numbers joined by dots
+        - a target `app` tagged `exam/ver:<VERSION>` and `exam/ver:<major>.<minor>`, with the build argument `VERSION`
+
+        Then build `app` for version **2.4.1** without editing the file.
+      hints:
+        - "`can(regex(\"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\", VERSION))`"
+        - "`join(\".\", slice(split(\".\", VERSION), 0, 2))` is the major and minor."
+      setup: |
+        mkdir -p /root/lab/bake/exam/ver/app && cd /root/lab/bake/exam/ver
+        rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
+        printf 'FROM alpine:3.22\nARG VERSION=none\nRUN echo "$VERSION" > /v\nCMD ["cat","/v"]\n' > app/Dockerfile
+        docker rmi exam/ver:2.4 exam/ver:2.4.1 >/dev/null 2>&1; true
+      checks:
+        - name: By default app is tagged exam/ver:0.1 and exam/ver:0.1.0
+          run: cd /root/lab/bake/exam/ver && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+          expect: exam/ver:0.1 exam/ver:0.1.0
+        - name: latest, 1.2 and v1.2.3 fail the validation
+          run: cd /root/lab/bake/exam/ver && for v in latest 1.2 v1.2.3; do VERSION=$v docker buildx bake --print app 2>&1 | grep -q 'Validation failed' && echo rejected || echo accepted; done | paste -sd' '
+          expect: rejected rejected rejected
+        - name: exam/ver:2.4 was built from version 2.4.1
+          run: docker run --rm exam/ver:2.4 && docker image inspect -f '{{.Id}}' exam/ver:2.4 exam/ver:2.4.1 | uniq | wc -l
+          expect: |-
+            2.4.1
+            1
+      solution: |
+        cd /root/lab/bake/exam/ver
+        cat > docker-bake.hcl <<'EOF'
+        variable "VERSION" {
+          default = "0.1.0"
+          validation {
+            condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", VERSION))
+            error_message = "VERSION must look like 1.2.3."
+          }
+        }
+
+        target "app" {
+          context = "app"
+          tags    = ["exam/ver:${VERSION}", "exam/ver:${join(".", slice(split(".", VERSION), 0, 2))}"]
+          args = {
+            VERSION = VERSION
+          }
+        }
+        EOF
+        docker buildx bake --var VERSION=2.4.1 app
+        cd /root
+
+    - id: p-matrix
+      title: Two modes on one base
+      goal: |
+        The button below creates `/root/lab/bake/exam/mx`. `base/Dockerfile` writes `/base.txt`, and `app/Dockerfile` starts with `FROM base` and prints `/base.txt` and its `MODE` build argument.
+
+        Write `/root/lab/bake/exam/mx/docker-bake.hcl` with exactly **two** target blocks:
+
+        - `base`, for the `base` directory
+        - `app`, a matrix over the modes `dev` and `prod` that makes the targets `app-dev` and `app-prod`, tagged `exam/mx:dev` and `exam/mx:prod`, each built on the result of `base`
+
+        A `default` group builds every `app` variant. Build it with a plain `docker buildx bake`. No image called `base` may be loaded.
+      hints:
+        - "`name = \"app-${mode}\"`, `matrix = { mode = [\"dev\", \"prod\"] }`"
+        - "`contexts = { base = \"target:base\" }`, and `targets = [\"app\"]` in the default group."
+      setup: |
+        mkdir -p /root/lab/bake/exam/mx/base /root/lab/bake/exam/mx/app && cd /root/lab/bake/exam/mx
+        rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
+        printf 'FROM alpine:3.22\nRUN echo base > /base.txt\n' > base/Dockerfile
+        printf 'FROM base\nARG MODE=none\nRUN echo "$MODE" > /mode.txt\nCMD ["sh","-c","cat /base.txt /mode.txt"]\n' > app/Dockerfile
+        docker rmi exam/mx:dev exam/mx:prod base >/dev/null 2>&1; true
+      checks:
+        - name: Two target blocks; the default group makes app-dev and app-prod, both on target:base
+          run: cd /root/lab/bake/exam/mx && grep -c '^target' docker-bake.hcl && docker buildx bake --print 2>/dev/null | jq -r '(.group.app.targets | sort | join(" ")), ([.target["app-dev"].contexts.base, .target["app-prod"].contexts.base] | join(" "))'
+          expect: |-
+            2
+            app-dev app-prod
+            target:base target:base
+        - name: exam/mx:dev and exam/mx:prod print base and their mode
+          run: docker run --rm exam/mx:dev && docker run --rm exam/mx:prod
+          expect: |-
+            base
+            dev
+            base
+            prod
+        - name: No image called base was loaded
+          run: docker image ls --format '{{.Repository}}' | grep -cx base
+          expect: "0"
+      solution: |
+        cd /root/lab/bake/exam/mx
+        cat > docker-bake.hcl <<'EOF'
+        group "default" {
+          targets = ["app"]
+        }
+
+        target "base" {
+          context = "base"
+        }
+
+        target "app" {
+          name = "app-${mode}"
+          matrix = {
+            mode = ["dev", "prod"]
+          }
+          context = "app"
+          contexts = {
+            base = "target:base"
+          }
+          args = {
+            MODE = mode
+          }
+          tags = ["exam/mx:${mode}"]
+        }
+        EOF
+        docker buildx bake
+        cd /root
+
+    - id: p-ci
+      title: A CI file that pushes
+      goal: |
+        The button below starts a new, empty registry on `localhost:5000` and creates `/root/lab/bake/exam/ci`. Its `docker-bake.hcl` has a `_common` target that sets `MODE` to `prod`, and `app` and `api`, which inherit it and are tagged `exam/app:dev` and `exam/api:dev`. It stays as it is.
+
+        Write `/root/lab/bake/exam/ci/ci.hcl` so that `docker buildx bake -f docker-bake.hcl -f ci.hcl`:
+
+        - builds every target that inherits `_common` with `MODE` set to `ci`
+        - tags `app` as `localhost:5000/exam/app:<SHA>` and `api` as `localhost:5000/exam/api:<SHA>`, where `SHA` is a variable with the default `unknown`
+
+        Then run it once with `SHA` set to `abc123`, pushing both and writing the results to `/root/lab/bake/exam/ci/md.json`.
+      hints:
+        - "Redefine `_common` with `args = { MODE = \"ci\" }`, and `app` and `api` with only `tags`."
+        - "`SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --push --metadata-file md.json`"
+      setup: |
+        docker rm -f registry >/dev/null 2>&1; docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
+        mkdir -p /root/lab/bake/exam/ci/app /root/lab/bake/exam/ci/api && cd /root/lab/bake/exam/ci
+        rm -f ci.hcl md.json docker-bake.override.hcl docker-bake.json compose.yaml
+        printf 'FROM alpine:3.22\nARG MODE=none\nRUN echo "$MODE" > /mode.txt\nCMD ["cat","/mode.txt"]\n' > app/Dockerfile
+        cp app/Dockerfile api/Dockerfile
+        printf 'group "default" {\n  targets = ["app", "api"]\n}\n\ntarget "_common" {\n  args = {\n    MODE = "prod"\n  }\n}\n\ntarget "app" {\n  inherits = ["_common"]\n  context  = "app"\n  tags     = ["exam/app:dev"]\n}\n\ntarget "api" {\n  inherits = ["_common"]\n  context  = "api"\n  tags     = ["exam/api:dev"]\n}\n' > docker-bake.hcl
+      checks:
+        - name: Without ci.hcl nothing changed, and with it SHA defaults to unknown
+          run: cd /root/lab/bake/exam/ci && docker buildx bake --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.app.tags[0]] | join(" ")' && docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.api.args.MODE, .target.app.tags[0], .target.api.tags[0]] | join(" ")'
+          expect: |-
+            prod exam/app:dev
+            ci ci localhost:5000/exam/app:unknown localhost:5000/exam/api:unknown
+        - name: md.json records both images as abc123
+          run: jq -r '.app["image.name"], .api["image.name"]' /root/lab/bake/exam/ci/md.json
+          expect: |-
+            localhost:5000/exam/app:abc123
+            localhost:5000/exam/api:abc123
+        - name: Both images in the registry were built with MODE=ci
+          run: docker rmi localhost:5000/exam/app:abc123 localhost:5000/exam/api:abc123 >/dev/null 2>&1; docker run --rm localhost:5000/exam/app:abc123 2>/dev/null && docker run --rm localhost:5000/exam/api:abc123 2>/dev/null
+          expect: |-
+            ci
+            ci
+      solution: |
+        cd /root/lab/bake/exam/ci
+        cat > ci.hcl <<'EOF'
+        variable "SHA" {
+          default = "unknown"
+        }
+
+        target "_common" {
+          args = {
+            MODE = "ci"
+          }
+        }
+
+        target "app" {
+          tags = ["localhost:5000/exam/app:${SHA}"]
+        }
+
+        target "api" {
+          tags = ["localhost:5000/exam/api:${SHA}"]
+        }
+        EOF
+        SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --push --metadata-file md.json
+        cd /root
+
+    - id: p-set
+      title: Only from the command line
+      goal: |
+        The button below creates `/root/lab/bake/exam/set`. Its `docker-bake.hcl` has a matrix target `svc` that makes `svc-a` and `svc-b`, tagged `exam/svc:a` and `exam/svc:b`, which print their name and the build argument `LEVEL`, `info` by default. It stays as it is: no file may be added or changed.
+
+        With **one** Bake command, build both variants with `LEVEL` set to `debug`, and give `svc-a` the extra tag `exam/svc:a-debug`.
+      hints:
+        - "`--set 'svc-*.args.LEVEL=debug'` reaches every variant."
+        - "`--set svc-a.tags+=exam/svc:a-debug`"
+      setup: |
+        mkdir -p /root/lab/bake/exam/set/svc && cd /root/lab/bake/exam/set
+        rm -f docker-bake.override.hcl docker-bake.json compose.yaml
+        printf 'FROM alpine:3.22\nARG NAME=none\nARG LEVEL=none\nRUN echo "$NAME $LEVEL" > /out.txt\nCMD ["cat","/out.txt"]\n' > svc/Dockerfile
+        printf 'group "default" {\n  targets = ["svc"]\n}\n\ntarget "_common" {\n  args = {\n    LEVEL = "info"\n  }\n}\n\ntarget "svc" {\n  inherits = ["_common"]\n  name     = "svc-${n}"\n  matrix = {\n    n = ["a", "b"]\n  }\n  context = "svc"\n  args = {\n    NAME = n\n  }\n  tags = ["exam/svc:${n}"]\n}\n' > docker-bake.hcl
+        md5sum docker-bake.hcl > /root/.bake-set.md5
+        docker rmi exam/svc:a exam/svc:b exam/svc:a-debug >/dev/null 2>&1; true
+      checks:
+        - name: docker-bake.hcl is unchanged and no other Bake file was added
+          run: cd /root/lab/bake/exam/set && md5sum -c -s /root/.bake-set.md5 && ls | sort | paste -sd' '
+          expect: docker-bake.hcl svc
+        - name: exam/svc:a and exam/svc:b run at debug level
+          run: docker run --rm exam/svc:a && docker run --rm exam/svc:b
+          expect: |-
+            a debug
+            b debug
+        - name: exam/svc:a-debug is the same image as exam/svc:a
+          run: docker image inspect -f '{{.Id}}' exam/svc:a exam/svc:a-debug | uniq | wc -l
+          expect: "1"
+      solution: |
+        cd /root/lab/bake/exam/set
+        docker buildx bake --set 'svc-*.args.LEVEL=debug' --set svc-a.tags+=exam/svc:a-debug
+        cd /root
