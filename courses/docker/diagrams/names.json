@@ -103,5 +103,6 @@
   "bake-layers",
   "bake-matrix",
   "bake-chain",
-  "rootless-mode"
+  "rootless-mode",
+  "userns-remap"
 ]

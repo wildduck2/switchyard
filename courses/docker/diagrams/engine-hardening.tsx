@@ -61,3 +61,50 @@ export function RootlessMode({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** userns-remap: container UIDs land in the remap user's range, and the host's own IDs show as nobody */
+export function UsernsRemap({ caption }: { caption?: string }) {
+  const rows = [
+    { inside: "UID 0", insideSub: "root in the container", host: "UID 165536", hostSub: "the range's first ID", back: false },
+    { inside: "UID 1000", insideSub: "--user 1000", host: "UID 166536", hostSub: "165536 + 1000", back: false },
+    { inside: "UID 65534", insideSub: "nobody", host: "UID 0", hostSub: "root's files, bind-mounted", back: true },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 240"
+      label="With userns-remap and the range dockremap:165536:65536, container UID 0 is host UID 165536 and UID 1000 is 166536. Host files owned by root, which is outside the range, show up in the container as nobody"
+      caption={caption}
+    >
+      <Text x={160} y={22} bold size={12}>
+        inside a container
+      </Text>
+      <Text x={380} y={22} muted mono size={11}>
+        dockremap:165536:65536
+      </Text>
+      <Text x={600} y={22} bold size={12}>
+        on the host
+      </Text>
+      {rows.map((r, i) => (
+        <g key={r.inside}>
+          <Box x={60} y={42 + i * 66} w={200} h={50} tone={r.back ? "muted" : "success"} label={r.inside} sub={r.insideSub} />
+          <Box x={500} y={42 + i * 66} w={200} h={50} tone={r.back ? "danger" : "plain"} label={r.host} sub={r.hostSub} />
+          <Arrow
+            points={
+              r.back
+                ? [
+                    [500, 67 + i * 66],
+                    [260, 67 + i * 66],
+                  ]
+                : [
+                    [260, 67 + i * 66],
+                    [500, 67 + i * 66],
+                  ]
+            }
+            label={r.back ? "outside the range" : undefined}
+            dashed={r.back}
+          />
+        </g>
+      ))}
+    </Figure>
+  )
+}
