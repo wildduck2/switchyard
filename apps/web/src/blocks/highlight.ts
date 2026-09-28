@@ -20,7 +20,7 @@ const ALIASES: Record<string, string> = {
   conf: "ini",
 }
 
-const LANGS = ["shellscript", "shellsession", "dockerfile", "yaml", "json", "ini", "python", "javascript", "go"]
+const LANGS = ["shellscript", "shellsession", "dockerfile", "yaml", "json", "ini", "python", "javascript", "go", "hcl"]
 
 let highlighter: Promise<HighlighterCore> | null = null
 
@@ -40,6 +40,7 @@ function load() {
         import("shiki/langs/python.mjs"),
         import("shiki/langs/javascript.mjs"),
         import("shiki/langs/go.mjs"),
+        import("shiki/langs/hcl.mjs"),
       ],
     })
   })()

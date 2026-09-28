@@ -4,6 +4,7 @@ import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, Credential
 import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
+import { BakeFiles } from "./bake"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
@@ -149,4 +150,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "imagetools-merge": ImagetoolsMerge,
   "build-drivers": BuildDrivers,
   "named-contexts": NamedContexts,
+  "bake-files": BakeFiles,
 }

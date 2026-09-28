@@ -97,5 +97,6 @@
   "cache-backends",
   "imagetools-merge",
   "build-drivers",
-  "named-contexts"
+  "named-contexts",
+  "bake-files"
 ]

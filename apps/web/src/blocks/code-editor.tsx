@@ -13,6 +13,8 @@ import { useEffect, useRef } from "react"
 
 import { cn } from "@/lib/utils"
 
+import { hcl } from "./hcl-mode"
+
 function language(lang: string): Extension {
   switch (lang) {
     case "dockerfile":
@@ -27,6 +29,8 @@ function language(lang: string): Extension {
       return StreamLanguage.define(python)
     case "toml":
       return StreamLanguage.define(toml)
+    case "hcl":
+      return StreamLanguage.define(hcl)
     default: // sh, bash, shell and anything unknown
       return StreamLanguage.define(shell)
   }

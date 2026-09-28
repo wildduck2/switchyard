@@ -270,6 +270,29 @@ modules:
       - id: build-cloud
         title: "Docker Build Cloud"
         objective: "Know what Docker Build Cloud offloads, how to connect to it, and when it pays off."
+  - id: bake
+    part: Building images
+    title: "Bake"
+    outcome: "Describe a project's builds declaratively with Bake and run them locally and in CI."
+    lessons:
+      - id: bake-files-and-targets
+        title: "Bake files, targets and groups"
+        objective: "Write targets and groups in HCL, and build from a Compose file."
+      - id: variables-and-functions
+        title: "Variables and functions"
+        objective: "Parameterize with variables, built-in functions and user functions."
+      - id: inheritance-and-overrides
+        title: "Inheritance and overrides"
+        objective: "Share settings with `inherits` and override with `--set`."
+      - id: matrices
+        title: "Matrix targets"
+        objective: "Generate targets with `matrix`."
+      - id: target-contexts
+        title: "Chaining targets"
+        objective: "Chain targets with `target:` contexts."
+      - id: bake-in-ci
+        title: "Bake in CI"
+        objective: "Use `--print`, metadata files and Bake in CI."
   - id: storage
     aliases: [m06]
     part: Data and networks
