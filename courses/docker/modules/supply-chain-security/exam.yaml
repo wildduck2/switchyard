@@ -1,0 +1,917 @@
+id: supply-chain-security-exam
+title: "[[supply-chain-security]] exam: Supply chain security"
+intro: |
+  The practical part asks you to push a release with its SBOM and provenance, get an image through a vulnerability gate, promote a signed image and sign it for production, and write a release policy that a repository cannot weaken.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: sb-plain-push
+    question: "`docker buildx build -t localhost:5000/app:1 --push .` has no attestation flags. What does the registry get?"
+    options:
+      - text: "An image index holding the image and an attestation manifest with provenance only"
+        correct: true
+      - "A plain image manifest, with no attestations"
+      - "An image index with an SBOM and provenance"
+      - "The image, and an SBOM under a tag of its own"
+    explain: "A push gets `min` provenance by default, and that makes the tag point to an index. An SBOM needs `--sbom=true`."
+
+  - id: sb-classic-store
+    question: "A host still uses the classic image store. Where does `docker build --sbom=true --load -t app .` keep the SBOM?"
+    options:
+      - text: "Nowhere: the classic store cannot hold attestations"
+        correct: true
+      - "In the image's labels"
+      - "In `sbom.spdx.json`, in the build context"
+      - "In `/var/lib/docker/sbom`, next to the image"
+    explain: "Use the containerd image store, Engine 29's default, or build with a `docker-container` builder and `--push`, so the SBOM goes into the registry's index."
+
+  - id: sb-purl
+    question: "Which field of a package in BuildKit's SPDX document do vulnerability scanners match against advisories?"
+    options:
+      - text: "The package URL in `externalRefs`, such as `pkg:apk/alpine/curl@8.14.1-r3?…`"
+        correct: true
+      - "`licenseDeclared`"
+      - "`licenseConcluded`"
+      - "The SHA-256 of each file in `files`"
+    explain: "A package URL names the ecosystem, the distribution, the package and its version in one string. CPEs are the NVD's names, several guesses per package."
+
+  - id: sb-multi-platform
+    question: "`docker buildx imagetools inspect localhost:5000/multi:1 --format '{{json .SBOM.SPDX}}'` prints `null` for an image built for two platforms with `--sbom=true`. Why?"
+    options:
+      - text: "Each platform has its own SBOM, and `.SBOM` is keyed by platform: `(index .SBOM \"linux/amd64\").SPDX`"
+        correct: true
+      - "Multi-platform builds cannot attach SBOMs"
+      - "Only the builder's own platform gets an SBOM"
+      - "imagetools cannot read SBOMs from a local registry"
+    explain: "Name the platform whose SBOM you want."
+
+  - id: sb-what-it-sees
+    question: "A final stage built on `scratch` copies in a Go binary from a build stage, and a shell script. What does its SBOM list, with no scan-stage arguments?"
+    options:
+      - text: "The Go binary's modules and Go version, which the binary carries, and nothing for the script"
+        correct: true
+      - "Every package installed in the build stage"
+      - "Nothing at all, since `scratch` has no package database"
+      - "Both files, as packages named after their paths"
+    explain: "Syft reads package databases and recognizes some binaries, and Go binaries carry their build information. A file that no package owns is not in the list."
+
+  - id: sb-local-export
+    question: "`docker buildx build --sbom=true -o type=local,dest=out .` writes `out/sbom.spdx.json`. Where in it are the packages?"
+    options:
+      - text: "Under `.predicate.packages`: the file is the whole in-toto statement"
+        correct: true
+      - "Under `.packages`, as in any SPDX document"
+      - "Under `.subject`"
+      - "In a separate `out/packages.json`"
+    explain: "The statement wraps the SPDX document in `predicate`, next to its `subject` and `predicateType`."
+
+  - id: pv-base-digest
+    question: "A base image turns out to have been compromised for a few days. What in each image's provenance tells you whether it was built on it?"
+    options:
+      - text: "`buildDefinition.resolvedDependencies`: every image the build pulled, with its digest"
+        correct: true
+      - "`runDetails.builder.id`"
+      - "`buildDefinition.externalParameters.configSource`"
+      - "`runDetails.metadata.startedOn` alone"
+    explain: "A tag moves; the digest in `resolvedDependencies` is the image the build actually used."
+
+  - id: pv-secret-max
+    question: "A build mounts a token with `--secret id=npm,env=NPM_TOKEN` and asks for `--provenance=mode=max`. What does the provenance say about the token?"
+    options:
+      - text: "Its ID, `npm`, and whether it is optional, never its value"
+        correct: true
+      - "Its value, among the build arguments"
+      - "Its value, in the environment of each `RUN` step"
+      - "Nothing: secret mounts turn provenance off"
+    explain: "A secret mount keeps the value out of the image and out of the provenance. A token passed with `--build-arg` is in `max` provenance in plain text."
+
+  - id: pv-actions-default
+    question: "`docker/build-push-action` pushes an image from a public repository, with no attestation inputs. What does it attach?"
+    options:
+      - text: "Provenance in `mode=max`"
+        correct: true
+      - "Provenance in `mode=min`"
+      - "Nothing"
+      - "An SBOM and `mode=max` provenance"
+    explain: "The action adds provenance by default: `max` for a public repository, `min` for a private one. An SBOM still has to be asked for."
+
+  - id: pv-plain-manifest
+    question: "An old tool cannot read image indexes, and even a single-platform push produces one. Which build flag pushes a plain image manifest?"
+    options:
+      - text: "`--provenance=false`"
+        correct: true
+      - "`--sbom=false`"
+      - "`--provenance=mode=min`"
+      - "`--platform linux/amd64`"
+    explain: "The default provenance is what makes the index. `BUILDX_NO_DEFAULT_ATTESTATIONS=1` in the environment does the same."
+
+  - id: pv-slsa-level
+    question: "Which SLSA build level does the unsigned provenance that BuildKit attaches to a push reach on its own?"
+    options:
+      - text: "Build L1: provenance exists"
+        correct: true
+      - "Build L2, because BuildKit is a build platform"
+      - "Build L3, because each build step runs in its own container"
+      - "None: SLSA only counts signed provenance"
+    explain: "L2 needs a hosted build platform that generates and signs the provenance; L3 adds isolated builds and a signing key out of reach of build steps."
+
+  - id: pv-remote-credentials
+    question: "A CI checkout's remote is `https://ci-bot:TOKEN@github.com/example/app.git`. What does the provenance of an image built from it record as the source?"
+    options:
+      - text: "`https://xxxxx:xxxxx@github.com/example/app.git`"
+        correct: true
+      - "The URL with the token, in plain text"
+      - "`https://github.com/example/app.git`, with the user removed"
+      - "No source: URLs with credentials are left out"
+    explain: "Buildx masks credentials in the remote. It does not notice uncommitted changes, though: the revision is the last commit."
+
+  - id: pv-before-push
+    question: "How can you read the provenance of your last build before anything is pushed?"
+    options:
+      - text: "`docker buildx history inspect attachment --type provenance`"
+        correct: true
+      - "`docker image inspect --format '{{.Provenance}}'`"
+      - "`docker buildx imagetools inspect` on the image's local name"
+      - "You cannot: provenance is only written on a push"
+    explain: "BuildKit keeps a record of every build with its provenance, whether or not the build attached one. `docker buildx history ls` lists the refs."
+
+  - id: sc-count
+    question: "A Trivy report of `alpine:3.19.0` has 48 findings. How do you count the vulnerabilities in it?"
+    options:
+      - text: "Count the unique vulnerability IDs: one advisory appears once for each package it affects, such as `libcrypto3` and `libssl3`"
+        correct: true
+      - "48: each finding is a separate vulnerability"
+      - "Count the packages that have findings"
+      - "Count only the HIGH and CRITICAL findings"
+    explain: "`jq '[.Results[].Vulnerabilities[].VulnerabilityID] | unique | length'` gives 21 for that report."
+
+  - id: sc-severity-source
+    question: "Trivy warns `Using severities from other vendors` when it scans an Alpine image. What does that mean?"
+    options:
+      - text: "Alpine rates no vulnerabilities, so each severity is borrowed from the NVD or another vendor, and `SeveritySource` says whose"
+        correct: true
+      - "Trivy's database is out of date"
+      - "Trivy could not reach Alpine's tracker, and guessed"
+      - "The findings come from another distribution's packages"
+    explain: "`VendorSeverity` and `CVSS` hold every rating. A severity is a starting point, not the risk in your image."
+
+  - id: sc-affected
+    question: "A HIGH finding has the status `affected` and no fixed version. What can you do about it today?"
+    options:
+      - text: "Decide whether the vulnerable code can reach you, then mitigate it, record the decision, or move to a smaller base"
+        correct: true
+      - "Upgrade the package to the fixed version"
+      - "Nothing: `affected` findings are false positives"
+      - "Rebuild on the same base, which picks up the fix"
+    explain: "`affected`, `fix_deferred` and `will_not_fix` all mean that no newer package fixes it. A gate on fixable findings passes; the risk stays until someone decides about it."
+
+  - id: sc-ignore-no-date
+    question: "What is wrong with a `.trivyignore` line that says only `CVE-2024-6119`?"
+    options:
+      - text: "It hides the finding for good, long after the reason is forgotten; give it `exp:` and a date"
+        correct: true
+      - "Trivy rejects entries without a date"
+      - "It ignores the CVE for one day only"
+      - "Nothing: that is the recommended form"
+    explain: "With `exp:2026-12-31` the finding comes back after that date, and the decision gets looked at again."
+
+  - id: sc-ignore-purl
+    question: "`.trivyignore.yaml` has an entry for CVE-2024-6119 with `purls: [pkg:apk/alpine/libssl3]`. The CVE is reported in `libssl3` and in `libcrypto3`. What does `--ignorefile .trivyignore.yaml` leave in the report?"
+    options:
+      - text: "The `libcrypto3` finding"
+        correct: true
+      - "Neither finding"
+      - "Both findings, since the entry names no version"
+      - "The `libssl3` finding"
+    explain: "An entry with package URLs removes the finding for those packages only. `--show-suppressed` lists what was removed, and why."
+
+  - id: sc-vex-scope
+    question: "A VEX statement for CVE-2024-6119 names the product `pkg:apk/alpine/libssl3`. Which findings does `trivy image --vex vex.json` suppress?"
+    options:
+      - text: "CVE-2024-6119 in `libssl3`, at any version, in any image scanned with the document"
+        correct: true
+      - "Only in the exact version installed when the statement was written"
+      - "CVE-2024-6119 in every package of the image"
+      - "Every vulnerability in `libssl3`"
+    explain: "Trivy matches a package URL with or without its version and qualifiers. To limit a statement to one image, name the image's `pkg:oci/…` URL with the package as a subcomponent."
+
+  - id: sc-vex-justification
+    question: "A scanner matched a CVE to a library that is not in your image at all. Which justification does your `not_affected` statement give?"
+    options:
+      - text: "`component_not_present`"
+        correct: true
+      - "`vulnerable_code_not_in_execute_path`"
+      - "`inline_mitigations_already_exist`"
+      - "`vulnerable_code_cannot_be_controlled_by_adversary`"
+    explain: "The others describe a component that is there: code that never runs, a fix or mitigation already in place, or input an attacker cannot reach."
+
+  - id: sc-secret-scanner
+    question: "An image has an `.env` file with an AWS access key in it, and `trivy image -q --scanners vuln IMAGE` says nothing about it. Why?"
+    options:
+      - text: "`--scanners vuln` turns off the secret scanner, which `trivy image` runs by default"
+        correct: true
+      - "Trivy only finds secrets in Dockerfiles"
+      - "Secrets are LOW findings, which `-q` hides"
+      - "Trivy cannot read the files in an image"
+    explain: "With the secret scanner on, the key and its secret come back as two CRITICAL findings, with their line numbers."
+
+  - id: sc-unsupported
+    question: "`alpine:3.19.0` passes the gate after `RUN apk upgrade --no-cache`, but Trivy warns `This OS version is no longer supported by the distribution`. Why does that still matter?"
+    options:
+      - text: "The release gets no more fixes, and nobody promises to keep recording its advisories, so later scans may miss what they should find"
+        correct: true
+      - "It does not: the gate passed"
+      - "Trivy stops scanning it after the next database update"
+      - "Registries refuse images of unsupported releases"
+    explain: "Move to a release its distribution still supports, such as `alpine:3.22`."
+
+  - id: sc-scout-vex
+    question: "`docker scout cves --vex-location ./vex IMAGE` still reports a CVE that your team's statement marks `not_affected`. What is missing?"
+    options:
+      - text: "`--vex-author` matching your team's address: by default Scout only counts statements from `<.*@docker.com>`"
+        correct: true
+      - "A signature on the statement"
+      - "`--only-fixed`"
+      - "Nothing can help: Scout does not read OpenVEX"
+    explain: "`--vex-author '<.*@example.com>'` makes your own statements count, next to Docker's."
+
+  - id: sc-vex-command
+    question: "Scan `alpine:3.19.0` with Trivy, applying the VEX document `vex.json`, and list the findings it suppressed."
+    accept:
+      - trivy image --vex vex.json --show-suppressed alpine:3.19.0
+      - trivy image --show-suppressed --vex vex.json alpine:3.19.0
+    pattern: '^trivy image(?=.* --vex(=| )vex\.json( |$))(?=.* --show-suppressed( |$))( (--vex(=| )vex\.json|--show-suppressed|-q|--quiet|--scanners(=| )vuln))+ alpine:3\.19\.0$'
+    explain: "The suppressed findings are listed with their status, `not_affected`, and the justification."
+
+  - id: sg-docker-checks
+    question: "With Docker CLI 29, what checks an image's signature before `docker run` starts it?"
+    options:
+      - text: "Nothing, unless a pipeline step or a cluster policy verifies it"
+        correct: true
+      - "Docker Content Trust, with `DOCKER_CONTENT_TRUST=1`"
+      - "`docker pull`, when the image has a cosign signature"
+      - "The daemon, for images from Docker Hub"
+    explain: "Docker Content Trust is gone from CLI 29. Verification is a step you add: cosign or Notation in a pipeline, or a policy controller in a cluster."
+
+  - id: sg-other-key
+    question: "`cosign verify --key release.pub IMAGE` fails with `accepted signatures do not match threshold, Found: 0, Expected 1`. What does it mean?"
+    options:
+      - text: "The image is signed, but not with the key whose public half is `release.pub`"
+        correct: true
+      - "The image has no signature"
+      - "No transparency log recorded the signature"
+      - "The signature lacks a required annotation"
+    explain: "No signature at all gives `no signatures found`, a missing annotation `missing or incorrect annotation`, and a missing log entry `not enough verified log entries from transparency log`."
+
+  - id: sg-tlog
+    question: "An image in a private registry was signed with a key, using a signing configuration with no services. What does `cosign verify --key cosign.pub` need to accept it?"
+    options:
+      - text: "`--insecure-ignore-tlog=true`, since no transparency log recorded the signature"
+        correct: true
+      - "`--certificate-identity`"
+      - "Nothing more: key signatures never use a log"
+      - "The private key as well"
+    explain: "Without it cosign 3 expects a Rekor entry and fails with `not enough verified log entries from transparency log: 0 < 1`. The signature is still checked against the key."
+
+  - id: sg-storage
+    question: "cosign 3 signs `localhost:5000/lab/web@sha256:…` in `registry:3`. Where is the signature?"
+    options:
+      - text: "In a manifest of its own whose subject is the image, a referrer, listed under the fallback tag `sha256-<digest>`"
+        correct: true
+      - "Inside the image index, next to BuildKit's attestations"
+      - "In the image's config, as a label"
+      - "Only in Rekor, the public transparency log"
+    explain: "`registry:3` has no referrers API, so the fallback tag lists the referrers. cosign 2 used a `sha256-<digest>.sig` tag instead. `cosign tree` shows what is attached."
+
+  - id: sg-attest
+    question: "How does an attestation made with `cosign attest --type openvex` differ from the SBOM BuildKit attaches?"
+    options:
+      - text: "It is signed and stored as a referrer; BuildKit's is unsigned and stored inside the image's own index"
+        correct: true
+      - "It changes the image's digest, and BuildKit's does not"
+      - "It is stored in the image's layers"
+      - "It does not: both are unsigned in-toto statements in the index"
+    explain: "The signature is what lets someone else trust a statement such as a VEX `not_affected`."
+
+  - id: sg-keyless-verify
+    question: "What must a keyless `cosign verify` of an image signed in GitHub Actions name?"
+    options:
+      - text: "The certificate identity, the workflow and ref that signed, and the OIDC issuer, `https://token.actions.githubusercontent.com`"
+        correct: true
+      - "The public key the workflow used"
+      - "Nothing: the Rekor entry is enough"
+      - "The repository's GitHub token"
+    explain: "Without `--certificate-identity` or `--certificate-identity-regexp` cosign refuses to verify at all. The workflow threw its key away after signing."
+
+  - id: sg-id-token
+    question: "What does a GitHub Actions job need before `cosign sign --yes IMAGE@DIGEST` can sign keylessly?"
+    options:
+      - text: "`permissions: id-token: write`, so that it can get an OIDC token to trade for a certificate"
+        correct: true
+      - "A `COSIGN_KEY` secret"
+      - "`permissions: packages: write`, and nothing else"
+      - "An account with Rekor"
+    explain: "Fulcio issues a ten-minute certificate for the job's identity, and Rekor records the signature."
+
+  - id: sg-laptop
+    question: "Why think twice before signing keylessly from a laptop?"
+    options:
+      - text: "The certificate, with your email address in it, stays in Rekor's public log for good"
+        correct: true
+      - "The signature stops verifying after ten minutes"
+      - "A laptop cannot get an OIDC token"
+      - "Keyless signatures only verify inside CI"
+    explain: "The certificate expires, but the log entry proves that the signature was made while it was valid, and the log is public."
+
+  - id: sg-notation-scope
+    question: "`notation verify` of `localhost:5000/other/api@sha256:…` fails with `has no applicable trust policy statement`. Why?"
+    options:
+      - text: "No trust policy lists `localhost:5000/other/api` in its `registryScopes`"
+        correct: true
+      - "The signing certificate is not trusted"
+      - "The image has no signature"
+      - "The trust store is empty"
+    explain: "A policy covers the repositories in its scopes; an image anywhere else is refused before its signature is looked at."
+
+  - id: sg-notation-level
+    question: "Which Notation verification level fails on an expired or revoked signing certificate, rather than only logging it?"
+    options:
+      - text: "`strict`"
+        correct: true
+      - "`permissive`"
+      - "`audit`"
+      - "`skip`"
+    explain: "`permissive` logs an expired or revoked certificate, `audit` enforces only the signature's integrity, and `skip` checks nothing."
+
+  - id: sg-trusted-identities
+    question: "A Notation trust policy has `\"trustedIdentities\": [\"*\"]` and the trust store `ca:acme`. Which signatures does it accept?"
+    options:
+      - text: "Any whose certificate chains to a CA in `acme`, whoever the certificate was issued to"
+        correct: true
+      - "None: `*` is not allowed there"
+      - "Only those made with the CA's own certificate"
+      - "Any signature at all, whatever its CA"
+    explain: "Name the subjects of your signing certificates, with `x509.subject: …`, to narrow it."
+
+  - id: sg-copy
+    question: "Which way of copying a signed image to another repository keeps its cosign and Notation signatures?"
+    options:
+      - text: "`oras cp -r`"
+        correct: true
+      - "`docker buildx imagetools create -t`"
+      - "`docker pull`, `docker tag` and `docker push`"
+      - "`docker save`, then `docker load` and `docker push`"
+    explain: "Signatures are referrers in the source repository, and `-r` copies them with the image. `cosign copy` is deprecated in cosign 3, and points to `oras cp -r` itself."
+
+  - id: sg-tree
+    question: "List the signatures and attestations attached to `localhost:5000/lab/web:1`, with cosign."
+    accept:
+      - cosign tree localhost:5000/lab/web:1
+    pattern: '^cosign tree localhost:5000/lab/web:1$'
+
+  - id: dh-login
+    question: "`docker pull dhi.io/python:3.13` fails with `401 Unauthorized`, and DHI Community is free. What is missing?"
+    options:
+      - text: "A login: pulling from `dhi.io` needs a Docker account, with `docker login dhi.io`"
+        correct: true
+      - "A DHI Enterprise subscription"
+      - "A `-dhi` suffix on the tag"
+      - "Docker Desktop: `dhi.io` serves nothing else"
+    explain: "Community images are free and open source under Apache 2.0, and still need an account. Select and Enterprise images are mirrored into your organization's namespace on Docker Hub."
+
+  - id: dh-tiers
+    question: "Which DHI offering adds FIPS variants, extended support for end-of-life versions, and fixes within a service-level agreement?"
+    options:
+      - text: "DHI Select and Enterprise"
+        correct: true
+      - "DHI Community"
+      - "The `-dev` variants"
+      - "Docker Official Images"
+    explain: "Community is free and open source, pulled from `dhi.io`."
+
+  - id: dh-shell-form
+    question: "A Dockerfile's last stage, moved onto a DHI runtime image, ends with `CMD app --port 8080`. The container fails to start. Why?"
+    options:
+      - text: "Shell form needs `/bin/sh`, and the runtime has no shell: write `CMD [\"app\", \"--port\", \"8080\"]`"
+        correct: true
+      - "Port 8080 is reserved in hardened images"
+      - "Hardened images accept only `ENTRYPOINT`"
+      - "A nonroot user cannot pass flags"
+    explain: "An entrypoint script fails the same way. Exec form starts the program directly."
+
+  - id: dh-nonroot-write
+    question: "After moving to a DHI runtime, an app fails with `permission denied` when it writes to `/app/data`, which the Dockerfile copies in. What fixes it?"
+    options:
+      - text: "`COPY --chown=65532:65532` for what the app writes to, since the image runs as nonroot, UID 65532"
+        correct: true
+      - "`USER root` in the final stage"
+      - "`RUN chmod 777 /app/data` in the final stage"
+      - "Moving the final stage to the `-dev` variant"
+    explain: "`USER root` throws away what the hardened image gives you, a `RUN` needs the shell the runtime lacks, and `-dev` ships root, a shell and compilers."
+
+  - id: dh-debug
+    question: "`docker exec -it web sh` fails, because the container's DHI runtime has no shell. How do you look around inside it?"
+    options:
+      - text: "From outside: `docker debug web`, or a tools container in its namespaces, `docker run --rm -it --pid container:web --network container:web busybox`"
+        correct: true
+      - "`docker exec -it --privileged web sh`"
+      - "`docker attach web`"
+      - "`docker cp` a shell into it, then `docker exec`"
+    explain: "The tools come with the debugging container, not with the image."
+
+  - id: dh-shell-check
+    question: "Does every DHI runtime image leave out the shell?"
+    options:
+      - text: "No: `dhi.io/golang:1.27`, a runtime variant, has `bash`, `coreutils` and `findutils`; read the image's definition, or try `--entrypoint sh`"
+        correct: true
+      - "Yes: that is what makes a variant a runtime"
+      - "Yes, except the `-fips` variants"
+      - "No: only the Alpine-based ones leave it out"
+    explain: "Most runtime images have no shell, not all. The image's YAML in the catalog repository lists what goes in."
+
+  - id: dh-backport
+    question: "Most `not_affected` statements in DHI's VEX give `inline_mitigations_already_exist`. What do they usually mean?"
+    options:
+      - text: "Docker backported the fix into its package build, although the version a scanner compares says otherwise"
+        correct: true
+      - "A firewall in front of the container blocks the attack"
+      - "The vulnerable package was taken out of the image"
+      - "Docker has not looked at the CVE yet"
+    explain: "The impact statements name the upstream fix that was backported. A package that is not there is `component_not_present`, and one not yet looked at `under_investigation`."
+
+  - id: dh-bundle
+    question: "`cosign verify-blob --key dhi.pub --signature dhi-static.vex.json.sig dhi-static.vex.json` fails with `Invalid IEEE_P1363 encoded bytes`. What is wrong?"
+    options:
+      - text: "The `.sig` file is a Sigstore bundle, not a bare signature: pass it with `--bundle`"
+        correct: true
+      - "The key signs images, not files"
+      - "The document was changed after it was signed"
+      - "verify-blob needs `--insecure-ignore-tlog=true`"
+    explain: "A changed document fails differently, with `invalid signature when validating ASN.1 encoded signature`. The bundle carries a Rekor entry, so the log needs no flag."
+
+  - id: dh-trivy-vex
+    question: "How does Trivy apply DHI's VEX statements to every DHI image it scans?"
+    options:
+      - text: "It reads the advisories repository as a VEX repository: add it to `~/.trivy/vex/repository.yaml`, run `trivy vex repo download`, and scan with `--vex repo`"
+        correct: true
+      - "It reads them from the image's labels, with no setup"
+      - "It cannot: only Docker Scout reads DHI's VEX"
+      - "With `--ignore-unfixed`"
+    explain: "One image's statements also work as a file: `docker scout vex get IMAGE --output vex.json`, then `--vex vex.json`."
+
+  - id: bp-which-file
+    question: "Which policy does `docker buildx build -f app.Dockerfile .` load, with no `--policy` flag?"
+    options:
+      - text: "`app.Dockerfile.rego`, next to `app.Dockerfile`"
+        correct: true
+      - "`Dockerfile.rego` in the build context"
+      - "`policy.rego` in the build context"
+      - "None: a policy always needs `--policy`"
+    explain: "Buildx finds a policy by the Dockerfile's name, in the same folder."
+
+  - id: bp-local
+    question: "A new policy has `default allow := false` and one rule, allowing `docker.io/library/alpine`. Every build now fails before any `FROM` is checked. What is missing?"
+    options:
+      - text: "`allow if input.local`: without it Buildx cannot read the Dockerfile"
+        correct: true
+      - "A `deny_msg` rule"
+      - "`--policy strict=true`"
+      - "A test file next to the policy"
+    explain: "Local files are inputs too, and the Dockerfile is the first one read."
+
+  - id: bp-repo
+    question: "What are `input.image.repo` and `input.image.fullRepo` for `alpine:3.22`?"
+    options:
+      - text: "`alpine` and `docker.io/library/alpine`"
+        correct: true
+      - "`library/alpine` and `docker.io/library/alpine`"
+      - "`docker.io/library/alpine` for both"
+      - "`alpine` for both"
+    explain: "`repo` drops `docker.io/library/` for official images but keeps the host for every other image, so compare `fullRepo`."
+
+  - id: bp-stage-name
+    question: "A Dockerfile has `FROM golang:1.27 AS build`, and later `COPY --from=build /out/app /app`. What does a build policy check?"
+    options:
+      - text: "`golang:1.27` only: `build` names a stage of the same Dockerfile"
+        correct: true
+      - "Both, as two images"
+      - "`build` only"
+      - "Neither: policies only check `ADD`"
+    explain: "`COPY --from` with an image reference, such as `COPY --from=busybox:1.37`, is an input; a stage name is not."
+
+  - id: bp-checksum-pin
+    question: "Which condition allows `alpine` as one particular image only, however the Dockerfile refers to it?"
+    options:
+      - text: "`input.image.checksum == \"sha256:5291…\"`, with `fullRepo` checked too"
+        correct: true
+      - "`input.image.isCanonical`"
+      - "`input.image.tag == \"3.22\"`"
+      - "`input.image.hasProvenance`"
+    explain: "`checksum` is the digest the reference resolves to, fetched when a rule needs it. `isCanonical` only says that the reference carries some digest."
+
+  - id: bp-eval-silent
+    question: "`docker buildx policy eval docker-image://busybox:1.37` prints nothing and exits 0. What does it mean?"
+    options:
+      - text: "The `Dockerfile.rego` in the current folder allows that source"
+        correct: true
+      - "There is no policy in the current folder"
+      - "The image does not exist"
+      - "Nothing was evaluated, because `--print` was not given"
+    explain: "A refused source prints `ERROR: policy denied:` with its messages and exits 1, and so does a folder with no `Dockerfile.rego`, with `failed to read policy file`."
+
+  - id: bp-test-input
+    question: "A test says `decision.allow with input as {\"image\": {\"ref\": \"docker.io/library/alpine@sha256:5291…\", \"fullRepo\": \"docker.io/library/alpine\"}}` and fails, although the policy allows pinned alpine. Why?"
+    options:
+      - text: "The input has no `isCanonical`, which the rule reads: a test input is only what you write in it"
+        correct: true
+      - "Tests cannot use digests"
+      - "Tests need `--run` to allow an image"
+      - "`with input as` only works for local inputs"
+    explain: "A failing test lists the fields the policy read that its input lacks. Give each test every field the rules read."
+
+  - id: bp-strict
+    question: "What does `--policy strict=true` guarantee?"
+    options:
+      - text: "Only that the builder can evaluate policies: a build with no policy file anywhere still succeeds"
+        correct: true
+      - "That a policy file exists"
+      - "That every image is pinned by digest"
+      - "That the repository's `Dockerfile.rego` is ignored"
+    explain: "`reset=true` ignores the repository's file, and `filename=` names the policy that must apply."
+
+  - id: bp-policy-path
+    question: "A pipeline keeps its release policy in `/etc/ci/release.rego`, outside the build context. What does `--policy filename=/etc/ci/release.rego` do?"
+    options:
+      - text: "Fails with `invalid argument`: the file has to be in the build context, so copy it there first"
+        correct: true
+      - "Applies it on top of the repository's policy"
+      - "Applies it instead of the repository's policy"
+      - "Ignores it, with a warning"
+    explain: "`filename=` is relative to the build context and cannot leave it."
+
+  - id: bp-env
+    question: "A policy should be stricter for release builds, which use `--target release`. What can a rule read to tell?"
+    options:
+      - text: "`input.env.target`"
+        correct: true
+      - "`input.image.tag`"
+      - "`input.local.target`"
+      - "Nothing: a policy sees one input at a time, and nothing about the build"
+    explain: "`input.env` describes the build: the Dockerfile's `filename`, the `target`, and the `args` from `--build-arg`."
+
+  - id: bp-print
+    question: "Print what a build policy sees for `docker-image://alpine:3.22`, including the digest it resolves to."
+    accept:
+      - docker buildx policy eval --print --fields image.checksum docker-image://alpine:3.22
+      - docker buildx policy eval --fields image.checksum --print docker-image://alpine:3.22
+    pattern: '^docker buildx policy eval(?=.* --print( |$))(?=.* --fields(=| )image\.checksum( |$))( (--print|--fields(=| )image\.checksum))+ docker-image://alpine:3\.22$'
+    explain: "Fields that a reference cannot tell stay unresolved until a rule needs them, or `--fields` asks for them."
+
+  - id: up-platform-pin
+    question: "A digest came from `crane digest --platform linux/arm64 alpine:3.22`. What does `docker pull --platform linux/amd64 alpine@` that digest do?"
+    options:
+      - text: "Pulls the arm64 image and reports success: a platform's manifest is the only image its digest names"
+        correct: true
+      - "Fails with a platform mismatch"
+      - "Pulls the amd64 image from the same index"
+      - "Warns, and pulls the tag instead"
+    explain: "Pin the index's digest, which `crane digest alpine:3.22` prints, and each platform still gets its own image."
+
+  - id: up-pin-cost
+    question: "A Dockerfile has been pinned by digest for a year, and nobody has moved the pin. What does a scan of a fresh build find?"
+    options:
+      - text: "The vulnerabilities the base had a year ago, and every one found in it since: a pinned image never gets another fix"
+        correct: true
+      - "Nothing new: a pin freezes the scan results too"
+      - "Only what is still unfixed, because the tag moved on"
+      - "Nothing: the build fails once a digest is a year old"
+    explain: "Pins have to be moved on purpose, in commits your CI builds, tests and scans; Renovate and Dependabot write them."
+
+  - id: up-automerge
+    question: "Which Renovate updates are the ones to automerge once CI passes?"
+    options:
+      - text: "`digest` and `pinDigest`: the same version, rebuilt or newly pinned"
+        correct: true
+      - "`patch`, since patch releases never break anything"
+      - "`major`, to stay current"
+      - "All of them, since CI runs first"
+    explain: "A digest update brings only the rebuild of a version you already use. New versions deserve a review."
+
+  - id: up-precision
+    question: "What does Renovate propose for `FROM golang:1.24-alpine` once Go 1.27 is out?"
+    options:
+      - text: "`golang:1.27-alpine`, keeping the tag's precision and suffix"
+        correct: true
+      - "`golang:1.27`"
+      - "`golang:1.27.1-alpine3.23`"
+      - "`golang:latest`"
+    explain: "`alpine:3.22` is likewise offered `3.24`, never `3.24.1`."
+
+  - id: up-hub-login
+    question: "Renovate waits 3 days for Docker updates and has no Docker Hub login. Every `postgres` update stays pending, however old, because it has no `releaseTimestamp`. Why?"
+    options:
+      - text: "Without a login, Docker Hub gives dates for only the first 1,000 tags of a repository, and postgres has more"
+        correct: true
+      - "Docker Hub never gives release dates"
+      - "postgres tags are not versions"
+      - "Renovate reads the date from inside the image, and postgres sets none"
+    explain: "Give Renovate a Docker Hub login in `hostRules`. It takes dates only from the registry, since a date inside an image is written by its publisher, who could backdate it."
+
+  - id: up-ghcr-glob
+    question: "A Renovate rule with `\"matchPackageNames\": [\"ghcr.io/*\"]` sets `timestamp-optional`, and `ghcr.io/jqlang/jq` still waits. Why?"
+    options:
+      - text: "One star stops at a slash, so it matches no name with two parts after the host; use `ghcr.io/**`"
+        correct: true
+      - "`matchPackageNames` takes no globs"
+      - "ghcr.io images need `\"matchDatasources\": [\"github-releases\"]`"
+      - "`timestamp-optional` only applies to Docker Hub"
+    explain: "`ghcr.io/**` matches every image on ghcr.io."
+
+  - id: up-validator
+    question: "`renovate-config-validator --strict` fails on a `renovate.json` that uses `stabilityDays`. Why?"
+    options:
+      - text: "It is the old name of `minimumReleaseAge`, and `--strict` fails any configuration that Renovate would migrate"
+        correct: true
+      - "`stabilityDays` must be a string"
+      - "The validator needs a Git host"
+      - "`stabilityDays` only works for npm"
+    explain: "`config:base` fails the same way; it is `config:recommended` now."
+
+  - id: up-arg-version
+    question: "How can Renovate keep `ARG TRIVY_VERSION=0.69.3`, used in a download URL, up to date?"
+    options:
+      - text: "With the `customManagers:dockerfileVersions` preset, and a `# renovate: datasource=github-releases depName=aquasecurity/trivy` comment above the line"
+        correct: true
+      - "It cannot: Renovate only reads `FROM` lines"
+      - "With `docker:pinDigests`"
+      - "By renaming the argument `TRIVY_IMAGE`"
+    explain: "The preset reads `ARG` and `ENV` lines whose names end in `_VERSION`. GitHub's datasources need a GitHub token."
+
+  - id: up-dependabot-pins
+    question: "A repository's Dockerfiles say `FROM alpine:3.22`, with no digests, and Dependabot's `docker` ecosystem is on. What does Dependabot do about digests?"
+    options:
+      - text: "Nothing: it updates digests that are already there, with their tags, and adds none"
+        correct: true
+      - "Adds a digest to every image, in one pull request"
+      - "Adds digests only to images from Docker Hub"
+      - "Refuses to update images without digests"
+    explain: "Pin them yourself, or with Renovate's `docker:pinDigests`, and Dependabot then keeps the pins moving."
+
+  - id: up-dependabot-default
+    question: "A `dependabot.yml` entry for `docker` on GitHub.com has no `cooldown`. When does Dependabot propose a new version?"
+    options:
+      - text: "Once it is 3 days old, the default wait; security updates do not wait"
+        correct: true
+      - "As soon as it appears"
+      - "After 7 days"
+      - "Never, until a cooldown is set"
+    explain: "`cooldown` with `default-days` sets another wait. For Docker, the `semver-…-days` keys do not apply."
+
+  - id: up-dependabot-no-date
+    question: "Dependabot has `cooldown: default-days: 3`, and an image comes from a registry that gives no release dates. What does it do with a new version?"
+    options:
+      - text: "Proposes it without the wait, with a `cooldown_date_unavailable` warning"
+        correct: true
+      - "Holds it for ever"
+      - "Waits 3 days from when it first saw the version"
+      - "Skips that registry"
+    explain: "Renovate does the opposite: since version 42 it holds an update with no date until a rule sets `timestamp-optional`."
+
+  - id: up-action-sha
+    question: "In March 2026, 76 of the 77 version tags of `aquasecurity/trivy-action` were force-pushed to malicious code. Which workflows kept running the code they had before?"
+    options:
+      - text: "Those that named the action by a full commit SHA"
+        correct: true
+      - "Those that named a version tag"
+      - "Those that used `@master`"
+      - "Those on self-hosted runners"
+    explain: "A commit SHA, like an image digest, names content that cannot be moved. A tag can be."
+
+  - id: up-rotate
+    question: "A pipeline pulled and ran `aquasec/trivy:latest` on 20 March 2026, with cloud credentials in its environment. What should the team do?"
+    options:
+      - text: "Treat every secret the job could read as stolen, and rotate it"
+        correct: true
+      - "Nothing: `latest` was pointed back at a clean image later"
+      - "Delete the image from the runner"
+      - "Scan the image with Trivy"
+    explain: "Docker counts any pull of the affected tags between 18:24 UTC on 19 March and 01:36 UTC on 23 March as affected. The images stole CI secrets, cloud credentials and SSH keys."
+
+  - id: up-crane-digest
+    question: "Print the digest of the index that `postgres:17.6` points to, with crane."
+    accept:
+      - crane digest postgres:17.6
+    pattern: '^crane digest (docker\.io/(library/)?)?postgres:17\.6$'
+
+practical:
+  intro: Starting resets the sandbox. Each task writes its files under /root/lab/exam, beside a registry on port 5000.
+  tasks:
+    - id: p-release
+      title: A release with its evidence
+      goal: |
+        `/root/lab/exam/api` holds a Dockerfile that reads a token from the secret **token**. Build it and push it as **localhost:5000/team/api:3**:
+
+        - with the build argument `VERSION` set to `3.0.0`
+        - with the token in `/root/lab/exam/token.txt` as the secret `token`
+        - with an SBOM, and with provenance that records the build arguments and names the builder **https://ci.example.com/runs/7**
+
+        The token must appear nowhere in the provenance.
+      setup: |
+        mkdir -p /root/lab/exam/api && cd /root/lab/exam/api
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        printf 'FROM alpine:3.22\nARG VERSION=dev\nRUN --mount=type=secret,id=token,env=TOKEN test -n "$TOKEN" && echo "$VERSION" > /version\nCMD ["cat", "/version"]\n' > Dockerfile
+        printf 'exam-token-7731\n' > /root/lab/exam/token.txt
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+      checks:
+        - name: team/api:3 runs, built with VERSION 3.0.0
+          run: docker run --rm localhost:5000/team/api:3
+          expect: 3.0.0
+        - name: It has an SBOM and provenance
+          run: att=$(crane manifest --insecure localhost:5000/team/api:3 | jq -r '.manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest") | .digest'); [ -n "$att" ] && crane manifest --insecure localhost:5000/team/api@$att | jq -r '.layers[].annotations["in-toto.io/predicate-type"]' | sort
+          expect: |-
+            https://slsa.dev/provenance/v1
+            https://spdx.dev/Document
+        - name: The provenance names the builder and records VERSION
+          run: docker buildx imagetools inspect localhost:5000/team/api:3 --format '{{json .Provenance.SLSA}}' | jq -r '[.runDetails.builder.id, .buildDefinition.externalParameters.request.args["build-arg:VERSION"]] | join(" ")'
+          expect: https://ci.example.com/runs/7 3.0.0
+        - name: The token is nowhere in the provenance
+          run: p=$(docker buildx imagetools inspect localhost:5000/team/api:3 --format '{{json .Provenance}}') && [ -n "$p" ] && echo "$p" | grep -c exam-token-7731
+          expect: "0"
+      solution: |
+        docker buildx build --secret id=token,src=/root/lab/exam/token.txt --build-arg VERSION=3.0.0 \
+          --sbom=true --provenance=mode=max,builder-id=https://ci.example.com/runs/7 \
+          -t localhost:5000/team/api:3 --push /root/lab/exam/api
+
+    - id: p-gate
+      title: Through the vulnerability gate
+      goal: |
+        **localhost:5000/team/web:1**, built from `/root/lab/exam/web`, fails the release gate, `trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`.
+
+        - push **localhost:5000/team/web:2**, which passes that gate with nothing ignored, runs the same script, and is built on an Alpine release that its distribution still supports
+        - save Trivy's report of `localhost:5000/team/web:2` as SARIF, in `/root/lab/exam/web/web-2.sarif`
+
+        The button downloads Trivy's database, which takes about a minute.
+      setup: |
+        mkdir -p /root/lab/exam/web && cd /root/lab/exam/web
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        printf 'FROM alpine:3.19.0\nCOPY web.sh /usr/local/bin/web\nCMD ["web"]\n' > Dockerfile
+        printf '#!/bin/sh\necho "web is up"\n' > web.sh && chmod +x web.sh
+        rm -f web-2.sarif
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+        docker build -q -t localhost:5000/team/web:1 --push . >/dev/null
+        trivy image -q --download-db-only
+      checks:
+        - name: team/web:2 passes the gate, with nothing ignored
+          run: cd /tmp && trivy image -q --skip-db-update --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 localhost:5000/team/web:2 >/dev/null 2>&1 && echo passes || echo fails
+          expect: passes
+        - name: It is built on a supported Alpine release
+          run: trivy image -q --skip-db-update --scanners vuln -f json localhost:5000/team/web:2 2>/dev/null | jq -r '.Metadata.OS // {} | if .Family != "alpine" then "not alpine" elif .EOSL then "alpine \(.Name) is no longer supported" else "supported" end'
+          expect: supported
+        - name: It runs the same script
+          run: docker run --rm localhost:5000/team/web:2
+          expect: web is up
+        - name: web-2.sarif is Trivy's SARIF report of team/web:2
+          run: jq -r '"\(.version) \(.runs[0].tool.driver.name) \(.runs[0].properties.imageName)"' /root/lab/exam/web/web-2.sarif
+          expect: 2.1.0 Trivy localhost:5000/team/web:2
+      solution: |
+        cd /root/lab/exam/web
+        sed -i 's/^FROM alpine:3.19.0$/FROM alpine:3.22/' Dockerfile
+        docker build -t localhost:5000/team/web:2 --push .
+        trivy image --scanners vuln -f sarif -o /root/lab/exam/web/web-2.sarif localhost:5000/team/web:2
+        cd /root
+
+    - id: p-promote
+      title: Promote a signed image
+      goal: |
+        CI built **localhost:5000/ci/app:1** and signed it with its own key, annotated `stage=ci`, without a transparency log. `/root/lab/exam/sign` holds CI's public key, `ci.pub`, and `offline.json`, a signing configuration with no services.
+
+        - promote the image to **localhost:5000/prod/app:1**, with the same digest and with CI's signature, which must verify there against `ci.pub`
+        - make a key pair in that folder, `prod.key` and `prod.pub`, with `lab-pass` as the password, and sign the promoted image with it, annotated `stage=prod`, without a transparency log
+
+        CI's image must not carry the prod signature.
+      setup: |
+        mkdir -p /root/lab/exam/sign && cd /root/lab/exam/sign
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+        rm -f ci.key ci.pub prod.key prod.pub offline.json
+        printf 'FROM alpine:3.22\nCMD ["echo", "app 1"]\n' > Dockerfile
+        docker build -q -t localhost:5000/ci/app:1 --push . >/dev/null && rm -f Dockerfile
+        COSIGN_PASSWORD=ci-only cosign generate-key-pair --output-key-prefix ci >/dev/null 2>&1
+        cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json
+        COSIGN_PASSWORD=ci-only cosign sign -y --key ci.key --signing-config offline.json -a stage=ci localhost:5000/ci/app@$(crane digest localhost:5000/ci/app:1) >/dev/null 2>&1
+        # only CI holds its private key
+        rm -f ci.key
+      checks:
+        - name: prod/app:1 has ci/app:1's digest
+          run: '[ "$(crane digest localhost:5000/prod/app:1 2>/dev/null)" = "$(crane digest localhost:5000/ci/app:1)" ] && echo same || echo different'
+          expect: same
+        - name: CI's signature verifies on prod/app:1
+          run: cosign verify --key /root/lab/exam/sign/ci.pub --insecure-ignore-tlog=true -a stage=ci localhost:5000/prod/app:1 >/dev/null 2>&1 && echo verified || echo refused
+          expect: verified
+        - name: lab-pass opens prod.key, and prod.pub is its public key
+          run: COSIGN_PASSWORD=lab-pass cosign public-key --key /root/lab/exam/sign/prod.key 2>/dev/null | cmp -s - /root/lab/exam/sign/prod.pub && echo "a pair" || echo "not a pair"
+          expect: a pair
+        - name: The prod signature verifies, annotated stage=prod
+          run: cosign verify --key /root/lab/exam/sign/prod.pub --insecure-ignore-tlog=true -a stage=prod localhost:5000/prod/app:1 >/dev/null 2>&1 && echo verified || echo refused
+          expect: verified
+        - name: ci/app:1 does not carry the prod signature
+          run: '[ -f /root/lab/exam/sign/prod.pub ] || { echo "no prod.pub"; exit 0; }; cosign verify --key /root/lab/exam/sign/prod.pub --insecure-ignore-tlog=true localhost:5000/ci/app:1 >/dev/null 2>&1 && echo "signed for prod" || echo "ci only"'
+          expect: ci only
+      solution: |
+        cd /root/lab/exam/sign
+        oras cp -r --from-plain-http --to-plain-http localhost:5000/ci/app:1 localhost:5000/prod/app:1
+        export COSIGN_PASSWORD=lab-pass
+        cosign generate-key-pair --output-key-prefix prod
+        digest=$(crane digest localhost:5000/prod/app:1)
+        cosign sign --yes --key prod.key --signing-config offline.json -a stage=prod localhost:5000/prod/app@$digest
+        cd /root
+
+    - id: p-policy
+      title: A release policy the repository cannot weaken
+      goal: |
+        The release pipeline builds `/root/lab/exam/release` with `docker buildx build --policy reset=true,filename=.policy/release.rego -t lab/app:release .`, and the repository's own `Dockerfile.rego` allows everything.
+
+        Write `.policy/release.rego` in that folder, so that it allows:
+
+        - local inputs
+        - any Docker Official Image, `docker.io/library/…`, and the Dockerfile frontend, `docker.io/docker/dockerfile`, each only when its reference is pinned by digest
+
+        and refuses every other image with a message that names its reference. Then pin every image the Dockerfile names to the digest of the index its tag points to now, keeping each tag, so that the release build succeeds.
+      setup: |
+        mkdir -p /root/lab/exam/release && cd /root/lab/exam/release
+        rm -rf .policy
+        cat > Dockerfile <<'EOF'
+        # syntax=docker/dockerfile:1
+        FROM alpine:3.22
+        COPY --from=busybox:1.37-musl /bin/busybox /usr/local/bin/busybox-musl
+        CMD ["echo", "release"]
+        EOF
+        cat > Dockerfile.rego <<'EOF'
+        package docker
+
+        # allows everything, for now
+        default allow := true
+
+        decision := {"allow": allow}
+        EOF
+      checks:
+        - name: The release build succeeds, and the image runs
+          run: 'cd /root/lab/exam/release && docker buildx build -q --policy reset=true,filename=.policy/release.rego -t lab/app:release . >/dev/null 2>&1 && docker run --rm lab/app:release || echo "build refused"'
+          expect: release
+        - name: The Dockerfile's three images carry their tags and today's digests
+          run: 'cd /root/lab/exam/release && n=0; bad=""; for ref in $(grep -oE ''(docker/dockerfile:1|alpine:3\.22|busybox:1\.37-musl)@sha256:[0-9a-f]{64}'' Dockerfile); do n=$((n+1)); [ "$(crane digest "${ref%@*}" 2>/dev/null)" = "${ref#*@}" ] || bad="$bad ${ref%@*}"; done; echo "$n pinned, ${bad:-all current}"'
+          expect: 3 pinned, all current
+        - name: Images by tag alone are refused, the frontend's too
+          run: 'cd /root/lab/exam/release && [ -f .policy/release.rego ] || { echo "no policy"; exit 0; }; for s in alpine:3.22 docker/dockerfile:1; do docker buildx policy eval -f .policy/release docker-image://$s >/dev/null 2>&1 && echo "$s allowed"; done; echo checked'
+          expect: checked
+        - name: Pinned official images and the pinned frontend are allowed
+          run: 'cd /root/lab/exam/release && for s in "debian@$(crane digest debian:trixie-slim)" "docker/dockerfile@$(crane digest docker/dockerfile:1)"; do docker buildx policy eval -f .policy/release "docker-image://$s" >/dev/null 2>&1 && echo "${s%@*} allowed" || echo "${s%@*} refused"; done'
+          expect: |-
+            debian allowed
+            docker/dockerfile allowed
+        - name: Other pinned images are refused, by name
+          run: 'cd /root/lab/exam/release && for s in "ghcr.io/jqlang/jq@sha256:4f34c6d23f4b1372ac789752cc955dc67c2ae177eb1b5860b75cdc5091ce6f91" "docker.io/aquasec/trivy@$(crane digest aquasec/trivy:0.69.3)"; do n=${s%@*}; out=$(docker buildx policy eval -f .policy/release "docker-image://$s" 2>&1); case "$out" in *"policy denied: "*"$n"*) echo "$n refused, by name" ;; *) echo "$n: ${out:-allowed}" ;; esac; done'
+          expect: |-
+            ghcr.io/jqlang/jq refused, by name
+            docker.io/aquasec/trivy refused, by name
+      solution: |
+        cd /root/lab/exam/release
+        mkdir -p .policy
+        cat > .policy/release.rego <<'EOF'
+        package docker
+
+        default allow := false
+
+        allow if input.local
+
+        # Docker Official Images, pinned by digest
+        allow if {
+          startswith(input.image.fullRepo, "docker.io/library/")
+          input.image.isCanonical
+        }
+
+        # the frontend named by the syntax line, pinned by digest
+        allow if {
+          input.image.fullRepo == "docker.io/docker/dockerfile"
+          input.image.isCanonical
+        }
+
+        deny_msg contains msg if {
+          not allow
+          input.image
+          msg := sprintf("%s: only official images and the Dockerfile frontend, pinned by digest", [input.image.ref])
+        }
+
+        decision := {"allow": allow, "deny_msg": deny_msg}
+        EOF
+        pin() { printf '%s@%s' "$1" "$(crane digest "$1")"; }
+        sed -i -e "s|^# syntax=docker/dockerfile:1\$|# syntax=$(pin docker/dockerfile:1)|" \
+          -e "s|^FROM alpine:3.22\$|FROM $(pin alpine:3.22)|" \
+          -e "s|--from=busybox:1.37-musl |--from=$(pin busybox:1.37-musl) |" Dockerfile
+        docker buildx build --policy reset=true,filename=.policy/release.rego -t lab/app:release .
+        cd /root
