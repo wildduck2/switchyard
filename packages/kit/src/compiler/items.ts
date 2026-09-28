@@ -32,7 +32,15 @@ function checks(o: Obj, file: string, line: number | null): Check[] {
       regexOk(check.match, file, line, `check "${check.name}" match`)
     }
     if (co.exit !== undefined) check.exit = Number(co.exit)
-    if (co.wait !== undefined) check.wait = Number(co.wait)
+    const secs = (key: "wait" | "within", max: number) => {
+      const v = co[key]
+      if (v === undefined) return
+      if (typeof v !== "number" || !(v > 0) || v > max)
+        throw new ContentError(file, line, `check "${check.name}": "${key}" must be a positive number of seconds, at most ${max}`)
+      check[key] = v
+    }
+    secs("wait", 60)
+    secs("within", 120)
     Object.assign(check, node(co, file, line))
     return check
   })

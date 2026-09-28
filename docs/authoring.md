@@ -166,11 +166,17 @@ checks:
     run: docker inspect -f '{{join .Config.Cmd " "}}' visible
     match: 'sleep [0-9]+'        # or a regex the whole output must match
     wait: 1                      # seconds to wait before running
+  - name: web runs 3 of 3
+    run: docker service ls --filter name=web --format '{{.Replicas}}'
+    expect: 3/3
+    within: 30                   # run again every 2 s while it fails, for up to 30 s
 solution: docker run -d --name visible alpine sleep 1000
 ```
 ````
 
 A check passes when its output equals `expect`, or fully matches `match`, or the command exits with `exit`. With none of the three it passes on exit code 0. Output is compared after trimming it and dropping trailing spaces on each line. `match` is anchored at both ends and takes no flags, so use `[\s\S]*` to span lines. `node: N` on a check runs it on another node; by default it runs on the task's node.
+
+Use `within` for a state that takes a while to settle, such as a swarm moving tasks or a health check turning healthy, instead of a polling loop in `run` or a long `wait`. It stops at the first pass, so a quick learner does not wait, and it may be up to 120 seconds, where one run of a check is cut off at 30.
 
 **Exercise**: the learner writes a file in an editor. It is linted in the browser as they type, then written into the sandbox and graded by checks.
 

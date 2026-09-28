@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
-import { evaluateCheck, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, seededOrder } from "../src/grading"
+import { evaluateCheck, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, runCheck, seededOrder } from "../src/grading"
 import type { CommandItem, QuizItem } from "../src/types"
 
 describe("grading", () => {
@@ -42,6 +42,49 @@ describe("grading", () => {
     expect(evaluateCheck({ name: "", run: "" }, { code: 1, stdout: "", stderr: "boom" })).toMatchObject({ ok: false, got: "boom" })
     expect(evaluateCheck({ name: "", run: "", exit: 3 }, { code: 3, stdout: "", stderr: "" }).ok).toBe(true)
     expect(evaluateCheck({ name: "", run: "", expect: "x" }, { code: 137, stdout: "", stderr: "", timedOut: true }).reason).toMatch(/timed out/)
+  })
+
+  describe("runCheck", () => {
+    /** a fake clock, and an exec that prints the given outputs in turn */
+    const setup = (outputs: string[]) => {
+      let t = 0
+      const slept: number[] = []
+      const clock = {
+        now: () => t,
+        sleep: async (ms: number) => {
+          slept.push(ms)
+          t += ms
+        },
+      }
+      const runs: string[] = []
+      const exec = async (cmd: string) => ({ code: 0, stdout: outputs[Math.min(runs.push(cmd), outputs.length) - 1], stderr: "" })
+      return { clock, slept, runs, exec }
+    }
+
+    it("runs once without within, after wait", async () => {
+      const f = setup(["2/3", "3/3"])
+      expect(await runCheck({ name: "", run: "ls", expect: "3/3", wait: 3 }, f.exec, f.clock)).toMatchObject({ ok: false, got: "2/3" })
+      expect(f.runs).toEqual(["ls"])
+      expect(f.slept[0]).toBe(3000)
+    })
+
+    it("runs again every 2 s until the check passes", async () => {
+      const f = setup(["1/3", "2/3", "3/3"])
+      expect(await runCheck({ name: "", run: "ls", expect: "3/3", within: 30 }, f.exec, f.clock)).toEqual({ ok: true })
+      expect(f.runs.length).toBe(3)
+    })
+
+    it("gives up after within seconds, with the last output", async () => {
+      const f = setup(["1/3", "2/3"])
+      expect(await runCheck({ name: "", run: "ls", expect: "3/3", within: 5 }, f.exec, f.clock)).toMatchObject({ ok: false, got: "2/3" })
+      expect(f.runs.length).toBe(3) // at 0, 2 and 4 s; a run at 6 s would be past the 5 s
+    })
+
+    it("throws what exec throws, without retrying", async () => {
+      const f = setup([])
+      const failing = async () => Promise.reject(new Error("runner gone"))
+      await expect(runCheck({ name: "", run: "ls", within: 30 }, failing, f.clock)).rejects.toThrow("runner gone")
+    })
   })
 
   it("trims trailing whitespace per line", () => {

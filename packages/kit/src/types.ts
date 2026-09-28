@@ -75,6 +75,8 @@ export interface Check {
   exit?: number
   /** seconds to wait before running */
   wait?: number
+  /** run again every 2 s while it fails, for up to this many seconds: for states that settle, like tasks moving */
+  within?: number
   /** the node the check runs on (default: the item's node) */
   node?: number
 }

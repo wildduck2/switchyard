@@ -3,28 +3,26 @@ import { useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
-import { type CheckOutcome, evaluateCheck } from "@switchyard/kit/grading"
+import { type CheckOutcome, runCheck } from "@switchyard/kit/grading"
 import type { ItemPatch, ItemState } from "@/progress/store"
 import { runner } from "@/sandbox/runner-client"
 import type { Check } from "@switchyard/kit/types"
 import { Markdown } from "./markdown"
 import { useSandbox } from "@/sandbox/sandbox-status"
 
-export type Run = CheckOutcome & { name: string; state: "waiting" | "running" | "done" }
+export type Run = CheckOutcome & { name: string; state: "waiting" | "running" | "done"; within?: number }
 
 /** run a task's checks one by one on the sandbox; a check without `node` runs on `node` */
 export async function runChecks(checks: Check[], update: (runs: Run[]) => void, node = 1): Promise<boolean> {
-  const runs: Run[] = checks.map((c) => ({ name: c.name, ok: false, state: "waiting" }))
+  const runs: Run[] = checks.map((c) => ({ name: c.name, ok: false, state: "waiting", within: c.within }))
   update([...runs])
   for (let i = 0; i < checks.length; i++) {
     runs[i] = { ...runs[i], state: "running" }
     update([...runs])
     const c = checks[i]
-    const wait = c.wait
-    if (wait) await new Promise((r) => setTimeout(r, wait * 1000))
     try {
-      const res = await runner.exec(c.run, { node: c.node ?? node, timeoutMs: 30_000 })
-      runs[i] = { ...runs[i], ...evaluateCheck(c, res), state: "done" }
+      const out = await runCheck(c, (cmd) => runner.exec(cmd, { node: c.node ?? node, timeoutMs: 30_000 }))
+      runs[i] = { ...runs[i], ...out, state: "done" }
     } catch (e) {
       runs[i] = { ...runs[i], ok: false, reason: (e as Error).message, state: "done" }
     }
@@ -50,6 +48,7 @@ export function CheckResults({ runs }: { runs: Run[] }) {
               <CircleXIcon className="size-4 text-destructive" />
             )}
             <span className={cn(r.state === "waiting" && "text-muted-foreground")}>{r.name}</span>
+            {r.state === "running" && r.within && <span className="text-xs text-muted-foreground">waits up to {r.within} s</span>}
           </div>
           {r.state === "done" && !r.ok && (
             <div className="ms-6.5 flex flex-col gap-1 text-xs text-muted-foreground">
