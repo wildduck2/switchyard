@@ -125,7 +125,7 @@ $ docker compose ps
 NAME               IMAGE                COMMAND                  SERVICE   CREATED         STATUS                   PORTS
 capstone-api-1     capstone/api:1.0.0   "python app.py"          api       4 seconds ago   Up 2 seconds (healthy)   8000/tcp
 capstone-cache-1   redis:alpine         "docker-entrypoint.s…"   cache     4 seconds ago   Up 4 seconds (healthy)   6379/tcp
-capstone-web-1     nginx:alpine         "/docker-entrypoint.…"   web       4 seconds ago   Up Less than a second    0.0.0.0:8100->80/tcp
+capstone-web-1     nginx:alpine         "/docker-entrypoint.…"   web       4 seconds ago   Up Less than a second    0.0.0.0:8100->80/tcp, [::]:8100->80/tcp
 ```
 
 The order is the plan's dependency chain: `cache` starts and turns healthy, then `api`, then `web`. `--wait` returns only when all of them run and every healthcheck passes, and exits with an error otherwise, which makes it safe in scripts. The whole stack is up in about four seconds, thanks to the start intervals.

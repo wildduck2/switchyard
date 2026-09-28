@@ -1,0 +1,369 @@
+---
+id: bake-files-and-targets
+title: Bake files, targets and groups
+summary: "Long `docker build` commands belong in a file. Learn how `docker buildx bake` reads targets and groups from an HCL file, which files it finds by itself and how they merge, how to preview a build with `--print` and `--list`, how a Compose file becomes Bake targets, and why Bake asks before it reads or writes outside your project."
+minutes: 14
+objectives:
+  - Write a `docker-bake.hcl` with targets and groups, and build all or some of them
+  - Preview what Bake will build with `--print` and `--list`
+  - Know which files Bake reads by default, and how several files merge
+  - Build a Compose file's services with Bake, and add Bake-only settings with `x-bake`
+  - Grant Bake access outside the working directory with `--allow`
+sources:
+  - title: Bake
+    url: https://docs.docker.com/build/bake/
+  - title: Bake targets
+    url: https://docs.docker.com/build/bake/targets/
+  - title: Bake file reference
+    url: https://docs.docker.com/build/bake/reference/
+  - title: Building with Bake from a Compose file
+    url: https://docs.docker.com/build/bake/compose-file/
+resources:
+  - title: "docker buildx bake"
+    url: https://docs.docker.com/reference/cli/docker/buildx/bake/
+    kind: reference
+    note: "Every flag of the command: files, --print, --list, --set, --allow, --load and --push."
+  - title: "Introduction to Bake"
+    url: https://docs.docker.com/build/bake/introduction/
+    kind: guide
+    note: "The same ideas from Docker's side, from a first target to groups and variables."
+  - title: "HCL native syntax specification"
+    url: https://github.com/hashicorp/hcl/blob/main/hclsyntax/spec.md
+    kind: spec
+    note: "The language Bake files are written in: blocks, attributes, expressions and templates."
+---
+
+## Builds in a file
+
+A project with two images needs two build commands, each with its own options:
+
+```sh
+docker build -t bake/app:1 --build-arg MSG="hello from bake" app
+docker build -t bake/api:1 --target release api
+```
+
+**Bake** puts them in a file. `docker-bake.hcl`, in HCL, the language of Terraform:
+
+```hcl
+group "default" {
+  targets = ["app", "api"]
+}
+
+target "app" {
+  context = "app"
+  tags    = ["bake/app:1"]
+  args = {
+    MSG = "hello from bake"
+  }
+}
+
+target "api" {
+  context = "api"
+  target  = "release"
+  tags    = ["bake/api:1"]
+}
+```
+
+A **target** is one build. A **group** names several targets, and `default` is the one Bake builds when you name none. `docker buildx bake`, or its shorthand `docker bake`, then does both builds at once, on one builder, and the progress prefixes each step with its target:
+
+```console
+$ docker buildx bake --progress=plain
+#8 [app 2/2] RUN echo "hello from bake" > /msg
+#9 [api base 2/2] RUN echo base > /msg
+…
+$ docker run --rm bake/app:1
+hello from bake
+```
+
+A target's attributes are the options of `docker build`:
+
+| Attribute | `docker build` option |
+| --- | --- |
+| `context` | the context path, `.` if not set |
+| `dockerfile` | `-f`, relative to the context, `Dockerfile` if not set |
+| `tags` | `-t`, a list |
+| `args` | `--build-arg`, a map |
+| `target` | `--target` |
+| `platforms` | `--platform`, a list |
+| `output` | `-o`, a list |
+| `cache-from`, `cache-to` | `--cache-from`, `--cache-to`, lists |
+| `contexts` | `--build-context`, a map |
+| `secret`, `ssh`, `labels`, `no-cache`, `pull` | the options of the same name |
+| `dockerfile-inline` | a whole Dockerfile, written in the Bake file |
+| `description` | none: a line for `--list` |
+
+```diagram bake-files
+```
+
+## Running Bake
+
+| Command | Does |
+| --- | --- |
+| `docker buildx bake` | builds the `default` group |
+| `docker buildx bake app` | builds one target; several names build several, and a group name builds its targets |
+| `docker buildx bake --print app` | prints the resolved definition as JSON, and builds nothing |
+| `docker buildx bake --list targets` | lists targets and groups, with their `description` |
+| `docker buildx bake --load` or `--push` | adds that output to every target it builds |
+| `docker buildx bake --check` | runs the build checks of every target, and exits 1 on a warning |
+
+`--print` is the way to see what Bake will do, after every file, variable and override is applied. `dockerfile` appears even where the file never set it:
+
+```console
+$ docker buildx bake --print api 2>/dev/null
+{
+  "group": {
+    "default": {
+      "targets": [
+        "api"
+      ]
+    }
+  },
+  "target": {
+    "api": {
+      "context": "api",
+      "dockerfile": "Dockerfile",
+      "tags": [
+        "bake/api:1"
+      ],
+      "target": "release"
+    }
+  }
+}
+$ docker buildx bake nope
+ERROR: failed to find target nope
+```
+
+A group can list other groups, so `default` can be `["all"]` and `all` the targets.
+
+```quiz
+id: print
+question: How do you see the tags, arguments and platforms Bake will use for the target `web`, without building it?
+options:
+  - "`docker buildx bake --dry-run web`"
+  - text: "`docker buildx bake --print web`"
+    correct: true
+  - "`docker buildx bake --list web`"
+  - "`docker buildx inspect web`"
+explain: "`--print` resolves every file, variable and override and prints the result as JSON. `--list targets` only names the targets."
+```
+
+## Which files Bake reads
+
+Without `-f`, Bake reads **every one** of these it finds in the working directory, in this order, and merges them:
+
+1. `compose.yaml`, `compose.yml`, `docker-compose.yml`, `docker-compose.yaml`
+2. `docker-bake.json`, `docker-bake.hcl`
+3. `docker-bake.override.json`, `docker-bake.override.hcl`
+
+A target defined in two files is merged: the later file's attributes win, and the rest are kept. With a `docker-bake.override.hcl` of only
+
+```hcl
+target "app" {
+  tags = ["bake/app:override"]
+}
+```
+
+the `app` target keeps its context and argument and gets the new tag:
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c .target.app
+{"context":"app","dockerfile":"Dockerfile","args":{"MSG":"hello from bake"},"tags":["bake/app:override"]}
+```
+
+That makes the override file the place for changes one machine needs and nobody commits. `-f` replaces the search: only the named files are read, merged in the order given. A CI job can add its own file on top with `-f docker-bake.hcl -f ci.hcl`.
+
+```quiz
+id: override
+question: "`docker-bake.hcl` gives the target `app` a context, an argument and the tag `app:dev`. `docker-bake.override.hcl` gives `app` only the tag `app:local`. What does `docker buildx bake app` build?"
+options:
+  - The override replaces the whole target, so it builds `.` tagged `app:local`
+  - text: The context and argument from `docker-bake.hcl`, tagged `app:local`
+    correct: true
+  - Both tags, `app:dev` and `app:local`
+  - It fails, because `app` is defined twice
+explain: Files merge per attribute. The later file's `tags` replaces the earlier one, and everything else stays.
+```
+
+## From a Compose file
+
+A Compose file is a Bake file too. Every service with a `build` section becomes a target named after the service, its `image` becomes the tag, and services without `build` are skipped. With only a Compose file, the `default` group holds every service Bake can build:
+
+```yaml
+services:
+  web:
+    build:
+      context: app
+      args:
+        MSG: from compose
+      x-bake:
+        platforms:
+          - linux/amd64
+          - linux/arm64
+        tags:
+          - bake/web:1
+          - bake/web:latest
+    image: bake/web:1
+  db:
+    image: postgres:17
+```
+
+`x-bake` holds Bake attributes that Compose has no field for, such as several platforms or tags. Compose ignores it:
+
+```console
+$ docker buildx bake -f compose.yaml --print 2>/dev/null | jq -c .target.web
+{"context":"app","dockerfile":"Dockerfile","args":{"MSG":"from compose"},"tags":["bake/web:1","bake/web:latest"],"platforms":["linux/amd64","linux/arm64"]}
+```
+
+When a `compose.yaml` and a `docker-bake.hcl` sit side by side, both are read. The services become targets, but the HCL file's `default` group decides what a plain `docker buildx bake` builds.
+
+## Outside the working directory
+
+Bake does not read or write outside the working directory unless you allow it. A target whose context is `/root/lab/outside`, run from `/root/lab/bake`:
+
+```console
+$ docker buildx bake -f /tmp/o.hcl out
+Your build is requesting privileges for following possibly insecure capabilities:
+
+ - Read access to path ../outside
+
+Pass "--allow=fs.read=../outside" to grant requested privileges.
+…
+ERROR: additional privileges requested
+```
+
+- `--allow=fs.read=PATH` lets it read a context, a Dockerfile or a secret there.
+- `--allow=fs.write=PATH` lets it write an `output` there, such as `type=local,dest=/tmp/out`.
+
+The check exists because a Bake file can come from someone else, even from a Git URL, as the last lesson of this module shows. It should not be able to read your `~/.ssh` or write where it likes without you saying so.
+
+```command
+id: bake-one
+question: Build only the target `api` from the Bake files in the current directory.
+accept:
+  - docker buildx bake api
+  - docker bake api
+pattern: '^docker (buildx )?bake api$'
+```
+
+```mistakes
+- **Expecting `-f` to add to the default files.** It replaces them; name every file you want.
+- **Committing `docker-bake.override.hcl`.** It is meant for one machine's changes.
+- **Reading JSON from `--print` with the progress mixed in.** The progress goes to stderr; add `2>/dev/null`.
+- **Expecting a Compose service without `build` to become a target.** Only services Bake can build do.
+- **Setting `BUILDX_BAKE_ENTITLEMENTS_FS=0` to silence the `--allow` prompt.** Grant the one path the build needs instead.
+```
+
+## Practice
+
+```task
+id: first-bake
+title: Two builds, one command
+goal: |
+  The button below creates `/root/lab/bake` with the projects `app` and `api`. Write `/root/lab/bake/docker-bake.hcl` so that a plain `docker buildx bake` there builds:
+
+  - `app` as `bake/app:1`, with the build argument `MSG` set to `hello from bake`
+  - the `release` stage of `api` as `bake/api:1`
+
+  Then run it.
+hints:
+  - A `default` group with `targets = ["app", "api"]`, and one `target` block for each.
+  - "`args = { MSG = \"hello from bake\" }` and `target = \"release\"`."
+setup: |
+  mkdir -p /root/lab/bake/app /root/lab/bake/api && cd /root/lab/bake
+  rm -f docker-bake.hcl docker-bake.override.hcl compose.yaml
+  printf 'FROM alpine:3.22\nARG MSG=app\nRUN echo "$MSG" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
+  printf 'FROM alpine:3.22 AS base\nRUN echo base > /msg\nFROM base AS test\nRUN echo tested > /tested\nFROM base AS release\nCMD ["cat","/msg"]\n' > api/Dockerfile
+  docker rmi bake/app:1 bake/api:1 >/dev/null 2>&1; true
+checks:
+  - name: The default group builds app and api
+    run: cd /root/lab/bake && docker buildx bake --print 2>/dev/null | jq -r '.group.default.targets | sort | join(" ")'
+    expect: api app
+  - name: bake/app:1 prints hello from bake
+    run: docker run --rm bake/app:1
+    expect: hello from bake
+  - name: bake/api:1 is the release stage, without the test stage's file
+    run: docker run --rm bake/api:1 sh -c 'cat /msg; test -e /tested && echo tested || echo untested'
+    expect: |-
+      base
+      untested
+solution: |
+  cd /root/lab/bake
+  cat > docker-bake.hcl <<'EOF'
+  group "default" {
+    targets = ["app", "api"]
+  }
+
+  target "app" {
+    context = "app"
+    tags    = ["bake/app:1"]
+    args = {
+      MSG = "hello from bake"
+    }
+  }
+
+  target "api" {
+    context = "api"
+    target  = "release"
+    tags    = ["bake/api:1"]
+  }
+  EOF
+  docker buildx bake
+  cd /root
+```
+
+```exercise
+id: compose-x-bake
+title: More than Compose can say
+prompt: |
+  This Compose file builds `web` as `bake/web:1`. Keep that, and with `x-bake` make Bake also build it for **linux/amd64 and linux/arm64** and tag it **`bake/web:1` and `bake/web:latest`**. `docker compose` must still read the file.
+
+  The checker prints the file's `web` target with Bake, builds it, and runs `bake/web:latest`.
+file: /root/lab/bake/compose/compose.yaml
+lang: yaml
+starter: |
+  services:
+    web:
+      build:
+        context: app
+        args:
+          MSG: from compose
+      image: bake/web:1
+    db:
+      image: postgres:17
+lint:
+  - name: The build section has an x-bake block
+    match: '^\s+x-bake:'
+before: |
+  mkdir -p /root/lab/bake/compose/app && cd /root/lab/bake/compose
+  printf 'FROM alpine:3.22\nARG MSG=app\nRUN echo "$MSG" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
+  docker rmi bake/web:1 bake/web:latest >/dev/null 2>&1; true
+checks:
+  - name: Bake builds web for linux/amd64 and linux/arm64, as bake/web:1 and bake/web:latest
+    run: cd /root/lab/bake/compose && docker buildx bake -f compose.yaml --print web 2>/dev/null | jq -r '.target.web | (.platforms | sort | join(" ")), (.tags | sort | join(" "))'
+    expect: |-
+      linux/amd64 linux/arm64
+      bake/web:1 bake/web:latest
+  - name: docker compose still reads the file
+    run: cd /root/lab/bake/compose && docker compose config --services | sort | paste -sd' '
+    expect: db web
+  - name: The build works, and bake/web:latest prints from compose
+    run: cd /root/lab/bake/compose && docker buildx bake -f compose.yaml web >/dev/null 2>&1 && docker run --rm bake/web:latest
+    expect: from compose
+solution: |
+  services:
+    web:
+      build:
+        context: app
+        args:
+          MSG: from compose
+        x-bake:
+          platforms:
+            - linux/amd64
+            - linux/arm64
+          tags:
+            - bake/web:1
+            - bake/web:latest
+      image: bake/web:1
+    db:
+      image: postgres:17
+```

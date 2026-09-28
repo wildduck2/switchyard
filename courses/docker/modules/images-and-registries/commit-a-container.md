@@ -74,7 +74,7 @@ explain: A directory's listing is part of its content. Adding or removing entrie
 ```diagram commit-snapshot
 ```
 
-The image inherits the configuration of the original image and of the container. Change it with `-c` (`--change`), which accepts these Dockerfile instructions: `CMD`, `ENTRYPOINT`, `ENV`, `EXPOSE`, `LABEL`, `ONBUILD`, `USER`, `VOLUME` and `WORKDIR`. `-m` adds a message and `-a` an author:
+The image inherits the configuration of the original image and of the container. Change it with `-c` (`--change`), which accepts these Dockerfile instructions: `CMD`, `ENTRYPOINT`, `ENV`, `EXPOSE`, `HEALTHCHECK`, `LABEL`, `ONBUILD`, `STOPSIGNAL`, `USER`, `VOLUME` and `WORKDIR`. `-m` adds a message and `-a` an author:
 
 ```console
 $ docker commit -c 'ENV APP_ENV=prod' -c 'WORKDIR /opt/app' -c 'CMD ["cat", "config.txt"]' \

@@ -51,7 +51,7 @@ questions:
     question: Why should a password never be passed with `--build-arg`?
     options:
       - It is too long
-      - text: RUN steps that use it record its value in the image history
+      - text: Every RUN after the ARG records its value in the image history
         correct: true
       - Build arguments are always printed in color
       - Docker rejects them

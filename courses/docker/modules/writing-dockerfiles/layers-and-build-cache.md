@@ -52,7 +52,7 @@ RUN dd if=/dev/urandom of=/big.bin bs=1M count=20 && rm /big.bin
 ```console
 $ docker image history --format '{{.Size}}\t{{.CreatedBy}}' layer-waste | head -2
 4.1kB   RUN /bin/sh -c rm /big.bin # buildkit
-21MB    RUN /bin/sh -c dd if=/dev/urandom of=/big.bin bs=1M count=20
+21MB    RUN /bin/sh -c dd if=/dev/urandom of=/big.bi…
 ```
 
 Temporary files, package caches and build tools must be removed **in the same `RUN`** that created them, or kept out of the final image entirely with a multi-stage build ([[buildkit-builds]]).

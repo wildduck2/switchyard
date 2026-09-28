@@ -40,8 +40,8 @@ Every build ends with an **exporter**, which decides what happens to the result.
 
 | Exporter | Produces | Shorthand |
 | --- | --- | --- |
-| `image` | an image, optionally pushed with `push=true` | `--push` |
-| `registry` | an image pushed to a registry | |
+| `image` | an image, optionally pushed with `push=true` | |
+| `registry` | an image pushed to a registry: `image` with `push=true` | `--push` |
 | `docker` | an image loaded into the image store | `--load` |
 | `local` | the result's files, in a folder | `-o out` |
 | `tar` | the result's files, in a tar archive | |
@@ -59,9 +59,9 @@ Every build ends with an **exporter**, which decides what happens to the result.
 docker build -t localhost:5000/learn/site:2.0 --push .
 ```
 
-Under the hood that is `--output type=image,name=localhost:5000/learn/site:2.0,push=true`. With the default builder on the containerd image store, the image also stays in your image store. With a `docker-container` builder it only goes to the registry, unless you add `--load` too.
+Under the hood that is `--output type=registry,name=localhost:5000/learn/site:2.0`, the `image` exporter with `push=true`. With the default builder on the containerd image store, the image also stays in your image store. With a `docker-container` builder it only goes to the registry, unless you add `--load` too.
 
-Pushing from the build is how CI publishes multi-platform images, which the image store of a single machine could not hold completely.
+Pushing from the build is how CI publishes multi-platform images: the classic image store cannot hold one, and even the containerd store would only have to push it again.
 
 ```quiz
 id: push-shorthand

@@ -87,12 +87,11 @@ shell-box: Exited (0) 4 seconds ago
 
 The shell **is** the container's main process. When you type `exit`, the shell ends, so the container stops. It is kept, in the `exited` state, with your file still in its writable layer.
 
-To leave a `-it` container **running**, detach with `Ctrl-p` then `Ctrl-q`. Docker prints `read escape sequence` and gives your prompt back. `docker attach NAME` reconnects you.
+To leave a `-it` container **running**, detach with `Ctrl-p` then `Ctrl-q`. Docker gives your prompt back without a word. `docker attach NAME` reconnects you, and detaching from `attach` prints `read escape sequence`.
 
 ```console
 $ docker run -it --name keep-going alpine sh
 / #                        (press Ctrl-p, then Ctrl-q)
-read escape sequence
 $ docker ps --format '{{.Names}}: {{.Status}}'
 keep-going: Up 12 seconds
 $ docker attach keep-going

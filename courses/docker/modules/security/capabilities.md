@@ -97,9 +97,9 @@ explain: Adding SYS_ADMIN would allow it, and much more. Use Docker's own --tmpf
 
 ```console
 $ docker run --rm --privileged alpine:3.22 grep CapEff /proc/1/status
-CapEff:	000001fffeffffff
+CapEff:	000001ffffffffff
 $ docker run --rm --privileged alpine:3.22 ls /dev | wc -l
-111
+167
 ```
 
 A privileged container can mount the host's disks and load kernel modules: it is root on the host. It exists for special cases such as running Docker inside Docker (which is exactly how your sandbox works), not for "it did not work otherwise". When something fails, find the one capability or device it needs.

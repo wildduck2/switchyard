@@ -56,12 +56,14 @@ $ docker run -d --name multi -p 8083-8084:80-81 -p 127.0.0.1::80 nginx:alpine
 $ docker port multi
 80/tcp -> 0.0.0.0:8083
 80/tcp -> 127.0.0.1:32768
+80/tcp -> [::]:8083
 81/tcp -> 0.0.0.0:8084
+81/tcp -> [::]:8084
 $ docker ps --filter name=multi --format '{{.Ports}}'
-0.0.0.0:8083->80/tcp, 127.0.0.1:32768->80/tcp, 0.0.0.0:8084->81/tcp
+0.0.0.0:8083->80/tcp, 127.0.0.1:32768->80/tcp, [::]:8083->80/tcp, 0.0.0.0:8084->81/tcp, [::]:8084->81/tcp
 ```
 
-A container port can be published more than once, as port 80 is here. Publishing a port does not make anything listen on it: nginx only listens on 80, so connections to 8084 are refused.
+Without an address, a port is published on every IPv4 address, `0.0.0.0`, and on every IPv6 address, `[::]`, so each shows twice. A container port can be published more than once, as port 80 is here. Publishing a port does not make anything listen on it: nginx only listens on 80, so a request to 8084 fails, from this host with `Connection reset by peer`.
 
 ```quiz
 id: p-forms
@@ -86,7 +88,9 @@ $ docker image inspect -f '{{json .Config.ExposedPorts}}' httpd:alpine
 $ docker run -d --name pub-demo -P --expose 3000 httpd:alpine
 $ docker port pub-demo
 80/tcp -> 0.0.0.0:32769
+80/tcp -> [::]:32769
 3000/tcp -> 0.0.0.0:32770
+3000/tcp -> [::]:32770
 ```
 
 `--expose` adds to the image's list when you run a container. In `docker ps`, a port that is only exposed shows without an arrow, as `80/tcp`. A published one shows as `0.0.0.0:32769->80/tcp`.

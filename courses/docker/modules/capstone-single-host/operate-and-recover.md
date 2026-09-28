@@ -51,7 +51,7 @@ Here is what each looks like.
 
 ```console
 $ curl -s -w ' %{http_code}\n' localhost:8100/hits
-{"error": "cache unavailable: [Errno -2] Name or service not known"} 503
+{"error": "cache unavailable: [Errno -5] Name has no usable address"} 503
 $ docker compose ps --format '{{.Service}} {{.Status}}'
 api Up 3 minutes (healthy)
 web Up 3 minutes

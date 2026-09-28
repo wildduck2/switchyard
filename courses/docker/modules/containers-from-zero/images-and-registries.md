@@ -145,7 +145,7 @@ Status: Downloaded newer image for busybox:latest
 docker.io/library/busybox:latest
 ```
 
-`docker image ls`, or its older alias `docker images`, lists what you have locally. Docker Engine 29 prints a compact table; older engines print `REPOSITORY TAG IMAGE ID CREATED SIZE` columns:
+`docker image ls`, or its older alias `docker images`, lists what you have locally. The Docker 29 CLI prints a compact table; older versions, and options such as `--digests`, print the classic `REPOSITORY TAG IMAGE ID CREATED SIZE` columns:
 
 ```console
 $ docker image ls
@@ -203,7 +203,7 @@ explain: A digest is computed from the content itself, so it cannot point anywhe
 - **Believing a running container changes its image.** Writes go to the container's writable layer. The image stays exactly as it was.
 - **Assuming `latest` means newest.** It is only the default tag name. The publisher decides what it points to.
 - **Mixing up `docker rm` and `docker rmi`.** `rm` removes containers; `rmi` (or `docker image rm`) removes images.
-- **Comparing `docker image ls` sizes with download sizes.** The list shows unpacked sizes; downloads are compressed.
+- **Comparing `DISK USAGE` with the download size.** It counts the compressed layers plus their unpacked copies; `CONTENT SIZE` is close to what was downloaded.
 ```
 
 ## Practice

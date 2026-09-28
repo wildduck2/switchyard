@@ -44,11 +44,12 @@ resources:
 
 ## Choosing a base image
 
-On Docker Hub, three badges mean someone accountable stands behind an image:
+On Docker Hub, four kinds of trusted content mean someone accountable stands behind an image:
 
 - **Docker Official Images**, such as `alpine`, `nginx` and `postgres`: curated, documented, rebuilt for security fixes.
 - **Verified Publisher** images, published by the vendor of the software.
 - **Docker Hardened Images**: minimal images with a reduced attack surface, published with SBOMs and signatures.
+- **Docker-Sponsored Open Source** images, published by open-source projects that Docker sponsors.
 
 Anything else is someone's personal account. Read its Dockerfile, or build your own from an official base.
 

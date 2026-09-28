@@ -62,6 +62,7 @@ docker exec public-web wget -qO- http://private-api     # works, nothing publish
 $ docker run -d --name pub-all -p 8095:80 nginx:alpine
 $ docker port pub-all
 80/tcp -> 0.0.0.0:8095
+80/tcp -> [::]:8095
 $ docker port public-web 80/tcp
 127.0.0.1:8087
 $ docker port private-api | wc -l
@@ -70,7 +71,7 @@ $ docker port private-api | wc -l
 
 - `127.0.0.1:8087:80`: only this machine. Since Docker Engine 28, other hosts on the same local network can no longer sneak in through such a port.
 - `192.168.1.10:8087:80`: only on that one interface, for example an internal network card.
-- A daemon-wide default address can be set with `"ip": "127.0.0.1"` in `daemon.json`, so that forgetting the address fails safe.
+- A default address makes forgetting it fail safe: `"ip": "127.0.0.1"` in `daemon.json` for the default bridge, and `-o com.docker.network.bridge.host_binding_ipv4=127.0.0.1` when you create a user-defined network.
 
 ```quiz
 id: localhost-bind
@@ -86,7 +87,9 @@ explain: The address is the host's. Reach it remotely through an SSH tunnel if n
 
 ## Firewalls do not see published ports
 
-Docker publishes ports by writing its own packet filtering rules (iptables or nftables). Traffic to a published port is redirected **before** it reaches the rules that tools such as `ufw` or `firewalld` manage on many distributions. The result surprises people every day: `ufw deny 6379` does nothing for a database published with `-p 6379:6379`, and the database is on the internet.
+Docker publishes ports by writing its own packet filtering rules. With the default iptables backend, traffic to a published port is redirected **before** it reaches the rules that tools such as `ufw` or `firewalld` manage on many distributions. The result surprises people every day: `ufw deny 6379` does nothing for a database published with `-p 6379:6379`, and the database is on the internet.
+
+The nftables backend, which [[advanced-networking]] covers, works the other way round: Docker's rules sit in a table of their own, and an iptables `FORWARD` chain whose policy is `DROP`, as `ufw` sets it, still drops container traffic that Docker accepted.
 
 What to do:
 

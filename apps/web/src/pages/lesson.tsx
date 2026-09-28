@@ -108,8 +108,8 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
   const idx = all.findIndex((l) => l.key === key)
   const prev = all[idx - 1]
   const next = all[idx + 1]
-  const inModule = module.lessons.filter((l) => l.ready)
-  const pos = inModule.findIndex((l) => l.id === lesson.id) + 1
+  // numbered like the course outline, which counts lessons still to come
+  const pos = module.lessons.findIndex((l) => l.id === lesson.id) + 1
   const counts: Record<string, number> = {}
   for (const i of items) counts[i.kind] = (counts[i.kind] ?? 0) + 1
 
@@ -134,7 +134,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
               </a>
               <span>·</span>
               <span>
-                Lesson {pos} of {inModule.length}
+                Lesson {pos} of {module.lessons.length}
               </span>
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-balance">{lesson.title}</h1>

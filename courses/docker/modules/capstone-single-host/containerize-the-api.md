@@ -16,8 +16,8 @@ sources:
   - title: Build checks
     url: https://docs.docker.com/build/checks/
 resources:
-  - title: "Containerize a Python application"
-    url: https://docs.docker.com/guides/python/containerize/
+  - title: "Python language-specific guide"
+    url: https://docs.docker.com/guides/python/
     kind: guide
     note: "Docker's Python guide, from Dockerfile to Compose, with a non-root user."
   - title: "Dockerfile reference: USER"
@@ -129,7 +129,7 @@ healthy
 $ curl -s localhost:8000/healthz
 {"status": "ok", "secret_loaded": false}
 $ curl -s localhost:8000/hits
-{"error": "cache unavailable: [Errno -2] Name or service not known"}
+{"error": "cache unavailable: [Errno -2] Name does not resolve"}
 $ docker exec api-solo id
 uid=10001(app) gid=10001(app) groups=10001(app)
 $ docker exec api-solo touch /app/app.py

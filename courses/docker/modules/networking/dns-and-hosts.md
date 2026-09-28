@@ -16,10 +16,6 @@ sources:
   - title: "docker container run: --add-host"
     url: https://docs.docker.com/reference/cli/docker/container/run/#add-host
 resources:
-  - title: "docker container run: --dns"
-    url: https://docs.docker.com/reference/cli/docker/container/run/#dns
-    kind: reference
-    note: "--dns, --dns-search and --dns-option in one place."
   - title: "resolv.conf(5) manual page"
     url: https://man7.org/linux/man-pages/man5/resolv.conf.5.html
     kind: reference
@@ -68,6 +64,11 @@ $ docker exec dnsdemo hostname
 web01
 $ docker exec dnsdemo cat /etc/hosts
 127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
+fe00::	ip6-localnet
+ff00::	ip6-mcastprefix
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
 10.0.0.5	legacy-db
 172.19.0.4	web01
 ```
@@ -135,7 +136,7 @@ pattern: '^docker (container )?run --rm --add-host[ =]host\.docker\.internal[:=]
 ```
 
 ```mistakes
-- **Editing `/etc/hosts` or `/etc/resolv.conf` inside a running container.** Docker regenerates them. Use the flags.
+- **Editing `/etc/hosts` or `/etc/resolv.conf` inside a running container.** Docker writes them again when the container restarts. Use the flags.
 - **Expecting `--hostname` to make the container reachable by that name.** Use the container name or `--network-alias`.
 - **Using `localhost` inside a container to reach a service on the host.** It means the container itself. Use `host-gateway`.
 - **Hard-coding public DNS servers** where the company network needs its own. Set them once in the daemon configuration.

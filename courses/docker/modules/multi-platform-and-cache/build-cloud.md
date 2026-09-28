@@ -3,6 +3,7 @@ id: build-cloud
 title: Docker Build Cloud
 summary: "Docker Build Cloud runs BuildKit for you, on machines of each architecture, with one cache for the whole team. You build with the same commands; what changes is where the work happens and what has to travel over the network. Learn what it offloads, how to connect to it, where the time goes, and when it pays off."
 minutes: 9
+sandbox: none
 objectives:
   - Explain what Build Cloud runs, where, and what it shares between a team's builds
   - Connect a cloud builder and use it for one build, or for every build
@@ -52,13 +53,13 @@ Buildx names the local endpoint `cloud-ORG-BUILDER`: `acme/default` becomes `clo
 ```sh
 # one build
 docker buildx build --builder cloud-acme-default -t acme/api:1 .
-# every build from now on, in every context
+# every docker buildx build from now on, in every context
 docker buildx use cloud-acme-default --global
 # and back to the local builder
 docker buildx use default
 ```
 
-`docker compose build` uses the selected builder too.
+`docker compose build` uses the selected builder too. Plain `docker build` does not: it always uses `default`, unless `--builder` or `BUILDX_BUILDER` says otherwise.
 
 ## Results, and where the time goes
 

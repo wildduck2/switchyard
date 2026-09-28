@@ -52,7 +52,16 @@ const components: Components = {
   th: ({ children }) => <th className="border-b px-3 py-2 text-start font-semibold whitespace-nowrap">{children}</th>,
   td: ({ children }) => <td className="border-b px-3 py-2 align-top [tr:last-child_&]:border-0">{children}</td>,
   code: ({ children, className }) => (
-    <code className={cn("rounded-md border bg-muted/60 px-1.5 py-0.5 font-mono text-[0.86em] font-medium break-words", className)}>{children}</code>
+    // short snippets such as -f or --set never split at a hyphen; long ones may still wrap
+    <code
+      className={cn(
+        "rounded-md border bg-muted/60 px-1.5 py-0.5 font-mono text-[0.86em] font-medium break-words",
+        typeof children === "string" && children.length <= 24 && "whitespace-nowrap",
+        className,
+      )}
+    >
+      {children}
+    </code>
   ),
   pre: ({ children, node }) => {
     const code = isValidElement(children) ? (children as ReactElement<{ className?: string; children?: ReactNode }>) : null

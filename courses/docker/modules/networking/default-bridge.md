@@ -17,7 +17,7 @@ sources:
     url: https://docs.docker.com/engine/network/drivers/bridge/#differences-between-user-defined-bridges-and-the-default-bridge
 resources:
   - title: "Networking with standalone containers"
-    url: https://docs.docker.com/engine/network/tutorials/standalone/
+    url: https://docs.docker.com/engine/network/drivers/bridge/#usage-examples
     kind: guide
     note: "Docker's own walkthrough of the default bridge next to a user-defined one."
   - title: "Network drivers"

@@ -458,14 +458,14 @@ questions:
     explain: "Clients maintain it themselves. Scripts that list tags should skip it."
 
   - id: o-copy
-    question: "You promote `team/api:1` to another registry with `docker pull` and `docker push`. What is missing there?"
+    question: "`team/api:1` was built for this host's platform only, on this host, and signed. You promote it to another registry with `docker tag` and `docker push`. What is missing there?"
     options:
       - text: "Its referrers, such as signatures and SBOMs"
         correct: true
       - "Its layers"
       - "Its BuildKit attestations"
       - "Nothing"
-    explain: "Attestations travel inside the index; referrers are separate manifests. Copy with `oras cp -r` or a tool that copies referrers."
+    explain: "The host holds the whole index it built, attestations included, so those travel. Referrers are separate manifests. Copy with `oras cp -r` or a tool that copies referrers."
 
   - id: x-transports
     question: "Which skopeo destination writes an OCI layout directory?"

@@ -92,5 +92,15 @@
   "macvlan-lan",
   "ipvlan-modes",
   "dns-path",
-  "net-debug-ladder"
+  "net-debug-ladder",
+  "cross-compile",
+  "cache-backends",
+  "imagetools-merge",
+  "build-drivers",
+  "named-contexts",
+  "bake-files",
+  "bake-variables",
+  "bake-layers",
+  "bake-matrix",
+  "bake-chain"
 ]

@@ -127,7 +127,7 @@ explain: A container stops when its main process ends, and Docker keeps it unles
 
 ## The same thing in two steps
 
-`docker create` does steps 1 to 4 and leaves the container in the `created` state. `docker start` runs it; with `-a` (attach) it also streams the output to your terminal and waits for it to finish.
+`docker create` does steps 1 to 3 and leaves the container in the `created` state. `docker start` runs it; with `-a` (attach) it also streams the output to your terminal and waits for it to finish.
 
 ```console
 $ docker create --name two-step alpine echo "created then started"

@@ -113,7 +113,7 @@ Two things to know:
 | `docker compose stop api` / `start api` | stop and start without removing |
 | `docker compose top` | processes in every container |
 | `docker compose ls` | all running projects on this host |
-| `docker compose down --rmi local` | also remove images the project built |
+| `docker compose down --rmi local` | also remove images the project built without an `image:` name |
 
 `exec` needs the service running; `run` starts a fresh container, named like `builddemo-api-run-3f2a...`, which is exactly right for migrations, tests and admin shells. Add `--rm` or those containers pile up.
 

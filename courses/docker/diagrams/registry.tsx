@@ -3,6 +3,8 @@ import type { ComponentType } from "react"
 import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
 import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
+import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
+import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
@@ -143,4 +145,14 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "ipvlan-modes": IpvlanModes,
   "dns-path": DnsPath,
   "net-debug-ladder": NetDebugLadder,
+  "cross-compile": CrossCompile,
+  "cache-backends": CacheBackends,
+  "imagetools-merge": ImagetoolsMerge,
+  "build-drivers": BuildDrivers,
+  "named-contexts": NamedContexts,
+  "bake-files": BakeFiles,
+  "bake-variables": BakeVariables,
+  "bake-layers": BakeLayers,
+  "bake-matrix": BakeMatrix,
+  "bake-chain": BakeChain,
 }

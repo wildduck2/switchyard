@@ -1,0 +1,307 @@
+---
+id: emulation-vs-cross-compilation
+title: Emulation and cross-compilation
+summary: "A multi-platform build runs every `RUN` step once per platform, with that platform's programs. Learn how a builder runs code for a CPU it does not have, what emulation costs, and how cross-compiling keeps the slow steps on your own CPU, using the platform arguments BuildKit passes to every stage."
+minutes: 15
+objectives:
+  - Explain how a builder runs `RUN` steps for another platform, and what emulation costs
+  - Read `BUILDPLATFORM` and the `TARGET…` arguments for every platform of a build
+  - Cross-compile with `FROM --platform=$BUILDPLATFORM` and `TARGETOS`, `TARGETARCH` and `TARGETVARIANT`
+  - Check which CPU a binary in an image was built for, without running it
+sources:
+  - title: "Multi-platform builds: strategies"
+    url: https://docs.docker.com/build/building/multi-platform/#strategies
+  - title: "Dockerfile reference: automatic platform ARGs"
+    url: https://docs.docker.com/reference/dockerfile/#automatic-platform-args-in-the-global-scope
+  - title: "Build output: local exporter"
+    url: https://docs.docker.com/build/exporters/local-tar/
+resources:
+  - title: "xx: Dockerfile cross-compilation helpers"
+    url: https://github.com/tonistiigi/xx
+    kind: tool
+    note: "Wrappers such as xx-apk, xx-cargo and xx-clang that cross-compile C, C++ and Rust as easily as Go."
+  - title: "binfmt (tonistiigi/binfmt)"
+    url: https://github.com/tonistiigi/binfmt
+    kind: tool
+    note: "Installs QEMU emulators on a Linux host's kernel, for builders that do not bring their own."
+  - title: "Kernel support for miscellaneous binary formats"
+    url: https://docs.kernel.org/admin-guide/binfmt-misc.html
+    kind: reference
+    note: "How binfmt_misc hands a binary it recognises by its first bytes to an interpreter, such as QEMU."
+  - title: "Go: optional environment variables"
+    url: https://go.dev/doc/install/source#environment
+    kind: reference
+    note: "Every GOOS and GOARCH pair Go compiles for, and GOARM, GOAMD64 and the other per-CPU settings."
+---
+
+## Programs for another CPU
+
+A multi-platform build runs the Dockerfile once per platform. `COPY` only moves files, so it works for any platform. `RUN` starts a program, and a program is machine code for one kind of CPU. When the builder's CPU is not the target's, there are three ways to run it:
+
+- **The CPU runs it anyway.** An arm64 CPU with 32-bit support runs `linux/arm/v7` and `v6` code, and an amd64 CPU runs `linux/386` code.
+- **Emulation.** QEMU, a user-mode emulator, translates each instruction to the host's own. The Linux kernel calls it by itself: its `binfmt_misc` feature recognises a binary for another CPU by its first bytes and hands it to the emulator registered for that CPU.
+- **A native node.** A builder with a machine of each architecture sends every platform to its own, as this module's lessons on build drivers and Build Cloud show.
+
+Emulation needs no change to the Dockerfile. Docker Desktop sets it up in its VM, and the official BuildKit releases, such as the `moby/buildkit` image a `docker-container` builder runs, bring their own QEMU emulators. On other Linux hosts, one command registers them in the host's kernel. It changes the kernel for every container on the host, so it is a job for the host's administrator:
+
+```sh
+docker run --privileged --rm tonistiigi/binfmt --install all
+```
+
+`docker buildx inspect` lists the platforms a builder has found it can run:
+
+```console
+$ docker buildx inspect | grep Platforms
+Platforms:        linux/arm64, linux/amd64, linux/amd64/v2, linux/riscv64, linux/ppc64le, linux/s390x, linux/386
+```
+
+An emulated step sees the CPU it emulates. This build writes what `uname -m` says in each platform to a file, and `-o out` exports the files instead of an image, one folder per platform:
+
+```dockerfile
+FROM alpine:3.22
+RUN uname -m > /m
+
+FROM scratch
+COPY --from=0 /m /
+```
+
+```console
+$ docker build -q --platform linux/amd64,linux/arm64,linux/riscv64 -o out .
+$ cat out/linux_amd64/m out/linux_arm64/m out/linux_riscv64/m
+x86_64
+aarch64
+riscv64
+```
+
+The catch is speed. Emulation is fine for steps that mostly copy and unpack, such as `apk add`, and slow for steps that compute, and compiling computes more than anything. On the Apple silicon host behind these samples, `go build` of a small program took 5.6 seconds for arm64 and 16.6 seconds for amd64 under emulation.
+
+```quiz
+id: emulated-step
+question: "An arm64 host builds `--platform linux/amd64,linux/arm64`. The Dockerfile is `FROM alpine:3.22`, then `COPY app /app`, then `RUN apk add --no-cache curl`. Which step runs under emulation?"
+options:
+  - text: "`RUN apk add` for linux/amd64"
+    correct: true
+  - text: "`COPY app /app` for linux/amd64"
+    why: "Copying files runs no program of the target platform."
+  - text: "Every step for both platforms"
+    why: "arm64 steps run natively on this host, and `FROM` and `COPY` run no program at all."
+  - text: "None: BuildKit converts `apk` to arm64"
+    why: "BuildKit never rewrites programs. It runs them natively or under an emulator."
+explain: "Only `RUN` starts programs, and only the amd64 ones need translating on an arm64 host."
+```
+
+## The platform arguments
+
+BuildKit passes every stage the platform it builds for and the one it builds on, as build arguments in the global scope:
+
+| Argument | Is |
+| --- | --- |
+| `BUILDPLATFORM`, with `BUILDOS`, `BUILDARCH` and `BUILDVARIANT` | the platform of the builder that runs the build |
+| `TARGETPLATFORM`, with `TARGETOS`, `TARGETARCH` and `TARGETVARIANT` | the platform this pass of the Dockerfile builds for |
+
+`FROM` lines can use them directly. Inside a stage, declare the ones you use with `ARG` first. This Dockerfile writes them to a file, from a stage pinned to the build platform, so its `RUN` never needs emulation:
+
+```dockerfile
+FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen
+ARG BUILDPLATFORM TARGETPLATFORM TARGETOS TARGETARCH TARGETVARIANT
+RUN echo "$BUILDPLATFORM $TARGETPLATFORM $TARGETOS $TARGETARCH $TARGETVARIANT" > /args.txt
+
+FROM scratch
+COPY --from=gen /args.txt /
+```
+
+Built on an arm64 host for four platforms, it gives:
+
+| Folder | `args.txt` |
+| --- | --- |
+| `out/linux_amd64` | `linux/arm64 linux/amd64 linux amd64` |
+| `out/linux_arm64` | `linux/arm64 linux/arm64 linux arm64` |
+| `out/linux_arm_v7` | `linux/arm64 linux/arm/v7 linux arm v7` |
+| `out/linux_riscv64` | `linux/arm64 linux/riscv64 linux riscv64` |
+
+`BUILDPLATFORM` is the same in every pass, while the `TARGET…` arguments change. `TARGETVARIANT` is empty except for 32-bit ARM, and `TARGETARCH` is `arm` for both `v6` and `v7`.
+
+## Cross-compiling
+
+A **cross-compiler** runs on one platform and writes machine code for another. Go, Rust, C and C++ compilers can all do it, so a build stage can stay on the builder's own CPU and compile for each target in turn. [[buildkit-builds]] showed the pattern for Go:
+
+```dockerfile
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
+WORKDIR /src
+COPY . .
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /hello .
+
+FROM alpine:3.22
+COPY --from=build /hello /usr/local/bin/hello
+CMD ["hello"]
+```
+
+```diagram cross-compile
+```
+
+- `FROM --platform=$BUILDPLATFORM` runs the build stage, compiler included, natively for every target. The builder pulls `golang:1.27-alpine` for its own platform only.
+- `GOOS` and `GOARCH` tell Go which platform to write code for.
+- The final stage has the default platform, the target's. Its only step copies a file, so it needs no emulation either.
+
+The build output shows which platform each step runs on and which one it builds for:
+
+```console
+$ docker build --progress=plain --platform linux/amd64,linux/arm64 -t hello:cross .
+…
+#12 [linux/arm64->amd64 build 4/4] RUN GOOS=linux GOARCH=amd64 go build -o /hello .
+#12 DONE 4.7s
+#13 [linux/arm64 build 4/4] RUN GOOS=linux GOARCH=arm64 go build -o /hello .
+#13 DONE 4.8s
+…
+```
+
+`linux/arm64->amd64` is a step that runs on arm64 for the amd64 image. Both compiles took under 5 seconds, against 16.6 for the emulated one.
+
+For 32-bit ARM, Go also wants the ARM version: without `GOARM`, it writes ARMv7 code, which an ARMv6 board cannot run. `TARGETVARIANT` has the version with a `v` in front, so declare it too and pass `GOARM=${TARGETVARIANT#v}`. Other platforms leave it empty, which Go ignores.
+
+Other languages follow the same plan with their own switches: `cargo build --target` for Rust, a cross toolchain for C and C++. The `xx` helpers in the resources below wrap both. Interpreted languages such as Python and Node.js compile nothing, until a package brings native code; then install it in the target's stage, under emulation, or use prebuilt packages for each platform.
+
+```quiz
+id: build-stage-platform
+question: "Why does the Go example put `--platform=$BUILDPLATFORM` on the build stage but not on the final one?"
+options:
+  - text: The compiler runs natively for every target, and each image still gets a base image for its own platform
+    correct: true
+  - text: "`--platform` is allowed on only one `FROM`"
+    why: "Every `FROM` can take it."
+  - text: The final stage has no `RUN`, so its platform does not matter
+    why: "It does: its base image, `alpine:3.22`, is what the container runs, `/bin/sh` included."
+  - text: To pull `golang:1.27-alpine` for every platform
+    why: "It does the opposite: the builder pulls it for its own platform only."
+explain: "On the final stage, `--platform=$BUILDPLATFORM` would give every image the build machine's alpine."
+```
+
+## Checking what you built
+
+A cross-compiled image is only right if each platform got its own binary. Leave out the `ARG` line, and `TARGETOS` and `TARGETARCH` are empty in the stage, so Go builds for the machine it runs on, the build platform, every time:
+
+```console
+$ docker run --rm --platform linux/amd64 hello:oops
+hello from linux/arm64
+$ docker build --check .
+…
+Check complete, no warnings found.
+```
+
+It even ran: this arm64 host runs arm64 code natively, whatever the image says. On an amd64 server without emulation, the same image fails with `exec format error`, and `docker build --check` cannot catch it, because the variables are only used by the shell.
+
+Running each platform proves little on a host with emulation. The binary itself says which CPU it is for: bytes 18 and 19 of an ELF file hold its machine type. `docker create` makes a container without running anything, so the check works on any host:
+
+```console
+$ c=$(docker create --platform linux/amd64 hello:cross)
+$ docker cp $c:/usr/local/bin/hello - | tar -xO | od -An -tx2 -j18 -N2
+ 003e
+$ docker rm $c
+```
+
+| Machine type | CPU |
+| --- | --- |
+| `003e` | x86-64, `linux/amd64` |
+| `00b7` | AArch64, `linux/arm64` |
+| `0028` | 32-bit ARM, `linux/arm/v6` and `v7` |
+| `00f3` | RISC-V, `linux/riscv64` |
+
+`hello:oops` gives `00b7` for both platforms.
+
+```command
+id: export-platforms
+question: "Build the current folder for `linux/amd64` and `linux/arm64`, exporting the files each platform's final stage holds into `./out` instead of making an image."
+accept:
+  - docker build --platform linux/amd64,linux/arm64 -o out .
+  - docker build --platform linux/amd64,linux/arm64 --output out .
+  - docker buildx build --platform linux/amd64,linux/arm64 -o out .
+  - docker build --platform linux/amd64,linux/arm64 -o type=local,dest=out .
+pattern: '^docker (buildx )?build --platform[ =]linux/amd64,linux/arm64 (-o|--output)[ =](type=local,dest=)?(\./)?out \.$'
+placeholder: docker build …
+```
+
+```mistakes Common mistakes
+- **Leaving out `ARG TARGETOS TARGETARCH` in the build stage.** The global arguments do not reach a stage by themselves, and Go quietly builds for the build platform.
+- **Putting `--platform=$BUILDPLATFORM` on the final stage.** Every image gets the build machine's base image, while its config still names the target platform, so nothing warns.
+- **Compiling under emulation** because the build stage has no `--platform`. It works, several times slower.
+- **Testing only by running.** An arm64 host with emulation runs amd64 and arm64 binaries alike. Check the binary, or test on the target.
+- **Cross-compiling for `linux/arm/v6` without `GOARM`.** Go writes ARMv7 code, which an ARMv6 board cannot run.
+```
+
+## Practice
+
+```task
+id: platform-args
+title: The arguments of every platform
+goal: |
+  `/root/lab/mp/args/Dockerfile` writes the platform arguments into `args.txt`, as in this lesson. Build it for `linux/amd64`, `linux/arm/v7` and `linux/riscv64`, exporting the files, not an image, into `/root/lab/mp/args/out`.
+hints:
+  - "`-o out` exports the final stage's files, with one folder per platform."
+setup: |
+  mkdir -p /root/lab/mp/args && rm -rf /root/lab/mp/args/out
+  printf 'FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen\nARG BUILDPLATFORM TARGETPLATFORM TARGETOS TARGETARCH TARGETVARIANT\nRUN echo "$BUILDPLATFORM $TARGETPLATFORM $TARGETOS $TARGETARCH $TARGETVARIANT" > /args.txt\n\nFROM scratch\nCOPY --from=gen /args.txt /\n' > /root/lab/mp/args/Dockerfile
+checks:
+  - name: out has one args.txt per platform, with its TARGETPLATFORM
+    run: for p in linux_amd64 linux_arm_v7 linux_riscv64; do awk '{print $2}' /root/lab/mp/args/out/$p/args.txt; done
+    expect: |-
+      linux/amd64
+      linux/arm/v7
+      linux/riscv64
+  - name: BUILDPLATFORM is this Engine's platform in every one
+    run: |
+      awk '{print $1}' /root/lab/mp/args/out/*/args.txt | sort -u > /tmp/bp.txt
+      docker version -f '{{.Server.Os}}/{{.Server.Arch}}' | cmp -s - /tmp/bp.txt && echo same
+    expect: same
+solution: |
+  cd /root/lab/mp/args
+  docker build --platform linux/amd64,linux/arm/v7,linux/riscv64 -o out .
+  cd /root
+```
+
+```exercise
+id: cross-go
+title: One binary per platform
+prompt: |
+  This Dockerfile cross-compiles the Go program in `/root/lab/mp/hello` for amd64 and arm64, and both builds are fast. But both images get the same binary. Fix it, keeping the compiler on the build platform.
+
+  The checker builds `hello:cross` for `linux/amd64,linux/arm64` and reads the machine type of each image's binary, without running it.
+file: /root/lab/mp/hello/Dockerfile
+lang: dockerfile
+starter: |
+  FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+  WORKDIR /src
+  COPY . .
+  RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /hello .
+
+  FROM alpine:3.22
+  COPY --from=build /hello /usr/local/bin/hello
+  CMD ["hello"]
+lint:
+  - name: The compiler stays on the build platform
+    match: '^FROM --platform=\$(BUILDPLATFORM|\{BUILDPLATFORM\}) golang'
+setup: docker pull -q golang:1.27-alpine >/dev/null
+before: |
+  mkdir -p /root/lab/mp/hello && cd /root/lab/mp/hello
+  printf 'package main\n\nimport (\n\t"fmt"\n\t"runtime"\n)\n\nfunc main() {\n\tfmt.Printf("hello from %%s/%%s\\n", runtime.GOOS, runtime.GOARCH)\n}\n' > main.go
+  printf 'module hello\n\ngo 1.27\n' > go.mod
+checks:
+  - name: hello:cross builds for linux/amd64 and linux/arm64
+    run: cd /root/lab/mp/hello && docker build -q --platform linux/amd64,linux/arm64 -t hello:cross . >/dev/null 2>&1 && echo built
+    expect: built
+  - name: "The amd64 image has an x86-64 binary (003e), the arm64 one an AArch64 binary (00b7)"
+    run: for p in amd64 arm64; do c=$(docker create --platform linux/$p hello:cross); docker cp $c:/usr/local/bin/hello - | tar -xO | od -An -tx2 -j18 -N2 | tr -d ' '; docker rm $c >/dev/null; done
+    expect: |-
+      003e
+      00b7
+solution: |
+  FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+  ARG TARGETOS TARGETARCH
+  WORKDIR /src
+  COPY . .
+  RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /hello .
+
+  FROM alpine:3.22
+  COPY --from=build /hello /usr/local/bin/hello
+  CMD ["hello"]
+```

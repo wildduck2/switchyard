@@ -47,11 +47,11 @@ A **builder** is one BuildKit instance that Buildx can use. Every Docker install
 
 ```console
 $ docker buildx version
-github.com/docker/buildx v0.33.0 f7897eba028583e0071642db3c011e860444f8cf
+github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
 $ docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker
- \_ default    \_ default       running   v0.29.0    linux/amd64 (+4)
+ \_ default    \_ default       running   v0.33.0    linux/amd64 (+2), linux/arm64, linux/ppc64le, linux/s390x, (2 more)
 ```
 
 The `*` marks the builder that `docker build` uses when you do not say otherwise.
@@ -66,7 +66,7 @@ How a builder runs is its **driver**:
 | Driver | Where BuildKit runs | Good for |
 | --- | --- | --- |
 | `docker` | inside the Docker daemon | everyday builds; results land straight in the image store |
-| `docker-container` | in a container started from `moby/buildkit` | the latest BuildKit version, exporting cache, custom BuildKit configuration |
+| `docker-container` | in a container started from `moby/buildkit` | a BuildKit version you choose, the s3 and azblob cache backends, custom BuildKit configuration |
 | `kubernetes` | in pods of a Kubernetes cluster | shared build farms |
 | `remote` | a BuildKit daemon you run yourself | anything else |
 
@@ -82,14 +82,14 @@ docker ps --filter name=buildx_buildkit
 $ docker buildx ls
 NAME/NODE           DRIVER/ENDPOINT                   STATUS    BUILDKIT   PLATFORMS
 learnbuilder        docker-container
- \_ learnbuilder0    \_ unix:///var/run/docker.sock   running   v0.23.2    linux/amd64 (+4), linux/386
+ \_ learnbuilder0    \_ unix:///var/run/docker.sock   running   v0.32.2    linux/amd64 (+2), linux/arm64, linux/arm (+2), linux/ppc64le, (3 more)
 default*            docker
- \_ default          \_ default                       running   v0.29.0    linux/amd64 (+4)
+ \_ default          \_ default                       running   v0.33.0    linux/amd64 (+2), linux/arm64, linux/ppc64le, linux/s390x, (2 more)
 ```
 
-The builder is an ordinary container named `buildx_buildkit_learnbuilder0`. Choosing a builder:
+The builder is an ordinary container named `buildx_buildkit_learnbuilder0`, started from `moby/buildkit:buildx-stable-1`, so its BuildKit version is not the Engine's. Choosing a builder:
 
-- `docker buildx use learnbuilder` makes it the default for later builds, and `docker buildx use default` switches back.
+- `docker buildx use learnbuilder` makes it the **selected** builder, the one later `docker buildx build` and `docker compose build` commands use, and `docker buildx use default` switches back. Plain `docker build` ignores it: it always uses `default`, unless `--builder` or the `BUILDX_BUILDER` environment variable names another.
 - `docker build --builder learnbuilder .` uses it for one build only.
 - `docker buildx inspect NAME` shows its details, and `docker buildx rm NAME` removes it.
 
@@ -118,7 +118,7 @@ docker buildx imagetools inspect localhost:5000/learn/multi:1
 
 BuildKit runs the Dockerfile once per platform and pushes an image index. Two things to know:
 
-- Steps that only **copy files** work for any platform. Steps that **run programs** (`RUN`) need either a builder on that architecture or **emulation** through QEMU. Without it, an arm64 `RUN` on an amd64 machine fails with `exit code: 255`. Docker Desktop includes emulation; on Linux, the `tonistiigi/binfmt` image installs it.
+- Steps that only **copy files** work for any platform. Steps that **run programs** (`RUN`) need either a builder on that architecture or **emulation** through QEMU. Without it, an arm64 `RUN` on an amd64 machine fails with `exec format error`. Docker Desktop includes emulation, and so does the `moby/buildkit` image a `docker-container` builder runs; on other Linux hosts, the `tonistiigi/binfmt` image installs it for the default builder. [[multi-platform-and-cache]] looks at both.
 - Emulated builds are slow. Languages that cross-compile, like Go and Rust, can build every platform natively by reading `TARGETARCH`, which Lesson 3 covers.
 
 ```quiz
@@ -135,7 +135,7 @@ explain: Copying files needs no CPU emulation. Running arm64 programs does.
 
 ```command
 id: use-builder
-question: Make the builder named `learnbuilder` the default for later builds.
+question: Make the builder named `learnbuilder` the selected builder, for later `docker buildx build` commands.
 accept:
   - docker buildx use learnbuilder
   - docker builder use learnbuilder
@@ -144,7 +144,8 @@ pattern: '^docker (buildx|builder) use learnbuilder$'
 
 ```mistakes
 - **Forgetting `--load` with a container builder**, then looking for the image in `docker images`.
-- **Leaving a test builder selected.** Later builds silently use it. Check the `*` in `docker buildx ls`.
+- **Leaving a test builder selected.** Later `docker buildx build` and `docker compose build` commands silently use it. Check the `*` in `docker buildx ls`.
+- **Expecting `docker build` to follow `docker buildx use`.** It keeps using `default`; pass `--builder`, or build with `docker buildx build`.
 - **Expecting `RUN` steps to work for other architectures without emulation.**
 - **Deleting the `buildx_buildkit_…` container by hand.** Use `docker buildx rm`, so Buildx forgets the builder too.
 ```

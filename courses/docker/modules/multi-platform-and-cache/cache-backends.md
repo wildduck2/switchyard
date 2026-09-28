@@ -1,0 +1,307 @@
+---
+id: cache-backends
+title: Cache backends
+summary: "The build cache lives inside a builder, so a new CI runner starts every build from nothing. Learn to export the cache with `--cache-to` and import it with `--cache-from`: in a registry, inline in the image, or in a local directory. See what `mode=max` adds for multi-stage builds, what happens when a cache is missing, and when the gha, s3 and azblob backends fit."
+minutes: 15
+objectives:
+  - Explain why a new builder starts with an empty cache, and how exporting the cache helps
+  - Export and import cache with the registry, inline and local backends
+  - Choose between `mode=min` and `mode=max` for a multi-stage build
+  - Know when the gha, s3 and azblob backends fit, and which drivers support them
+sources:
+  - title: Cache storage backends
+    url: https://docs.docker.com/build/cache/backends/
+  - title: Registry cache
+    url: https://docs.docker.com/build/cache/backends/registry/
+  - title: Inline cache
+    url: https://docs.docker.com/build/cache/backends/inline/
+  - title: Local cache
+    url: https://docs.docker.com/build/cache/backends/local/
+  - title: GitHub Actions cache
+    url: https://docs.docker.com/build/cache/backends/gha/
+resources:
+  - title: "Cache management with GitHub Actions"
+    url: https://docs.docker.com/build/ci/github-actions/cache/
+    kind: guide
+    note: "Workflows for the gha, registry and local backends, including the directory move that keeps a local cache from growing."
+  - title: "Amazon S3 cache"
+    url: https://docs.docker.com/build/cache/backends/s3/
+    kind: docs
+    note: "Bucket, region, credentials and naming options for the s3 backend."
+  - title: "Optimize cache usage in builds"
+    url: https://docs.docker.com/build/cache/optimize/
+    kind: guide
+    note: "Ordering, cache mounts, bind mounts and external cache, and how they work together."
+---
+
+## A cache that travels
+
+[[writing-dockerfiles]] showed how the build cache skips steps whose inputs have not changed. That cache lives inside the builder. On your laptop it survives from one build to the next. A CI runner, a new `docker-container` builder or a teammate's machine starts with none, and every step runs again.
+
+`--cache-to` exports the cache to somewhere others can reach, and `--cache-from` imports it into any later build:
+
+```diagram cache-backends
+```
+
+| Backend | `--cache-to` | `--cache-from` | Stored as |
+| --- | --- | --- | --- |
+| registry | `type=registry,ref=REF` | `type=registry,ref=REF` | a cache image of its own |
+| inline | `type=inline` | the image's name | inside the image you push |
+| local | `type=local,dest=DIR` | `type=local,src=DIR` | a directory |
+| gha | `type=gha` | `type=gha` | GitHub Actions' cache |
+| s3, azblob | `type=s3,…` or `type=azblob,…` | the same | cloud storage |
+
+The examples in this lesson build this Dockerfile. The slow `RUN` stands for installing dependencies, and the final stage copies only the result:
+
+```dockerfile
+FROM alpine:3.22 AS build
+COPY deps.txt /
+RUN sleep 8 && cp /deps.txt /deps.out
+COPY app.txt /
+RUN cat /deps.out /app.txt > /app.out
+
+FROM alpine:3.22
+COPY --from=build /app.out /app.out
+CMD ["cat", "/app.out"]
+```
+
+## Registry cache
+
+Export the cache as a separate image, next to the application:
+
+```sh
+docker build -t learn/cached:1 \
+  --cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max .
+```
+
+```console
+#12 exporting cache to registry
+#12 preparing build cache for export 0.0s done
+#12 sending cache export
+#12 writing layer sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306 done
+…
+#12 writing config sha256:e6a24d6dbd0506239bae208d5a1694ede03cd7338e36a494e6b4d0aa93540e9c done
+```
+
+On another machine, or after `docker builder prune -af` here, import it. `app.txt` changed, so the last steps run again, but the slow one comes from the registry:
+
+```console
+$ docker build --progress=plain -t learn/cached:1 \
+    --cache-from type=registry,ref=localhost:5000/learn/cached:buildcache .
+#4 importing cache manifest from localhost:5000/learn/cached:buildcache
+#7 [build 2/5] COPY deps.txt /
+#7 CACHED
+#8 [build 3/5] RUN sleep 8 && cp /deps.txt /deps.out
+#8 DONE 0.0s
+#9 [build 4/5] COPY app.txt /
+#9 DONE 0.0s
+#10 [build 5/5] RUN cat /deps.out /app.txt > /app.out
+#10 DONE 0.1s
+```
+
+`RUN sleep 8` finished in 0.0s: BuildKit fetched its layer instead of running it. The cache image is not an image you can run. Its config is a BuildKit cache description, with the layers of each step:
+
+```console
+$ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+    localhost:5000/v2/learn/cached/manifests/buildcache | jq -r .config.mediaType
+application/vnd.buildkit.cacheconfig.v0
+```
+
+In CI, a build usually does both, reading the last run's cache and writing its own back to the same ref:
+
+```sh
+docker build -t localhost:5000/learn/cached:1 --push \
+  --cache-from type=registry,ref=localhost:5000/learn/cached:buildcache \
+  --cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max .
+```
+
+`--cache-from` can be given several times, for example the branch's cache and then `main`'s, and BuildKit uses whatever matches.
+
+## min and max
+
+The cache mode decides which steps are exported:
+
+- **`mode=min`**, the default: only the layers of the final image.
+- **`mode=max`**: every step of every stage.
+
+In a multi-stage build the difference is large. The final stage above has no `RUN sleep`, so a `min` cache cannot skip it. Measured on an empty builder, after changing `app.txt`:
+
+| Cache exported with | Layers in the cache image | Rebuild |
+| --- | --- | --- |
+| `mode=min` | 2 | 9s: `RUN sleep 8` runs again |
+| `mode=max` | 6 | under 1s: only the steps after `COPY app.txt` run |
+
+`max` costs more storage and a longer export, and pays off whenever the slow steps are in a stage the final image does not contain.
+
+```quiz
+id: min-max
+question: A build stage installs dependencies and compiles, and a small final stage copies only the binary. CI exports a registry cache without a mode, and every run installs the dependencies again. Why?
+options:
+  - The registry cache expires after each run
+  - text: The default `mode=min` exports only the final image's layers, and the install step is not one of them
+    correct: true
+  - "`--cache-from` only works with `--push`"
+  - Multi-stage builds cannot use exported cache
+explain: With `mode=max` every stage's steps are exported, including the install step of the build stage.
+```
+
+## Inline cache
+
+`type=inline` writes the cache description into the image's own config, under `moby.buildkit.cache.v0`. Nothing else is stored, and the image itself is the cache source:
+
+```sh
+docker build -t localhost:5000/learn/cached:inline --push --cache-to type=inline .
+docker build -t learn/cached:1 --cache-from localhost:5000/learn/cached:inline .
+```
+
+```console
+$ m=$(docker buildx imagetools inspect localhost:5000/learn/cached:inline --raw | jq -r '.manifests[0].digest')
+$ c=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/cached/manifests/$m | jq -r .config.digest)
+$ curl -s localhost:5000/v2/learn/cached/blobs/$c | jq -r 'keys | join(" ")'
+architecture config created history moby.buildkit.cache.v0 os rootfs
+```
+
+`docker buildx imagetools inspect --format '{{json .Image}}'` does not show that key: it prints only the standard fields of a config.
+
+Inline cache supports `mode=min` only. `mode=max` is accepted without a warning, and the imported cache still leaves `RUN sleep 8` to run. It suits single-stage builds, or ones whose slow steps are in the final stage.
+
+## Local cache
+
+`type=local` writes an OCI layout directory, for CI systems that save and restore directories between runs:
+
+```sh
+docker build -t learn/cached:1 --cache-to type=local,dest=/root/lab/mp/cache/.bk,mode=max .
+docker build -t learn/cached:1 --cache-from type=local,src=/root/lab/mp/cache/.bk .
+```
+
+```console
+$ ls /root/lab/mp/cache/.bk
+blobs  index.json  ingest  oci-layout
+```
+
+Two things to know:
+
+- **It only grows.** Each export adds its blobs and points `index.json` at the new ones, but never deletes the old: the measured directory went from 7 to 11 to 15 blobs over three builds. Export to a new directory and replace the old one after the build.
+- The first `mode=max` export into an empty directory may end with `ERROR: (*service).Write failed: … locked …`, when two stages share a base layer. The build succeeds, and the cache imports correctly.
+
+## A missing cache is not an error
+
+The first build of a new branch has no cache yet. BuildKit logs the failed import and builds anyway:
+
+```console
+$ docker build --progress=plain --cache-from type=registry,ref=localhost:5000/learn/cached:nope -t learn/cached:1 .
+#4 importing cache manifest from localhost:5000/learn/cached:nope
+#4 ERROR: failed to configure registry cache importer: localhost:5000/learn/cached:nope: not found
+...
+$ echo $?
+0
+```
+
+That is convenient in CI, and it also means a mistyped ref never fails a build. It just makes every build slow.
+
+```quiz
+id: missing-cache
+question: "A pipeline imports `--cache-from type=registry,ref=registry.example.com/app:cache-feature-x`, a tag that does not exist yet. What happens?"
+options:
+  - The build fails with `not found`
+  - The build waits until the tag is pushed
+  - text: BuildKit logs an error for the import and builds without it
+    correct: true
+  - BuildKit falls back to the `latest` tag
+explain: A cache import that fails is logged and skipped, so the build succeeds, just without cache.
+```
+
+## gha, s3 and azblob
+
+- **`gha`** stores cache in GitHub Actions' own cache service. In a workflow, with `docker/setup-buildx-action` and `docker/build-push-action`, it is `cache-from: type=gha` and `cache-to: type=gha,mode=max`. Buildx needs the runner's cache token and URL, which the actions provide. Outside Actions, `type=gha` is skipped without a word: no export step, no error. `scope=NAME` keeps the caches of several images apart. GitHub limits cache storage per repository and evicts old entries.
+- **`s3`** and **`azblob`** store cache in an Amazon S3 bucket or Azure Blob Storage, with `bucket`, `region` and `name`, or `account_url` and `name`, plus the cloud's credentials. The `docker` driver has neither:
+
+```console
+$ docker build --cache-to type=s3,region=us-east-1,bucket=learn -t learn/cached:1 .
+ERROR: failed to build: failed to solve: unknown cache exporter: "s3"
+```
+
+Build with a `docker-container` builder, as the previous lesson showed. The `docker` driver supports registry, local and gha cache only with the containerd image store, which Engine 29 uses by default.
+
+```command
+id: local-max
+question: Build the current directory, exporting the cache of every stage to the directory `/tmp/cache`.
+accept:
+  - docker build --cache-to type=local,dest=/tmp/cache,mode=max .
+  - docker buildx build --cache-to type=local,dest=/tmp/cache,mode=max .
+  - docker build --cache-to type=local,mode=max,dest=/tmp/cache .
+pattern: '^docker (buildx )?build --cache-to[ =]type=local,(dest=/tmp/cache,mode=max|mode=max,dest=/tmp/cache) \.$'
+```
+
+```mistakes
+- **Exporting with the default `mode=min` from a multi-stage build**, and wondering why the build stage runs every time.
+- **Expecting `mode=max` with inline cache.** Use a registry cache.
+- **A typo in the `--cache-from` ref.** The build still succeeds, without cache. Read the `importing cache manifest` line.
+- **Letting a local cache directory grow for ever.** Export to a new directory and swap it in.
+- **Running `docker pull` on a cache image.** It is not an image: the pull fails with `mismatched image rootfs and manifest layers`.
+- **Using `type=gha` outside GitHub Actions**, where it does nothing.
+```
+
+## Practice
+
+```task
+id: registry-max
+title: A cache for every stage
+goal: |
+  The button below creates the project in `/root/lab/mp/cache` and starts `registry:3` on port 5000. Build it as `learn/cached:1`, and export the cache of **every stage** to `localhost:5000/learn/cached:buildcache`.
+
+  The checker copies the project, changes `app.txt`, empties the build cache and builds with your cache imported. The 8-second step must not run.
+hints:
+  - "`--cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max`"
+setup: |
+  docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; docker start registry >/dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
+  mkdir -p /root/lab/mp/cache && cd /root/lab/mp/cache
+  echo deps-1 > deps.txt; echo app-1 > app.txt
+  printf 'FROM alpine:3.22 AS build\nCOPY deps.txt /\nRUN sleep 8 && cp /deps.txt /deps.out\nCOPY app.txt /\nRUN cat /deps.out /app.txt > /app.out\n\nFROM alpine:3.22\nCOPY --from=build /app.out /app.out\nCMD ["cat", "/app.out"]\n' > Dockerfile
+checks:
+  - name: localhost:5000/learn/cached:buildcache is a BuildKit cache
+    run: curl -s -H 'Accept:application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/cached/manifests/buildcache | jq -r .config.mediaType
+    expect: application/vnd.buildkit.cacheconfig.v0
+  - name: With only that cache, a changed app.txt skips the 8-second step
+    run: |
+      rm -rf /tmp/cc && cp -r /root/lab/mp/cache /tmp/cc && echo changed > /tmp/cc/app.txt
+      docker builder prune -af >/dev/null
+      s=$(date +%s); docker build -q --cache-from type=registry,ref=localhost:5000/learn/cached:buildcache /tmp/cc >/dev/null 2>&1; e=$(( $(date +%s) - s ))
+      [ "$e" -lt 6 ] && echo "under 6s" || echo "took ${e}s"
+    expect: under 6s
+solution: |
+  cd /root/lab/mp/cache
+  docker build -t learn/cached:1 --cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max .
+  cd /root
+```
+
+```task
+id: inline
+title: Cache inside the image
+goal: |
+  Build the same project as `localhost:5000/learn/cached:inline` with **inline** cache, and push it.
+hints:
+  - "`--cache-to type=inline` and `--push`."
+setup: |
+  docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; docker start registry >/dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
+  mkdir -p /root/lab/mp/cache && cd /root/lab/mp/cache
+  [ -f Dockerfile ] || { echo deps-1 > deps.txt; echo app-1 > app.txt; printf 'FROM alpine:3.22 AS build\nCOPY deps.txt /\nRUN sleep 8 && cp /deps.txt /deps.out\nCOPY app.txt /\nRUN cat /deps.out /app.txt > /app.out\n\nFROM alpine:3.22\nCOPY --from=build /app.out /app.out\nCMD ["cat", "/app.out"]\n' > Dockerfile; }
+checks:
+  - name: The pushed image's config holds the cache description
+    run: |
+      r=localhost:5000/v2/learn/cached
+      m=$(curl -s -H 'Accept:application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json' $r/manifests/inline)
+      if echo "$m" | jq -e .manifests >/dev/null 2>&1; then
+        d=$(echo "$m" | jq -r '[.manifests[] | select(.platform.os == "linux")][0].digest')
+        m=$(curl -s -H 'Accept:application/vnd.oci.image.manifest.v1+json' $r/manifests/$d)
+      fi
+      c=$(echo "$m" | jq -r .config.digest)
+      curl -s $r/blobs/$c | jq 'has("moby.buildkit.cache.v0")'
+    expect: "true"
+solution: |
+  cd /root/lab/mp/cache
+  docker build -t localhost:5000/learn/cached:inline --push --cache-to type=inline .
+  cd /root
+```

@@ -90,7 +90,7 @@ $ docker run --rm argdemo printenv APP_VERSION
 `ARG` gives a build a parameter with a default. Copying it into `ENV`, as above, is the usual way to make a build-time value visible at run time.
 
 ```warning ARG is not secret either
-Build arguments used by a `RUN` step are recorded in the image history: `docker image history --no-trunc` shows `RUN |1 APP_VERSION=2.5 /bin/sh -c …`. Never pass passwords or tokens with `--build-arg`. [[buildkit-builds]] covers build secrets.
+Every `RUN` after an `ARG` records the argument's value in the image history, whether the command uses it or not: `docker image history --no-trunc` shows `RUN |1 APP_VERSION=2.5 /bin/sh -c …`. Never pass passwords or tokens with `--build-arg`. [[buildkit-builds]] covers build secrets.
 ```
 
 ```quiz
@@ -102,7 +102,7 @@ options:
   - "`TOKEN=abc` is set in every container"
   - Nothing about `TOKEN` is stored anywhere
   - The build fails because ARG cannot be used in RUN
-explain: ARG values do not reach the container's environment, but RUN steps that use them are recorded with their values.
+explain: ARG values do not reach the container's environment, but every RUN after the ARG is recorded with its value.
 ```
 
 ## LABEL and EXPOSE
@@ -115,11 +115,11 @@ LABEL org.opencontainers.image.title="py-web" \
       org.opencontainers.image.source="https://github.com/example/py-web"
 ```
 
-`EXPOSE 8000` records that the app listens on port 8000. As [[configuring-containers]] showed, it publishes nothing by itself; it documents the port and lets `-P` find it. Both end up in the image config:
+`EXPOSE 8000` records that the app listens on port 8000. As [[configuring-containers]] showed, it publishes nothing by itself; it documents the port and lets `-P` find it. Both end up in the image config, here for an image built with the three labels above and `EXPOSE 8000`:
 
 ```console
-$ docker image inspect -f '{{json .Config.Labels}} {{json .Config.ExposedPorts}}' argdemo
-{"org.opencontainers.image.title":"demo","org.opencontainers.image.version":"2.5"} {"8000/tcp":{}}
+$ docker image inspect -f '{{json .Config.Labels}} {{json .Config.ExposedPorts}}' py-web
+{"org.opencontainers.image.source":"https://github.com/example/py-web","org.opencontainers.image.title":"py-web","org.opencontainers.image.version":"1.0"} {"8000/tcp":{}}
 ```
 
 ```quiz
