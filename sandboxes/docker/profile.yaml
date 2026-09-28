@@ -5,7 +5,7 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc >/dev/null
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -59,8 +59,9 @@ reset: |
     [ "$(readlink "$p/ns/pid")" = "$(readlink /proc/1/ns/pid)" ] || kill -9 "${p#/proc/}" 2>/dev/null
   done
   ip -all netns delete 2>/dev/null
-  # Docker's own veths went with its containers; any left were made by hand
-  ip -o link show type veth | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 ip link delete 2>/dev/null
+  # Docker's own veths went with its containers; any left were made by hand, except the
+  # node's eth interfaces, which are veths too: its links to the Docker that runs the sandbox
+  ip -o link show type veth | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -v '^eth' | xargs -r -n1 ip link delete 2>/dev/null
   awk '$2 ~ "^/root/lab" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
   for cg in /sys/fs/cgroup/*/; do
     case $cg in */docker/ | */init/) continue ;; esac
