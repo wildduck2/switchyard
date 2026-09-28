@@ -4,6 +4,17 @@ import { BuildCache, BuildFlow } from "./builds"
 import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
+import {
+  ComposeAnchorMerge,
+  ComposeBridgeFlow,
+  ComposeIncludeExtends,
+  ComposeLifecycle,
+  ComposeMergeRules,
+  ComposeProjectName,
+  ComposeReplicas,
+  ComposeSecretDelivery,
+  ComposeWatchActions,
+} from "./compose-in-depth"
 import { DebugSidecar, ExitTriage, LogFlow } from "./debugging"
 import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { HealthStates, StopSignals, TagScheme } from "./production"
@@ -49,6 +60,15 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "compose-env": ComposeEnv,
   "startup-order": StartupOrder,
   "compose-merge": ComposeMerge,
+  "compose-merge-rules": ComposeMergeRules,
+  "compose-include-extends": ComposeIncludeExtends,
+  "compose-anchor-merge": ComposeAnchorMerge,
+  "compose-secret-delivery": ComposeSecretDelivery,
+  "compose-watch-actions": ComposeWatchActions,
+  "compose-replicas": ComposeReplicas,
+  "compose-lifecycle": ComposeLifecycle,
+  "compose-project-name": ComposeProjectName,
+  "compose-bridge-flow": ComposeBridgeFlow,
   "log-flow": LogFlow,
   "debug-sidecar": DebugSidecar,
   "exit-triage": ExitTriage,

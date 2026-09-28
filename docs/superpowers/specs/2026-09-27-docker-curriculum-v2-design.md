@@ -370,6 +370,10 @@ Each spike is a short, throwaway test, done at the start of the phase that needs
 | K1 | Can kind start a single-node cluster inside a node within 4 GiB? | 25 | The lesson uses a checklist and Desktop's Kubernetes |
 | M1 | Can Model Runner (`docker-model-plugin`) serve a small model on CPU inside a node within 4 GiB? | 29 | The model tasks become `optional` and the lessons are otherwise checklist-based |
 
+Results:
+
+- **C1 passed** (2026-09-28): `docker compose bridge convert` from Compose v5.5.1 runs inside a node and writes Kubernetes manifests with Kustomize overlays. Its transformer image, `docker/compose-bridge-kubernetes`, is 7.7 MB and comes through the mirror, so a conversion takes about two seconds once the mirror has it.
+
 ## 5. Authoring phases
 
 One PR per module, as for Modules 1 to 12. Every existing lesson is checked against the current docs in phase A, so drift (for example nftables and gateway modes in Engine 28/29) is fixed.

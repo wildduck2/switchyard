@@ -337,6 +337,35 @@ modules:
       - id: build-and-operate
         title: "Building and operating services"
         objective: "Build images from Compose and run day-to-day operations on a stack."
+  - id: compose-in-depth
+    part: Multi-container apps
+    title: "Compose in depth"
+    outcome: "Structure, compose and run large multi-service applications with the full Compose specification."
+    lessons:
+      - id: merge-include-extends
+        title: "Merging, include and extends"
+        objective: "Predict how stacked files merge, and split an application with `include` and `extends`."
+      - id: fragments-and-extensions
+        title: "YAML anchors and extension fields"
+        objective: "Define shared settings once with anchors, `<<` merges and `x-` extension fields."
+      - id: secrets-and-configs
+        title: "Secrets and configs"
+        objective: "Deliver passwords and configuration as files instead of environment variables."
+      - id: compose-watch
+        title: "Live development with watch"
+        objective: "Sync, restart or rebuild services as you edit with `docker compose watch`."
+      - id: scaling-and-deploy
+        title: "Replicas and resources"
+        objective: "Run replicas, set `deploy` resources and GPU reservations, and know which keys apply."
+      - id: lifecycle-hooks-and-init
+        title: "Lifecycle hooks and init services"
+        objective: "Use `post_start`/`pre_stop` hooks and one-shot init services with `service_completed_successfully`."
+      - id: projects-and-instances
+        title: "Projects and instances"
+        objective: "Control project names and run several instances of one application side by side."
+      - id: compose-bridge
+        title: "From Compose to Kubernetes with Compose Bridge"
+        objective: "Convert a Compose app to Kubernetes manifests or a Helm chart, and customize the templates."
   - id: debugging
     aliases: [m09]
     part: Operating the Engine
