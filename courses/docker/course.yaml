@@ -769,6 +769,26 @@ modules:
       - id: troubleshoot-and-backup
         title: "Troubleshoot and back up"
         objective: "Diagnose Desktop problems from its logs and diagnostics, and back up and restore its data."
+  - id: developer-workflows
+    part: Desktop, workflows and platforms
+    title: "Developer workflows"
+    outcome: "Use Docker in the everyday inner development loop: scaffold a project with docker init, describe a development environment as a dev container, see edits live with bind mounts or Compose watch, attach a debugger to code in a container, and know when to move builds or the whole Engine to the cloud."
+    lessons:
+      - id: docker-init
+        title: "docker init"
+        objective: "Scaffold a Dockerfile, a Compose file and a .dockerignore with docker init, and check and fix what it generates."
+      - id: dev-containers
+        title: "Dev containers"
+        objective: "Describe a development environment with devcontainer.json, from an image, a Dockerfile with Features, or a Compose file, and run it with the dev container CLI."
+      - id: live-reload
+        title: "Live reload"
+        objective: "Choose between bind mounts and Compose watch for live reload, avoid the stale anonymous volume, and know what file sharing costs."
+      - id: debugging-apps
+        title: "Debugging apps in containers"
+        objective: "Attach debuggers to Node and Python in containers, safely and with path mappings, switch debugging on with Compose, and know when to use docker debug."
+      - id: build-cloud-and-offload
+        title: "Build Cloud and Docker Offload"
+        objective: "Know when to move builds to Build Cloud and builds and containers to Docker Offload, and how Offload's sessions work."
   - id: capstone-single-host
     aliases: [m12]
     part: Capstones
