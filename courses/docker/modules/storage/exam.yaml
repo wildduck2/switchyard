@@ -297,6 +297,36 @@ questions:
       - It fails with a clear error straight away
     explain: "`soft` with `timeo` and `retrans` makes the calls fail with I/O errors instead."
 
+  - id: e-image-mount-rw
+    question: "A container runs with `--mount type=image,source=site:1,target=/site,readonly=false`. What happens when it writes to `/site`?"
+    options:
+      - text: "The write fails: an image mount is always read-only"
+        correct: true
+      - The file lands in site:1, for every container that mounts it
+      - The file lands in the container's writable layer
+      - The container does not start, because readonly=false is invalid
+    explain: "The option is accepted and ignored. Writable data goes in a volume."
+
+  - id: e-image-mount-update
+    question: "`web` mounts `site:1`, and you rebuild `site:1` with new pages. How does web start serving them?"
+    options:
+      - text: Remove web and run it again, since the mount was resolved when it was created
+        correct: true
+      - "`docker restart web`"
+      - It picks them up by itself, as a bind mount would
+      - "`docker volume rm site:1`, then restart web"
+    explain: "A new tag, such as site:2, makes the change visible in `docker inspect`, too."
+
+  - id: e-image-mount-flag
+    question: Which command mounts the image `tools:1` at `/tools` in a new container?
+    options:
+      - text: "`docker run --mount type=image,source=tools:1,target=/tools app`"
+        correct: true
+      - "`docker run -v tools:1:/tools app`"
+      - "`docker run --volumes-from tools:1 app`"
+      - "`docker run --mount type=volume,source=tools:1,target=/tools app`"
+    explain: "`-v` splits at the colons into the volume `tools`, the target `1` and the options `/tools`, and fails. `--volumes-from` takes a container."
+
   - id: e-store-driver
     question: "`docker info` shows `Storage Driver: overlayfs` with `driver-type: io.containerd.snapshotter.v1`. What stores this daemon's images?"
     options:

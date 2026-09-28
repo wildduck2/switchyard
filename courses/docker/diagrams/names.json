@@ -28,6 +28,7 @@
   "volume-backup",
   "image-store",
   "volume-options",
+  "image-mount",
   "network-drivers",
   "embedded-dns",
   "multi-network",

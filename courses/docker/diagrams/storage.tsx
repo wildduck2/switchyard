@@ -215,3 +215,39 @@ export function VolumeOptions({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** a container's root filesystem comes from its image; an image mount adds another image, read-only */
+export function ImageMount({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 290"
+      label="nginx:alpine gives the container its root filesystem plus a writable layer; --mount type=image adds site:1's layers at /usr/share/nginx/html, read-only"
+      caption={caption}
+    >
+      <Box x={10} y={50} w={220} h={60} tone="plain" label="nginx:alpine" sub="the container's image" />
+      <Box x={10} y={160} w={220} h={60} tone="accent" label="site:1" sub="FROM scratch: index.html" />
+      <Box x={390} y={10} w={360} h={240} tone="muted" label="container web" align="top" />
+      <Box x={410} y={50} w={320} h={60} tone="plain" label="/" sub="nginx:alpine's layers, and a writable layer" />
+      <Box x={410} y={160} w={320} h={60} tone="accent" label="/usr/share/nginx/html" sub="site:1's layers, read-only" />
+      <Arrow
+        points={[
+          [230, 80],
+          [410, 80],
+        ]}
+        label="docker run"
+        labelAt={[320, 66]}
+      />
+      <Arrow
+        points={[
+          [230, 190],
+          [410, 190],
+        ]}
+        label="--mount type=image"
+        labelAt={[320, 176]}
+      />
+      <Text x={380} y={278} muted size={11}>
+        Both images are resolved when the container is created: a rebuilt site:1 needs a new container.
+      </Text>
+    </Figure>
+  )
+}

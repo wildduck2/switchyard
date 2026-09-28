@@ -271,6 +271,9 @@ modules:
       - id: volume-drivers-and-options
         title: "Volume drivers and options"
         objective: "Create volumes with the local driver's options: an NFS export, a tmpfs shared by containers, a host directory, and recreate them to change their options."
+      - id: image-mounts
+        title: "Image mounts"
+        objective: "Mount an image's files into a container read-only: serve a website shipped as its own image, update it by recreating the container, and borrow tools from another image."
       - id: storage-drivers-and-snapshotters
         title: "Storage drivers and snapshotters"
         objective: "Find image layers and writable layers on disk in the containerd and classic stores, switch between them, and keep copy-ups out of the writable layer."
