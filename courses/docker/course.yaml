@@ -419,6 +419,33 @@ modules:
       - id: systemd-and-upgrades
         title: "systemd and upgrades"
         objective: "Manage dockerd with systemd and drop-ins, and upgrade it on purpose."
+  - id: contexts-api-and-plugins
+    part: Operating the Engine
+    title: "Contexts, the API and plugins"
+    outcome: "Drive local and remote engines from the CLI, the API and the SDKs, and extend Docker with plugins."
+    sandbox: { nodes: 2 }
+    lessons:
+      - id: cli-config-and-credentials
+        title: "The client's configuration and credentials"
+        objective: "Configure the docker client, and keep registry credentials out of config.json with a credential helper."
+      - id: contexts-and-remote-engines
+        title: "Contexts and remote engines"
+        objective: "Drive another host's engine over SSH, with contexts, and predict which engine a command reaches."
+      - id: securing-the-socket-with-tls
+        title: "Protecting a remote daemon with TLS"
+        objective: "Expose a daemon on TCP only with mutual TLS, and connect to it."
+      - id: engine-api-with-curl
+        title: "The Engine API with curl"
+        objective: "Call the Engine API over the socket: versions, filters, a container's life, logs and events."
+      - id: sdks
+        title: "Scripting Docker with the SDKs"
+        objective: "Script local and remote engines with the Python SDK, and read code that uses the Go SDK."
+      - id: cli-plugins
+        title: "CLI plugins"
+        objective: "Find, install and write CLI plugins that respect docker's global options."
+      - id: managed-plugins
+        title: "Managed plugins"
+        objective: "Install, configure, use and remove engine plugins, reading the privileges they ask for."
   - id: security
     aliases: [m10]
     part: Security and supply chain

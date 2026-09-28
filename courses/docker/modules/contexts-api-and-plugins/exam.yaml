@@ -1,0 +1,718 @@
+id: contexts-api-and-plugins-exam
+title: "[[contexts-api-and-plugins]] exam: Contexts, the API and plugins"
+intro: |
+  The practical part asks you to repair a client configuration and its registry login, deploy to node2 through a context, script both engines with the Python SDK, and fix a CLI plugin.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: c-config-where
+    question: "Where does the docker command read its own settings, such as `psFormat`, by default?"
+    options:
+      - text: "`~/.docker/config.json` of the user who runs it"
+        correct: true
+      - "`/etc/docker/daemon.json`"
+      - "`/var/lib/docker/config.json`"
+      - "`/etc/docker/config.json`, for every user"
+    explain: "daemon.json configures the daemon; the client has its own file per user, and DOCKER_CONFIG or --config points elsewhere."
+
+  - id: c-config-broken
+    question: "`~/.docker/config.json` has a syntax error. What happens when you run `docker ps`?"
+    options:
+      - text: "A warning that the file cannot be parsed, then the command runs with default settings"
+        correct: true
+      - "docker refuses to run until the file is fixed"
+      - "The keys before the error apply and the rest are ignored"
+      - "The daemon rejects the request"
+    explain: "The whole file is ignored, logins and contexts included, so commands can quietly reach the wrong engine or fail to pull."
+
+  - id: c-docker-config
+    question: "Several CI jobs run at once on one machine and must not share registry logins. What keeps them apart?"
+    options:
+      - text: "A separate `DOCKER_CONFIG` directory for each job"
+        correct: true
+      - "`docker logout` at the end of each job"
+      - "A different `DOCKER_HOST` for each job"
+      - "Logins in daemon.json instead of config.json"
+    explain: "Logins live in the client's configuration directory; each job gets its own, and jobs running together never see each other's."
+
+  - id: c-unknown-key
+    question: "You add `\"psformat\": \"table {{.Names}}\"` to config.json and `docker ps` looks the same. Why?"
+    options:
+      - text: "The key is `psFormat`; keys are case-sensitive and unknown keys are ignored without a warning"
+        correct: true
+      - "psFormat needs a daemon restart"
+      - "Formats in config.json apply only to `docker ps -a`"
+      - "The client reads config.json only at login"
+    explain: "Misspelled keys fail silently; check the spelling against the reference."
+
+  - id: c-login-where
+    question: "With no credential helper configured, where does `docker login` keep the password?"
+    options:
+      - text: "In config.json, as the base64 of user:password under `auths`"
+        correct: true
+      - "Encrypted in the daemon's data root"
+      - "Nowhere: login only proves it once"
+      - "In the system keychain, always"
+    explain: "base64 is an encoding, not encryption. The login prints a warning saying so."
+
+  - id: c-password-stdin
+    question: "Why should scripts use `--password-stdin` instead of `-p`?"
+    options:
+      - text: "`-p` puts the password in the shell history and in the process list"
+        correct: true
+      - "`-p` stores the password unencrypted and `--password-stdin` encrypts it"
+      - "`-p` does not work with private registries"
+      - "`--password-stdin` asks the registry for a token instead"
+    explain: "Where the password is stored depends on credential helpers, not on how you pass it."
+
+  - id: c-helper-entry
+    question: "`credHelpers` sends `registry.lab:5000` to a helper, and you log in. What does config.json keep for that registry?"
+    options:
+      - text: "An empty entry under `auths`"
+        correct: true
+      - "The base64 of the user and password"
+      - "An encrypted copy of the password"
+      - "Nothing at all"
+    explain: "The empty entry records that you logged in; the secret is with the helper."
+
+  - id: c-helper-get
+    question: "A credential helper is configured for a registry. What does the client run on every pull from it?"
+    options:
+      - text: "The helper with the argument `get`, with the server's name on standard input"
+        correct: true
+      - "The helper with `store`"
+      - "The helper with `list`"
+      - "Nothing: the helper runs only at login"
+    explain: "store at login, get on each push and pull, erase at logout."
+
+  - id: c-missing-helper
+    question: "`docker pull busybox` fails with `error getting credentials - err: exec: \"docker-credential-desktop\": executable file not found in $PATH`. What fixes it?"
+    options:
+      - text: "Removing `credsStore` from config.json, or installing the helper it names"
+        correct: true
+      - "Logging in to Docker Hub"
+      - "Restarting the daemon"
+      - "Pulling with the full name docker.io/library/busybox"
+    explain: "A config.json from Docker Desktop names a helper that exists only there, and the client asks it before any pull."
+
+  - id: c-helpers-precedence
+    question: "config.json has `\"credsStore\": \"pass\"` and `\"credHelpers\": {\"ghcr.io\": \"gh\"}`. Which helper does a pull from `quay.io` use?"
+    options:
+      - text: "pass"
+        correct: true
+      - "gh"
+      - "None: quay.io is read from auths"
+      - "Both, one after the other"
+    explain: "credHelpers for the registries it names, credsStore for every other."
+
+  - id: c-logout
+    question: "What does `docker logout registry.lab:5000` do?"
+    options:
+      - text: "Removes this machine's stored login for that registry"
+        correct: true
+      - "Revokes the password at the registry"
+      - "Removes the images pulled from that registry"
+      - "Signs every user on the machine out"
+    explain: "A password that leaked stays valid until it is changed at the registry."
+
+  - id: x-ssh-needs
+    question: "What must prod1 have for `docker -H ssh://deploy@prod1 ps` to work?"
+    options:
+      - text: "sshd, the docker command, and a user deploy who may use the Docker socket, with key login"
+        correct: true
+      - "dockerd listening on TCP port 2375"
+      - "TLS certificates for the daemon"
+      - "Only sshd; the client uploads what it needs"
+    explain: "The client runs `docker system dial-stdio` on prod1 over SSH, which needs the docker command and access to the socket."
+
+  - id: x-dial-stdio
+    question: "How does the client talk to an engine at an `ssh://` address?"
+    options:
+      - text: "It logs in and runs `docker system dial-stdio`, which connects to that host's socket, and speaks the API through the SSH connection"
+        correct: true
+      - "It forwards the remote port 2375 to a local port"
+      - "It runs each docker command on the remote host and shows the output"
+      - "It mounts the remote socket with sshfs"
+    explain: "Nothing but sshd listens on the network."
+
+  - id: x-context-use
+    question: "What does `docker context use prod` affect?"
+    options:
+      - text: "Every later docker command of this user, in every terminal, until another context is chosen"
+        correct: true
+      - "Only the current shell"
+      - "Only the next command"
+      - "Every user on the machine"
+    explain: "It writes currentContext into the user's config.json. `docker --context prod …` affects one command."
+
+  - id: x-host-over-context
+    question: "`DOCKER_HOST=ssh://root@node2` is set, and the current context is `staging`. Where does `docker ps` go?"
+    options:
+      - text: "node2"
+        correct: true
+      - "staging"
+      - "The local socket"
+      - "Nowhere: the two settings conflict and the command fails"
+    explain: "Flags first, then DOCKER_HOST, then DOCKER_CONTEXT, then the current context. docker context use warns about it."
+
+  - id: x-both-flags
+    question: "What does `docker --context prod -H ssh://stage ps` do?"
+    options:
+      - text: "It fails: the two options cannot be used together"
+        correct: true
+      - "It uses prod, because --context wins"
+      - "It uses stage, because -H wins"
+      - "It runs on both engines"
+    explain: "`conflicting options: cannot specify both --host and --context`."
+
+  - id: x-remote-bind
+    question: "On node1, `docker --context node2 compose up -d` runs a file with `./data:/data`, in `/srv/app`. What is mounted?"
+    options:
+      - text: "`/srv/app/data` on node2"
+        correct: true
+      - "`/srv/app/data` on node1, sent to node2"
+      - "A new named volume called data"
+      - "Nothing: Compose refuses bind mounts on a remote engine"
+    explain: "Compose turns the path into an absolute one on node1, and node2's daemon mounts that path from its own disk."
+
+  - id: x-context-rm
+    question: "`docker context rm prod` fails with `context \"prod\" is in use, set -f flag to force remove`. Why?"
+    options:
+      - text: "prod is the current context"
+        correct: true
+      - "Containers are running through prod"
+      - "Another user has prod open"
+      - "prod has TLS files that must be removed first"
+    explain: "Switch with `docker context use default`, or remove it with -f."
+
+  - id: x-copy-file
+    question: "A file exists only on node1, and a container runs on node2 through a context. Which command puts the file into the container?"
+    options:
+      - text: "`docker --context node2 cp file.txt web:/srv/`"
+        correct: true
+      - "`docker --context node2 run -v ./file.txt:/srv/file.txt …`"
+      - "`docker --context node2 exec web cp /root/file.txt /srv/`"
+      - "Neither is possible without scp"
+    explain: "docker cp streams the file through the API. A bind mount would look on node2's disk."
+
+  - id: t-2375
+    question: "Why is `-H tcp://0.0.0.0:2375` without TLS dangerous?"
+    options:
+      - text: "Anyone who reaches the port controls the daemon, which means root on the host, with no password"
+        correct: true
+      - "The traffic can be read, but no one can send commands"
+      - "Only the local network can reach port 2375"
+      - "The daemon asks every client for the root password"
+    explain: "Engine 29 slows its start down by 15 seconds to warn about it, and the option is going away."
+
+  - id: t-ssh-or-tls
+    question: "When is mutual TLS the better way to reach a remote engine than SSH?"
+    options:
+      - text: "When a tool must connect over TCP and cannot use SSH"
+        correct: true
+      - "Whenever the client is on another host"
+      - "When you want no keys or certificates to manage"
+      - "When the daemon runs as root"
+    explain: "SSH needs nothing new listening and reuses accounts you already manage."
+
+  - id: t-san
+    question: "Clients connect to `tcp://10.0.0.12:2376` and get `x509: cannot validate certificate for 10.0.0.12 because it doesn't contain any IP SANs`. What is the fix?"
+    options:
+      - text: "Issue the server certificate again with `IP:10.0.0.12` in subjectAltName, or connect by a name it lists"
+        correct: true
+      - "Pass `--tlsverify=false` on the client"
+      - "Add 10.0.0.12 to ca.pem"
+      - "Set `tls: true` in daemon.json"
+    explain: "The client checks that the address it dialed is in the certificate. Turning verification off removes the protection."
+
+  - id: t-cert-required
+    question: "A client gets `remote error: tls: certificate required`. What is wrong?"
+    options:
+      - text: "It offered no client certificate, or one the daemon's CA did not sign"
+        correct: true
+      - "The server's certificate has expired"
+      - "The client used plain HTTP"
+      - "The CA certificate on the client is wrong"
+    explain: "Plain HTTP gives `Client sent an HTTP request to an HTTPS server.`, and a wrong CA on the client gives `certificate signed by unknown authority`."
+
+  - id: t-unknown-authority
+    question: "What does `x509: certificate signed by unknown authority` from the client mean?"
+    options:
+      - text: "The client's CA certificate is not the one that signed the daemon's certificate"
+        correct: true
+      - "The client has no certificate of its own"
+      - "The daemon does not trust the client's certificate"
+      - "The certificate lacks the name the client used"
+    explain: "The client checks the daemon's certificate against its ca.pem."
+
+  - id: t-cert-path
+    question: "`DOCKER_TLS_VERIFY=1` and `DOCKER_CERT_PATH=/certs` are set. Which files does the client read?"
+    options:
+      - text: "`/certs/ca.pem`, `/certs/cert.pem` and `/certs/key.pem`"
+        correct: true
+      - "`/certs/ca.pem`, `/certs/server-cert.pem` and `/certs/server-key.pem`"
+      - "Every .pem file in /certs"
+      - "The files named in daemon.json"
+    explain: "The names are fixed. Flags or a context take any names."
+
+  - id: t-leaked
+    question: "One client certificate has leaked. How do you shut it out?"
+    options:
+      - text: "Replace the CA and issue new certificates to everyone else"
+        correct: true
+      - "Delete cert.pem from the client"
+      - "Restart the daemon"
+      - "Add the certificate to a revocation list in daemon.json"
+    explain: "The daemon cannot revoke a single certificate. Short lifetimes limit the damage."
+
+  - id: t-hosts
+    question: "node2's daemon.json sets `\"hosts\": [\"tcp://0.0.0.0:2376\"]` with tlsverify. What else happens?"
+    options:
+      - text: "Local docker commands on node2 stop working, because the Unix socket is gone"
+        correct: true
+      - "Nothing: the Unix socket is always kept"
+      - "Remote clients no longer need certificates"
+      - "The daemon listens on 2375 as well"
+    explain: "List the Unix socket too: `unix:///var/run/docker.sock`."
+
+  - id: a-version-path
+    question: "Why do scripts put the API version, such as `/v1.56/`, in the path?"
+    options:
+      - text: "Responses keep that version's shape after the daemon is upgraded"
+        correct: true
+      - "Requests without a version are refused"
+      - "It makes requests faster"
+      - "It selects the daemon's storage driver"
+    explain: "Without a version, a request gets the newest API, which can change with an upgrade."
+
+  - id: a-too-old
+    question: "A script calls `/v1.30/containers/json` on Engine 29 and gets `client version 1.30 is too old. Minimum supported API version is 1.40`. What now?"
+    options:
+      - text: "Move the script to an API version from 1.40 up, checking the fields it reads"
+        correct: true
+      - "Set DOCKER_API_VERSION=1.30 on the daemon"
+      - "Call the path without a version and change nothing else"
+      - "Downgrade the daemon"
+    explain: "`GET /version` shows ApiVersion and MinAPIVersion, the range the daemon speaks."
+
+  - id: a-create-image
+    question: "`POST /containers/create` returns `{\"message\":\"No such image: redis:8\"}`. What next?"
+    options:
+      - text: "Pull it with `POST /images/create?fromImage=redis&tag=8`, then create again"
+        correct: true
+      - "Add `\"Pull\": true` to the create request"
+      - "Start the container; start pulls missing images"
+      - "Create with `?pull=always`"
+    explain: "The CLI pulls for you; through the API, create never does."
+
+  - id: a-304
+    question: "`POST /containers/web/start` returns 304. What does it mean?"
+    options:
+      - text: "web was already running; nothing was done"
+        correct: true
+      - "web started, with no body in the response"
+      - "web does not exist"
+      - "The request needs a newer API version"
+    explain: "204 means it started now."
+
+  - id: a-409
+    question: "`DELETE /containers/web` returns 409 with `container is running`. What removes it?"
+    options:
+      - text: "Stop it first, or add `?force=1`"
+        correct: true
+      - "Send the request again with a newer API version"
+      - "Nothing: running containers cannot be removed through the API"
+      - "`DELETE /containers/web?volumes=1`"
+    explain: "409 is a conflict with the object's state."
+
+  - id: a-filters
+    question: "How do you pass a label filter to `GET /containers/json`?"
+    options:
+      - text: "`filters={\"label\":[\"tier=web\"]}`, URL-encoded"
+        correct: true
+      - "`label=tier=web`"
+      - "`filter=label:tier=web`"
+      - "A JSON body on the GET request"
+    explain: "A JSON object whose values are lists; curl's `-G --data-urlencode` builds it."
+
+  - id: a-events
+    question: "What does `GET /events` return without `until`?"
+    options:
+      - text: "A response that stays open, with a JSON object per line for each event as it happens"
+        correct: true
+      - "The last 100 events"
+      - "Every event since the daemon started, then it closes"
+      - "An error: until is required"
+    explain: "Tools such as reverse proxies keep it open to follow containers coming and going."
+
+  - id: a-frame-stderr
+    question: "A log frame's header is `02 00 00 00 00 00 00 0c`. What follows?"
+    options:
+      - text: "12 bytes of standard error"
+        correct: true
+      - "2 bytes of standard output"
+      - "12 bytes of standard output"
+      - "The next header"
+    explain: "Byte 0 is the stream, 2 for stderr; bytes 4 to 7 are the length, 0x0c."
+
+  - id: a-tty
+    question: "What do a container's logs look like through the API if it was started with a TTY?"
+    options:
+      - text: "One stream of plain output, without frame headers"
+        correct: true
+      - "Frames, with every line marked as stdout"
+      - "Nothing: TTY containers have no logs"
+      - "Frames, with stdout and stderr separate as usual"
+    explain: "A TTY merges the two streams, so there is nothing to tell apart."
+
+  - id: s-from-env
+    question: "The user ran `docker context use node2`, and no DOCKER_ variables are set. Where does a Python script with `docker.from_env()` connect?"
+    options:
+      - text: "The local socket"
+        correct: true
+      - "node2"
+      - "Nowhere: from_env needs DOCKER_HOST"
+      - "The engine the last docker command used"
+    explain: "The SDK does not read the CLI's contexts. Pass base_url, or set DOCKER_HOST."
+
+  - id: s-not-found
+    question: "What does `client.containers.get(\"ghost\")` raise when there is no such container?"
+    options:
+      - text: "`docker.errors.NotFound`"
+        correct: true
+      - "`KeyError`"
+      - "Nothing: it returns None"
+      - "`docker.errors.ContainerError`"
+    explain: "NotFound is the API's 404; APIError covers the other error responses."
+
+  - id: s-ssh-client
+    question: "What does `use_ssh_client=True` change for an `ssh://` base_url in the Python SDK?"
+    options:
+      - text: "The SDK runs your ssh command, with its config, keys and known_hosts, instead of its own SSH library"
+        correct: true
+      - "It turns on SSH, which is off by default"
+      - "It makes the SDK read the CLI's contexts"
+      - "It uses TLS over SSH"
+    explain: "paramiko, the default, does not understand every known_hosts entry."
+
+  - id: s-go-client
+    question: "Which Go package do the docker CLI, Compose and buildx use to talk to the engine?"
+    options:
+      - text: "`github.com/moby/moby/client`"
+        correct: true
+      - "`net/http`, with hand-written requests"
+      - "`github.com/docker/compose/api`"
+      - "`github.com/containerd/containerd/client`"
+    explain: "Older code imports it as github.com/docker/docker/client."
+
+  - id: p-search-first
+    question: "Where does the docker CLI look first for a plugin named `docker-foo`?"
+    options:
+      - text: "`~/.docker/cli-plugins`"
+        correct: true
+      - "`/usr/libexec/docker/cli-plugins`"
+      - "Every directory in PATH"
+      - "The directories in `cliPluginsExtraDirs`"
+    explain: "The user's directory, then cliPluginsExtraDirs, then the system directories. The first match wins."
+
+  - id: p-metadata
+    question: "What does the client do before it runs a CLI plugin?"
+    options:
+      - text: "Runs it with the argument `docker-cli-plugin-metadata` and reads the JSON it prints"
+        correct: true
+      - "Checks its signature"
+      - "Asks the daemon whether the plugin is enabled"
+      - "Nothing: it runs it straight away"
+    explain: "SchemaVersion and Vendor are required, or the plugin is not valid."
+
+  - id: p-vendor
+    question: "`docker info` warns `plugin metadata does not define a vendor`, and `docker foo` is an unknown command. What fixes it?"
+    options:
+      - text: "Add `Vendor` to the JSON the plugin prints for docker-cli-plugin-metadata"
+        correct: true
+      - "Make the file executable"
+      - "Move it to /usr/local/lib/docker/cli-plugins"
+      - "Add it to cliPluginsExtraDirs"
+    explain: "The warning names the problem; a plugin that fails the checks is not run."
+
+  - id: p-globals
+    question: "`docker --context prod report` runs a plugin that then lists the containers on the local engine. Why?"
+    options:
+      - text: "The client passes `--context prod` to the plugin as arguments, and the plugin does not apply them"
+        correct: true
+      - "Plugins always talk to the local socket"
+      - "--context works only with built-in commands"
+      - "The context prod does not exist"
+    explain: "The client sets no DOCKER_CONTEXT for plugins. Go plugins get this from docker/cli's plugin packages."
+
+  - id: p-builtin
+    question: "You install `~/.docker/cli-plugins/docker-ps`. What does `docker ps` run?"
+    options:
+      - text: "The built-in ps"
+        correct: true
+      - "The plugin"
+      - "Both, the plugin first"
+      - "Neither: the client reports a conflict"
+    explain: "Plugins cannot replace built-in commands."
+
+  - id: p-name
+    question: "Which file name can be a CLI plugin?"
+    options:
+      - text: "`docker-lint2`"
+        correct: true
+      - "`docker-Lint`"
+      - "`docker-lint-fix`"
+      - "`docker-2lint`"
+    explain: "The part after docker- must match `^[a-z][a-z0-9]*$`."
+
+  - id: m-kinds
+    question: "What separates a managed plugin from a CLI plugin?"
+    options:
+      - text: "A managed plugin extends the daemon, such as with a volume driver, and runs as a container the daemon manages; a CLI plugin adds a command to the client"
+        correct: true
+      - "Managed plugins are written in Go and CLI plugins in shell"
+      - "Managed plugins are installed in ~/.docker/cli-plugins"
+      - "There is none: they are two names for the same thing"
+    explain: "`docker plugin` manages the first kind; the second is a file in a plugin directory."
+
+  - id: m-privileges
+    question: "A plugin's install asks for host networking, `/dev/fuse` and `CAP_SYS_ADMIN`. What does granting them mean?"
+    options:
+      - text: "The plugin can do most of what root can on the host, so install it only from a publisher you trust"
+        correct: true
+      - "Nothing much: plugins run in a sandbox"
+      - "The plugin can use the network but not the disk"
+      - "The permissions apply only while a volume is mounted"
+    explain: "Read the list the way you would read --privileged."
+
+  - id: m-set-active
+    question: "`docker plugin set sshfs DEBUG=1` says `cannot set on an active plugin`, and `docker plugin disable sshfs` says `plugin sshfs:latest is in use`. What is the clean way?"
+    options:
+      - text: "Remove the containers and volumes that use it, disable it, set, enable, and create them again"
+        correct: true
+      - "`docker plugin disable -f`, then set and enable, and change nothing else"
+      - "Restart the daemon with DEBUG=1 in daemon.json"
+      - "Upgrade the plugin with the new setting"
+    explain: "A forced disable leaves the containers' mounts dead, and a plugin like sshfs can then count the volume as still in use."
+
+  - id: m-mount-error
+    question: "`docker run -v shared:/data …` fails with `VolumeDriver.Mount: sshfs command execute failed: exit status 1`. What does it tell you?"
+    options:
+      - text: "The plugin failed to mount; the rest is its own message, and DEBUG=1 puts its output in the daemon's log"
+        correct: true
+      - "The daemon has no volume named shared"
+      - "The plugin is not installed"
+      - "The container's image lacks sshfs"
+    explain: "VolumeDriver.Mount is the call the daemon made to the plugin."
+
+  - id: m-legacy
+    question: "How does the daemon find a legacy plugin, one not installed with docker plugin?"
+    options:
+      - text: "A socket in /run/docker/plugins, or a .spec or .json file in /etc/docker/plugins or /usr/lib/docker/plugins"
+        correct: true
+      - "A file in ~/.docker/cli-plugins"
+      - "An entry in daemon.json's plugins list"
+      - "It cannot: only managed plugins work"
+    explain: "Both kinds speak the same API over a socket."
+
+  - id: m-per-engine
+    question: "A Swarm service uses volumes with the driver sshfs. What must be true?"
+    options:
+      - text: "The plugin is installed under the name sshfs on every node that may run the service's tasks"
+        correct: true
+      - "It is installed on a manager, which shares it"
+      - "Nothing: Swarm installs plugins with the service"
+      - "The service runs with --privileged"
+    explain: "Plugins belong to one daemon."
+
+  - id: m-authz
+    question: "What can an authorization plugin do?"
+    options:
+      - text: "Allow or refuse each request to the Engine API"
+        correct: true
+      - "Encrypt the Docker socket"
+      - "Replace the docker group"
+      - "Sign images before they are pushed"
+    explain: "It is listed under authorization-plugins in daemon.json. If it stops answering, requests fail."
+
+practical:
+  intro: Starting resets the sandbox. Work on node1 under /root/lab/ctx/exam; node2 is reachable over SSH as root. Check each task before you prepare the next.
+  tasks:
+    - id: p-creds
+      title: A configuration with a password in it
+      goal: |
+        node1's `~/.docker/config.json` came from someone's laptop: `docker pull busybox` fails, and the login for the registry at **localhost:5000** sits in the file. Make pulls from Docker Hub and from localhost:5000 work, keep the file's `psFormat`, and keep the localhost:5000 login with the **file** credential helper, which is installed, so that config.json holds no password. The login in the file is the right one.
+      setup: |
+        mkdir -p /root/lab/ctx/exam
+        docker rm -f registry >/dev/null 2>&1
+        rm -f /root/.docker/config.json /root/.docker/file-creds.json
+        cat > /usr/local/bin/docker-credential-file <<'EOF'
+        #!/bin/sh
+        # docker-credential-file: keeps credentials in a file only root can read
+        f=/root/.docker/file-creds.json
+        [ -f "$f" ] || { echo '{}' > "$f"; chmod 600 "$f"; }
+        case "$1" in
+          store) jq --argjson c "$(cat)" '.[$c.ServerURL] = $c' "$f" > "$f.new" && mv "$f.new" "$f" ;;
+          get) url=$(cat); jq -e --arg u "$url" '.[$u] // empty' "$f" || { echo "credentials not found in native keychain"; exit 1; } ;;
+          erase) url=$(cat); jq --arg u "$url" 'del(.[$u])' "$f" > "$f.new" && mv "$f.new" "$f" ;;
+          list) jq 'map_values(.Username)' "$f" ;;
+          *) exit 1 ;;
+        esac
+        EOF
+        chmod +x /usr/local/bin/docker-credential-file
+        htpasswd -Bbn ada blue-otter > /root/lab/ctx/exam/htpasswd
+        docker run -d --name registry -p 5000:5000 -v /root/lab/ctx/exam/htpasswd:/auth/htpasswd:ro -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null
+        for i in $(seq 1 20); do [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:5000/v2/)" = 401 ] && break; sleep 0.5; done
+        docker pull -q alpine >/dev/null
+        docker tag alpine localhost:5000/team/app:2
+        t=$(mktemp -d)
+        echo blue-otter | DOCKER_CONFIG=$t docker login localhost:5000 -u ada --password-stdin >/dev/null 2>&1
+        DOCKER_CONFIG=$t docker push -q localhost:5000/team/app:2 >/dev/null
+        rm -rf "$t"
+        docker rmi localhost:5000/team/app:2 >/dev/null
+        docker rmi busybox >/dev/null 2>&1
+        mkdir -p /root/.docker
+        auth=$(printf 'ada:blue-otter' | base64)
+        printf '%s\n' '{' "  \"auths\": {\"localhost:5000\": {\"auth\": \"$auth\"}}," '  "credsStore": "desktop",' '  "psFormat": "table {{.Names}}\t{{.Image}}"' '}' > /root/.docker/config.json
+      checks:
+        - name: docker pull busybox works
+          run: docker pull -q busybox
+          expect: docker.io/library/busybox:latest
+        - name: localhost:5000 goes to the file helper, psFormat stays, and no password is left
+          run: jq -c '[.credHelpers["localhost:5000"], .psFormat, ([.. | .auth? | select(. != null)] | length)]' /root/.docker/config.json
+          expect: '["file","table {{.Names}}\t{{.Image}}",0]'
+        - name: The helper has ada's login, and it works
+          run: echo localhost:5000 | docker-credential-file get | jq -r .Username && docker rmi localhost:5000/team/app:2 >/dev/null 2>&1; docker pull -q localhost:5000/team/app:2
+          expect: |-
+            ada
+            localhost:5000/team/app:2
+      solution: |
+        pw=$(jq -r '.auths["localhost:5000"].auth' ~/.docker/config.json | base64 -d | cut -d: -f2-)
+        jq 'del(.credsStore) | del(.auths["localhost:5000"]) | .credHelpers = {"localhost:5000": "file"}' ~/.docker/config.json > /tmp/c.json && mv /tmp/c.json ~/.docker/config.json
+        echo "$pw" | docker login localhost:5000 -u ada --password-stdin
+        docker pull busybox
+        docker pull localhost:5000/team/app:2
+
+    - id: p-remote
+      title: Deploy to node2 through a context
+      goal: |
+        On node1, create a context named **edge** that reaches node2 over SSH. Through it, run **edge-web** on node2 from `nginx:alpine`, publishing its port 80 on port **8083**, and make it serve `/root/lab/ctx/exam/index.html`, which exists only on node1, as its home page. node1's current context stays `default`, and nothing of it runs on node1.
+      setup: |
+        mkdir -p /root/lab/ctx/exam
+        docker context use default >/dev/null 2>&1
+        docker context rm -f edge >/dev/null 2>&1
+        docker rm -f edge-web >/dev/null 2>&1
+        ssh node2 'docker rm -f edge-web; rm -rf /root/lab/ctx' >/dev/null 2>&1
+        echo "edge $(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /root/lab/ctx/exam/index.html
+      checks:
+        - name: Context edge reaches node2 over SSH
+          run: docker context inspect edge -f '{{.Endpoints.docker.Host}}' && docker --context edge info -f '{{.Name}}'
+          match: 'ssh://(root@)?node2\s+node2'
+        - name: edge-web runs on node2, published on 8083
+          node: 2
+          run: docker inspect -f '{{.State.Running}} {{(index (index .HostConfig.PortBindings "80/tcp") 0).HostPort}}' edge-web
+          expect: true 8083
+        - name: node2:8083 serves node1's index.html
+          run: '[ "$(curl -s --max-time 3 node2:8083)" = "$(cat /root/lab/ctx/exam/index.html)" ] && echo same'
+          expect: same
+          within: 10
+        - name: node1 still uses the default context and runs no edge-web
+          run: docker context show; docker ps -aq -f name=^edge-web$ | wc -l
+          expect: |-
+            default
+            0
+      solution: |
+        docker context create edge --docker host=ssh://root@node2
+        docker --context edge run -d --name edge-web -p 8083:80 nginx:alpine
+        docker --context edge cp /root/lab/ctx/exam/index.html edge-web:/usr/share/nginx/html/index.html
+
+    - id: p-sdk
+      title: Stop the batch jobs on both nodes
+      goal: |
+        Write `/root/lab/ctx/exam/stop-batch.py`, a Python script that stops every running container labelled **tier=batch** on node1 and on node2, and prints how many it stopped on each, as `node1 2` and then `node2 1`. Containers with other labels keep running. The check starts fresh containers on both nodes, then runs your script.
+      setup: |
+        mkdir -p /root/lab/ctx/exam
+        rm -f /root/lab/ctx/exam/stop-batch.py
+      checks:
+        - name: The script stops the batch containers and reports each node
+          run: |-
+            docker ps -aq -f label=tier | xargs -r docker rm -f >/dev/null
+            ssh node2 'docker ps -aq -f label=tier | xargs -r docker rm -f' >/dev/null
+            for t in batch batch web; do docker run -d --init --label tier=$t alpine sleep 1d >/dev/null; done
+            ssh node2 'for t in batch web; do docker run -d --init --label tier=$t alpine sleep 1d; done' >/dev/null
+            python3 /root/lab/ctx/exam/stop-batch.py
+          expect: |-
+            node1 2
+            node2 1
+        - name: Only the web containers still run, one on each node
+          run: docker ps -q -f label=tier=batch | wc -l; ssh node2 'docker ps -q -f label=tier=batch | wc -l'; docker ps -q -f label=tier=web | wc -l; ssh node2 'docker ps -q -f label=tier=web | wc -l'
+          expect: |-
+            0
+            0
+            1
+            1
+      solution: |
+        cat > /root/lab/ctx/exam/stop-batch.py <<'EOF'
+        import docker
+
+        engines = {
+            "node1": docker.from_env(),
+            "node2": docker.DockerClient(base_url="ssh://root@node2", use_ssh_client=True),
+        }
+        for name, client in engines.items():
+            batch = client.containers.list(filters={"label": "tier=batch"})
+            for c in batch:
+                c.stop()
+            print(name, len(batch))
+        EOF
+
+    - id: p-plugin
+      title: A plugin that does not run
+      goal: |
+        `/root/lab/ctx/exam/docker-uptime` is a colleague's CLI plugin that should add `docker uptime`, listing running containers and how long they have run. The client does not run it. Install it for root, fixed, so that `docker uptime` works, `docker info` lists it without a warning, and `docker --context n2 uptime` lists node2's containers. The context n2 exists.
+      setup: |
+        mkdir -p /root/lab/ctx/exam
+        rm -f /root/.docker/cli-plugins/docker-uptime
+        docker context rm -f n2 >/dev/null 2>&1
+        docker context create n2 --docker host=ssh://root@node2 >/dev/null
+        docker rm -f up-n1 >/dev/null 2>&1
+        ssh node2 'docker rm -f up-n2' >/dev/null 2>&1
+        docker run -d --init --name up-n1 alpine sleep 1d >/dev/null
+        ssh node2 'docker run -d --init --name up-n2 alpine sleep 1d' >/dev/null
+        cat > /root/lab/ctx/exam/docker-uptime <<'EOF'
+        #!/bin/sh
+        if [ "$1" = docker-cli-plugin-metadata ]; then
+          echo '{"SchemaVersion":"0.1.0","Version":"0.1.0","ShortDescription":"How long containers have run"}'
+          exit 0
+        fi
+        docker ps --format '{{.Names}} {{.RunningFor}}'
+        EOF
+        chmod 644 /root/lab/ctx/exam/docker-uptime
+      checks:
+        - name: docker info lists uptime without a warning
+          run: docker info 2>&1 | grep -c 'uptime.*not valid'; docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "uptime"}}{{.Name}}{{end}}{{end}}'
+          expect: |-
+            0
+            uptime
+        - name: docker uptime lists node1's containers
+          run: docker uptime | grep -o '^up-n[12]'
+          expect: up-n1
+        - name: docker --context n2 uptime lists node2's
+          run: docker --context n2 uptime | grep -o '^up-n[12]'
+          expect: up-n2
+      solution: |
+        mkdir -p ~/.docker/cli-plugins
+        cat > ~/.docker/cli-plugins/docker-uptime <<'EOF'
+        #!/bin/sh
+        if [ "$1" = docker-cli-plugin-metadata ]; then
+          echo '{"SchemaVersion":"0.1.0","Vendor":"Platform team","Version":"0.1.1","ShortDescription":"How long containers have run"}'
+          exit 0
+        fi
+        # docker's global options, such as --context, come before the plugin's name
+        globals=""
+        while [ "$#" -gt 0 ] && [ "$1" != uptime ]; do globals="$globals $1"; shift; done
+        docker $globals ps --format '{{.Names}} {{.RunningFor}}'
+        EOF
+        chmod +x ~/.docker/cli-plugins/docker-uptime

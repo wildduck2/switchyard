@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 
+import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
 import { BuildCache, BuildFlow } from "./builds"
 import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
@@ -88,6 +89,13 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "daemon-restart-containers": DaemonRestartContainers,
   "daemon-debug-tools": DaemonDebugTools,
   "engine-upgrade-path": EngineUpgradePath,
+  "credential-helpers": CredentialHelpers,
+  "context-resolution": ContextResolution,
+  "mutual-tls": MutualTls,
+  "api-container-lifecycle": ApiContainerLifecycle,
+  "log-stream-frame": LogStreamFrame,
+  "cli-plugin-dispatch": CliPluginDispatch,
+  "managed-plugin-anatomy": ManagedPluginAnatomy,
   "security-layers": SecurityLayers,
   "daemon-socket": DaemonSocket,
   "secret-paths": SecretPaths,

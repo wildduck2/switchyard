@@ -1,0 +1,220 @@
+---
+id: contexts-and-remote-engines
+title: Contexts and remote engines
+summary: "The docker command can drive any engine it can reach, not only the one on your machine. Learn to point it at another host over SSH, to save those endpoints as contexts you switch between, and exactly which setting wins when a flag, an environment variable and the current context disagree."
+minutes: 13
+objectives:
+  - Run commands against another host's engine over SSH with `-H` or `DOCKER_HOST`
+  - Create, switch, inspect and remove contexts
+  - Predict which engine a command talks to when flags, variables and the current context disagree
+sources:
+  - title: Docker contexts
+    url: https://docs.docker.com/engine/manage-resources/contexts/
+  - title: "Protect the Docker daemon socket: use SSH"
+    url: https://docs.docker.com/engine/security/protect-access/#use-ssh-to-protect-the-docker-daemon-socket
+resources:
+  - title: docker context
+    url: https://docs.docker.com/reference/cli/docker/context/
+    kind: reference
+    note: "Every context subcommand and its options."
+  - title: "ssh_config(5): ControlMaster"
+    url: https://man7.org/linux/man-pages/man5/ssh_config.5.html
+    kind: reference
+    note: "Reusing one SSH connection for many docker commands."
+---
+
+## Another host's engine
+
+The client only needs an address to talk to. `-H`, or the `DOCKER_HOST` variable, gives it one:
+
+| Address | Reaches |
+| --- | --- |
+| `unix:///var/run/docker.sock` | the local socket, the default |
+| `ssh://root@node2` | node2's socket, through SSH |
+| `tcp://node2:2376` | a daemon listening on TCP, which must use TLS, as the next lesson shows |
+
+```console
+$ docker -H ssh://node2 info -f '{{.Name}}'
+node2
+$ DOCKER_HOST=ssh://root@node2 docker ps --format '{{.Names}}'
+on-node2
+```
+
+With `ssh://`, the client logs in and runs `docker system dial-stdio` on the other host, which connects to that host's socket, and speaks the API through the SSH connection. So the remote host needs the `docker` command and a user that may use its socket, and the login must work without questions: a key, and an entry in `known_hosts`. Your nodes have both. Nothing on the remote side listens on the network beyond sshd.
+
+Each command opens a new SSH connection. Many commands in a row go faster when SSH keeps one open, in `~/.ssh/config`:
+
+```text
+Host node2
+  ControlMaster auto
+  ControlPath ~/.ssh/control-%C
+  ControlPersist yes
+```
+
+## Contexts
+
+Typing `-H ssh://…` every time gets old, and a TLS endpoint needs three certificate paths too. A **context** saves an endpoint under a name:
+
+```console
+$ docker context create node2 --description "the second node" --docker host=ssh://root@node2
+node2
+Successfully created context "node2"
+$ docker context ls
+NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
+default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
+node2       the second node                           ssh://root@node2
+$ docker --context node2 ps --format '{{.Names}}'
+on-node2
+$ docker context use node2
+node2
+Current context is now "node2"
+$ docker ps --format '{{.Names}}'
+on-node2
+$ docker context use default
+```
+
+The `*` marks the current context. `docker context use` writes `currentContext` into `~/.docker/config.json`, so it lasts for every later command and every terminal of that user, which is the source of many "why is it on the wrong host" moments; `docker context show` prints the current one.
+
+| Command | Does |
+| --- | --- |
+| `docker context inspect node2` | the endpoint and where its files are |
+| `docker context update node2 --description …` | change a context |
+| `docker context rm node2` | remove it; refused while it is current, unless `-f` |
+| `docker context export node2` / `import` | move a context, TLS files included, to another machine |
+
+Contexts live in `~/.docker/contexts/meta/<sha256 of the name>/meta.json`, and their certificates in `~/.docker/contexts/tls/`.
+
+## Which engine a command talks to
+
+When several settings are present, the first one found wins:
+
+| | Setting |
+| --- | --- |
+| 1 | `--context` / `-c` or `-H` on the command line, never both |
+| 2 | `DOCKER_HOST` |
+| 3 | `DOCKER_CONTEXT` |
+| 4 | `currentContext` in config.json, from `docker context use` |
+| 5 | the local socket |
+
+```diagram context-resolution
+The client takes the engine from the first setting it finds, from the command line down to the local socket.
+```
+
+`DOCKER_HOST` beats the current context, and the client says so when you switch:
+
+```console
+$ DOCKER_HOST=unix:///var/run/docker.sock docker context use node2
+Warning: DOCKER_HOST environment variable overrides the active context. To use "node2", either set the global --context flag, or unset DOCKER_HOST environment variable.
+```
+
+A `DOCKER_HOST` left in a shell profile silently sends every command to one engine whatever context you choose; `env | grep DOCKER_` is the first thing to check.
+
+```quiz
+id: which-engine
+question: "Your shell has `DOCKER_CONTEXT=node2` and `DOCKER_HOST=unix:///var/run/docker.sock`, and the current context in config.json is `staging`. Where does `docker ps` go, and where does `docker --context node2 ps` go?"
+options:
+  - text: "The local socket, then node2"
+    correct: true
+  - text: "node2 both times, because DOCKER_CONTEXT names a context"
+    why: "DOCKER_HOST comes before DOCKER_CONTEXT; only the --context flag beats it."
+  - text: "staging, then node2"
+    why: "The current context in config.json comes after both variables."
+explain: "Flags first, then DOCKER_HOST, then DOCKER_CONTEXT, then the current context."
+```
+
+```command
+id: create-context
+question: "Create a context named prod that reaches the engine on host prod1 over SSH as user deploy."
+accept:
+  - docker context create prod --docker host=ssh://deploy@prod1
+  - docker context create prod --docker "host=ssh://deploy@prod1"
+  - docker context create --docker host=ssh://deploy@prod1 prod
+pattern: '^docker context create (prod --docker "?host=ssh://deploy@prod1"?|--docker "?host=ssh://deploy@prod1"? prod)$'
+placeholder: docker context create …
+```
+
+## Compose, buildx and the rest
+
+Every tool built on the client follows the context: `docker --context node2 compose up -d` creates the project on node2 from a compose file on your machine, and `docker buildx build` sends the build context to node2's builder. Keep in mind what runs where. Image names, volumes and **bind-mount paths are node2's**: `./data:/data` in a compose file mounts a directory on node2, not the one beside your compose file.
+
+## Practice
+
+```task
+id: node2-context
+title: A context for node2
+goal: |
+  From node1, create a context named **node2** that reaches node2's engine over SSH, and use it to run **remote-web** (nginx:alpine, detached) on node2. Leave node1's current context as `default`.
+hints:
+  - "`docker context create node2 --docker host=ssh://root@node2`"
+  - "`docker --context node2 run …` uses a context for one command without switching."
+setup: |
+  docker context use default >/dev/null 2>&1
+  docker context rm -f node2 >/dev/null 2>&1
+  docker rm -f remote-web >/dev/null 2>&1
+  ssh node2 docker rm -f remote-web >/dev/null 2>&1
+  true
+checks:
+  - name: Context node2 reaches node2 over SSH
+    run: docker context inspect node2 -f '{{.Endpoints.docker.Host}}' && docker --context node2 info -f '{{.Name}}'
+    match: 'ssh://(root@)?node2\s+node2'
+  - name: remote-web runs on node2
+    node: 2
+    run: docker inspect -f '{{.Config.Image}} {{.State.Running}}' remote-web
+    expect: nginx:alpine true
+  - name: Nothing named remote-web is on node1
+    run: docker ps -aq -f name=^remote-web$ | wc -l
+    expect: "0"
+  - name: node1 still uses the default context
+    run: docker context show
+    expect: default
+solution: |
+  docker context create node2 --docker host=ssh://root@node2
+  docker --context node2 run -d --name remote-web nginx:alpine
+```
+
+```task
+id: remote-compose
+title: Deploy to node2 from node1
+goal: |
+  `/root/lab/remote/compose.yaml` on node1 describes a small web project, **shop**, publishing port 8082. Run it on node2, without copying the file there, so that `curl node2:8082` from node1 answers. Nothing of it may run on node1.
+hints:
+  - "The context from the previous task, or `-H ssh://node2`, works for `docker compose` too."
+  - "`-p shop` or `name: shop` sets the project name; the file already has it."
+setup: |
+  mkdir -p /root/lab/remote
+  cat > /root/lab/remote/compose.yaml <<'EOF'
+  name: shop
+  services:
+    web:
+      image: nginx:alpine
+      ports:
+        - "8082:80"
+  EOF
+  docker compose -f /root/lab/remote/compose.yaml down >/dev/null 2>&1
+  ssh node2 'docker ps -aq -f label=com.docker.compose.project=shop | xargs -r docker rm -f' >/dev/null 2>&1
+  ssh node2 rm -rf /root/lab/remote
+  true
+checks:
+  - name: shop's web runs on node2
+    node: 2
+    run: docker ps -f label=com.docker.compose.project=shop --format '{{.Label "com.docker.compose.service"}} {{.State}}'
+    expect: web running
+  - name: node2:8082 answers from node1
+    run: curl -s --max-time 3 node2:8082 | grep -o '<title>.*</title>'
+    expect: <title>Welcome to nginx!</title>
+    within: 10
+  - name: Nothing of shop runs on node1, and node2 has no copy of the file
+    run: docker ps -aq -f label=com.docker.compose.project=shop | wc -l; ssh node2 ls /root/lab/remote/compose.yaml 2>&1 | grep -c 'No such file'
+    expect: |-
+      0
+      1
+solution: |
+  docker -H ssh://root@node2 compose -f /root/lab/remote/compose.yaml up -d
+```
+
+```mistakes Common mistakes
+- **A forgotten `docker context use`.** It lasts for every later command and terminal; check `docker context show` before anything destructive.
+- **A `DOCKER_HOST` in a shell profile.** It overrides the current context everywhere; only `--context` beats it.
+- **Bind mounts in a compose file run through a remote context.** The paths are the remote host's, not yours.
+- **SSH that asks questions.** A password prompt or an unknown host key makes `ssh://` fail; set up keys and known_hosts first.
+```
