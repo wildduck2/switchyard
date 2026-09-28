@@ -251,7 +251,7 @@ The profiles themselves are described in [sandboxes.md](sandboxes.md).
 
 ```yaml
 id: containers-from-zero-exam
-title: "Module 1 exam: Containers from zero"
+title: "[[containers-from-zero]] exam: Containers from zero"
 intro: Markdown shown above both parts.
 passPercent: 80        # needed in the theory part; default 80
 minutes: 20            # theory time limit; default 30
@@ -281,7 +281,7 @@ practical:
         text: You know where the course outline is.
 ```
 
-Every exam needs a practical part: tasks, a checklist, or both. A module with no sandbox uses a checklist and no tasks. Question, task and checklist ids must be unique within the exam. The module passes when the theory part reaches `passPercent` and every practical task and checklist item is done.
+Every exam needs a practical part: tasks, a checklist, or both. A module with no sandbox uses a checklist and no tasks. Question, task and checklist ids must be unique within the exam. An intro that states the numbers ("draws 15 questions from a pool of 25", "gives you 20 minutes") must state the real ones; the check compares them with `draw`, the questions and `minutes`. The module passes when the theory part reaches `passPercent` and every practical task and checklist item is done.
 
 ## Diagrams
 

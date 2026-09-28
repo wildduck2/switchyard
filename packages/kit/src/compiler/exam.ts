@@ -40,12 +40,26 @@ export function compileExam(src: string, file: string, opts: { sandbox?: Sandbox
     if (ids.has(x.id)) throw new ContentError(file, null, `duplicate id "${x.id}"`)
     ids.add(x.id)
   }
+  const intro = str(o, "intro", file, null, false)
+  const minutes = Number(o.minutes ?? 30)
+  // intros are prose, so their numbers go stale when questions are added: hold them to the real ones
+  const stated: [RegExp, number, (n: string) => string, string][] = [
+    [/\bpool of (\d+)/i, questions.length, (n) => `a pool of ${n} questions`, `has ${questions.length}`],
+    [/\bdraws (\d+)/i, draw || questions.length, (n) => `it draws ${n}`, `draws ${draw || questions.length}`],
+    [/\b(\d+) minutes\b/i, minutes, (n) => `${n} minutes`, `has ${minutes}`],
+  ]
+  for (const [re, actual, said, real] of stated) {
+    const m = re.exec(intro)
+    if (!m || Number(m[1]) === actual) continue
+    const line = src.split("\n").findIndex((l) => l.includes(m[0])) + 1
+    throw new ContentError(file, line || null, `the intro says ${said(m[1])}, but the exam ${real}`)
+  }
   return {
     id: str(o, "id", file, null),
     title: str(o, "title", file, null),
-    intro: str(o, "intro", file, null, false),
+    intro,
     passPercent: Number(o.passPercent ?? 80),
-    minutes: Number(o.minutes ?? 30),
+    minutes,
     draw,
     questions,
     practical: {

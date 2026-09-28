@@ -37,3 +37,11 @@ it("draws no more questions than it has", () => {
     /draw must be a whole number from 0 \(all\) to 1/,
   )
 })
+
+it("holds an intro that states the counts to the exam's real numbers", () => {
+  const withIntro = (intro: string) => `${exam("  checklist: { id: pc, title: T, items: [{ id: a, text: A }] }\n")}draw: 1\nminutes: 20\nintro: ${intro}\n`
+  expect(compileExam(withIntro("Draws 1 question from a pool of 1 and gives you 20 minutes."), "e.yaml").intro).toMatch(/pool of 1/)
+  expect(() => compileExam(withIntro("It draws 1 question from a pool of 3."), "e.yaml")).toThrow(/intro says a pool of 3 questions, but the exam has 1/)
+  expect(() => compileExam(withIntro("It draws 5 questions."), "e.yaml")).toThrow(/intro says it draws 5, but the exam draws 1/)
+  expect(() => compileExam(withIntro("You get 30 minutes."), "e.yaml")).toThrow(/intro says 30 minutes, but the exam has 20/)
+})
