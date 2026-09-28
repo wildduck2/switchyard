@@ -48,6 +48,7 @@
   "log-flow",
   "debug-sidecar",
   "exit-triage",
+  "metrics",
   "daemon-reload-restart",
   "data-root-move",
   "address-pools",

@@ -388,7 +388,7 @@ modules:
     aliases: [m09]
     part: Operating the Engine
     title: "Debugging and observability"
-    outcome: "Diagnose containers with logs, logging drivers, inspect templates, exec, events, stats, and exit codes."
+    outcome: "Diagnose containers with logs, logging drivers, inspect templates, exec, events, stats, metrics, and exit codes."
     lessons:
       - id: logs-deep-dive
         title: "Logs in depth"
@@ -408,6 +408,9 @@ modules:
       - id: stats-top-and-disk
         title: "Stats, processes, and disk usage"
         objective: "Measure live resource use and find what consumes disk."
+      - id: metrics
+        title: "Engine and container metrics"
+        objective: "Scrape the Engine's Prometheus endpoint, read per-container cgroup metrics, and run cAdvisor."
       - id: troubleshooting
         title: "Troubleshooting failing containers"
         objective: "Work from symptom to cause for containers that will not start or keep dying."

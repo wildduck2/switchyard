@@ -16,7 +16,7 @@ import {
   ComposeSecretDelivery,
   ComposeWatchActions,
 } from "./compose-in-depth"
-import { DebugSidecar, ExitTriage, LogFlow } from "./debugging"
+import { DebugSidecar, ExitTriage, LogFlow, Metrics } from "./debugging"
 import {
   AddressPools,
   DaemonDebugTools,
@@ -98,6 +98,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "log-flow": LogFlow,
   "debug-sidecar": DebugSidecar,
   "exit-triage": ExitTriage,
+  metrics: Metrics,
   "daemon-reload-restart": DaemonReloadRestart,
   "data-root-move": DataRootMove,
   "address-pools": AddressPools,
