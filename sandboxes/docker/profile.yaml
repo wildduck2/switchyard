@@ -38,6 +38,9 @@ ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
+  # an authorization plugin that stopped answering makes every request wait about 45 s before it
+  # fails, and one that answers may refuse what follows: the default daemon.json before anything
+  jq -e '."authorization-plugins" // empty' /etc/docker/daemon.json >/dev/null 2>&1 && sandbox-dockerd config-reset >/dev/null 2>&1
   # containers that use NFS volumes first, while the servers they mount, often containers
   # beside them, still answer: a process that exits once its hard-mounted server is gone waits
   # for it forever, and its container cannot be removed
@@ -48,6 +51,9 @@ reset: |
   # that a broken daemon.json keeps from starting comes back
   sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
+  # plugins that lessons ran by hand, as processes listening on a socket in /run/docker/plugins
+  ss -xlpn 2>/dev/null | awk '$5 ~ "^/run/docker/plugins/[^/]+[.]sock$"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | xargs -r kill -9 2>/dev/null
+  rm -f /run/docker/plugins/*.sock
   # a daemon once switched to the classic store keeps it while it has data there, whatever
   # daemon.json says, and hides that store's images and containers when it is off: drop them
   # all, so the containerd image store comes back and a later switch starts empty

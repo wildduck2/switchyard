@@ -170,3 +170,82 @@ export function IccBridge({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** an authorization plugin is asked before the daemon handles a request and again before the response goes back */
+export function AuthzFlow({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 260"
+      label="docker run sends POST /containers/create. Before handling it, dockerd sends the method, URI and body to every authorization plugin; a denial goes back to the client as an error. Once the handler has run, dockerd asks the plugins again with the response, then returns it"
+      caption={caption}
+    >
+      <Box x={190} y={10} w={560} h={54} tone="warning" label="authorization plugins" sub="each one in authorization-plugins must allow" />
+      <Box x={10} y={126} w={140} h={60} tone="plain" label="docker run" sub="/containers/create" mono />
+      <Box x={170} y={90} w={580} h={160} tone="muted" label="dockerd" align="top" />
+      <Box x={190} y={126} w={160} h={60} tone="accent" label="AuthZReq" sub="method, URI, body" mono />
+      <Box x={380} y={126} w={160} h={60} tone="success" label="the API handler" sub="creates the container" />
+      <Box x={570} y={126} w={160} h={60} tone="accent" label="AuthZRes" sub="status, response body" mono />
+      <Arrow
+        points={[
+          [270, 126],
+          [270, 64],
+        ]}
+        label="allow?"
+        labelAt={[300, 78]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [650, 126],
+          [650, 64],
+        ]}
+        label="allow?"
+        labelAt={[680, 78]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [150, 144],
+          [190, 144],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [190, 170],
+          [150, 170],
+        ]}
+        tone="danger"
+        dashed
+      />
+      <Text x={110} y={204} size={11} muted>
+        denied: an error
+      </Text>
+      <Arrow
+        points={[
+          [350, 156],
+          [380, 156],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [540, 156],
+          [570, 156],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [650, 186],
+          [650, 228],
+          [40, 228],
+          [40, 186],
+        ]}
+        label="the response"
+        labelAt={[460, 228]}
+        tone="success"
+      />
+    </Figure>
+  )
+}

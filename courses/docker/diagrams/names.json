@@ -105,5 +105,6 @@
   "bake-chain",
   "rootless-mode",
   "userns-remap",
-  "icc-bridge"
+  "icc-bridge",
+  "authz-flow"
 ]
