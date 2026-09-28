@@ -1,7 +1,7 @@
 id: swarm-fundamentals-exam
 title: "[[swarm-fundamentals]] exam: Swarm fundamentals"
 intro: |
-  Two parts. The theory part draws 15 questions from a pool of 26 and gives you 20 minutes. The practical part asks you to run services, a stack and a release on a three-node swarm, graded by inspecting the swarm. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+  The practical part asks you to run services, a stack and a release on a three-node swarm, graded by inspecting the swarm.
 passPercent: 80
 minutes: 20
 draw: 15

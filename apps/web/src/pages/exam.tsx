@@ -24,6 +24,9 @@ function ExamView({ course, module, exam }: { course: Course; module: Module; ex
           </a>
           <h1 className="text-3xl font-semibold tracking-tight">{exam.title}</h1>
           {exam.intro && <Markdown className="text-muted-foreground">{exam.intro}</Markdown>}
+          {!(theoryOk && practicalOk) && (
+            <p className="text-sm text-muted-foreground">Pass both parts to pass the module. You can retake either part as often as you like.</p>
+          )}
           {theoryOk && practicalOk && (
             <div className="flex items-center gap-3 rounded-xl border border-success/30 bg-success/10 px-4 py-3 animate-in fade-in-0">
               <TrophyIcon className="size-5 text-success" />

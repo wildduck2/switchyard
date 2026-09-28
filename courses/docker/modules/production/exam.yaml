@@ -1,7 +1,7 @@
 id: production-exam
 title: "[[production]] exam: Production practices"
 intro: |
-  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to build, release and run containers the way you would in production, graded by inspecting the result. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+  The practical part asks you to build, release and run containers the way you would in production, graded by inspecting the result.
 passPercent: 80
 minutes: 20
 draw: 15
