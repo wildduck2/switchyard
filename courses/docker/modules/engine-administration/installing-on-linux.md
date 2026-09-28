@@ -150,7 +150,7 @@ The same `-v /:/host` could write a key to `/root/.ssh/authorized_keys` or a lin
 The group gives access to the socket, and the socket gives commands to a daemon that runs as root.
 ```
 
-[[security]] covers the rest of Docker's security model, including rootless mode.
+[[security]] covers the rest of Docker's security model, and [[engine-hardening]] runs the daemon itself in rootless mode.
 
 ```quiz
 id: group-grants

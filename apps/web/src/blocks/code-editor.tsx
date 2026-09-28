@@ -14,6 +14,7 @@ import { useEffect, useRef } from "react"
 import { cn } from "@/lib/utils"
 
 import { hcl } from "./hcl-mode"
+import { rego } from "./rego"
 
 function language(lang: string): Extension {
   switch (lang) {
@@ -31,6 +32,8 @@ function language(lang: string): Extension {
       return StreamLanguage.define(toml)
     case "hcl":
       return StreamLanguage.define(hcl)
+    case "rego":
+      return StreamLanguage.define(rego)
     default: // sh, bash, shell and anything unknown
       return StreamLanguage.define(shell)
   }

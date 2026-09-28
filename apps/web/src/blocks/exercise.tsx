@@ -43,7 +43,8 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
         node,
       })
       if (item.before) {
-        const r = await runner.exec(item.before, { node, timeoutMs: 60_000 })
+        // as long as a task's setup: a before step may pull images or download a scanner's database
+        const r = await runner.exec(item.before, { node, timeoutMs: 120_000 })
         if (r.code !== 0) throw new Error(`Could not prepare the check: ${(r.stderr || r.stdout).trim().split("\n").slice(-2).join(" ")}`)
       }
       const ok = lint.every((l) => l.ok) && (await runChecks(item.checks, setRuns, node))

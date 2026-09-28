@@ -7,7 +7,6 @@
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 import net from "node:net"
-import path from "node:path"
 
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
 import { STOPPED } from "@switchyard/kit/protocol"
@@ -22,6 +21,13 @@ export const LABEL = "dev.switchyard"
  * cache lives in a volume that outlasts every sandbox.
  */
 const MIRROR = { image: "ghcr.io/distribution/distribution:3", volume: "switchyard-mirror", alias: "mirror" }
+
+/**
+ * A volume that image builds keep their downloads in, mounted into the build container at
+ * `path` and named to `prepare` as $SWITCHYARD_CACHE. It is never part of the image, so a
+ * profile change or a build that stopped halfway fetches only what it does not have yet.
+ */
+const BUILD_CACHE = { volume: "switchyard-build-cache", path: "/var/cache/switchyard" }
 
 export class SandboxError extends Error {
   constructor(
@@ -199,15 +205,24 @@ export class Sandbox extends EventEmitter {
 
     this.log(`Preparing the ${p.title} sandbox image`)
     const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(p.base)}/json`)
+    await this.docker.json("POST", "/volumes/create", { body: { Name: BUILD_CACHE.volume, Labels: { [LABEL]: "cache" } } })
     const tmp = await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
-      body: { Image: p.base, Entrypoint: ["sh", "-c"], Cmd: [`set -e\n${p.prepare}`], Labels: { [LABEL]: "builder" } },
+      body: {
+        Image: p.base,
+        Entrypoint: ["sh", "-c"],
+        Cmd: [`set -e\n${p.prepare}`],
+        Env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
+        Labels: { [LABEL]: "builder" },
+        HostConfig: { Mounts: [{ Type: "volume", Source: BUILD_CACHE.volume, Target: BUILD_CACHE.path }] },
+      },
     })
     try {
       if (lp.files.length) {
         await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
-      const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 300_000 })
+      // a first build downloads every tool the profile installs, which takes a long time on a slow link
+      const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 3_600_000 })
       if (wait.StatusCode !== 0) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${tmp.Id}/logs?stdout=1&stderr=1&tail=20`))
         const tail = (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n")
@@ -408,16 +423,17 @@ export class Sandbox extends EventEmitter {
     return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, 300_000))
   }
 
-  /** write a file on a node, creating its folder */
+  /**
+   * write a file on a node, creating its folder. Through the node's shell, not the archive API,
+   * which does not see mounts made inside the node, such as the Docker profile's /home
+   */
   async write(file: string, content: string, opts: { mode?: number; node?: number } = {}) {
     if (!file.startsWith("/")) throw new Error("Path must be absolute")
     const id = await this.node(opts.node)
-    const dir = path.posix.dirname(file)
-    await this.execRaw(id, ["mkdir", "-p", dir], 10_000)
-    await this.docker.buffer("PUT", `/containers/${id}/archive?path=${encodeURIComponent(dir)}`, {
-      raw: tarFiles([{ name: path.posix.basename(file), content: new TextEncoder().encode(content), mode: opts.mode ?? 0o644 }]),
-      contentType: "application/x-tar",
-    })
+    const mode = (opts.mode ?? 0o644).toString(8)
+    const script = 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1" && chmod "$3" "$1"'
+    const r = await this.execRaw(id, ["sh", "-c", script, "sh", file, content, mode], 10_000)
+    if (r.code !== 0) throw new Error(`Could not write ${file}: ${r.stderr.trim() || `exit ${r.code}`}`)
   }
 
   /**

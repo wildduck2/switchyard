@@ -5,6 +5,7 @@ import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
+import { AuthzFlow, EciBoundary, IccBridge, RootlessMode, UsernsRemap } from "./engine-hardening"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
@@ -39,8 +40,11 @@ import {
   RegistryTlsAuth,
 } from "./registries"
 import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
+import { AttestationIndex, CooldownTimeline, KeylessSigning, PolicyCheck } from "./supply-chain"
 import { HealthStates, StopSignals, TagScheme } from "./production"
-import { CapstoneArch, ReleaseFlow } from "./capstone"
+import { CapstoneArch, RebalanceOrder, ReleaseFlow, ReleasePipeline } from "./capstone"
+import { DockerInCi, ImagePipeline, PromoteDigest } from "./ci-cd"
+import { K8sConceptsMap, KindNode, Probes, PullPolicy } from "./kubernetes"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, PublishPath } from "./advanced-network"
 import { CgroupTree, EngineChain, NamespaceViews, OciLayout, OverlayMount } from "./internals"
@@ -130,6 +134,8 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "stop-signals": StopSignals,
   "tag-scheme": TagScheme,
   "capstone-arch": CapstoneArch,
+  "release-pipeline": ReleasePipeline,
+  "rebalance-order": RebalanceOrder,
   "release-flow": ReleaseFlow,
   "swarm-cluster": SwarmCluster,
   "routing-mesh": RoutingMesh,
@@ -155,4 +161,20 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "bake-layers": BakeLayers,
   "bake-matrix": BakeMatrix,
   "bake-chain": BakeChain,
+  "rootless-mode": RootlessMode,
+  "userns-remap": UsernsRemap,
+  "icc-bridge": IccBridge,
+  "authz-flow": AuthzFlow,
+  "eci-boundary": EciBoundary,
+  "attestation-index": AttestationIndex,
+  "keyless-signing": KeylessSigning,
+  "policy-check": PolicyCheck,
+  "cooldown-timeline": CooldownTimeline,
+  "image-pipeline": ImagePipeline,
+  "docker-in-ci": DockerInCi,
+  "promote-digest": PromoteDigest,
+  "k8s-concepts-map": K8sConceptsMap,
+  "kind-node": KindNode,
+  probes: Probes,
+  "pull-policy": PullPolicy,
 }

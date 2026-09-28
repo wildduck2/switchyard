@@ -307,7 +307,7 @@ bun run verify docker/storage <item-id>   # one item
 bun run verify docker --negative          # confirm each item's checks fail on a clean sandbox
 ```
 
-`verify` types each solution into a real terminal session on the item's node, so interactive solutions (`docker run -it …`, then commands, then `exit`) work. `--negative` catches checks that pass no matter what. Items without a `solution` are skipped.
+`verify` types each solution into a real terminal session on the item's node, so interactive solutions (`docker run -it …`, then commands, then `exit`) work. `--negative` catches checks that pass no matter what. An exam's practical tasks start after a reset and the practical's own `setup`, as its start button does. Items without a `solution` are skipped.
 
 ## Progress
 

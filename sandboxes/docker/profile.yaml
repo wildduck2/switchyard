@@ -5,8 +5,70 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
-    python3 py3-docker-py py3-paramiko apache2-utils crane oras-cli skopeo >/dev/null
+  # downloads go to the runner's build cache ($SWITCHYARD_CACHE), so the next build fetches only
+  # what changed; the end of prepare drops what this build did not use, and the link to it
+  c=${SWITCHYARD_CACHE:-/tmp/cache}
+  mkdir -p "$c/apk" "$c/files" "$c/actions" && ln -sfn "$c/apk" /etc/apk/cache && touch /tmp/build-start
+  fetch() { # URL: prints the path of a cached copy, downloaded the first time; a download that
+    # stalls for a minute is retried, and one a build left unfinished goes on where it stopped
+    f=$c/files/${1##*/}
+    [ -s "$f" ] || { curl -fsSL --retry 5 --retry-all-errors --speed-limit 1024 --speed-time 60 -C - -o "$f.part" "$1" && mv "$f.part" "$f"; }
+    touch "$f" && echo "$f"
+  }
+  apk add bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
+    python3 py3-docker-py py3-paramiko apache2-utils crane oras-cli skopeo slirp4netns >/dev/null
+  # rootless mode: rootlesskit and dockerd-rootless.sh, from the release that matches the Engine
+  engine=$(dockerd --version | sed -E 's/^Docker version ([0-9.]+).*/\1/')
+  tar -xzf "$(fetch "https://download.docker.com/linux/static/stable/$(uname -m)/docker-rootless-extras-$engine.tgz")" --strip-components=1 -C /usr/local/bin
+  # docker-bench-security, the CIS Docker Benchmark's checks as a shell script, from one pinned commit
+  mkdir -p /opt/docker-bench-security
+  tar -xzf "$(fetch https://github.com/docker/docker-bench-security/archive/154869da6418089decf7e1ab0cfca0e1cdfc5c49.tar.gz)" --strip-components=1 -C /opt/docker-bench-security
+  # supply chain: cosign and yq from Alpine; Trivy and Notation from pinned releases, each archive
+  # checked against the checksums file published beside it
+  apk add cosign yq-go >/dev/null
+  release() { # archive URL, checksums URL, file to extract, folder to put it in
+    archive=$(fetch "$1") && grep " ${1##*/}\$" "$(fetch "$2")" | (cd "$c/files" && sha256sum -c >/dev/null) &&
+      tar -xzf "$archive" -C "$4" "$3"
+  }
+  case $(uname -m) in aarch64) a=arm64 t=ARM64 u=arm64 ;; *) a=amd64 t=64bit u=x86_64 ;; esac
+  gh=https://github.com
+  release $gh/aquasecurity/trivy/releases/download/v0.74.0/trivy_0.74.0_Linux-$t.tar.gz \
+    $gh/aquasecurity/trivy/releases/download/v0.74.0/trivy_0.74.0_checksums.txt trivy /usr/local/bin
+  release $gh/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_linux_$a.tar.gz \
+    $gh/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_checksums.txt notation /usr/local/bin
+  # CI: act runs GitHub Actions workflows on the node (/root/.actrc), actionlint checks them,
+  # and pytest runs Testcontainers tests; node runs the actions and the GitHub API stand-in
+  apk add nodejs actionlint py3-pip py3-pytest py3-dotenv py3-wrapt py3-typing-extensions >/dev/null
+  # act from its release: Alpine's 0.2.83 still runs ::set-env:: and ::add-path:: (CVE-2026-34041)
+  release $gh/nektos/act/releases/download/v0.2.89/act_Linux_$u.tar.gz \
+    $gh/nektos/act/releases/download/v0.2.89/checksums.txt act /usr/local/bin
+  # Kubernetes: kind from its release, checked against the .sha256sum beside it, runs clusters
+  # whose nodes are containers of this node's Docker; kubectl from Alpine talks to them
+  kind=$(fetch $gh/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-$a) &&
+    (cd "$c/files" && sha256sum -c "$(fetch $gh/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-$a.sha256sum)" >/dev/null) &&
+    install -m 755 "$kind" /usr/local/bin/kind && kind completion bash > /usr/share/bash-completion/completions/kind
+  apk add kubectl kubectl-bash-completion >/dev/null
+  # Docker's actions for act from pinned releases, each checked against its commit. A JavaScript
+  # action runs action.yml and its bundled dist/index.cjs, so only those and the licences are kept
+  action() { # repository, tag, commit
+    k=$c/actions/$3
+    [ -d "$k" ] || { rm -rf /tmp/action "$k.part" &&
+      git clone -q --depth 1 --branch "$2" -c advice.detachedHead=false "$gh/$1" /tmp/action &&
+      [ "$(git -C /tmp/action rev-parse HEAD)" = "$3" ] && mkdir -p "$k.part/dist" &&
+      cp /tmp/action/action.yml /tmp/action/LICENSE "$k.part/" && cp /tmp/action/dist/index.cjs /tmp/action/dist/licenses.txt "$k.part/dist/" &&
+      mv "$k.part" "$k" && rm -rf /tmp/action; }
+    mkdir -p /opt/actions && cp -r "$k" "/opt/actions/${1#*/}" && touch "$k"
+  }
+  action docker/setup-buildx-action v4.4.1 f87e5991a6d7451dcb8d9637bfbc97413f497069
+  action docker/build-push-action v7.4.0 c3c9e263c25d99ce0380d002d59b67737d91b0dc
+  action docker/metadata-action v6.2.0 dc802804100637a589fabce1cb79ff13a1411302
+  action docker/login-action v4.6.0 dbcb813823bdd20940b903addbd779551569679f
+  action docker/bake-action v7.4.0 018cb6412ab401ebaa809aa5f85966b74628600f
+  # Testcontainers for Python from its wheel, checked against PyPI's digest, over Alpine's
+  # packages for its dependencies
+  tc=$(fetch https://files.pythonhosted.org/packages/00/7e/424aac8b355597835deb333e757a0e94b5ccf38ad00f07fe6ed1f4e17c88/testcontainers-4.15.0-py3-none-any.whl)
+  echo "8796c14e76604031ad39cf0ed3b8e9806283a1fbf5270965c2b1c594caa31b74  $tc" | sha256sum -c >/dev/null
+  pip install -q --no-deps --no-index --break-system-packages --root-user-action=ignore "$tc"
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -17,10 +79,14 @@ prepare: |
   cp /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys
   echo "node* $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
   echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" > /root/.ssh/environment
-  # the image's users, groups and home directories, which reset restores
+  # the image's users, groups, subordinate IDs and home directories, which reset restores
   mkdir -p /usr/local/share/sandbox
-  cp /etc/passwd /etc/group /etc/shadow /usr/local/share/sandbox/
+  cp /etc/passwd /etc/group /etc/shadow /etc/subuid /etc/subgid /usr/local/share/sandbox/
   ls -A /home > /usr/local/share/sandbox/homes
+  apk cache clean
+  find "$c/files" "$c/actions" -mindepth 1 -maxdepth 1 ! -newer /tmp/build-start -exec rm -rf {} +
+  rm -f /etc/apk/cache /tmp/build-start
+  [ -n "$SWITCHYARD_CACHE" ] || rm -rf "$c"
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
@@ -35,6 +101,9 @@ ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
+  # an authorization plugin that stopped answering makes every request wait about 45 s before it
+  # fails, and one that answers may refuse what follows: the default daemon.json before anything
+  jq -e '."authorization-plugins" // empty' /etc/docker/daemon.json >/dev/null 2>&1 && sandbox-dockerd config-reset >/dev/null 2>&1
   # containers that use NFS volumes first, while the servers they mount, often containers
   # beside them, still answer: a process that exits once its hard-mounted server is gone waits
   # for it forever, and its container cannot be removed
@@ -45,6 +114,9 @@ reset: |
   # that a broken daemon.json keeps from starting comes back
   sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
+  # plugins that lessons ran by hand, as processes listening on a socket in /run/docker/plugins
+  ss -xlpn 2>/dev/null | awk '$5 ~ "^/run/docker/plugins/[^/]+[.]sock$"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | xargs -r kill -9 2>/dev/null
+  rm -f /run/docker/plugins/*.sock
   # a daemon once switched to the classic store keeps it while it has data there, whatever
   # daemon.json says, and hides that store's images and containers when it is off: drop them
   # all, so the containerd image store comes back and a later switch starts empty
@@ -54,6 +126,9 @@ reset: |
     rm -rf /var/lib/docker/overlay2 /var/lib/docker/image/overlay2
     sandbox-dockerd start >/dev/null
   fi
+  # userns-remap gives each ID range a data root of its own, /var/lib/docker/<uid>.<gid>,
+  # which the default daemon never uses
+  rm -rf /var/lib/docker/[0-9]*.[0-9]*
   timeout 30 docker swarm leave --force >/dev/null 2>&1 || true
   # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
   if [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" != inactive ]; then
@@ -76,6 +151,8 @@ reset: |
   # in their own PID namespaces, network namespaces and veth pairs, mounts under /root/lab
   # and cgroups
   runc list -q 2>/dev/null | xargs -r -n1 runc delete -f >/dev/null 2>&1
+  # whatever runs as another user, such as a rootless daemon with its containers
+  pgrep -v -u 0 | xargs -r kill -9 2>/dev/null
   for ns in $(ctr namespaces ls -q 2>/dev/null | grep -vx moby); do
     ctr -n "$ns" tasks ls -q | xargs -r -n1 ctr -n "$ns" tasks rm -f >/dev/null 2>&1
     ctr -n "$ns" containers ls -q | xargs -r ctr -n "$ns" containers rm >/dev/null 2>&1
@@ -100,16 +177,22 @@ reset: |
   nft list tables 2>/dev/null | while read -r _ family name; do
     case $name in nat | filter | raw | mangle | security | docker-bridges) ;; *) nft delete table "$family" "$name" ;; esac
   done
-  awk '$2 ~ "^/(root/lab|mnt)(/|$)" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  awk '$2 ~ "^/(root/lab|mnt)(/|$)|^/home/" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
   find /mnt -mindepth 1 -delete 2>/dev/null
-  # the image's users and groups, without the ones lessons added or their homes; the client
-  # configuration as it was: no config.json, contexts, builders, certificates, CLI plugins or
-  # credential helpers, and skopeo's logins and registries.conf; and nothing in /etc/docker
-  # but daemon.json, such as TLS certificates; and no CDI specs
+  # the image's users, groups and subordinate IDs, without the ones lessons added, their homes
+  # or their folders in /run/user; the client configuration as it was: no config.json,
+  # contexts, builders, certificates, CLI plugins or credential helpers, and skopeo's logins
+  # and registries.conf; and nothing in /etc/docker but daemon.json, such as TLS
+  # certificates; and no CDI specs
   for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
-  cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /etc/
-  rm -rf /root/.docker /run/containers /root/.config/containers /etc/cdi /var/run/cdi
+  cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /usr/local/share/sandbox/subuid /usr/local/share/sandbox/subgid /etc/
+  rm -rf /opt/docker-bench-security/log /root/.docker /root/.config/notation /run/user /run/containers /root/.config/containers /etc/cdi /var/run/cdi
   rm -f /usr/local/bin/docker-credential-*
+  # act's workspaces and cache server, and the GitHub API stand-in if a lesson stopped it
+  rm -rf /root/.cache/act /root/.cache/actcache
+  # kind's clusters went with the containers; their kubeconfig entries go too
+  rm -rf /root/.kube
+  curl -sf -o /dev/null 127.0.0.1:8099/repos/lab/app || sandbox-dockerd github-api
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do
     case $cg in */docker/ | */init/) continue ;; esac

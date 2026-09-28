@@ -543,6 +543,32 @@ modules:
       - id: provenance-and-scanning
         title: "Image provenance and scanning basics"
         objective: "Pick trustworthy base images, pin them, and produce an SBOM to scan."
+  - id: engine-hardening
+    part: Security and supply chain
+    title: "Engine hardening"
+    outcome: "Harden the Engine itself, not just individual containers: run it without root, remap container users, set safe daemon defaults, and check a host against the CIS benchmark."
+    lessons:
+      - id: rootless-mode
+        title: "Rootless mode"
+        objective: "Run the daemon and its containers as an ordinary user, and know what that costs."
+      - id: userns-remap
+        title: "User namespace remapping"
+        objective: "Map container root to an unprivileged host range with `userns-remap`."
+      - id: daemon-security-defaults
+        title: "Daemon security defaults"
+        objective: "Set daemon-wide `no-new-privileges`, `icc: false` and seccomp defaults."
+      - id: authorization-plugins
+        title: "Authorization plugins"
+        objective: "Explain how authorization plugins filter API requests, and enforce a simple policy."
+      - id: cis-benchmark
+        title: "The CIS Docker Benchmark"
+        objective: "Run docker-bench-security and fix what it flags."
+      - id: apparmor-and-selinux
+        title: "AppArmor and SELinux"
+        objective: "Apply AppArmor and SELinux profiles, and know what the sandbox cannot show."
+      - id: enhanced-container-isolation
+        title: "Enhanced Container Isolation"
+        objective: "Know what Enhanced Container Isolation in Docker Desktop protects against."
   - id: registries-and-distribution
     part: Security and supply chain
     title: "Registries and distribution"
@@ -573,6 +599,32 @@ modules:
       - id: offline-and-air-gapped
         title: "Offline and air-gapped transfers"
         objective: "Move images through layouts and archives with skopeo and crane, keeping every platform and digest."
+  - id: supply-chain-security
+    part: Security and supply chain
+    title: "Supply chain security"
+    outcome: "Know what is in an image, where it came from, whether it is vulnerable and who signed it, and refuse images and sources that fail those checks."
+    lessons:
+      - id: sbom-attestations
+        title: "SBOM attestations"
+        objective: "Attach an SBOM to an image when you build it, and read the packages it lists."
+      - id: provenance-attestations
+        title: "Provenance attestations"
+        objective: "Record how an image was built with SLSA provenance, and read it back."
+      - id: scout-and-triage
+        title: "Scanning and triage"
+        objective: "Scan images for known vulnerabilities, decide which matter, and record those decisions as VEX."
+      - id: signing-and-verification
+        title: "Signing and verification"
+        objective: "Sign images and attestations with cosign, verify them before use, and know keyless signing and Notation."
+      - id: hardened-images
+        title: "Docker Hardened Images"
+        objective: "Use, verify and migrate to Docker Hardened Images."
+      - id: build-policies
+        title: "Build policies"
+        objective: "Allow only trusted base images and sources into a build with a Rego policy."
+      - id: base-image-updates
+        title: "Keeping base images current"
+        objective: "Pin base images by digest and let Renovate or Dependabot update them."
   - id: production
     aliases: [m11]
     part: Production and orchestration
@@ -597,6 +649,32 @@ modules:
       - id: cleanup-and-disk
         title: "Cleanup and disk management"
         objective: "Reclaim disk space deliberately without deleting what you still need."
+  - id: ci-cd
+    part: Production and orchestration
+    title: "CI/CD"
+    outcome: "Build, test, scan and ship images from CI with Docker's GitHub Actions, and promote the image you tested to production by its digest."
+    lessons:
+      - id: pipeline-anatomy
+        title: "Anatomy of an image pipeline"
+        objective: "Lay out the lint, build, test, scan, push and deploy-by-digest stages, and run a workflow locally with act."
+      - id: github-actions-build-push
+        title: "Build and push with GitHub Actions"
+        objective: "Write a workflow with login-action, setup-buildx-action and build-push-action, and run it with act."
+      - id: tags-and-labels-with-metadata
+        title: "Tags and labels with metadata-action"
+        objective: "Generate tags, labels and annotations from Git refs and events with metadata-action."
+      - id: ci-caching-and-multi-platform
+        title: "Caching and multi-platform builds in CI"
+        objective: "Keep build cache between CI runs, and build multi-platform images in CI with cross-compilation, QEMU or native runners."
+      - id: integration-tests
+        title: "Integration tests"
+        objective: "Test an image against real services with Compose and with Testcontainers before it is pushed."
+      - id: docker-inside-ci
+        title: "Docker inside CI"
+        objective: "Choose between Docker-in-Docker, a mounted socket and rootless BuildKit for CI jobs that run in containers."
+      - id: promote-by-digest
+        title: "Promote by digest"
+        objective: "Promote the image you tested from one environment to the next by its digest, with its attestations and signatures."
   - id: swarm-fundamentals
     aliases: [swarm]
     part: Production and orchestration
@@ -647,6 +725,23 @@ modules:
       - id: swarm-security
         title: "Swarm security"
         objective: "Rotate join tokens and the root CA, shorten certificate lifetimes, and encrypt overlay traffic."
+  - id: docker-to-kubernetes
+    part: Production and orchestration
+    title: "Docker to Kubernetes"
+    outcome: "Run the images you build with Docker on Kubernetes: map Compose services to Pods, Deployments and Services, run a local cluster with kind, get images into it from a private registry or straight from Docker, and turn a Compose app into manifests with probes and Kustomize."
+    lessons:
+      - id: concepts-map
+        title: "From Docker to Kubernetes concepts"
+        objective: "Map containers, Compose services, ports, networks, volumes and secrets to Pods, Deployments, Services and the other objects that replace them."
+      - id: local-clusters
+        title: "A local cluster with kind"
+        objective: "Create a kind cluster whose nodes are Docker containers, publish a NodePort, load an image and run a first Deployment."
+      - id: images-in-clusters
+        title: "Images in a cluster"
+        objective: "Choose a pull policy, pull from a private registry with an image pull secret, pin images by digest and load images with kind."
+      - id: from-compose-to-manifests
+        title: "From a Compose file to manifests"
+        objective: "Turn a Compose app into Deployments, Services and probes, and apply it with Kustomize."
   - id: capstone-single-host
     aliases: [m12]
     part: Capstones
@@ -671,3 +766,30 @@ modules:
       - id: operate-and-recover
         title: "Operate and recover"
         objective: "Back up the stack's data, diagnose failures from symptoms, and roll back a bad release by digest."
+  - id: capstone-release-pipeline
+    part: Capstones
+    title: "Capstone: a release pipeline to a swarm"
+    outcome: "Ship a signed, attested, multi-platform release through your own registry to a three-node swarm, deploy it by digest with updates that drop no request, and keep serving through a bad release and a lost node, using everything from [[bake]] to [[swarm-operations]]."
+    sandbox: { nodes: 3 }
+    lessons:
+      - id: brief
+        title: "Brief"
+        objective: "Turn a release brief into a registry plan, a key plan and a project layout, and read a service written for containers."
+      - id: bake-the-release
+        title: "Bake the release"
+        objective: "Build a multi-platform image with an SBOM and max provenance from a Bake file, and push it to the swarm's registry."
+      - id: sign-and-publish
+        title: "Sign and publish"
+        objective: "Sign the release's digest with cosign, and see what the registry holds for it."
+      - id: policy-gate
+        title: "The policy gate"
+        objective: "Refuse images that are not pinned by digest, not signed, have no SBOM or have fixable vulnerabilities, before they are deployed."
+      - id: deploy-the-stack
+        title: "Deploy the stack"
+        objective: "Deploy the release to the swarm by digest, with a health check and update and rollback settings."
+      - id: update-and-rollback
+        title: "Update and roll back"
+        objective: "Roll out a new release without dropping a request, and watch a release that fails its health check roll itself back."
+      - id: node-failure-drill
+        title: "Node failure drill"
+        objective: "Lose a node that is a manager, keep serving, and bring the swarm back to full strength."
