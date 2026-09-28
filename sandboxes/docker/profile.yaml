@@ -6,7 +6,7 @@ description: >-
 base: docker:dind
 prepare: |
   apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
-    python3 py3-docker-py py3-paramiko apache2-utils >/dev/null
+    python3 py3-docker-py py3-paramiko apache2-utils crane oras-cli skopeo >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -88,10 +88,11 @@ reset: |
   find /mnt -mindepth 1 -delete 2>/dev/null
   # the image's users and groups, without the ones lessons added or their homes; the client
   # configuration as it was: no config.json, contexts, builders, certificates, CLI plugins or
-  # credential helpers; and nothing in /etc/docker but daemon.json, such as TLS certificates
+  # credential helpers, and skopeo's logins and registries.conf; and nothing in /etc/docker
+  # but daemon.json, such as TLS certificates
   for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
   cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /etc/
-  rm -rf /root/.docker
+  rm -rf /root/.docker /run/containers /root/.config/containers
   rm -f /usr/local/bin/docker-credential-*
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do
