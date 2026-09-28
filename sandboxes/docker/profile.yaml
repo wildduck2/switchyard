@@ -30,7 +30,12 @@ ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
-  docker swarm leave --force >/dev/null 2>&1 || true
+  sandbox-dockerd start >/dev/null
+  timeout 30 docker swarm leave --force >/dev/null 2>&1 || true
+  # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
+  if [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" != inactive ]; then
+    sandbox-dockerd stop && rm -rf /var/lib/docker/swarm && sandbox-dockerd start >/dev/null
+  fi
   docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
   docker network prune -f >/dev/null 2>&1
   docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1

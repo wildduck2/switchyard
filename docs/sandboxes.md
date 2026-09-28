@@ -106,11 +106,13 @@ The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/dock
 | Command | |
 | --- | --- |
 | `sandbox-dockerd restart` | restart `dockerd` and wait until it answers |
+| `sandbox-dockerd stop` | stop `dockerd` and keep it stopped, as `systemctl stop docker` would, for lessons on outages and backups |
+| `sandbox-dockerd start` | start it again after `stop`, and wait until it answers |
 | `sandbox-dockerd reload` | send `SIGHUP` to `dockerd`, which reloads the options that allow it |
 | `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
 | `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
 
-The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. The profile's `reset` ends with `config-reset`, so a soft reset also undoes daemon configuration changes.
+The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. The profile's `reset` starts with `start` and ends with `config-reset`, so a soft reset also brings back a stopped daemon and undoes daemon configuration changes.
 
 ## Reset
 
