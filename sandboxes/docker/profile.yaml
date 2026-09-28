@@ -35,6 +35,10 @@ reset: |
   # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
   if [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" != inactive ]; then
     sandbox-dockerd stop && rm -rf /var/lib/docker/swarm && sandbox-dockerd start >/dev/null
+  elif [ -n "$(docker network ls -q -f scope=swarm)" ]; then
+    # a leave that timed out on the routing mesh keeps its ingress network, which then clashes
+    # with the next swarm's and stops published ports from starting; a restart drops it
+    sandbox-dockerd restart >/dev/null
   fi
   docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
   docker network prune -f >/dev/null 2>&1

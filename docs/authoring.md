@@ -90,6 +90,8 @@ resources:                  # links to go further, shown at the end of the lesso
 
 Links must be `https://`, and a link listed twice in one lesson fails the build. Every lesson ends with a Resources section built from `sources` and `resources`, and the course's Resources page collects them all with search and filters.
 
+To point at another module, write its id in double brackets: `[[networking]]` becomes "Module 7", numbered by its place in `course.yaml`, so moving or inserting modules never leaves a stale number behind. This works anywhere in `course.yaml`, lessons and exams, and an id that names no module fails the build.
+
 ### Blocks
 
 The body is plain Markdown. Fenced blocks with these languages become something else.

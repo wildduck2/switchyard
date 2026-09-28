@@ -6,11 +6,12 @@
  * interactive and are parsed as YAML (quiz, command, task, exercise, checklist) or Markdown
  * (note, tip, warning, mistakes). A `diagram` fence names a diagram component.
  */
-export { compileCourse, RESERVED } from "./course"
+export { compileCourse, moduleNumbers, RESERVED } from "./course"
 export { ContentError } from "./errors"
 export { compileExam } from "./exam"
 export { expandIncludes } from "./includes"
 export { compileChecklist, compileCommand, compileExercise, compileQuiz, compileTask } from "./items"
 export { compileLesson, type LessonHead, lessonHead } from "./lesson"
 export { courseResources, lessonLinks, resources } from "./resources"
+export { expandModuleRefs } from "./refs"
 export { mergeSandbox, type ProfileLimits, parseSandboxSpec } from "./sandbox"
