@@ -1,7 +1,7 @@
 ---
 id: port-publishing-in-depth
 title: Port publishing in depth
-summary: Module 1 published one port. Real services need more control. Learn every form of `-p`, what `-P` and `EXPOSE` really do, how to tell the ports you asked for from the ones you got, and how the Docker host reaches a container that publishes nothing.
+summary: [[containers-from-zero]] published one port. Real services need more control. Learn every form of `-p`, what `-P` and `EXPOSE` really do, how to tell the ports you asked for from the ones you got, and how the Docker host reaches a container that publishes nothing.
 minutes: 15
 objectives:
   - Write every form of `-p`, including loopback-only, ephemeral, ranges and UDP
@@ -150,7 +150,7 @@ $ curl -s "http://$ip/" | grep '<p>'
 In your sandbox the shell runs on the Docker host, so this works. On Docker Desktop for Mac or Windows, the Docker host is a hidden virtual machine, so container IPs are not reachable from your laptop. Publishing is the portable way.
 
 ```tip Publish only what outside clients need
-A web front end needs a published port. The database behind it does not: other containers can reach it over a Docker network without any `-p`, as Module 7 shows. Every published port is one more thing reachable from the network.
+A web front end needs a published port. The database behind it does not: other containers can reach it over a Docker network without any `-p`, as [[networking]] shows. Every published port is one more thing reachable from the network.
 ```
 
 ```warning Published ports and host firewalls

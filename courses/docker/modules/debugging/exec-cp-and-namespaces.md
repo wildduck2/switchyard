@@ -150,7 +150,7 @@ checks:
   - name: nginx serves the copied page
     run: curl -s localhost:8121
     expect: copied in
-    wait: 1
+    within: 20
   - name: default.conf was copied out
     run: grep -c 'listen' /root/lab/m09/default.conf
     match: '[1-9]\d*'

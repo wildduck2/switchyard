@@ -32,7 +32,7 @@ resources:
 
 ## A whole app from one file
 
-A **stack** is a group of services, networks, volumes, secrets and configs, deployed together from a Compose file. The file looks like the ones from Module 8, plus a `deploy` section for the swarm:
+A **stack** is a group of services, networks, volumes, secrets and configs, deployed together from a Compose file. The file looks like the ones from [[compose]], plus a `deploy` section for the swarm:
 
 ```yaml
 @include shared/shop.yaml
@@ -147,7 +147,7 @@ prompt: |
   - **cache**: `redis:alpine`, **1 replica**, placed only on **manager** nodes
 
   The checker deploys it as the stack **shop** and waits for it.
-file: /root/lab/m13/shop/compose.yaml
+file: /root/lab/swarm/shop/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -162,7 +162,7 @@ setup: |
   @include shared/cluster.sh
 checks:
   - name: The stack deploys, with 2 web and 1 cache replica running
-    run: cd /root/lab/m13/shop && docker stack deploy --detach=false -c compose.yaml shop >/dev/null 2>&1; docker stack services shop --format '{{.Name}} {{.Replicas}}' | sort | tr '\n' ' '
+    run: cd /root/lab/swarm/shop && docker stack deploy --detach=false -c compose.yaml shop >/dev/null 2>&1; docker stack services shop --format '{{.Name}} {{.Replicas}}' | sort | tr '\n' ' '
     expect: shop_cache 1/1 shop_web 2/2
   - name: back is an overlay network
     run: docker network inspect -f '{{.Driver}}' shop_back
@@ -184,25 +184,25 @@ solution: |
 id: shop-scale
 title: Scale by redeploying
 goal: |
-  Change **web** to **3 replicas** in `/root/lab/m13/shop/compose.yaml`, then apply it by deploying the stack **shop** again.
+  Change **web** to **3 replicas** in `/root/lab/swarm/shop/compose.yaml`, then apply it by deploying the stack **shop** again.
 hints: ["Edit the file with `nano`, then run the same `docker stack deploy` command."]
 setup: |
   @include shared/cluster.sh
-  mkdir -p /root/lab/m13/shop
-  [ -f /root/lab/m13/shop/compose.yaml ] || cat > /root/lab/m13/shop/compose.yaml <<'EOF'
+  mkdir -p /root/lab/swarm/shop
+  [ -f /root/lab/swarm/shop/compose.yaml ] || cat > /root/lab/swarm/shop/compose.yaml <<'EOF'
   @include shared/shop.yaml
   EOF
-  docker stack ls --format '{{.Name}}' | grep -qx shop || docker stack deploy -c /root/lab/m13/shop/compose.yaml shop >/dev/null 2>&1
+  docker stack ls --format '{{.Name}}' | grep -qx shop || docker stack deploy -c /root/lab/swarm/shop/compose.yaml shop >/dev/null 2>&1
 checks:
   - name: The file asks for 3 web replicas
-    run: docker stack config -c /root/lab/m13/shop/compose.yaml | awk '/^  web:/{w=1} /^  [a-z]+:/ && !/^  web:/{w=0} w && /replicas:/{print $2}'
+    run: docker stack config -c /root/lab/swarm/shop/compose.yaml | awk '/^  web:/{w=1} /^  [a-z]+:/ && !/^  web:/{w=0} w && /replicas:/{print $2}'
     expect: "3"
   - name: shop_web runs 3 replicas
     run: docker service ls --filter name=shop_web --format '{{.Replicas}}'
     expect: 3/3
-    wait: 3
+    within: 30
 solution: |
-  cd /root/lab/m13/shop
+  cd /root/lab/swarm/shop
   sed -i 's/replicas: 2/replicas: 3/' compose.yaml
   docker stack deploy --detach=false -c compose.yaml shop
   cd /root/lab

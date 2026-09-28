@@ -51,7 +51,7 @@ Usually a few layers dominate: the base image, a package install, dependencies, 
 | `*-slim` variants | trimmed Debian | fewer packages, same glibc |
 | `alpine` | about 8 MB | musl libc and BusyBox; most things work, some native modules need care |
 | distroless | a few MB plus a runtime | no shell, no package manager |
-| `scratch` | 0 | only for static binaries (Module 5) |
+| `scratch` | 0 | only for static binaries ([[buildkit-builds]]) |
 
 Language images come in the same flavors: `python:3.12` versus `python:3.12-slim` versus `python:3.12-alpine`. Pick the smallest one your application runs on reliably, and test it.
 
@@ -70,7 +70,7 @@ Create, use and delete in **one** step:
 RUN dd if=/dev/urandom of=/big bs=1M count=20 && sha256sum /big > /big.sha && rm /big
 ```
 
-The same rule gives the common package manager patterns: `apk add --no-cache ...` on Alpine, and `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*` on Debian, all in one `RUN`. Cache mounts from Module 5 are even better for build-time caches.
+The same rule gives the common package manager patterns: `apk add --no-cache ...` on Alpine, and `apt-get update && apt-get install -y --no-install-recommends ... && rm -rf /var/lib/apt/lists/*` on Debian, all in one `RUN`. Cache mounts from [[buildkit-builds]] are even better for build-time caches.
 
 ```quiz
 id: rm-layer
@@ -86,7 +86,7 @@ explain: Download, extract and delete in the same RUN, or use a multi-stage buil
 
 ## Multi-stage: ship only the result
 
-The strongest technique is to not ship the build environment at all (Module 5). Compilers, dependency caches, source code and test tools stay in a build stage; the final stage copies the result:
+The strongest technique is to not ship the build environment at all ([[buildkit-builds]]). Compilers, dependency caches, source code and test tools stay in a build stage; the final stage copies the result:
 
 ```dockerfile
 FROM alpine:3.22 AS build
@@ -99,8 +99,8 @@ CMD ["cat", "/artifact.txt"]
 
 Other habits that add up:
 
-- a `.dockerignore` that keeps `.git`, `node_modules`, build output and local data out of the context (Module 4)
-- no editors, debuggers or `curl` "just in case"; use a debug sidecar (Module 9)
+- a `.dockerignore` that keeps `.git`, `node_modules`, build output and local data out of the context ([[writing-dockerfiles]])
+- no editors, debuggers or `curl` "just in case"; use a debug sidecar ([[debugging]])
 - one application per image
 
 ```quiz

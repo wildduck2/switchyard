@@ -147,7 +147,7 @@ checks:
   - name: broken is running and accepts connections for app
     run: docker inspect -f '{{.State.Status}}' broken; docker exec broken pg_isready -h 127.0.0.1 -U app
     match: 'running\n.*accepting connections'
-    wait: 3
+    within: 20
 solution: |
   docker logs broken
   docker rm broken

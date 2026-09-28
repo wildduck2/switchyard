@@ -57,7 +57,7 @@ uid=65534(nobody) gid=65534(nobody) groups=65534(nobody)
 - A **name** must exist in the container's `/etc/passwd`, otherwise Docker refuses to start it: `unable to find user appuser: no matching entries in passwd file`.
 - A **number** works even if no such user exists. The process then has no name and often no home directory: `HOME` becomes `/`.
 
-A process that is not root cannot write where root owns the files, so a non-root container usually needs its data directories prepared for it. Module 10 builds images that run as non-root properly. Here you are overriding the user at run time.
+A process that is not root cannot write where root owns the files, so a non-root container usually needs its data directories prepared for it. [[security]] builds images that run as non-root properly. Here you are overriding the user at run time.
 
 `docker exec` has its own `-u`. It is the usual way to get a root shell for debugging in a container that runs as someone else:
 
@@ -104,7 +104,7 @@ $ docker run --rm --hostname api-1 alpine hostname
 api-1
 ```
 
-The hostname is the container's view of itself. How **other** containers find it is a networking question, answered by container names and aliases in Module 7.
+The hostname is the container's view of itself. How **other** containers find it is a networking question, answered by container names and aliases in [[networking]].
 
 ```quiz
 id: workdir-owner
@@ -177,7 +177,7 @@ pattern: '^docker (container )?exec (-it|-ti) (-u|--user)[ =](0|root) meta (sh|/
 ```mistakes
 - **Using a user name the image does not have.** Use a numeric UID, or one of the image's users.
 - **Letting `-w` create a directory for a non-root user.** It belongs to root.
-- **Expecting `--hostname` to make a container reachable by that name.** Other containers find it through networks, in Module 7.
+- **Expecting `--hostname` to make a container reachable by that name.** Other containers find it through networks, in [[networking]].
 - **Trying to change labels later.** They are set at creation. Recreate the container.
 - **Inventing unscoped label keys** like `name` or `version`. Namespace them, or use the OCI keys.
 ```

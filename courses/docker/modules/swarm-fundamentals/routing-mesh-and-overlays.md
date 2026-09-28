@@ -32,7 +32,7 @@ resources:
 
 ## A published port answers on every node
 
-In Module 1, `-p 8080:80` opened a port on one host. A service's published port opens on **every node in the swarm**, whether or not that node runs a task of it:
+In [[containers-from-zero]], `-p 8080:80` opened a port on one host. A service's published port opens on **every node in the swarm**, whether or not that node runs a task of it:
 
 ```sh
 docker service create --name hello --replicas 2 --publish 8081:8000 busybox sh -c 'hostname > /index.html; httpd -f -p 8000 -h /'
@@ -78,7 +78,7 @@ docker service create --name edge --mode global --publish mode=host,published=80
 - **Client addresses.** The mesh forwards connections, so the app sees an internal address instead of the user's. Host mode keeps the real one.
 - **Your own load balancer** already sends traffic to specific nodes.
 
-Only one task per node can hold a host-mode port, so it pairs with global services, or with `--replicas-max-per-node 1` (Lesson 7).
+Only one task per node can hold a host-mode port, so it pairs with global services, or with `--replicas-max-per-node 1` ([[swarm-operations]]).
 
 ## Overlay networks
 
@@ -89,7 +89,7 @@ docker network create --driver overlay --attachable backend
 docker service create --name api --replicas 2 --network backend nginx:alpine
 ```
 
-Services on the same overlay reach each other by service name, through Docker's embedded DNS, just as containers on a user-defined bridge did in Module 7. The name resolves to one **virtual IP** (VIP) for the service, and connections to it are balanced across the tasks:
+Services on the same overlay reach each other by service name, through Docker's embedded DNS, just as containers on a user-defined bridge did in [[networking]]. The name resolves to one **virtual IP** (VIP) for the service, and connections to it are balanced across the tasks:
 
 ```console
 $ docker run --rm --network backend busybox nslookup api
@@ -161,7 +161,7 @@ checks:
   - name: node3 answers from both tasks in turn
     run: for i in 1 2 3 4; do wget -qO- -T 3 http://node3:8081; done | sort -u | wc -l
     expect: "2"
-    wait: 2
+    within: 30
 solution: docker service create --name hello --replicas 2 --publish 8081:8000 busybox sh -c 'hostname > /index.html; httpd -f -p 8000 -h /'
 ```
 
@@ -212,6 +212,6 @@ checks:
   - name: Every node answers on 8085
     run: for n in node1 node2 node3; do wget -qO- -T 3 http://$n:8085 | grep -q 'Welcome to nginx' && echo $n; done | tr '\n' ' '
     expect: node1 node2 node3
-    wait: 3
+    within: 30
 solution: docker service create --name edge --mode global --publish mode=host,published=8085,target=80 nginx:alpine
 ```

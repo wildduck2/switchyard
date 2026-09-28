@@ -85,7 +85,7 @@ web.1.w834tjwwsznr@node2    | 2026/09/27 23:16:30 [notice] 1#1: start worker pro
 web.3.ugupi2jmx2hr@node1    | 2026/09/27 23:16:18 [notice] 1#1: start worker process 33
 ```
 
-It takes `-f`, `--since` and `--tail` like `docker logs` (Module 9), and `--raw` drops the prefixes.
+It takes `-f`, `--since` and `--tail` like `docker logs` ([[debugging]]), and `--raw` drops the prefixes.
 
 ## Scale
 
@@ -149,7 +149,7 @@ web.1       node2   Running         Running 2 seconds ago
  \_ web.1   node2   Shutdown        Failed 8 seconds ago         "task: non-zero exit (137)"
 ```
 
-The swarm also replaces tasks whose healthcheck fails: an unhealthy container is stopped and a new task started. That is a difference from Module 11, where Docker alone only reported health.
+The swarm also replaces tasks whose healthcheck fails: an unhealthy container is stopped and a new task started. That is a difference from [[production]], where Docker alone only reported health.
 
 ```mistakes
 - **Fixing tasks by hand.** `docker stop` or `docker rm` on a task's container only makes the swarm start another. Change the service instead: `docker service update` or `scale`.
@@ -181,7 +181,7 @@ checks:
   - name: Three tasks run, one on each node
     run: docker service ps web -f desired-state=running --format '{{.Node}} {{.CurrentState}}' | grep Running | cut -d' ' -f1 | sort | tr '\n' ' '
     expect: node1 node2 node3
-    wait: 3
+    within: 30
 solution: docker service create --name web --replicas 3 --publish 8080:80 nginx:alpine
 ```
 
@@ -204,7 +204,7 @@ checks:
   - name: agent runs once on every node
     run: docker service ps agent -f desired-state=running --format '{{.Node}} {{.CurrentState}}' | grep Running | cut -d' ' -f1 | sort | tr '\n' ' '
     expect: node1 node2 node3
-    wait: 3
+    within: 30
 solution: |
   docker service scale web=5
   docker service create --name agent --mode global busybox sleep 86400
@@ -226,7 +226,7 @@ checks:
   - name: Every replica runs again
     run: docker service ls --filter name=web --format '{{.Name}} {{.Replicas}}' | grep '^web '
     match: 'web ([0-9]+)/\1'
-    wait: 7
+    within: 30
 solution: |
   ssh -n node2 'docker rm -f $(docker ps -q --filter name=web. | head -1)'
   sleep 8

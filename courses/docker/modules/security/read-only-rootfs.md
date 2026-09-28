@@ -50,7 +50,7 @@ $ docker run --read-only nginx:alpine
 nginx: [emerg] mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
 ```
 
-To find all such paths, run the application normally once and ask `docker diff` (Module 6):
+To find all such paths, run the application normally once and ask `docker diff` ([[storage]]):
 
 ```console
 $ docker run -d --name probe nginx:alpine && docker diff probe
@@ -146,7 +146,7 @@ checks:
     expect: |-
       true running
       Welcome to nginx!
-    wait: 2
+    within: 20
   - name: The image's files cannot be changed
     run: docker exec ro-nginx sh -c 'touch /etc/x 2>&1; true'
     match: '.*Read-only file system.*'

@@ -113,7 +113,7 @@ $ docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' sleeper
 exited 137
 ```
 
-Exit code `137` is 128 plus 9, the number of `SIGKILL`. Programs that handle `SIGTERM`, such as nginx, stop almost immediately. Module 11 shows how to make your own containers shut down quickly.
+Exit code `137` is 128 plus 9, the number of `SIGKILL`. Programs that handle `SIGTERM`, such as nginx, stop almost immediately. [[production]] shows how to make your own containers shut down quickly.
 
 ```quiz
 id: stop-default

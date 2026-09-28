@@ -134,7 +134,7 @@ xtgydt9466cb8u623sc3vcr1x     node2      Ready     Active                       
 
 - `*` marks the node you are on.
 - **STATUS** is whether the managers hear from the node: `Ready` or `Down`.
-- **AVAILABILITY** is whether it takes new work: `Active`, `Pause` or `Drain` (Lesson 7).
+- **AVAILABILITY** is whether it takes new work: `Active`, `Pause` or `Drain` ([[swarm-operations]]).
 - **MANAGER STATUS** is empty for workers, and `Leader` or `Reachable` for managers.
 
 Node and service commands work only on a manager. On a worker, `docker node ls` fails with *This node is not a swarm manager*.

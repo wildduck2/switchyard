@@ -1,7 +1,7 @@
 ---
 id: containerize-the-api
 title: Containerize the API
-summary: Write the API's Dockerfile the way Modules 4, 10 and 11 taught. A small base, a numeric non-root user, code the app cannot change, an exec-form command that handles SIGTERM, and a healthcheck that needs no extra tools. Then lint it, build it, and prove each of those properties on the image alone, before any Compose file exists.
+summary: Write the API's Dockerfile the way [[writing-dockerfiles]], [[security]] and [[production]] taught. A small base, a numeric non-root user, code the app cannot change, an exec-form command that handles SIGTERM, and a healthcheck that needs no extra tools. Then lint it, build it, and prove each of those properties on the image alone, before any Compose file exists.
 minutes: 14
 objectives:
   - Write a Dockerfile that passes `docker build --check` without warnings
@@ -62,16 +62,16 @@ Every line is a decision from an earlier module:
 
 | Line | Why |
 | --- | --- |
-| `FROM python:3.12-alpine` | Python and nothing else, pinned to a minor version (Modules 3 and 11) |
-| `LABEL org.opencontainers.image.*` | says what the image is and which version, for anyone inspecting it later (Module 11) |
+| `FROM python:3.12-alpine` | Python and nothing else, pinned to a minor version ([[images-and-registries]] and [[production]]) |
+| `LABEL org.opencontainers.image.*` | says what the image is and which version, for anyone inspecting it later ([[production]]) |
 | `PYTHONDONTWRITEBYTECODE=1` | Python will not try to write `__pycache__` next to the code, which a read-only filesystem would refuse anyway (Lesson 4) |
-| `PYTHONUNBUFFERED=1` | output reaches `docker logs` at once instead of sitting in a buffer (Module 9) |
-| `adduser -D -H -u 10001 app` | a user with a fixed ID, no password and no home directory (Module 10) |
+| `PYTHONUNBUFFERED=1` | output reaches `docker logs` at once instead of sitting in a buffer ([[debugging]]) |
+| `adduser -D -H -u 10001 app` | a user with a fixed ID, no password and no home directory ([[security]]) |
 | `COPY app.py .` | only the application; the files stay owned by root, so the app can read its code but not change it |
 | `USER 10001` | numeric, so any runtime can verify "not root" without looking up a name |
-| `EXPOSE 8000` | documents the port; it publishes nothing (Module 7) |
-| `HEALTHCHECK ...` | checks the API with its own runtime, in exec form, probing every second while it starts (Module 11) |
-| `CMD ["python", "app.py"]` | exec form: Python is PID 1 and its `SIGTERM` handler runs on `docker stop` (Module 11) |
+| `EXPOSE 8000` | documents the port; it publishes nothing ([[networking]]) |
+| `HEALTHCHECK ...` | checks the API with its own runtime, in exec form, probing every second while it starts ([[production]]) |
+| `CMD ["python", "app.py"]` | exec form: Python is PID 1 and its `SIGTERM` handler runs on `docker stop` ([[production]]) |
 
 A few of these deserve a second look.
 

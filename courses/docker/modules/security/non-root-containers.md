@@ -157,7 +157,7 @@ checks:
     expect: |-
       <h1>non-root</h1>
       10001
-    wait: 2
+    within: 20
 solution: |
   mkdir -p /root/lab/m10/nonroot && cd /root/lab/m10/nonroot
   echo '<h1>non-root</h1>' > index.html

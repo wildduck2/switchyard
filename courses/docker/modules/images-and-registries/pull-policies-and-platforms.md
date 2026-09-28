@@ -137,7 +137,7 @@ linux/arm64
 
 The rows with 0B are platforms the index lists but you have not downloaded.
 
-Running an image built for another CPU only works if the host can **emulate** that CPU. Docker Desktop ships with QEMU emulation. A plain Linux host without it fails with `exec format error`. Emulation works, but it is much slower, so production hosts should run images built for their own architecture. Module 5 builds images for several platforms at once.
+Running an image built for another CPU only works if the host can **emulate** that CPU. Docker Desktop ships with QEMU emulation. A plain Linux host without it fails with `exec format error`. Emulation works, but it is much slower, so production hosts should run images built for their own architecture. [[buildkit-builds]] builds images for several platforms at once.
 
 ```warning Apple Silicon and amd64-only images
 Some images are published only for `linux/amd64`. On an ARM Mac, Docker Desktop runs them under emulation and prints a platform warning. They work, but slowly, and some programs misbehave. Prefer images that list `linux/arm64`.

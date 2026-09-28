@@ -54,7 +54,7 @@ docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}'
 docker stats --no-stream --format json
 ```
 
-The numbers come from the kernel's control groups, the same mechanism that enforces the limits from Module 2.
+The numbers come from the kernel's control groups, the same mechanism that enforces the limits from [[configuring-containers]].
 
 ```quiz
 id: cpu-percent

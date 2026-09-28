@@ -52,7 +52,7 @@ $ docker image history --no-trunc leaky | grep -o 'API_TOKEN=[^ ]*'
 API_TOKEN=s3cr3t-token-123
 ```
 
-`ENV` is worse: the value sits in the image configuration and in every container's environment. `COPY`ing a key file and deleting it later leaves it in the earlier layer, as Module 4 showed. Docker's `SecretsUsedInArgOrEnv` build check warns when an `ARG` or `ENV` name looks like a secret.
+`ENV` is worse: the value sits in the image configuration and in every container's environment. `COPY`ing a key file and deleting it later leaves it in the earlier layer, as [[writing-dockerfiles]] showed. Docker's `SecretsUsedInArgOrEnv` build check warns when an `ARG` or `ENV` name looks like a secret.
 
 ## Secret mounts
 

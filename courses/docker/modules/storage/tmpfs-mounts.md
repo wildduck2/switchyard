@@ -25,7 +25,7 @@ resources:
   - title: "docker container run: --read-only"
     url: https://docs.docker.com/reference/cli/docker/container/run/#read-only
     kind: reference
-    note: "Make the whole root filesystem read-only. Module 10 builds on it."
+    note: "Make the whole root filesystem read-only. [[security]] builds on it."
   - title: "Runtime metrics"
     url: https://docs.docker.com/engine/containers/runmetrics/
     kind: docs
@@ -102,7 +102,7 @@ tmp-ok
 touch: /etc/x: Read-only file system
 ```
 
-An attacker who gets into such a container cannot modify its programs, and nothing it writes survives a restart. Module 10 returns to this.
+An attacker who gets into such a container cannot modify its programs, and nothing it writes survives a restart. [[security]] returns to this.
 
 ```quiz
 id: tmpfs-lifetime

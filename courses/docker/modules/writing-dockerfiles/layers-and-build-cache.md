@@ -36,7 +36,7 @@ resources:
 
 ## Which steps make layers
 
-Instructions that change the filesystem, `RUN`, `COPY` and `ADD`, each produce a **layer**. Instructions that only change configuration, like `ENV`, `CMD`, `EXPOSE`, `LABEL` and `WORKDIR` (beyond creating the folder), produce none. That is the 0B rows you read in `docker image history` in Module 3.
+Instructions that change the filesystem, `RUN`, `COPY` and `ADD`, each produce a **layer**. Instructions that only change configuration, like `ENV`, `CMD`, `EXPOSE`, `LABEL` and `WORKDIR` (beyond creating the folder), produce none. That is the 0B rows you read in `docker image history` in [[images-and-registries]].
 
 Because layers are stacked and immutable, **a file deleted in a later layer still weighs what it weighed in the earlier one**. The later layer only hides it:
 
@@ -55,7 +55,7 @@ $ docker image history --format '{{.Size}}\t{{.CreatedBy}}' layer-waste | head -
 21MB    RUN /bin/sh -c dd if=/dev/urandom of=/big.bin bs=1M count=20
 ```
 
-Temporary files, package caches and build tools must be removed **in the same `RUN`** that created them, or kept out of the final image entirely with a multi-stage build (Module 5).
+Temporary files, package caches and build tools must be removed **in the same `RUN`** that created them, or kept out of the final image entirely with a multi-stage build ([[buildkit-builds]]).
 
 ## How the cache decides
 
@@ -123,7 +123,7 @@ When you want fresh results:
 | Command | Effect |
 | --- | --- |
 | `docker build --no-cache .` | ignore the cache for every step |
-| `docker build --no-cache-filter NAME .` | ignore it for one build stage (Module 5) |
+| `docker build --no-cache-filter NAME .` | ignore it for one build stage ([[buildkit-builds]]) |
 | `docker builder prune` | delete unused build cache to free disk space |
 | `docker buildx du` | show how much space the build cache uses |
 

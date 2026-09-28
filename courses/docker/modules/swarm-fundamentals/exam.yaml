@@ -1,0 +1,343 @@
+id: swarm-fundamentals-exam
+title: "[[swarm-fundamentals]] exam: Swarm fundamentals"
+intro: |
+  Two parts. The theory part draws 15 questions from a pool of 26 and gives you 20 minutes. The practical part asks you to run services, a stack and a release on a three-node swarm, graded by inspecting the swarm. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-quorum-5
+    question: A swarm has 5 managers. How many can fail while it can still change its state?
+    options:
+      - text: "2"
+        correct: true
+      - "1"
+      - "3"
+      - "4"
+    explain: Three of five is still a majority.
+
+  - id: e-even-managers
+    question: Why is 4 managers no better than 3?
+    options:
+      - text: Both survive only one failure, and 4 need more of them to agree
+        correct: true
+      - Raft cannot run with an even number
+      - The fourth manager is always a worker
+      - Four managers split into two swarms
+    explain: A majority of 4 is 3, so losing 2 stops the swarm, just as with 3.
+
+  - id: e-token
+    question: What does the token in `docker swarm join --token …` decide?
+    options:
+      - text: Which swarm the node joins, and whether as a worker or a manager
+        correct: true
+      - Only the swarm; the role is chosen later
+      - The node's hostname
+      - How many tasks the node may run
+    explain: There is one token per role. Rotate a leaked one with `docker swarm join-token --rotate`.
+
+  - id: e-ports
+    question: Which port do nodes use to reach a manager for cluster management?
+    options:
+      - text: 2377/tcp
+        correct: true
+      - 2375/tcp
+      - 4789/udp
+      - 7946/udp
+    explain: 7946 is for nodes finding each other, and 4789/udp carries overlay traffic.
+
+  - id: e-worker-cli
+    question: What happens when you run `docker service ls` on a worker?
+    options:
+      - text: It fails, because only managers hold the cluster state
+        correct: true
+      - It lists the services the worker runs
+      - It forwards the command to the leader
+      - It lists every service, read-only
+    explain: Run swarm commands on a manager, or point the CLI at one with `-H` or a context.
+
+  - id: e-task-dies
+    question: A node running `web.2` dies. What does the swarm do?
+    options:
+      - text: It creates a new task for slot 2 on another node
+        correct: true
+      - It moves the `web.2` task to another node
+      - Nothing until the node comes back
+      - It lowers web's replica count to match
+    explain: Tasks never move. The swarm replaces them to reach the desired state again.
+
+  - id: e-replicas-column
+    question: "`docker service ls` shows `REPLICAS 2/3` for a service. What does it mean?"
+    options:
+      - text: 2 tasks are running out of 3 wanted
+        correct: true
+      - 2 of 3 nodes have the image
+      - The service was scaled twice
+      - 2 tasks failed out of 3
+    explain: "`docker service ps` shows what the missing one is doing, and its error."
+
+  - id: e-global
+    question: Which service fits `--mode global`?
+    options:
+      - text: A log shipper every node needs
+        correct: true
+      - A web app that must run 5 copies
+      - A database migration that runs once
+      - A service with one replica on the manager
+    explain: Global runs one task on every node, including nodes that join later. A migration fits `replicated-job`.
+
+  - id: e-restart-default
+    question: A task's container exits with code 0. With the default restart policy, what happens?
+    options:
+      - text: The swarm starts a new task after 5 seconds
+        correct: true
+      - Nothing; exit code 0 means success
+      - The service is removed
+      - The node restarts the same container at once
+    explain: The default condition is `any`, with a 5 second delay.
+
+  - id: e-mesh
+    question: Service `hello` publishes port 8081 and has one task, on node3. What answers on `node1:8081`?
+    options:
+      - text: node1 forwards the connection to the task on node3
+        correct: true
+      - Nothing, because node1 runs no task
+      - node1 starts a task of its own
+      - Only the manager answers
+    explain: The routing mesh opens a published port on every node.
+
+  - id: e-host-mode
+    question: Why publish a port with `mode=host` instead of through the routing mesh?
+    options:
+      - text: The app sees real client addresses, and only nodes with a task open the port
+        correct: true
+      - It is the only way to publish UDP
+      - It spreads connections more evenly
+      - It lets two services share a port on every node
+    explain: The mesh forwards connections, so apps behind it see internal addresses.
+
+  - id: e-tasks-dns
+    question: On an overlay network, what does the name `tasks.api` resolve to?
+    options:
+      - text: The address of every task of the service api
+        correct: true
+      - The service's virtual IP
+      - The manager running api
+      - Nothing; only `api` resolves
+    explain: "`api` alone gives the virtual IP, which balances across the tasks."
+
+  - id: e-attachable
+    question: What does `--attachable` on an overlay network allow?
+    options:
+      - text: Plain containers can join it with `docker run --network`
+        correct: true
+      - Services on other swarms can use it
+      - Its traffic is encrypted
+      - Workers can create services on it
+    explain: Without it, only services use the network.
+
+  - id: e-overlay-encryption
+    question: Is traffic between nodes on an overlay network encrypted by default?
+    options:
+      - text: No; create the network with `--opt encrypted` for IPsec
+        correct: true
+      - Yes, always with TLS
+      - Only for services with secrets
+      - Only on manager nodes
+    explain: The swarm's own control traffic uses mutual TLS, but container traffic on an overlay does not, unless you ask.
+
+  - id: e-registry-need
+    question: You build `app:1` on node1 and create a service from it with 3 replicas. What goes wrong?
+    options:
+      - text: Tasks on node2 and node3 are rejected, because they cannot pull `app:1`
+        correct: true
+      - Nothing; node1 shares its images
+      - All three tasks run on node1
+      - The swarm builds the image on each node
+    explain: Every node pulls its own images, so they must come from a registry all nodes reach.
+
+  - id: e-update-order
+    question: What does `--update-order start-first` change?
+    options:
+      - text: The new task starts before the old one stops, so capacity never drops
+        correct: true
+      - The newest nodes are updated first
+      - Tasks restart before the image is pulled
+      - The update starts without waiting for the delay
+    explain: It needs room for one extra task per batch.
+
+  - id: e-failure-default
+    question: A new task fails during a rolling update. What happens with the default settings?
+    options:
+      - text: The update pauses, leaving old and new tasks mixed
+        correct: true
+      - The swarm rolls back
+      - The update continues with the next batch
+      - The service is removed
+    explain: Set `--update-failure-action rollback` to undo a failing release on its own.
+
+  - id: e-rollback
+    question: What does `docker service rollback web` restore?
+    options:
+      - text: web's whole previous spec, one step back
+        correct: true
+      - Only the previous image
+      - The spec from when web was created
+      - The last spec that ran without failures
+    explain: It swaps the current and previous spec, so running it twice goes back to where you started.
+
+  - id: e-digest
+    question: Why does `docker service create` record the image's digest next to its tag?
+    options:
+      - text: So every node runs exactly the same image, even if the tag moves later
+        correct: true
+      - To make pulls faster
+      - Because tags are not allowed in services
+      - So the image cannot be deleted
+    explain: A tag can be pushed again. A digest always names the same content.
+
+  - id: e-stack-build
+    question: A stack file has `build:` for one service. What does `docker stack deploy` do?
+    options:
+      - text: Ignores it with a warning; the image must already be in a registry
+        correct: true
+      - Builds the image on the manager
+      - Builds the image on every node
+      - Refuses to deploy
+    explain: "It prints *Ignoring unsupported options: build*. Build and push first."
+
+  - id: e-stack-env
+    question: A stack file uses `${TAG}`, and `TAG=2` is in `.env` next to it. What does `docker stack deploy` use?
+    options:
+      - text: Whatever `TAG` is in the shell, because stacks do not read `.env`
+        correct: true
+      - "2"
+      - The file refuses to deploy
+      - The latest tag
+    explain: Export the variable, or put it on the command line.
+
+  - id: e-stack-prune
+    question: You delete a service from a stack file and deploy it again. What happens to that service?
+    options:
+      - text: It keeps running, unless you deploy with `--prune`
+        correct: true
+      - It is removed
+      - It is scaled to 0
+      - The deploy fails
+    explain: "`docker stack deploy` only creates and updates what the file lists."
+
+  - id: e-depends-on
+    question: How does a stack handle `depends_on`?
+    options:
+      - text: It ignores it; services must retry until what they need answers
+        correct: true
+      - It starts services in that order
+      - It waits for healthchecks
+      - It refuses the file
+    explain: Services start in any order, and tasks move between nodes, so apps must retry anyway.
+
+  - id: e-secret-where
+    question: Where does a task find a secret named `db_password`?
+    options:
+      - text: In the file `/run/secrets/db_password`, kept in memory
+        correct: true
+      - In the environment variable `DB_PASSWORD`
+      - In `/etc/secrets/db_password` on the node's disk
+      - Through `docker secret inspect` inside the container
+    explain: "`--secret source=…,target=…` changes the file name."
+
+  - id: e-secret-rotate
+    question: How do you change the value of a secret that a service uses?
+    options:
+      - text: Create a new secret, swap it in with `docker service update`, then remove the old one
+        correct: true
+      - "`docker secret update db_password`"
+      - Edit the file under `/run/secrets`
+      - Remove the secret and create it again with the same name
+    explain: Secrets cannot be changed, and one in use cannot be removed.
+
+  - id: e-config-vs-secret
+    question: What sets a config apart from a secret?
+    options:
+      - text: Its content can be read back with `docker config inspect`, and it can be mounted anywhere
+        correct: true
+      - Configs are encrypted and secrets are not
+      - Configs can be changed in place
+      - Configs only work in stacks
+    explain: Use configs for files that are not secret, such as an nginx site.
+practical:
+  intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under /root/lab/swarm/exam.
+  tasks:
+    - id: p-service
+      title: A service with an update policy
+      goal: |
+        Create a service **exam-web** with **4 replicas** of `nginx:alpine`, publishing port **8086** to 80. Update it **2 tasks at a time**, rolling back on failure, and allow at most **2 tasks per node**.
+      setup: |
+        @include shared/cluster.sh
+      checks:
+        - name: exam-web runs 4 of 4
+          run: docker service ls --filter name=exam-web --format '{{.Replicas}}'
+          expect: 4/4 (max 2 per node)
+          within: 30
+        - name: 2 at a time, rollback on failure, 2 per node
+          run: docker service inspect -f '{{.Spec.UpdateConfig.Parallelism}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.TaskTemplate.Placement.MaxReplicas}}' exam-web
+          expect: 2 rollback 2
+        - name: node3 serves it on 8086
+          run: wget -qO- -T 3 http://node3:8086 | grep -q 'Welcome to nginx' && echo served
+          expect: served
+      solution: |
+        docker service create --name exam-web --replicas 4 --publish 8086:80 --update-parallelism 2 --update-failure-action rollback --replicas-max-per-node 2 nginx:alpine
+
+    - id: p-stack
+      title: A stack with a config and a secret
+      goal: |
+        The button below writes `/root/lab/swarm/exam/stack/site.conf` and creates the secret **exam_token**. Write `compose.yaml` in the same folder and deploy it as the stack **exam**, with one service **api**:
+
+        - `nginx:alpine`, **2 replicas**, port **8087** published to 80
+        - `site.conf` as a config mounted at `/etc/nginx/conf.d/default.conf`
+        - the existing secret **exam_token**
+      setup: |
+        @include shared/cluster.sh
+        mkdir -p /root/lab/swarm/exam/stack
+        printf 'server {\n  listen 80;\n  location / { return 200 "exam ok\\n"; }\n}\n' > /root/lab/swarm/exam/stack/site.conf
+        docker secret inspect exam_token >/dev/null 2>&1 || printf 's3cret-token' | docker secret create exam_token - >/dev/null
+      checks:
+        - name: exam_api runs 2 of 2
+          run: docker stack services exam --format '{{.Name}} {{.Replicas}}'
+          expect: exam_api 2/2
+          within: 30
+        - name: Every node answers with the configured page
+          run: for n in node1 node2 node3; do wget -qO- -T 3 http://$n:8087; done | tr '\n' ' '
+          expect: exam ok exam ok exam ok
+        - name: A task reads the secret
+          run: n=$(docker service ps exam_api -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f name=exam_api. | head -1) cat /run/secrets/exam_token'
+          expect: s3cret-token
+      solution: |
+        cd /root/lab/swarm/exam/stack
+        printf 'services:\n  api:\n    image: nginx:alpine\n    ports: ["8087:80"]\n    configs:\n      - source: site\n        target: /etc/nginx/conf.d/default.conf\n    secrets: [exam_token]\n    deploy:\n      replicas: 2\nconfigs:\n  site:\n    file: ./site.conf\nsecrets:\n  exam_token:\n    external: true\n' > compose.yaml
+        docker stack deploy --detach=false -c compose.yaml exam
+        cd /root/lab
+
+    - id: p-release
+      title: Release, then back out
+      goal: |
+        The button below runs a registry on port 5000 holding `127.0.0.1:5000/site:1` and `:2`. Create a service **exam-site** with **2 replicas** of `site:1`, publishing **8088** to 80. Update it to `site:2`, then roll it back by hand.
+      setup: |
+        @include shared/cluster.sh
+        @include shared/site.sh
+      checks:
+        - name: exam-site was rolled back
+          run: docker service inspect -f '{{.UpdateStatus.State}}' exam-site
+          expect: rollback_completed
+          within: 40
+        - name: It runs site:1, and its previous spec was site:2
+          run: docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}} {{.PreviousSpec.TaskTemplate.ContainerSpec.Image}}' exam-site | sed -E 's/@sha256:[0-9a-f]{64}//g'
+          expect: 127.0.0.1:5000/site:1 127.0.0.1:5000/site:2
+        - name: node2 serves v1
+          run: wget -qO- -T 3 http://node2:8088
+          expect: v1
+      solution: |
+        docker service create --name exam-site --replicas 2 --publish 8088:80 127.0.0.1:5000/site:1
+        docker service update --image 127.0.0.1:5000/site:2 exam-site
+        docker service rollback exam-site

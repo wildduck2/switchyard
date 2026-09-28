@@ -1,7 +1,7 @@
 ---
 id: cmd-vs-entrypoint
 title: CMD vs ENTRYPOINT
-summary: Module 2 overrode an image's command and entrypoint from the outside. Now write them yourself. Learn how the two combine, why exec form is almost always right, and how to build an image that behaves like a command-line tool with sensible defaults.
+summary: [[configuring-containers]] overrode an image's command and entrypoint from the outside. Now write them yourself. Learn how the two combine, why exec form is almost always right, and how to build an image that behaves like a command-line tool with sensible defaults.
 minutes: 14
 objectives:
   - Write `CMD` and `ENTRYPOINT` in exec form and predict the command they produce together
@@ -34,7 +34,7 @@ resources:
 
 ## Two instructions, one command
 
-A container starts one process. Its argument list is `ENTRYPOINT` followed by `CMD`, just as you saw from the outside in Module 2:
+A container starts one process. Its argument list is `ENTRYPOINT` followed by `CMD`, just as you saw from the outside in [[configuring-containers]]:
 
 - `ENTRYPOINT` is the part that stays: the program the image **is**.
 - `CMD` is the part that is easy to replace: default arguments, which anything after the image name in `docker run` overrides.
@@ -58,7 +58,7 @@ replaced
 Without an `ENTRYPOINT`, `CMD` is the whole command, which is what most images do: `CMD ["nginx", "-g", "daemon off;"]`.
 
 ```diagram entrypoint-and-cmd
-The same rules as in Module 2, now set by your Dockerfile.
+The same rules as in [[configuring-containers]], now set by your Dockerfile.
 ```
 
 ## Exec form and shell form

@@ -36,7 +36,7 @@ resources:
 
 ## Arguments before FROM
 
-Module 4 used `ARG` inside a stage. An `ARG` can also come **before the first `FROM`**, where it can parameterize the base image itself:
+[[writing-dockerfiles]] used `ARG` inside a stage. An `ARG` can also come **before the first `FROM`**, where it can parameterize the base image itself:
 
 ```dockerfile
 ARG ALPINE_VERSION=3.22
@@ -128,7 +128,7 @@ explain: Emulation makes RUN steps many times slower. Cross-compiling keeps them
 
 ## From build argument to runtime
 
-As in Module 4: an `ARG` does not reach the container. Copy it into `ENV` when the application needs it:
+As in [[writing-dockerfiles]]: an `ARG` does not reach the container. Copy it into `ENV` when the application needs it:
 
 ```dockerfile
 ARG APP_VERSION=dev

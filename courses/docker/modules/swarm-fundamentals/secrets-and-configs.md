@@ -32,7 +32,7 @@ resources:
 
 ## Secrets
 
-Module 10 kept secrets out of images and out of `docker inspect`. A swarm has a place built for them. Create a secret on a manager, from a file or from standard input with `-`:
+[[security]] kept secrets out of images and out of `docker inspect`. A swarm has a place built for them. Create a secret on a manager, from a file or from standard input with `-`:
 
 ```sh
 printf 'correct-horse' | docker secret create db_password -
@@ -85,7 +85,7 @@ explain: The secret stays encrypted in the swarm and appears only as an in-memor
 A **config** is the same mechanism for files that are not secret: an nginx site, a logging setup, a feature flag file. Configs are not encrypted in the container, and can be mounted anywhere:
 
 ```sh
-mkdir -p /root/lab/m13/proxy && cd /root/lab/m13/proxy
+mkdir -p /root/lab/swarm/proxy && cd /root/lab/swarm/proxy
 cat > site.conf <<'EOF'
 server {
   listen 80;
@@ -175,7 +175,7 @@ checks:
   - name: A task of app reads correct-horse from the file
     run: n=$(docker service ps app -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f name=app. | head -1) cat /run/secrets/db_password'
     expect: correct-horse
-    wait: 2
+    within: 30
 solution: |
   printf 'correct-horse' | docker secret create db_password -
   docker service create --name app --secret db_password busybox sleep 86400
@@ -185,7 +185,7 @@ solution: |
 id: proxy-config
 title: A config file for nginx
 goal: |
-  Write the nginx site from this lesson to `/root/lab/m13/proxy/site.conf`, store it as a config **site_conf**, and run a service **proxy** from `nginx:alpine` that mounts it as `/etc/nginx/conf.d/default.conf` and publishes port **8084** to 80.
+  Write the nginx site from this lesson to `/root/lab/swarm/proxy/site.conf`, store it as a config **site_conf**, and run a service **proxy** from `nginx:alpine` that mounts it as `/etc/nginx/conf.d/default.conf` and publishes port **8084** to 80.
 hints: ["`--config source=site_conf,target=/etc/nginx/conf.d/default.conf`"]
 setup: |
   @include shared/cluster.sh
@@ -199,9 +199,9 @@ checks:
   - name: Every node answers with the configured page
     run: for n in node1 node2 node3; do wget -qO- -T 3 http://$n:8084; done | tr '\n' ' '
     expect: configured configured configured
-    wait: 2
+    within: 30
 solution: |
-  mkdir -p /root/lab/m13/proxy && cd /root/lab/m13/proxy
+  mkdir -p /root/lab/swarm/proxy && cd /root/lab/swarm/proxy
   printf 'server {\n  listen 80;\n  location / { return 200 "configured\\n"; }\n}\n' > site.conf
   docker config create site_conf site.conf
   docker service create --name proxy --config source=site_conf,target=/etc/nginx/conf.d/default.conf --publish 8084:80 nginx:alpine
@@ -228,7 +228,7 @@ checks:
   - name: The task reads the new password
     run: n=$(docker service ps app -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f name=app. | head -1) cat /run/secrets/db_password'
     expect: battery-staple
-    wait: 2
+    within: 30
 solution: |
   printf 'battery-staple' | docker secret create db_password_v2 -
   docker service update --secret-rm db_password --secret-add source=db_password_v2,target=db_password app

@@ -40,7 +40,7 @@ resources:
 
 ## Walls around a process
 
-From Module 1: a container is a process on the host, started with **namespaces** (its own view of processes, network, mounts and hostname) and **cgroups** (limits on memory, CPU and processes). It shares the host's **kernel**. That makes containers light, and it means a kernel bug or a careless setting can let a process climb over the walls.
+From [[containers-from-zero]]: a container is a process on the host, started with **namespaces** (its own view of processes, network, mounts and hostname) and **cgroups** (limits on memory, CPU and processes). It shares the host's **kernel**. That makes containers light, and it means a kernel bug or a careless setting can let a process climb over the walls.
 
 Docker adds more layers by default, which the next lessons tune:
 

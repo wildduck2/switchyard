@@ -144,7 +144,7 @@ checks:
   - name: The saved IP is net-a's, and it serves nginx
     run: ip=$(cat /root/lab/m07/net-a-ip.txt); [ -n "$ip" ] && [ "$ip" = "$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a)" ] && curl -s "http://$ip/" | grep -o 'Welcome to nginx!' | head -1
     expect: Welcome to nginx!
-    wait: 2
+    within: 20
   - name: Nothing is published
     run: docker port net-a | wc -l
     expect: "0"

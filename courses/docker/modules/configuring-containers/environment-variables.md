@@ -27,7 +27,7 @@ resources:
   - title: "Set environment variables in Compose"
     url: https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/
     kind: docs
-    note: "The same ideas in a Compose file: environment and env_file. Module 8 goes deeper."
+    note: "The same ideas in a Compose file: environment and env_file. [[compose]] goes deeper."
   - title: "Docker Security Cheat Sheet (OWASP)"
     url: https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html
     kind: guide
@@ -169,7 +169,7 @@ staging
 ```
 
 ```warning Environment variables are not secret
-Anyone who can run `docker inspect` on the host sees every variable in plain text. They also show up in crash reports, debug pages and child processes. Keep passwords and keys out of them where you can. Module 10 shows better options.
+Anyone who can run `docker inspect` on the host sees every variable in plain text. They also show up in crash reports, debug pages and child processes. Keep passwords and keys out of them where you can. [[security]] shows better options.
 ```
 
 ```quiz

@@ -33,7 +33,7 @@ resources:
 
 ## Names
 
-Without `--name`, the daemon picks a random name such as `vibrant_cannon` or `eager_hopper`. With `--name web` you get a name you can use in every command: `docker stop web`, `docker logs web`. In Module 7 other containers will reach it by that name too.
+Without `--name`, the daemon picks a random name such as `vibrant_cannon` or `eager_hopper`. With `--name web` you get a name you can use in every command: `docker stop web`, `docker logs web`. In [[networking]] other containers will reach it by that name too.
 
 The rules:
 

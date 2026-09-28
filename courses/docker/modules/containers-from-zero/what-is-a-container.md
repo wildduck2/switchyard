@@ -98,7 +98,7 @@ options:
   - text: namespaces
     correct: true
   - text: seccomp
-    why: seccomp filters which system calls a process may make. It is a security layer on top, covered in Module 10.
+    why: seccomp filters which system calls a process may make. It is a security layer on top, covered in [[security]].
   - text: A hypervisor
     why: Hypervisors run virtual machines, which containers do not need.
 explain: Namespaces isolate what a process can see. cgroups limit how much it can use.

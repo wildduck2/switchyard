@@ -44,7 +44,7 @@ resources:
 
 Containers share one kernel and one pool of hardware. Without limits, a memory leak in one container can push the whole host out of memory, and the kernel then starts killing processes, possibly ones that have nothing to do with the leak. Limits turn "the host is in trouble" into "that one container is in trouble".
 
-Docker enforces limits through **control groups** (cgroups), the kernel feature you met in Module 1. Every container gets its own cgroup, and `docker run` flags set its values.
+Docker enforces limits through **control groups** (cgroups), the kernel feature you met in [[containers-from-zero]]. Every container gets its own cgroup, and `docker run` flags set its values.
 
 ```diagram resource-limits
 ```

@@ -18,7 +18,7 @@ resources:
   - title: "Writing a Dockerfile"
     url: https://docs.docker.com/get-started/docker-concepts/building-images/writing-a-dockerfile/
     kind: docs
-    note: "The repeatable way to produce the same image as a commit. It is where Module 4 starts."
+    note: "The repeatable way to produce the same image as a commit. It is where [[writing-dockerfiles]] starts."
   - title: "Storage drivers"
     url: https://docs.docker.com/engine/storage/drivers/
     kind: docs
@@ -53,7 +53,7 @@ A /opt/app
 A /opt/app/config.txt
 ```
 
-`docker diff` works on running and stopped containers alike. It is a quick way to answer "what did this program actually write?", and to find files that should have gone to a volume instead (Module 6).
+`docker diff` works on running and stopped containers alike. It is a quick way to answer "what did this program actually write?", and to find files that should have gone to a volume instead ([[storage]]).
 
 ```quiz
 id: diff-c
@@ -124,9 +124,9 @@ explain: A Dockerfile is a repeatable, reviewable recipe. A commit is a one-off 
 
 ```mistakes
 - **Committing a container that holds secrets.** Keys or tokens typed into the container become part of the image.
-- **Expecting a commit to include volume data.** Only the writable layer is saved. Volumes, Module 6, stay outside.
+- **Expecting a commit to include volume data.** Only the writable layer is saved. Volumes, [[storage]], stay outside.
 - **Using `-c 'RUN …'`.** Commits cannot run commands.
-- **Building your release process on commits.** Write a Dockerfile, as Module 4 shows.
+- **Building your release process on commits.** Write a Dockerfile, as [[writing-dockerfiles]] shows.
 ```
 
 ## Practice

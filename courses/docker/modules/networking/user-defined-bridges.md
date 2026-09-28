@@ -31,7 +31,7 @@ resources:
   - title: "Networking in Compose"
     url: https://docs.docker.com/compose/how-tos/networking/
     kind: docs
-    note: "Compose creates a user-defined network for every project automatically. Module 8 relies on it."
+    note: "Compose creates a user-defined network for every project automatically. [[compose]] relies on it."
 ---
 
 ## Your own network

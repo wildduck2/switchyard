@@ -110,7 +110,7 @@ pattern: '^docker compose logs (--tail[ =]20|-n 20) api$'
 
 ## Back up the data
 
-A backup is a copy you have **restored** at least once. For a volume, the approach from Module 6 works: a throwaway container mounts the volume read-only and writes an archive to the host. Stop the writer first, so no file changes halfway through the copy:
+A backup is a copy you have **restored** at least once. For a volume, the approach from [[storage]] works: a throwaway container mounts the volume read-only and writes an archive to the host. Stop the writer first, so no file changes halfway through the copy:
 
 ```console
 $ cd /root/lab/m12 && mkdir -p backup

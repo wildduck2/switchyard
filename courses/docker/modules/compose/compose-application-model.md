@@ -181,7 +181,7 @@ checks:
   - name: It serves the nginx page on 8110
     run: curl -s localhost:8110 | grep -o 'Welcome to nginx!' | head -1
     expect: Welcome to nginx!
-    wait: 2
+    within: 20
 solution: |
   mkdir -p /root/lab/m08/hello && cd /root/lab/m08/hello
   printf 'name: hello\nservices:\n  web:\n    image: nginx:alpine\n    ports:\n      - "8110:80"\n' > compose.yaml

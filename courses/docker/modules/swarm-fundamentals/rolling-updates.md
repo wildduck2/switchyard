@@ -41,16 +41,16 @@ docker service create --name registry --publish 5000:5000 registry:3
 Thanks to the routing mesh, `127.0.0.1:5000` reaches it from every node. Docker also treats registries on `127.0.0.0/8` as local and allows plain HTTP to them, so no certificates are needed. Build two versions of a small site and push both:
 
 ```sh
-mkdir -p /root/lab/m13/site/v1 /root/lab/m13/site/v2 && cd /root/lab/m13/site
+mkdir -p /root/lab/swarm/site/v1 /root/lab/swarm/site/v2 && cd /root/lab/swarm/site
 printf 'FROM nginx:alpine\nRUN echo v1 > /usr/share/nginx/html/index.html\n' > v1/Dockerfile
 printf 'FROM nginx:alpine\nRUN echo v2 > /usr/share/nginx/html/index.html\n' > v2/Dockerfile
 docker build -t 127.0.0.1:5000/site:1 v1 && docker push 127.0.0.1:5000/site:1
 docker build -t 127.0.0.1:5000/site:2 v2 && docker push 127.0.0.1:5000/site:2
 ```
 
-This registry keeps its data inside its task's container, which is fine for a lesson. A real one needs a volume on a fixed node, TLS and authentication (Module 3).
+This registry keeps its data inside its task's container, which is fine for a lesson. A real one needs a volume on a fixed node, TLS and authentication ([[images-and-registries]]).
 
-When you create a service, the CLI looks the tag up and records its **digest**, `127.0.0.1:5000/site:1@sha256:…`, so every node runs exactly the same image even if someone pushes a new `:1` later. An update may record the plain tag instead, and `docker service inspect` shows which. Give every release its own tag and never move it, as in Module 11, and a tag always means one image.
+When you create a service, the CLI looks the tag up and records its **digest**, `127.0.0.1:5000/site:1@sha256:…`, so every node runs exactly the same image even if someone pushes a new `:1` later. An update may record the plain tag instead, and `docker service inspect` shows which. Give every release its own tag and never move it, as in [[production]], and a tag always means one image.
 
 ```quiz
 id: no-such-image
@@ -165,7 +165,7 @@ checks:
     expect: 127.0.0.1:5000/site:2
 solution: |
   docker service create --name registry --publish 5000:5000 registry:3
-  mkdir -p /root/lab/m13/site/v1 /root/lab/m13/site/v2 && cd /root/lab/m13/site
+  mkdir -p /root/lab/swarm/site/v1 /root/lab/swarm/site/v2 && cd /root/lab/swarm/site
   printf 'FROM nginx:alpine\nRUN echo v1 > /usr/share/nginx/html/index.html\n' > v1/Dockerfile
   printf 'FROM nginx:alpine\nRUN echo v2 > /usr/share/nginx/html/index.html\n' > v2/Dockerfile
   docker build -t 127.0.0.1:5000/site:1 v1 && docker push 127.0.0.1:5000/site:1
@@ -192,8 +192,9 @@ checks:
     run: docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' site
     match: '127\.0\.0\.1:5000/site:2(@sha256:[0-9a-f]{64})?'
   - name: The update completed
-    run: for i in $(seq 25); do s=$(docker service inspect -f '{{.UpdateStatus.State}}' site); [ "$s" = updating ] || break; sleep 1; done; echo $s
+    run: docker service inspect -f '{{.UpdateStatus.State}}' site
     expect: completed
+    within: 30
   - name: Every node serves v2
     run: for n in node1 node2 node3; do wget -qO- -T 3 http://$n:8082; done | tr '\n' ' '
     expect: v2 v2 v2
@@ -219,8 +220,9 @@ checks:
     run: wget -qO- -T 3 http://127.0.0.1:5000/v2/site/tags/list | jq -r '.tags | index("3") != null'
     expect: "true"
   - name: The update to site:3 was rolled back
-    run: for i in $(seq 25); do s=$(docker service inspect -f '{{.UpdateStatus.State}}' site); case $s in updating|rollback_started) sleep 1 ;; *) break ;; esac; done; echo $s
+    run: docker service inspect -f '{{.UpdateStatus.State}}' site
     expect: rollback_completed
+    within: 40
   - name: site runs version 2 again
     run: docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' site
     match: '127\.0\.0\.1:5000/site:2(@sha256:[0-9a-f]{64})?'
@@ -228,7 +230,7 @@ checks:
     run: wget -qO- -T 3 http://node2:8082
     expect: v2
 solution: |
-  mkdir -p /root/lab/m13/site/v3 && cd /root/lab/m13/site
+  mkdir -p /root/lab/swarm/site/v3 && cd /root/lab/swarm/site
   printf 'FROM nginx:alpine\nCMD ["false"]\n' > v3/Dockerfile
   docker build -t 127.0.0.1:5000/site:3 v3 && docker push 127.0.0.1:5000/site:3
   docker service update --image 127.0.0.1:5000/site:3 site

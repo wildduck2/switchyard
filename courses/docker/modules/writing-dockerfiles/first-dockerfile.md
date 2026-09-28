@@ -37,7 +37,7 @@ resources:
 
 ## From commit to recipe
 
-In Module 3 you made an image by hand: run a container, change it, commit it. A **Dockerfile** writes those steps down instead, so anyone can rebuild the image, the same way, at any time. It is a plain text file of instructions, run top to bottom:
+In [[images-and-registries]] you made an image by hand: run a container, change it, commit it. A **Dockerfile** writes those steps down instead, so anyone can rebuild the image, the same way, at any time. It is a plain text file of instructions, run top to bottom:
 
 ```dockerfile
 FROM alpine:3.22

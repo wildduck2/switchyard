@@ -90,7 +90,7 @@ $ docker run --rm argdemo printenv APP_VERSION
 `ARG` gives a build a parameter with a default. Copying it into `ENV`, as above, is the usual way to make a build-time value visible at run time.
 
 ```warning ARG is not secret either
-Build arguments used by a `RUN` step are recorded in the image history: `docker image history --no-trunc` shows `RUN |1 APP_VERSION=2.5 /bin/sh -c …`. Never pass passwords or tokens with `--build-arg`. Module 5 covers build secrets.
+Build arguments used by a `RUN` step are recorded in the image history: `docker image history --no-trunc` shows `RUN |1 APP_VERSION=2.5 /bin/sh -c …`. Never pass passwords or tokens with `--build-arg`. [[buildkit-builds]] covers build secrets.
 ```
 
 ```quiz
@@ -107,7 +107,7 @@ explain: ARG values do not reach the container's environment, but RUN steps that
 
 ## LABEL and EXPOSE
 
-`LABEL` attaches metadata to the image, exactly like `--label` did for containers in Module 2. Use the standard **OCI keys** so tools understand them:
+`LABEL` attaches metadata to the image, exactly like `--label` did for containers in [[configuring-containers]]. Use the standard **OCI keys** so tools understand them:
 
 ```dockerfile
 LABEL org.opencontainers.image.title="py-web" \
@@ -115,7 +115,7 @@ LABEL org.opencontainers.image.title="py-web" \
       org.opencontainers.image.source="https://github.com/example/py-web"
 ```
 
-`EXPOSE 8000` records that the app listens on port 8000. As Module 2 showed, it publishes nothing by itself; it documents the port and lets `-P` find it. Both end up in the image config:
+`EXPOSE 8000` records that the app listens on port 8000. As [[configuring-containers]] showed, it publishes nothing by itself; it documents the port and lets `-P` find it. Both end up in the image config:
 
 ```console
 $ docker image inspect -f '{{json .Config.Labels}} {{json .Config.ExposedPorts}}' argdemo
@@ -190,7 +190,7 @@ checks:
   - name: The page is served on port 8084
     run: wget -qO- localhost:8084/
     expect: served by python
-    wait: 1
+    within: 20
 solution: |
   mkdir -p /root/lab/m04/pyweb && cd /root/lab/m04/pyweb
   cat > Dockerfile <<'EOF'

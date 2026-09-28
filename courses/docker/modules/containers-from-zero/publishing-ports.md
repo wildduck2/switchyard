@@ -26,7 +26,7 @@ resources:
   - title: "Networking overview"
     url: https://docs.docker.com/engine/network/
     kind: docs
-    note: "The big picture of Docker networking, which Module 7 covers hands-on."
+    note: "The big picture of Docker networking, which [[networking]] covers hands-on."
   - title: "ss(8)"
     url: https://man7.org/linux/man-pages/man8/ss.8.html
     kind: reference
@@ -35,7 +35,7 @@ resources:
 
 ## Why publish
 
-A container has its own network stack. A web server listening on port 80 inside it is not reachable from outside the container, and by default Docker publishes **no** ports. (The Docker host itself can reach containers on their internal IP address; Module 7 covers that.)
+A container has its own network stack. A web server listening on port 80 inside it is not reachable from outside the container, and by default Docker publishes **no** ports. (The Docker host itself can reach containers on their internal IP address; [[networking]] covers that.)
 
 ## -p HOST:CONTAINER
 
@@ -96,7 +96,7 @@ $ curl -s 127.0.0.1:9090 | grep '<p>'
 ```
 
 ```warning Databases and public IPs
-`-p 5432:5432` on a server with a public IP address makes your database reachable from anywhere. Bind it to `127.0.0.1`, or better, do not publish it at all and let only other containers reach it (Module 7).
+`-p 5432:5432` on a server with a public IP address makes your database reachable from anywhere. Bind it to `127.0.0.1`, or better, do not publish it at all and let only other containers reach it ([[networking]]).
 ```
 
 ```quiz

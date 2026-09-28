@@ -49,7 +49,7 @@ Two principles matter more than anything else about images:
 
 ## Containers
 
-A **container** is a runnable instance of an image. When Docker creates a container, it adds a thin read-write layer on top of the image's read-only layers. Everything the container writes goes into that layer, and it is thrown away when the container is removed (Module 6 shows how to keep data).
+A **container** is a runnable instance of an image. When Docker creates a container, it adds a thin read-write layer on top of the image's read-only layers. Everything the container writes goes into that layer, and it is thrown away when the container is removed ([[storage]] shows how to keep data).
 
 ```diagram image-layers
 Many containers can run from one image. The image itself is never modified by them.
@@ -102,7 +102,7 @@ A full image reference has the shape `[HOST[:PORT]/]PATH[:TAG]`, and every part 
 
 So `nginx` means `docker.io/library/nginx:latest`, and `docker/welcome-to-docker` means `docker.io/docker/welcome-to-docker:latest`.
 
-Every image also has a **digest**, `sha256:` followed by a long hash of its content. A tag is a movable label: a publisher can point `latest` at a new build tomorrow. A digest always means exactly the same bytes. Module 3 uses digests to pin images.
+Every image also has a **digest**, `sha256:` followed by a long hash of its content. A tag is a movable label: a publisher can point `latest` at a new build tomorrow. A digest always means exactly the same bytes. [[images-and-registries]] uses digests to pin images.
 
 ```tip Pick images you can trust
 Docker Hub marks trusted content: **Docker Official Images** (curated, the usual starting point), **Docker Hardened Images** (minimal and security focused), **Verified Publisher** images from vetted companies, and **Sponsored Open Source** projects. Check the namespace before you pull. `ngnix` is not `nginx`.

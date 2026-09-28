@@ -5,7 +5,7 @@ summary: Passwords and keys end up in the strangest places, image layers, build 
 minutes: 15
 objectives:
   - List where secrets leak, and show each leak with a command
-  - Pass secrets to builds with secret mounts, recapping Module 5
+  - Pass secrets to builds with secret mounts, recapping [[buildkit-builds]]
   - Give running services secrets as files with Compose `secrets`
   - Use the `_FILE` convention of official images
 sources:
@@ -48,8 +48,8 @@ $ docker inspect -f '{{json .Config.Env}}' leaky
 ```
 
 - **Environment variables** are visible to anyone who can run `docker inspect`, to every process in the container, and in crash dumps and debug pages that print the environment. `ENV` in a Dockerfile is worse: the value ships inside the image.
-- **Build arguments** used by `RUN` steps are recorded in `docker history` (Module 5).
-- **Files copied in and deleted later** stay in the earlier layer (Module 4).
+- **Build arguments** used by `RUN` steps are recorded in `docker history` ([[buildkit-builds]]).
+- **Files copied in and deleted later** stay in the earlier layer ([[writing-dockerfiles]]).
 - **Images pushed to a registry** carry all of the above to everyone who can pull.
 
 Docker's build checks catch the obvious cases: `SecretsUsedInArgOrEnv` warns when an `ARG` or `ENV` name looks like a secret.
@@ -64,7 +64,7 @@ Do not use ARG or ENV instructions for sensitive data (ARG "API_TOKEN")
 
 ## At build time: secret mounts
 
-A short recap of Module 5: `RUN --mount=type=secret,id=token ...` with `docker build --secret id=token,src=token.txt`. The secret exists only while that step runs, and never reaches a layer, the history or the cache.
+A short recap of [[buildkit-builds]]: `RUN --mount=type=secret,id=token ...` with `docker build --secret id=token,src=token.txt`. The secret exists only while that step runs, and never reaches a layer, the history or the cache.
 
 ## At run time: secrets as files
 
@@ -152,7 +152,7 @@ checks:
   - name: The secret file is in the container
     run: docker exec secretdemo-db-1 cat /run/secrets/db_password
     expect: Sup3rS3cret
-    wait: 3
+    within: 20
   - name: The password is not in the container's environment
     run: docker inspect -f '{{json .Config.Env}}' secretdemo-db-1 | grep -c Sup3rS3cret
     expect: "0"

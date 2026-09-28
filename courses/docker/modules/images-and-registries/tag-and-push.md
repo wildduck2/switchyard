@@ -173,7 +173,7 @@ explain: Only loopback addresses are trusted without TLS by default. Anything el
 ```mistakes
 - **Pushing without tagging for the registry.** The name decides the destination. Without a host, it goes to Docker Hub.
 - **Typing a password on the command line.** Use `--password-stdin` or a credential helper.
-- **Losing a local registry's images.** They live in the registry container's storage. Removing the container and its volume removes them (Module 6).
+- **Losing a local registry's images.** They live in the registry container's storage. Removing the container and its volume removes them ([[storage]]).
 - **Marking remote registries as insecure** to avoid setting up TLS.
 ```
 
