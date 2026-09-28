@@ -47,11 +47,11 @@ A **builder** is one BuildKit instance that Buildx can use. Every Docker install
 
 ```console
 $ docker buildx version
-github.com/docker/buildx v0.33.0 f7897eba028583e0071642db3c011e860444f8cf
+github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
 $ docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker
- \_ default    \_ default       running   v0.29.0    linux/amd64 (+4)
+ \_ default    \_ default       running   v0.33.0    linux/amd64 (+2), linux/arm64, linux/ppc64le, linux/s390x, (2 more)
 ```
 
 The `*` marks the builder that `docker build` uses when you do not say otherwise.
@@ -82,12 +82,12 @@ docker ps --filter name=buildx_buildkit
 $ docker buildx ls
 NAME/NODE           DRIVER/ENDPOINT                   STATUS    BUILDKIT   PLATFORMS
 learnbuilder        docker-container
- \_ learnbuilder0    \_ unix:///var/run/docker.sock   running   v0.23.2    linux/amd64 (+4), linux/386
+ \_ learnbuilder0    \_ unix:///var/run/docker.sock   running   v0.32.2    linux/amd64 (+2), linux/arm64, linux/arm (+2), linux/ppc64le, (3 more)
 default*            docker
- \_ default          \_ default                       running   v0.29.0    linux/amd64 (+4)
+ \_ default          \_ default                       running   v0.33.0    linux/amd64 (+2), linux/arm64, linux/ppc64le, linux/s390x, (2 more)
 ```
 
-The builder is an ordinary container named `buildx_buildkit_learnbuilder0`. Choosing a builder:
+The builder is an ordinary container named `buildx_buildkit_learnbuilder0`, started from `moby/buildkit:buildx-stable-1`, so its BuildKit version is not the Engine's. Choosing a builder:
 
 - `docker buildx use learnbuilder` makes it the default for later builds, and `docker buildx use default` switches back.
 - `docker build --builder learnbuilder .` uses it for one build only.
@@ -118,7 +118,7 @@ docker buildx imagetools inspect localhost:5000/learn/multi:1
 
 BuildKit runs the Dockerfile once per platform and pushes an image index. Two things to know:
 
-- Steps that only **copy files** work for any platform. Steps that **run programs** (`RUN`) need either a builder on that architecture or **emulation** through QEMU. Without it, an arm64 `RUN` on an amd64 machine fails with `exit code: 255`. Docker Desktop includes emulation; on Linux, the `tonistiigi/binfmt` image installs it.
+- Steps that only **copy files** work for any platform. Steps that **run programs** (`RUN`) need either a builder on that architecture or **emulation** through QEMU. Without it, an arm64 `RUN` on an amd64 machine fails with `exec format error`. Docker Desktop includes emulation, and so does the `moby/buildkit` image a `docker-container` builder runs; on other Linux hosts, the `tonistiigi/binfmt` image installs it for the default builder. [[multi-platform-and-cache]] looks at both.
 - Emulated builds are slow. Languages that cross-compile, like Go and Rust, can build every platform natively by reading `TARGETARCH`, which Lesson 3 covers.
 
 ```quiz
