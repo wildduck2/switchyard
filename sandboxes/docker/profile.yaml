@@ -10,6 +10,9 @@ prepare: |
   # rootless mode: rootlesskit and dockerd-rootless.sh, from the release that matches the Engine
   engine=$(dockerd --version | sed -E 's/^Docker version ([0-9.]+).*/\1/')
   curl -fsSL "https://download.docker.com/linux/static/stable/$(uname -m)/docker-rootless-extras-$engine.tgz" | tar -xzf - --strip-components=1 -C /usr/local/bin
+  # docker-bench-security, the CIS Docker Benchmark's checks as a shell script, from one pinned commit
+  mkdir -p /opt/docker-bench-security
+  curl -fsSL https://github.com/docker/docker-bench-security/archive/154869da6418089decf7e1ab0cfca0e1cdfc5c49.tar.gz | tar -xzf - --strip-components=1 -C /opt/docker-bench-security
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -123,7 +126,7 @@ reset: |
   # certificates; and no CDI specs
   for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
   cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /usr/local/share/sandbox/subuid /usr/local/share/sandbox/subgid /etc/
-  rm -rf /root/.docker /run/user /run/containers /root/.config/containers /etc/cdi /var/run/cdi
+  rm -rf /opt/docker-bench-security/log /root/.docker /run/user /run/containers /root/.config/containers /etc/cdi /var/run/cdi
   rm -f /usr/local/bin/docker-credential-*
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do
