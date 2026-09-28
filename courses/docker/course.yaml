@@ -766,3 +766,30 @@ modules:
       - id: operate-and-recover
         title: "Operate and recover"
         objective: "Back up the stack's data, diagnose failures from symptoms, and roll back a bad release by digest."
+  - id: capstone-release-pipeline
+    part: Capstones
+    title: "Capstone: a release pipeline to a swarm"
+    outcome: "Ship a signed, attested, multi-platform release through your own registry to a three-node swarm, deploy it by digest with updates that drop no request, and keep serving through a bad release and a lost node, using everything from [[bake]] to [[swarm-operations]]."
+    sandbox: { nodes: 3 }
+    lessons:
+      - id: brief
+        title: "Brief"
+        objective: "Turn a release brief into a registry plan, a key plan and a project layout, and read a service written for containers."
+      - id: bake-the-release
+        title: "Bake the release"
+        objective: "Build a multi-platform image with an SBOM and max provenance from a Bake file, and push it to the swarm's registry."
+      - id: sign-and-publish
+        title: "Sign and publish"
+        objective: "Sign the release's digest with cosign, and see what the registry holds for it."
+      - id: policy-gate
+        title: "The policy gate"
+        objective: "Refuse images that are not pinned by digest, not signed, have no SBOM or have fixable vulnerabilities, before they are deployed."
+      - id: deploy-the-stack
+        title: "Deploy the stack"
+        objective: "Deploy the release to the swarm by digest, with a health check and update and rollback settings."
+      - id: update-and-rollback
+        title: "Update and roll back"
+        objective: "Roll out a new release without dropping a request, and watch a release that fails its health check roll itself back."
+      - id: node-failure-drill
+        title: "Node failure drill"
+        objective: "Lose a node that is a manager, keep serving, and bring the swarm back to full strength."

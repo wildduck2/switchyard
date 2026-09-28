@@ -42,7 +42,7 @@ import {
 import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { AttestationIndex, CooldownTimeline, KeylessSigning, PolicyCheck } from "./supply-chain"
 import { HealthStates, StopSignals, TagScheme } from "./production"
-import { CapstoneArch, ReleaseFlow } from "./capstone"
+import { CapstoneArch, RebalanceOrder, ReleaseFlow, ReleasePipeline } from "./capstone"
 import { DockerInCi, ImagePipeline, PromoteDigest } from "./ci-cd"
 import { K8sConceptsMap, KindNode, Probes, PullPolicy } from "./kubernetes"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
@@ -134,6 +134,8 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "stop-signals": StopSignals,
   "tag-scheme": TagScheme,
   "capstone-arch": CapstoneArch,
+  "release-pipeline": ReleasePipeline,
+  "rebalance-order": RebalanceOrder,
   "release-flow": ReleaseFlow,
   "swarm-cluster": SwarmCluster,
   "routing-mesh": RoutingMesh,

@@ -79,6 +79,8 @@
   "tag-scheme",
   "capstone-arch",
   "release-flow",
+  "release-pipeline",
+  "rebalance-order",
   "swarm-cluster",
   "routing-mesh",
   "rolling-update",
