@@ -132,3 +132,71 @@ export function ExitTriage({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** where container and Engine metrics come from, and what scrapes them */
+export function Metrics({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="The kernel's cgroup files feed the stats API and cAdvisor, dockerd serves its own metrics, and Prometheus scrapes cAdvisor and the Engine"
+      caption={caption}
+    >
+      <Box x={10} y={30} w={200} h={70} tone="plain" label="cgroup files" sub="one directory per container" />
+      <Box x={10} y={190} w={200} h={70} tone="strong" label="dockerd" sub="containers, actions, health" />
+
+      <Box x={280} y={10} w={200} h={56} tone="muted" label="stats API" sub="docker stats, on demand" />
+      <Box x={280} y={100} w={200} h={56} tone="success" label="cAdvisor" sub="container_* series" />
+      <Box x={280} y={200} w={200} h={56} tone="warning" label="metrics-addr :9323" sub="engine_daemon_* series" />
+
+      <Arrow
+        points={[
+          [210, 52],
+          [280, 38],
+        ]}
+      />
+      <Arrow
+        points={[
+          [210, 80],
+          [280, 128],
+        ]}
+      />
+      <Arrow
+        points={[
+          [180, 190],
+          [300, 156],
+        ]}
+        dashed
+        label="names"
+        labelAt={[214, 164]}
+      />
+      <Arrow
+        points={[
+          [210, 228],
+          [280, 228],
+        ]}
+      />
+
+      <Box x={560} y={100} w={190} h={156} tone="accent" label="Prometheus" sub="scrapes, stores, queries" />
+      <Arrow
+        points={[
+          [480, 128],
+          [560, 150],
+        ]}
+        label="scrape"
+        labelAt={[520, 126]}
+      />
+      <Arrow
+        points={[
+          [480, 228],
+          [560, 210],
+        ]}
+        label="scrape"
+        labelAt={[520, 206]}
+      />
+
+      <Text x={380} y={290} anchor="middle" muted size={11}>
+        docker stats shows one moment; Prometheus keeps the history.
+      </Text>
+    </Figure>
+  )
+}

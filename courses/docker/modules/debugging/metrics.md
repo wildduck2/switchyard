@@ -1,0 +1,339 @@
+---
+id: metrics
+title: Engine and container metrics
+summary: "`docker stats` shows one moment. Turn on the Engine's own Prometheus endpoint, read the kernel counters `docker stats` comes from, catch the OOM kills a running container hides, and run cAdvisor and Prometheus to keep every container's numbers over time."
+minutes: 16
+objectives:
+  - Turn on the Engine's metrics endpoint, and know what it counts and what it does not
+  - Read a container's memory, CPU, I/O and network counters from its cgroup and the stats API, and match them to `docker stats`
+  - Find OOM kills in a container that is still running
+  - Run cAdvisor and Prometheus, and query container and Engine metrics
+sources:
+  - title: Collect Docker metrics with Prometheus
+    url: https://docs.docker.com/engine/daemon/prometheus/
+  - title: Runtime metrics
+    url: https://docs.docker.com/engine/containers/runmetrics/
+  - title: Docker Engine API
+    url: https://docs.docker.com/reference/api/engine/
+resources:
+  - title: "cAdvisor"
+    url: https://github.com/google/cadvisor
+    kind: tool
+    note: "Its runtime options, and every container_* metric it exports."
+  - title: "Querying Prometheus"
+    url: https://prometheus.io/docs/prometheus/latest/querying/basics/
+    kind: docs
+    note: "PromQL: choosing series by label, rate() and topk()."
+  - title: "Control Group v2"
+    url: https://docs.kernel.org/admin-guide/cgroup-v2.html
+    kind: reference
+    note: "memory.stat, memory.events, cpu.stat and io.stat, field by field."
+---
+
+## The Engine's own metrics
+
+Metrics come from two places: the Engine counts its containers and what it does with them, and the kernel counts what each container uses. Prometheus can collect both.
+
+```diagram metrics
+```
+
+`metrics-addr` in daemon.json makes dockerd serve its metrics in Prometheus's format. Until it is set nothing listens, and a reload does not pick it up; it takes a restart, which stops the containers that have no restart policy (see [[engine-administration]]):
+
+```console
+$ curl -s localhost:9323/metrics; echo $?
+7
+$ jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
+$ sandbox-dockerd restart
+$ curl -s localhost:9323/metrics | grep '^engine_daemon_container_states'
+engine_daemon_container_states_containers{state="paused"} 0
+engine_daemon_container_states_containers{state="running"} 0
+engine_daemon_container_states_containers{state="stopped"} 1
+```
+
+| Metric | Counts |
+| --- | --- |
+| `engine_daemon_container_states_containers` | containers by state |
+| `engine_daemon_container_actions_seconds` | how long create, start, delete, commit and changes took, as a histogram; each count starts at 1, a zero recorded at startup |
+| `engine_daemon_health_checks_total` | health checks run |
+| `engine_daemon_health_checks_failed_total` | health checks that could not run at all |
+| `engine_daemon_events_total` | events the daemon sent |
+| `engine_daemon_engine_info` | version, kernel, OS and storage driver, as labels on a constant 1 |
+| `builder_builds_triggered_total`, `builder_builds_failed_total` | builds |
+| `swarm_*` | a swarm manager's Raft log, store and dispatcher |
+
+`engine_daemon_health_checks_failed_total` does not count unhealthy results: a check that exits 1 counts in `health_checks_total` only. It counts probes that never ran, such as a `HEALTHCHECK CMD ["/nope"]` whose program is missing, logged with exit code -1.
+
+None of these is about one container's CPU or memory; that comes from the kernel. The endpoint has no authentication either: keep it on `127.0.0.1`, or on an address only Prometheus can reach. `0.0.0.0:9323` serves it to every network the host is on.
+
+```command
+id: engine-states
+question: "The Engine's metrics are on 127.0.0.1:9323. Print its container counts by state, and nothing else."
+accept:
+  - "curl -s localhost:9323/metrics | grep ^engine_daemon_container_states"
+  - "curl -s localhost:9323/metrics | grep '^engine_daemon_container_states'"
+pattern: '^curl (-s|--silent|-sS|-fsS|-fs) (http://)?(localhost|127\.0\.0\.1):9323/metrics \| grep (-E )?[''"]?\^?engine_daemon_container_states(_containers)?[''"]?$'
+placeholder: curl …
+```
+
+## A container's counters
+
+`docker stats` reads each container's cgroup, the files from [[under-the-hood]]. Beside the limits are counters you can read yourself:
+
+```console
+$ docker run -d --name web -m 64m nginx:alpine
+808101c706c005052a8a04bb9b34c25afbb9c8da89079d5572ad0b3ec8bb9f19
+$ cd /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' web)
+$ cat memory.current
+5009408
+$ grep -w inactive_file memory.stat
+inactive_file 32768
+$ docker stats --no-stream --format '{{.MemUsage}}' web
+4.746MiB / 64MiB
+```
+
+MEM USAGE is `memory.current` without `inactive_file`: 5009408 − 32768 = 4976640 bytes, or 4.746 MiB. Inactive file cache is the first memory the kernel takes back when the container nears its limit, so Docker leaves it out.
+
+| File | Holds | In `docker stats` |
+| --- | --- | --- |
+| `memory.current`, `memory.stat` | bytes in use, and by kind: `anon`, `file`, `inactive_file`… | MEM USAGE |
+| `cpu.stat` | `usage_usec`, `user_usec`, `system_usec`; `nr_throttled` and `throttled_usec` under a CPU limit | CPU % |
+| `io.stat` | `rbytes` and `wbytes` for each device | BLOCK I/O |
+| `pids.current` | processes and threads | PIDS |
+| `memory.events` | `oom` and `oom_kill` | nothing |
+
+The counters only grow. CPU % is how much `usage_usec` grew between two readings, as a share of one CPU's time over the same interval, so 100% is one busy core. Network traffic is not in the cgroup but in the container's network namespace, and the host can read it through any of the container's processes:
+
+```console
+$ grep eth0 /proc/$(docker inspect -f '{{.State.Pid}}' web)/net/dev
+  eth0:     876      10    0    0    0     0          0         0      126       3    0    0    0     0       0          0
+```
+
+876 bytes received and 126 sent: NET I/O `876B / 126B`.
+
+## A kill that does not stop the container
+
+At its memory limit, the kernel kills a process in the container. When that is PID 1, the container exits with 137 and `OOMKilled: true`. When it is another process, such as a worker or a command run with `docker exec`, the container keeps running, and `docker ps` says nothing:
+
+```console
+$ docker run -d --name worker -m 32m --memory-swap 32m alpine:3.22 sleep 1d
+4aabe05e596b9c4dfa01f0b6a5ab495bbef1334d7370a61ab2c22db38faa97b7
+$ docker exec worker tail /dev/zero; echo $?
+137
+$ grep oom_kill /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' worker)/memory.events
+oom_kill 1
+$ docker inspect -f '{{.State.Status}} {{.State.OOMKilled}}' worker
+running true
+$ docker events --since 3m --until 0s --filter event=oom
+2026-09-28T08:08:34.423834046Z container oom 4aabe05e596b9c4dfa01f0b6a5ab495bbef1334d7370a61ab2c22db38faa97b7 (image=alpine:3.22, name=worker)
+```
+
+`--memory-swap 32m`, equal to the limit, leaves the container no swap; without it, the container may swap as much again before anything is killed. `OOMKilled` stays true until the container starts again, so it says a kill happened, not that kills continue. `oom_kill` is a counter: read it twice, a few seconds apart, to see whether they do.
+
+```quiz
+id: oom-running
+question: "`docker ps` shows `queue` as Up for three days, and `docker inspect` says `OOMKilled: true`. What happened?"
+options:
+  - text: "A process in queue was killed at the memory limit, but not PID 1"
+    correct: true
+  - text: "queue is about to be killed, and Docker is warning you"
+    why: "OOMKilled reports a kill that happened, not one that is coming."
+  - text: "Nothing: OOMKilled is only meaningful once a container has exited"
+    why: "It is set when the kernel kills any process in the container, and a running container keeps it until it starts again."
+  - text: "PID 1 was killed and restarted by the restart policy"
+    why: "A restart resets OOMKilled, and Up for three days rules it out."
+explain: "memory.events' oom_kill counts the kills; read it twice to see whether they continue."
+```
+
+## The stats API
+
+`docker stats` gets its numbers from `GET /containers/{id}/stats`. `stream=false` asks for a single reply, and `one-shot=true` sends it at once, instead of after the second reading it otherwise takes to fill `precpu_stats`:
+
+```console
+$ curl -s --unix-socket /var/run/docker.sock "http://localhost/containers/web/stats?stream=false&one-shot=true" | jq '{usage: .memory_stats.usage, inactive_file: .memory_stats.stats.inactive_file, limit: .memory_stats.limit, cpu_ns: .cpu_stats.cpu_usage.total_usage, pids: .pids_stats.current}'
+{
+  "usage": 5009408,
+  "inactive_file": 32768,
+  "limit": 67108864,
+  "cpu_ns": 22394000,
+  "pids": 5
+}
+```
+
+These are the files again: `usage` is `memory.current`, and `cpu_ns` is `usage_usec` in nanoseconds. A one-shot reply has no earlier reading, so no CPU % can come from it; without `one-shot`, the reply takes about two seconds and carries both readings.
+
+## cAdvisor
+
+The files and the API show one container at a time, when you ask. cAdvisor reads every container's cgroup continuously, asks the runtime for their names and images, and serves the result on `/metrics`:
+
+```console
+$ docker run -d --name cadvisor -p 8088:8080 --privileged --device /dev/kmsg \
+    -v /:/rootfs:ro -v /var/run:/var/run:ro -v /sys:/sys:ro \
+    -v /var/lib/docker:/var/lib/docker:ro -v /dev/disk:/dev/disk:ro \
+    ghcr.io/google/cadvisor:v0.60.6 \
+    --containerd=/var/run/docker/containerd/containerd.sock --docker_only --store_container_labels=false
+$ curl -s localhost:8088/metrics | grep '^container_memory_working_set_bytes{.*name="web"'
+container_memory_working_set_bytes{id="/docker/808101c706c005052a8a04bb9b34c25afbb9c8da89079d5572ad0b3ec8bb9f19",image="nginx:alpine",name="web"} 4.97664e+06 1790582939566
+```
+
+The working set is usage without inactive file cache, the same 4976640 bytes `docker stats` shows as 4.746MiB. The mounts give cAdvisor the host's cgroups, Docker's data, the runtime sockets and the root filesystem for disk usage. The flags:
+
+- **`--containerd`**. cAdvisor 0.60 finds Docker's containers through containerd, which is at `/run/containerd/containerd.sock` on a host where containerd runs as its own service. The sandbox's dockerd starts its own containerd, under `/var/run/docker/containerd`; without the flag, cAdvisor logs `Registration of the docker container factory failed: unable to create containerd client`, and its series carry cgroup paths but no names.
+- **`--docker_only`** leaves out the host's other cgroups, all but the root's totals.
+- **`--store_container_labels=false`** stops every label of every container and image from becoming a label on every series.
+
+`container_oom_events_total` comes from the kernel log, `/dev/kmsg`. In the sandbox, where Docker itself runs in a container, the log names the cgroup `/docker/<node>/docker/<id>`, which cAdvisor does not match, so the counter stays at 0 here; `memory.events` is right everywhere.
+
+## Keeping the history
+
+Prometheus scrapes both endpoints on a schedule and stores every series:
+
+```yaml
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: docker
+    static_configs:
+      - targets: ["127.0.0.1:9323"]
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["127.0.0.1:8088"]
+```
+
+```console
+$ docker run -d --name prom --network host -v ./prometheus.yml:/etc/prometheus/prometheus.yml:ro prom/prometheus:v3.15.0
+$ curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.health)"'
+cadvisor up
+docker up
+$ curl -s localhost:9090/api/v1/query --data-urlencode 'query=topk(3, container_memory_working_set_bytes{name!=""})' | jq -r '.data.result[] | "\(.metric.name) \(.value[1])"'
+prom 43966464
+cadvisor 19009536
+web 4976640
+```
+
+With `--network host`, Prometheus's `127.0.0.1` is the host's, where the Engine listens; on a bridge network it would be the container's own, with nothing on 9323. The web interface is on port 9090 too. `rate(container_cpu_usage_seconds_total[1m])` turns the CPU counter into cores in use, and `engine_daemon_container_states_containers` graphs how many containers run over time.
+
+## Practice
+
+```task
+id: engine-endpoint
+title: The Engine's endpoint
+goal: |
+  Turn on the Engine's metrics endpoint on port **9323**, on the loopback address only. Keep the rest of `/etc/docker/daemon.json`, and restart the daemon so it takes effect.
+hints:
+  - "`metrics-addr` in daemon.json; `jq '. + {...}'` adds a key and keeps the others."
+  - "A reload leaves it off: `sandbox-dockerd restart`."
+setup: |
+  sandbox-dockerd config-reset >/dev/null 2>&1
+  sandbox-dockerd start >/dev/null
+  mkdir -p /root/lab/m09/metrics
+checks:
+  - name: daemon.json is valid and keeps the mirror
+    run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1 && jq -r '."registry-mirrors"[0]' /etc/docker/daemon.json
+    expect: |-
+      configuration OK
+      http://mirror:5000
+  - name: The Engine serves its metrics on port 9323
+    run: curl -s localhost:9323/metrics | grep -c '^engine_daemon_engine_info'
+    expect: "1"
+  - name: Only on 127.0.0.1
+    run: ss -ltnH 'sport = :9323' | awk '{print $4}'
+    expect: 127.0.0.1:9323
+solution: |
+  jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
+  sandbox-dockerd restart
+```
+
+```task
+id: oom-hunt
+title: The quiet OOM
+goal: |
+  **api**, **cache** and **queue** each have 32 MiB of memory, and all three are Up. One of them keeps losing processes to the OOM killer. Find it, and give it **128 MiB**, without restarting or recreating it. The other two keep their 32 MiB.
+hints:
+  - "`oom_kill` in each container's `memory.events`, or `.State.OOMKilled`."
+  - "`docker update` changes a running container's memory, and asks for `--memory-swap` too when one was set."
+setup: |
+  docker rm -f api cache queue >/dev/null 2>&1
+  mkdir -p /root/lab/m09/metrics
+  for c in api:16 cache:8 queue:40; do
+    docker run -d --name ${c%:*} -m 32m --memory-swap 32m alpine:3.22 sh -c "while true; do dd if=/dev/zero of=/dev/null bs=${c#*:}M count=1 2>/dev/null; sleep 2; done" >/dev/null
+  done
+  docker inspect -f '{{.State.StartedAt}}' queue > /root/lab/m09/metrics/.queue-started
+checks:
+  - name: queue has 128 MiB
+    run: docker inspect -f '{{.HostConfig.Memory}}' queue
+    expect: "134217728"
+  - name: api and cache keep 32 MiB
+    run: docker inspect -f '{{.HostConfig.Memory}}' api cache
+    expect: |-
+      33554432
+      33554432
+  - name: queue was neither restarted nor recreated
+    run: '[ "$(docker inspect -f "{{.State.StartedAt}}" queue)" = "$(cat /root/lab/m09/metrics/.queue-started)" ] && echo same'
+    expect: same
+  - name: No more OOM kills in queue
+    run: |-
+      f=/sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' queue)/memory.events
+      a=$(grep oom_kill "$f"); sleep 5; b=$(grep oom_kill "$f")
+      [ "$a" = "$b" ] && echo none
+    expect: none
+solution: |
+  for c in api cache queue; do echo "$c $(grep oom_kill /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' $c)/memory.events)"; done
+  docker update -m 128m --memory-swap 128m queue
+```
+
+```task
+id: scrape-both
+title: Prometheus for the host
+goal: |
+  The Engine serves its metrics on 127.0.0.1:9323, and **web** runs. Run cAdvisor `ghcr.io/google/cadvisor:v0.60.6` as **cadvisor**, published on port **8088**, and `prom/prometheus:v3.15.0` as **prom**, answering on port **9090**. Its configuration, `/root/lab/m09/metrics/prometheus.yml`, scrapes the Engine as the job `docker` and cAdvisor as the job `cadvisor`, every **5 s**.
+hints:
+  - "The cAdvisor command is in the lesson, `--containerd` flag included."
+  - "Prometheus reaches the Engine's 127.0.0.1 only on the host's network: `--network host`."
+setup: |
+  docker rm -f prom cadvisor web >/dev/null 2>&1
+  jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.default.json > /tmp/daemon.json
+  if cmp -s /tmp/daemon.json /etc/docker/daemon.json; then sandbox-dockerd start >/dev/null; else mv /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart >/dev/null; fi
+  mkdir -p /root/lab/m09/metrics && rm -f /root/lab/m09/metrics/prometheus.yml
+  docker run -d --name web nginx:alpine >/dev/null
+checks:
+  - name: Prometheus scrapes both jobs every 5 s, and both are up
+    run: curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.scrapeInterval) \(.health)"' | sort
+    expect: |-
+      cadvisor 5s up
+      docker 5s up
+    wait: 10
+  - name: Prometheus has web's memory, by name
+    run: curl -s localhost:9090/api/v1/query --data-urlencode 'query=container_memory_working_set_bytes{name="web"}' | jq -r '.data.result[] | "\(.metric.name) \(.metric.image)"'
+    expect: web nginx:alpine
+  - name: cAdvisor is published on 8088
+    run: docker inspect -f '{{.Config.Image}} {{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostPort}}' cadvisor
+    expect: ghcr.io/google/cadvisor:v0.60.6 8088
+solution: |
+  cd /root/lab/m09/metrics
+  cat > prometheus.yml <<'EOF'
+  global:
+    scrape_interval: 5s
+  scrape_configs:
+    - job_name: docker
+      static_configs:
+        - targets: ["127.0.0.1:9323"]
+    - job_name: cadvisor
+      static_configs:
+        - targets: ["127.0.0.1:8088"]
+  EOF
+  docker run -d --name cadvisor -p 8088:8080 --privileged --device /dev/kmsg \
+    -v /:/rootfs:ro -v /var/run:/var/run:ro -v /sys:/sys:ro \
+    -v /var/lib/docker:/var/lib/docker:ro -v /dev/disk:/dev/disk:ro \
+    ghcr.io/google/cadvisor:v0.60.6 \
+    --containerd=/var/run/docker/containerd/containerd.sock --docker_only --store_container_labels=false
+  docker run -d --name prom --network host -v ./prometheus.yml:/etc/prometheus/prometheus.yml:ro prom/prometheus:v3.15.0
+```
+
+```mistakes Common mistakes
+- **Reading `OOMKilled` only on exited containers.** A running container sets it too, when a process other than PID 1 is killed.
+- **Comparing `memory.current` with MEM USAGE.** `docker stats` leaves out inactive file cache.
+- **Reloading to turn on `metrics-addr`.** It takes a restart.
+- **`metrics-addr: 0.0.0.0:9323`.** The endpoint has no authentication; keep it on loopback or a private address.
+- **Reading `health_checks_failed_total` as unhealthy checks.** It counts probes that could not run.
+- **Scraping `127.0.0.1` from a Prometheus on a bridge network.** That is the container's own loopback.
+```

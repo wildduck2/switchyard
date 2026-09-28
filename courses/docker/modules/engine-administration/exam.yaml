@@ -1,0 +1,584 @@
+id: engine-administration-exam
+title: "[[engine-administration]] exam: Engine administration"
+intro: |
+  The practical part asks you to bring back a daemon that does not start, change settings without a restart, move networks into a new address pool, and make containers survive a daemon restart as intended.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-install-method
+    question: "Which way of installing Docker Engine fits a production server you will keep for years?"
+    options:
+      - text: "Docker's apt or dnf repository, pinned to a version"
+        correct: true
+      - "The convenience script from get.docker.com"
+      - "Static binaries copied to /usr/bin"
+      - "Whatever version the distribution's docker.io package has"
+    explain: "The repository gives packages that upgrade with the system, and you choose the version. The script is for throwaway machines and does not upgrade."
+
+  - id: e-install-script
+    question: "Why is the convenience script a poor choice for a server?"
+    options:
+      - text: "It installs the newest release without asking and is not designed to upgrade an existing installation"
+        correct: true
+      - "It installs Docker Desktop instead of Docker Engine"
+      - "It only works on Fedora"
+      - "It leaves the daemon without a socket"
+    explain: "It is fine for a VM you throw away; `--dry-run` shows what it would do."
+
+  - id: e-install-packages
+    question: "Which package provides `dockerd` and its systemd units?"
+    options:
+      - text: "`docker-ce`"
+        correct: true
+      - "`docker-ce-cli`"
+      - "`containerd.io`"
+      - "`docker-compose-plugin`"
+    explain: "docker-ce-cli is the client, containerd.io is containerd and runc, and the plugins add buildx and compose."
+
+  - id: e-install-fedora
+    question: "After installing the packages on Fedora, `docker ps` says it cannot connect to the daemon. What was skipped?"
+    options:
+      - text: "`sudo systemctl enable --now docker`, because Fedora's packages do not start the daemon"
+        correct: true
+      - "Adding the user to the docker group"
+      - "Installing containerd.io separately"
+      - "A reboot"
+    explain: "Only Debian-based distributions start dockerd on installation."
+
+  - id: e-install-conflicts
+    question: "Before installing from Docker's repository on Ubuntu, what should you remove?"
+    options:
+      - text: "The distribution's packages such as docker.io, containerd and runc"
+        correct: true
+      - "The kernel's overlay module"
+      - "systemd's socket units"
+      - "Nothing; the packages replace each other cleanly"
+    explain: "They are different builds of the same software and conflict with Docker's packages."
+
+  - id: e-group-root
+    question: "What does membership in the `docker` group give a user?"
+    options:
+      - text: "The equivalent of root on the host, without a password"
+        correct: true
+      - "Permission to start containers, but not to mount host paths"
+      - "Read-only access to the Docker API"
+      - "Nothing until they also get sudo"
+    explain: "The daemon runs as root and will mount / into a container for anyone who can use the socket."
+
+  - id: e-group-newgrp
+    question: "You ran `sudo usermod -aG docker ci` and, in the same shell as `ci`, still get permission denied. Why?"
+    options:
+      - text: "Group membership applies to new logins; log in again or use `newgrp docker`"
+        correct: true
+      - "The daemon must be restarted to read the group"
+      - "`-aG` removes the user's other groups"
+      - "The socket must be made world-writable"
+    explain: "The shell still has the groups it started with."
+
+  - id: e-json-conflict
+    question: "`docker.service` starts dockerd with `-H fd://`, and you add `\"hosts\"` to daemon.json. What happens on restart?"
+    options:
+      - text: "The daemon refuses to start, because hosts is set both as a flag and in the file"
+        correct: true
+      - "The file wins and the flag is ignored"
+      - "The flag wins and the file is ignored"
+      - "The daemon listens on both, merged"
+    explain: "An option may be set in one place only, even with the same value."
+
+  - id: e-json-validate
+    question: "Which command checks daemon.json without touching the running daemon?"
+    options:
+      - text: "`dockerd --validate --config-file /etc/docker/daemon.json`"
+        correct: true
+      - "`jq . /etc/docker/daemon.json`"
+      - "`docker info --validate`"
+      - "`systemctl reload docker`"
+    explain: "jq only checks the JSON syntax. dockerd --validate also catches unknown keys and wrong types."
+
+  - id: e-json-strings
+    question: "`\"log-opts\": {\"max-file\": 3}` stops the daemon starting. Why?"
+    options:
+      - text: "Every value in log-opts must be a string: `\"3\"`"
+        correct: true
+      - "max-file must be at least 5"
+      - "log-opts needs log-driver in the same file"
+      - "max-file is not a valid option"
+    explain: "The error reads: cannot unmarshal number into … log-opts of type string."
+
+  - id: e-json-reloadable
+    question: "Which settings does a reload (SIGHUP) apply?"
+    options:
+      - text: "`labels`"
+        correct: true
+      - text: "`insecure-registries`"
+        correct: true
+      - text: "`live-restore`"
+        correct: true
+      - "`log-opts`"
+      - "`data-root`"
+    explain: "debug, labels, live-restore, shutdown-timeout, mirrors, insecure registries and a few more reload; log options and data-root need a restart."
+
+  - id: e-json-removed
+    question: "debug was on. You delete `\"debug\": true` from daemon.json and reload. What is the daemon's debug mode?"
+    options:
+      - text: "Still on, because a reload changes only what the file sets"
+        correct: true
+      - "Off, because the key is gone"
+      - "Off until the next container starts"
+      - "The reload fails because a key is missing"
+    explain: "Set `\"debug\": false` and reload, or restart."
+
+  - id: e-json-broken-reload
+    question: "You reload the daemon with a daemon.json that has a trailing comma. What happens?"
+    options:
+      - text: "The log shows `Error reloading configuration` and the daemon keeps its current settings"
+        correct: true
+      - "The daemon stops, and every container with it"
+      - "The daemon applies the keys before the comma"
+      - "The daemon falls back to its defaults"
+    explain: "A reload with a broken file is harmless; a restart with it fails."
+
+  - id: e-json-ignored
+    question: "You change `log-opts` in daemon.json and reload. The log says `Reloaded configuration`. What do new containers get?"
+    options:
+      - text: "The old log-opts, until the daemon restarts"
+        correct: true
+      - "The new log-opts"
+      - "No log-opts at all"
+      - "The new log-opts, and existing containers too"
+    explain: "A reload skips options it cannot apply without saying so. Check docker info or a new container."
+
+  - id: e-root-contents
+    question: "On an installation from Docker's packages with the containerd image store, where are image layers stored?"
+    options:
+      - text: "In containerd's root, /var/lib/containerd"
+        correct: true
+      - "In /var/lib/docker/image"
+      - "In /var/lib/docker/volumes"
+      - "In /run/docker"
+    explain: "data-root does not move them; set root in /etc/containerd/config.toml for that."
+
+  - id: e-root-empty
+    question: "You set `data-root` to a new disk and restarted without copying anything. What does `docker images` show?"
+    options:
+      - text: "Nothing, since the daemon reads only the new, empty directory; the old data is still in the old one"
+        correct: true
+      - "The same images, moved automatically"
+      - "An error until you copy the data"
+      - "The images, but no containers"
+    explain: "Stop the daemon, copy with rsync -aHAX, then start it again."
+
+  - id: e-root-copy
+    question: "Why copy the data root with `rsync -aHAX` rather than `cp -r`?"
+    options:
+      - text: "It keeps owners, permissions, hard links and extended attributes, which overlayfs relies on"
+        correct: true
+      - "It is the only tool that can read /var/lib/docker"
+      - "It compresses the layers"
+      - "It stops the daemon first"
+    explain: "And stop the daemon before copying, so nothing changes underneath."
+
+  - id: e-pools-default
+    question: "Which subnets do Docker's default address pools hand out?"
+    options:
+      - text: "172.17.0.0/16 to 172.31.0.0/16, then /20s of 192.168.0.0/16"
+        correct: true
+      - "10.0.0.0/8 in /24s"
+      - "169.254.0.0/16"
+      - "Whatever the DHCP server offers"
+    explain: "Those overlap many office, VPN and cloud networks, which is why default-address-pools exists."
+
+  - id: e-pools-existing
+    question: "After setting `default-address-pools` and restarting, which networks move into the new pool?"
+    options:
+      - text: "The default bridge and networks created afterwards"
+        correct: true
+      - "Every network, at the restart"
+      - "Only networks with containers"
+      - "None until the host reboots"
+    explain: "Existing user networks keep their subnets until you recreate them."
+
+  - id: e-pools-size
+    question: "`{\"base\": \"10.201.0.0/16\", \"size\": 24}` allows how many networks?"
+    options:
+      - text: "256, of 254 addresses each"
+        correct: true
+      - "24"
+      - "16"
+      - "65,536"
+    explain: "A /16 holds 256 /24 blocks."
+
+  - id: e-mirror-scope
+    question: "What does `registry-mirrors` apply to?"
+    options:
+      - text: "Pulls of Docker Hub images"
+        correct: true
+      - "Pulls from every registry"
+      - "Pushes to Docker Hub"
+      - "Pulls and pushes to private registries"
+    explain: "Other registries are always contacted directly, and pushes go to the registry itself."
+
+  - id: e-mirror-down
+    question: "The mirror in `registry-mirrors` is down. What happens to `docker pull nginx`?"
+    options:
+      - text: "The daemon falls back to Docker Hub"
+        correct: true
+      - "The pull fails until the mirror is back"
+      - "The daemon restarts without the mirror"
+      - "The pull waits in a queue"
+    explain: "A broken mirror slows pulls down; it does not stop them."
+
+  - id: e-insecure-default
+    question: "Which registry can the daemon use over plain HTTP without any configuration?"
+    options:
+      - text: "One at localhost:5000"
+        correct: true
+      - "One at node1:5000"
+      - "One at 10.0.0.5:5000"
+      - "None"
+    explain: "127.0.0.0/8 and ::1 are insecure by default; every other address needs insecure-registries or a trusted certificate."
+
+  - id: e-insecure-better
+    question: "Your registry uses a certificate from the company's private CA. What is the better fix than `insecure-registries`?"
+    options:
+      - text: "Put the CA certificate in /etc/docker/certs.d/<host>:<port>/ca.crt"
+        correct: true
+      - "Add the registry to registry-mirrors"
+      - "Run the registry on localhost"
+      - "Turn off TLS on the registry"
+    explain: "That keeps encryption and verification; insecure-registries turns verification off."
+
+  - id: e-proxy-where
+    question: "Pulls work through the company proxy, but `curl` inside containers cannot reach the internet. Where do the containers' proxy settings go?"
+    options:
+      - text: "In `proxies.default` in the client's ~/.docker/config.json"
+        correct: true
+      - "In `proxies` in daemon.json"
+      - "In the docker.service drop-in"
+      - "In /etc/environment on the host"
+    explain: "The daemon's proxy is for its own connections only; the client adds proxy variables to new containers and builds."
+
+  - id: e-proxy-restart
+    question: "You add `proxies` to daemon.json. What applies it?"
+    options:
+      - text: "A restart of the daemon"
+        correct: true
+      - "A reload of the daemon"
+      - "Nothing; the next pull reads it"
+      - "Restarting every container"
+    explain: "proxies is not on the reload list."
+
+  - id: e-proxy-secret
+    question: "Why not put a proxy password in the client's `proxies` settings?"
+    options:
+      - text: "It is written into each container's configuration, where `docker inspect` shows it"
+        correct: true
+      - "The client rejects URLs with passwords"
+      - "It disables the daemon's proxy"
+      - "It is sent to Docker Hub"
+    explain: "Proxy variables are ordinary environment variables in the container."
+
+  - id: e-restart-137
+    question: "Without live restore, a container running `sleep` shows `Exited (137)` after a daemon restart. Why 137?"
+    options:
+      - text: "sleep ignored its stop signal, so the daemon killed it after its stop timeout: 128 + SIGKILL's 9"
+        correct: true
+      - "The container ran out of memory"
+      - "The restart policy failed 137 times"
+      - "The daemon crashed"
+    explain: "A process that exits on its stop signal lets the daemon stop quickly and exits with its own code."
+
+  - id: e-restart-always
+    question: "Container `batch` has `--restart always` and was stopped with `docker stop`. What happens when the daemon restarts?"
+    options:
+      - text: "It starts again"
+        correct: true
+      - "It stays stopped"
+      - "It is removed"
+      - "It starts only if it exited non-zero"
+    explain: "That is the difference between always and unless-stopped."
+
+  - id: e-restart-onfailure
+    question: "An nginx container with `--restart on-failure` was running when the daemon restarted. It exited 0 on the stop signal. What happens after the restart?"
+    options:
+      - text: "It stays exited, because on-failure restarts only after a non-zero exit"
+        correct: true
+      - "It starts again, like every running container"
+      - "It starts again after a delay"
+      - "It is removed"
+    explain: "Services that must survive daemon restarts want unless-stopped or always."
+
+  - id: e-restart-update
+    question: "How do you change the restart policy of container `api` without recreating it?"
+    options:
+      - text: "`docker update --restart unless-stopped api`"
+        correct: true
+      - "`docker restart --policy unless-stopped api`"
+      - "`docker container set api restart=unless-stopped`"
+      - "Edit its config.v2.json and restart the daemon"
+    explain: "docker update also changes resource limits in place."
+
+  - id: e-shutdown-timeout
+    question: "What does the daemon's `shutdown-timeout` control?"
+    options:
+      - text: "How long the daemon waits for all containers to stop when it stops, 15 seconds by default"
+        correct: true
+      - "How long `docker stop` waits by default"
+      - "How long systemd waits for dockerd to start"
+      - "How long a reload may take"
+    explain: "A container whose own stop timeout plus 5 seconds is longer gets that time instead."
+
+  - id: e-live-patch
+    question: "With live restore on, which upgrade keeps containers running?"
+    options:
+      - text: "29.8.1 to 29.8.2"
+        correct: true
+      - "29.8.1 to 29.9.0"
+      - "29.8.1 to 30.0.0"
+      - "Any upgrade"
+    explain: "Live restore is supported across patch releases only."
+
+  - id: e-live-stopping
+    question: "You add `\"live-restore\": true` to daemon.json and immediately run a restart. Why do the containers stop anyway?"
+    options:
+      - text: "The stopping daemon decides, and it still had live restore off; reload first, then restart"
+        correct: true
+      - "live-restore needs a reboot"
+      - "live-restore only applies to containers created after it"
+      - "The restart ignores daemon.json"
+    explain: "live-restore is on the reload list for exactly this reason."
+
+  - id: e-live-ports
+    question: "With live restore, while dockerd is down, a container's published port does not answer. Why?"
+    options:
+      - text: "The processes that forward published ports belong to dockerd"
+        correct: true
+      - "The container is paused"
+      - "The kernel drops all traffic while dockerd is down"
+      - "Live restore does not cover networking at all"
+    explain: "The container runs; the path to it comes back with the daemon."
+
+  - id: e-logs-journal
+    question: "Where is the Docker daemon's log on an Ubuntu server?"
+    options:
+      - text: "In the journal: `journalctl -u docker.service`"
+        correct: true
+      - "In `docker logs dockerd`"
+      - "In /var/lib/docker/daemon.log"
+      - "In ~/.docker/daemon.log"
+    explain: "systemd collects dockerd's output; containerd has its own unit."
+
+  - id: e-logs-debug
+    question: "You need the daemon's debug output now, without stopping containers. What do you change?"
+    options:
+      - text: "`\"debug\": true` in daemon.json, then a reload"
+        correct: true
+      - "`\"log-level\": \"debug\"`, then a reload"
+      - "`docker --debug` on the client"
+      - "`\"log-format\": \"json\"`, then a reload"
+    explain: "log-level and log-format need a restart; debug reloads."
+
+  - id: e-logs-debug-shows
+    question: "With debug on, what does the daemon log for each `docker` command?"
+    options:
+      - text: "Each API request, with its method and path"
+        correct: true
+      - "The container's stdout"
+      - "The client's shell history"
+      - "Nothing more than before"
+    explain: "`docker ps` shows up as HEAD /_ping and GET /v1.56/containers/json."
+
+  - id: e-logs-stack
+    question: "The daemon hangs. What do you do before restarting it?"
+    options:
+      - text: "Send it SIGUSR1 to write its goroutine stacks to a file"
+        correct: true
+      - "Send it SIGKILL"
+      - "Run `docker system prune`"
+      - "Delete /var/run/docker.pid"
+    explain: "The dump lands in /var/run/docker/goroutine-stacks-<time>.log and the daemon keeps running."
+
+  - id: e-systemd-socket
+    question: "After `systemctl stop docker`, a monitoring tool calls the Docker API. What happens?"
+    options:
+      - text: "docker.socket starts docker.service again"
+        correct: true
+      - "The call fails until you start Docker"
+      - "The call waits for someone to start Docker"
+      - "systemd starts a second daemon"
+    explain: "Stop docker.socket too when Docker must stay down."
+
+  - id: e-systemd-dropin
+    question: "How do you change dockerd's command line on a systemd host so a package upgrade keeps your change?"
+    options:
+      - text: "A drop-in from `systemctl edit docker.service`, with an empty `ExecStart=` before the new one"
+        correct: true
+      - "Edit /usr/lib/systemd/system/docker.service"
+      - "Add the flags to /etc/default/docker"
+      - "Add them to daemon.json under `ExecStart`"
+    explain: "The packaged unit is replaced on upgrade; drop-ins in /etc/systemd/system stay."
+
+  - id: e-systemd-killmode
+    question: "docker.service sets `KillMode=process`. What does it mean for containers when the service stops?"
+    options:
+      - text: "systemd stops only dockerd; what happens to containers is dockerd's decision"
+        correct: true
+      - "systemd kills every container process at once"
+      - "Containers are paused"
+      - "Containers move to containerd.service"
+    explain: "That is what lets live restore keep them running."
+
+  - id: e-upgrade-hold
+    question: "Why run `apt-mark hold docker-ce docker-ce-cli containerd.io` on servers with automatic updates?"
+    options:
+      - text: "So Docker is not upgraded, and restarted, at a time nobody chose"
+        correct: true
+      - "So security fixes for Docker are never installed"
+      - "So containerd is not replaced by runc"
+      - "It is required before any apt install"
+    explain: "Unhold, upgrade on purpose in a window, and hold again."
+
+  - id: e-upgrade-downgrade
+    question: "A minor upgrade went wrong. Why is installing the previous minor version not a reliable way back?"
+    options:
+      - text: "The newer version may have migrated its data, and downgrades across minor releases are not supported"
+        correct: true
+      - "apt refuses to install older versions"
+      - "The old version cannot read daemon.json"
+      - "Docker Hub deletes old images"
+    explain: "Test upgrades on a test host first."
+
+practical:
+  intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under /root/lab/eng/exam.
+  tasks:
+    - id: p-fix
+      title: A daemon that will not start
+      goal: |
+        Someone edited `/etc/docker/daemon.json` and now dockerd does not start. They meant to keep the node's settings and add: the label **role=exam**, the **json-file** log driver rotating at **5m**, and **live restore**. Make the file do that and start the daemon.
+      setup: |
+        sandbox-dockerd config-reset >/dev/null 2>&1
+        mkdir -p /root/lab/eng/exam
+        cat > /etc/docker/daemon.json <<'EOF'
+        {
+          "hosts": ["unix:///var/run/docker.sock"],
+          "registry-mirrors": ["http://mirror:5000"],
+          "labels": ["role=exam"],
+          "log-driver": "json-file",
+          "log-opts": { "max-size": 5m },
+          "live_restore": true
+        }
+        EOF
+        sandbox-dockerd restart >/dev/null 2>&1 || true
+      checks:
+        - name: daemon.json is valid and keeps the mirror
+          run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1 && jq -r '."registry-mirrors"[0]' /etc/docker/daemon.json
+          expect: |-
+            configuration OK
+            http://mirror:5000
+        - name: The daemon runs with the label and live restore
+          run: docker info -f '{{range .Labels}}{{.}} {{end}}{{.LiveRestoreEnabled}}'
+          expect: role=exam true
+        - name: New containers rotate json-file logs at 5m
+          run: docker rm -f exam-probe >/dev/null 2>&1; docker create --name exam-probe alpine >/dev/null && docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}}' exam-probe; docker rm exam-probe >/dev/null
+          expect: json-file 5m
+      solution: |
+        cat > /etc/docker/daemon.json <<'EOF'
+        {
+          "hosts": ["unix:///var/run/docker.sock"],
+          "registry-mirrors": ["http://mirror:5000"],
+          "labels": ["role=exam"],
+          "log-driver": "json-file",
+          "log-opts": { "max-size": "5m" },
+          "live-restore": true
+        }
+        EOF
+        sandbox-dockerd start
+
+    - id: p-reload
+      title: Settings without a restart
+      goal: |
+        A registry runs on the node at **node1:5000**, over plain HTTP. Without restarting dockerd, make the daemon accept that registry and turn on **debug** mode, then push `node1:5000/exam/busybox:1`, which is already tagged. Keep the node's Docker Hub mirror.
+      setup: |
+        sandbox-dockerd config-reset >/dev/null 2>&1
+        sandbox-dockerd start >/dev/null
+        mkdir -p /root/lab/eng/exam
+        docker rm -f registry >/dev/null 2>&1
+        docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker pull -q busybox >/dev/null
+        docker tag busybox node1:5000/exam/busybox:1
+        cat /var/run/docker.pid > /root/lab/eng/exam/.dockerd.pid
+      checks:
+        - name: node1:5000 is insecure, debug is on, and the mirror stays
+          run: docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -r '.["node1:5000"].Secure, .["docker.io"].Mirrors[0]' && docker info -f '{{.Debug}}'
+          expect: |-
+            false
+            http://mirror:5000/
+            true
+        - name: The registry has exam/busybox:1
+          run: curl -s --max-time 3 node1:5000/v2/exam/busybox/tags/list
+          expect: '{"name":"exam/busybox","tags":["1"]}'
+        - name: dockerd was not restarted
+          run: '[ "$(cat /var/run/docker.pid)" = "$(cat /root/lab/eng/exam/.dockerd.pid)" ] && echo same process'
+          expect: same process
+      solution: |
+        jq '. + {"insecure-registries": ["node1:5000"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
+        sandbox-dockerd reload
+        docker push node1:5000/exam/busybox:1
+
+    - id: p-pools
+      title: A new address pool
+      goal: |
+        Make Docker take every network's subnet from **10.210.0.0/16**, in **/26** blocks. The networks **shop** and **admin** must move into the pool too, keeping their names.
+      setup: |
+        sandbox-dockerd config-reset >/dev/null 2>&1
+        sandbox-dockerd start >/dev/null
+        mkdir -p /root/lab/eng/exam
+        docker network rm shop admin >/dev/null 2>&1
+        docker network create shop >/dev/null
+        docker network create admin >/dev/null
+      checks:
+        - name: daemon.json sets one pool, 10.210.0.0/16 in /26s
+          run: jq -c '."default-address-pools"' /etc/docker/daemon.json
+          expect: '[{"base":"10.210.0.0/16","size":26}]'
+        - name: The default bridge, shop and admin are in the pool
+          run: docker network inspect bridge shop admin -f '{{(index .IPAM.Config 0).Subnet}}'
+          match: '(10\.210\.[0-9]+\.[0-9]+/26\s*){3}'
+      solution: |
+        jq '. + {"default-address-pools": [{"base": "10.210.0.0/16", "size": 26}]}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
+        sandbox-dockerd restart
+        docker network rm shop admin
+        docker network create shop
+        docker network create admin
+
+    - id: p-survive
+      title: Through a daemon restart
+      goal: |
+        **web** must be running again by itself after the daemon restarts, and after it crashes. **backup** was stopped on purpose and must stay stopped when the daemon restarts. Keep both containers, and leave live restore off.
+      setup: |
+        sandbox-dockerd config-reset >/dev/null 2>&1
+        sandbox-dockerd start >/dev/null
+        mkdir -p /root/lab/eng/exam
+        docker rm -f web backup >/dev/null 2>&1
+        docker run -d --name web --restart on-failure nginx:alpine >/dev/null
+        docker run -d --name backup --restart always alpine sleep 1d >/dev/null
+        docker stop -t 1 backup >/dev/null
+        docker inspect -f '{{.Id}}' web backup > /root/lab/eng/exam/.ids
+      checks:
+        - name: web and backup are the original containers, and live restore is off
+          run: docker inspect -f '{{.Id}}' web backup | cmp -s - /root/lab/eng/exam/.ids && docker info -f '{{.LiveRestoreEnabled}}'
+          expect: "false"
+        - name: web restarts after a crash
+          run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' web
+          match: 'always|unless-stopped'
+        - name: After a daemon restart, web runs and backup stays stopped
+          run: |-
+            sandbox-dockerd restart >/dev/null 2>&1
+            for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(docker inspect -f '{{.State.Running}}' web)" = true ] && break; sleep 1; done
+            docker inspect -f '{{.Name}} {{.State.Running}}' web backup
+          expect: |-
+            /web true
+            /backup false
+      solution: |
+        docker update --restart unless-stopped web backup

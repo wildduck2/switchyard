@@ -160,3 +160,52 @@ export function ResourceLimits({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** a bind-mounted node is refused by the cgroup; --device adds the rule; CDI adds what a spec lists */
+export function DeviceAccess({ caption }: { caption?: string }) {
+  const rows = [
+    { y: 20, tone: "danger", label: "-v /dev/fuse:/dev/fuse", sub: "the node is there, but the cgroup refuses: Operation not permitted" },
+    { y: 120, tone: "success", label: "--device /dev/fuse", sub: "the node, and a cgroup rule for c 10:229 rwm" },
+    { y: 220, tone: "accent", label: "--device lab.example/fuse=fuse", sub: "CDI: what a spec in /etc/cdi lists: nodes, env, mounts" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 340"
+      label="Three ways to give a container the host's /dev/fuse, a character device with the numbers 10:229. Bind-mounting it with -v puts the node in the container, but the container's cgroup does not allow that device, so opening it fails with Operation not permitted. --device /dev/fuse creates the node and adds a cgroup rule allowing reads, writes and mknod for 10:229. --device with a CDI name, such as lab.example/fuse=fuse, applies what a CDI spec file in /etc/cdi lists for that device: device nodes, environment variables and mounts"
+      caption={caption}
+    >
+      <Box x={10} y={115} w={190} h={80} tone="muted" label="/dev/fuse" sub="c 10:229, on the host" mono />
+      {rows.map((r, i) => (
+        <Box key={r.label} x={300} y={r.y} w={450} h={70} tone={r.tone} label={r.label} sub={r.sub} mono dashed={i === 0} />
+      ))}
+      <Arrow
+        points={[
+          [202, 135],
+          [250, 135],
+          [250, 55],
+          [298, 55],
+        ]}
+        dashed
+        tone="danger"
+      />
+      <Arrow
+        points={[
+          [202, 155],
+          [298, 155],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [202, 175],
+          [250, 175],
+          [250, 255],
+          [298, 255],
+        ]}
+      />
+      <Text x={380} y={322} muted>
+        The cgroup allows devices by type and numbers: creating a node is allowed, opening it is not.
+      </Text>
+    </Figure>
+  )
+}

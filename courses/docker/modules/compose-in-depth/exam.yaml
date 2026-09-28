@@ -1,0 +1,584 @@
+id: compose-in-depth-exam
+title: "[[compose-in-depth]] exam: Compose in depth"
+intro: |
+  The practical part asks you to include another team's application, run bounded replicas with a secret, order an init service and a stop hook, and turn a project into a Helm chart.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-merge-command
+    question: "compose.yaml sets `command: [\"npm\", \"start\"]` and compose.dev.yaml sets `command: [\"npm\", \"run\", \"dev\"]`. What does `-f compose.yaml -f compose.dev.yaml` run?"
+    options:
+      - text: "`npm run dev`"
+        correct: true
+      - "`npm start npm run dev`"
+      - "`npm start`, because the first file wins"
+      - Nothing; Compose reports a conflict
+    explain: A command is replaced as a whole; appending arguments to it would make no sense.
+
+  - id: e-merge-env
+    question: "The first file gives `environment: {A: \"1\", B: \"1\"}` and the second `environment: {B: \"2\"}`. What does the service get?"
+    options:
+      - text: "A=1 and B=2"
+        correct: true
+      - "B=2 only"
+      - "A=1 and B=1"
+      - "A=1, B=1 and B=2"
+    explain: Mappings merge by key; the later file's value wins for keys both set.
+
+  - id: e-merge-ports
+    question: "The first file publishes `8080:80` and the second `80:80` for the same service. What is published?"
+    options:
+      - text: Both ports
+        correct: true
+      - Only 80:80
+      - Only 8080:80
+      - Nothing; the files conflict
+    explain: "Sequences such as ports are appended. Use `!override` to replace the list."
+
+  - id: e-merge-volumes
+    question: "The first file mounts `./html:/usr/share/nginx/html` and `logs:/var/log/nginx`; the second mounts `./dist:/usr/share/nginx/html`. What is mounted?"
+    options:
+      - text: "`./dist` at the web root, and `logs`"
+        correct: true
+      - All three mounts
+      - Only `./dist`
+      - "`./html` at the web root, and `logs`"
+    explain: Volumes merge by their target; the second file's mount at the same target replaces the first.
+
+  - id: e-override-tag
+    question: "An override file must replace a service's whole `ports` list instead of adding to it. What do you write?"
+    options:
+      - text: "`ports: !override [\"9090:80\"]`"
+        correct: true
+      - "`ports: !reset [\"9090:80\"]`"
+      - "`ports: [\"9090:80\"]`; later files always replace lists"
+      - "`x-ports: [\"9090:80\"]`"
+    explain: "`!override` replaces the attribute; `!reset` removes it."
+
+  - id: e-include-paths
+    question: "`include: [payments/compose.yaml]`, and the payments file mounts `./conf`. Which folder is mounted?"
+    options:
+      - text: "`payments/conf`"
+        correct: true
+      - "`conf` next to the including file"
+      - Whichever folder you run Compose in
+      - None; relative paths are not allowed in included files
+    explain: Each included file keeps its own folder for relative paths, and its own .env.
+
+  - id: e-include-vs-f
+    question: "Why does `include` keep another team's Compose file working when `-f` may break it?"
+    options:
+      - text: With -f, every file's relative paths and .env come from the first file's folder
+        correct: true
+      - "-f cannot load files from subfolders"
+      - "-f ignores the second file's services"
+      - include builds the images first
+    explain: include loads the file as an application of its own, with its folder and .env.
+
+  - id: e-extends-copy
+    question: "`mail` extends `worker` from common/worker.yaml, and `worker` has `depends_on: [redis]`. The project has no `redis`. What happens?"
+    options:
+      - text: Compose refuses the project because mail depends on an undefined service
+        correct: true
+      - Compose copies redis from common/worker.yaml too
+      - The dependency is dropped silently
+      - mail starts and redis is pulled automatically
+    explain: extends copies one service, depends_on included, but not the services it refers to.
+
+  - id: e-extends-paths
+    question: "common/worker.yaml gives `worker` the volume `./scripts:/scripts`. A service in the project's compose.yaml extends it. Which folder is mounted?"
+    options:
+      - text: "`common/scripts`"
+        correct: true
+      - "`scripts` next to compose.yaml"
+      - The current directory
+      - None; the volume is not copied
+    explain: Relative paths in an extended service resolve against the file that defines them.
+
+  - id: e-anchor-files
+    question: "compose.yaml defines `x-env: &env`. Can compose.override.yaml use `<<: *env`?"
+    options:
+      - text: No; anchors only exist within the file that defines them
+        correct: true
+      - Yes, once both files are loaded with -f
+      - Only if the override file is included with include
+      - Yes, x- fields are global
+    explain: The YAML parser resolves aliases per file, before Compose merges anything.
+
+  - id: e-x-top
+    question: "Which top-level key does Compose accept without an error?"
+    options:
+      - text: "`x-defaults:`"
+        correct: true
+      - "`defaults:`"
+      - "`_defaults:`"
+      - "`templates:`"
+    explain: "Unknown top-level keys fail with `additional properties 'defaults' not allowed`; extension fields start with `x-`."
+
+  - id: e-merge-lists
+    question: "`x-ports: &ports [\"80:80\"]`. What does `ports: {<<: *ports}` do?"
+    options:
+      - text: It fails; << merges mappings only
+        correct: true
+      - It publishes 80:80
+      - It appends 80:80 to the ports
+      - It ignores the merge key
+    explain: "A list can only be repeated as a whole, with `ports: *ports`."
+
+  - id: e-shallow
+    question: "`x-res: &res {limits: {cpus: \"1\", memory: 256M}}`. A service sets `resources: {<<: *res, limits: {memory: 512M}}`. What are its limits?"
+    options:
+      - text: "memory 512M, and no CPU limit"
+        correct: true
+      - "1 CPU and 512M"
+      - "1 CPU and 256M"
+      - "memory 256M only"
+    explain: The local `limits` replaces the fragment's whole `limits` mapping.
+
+  - id: e-secret-where
+    question: "A service lists the secret `db_pw` in its short form. Where does its container find it?"
+    options:
+      - text: "`/run/secrets/db_pw`"
+        correct: true
+      - "In the environment variable `DB_PW`"
+      - "`/etc/secrets/db_pw`"
+      - "`/db_pw`"
+    explain: "Secrets land in /run/secrets unless target says otherwise; configs land at /<name>."
+
+  - id: e-secret-env
+    question: "Why is a password in `environment:` weaker than a secret?"
+    options:
+      - text: "`docker inspect` shows it, and every child process inherits it"
+        correct: true
+      - Environment variables are limited to 64 characters
+      - Environment variables are not encrypted at rest, but secrets always are
+      - Compose does not pass environment variables to init services
+    explain: A secret is a file only the processes that open it read.
+
+  - id: e-secret-file-mode
+    question: "A secret comes from `file: ./key.txt`, which is mode 600 and owned by root on the host. The service runs as user 1000 and sets `mode: 0444` on the secret. What happens when it reads the secret?"
+    options:
+      - text: Permission denied
+        correct: true
+      - It reads it; mode 0444 applies
+      - Compose refuses to start the service
+      - Compose copies the file with uid 1000
+    explain: A file secret is a bind mount of the host file, with its owner and mode; uid, gid and mode are ignored.
+
+  - id: e-secret-source
+    question: "A top-level secret says `environment: API_TOKEN`. Where does its value come from?"
+    options:
+      - text: The environment of the shell running Compose, or the project's .env
+        correct: true
+      - The container's environment
+      - A file named API_TOKEN
+      - The Engine's configuration
+    explain: The value is read when Compose creates the container, then written into it as a file.
+
+  - id: e-secret-change
+    question: "You change the value of an environment-sourced secret. What makes the running container see it?"
+    options:
+      - text: "`docker compose up -d --force-recreate`"
+        correct: true
+      - "`docker compose up -d`"
+      - "`docker compose restart`"
+      - Nothing; the container sees it at once
+    explain: Copied secrets are written at creation, and up -d sees no change in the service to act on.
+
+  - id: e-config-dollar
+    question: "A config's inline `content` must contain nginx's variable `$host` literally. How do you write it?"
+    options:
+      - text: "`$$host`"
+        correct: true
+      - "`\\$host`"
+      - "`${host}`"
+      - "`$host`; content is never interpolated"
+    explain: "content is interpolated like the rest of the file, so `$$` stands for a literal `$`."
+
+  - id: e-watch-rebuild
+    question: "A watch rule with `action: rebuild` is on a service that only has `image: nginx:alpine`. What is missing?"
+    options:
+      - text: "A `build:` section; rebuild needs something to build"
+        correct: true
+      - A target path
+      - An exec command
+      - Nothing; Compose pulls the image again
+    explain: The other actions work on any service; rebuild needs build:.
+
+  - id: e-watch-detach
+    question: "What do you run to watch a project that already runs, in the background, keeping the terminal?"
+    options:
+      - text: "`docker compose watch --no-up > watch.log 2>&1 &`"
+        correct: true
+      - "`docker compose up -d --watch`"
+      - "`docker compose watch -d`"
+      - "`docker compose start --watch`"
+    explain: "`--watch` cannot be combined with `-d`, and watch has no detached mode of its own."
+
+  - id: e-watch-image
+    question: "You developed for an hour with `sync` rules. What is true of the image?"
+    options:
+      - text: It does not contain the synced changes; build it again before you push
+        correct: true
+      - Compose committed the changes to it
+      - It is rebuilt on every sync
+      - It is removed when watch stops
+    explain: Sync writes into the running container, not into the image.
+
+  - id: e-watch-action
+    question: "A Python service reads settings.toml once at startup. Which action fits a rule for that file?"
+    options:
+      - text: "`sync+restart`"
+        correct: true
+      - "`sync`"
+      - "`restart`"
+      - "`rebuild`"
+    explain: The file must be copied in and the process restarted to read it; a rebuild would work but costs more.
+
+  - id: e-replicas-range
+    question: "A service publishes `8100-8101:80` with `deploy.replicas: 3`. What happens on `up`?"
+    options:
+      - text: Two replicas start; the third fails because all ports are allocated
+        correct: true
+      - All three share port 8100
+      - Compose widens the range to 8102
+      - The third replica starts without a published port
+    explain: Each replica needs its own host port from the range.
+
+  - id: e-replicas-dns
+    question: "`api` runs three replicas. What does another service in the project get when it looks up `api`?"
+    options:
+      - text: The addresses of all three replicas
+        correct: true
+      - The address of the first replica only
+      - A virtual IP that balances between them
+      - An error; the name is ambiguous
+    explain: "The embedded DNS server answers with every replica's address. Swarm's virtual IP is a different thing."
+
+  - id: e-replicas-name
+    question: "Why does Compose reject `container_name: api` on a service with `deploy.replicas: 2`?"
+    options:
+      - text: Container names must be unique, so two replicas cannot share one
+        correct: true
+      - container_name is Swarm-only
+      - Replicas must be set with --scale
+      - container_name needs the project name as a prefix
+    explain: Leave naming to Compose for any service you scale.
+
+  - id: e-reservations
+    question: "Which of these `deploy` settings does plain Compose on one Engine not apply?"
+    options:
+      - text: "`resources.reservations.cpus`"
+        correct: true
+      - "`resources.limits.memory`"
+      - "`replicas`"
+      - "`restart_policy`"
+    explain: "The Engine has no CPU reservation for a single container. `placement` and `update_config` are ignored too."
+
+  - id: e-mix-limits
+    question: "A service has `mem_limit: 256m` and `deploy.resources.limits.cpus: \"0.5\"`. What happens?"
+    options:
+      - text: The file is rejected; mem_limit differs from deploy.resources.limits.memory, which is unset
+        correct: true
+      - Both limits apply
+      - Only the deploy limit applies
+      - Only mem_limit applies
+    explain: Once a service has deploy.resources.limits, keep all its limits there.
+
+  - id: e-gpu
+    question: "What must a GPU device reservation under `deploy.resources.reservations.devices` always include?"
+    options:
+      - text: "`capabilities`, such as `[gpu]`"
+        correct: true
+      - "`device_ids`"
+      - "`count: all`"
+      - "`driver: nvidia`"
+    explain: "Without capabilities the file does not validate. count, device_ids and driver are optional."
+
+  - id: e-init-condition
+    question: "Which condition makes `web` start only after the one-shot `migrate` has exited with code 0?"
+    options:
+      - text: "`service_completed_successfully`"
+        correct: true
+      - "`service_healthy`"
+      - "`service_started`"
+      - "`service_exited`"
+    explain: service_started only waits for the container to start; service_healthy needs a healthcheck on a long-running service.
+
+  - id: e-init-rerun
+    question: "The init service `migrate` exited 0 yesterday. You run `docker compose up -d` again with nothing changed. What does migrate do?"
+    options:
+      - text: It runs again
+        correct: true
+      - Nothing; Compose remembers it completed
+      - It is removed
+      - It runs only if its image changed
+    explain: An exited container is a stopped container, and up starts it again. Make init services idempotent.
+
+  - id: e-init-fail
+    question: "The init service `seed` exits with code 3. What becomes of `web`, which waits for it with `service_completed_successfully`?"
+    options:
+      - text: It is created but not started, and up fails
+        correct: true
+      - It starts anyway after a timeout
+      - It is started and restarted until seed succeeds
+      - It is removed
+    explain: "`up` reports `service \"seed\" didn't complete successfully: exit 3`."
+
+  - id: e-hook-when
+    question: "Which of these runs a service's `pre_stop` hook?"
+    options:
+      - text: "`docker compose down`"
+        correct: true
+      - "`docker stop` on the container"
+      - The container's main process crashing
+      - The Engine restarting the container under its restart policy
+    explain: Hooks belong to Compose; only Compose's stop, down and restart run pre_stop.
+
+  - id: e-hook-user
+    question: "A service runs as `user: \"1000\"`. As whom does its `post_start` hook run, when the hook sets no user?"
+    options:
+      - text: User 1000
+        correct: true
+      - root
+      - The user who runs Compose
+      - nobody
+    explain: Hooks run as the service's user unless the hook sets user.
+
+  - id: e-hook-fail
+    question: "A `post_start` hook exits with status 4. What happens to the container?"
+    options:
+      - text: It keeps running; up reports the failure
+        correct: true
+      - It is stopped
+      - It is restarted until the hook succeeds
+      - It is removed
+    explain: A failing hook does not stop the container, so watch up's output or exit code.
+
+  - id: e-project-precedence
+    question: "The directory is `/srv/web`, compose.yaml has `name: site`, and `.env` sets `COMPOSE_PROJECT_NAME=site-dev`. You run `docker compose -p site-test up -d`. What is the project name?"
+    options:
+      - text: site-test
+        correct: true
+      - site-dev
+      - site
+      - web
+    explain: "-p wins, then COMPOSE_PROJECT_NAME, then name:, then the directory."
+
+  - id: e-project-dir
+    question: "With no other name set, what is the project name of a Compose file in the directory `My.App`?"
+    options:
+      - text: myapp
+        correct: true
+      - My.App
+      - my.app
+      - my-app
+    explain: The directory name is lowercased and characters a project name cannot have are dropped.
+
+  - id: e-project-anywhere
+    question: "You are in /tmp. Which command works without the project's Compose file?"
+    options:
+      - text: "`docker compose -p shop down`"
+        correct: true
+      - "`docker compose -p shop up -d`"
+      - "`docker compose -p shop run web sh`"
+      - "`docker compose -p shop config`"
+    explain: Commands that act on existing containers find them by the project label; creating things needs the file.
+
+  - id: e-instances
+    question: "Which setting stops a Compose file from running twice side by side under different project names?"
+    options:
+      - text: "`ports: [\"8080:80\"]`"
+        correct: true
+      - "A named volume `data`"
+      - "A network `backend`"
+      - "`restart: unless-stopped`"
+    explain: Volumes and networks are prefixed with each project's name; a fixed host port is shared.
+
+  - id: e-bridge-replicas
+    question: "A service has `deploy: {replicas: 3}`. How many replicas does the Deployment Compose Bridge's default transformation writes ask for?"
+    options:
+      - text: "1"
+        correct: true
+      - "3"
+      - "0"
+      - "Conversion fails"
+    explain: "The default templates read scale; set `scale: 3` in the file."
+
+  - id: e-bridge-ports
+    question: "Service `web` publishes `8080:80`. Which Services does Compose Bridge write for it?"
+    options:
+      - text: "`web` on port 80 for the cluster, and `web-published` on port 8080"
+        correct: true
+      - One NodePort Service on 8080
+      - An Ingress for port 8080
+      - "`web` on port 8080 only"
+    explain: The -expose Service keeps service names working inside the cluster; the -published one is what the desktop overlay turns into a LoadBalancer.
+
+  - id: e-bridge-secrets
+    question: "What should you know before committing Compose Bridge's output to a repository?"
+    options:
+      - text: Secret values are in it, only base64-encoded
+        correct: true
+      - It contains your registry password
+      - It is encrypted with your Docker login
+      - It includes the images' layers
+    explain: Keep the output out of version control, or replace the Secret manifests with your cluster's secret handling.
+
+  - id: e-bridge-custom
+    question: "How do you start a transformation of your own from Docker's Kubernetes one?"
+    options:
+      - text: "`docker compose bridge transformations create --from docker/compose-bridge-kubernetes mine`"
+        correct: true
+      - "`docker compose bridge convert --save-templates mine`"
+      - "`docker pull docker/compose-bridge-kubernetes` and edit the image"
+      - "`docker compose config --format templates > mine`"
+    explain: It writes a Dockerfile and the templates, which you change, then use with --templates or build with docker build.
+
+practical:
+  intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/cid/exam.
+  tasks:
+    - id: p-include
+      title: Another team's application
+      goal: |
+        `/root/lab/cid/exam/app/compose.yaml` runs **web** on port 8190. The metrics team keeps its own application in `/root/lab/cid/exam/app/metrics`, with its own `.env` and a relative bind mount. Make a plain `docker compose up -d` in `/root/lab/cid/exam/app` run both applications, without changing any file under `metrics`, and start it. metrics must answer on port 8191.
+      setup: |
+        rm -rf /root/lab/cid/exam/app && mkdir -p /root/lab/cid/exam/app/metrics/html && cd /root/lab/cid/exam/app
+        printf 'services:\n  web:\n    image: nginx:alpine\n    ports: ["8190:80"]\n' > compose.yaml
+        echo 'METRICS_PORT=8191' > metrics/.env
+        echo 'metrics ok' > metrics/html/index.html
+        printf 'services:\n  metrics:\n    image: nginx:alpine\n    ports: ["${METRICS_PORT}:80"]\n    volumes: ["./html:/usr/share/nginx/html:ro"]\n' > metrics/compose.yaml
+        cp metrics/compose.yaml /root/lab/cid/.exam-metrics.yaml
+      checks:
+        - name: compose.yaml includes metrics, whose file is unchanged
+          run: cd /root/lab/cid/exam/app && grep -q '^include:' compose.yaml && cmp -s metrics/compose.yaml /root/lab/cid/.exam-metrics.yaml && docker compose config --services | sort
+          expect: |-
+            metrics
+            web
+        - name: web answers on 8190 and metrics on 8191
+          run: curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 localhost:8190; curl -s --max-time 3 localhost:8191
+          expect: |-
+            200
+            metrics ok
+          within: 15
+      solution: |
+        cd /root/lab/cid/exam/app
+        printf 'include:\n  - metrics/compose.yaml\nservices:\n  web:\n    image: nginx:alpine\n    ports: ["8190:80"]\n' > compose.yaml
+        docker compose up -d
+        cd /root
+
+    - id: p-bounded
+      title: Replicas with a key
+      goal: |
+        In `/root/lab/cid/exam/api`, run a Compose project with service **api** (`nginx:alpine`): **2** replicas published on host ports **8192 to 8193**, each limited to **64 MB** of memory. Give it a secret **api_key**, taken from the variable `API_KEY` of the shell that runs Compose, set to `k-42`. Each replica must find it at `/run/secrets/api_key`, owned by root with mode **0400**.
+      setup: |
+        docker compose -p api down >/dev/null 2>&1
+        rm -rf /root/lab/cid/exam/api && mkdir -p /root/lab/cid/exam/api
+      checks:
+        - name: Two replicas, each limited to 64 MB
+          run: ids=$(docker ps -q --filter label=com.docker.compose.project=api --filter label=com.docker.compose.service=api); echo $ids | wc -w; docker inspect $ids -f '{{.HostConfig.Memory}}' | sort -u
+          expect: |-
+            2
+            67108864
+        - name: The secret comes from API_KEY
+          run: cd /root/lab/cid/exam/api && docker compose config --format json | jq -r '.secrets.api_key.environment'
+          expect: API_KEY
+        - name: Each replica has it, root-owned with mode 0400
+          run: for c in $(docker ps -q --filter label=com.docker.compose.project=api --filter label=com.docker.compose.service=api); do docker exec $c sh -c 'stat -c "%a %U" /run/secrets/api_key; cat /run/secrets/api_key; echo'; done | sort -u
+          expect: |-
+            400 root
+            k-42
+        - name: Ports 8192 and 8193 answer
+          run: for p in 8192 8193; do curl -s -o /dev/null -w '%{http_code} ' --max-time 3 localhost:$p; done
+          expect: "200 200"
+          within: 15
+      solution: |
+        cd /root/lab/cid/exam/api
+        cat > compose.yaml <<'EOF'
+        services:
+          api:
+            image: nginx:alpine
+            ports: ["8192-8193:80"]
+            deploy:
+              replicas: 2
+              resources:
+                limits:
+                  memory: 64M
+            secrets:
+              - source: api_key
+                mode: 0400
+        secrets:
+          api_key:
+            environment: API_KEY
+        EOF
+        API_KEY=k-42 docker compose up -d
+        cd /root
+
+    - id: p-init-hooks
+      title: Migrate first, say goodbye last
+      goal: |
+        In `/root/lab/cid/exam/jobs`, run a project with a named volume **state** and two services:
+
+        - **migrate** (`alpine`) writes `v2` to `/state/schema` in the volume and exits 0;
+        - **app** (`nginx:alpine`) mounts the volume at `/state`, starts only after **migrate** has completed successfully, and has a `pre_stop` hook that writes `bye` to `/state/bye`.
+      setup: |
+        docker compose -p jobs down -v >/dev/null 2>&1
+        rm -rf /root/lab/cid/exam/jobs && mkdir -p /root/lab/cid/exam/jobs
+      checks:
+        - name: app waits for migrate, which exited 0
+          run: cd /root/lab/cid/exam/jobs && docker compose config --format json | jq -r '.services.app.depends_on.migrate.condition' && docker inspect jobs-migrate-1 -f '{{.State.Status}} {{.State.ExitCode}}'
+          expect: |-
+            service_completed_successfully
+            exited 0
+        - name: app sees the schema
+          run: docker exec jobs-app-1 cat /state/schema
+          expect: v2
+        - name: Stopping app runs the pre_stop hook
+          run: cd /root/lab/cid/exam/jobs && docker compose stop app >/dev/null 2>&1 && docker run --rm -v jobs_state:/s alpine cat /s/bye; docker compose start app >/dev/null 2>&1
+          expect: bye
+      solution: |
+        cd /root/lab/cid/exam/jobs
+        cat > compose.yaml <<'EOF'
+        services:
+          migrate:
+            image: alpine
+            command: sh -c 'echo v2 > /state/schema'
+            volumes: [state:/state]
+          app:
+            image: nginx:alpine
+            volumes: [state:/state]
+            depends_on:
+              migrate:
+                condition: service_completed_successfully
+            pre_stop:
+              - command: sh -c 'echo bye > /state/bye'
+        volumes:
+          state:
+        EOF
+        docker compose up -d
+        cd /root
+
+    - id: p-helm
+      title: A Helm chart
+      goal: |
+        `/root/lab/cid/exam/shop/compose.yaml` describes project **shop**, whose **api** has `deploy.replicas: 3`. Generate a Helm chart for it in `/root/lab/cid/exam/shop/chart`, in which the **api** Deployment asks for **3** replicas.
+      setup: |
+        rm -rf /root/lab/cid/exam/shop && mkdir -p /root/lab/cid/exam/shop
+        printf 'name: shop\nservices:\n  web:\n    image: nginx:alpine\n    ports: ["8080:80"]\n  api:\n    image: traefik/whoami\n    deploy:\n      replicas: 3\n' > /root/lab/cid/exam/shop/compose.yaml
+      checks:
+        - name: chart is a Helm chart named shop
+          run: cd /root/lab/cid/exam/shop/chart && awk '$1 == "name:" {print $2; exit}' Chart.yaml && ls values.yaml templates/api-deployment.yaml
+          expect: |-
+            shop
+            templates/api-deployment.yaml
+            values.yaml
+        - name: The api Deployment asks for 3 replicas
+          run: awk '$1 == "replicas:" {print $2}' /root/lab/cid/exam/shop/chart/templates/api-deployment.yaml
+          expect: "3"
+      solution: |
+        cd /root/lab/cid/exam/shop
+        printf 'name: shop\nservices:\n  web:\n    image: nginx:alpine\n    ports: ["8080:80"]\n  api:\n    image: traefik/whoami\n    scale: 3\n' > compose.yaml
+        docker compose bridge convert -t docker/compose-bridge-helm -o chart -y
+        cd /root

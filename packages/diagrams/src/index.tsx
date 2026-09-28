@@ -2,7 +2,7 @@
  * Small SVG toolkit for lesson diagrams. Colors come from theme tokens, so diagrams
  * work in light and dark mode.
  */
-import { type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react"
 
 import { cn } from "@gentleduck/libs/cn"
 
@@ -30,6 +30,12 @@ function useScrollEdges() {
   return { ref, edges }
 }
 
+/**
+ * What the host app adds around every figure: `action` sits in the card's corner (the app's
+ * enlarge button), and `large` draws the figure to fill a dialog instead of the text column.
+ */
+export const FigureContext = createContext<{ action?: ReactNode; large?: boolean }>({})
+
 export function Figure({
   children,
   caption,
@@ -45,11 +51,15 @@ export function Figure({
 }) {
   // below minWidth the diagram scrolls instead of shrinking; fade the side that has more
   const { ref, edges } = useScrollEdges()
+  const { action, large } = useContext(FigureContext)
   const fade = edges.start || edges.end
+  // enlarged, never below the drawing's own size, so a phone pans across it at full size
+  const least = large ? Math.max(minWidth, Number(viewBox.split(/\s+/)[2]) || 0) : minWidth
   const mask = `linear-gradient(to right, ${edges.start ? "transparent, #000 40px" : "#000"}, ${edges.end ? "#000 calc(100% - 40px), transparent" : "#000"})`
   return (
-    <figure className="not-prose my-7">
-      <div className="rounded-xl border bg-card">
+    <figure className={cn("not-prose", large ? "m-0" : "group/figure my-7")}>
+      <div className={cn("relative rounded-xl", !large && "border bg-card")}>
+        {action && <div className="absolute top-2 right-2 z-10">{action}</div>}
         <div
           ref={ref}
           // focusable only while it overflows, so the keyboard can scroll it
@@ -62,7 +72,8 @@ export function Figure({
             role="img"
             aria-label={label}
             className="mx-auto block h-auto w-full"
-            style={{ minWidth, fontFeatureSettings: '"calt" 0, "liga" 0' }}
+            // in a dialog, as large as fits the screen's height too
+            style={{ minWidth: least, maxHeight: large ? "calc(100dvh - 12rem)" : undefined, fontFeatureSettings: '"calt" 0, "liga" 0' }}
           >
             {children}
           </svg>

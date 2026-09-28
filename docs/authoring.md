@@ -251,8 +251,8 @@ The profiles themselves are described in [sandboxes.md](sandboxes.md).
 
 ```yaml
 id: containers-from-zero-exam
-title: "Module 1 exam: Containers from zero"
-intro: Markdown shown above both parts.
+title: "[[containers-from-zero]] exam: Containers from zero"
+intro: What this exam asks, in a sentence or two. The page shows the counts, time, pass mark and retake rule itself.
 passPercent: 80        # needed in the theory part; default 80
 minutes: 20            # theory time limit; default 30
 draw: 15               # questions per attempt, drawn from the pool; 0 or absent = all
@@ -281,7 +281,7 @@ practical:
         text: You know where the course outline is.
 ```
 
-Every exam needs a practical part: tasks, a checklist, or both. A module with no sandbox uses a checklist and no tasks. Question, task and checklist ids must be unique within the exam. The module passes when the theory part reaches `passPercent` and every practical task and checklist item is done.
+Every exam needs a practical part: tasks, a checklist, or both. A module with no sandbox uses a checklist and no tasks. Question, task and checklist ids must be unique within the exam. An intro that does state the numbers ("a pool of 25", "20 minutes") must state the real ones; the check compares them with `draw`, the questions and `minutes`. The module passes when the theory part reaches `passPercent` and every practical task and checklist item is done.
 
 ## Diagrams
 
@@ -292,6 +292,8 @@ Diagrams are React components drawing SVG with the helpers in `@switchyard/diagr
 3. Add the same name to `diagrams/names.json`. The compiler reads this file to reject unknown names, and `registry.test.ts` fails when the two lists differ.
 
 Each course's registry loads as its own chunk the first time a lesson shows a diagram.
+
+`Figure` draws to the column's width and scrolls sideways below its `minWidth` (560 by default), fading the edge that has more. Every figure also has an enlarge button in its corner, which the app supplies through `FigureContext`; the dialog draws the same component again, as wide as the screen allows and never narrower than its `viewBox`, so on a phone it pans at full size. A diagram needs nothing extra for this: render one `Figure` and pass `caption` through.
 
 ## Checking your work
 

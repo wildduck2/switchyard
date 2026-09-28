@@ -5,7 +5,8 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc >/dev/null
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
+    python3 py3-docker-py py3-paramiko apache2-utils crane oras-cli skopeo >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -16,6 +17,10 @@ prepare: |
   cp /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys
   echo "node* $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
   echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" > /root/.ssh/environment
+  # the image's users, groups and home directories, which reset restores
+  mkdir -p /usr/local/share/sandbox
+  cp /etc/passwd /etc/group /etc/shadow /usr/local/share/sandbox/
+  ls -A /home > /usr/local/share/sandbox/homes
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
@@ -30,7 +35,25 @@ ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
+  # containers that use NFS volumes first, while the servers they mount, often containers
+  # beside them, still answer: a process that exits once its hard-mounted server is gone waits
+  # for it forever, and its container cannot be removed
+  for v in $(docker volume ls -q 2>/dev/null); do
+    case "$(docker volume inspect -f '{{.Options.type}}' "$v" 2>/dev/null)" in nfs*) docker ps -q --filter volume="$v" ;; esac
+  done | sort -u | xargs -r docker rm -f >/dev/null 2>&1
+  # the default daemon.json first, so what follows cleans the default data root, and a daemon
+  # that a broken daemon.json keeps from starting comes back
+  sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
+  # a daemon once switched to the classic store keeps it while it has data there, whatever
+  # daemon.json says, and hides that store's images and containers when it is off: drop them
+  # all, so the containerd image store comes back and a later switch starts empty
+  if [ -d /var/lib/docker/image/overlay2 ]; then
+    sandbox-dockerd stop
+    grep -l '"Driver":"overlay2"' /var/lib/docker/containers/*/config.v2.json 2>/dev/null | xargs -r -n1 dirname | xargs -r rm -rf
+    rm -rf /var/lib/docker/overlay2 /var/lib/docker/image/overlay2
+    sandbox-dockerd start >/dev/null
+  fi
   timeout 30 docker swarm leave --force >/dev/null 2>&1 || true
   # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
   if [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" != inactive ]; then
@@ -44,7 +67,11 @@ reset: |
   docker network prune -f >/dev/null 2>&1
   docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
   docker builder prune -af >/dev/null 2>&1
+  docker buildx history rm --all >/dev/null 2>&1
   docker image prune -f >/dev/null 2>&1
+  # managed plugins, once no volume uses them, and the state files they keep beside themselves
+  docker plugin ls -q | xargs -r docker plugin rm -f >/dev/null 2>&1
+  find /var/lib/docker/plugins -maxdepth 1 -type f -delete 2>/dev/null
   # what lessons made by hand below Docker: runc containers, containerd namespaces, processes
   # in their own PID namespaces, network namespaces and veth pairs, mounts under /root/lab
   # and cgroups
@@ -59,9 +86,31 @@ reset: |
     [ "$(readlink "$p/ns/pid")" = "$(readlink /proc/1/ns/pid)" ] || kill -9 "${p#/proc/}" 2>/dev/null
   done
   ip -all netns delete 2>/dev/null
-  # Docker's own veths went with its containers; any left were made by hand
-  ip -o link show type veth | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 ip link delete 2>/dev/null
-  awk '$2 ~ "^/root/lab" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  # Docker's own veths went with its containers; any left were made by hand, except the
+  # node's eth interfaces, which are veths too: its links to the Docker that runs the sandbox
+  ip -o link show type veth | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -v '^eth' | xargs -r -n1 ip link delete 2>/dev/null
+  # and what the networking lessons changed on the node: macvlan, ipvlan, VLAN and dummy links
+  # made by hand, routes to other nodes' container subnets, and firewall rules of their own
+  for t in macvlan ipvlan vlan dummy; do
+    ip -o link show type $t | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 ip link delete 2>/dev/null
+  done
+  ip -4 route show | grep -v -e '^default' -e ' proto kernel ' | while read -r r; do ip route del $r; done
+  iptables -F DOCKER-USER 2>/dev/null
+  ip6tables -F DOCKER-USER 2>/dev/null
+  nft list tables 2>/dev/null | while read -r _ family name; do
+    case $name in nat | filter | raw | mangle | security | docker-bridges) ;; *) nft delete table "$family" "$name" ;; esac
+  done
+  awk '$2 ~ "^/(root/lab|mnt)(/|$)" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  find /mnt -mindepth 1 -delete 2>/dev/null
+  # the image's users and groups, without the ones lessons added or their homes; the client
+  # configuration as it was: no config.json, contexts, builders, certificates, CLI plugins or
+  # credential helpers, and skopeo's logins and registries.conf; and nothing in /etc/docker
+  # but daemon.json, such as TLS certificates; and no CDI specs
+  for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
+  cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /etc/
+  rm -rf /root/.docker /run/containers /root/.config/containers /etc/cdi /var/run/cdi
+  rm -f /usr/local/bin/docker-credential-*
+  find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do
     case $cg in */docker/ | */init/) continue ;; esac
     echo 1 >"$cg/cgroup.kill" 2>/dev/null
@@ -69,4 +118,17 @@ reset: |
   done
   find /root/lab -mindepth 1 -delete 2>/dev/null
   mkdir -p /root/lab
-  sandbox-dockerd config-reset
+  # default-address-pools or bip moves the default bridge, which keeps its subnet after the
+  # setting is gone; forgetting docker0 and the stored networks gives it back its default
+  if [ "$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null)" != 172.17.0.0/16 ]; then
+    sandbox-dockerd stop
+    ip link delete docker0 2>/dev/null
+    rm -f /var/lib/docker/network/files/local-kv.db
+    sandbox-dockerd start >/dev/null
+  fi
+# the same before a node is removed, which kills every process in it at once, NFS servers
+# and their clients alike
+stop: |
+  for v in $(docker volume ls -q 2>/dev/null); do
+    case "$(docker volume inspect -f '{{.Options.type}}' "$v" 2>/dev/null)" in nfs*) docker ps -q --filter volume="$v" ;; esac
+  done | sort -u | xargs -r docker rm -f >/dev/null 2>&1

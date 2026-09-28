@@ -120,3 +120,134 @@ export function VolumeBackup({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** the containerd image store: compressed blobs, unpacked snapshots, and a container's two snapshots on top */
+export function ImageStore({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 350"
+      label="docker pull stores compressed blobs in the content store and unpacks each layer into a snapshot; a container adds an init snapshot and its own writable snapshot, mounted with overlayfs"
+      caption={caption}
+    >
+      <Box x={10} y={30} w={200} h={70} tone="plain" label="content store" sub="compressed blobs, by digest" />
+      <Box x={280} y={30} w={200} h={70} tone="plain" label="snapshots" sub="one unpacked dir per layer" />
+      <Box x={550} y={30} w={200} h={70} tone="accent" label="container" sub="<id>-init, then <id>" />
+      <Arrow
+        points={[
+          [212, 65],
+          [278, 65],
+        ]}
+        label="unpack"
+      />
+      <Arrow
+        points={[
+          [482, 65],
+          [548, 65],
+        ]}
+        label="run"
+      />
+      <Text x={110} y={128} muted size={11}>
+        io.containerd.content.v1.content
+      </Text>
+      <Text x={380} y={128} muted size={11}>
+        io.containerd.snapshotter.v1.overlayfs
+      </Text>
+      <Text x={380} y={172} muted size={11}>
+        the container's root filesystem, mounted at /var/lib/docker/rootfs/overlayfs/&lt;id&gt;
+      </Text>
+      <Box x={140} y={186} w={480} h={40} tone="success" label="upper: <id>, the container's writes" mono />
+      <Box x={140} y={230} w={480} h={40} tone="muted" label="<id>-init: /etc/hosts, /etc/resolv.conf…" mono />
+      <Box x={140} y={274} w={480} h={40} tone="muted" label="image layers, read-only" mono />
+      <Text x={380} y={340} muted size={11}>
+        The classic store keeps only the unpacked layers, under /var/lib/docker/overlay2.
+      </Text>
+    </Figure>
+  )
+}
+
+/** the local driver keeps a volume's options and mounts what they name when a container needs it */
+export function VolumeOptions({ caption }: { caption?: string }) {
+  const sources = [
+    { label: "NFS export", sub: "type=nfs, device=:/media", tone: "accent" },
+    { label: "memory", sub: "type=tmpfs, device=tmpfs", tone: "warning" },
+    { label: "host directory", sub: "type=none, o=bind", tone: "plain" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 280"
+      label="A local volume with options names an NFS export, memory or a host directory; the daemon mounts it on the volume's _data directory when the first container using the volume starts, and unmounts it when the last one stops"
+      caption={caption}
+    >
+      {sources.map((s, i) => {
+        const y = 30 + i * 76
+        return (
+          <g key={s.label}>
+            <Box x={10} y={y} w={220} h={56} tone={s.tone} label={s.label} sub={s.sub} />
+            <Arrow
+              points={[
+                [230, y + 28],
+                [280, 116 + i * 20],
+              ]}
+              dashed={i > 0}
+            />
+          </g>
+        )
+      })}
+      <Box x={280} y={96} w={200} h={80} tone="success" label="volume media" sub="…/volumes/media/_data" />
+      <Arrow
+        points={[
+          [480, 136],
+          [604, 136],
+        ]}
+        label="-v media:/data"
+        labelAt={[542, 122]}
+      />
+      <Box x={604} y={108} w={146} h={56} tone="plain" label="container" sub="/data" />
+      <Text x={380} y={204} muted size={11}>
+        mounted when the first container using it starts
+      </Text>
+      <Text x={380} y={222} muted size={11}>
+        unmounted when the last one stops
+      </Text>
+      <Text x={380} y={266} muted size={11}>
+        docker volume create -o type=… -o device=… -o o=… only records the options; nothing is mounted yet.
+      </Text>
+    </Figure>
+  )
+}
+
+/** a container's root filesystem comes from its image; an image mount adds another image, read-only */
+export function ImageMount({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 290"
+      label="nginx:alpine gives the container its root filesystem plus a writable layer; --mount type=image adds site:1's layers at /usr/share/nginx/html, read-only"
+      caption={caption}
+    >
+      <Box x={10} y={50} w={220} h={60} tone="plain" label="nginx:alpine" sub="the container's image" />
+      <Box x={10} y={160} w={220} h={60} tone="accent" label="site:1" sub="FROM scratch: index.html" />
+      <Box x={390} y={10} w={360} h={240} tone="muted" label="container web" align="top" />
+      <Box x={410} y={50} w={320} h={60} tone="plain" label="/" sub="nginx:alpine's layers, and a writable layer" />
+      <Box x={410} y={160} w={320} h={60} tone="accent" label="/usr/share/nginx/html" sub="site:1's layers, read-only" />
+      <Arrow
+        points={[
+          [230, 80],
+          [410, 80],
+        ]}
+        label="docker run"
+        labelAt={[320, 66]}
+      />
+      <Arrow
+        points={[
+          [230, 190],
+          [410, 190],
+        ]}
+        label="--mount type=image"
+        labelAt={[320, 176]}
+      />
+      <Text x={380} y={278} muted size={11}>
+        Both images are resolved when the container is created: a rebuilt site:1 needs a new container.
+      </Text>
+    </Figure>
+  )
+}

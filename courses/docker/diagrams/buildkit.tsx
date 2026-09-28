@@ -159,3 +159,35 @@ export function Exporters({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** which tool answers which question, from before a build to after it */
+export function BuildInspection({ caption }: { caption?: string }) {
+  const rows = [
+    { when: "before", label: "--call=targets | outline | check", sub: "what the Dockerfile offers, without building it", tone: "plain" },
+    { when: "while it runs", label: "--progress=plain", sub: "every step's output, and how long it took", tone: "plain" },
+    { when: "when a step fails", label: "buildx debug --on=error", sub: "a shell in the failed step's filesystem", tone: "danger" },
+    { when: "afterwards", label: "buildx history · --metadata-file", sub: "the record: logs, error, materials, digests", tone: "accent" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 360"
+      label="Before a build, --call describes the Dockerfile; while it runs, plain progress shows each step; when a step fails, buildx debug opens a shell there; afterwards, buildx history and the metadata file keep the record"
+      caption={caption}
+    >
+      <Arrow
+        points={[
+          [30, 20],
+          [30, 340],
+        ]}
+      />
+      {rows.map((r, i) => (
+        <g key={r.when}>
+          <Text x={110} y={62 + i * 84} bold size={13}>
+            {r.when}
+          </Text>
+          <Box x={210} y={30 + i * 84} w={540} h={64} tone={r.tone} label={r.label} sub={r.sub} mono />
+        </g>
+      ))}
+    </Figure>
+  )
+}

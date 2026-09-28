@@ -62,9 +62,13 @@ ready:
 reset: |                         # soft reset, run on every node
   docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
   find /root/lab -mindepth 1 -delete 2>/dev/null
+stop: |                          # optional: run on every node just before it is removed
+  docker ps -q --filter volume=media | xargs -r docker rm -f
 ```
 
 The output of `ready.run` is shown as the node's engine version in the app. `services` is reserved and rejected for now.
+
+`stop` is for what would keep a node from being removed. Removing a node kills all its processes at once, and a process that exits after the NFS server it hard-mounts is gone waits for that server forever, so its node cannot be removed. The Docker profile's `stop`, and its `reset`, first remove the containers that use NFS volumes, while their servers still answer. Its errors are ignored, and it gets 10 seconds. Do not use `/sys/fs/nfs/*/shutdown` for this: on Docker Desktop's 6.12 kernel, writing it while a client was waiting crashed the whole VM.
 
 ## How images are prepared
 
@@ -74,7 +78,7 @@ The first time a profile starts, the runner:
 2. creates a container from it, copies the `files` tree into it with each file's mode, and runs `prepare` under `sh -c` with `set -e`,
 3. commits the result as `switchyard-sandbox-<name>:<hash>`, with the profile's `entrypoint` and the base image's environment and volumes.
 
-The tag is the first 12 hex characters of a SHA-256 over `base`, `prepare`, `entrypoint` and every file's path, mode and content. Editing any of them gives a new tag, so the next start rebuilds the image, and an unchanged profile reuses the image it built before. Changing any other field, such as `ready`, `reset`, `shell` or `nodes`, does not rebuild anything.
+The tag is the first 12 hex characters of a SHA-256 over `base`, `prepare`, `entrypoint` and every file's path, mode and content. Editing any of them gives a new tag, so the next start rebuilds the image, and an unchanged profile reuses the image it built before. Once a new image is built, the runner removes the profile's older ones, except any a container still uses. Changing any other field, such as `ready`, `reset`, `shell` or `nodes`, does not rebuild anything.
 
 A failing `prepare` stops the start and shows its last lines in the app.
 
@@ -109,14 +113,19 @@ The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/dock
 | `sandbox-dockerd stop` | stop `dockerd` and keep it stopped, as `systemctl stop docker` would, for lessons on outages and backups |
 | `sandbox-dockerd start` | start it again after `stop`, and wait until it answers |
 | `sandbox-dockerd reload` | send `SIGHUP` to `dockerd`, which reloads the options that allow it |
+| `sandbox-dockerd status` | `running`, `starting`, `stopped` or `failed`, as `systemctl status docker` would say |
 | `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
 | `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
 
-The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. dockerd starts its own containerd, whose socket is under `/var/run/docker/containerd/`. A wrapper at `/usr/local/sbin/ctr` points `ctr` at it through `CONTAINERD_ADDRESS`, so `ctr` works without `-a`. It must not be linked from `/run/containerd/containerd.sock`: dockerd takes a socket there for an external containerd and then never starts its own. The profile's `reset` starts with `start` and ends with `config-reset`, so a soft reset also brings back a stopped daemon and undoes daemon configuration changes.
+Like systemd's start limit, a `dockerd` that exits within 5 seconds of starting three times in a row is left stopped and marked failed, and `start` or `restart` returns an error within seconds. A broken `daemon.json` does that, so a lesson can have the learner repair one.
+
+`sandbox-lan` describes the network the nodes share, for lessons that put containers straight on it with macvlan or ipvlan. It prints shell assignments, so `eval "$(sandbox-lan)"` sets `SUBNET` (eth0's network), `GATEWAY` (the default route) and `RANGE`, a block no node is given: the last /24 but one of a /23 or larger network, or the upper half of a smaller one. The runner lets Docker choose the network's subnet, so lessons must not hard-code these addresses.
+
+The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. dockerd starts its own containerd, whose socket is under `/var/run/docker/containerd/`. A wrapper at `/usr/local/sbin/ctr` points `ctr` at it through `CONTAINERD_ADDRESS`, so `ctr` works without `-a`. It must not be linked from `/run/containerd/containerd.sock`: dockerd takes a socket there for an external containerd and then never starts its own. The profile's `reset` starts with `config-reset` and `start`, so a soft reset also brings back a stopped or failed daemon, undoes daemon configuration changes, and cleans the default data root even when a lesson moved it.
 
 ## Reset
 
-- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, removes what was made by hand below Docker (runc containers, containerd namespaces other than `moby`, processes in their own PID namespaces, network namespaces and veth pairs, mounts under `/root/lab` and cgroups), empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
+- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, removes what was made by hand below Docker (runc containers, containerd namespaces other than `moby`, processes in their own PID namespaces, network namespaces and veth pairs, mounts under `/root/lab` and `/mnt`, and cgroups), deletes what the networking lessons made on the node itself (macvlan, ipvlan, VLAN and dummy links, routes other than the kernel's and the default, `DOCKER-USER` rules and nftables tables Docker does not own), restores the image's users and groups, removes the client's `config.json` and contexts, empties `/root/lab`, restores `daemon.json` and gives the default bridge back its default subnet, while keeping pulled images so nothing downloads again.
 - **Recreate** (hard) throws every node away and starts the last requested sandbox again, pulled images included.
 
 The app asks before either. `bun run verify` soft-resets before each lesson and exam, and `--negative` also recreates the sandbox once at the start and soft-resets before every item.

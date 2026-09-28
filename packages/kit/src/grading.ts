@@ -1,7 +1,12 @@
 import type { ExecResult } from "./protocol"
-import type { Check, CommandItem, QuizItem } from "./types"
+import type { Check, CommandItem, ExerciseItem, QuizItem } from "./types"
 
 export type { ExecResult }
+
+/** the mode an exercise's file is written with: shell scripts are executable */
+export function exerciseFileMode(item: Pick<ExerciseItem, "lang" | "file">) {
+  return item.lang === "shell" || item.file.endsWith(".sh") ? 0o755 : 0o644
+}
 
 /** trim, drop a leading "$ " prompt, collapse runs of whitespace */
 export function normalizeCommand(s: string) {

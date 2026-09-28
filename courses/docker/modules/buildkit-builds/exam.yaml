@@ -1,7 +1,7 @@
 id: buildkit-builds-exam
 title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
 intro: |
-  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+  The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
 passPercent: 80
 minutes: 20
 draw: 15
@@ -256,6 +256,46 @@ questions:
       - Pushes to Docker Hub
       - Exports a tar file named app:1
     explain: It is the image exporter with `push=true`.
+
+  - id: e-call-targets
+    question: "What does `docker build --call=targets .` do?"
+    options:
+      - text: Lists the Dockerfile's stages and their descriptions, without building
+        correct: true
+      - Builds every stage in turn
+      - Pushes each stage as its own image
+      - Checks the Dockerfile against the build rules
+    explain: "`--call=outline` lists a target's arguments and secrets; `--call=check` runs the checks."
+
+  - id: e-history-logs
+    question: A teammate's build on the shared builder failed an hour ago, and its output has scrolled away. How do you read it without building again?
+    options:
+      - text: "`docker buildx history ls --filter status=error`, then `docker buildx history logs <build ID>`"
+        correct: true
+      - "`docker logs` on the build container"
+      - "`docker image history` of the image"
+      - "`docker builder du --verbose`"
+    explain: The builder keeps a record of each build, with its full log.
+
+  - id: e-metadata-digest
+    question: "A pipeline must deploy exactly the image it built, not whatever the tag points to later. Where does it get the digest?"
+    options:
+      - text: "From the file `--metadata-file` writes, under `containerimage.digest`"
+        correct: true
+      - From `docker build`'s progress output
+      - From the Dockerfile's `FROM` line
+      - "From `docker buildx history ls`"
+    explain: The metadata file also names the image and the build record.
+
+  - id: e-debug-shell
+    question: "What does `docker buildx debug --on=error build .` give you when a `RUN` step fails?"
+    options:
+      - text: A shell in that step's filesystem, as the failed command left it
+        correct: true
+      - The step's log, in plain form
+      - A container from the last image that built successfully
+      - The build retried with `--no-cache`
+    explain: It is experimental, so it needs `BUILDX_EXPERIMENTAL=1`, and it needs a terminal.
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.

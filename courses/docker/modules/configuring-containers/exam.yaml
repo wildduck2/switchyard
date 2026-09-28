@@ -1,7 +1,7 @@
 id: configuring-containers-exam
 title: "[[configuring-containers]] exam: Configuring containers at run time"
 intro: |
-  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part gives you three tasks in your sandbox, graded only by the containers you actually create. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+  The practical part gives you three tasks in your sandbox, graded only by the containers you actually create.
 passPercent: 80
 minutes: 20
 draw: 15
@@ -257,6 +257,65 @@ questions:
       - docker ps -a --filter "label=team=payments" --format "{{.Names}}"
       - docker ps -a -f label=team=payments --format '{{.Names}}'
     pattern: '^docker (ps|container ls|container ps) (-a|--all) (--filter|-f) "?label=team=payments"? --format [''"]\{\{ ?\.Names ?\}\}[''"]$'
+
+  - id: e-device-bind
+    question: "`-v /dev/fuse:/dev/fuse` puts the device in the container, but opening it fails with `Operation not permitted`. Why?"
+    options:
+      - text: The container's cgroup does not allow the device; `--device` adds the rule
+        correct: true
+      - The container runs as root
+      - The mount must be read-only
+      - FUSE needs a GPU runtime
+    explain: A device needs its node and a cgroup rule for its type and numbers. A bind mount brings only the node.
+
+  - id: e-device-perms
+    question: "What does `--device /dev/fuse:/dev/fuse:r` allow?"
+    options:
+      - text: Opening `/dev/fuse` for reading only
+        correct: true
+      - Reading, writing and creating nodes of the device
+      - Nothing until the container runs as root
+      - Reading every device on the host
+    explain: The permissions are `r`, `w` and `m` (create nodes), all three by default.
+
+  - id: e-cdi-name
+    question: "`docker run --device vendor.com/fpga=card0 app` fails with `unresolvable CDI devices`. What is missing?"
+    options:
+      - text: A CDI spec in `/etc/cdi` or `/var/run/cdi` with that kind and a device named card0
+        correct: true
+      - A device node at `/dev/vendor.com/fpga=card0`
+      - A daemon restart after installing the driver
+      - The `--gpus` flag
+    explain: A CDI name is `vendor/class=device`, looked up in the spec files the daemon reads as they appear.
+
+  - id: e-nproc
+    question: "Several containers run as the same UID, each with `--ulimit nproc=100`. Why does one fail with `resource temporarily unavailable` while it runs only a few processes?"
+    options:
+      - text: "`nproc` counts all processes and threads of that UID on the host, in every container"
+        correct: true
+      - "`nproc` counts only threads"
+      - The container's memory limit is too low
+      - The soft limit is above the hard limit
+    explain: Use `--pids-limit` to cap processes per container.
+
+  - id: e-ulimit-update
+    question: A running container needs a higher `nofile` limit. How?
+    options:
+      - text: Recreate it with `--ulimit nofile=…`
+        correct: true
+      - "`docker update --ulimit nofile=…`"
+      - Run `ulimit -n` as root inside it
+      - Reload the daemon after changing default-ulimits
+    explain: "`docker update` has no `--ulimit`, and inside, the soft limit rises only to the hard limit."
+
+  - id: e-fuse-cmd
+    kind: command
+    question: "Run **mounter** from `alpine`, detached, running `sleep 1d`, with the host's `/dev/fuse` at the same path, and open files limited to **4096**, soft and hard."
+    accept:
+      - docker run -d --name mounter --device /dev/fuse --ulimit nofile=4096 alpine sleep 1d
+      - docker run -d --name mounter --device /dev/fuse --ulimit nofile=4096:4096 alpine sleep 1d
+      - docker run -d --name mounter --ulimit nofile=4096 --device /dev/fuse alpine sleep 1d
+    pattern: '^(?=.*\s-d\b)(?=.*\s--name[ =]mounter\b)(?=.*\s--device[ =]/dev/fuse(:/dev/fuse(:[rwm]+)?)?\s)(?=.*\s--ulimit[ =]nofile=4096(:4096)?\s)docker run .*\salpine(:\S+)? sleep 1d$'
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way.

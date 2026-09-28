@@ -29,6 +29,11 @@ export interface Profile {
   /** soft reset, run on every node */
   reset: string
   /**
+   * run on every node just before it is removed, for what would keep it from dying, such as
+   * NFS clients whose server would die with them. Its errors are ignored, and it gets 10 s.
+   */
+  stop?: string
+  /**
    * run a pull-through cache of Docker Hub beside the nodes, reachable as http://mirror:5000.
    * The profile points its engines at it; three nodes pulling one image then cost one pull.
    */
@@ -96,6 +101,7 @@ export function parseProfile(src: string, file: string): Profile {
     ports: parsePorts(ports as string | (string | number)[]),
     ready: { run: str(ready, "run", file, null), timeout: num(ready, "timeout", file, 60, whole(1, 600), "a whole number of seconds from 1 to 600") },
     reset: str(o, "reset", file, null),
+    stop: str(o, "stop", file, null, false) || undefined,
     mirror: o.mirror === true,
   }
 }

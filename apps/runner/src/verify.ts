@@ -19,7 +19,7 @@ import path from "node:path"
 import { buildAliasMap, resolveModule } from "@switchyard/kit/aliases"
 import { buildExam, buildLesson, readOutline } from "@switchyard/kit/build"
 import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
-import { runCheck } from "@switchyard/kit/grading"
+import { exerciseFileMode, runCheck } from "@switchyard/kit/grading"
 import {
   type ClientMsg,
   DEFAULT_RUNNER_PORT,
@@ -236,7 +236,7 @@ for (const { where, req, item } of items) {
     if (!recreated) await call((id) => ({ t: "reset", id, mode: "hard" }))
     recreated = true
     await reset()
-    if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: 0o755, node }))
+    if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: exerciseFileMode(item), node }))
     if (item.kind === "exercise" && item.before) await exec(item.before, node, 60_000)
     // a task's setup is what the learner's "prepare" button does, so it is part of the untouched state
     if (item.kind === "task" && item.setup) await exec(item.setup, node, 120_000)
@@ -258,7 +258,7 @@ for (const { where, req, item } of items) {
     // items without a solution were skipped above
     const solution = item.solution ?? ""
     if (item.kind === "exercise") {
-      await call((id) => ({ t: "write", id, path: item.file, content: solution, mode: item.file.endsWith(".sh") ? 0o755 : 0o644, node }))
+      await call((id) => ({ t: "write", id, path: item.file, content: solution, mode: exerciseFileMode(item), node }))
       if (item.before) await exec(item.before, node, 60_000)
     } else {
       await type(node, solution)

@@ -1,7 +1,7 @@
 id: debugging-exam
 title: "[[debugging]] exam: Debugging and observability"
 intro: |
-  Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part gives you containers to investigate and one to repair, graded by what you find and fix. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+  The practical part gives you containers to investigate and one to repair, graded by what you find and fix.
 passPercent: 80
 minutes: 20
 draw: 15
@@ -256,6 +256,46 @@ questions:
       - "`docker start -ai CONTAINER`"
       - "`docker attach CONTAINER`"
     explain: exec needs a running container; a new one with another entrypoint does not.
+
+  - id: e-metrics-addr
+    question: "You add `\"metrics-addr\": \"127.0.0.1:9323\"` to daemon.json and send the daemon a reload. What does `curl localhost:9323/metrics` do?"
+    options:
+      - text: It fails, because metrics-addr takes effect only when the daemon restarts
+        correct: true
+      - It returns the Engine's metrics
+      - It returns every container's CPU and memory
+      - It asks for credentials
+    explain: A reload leaves the endpoint off. Once it is on, it has no authentication, which is why it belongs on loopback.
+
+  - id: e-oom-running
+    question: "`docker inspect` shows a container with `Status: running` and `OOMKilled: true`. What does that mean?"
+    options:
+      - text: The kernel killed a process in it other than PID 1, at its memory limit
+        correct: true
+      - The container is about to be killed for memory
+      - The container was restarted after running out of memory
+      - Nothing; OOMKilled means something only for exited containers
+    explain: "`oom_kill` in the cgroup's memory.events counts the kills; read it twice to see whether they continue."
+
+  - id: e-mem-usage
+    question: "`memory.current` in a container's cgroup reads 5009408, and `docker stats` shows 4.746MiB. Why the difference?"
+    options:
+      - text: "`docker stats` leaves out inactive file cache, which the kernel reclaims first"
+        correct: true
+      - "`docker stats` rounds to the nearest page"
+      - "`memory.current` includes the container's swap"
+      - The two were read a few seconds apart
+    explain: "5009408 − 32768 (`inactive_file` in memory.stat) = 4976640 bytes, 4.746 MiB. cAdvisor calls it the working set."
+
+  - id: e-per-container
+    question: Which source gives each container's CPU and memory over time, labelled with its name?
+    options:
+      - text: cAdvisor, scraped by Prometheus
+        correct: true
+      - The Engine's metrics-addr endpoint
+      - "`docker stats --no-stream`"
+      - "`docker events`"
+    explain: The Engine's endpoint counts containers and actions, not their resources, and docker stats shows one moment.
 
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.

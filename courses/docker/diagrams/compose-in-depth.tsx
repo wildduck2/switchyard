@@ -1,0 +1,482 @@
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
+
+/** the four ways Compose merges an attribute when files are stacked */
+export function ComposeMergeRules({ caption }: { caption?: string }) {
+  const rows = [
+    { kind: "replaced", keys: "image, command, entrypoint", a: "nginx:1.27", b: "nginx:1.29", r: "nginx:1.29", why: "the second wins" },
+    { kind: "merged by key", keys: "environment, labels, deploy", a: "MODE=dev DEBUG=1", b: "MODE=prod", r: "MODE=prod DEBUG=1", why: "keys combined" },
+    { kind: "appended", keys: "ports, expose, dns", a: "8080:80", b: "80:80", r: "8080:80, 80:80", why: "both published" },
+    { kind: "merged by target", keys: "volumes, secrets, configs", a: "./html:/srv", b: "./dist:/srv", r: "./dist:/srv", why: "./html replaced" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 310"
+      label="Stacked files merge each attribute by its kind: scalars and commands are replaced, mappings merge by key, sequences are appended, and mounts merge by target"
+      caption={caption}
+    >
+      <Text x={105} y={18} muted size={11}>
+        kind
+      </Text>
+      <Text x={295} y={18} muted size={11} mono>
+        compose.yaml
+      </Text>
+      <Text x={485} y={18} muted size={11} mono>
+        compose.prod.yaml
+      </Text>
+      <Text x={670} y={18} muted size={11}>
+        result
+      </Text>
+      {rows.map((r, i) => {
+        const y = 36 + i * 68
+        return (
+          <g key={r.kind}>
+            <Box x={10} y={y} w={190} h={56} tone="muted" label={r.kind} sub={r.keys} />
+            <Box x={215} y={y} w={160} h={56} tone="plain" label={r.a} mono />
+            <Text x={390} y={y + 28} bold size={16}>
+              +
+            </Text>
+            <Box x={405} y={y} w={160} h={56} tone="accent" label={r.b} mono />
+            <Arrow
+              points={[
+                [567, y + 28],
+                [588, y + 28],
+              ]}
+            />
+            <Box x={590} y={y} w={160} h={56} tone="success" label={r.r} sub={r.why} mono />
+          </g>
+        )
+      })}
+    </Figure>
+  )
+}
+
+/** -f merges whole files, include adds an application with its own folder, extends copies one service */
+export function ComposeIncludeExtends({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="Three ways to combine Compose files: -f merges whole files with paths from the first file's folder; include adds another application that keeps its own folder and .env; extends copies a single service, with paths from the base file"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={236} h={280} tone="muted" label="-f, -f" align="top" mono />
+      <Box x={30} y={46} w={196} h={40} tone="plain" label="compose.yaml" mono />
+      <Box x={30} y={94} w={196} h={40} tone="accent" label="compose.prod.yaml" mono />
+      <Arrow
+        points={[
+          [128, 134],
+          [128, 160],
+        ]}
+      />
+      <Box x={30} y={160} w={196} h={52} tone="success" label="one model" sub="merged by the four rules" />
+      <Text x={128} y={238} muted size={11}>
+        paths from the first file's folder
+      </Text>
+      <Text x={128} y={256} muted size={11}>
+        one .env, read from there
+      </Text>
+
+      <Box x={262} y={10} w={236} h={280} tone="muted" label="include" align="top" mono />
+      <Box x={278} y={46} w={204} h={150} tone="plain" label="shop/compose.yaml" align="top" mono />
+      <Text x={294} y={82} anchor="start" mono size={11}>
+        include:
+      </Text>
+      <Box x={290} y={98} w={180} h={82} tone="accent" label="payments/compose.yaml" sub="its own folder and .env" mono dashed />
+      <Text x={380} y={238} muted size={11}>
+        a whole application joins,
+      </Text>
+      <Text x={380} y={256} muted size={11}>
+        its paths and variables intact
+      </Text>
+
+      <Box x={514} y={10} w={236} h={280} tone="muted" label="extends" align="top" mono />
+      <Box x={530} y={46} w={204} h={64} tone="plain" label="common/worker.yaml" sub="service worker" mono />
+      <Arrow
+        points={[
+          [632, 110],
+          [632, 150],
+        ]}
+        label="extends"
+        labelAt={[676, 130]}
+        tone="strong"
+      />
+      <Box x={530} y={150} w={204} h={52} tone="success" label="mail" sub="worker's keys + its own" mono />
+      <Text x={632} y={238} muted size={11}>
+        copies one service only
+      </Text>
+      <Text x={632} y={256} muted size={11}>
+        paths from the base file
+      </Text>
+    </Figure>
+  )
+}
+
+/** << copies a fragment's top-level keys; a local nested mapping replaces the fragment's whole value */
+export function ComposeAnchorMerge({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 240"
+      label="A fragment with driver and options is merged with << into a service that sets its own options with only max-size; the result keeps the driver but loses max-file, because the merge is shallow"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={230} h={200} tone="plain" label="x-logging: &logging" align="top" mono />
+      <Text x={30} y={72} anchor="start" mono size={12}>
+        driver: json-file
+      </Text>
+      <Text x={30} y={96} anchor="start" mono size={12}>
+        options:
+      </Text>
+      <Text x={50} y={118} anchor="start" mono size={12}>
+        max-size: 10m
+      </Text>
+      <Text x={50} y={140} anchor="start" mono size={12}>
+        max-file: "3"
+      </Text>
+      <Arrow
+        points={[
+          [240, 120],
+          [270, 120],
+        ]}
+      />
+
+      <Box x={270} y={20} w={230} h={200} tone="accent" label="api: logging:" align="top" mono />
+      <Text x={290} y={72} anchor="start" mono size={12}>
+        {"<<: *logging"}
+      </Text>
+      <Text x={290} y={96} anchor="start" mono size={12}>
+        options:
+      </Text>
+      <Text x={310} y={118} anchor="start" mono size={12}>
+        max-size: 1m
+      </Text>
+      <Text x={385} y={176} muted size={11}>
+        a local options replaces
+      </Text>
+      <Text x={385} y={194} muted size={11}>
+        the fragment's whole options
+      </Text>
+      <Arrow
+        points={[
+          [500, 120],
+          [530, 120],
+        ]}
+        tone="strong"
+      />
+
+      <Box x={530} y={20} w={220} h={200} tone="success" label="result" align="top" />
+      <Text x={550} y={72} anchor="start" mono size={12}>
+        driver: json-file
+      </Text>
+      <Text x={550} y={96} anchor="start" mono size={12}>
+        options:
+      </Text>
+      <Text x={570} y={118} anchor="start" mono size={12}>
+        max-size: 1m
+      </Text>
+      <Text x={570} y={140} anchor="start" mono size={12} className="fill-destructive line-through">
+        max-file: "3"
+      </Text>
+      <Text x={640} y={186} muted size={11}>
+        driver kept, max-file lost
+      </Text>
+    </Figure>
+  )
+}
+
+/** a file secret is bind mounted with the host's owner and mode; environment secrets and inline configs are copied in */
+export function ComposeSecretDelivery({ caption }: { caption?: string }) {
+  const rows = [
+    {
+      src: "db_password.txt",
+      srcSub: "file: owned by root, mode 600",
+      dst: "/run/secrets/db_password",
+      dstSub: "host owner and mode; uid, mode ignored",
+      how: "bind mount",
+      tone: "warning" as const,
+    },
+    {
+      src: "API_TOKEN",
+      srcSub: "a variable in Compose's shell",
+      dst: "/run/secrets/token",
+      dstSub: "a copy: uid 1000, mode 0400",
+      how: "copied at create",
+      tone: "success" as const,
+    },
+    {
+      src: "content: |",
+      srcSub: "written in compose.yaml",
+      dst: "/etc/nginx/conf.d/default.conf",
+      dstSub: "a copy: mode 0444 by default",
+      how: "copied at create",
+      tone: "success" as const,
+    },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="A secret from a file is bind mounted into the container with the host file's owner and mode. A secret from an environment variable and a config written with content are copied into the container when it is created, with the uid and mode you set"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={250} h={280} tone="muted" label="host" align="top" />
+      <Box x={450} y={10} w={300} h={280} tone="muted" label="container" align="top" />
+      {rows.map((r, i) => {
+        const y = 50 + i * 80
+        return (
+          <g key={r.dst}>
+            <Box x={26} y={y} w={218} h={52} tone="plain" label={r.src} sub={r.srcSub} mono />
+            <Arrow
+              points={[
+                [244, y + 26],
+                [466, y + 26],
+              ]}
+              label={r.how}
+              labelAt={[355, y + 12]}
+              tone={i === 0 ? "strong" : "success"}
+            />
+            <Box x={466} y={y} w={268} h={52} tone={r.tone} label={r.dst} sub={r.dstSub} mono />
+          </g>
+        )
+      })}
+    </Figure>
+  )
+}
+
+/** the five watch actions, from the cheapest to the most expensive */
+export function ComposeWatchActions({ caption }: { caption?: string }) {
+  const rows = [
+    { a: "sync", s: "copy the changed file into the running container", t: "success" },
+    { a: "sync+exec", s: "copy it, then run exec.command in the container", t: "accent" },
+    { a: "restart", s: "restart the container, copying nothing", t: "plain" },
+    { a: "sync+restart", s: "copy it, then restart the container", t: "plain" },
+    { a: "rebuild", s: "build the image and recreate the container", t: "warning" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 330"
+      label="Compose watch actions from cheapest to most expensive: sync copies the file, sync+exec copies it and runs a command, restart restarts the container, sync+restart copies and restarts, rebuild builds the image and recreates the container"
+      caption={caption}
+    >
+      <Text x={20} y={16} anchor="start" bold size={12}>
+        cheaper
+      </Text>
+      <Arrow
+        points={[
+          [40, 28],
+          [40, 300],
+        ]}
+      />
+      <Text x={20} y={316} anchor="start" muted size={12}>
+        costlier
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.a} x={70} y={28 + i * 58} w={680} h={46} tone={r.t} label={r.a} sub={r.s} mono />
+      ))}
+    </Figure>
+  )
+}
+
+/** replicas take free ports from the published range, and the service name resolves to all of them */
+export function ComposeReplicas({ caption }: { caption?: string }) {
+  const replicas = [
+    { n: "t5-api-1", ip: "172.20.0.2", y: 48 },
+    { n: "t5-api-2", ip: "172.20.0.3", y: 116 },
+    { n: "t5-api-3", ip: "172.20.0.4", y: 184 },
+  ]
+  // host port to replica, in the order Compose happened to assign them
+  const ports: [string, number][] = [
+    [":8100", 0],
+    [":8101", 2],
+    [":8102", 1],
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 290"
+      label="Three replicas of api each take one host port from the range 8100 to 8102, in no set order, and a client on the project network that looks up api gets all three addresses"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={170} h={270} tone="plain" label="host ports" align="top" />
+      <Box x={230} y={10} w={520} h={270} tone="muted" label="network t5_default" align="top" />
+      {ports.map(([p, r], i) => {
+        const y = 52 + i * 68
+        return (
+          <g key={p}>
+            <Box x={25} y={y} w={140} h={40} tone="accent" label={p} mono />
+            <Arrow
+              points={[
+                [165, y + 20],
+                [250, replicas[r].y + 24],
+              ]}
+            />
+          </g>
+        )
+      })}
+      {replicas.map((r) => (
+        <Box key={r.n} x={250} y={r.y} w={220} h={48} tone="success" label={r.n} sub={r.ip} mono />
+      ))}
+      <Box x={590} y={100} w={150} h={80} tone="accent" label="client" sub="looks up api" />
+      {replicas.map((r) => (
+        <Arrow
+          key={r.n}
+          points={[
+            [590, 140],
+            [470, r.y + 24],
+          ]}
+          dashed
+        />
+      ))}
+      <Text x={490} y={258} muted size={11}>
+        the service name api resolves to every replica
+      </Text>
+    </Figure>
+  )
+}
+
+/** an init service finishes first; hooks run inside the service's container after it starts and before it stops */
+export function ComposeLifecycle({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 290"
+      label="seed runs and exits 0, then web starts; post_start runs inside web right after it starts, alongside its main process; when docker compose stop, down or restart stops web, pre_stop runs first and then the stop signal is sent"
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" muted size={11}>
+        time
+      </Text>
+      <Arrow
+        points={[
+          [60, 20],
+          [750, 20],
+        ]}
+      />
+      <Box x={20} y={44} w={170} h={48} tone="accent" label="seed" sub="runs, exits 0" mono />
+      <Arrow
+        points={[
+          [190, 68],
+          [200, 68],
+          [200, 144],
+          [210, 144],
+        ]}
+        tone="strong"
+      />
+      <Box x={210} y={120} w={540} h={48} tone="success" label="web: main process running" />
+      <Box x={540} y={44} w={210} h={48} tone="plain" label="docker compose stop" sub="also down and restart" mono />
+      <Arrow
+        points={[
+          [645, 92],
+          [645, 120],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [240, 168],
+          [240, 204],
+        ]}
+      />
+      <Box x={210} y={204} w={210} h={48} tone="accent" label="post_start" sub="just after start, beside it" mono />
+      <Arrow
+        points={[
+          [645, 168],
+          [645, 204],
+        ]}
+      />
+      <Box x={540} y={204} w={210} h={48} tone="warning" label="pre_stop" sub="then the stop signal" mono />
+      <Text x={380} y={274} muted size={11}>
+        both hooks run inside web's container, like docker compose exec; plain docker stop runs neither
+      </Text>
+    </Figure>
+  )
+}
+
+/** where a project's name comes from, strongest first */
+export function ComposeProjectName({ caption }: { caption?: string }) {
+  const rows = [
+    { l: "docker compose -p shop …", s: "on the command line", t: "strong" },
+    { l: "COMPOSE_PROJECT_NAME=shop", s: "from the shell, or the project's .env file", t: "accent" },
+    { l: "name: shop", s: "at the top of the Compose file", t: "plain" },
+    { l: "My.Shop/ → myshop", s: "the file's directory, lowercased and cleaned", t: "muted" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 250"
+      label="The project name comes from -p first, then COMPOSE_PROJECT_NAME from the shell or .env, then name: in the file, and finally the directory name, lowercased and stripped of invalid characters"
+      caption={caption}
+    >
+      <Text x={20} y={16} anchor="start" bold size={12}>
+        wins
+      </Text>
+      <Arrow
+        points={[
+          [40, 28],
+          [40, 224],
+        ]}
+      />
+      <Text x={20} y={240} anchor="start" muted size={12}>
+        loses
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.l} x={70} y={20 + i * 52} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
+      ))}
+    </Figure>
+  )
+}
+
+/** Compose Bridge runs the resolved model through a transformation's templates into a Kustomize base and overlay */
+export function ComposeBridgeFlow({ caption }: { caption?: string }) {
+  const objects = ["Namespace", "Deployments", "Services", "NetworkPolicies", "PVCs, Secrets", "kustomization.yaml"]
+  return (
+    <Figure
+      viewBox="0 0 760 270"
+      label="compose.yaml is resolved into the model, which a transformation image renders with its templates into out/base, holding a Namespace, Deployments, Services, NetworkPolicies, claims, Secrets and a kustomization, and out/overlays/desktop, which patches it for Docker Desktop; kubectl apply -k applies the result"
+      caption={caption}
+    >
+      <Box x={10} y={40} w={150} h={64} tone="plain" label="compose.yaml" sub="x- fields too" mono />
+      <Arrow
+        points={[
+          [160, 72],
+          [190, 72],
+        ]}
+      />
+      <Box x={190} y={40} w={150} h={64} tone="accent" label="the model" sub="fully resolved" />
+      <Arrow
+        points={[
+          [340, 72],
+          [370, 72],
+        ]}
+      />
+      <Box x={370} y={20} w={180} h={104} tone="strong" label="transformation" sub="an image of templates" />
+      <Text x={460} y={146} mono size={10}>
+        compose-bridge-kubernetes
+      </Text>
+      <Text x={460} y={164} muted size={11}>
+        or -helm, or your own
+      </Text>
+      <Arrow
+        points={[
+          [550, 72],
+          [580, 72],
+        ]}
+        tone="strong"
+      />
+      <Box x={580} y={10} w={170} h={166} tone="success" label="out/base" align="top" mono />
+      {objects.map((o, i) => (
+        <Text key={o} x={665} y={54 + i * 20} size={11} mono={o.endsWith(".yaml")}>
+          {o}
+        </Text>
+      ))}
+      <Box x={580} y={196} w={170} h={52} tone="accent" label="overlays/desktop" sub="patches: LoadBalancer" mono />
+      <Arrow
+        points={[
+          [665, 196],
+          [665, 178],
+        ]}
+      />
+      <Arrow
+        points={[
+          [580, 222],
+          [550, 222],
+        ]}
+      />
+      <Box x={190} y={196} w={360} h={52} tone="plain" label="kubectl apply -k out/overlays/desktop" sub="on a cluster, such as Docker Desktop's" mono />
+    </Figure>
+  )
+}
