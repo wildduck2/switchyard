@@ -111,5 +111,12 @@
   "attestation-index",
   "keyless-signing",
   "policy-check",
-  "cooldown-timeline"
+  "cooldown-timeline",
+  "image-pipeline",
+  "docker-in-ci",
+  "promote-digest",
+  "k8s-concepts-map",
+  "kind-node",
+  "probes",
+  "pull-policy"
 ]

@@ -22,6 +22,13 @@ export const LABEL = "dev.switchyard"
  */
 const MIRROR = { image: "ghcr.io/distribution/distribution:3", volume: "switchyard-mirror", alias: "mirror" }
 
+/**
+ * A volume that image builds keep their downloads in, mounted into the build container at
+ * `path` and named to `prepare` as $SWITCHYARD_CACHE. It is never part of the image, so a
+ * profile change or a build that stopped halfway fetches only what it does not have yet.
+ */
+const BUILD_CACHE = { volume: "switchyard-build-cache", path: "/var/cache/switchyard" }
+
 export class SandboxError extends Error {
   constructor(
     message: string,
@@ -198,16 +205,24 @@ export class Sandbox extends EventEmitter {
 
     this.log(`Preparing the ${p.title} sandbox image`)
     const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(p.base)}/json`)
+    await this.docker.json("POST", "/volumes/create", { body: { Name: BUILD_CACHE.volume, Labels: { [LABEL]: "cache" } } })
     const tmp = await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
-      body: { Image: p.base, Entrypoint: ["sh", "-c"], Cmd: [`set -e\n${p.prepare}`], Labels: { [LABEL]: "builder" } },
+      body: {
+        Image: p.base,
+        Entrypoint: ["sh", "-c"],
+        Cmd: [`set -e\n${p.prepare}`],
+        Env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
+        Labels: { [LABEL]: "builder" },
+        HostConfig: { Mounts: [{ Type: "volume", Source: BUILD_CACHE.volume, Target: BUILD_CACHE.path }] },
+      },
     })
     try {
       if (lp.files.length) {
         await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
-      // a first build downloads every tool the profile installs, which takes minutes on a slow link
-      const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 900_000 })
+      // a first build downloads every tool the profile installs, which takes a long time on a slow link
+      const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 3_600_000 })
       if (wait.StatusCode !== 0) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${tmp.Id}/logs?stdout=1&stderr=1&tail=20`))
         const tail = (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n")

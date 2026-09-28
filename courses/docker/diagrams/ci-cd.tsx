@@ -1,0 +1,193 @@
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
+
+/** the six stages of an image pipeline: a pull request stops before push, and deploy runs the digest that push returned */
+export function ImagePipeline({ caption }: { caption?: string }) {
+  const stages = [
+    { l: "lint", s: "build --check" },
+    { l: "build", s: "one image" },
+    { l: "test", s: "run that image" },
+    { l: "scan", s: "fixable CVEs" },
+    { l: "push", s: "tags and digest" },
+    { l: "deploy", s: "repo@sha256:…" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 850 280"
+      label="Six stages in a row: lint, build, test, scan, push and deploy. The first four run for every pull request and push, and a failure in any of them stops everything after it. A pull request stops after scan and pushes nothing. A push to main or a release tag goes on: push gives the image its tags and returns its digest, and deploy runs that digest, the image that was tested, never a tag and never a rebuild"
+      caption={caption}
+    >
+      <rect x={4} y={44} width={554} height={92} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={281} y={32} muted size={11}>
+        every pull request and push: a failure stops what follows
+      </Text>
+      <Text x={702} y={32} muted size={11}>
+        push to main, or a tag
+      </Text>
+      {stages.map((s, i) => (
+        <Box key={s.l} x={10 + i * 140} y={60} w={122} h={60} tone={i < 4 ? "plain" : "accent"} label={s.l} sub={s.s} />
+      ))}
+      {stages.slice(1).map((s, i) => (
+        <Arrow
+          key={s.l}
+          points={[
+            [134 + i * 140, 90],
+            [148 + i * 140, 90],
+          ]}
+        />
+      ))}
+      <Box x={570} y={196} w={262} h={56} tone="success" label="digest sha256:2d43…" sub="the job's output" mono />
+      <Arrow
+        points={[
+          [631, 122],
+          [631, 194],
+        ]}
+      />
+      <Arrow
+        points={[
+          [771, 194],
+          [771, 122],
+        ]}
+        tone="success"
+        label="needs.build.outputs"
+        labelAt={[694, 164]}
+      />
+      <Box x={10} y={196} w={360} h={56} tone="muted" label="pull_request" sub="builds, tests and scans the change; pushes nothing" />
+      <Arrow
+        points={[
+          [190, 194],
+          [190, 138],
+        ]}
+        dashed
+      />
+    </Figure>
+  )
+}
+
+/** three ways a CI job gets Docker: a daemon of its own, the host's through its socket, or no daemon at all */
+export function DockerInCi({ caption }: { caption?: string }) {
+  const cols = [
+    {
+      x: 10,
+      title: "Docker-in-Docker",
+      job: { l: "job: docker:29-cli", s: "DOCKER_HOST=tcp://docker:2376" },
+      link: "TLS on 2376",
+      mid: { l: "service: docker:29-dind", s: "a dockerd of its own, privileged", t: "accent" as const },
+      end: { l: "its containers and cache", s: "gone when the job ends", t: "muted" as const },
+    },
+    {
+      x: 290,
+      title: "The host's socket",
+      job: { l: "job container", s: "-v /var/run/docker.sock:…" },
+      link: "the socket",
+      mid: { l: "the host's dockerd", s: "in effect root on the host", t: "danger" as const },
+      end: { l: "siblings of the job", s: "beside every other job's containers", t: "warning" as const },
+    },
+    {
+      x: 570,
+      title: "Rootless BuildKit",
+      job: { l: "job: moby/buildkit:rootless", s: "uid 1000, not privileged" },
+      link: "buildctl-daemonless.sh",
+      mid: { l: "buildkitd for one build", s: "starts and stops with the command", t: "success" as const },
+      end: { l: "the registry", s: "the image is pushed; no daemon stays", t: "success" as const },
+    },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 850 320"
+      label="Three columns. Docker-in-Docker: the job's docker CLI talks over TLS on port 2376 to a docker:29-dind service container, a privileged daemon of its own whose containers and cache disappear with the job. The host's socket: the job container has /var/run/docker.sock mounted, so it drives the host's own daemon, which is in effect root on the host, and the containers it starts are siblings of the job beside every other job's. Rootless BuildKit: the job runs moby/buildkit:rootless as uid 1000 without privileges, buildctl-daemonless.sh starts a BuildKit daemon for one build and stops it, and the image goes straight to the registry"
+      caption={caption}
+    >
+      {cols.map((c) => (
+        <g key={c.title}>
+          <rect x={c.x} y={36} width={270} height={274} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+          <Text x={c.x + 135} y={26} bold size={13}>
+            {c.title}
+          </Text>
+          <Box x={c.x + 16} y={52} w={238} h={56} label={c.job.l} sub={c.job.s} mono />
+          <Arrow
+            points={[
+              [c.x + 135, 110],
+              [c.x + 135, 148],
+            ]}
+            label={c.link}
+            labelAt={[c.x + 140, 132]}
+          />
+          <Box x={c.x + 16} y={150} w={238} h={56} tone={c.mid.t} label={c.mid.l} sub={c.mid.s} />
+          <Arrow
+            points={[
+              [c.x + 135, 208],
+              [c.x + 135, 238],
+            ]}
+          />
+          <Box x={c.x + 16} y={240} w={238} h={56} tone={c.end.t} label={c.end.l} sub={c.end.s} />
+        </g>
+      ))}
+    </Figure>
+  )
+}
+
+/** one digest moves through the environments; which copies take the signature along */
+export function PromoteDigest({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 850 330"
+      label="On the left, one build produces acme/web@sha256:2d43, which staging runs and tests; promoting moves the prod tag to the same digest with crane tag or imagetools create, and rolling back moves it to an older digest. On the right, the source registry holds the index 2d43 with its platform manifests, provenance and SBOM, and a cosign signature stored beside it as a referrer. Copying to the production registry with oras cp -r brings the index and the signature. Copying with imagetools create or crane copy brings the same index with the same digest but leaves the signature behind, so it must be signed again"
+      caption={caption}
+    >
+      <Text x={140} y={24} bold size={13}>
+        one repository, tags per environment
+      </Text>
+      <Box x={10} y={40} w={260} h={56} tone="accent" label="build once" sub="acme/web@sha256:2d43…" mono />
+      <Arrow
+        points={[
+          [140, 98],
+          [140, 136],
+        ]}
+      />
+      <Box x={10} y={138} w={260} h={56} label="staging → 2d43…" sub="deployed and tested" mono />
+      <Arrow
+        points={[
+          [140, 196],
+          [140, 234],
+        ]}
+        tone="success"
+        label="promote"
+        labelAt={[146, 218]}
+      />
+      <Box x={10} y={236} w={260} h={56} tone="success" label="prod → 2d43…" sub="crane tag, imagetools create" mono />
+      <Text x={140} y={316} muted size={11}>
+        rollback: move prod to an older digest
+      </Text>
+      <Text x={615} y={24} bold size={13}>
+        a registry per environment
+      </Text>
+      <rect x={400} y={40} width={430} height={96} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={615} y={58} muted size={11}>
+        source registry
+      </Text>
+      <Box x={414} y={68} w={250} h={56} label="index sha256:2d43…" sub="platforms, provenance, SBOM" mono />
+      <Box x={676} y={68} w={140} h={56} tone="warning" label="signature" sub="a referrer" />
+      <Arrow
+        points={[
+          [520, 138],
+          [520, 196],
+        ]}
+        tone="success"
+        label="oras cp -r"
+        labelAt={[526, 170]}
+        mono
+      />
+      <Arrow
+        points={[
+          [720, 138],
+          [720, 196],
+        ]}
+        label="imagetools create, crane copy"
+        labelAt={[726, 170]}
+        mono
+      />
+      <Box x={410} y={198} w={220} h={70} tone="success" label="index + signature" sub="verifies in production" />
+      <Box x={642} y={198} w={188} h={70} tone="warning" label="index only" sub="same digest; sign again" />
+    </Figure>
+  )
+}

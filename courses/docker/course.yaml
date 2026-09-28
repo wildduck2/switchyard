@@ -649,6 +649,32 @@ modules:
       - id: cleanup-and-disk
         title: "Cleanup and disk management"
         objective: "Reclaim disk space deliberately without deleting what you still need."
+  - id: ci-cd
+    part: Production and orchestration
+    title: "CI/CD"
+    outcome: "Build, test, scan and ship images from CI with Docker's GitHub Actions, and promote the image you tested to production by its digest."
+    lessons:
+      - id: pipeline-anatomy
+        title: "Anatomy of an image pipeline"
+        objective: "Lay out the lint, build, test, scan, push and deploy-by-digest stages, and run a workflow locally with act."
+      - id: github-actions-build-push
+        title: "Build and push with GitHub Actions"
+        objective: "Write a workflow with login-action, setup-buildx-action and build-push-action, and run it with act."
+      - id: tags-and-labels-with-metadata
+        title: "Tags and labels with metadata-action"
+        objective: "Generate tags, labels and annotations from Git refs and events with metadata-action."
+      - id: ci-caching-and-multi-platform
+        title: "Caching and multi-platform builds in CI"
+        objective: "Keep build cache between CI runs, and build multi-platform images in CI with cross-compilation, QEMU or native runners."
+      - id: integration-tests
+        title: "Integration tests"
+        objective: "Test an image against real services with Compose and with Testcontainers before it is pushed."
+      - id: docker-inside-ci
+        title: "Docker inside CI"
+        objective: "Choose between Docker-in-Docker, a mounted socket and rootless BuildKit for CI jobs that run in containers."
+      - id: promote-by-digest
+        title: "Promote by digest"
+        objective: "Promote the image you tested from one environment to the next by its digest, with its attestations and signatures."
   - id: swarm-fundamentals
     aliases: [swarm]
     part: Production and orchestration

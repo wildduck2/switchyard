@@ -80,7 +80,17 @@ The first time a profile starts, the runner:
 
 The tag is the first 12 hex characters of a SHA-256 over `base`, `prepare`, `entrypoint` and every file's path, mode and content. Editing any of them gives a new tag, so the next start rebuilds the image, and an unchanged profile reuses the image it built before. Once a new image is built, the runner removes the profile's older ones, except any a container still uses. Changing any other field, such as `ready`, `reset`, `shell` or `nodes`, does not rebuild anything.
 
-A failing `prepare` stops the start and shows its last lines in the app.
+A failing `prepare` stops the start and shows its last lines in the app. A build gets an hour.
+
+### The build cache
+
+Every rebuild would download each tool again, so the build container gets a volume, `switchyard-build-cache`, mounted at the path in `$SWITCHYARD_CACHE` (`/var/cache/switchyard`). A volume is never part of a committed image, so what `prepare` keeps there costs the image nothing. The Docker profile uses it three ways:
+
+- `/etc/apk/cache` links to `$SWITCHYARD_CACHE/apk`, so `apk add` keeps each package it downloads (and is run without `--no-cache`);
+- `fetch <url>` downloads a release archive once into `$SWITCHYARD_CACHE/files` and prints the cached copy's path, which is still checked against its published checksum on every build;
+- each GitHub action is kept under `$SWITCHYARD_CACHE/actions/<commit>`.
+
+The end of `prepare` runs `apk cache clean`, removes the files and actions this build did not use, and removes the `/etc/apk/cache` link, so the cache holds one build's downloads and the image has no package index. A build that stops halfway leaves what it fetched, and the next one starts from there. `docker volume rm switchyard-build-cache` empties it.
 
 ## Nodes and networking
 

@@ -244,7 +244,7 @@ Modules are grouped into parts with `part:`. ● marks an existing module (its o
 | Lesson | Objective |
 | --- | --- |
 | `pipeline-anatomy` | Lay out the lint, build, test, scan, push and deploy-by-digest stages. |
-| `github-actions-build-push` | Write a workflow with setup-buildx, login and build-push-action (the exercise is linted, then run as a local script). |
+| `github-actions-build-push` | Write a workflow with setup-buildx, login and build-push-action (the exercise is linted with actionlint, then run with act; see spike A1). |
 | `tags-and-labels-with-metadata` | Generate tags and labels with metadata-action. |
 | `ci-caching-and-multi-platform` | Cache and build multi-platform images in CI. |
 | `integration-tests` | Run integration tests with Compose and Testcontainers. |
@@ -369,11 +369,17 @@ Each spike is a short, throwaway test, done at the start of the phase that needs
 | R1 | Can a rootless dockerd run inside a sandbox node? | 18 | The lesson uses a checklist and a quiz |
 | K1 | Can kind start a single-node cluster inside a node within 4 GiB? | 25 | The lesson uses a checklist and Desktop's Kubernetes |
 | M1 | Can Model Runner (`docker-model-plugin`) serve a small model on CPU inside a node within 4 GiB? | 29 | The model tasks become `optional` and the lessons are otherwise checklist-based |
+| A1 | Can act run a workflow with Docker's actions inside a node, offline? | 22 | Workflows are linted with actionlint and their steps run as a local script |
+| A2 | Can Testcontainers run tests against the node's Docker? | 22 | Integration tests use Compose only |
+| A3 | Can a node run Docker-in-Docker, a mounted socket and rootless BuildKit? | 22 | The lesson compares them in `console` blocks |
 
 Results:
 
 - **C1 passed** (2026-09-28): `docker compose bridge convert` from Compose v5.5.1 runs inside a node and writes Kubernetes manifests with Kustomize overlays. Its transformer image, `docker/compose-bridge-kubernetes`, is 7.7 MB and comes through the mirror, so a conversion takes about two seconds once the mirror has it.
 - **R1 passed with conditions** (2026-09-28): a rootless dockerd runs inside a node under a user with a `/etc/subuid` range. It needs `slirp4netns`, `fuse-overlayfs` and the `docker-rootless-extras` tarball that matches the Engine, an `XDG_RUNTIME_DIR` owned by that user, and a tmpfs data root, because overlayfs cannot stack on the node's overlay root filesystem. Without systemd there are no cgroups, so `--memory` and `--cpus` are silently ignored. The lesson must never run `dockerd-rootless-setuptool.sh check`'s suggested `modprobe`, since nodes share the VM kernel. The `reset` script kills non-root daemons and unmounts tmpfs mounts under `/home`.
+- **A1 passed with conditions** (2026-09-28): act 0.2.83 from Alpine runs workflows on the node itself with `-P ubuntu-latest=-self-hosted`, and emulates `actions/checkout` by copying the working tree. A workflow of `run:` steps with two jobs, `needs` and a digest passed through job outputs ran in about 5 s. Docker's actions work too: `setup-buildx-action@v4` (with `driver-opts: network=host` to push to `localhost:5000`), `build-push-action@v7`, `login-action@v4` with `--var` and `-s`, and `bake-action@v7` with `source: .`. Cloning them from GitHub takes minutes and about 100 MB each, so the sandbox image keeps `action.yml` and `dist/` of pinned releases in `/opt/actions`, checked against their commits, and `~/.actrc` maps them with `--local-repository`; a run then takes about 12 s. `metadata-action@v6` reads the repository from the GitHub API and fails without it, so a 30-line stand-in on `127.0.0.1:8099` answers `GET /repos/{owner}/{repo}` and `~/.actrc` sets `GITHUB_API_URL` to it; with a remote `origin` on github.com, it then gives the documented tags for branch and tag pushes. The `gha` cache does not work under act (no `ACTIONS_RUNTIME_TOKEN`), so graded caching uses registry and local cache. `setup-qemu-action` is never mapped, and graded workflows never use it. act leaves a workspace in `~/.cache/act` after a failed run, which reset removes. act 0.2.83 still processes `::set-env::` and `::add-path::` (CVE-2026-34041, CVE-2026-34042, fixed in 0.2.86), so the sandbox image installs 0.2.89 from its release, checked against `checksums.txt`, and the workflows run unchanged.
+- **A2 passed** (2026-09-28): Testcontainers for Python 4.15.0, installed from its pinned wheel over Alpine's `py3-docker-py`, `py3-dotenv`, `py3-wrapt`, `py3-typing-extensions` and `py3-urllib3`, ran a pytest test against a container of a freshly built image in about 6 s, and Ryuk removed the container afterwards. The Go and Java libraries, the ones Docker maintains, are shown in `console` blocks.
+- **A3 passed** (2026-09-28): inside a node, `docker:29-dind` with TLS certificates in a shared volume served `docker:29-cli` on another container, which built and ran an image; a mounted socket listed the node's containers; `moby/buildkit:rootless` built and pushed as uid 1000 with `buildctl-daemonless.sh` and `--oci-worker-no-process-sandbox`, and as a `remote` buildx builder. The images are large (480, 224 and 377 MB), so a lesson pulls each once, through the mirror.
 
 ## 5. Authoring phases
 
@@ -382,7 +388,7 @@ One PR per module, as for Modules 1 to 12. Every existing lesson is checked agai
 | Phase | Modules | Includes |
 | --- | --- | --- |
 | A. Engine gaps | 4, 11, 13, 15, 16, 19 | the 7 lessons added to existing modules; the audit of existing lessons; spike C1 |
-| B. Build and supply chain | 7, 8, 18, 20, 22 | spike R1 |
+| B. Build and supply chain | 7, 8, 18, 20, 22 | spikes R1, A1, A2 and A3 |
 | C. Orchestration | 23, 24, 25, 31 | spike K1 |
 | D. Platforms | 26, 27, 28, 29 | spike M1 |
 

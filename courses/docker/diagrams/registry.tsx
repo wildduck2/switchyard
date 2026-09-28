@@ -43,6 +43,8 @@ import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { AttestationIndex, CooldownTimeline, KeylessSigning, PolicyCheck } from "./supply-chain"
 import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, ReleaseFlow } from "./capstone"
+import { DockerInCi, ImagePipeline, PromoteDigest } from "./ci-cd"
+import { K8sConceptsMap, KindNode, Probes, PullPolicy } from "./kubernetes"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, PublishPath } from "./advanced-network"
 import { CgroupTree, EngineChain, NamespaceViews, OciLayout, OverlayMount } from "./internals"
@@ -166,4 +168,11 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "keyless-signing": KeylessSigning,
   "policy-check": PolicyCheck,
   "cooldown-timeline": CooldownTimeline,
+  "image-pipeline": ImagePipeline,
+  "docker-in-ci": DockerInCi,
+  "promote-digest": PromoteDigest,
+  "k8s-concepts-map": K8sConceptsMap,
+  "kind-node": KindNode,
+  probes: Probes,
+  "pull-policy": PullPolicy,
 }

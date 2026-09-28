@@ -2,7 +2,7 @@
 # Runs dockerd inside a Switchyard sandbox node and restarts it on request, so lessons can
 # change daemon.json without killing the node.
 #
-#   sandbox-dockerd supervise      the container's entrypoint; also starts sshd, if installed
+#   sandbox-dockerd supervise      the container's entrypoint; also starts sshd and github-api
 #   sandbox-dockerd restart        restart dockerd and wait until it answers
 #   sandbox-dockerd stop           stop dockerd and keep it stopped, like systemctl stop docker
 #   sandbox-dockerd start          start it again after stop, and wait until it answers
@@ -10,6 +10,7 @@
 #   sandbox-dockerd status         running, starting, stopped or failed, like systemctl status docker
 #   sandbox-dockerd config-reset   restore the default daemon.json; restart only if it changed
 #   sandbox-dockerd logs [n]       the last n lines of the daemon log (default 50)
+#   sandbox-dockerd github-api     start the GitHub API stand-in that act's workflows use
 #
 # Like systemd's start limit, a dockerd that exits within seconds of starting three times in a
 # row is left stopped and marked failed, so start and restart report a broken daemon.json in a
@@ -65,6 +66,7 @@ case "${1:-}" in
     fi
     # lets the nodes run commands on each other: ssh node2 docker info
     [ -x /usr/sbin/sshd ] && /usr/sbin/sshd -E /var/log/sshd.log
+    "$0" github-api
     echo $$ >"$PIDFILE"
     rm -f "$HOLD" "$FAILED"
     child=""
@@ -131,8 +133,12 @@ case "${1:-}" in
   logs)
     tail -n "${2:-50}" "$LOG"
     ;;
+  github-api)
+    # in its own session, so it outlives the shell that started it
+    command -v node >/dev/null && setsid github-api >>/var/log/github-api.log 2>&1 </dev/null &
+    ;;
   *)
-    echo "usage: sandbox-dockerd supervise|restart|stop|start|reload|status|config-reset|logs [n]" >&2
+    echo "usage: sandbox-dockerd supervise|restart|stop|start|reload|status|config-reset|logs [n]|github-api" >&2
     exit 2
     ;;
 esac
