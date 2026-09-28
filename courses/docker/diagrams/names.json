@@ -108,5 +108,6 @@
   "icc-bridge",
   "authz-flow",
   "eci-boundary",
-  "attestation-index"
+  "attestation-index",
+  "keyless-signing"
 ]

@@ -40,7 +40,7 @@ import {
   RegistryTlsAuth,
 } from "./registries"
 import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
-import { AttestationIndex } from "./supply-chain"
+import { AttestationIndex, KeylessSigning } from "./supply-chain"
 import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, ReleaseFlow } from "./capstone"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
@@ -163,4 +163,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "authz-flow": AuthzFlow,
   "eci-boundary": EciBoundary,
   "attestation-index": AttestationIndex,
+  "keyless-signing": KeylessSigning,
 }

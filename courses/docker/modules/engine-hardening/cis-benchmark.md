@@ -191,7 +191,7 @@ Some warnings are decisions rather than mistakes, and a run full of known warnin
 
 - **2.9, user namespace remapping.** It refuses `--privileged` and the host's PID and network namespaces unless a container opts out, and gives each range a data root of its own.
 - **2.12, authorization.** It needs a plugin that you run and keep running.
-- **4.5, content trust.** Docker Content Trust is being retired, and its signing service at notary.docker.io shuts down on December 8, 2026. Verify images with Sigstore's cosign or the Notary Project's Notation instead.
+- **4.5, content trust.** Docker Content Trust is being retired, and its signing service at notary.docker.io shuts down on December 8, 2026. The sandbox's Docker CLI 29 has already dropped it: there is no `docker trust`, `DOCKER_CONTENT_TRUST=1` changes nothing, and `--disable-content-trust` only warns that support was removed. Verify images with Sigstore's cosign or the Notary Project's Notation instead.
 - **5.9, published ports.** It warns about every published port. Once you have confirmed each one, it only repeats itself.
 
 `-l` writes a JSON copy of the report, which a pipeline can read:

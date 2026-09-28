@@ -67,3 +67,86 @@ export function AttestationIndex({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** keyless signing: a CI job's OIDC identity becomes a short-lived certificate, and the log records its use */
+export function KeylessSigning({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 820 330"
+      label="A CI job gets an identity token from its OIDC provider, which names its repository, workflow and branch. Fulcio checks the token and issues a certificate for that identity, valid for ten minutes, for a key the job has just made. The job signs the image's digest, Rekor records the signature and certificate in its public log, and the signature goes to the registry as a referrer of the image. cosign verify reads the signature from the registry, checks that the certificate chains to Fulcio's root and names the expected identity and issuer, and that Rekor logged it while the certificate was valid"
+      caption={caption}
+    >
+      <Box x={10} y={138} w={190} h={64} tone="accent" label="CI job" sub="repository, workflow, branch" />
+      <Box x={10} y={258} w={190} h={60} tone="muted" label="OIDC provider" sub="the CI's token service" />
+      <Box x={330} y={20} w={190} h={60} tone="plain" label="Fulcio" sub="10-minute certificate" />
+      <Box x={330} y={138} w={190} h={64} tone="plain" label="Rekor" sub="public transparency log" />
+      <Box x={330} y={258} w={190} h={60} tone="plain" label="registry" sub="signature as a referrer" />
+      <Box x={630} y={138} w={180} h={64} tone="success" label="cosign verify" sub="identity and issuer" />
+      <Arrow
+        points={[
+          [105, 256],
+          [105, 204],
+        ]}
+        label="① token"
+        labelAt={[143, 234]}
+      />
+      <Arrow
+        points={[
+          [202, 150],
+          [265, 150],
+          [265, 50],
+          [328, 50],
+        ]}
+        label="② certificate"
+        labelAt={[265, 36]}
+      />
+      <Arrow
+        points={[
+          [202, 170],
+          [328, 170],
+        ]}
+        label="③ log entry"
+        labelAt={[265, 160]}
+      />
+      <Arrow
+        points={[
+          [202, 190],
+          [265, 190],
+          [265, 288],
+          [328, 288],
+        ]}
+        label="④ signature"
+        labelAt={[265, 308]}
+      />
+      <Arrow
+        points={[
+          [522, 50],
+          [720, 50],
+          [720, 136],
+        ]}
+        label="root certificate"
+        labelAt={[620, 40]}
+        dashed
+      />
+      <Arrow
+        points={[
+          [522, 170],
+          [628, 170],
+        ]}
+        label="entry"
+        labelAt={[575, 160]}
+        dashed
+      />
+      <Arrow
+        points={[
+          [522, 288],
+          [720, 288],
+          [720, 204],
+        ]}
+        label="signature, certificate"
+        labelAt={[620, 278]}
+        dashed
+      />
+    </Figure>
+  )
+}

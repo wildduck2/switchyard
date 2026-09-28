@@ -344,13 +344,13 @@ goal: |
 hints:
   - "`docker scout cves --only-fixed --only-severity critical,high --format sarif --output FILE IMAGE`."
 setup: |
-  mkdir -p /root/lab/scan /usr/local/libexec/docker/cli-plugins
+  mkdir -p /root/lab/scan /root/.docker/cli-plugins
   if ! docker scout version >/dev/null 2>&1; then
     docker create --name scout-src docker/scout-cli:1.24.0 >/dev/null &&
-      docker cp -q scout-src:/docker-scout /usr/local/libexec/docker/cli-plugins/docker-scout
+      docker cp -q scout-src:/docker-scout /root/.docker/cli-plugins/docker-scout
     docker rm -f -v scout-src >/dev/null 2>&1; docker rmi docker/scout-cli:1.24.0 >/dev/null 2>&1
   fi
-  docker scout version | head -1
+  docker scout version | grep '^version:'
 checks:
   - name: Scout answers for your account
     run: timeout 25 docker scout quickview alpine:3.19.0 >/dev/null 2>&1 && echo answers
