@@ -249,3 +249,46 @@ export function AuthzFlow({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** Docker Desktop's VM with and without ECI: a privileged container reaches the socket, the Engine's settings and the kernel, or is refused */
+export function EciBoundary({ caption }: { caption?: string }) {
+  const targets = [
+    { label: "docker.sock", sub: "the Engine's API" },
+    { label: "daemon.json", sub: "and admin settings" },
+    { label: "the kernel", sub: "modules, BPF" },
+  ]
+  const panels = [
+    { x: 10, title: "without ECI", sub: "runc: root is the VM's root", on: false },
+    { x: 390, title: "with ECI", sub: "sysbox-runc: root is UID 100000", on: true },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 270"
+      label="Without ECI, a privileged container in Docker Desktop's VM runs as the VM's root and reaches the Docker socket, daemon.json and the admin settings, and the kernel's global settings. With ECI, the same container runs under sysbox-runc as an unprivileged UID and each of these is refused"
+      caption={caption}
+    >
+      {panels.map((p) => (
+        <g key={p.title}>
+          <Box x={p.x} y={10} w={360} h={250} tone="plain" dashed label={`Docker Desktop's VM, ${p.title}`} align="top" />
+          {targets.map((t, i) => (
+            <Box key={t.label} x={p.x + 14 + i * 114} y={50} w={104} h={54} tone="muted" label={t.label} sub={t.sub} />
+          ))}
+          {targets.map((t, i) => (
+            <Arrow
+              key={t.label}
+              points={[
+                [p.x + 66 + i * 114, 186],
+                [p.x + 66 + i * 114, 104],
+              ]}
+              tone={p.on ? "muted" : "danger"}
+              dashed={p.on}
+              label={p.on ? "refused" : undefined}
+              labelAt={[p.x + 66 + i * 114, 146]}
+            />
+          ))}
+          <Box x={p.x + 14} y={186} w={332} h={56} tone={p.on ? "success" : "danger"} label="a privileged container" sub={p.sub} />
+        </g>
+      ))}
+    </Figure>
+  )
+}

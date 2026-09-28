@@ -106,5 +106,6 @@
   "rootless-mode",
   "userns-remap",
   "icc-bridge",
-  "authz-flow"
+  "authz-flow",
+  "eci-boundary"
 ]
