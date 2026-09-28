@@ -268,6 +268,9 @@ modules:
       - id: backup-restore-and-sharing
         title: "Backup, restore, and sharing volumes"
         objective: "Back up a volume to a tar file and restore it into a new volume."
+      - id: volume-drivers-and-options
+        title: "Volume drivers and options"
+        objective: "Create volumes with the local driver's options: an NFS export, a tmpfs shared by containers, a host directory, and recreate them to change their options."
       - id: storage-drivers-and-snapshotters
         title: "Storage drivers and snapshotters"
         objective: "Find image layers and writable layers on disk in the containerd and classic stores, switch between them, and keep copy-ups out of the writable layer."

@@ -164,3 +164,54 @@ export function ImageStore({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** the local driver keeps a volume's options and mounts what they name when a container needs it */
+export function VolumeOptions({ caption }: { caption?: string }) {
+  const sources = [
+    { label: "NFS export", sub: "type=nfs, device=:/media", tone: "accent" },
+    { label: "memory", sub: "type=tmpfs, device=tmpfs", tone: "warning" },
+    { label: "host directory", sub: "type=none, o=bind", tone: "plain" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 280"
+      label="A local volume with options names an NFS export, memory or a host directory; the daemon mounts it on the volume's _data directory when the first container using the volume starts, and unmounts it when the last one stops"
+      caption={caption}
+    >
+      {sources.map((s, i) => {
+        const y = 30 + i * 76
+        return (
+          <g key={s.label}>
+            <Box x={10} y={y} w={220} h={56} tone={s.tone} label={s.label} sub={s.sub} />
+            <Arrow
+              points={[
+                [230, y + 28],
+                [280, 116 + i * 20],
+              ]}
+              dashed={i > 0}
+            />
+          </g>
+        )
+      })}
+      <Box x={280} y={96} w={200} h={80} tone="success" label="volume media" sub="…/volumes/media/_data" />
+      <Arrow
+        points={[
+          [480, 136],
+          [604, 136],
+        ]}
+        label="-v media:/data"
+        labelAt={[542, 122]}
+      />
+      <Box x={604} y={108} w={146} h={56} tone="plain" label="container" sub="/data" />
+      <Text x={380} y={204} muted size={11}>
+        mounted when the first container using it starts
+      </Text>
+      <Text x={380} y={222} muted size={11}>
+        unmounted when the last one stops
+      </Text>
+      <Text x={380} y={266} muted size={11}>
+        docker volume create -o type=… -o device=… -o o=… only records the options; nothing is mounted yet.
+      </Text>
+    </Figure>
+  )
+}

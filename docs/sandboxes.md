@@ -62,9 +62,13 @@ ready:
 reset: |                         # soft reset, run on every node
   docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
   find /root/lab -mindepth 1 -delete 2>/dev/null
+stop: |                          # optional: run on every node just before it is removed
+  docker ps -q --filter volume=media | xargs -r docker rm -f
 ```
 
 The output of `ready.run` is shown as the node's engine version in the app. `services` is reserved and rejected for now.
+
+`stop` is for what would keep a node from being removed. Removing a node kills all its processes at once, and a process that exits after the NFS server it hard-mounts is gone waits for that server forever, so its node cannot be removed. The Docker profile's `stop`, and its `reset`, first remove the containers that use NFS volumes, while their servers still answer. Its errors are ignored, and it gets 10 seconds. Do not use `/sys/fs/nfs/*/shutdown` for this: on Docker Desktop's 6.12 kernel, writing it while a client was waiting crashed the whole VM.
 
 ## How images are prepared
 

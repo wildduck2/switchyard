@@ -22,6 +22,10 @@ describe("parseProfile", () => {
   it("fills defaults", () => {
     const p = parseProfile(base, "p.yaml")
     expect(p).toMatchObject({ name: "docker", resources: { memory: 2048, cpus: 2 }, nodes: { default: 1, max: 1 }, ports: [], files: undefined, mirror: false })
+    expect(p.stop).toBeUndefined()
+  })
+  it("keeps the stop script", () => {
+    expect(parseProfile(`${base}stop: umount -a -t nfs4`, "p.yaml").stop).toBe("umount -a -t nfs4")
   })
   it("parses ports, nodes and resources", () => {
     const p = parseProfile(`${base}ports: [8080-8082, 9090]\nnodes: { default: 1, max: 3 }\nresources: { memory: 1024, cpus: 1.5 }\nfiles: files/`, "p.yaml")

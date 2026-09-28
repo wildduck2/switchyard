@@ -457,6 +457,8 @@ export class Sandbox extends EventEmitter {
     this.nodes.delete(n)
     this.nodeInfo.delete(n)
     if (!node) return
+    const stop = this.active?.lp.profile.stop
+    if (stop) await this.execRaw(node.id, ["sh", "-c", stop], 10_000).catch(() => {})
     await this.docker.buffer("DELETE", `/containers/${node.id}?force=1&v=1`).catch((e: DockerError) => {
       if (!(e instanceof DockerError) || e.status !== 404) this.log(`Could not remove ${node.name}: ${e.message}`)
     })

@@ -35,6 +35,12 @@ ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
+  # containers that use NFS volumes first, while the servers they mount, often containers
+  # beside them, still answer: a process that exits once its hard-mounted server is gone waits
+  # for it forever, and its container cannot be removed
+  for v in $(docker volume ls -q 2>/dev/null); do
+    case "$(docker volume inspect -f '{{.Options.type}}' "$v" 2>/dev/null)" in nfs*) docker ps -q --filter volume="$v" ;; esac
+  done | sort -u | xargs -r docker rm -f >/dev/null 2>&1
   # the default daemon.json first, so what follows cleans the default data root, and a daemon
   # that a broken daemon.json keeps from starting comes back
   sandbox-dockerd config-reset >/dev/null 2>&1
@@ -120,3 +126,9 @@ reset: |
     rm -f /var/lib/docker/network/files/local-kv.db
     sandbox-dockerd start >/dev/null
   fi
+# the same before a node is removed, which kills every process in it at once, NFS servers
+# and their clients alike
+stop: |
+  for v in $(docker volume ls -q 2>/dev/null); do
+    case "$(docker volume inspect -f '{{.Options.type}}' "$v" 2>/dev/null)" in nfs*) docker ps -q --filter volume="$v" ;; esac
+  done | sort -u | xargs -r docker rm -f >/dev/null 2>&1

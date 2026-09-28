@@ -257,6 +257,46 @@ questions:
       - db's environment variables
     explain: Handy for helper containers that back up or inspect data.
 
+  - id: e-local-opts
+    question: Which three options does the local driver take to mount something other than a plain directory?
+    options:
+      - text: "`type`, `device` and `o`"
+        correct: true
+      - "`driver`, `source` and `target`"
+      - "`fs`, `path` and `flags`"
+      - "`nfs`, `tmpfs` and `bind`"
+    explain: "They are what `mount` takes: the filesystem type, what to mount, and the mount options."
+
+  - id: e-opts-recreate
+    question: "A volume was created without options. You run `docker volume create -o type=none -o o=bind -o device=/srv/data` with the same name. What happens?"
+    options:
+      - text: Nothing changes, and there is no error; the volume keeps having no options
+        correct: true
+      - The volume now binds /srv/data
+      - The command fails because the volume exists
+      - The volume's data moves to /srv/data
+    explain: Remove the containers and the volume, then create it again.
+
+  - id: e-tmpfs-volume
+    question: How does a volume with `type=tmpfs` differ from `--tmpfs`?
+    options:
+      - text: Containers that use it at the same time share it; it is emptied when the last one stops
+        correct: true
+      - It survives restarts of the daemon
+      - It is written to disk when memory runs short
+      - It keeps the image's files, copied in when it is created
+    explain: "`--tmpfs` gives each container its own. Neither ever receives the image's files."
+
+  - id: e-nfs-hard
+    question: A container uses an NFS volume with the default mount options, and the NFS server goes away. What does `docker rm -f` on the container do?
+    options:
+      - text: It waits for the server, because NFS mounts are hard by default
+        correct: true
+      - It removes the container at once
+      - It removes the container and deletes the files on the server
+      - It fails with a clear error straight away
+    explain: "`soft` with `timeo` and `retrans` makes the calls fail with I/O errors instead."
+
   - id: e-store-driver
     question: "`docker info` shows `Storage Driver: overlayfs` with `driver-type: io.containerd.snapshotter.v1`. What stores this daemon's images?"
     options:
