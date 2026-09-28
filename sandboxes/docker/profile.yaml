@@ -5,7 +5,8 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync >/dev/null
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
+    python3 py3-docker-py py3-paramiko apache2-utils >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -52,6 +53,9 @@ reset: |
   docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
   docker builder prune -af >/dev/null 2>&1
   docker image prune -f >/dev/null 2>&1
+  # managed plugins, once no volume uses them, and the state files they keep beside themselves
+  docker plugin ls -q | xargs -r docker plugin rm -f >/dev/null 2>&1
+  find /var/lib/docker/plugins -maxdepth 1 -type f -delete 2>/dev/null
   # what lessons made by hand below Docker: runc containers, containerd namespaces, processes
   # in their own PID namespaces, network namespaces and veth pairs, mounts under /root/lab
   # and cgroups
@@ -82,11 +86,14 @@ reset: |
   done
   awk '$2 ~ "^/(root/lab|mnt)(/|$)" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
   find /mnt -mindepth 1 -delete 2>/dev/null
-  # the image's users and groups, without the ones lessons added or their homes, and the
-  # client configuration as it was
+  # the image's users and groups, without the ones lessons added or their homes; the client
+  # configuration as it was: no config.json, contexts, builders, certificates, CLI plugins or
+  # credential helpers; and nothing in /etc/docker but daemon.json, such as TLS certificates
   for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
   cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /etc/
-  rm -rf /root/.docker/config.json /root/.docker/contexts
+  rm -rf /root/.docker
+  rm -f /usr/local/bin/docker-credential-*
+  find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do
     case $cg in */docker/ | */init/) continue ;; esac
     echo 1 >"$cg/cgroup.kill" 2>/dev/null

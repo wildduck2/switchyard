@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
-import { evaluateCheck, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, runCheck, seededOrder } from "../src/grading"
+import { evaluateCheck, exerciseFileMode, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, runCheck, seededOrder } from "../src/grading"
 import type { CommandItem, QuizItem } from "../src/types"
 
 describe("grading", () => {
@@ -89,6 +89,12 @@ describe("grading", () => {
 
   it("trims trailing whitespace per line", () => {
     expect(normalizeOutput("a  \r\nb\t\n\n")).toBe("a\nb")
+  })
+
+  it("makes shell exercises executable", () => {
+    expect(exerciseFileMode({ lang: "shell", file: "/root/.docker/cli-plugins/docker-hi" })).toBe(0o755)
+    expect(exerciseFileMode({ lang: "text", file: "/root/lab/run.sh" })).toBe(0o755)
+    expect(exerciseFileMode({ lang: "python", file: "/root/lab/cleanup.py" })).toBe(0o644)
   })
 
   it("shuffles deterministically", () => {

@@ -4,6 +4,7 @@ import { lazy, Suspense, useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
+import { exerciseFileMode } from "@switchyard/kit/grading"
 import type { ExerciseItem } from "@switchyard/kit/types"
 import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
@@ -38,7 +39,7 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
     setResult(null)
     try {
       await runner.writeFile(item.file, code.endsWith("\n") ? code : `${code}\n`, {
-        mode: item.lang === "shell" || item.file.endsWith(".sh") ? 0o755 : 0o644,
+        mode: exerciseFileMode(item),
         node,
       })
       if (item.before) {
