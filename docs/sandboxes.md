@@ -74,7 +74,7 @@ The first time a profile starts, the runner:
 2. creates a container from it, copies the `files` tree into it with each file's mode, and runs `prepare` under `sh -c` with `set -e`,
 3. commits the result as `switchyard-sandbox-<name>:<hash>`, with the profile's `entrypoint` and the base image's environment and volumes.
 
-The tag is the first 12 hex characters of a SHA-256 over `base`, `prepare`, `entrypoint` and every file's path, mode and content. Editing any of them gives a new tag, so the next start rebuilds the image, and an unchanged profile reuses the image it built before. Changing any other field, such as `ready`, `reset`, `shell` or `nodes`, does not rebuild anything.
+The tag is the first 12 hex characters of a SHA-256 over `base`, `prepare`, `entrypoint` and every file's path, mode and content. Editing any of them gives a new tag, so the next start rebuilds the image, and an unchanged profile reuses the image it built before. Once a new image is built, the runner removes the profile's older ones, except any a container still uses. Changing any other field, such as `ready`, `reset`, `shell` or `nodes`, does not rebuild anything.
 
 A failing `prepare` stops the start and shows its last lines in the app.
 

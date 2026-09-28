@@ -229,9 +229,21 @@ export class Sandbox extends EventEmitter {
         },
       )
       this.log(`Built ${tag}`)
+      await this.removeOldImages(p.name, tag)
       return tag
     } finally {
       await this.docker.buffer("DELETE", `/containers/${tmp.Id}?force=1&v=1`).catch(() => {})
+    }
+  }
+
+  /** earlier builds of a profile's image, left behind each time the profile changed */
+  private async removeOldImages(profile: string, keep: string) {
+    const filters = JSON.stringify({ label: [`${LABEL}=image`, `${LABEL}.profile=${profile}`] })
+    const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${encodeURIComponent(filters)}`).catch(() => [])
+    for (const img of images) {
+      if (img.RepoTags?.includes(keep)) continue
+      // one that a container still uses stays
+      await this.docker.buffer("DELETE", `/images/${img.Id}`).catch(() => {})
     }
   }
 
