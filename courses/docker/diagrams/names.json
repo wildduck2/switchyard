@@ -102,5 +102,6 @@
   "bake-variables",
   "bake-layers",
   "bake-matrix",
-  "bake-chain"
+  "bake-chain",
+  "rootless-mode"
 ]
