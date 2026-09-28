@@ -140,14 +140,16 @@ setup: |
   sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
   mkdir -p /root/lab/eng
-  umount -l /mnt/docker-data 2>/dev/null
-  mkdir -p /mnt/docker-data && mount -t tmpfs -o size=768m tmpfs /mnt/docker-data
   docker rm -f ledger >/dev/null 2>&1
   docker volume rm -f notes >/dev/null 2>&1
   docker image prune -af >/dev/null 2>&1
+  docker builder prune -af >/dev/null 2>&1
   docker pull -q alpine >/dev/null
   docker run --rm -v notes:/n alpine sh -c 'echo remember > /n/note.txt'
   docker create --name ledger alpine echo balanced >/dev/null
+  # a disk with room for what the daemon holds now, and some to spare
+  umount -l /mnt/docker-data 2>/dev/null
+  mkdir -p /mnt/docker-data && mount -t tmpfs -o size=$(( $(du -sm /var/lib/docker | cut -f1) + 512 ))m tmpfs /mnt/docker-data
 checks:
   - name: The daemon uses /mnt/docker-data
     run: docker info -f '{{.DockerRootDir}}'
