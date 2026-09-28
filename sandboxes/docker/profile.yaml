@@ -52,6 +52,7 @@ reset: |
   docker network prune -f >/dev/null 2>&1
   docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
   docker builder prune -af >/dev/null 2>&1
+  docker buildx history rm --all >/dev/null 2>&1
   docker image prune -f >/dev/null 2>&1
   # managed plugins, once no volume uses them, and the state files they keep beside themselves
   docker plugin ls -q | xargs -r docker plugin rm -f >/dev/null 2>&1

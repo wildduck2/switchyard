@@ -241,6 +241,9 @@ modules:
       - id: outputs-and-exporters
         title: "Build outputs and exporters"
         objective: "Send build results to the image store, a registry, or the local filesystem."
+      - id: inspecting-and-debugging-builds
+        title: "Inspecting and debugging builds"
+        objective: "Diagnose builds with --call, plain progress, buildx history, --metadata-file and buildx debug."
   - id: storage
     aliases: [m06]
     part: Data and networks

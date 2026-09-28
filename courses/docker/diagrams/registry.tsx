@@ -2,7 +2,7 @@ import type { ComponentType } from "react"
 
 import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
 import { AddSources, BuildCache, BuildFlow } from "./builds"
-import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
+import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
@@ -72,6 +72,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "multi-stage": MultiStage,
   "build-mounts": BuildMounts,
   exporters: Exporters,
+  "build-inspection": BuildInspection,
   "writable-layer": WritableLayer,
   "mount-types": MountTypes,
   "volume-backup": VolumeBackup,
