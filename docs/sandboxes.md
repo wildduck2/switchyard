@@ -112,11 +112,13 @@ The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/dock
 | `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
 | `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
 
+`sandbox-lan` describes the network the nodes share, for lessons that put containers straight on it with macvlan or ipvlan. It prints shell assignments, so `eval "$(sandbox-lan)"` sets `SUBNET` (eth0's network), `GATEWAY` (the default route) and `RANGE`, a block no node is given: the last /24 but one of a /23 or larger network, or the upper half of a smaller one. The runner lets Docker choose the network's subnet, so lessons must not hard-code these addresses.
+
 The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. dockerd starts its own containerd, whose socket is under `/var/run/docker/containerd/`. A wrapper at `/usr/local/sbin/ctr` points `ctr` at it through `CONTAINERD_ADDRESS`, so `ctr` works without `-a`. It must not be linked from `/run/containerd/containerd.sock`: dockerd takes a socket there for an external containerd and then never starts its own. The profile's `reset` starts with `start` and ends with `config-reset`, so a soft reset also brings back a stopped daemon and undoes daemon configuration changes.
 
 ## Reset
 
-- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, removes what was made by hand below Docker (runc containers, containerd namespaces other than `moby`, processes in their own PID namespaces, network namespaces and veth pairs, mounts under `/root/lab` and cgroups), empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
+- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, removes what was made by hand below Docker (runc containers, containerd namespaces other than `moby`, processes in their own PID namespaces, network namespaces and veth pairs, mounts under `/root/lab` and cgroups), deletes what the networking lessons made on the node itself (macvlan, ipvlan, VLAN and dummy links, routes other than the kernel's and the default, `DOCKER-USER` rules and nftables tables Docker does not own), empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
 - **Recreate** (hard) throws every node away and starts the last requested sandbox again, pulled images included.
 
 The app asks before either. `bun run verify` soft-resets before each lesson and exam, and `--negative` also recreates the sandbox once at the start and soft-resets before every item.

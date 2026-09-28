@@ -283,6 +283,33 @@ modules:
       - id: exposure-and-publishing
         title: "Exposure and publishing decisions"
         objective: "Publish only what outside clients need and keep internal services unpublished."
+  - id: advanced-networking
+    part: Data and networks
+    title: "Advanced networking"
+    outcome: "Explain how Docker networking works in the kernel and use the advanced drivers and firewall integration deliberately."
+    sandbox: { nodes: 2 }
+    lessons:
+      - id: how-publishing-works
+        title: "How publishing works"
+        objective: "Explain DNAT, `docker-proxy`, the userland proxy and the `nat` and `routed` gateway modes."
+      - id: packet-filtering
+        title: "Filtering traffic to containers"
+        objective: "Read Docker's iptables and nftables rules and filter traffic in `DOCKER-USER`."
+      - id: ipv6-networks
+        title: "IPv6 networks"
+        objective: "Enable IPv6 on the daemon and on a network, and reach a container over IPv6."
+      - id: macvlan
+        title: "Containers on the LAN with macvlan"
+        objective: "Give containers their own addresses on the parent network with macvlan."
+      - id: ipvlan
+        title: "ipvlan in L2 and L3 modes"
+        objective: "Use ipvlan in L2 and L3 modes and know when to prefer it over macvlan."
+      - id: embedded-dns
+        title: "Inside the embedded DNS server"
+        objective: "Explain the embedded DNS server at `127.0.0.11` and configure `--dns`, search domains and options."
+      - id: network-troubleshooting
+        title: "Troubleshooting container networks"
+        objective: "Diagnose connectivity layer by layer with `nsenter`, `tcpdump`, conntrack and netshoot."
   - id: compose
     aliases: [m08]
     part: Multi-container apps

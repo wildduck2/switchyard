@@ -9,6 +9,7 @@ import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, ReleaseFlow } from "./capstone"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
+import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, PublishPath } from "./advanced-network"
 import { CgroupTree, EngineChain, NamespaceViews, OciLayout, OverlayMount } from "./internals"
 import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
 import { RollingUpdate, RoutingMesh, SwarmCluster } from "./swarm"
@@ -67,4 +68,10 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "namespace-views": NamespaceViews,
   "cgroup-tree": CgroupTree,
   "overlay-mount": OverlayMount,
+  "publish-path": PublishPath,
+  "forward-chains": ForwardChains,
+  "macvlan-lan": MacvlanLan,
+  "ipvlan-modes": IpvlanModes,
+  "dns-path": DnsPath,
+  "net-debug-ladder": NetDebugLadder,
 }

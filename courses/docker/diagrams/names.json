@@ -48,5 +48,11 @@
   "oci-layout",
   "namespace-views",
   "cgroup-tree",
-  "overlay-mount"
+  "overlay-mount",
+  "publish-path",
+  "forward-chains",
+  "macvlan-lan",
+  "ipvlan-modes",
+  "dns-path",
+  "net-debug-ladder"
 ]
