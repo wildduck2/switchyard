@@ -104,7 +104,7 @@ jq -r '.predicate.packages[].name' out/sbom.spdx.json
 
 ## Scanning
 
-A vulnerability scanner compares the packages in an SBOM (or an image) with databases of known vulnerabilities. **Docker Scout** is built into Docker Desktop and the Docker CLI plugin (`docker scout quickview`, `docker scout cves`) and needs a Docker account. Open source alternatives such as Grype and Trivy run anywhere. Your sandbox has none of them installed, and Scout would need your account, so this lesson stops at producing the SBOM.
+A vulnerability scanner compares the packages in an SBOM (or an image) with databases of known vulnerabilities. **Docker Scout** is built into Docker Desktop and the Docker CLI plugin (`docker scout quickview`, `docker scout cves`) and needs a Docker account. Open source alternatives such as Grype and Trivy run anywhere. The sandbox has Trivy, and [[supply-chain-security]] scans with it; this lesson stops at producing the SBOM.
 
 Scanners find **known** issues in **packages they recognize**. They cannot see a vulnerability that has no advisory yet, a binary you copied in by hand, or a bad configuration. Use them as a gate in CI, not as proof of safety.
 

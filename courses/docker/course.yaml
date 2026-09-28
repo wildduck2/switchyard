@@ -599,6 +599,32 @@ modules:
       - id: offline-and-air-gapped
         title: "Offline and air-gapped transfers"
         objective: "Move images through layouts and archives with skopeo and crane, keeping every platform and digest."
+  - id: supply-chain-security
+    part: Security and supply chain
+    title: "Supply chain security"
+    outcome: "Know what is in an image, where it came from, whether it is vulnerable and who signed it, and refuse images and sources that fail those checks."
+    lessons:
+      - id: sbom-attestations
+        title: "SBOM attestations"
+        objective: "Attach an SBOM to an image when you build it, and read the packages it lists."
+      - id: provenance-attestations
+        title: "Provenance attestations"
+        objective: "Record how an image was built with SLSA provenance, and read it back."
+      - id: scout-and-triage
+        title: "Scanning and triage"
+        objective: "Scan images for known vulnerabilities, decide which matter, and record those decisions as VEX."
+      - id: signing-and-verification
+        title: "Signing and verification"
+        objective: "Sign images and attestations with cosign, verify them before use, and know keyless signing and Notation."
+      - id: hardened-images
+        title: "Docker Hardened Images"
+        objective: "Use, verify and migrate to Docker Hardened Images."
+      - id: build-policies
+        title: "Build policies"
+        objective: "Allow only trusted base images and sources into a build with a Rego policy."
+      - id: base-image-updates
+        title: "Keeping base images current"
+        objective: "Pin base images by digest and let Renovate or Dependabot update them."
   - id: production
     aliases: [m11]
     part: Production and orchestration

@@ -206,7 +206,8 @@ export class Sandbox extends EventEmitter {
         await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
-      const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 300_000 })
+      // a first build downloads every tool the profile installs, which takes minutes on a slow link
+      const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 900_000 })
       if (wait.StatusCode !== 0) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${tmp.Id}/logs?stdout=1&stderr=1&tail=20`))
         const tail = (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n")

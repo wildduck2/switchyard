@@ -134,6 +134,9 @@ export class Docker {
         body,
         unix: this.target.socketPath,
         signal: opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined,
+        // Bun drops a response that sends nothing for 5 minutes, as /wait does until the container
+        // exits; with a deadline of the caller's own, that one applies instead
+        timeout: opts.timeoutMs ? false : undefined,
       } as RequestInit)
     } catch (e) {
       if ((e as Error).name === "TimeoutError") throw new Error("Docker API request timed out")

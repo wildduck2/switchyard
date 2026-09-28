@@ -107,5 +107,6 @@
   "userns-remap",
   "icc-bridge",
   "authz-flow",
-  "eci-boundary"
+  "eci-boundary",
+  "attestation-index"
 ]

@@ -13,6 +13,20 @@ prepare: |
   # docker-bench-security, the CIS Docker Benchmark's checks as a shell script, from one pinned commit
   mkdir -p /opt/docker-bench-security
   curl -fsSL https://github.com/docker/docker-bench-security/archive/154869da6418089decf7e1ab0cfca0e1cdfc5c49.tar.gz | tar -xzf - --strip-components=1 -C /opt/docker-bench-security
+  # supply chain: cosign and yq from Alpine; Trivy and Notation from pinned releases, each archive
+  # checked against the checksums file published beside it
+  apk add --no-cache cosign yq-go >/dev/null
+  release() { # archive URL, checksums URL, file to extract, folder to put it in
+    name=${1##*/}
+    curl -fsSLo "/tmp/$name" "$1" && curl -fsSL "$2" | grep " $name\$" | (cd /tmp && sha256sum -c >/dev/null) &&
+      tar -xzf "/tmp/$name" -C "$4" "$3" && rm "/tmp/$name"
+  }
+  case $(uname -m) in aarch64) a=arm64 t=ARM64 ;; *) a=amd64 t=64bit ;; esac
+  gh=https://github.com
+  release $gh/aquasecurity/trivy/releases/download/v0.74.0/trivy_0.74.0_Linux-$t.tar.gz \
+    $gh/aquasecurity/trivy/releases/download/v0.74.0/trivy_0.74.0_checksums.txt trivy /usr/local/bin
+  release $gh/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_linux_$a.tar.gz \
+    $gh/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_checksums.txt notation /usr/local/bin
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -126,7 +140,7 @@ reset: |
   # certificates; and no CDI specs
   for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
   cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /usr/local/share/sandbox/subuid /usr/local/share/sandbox/subgid /etc/
-  rm -rf /opt/docker-bench-security/log /root/.docker /run/user /run/containers /root/.config/containers /etc/cdi /var/run/cdi
+  rm -rf /opt/docker-bench-security/log /root/.docker /root/.config/notation /run/user /run/containers /root/.config/containers /etc/cdi /var/run/cdi
   rm -f /usr/local/bin/docker-credential-*
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do
