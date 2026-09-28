@@ -108,3 +108,65 @@ export function UsernsRemap({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** "icc": false drops traffic between containers on the default bridge only; published ports and outbound traffic still work */
+export function IccBridge({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 290"
+      label='With "icc": false, the node drops traffic from one container on docker0 to another, but a published port still reaches web2 and web1 can still reach the node and the internet. On a network of your own, containers still talk to each other unless that network was created with enable_icc=false'
+      caption={caption}
+    >
+      <Box x={10} y={10} w={360} h={186} tone="muted" label='docker0, with "icc": false' align="top" />
+      <Box x={30} y={56} w={120} h={54} tone="plain" label="web1" sub="172.17.0.2" />
+      <Box x={230} y={56} w={120} h={54} tone="plain" label="web2" sub="-p 8081:80" />
+      <Arrow
+        points={[
+          [150, 83],
+          [230, 83],
+        ]}
+        label="dropped"
+        labelAt={[190, 70]}
+        tone="danger"
+        dashed
+      />
+      <Box x={390} y={10} w={360} h={186} tone="muted" label="appnet, a network of your own" align="top" />
+      <Box x={410} y={56} w={120} h={54} tone="success" label="app" />
+      <Box x={610} y={56} w={120} h={54} tone="success" label="api" />
+      <Arrow
+        points={[
+          [530, 83],
+          [610, 83],
+        ]}
+        label="allowed"
+        labelAt={[570, 70]}
+        tone="success"
+      />
+      <Text x={570} y={146} muted size={11}>
+        unless it was created with
+      </Text>
+      <Text x={570} y={164} mono size={11}>
+        -o com.docker.network.bridge.enable_icc=false
+      </Text>
+      <Box x={10} y={226} w={740} h={52} tone="plain" label="the node" sub="and through it, other hosts and the internet" />
+      <Arrow
+        points={[
+          [90, 110],
+          [90, 226],
+        ]}
+        label="outbound"
+        labelAt={[90, 168]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [290, 226],
+          [290, 110],
+        ]}
+        label="published port"
+        labelAt={[290, 168]}
+        tone="success"
+      />
+    </Figure>
+  )
+}

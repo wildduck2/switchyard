@@ -104,5 +104,6 @@
   "bake-matrix",
   "bake-chain",
   "rootless-mode",
-  "userns-remap"
+  "userns-remap",
+  "icc-bridge"
 ]

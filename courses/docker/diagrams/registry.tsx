@@ -5,7 +5,7 @@ import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
-import { RootlessMode, UsernsRemap } from "./engine-hardening"
+import { IccBridge, RootlessMode, UsernsRemap } from "./engine-hardening"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
@@ -158,4 +158,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "bake-chain": BakeChain,
   "rootless-mode": RootlessMode,
   "userns-remap": UsernsRemap,
+  "icc-bridge": IccBridge,
 }
