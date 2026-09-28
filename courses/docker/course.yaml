@@ -2,7 +2,7 @@ id: docker
 title: Docker from zero to production
 status: published
 order: 1
-tagline: Containers, images, builds, storage, networking, Compose, security and Swarm, learned hands-on.
+tagline: Containers, images, the internals beneath them, builds, storage, networking, Compose, security and Swarm, learned hands-on.
 level: Beginner to advanced
 description: >-
   A hands-on course built on the official Docker documentation. Every lesson explains one idea,
@@ -161,6 +161,32 @@ modules:
       - id: save-load-and-remove
         title: "Saving, loading, and removing images"
         objective: "Move images without a registry and remove images and tags safely."
+  - id: under-the-hood
+    part: Foundations
+    title: "Under the hood"
+    outcome: "Explain and reproduce by hand what Docker does to run a container: the component chain, the OCI specs, namespaces, cgroups and overlay filesystems."
+    lessons:
+      - id: engine-architecture
+        title: "The Engine's moving parts"
+        objective: "Trace `docker run` through the CLI, dockerd, containerd, the shim and runc."
+      - id: oci-specs
+        title: "The OCI specs, by hand"
+        objective: "Read an image index, manifest and config by hand, and a runtime bundle's `config.json`."
+      - id: namespaces-by-hand
+        title: "Namespaces by hand"
+        objective: "Create PID, mount, UTS and network namespaces with `unshare`, and enter a container's with `nsenter`."
+      - id: cgroups-by-hand
+        title: "Cgroups by hand"
+        objective: "Find a container's cgroup v2 directory and set memory and CPU limits by writing files."
+      - id: overlayfs-by-hand
+        title: "Overlay filesystems by hand"
+        objective: "Mount an overlay filesystem from layers and find a container's upper directory."
+      - id: container-from-scratch
+        title: "A container from scratch"
+        objective: "Build a container without Docker from an exported rootfs, `unshare`, `pivot_root` and a cgroup."
+      - id: containerd-directly
+        title: "containerd without Docker"
+        objective: "Use `ctr` in the `moby` namespace, list snapshots, and explain the containerd image store."
   - id: writing-dockerfiles
     aliases: [m04]
     part: Building images

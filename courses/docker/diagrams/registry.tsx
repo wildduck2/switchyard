@@ -9,6 +9,7 @@ import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, ReleaseFlow } from "./capstone"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
+import { CgroupTree, EngineChain, NamespaceViews, OciLayout, OverlayMount } from "./internals"
 import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
 import { RollingUpdate, RoutingMesh, SwarmCluster } from "./swarm"
 import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
@@ -61,4 +62,9 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "swarm-cluster": SwarmCluster,
   "routing-mesh": RoutingMesh,
   "rolling-update": RollingUpdate,
+  "engine-chain": EngineChain,
+  "oci-layout": OciLayout,
+  "namespace-views": NamespaceViews,
+  "cgroup-tree": CgroupTree,
+  "overlay-mount": OverlayMount,
 }

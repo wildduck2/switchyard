@@ -43,5 +43,10 @@
   "release-flow",
   "swarm-cluster",
   "routing-mesh",
-  "rolling-update"
+  "rolling-update",
+  "engine-chain",
+  "oci-layout",
+  "namespace-views",
+  "cgroup-tree",
+  "overlay-mount"
 ]

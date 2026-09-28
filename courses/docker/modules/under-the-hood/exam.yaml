@@ -1,0 +1,507 @@
+id: under-the-hood-exam
+title: "[[under-the-hood]] exam: Under the hood"
+intro: |
+  The practical part asks you to find a container's processes, build a cgroup and an overlay mount by hand, and run containers with runc and with containerd directly, graded by inspecting the node.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-chain
+    question: In which order does a `docker run` request pass through the Engine's programs?
+    options:
+      - text: CLI, dockerd, containerd, shim, runc
+        correct: true
+      - CLI, containerd, dockerd, runc, shim
+      - CLI, runc, containerd, dockerd, shim
+      - CLI, dockerd, runc, containerd, shim
+    explain: dockerd asks containerd for a task, containerd starts a shim, and the shim calls runc to create the process.
+
+  - id: e-runc-after
+    question: What does runc do once a container's process has started?
+    options:
+      - text: It exits, leaving the process to the shim
+        correct: true
+      - It stays running as the container's parent
+      - It becomes PID 1 inside the container
+      - It hands the process to dockerd
+    explain: runc sets up namespaces, cgroups and the root filesystem, starts the process and exits. The shim is the process's parent from then on.
+
+  - id: e-shim-why
+    question: Why does each container have its own shim process?
+    options:
+      - text: So the container keeps its stdio and exit status while dockerd or containerd restarts
+        correct: true
+      - To translate Docker's API into the OCI format
+      - To enforce the container's cgroup limits
+      - To run the container's health checks
+    explain: The shim holds the container's pipes and reaps it when it exits, so the daemons above can come and go.
+
+  - id: e-live-restore
+    question: "What does `\"live-restore\": true` in daemon.json change?"
+    options:
+      - text: Running containers keep running while dockerd is stopped or restarted
+        correct: true
+      - Stopped containers are started again when dockerd starts
+      - Containers are checkpointed to disk and restored after a reboot
+      - dockerd restarts itself automatically after a crash
+    explain: With live restore, dockerd leaves containers to their shims when it stops, and reconnects to them when it starts.
+
+  - id: e-live-restore-apply
+    question: You add live-restore to daemon.json and immediately restart dockerd. Your containers stop anyway. Why?
+    options:
+      - text: The daemon that was stopping had not loaded the setting, so it stopped the containers as usual
+        correct: true
+      - Live restore only works after a reboot
+      - Live restore does not apply to containers started before it was set
+      - Restarting always stops containers; only reloading keeps them
+    explain: Whether containers survive is decided by the daemon that stops. Reload the configuration first, with SIGHUP, then restart.
+
+  - id: e-socket
+    question: What does write access to `/var/run/docker.sock` amount to?
+    options:
+      - text: Root on the host
+        correct: true
+      - Read-only access to the Engine's state
+      - Permission to run unprivileged containers only
+      - Access limited to the caller's own containers
+    explain: The API can start a privileged container with the host's filesystem mounted.
+
+  - id: e-api-ping
+    question: Which command calls the Engine API's ping endpoint without the Docker CLI?
+    options:
+      - text: "`curl --unix-socket /var/run/docker.sock http://localhost/_ping`"
+        correct: true
+      - "`curl http://localhost:2375/_ping`"
+      - "`docker api /_ping`"
+      - "`ctr ping`"
+    explain: The Engine listens on its Unix socket by default; the host part of the URL is ignored.
+
+  - id: e-blob-name
+    question: In an OCI image layout, what is a blob's file name?
+    options:
+      - text: The SHA-256 hash of the blob's bytes
+        correct: true
+      - The image's name and tag
+      - A random ID assigned on pull
+      - The layer's position in the image
+    explain: Content addressing means the name is the hash, so any change to the bytes changes the name.
+
+  - id: e-index
+    question: What does an image index hold?
+    options:
+      - text: A list of manifests, one per platform, each by digest
+        correct: true
+      - The image's layers
+      - The image's command and environment
+      - The history of every build of the image
+    explain: A client picks the manifest for its platform from the index, then follows it to the config and layers.
+
+  - id: e-config
+    question: Where does an image keep its default command, environment and working directory?
+    options:
+      - text: In its config blob, which the manifest points to
+        correct: true
+      - In the index
+      - In the top layer, as files
+      - In the registry's database
+    explain: The config is a JSON document with the run settings, the layers' diff IDs and the history.
+
+  - id: e-digest-pin
+    question: Why does `image@sha256:…` always give you the same image?
+    options:
+      - text: The digest is a hash of the content, so different content would have a different digest
+        correct: true
+      - The registry promises never to change it
+      - Docker caches it forever
+      - Digests are signed by the publisher
+    explain: A tag can be moved to other content; a digest cannot.
+
+  - id: e-bundle
+    question: What does an OCI runtime bundle consist of?
+    options:
+      - text: A config.json and a root filesystem directory
+        correct: true
+      - An image manifest and its layers
+      - A Dockerfile and a build context
+      - A tar file made by docker save
+    explain: runc reads config.json for the process, namespaces, mounts and limits, and uses the directory as the root.
+
+  - id: e-oci-swap
+    question: "A container runs with `--memory 64m`. What does its bundle's config.json say for `memory.swap`?"
+    options:
+      - text: 134217728, memory and swap together
+        correct: true
+      - 67108864, swap alone
+      - 0, since no swap was asked for
+      - Nothing; Docker leaves swap unset
+    explain: Like Docker's `--memory-swap`, the OCI field counts memory plus swap, and Docker defaults it to twice the memory.
+
+  - id: e-ns-user
+    question: Which namespace does Docker not give a container by default?
+    options:
+      - text: user
+        correct: true
+      - pid
+      - net
+      - mount
+    explain: User namespaces need remapping to be turned on; without it, root in a container is UID 0 on the host.
+
+  - id: e-fork
+    question: "Why does `unshare --pid` need `--fork` to run a shell usefully?"
+    options:
+      - text: A new PID namespace applies to the caller's children, so a child must be forked to become its PID 1
+        correct: true
+      - Without --fork, unshare cannot mount /proc
+      - --fork makes the namespace persistent
+      - The shell needs a new parent to get a terminal
+    explain: The process calling unshare stays in its old PID namespace; only its next child is PID 1 in the new one.
+
+  - id: e-nsenter
+    question: "`nsenter -t 1234 -n ss -ltn` runs whose `ss`, in which network?"
+    options:
+      - text: The node's ss binary, in the network namespace of process 1234
+        correct: true
+      - The container's ss binary, in the container's network
+      - The node's ss, in the node's network
+      - The container's ss, in the node's network
+    explain: Entering only the network namespace keeps the node's filesystem, so tools the container lacks still work.
+
+  - id: e-hostname
+    question: "`docker exec web hostname renamed` fails with Operation not permitted. Why?"
+    options:
+      - text: Docker drops CAP_SYS_ADMIN from containers, which setting the hostname needs
+        correct: true
+      - The UTS namespace is read-only once created
+      - Only PID 1 may set the hostname
+      - The hostname comes from the image and cannot change
+    explain: From the node, `nsenter -t PID -u hostname renamed` works, because the node's shell keeps its capabilities.
+
+  - id: e-netns-alive
+    question: What keeps a network namespace alive with no process in it?
+    options:
+      - text: A bind mount of its file, such as the ones under /run/netns or /run/docker/netns
+        correct: true
+      - Nothing; it disappears with its last process
+      - A veth pair attached to it
+      - An entry in /etc/hosts
+    explain: "`ip netns add` and Docker both bind-mount the namespace's /proc file to a path, which keeps it open."
+
+  - id: e-cgroup-dir
+    question: With the cgroupfs driver and cgroup v2, where are a container's limits?
+    options:
+      - text: "/sys/fs/cgroup/docker/<full container ID>/"
+        correct: true
+      - /var/lib/docker/containers/<ID>/cgroup
+      - /proc/<PID>/limits
+      - /etc/docker/cgroups/<name>
+    explain: With the systemd driver it is /sys/fs/cgroup/system.slice/docker-<ID>.scope/ instead.
+
+  - id: e-cpu-max
+    question: "What does `cpu.max` read for a container started with `--cpus 1.5`?"
+    options:
+      - text: 150000 100000
+        correct: true
+      - 1500 1000
+      - 1.5
+      - max 150000
+    explain: 150 ms of CPU time in every 100 ms period, across however many CPUs it runs on.
+
+  - id: e-oom
+    question: Which file tells you a cgroup's processes were killed for going over its memory limit?
+    options:
+      - text: memory.events, through its oom_kill counter
+        correct: true
+      - memory.max
+      - cgroup.procs
+      - memory.current
+    explain: memory.max is the limit, memory.current the usage; memory.events counts what happened at the limit.
+
+  - id: e-join
+    question: How do you move a running process into a cgroup?
+    options:
+      - text: Write its PID to the cgroup's cgroup.procs file
+        correct: true
+      - Pass the cgroup to kill with -g
+      - Restart the process from inside the cgroup directory
+      - Add the PID to memory.max
+    explain: Its children are then born inside. A shell that moves itself and then execs the command keeps the same PID.
+
+  - id: e-rmdir
+    question: "`rmdir /sys/fs/cgroup/demo` fails with Resource busy. What do you do?"
+    options:
+      - text: Write 1 to its cgroup.kill, or move its processes out, then rmdir
+        correct: true
+      - Use rm -rf instead
+      - Set memory.max to 0 first
+      - Unmount /sys/fs/cgroup
+    explain: A cgroup with processes in it cannot be removed.
+
+  - id: e-update-swap
+    question: "`docker update --memory 512m limited` fails on a container started with `--memory 64m`. Why?"
+    options:
+      - text: Memory plus swap was set to 128m, and memory cannot be raised above it without --memory-swap
+        correct: true
+      - Memory limits cannot be changed on a running container
+      - 512m is more than the node has
+      - docker update only changes CPU limits
+    explain: Raise both at once, as in `docker update --memory 512m --memory-swap 1g limited`.
+
+  - id: e-lowerdir
+    question: "An overlay is mounted with `lowerdir=a:b:c`. Which layer wins when all three have the same file?"
+    options:
+      - text: a
+        correct: true
+      - c
+      - b
+      - The newest file by modification time
+    explain: The leftmost lower directory is the top one, just below the upper directory.
+
+  - id: e-whiteout
+    question: A file from a lower layer is deleted through an overlay mount. What appears in the upper directory?
+    options:
+      - text: A character device numbered 0, 0 with the same name
+        correct: true
+      - Nothing; the file is removed from the lower layer
+      - An empty file with the same name
+      - A symbolic link to /dev/null
+    explain: The whiteout hides every lower copy of that name.
+
+  - id: e-opaque
+    question: A directory from a lower layer is removed and created again through the overlay. How does overlayfs keep the old contents hidden?
+    options:
+      - text: It marks the new upper directory opaque with an extended attribute
+        correct: true
+      - It deletes the lower directory
+      - It creates a whiteout for every old file
+      - It renames the lower directory
+    explain: "`trusted.overlay.opaque=\"y\"` tells overlayfs not to look below that directory."
+
+  - id: e-upper-fs
+    question: "Mounting an overlay fails with `overlay: filesystem on upper not supported as upperdir`. What fixes it?"
+    options:
+      - text: Putting the upper and work directories on a filesystem like tmpfs or ext4
+        correct: true
+      - Listing more lower directories
+      - Running the mount as root
+      - Adding the metacopy option
+    explain: An upper directory cannot itself be on overlayfs, as a sandbox node's root filesystem is.
+
+  - id: e-pivot
+    question: Why do container runtimes switch root with pivot_root rather than chroot?
+    options:
+      - text: pivot_root replaces the root mount, so the old root can be unmounted and is gone from the container's view
+        correct: true
+      - chroot needs a network namespace
+      - pivot_root also creates a PID namespace
+      - chroot cannot run as root
+    explain: A privileged process can climb out of a chroot, because the old root is still mounted.
+
+  - id: e-export
+    question: What does `docker export` produce?
+    options:
+      - text: A tar of a container's whole filesystem, all layers merged
+        correct: true
+      - The image's layers and manifests, as docker save does
+      - An OCI bundle with config.json
+      - The container's configuration as JSON
+    explain: That is exactly a root filesystem for runc or for a container built by hand.
+
+  - id: e-runc-terminal
+    question: "`runc run -d` fails on the config.json that `runc spec` wrote. What must change?"
+    options:
+      - text: process.terminal must be false, since a detached container cannot have runc's terminal
+        correct: true
+      - The rootfs must be writable
+      - The container needs a network namespace
+      - The config needs a cgroupsPath
+    explain: The default spec runs an interactive sh on a terminal.
+
+  - id: e-moby
+    question: In which containerd namespace are Docker's containers, images and snapshots?
+    options:
+      - text: moby
+        correct: true
+      - default
+      - docker
+      - k8s.io
+    explain: containerd namespaces keep clients apart; Kubernetes uses k8s.io and nerdctl uses default.
+
+  - id: e-ctr-network
+    question: Why does a container started with `ctr run` have only a loopback interface?
+    options:
+      - text: containerd does no networking; dockerd's libnetwork or a CNI plugin wires containers up
+        correct: true
+      - ctr containers are rootless
+      - The image lacks network drivers
+      - It is in the moby namespace
+    explain: containerd creates the network namespace and leaves it empty.
+
+  - id: e-ctr-logs
+    question: Which program collects the output that `docker logs` shows?
+    options:
+      - text: dockerd, through its logging driver
+        correct: true
+      - containerd, which stores every task's output
+      - runc, which writes it to the bundle
+      - The kernel, in the container's cgroup
+    explain: A task started with ctr has no logs unless you send its output somewhere, as with `--log-uri file:///path`.
+
+  - id: e-ctr-kill
+    question: You kill a Docker container's task with `ctr -n moby tasks kill -s KILL <id>`. What does Docker report?
+    options:
+      - text: The container exited with code 137, and docker events shows a die with no kill before it
+        correct: true
+      - Nothing, since Docker does not know about ctr
+      - The container is still running
+      - An error, since only Docker may stop its containers
+    explain: dockerd follows containerd's events, so it sees the task exit whoever caused it.
+
+practical:
+  intro: Starting resets the sandbox. Work under /root/lab/exam.
+  tasks:
+    - id: p-shim
+      title: Find a container's processes
+      goal: |
+        Container `exam-web` runs nginx. Without `docker top`, write two files in `/root/lab/exam`:
+
+        - `main.pid`: the host PID of the container's main process
+        - `shim.pid`: the PID of the shim that is its parent
+      setup: |
+        mkdir -p /root/lab/exam
+        docker rm -f exam-web >/dev/null 2>&1
+        docker run -d --name exam-web nginx:alpine >/dev/null
+      checks:
+        - name: main.pid is the container's main process
+          run: '[ "$(cat /root/lab/exam/main.pid)" = "$(docker inspect -f "{{.State.Pid}}" exam-web)" ] && echo match'
+          expect: match
+        - name: shim.pid is its parent, a containerd-shim-runc-v2
+          run: |
+            S=$(cat /root/lab/exam/shim.pid)
+            [ "$S" = "$(awk '{print $4}' /proc/$(docker inspect -f '{{.State.Pid}}' exam-web)/stat)" ] && basename "$(tr '\0' '\n' < /proc/$S/cmdline | head -1)"
+          expect: containerd-shim-runc-v2
+      solution: |
+        P=$(docker inspect -f '{{.State.Pid}}' exam-web)
+        echo $P > /root/lab/exam/main.pid
+        awk '{print $4}' /proc/$P/stat > /root/lab/exam/shim.pid
+
+    - id: p-cgroup
+      title: A cgroup by hand
+      goal: |
+        Create the cgroup `/sys/fs/cgroup/limits` with these limits, and leave `sleep 3100` running in it in the background:
+
+        - memory: **24M**
+        - CPU: **10%** of one CPU
+        - at most **20** processes
+      checks:
+        - name: memory.max is 24M
+          run: cat /sys/fs/cgroup/limits/memory.max
+          expect: "25165824"
+        - name: cpu.max is 10% and pids.max is 20
+          run: cat /sys/fs/cgroup/limits/cpu.max /sys/fs/cgroup/limits/pids.max
+          expect: |-
+            10000 100000
+            20
+        - name: sleep 3100 runs in it
+          run: for p in $(cat /sys/fs/cgroup/limits/cgroup.procs); do tr '\0' ' ' < /proc/$p/cmdline; echo; done | grep -c '^sleep 3100 $'
+          match: '[1-9][0-9]*'
+      solution: |
+        mkdir /sys/fs/cgroup/limits
+        echo 24M > /sys/fs/cgroup/limits/memory.max
+        echo "10000 100000" > /sys/fs/cgroup/limits/cpu.max
+        echo 20 > /sys/fs/cgroup/limits/pids.max
+        sh -c 'echo $$ > /sys/fs/cgroup/limits/cgroup.procs; exec sleep 3100' > /dev/null 2>&1 &
+
+    - id: p-overlay
+      title: Three layers
+      goal: |
+        `/root/lab/exam/fs` is a tmpfs holding the layers `base`, `app` and `conf`, and empty `upper`, `work` and `merged` directories. Mount an overlay on `merged` with **conf on top, then app, then base**. Then, through `merged` only:
+
+        - delete `os-release`
+        - create `owner.txt` containing `exam`
+      setup: |
+        umount /root/lab/exam/fs/merged 2>/dev/null
+        umount /root/lab/exam/fs 2>/dev/null
+        rm -rf /root/lab/exam/fs
+        mkdir -p /root/lab/exam/fs && mount -t tmpfs tmpfs /root/lab/exam/fs
+        cd /root/lab/exam/fs && mkdir base app conf upper work merged
+        echo "os=alpine" > base/os-release; echo "level=base" > base/settings.conf
+        echo 'echo app' > app/run.sh; echo "level=app" > app/settings.conf
+        echo "level=conf" > conf/settings.conf
+      checks:
+        - name: merged is an overlay of conf, app and base, in that order
+          run: awk '$2 == "/root/lab/exam/fs/merged" {print $3; print $4}' /proc/mounts | tr ',' '\n' | grep -E '^(overlay|lowerdir=.*)$'
+          match: 'overlay\nlowerdir=(/root/lab/exam/fs/)?conf:(/root/lab/exam/fs/)?app:(/root/lab/exam/fs/)?base'
+        - name: os-release is whited out in upper, and still in base
+          run: echo "$(stat -c %F /root/lab/exam/fs/upper/os-release) $(cat /root/lab/exam/fs/base/os-release)"
+          expect: character special file os=alpine
+        - name: owner.txt landed in upper
+          run: cat /root/lab/exam/fs/upper/owner.txt
+          expect: exam
+      solution: |
+        cd /root/lab/exam/fs
+        mount -t overlay overlay -o lowerdir=conf:app:base,upperdir=upper,workdir=work merged
+        rm merged/os-release
+        echo exam > merged/owner.txt
+        cd /root/lab
+
+    - id: p-runc
+      title: A bundle with a limit
+      goal: |
+        Make an OCI bundle at `/root/lab/exam/bundle` from an exported `alpine` root filesystem, and run it with runc as container **exam-runc**, in the background, with:
+
+        - the command `sleep 3600`
+        - the hostname **exam**
+        - a memory limit of **32 MiB**, set in its config.json
+      setup: |
+        mkdir -p /root/lab/exam
+        docker pull -q alpine >/dev/null
+      checks:
+        - name: exam-runc is running from /root/lab/exam/bundle
+          run: runc state exam-runc | jq -r '"\(.status) \(.bundle)"'
+          expect: running /root/lab/exam/bundle
+        - name: Its hostname is exam
+          run: runc exec exam-runc hostname
+          expect: exam
+        - name: Its cgroup allows 32 MiB
+          run: |
+            P=$(runc state exam-runc | jq .pid)
+            cat /sys/fs/cgroup$(cut -d: -f3 /proc/$P/cgroup)/memory.max
+          expect: "33554432"
+      solution: |
+        mkdir -p /root/lab/exam/bundle/rootfs && cd /root/lab/exam/bundle
+        c=$(docker create alpine); docker export $c | tar -xC rootfs; docker rm $c
+        runc spec
+        jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "exam" | .linux.resources.memory.limit = 33554432' config.json > config.tmp && mv config.tmp config.json
+        runc run -d exam-runc > /dev/null 2>&1 < /dev/null
+        cd /root/lab
+
+    - id: p-ctr
+      title: nginx on containerd alone
+      goal: |
+        Run Docker's `nginx:alpine` image with containerd directly, as container **exam-task** in the containerd namespace **exam**, in the background with its default command, with:
+
+        - a memory limit of **48 MiB**
+        - its output written to `/root/lab/exam/nginx.log`
+      setup: |
+        mkdir -p /root/lab/exam
+        docker pull -q nginx:alpine >/dev/null
+      checks:
+        - name: The task exam-task is running in exam
+          run: ctr -n exam tasks ls | awk '$1 == "exam-task" {print $3}'
+          expect: RUNNING
+        - name: It runs nginx from nginx:alpine
+          run: ctr -n exam containers info exam-task | jq -r .Image; ctr -n exam tasks exec --exec-id check exam-task cat /proc/1/cmdline | tr '\0' ' '
+          expect: |-
+            docker.io/library/nginx:alpine
+            nginx: master process nginx -g daemon off;
+        - name: Its cgroup allows 48 MiB
+          run: cat /sys/fs/cgroup/exam/exam-task/memory.max
+          expect: "50331648"
+        - name: nginx's startup messages are in /root/lab/exam/nginx.log
+          run: grep -c docker-entrypoint /root/lab/exam/nginx.log
+          match: '[1-9][0-9]*'
+          within: 10
+      solution: |
+        docker save nginx:alpine | ctr -n exam images import -
+        ctr -n exam run -d --log-uri file:///root/lab/exam/nginx.log --memory-limit 50331648 docker.io/library/nginx:alpine exam-task
