@@ -94,5 +94,6 @@
   "dns-path",
   "net-debug-ladder",
   "cross-compile",
-  "cache-backends"
+  "cache-backends",
+  "imagetools-merge"
 ]

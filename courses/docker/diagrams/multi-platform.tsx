@@ -104,3 +104,45 @@ export function CacheBackends({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** two single-platform images merged into one tag by imagetools create */
+export function ImagetoolsMerge({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 250"
+      label="Two images, each built on a machine of its own platform and pushed under its own tag, are merged by docker buildx imagetools create into a new index. The new index lists both images and their attestations, and no image is rebuilt or pulled"
+      caption={caption}
+    >
+      <Box x={10} y={30} w={200} h={80} tone="plain" label="hi:amd64" sub="built on an amd64 machine" />
+      <Box x={10} y={140} w={200} h={80} tone="plain" label="hi:arm64" sub="built on an arm64 machine" />
+      <Arrow
+        points={[
+          [210, 70],
+          [245, 70],
+          [245, 110],
+          [280, 110],
+        ]}
+      />
+      <Arrow
+        points={[
+          [210, 180],
+          [245, 180],
+          [245, 140],
+          [280, 140],
+        ]}
+      />
+      <Box x={280} y={85} w={200} h={80} tone="accent" label="imagetools create" sub="in the registry" />
+      <Arrow
+        points={[
+          [480, 125],
+          [540, 125],
+        ]}
+      />
+      <Box x={540} y={10} w={210} h={230} tone="muted" label="hi:1, a new index" align="top" />
+      <Box x={555} y={48} w={180} h={38} tone="success" label="linux/amd64" mono />
+      <Box x={555} y={94} w={180} h={38} tone="plain" label="its attestation" />
+      <Box x={555} y={140} w={180} h={38} tone="success" label="linux/arm64" mono />
+      <Box x={555} y={186} w={180} h={38} tone="plain" label="its attestation" />
+    </Figure>
+  )
+}
