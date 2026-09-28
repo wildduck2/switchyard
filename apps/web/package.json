@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "bun --bun vite",
+    "dev": "bun --bun vite --configLoader runner",
     "build": "bun --bun vite build",
     "preview": "bun --bun vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
