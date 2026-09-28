@@ -216,3 +216,53 @@ export function PolicyCheck({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** the malicious Trivy images of March 2026 against a three-day wait: each was deleted before its wait ended */
+export function CooldownTimeline({ caption }: { caption?: string }) {
+  // 85 px a day from 00:00 UTC on 19 March
+  const at = (day: number, hour: number) => 190 + (day - 19 + hour / 24) * 85
+  const rows = [
+    { y: 30, name: "0.69.4", from: at(19, 18.4), to: at(19, 22.33), shown: "about 4 hours" },
+    { y: 118, name: "0.69.5, 0.69.6", from: at(22, 15.72), to: at(23, 1.43), shown: "about 10 hours" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 820 250"
+      label="A timeline from 19 to 26 March 2026. aquasec/trivy:0.69.4 was on Docker Hub for about 4 hours on 19 March; a three-day wait from its release ends on 22 March, after it was deleted. 0.69.5 and 0.69.6 were on Docker Hub for about 10 hours from 22 to 23 March; a three-day wait ends on 25 March, after they were deleted"
+      caption={caption}
+    >
+      {rows.map((r) => (
+        <g key={r.name}>
+          <Text x={10} y={r.y + 16} anchor="start" mono>
+            {r.name}
+          </Text>
+          <Box x={r.from} y={r.y} w={Math.max(r.to - r.from, 6)} h={32} tone="danger" r={3} />
+          <Text x={r.to + 8} y={r.y + 16} anchor="start" muted size={11}>
+            {`on Docker Hub ${r.shown}`}
+          </Text>
+          <Arrow
+            points={[
+              [r.from, r.y + 56],
+              [r.from + 3 * 85, r.y + 56],
+            ]}
+            label="3-day wait: deleted before it ends"
+            labelAt={[r.from + 1.5 * 85, r.y + 44]}
+            dashed
+            tone="success"
+          />
+        </g>
+      ))}
+      <Arrow
+        points={[
+          [190, 206],
+          [806, 206],
+        ]}
+      />
+      {[19, 20, 21, 22, 23, 24, 25, 26].map((d) => (
+        <Text key={d} x={at(d, 0)} y={226} muted size={11}>
+          {`${d} Mar`}
+        </Text>
+      ))}
+    </Figure>
+  )
+}

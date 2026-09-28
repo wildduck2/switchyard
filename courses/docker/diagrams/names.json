@@ -110,5 +110,6 @@
   "eci-boundary",
   "attestation-index",
   "keyless-signing",
-  "policy-check"
+  "policy-check",
+  "cooldown-timeline"
 ]
