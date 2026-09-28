@@ -5,6 +5,7 @@ import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile"
 import { json } from "@codemirror/legacy-modes/mode/javascript"
 import { python } from "@codemirror/legacy-modes/mode/python"
 import { shell } from "@codemirror/legacy-modes/mode/shell"
+import { toml } from "@codemirror/legacy-modes/mode/toml"
 import { EditorState, type Extension } from "@codemirror/state"
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder as ph } from "@codemirror/view"
 import { tags as t } from "@lezer/highlight"
@@ -24,6 +25,8 @@ function language(lang: string): Extension {
     case "python":
     case "py":
       return StreamLanguage.define(python)
+    case "toml":
+      return StreamLanguage.define(toml)
     default: // sh, bash, shell and anything unknown
       return StreamLanguage.define(shell)
   }

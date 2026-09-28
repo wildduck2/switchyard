@@ -146,3 +146,39 @@ export function ImagetoolsMerge({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** where BuildKit runs for each of the four build drivers */
+export function BuildDrivers({ caption }: { caption?: string }) {
+  const rows = [
+    { driver: "docker", where: "inside the Docker daemon", sub: "the Engine's BuildKit, results in the image store" },
+    { driver: "docker-container", where: "a container on a Docker host", sub: "any moby/buildkit image, with a state volume" },
+    { driver: "remote", where: "a buildkitd you run yourself", sub: "reached at tcp:// or unix://, with TLS" },
+    { driver: "kubernetes", where: "pods in a cluster", sub: "a Deployment, with as many replicas as you ask" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="The docker buildx client talks to one builder. With the docker driver BuildKit runs inside the Docker daemon, with docker-container in a container that Buildx creates, with remote in a BuildKit daemon you run yourself, and with kubernetes in pods of a cluster"
+      caption={caption}
+    >
+      <Box x={10} y={110} w={150} h={80} tone="accent" label="docker buildx" sub="the client" />
+      {rows.map((r, i) => {
+        const y = 10 + i * 72
+        return (
+          <g key={r.driver}>
+            <Arrow
+              points={[
+                [160, 150],
+                [190, 150],
+                [190, y + 30],
+                [220, y + 30],
+              ]}
+            />
+            <Box x={220} y={y} w={170} h={60} tone={i === 0 ? "success" : "plain"} label={r.driver} mono />
+            <Box x={400} y={y} w={350} h={60} tone="muted" label={r.where} sub={r.sub} />
+          </g>
+        )
+      })}
+    </Figure>
+  )
+}
