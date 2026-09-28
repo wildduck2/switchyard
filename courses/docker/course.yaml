@@ -244,6 +244,32 @@ modules:
       - id: inspecting-and-debugging-builds
         title: "Inspecting and debugging builds"
         objective: "Diagnose builds with --call, plain progress, buildx history, --metadata-file and buildx debug."
+  - id: multi-platform-and-cache
+    part: Building images
+    title: "Multi-platform builds and cache"
+    outcome: "Build and publish images for several platforms, and make builds fast with the right driver and cache backend."
+    lessons:
+      - id: platforms-and-manifest-lists
+        title: "Platforms and image indexes"
+        objective: "Read a multi-platform index and pull, run and inspect a specific platform."
+      - id: emulation-vs-cross-compilation
+        title: "Emulation and cross-compilation"
+        objective: "Choose between QEMU emulation and cross-compilation with `BUILDPLATFORM` and `TARGETPLATFORM`."
+      - id: imagetools
+        title: "Manifest lists with imagetools"
+        objective: "Inspect, create and merge manifest lists with `buildx imagetools`."
+      - id: build-drivers
+        title: "Build drivers"
+        objective: "Pick between the docker, docker-container, remote and kubernetes drivers, and configure a builder."
+      - id: cache-backends
+        title: "Cache backends"
+        objective: "Export and import cache with the inline, registry and local backends and `mode=max`, and know when gha and s3 fit."
+      - id: named-build-contexts
+        title: "Named build contexts"
+        objective: "Replace a base image or add sources with `--build-context`."
+      - id: build-cloud
+        title: "Docker Build Cloud"
+        objective: "Know what Docker Build Cloud offloads, how to connect to it, and when it pays off."
   - id: storage
     aliases: [m06]
     part: Data and networks
