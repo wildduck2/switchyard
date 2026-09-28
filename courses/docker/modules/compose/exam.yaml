@@ -45,7 +45,7 @@ questions:
       - Everything, including volumes
       - Only containers
       - Only the network
-    explain: Add `-v` for volumes and `--rmi local` for built images.
+    explain: "Add `-v` for volumes. `--rmi local` removes the images Compose built without an `image:` name, and `--rmi all` every image the services use."
 
   - id: e-config
     question: What is `docker compose config` for?
