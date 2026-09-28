@@ -92,5 +92,7 @@
   "macvlan-lan",
   "ipvlan-modes",
   "dns-path",
-  "net-debug-ladder"
+  "net-debug-ladder",
+  "cross-compile",
+  "cache-backends"
 ]

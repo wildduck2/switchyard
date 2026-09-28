@@ -3,6 +3,7 @@ import type { ComponentType } from "react"
 import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
 import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
+import { CacheBackends, CrossCompile } from "./multi-platform"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
@@ -143,4 +144,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "ipvlan-modes": IpvlanModes,
   "dns-path": DnsPath,
   "net-debug-ladder": NetDebugLadder,
+  "cross-compile": CrossCompile,
+  "cache-backends": CacheBackends,
 }

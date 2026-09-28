@@ -1,0 +1,106 @@
+import { Arrow, Box, Figure, Text } from "@switchyard/diagrams"
+
+/** RUN under emulation against a build stage pinned to the build platform */
+export function CrossCompile({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 330"
+      label="Under emulation, the build stage runs on the target platform and QEMU translates every instruction of the compiler. With cross-compilation, the build stage runs on the build platform and the compiler writes code for each target platform natively"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={740} h={140} tone="muted" label="emulation" align="top" />
+      <Box x={30} y={50} w={210} h={80} tone="plain" label="build stage" sub="the target's platform" />
+      <Arrow
+        points={[
+          [240, 90],
+          [275, 90],
+        ]}
+      />
+      <Box x={275} y={50} w={210} h={80} tone="warning" label="RUN go build" sub="through QEMU" />
+      <Arrow
+        points={[
+          [485, 90],
+          [520, 90],
+        ]}
+      />
+      <Box x={520} y={50} w={210} h={80} tone="plain" label="one binary" sub="per target, each emulated" />
+
+      <Box x={10} y={170} w={740} h={140} tone="muted" label="cross-compilation" align="top" />
+      <Box x={30} y={210} w={210} h={80} tone="plain" label="build stage" sub="--platform=$BUILDPLATFORM" mono />
+      <Arrow
+        points={[
+          [240, 250],
+          [275, 250],
+        ]}
+      />
+      <Box x={275} y={210} w={210} h={80} tone="success" label="RUN go build" sub="GOARCH=$TARGETARCH" mono />
+      <Arrow
+        points={[
+          [485, 250],
+          [520, 250],
+        ]}
+      />
+      <Box x={520} y={210} w={210} h={80} tone="plain" label="one binary" sub="per target, all native" />
+
+      <Text x={380} y={326} anchor="middle" muted size={11}>
+        Either way, the final stage starts from the target's base image and copies the binary in.
+      </Text>
+    </Figure>
+  )
+}
+
+/** where --cache-to writes and --cache-from reads */
+export function CacheBackends({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="A build exports its cache with --cache-to: inline in the image, as a separate cache image in a registry, or to a local directory. A later build, on any machine that can reach it, imports it with --cache-from"
+      caption={caption}
+    >
+      <Box x={10} y={110} w={150} h={80} tone="strong" label="a build" sub="--cache-to" mono />
+
+      <Box x={280} y={20} w={220} h={62} tone="accent" label="inline" sub="inside the image itself" />
+      <Box x={280} y={119} w={220} h={62} tone="success" label="registry" sub="a cache image of its own" />
+      <Box x={280} y={218} w={220} h={62} tone="plain" label="local" sub="a directory" />
+
+      <Arrow
+        points={[
+          [160, 136],
+          [280, 51],
+        ]}
+      />
+      <Arrow
+        points={[
+          [160, 150],
+          [280, 150],
+        ]}
+      />
+      <Arrow
+        points={[
+          [160, 164],
+          [280, 249],
+        ]}
+      />
+
+      <Box x={620} y={110} w={130} h={80} tone="plain" label="a later build" sub="--cache-from" mono />
+      <Arrow
+        points={[
+          [500, 51],
+          [620, 136],
+        ]}
+      />
+      <Arrow
+        points={[
+          [500, 150],
+          [620, 150],
+        ]}
+      />
+      <Arrow
+        points={[
+          [500, 249],
+          [620, 164],
+        ]}
+      />
+    </Figure>
+  )
+}
