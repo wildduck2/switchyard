@@ -300,6 +300,7 @@ bun run check                 # compile every course, the same errors the build 
 bun run test                  # unit tests, including each course's registry test
 bun run verify docker         # needs the runner: run every task and exercise solution, confirm the checks pass
 bun run verify docker/storage             # one module (an alias works too)
+bun run verify docker/storage/bind-mounts # one lesson; docker/storage/exam for the exam
 bun run verify docker/storage <item-id>   # one item
 bun run verify docker --negative          # confirm each item's checks fail on a clean sandbox
 ```

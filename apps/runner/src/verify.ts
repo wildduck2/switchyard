@@ -5,6 +5,7 @@
  *   bun run verify                      all courses
  *   bun run verify docker               one course
  *   bun run verify docker/storage       one module (an old id from its aliases works too)
+ *   bun run verify docker/storage/bind-mounts  one lesson, or …/exam for the module's exam
  *   bun run verify docker/storage vol   one item
  *   bun run verify --negative           checks must fail on a fresh sandbox (catches checks that always pass)
  *
@@ -54,7 +55,7 @@ try {
 type Item = { where: string; req: SandboxReq; item: TaskItem | ExerciseItem }
 const items: Item[] = []
 const profiles = readProfiles(repo)
-const [scopeCourse = "", scopeModule = ""] = scope.split("/")
+const [scopeCourse = "", scopeModule = "", scopeLesson = ""] = scope.split("/")
 for (const folder of fs.readdirSync(path.join(repo, "courses")).sort()) {
   const dir = path.join(repo, "courses", folder)
   if (!fs.existsSync(path.join(dir, "course.yaml")) || (scopeCourse && folder !== scopeCourse)) continue
@@ -67,14 +68,19 @@ for (const folder of fs.readdirSync(path.join(repo, "courses")).sort()) {
     console.error(c.red(`${course.id} has no module "${scopeModule}".`))
     process.exit(1)
   }
+  const mod = course.modules.find((m) => m.id === mid)
+  if (scopeLesson && scopeLesson !== "exam" && !mod?.lessons.some((l) => l.id === scopeLesson)) {
+    console.error(c.red(`${course.id}/${mid} has no lesson "${scopeLesson}".`))
+    process.exit(1)
+  }
   for (const m of course.modules) {
     if (mid && m.id !== mid) continue
     for (const l of m.lessons) {
-      if (!l.ready || !l.sandbox) continue
+      if (!l.ready || !l.sandbox || (scopeLesson && l.id !== scopeLesson)) continue
       for (const b of buildLesson(src, `${m.id}/${l.id}`, cfs, env).blocks)
         if (b.kind === "task" || b.kind === "exercise") items.push({ where: `${course.id}/${m.id}/${l.id}`, req: l.sandbox, item: b })
     }
-    if (m.hasExam && m.sandbox)
+    if (m.hasExam && m.sandbox && (!scopeLesson || scopeLesson === "exam"))
       for (const t of buildExam(src, m.id, cfs, env).practical.tasks) items.push({ where: `${course.id}/${m.id}/exam`, req: m.sandbox, item: t })
   }
 }
