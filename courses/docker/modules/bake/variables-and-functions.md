@@ -1,0 +1,424 @@
+---
+id: variables-and-functions
+title: Variables and functions
+summary: "A Bake file with fixed tags builds one version. Learn how `variable` blocks take their value from a default, a later file, the environment or `--var`, how types and `validation` blocks catch bad values before a build starts, and how built-in and your own functions turn one version number into every tag you push."
+minutes: 14
+objectives:
+  - Declare variables with defaults, and use them in tags, arguments and labels
+  - Set a variable from `--var`, the environment or an override file, and know which one wins
+  - Give variables a type and `validation` blocks, and read their errors
+  - Compute values with expressions and built-in functions
+  - Write your own functions with `function` blocks
+sources:
+  - title: Variables in Bake
+    url: https://docs.docker.com/build/bake/variables/
+  - title: Functions
+    url: https://docs.docker.com/build/bake/funcs/
+  - title: Expression evaluation in Bake
+    url: https://docs.docker.com/build/bake/expressions/
+  - title: Bake file reference
+    url: https://docs.docker.com/build/bake/reference/
+resources:
+  - title: "Bake standard library functions"
+    url: https://docs.docker.com/build/bake/stdlib/
+    kind: reference
+    note: "Every built-in function Bake knows, with its arguments."
+  - title: "docker buildx bake"
+    url: https://docs.docker.com/reference/cli/docker/buildx/bake/
+    kind: reference
+    note: "The command's flags, among them --var and --list variables."
+  - title: "HCL native syntax specification"
+    url: https://github.com/hashicorp/hcl/blob/main/hclsyntax/spec.md
+    kind: spec
+    note: "Templates, conditionals and for expressions, as the language defines them."
+---
+
+## Variables
+
+A `variable` block names a value with a default, and `${…}` puts it into a string:
+
+```hcl
+variable "TAG" {
+  default     = "dev"
+  description = "Image tag"
+}
+
+target "app" {
+  context = "app"
+  tags    = ["app:${TAG}"]
+  args = {
+    MSG = "tag ${TAG}"
+  }
+}
+```
+
+The default is used until something sets the variable. The quickest way is an environment variable **of the same name**:
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
+["app:dev"]
+$ TAG=1.2.0 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
+["app:1.2.0"]
+$ docker buildx bake --var TAG=2.0 --print app 2>/dev/null | jq -c .target.app.tags
+["app:2.0"]
+```
+
+`--list variables` shows every variable, with its type, current value and description:
+
+```console
+$ docker buildx bake --list variables 2>/dev/null
+VARIABLE  TYPE  VALUE  DESCRIPTION
+TAG             dev    Image tag
+```
+
+With a `type`, the TYPE column says `bool`, `number` or `list of string`.
+
+## Which value wins
+
+A variable takes the first of these that sets it:
+
+| Source | Example |
+| --- | --- |
+| a `--var` flag | `docker buildx bake --var TAG=flag` |
+| an environment variable | `TAG=env docker buildx bake` |
+| a file read later | `TAG = "mine"` in `docker-bake.override.hcl` |
+| the `default` | in the `variable` block |
+
+The override file can set a variable with a bare `TAG = "mine"` line, or with a second `variable "TAG"` block. Either way the environment still beats it, and `--var` beats both:
+
+```console
+$ TAG=env docker buildx bake --var TAG=flag --print app 2>/dev/null | jq -c .target.app.tags
+["app:flag"]
+```
+
+```diagram bake-variables
+```
+
+Three things about the environment catch people out:
+
+- **Names match exactly.** `tag=9` does not set `TAG`.
+- **Empty counts as set.** `TAG=` gives `["app:"]`, not the default.
+- **Every name is looked up.** A variable called `HOME`, `USER` or `PATH` takes the shell's value, `/root` for `HOME` in the sandbox. Give your variables names no shell uses.
+
+`--var` with a name no variable has is ignored without a word, so a typo there builds with the default.
+
+```quiz
+id: which-wins
+question: "`TAG` defaults to `dev`, and `docker-bake.override.hcl` has `TAG = \"mine\"`. What tag does `TAG=ci docker buildx bake --var TAG=local app` use?"
+options:
+  - "`dev`, the default"
+  - "`mine`, because the override file is read last"
+  - "`ci`, because the environment beats files and flags"
+  - text: "`local`"
+    correct: true
+explain: "`--var` beats the environment, which beats any file, which beats the default."
+```
+
+## Types
+
+A variable without a `type` takes its type from its default. With `type`, Bake converts the value from the environment and rejects what does not fit:
+
+```hcl
+variable "PUSH_LATEST" {
+  type    = bool
+  default = false
+}
+
+variable "PLATFORMS" {
+  type    = list(string)
+  default = ["linux/amd64"]
+}
+
+target "app" {
+  context   = "app"
+  platforms = PLATFORMS
+  tags      = PUSH_LATEST ? ["app:latest"] : ["app:dev"]
+}
+```
+
+```console
+$ PUSH_LATEST=yes docker buildx bake --print app
+ERROR: docker-bake.hcl:1,24-24: Invalid value; failed to parse PUSH_LATEST as bool: strconv.ParseBool: parsing "yes": invalid syntax
+$ PLATFORMS=linux/amd64,linux/arm64 docker buildx bake --print app 2>/dev/null | jq -c .target.app.platforms
+["linux/amd64","linux/arm64"]
+```
+
+| `type` | From the environment |
+| --- | --- |
+| `string` | as written |
+| `bool` | `true`, `false`, `1`, `0`; anything else is an error |
+| `number` | a number, or `failed to parse … as number` |
+| `list(string)` | comma-separated: `a,b`, not JSON |
+
+A list default **needs** `type = list(string)` before the environment can set it. Without one Bake stops with `unsupported type tuple for variable PLATFORMS`.
+
+```quiz
+id: list-type
+question: "`variable \"PLATFORMS\" { default = [\"linux/amd64\"] }` has no `type`. What does `PLATFORMS=linux/amd64,linux/arm64 docker buildx bake` do?"
+options:
+  - Builds for both platforms
+  - Builds for `linux/amd64` only, ignoring the environment
+  - text: "Fails with `unsupported type tuple for variable PLATFORMS`, until the block gets `type = list(string)`"
+    correct: true
+  - Builds one platform named `linux/amd64,linux/arm64`
+explain: A list without a type cannot be converted from a string. Add `type = list(string)` and the comma-separated value works.
+```
+
+## Validation
+
+A `validation` block checks the value before anything builds. Its `condition` must be true, and `error_message` is what the user sees:
+
+```hcl
+variable "TAG" {
+  default = "dev"
+  validation {
+    condition     = TAG == "dev" || can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", TAG))
+    error_message = "TAG must be dev or a version like 1.2.3."
+  }
+}
+```
+
+```console
+$ TAG=latest docker buildx bake --print app
+ERROR: docker-bake.hcl:4,21-82: Validation failed; TAG must be dev or a version like 1.2.3.
+$ TAG=1.2.3 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
+["app:1.2.3"]
+```
+
+`can(…)` is true when the expression inside has no error, so `can(regex(…))` asks "does it match". A variable can have several `validation` blocks, and Bake reports every one that fails.
+
+## Expressions
+
+Anywhere a value goes, an expression can go:
+
+| Expression | Example |
+| --- | --- |
+| template | `"app:${TAG}"` |
+| condition | `PUSH_LATEST ? ["app:latest"] : []` |
+| `for` | `[for p in ["1", "1.4"] : "app:${p}"]` |
+| another target's attribute | `target.base.context` |
+| arithmetic and comparison | `N * 2`, `TAG == "dev"`, `&&`, `\|\|` |
+
+A variable's default can use another variable, and follows it when it changes:
+
+```hcl
+variable "VERSION" {
+  default = "1.4.2"
+}
+
+variable "MAJOR" {
+  default = split(".", VERSION)[0]
+}
+
+target "app" {
+  context = "app"
+  tags    = ["app:${VERSION}", "app:${MAJOR}"]
+}
+```
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
+["app:1.4.2","app:1"]
+$ VERSION=2.0.1 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
+["app:2.0.1","app:2"]
+```
+
+An argument whose value is `null` is left out, so `EXTRA = null` passes no `EXTRA` at all and the Dockerfile's own default applies. A name that is not a variable stops Bake: `Unknown variable; There is no variable named "NOPE".`
+
+## Built-in functions
+
+Bake has dozens of built-in functions. These cover most tag and label work:
+
+| Function | Example | Gives |
+| --- | --- | --- |
+| `split`, `join` | `join(".", ["1", "4"])` | `"1.4"` |
+| `trimprefix`, `replace` | `trimprefix("v1.4.2", "v")` | `"1.4.2"` |
+| `upper`, `lower` | `lower("ABC")` | `"abc"` |
+| `regex` | `regex("^v?(\\d+)\\.(\\d+)", "v1.4.2")` | `["1", "4"]`, or an error |
+| `concat`, `slice`, `length` | `concat(["a"], ["b"])` | `["a", "b"]` |
+| `equal`, `notequal` | `notequal("", REGISTRY)` | `true` when a registry is set |
+| `timestamp`, `formatdate` | `formatdate("YYYY-MM-DD", timestamp())` | `"2026-09-28"` |
+| `sha256`, `substr` | `substr(sha256("x"), 0, 8)` | `"2d711642"` |
+
+## Your own functions
+
+A `function` block has `params` and a `result`, and is called like a built-in one:
+
+```hcl
+variable "VERSION" {
+  default = "v1.4.2"
+}
+
+function "semver" {
+  params = [v]
+  result = regex("^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)$", v)
+}
+
+function "tags" {
+  params = [name, v]
+  result = [for p in [semver(v)[0], join(".", slice(semver(v), 0, 2)), join(".", semver(v))] : "${name}:${p}"]
+}
+
+target "app" {
+  context = "app"
+  tags    = tags("app", VERSION)
+}
+```
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
+["app:1","app:1.4","app:1.4.2"]
+$ VERSION=2.10.0 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
+["app:2","app:2.10","app:2.10.0"]
+$ VERSION=main docker buildx bake --print app
+ERROR: … Call to function "regex" failed: pattern did not match any part of the given string.
+```
+
+`variadic_params = rest` collects any further arguments into a list, so `tagall("app", "1", "latest")` can take as many tags as it is given. A function can use variables and other functions. It cannot read a target: `target.app.context` inside one fails with `variable "target" does not exist`.
+
+Bake also sets two variables of its own:
+
+- `BAKE_CMD_CONTEXT` is where the build context comes from: `cwd://` for the working directory, or the Git URL of a remote Bake definition.
+- `BAKE_LOCAL_PLATFORM` is the platform of the machine running Bake, such as `linux/arm64/v8` on an Apple silicon Mac.
+
+```command
+id: set-version
+question: Build the Bake files in the current directory with the variable `VERSION` set to `2.0.0` by a flag, without changing any file.
+accept:
+  - docker buildx bake --var VERSION=2.0.0
+  - docker bake --var VERSION=2.0.0
+pattern: '^docker (buildx )?bake --var VERSION=2\.0\.0$'
+```
+
+```mistakes
+- **Naming a variable after a shell variable.** `HOME`, `USER` or `PATH` take the shell's value, not your default.
+- **Exporting an empty variable in CI.** `TAG=` is set, and gives `app:`.
+- **Passing a list from the environment as JSON.** Bake reads `a,b`, and only when the variable has `type = list(string)`.
+- **Misspelling a `--var` name.** Bake ignores it without a warning. Check with `--list variables` or `--print`.
+- **Letting a bad version reach the registry.** A `validation` block stops it before the build starts.
+```
+
+## Practice
+
+```task
+id: versioned
+title: One version, every tag
+goal: |
+  The button below creates `/root/lab/bake/vars` with the project `app`. Write `/root/lab/bake/vars/docker-bake.hcl` with a variable `VERSION`, default `1.0.0`, and a target `app` that:
+
+  - tags `vars/app:<VERSION>` and `vars/app:<major>`, where major is the part before the first dot: `vars/app:1.0.0` and `vars/app:1` by default
+  - sets the build argument `MSG` to `version <VERSION>`
+  - sets the label `org.opencontainers.image.version` to `VERSION`
+
+  Then build version **3.1.0** with `--var`, without editing the file.
+hints:
+  - "`split(\".\", VERSION)[0]` is the major version."
+  - "`tags = [\"vars/app:${VERSION}\", \"vars/app:${split(\".\", VERSION)[0]}\"]`"
+  - "`docker buildx bake --var VERSION=3.1.0 app`"
+setup: |
+  mkdir -p /root/lab/bake/vars/app && cd /root/lab/bake/vars
+  rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
+  printf 'FROM alpine:3.22\nARG MSG=app\nRUN echo "$MSG" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
+  docker rmi vars/app:3 vars/app:3.1.0 >/dev/null 2>&1; true
+checks:
+  - name: By default app is tagged vars/app:1 and vars/app:1.0.0
+    run: cd /root/lab/bake/vars && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+    expect: vars/app:1 vars/app:1.0.0
+  - name: VERSION=2.3.4 in the environment gives vars/app:2 and vars/app:2.3.4, with MSG and the label
+    run: cd /root/lab/bake/vars && VERSION=2.3.4 docker buildx bake --print app 2>/dev/null | jq -r '(.target.app.tags | sort | join(" ")), .target.app.args.MSG, .target.app.labels["org.opencontainers.image.version"]'
+    expect: |-
+      vars/app:2 vars/app:2.3.4
+      version 2.3.4
+      2.3.4
+  - name: vars/app:3 was built from version 3.1.0
+    run: docker run --rm vars/app:3 && docker image inspect vars/app:3.1.0 --format '{{index .Config.Labels "org.opencontainers.image.version"}}'
+    expect: |-
+      version 3.1.0
+      3.1.0
+solution: |
+  cd /root/lab/bake/vars
+  cat > docker-bake.hcl <<'EOF'
+  variable "VERSION" {
+    default = "1.0.0"
+  }
+
+  target "app" {
+    context = "app"
+    tags    = ["vars/app:${VERSION}", "vars/app:${split(".", VERSION)[0]}"]
+    args = {
+      MSG = "version ${VERSION}"
+    }
+    labels = {
+      "org.opencontainers.image.version" = VERSION
+    }
+  }
+  EOF
+  docker buildx bake --var VERSION=3.1.0 app
+  cd /root
+```
+
+```exercise
+id: release-guard
+title: Only real versions
+prompt: |
+  Two changes to this Bake file:
+
+  1. `VERSION` must be three numbers joined by dots, like `1.2.3`. Anything else, such as `main`, `1.2` or `v1.2.3`, must stop Bake with an error message you write. A `validation` block with `can(regex(…))` does it; write the dot in the pattern as `\\.`.
+  2. When `LATEST` is `true`, `app` is also tagged `guard/app:latest`. `concat` and a condition do it.
+
+  The checker runs `--print` with several values of `VERSION` and `LATEST`, and builds `app` once.
+file: /root/lab/bake/guard/docker-bake.hcl
+lang: hcl
+starter: |
+  variable "VERSION" {
+    default = "0.1.0"
+  }
+
+  variable "LATEST" {
+    type    = bool
+    default = false
+  }
+
+  target "app" {
+    context = "app"
+    tags    = ["guard/app:${VERSION}"]
+  }
+lint:
+  - name: VERSION has a validation block
+    match: 'validation\s*\{'
+before: |
+  mkdir -p /root/lab/bake/guard/app
+  printf 'FROM alpine:3.22\nCMD ["echo","guard"]\n' > /root/lab/bake/guard/app/Dockerfile
+  docker rmi guard/app:4.5.6 guard/app:latest >/dev/null 2>&1; true
+checks:
+  - name: main, 1.2 and v1.2.3 fail the validation
+    run: cd /root/lab/bake/guard && for v in main 1.2 v1.2.3; do VERSION=$v docker buildx bake --print app 2>&1 | grep -q 'Validation failed' && echo rejected || echo accepted; done | paste -sd' '
+    expect: rejected rejected rejected
+  - name: VERSION=1.2.3 is tagged guard/app:1.2.3 only
+    run: cd /root/lab/bake/guard && VERSION=1.2.3 docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+    expect: guard/app:1.2.3
+  - name: With LATEST=true it is also tagged guard/app:latest
+    run: cd /root/lab/bake/guard && VERSION=1.2.3 LATEST=true docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+    expect: guard/app:1.2.3 guard/app:latest
+  - name: The build gives guard/app:4.5.6 and guard/app:latest as one image
+    run: cd /root/lab/bake/guard && VERSION=4.5.6 LATEST=true docker buildx bake app >/dev/null 2>&1 && docker image inspect guard/app:4.5.6 guard/app:latest --format '{{.Id}}' | uniq | wc -l
+    expect: "1"
+solution: |
+  variable "VERSION" {
+    default = "0.1.0"
+    validation {
+      condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", VERSION))
+      error_message = "VERSION must look like 1.2.3."
+    }
+  }
+
+  variable "LATEST" {
+    type    = bool
+    default = false
+  }
+
+  target "app" {
+    context = "app"
+    tags    = concat(["guard/app:${VERSION}"], LATEST ? ["guard/app:latest"] : [])
+  }
+```

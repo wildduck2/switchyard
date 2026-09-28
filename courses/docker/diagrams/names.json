@@ -98,5 +98,6 @@
   "imagetools-merge",
   "build-drivers",
   "named-contexts",
-  "bake-files"
+  "bake-files",
+  "bake-variables"
 ]
