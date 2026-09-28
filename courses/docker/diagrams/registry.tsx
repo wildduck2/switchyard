@@ -16,6 +16,15 @@ import {
   ComposeWatchActions,
 } from "./compose-in-depth"
 import { DebugSidecar, ExitTriage, LogFlow } from "./debugging"
+import {
+  AddressPools,
+  DaemonDebugTools,
+  DaemonReloadRestart,
+  DaemonRestartContainers,
+  DataRootMove,
+  EngineUpgradePath,
+  RegistryMirrorFlow,
+} from "./engine-admin"
 import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, ReleaseFlow } from "./capstone"
@@ -72,6 +81,13 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "log-flow": LogFlow,
   "debug-sidecar": DebugSidecar,
   "exit-triage": ExitTriage,
+  "daemon-reload-restart": DaemonReloadRestart,
+  "data-root-move": DataRootMove,
+  "address-pools": AddressPools,
+  "registry-mirror-flow": RegistryMirrorFlow,
+  "daemon-restart-containers": DaemonRestartContainers,
+  "daemon-debug-tools": DaemonDebugTools,
+  "engine-upgrade-path": EngineUpgradePath,
   "security-layers": SecurityLayers,
   "daemon-socket": DaemonSocket,
   "secret-paths": SecretPaths,
