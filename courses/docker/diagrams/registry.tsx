@@ -26,6 +26,16 @@ import {
   EngineUpgradePath,
   RegistryMirrorFlow,
 } from "./engine-admin"
+import {
+  AirGapTransfer,
+  HubTokenFlow,
+  PullThroughCache,
+  ReferrersGraph,
+  RegistryMarkAndSweep,
+  RegistryPushSequence,
+  RegistryStorageLayout,
+  RegistryTlsAuth,
+} from "./registries"
 import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, ReleaseFlow } from "./capstone"
@@ -96,6 +106,14 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "log-stream-frame": LogStreamFrame,
   "cli-plugin-dispatch": CliPluginDispatch,
   "managed-plugin-anatomy": ManagedPluginAnatomy,
+  "hub-token-flow": HubTokenFlow,
+  "registry-storage-layout": RegistryStorageLayout,
+  "registry-tls-auth": RegistryTlsAuth,
+  "pull-through-cache": PullThroughCache,
+  "registry-push-sequence": RegistryPushSequence,
+  "registry-mark-and-sweep": RegistryMarkAndSweep,
+  "referrers-graph": ReferrersGraph,
+  "air-gap-transfer": AirGapTransfer,
   "security-layers": SecurityLayers,
   "daemon-socket": DaemonSocket,
   "secret-paths": SecretPaths,
