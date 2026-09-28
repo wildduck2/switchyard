@@ -150,3 +150,69 @@ export function KeylessSigning({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** a build policy: Buildx checks every input against Dockerfile.rego before the build uses it, fetching fields a rule needs */
+export function PolicyCheck({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 860 320"
+      label="Before a build uses an input, Buildx checks it against Dockerfile.rego: the frontend image named by the syntax line, the images in FROM and COPY --from, downloads in ADD, and the local Dockerfile and context. Each check starts with what the reference says. When a rule needs a field the reference cannot tell, such as an image's digest, its provenance or a download's checksum, Buildx fetches it and evaluates again. An allowed input is used; a refused one stops the build with the policy's messages"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={250} h={60} tone="muted" label="# syntax=docker/dockerfile:1" sub="frontend image" mono />
+      <Box x={10} y={88} w={250} h={60} tone="muted" label="FROM alpine:3.22" sub="images, COPY --from too" mono />
+      <Box x={10} y={166} w={250} h={60} tone="muted" label="ADD https://…" sub="downloads, Git repositories" mono />
+      <Box x={10} y={244} w={250} h={60} tone="muted" label="Dockerfile, context" sub="local files" />
+      <Box x={345} y={96} w={210} h={84} tone="accent" label="Dockerfile.rego" sub="decision, once per input" />
+      <Box x={345} y={244} w={210} h={60} tone="plain" label="fetch a missing field" sub="digest, provenance, checksum" />
+      <Box x={660} y={50} w={190} h={64} tone="success" label="ALLOW" sub="the build uses it" />
+      <Box x={660} y={170} w={190} h={64} tone="danger" label="DENY" sub="the build stops, with deny_msg" />
+      {[40, 118, 196, 274].map((y, i) => (
+        <Arrow
+          key={y}
+          points={[
+            [262, y],
+            [300, y],
+            [300, 118 + i * 14],
+            [343, 118 + i * 14],
+          ]}
+        />
+      ))}
+      <Arrow
+        points={[
+          [420, 182],
+          [420, 242],
+        ]}
+        label="needed"
+        labelAt={[382, 214]}
+      />
+      <Arrow
+        points={[
+          [480, 242],
+          [480, 182],
+        ]}
+        label="again"
+        labelAt={[512, 214]}
+        dashed
+      />
+      <Arrow
+        points={[
+          [557, 118],
+          [607, 118],
+          [607, 82],
+          [658, 82],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [557, 158],
+          [607, 158],
+          [607, 202],
+          [658, 202],
+        ]}
+        tone="danger"
+      />
+    </Figure>
+  )
+}

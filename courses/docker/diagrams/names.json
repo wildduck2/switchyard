@@ -109,5 +109,6 @@
   "authz-flow",
   "eci-boundary",
   "attestation-index",
-  "keyless-signing"
+  "keyless-signing",
+  "policy-check"
 ]

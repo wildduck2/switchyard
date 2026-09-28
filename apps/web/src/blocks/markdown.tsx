@@ -67,10 +67,11 @@ const components: Components = {
     const code = isValidElement(children) ? (children as ReactElement<{ className?: string; children?: ReactNode }>) : null
     const lang = /language-([\w-]+)/.exec(code?.props.className ?? "")?.[1] ?? ""
     const text = String(code?.props.children ?? "").replace(/\n$/, "")
-    // the fence info after the language, as in ```sh node=2
+    // the fence info after the language, as in ```sh node=2 or ```rego title="Dockerfile.rego"
     const meta = (node?.children?.[0] as { data?: { meta?: string } } | undefined)?.data?.meta ?? ""
     const on = /\bnode=(\d+)\b/.exec(meta)?.[1]
-    return <CodeBlock code={text} lang={lang} node={on ? Number(on) : undefined} />
+    const title = /\btitle="([^"]+)"/.exec(meta)?.[1]
+    return <CodeBlock code={text} lang={lang} title={title} node={on ? Number(on) : undefined} />
   },
 }
 

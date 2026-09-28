@@ -4,6 +4,8 @@
  */
 import type { HighlighterCore } from "shiki/core"
 
+import { regoGrammar } from "./rego"
+
 const ALIASES: Record<string, string> = {
   sh: "shellscript",
   bash: "shellscript",
@@ -20,7 +22,7 @@ const ALIASES: Record<string, string> = {
   conf: "ini",
 }
 
-const LANGS = ["shellscript", "shellsession", "dockerfile", "yaml", "json", "ini", "python", "javascript", "go", "hcl"]
+const LANGS = ["shellscript", "shellsession", "dockerfile", "yaml", "json", "ini", "python", "javascript", "go", "hcl", "rego"]
 
 let highlighter: Promise<HighlighterCore> | null = null
 
@@ -41,6 +43,7 @@ function load() {
         import("shiki/langs/javascript.mjs"),
         import("shiki/langs/go.mjs"),
         import("shiki/langs/hcl.mjs"),
+        regoGrammar,
       ],
     })
   })()
