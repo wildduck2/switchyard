@@ -14,10 +14,6 @@ sources:
   - title: "Running containers: healthchecks"
     url: https://docs.docker.com/engine/containers/run/#healthchecks
 resources:
-  - title: "docker container run: --health-cmd"
-    url: https://docs.docker.com/reference/cli/docker/container/run/#health-cmd
-    kind: reference
-    note: "Every --health-* flag, and --no-healthcheck."
   - title: "Compose: healthcheck and depends_on"
     url: https://docs.docker.com/compose/how-tos/startup-order/
     kind: docs

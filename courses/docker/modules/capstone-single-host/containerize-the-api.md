@@ -16,8 +16,8 @@ sources:
   - title: Build checks
     url: https://docs.docker.com/build/checks/
 resources:
-  - title: "Containerize a Python application"
-    url: https://docs.docker.com/guides/python/containerize/
+  - title: "Python language-specific guide"
+    url: https://docs.docker.com/guides/python/
     kind: guide
     note: "Docker's Python guide, from Dockerfile to Compose, with a non-root user."
   - title: "Dockerfile reference: USER"

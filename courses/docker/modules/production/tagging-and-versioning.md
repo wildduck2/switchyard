@@ -95,7 +95,7 @@ $ curl -s localhost:5000/v2/shop-api/tags/list
 {"name":"shop-api","tags":["1","1.4","1.4.2"]}
 ```
 
-After a push the image has a **repo digest**, which never changes and can be run directly:
+Every image has a **manifest digest**. Once the image is pushed, `name@digest` names exactly those bytes, on any host, and never moves:
 
 ```console
 $ docker images --digests --format '{{.Repository}}@{{.Digest}}' localhost:5000/shop-api:1.4.2
