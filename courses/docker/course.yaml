@@ -214,6 +214,9 @@ modules:
       - id: build-checks-and-heredocs
         title: "Build checks and heredocs"
         objective: "Lint Dockerfiles with build checks and write multi-line steps with heredocs."
+      - id: remaining-instructions
+        title: "The rest of the Dockerfile"
+        objective: "Use ADD for downloads and Git with checksums, COPY's other options, SHELL, VOLUME, ONBUILD and parser directives."
   - id: buildkit-builds
     aliases: [m05]
     part: Building images

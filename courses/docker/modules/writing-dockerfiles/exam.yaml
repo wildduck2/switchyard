@@ -255,6 +255,56 @@ questions:
       - ENV APP_HOME="/app"
     pattern: '^ENV APP_HOME="?/app"?$'
 
+  - id: e-directive-place
+    question: 'A Dockerfile starts with a comment line, then the directive ``# escape=` ``. What happens to it?'
+    options:
+      - text: It is read as an ordinary comment, because directives must come before any comment, blank line or instruction
+        correct: true
+      - It applies from that line on
+      - The build fails with a parse error on that line
+      - It applies to the whole file, wherever it is
+    explain: Directives go on the very first lines of the Dockerfile.
+
+  - id: e-add-checksum
+    question: "Why use `ADD --checksum=sha256:… https://…/tool.tar.gz` rather than downloading with `curl` in a `RUN`?"
+    options:
+      - text: The build fails if the file differs from the one you pinned
+        correct: true
+      - "`ADD` downloads faster"
+      - "`ADD` unpacks every download"
+      - "`RUN` cannot reach the network"
+    explain: Without a checksum, the build uses whatever the server returns that day.
+
+  - id: e-copy-parents
+    question: "`COPY src/*/config.yaml /out/` matches `src/api/config.yaml` and `src/web/config.yaml`. What does `/out` hold?"
+    options:
+      - text: One `config.yaml`, the last one copied; `--parents` would keep both under their directories
+        correct: true
+      - "`api/config.yaml` and `web/config.yaml`"
+      - Nothing, because the build fails on the name clash
+      - "`src/api/config.yaml` and `src/web/config.yaml`"
+    explain: A wildcard copies files into the destination directly, so files with the same name overwrite each other.
+
+  - id: e-onbuild
+    question: "When does an `ONBUILD RUN make` instruction in image `base` run?"
+    options:
+      - text: In the build of an image that starts `FROM base`, right after its `FROM`
+        correct: true
+      - When `base` is built
+      - When a container starts from `base`
+      - In every build that descends from `base`, however far
+    explain: Triggers run once, in the next build, and are not passed further.
+
+  - id: e-volume-build
+    question: "A Dockerfile has `VOLUME /data`, then `RUN echo hi > /data/f`. Built with BuildKit, does the image contain `/data/f`?"
+    options:
+      - text: Yes; only the old builder discarded changes made after VOLUME
+        correct: true
+      - No, changes after VOLUME are always discarded
+      - Only if the volume already exists on the host
+      - No, the build fails
+    explain: Each container still gets an anonymous volume at /data, filled from the image.
+
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m04/exam.
   tasks:

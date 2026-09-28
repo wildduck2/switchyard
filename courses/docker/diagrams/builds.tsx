@@ -106,3 +106,41 @@ export function BuildCache({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** what ADD does with each kind of source */
+export function AddSources({ caption }: { caption?: string }) {
+  const rows = [
+    { src: "tool.tar.gz", sub: "a local archive", out: "unpacked", outSub: "its files, in the destination", tone: "success" },
+    { src: "https://…/tool.tar.gz", sub: "--checksum=sha256:…", out: "copied as it is", outSub: "--unpack=true to extract", tone: "accent" },
+    { src: "https://…/site.git#v1", sub: "--checksum=<commit>", out: "checked out", outSub: "no .git, unless --keep-git-dir", tone: "accent" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 290"
+      label="ADD with a local archive unpacks it; with a URL copies the file, verified by a checksum; with a Git URL checks out the ref"
+      caption={caption}
+    >
+      <Text x={160} y={18} bold size={13}>
+        ADD source
+      </Text>
+      <Text x={610} y={18} bold size={13}>
+        In the image
+      </Text>
+      {rows.map((r, i) => (
+        <g key={r.src}>
+          <Box x={10} y={36 + i * 84} w={300} h={64} tone="plain" label={r.src} sub={r.sub} mono />
+          <Box x={460} y={36 + i * 84} w={290} h={64} tone={r.tone} label={r.out} sub={r.outSub} />
+          <Arrow
+            points={[
+              [312, 68 + i * 84],
+              [458, 68 + i * 84],
+            ]}
+          />
+        </g>
+      ))}
+      <Text x={380} y={282} muted size={11}>
+        COPY does none of this: it copies files from the context, as they are.
+      </Text>
+    </Figure>
+  )
+}

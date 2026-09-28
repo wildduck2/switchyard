@@ -1,7 +1,7 @@
 import type { ComponentType } from "react"
 
 import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
-import { BuildCache, BuildFlow } from "./builds"
+import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
@@ -67,6 +67,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "commit-snapshot": CommitSnapshot,
   "build-flow": BuildFlow,
   "build-cache": BuildCache,
+  "add-sources": AddSources,
   "buildx-builders": BuildxBuilders,
   "multi-stage": MultiStage,
   "build-mounts": BuildMounts,

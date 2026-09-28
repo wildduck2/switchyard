@@ -17,6 +17,7 @@
   "commit-snapshot",
   "build-flow",
   "build-cache",
+  "add-sources",
   "buildx-builders",
   "multi-stage",
   "build-mounts",
