@@ -742,6 +742,53 @@ modules:
       - id: from-compose-to-manifests
         title: "From a Compose file to manifests"
         objective: "Turn a Compose app into Deployments, Services and probes, and apply it with Kustomize."
+  - id: docker-desktop
+    part: Desktop, workflows and platforms
+    title: "Docker Desktop"
+    outcome: "Understand, configure and troubleshoot Docker Desktop: the Linux VM it runs the Engine in, its settings and resources, file sharing and networking between the host and that VM, its built-in features and extensions, and how to diagnose it and back up its data."
+    sandbox: none
+    lessons:
+      - id: desktop-architecture
+        title: "How Docker Desktop works"
+        objective: "Explain the VM, the processes on the host, the virtualization frameworks and the WSL 2 backend."
+      - id: install-and-settings
+        title: "Install and settings"
+        objective: "Install Desktop, find its settings, and set resources, the disk and Resource Saver."
+      - id: file-sharing
+        title: "File sharing"
+        objective: "Choose between virtiofs, gRPC FUSE and synchronized file shares, and know what a bind mount from the host really is."
+      - id: desktop-networking
+        title: "Networking on Desktop"
+        objective: "Use host.docker.internal, host networking on Desktop, proxies, VPNs and SSH agent forwarding."
+      - id: desktop-features
+        title: "Built-in features"
+        objective: "Use the containerd image store, Kubernetes, GPUs, Docker Debug and the Desktop CLI."
+      - id: extensions
+        title: "Extensions"
+        objective: "Install and manage extensions, and know how the Extensions SDK builds and checks them."
+      - id: troubleshoot-and-backup
+        title: "Troubleshoot and back up"
+        objective: "Diagnose Desktop problems from its logs and diagnostics, and back up and restore its data."
+  - id: developer-workflows
+    part: Desktop, workflows and platforms
+    title: "Developer workflows"
+    outcome: "Use Docker in the everyday inner development loop: scaffold a project with docker init, describe a development environment as a dev container, see edits live with bind mounts or Compose watch, attach a debugger to code in a container, and know when to move builds or the whole Engine to the cloud."
+    lessons:
+      - id: docker-init
+        title: "docker init"
+        objective: "Scaffold a Dockerfile, a Compose file and a .dockerignore with docker init, and check and fix what it generates."
+      - id: dev-containers
+        title: "Dev containers"
+        objective: "Describe a development environment with devcontainer.json, from an image, a Dockerfile with Features, or a Compose file, and run it with the dev container CLI."
+      - id: live-reload
+        title: "Live reload"
+        objective: "Choose between bind mounts and Compose watch for live reload, avoid the stale anonymous volume, and know what file sharing costs."
+      - id: debugging-apps
+        title: "Debugging apps in containers"
+        objective: "Attach debuggers to Node and Python in containers, safely and with path mappings, switch debugging on with Compose, and know when to use docker debug."
+      - id: build-cloud-and-offload
+        title: "Build Cloud and Docker Offload"
+        objective: "Know when to move builds to Build Cloud and builds and containers to Docker Offload, and how Offload's sessions work."
   - id: capstone-single-host
     aliases: [m12]
     part: Capstones

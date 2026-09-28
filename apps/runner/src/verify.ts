@@ -166,6 +166,24 @@ async function settle(term: string, maxMs: number) {
   }
 }
 
+/** a terminal's escape sequences, such as the cursor query busybox's shell sends after its prompt */
+const escapes = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g")
+
+/** wait until the shell is back at its prompt and quiet, for as long as the last command takes */
+async function atPrompt(term: string, maxMs: number) {
+  const until = Date.now() + maxMs
+  let last = terms.get(term) ?? ""
+  let quietSince = Date.now()
+  while (Date.now() < until) {
+    await sleep(100)
+    const now = terms.get(term) ?? ""
+    if (now !== last) {
+      last = now
+      quietSince = Date.now()
+    } else if (Date.now() - quietSince >= 500 && /[#$>] $/.test(now.replace(escapes, ""))) return
+  }
+}
+
 const interactive = /\s-(it|ti)\b|\s-i\s+-t\b|\s-t\s+-i\b/
 
 let marker = 0
@@ -179,6 +197,9 @@ async function type(node: number, script: string, timeoutMs = 300_000) {
     if (interactive.test(l)) await settle(term, 90_000)
     else await sleep(250)
   }
+  // a command that reads the terminal while it runs, as the dev container CLI does, would swallow
+  // a line typed ahead of it, so the marker waits for the prompt
+  await atPrompt(term, timeoutMs)
   const tag = `__verify_${++marker}__`
   send({ t: "term.input", term, data: `echo ${tag}\r` })
   const until = Date.now() + timeoutMs

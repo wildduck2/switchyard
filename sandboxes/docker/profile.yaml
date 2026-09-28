@@ -69,6 +69,13 @@ prepare: |
   tc=$(fetch https://files.pythonhosted.org/packages/00/7e/424aac8b355597835deb333e757a0e94b5ccf38ad00f07fe6ed1f4e17c88/testcontainers-4.15.0-py3-none-any.whl)
   echo "8796c14e76604031ad39cf0ed3b8e9806283a1fbf5270965c2b1c594caa31b74  $tc" | sha256sum -c >/dev/null
   pip install -q --no-deps --no-index --break-system-packages --root-user-action=ignore "$tc"
+  # dev containers: the reference CLI from npm's tarball, checked against the registry's sha512
+  # integrity; it has no dependencies, so Alpine's node runs it as it is
+  dc=$(fetch https://registry.npmjs.org/@devcontainers/cli/-/cli-0.89.0.tgz)
+  [ "$(python3 -c 'import base64, hashlib, sys; print(base64.b64encode(hashlib.sha512(open(sys.argv[1], "rb").read()).digest()).decode())' "$dc")" = \
+    LzaoOGKQ/Zql6PsiZ4hVIYVZagzWkD65aG/1ou5/Kly5Y1PtjLg1yn7qu+LZCzVoAl6DZZ/pbz8qOO4RLNlqMg== ]
+  mkdir -p /usr/local/lib/devcontainers-cli && tar -xzf "$dc" --strip-components=1 -C /usr/local/lib/devcontainers-cli
+  ln -s /usr/local/lib/devcontainers-cli/devcontainer.js /usr/local/bin/devcontainer
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -192,6 +199,8 @@ reset: |
   rm -rf /root/.cache/act /root/.cache/actcache
   # kind's clusters went with the containers; their kubeconfig entries go too
   rm -rf /root/.kube
+  # the dev container CLI's generated Dockerfiles and Compose overrides
+  rm -rf /tmp/devcontainercli-*
   curl -sf -o /dev/null 127.0.0.1:8099/repos/lab/app || sandbox-dockerd github-api
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do

@@ -23,7 +23,7 @@ resources:
 
 ## Why not a bind mount
 
-The usual way to see edits without rebuilding is to bind-mount the source over the image's copy. It works, with costs: the container no longer runs what the image contains, file watching across a Docker Desktop VM is slow, and a mount of the whole project also hides what the image installed there, such as `node_modules`.
+The usual way to see edits without rebuilding is to bind-mount the source over the image's copy. It works, with costs: the container no longer runs what the image contains, file access through Docker Desktop's file sharing is much slower than inside its VM (measured in [[developer-workflows]]), and a mount of the whole project also hides what the image installed there, such as `node_modules`.
 
 **Watch** keeps the image's files and updates them instead. You describe, per path, what a change should do:
 
