@@ -51,8 +51,8 @@ try {
 }
 
 /* ---------- collect items ---------- */
-/** a task or exercise with the sandbox its lesson or exam needs */
-type Item = { where: string; req: SandboxReq; item: TaskItem | ExerciseItem }
+/** a task or exercise with the sandbox its lesson or exam needs, and the exam practical's own setup */
+type Item = { where: string; req: SandboxReq; item: TaskItem | ExerciseItem; start?: string }
 const items: Item[] = []
 const profiles = readProfiles(repo)
 const [scopeCourse = "", scopeModule = "", scopeLesson = ""] = scope.split("/")
@@ -80,8 +80,10 @@ for (const folder of fs.readdirSync(path.join(repo, "courses")).sort()) {
       for (const b of buildLesson(src, `${m.id}/${l.id}`, cfs, env).blocks)
         if (b.kind === "task" || b.kind === "exercise") items.push({ where: `${course.id}/${m.id}/${l.id}`, req: l.sandbox, item: b })
     }
-    if (m.hasExam && m.sandbox && (!scopeLesson || scopeLesson === "exam"))
-      for (const t of buildExam(src, m.id, cfs, env).practical.tasks) items.push({ where: `${course.id}/${m.id}/exam`, req: m.sandbox, item: t })
+    if (m.hasExam && m.sandbox && (!scopeLesson || scopeLesson === "exam")) {
+      const { practical } = buildExam(src, m.id, cfs, env)
+      for (const t of practical.tasks) items.push({ where: `${course.id}/${m.id}/exam`, req: m.sandbox, item: t, start: practical.setup })
+    }
   }
 }
 
@@ -215,7 +217,7 @@ let failed = 0
 let skipped = 0
 let lastWhere = ""
 let recreated = false
-for (const { where, req, item } of items) {
+for (const { where, req, item, start } of items) {
   if (only && item.id !== only) continue
   const label = `${where} › ${item.id}`
   const node = item.node ?? 1
@@ -236,6 +238,7 @@ for (const { where, req, item } of items) {
     if (!recreated) await call((id) => ({ t: "reset", id, mode: "hard" }))
     recreated = true
     await reset()
+    if (start) await exec(start, node, 120_000)
     if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: exerciseFileMode(item), node }))
     if (item.kind === "exercise" && item.before) await exec(item.before, node, 120_000)
     // a task's setup is what the learner's "prepare" button does, so it is part of the untouched state
@@ -252,7 +255,11 @@ for (const { where, req, item } of items) {
   }
   try {
     // reset once per lesson: later tasks may build on earlier ones, as they do for a learner
-    if (where !== lastWhere) await reset()
+    // and start an exam's practical the way its start button does
+    if (where !== lastWhere) {
+      await reset()
+      if (start) await exec(start, node, 120_000)
+    }
     lastWhere = where
     if (item.setup) await exec(item.setup, node, 120_000)
     // items without a solution were skipped above

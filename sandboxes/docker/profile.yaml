@@ -42,6 +42,12 @@ prepare: |
   # act from its release: Alpine's 0.2.83 still runs ::set-env:: and ::add-path:: (CVE-2026-34041)
   release $gh/nektos/act/releases/download/v0.2.89/act_Linux_$u.tar.gz \
     $gh/nektos/act/releases/download/v0.2.89/checksums.txt act /usr/local/bin
+  # Kubernetes: kind from its release, checked against the .sha256sum beside it, runs clusters
+  # whose nodes are containers of this node's Docker; kubectl from Alpine talks to them
+  kind=$(fetch $gh/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-$a) &&
+    (cd "$c/files" && sha256sum -c "$(fetch $gh/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-$a.sha256sum)" >/dev/null) &&
+    install -m 755 "$kind" /usr/local/bin/kind && kind completion bash > /usr/share/bash-completion/completions/kind
+  apk add kubectl kubectl-bash-completion >/dev/null
   # Docker's actions for act from pinned releases, each checked against its commit. A JavaScript
   # action runs action.yml and its bundled dist/index.cjs, so only those and the licences are kept
   action() { # repository, tag, commit
@@ -184,6 +190,8 @@ reset: |
   rm -f /usr/local/bin/docker-credential-*
   # act's workspaces and cache server, and the GitHub API stand-in if a lesson stopped it
   rm -rf /root/.cache/act /root/.cache/actcache
+  # kind's clusters went with the containers; their kubeconfig entries go too
+  rm -rf /root/.kube
   curl -sf -o /dev/null 127.0.0.1:8099/repos/lab/app || sandbox-dockerd github-api
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do

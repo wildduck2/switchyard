@@ -1,0 +1,450 @@
+id: docker-to-kubernetes-exam
+title: "[[docker-to-kubernetes]] exam: Docker to Kubernetes"
+intro: |
+  The practical part asks you to push an image to a registry that needs a login and run it in a kind cluster by its digest with a pull secret and Kustomize, and to find and fix three mistakes that keep a Deployment and its Service from serving.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-pod
+    question: "What is a Pod?"
+    options:
+      - "Kubernetes' name for a container"
+      - text: "One or more containers scheduled together on one node, sharing an IP address, localhost and volumes"
+        correct: true
+      - "A group of nodes that run the same image"
+      - "A running copy of a Deployment on each node"
+    explain: "Containers in a Pod reach each other on localhost and are always placed on the same node. Most Pods have one container."
+
+  - id: e-bare-pod
+    question: "Why run a Deployment instead of a bare Pod?"
+    options:
+      - "A bare Pod cannot publish ports"
+      - "A bare Pod cannot use a private image"
+      - text: "A Deployment's ReplicaSet replaces Pods that are deleted or lost with their node, and rolls out new versions; nothing replaces a bare Pod"
+        correct: true
+      - "Deployments start faster"
+    explain: "A controller keeps the number of Pods you asked for. A bare Pod is gone for good when its node fails."
+
+  - id: e-selector
+    question: "A Deployment's `spec.selector.matchLabels` is `app: web`, and its Pod template's labels are `app: api`. What happens?"
+    options:
+      - "The Pods start with the label app: web"
+      - text: "The API server rejects the Deployment: the selector does not match the template's labels"
+        correct: true
+      - "The Deployment creates Pods but never counts them, so it creates more forever"
+      - "The Service picks one of the two labels"
+    explain: "`selector does not match template labels`. A Service's selector is not checked like that, which is why a wrong Service selector fails silently with no endpoints."
+
+  - id: e-service-name
+    question: "In Compose, the service `api` reaches `db` by its name. What gives a Pod the name `db` in Kubernetes?"
+    options:
+      - "The Deployment called db"
+      - "The container called db"
+      - text: "A Service called db, whose selector matches the database's Pods"
+        correct: true
+      - "A NetworkPolicy called db"
+    explain: "Pods come and go with new addresses; a Service keeps one name and one address in front of them, and cluster DNS resolves `db` in the same namespace."
+
+  - id: e-ports
+    question: "What does `ports: [\"8080:80\"]` in Compose become?"
+    options:
+      - "containerPort: 8080"
+      - text: "A Service of type NodePort or LoadBalancer with targetPort 80"
+        correct: true
+      - "hostNetwork: true"
+      - "A ClusterIP Service on port 8080"
+    explain: "A ClusterIP Service is reachable only inside the cluster. To reach the app from outside, use a NodePort, a LoadBalancer, an Ingress or Gateway, or `kubectl port-forward` while developing."
+
+  - id: e-command
+    question: "An image has `ENTRYPOINT [\"python\", \"app.py\"]` and `CMD [\"--port\", \"8080\"]`. The container should run `python app.py --port 9090`. What do you set?"
+    options:
+      - "command: [\"--port\", \"9090\"]"
+      - text: "args: [\"--port\", \"9090\"]"
+        correct: true
+      - "entrypoint: [\"--port\", \"9090\"]"
+      - "env: PORT=9090"
+    explain: "`command` replaces the image's ENTRYPOINT and `args` replaces its CMD. `command: [\"--port\", \"9090\"]` would try to run a program called `--port`."
+
+  - id: e-image-parts
+    question: "Which instruction of an image does Kubernetes ignore?"
+    options:
+      - "USER"
+      - "ENTRYPOINT"
+      - text: "HEALTHCHECK"
+        correct: true
+      - "STOPSIGNAL"
+    explain: "Kubernetes checks containers with the probes in the Pod. `EXPOSE` is ignored too; `USER`, `ENTRYPOINT`, `CMD`, `ENV`, `WORKDIR` and `STOPSIGNAL` are used."
+
+  - id: e-volume
+    question: "An image declares `VOLUME /data`, and its Pod declares no volumes. What is /data in the container?"
+    options:
+      - "A PersistentVolumeClaim that Kubernetes creates"
+      - "A named volume shared by the Deployment's Pods"
+      - text: "A directory that goes away with the container"
+        correct: true
+      - "Read-only"
+    explain: "Declare storage in the Pod: an emptyDir for scratch space, a PersistentVolumeClaim for data that must survive."
+
+  - id: e-grace
+    question: "How long does Kubernetes wait between SIGTERM and SIGKILL by default?"
+    options:
+      - "10 seconds, like docker stop"
+      - text: "30 seconds, terminationGracePeriodSeconds"
+        correct: true
+      - "Until the container exits"
+      - "0 seconds"
+    explain: "`docker stop` waits 10 seconds. The image's STOPSIGNAL is the signal Kubernetes sends first."
+
+  - id: e-kind-node
+    question: "What is a node of a kind cluster?"
+    options:
+      - "A virtual machine that kind starts"
+      - text: "A container of the Docker Engine, from kindest/node, running systemd, containerd and the kubelet"
+        correct: true
+      - "A process on the host"
+      - "A Docker Swarm node"
+    explain: "`docker ps` lists `lab-control-plane`. Pods run in the node's containerd, so `docker ps` does not list them; `crictl ps` inside the node does."
+
+  - id: e-kind-context
+    question: "`kind create cluster --name lab` finishes. Which kubectl context is current?"
+    options:
+      - "lab"
+      - text: "kind-lab"
+        correct: true
+      - "docker-desktop"
+      - "default"
+    explain: "kind writes the cluster, user and context `kind-lab` into ~/.kube/config and switches to it."
+
+  - id: e-port-mapping
+    question: "A kind cluster was created without `extraPortMappings`. How do you publish the node's port 30080 on the host's port 8081?"
+    options:
+      - "docker port lab-control-plane 30080 8081"
+      - "kubectl expose node lab-control-plane --port=8081"
+      - text: "Delete the cluster and create it again from a config with the mapping; a container's ports are set when it is created"
+        correct: true
+      - "kind update cluster --port 8081:30080"
+    explain: "`kubectl port-forward` works without a mapping while you develop."
+
+  - id: e-kind-load
+    question: "What does `kind load docker-image lab/web:1 --name lab` do?"
+    options:
+      - "Pushes the image to a registry inside the cluster"
+      - text: "Saves the image from Docker and imports it into the containerd of each of the cluster's nodes"
+        correct: true
+      - "Creates a Deployment for the image"
+      - "Makes every Pod pull from the Docker Engine"
+    explain: "No registry is involved, so a Pod uses the copy only if its pull policy does not make it ask a registry."
+
+  - id: e-default-policy
+    question: "A Pod uses `image: lab/web`, with no tag and no imagePullPolicy. What is its pull policy?"
+    options:
+      - "IfNotPresent"
+      - text: "Always"
+        correct: true
+      - "Never"
+      - "It has none"
+    explain: "No tag means `latest`, and `latest` defaults to Always. Any other tag, or a digest, defaults to IfNotPresent."
+
+  - id: e-latest-loaded
+    question: "You load `lab/web` with kind and create a Deployment with `--image=lab/web`. Its Pods show ErrImagePull. Why?"
+    options:
+      - "kind load failed"
+      - text: "The policy is Always, so the kubelet asks Docker Hub for docker.io/lab/web:latest, which does not exist"
+        correct: true
+      - "kind nodes cannot run images built by Docker"
+      - "The image needs a digest"
+    explain: "Set `imagePullPolicy: IfNotPresent` or use a tag other than latest."
+
+  - id: e-never
+    question: "What does `imagePullPolicy: Never` do when the node does not have the image?"
+    options:
+      - "Pulls it once"
+      - text: "The container does not start: ErrImageNeverPull"
+        correct: true
+      - "Uses the image from another node"
+      - "Falls back to IfNotPresent"
+    explain: "Never is for images put on the node by hand, never for images a registry should provide."
+
+  - id: e-digest
+    question: "Why pin a Deployment's image by digest?"
+    options:
+      - "Digests pull faster"
+      - text: "A tag can point to another image tomorrow, so Pods on different nodes, or started on different days, can run different images; a digest is one image everywhere"
+        correct: true
+      - "Kubernetes refuses tags"
+      - "A digest makes the image private"
+    explain: "A digest defaults to IfNotPresent and never changes, so every node runs exactly what you tested."
+
+  - id: e-pull-secret-type
+    question: "Which type of Secret holds a registry login for pulling images?"
+    options:
+      - "Opaque"
+      - text: "kubernetes.io/dockerconfigjson, created with kubectl create secret docker-registry"
+        correct: true
+      - "kubernetes.io/basic-auth"
+      - "kubernetes.io/tls"
+    explain: "Its `.dockerconfigjson` key holds the same JSON as ~/.docker/config.json: `auths`, with the registry's host and a base64 user:password."
+
+  - id: e-pull-secret-ns
+    question: "The Secret regcred is in the namespace `default`, and a Pod in `shop` lists it in imagePullSecrets. What happens?"
+    options:
+      - "The Pod uses it; Secrets are cluster-wide"
+      - text: "The kubelet does not find it, and the pull fails without credentials"
+        correct: true
+      - "Kubernetes copies it into shop"
+      - "The Pod is rejected"
+    explain: "A Pod only uses Secrets in its own namespace. Create regcred in shop too."
+
+  - id: e-serviceaccount
+    question: "How do you give every Pod of a namespace a pull secret without editing each Pod?"
+    options:
+      - "Label the namespace"
+      - text: "Add it to the imagePullSecrets of the namespace's default serviceaccount"
+        correct: true
+      - "Put it in ~/.docker/config.json on your machine"
+      - "Set it in the kustomization's namespace field"
+    explain: "`kubectl patch serviceaccount default -p '{\"imagePullSecrets\": [{\"name\": \"regcred\"}]}'`. Pods created afterwards get it."
+
+  - id: e-credential-check
+    question: "Since Kubernetes 1.35, what happens when a Pod without credentials asks for a private image that another Pod pulled with credentials onto the same node?"
+    options:
+      - "It uses the node's copy, as before"
+      - text: "The kubelet checks that this Pod has the credentials too, by default"
+        correct: true
+      - "The image is deleted from the node"
+      - "Both Pods are stopped"
+    explain: "The kubelet's `imagePullCredentialsVerificationPolicy` sets how strict the check is."
+
+  - id: e-image-volume
+    question: "What does an image volume, stable since Kubernetes 1.36, mount into a container?"
+    options:
+      - "The container's own image, writable"
+      - text: "The files of another OCI image, read-only"
+        correct: true
+      - "A registry"
+      - "The node's image store"
+    explain: "Like Docker's `--mount type=image`: models, static assets or plugins ship as their own image, pinned and pulled like any other."
+
+  - id: e-readiness
+    question: "A readinessProbe fails. What happens?"
+    options:
+      - "The container is restarted"
+      - text: "The Pod is taken out of its Services' endpoints until the probe passes again; nothing restarts"
+        correct: true
+      - "The Deployment is rolled back"
+      - "The node is drained"
+    explain: "A livenessProbe that fails failureThreshold times in a row restarts the container."
+
+  - id: e-startup
+    question: "What is a startupProbe for?"
+    options:
+      - "Running a command before the container starts"
+      - text: "Giving a slow-starting app time: the other probes wait until it passes"
+        correct: true
+      - "Checking that the image exists"
+      - "Replacing depends_on"
+    explain: "Without it, a livenessProbe tuned for a running app can kill a slow start again and again."
+
+  - id: e-depends-on
+    question: "In Compose, `api` has `depends_on: {db: {condition: service_healthy}}`. What replaces it in Kubernetes?"
+    options:
+      - "A depends_on field in the Deployment"
+      - "Pods start in the order of the file"
+      - text: "The app retries its connections behind a readiness probe, or an init container waits for db"
+        correct: true
+      - "A StatefulSet"
+    explain: "Pods start in any order and restart on their own. Retrying is the real fix, because the database can also go away later."
+
+  - id: e-database
+    question: "A database runs as a Deployment of one Pod with a PersistentVolumeClaim and the default update strategy. What goes wrong on an update?"
+    options:
+      - text: "RollingUpdate starts the new Pod first, and it waits for the volume the old Pod still holds"
+        correct: true
+      - "The data is deleted"
+      - "Nothing"
+      - "The claim is resized"
+    explain: "Use `strategy: Recreate`, or a StatefulSet with volumeClaimTemplates, which gives each Pod a stable name and its own claim."
+
+  - id: e-kustomize-images
+    question: "What does a kustomization's `images:` entry with `name: registry.example.com/shop-api` and `digest: sha256:…` do?"
+    options:
+      - "Pushes the image"
+      - text: "Replaces that image everywhere in the manifests with registry.example.com/shop-api@sha256:…, without editing them"
+        correct: true
+      - "Checks the image's signature"
+      - "Pulls the image onto each node"
+    explain: "`kustomize edit set image` writes the entry; a pipeline pins the digest it built and tested this way."
+
+  - id: e-dry-run-server
+    question: "What does `kubectl apply --dry-run=server` catch that `--dry-run=client` does not?"
+    options:
+      - "YAML syntax errors"
+      - text: "Everything the API server checks: schemas, defaults, admission controllers and policies, without saving anything"
+        correct: true
+      - "Whether the image exists"
+      - "Nothing, they are the same"
+    explain: "`kubectl diff` also asks the server, and shows what would change against what runs."
+
+  - id: e-compose-bridge
+    question: "What is `docker compose bridge convert`'s output good for?"
+    options:
+      - "Deploying to production as is"
+      - text: "A first draft of Kubernetes manifests, as a Kustomize base, to add probes, requests and digests to"
+        correct: true
+      - "Running Compose inside Kubernetes"
+      - "Converting manifests back to Compose"
+    explain: "It gives Namespaces, Deployments, Services, claims, Secrets and NetworkPolicies, but no probes or requests."
+
+  - id: e-cmd-logs
+    question: "Follow the logs of the Deployment `api` in the namespace `shop`."
+    accept:
+      - kubectl -n shop logs -f deploy/api
+      - kubectl logs -f deploy/api -n shop
+      - kubectl logs -n shop -f deployment/api
+    pattern: '^kubectl(?=.* (-n(=| )|--namespace(=| ))shop( |$))(?=.* (-f|--follow)( |$))(?=.* (deploy|deployment)/api( |$))( (-n(=| )shop|--namespace(=| )shop|-f|--follow|logs|(deploy|deployment)/api))+$'
+    explain: "`kubectl logs` picks one of the Deployment's Pods; `-l app=api --all-containers` follows several."
+
+  - id: e-cmd-kind-load
+    question: "Load the image `lab/api:2` from Docker into the kind cluster `lab`."
+    accept:
+      - kind load docker-image lab/api:2 --name lab
+      - kind load docker-image --name lab lab/api:2
+    pattern: '^kind load docker-image(?=.* (--name(=| )|-n )lab( |$))( (--name(=| )lab|-n lab|lab/api:2))+$'
+    explain: "Without `--name`, kind loads into the cluster called `kind`."
+
+  - id: e-cmd-secret
+    question: "Create the pull secret `regcred` in the namespace `shop` for the registry `localhost:5001`, user `lab`, password `lab-pass`."
+    accept:
+      - kubectl -n shop create secret docker-registry regcred --docker-server=localhost:5001 --docker-username=lab --docker-password=lab-pass
+      - kubectl create secret docker-registry regcred --docker-server=localhost:5001 --docker-username=lab --docker-password=lab-pass -n shop
+    pattern: '^kubectl(?=.* (-n(=| )|--namespace(=| ))shop( |$))(?=.* --docker-server(=| )localhost:5001( |$))(?=.* --docker-username(=| )lab( |$))(?=.* --docker-password(=| )lab-pass( |$))( (-n(=| )shop|--namespace(=| )shop|create|secret|docker-registry|regcred|--docker-server(=| )localhost:5001|--docker-username(=| )lab|--docker-password(=| )lab-pass))+$'
+    explain: "The password ends up in your shell history; `kubectl create secret generic regcred --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=config.json` reads it from a file instead."
+
+practical:
+  intro: Starting resets the sandbox and creates the kind cluster `lab`, with the node's port 8081 on NodePort 30080, beside the registry `localhost:5001`, which asks for the login `lab` / `lab-pass`. That takes a minute or two. Work under /root/lab/exam.
+  setup: |
+    @include shared/cluster.sh
+    @include shared/registry.sh
+  tasks:
+    - id: p-private
+      title: A private image, by digest, with Kustomize
+      goal: |
+        `/root/lab/exam/api` has a Dockerfile. Build it and push it as **localhost:5001/exam/api:1**. Then run it in the namespace **exam** as the Deployment **api** with 2 replicas, pulled with a pull secret **regcred** and pinned **by digest**: write `/root/lab/exam/api/k8s/kustomization.yaml`, whose `namespace` is `exam` and whose `images` entry sets the digest of the image you pushed, and apply it with `kubectl apply -k`.
+      setup: |
+        kubectl delete namespace exam --ignore-not-found >/dev/null 2>&1
+        rm -rf /root/lab/exam/api && mkdir -p /root/lab/exam/api
+        printf 'FROM busybox:1.37\nRUN mkdir /www && echo "exam api" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > /root/lab/exam/api/Dockerfile
+        docker pull -q busybox:1.37 >/dev/null
+        docker logout localhost:5001 >/dev/null 2>&1
+      checks:
+        - name: The registry has exam/api:1
+          run: curl -s -u lab:lab-pass localhost:5001/v2/exam/api/tags/list | jq -r '.tags // [] | join(" ")'
+          expect: "1"
+        - name: regcred is a registry login for localhost:5001, in exam
+          run: kubectl -n exam get secret regcred -o json | jq -r '.type + " " + (.data[".dockerconfigjson"] | @base64d | fromjson | .auths | keys | join(" "))'
+          expect: kubernetes.io/dockerconfigjson localhost:5001
+        - name: The kustomization pins localhost:5001/exam/api by digest
+          run: cd /root/lab/exam/api/k8s && kubectl kustomize . >/dev/null && yq '.namespace + " " + (.images[] | select(.name == "localhost:5001/exam/api") | .digest)' kustomization.yaml
+          match: '^exam sha256:[0-9a-f]{64}$'
+        - name: api runs the digest the registry has for exam/api:1
+          run: |
+            d=$(curl -sI -u lab:lab-pass -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.oci.image.manifest.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' localhost:5001/v2/exam/api/manifests/1 | tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" { print $2 }')
+            i=$(kubectl -n exam get deploy api -o jsonpath='{.spec.template.spec.containers[0].image}')
+            case "$i" in localhost:5001/exam/api@"$d" | localhost:5001/exam/api:1@"$d") echo pinned ;; *) echo "$i" ;; esac
+          expect: pinned
+        - name: api has 2 ready replicas
+          run: kubectl -n exam get deploy api -o jsonpath='{.status.readyReplicas}'
+          expect: "2"
+          within: 60
+      solution: |
+        cd /root/lab/exam/api
+        echo lab-pass | docker login -u lab --password-stdin localhost:5001
+        docker build -t localhost:5001/exam/api:1 .
+        docker push localhost:5001/exam/api:1
+        d=$(docker buildx imagetools inspect localhost:5001/exam/api:1 --format '{{json .Manifest}}' | jq -r .digest)
+        kubectl create namespace exam
+        kubectl -n exam create secret docker-registry regcred --docker-server=localhost:5001 --docker-username=lab --docker-password=lab-pass
+        mkdir -p k8s && cd k8s
+        kubectl create deployment api --image=localhost:5001/exam/api:1 --replicas=2 --dry-run=client -o yaml > deployment.yaml
+        yq -i '.spec.template.spec.imagePullSecrets = [{"name": "regcred"}]' deployment.yaml
+        printf 'namespace: exam\nresources:\n  - deployment.yaml\nimages:\n  - name: localhost:5001/exam/api\n    digest: %s\n' "$d" > kustomization.yaml
+        kubectl apply -k .
+        kubectl -n exam rollout status deployment/api
+
+    - id: p-broken
+      title: Three mistakes between a Deployment and its Service
+      goal: |
+        `/root/lab/exam/shop/web.yaml` was applied: the namespace **broken**, the Deployment **web** from `lab/shop`, which is loaded into the cluster and in no registry, and the NodePort Service **web** on 30080. `curl localhost:8081` should answer `shop is up`, and nothing answers. Fix the Deployment and the Service in the cluster, keeping the image `lab/shop` and the readiness probe, until both Pods are ready and the page answers.
+      setup: |
+        kubectl delete namespace broken --ignore-not-found >/dev/null 2>&1
+        kubectl get svc -A -o json | jq -r '.items[] | select(any(.spec.ports[]?; .nodePort == 30080)) | "\(.metadata.namespace) \(.metadata.name)"' | while read -r ns n; do kubectl -n "$ns" delete svc "$n" >/dev/null; done
+        rm -rf /root/lab/exam/shop && mkdir -p /root/lab/exam/shop && cd /root/lab/exam/shop
+        printf 'FROM busybox:1.37\nRUN mkdir /www && echo "shop is up" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > Dockerfile
+        docker build -q -t lab/shop . >/dev/null && kind load docker-image lab/shop --name lab >/dev/null 2>&1
+        cat > web.yaml <<'EOF'
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          name: broken
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: web
+          namespace: broken
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: web
+          template:
+            metadata:
+              labels:
+                app: web
+            spec:
+              containers:
+                - name: web
+                  image: lab/shop
+                  readinessProbe:
+                    httpGet:
+                      path: /
+                      port: 80
+                    periodSeconds: 5
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: web
+          namespace: broken
+        spec:
+          type: NodePort
+          selector:
+            app: shop-web
+          ports:
+            - port: 80
+              targetPort: 80
+              nodePort: 30080
+        EOF
+        kubectl apply -f web.yaml >/dev/null
+      checks:
+        - name: web still runs lab/shop, with a readiness probe on 8080
+          run: kubectl -n broken get deploy web -o jsonpath='{.spec.template.spec.containers[0].image} {.spec.template.spec.containers[0].readinessProbe.httpGet.port}'
+          match: '^(docker\.io/)?lab/shop(:latest)? 8080$'
+        - name: web has 2 ready replicas
+          run: kubectl -n broken get deploy web -o jsonpath='{.status.readyReplicas}'
+          expect: "2"
+          within: 60
+        - name: The Service web has both Pods as ready endpoints
+          run: kubectl -n broken get endpointslice -l kubernetes.io/service-name=web -o json | jq '[.items[].endpoints[]? | select(.conditions.ready)] | length'
+          expect: "2"
+          within: 30
+        - name: localhost:8081 answers through NodePort 30080
+          run: curl -s --max-time 3 localhost:8081
+          expect: shop is up
+          within: 30
+      solution: |
+        kubectl -n broken patch deployment web --type=json -p '[{"op": "add", "path": "/spec/template/spec/containers/0/imagePullPolicy", "value": "IfNotPresent"}, {"op": "replace", "path": "/spec/template/spec/containers/0/readinessProbe/httpGet/port", "value": 8080}]'
+        kubectl -n broken patch service web --type=json -p '[{"op": "replace", "path": "/spec/selector/app", "value": "web"}, {"op": "replace", "path": "/spec/ports/0/targetPort", "value": 8080}]'
+        kubectl -n broken rollout status deployment/web

@@ -725,6 +725,23 @@ modules:
       - id: swarm-security
         title: "Swarm security"
         objective: "Rotate join tokens and the root CA, shorten certificate lifetimes, and encrypt overlay traffic."
+  - id: docker-to-kubernetes
+    part: Production and orchestration
+    title: "Docker to Kubernetes"
+    outcome: "Run the images you build with Docker on Kubernetes: map Compose services to Pods, Deployments and Services, run a local cluster with kind, get images into it from a private registry or straight from Docker, and turn a Compose app into manifests with probes and Kustomize."
+    lessons:
+      - id: concepts-map
+        title: "From Docker to Kubernetes concepts"
+        objective: "Map containers, Compose services, ports, networks, volumes and secrets to Pods, Deployments, Services and the other objects that replace them."
+      - id: local-clusters
+        title: "A local cluster with kind"
+        objective: "Create a kind cluster whose nodes are Docker containers, publish a NodePort, load an image and run a first Deployment."
+      - id: images-in-clusters
+        title: "Images in a cluster"
+        objective: "Choose a pull policy, pull from a private registry with an image pull secret, pin images by digest and load images with kind."
+      - id: from-compose-to-manifests
+        title: "From a Compose file to manifests"
+        objective: "Turn a Compose app into Deployments, Services and probes, and apply it with Kustomize."
   - id: capstone-single-host
     aliases: [m12]
     part: Capstones
