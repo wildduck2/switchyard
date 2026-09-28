@@ -237,7 +237,7 @@ for (const { where, req, item } of items) {
     recreated = true
     await reset()
     if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: exerciseFileMode(item), node }))
-    if (item.kind === "exercise" && item.before) await exec(item.before, node, 60_000)
+    if (item.kind === "exercise" && item.before) await exec(item.before, node, 120_000)
     // a task's setup is what the learner's "prepare" button does, so it is part of the untouched state
     if (item.kind === "task" && item.setup) await exec(item.setup, node, 120_000)
     const failures = await runChecks(item.checks, node)
@@ -259,7 +259,7 @@ for (const { where, req, item } of items) {
     const solution = item.solution ?? ""
     if (item.kind === "exercise") {
       await call((id) => ({ t: "write", id, path: item.file, content: solution, mode: exerciseFileMode(item), node }))
-      if (item.before) await exec(item.before, node, 60_000)
+      if (item.before) await exec(item.before, node, 120_000)
     } else {
       await type(node, solution)
     }
