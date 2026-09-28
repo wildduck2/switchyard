@@ -5,7 +5,7 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools >/dev/null
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -16,6 +16,10 @@ prepare: |
   cp /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys
   echo "node* $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
   echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" > /root/.ssh/environment
+  # the image's users, groups and home directories, which reset restores
+  mkdir -p /usr/local/share/sandbox
+  cp /etc/passwd /etc/group /etc/shadow /usr/local/share/sandbox/
+  ls -A /home > /usr/local/share/sandbox/homes
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
@@ -30,6 +34,9 @@ ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
+  # the default daemon.json first, so what follows cleans the default data root, and a daemon
+  # that a broken daemon.json keeps from starting comes back
+  sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
   timeout 30 docker swarm leave --force >/dev/null 2>&1 || true
   # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
@@ -73,7 +80,13 @@ reset: |
   nft list tables 2>/dev/null | while read -r _ family name; do
     case $name in nat | filter | raw | mangle | security | docker-bridges) ;; *) nft delete table "$family" "$name" ;; esac
   done
-  awk '$2 ~ "^/root/lab" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  awk '$2 ~ "^/(root/lab|mnt)(/|$)" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  find /mnt -mindepth 1 -delete 2>/dev/null
+  # the image's users and groups, without the ones lessons added or their homes, and the
+  # client configuration as it was
+  for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
+  cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /etc/
+  rm -rf /root/.docker/config.json /root/.docker/contexts
   for cg in /sys/fs/cgroup/*/; do
     case $cg in */docker/ | */init/) continue ;; esac
     echo 1 >"$cg/cgroup.kill" 2>/dev/null
@@ -81,4 +94,11 @@ reset: |
   done
   find /root/lab -mindepth 1 -delete 2>/dev/null
   mkdir -p /root/lab
-  sandbox-dockerd config-reset
+  # default-address-pools or bip moves the default bridge, which keeps its subnet after the
+  # setting is gone; forgetting docker0 and the stored networks gives it back its default
+  if [ "$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null)" != 172.17.0.0/16 ]; then
+    sandbox-dockerd stop
+    ip link delete docker0 2>/dev/null
+    rm -f /var/lib/docker/network/files/local-kv.db
+    sandbox-dockerd start >/dev/null
+  fi
