@@ -99,5 +99,6 @@
   "build-drivers",
   "named-contexts",
   "bake-files",
-  "bake-variables"
+  "bake-variables",
+  "bake-layers"
 ]

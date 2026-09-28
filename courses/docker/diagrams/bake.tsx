@@ -90,3 +90,65 @@ export function BakeVariables({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** how a target's final attributes are layered: inherited targets first, the command line last */
+export function BakeLayers({ caption }: { caption?: string }) {
+  const layers = [
+    { label: "--set app.args.MODE=debug", sub: "the command line, applied last" },
+    { label: "docker-bake.override.hcl", sub: "later files, attribute by attribute" },
+    { label: 'target "app" { … }', sub: "the target's own attributes" },
+    { label: 'inherits = ["_common"]', sub: "inherited targets, in list order" },
+  ]
+  const rows = [
+    { k: 'MODE = "debug"', from: "--set" },
+    { k: 'MSG  = "app"', from: "own" },
+    { k: "tags = inh/app:1", from: "own" },
+    { k: "source label", from: "_common" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 250"
+      label="A Bake target is built up in layers: the targets it inherits come first, then its own attributes, then the same target in later files, and --set last. Each layer replaces single values and lists, and adds to maps key by key, so the result keeps the inherited label, its own tags and argument, and the MODE from --set"
+      caption={caption}
+    >
+      <Arrow
+        points={[
+          [22, 236],
+          [22, 16],
+        ]}
+      />
+      <text
+        x={12}
+        y={126}
+        transform="rotate(-90 12 126)"
+        textAnchor="middle"
+        dominantBaseline="central"
+        className="fill-muted-foreground"
+        style={{ fontSize: 11 }}
+      >
+        later wins
+      </text>
+      {layers.map((l, i) => {
+        const y = 10 + i * 60
+        return <Box key={l.label} x={40} y={y} w={290} h={50} tone={i === 0 ? "accent" : i === 3 ? "muted" : "plain"} label={l.label} sub={l.sub} mono />
+      })}
+      <Arrow
+        points={[
+          [330, 125],
+          [390, 125],
+        ]}
+      />
+      <Box x={390} y={30} w={360} h={190} tone="success" label="what --print shows for app" align="top" />
+      {rows.map((r, i) => (
+        <g key={r.k}>
+          <Text x={412} y={80 + i * 34} mono size={12} anchor="start">
+            {r.k}
+          </Text>
+          <Text x={728} y={80 + i * 34} muted size={12} anchor="end">
+            {`from ${r.from}`}
+          </Text>
+        </g>
+      ))}
+    </Figure>
+  )
+}
