@@ -1,7 +1,7 @@
 ---
 id: harden-and-limit
 title: Harden and limit
-summary: Apply everything from Modules 10 and 11 to all three services at once. A shared block of defaults makes every container read-only, capability-free, unable to gain privileges, limited, log-rotated and restarted on failure. Then work through the two exceptions that real images force on you, nginx's master process and Redis's entrypoint, and fix each one the narrowest possible way.
+summary: Apply everything from [[security]] and [[production]] to all three services at once. A shared block of defaults makes every container read-only, capability-free, unable to gain privileges, limited, log-rotated and restarted on failure. Then work through the two exceptions that real images force on you, nginx's master process and Redis's entrypoint, and fix each one the narrowest possible way.
 minutes: 16
 objectives:
   - Share hardening defaults between services with an extension field and a YAML merge
@@ -102,7 +102,7 @@ With the defaults alone, `web` exits at once:
 nginx: [emerg] chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
 ```
 
-nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users. Port 80 needs nothing: Docker lets unprivileged processes bind low ports inside a container's network namespace. And with a read-only root, nginx needs its two writable paths as tmpfs mounts (Module 10):
+nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users. Port 80 needs nothing: Docker lets unprivileged processes bind low ports inside a container's network namespace. And with a read-only root, nginx needs its two writable paths as tmpfs mounts ([[security]]):
 
 ```yaml
   web:

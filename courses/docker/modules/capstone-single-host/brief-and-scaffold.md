@@ -173,7 +173,7 @@ HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 
 - `GET /hits` sends Redis an `INCR hits` command in Redis's wire format and returns the new count. If Redis is down it answers `503` instead of crashing.
 - `GET /healthz` says the process works and whether the token file is readable. It does **not** check Redis: if it did, a Redis restart would mark the API unhealthy too, and anything acting on health would restart the wrong thing.
-- The `SIGTERM` handler makes `docker stop` finish in milliseconds (Module 11).
+- The `SIGTERM` handler makes `docker stop` finish in milliseconds ([[production]]).
 - The Redis host comes from `REDIS_HOST`, defaulting to the service name `cache`.
 
 ```quiz

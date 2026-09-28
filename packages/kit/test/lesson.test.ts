@@ -54,6 +54,14 @@ describe("compileLesson", () => {
     expect(() => lesson("```command\nid: c\nquestion: Q\naccept: [docker ps -a]\npattern: '^docker ps$'\n```")).toThrow(/does not match its own pattern/)
   })
 
+  it("bounds a check's wait and within", () => {
+    const check = (extra: string) => lesson(`\`\`\`task\nid: t\ntitle: T\ngoal: G\nchecks:\n  - { name: c, run: 'true', ${extra} }\n\`\`\``)
+    expect(check("wait: 2, within: 30").blocks[0]).toMatchObject({ checks: [{ wait: 2, within: 30 }] })
+    expect(() => check("within: 0")).toThrow(/check "c": "within" must be a positive number of seconds, at most 120/)
+    expect(() => check("within: 600")).toThrow(/at most 120/)
+    expect(() => check("wait: soon")).toThrow(/"wait" must be/)
+  })
+
   it("knows its diagrams when told", () => {
     expect(() => compileLesson("---\nid: x\ntitle: X\n---\n```diagram nope\n```", "x.md", { diagrams: DIAGRAM_NAMES })).toThrow(/unknown diagram "nope"/)
   })

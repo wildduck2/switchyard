@@ -18,6 +18,8 @@ export interface ItemState {
   /** checked off by the learner (checklists): `ok` follows the current answer */
   self?: boolean
   at: number
+  /** answered right on the Review page; later than `at` means nothing new was missed since */
+  reviewed?: number
 }
 
 export interface LessonState {
@@ -45,6 +47,8 @@ export interface ExamState {
   attempts: ExamAttempt[]
   practical: Record<string, ItemState>
   practicalPassedAt?: number
+  /** question id: when it was answered right on the Review page */
+  reviewed?: Record<string, number>
 }
 
 export interface State {
@@ -189,6 +193,14 @@ export const progress = {
     commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, completed: Date.now() } } })
   },
 
+  /** a missed lesson question answered right on the Review page */
+  markReviewed(lessonKey: string, itemId: string) {
+    const l = state.lessons[lessonKey]
+    const prev = l?.items[itemId]
+    if (!l || !prev) return
+    commit({ ...state, lessons: { ...state.lessons, [lessonKey]: { ...l, items: { ...l.items, [itemId]: { ...prev, reviewed: Date.now() } } } } })
+  },
+
   resetLesson(lessonKey: string) {
     const lessons = { ...state.lessons }
     delete lessons[lessonKey]
@@ -210,6 +222,12 @@ export const progress = {
     const practical = { ...e.practical, [id]: nextItem(e.practical[id], patch) }
     const done = requiredIds.every((x) => practical[x]?.ok)
     commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, practical, practicalPassedAt: e.practicalPassedAt ?? (done ? Date.now() : undefined) } } })
+  },
+
+  /** a missed exam question answered right on the Review page */
+  markExamReviewed(examKey: string, questionId: string) {
+    const e = progress.exam(examKey)
+    commit({ ...state, exams: { ...state.exams, [examKey]: { ...e, reviewed: { ...e.reviewed, [questionId]: Date.now() } } } })
   },
 
   resetExam(examKey: string) {

@@ -2,8 +2,10 @@
 # Runs dockerd inside a Switchyard sandbox node and restarts it on request, so lessons can
 # change daemon.json without killing the node.
 #
-#   sandbox-dockerd supervise      the container's entrypoint
+#   sandbox-dockerd supervise      the container's entrypoint; also starts sshd, if installed
 #   sandbox-dockerd restart        restart dockerd and wait until it answers
+#   sandbox-dockerd stop           stop dockerd and keep it stopped, like systemctl stop docker
+#   sandbox-dockerd start          start it again after stop, and wait until it answers
 #   sandbox-dockerd reload         send SIGHUP to dockerd (reloads the options that allow it)
 #   sandbox-dockerd config-reset   restore the default daemon.json; restart only if it changed
 #   sandbox-dockerd logs [n]       the last n lines of the daemon log (default 50)
@@ -12,6 +14,8 @@ CONF=/etc/docker/daemon.json
 DEFAULT=/etc/docker/daemon.default.json
 LOG=/var/log/dockerd.log
 PIDFILE=/run/sandbox-dockerd.pid
+# while this file exists, supervise does not start dockerd again
+HOLD=/run/sandbox-dockerd.stopped
 
 wait_ready() {
   i=0
@@ -24,12 +28,28 @@ wait_ready() {
   return 1
 }
 
+# stop the running dockerd and wait until its process is gone. A daemon can hang while
+# shutting down (a swarm manager without a leader does), so it is killed after 20 s.
+halt() {
+  pid=$(cat /var/run/docker.pid 2>/dev/null)
+  kill -HUP "$(cat "$PIDFILE")" || return 1
+  i=0
+  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -eq 40 ] && kill -KILL "$pid" 2>/dev/null
+    sleep 0.5
+  done
+}
+
 case "${1:-}" in
   supervise)
     # plain unix socket, no TLS: the node is only reachable from its own network
     export DOCKER_TLS_CERTDIR=
     [ -f "$CONF" ] || cp "$DEFAULT" "$CONF"
+    # lets the nodes run commands on each other: ssh node2 docker info
+    [ -x /usr/sbin/sshd ] && /usr/sbin/sshd -E /var/log/sshd.log
     echo $$ >"$PIDFILE"
+    rm -f "$HOLD"
     child=""
     stop=0
     trap 'stop=1; [ -n "$child" ] && kill -TERM "$child" 2>/dev/null' TERM INT
@@ -41,16 +61,20 @@ case "${1:-}" in
       while kill -0 "$child" 2>/dev/null; do wait "$child"; done
       child=""
       [ "$stop" -eq 0 ] && sleep 0.5
+      while [ "$stop" -eq 0 ] && [ -e "$HOLD" ]; do sleep 0.5; done
     done
     ;;
   restart)
-    kill -HUP "$(cat "$PIDFILE")" || exit 1
-    # wait for the old daemon to go away before waiting for the new one
-    i=0
-    while [ "$i" -lt 30 ] && docker info >/dev/null 2>&1; do
-      i=$((i + 1))
-      sleep 0.5
-    done
+    rm -f "$HOLD"
+    halt || exit 1
+    wait_ready
+    ;;
+  stop)
+    touch "$HOLD"
+    halt
+    ;;
+  start)
+    rm -f "$HOLD"
     wait_ready
     ;;
   reload)
@@ -66,7 +90,7 @@ case "${1:-}" in
     tail -n "${2:-50}" "$LOG"
     ;;
   *)
-    echo "usage: sandbox-dockerd supervise|restart|reload|config-reset|logs [n]" >&2
+    echo "usage: sandbox-dockerd supervise|restart|stop|start|reload|config-reset|logs [n]" >&2
     exit 2
     ;;
 esac

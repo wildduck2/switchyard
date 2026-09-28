@@ -1,0 +1,6 @@
+#!/bin/sh
+# dockerd runs its own containerd, with its socket under /var/run/docker. ctr looks in
+# /run/containerd, where a host's containerd service listens, but a socket there would make
+# dockerd use it instead of starting its own; so point ctr at dockerd's, unless told otherwise.
+export CONTAINERD_ADDRESS="${CONTAINERD_ADDRESS:-/var/run/docker/containerd/containerd.sock}"
+exec /usr/local/bin/ctr "$@"

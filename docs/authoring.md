@@ -90,6 +90,8 @@ resources:                  # links to go further, shown at the end of the lesso
 
 Links must be `https://`, and a link listed twice in one lesson fails the build. Every lesson ends with a Resources section built from `sources` and `resources`, and the course's Resources page collects them all with search and filters.
 
+To point at another module, write its id in double brackets: `[[networking]]` becomes "Module 7", numbered by its place in `course.yaml`, so moving or inserting modules never leaves a stale number behind. This works anywhere in `course.yaml`, lessons and exams, and an id that names no module fails the build.
+
 ### Blocks
 
 The body is plain Markdown. Fenced blocks with these languages become something else.
@@ -166,11 +168,17 @@ checks:
     run: docker inspect -f '{{join .Config.Cmd " "}}' visible
     match: 'sleep [0-9]+'        # or a regex the whole output must match
     wait: 1                      # seconds to wait before running
+  - name: web runs 3 of 3
+    run: docker service ls --filter name=web --format '{{.Replicas}}'
+    expect: 3/3
+    within: 30                   # run again every 2 s while it fails, for up to 30 s
 solution: docker run -d --name visible alpine sleep 1000
 ```
 ````
 
 A check passes when its output equals `expect`, or fully matches `match`, or the command exits with `exit`. With none of the three it passes on exit code 0. Output is compared after trimming it and dropping trailing spaces on each line. `match` is anchored at both ends and takes no flags, so use `[\s\S]*` to span lines. `node: N` on a check runs it on another node; by default it runs on the task's node.
+
+Use `within` for a state that takes a while to settle, such as a swarm moving tasks or a health check turning healthy, instead of a polling loop in `run` or a long `wait`. It stops at the first pass, so a quick learner does not wait, and it may be up to 120 seconds, where one run of a check is cut off at 30.
 
 **Exercise**: the learner writes a file in an editor. It is linted in the browser as they type, then written into the sandbox and graded by checks.
 
@@ -292,6 +300,7 @@ bun run check                 # compile every course, the same errors the build 
 bun run test                  # unit tests, including each course's registry test
 bun run verify docker         # needs the runner: run every task and exercise solution, confirm the checks pass
 bun run verify docker/storage             # one module (an alias works too)
+bun run verify docker/storage/bind-mounts # one lesson; docker/storage/exam for the exam
 bun run verify docker/storage <item-id>   # one item
 bun run verify docker --negative          # confirm each item's checks fail on a clean sandbox
 ```

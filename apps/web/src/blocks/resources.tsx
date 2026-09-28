@@ -59,7 +59,11 @@ export function ResourceRow({ r, context, className }: { r: Resource; context?: 
           {k.label} · {domain(r.url)}
           {context && <> · {context}</>}
         </span>
-        {r.note && <InlineMarkdown className="mt-1 block text-sm leading-[1.55] text-muted-foreground">{r.note}</InlineMarkdown>}
+        {r.note && (
+          <InlineMarkdown nested className="mt-1 block text-sm leading-[1.55] text-muted-foreground">
+            {r.note}
+          </InlineMarkdown>
+        )}
       </span>
     </a>
   )

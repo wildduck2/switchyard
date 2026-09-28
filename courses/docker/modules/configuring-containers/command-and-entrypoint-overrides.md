@@ -21,7 +21,7 @@ resources:
   - title: "Understand how CMD and ENTRYPOINT interact"
     url: https://docs.docker.com/reference/dockerfile/#understand-how-cmd-and-entrypoint-interact
     kind: reference
-    note: "The full table of shell form and exec form combinations. Module 4 writes these instructions yourself."
+    note: "The full table of shell form and exec form combinations. [[writing-dockerfiles]] writes these instructions yourself."
   - title: "execve(2)"
     url: https://man7.org/linux/man-pages/man2/execve.2.html
     kind: reference
@@ -38,7 +38,7 @@ resources:
 
 ## Every image has a default command
 
-When you ran `docker run nginx:alpine` in Module 1, you never told it to start nginx. The image did. Whoever built it stored two defaults in the image's configuration:
+When you ran `docker run nginx:alpine` in [[containers-from-zero]], you never told it to start nginx. The image did. Whoever built it stored two defaults in the image's configuration:
 
 - **`Entrypoint`**: the program that always runs.
 - **`Cmd`**: the default arguments, or the whole command when there is no entrypoint.
@@ -75,7 +75,7 @@ docker run --rm nginx:alpine nginx -v
 In the second command, `/docker-entrypoint.sh` still runs, but with `nginx -v` as its arguments. Most entrypoint scripts end with `exec "$@"`, which replaces the script with whatever arguments it was given. That is why `docker run -it --rm nginx:alpine sh` drops you into a shell instead of starting the web server.
 
 ```tip Options go before the image
-The rule from Module 1 still holds: `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`. Everything after the image name belongs to the container. `docker run alpine --rm echo hi` tries to run a program called `--rm` inside the container.
+The rule from [[containers-from-zero]] still holds: `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`. Everything after the image name belongs to the container. `docker run alpine --rm echo hi` tries to run a program called `--rm` inside the container.
 ```
 
 ```quiz
@@ -172,7 +172,7 @@ $ docker run busybox sh -c 'exit 3'; echo $?
 
 With 126 and 127 the container was created but never started, so it stays behind in the `Created` state with the code recorded. `docker inspect -f '{{.State.ExitCode}}' NAME` reads it back later, even for detached containers.
 
-You met two more in Module 1: **137** is 128 + 9, a process killed by SIGKILL (for example after `docker stop` timed out, or the out-of-memory killer, in Lesson 5), and **143** is 128 + 15, a process that ended on SIGTERM.
+You met two more in [[containers-from-zero]]: **137** is 128 + 9, a process killed by SIGKILL (for example after `docker stop` timed out, or the out-of-memory killer, in Lesson 5), and **143** is 128 + 15, a process that ended on SIGTERM.
 
 ```quiz
 id: code-127

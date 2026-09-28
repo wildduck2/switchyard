@@ -65,6 +65,29 @@ export function evaluateCheck(check: Check, res: ExecResult): CheckOutcome {
   return { ok: true }
 }
 
+/** how long a check with `within` waits before running again */
+export const RETRY_MS = 2000
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/**
+ * Run a check: after `wait` seconds, once, or with `within`, again every 2 s while it fails, until it passes or
+ * `within` seconds have gone by. Returns the last outcome; an error from `exec` is thrown, not retried.
+ */
+export async function runCheck(
+  check: Check,
+  exec: (cmd: string) => Promise<ExecResult>,
+  clock: { sleep: (ms: number) => Promise<void>; now: () => number } = { sleep: pause, now: Date.now },
+): Promise<CheckOutcome> {
+  if (check.wait) await clock.sleep(check.wait * 1000)
+  const until = clock.now() + (check.within ?? 0) * 1000
+  for (;;) {
+    const out = evaluateCheck(check, await exec(check.run))
+    if (out.ok || clock.now() + RETRY_MS > until) return out
+    await clock.sleep(RETRY_MS)
+  }
+}
+
 /** deterministic shuffle, so an item keeps its order across renders and reloads */
 export function seededOrder(n: number, seed: string) {
   let h = 2166136261

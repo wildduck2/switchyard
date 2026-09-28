@@ -1,5 +1,5 @@
 id: capstone-single-host-exam
-title: "Module 12 exam: Capstone"
+title: "[[capstone-single-host]] exam: Capstone"
 intro: |
   The final exam. The theory part draws 15 questions from a pool of 26 about the decisions behind the capstone stack, and gives you 20 minutes. The practical part asks you to containerize a service, compose and harden a stack from a brief, and repair a stack someone else broke, graded by inspecting the result. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
 passPercent: 80

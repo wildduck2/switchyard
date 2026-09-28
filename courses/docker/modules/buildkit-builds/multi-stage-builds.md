@@ -82,7 +82,7 @@ COPY --from=busybox:musl /bin/busybox /busybox
 ENTRYPOINT ["/busybox", "echo", "from scratch"]
 ```
 
-A `scratch` image has no shell, no `ls`, no CA certificates and no users. Only statically linked programs run in it, and debugging needs other tools (Module 9).
+A `scratch` image has no shell, no `ls`, no CA certificates and no users. Only statically linked programs run in it, and debugging needs other tools ([[debugging]]).
 
 ```quiz
 id: last-stage
@@ -164,7 +164,7 @@ checks:
   - name: The page says it was built by node 22
     run: wget -qO- localhost:8085
     match: '<h1>built by node v22\.\d+\.\d+</h1>'
-    wait: 1
+    within: 20
   - name: node is not in the final image
     run: docker run --rm site:1.0 sh -c 'command -v node || echo no-node'
     expect: no-node

@@ -11,6 +11,7 @@ export function Crumbs({ route }: { route: Route }) {
   if (route.page === "catalog") items.push({ label: "Catalog" })
   if (route.page === "sandbox") items.push({ label: "Sandbox" })
   if (route.page === "progress") items.push({ label: "Progress" })
+  if (route.page === "review") items.push({ label: "Review" })
   if ("course" in route) {
     const c = getCourse(route.course)
     items.push({ label: c?.title ?? route.course, href: route.page === "course" ? undefined : `#/learn/${route.course}` })

@@ -116,7 +116,7 @@ export class Docker {
 
   /** pin the API version to what the daemon speaks */
   async negotiate() {
-    const v = (await this.json<{ ApiVersion: string; Version: string }>("GET", "/version")) as { ApiVersion: string; Version: string }
+    const v = await this.json<{ ApiVersion: string; Version: string }>("GET", "/version")
     this.prefix = `/v${v.ApiVersion}`
     return v
   }
@@ -148,9 +148,11 @@ export class Docker {
     return Buffer.from(await res.arrayBuffer())
   }
 
-  async json<T = unknown>(method: string, p: string, opts: RequestOpts = {}): Promise<T | null> {
+  /** a JSON answer; every endpoint called this way sends one */
+  async json<T = unknown>(method: string, p: string, opts: RequestOpts = {}): Promise<T> {
     const b = await this.buffer(method, p, opts)
-    return b.length ? (JSON.parse(b.toString()) as T) : null
+    if (!b.length) throw new Error(`Docker sent an empty answer to ${method} ${p}`)
+    return JSON.parse(b.toString()) as T
   }
 
   /** read a newline-delimited JSON progress stream (pull, build, commit…) */

@@ -1,5 +1,5 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
@@ -9,19 +9,15 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
 import { getCourse } from "@/content"
 import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
 import { runner } from "@/sandbox/runner-client"
-import { CoursePage } from "@/pages/course"
-import { ExamPage } from "@/pages/exam"
 import { CatalogPage } from "@/pages/catalog"
-import { LessonPage } from "@/pages/lesson"
-import { ModulePage } from "@/pages/module"
 import { NotFound } from "@/pages/not-found"
-import { ProgressPage } from "@/pages/progress"
-import { ResourcesPage } from "@/pages/resources"
-import { SandboxPage } from "@/pages/sandbox"
+import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
 import { Crumbs } from "@/app/crumbs"
+import { SearchButton, SearchPalette } from "@/app/search-palette"
+import { ShortcutsDialog, useShortcuts } from "@/app/shortcuts"
 
 const TERM_KEY = "switchyard.terminal"
 
@@ -94,6 +90,8 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
       return <SandboxPage />
     case "progress":
       return <ProgressPage />
+    case "review":
+      return <ReviewPage />
     case "resources":
       return <ResourcesPage courseId={route.course} query={query} />
     default:
@@ -107,10 +105,13 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   const sb = useSandbox()
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
+  const [searching, setSearching] = useState(false)
+  const [helping, setHelping] = useState(false)
   const routeKey = JSON.stringify(route)
   // the sandbox page has its own terminal, and pages without a sandbox have none
   const terminal = route.page !== "sandbox" && req !== null
   const showDock = open && terminal
+  useShortcuts({ search: () => setSearching(true), help: () => setHelping(true), terminal: terminal ? () => setOpen(!open) : undefined })
 
   // #/sandbox?pair=TOKEN pairs this browser with the runner
   useEffect(() => {
@@ -121,21 +122,36 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
     }
   }, [query])
 
+  useEffect(() => {
+    const t = setTimeout(prefetchPages, 1500)
+    return () => clearTimeout(t)
+  }, [])
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll to the top whenever the route changes
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [routeKey])
 
   const content = (
-    <div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
+    <div ref={scroller} tabIndex={-1} className="h-full overflow-y-auto overscroll-contain outline-none">
       <div key={routeKey} className="animate-in fade-in-0 duration-300">
-        <Page route={route} query={query} />
+        <Suspense fallback={null}>
+          <Page route={route} query={query} />
+        </Suspense>
       </div>
     </div>
   )
 
   return (
     <SidebarProvider>
+      {/* the hash holds the route, so this moves focus rather than linking to an id */}
+      <button
+        type="button"
+        onClick={() => scroller.current?.focus()}
+        className="fixed start-3 top-3 z-50 -translate-y-16 rounded-md border bg-background px-3 py-2 text-sm shadow-md transition-transform focus:translate-y-0"
+      >
+        Skip to content
+      </button>
       <AppSidebar route={route} />
       <SidebarInset className="h-svh min-w-0 overflow-hidden">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-background/80 px-3 backdrop-blur md:px-4">
@@ -143,6 +159,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           <div className="h-4 w-px bg-border" />
           <Crumbs route={route} />
           <div className="ms-auto flex items-center gap-1">
+            <SearchButton onClick={() => setSearching(true)} />
             {/* the sandbox page and the open terminal already show the status */}
             {route.page !== "sandbox" && !showDock && (
               <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
@@ -185,6 +202,8 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           )}
         </div>
       </SidebarInset>
+      <SearchPalette open={searching} onOpenChange={setSearching} />
+      <ShortcutsDialog open={helping} onOpenChange={setHelping} />
     </SidebarProvider>
   )
 }

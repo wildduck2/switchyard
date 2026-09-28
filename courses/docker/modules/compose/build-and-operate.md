@@ -160,7 +160,7 @@ checks:
   - name: The built api serves the page on 8113
     run: curl -s localhost:8113/
     expect: compose build ok
-    wait: 2
+    within: 20
   - name: The image builddemo-api:dev exists
     run: docker image inspect -f '{{.Config.Cmd}}' builddemo-api:dev
     expect: '[python -m http.server 8000]'

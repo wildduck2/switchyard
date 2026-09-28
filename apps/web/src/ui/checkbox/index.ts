@@ -12,4 +12,3 @@ export type {
   ICheckboxProps,
   ICheckboxWithLabelProps,
 } from "./checkbox.types"
-export { MotionCheckbox, MotionCheckboxGroup, MotionCheckboxWithLabel } from "./motion-checkbox"

@@ -109,7 +109,7 @@ explain: The builder runs outside the daemon. Its results must be exported expli
 
 ## One image, several platforms
 
-Module 3 showed that one tag can hold builds for several CPU architectures. `--platform` builds them in one go:
+[[images-and-registries]] showed that one tag can hold builds for several CPU architectures. `--platform` builds them in one go:
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64 -t localhost:5000/learn/multi:1 --push .

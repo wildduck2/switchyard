@@ -3,6 +3,24 @@ export PS1='\[\e[1;32m\]learner@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
 export HISTFILE=/root/.bash_history
 alias ll='ls -la'
 if [ -n "$BASH_VERSION" ] && [ -f /usr/share/bash-completion/bash_completion ]; then . /usr/share/bash-completion/bash_completion; fi
+# `ssh node2 <command>` typed at the prompt would read the lines pasted after it as the remote
+# command's input, and they would never run here. Given a command, it reads nothing (-n) instead,
+# unless it has input piped in or asks for a terminal over there (-t).
+ssh() {
+  local a value= words=0
+  if [ -t 0 ]; then
+    for a in "$@"; do
+      if [ -n "$value" ]; then value=; continue; fi
+      case $a in
+        -[BbcDEeFIiJLlmOoPpQRSWw]) value=1 ;;
+        -*t*) words=-99 ;;
+        -*) ;;
+        *) words=$((words + 1)) ;;
+      esac
+    done
+  fi
+  if [ "$words" -gt 1 ]; then command ssh -n "$@"; else command ssh "$@"; fi
+}
 if [ -z "$SWITCHYARD_MOTD" ]; then
   export SWITCHYARD_MOTD=1
   # short lines, so a narrow terminal does not wrap them mid-word

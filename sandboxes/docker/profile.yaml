@@ -5,9 +5,17 @@ description: >-
   isolated from your machine's containers and images.
 base: docker:dind
 prepare: |
-  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps >/dev/null
+  apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc >/dev/null
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
+  # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
+  # build, and never kept in the repo; every node shares them because they share the image.
+  ssh-keygen -A >/dev/null
+  mkdir -p -m 700 /root/.ssh
+  ssh-keygen -q -t ed25519 -N '' -C switchyard-sandbox -f /root/.ssh/id_ed25519
+  cp /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys
+  echo "node* $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
+  echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" > /root/.ssh/environment
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
@@ -16,16 +24,49 @@ workdir: /root/lab
 resources: { memory: 2048, cpus: 2 }
 nodes: { default: 1, max: 3 }
 ports: [8080-8089, 9090]
+# a Docker Hub cache beside the nodes; files/etc/docker/daemon.default.json lists it as a mirror
+mirror: true
 ready:
   run: docker info --format '{{.ServerVersion}}'
   timeout: 60
 reset: |
+  sandbox-dockerd start >/dev/null
+  timeout 30 docker swarm leave --force >/dev/null 2>&1 || true
+  # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
+  if [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" != inactive ]; then
+    sandbox-dockerd stop && rm -rf /var/lib/docker/swarm && sandbox-dockerd start >/dev/null
+  elif [ -n "$(docker network ls -q -f scope=swarm)" ]; then
+    # a leave that timed out on the routing mesh keeps its ingress network, which then clashes
+    # with the next swarm's and stops published ports from starting; a restart drops it
+    sandbox-dockerd restart >/dev/null
+  fi
   docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
-  docker swarm leave --force >/dev/null 2>&1 || true
   docker network prune -f >/dev/null 2>&1
   docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
   docker builder prune -af >/dev/null 2>&1
   docker image prune -f >/dev/null 2>&1
+  # what lessons made by hand below Docker: runc containers, containerd namespaces, processes
+  # in their own PID namespaces, network namespaces and veth pairs, mounts under /root/lab
+  # and cgroups
+  runc list -q 2>/dev/null | xargs -r -n1 runc delete -f >/dev/null 2>&1
+  for ns in $(ctr namespaces ls -q 2>/dev/null | grep -vx moby); do
+    ctr -n "$ns" tasks ls -q | xargs -r -n1 ctr -n "$ns" tasks rm -f >/dev/null 2>&1
+    ctr -n "$ns" containers ls -q | xargs -r ctr -n "$ns" containers rm >/dev/null 2>&1
+    ctr -n "$ns" images ls -q | xargs -r ctr -n "$ns" images rm --sync >/dev/null 2>&1
+    ctr namespaces rm "$ns" >/dev/null 2>&1
+  done
+  for p in /proc/[0-9]*; do
+    [ "$(readlink "$p/ns/pid")" = "$(readlink /proc/1/ns/pid)" ] || kill -9 "${p#/proc/}" 2>/dev/null
+  done
+  ip -all netns delete 2>/dev/null
+  # Docker's own veths went with its containers; any left were made by hand
+  ip -o link show type veth | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 ip link delete 2>/dev/null
+  awk '$2 ~ "^/root/lab" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  for cg in /sys/fs/cgroup/*/; do
+    case $cg in */docker/ | */init/) continue ;; esac
+    echo 1 >"$cg/cgroup.kill" 2>/dev/null
+    find "$cg" -depth -type d -exec rmdir {} \; 2>/dev/null
+  done
   find /root/lab -mindepth 1 -delete 2>/dev/null
   mkdir -p /root/lab
   sandbox-dockerd config-reset

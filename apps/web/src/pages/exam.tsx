@@ -47,7 +47,7 @@ export function ExamPage({ courseId, moduleId }: { courseId: string; moduleId: s
   if (!course || !module) return <NotFound />
   if (state.status === "loading")
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-10">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-10 md:px-8">
         <Skeleton className="h-9 w-1/2" />
         <Skeleton className="h-40 w-full" />
       </div>

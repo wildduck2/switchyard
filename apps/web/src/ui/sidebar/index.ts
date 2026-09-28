@@ -1,4 +1,3 @@
-export { MotionSidebar } from "./motion-sidebar"
 export {
   Sidebar,
   SidebarContent,
@@ -25,8 +24,7 @@ export {
   SidebarTrigger,
 } from "./sidebar"
 export {
-  SIDEBAR_COOKIE_MAX_AGE,
-  SIDEBAR_COOKIE_NAME,
+  SIDEBAR_STORAGE_KEY,
   SIDEBAR_KEYBOARD_SHORTCUT,
   SIDEBAR_WIDTH,
   SIDEBAR_WIDTH_ICON,

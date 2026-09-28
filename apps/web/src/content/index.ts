@@ -72,10 +72,14 @@ const examCache = new Map<string, Exam>()
 type Load<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "missing" } | { status: "error"; error: string }
 
 function useLoad<T>(key: string, cache: Map<string, T>, load: (k: string) => Promise<T | null>): Load<T> {
-  const [state, setState] = useState<Load<T>>(() => (cache.has(key) ? { status: "ready", data: cache.get(key)! } : { status: "loading" }))
+  const [state, setState] = useState<Load<T>>(() => {
+    const hit = cache.get(key)
+    return hit === undefined ? { status: "loading" } : { status: "ready", data: hit }
+  })
   useEffect(() => {
-    if (cache.has(key)) {
-      setState({ status: "ready", data: cache.get(key)! })
+    const hit = cache.get(key)
+    if (hit !== undefined) {
+      setState({ status: "ready", data: hit })
       return
     }
     let alive = true
@@ -102,9 +106,20 @@ export const useLesson = (key: string) => useLoad(key, lessonCache, loadLesson)
 export const useResources = (course: string) => useLoad(course, resourceCache, loadResources)
 export const useExam = (key: string) => useLoad(key, examCache, loadExam)
 
+async function cached<T>(key: string, cache: Map<string, T>, load: (k: string) => Promise<T | null>) {
+  const hit = cache.get(key)
+  if (hit !== undefined) return hit
+  const v = await load(key)
+  if (v) cache.set(key, v)
+  return v
+}
+
+/** a lesson or exam outside React, through the same cache the pages use */
+export const fetchLesson = (key: string) => cached(key, lessonCache, loadLesson)
+export const fetchExam = (key: string) => cached(key, examCache, loadExam)
+
 /** gradable item ids per lesson, needed for progress without loading every lesson */
 export async function lessonItemIds(key: string) {
-  const l = lessonCache.get(key) ?? (await loadLesson(key))
-  if (l) lessonCache.set(key, l)
+  const l = await fetchLesson(key)
   return l ? l.blocks.filter(isGradable).map((b) => b.id) : []
 }

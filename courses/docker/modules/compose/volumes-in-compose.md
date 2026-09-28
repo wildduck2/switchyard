@@ -153,7 +153,7 @@ checks:
   - name: The bind-mounted page is served
     run: curl -s localhost:8111
     expect: compose bind mount
-    wait: 2
+    within: 20
   - name: The key survived down and up
     run: docker exec voldemo-db-1 redis-cli get course
     expect: docker

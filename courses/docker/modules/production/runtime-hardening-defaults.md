@@ -38,15 +38,15 @@ resources:
 
 | Concern | Setting | From |
 | --- | --- | --- |
-| comes back after crashes and reboots | `--restart unless-stopped` | Module 2 |
-| cannot starve the host | `-m 128m`, `--cpus 0.5`, `--pids-limit 100` | Module 2 |
-| logs cannot fill the disk | `--log-driver local --log-opt max-size=5m` | Module 9 |
-| image cannot be modified | `--read-only`, plus volumes and tmpfs for writable paths | Modules 6 and 10 |
-| minimal privileges | non-root user, `--cap-drop ALL`, `no-new-privileges` | Module 10 |
+| comes back after crashes and reboots | `--restart unless-stopped` | [[configuring-containers]] |
+| cannot starve the host | `-m 128m`, `--cpus 0.5`, `--pids-limit 100` | [[configuring-containers]] |
+| logs cannot fill the disk | `--log-driver local --log-opt max-size=5m` | [[debugging]] |
+| image cannot be modified | `--read-only`, plus volumes and tmpfs for writable paths | [[storage]] and [[security]] |
+| minimal privileges | non-root user, `--cap-drop ALL`, `no-new-privileges` | [[security]] |
 | health is visible | a healthcheck | this module |
 | stops cleanly | `--init` or signal handling, a fitting stop timeout | this module |
-| data survives | a named volume | Module 6 |
-| only needed ports, on the right address | `-p 127.0.0.1:...` or nothing | Module 7 |
+| data survives | a named volume | [[storage]] |
+| only needed ports, on the right address | `-p 127.0.0.1:...` or nothing | [[networking]] |
 
 ## One command
 
@@ -94,7 +94,7 @@ volumes:
   cache-data:
 ```
 
-Many teams keep these in a `compose.prod.yaml` layered over the development file (Module 8), so development stays convenient and production stays strict.
+Many teams keep these in a `compose.prod.yaml` layered over the development file ([[compose]]), so development stays convenient and production stays strict.
 
 ## Daemon-wide defaults
 
@@ -163,7 +163,7 @@ checks:
   - name: The settings are all there, and it is healthy
     run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}} {{.HostConfig.LogConfig.Type}} {{.HostConfig.ReadonlyRootfs}} {{.State.Health.Status}}' prod-redis
     expect: unless-stopped 134217728 500000000 100 local true healthy
-    wait: 8
+    within: 30
   - name: Data goes to the volume
     run: docker exec prod-redis redis-cli set k v >/dev/null; docker exec prod-redis redis-cli save >/dev/null; docker run --rm -v prod-redis-data:/d alpine:3.22 ls /d | grep -c dump.rdb
     expect: "1"

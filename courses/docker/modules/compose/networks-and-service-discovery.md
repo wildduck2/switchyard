@@ -30,7 +30,7 @@ resources:
 
 ## Service names are hostnames
 
-Every project gets a network called `<project>_default`, and every service joins it. On that network the **service name** resolves to the service's containers, through the embedded DNS server from Module 7:
+Every project gets a network called `<project>_default`, and every service joins it. On that network the **service name** resolves to the service's containers, through the embedded DNS server from [[networking]]:
 
 ```yaml
 name: shop
@@ -77,7 +77,7 @@ $ docker compose exec proxy sh -c 'nc -z -w 2 cache 6379 || echo blocked'
 blocked
 ```
 
-This is the layout from Module 7, in a dozen lines: the proxy cannot even resolve `cache`, and the back network has no way out.
+This is the layout from [[networking]], in a dozen lines: the proxy cannot even resolve `cache`, and the back network has no way out.
 
 ```quiz
 id: default-left
@@ -160,7 +160,7 @@ checks:
   - name: proxy reaches api by service name
     run: docker exec netdemo-proxy-1 wget -qO- -T 3 http://api
     match: '[\s\S]*It works![\s\S]*'
-    wait: 2
+    within: 20
   - name: proxy cannot reach cache, api can
     run: docker exec netdemo-proxy-1 sh -c 'nc -z -w 2 cache 6379 >/dev/null 2>&1 && echo proxy-reached || echo proxy-blocked'; docker exec netdemo-api-1 sh -c 'nc -z -w 2 cache 6379 && echo api-reached'
     expect: |-

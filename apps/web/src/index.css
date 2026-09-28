@@ -179,6 +179,7 @@
   }
 }
 
+/* biome-ignore-start lint/complexity/noImportantStyles: reduced motion has to win over every animation */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -191,25 +192,22 @@
     transition-duration: 1ms !important;
   }
 }
+/* biome-ignore-end lint/complexity/noImportantStyles: reduced motion has to win over every animation */
 /* ---------- Shiki code (light and dark colors come as CSS variables) ---------- */
 .shiki,
 .shiki span {
   color: var(--shiki-light);
+  /* biome-ignore lint/complexity/noImportantStyles: shiki writes the theme background inline */
   background-color: transparent !important;
+}
+.shiki {
+  counter-reset: line;
 }
 .dark .shiki,
 .dark .shiki span {
   color: var(--shiki-dark);
 }
-.shiki {
-  counter-reset: line;
-}
 
-/* long-form lesson text reads better at regular weight than duck-ui's medium base */
-.prose-lesson,
-.prose-lesson * {
-  font-weight: 400;
-}
 .prose-lesson :is(strong, b, h1, h2, h3, h4, th, figcaption) {
   font-weight: 600;
 }

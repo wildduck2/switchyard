@@ -40,5 +40,8 @@
   "stop-signals",
   "tag-scheme",
   "capstone-arch",
-  "release-flow"
+  "release-flow",
+  "swarm-cluster",
+  "routing-mesh",
+  "rolling-update"
 ]

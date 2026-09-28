@@ -1,9 +1,10 @@
-import { isValidElement, type ReactElement, type ReactNode } from "react"
+import { isValidElement, type ReactElement, type ReactNode, useContext, useMemo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 
 import { cn } from "@/lib/utils"
 import { CodeBlock } from "./code-block"
+import { ModuleLinksContext, remarkModuleLinks } from "./module-links"
 
 const slug = (children: ReactNode) =>
   String(Array.isArray(children) ? children.join("") : children)
@@ -64,22 +65,31 @@ const components: Components = {
   },
 }
 
+/** GitHub flavored, and "Module N" as a link where the page allows it */
+function usePlugins(plain = false) {
+  const context = useContext(ModuleLinksContext)
+  const links = plain ? null : context
+  return useMemo(() => (links ? [remarkGfm, remarkModuleLinks(links)] : [remarkGfm]), [links])
+}
+
 /** lesson Markdown (GitHub flavored), with runnable shell blocks and console sessions */
 export function Markdown({ children, className }: { children: string; className?: string }) {
+  const plugins = usePlugins()
   return (
     <div className={cn("prose-lesson text-[15px] text-foreground/90", className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={plugins} components={components}>
         {children}
       </ReactMarkdown>
     </div>
   )
 }
 
-/** one-line Markdown for questions and titles: no wrapping paragraph */
-export function InlineMarkdown({ children, className }: { children: string; className?: string }) {
+/** one-line Markdown for questions and titles: no wrapping paragraph. `nested` when it sits in a link or button, which a link must not */
+export function InlineMarkdown({ children, className, nested }: { children: string; className?: string; nested?: boolean }) {
+  const plugins = usePlugins(nested)
   return (
     <span className={cn("prose-lesson", className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ ...components, p: ({ children }) => <>{children}</> }}>
+      <ReactMarkdown remarkPlugins={plugins} components={{ ...components, p: ({ children }) => <>{children}</> }}>
         {children}
       </ReactMarkdown>
     </span>

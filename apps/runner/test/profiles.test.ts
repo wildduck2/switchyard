@@ -4,7 +4,8 @@ import { findRoot } from "@switchyard/kit/fs"
 import { loadProfiles, profileHash } from "../src/profiles"
 
 it("hashes the recipe and the files", () => {
-  const d = loadProfiles(findRoot(import.meta.dir)).get("docker")!
+  const d = loadProfiles(findRoot(import.meta.dir)).get("docker")
+  if (!d) throw new Error("the docker profile is missing")
   expect(d.hash).toMatch(/^[0-9a-f]{12}$/)
   expect(d.files.find((f) => f.name === "usr/local/bin/sandbox-dockerd")?.mode).toBe(0o755)
   expect(d.files.find((f) => f.name === "etc/profile.d/switchyard.sh")?.mode).toBe(0o644)

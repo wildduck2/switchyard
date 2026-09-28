@@ -143,7 +143,7 @@ checks:
   - name: nginx serves the edited file
     run: wget -qO- localhost:8086
     expect: edited on the host
-    wait: 1
+    within: 20
   - name: The mount is a read-only bind mount
     run: docker inspect -f '{{range .Mounts}}{{.Type}}:{{.RW}}{{end}}' bind-web
     expect: bind:false

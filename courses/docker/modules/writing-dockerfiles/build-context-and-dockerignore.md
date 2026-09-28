@@ -27,7 +27,7 @@ resources:
   - title: "Build secrets"
     url: https://docs.docker.com/build/building/secrets/
     kind: docs
-    note: "If a build really needs a credential, pass it as a secret instead of copying it in. Module 5 covers it."
+    note: "If a build really needs a credential, pass it as a secret instead of copying it in. [[buildkit-builds]] covers it."
 ---
 
 ## What the builder sees

@@ -38,7 +38,7 @@ resources:
 
 Think of how an image is built: start from a base system, install a runtime, copy in some files, set a default command. Each step that changes files produces a **layer**: a record of exactly which files were added, modified or deleted by that step. The image is those layers in order, plus a **configuration** that holds everything that is not a file: the default command, environment variables, exposed ports, the user, and a history of how it was built.
 
-When a container starts, Docker stacks the layers on top of each other into one view of the filesystem and adds a thin writable layer for the container. You saw that picture in Module 1:
+When a container starts, Docker stacks the layers on top of each other into one view of the filesystem and adds a thin writable layer for the container. You saw that picture in [[containers-from-zero]]:
 
 ```diagram image-layers
 ```
@@ -125,7 +125,7 @@ docker image history --human=false --format '{{.Size}}\t{{.CreatedBy}}' nginx:al
 ```
 
 ```warning History can leak secrets
-Every command a Dockerfile runs is written into the history, and anyone who pulls the image can read it. A password passed as a build argument or typed into a `RUN` line is visible to them. Module 5 shows how to use secrets during a build without leaving them behind.
+Every command a Dockerfile runs is written into the history, and anyone who pulls the image can read it. A password passed as a build argument or typed into a `RUN` line is visible to them. [[buildkit-builds]] shows how to use secrets during a build without leaving them behind.
 ```
 
 ```quiz
@@ -160,7 +160,7 @@ Because layers are content-addressed, sharing happens automatically. `docker sys
 docker system df -v | head -8
 ```
 
-The same idea speeds up pulls, as you saw with `Already exists` lines in Module 1, and builds, which reuse unchanged layers from a cache (Module 4). It is also why a good Dockerfile puts rarely changing steps first: every image built on top of them can share them.
+The same idea speeds up pulls, as you saw with `Already exists` lines in [[containers-from-zero]], and builds, which reuse unchanged layers from a cache ([[writing-dockerfiles]]). It is also why a good Dockerfile puts rarely changing steps first: every image built on top of them can share them.
 
 ```command
 id: count-layers

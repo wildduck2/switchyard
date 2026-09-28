@@ -21,7 +21,7 @@ resources:
   - title: "Compose: healthcheck and depends_on"
     url: https://docs.docker.com/compose/how-tos/startup-order/
     kind: docs
-    note: "Module 8's startup ordering, which is where health status pays off in Compose."
+    note: "[[compose]]'s startup ordering, which is where health status pays off in Compose."
   - title: "Kubernetes: liveness, readiness and startup probes"
     url: https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/
     kind: docs
@@ -93,8 +93,8 @@ $ docker inspect -f '{{json (index .State.Health.Log 0)}}' hc-web
 
 On its own, **nothing**: an unhealthy container keeps running, and restart policies only react to the process exiting. Health status is information for others:
 
-- `docker ps`, `docker inspect` and the `health_status` events (Module 9)
-- Compose `depends_on: condition: service_healthy` and `docker compose up --wait` (Module 8)
+- `docker ps`, `docker inspect` and the `health_status` events ([[debugging]])
+- Compose `depends_on: condition: service_healthy` and `docker compose up --wait` ([[compose]])
 - orchestrators and load balancers, which stop sending traffic to or replace unhealthy containers
 
 ```quiz
@@ -139,7 +139,7 @@ checks:
   - name: hc-web is healthy
     run: docker inspect -f '{{.State.Health.Status}}' hc-web
     expect: healthy
-    wait: 7
+    within: 30
 solution: |
   mkdir -p /root/lab/m11/hc && cd /root/lab/m11/hc
   printf 'FROM nginx:alpine\nHEALTHCHECK --interval=5s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1\n' > Dockerfile

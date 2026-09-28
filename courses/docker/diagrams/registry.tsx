@@ -10,6 +10,7 @@ import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, ReleaseFlow } from "./capstone"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
+import { RollingUpdate, RoutingMesh, SwarmCluster } from "./swarm"
 import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
 import { ClientDaemon, ContainerLifecycle, ContainerVsVm, DockerRunSteps, ImageLayers, ImageReference, LogsAndExec, PortPublishing } from "./docker-basics"
 
@@ -57,4 +58,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "tag-scheme": TagScheme,
   "capstone-arch": CapstoneArch,
   "release-flow": ReleaseFlow,
+  "swarm-cluster": SwarmCluster,
+  "routing-mesh": RoutingMesh,
+  "rolling-update": RollingUpdate,
 }

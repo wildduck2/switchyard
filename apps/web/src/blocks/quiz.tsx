@@ -71,7 +71,9 @@ export function OptionList({
               >
                 {good ? <CheckIcon className="size-3" /> : bad ? <XIcon className="size-3" /> : String.fromCharCode(65 + pos)}
               </span>
-              <InlineMarkdown className="min-w-0 flex-1 leading-6">{o.text}</InlineMarkdown>
+              <InlineMarkdown nested className="min-w-0 flex-1 leading-6">
+                {o.text}
+              </InlineMarkdown>
             </button>
             {reveal && o.why && (reveal === "all" ? on || o.correct : on) && <p className="ms-11 mt-1 text-xs text-muted-foreground">{o.why}</p>}
           </div>

@@ -51,6 +51,21 @@ describe("build", () => {
     )
     expect(checkCourse(mem({ "course.yaml": course.replace("profile: docker", "profile: k8s") }), env).errors[0]).toMatch(/unknown sandbox profile "k8s"/)
   })
+  it("numbers [[module]] references by the outline, and rejects unknown ones", () => {
+    const fs = mem({
+      "course.yaml": course.replace("title: Swarm", "title: Swarm\n    outcome: Scale what [[one]] built."),
+      "modules/one/hello.md": "---\nid: hello\ntitle: T\nsummary: [[swarm]] builds on it.\n---\nSee [[swarm]], then [[one]]. `[[ -n $x ]]` is left alone.\n",
+      "modules/swarm/join.md": lesson("join", "As in [[nope]]."),
+    })
+    const src = readOutline(fs, env)
+    expect(src.course.modules[1].outcome).toBe("Scale what Module 1 built.")
+    expect(buildLesson(src, "one/hello", fs, env).summary).toBe("Module 2 builds on it.")
+    expect(buildLesson(src, "one/hello", fs, env).blocks[0]).toMatchObject({
+      kind: "markdown",
+      md: expect.stringContaining("See Module 2, then Module 1. `[[ -n $x ]]`"),
+    })
+    expect(() => buildLesson(src, "swarm/join", fs, env)).toThrow(/join\.md:5: \[\[nope\]\] names no module in course\.yaml/)
+  })
   it("expands includes relative to the module folder", () => {
     const fs = mem({
       "course.yaml": course,

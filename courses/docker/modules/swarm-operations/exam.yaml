@@ -1,0 +1,429 @@
+id: swarm-operations-exam
+title: "[[swarm-operations]] exam: Swarm operations"
+intro: |
+  Two parts. The theory part draws 15 questions from a pool of 30 and gives you 20 minutes. The practical part asks you to place services, fix a broken one, lock and back up the swarm, and secure it, on a three-node swarm, graded by inspecting the swarm. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-drain-pause
+    question: Which node availability moves running tasks off a node?
+    options:
+      - text: "`drain`"
+        correct: true
+      - "`pause`"
+      - "`active`"
+      - "`down`"
+    explain: "`pause` only stops new tasks from arriving."
+
+  - id: e-rebalance
+    question: A drained node is set back to `active`. What does the swarm do with tasks already running elsewhere?
+    options:
+      - text: Nothing; run `docker service update --force` to spread a service again
+        correct: true
+      - It moves some of them back at once
+      - It restarts every service
+      - It moves them back after the update delay
+    explain: The swarm never moves running tasks just to even things out.
+
+  - id: e-pending
+    question: A task is `Pending` with *insufficient resources on 3 nodes*. What is the likely cause?
+    options:
+      - text: The service reserves more CPU or memory than any node has free
+        correct: true
+      - A constraint matches no node
+      - The image cannot be pulled
+      - The service has no published port
+    explain: A constraint that matches nothing says *scheduling constraints not satisfied* instead.
+
+  - id: e-constraint-vs-pref
+    question: How does a placement preference differ from a constraint?
+    options:
+      - text: A preference only divides tasks among the nodes that pass the filters, and never leaves a task pending
+        correct: true
+      - A preference is a constraint that managers ignore
+      - A preference applies to global services only
+      - A preference moves running tasks when labels change
+    explain: Constraints decide where tasks may run. `--placement-pref spread=…` decides how to share them out.
+
+  - id: e-spread-unlabelled
+    question: A service spreads over `node.labels.zone`, but one node has no `zone` label. What happens to that node?
+    options:
+      - text: It counts as one more group of its own, and gets its share of tasks
+        correct: true
+      - It never gets tasks of the service
+      - Tasks meant for it stay pending
+      - The service fails to create
+    explain: Nodes without the label are treated as having one more value of it.
+
+  - id: e-max-per-node
+    question: A service has 4 replicas and `--replicas-max-per-node 1`, on a swarm of 3 nodes. What does `docker service ls` show?
+    options:
+      - text: "`3/4 (max 1 per node)`"
+        correct: true
+      - "`4/4`"
+      - "`0/4`"
+      - "`3/3`"
+    explain: The fourth task waits in `Pending` with *max replicas per node limit exceed*.
+
+  - id: e-reserve-vs-limit
+    question: Which option stops the scheduler from putting more memory-hungry tasks on a node than it can hold?
+    options:
+      - text: "`--reserve-memory`"
+        correct: true
+      - "`--limit-memory`"
+      - "`--replicas`"
+      - "`--update-parallelism`"
+    explain: Reservations are counted when placing tasks. Limits only cap a task once it runs.
+
+  - id: e-node-labels
+    question: Why place sensitive workloads by `node.labels` rather than `engine.labels`?
+    options:
+      - text: Only managers can set node labels, while any machine can claim engine labels in its own `daemon.json`
+        correct: true
+      - Engine labels are not supported in constraints
+      - Node labels are encrypted
+      - Engine labels are lost when the node restarts
+    explain: A compromised machine could label its own engine to attract the workload.
+
+  - id: e-promote-reachable
+    question: You promote node2 to manager. When does it count towards the quorum?
+    options:
+      - text: Once it has joined the Raft store and shows `Reachable` in `docker node ls`
+        correct: true
+      - At once, when the promote command returns
+      - After its next restart
+      - Only after the leader steps down
+    explain: Stopping a new manager before it is `Reachable` gains the swarm nothing.
+
+  - id: e-node-rm
+    question: You run `docker swarm leave` on node3, then at once `docker node rm node3` on a manager, which fails with *is not down and can't be removed*. Why?
+    options:
+      - text: The managers have not marked node3 `Down` yet; wait about ten seconds
+        correct: true
+      - node3 must be drained first
+      - Only node3 itself can remove its entry
+      - node3 is still a manager
+    explain: Once the missed heartbeats mark it `Down`, the removal works. `--force` skips the wait.
+
+  - id: e-drain-managers
+    question: Why drain the managers of a production swarm?
+    options:
+      - text: So busy application tasks never slow down the Raft store the managers keep
+        correct: true
+      - Managers cannot run tasks
+      - Drained managers get elected leader faster
+      - To encrypt the Raft log
+    explain: Managers still manage while drained; the workers do the work.
+
+  - id: e-quorum-5
+    question: A swarm has 5 managers and two fail at the same time. What happens?
+    options:
+      - text: It keeps working, because 3 of 5 is a majority
+        correct: true
+      - It stops accepting changes until one comes back
+      - Its running tasks stop
+      - The remaining managers form a new swarm of 3
+    explain: A majority is counted from the managers the swarm expects, so a third failure would stop it.
+
+  - id: e-two-managers
+    question: Why are two managers worse than one?
+    options:
+      - text: Either one failing leaves one of two, which is no majority, so there are twice as many ways to lose the quorum
+        correct: true
+      - Two managers elect two leaders
+      - Raft needs an odd number to start
+      - The second manager is always read-only
+    explain: Use one, three or five.
+
+  - id: e-down-detect
+    question: How do managers decide that a node is `Down`?
+    options:
+      - text: It stops sending heartbeats
+        correct: true
+      - Its containers stop answering health checks
+      - Its Docker socket stops answering
+      - It fails a TLS certificate check
+    explain: Every node sends heartbeats, every 5 seconds by default. After a few missed ones, its tasks are started elsewhere.
+
+  - id: e-service-ls-down
+    question: node3 is `Down`, and `docker service ls` shows `web 4/3`. Why four?
+    options:
+      - text: node3's old task still counts as running, since the managers cannot hear that it stopped
+        correct: true
+      - The swarm started an extra task by mistake
+      - One task is being updated
+      - node3 restarted its task twice
+    explain: Its desired state is `Shutdown`, but its last known state is `Running`, until node3 comes back.
+
+  - id: e-quorum-lost
+    question: Two of three managers are gone for good. How do you get a working swarm back?
+    options:
+      - text: Run `docker swarm init --force-new-cluster` on the surviving manager, then add managers again
+        correct: true
+      - Promote a worker from the surviving manager
+      - Wait; the workers elect a new leader
+      - Run `docker swarm join` on the surviving manager
+    explain: Without a majority nothing can change, not even a promotion. `--force-new-cluster` keeps that manager's state.
+
+  - id: e-quorum-lost-serving
+    question: A swarm has lost its quorum. What still works?
+    options:
+      - text: Running containers, and the routing mesh in front of them
+        correct: true
+      - Scaling services
+      - Replacing failed tasks
+      - Creating secrets
+    explain: The data plane carries on. Anything that changes the swarm's state needs a leader.
+
+  - id: e-autolock-protects
+    question: What does autolock protect against?
+    options:
+      - text: Someone with a copy of a manager's disk reading the swarm's secrets and keys
+        correct: true
+      - Someone on the network reading traffic between nodes
+      - A user without the key running `docker service create`
+      - Losing the swarm's state when a manager fails
+    explain: It protects data at rest, at the price of an unlock after every restart.
+
+  - id: e-locked
+    question: After a restart, a manager answers *Swarm is encrypted and needs to be unlocked before it can be used*. What do you run?
+    options:
+      - text: "`docker swarm unlock`, with the unlock key"
+        correct: true
+      - "`docker swarm init --force-new-cluster`"
+      - "`docker swarm update --autolock=false`"
+      - "`docker swarm join` with a manager token"
+    explain: Turning autolock off needs an unlocked manager first.
+
+  - id: e-backup-stopped
+    question: Why stop Docker on a manager before copying `/var/lib/docker/swarm`?
+    options:
+      - text: The Raft files can change during the copy, and such a backup may not restore
+        correct: true
+      - The directory is deleted while Docker runs
+      - Docker locks the files so that nothing can read them
+      - To rotate the unlock key
+    explain: In a swarm of three or more managers, back up from one that is not the leader, and the others keep the quorum meanwhile.
+
+  - id: e-restore-rewinds
+    question: On Wednesday you restore a backup taken on Monday. What happens to a service created on Tuesday?
+    options:
+      - text: It is gone; the swarm is exactly as it was on Monday
+        correct: true
+      - It is kept, since backups only restore removed services
+      - It is kept but stopped
+      - The restore refuses to run
+    explain: A restore rewinds the whole swarm state, including secrets and nodes.
+
+  - id: e-autolock-fnc
+    question: A swarm with autolock on still has its quorum, but `docker swarm init --force-new-cluster` fails with *Swarm is encrypted*. What works?
+    options:
+      - text: Turn autolock off, force the new cluster, then turn autolock on again and save the new key
+        correct: true
+      - Run `docker swarm unlock` and try again
+      - Rotate the unlock key and try again
+      - Nothing; the swarm must be rebuilt from scratch
+    explain: It is an open issue (moby/moby#36852). Turning autolock off needs a quorum, so do it while you have one.
+
+  - id: e-rejected
+    question: Tasks of a new service are `Rejected` with *failed to resolve reference … not found*. What is wrong?
+    options:
+      - text: The image name, or the registry login the nodes need, is wrong
+        correct: true
+      - No node passes the constraints
+      - The container exits with an error
+      - The published port is taken
+    explain: A rejected task never got a container. The create command warned about the image, too.
+
+  - id: e-failed-next
+    question: "A task keeps ending in `Failed` with *task: non-zero exit (1)*. Where is the reason?"
+    options:
+      - text: In `docker service logs`
+        correct: true
+      - In `docker node ls`
+      - In `docker service inspect`
+      - In the Raft log
+    explain: The swarm only knows the exit code. What the program printed is in its logs.
+
+  - id: e-refused
+    question: A service shows `2/2`, but its published port refuses connections. What is the likely cause?
+    options:
+      - text: The target port is not the one the program listens on
+        correct: true
+      - The tasks are pending
+      - The overlay network is encrypted
+      - The service needs `--mode global`
+    explain: "*Connection refused* means the request reached the container, where nothing listened on that port."
+
+  - id: e-publish-rm
+    question: "A service publishes `8090:8080`. Which option removes that rule?"
+    options:
+      - text: "`--publish-rm 8080`"
+        correct: true
+      - "`--publish-rm 8090`"
+      - "`--publish-rm 8090:8080`"
+      - "`--publish-add 8090:0`"
+    explain: "`--publish-rm` takes the target port, the one inside the container."
+
+  - id: e-token-leak
+    question: You rotate a leaked worker join token. What happens to the workers that joined with it?
+    options:
+      - text: Nothing; only new joins need the new token
+        correct: true
+      - They are disconnected until they join again
+      - They are removed from the swarm
+      - They become managers
+    explain: A join token is only checked when a node joins. After that, a node proves who it is with its certificate.
+
+  - id: e-cert-expiry
+    question: You run `docker swarm update --cert-expiry 720h`. When do the nodes have 30-day certificates?
+    options:
+      - text: When they next get a certificate, at renewal or after `docker swarm ca --rotate`
+        correct: true
+      - At once
+      - After every node restarts
+      - Never; the setting only applies to new nodes
+    explain: The lifetime is applied when a certificate is issued.
+
+  - id: e-ca-rotate
+    question: What else changes when you run `docker swarm ca --rotate`?
+    options:
+      - text: Both join tokens, since they carry the root CA's hash
+        correct: true
+      - The unlock key
+      - Every node's ID
+      - The overlay networks' encryption keys
+    explain: Hand out the new tokens for any node you add later.
+
+  - id: e-encrypted-overlay
+    question: What must the firewall between nodes allow for an overlay created with `--opt encrypted` to work?
+    options:
+      - text: IPsec ESP, IP protocol 50, besides the usual swarm ports
+        correct: true
+      - Port 443
+      - Port 2376
+      - Nothing more
+    explain: Encrypted overlays wrap traffic between nodes in IPsec. Windows nodes do not support them.
+
+  - id: e-socket
+    question: Who effectively controls every node of a swarm?
+    options:
+      - text: Anyone who can reach a manager's Docker socket
+        correct: true
+      - Only the leader's root user
+      - Anyone with the worker join token
+      - Anyone who can reach port 7946
+    explain: A global service with `/` bind-mounted runs as root on every node. Guard managers' sockets like root passwords.
+
+practical:
+  intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under /root/lab/swarm/exam.
+  tasks:
+    - id: p-placement
+      title: Placement and maintenance
+      goal: |
+        Label **node2** with `disk=ssd` and run a service **exam-db** from `redis:alpine` that may only run on nodes with that label. Then drain **node3** for maintenance.
+      setup: |
+        @include shared/cluster.sh
+      checks:
+        - name: exam-db is constrained to disk=ssd
+          run: docker service inspect -f '{{join .Spec.TaskTemplate.Placement.Constraints ","}}' exam-db
+          match: 'node\.labels\.disk ?== ?ssd'
+        - name: Its task runs on node2
+          run: docker service ps exam-db -f desired-state=running --format '{{.Node}} {{.CurrentState}}' | grep Running | cut -d' ' -f1
+          expect: node2
+          within: 30
+        - name: node3 is drained and runs nothing
+          run: echo "$(docker node inspect -f '{{.Spec.Availability}}' node3) $(ssh -n node3 docker ps -q | wc -l)"
+          expect: drain 0
+          within: 30
+      solution: |
+        docker node update --label-add disk=ssd node2
+        docker service create --name exam-db --constraint node.labels.disk==ssd redis:alpine
+        docker node update --availability drain node3
+
+    - id: p-fix
+      title: Two mistakes
+      goal: |
+        **exam-api** should run 2 replicas of `nginx:alpine` on **workers only**, and answer on port **8095** on every node. It has two mistakes. Fix both, without removing the service.
+      setup: |
+        @include shared/cluster.sh
+        mkdir -p /root/lab/swarm/exam
+        # the placement task drained node3; this one needs both workers
+        for n in node2 node3; do docker node update --availability active $n >/dev/null; done
+        docker service rm exam-api >/dev/null 2>&1
+        docker service create -d -q --name exam-api --replicas 2 --constraint node.role==wroker --publish 8095:8080 nginx:alpine >/root/lab/swarm/exam/api-id
+      checks:
+        - name: exam-api is the service that was created, fixed in place
+          run: '[ "$(docker service inspect -f "{{.ID}}" exam-api)" = "$(cat /root/lab/swarm/exam/api-id)" ] && echo same'
+          expect: same
+        - name: It runs on workers only
+          run: docker service inspect -f '{{join .Spec.TaskTemplate.Placement.Constraints ","}}' exam-api
+          match: 'node\.role ?== ?worker'
+        - name: Port 8095 goes to port 80 in the container
+          run: docker service inspect -f '{{range .Spec.EndpointSpec.Ports}}{{.PublishedPort}}:{{.TargetPort}} {{end}}' exam-api
+          expect: "8095:80"
+        - name: Both tasks run, on node2 and node3
+          run: docker service ps exam-api -f desired-state=running --format '{{.Node}} {{.CurrentState}}' | grep Running | cut -d' ' -f1 | sort | tr '\n' ' '
+          expect: node2 node3
+          within: 40
+        - name: Every node answers on 8095
+          run: for n in node1 node2 node3; do wget -qO- -T 3 http://$n:8095; done | grep -c '<h1>Welcome to nginx'
+          expect: "3"
+          within: 30
+      solution: |
+        docker service ps --no-trunc exam-api
+        docker service update --constraint-rm node.role==wroker --constraint-add node.role==worker --publish-rm 8080 --publish-add 8095:80 exam-api
+
+    - id: p-backup
+      title: Lock it, then back it up
+      goal: |
+        Turn on autolock, and save just the unlock key in `/root/lab/swarm/exam/unlock.key`. Then, with Docker on node1 stopped, back up its swarm state to `/root/lab/swarm/exam/backup.tar.gz`, and leave node1 running and unlocked.
+      setup: |
+        @include shared/cluster.sh
+        mkdir -p /root/lab/swarm/exam
+      checks:
+        - name: Autolock is on, and the saved key is the current one
+          run: '[ "$(cat /root/lab/swarm/exam/unlock.key)" = "$(docker swarm unlock-key -q)" ] && docker info -f "{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}"'
+          expect: "true"
+        - name: The archive holds raft, certificates and state.json
+          run: tar -tzf /root/lab/swarm/exam/backup.tar.gz | cut -d/ -f2 | grep -E '^(raft|certificates|state\.json)$' | sort -u | tr '\n' ' '
+          expect: certificates raft state.json
+        - name: node1 is running and unlocked
+          run: docker info -f '{{.Swarm.LocalNodeState}}'
+          expect: active
+      solution: |
+        docker swarm update --autolock=true
+        docker swarm unlock-key -q > /root/lab/swarm/exam/unlock.key
+        sandbox-dockerd stop
+        tar -czf /root/lab/swarm/exam/backup.tar.gz -C /var/lib/docker swarm
+        sandbox-dockerd start
+        docker swarm unlock < /root/lab/swarm/exam/unlock.key
+
+    - id: p-security
+      title: A leaked token and an encrypted network
+      goal: |
+        The **manager** join token has leaked: rotate it. Then create an **encrypted** overlay network **exam-net**, and run a service **exam-cache** on it, with 2 replicas of `redis:alpine`.
+      setup: |
+        @include shared/cluster.sh
+        mkdir -p /root/lab/swarm/exam
+        docker swarm join-token -q manager >/root/lab/swarm/exam/leaked-token
+      checks:
+        - name: The manager token is not the leaked one
+          run: '[ "$(docker swarm join-token -q manager)" != "$(cat /root/lab/swarm/exam/leaked-token)" ] && echo rotated'
+          expect: rotated
+        - name: exam-net is an encrypted overlay
+          run: docker network inspect -f '{{.Driver}}{{range $k, $v := .Options}}{{if eq $k "encrypted"}} encrypted{{end}}{{end}}' exam-net
+          expect: overlay encrypted
+        - name: exam-cache is attached to exam-net
+          run: '[ "$(docker service inspect -f "{{range .Spec.TaskTemplate.Networks}}{{.Target}}{{end}}" exam-cache)" = "$(docker network inspect -f "{{.ID}}" exam-net)" ] && echo attached'
+          expect: attached
+        - name: exam-cache runs 2 of 2
+          run: docker service ls --filter name=exam-cache --format '{{.Replicas}}'
+          expect: 2/2
+          within: 30
+      solution: |
+        docker swarm join-token --rotate manager
+        docker network create -d overlay --opt encrypted exam-net
+        docker service create --name exam-cache --replicas 2 --network exam-net redis:alpine

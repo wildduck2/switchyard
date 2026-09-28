@@ -39,6 +39,11 @@ Options:
   --idle <minutes>    remove the sandbox after this long with no app connected (default 60, 0 = never)
   --new-token         forget the saved pairing code and make a new one
   -h, --help          show this help
+
+Environment:
+  SWITCHYARD_HUB_USERNAME, SWITCHYARD_HUB_TOKEN
+                      a Docker Hub user and access token for the sandbox's image cache,
+                      which raises Docker Hub's pull limit above the anonymous one
 `
 
 const c = {

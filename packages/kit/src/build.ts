@@ -7,6 +7,8 @@
  *   modules/<module>/<lesson>.md     lesson
  *   modules/<module>/exam.yaml       module exam
  *   diagrams/names.json              diagram names lessons may use
+ *
+ * In course.yaml, lessons and exams, [[module-id]] becomes "Module N", numbered by the outline.
  */
 import {
   compileCourse,
@@ -15,9 +17,11 @@ import {
   ContentError,
   courseResources,
   expandIncludes,
+  expandModuleRefs,
   type LessonHead,
   lessonHead,
   lessonLinks,
+  moduleNumbers,
   type ProfileLimits,
 } from "./compiler"
 import type { Course, Exam, Lesson, ResourceIndex } from "./types"
@@ -43,6 +47,8 @@ export interface CourseSource {
   lessons: Map<string, string>
   /** module id → exam file */
   exams: Map<string, string>
+  /** module id → its number, for [[module]] references */
+  numbers: ReadonlyMap<string, number>
 }
 
 const LESSON = /^modules\/([^/]+)\/([^/]+)\.md$/
@@ -56,24 +62,34 @@ function read(fs: Fs, env: BuildEnv, rel: string) {
   }
 }
 
+/** course.yaml with its [[module]] references expanded, and the module numbers they use */
+function outline(fs: Fs, env: BuildEnv) {
+  const file = `${env.prefix}/course.yaml`
+  const raw = read(fs, env, "course.yaml")
+  // the numbers come from the file itself, read with every reference standing in as "Module ?"
+  const numbers = moduleNumbers(expandModuleRefs(raw, file, new Map(), true), file)
+  return { file, text: expandModuleRefs(raw, file, numbers), numbers }
+}
+
 export function readOutline(fs: Fs, env: BuildEnv): CourseSource {
   const lessons = new Map<string, string>()
   const exams = new Map<string, string>()
   const heads = new Map<string, LessonHead>()
   let diagrams: string[] = []
+  const { file, text, numbers } = outline(fs, env)
   for (const rel of fs.files()) {
     const l = LESSON.exec(rel)
     const e = EXAM.exec(rel)
     if (l) {
       lessons.set(`${l[1]}/${l[2]}`, rel)
-      heads.set(`${l[1]}/${l[2]}`, lessonHead(read(fs, env, rel), `${env.prefix}/${rel}`))
+      // an unknown reference is reported when the lesson itself is built
+      heads.set(`${l[1]}/${l[2]}`, lessonHead(expandModuleRefs(read(fs, env, rel), `${env.prefix}/${rel}`, numbers, true), `${env.prefix}/${rel}`))
     } else if (e) exams.set(e[1], rel)
     else if (rel === "diagrams/names.json") diagrams = parseNames(read(fs, env, rel), `${env.prefix}/${rel}`)
   }
-  const file = `${env.prefix}/course.yaml`
-  const course = compileCourse(read(fs, env, "course.yaml"), file, heads, new Set(exams.keys()), env.profiles)
+  const course = compileCourse(text, file, heads, new Set(exams.keys()), env.profiles)
   if (course.id !== env.folder) throw new ContentError(file, null, `id "${course.id}" must match its folder "${env.folder}"`)
-  return { course, diagrams, lessons, exams }
+  return { course, diagrams, lessons, exams, numbers }
 }
 
 function parseNames(text: string, file: string): string[] {
@@ -87,11 +103,16 @@ function parseNames(text: string, file: string): string[] {
   return names
 }
 
-/** the file's text with @include lines expanded; `seen` gets the included files, relative to the course folder */
-function source(fs: Fs, env: BuildEnv, rel: string, seen: string[]) {
+/** the file's text with [[module]] references expanded */
+function withRefs(numbers: ReadonlyMap<string, number>, fs: Fs, env: BuildEnv, rel: string) {
+  return expandModuleRefs(read(fs, env, rel), `${env.prefix}/${rel}`, numbers)
+}
+
+/** the file's text with [[module]] references and @include lines expanded; `seen` gets the included files, relative to the course folder */
+function source(src: CourseSource, fs: Fs, env: BuildEnv, rel: string, seen: string[]) {
   const found: string[] = []
   const strip = (p: string) => p.slice(env.prefix.length + 1)
-  const text = expandIncludes(read(fs, env, rel), `${env.prefix}/${rel}`, (p) => fs.read(strip(p)), found)
+  const text = expandIncludes(withRefs(src.numbers, fs, env, rel), `${env.prefix}/${rel}`, (p) => fs.read(strip(p)), found)
   seen.push(...found.map(strip))
   return text
 }
@@ -103,7 +124,7 @@ export function buildLesson(src: CourseSource, key: string, fs: Fs, env: BuildEn
   const [mid, lid] = key.split("/")
   const ref = src.course.modules.find((m) => m.id === mid)?.lessons.find((l) => l.id === lid)
   if (!ref) throw new ContentError(file, null, `lesson "${key}" is not listed in course.yaml`)
-  const text = source(fs, env, rel, seen)
+  const text = source(src, fs, env, rel, seen)
   const lesson = compileLesson(text, file, { diagrams: src.diagrams, sandbox: ref.sandbox })
   if (lesson.id !== lid) {
     const line = text.split("\n").findIndex((l) => /^id\s*:/.test(l)) + 1
@@ -118,7 +139,7 @@ export function buildExam(src: CourseSource, moduleId: string, fs: Fs, env: Buil
   const file = `${env.prefix}/${rel}`
   const mod = src.course.modules.find((m) => m.id === moduleId)
   if (!mod) throw new ContentError(file, null, `module "${moduleId}" is not listed in course.yaml`)
-  return compileExam(source(fs, env, rel, seen), file, { sandbox: mod.sandbox })
+  return compileExam(source(src, fs, env, rel, seen), file, { sandbox: mod.sandbox })
 }
 
 /** every source and resource of the course, lessons in outline order */
@@ -127,10 +148,11 @@ export function buildResources(src: CourseSource, fs: Fs, env: BuildEnv): Resour
   for (const m of src.course.modules) {
     for (const l of m.lessons) {
       const rel = src.lessons.get(`${m.id}/${l.id}`)
-      if (rel) lessons.push({ module: m.id, lesson: l.id, ...lessonLinks(read(fs, env, rel), `${env.prefix}/${rel}`) })
+      if (rel) lessons.push({ module: m.id, lesson: l.id, ...lessonLinks(withRefs(src.numbers, fs, env, rel), `${env.prefix}/${rel}`) })
     }
   }
-  return { course: src.course.id, general: courseResources(read(fs, env, "course.yaml"), `${env.prefix}/course.yaml`), lessons }
+  const { file, text } = outline(fs, env)
+  return { course: src.course.id, general: courseResources(text, file), lessons }
 }
 
 /** compile everything; one error per file at most */
@@ -159,7 +181,8 @@ export function checkCourse(fs: Fs, env: BuildEnv): { course: Course | null; err
   }
   // lesson links are checked with each lesson; course.yaml's own resources are left
   try {
-    courseResources(read(fs, env, "course.yaml"), `${env.prefix}/course.yaml`)
+    const { file, text } = outline(fs, env)
+    courseResources(text, file)
   } catch (e) {
     errors.push(message(e, "course.yaml"))
   }

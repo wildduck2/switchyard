@@ -41,7 +41,7 @@ Until now `compose.yaml` said `build: ./api`: whoever ran it built the image on 
 ```diagram release-flow
 ```
 
-The registry at `localhost:5000` is the same `registry:3` as in Module 3:
+The registry at `localhost:5000` is the same `registry:3` as in [[images-and-registries]]:
 
 ```console
 $ docker run -d --name registry -p 5000:5000 registry:3
@@ -115,7 +115,7 @@ pattern: '^docker compose config --images$'
 
 ## Prove it survives
 
-`docker compose down` removes the containers and networks, but not named volumes (Module 8). Bringing the stack back from the digest should find every hit where it was:
+`docker compose down` removes the containers and networks, but not named volumes ([[compose]]). Bringing the stack back from the digest should find every hit where it was:
 
 ```console
 $ curl -s localhost:8100/hits

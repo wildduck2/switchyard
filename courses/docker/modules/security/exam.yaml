@@ -1,5 +1,5 @@
 id: security-exam
-title: "Module 10 exam: Security"
+title: "[[security]] exam: Security"
 intro: |
   Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to harden a container, an image and a small Compose project, graded by inspecting what you built. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
 passPercent: 80
@@ -276,7 +276,7 @@ practical:
           expect: |-
             127.0.0.1:8130
             200
-          wait: 2
+          within: 20
         - name: User, read-only root and memory limit
           run: docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}}' exam-api
           expect: 10001:10001 true 134217728
@@ -335,7 +335,7 @@ practical:
         - name: db accepts the password from the file
           run: docker run --rm --network exam10_default -e PGPASSWORD=exam-10-pass postgres:16-alpine psql -h db -U postgres -tAc 'select 1'
           expect: "1"
-          wait: 4
+          within: 20
         - name: The password is in no environment and no Compose config
           run: docker inspect -f '{{json .Config.Env}}' exam10-db-1 exam10-app-1 | grep -c exam-10-pass; grep -c exam-10-pass /root/lab/m10/exam/stack/compose.yaml
           expect: |-

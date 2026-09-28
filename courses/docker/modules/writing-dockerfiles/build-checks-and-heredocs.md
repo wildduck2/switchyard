@@ -69,7 +69,7 @@ The rules you will meet most:
 | `JSONArgsRecommended` | exec form: `CMD ["echo", "lint me"]` |
 | `FromAsCasing` | match the casing: `FROM alpine:3.22 AS base` |
 | `LegacyKeyValueFormat` | `ENV APP_HOME=/app` |
-| `SecretsUsedInArgOrEnv` | use a build secret (Module 5), not `ARG` or `ENV` |
+| `SecretsUsedInArgOrEnv` | use a build secret ([[buildkit-builds]]), not `ARG` or `ENV` |
 | `UndefinedVar` | define the variable with `ARG` or `ENV` before using it |
 | `WorkdirRelativePath` | give `WORKDIR` an absolute path |
 | `StageNameCasing` | lowercase stage names: `AS build` |

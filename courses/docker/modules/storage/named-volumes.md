@@ -27,7 +27,7 @@ resources:
   - title: "Compose file reference: volumes"
     url: https://docs.docker.com/reference/compose-file/volumes/
     kind: reference
-    note: "The same named volumes, declared in a Compose file. Module 8 uses them."
+    note: "The same named volumes, declared in a Compose file. [[compose]] uses them."
   - title: "docker volume inspect"
     url: https://docs.docker.com/reference/cli/docker/volume/inspect/
     kind: reference
@@ -188,7 +188,7 @@ checks:
   - name: The new container serves the page from the volume
     run: wget -qO- localhost:8089
     expect: <h1>served from a volume</h1>
-    wait: 1
+    within: 20
   - name: nginx-vol2 uses the nginx-html volume
     run: docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}}{{end}}' nginx-vol2
     expect: volume nginx-html

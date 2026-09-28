@@ -11,7 +11,8 @@ const cache = new Map<string, Registry>()
 function useDiagrams(course: string) {
   const [reg, setReg] = useState(() => cache.get(course) ?? null)
   useEffect(() => {
-    if (cache.has(course)) return setReg(cache.get(course)!)
+    const hit = cache.get(course)
+    if (hit) return setReg(hit)
     let alive = true
     loadDiagrams(course).then((r) => {
       cache.set(course, r)

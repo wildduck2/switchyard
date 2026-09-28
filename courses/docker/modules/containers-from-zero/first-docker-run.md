@@ -108,7 +108,7 @@ options:
   - text: Docker pulls the image from the configured registry, then creates and starts the container
     correct: true
   - text: Docker builds the image from a Dockerfile
-    why: "`docker run` never builds images. That is `docker build`, in Module 4."
+    why: "`docker run` never builds images. That is `docker build`, in [[writing-dockerfiles]]."
   - Docker asks you to run `docker pull` first
 explain: The default pull policy is `missing`, so `docker run` pulls whatever is not already local.
 ```

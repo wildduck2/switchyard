@@ -18,6 +18,7 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
   const sb = useSandbox()
   const node = item.node ?? 1
   const ready = sb.ready && runner.nodeReady(node)
+  const solution = item.solution
   const [code, setCode] = useState(() => (typeof state?.answer === "string" ? state.answer : item.starter))
   const [runs, setRuns] = useState<Run[]>([])
   const [busy, setBusy] = useState(false)
@@ -97,10 +98,10 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
           <span className="font-medium">All checks passed.</span>
         </Feedback>
       )}
-      {showSolution && item.solution && (
+      {showSolution && solution && (
         <div className="flex flex-col gap-2">
-          <CodeBlock code={item.solution} lang={item.lang} title="One way to write it" runnable={false} />
-          <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(item.solution!)}>
+          <CodeBlock code={solution} lang={item.lang} title="One way to write it" runnable={false} />
+          <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(solution)}>
             Use this in the editor
           </Button>
         </div>

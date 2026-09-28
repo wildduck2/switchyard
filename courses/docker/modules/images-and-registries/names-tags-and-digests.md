@@ -38,7 +38,7 @@ resources:
 
 ## The full reference
 
-Module 1 introduced the short version. Here is every part of an image reference:
+[[containers-from-zero]] introduced the short version. Here is every part of an image reference:
 
 ```text
 [REGISTRY[:PORT]/][NAMESPACE/]REPOSITORY[:TAG][@DIGEST]

@@ -17,7 +17,7 @@ bun run runner                                       # the app on localhost
 bun run runner --origin https://your-app.vercel.app  # also accept a deployed app
 ```
 
-It needs Docker running and Bun 1.3 or newer. On start it removes nodes, builders and networks left behind by an earlier run, then prints a pairing link. Open it, or paste the pairing code on the Sandbox page. Stopping it with Ctrl-C removes the sandbox.
+It needs Docker running and Bun 1.3 or newer. On start it removes nodes, caches, builders and networks left behind by an earlier run, then prints a pairing link. Open it, or paste the pairing code on the Sandbox page. Stopping it with Ctrl-C removes the sandbox.
 
 | Flag | Default | |
 | --- | --- | --- |
@@ -31,6 +31,8 @@ It needs Docker running and Bun 1.3 or newer. On start it removes nodes, builder
 | `--new-token` | | forget the saved pairing code and make a new one |
 
 The runner reads the profiles when it starts, so restart it after editing one.
+
+Two optional environment variables, `SWITCHYARD_HUB_USERNAME` and `SWITCHYARD_HUB_TOKEN` (a Docker Hub [access token](https://docs.docker.com/security/access-tokens/personal-access-tokens/)), make the [Docker Hub cache](#docker-hub-cache) pull as that account, which has a higher pull limit than anonymous pulls.
 
 ## Profile format
 
@@ -53,6 +55,7 @@ workdir: /root/lab               # the learner's folder, created when a node is 
 resources: { memory: 2048, cpus: 2 }   # per node; defaults 2048 MiB and 2 CPUs
 nodes: { default: 1, max: 3 }    # 1 to 9; defaults 1 and 1
 ports: [8080-8089, 9090]         # node 1 ports published on the learner's 127.0.0.1
+mirror: true                     # run a Docker Hub cache beside the nodes; default false
 ready:
   run: docker info --format '{{.ServerVersion}}'   # a node is ready when this exits 0
   timeout: 60                    # seconds; default 60, at most 600
@@ -80,28 +83,40 @@ A failing `prepare` stops the start and shows its last lines in the app.
 Each node is a container named `switchyard-<profile>-<n>` with the hostname `node<n>`, on a bridge network `switchyard-<profile>` where the others reach it by that name. So `curl node1:8080` and `docker swarm join … node1:2377` work between nodes.
 
 - Only node 1 publishes ports, and only on `127.0.0.1`. A port already in use on the machine is skipped with a log line.
+- In the Docker profile the nodes reach each other over ssh as root: `ssh node2 docker info`, `docker -H ssh://node2 ps` or a `docker context`. That is how a single task's `setup`, running on one node, can build a whole swarm (see `courses/docker/modules/swarm-fundamentals/shared/cluster.sh`). In scripts, use `ssh -n` in loops, or ssh reads the rest of the loop's input. In the terminal, `ssh node2 <command>` does that by itself: a login shell defines `ssh` to add `-n` when it is given a command, so lines pasted after it, or typed by a solution or a Run button, still run on this node.
 - Every node gets the same memory and CPU limits, a PID limit of 4096 and an init process.
 - Adding nodes to a running sandbox keeps the ones already there. A lesson that needs more nodes offers to add them.
 - Switching to another profile, or needing more memory than the running nodes have, recreates the sandbox. The app asks the learner first.
 
 Everything a learner creates lives inside the nodes, so resetting or removing them cleans up completely and nothing touches the containers and images already on the machine.
 
+## Docker Hub cache
+
+Docker Hub limits anonymous pulls per IP address, and every node is a separate engine behind the same address, so a three-node swarm lesson pulls each image three times. With `mirror: true` the runner starts a pull-through cache beside the nodes:
+
+- a container `switchyard-<profile>-mirror` running the [distribution registry](https://distribution.github.io/distribution/recipes/mirror/) in proxy mode, reachable from the nodes as `http://mirror:5000`. Its image comes from `ghcr.io`, so starting it spends no Docker Hub pulls;
+- a volume `switchyard-mirror` holding what it has fetched. It outlives resets, recreates and the runner itself, so an image is downloaded once per machine. `docker volume rm switchyard-mirror` empties it.
+
+The profile points its engines at the cache; the Docker profile's `daemon.default.json` has `"registry-mirrors": ["http://mirror:5000"]`. Only images from Docker Hub go through it. An engine falls back to Docker Hub when the mirror does not answer, so if the cache fails to start the runner logs it and the sandbox works as before.
+
 ## sandbox-dockerd
 
-The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/docker/files/usr/local/bin/`) instead of the stock entrypoint. It keeps `dockerd` running and restarts it on request, so lessons can change `/etc/docker/daemon.json` without killing the node:
+The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/docker/files/usr/local/bin/`) instead of the stock entrypoint. It starts `sshd`, keeps `dockerd` running and restarts it on request, so lessons can change `/etc/docker/daemon.json` without killing the node:
 
 | Command | |
 | --- | --- |
 | `sandbox-dockerd restart` | restart `dockerd` and wait until it answers |
+| `sandbox-dockerd stop` | stop `dockerd` and keep it stopped, as `systemctl stop docker` would, for lessons on outages and backups |
+| `sandbox-dockerd start` | start it again after `stop`, and wait until it answers |
 | `sandbox-dockerd reload` | send `SIGHUP` to `dockerd`, which reloads the options that allow it |
 | `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
 | `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
 
-The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. The profile's `reset` ends with `config-reset`, so a soft reset also undoes daemon configuration changes.
+The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. dockerd starts its own containerd, whose socket is under `/var/run/docker/containerd/`. A wrapper at `/usr/local/sbin/ctr` points `ctr` at it through `CONTAINERD_ADDRESS`, so `ctr` works without `-a`. It must not be linked from `/run/containerd/containerd.sock`: dockerd takes a socket there for an external containerd and then never starts its own. The profile's `reset` starts with `start` and ends with `config-reset`, so a soft reset also brings back a stopped daemon and undoes daemon configuration changes.
 
 ## Reset
 
-- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
+- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, removes what was made by hand below Docker (runc containers, containerd namespaces other than `moby`, processes in their own PID namespaces, network namespaces and veth pairs, mounts under `/root/lab` and cgroups), empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
 - **Recreate** (hard) throws every node away and starts the last requested sandbox again, pulled images included.
 
 The app asks before either. `bun run verify` soft-resets before each lesson and exam, and `--negative` also recreates the sandbox once at the start and soft-resets before every item.
@@ -137,6 +152,7 @@ The sandbox phase is one of `starting`, `building`, `ready`, `resetting`, `error
 - Before upgrading a connection it checks that the `Host` header names the runner itself, which blocks DNS rebinding, and that the `Origin` is localhost or one passed with `--origin`.
 - The first message must carry the pairing code, compared in constant time. The code is stored in `~/.config/switchyard/runner.json` (or under `$XDG_CONFIG_HOME`), and `--new-token` replaces it.
 - The browser sends profile names, node numbers and commands to run inside the nodes. It never picks an image, a mount or a container option.
+- The ssh keys between nodes are made when the image is built, so each machine gets its own and none is in the repo. Only key logins are accepted, and the private key never leaves the image.
 - The Docker profile's nodes are **privileged**, which Docker-in-Docker needs. A privileged container can reach the host kernel, so treat the sandbox as an isolated workspace, not a security boundary against hostile code.
 - With no app connected for `--idle` minutes (default 60), the runner removes the sandbox.
 

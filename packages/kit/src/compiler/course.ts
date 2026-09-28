@@ -14,6 +14,12 @@ function slug(v: string, what: string, file: string) {
   return v
 }
 
+/** module id → its number in the outline, read ahead of the lessons so their [[module]] references can be expanded */
+export function moduleNumbers(src: string, file: string): Map<string, number> {
+  const ids = list(yamlAt(src, file, 1), "modules").map((m) => (m && typeof m === "object" ? (m as Obj).id : undefined))
+  return new Map(ids.flatMap((id, i) => (typeof id === "string" ? [[id, i + 1] as const] : [])))
+}
+
 /**
  * Course outline. `heads` has one entry per lesson file that exists ("<module>/<lesson>"),
  * `exams` the modules with an exam file, and `profiles` the sandbox profiles in the repo.

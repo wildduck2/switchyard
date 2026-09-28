@@ -32,7 +32,7 @@ resources:
 
 ## The problem with reinstalling
 
-The build cache from Module 4 is all or nothing per step. Change one line of `requirements.txt` and `RUN pip install -r requirements.txt` runs again from zero, downloading every package, even the 49 of 50 that did not change. The package manager would reuse its download cache, but that cache lived in the previous layer, which was thrown away.
+The build cache from [[writing-dockerfiles]] is all or nothing per step. Change one line of `requirements.txt` and `RUN pip install -r requirements.txt` runs again from zero, downloading every package, even the 49 of 50 that did not change. The package manager would reuse its download cache, but that cache lived in the previous layer, which was thrown away.
 
 ## Cache mounts
 

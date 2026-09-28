@@ -121,7 +121,7 @@ checks:
   - name: The page answers on the host's port 80
     run: curl -s localhost:80
     match: '[\s\S]*It works![\s\S]*'
-    wait: 1
+    within: 20
   - name: Docker published nothing
     run: docker port hostnet | wc -l
     expect: "0"

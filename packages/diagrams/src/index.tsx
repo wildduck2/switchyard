@@ -2,9 +2,33 @@
  * Small SVG toolkit for lesson diagrams. Colors come from theme tokens, so diagrams
  * work in light and dark mode.
  */
-import { type ReactNode, useId } from "react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 
 import { cn } from "@gentleduck/libs/cn"
+
+/** whether there is more to scroll to on each side of a horizontal scroller */
+function useScrollEdges() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ start: false, end: false })
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => {
+      const start = el.scrollLeft > 1
+      const end = el.scrollLeft < el.scrollWidth - el.clientWidth - 1
+      setEdges((e) => (e.start === start && e.end === end ? e : { start, end }))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    el.addEventListener("scroll", update, { passive: true })
+    return () => {
+      ro.disconnect()
+      el.removeEventListener("scroll", update)
+    }
+  }, [])
+  return { ref, edges }
+}
 
 export function Figure({
   children,
@@ -19,18 +43,30 @@ export function Figure({
   minWidth?: number
   label: string
 }) {
+  // below minWidth the diagram scrolls instead of shrinking; fade the side that has more
+  const { ref, edges } = useScrollEdges()
+  const fade = edges.start || edges.end
+  const mask = `linear-gradient(to right, ${edges.start ? "transparent, #000 40px" : "#000"}, ${edges.end ? "#000 calc(100% - 40px), transparent" : "#000"})`
   return (
     <figure className="not-prose my-7">
-      <div className="overflow-x-auto rounded-xl border bg-card px-3 py-4 sm:px-5">
-        <svg
-          viewBox={viewBox}
-          role="img"
-          aria-label={label}
-          className="mx-auto block h-auto w-full"
-          style={{ minWidth, fontFeatureSettings: '"calt" 0, "liga" 0' }}
+      <div className="rounded-xl border bg-card">
+        <div
+          ref={ref}
+          // focusable only while it overflows, so the keyboard can scroll it
+          tabIndex={fade ? 0 : undefined}
+          className="overflow-x-auto rounded-xl px-3 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
+          style={fade ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
         >
-          {children}
-        </svg>
+          <svg
+            viewBox={viewBox}
+            role="img"
+            aria-label={label}
+            className="mx-auto block h-auto w-full"
+            style={{ minWidth, fontFeatureSettings: '"calt" 0, "liga" 0' }}
+          >
+            {children}
+          </svg>
+        </div>
       </div>
       {caption && <figcaption className="mt-2 text-center text-xs text-muted-foreground">{caption}</figcaption>}
     </figure>

@@ -1,4 +1,3 @@
-export { MotionTable, MotionTableRow } from "./motion-table"
 export {
   Table,
   TableBody,

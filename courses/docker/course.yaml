@@ -2,7 +2,7 @@ id: docker
 title: Docker from zero to production
 status: published
 order: 1
-tagline: Containers, images, builds, storage, networking, Compose and security, learned hands-on.
+tagline: Containers, images, builds, storage, networking, Compose, security and Swarm, learned hands-on.
 level: Beginner to advanced
 description: >-
   A hands-on course built on the official Docker documentation. Every lesson explains one idea,
@@ -56,11 +56,11 @@ resources:
   - title: "Docker Security Cheat Sheet (OWASP)"
     url: https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html
     kind: guide
-    note: "A checklist of rules for running containers safely. Module 10 covers most of it."
+    note: "A checklist of rules for running containers safely. [[security]] covers most of it."
   - title: "Building best practices"
     url: https://docs.docker.com/build/building/best-practices/
     kind: docs
-    note: "Docker's own guide to small, cache-friendly and secure Dockerfiles. Worth rereading after Module 5."
+    note: "Docker's own guide to small, cache-friendly and secure Dockerfiles. Worth rereading after [[buildkit-builds]]."
   - title: "hadolint"
     url: https://github.com/hadolint/hadolint
     kind: tool
@@ -362,11 +362,61 @@ modules:
       - id: cleanup-and-disk
         title: "Cleanup and disk management"
         objective: "Reclaim disk space deliberately without deleting what you still need."
+  - id: swarm-fundamentals
+    aliases: [swarm]
+    part: Production and orchestration
+    title: "Swarm fundamentals"
+    outcome: "Run services across a three-node cluster: build the swarm, scale and heal services, route traffic, roll releases out and back from a registry, and deploy stacks with secrets and configs."
+    sandbox: { nodes: 3 }
+    lessons:
+      - id: swarm-cluster
+        title: "Build a swarm"
+        objective: "Turn three Docker Engines into a swarm with one manager and two workers."
+      - id: services-and-tasks
+        title: "Services, tasks and scaling"
+        objective: "Run a replicated service, scale it, run one on every node, and watch the swarm heal it."
+      - id: routing-mesh-and-overlays
+        title: "The routing mesh and overlay networks"
+        objective: "Reach a service on any node and connect services across nodes by name."
+      - id: rolling-updates
+        title: "Registries, rolling updates and rollbacks"
+        objective: "Ship a new image to every node without downtime and roll back a bad release."
+      - id: stacks
+        title: "Stacks"
+        objective: "Deploy, update and remove a multi-service app from a Compose file."
+      - id: secrets-and-configs
+        title: "Secrets and configs"
+        objective: "Give services passwords and configuration files without baking them into images."
+  - id: swarm-operations
+    part: Production and orchestration
+    title: "Swarm operations"
+    outcome: "Keep a swarm healthy: decide where tasks run, maintain nodes, survive losing managers, lock and back up the swarm, troubleshoot services, and secure the cluster."
+    sandbox: { nodes: 3 }
+    lessons:
+      - id: placement
+        aliases: [swarm/placement-and-maintenance]
+        title: "Placement"
+        objective: "Steer tasks with labels, constraints, spread preferences and per-node limits, and read why a task is pending."
+      - id: node-maintenance
+        title: "Node maintenance"
+        objective: "Drain, pause and reactivate nodes, rebalance services, and promote, demote and remove nodes."
+      - id: quorum-and-recovery
+        title: "Quorum and recovery"
+        objective: "Watch a swarm lose its quorum, and recover it with --force-new-cluster."
+      - id: autolock-and-backups
+        title: "Autolock and backups"
+        objective: "Lock managers with an unlock key, and back up and restore a manager's swarm state."
+      - id: troubleshooting-services
+        title: "Troubleshooting services"
+        objective: "Find why tasks are pending, rejected, failing or unreachable, and fix them."
+      - id: swarm-security
+        title: "Swarm security"
+        objective: "Rotate join tokens and the root CA, shorten certificate lifetimes, and encrypt overlay traffic."
   - id: capstone-single-host
     aliases: [m12]
     part: Capstones
     title: "Capstone: ship a production-ready stack"
-    outcome: "Build, harden, publish, operate and recover a three-service application end to end, using everything from Modules 1 to 11."
+    outcome: "Build, harden, publish, operate and recover a three-service application end to end, using everything from [[containers-from-zero]] to [[production]]."
     lessons:
       - id: brief-and-scaffold
         title: "Brief and scaffold"
@@ -379,7 +429,7 @@ modules:
         objective: "Wire the three services with networks, a volume, a secret, and health-gated startup."
       - id: harden-and-limit
         title: "Harden and limit"
-        objective: "Apply the security and production settings from Modules 10 and 11 to every service."
+        objective: "Apply the security and production settings from [[security]] and [[production]] to every service."
       - id: release-and-verify
         title: "Release and verify"
         objective: "Publish the API image, deploy by digest, and prove the stack survives a restart."

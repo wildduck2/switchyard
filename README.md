@@ -13,6 +13,8 @@ bun run dev          # the app on http://localhost:5173 and the sandbox runner
 
 The runner prints a pairing link. Open it, or paste the pairing code on the Sandbox page, and every lesson's terminal is live. Without Docker the app still runs; lessons just have no sandbox.
 
+In the app, `⌘K` (or `Ctrl K`, or `/`) searches every lesson, `N` and `P` move between lessons, `T` toggles the terminal and `?` lists the rest.
+
 To use a deployed copy of the app, run only the runner and allow that origin:
 
 ```sh

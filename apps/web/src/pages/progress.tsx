@@ -1,4 +1,4 @@
-import { DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { ArrowRightIcon, DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { Button } from "@/ui/button"
@@ -36,6 +36,7 @@ function CourseStats({ course }: { course: Course }) {
           theory: best ? Math.round(best.score ?? 0) : null,
           attempts: e?.attempts.filter((a) => a.finished).length ?? 0,
           practical: e ? Object.values(e.practical).filter((x) => x.ok).length : 0,
+          practicalPassed: !!e?.practicalPassedAt,
         }
       }),
   )
@@ -48,7 +49,7 @@ function CourseStats({ course }: { course: Course }) {
         <div>
           <h2 className="font-semibold">{course.title}</h2>
           <p className="text-sm text-muted-foreground">
-            {p.done} of {p.ready} available lessons complete
+            {p.done} of {p.ready} lessons done
           </p>
         </div>
       </div>
@@ -58,9 +59,9 @@ function CourseStats({ course }: { course: Course }) {
             <tr>
               <th className="px-3 py-2 text-start font-medium">Module</th>
               <th className="px-3 py-2 text-end font-medium">Lessons</th>
-              <th className="px-3 py-2 text-end font-medium">Items passed</th>
-              <th className="px-3 py-2 text-end font-medium">Theory best</th>
-              <th className="px-3 py-2 text-end font-medium">Practical</th>
+              <th className="px-3 py-2 text-end font-medium">Answers right</th>
+              <th className="px-3 py-2 text-end font-medium">Exam theory</th>
+              <th className="px-3 py-2 text-end font-medium">Exam practical</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
@@ -78,8 +79,16 @@ function CourseStats({ course }: { course: Course }) {
                   {r.items}
                   {r.assisted > 0 && <span className="text-muted-foreground"> ({r.assisted} with help)</span>}
                 </td>
-                <td className="px-3 py-2 text-end">{r.theory === null ? "–" : `${r.theory}% (${r.attempts})`}</td>
-                <td className="px-3 py-2 text-end">{r.practical}</td>
+                <td className="px-3 py-2 text-end">
+                  {r.theory === null ? (
+                    "–"
+                  ) : (
+                    <>
+                      {r.theory}%<span className="text-muted-foreground">{` · ${r.attempts} ${r.attempts === 1 ? "try" : "tries"}`}</span>
+                    </>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-end">{r.practicalPassed ? "Passed" : r.practical ? `${r.practical} done` : "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -101,6 +110,13 @@ export function ProgressPage() {
       {courses.map((c) => (
         <CourseStats key={c.id} course={c} />
       ))}
+      <a href="#/review" className="group flex items-center justify-between gap-4 rounded-xl border px-5 py-4 transition-colors hover:bg-muted/40">
+        <span className="flex flex-col">
+          <span className="font-medium">Review missed questions</span>
+          <span className="text-sm text-muted-foreground">Try again the questions you got wrong in lessons and exams.</span>
+        </span>
+        <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      </a>
       <section className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"

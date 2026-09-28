@@ -9,6 +9,7 @@
  *   #/learn/<course>/<module>/exam       module exam
  *   #/sandbox                            sandbox setup and full terminal
  *   #/progress                           progress, export and reset
+ *   #/review                             missed questions to try again
  *
  * Pure: the hook that follows the hash lives in use-route.ts.
  */
@@ -23,6 +24,7 @@ export type Route =
   | { page: "exam"; course: string; module: string }
   | { page: "sandbox" }
   | { page: "progress" }
+  | { page: "review" }
   | { page: "notfound" }
 
 const withQuery = (h: string, query?: URLSearchParams) => {
@@ -42,6 +44,7 @@ export function parse(hash: string, defaultCourse: string): { route: Route; quer
   if (!a) route = { page: "catalog" }
   else if (a === "sandbox" && n === 1) route = { page: "sandbox" }
   else if (a === "progress" && n === 1) route = { page: "progress" }
+  else if (a === "review" && n === 1) route = { page: "review" }
   else if (a === "resources" && n === 1 && defaultCourse) {
     route = { page: "resources", course: defaultCourse }
     return { route, query, redirect: href(route, query) }
@@ -71,6 +74,8 @@ export function href(r: Route, query?: URLSearchParams): string {
       return withQuery("#/sandbox", query)
     case "progress":
       return withQuery("#/progress", query)
+    case "review":
+      return withQuery("#/review", query)
     default:
       return "#/"
   }

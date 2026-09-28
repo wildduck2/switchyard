@@ -1,5 +1,5 @@
 id: production-exam
-title: "Module 11 exam: Production practices"
+title: "[[production]] exam: Production practices"
 intro: |
   Two parts. The theory part draws 15 questions from a pool of 25 and gives you 20 minutes. The practical part asks you to build, release and run containers the way you would in production, graded by inspecting the result. You need 80% in the theory part and every practical task passing to pass the module. You can retake either part as often as you like.
 passPercent: 80
@@ -85,7 +85,7 @@ questions:
       - They compress layers
       - They remove the base image
       - They merge all layers into one
-    explain: Module 5 showed the pattern.
+    explain: [[buildkit-builds]] showed the pattern.
 
   - id: e-alpine-tradeoff
     question: What is the main trade-off of Alpine-based images?
@@ -215,7 +215,7 @@ questions:
       - To make containers faster
       - Docker requires them
       - To reduce image size
-    explain: Module 2 covered the flags; Compose has mem_limit and pids_limit.
+    explain: [[configuring-containers]] covered the flags; Compose has mem_limit and pids_limit.
 
   - id: e-live-restore
     question: 'What does `"live-restore": true` in daemon.json do?'
@@ -268,7 +268,7 @@ practical:
         - name: exam-web is healthy
           run: docker inspect -f '{{.State.Health.Status}}' exam-web
           expect: healthy
-          wait: 5
+          within: 30
         - name: The image has the version label and a 3 second check
           run: docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}} {{.Config.Healthcheck.Interval}}' exam-web:2.0.0
           expect: 2.0.0 3s
@@ -306,7 +306,7 @@ practical:
         - name: exam-cache is healthy
           run: docker inspect -f '{{.State.Health.Status}}' exam-cache
           expect: healthy
-          wait: 5
+          within: 30
         - name: The production settings are there
           run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}} {{.HostConfig.Memory}} {{.HostConfig.PidsLimit}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Init}} {{range .Mounts}}{{.Name}}{{end}}' exam-cache
           expect: unless-stopped 67108864 50 local 1m true true exam-cache-data
