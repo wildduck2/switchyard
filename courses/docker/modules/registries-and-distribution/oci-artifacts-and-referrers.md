@@ -172,7 +172,7 @@ explain: "On registries without the API, the fallback tag is the list of referre
 
 ## Copying an image with what is attached
 
-A `docker pull` and `docker push` to another repository copy the image and nothing else: its referrers stay behind, and a verifier that looks for the signature in the new place finds none.
+A `docker pull` and `docker push` to another repository copy the image and nothing else: its referrers stay behind, and a verifier that looks for the signature in the new place finds none. For a multi-platform image it is worse: unless the host holds every platform, Docker pushes only its own platform's image, under a new digest, as [[multi-platform-and-cache]] shows.
 
 ```console
 $ oras discover --plain-http localhost:5000/prod2/app:1
