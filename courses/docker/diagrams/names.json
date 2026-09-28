@@ -120,5 +120,8 @@
   "k8s-concepts-map",
   "kind-node",
   "probes",
-  "pull-policy"
+  "pull-policy",
+  "desktop-arch",
+  "desktop-file-share",
+  "desktop-network"
 ]
