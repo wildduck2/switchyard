@@ -1,6 +1,11 @@
 # Switchyard sandbox shell setup
-export PS1='\[\e[1;32m\]learner@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
-export HISTFILE=/root/.bash_history
+# root is "learner" at the prompt; another user, such as one a lesson creates, shows as itself
+if [ "$(id -u)" = 0 ]; then
+  export PS1='\[\e[1;32m\]learner@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+  export HISTFILE=/root/.bash_history
+else
+  export PS1='\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+fi
 alias ll='ls -la'
 if [ -n "$BASH_VERSION" ] && [ -f /usr/share/bash-completion/bash_completion ]; then . /usr/share/bash-completion/bash_completion; fi
 # `ssh node2 <command>` typed at the prompt would read the lines pasted after it as the remote

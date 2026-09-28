@@ -6,7 +6,10 @@ description: >-
 base: docker:dind
 prepare: |
   apk add --no-cache bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
-    python3 py3-docker-py py3-paramiko apache2-utils crane oras-cli skopeo >/dev/null
+    python3 py3-docker-py py3-paramiko apache2-utils crane oras-cli skopeo slirp4netns >/dev/null
+  # rootless mode: rootlesskit and dockerd-rootless.sh, from the release that matches the Engine
+  engine=$(dockerd --version | sed -E 's/^Docker version ([0-9.]+).*/\1/')
+  curl -fsSL "https://download.docker.com/linux/static/stable/$(uname -m)/docker-rootless-extras-$engine.tgz" | tar -xzf - --strip-components=1 -C /usr/local/bin
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -17,9 +20,9 @@ prepare: |
   cp /root/.ssh/id_ed25519.pub /root/.ssh/authorized_keys
   echo "node* $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
   echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" > /root/.ssh/environment
-  # the image's users, groups and home directories, which reset restores
+  # the image's users, groups, subordinate IDs and home directories, which reset restores
   mkdir -p /usr/local/share/sandbox
-  cp /etc/passwd /etc/group /etc/shadow /usr/local/share/sandbox/
+  cp /etc/passwd /etc/group /etc/shadow /etc/subuid /etc/subgid /usr/local/share/sandbox/
   ls -A /home > /usr/local/share/sandbox/homes
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
@@ -76,6 +79,8 @@ reset: |
   # in their own PID namespaces, network namespaces and veth pairs, mounts under /root/lab
   # and cgroups
   runc list -q 2>/dev/null | xargs -r -n1 runc delete -f >/dev/null 2>&1
+  # whatever runs as another user, such as a rootless daemon with its containers
+  pgrep -v -u 0 | xargs -r kill -9 2>/dev/null
   for ns in $(ctr namespaces ls -q 2>/dev/null | grep -vx moby); do
     ctr -n "$ns" tasks ls -q | xargs -r -n1 ctr -n "$ns" tasks rm -f >/dev/null 2>&1
     ctr -n "$ns" containers ls -q | xargs -r ctr -n "$ns" containers rm >/dev/null 2>&1
@@ -100,15 +105,16 @@ reset: |
   nft list tables 2>/dev/null | while read -r _ family name; do
     case $name in nat | filter | raw | mangle | security | docker-bridges) ;; *) nft delete table "$family" "$name" ;; esac
   done
-  awk '$2 ~ "^/(root/lab|mnt)(/|$)" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  awk '$2 ~ "^/(root/lab|mnt)(/|$)|^/home/" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
   find /mnt -mindepth 1 -delete 2>/dev/null
-  # the image's users and groups, without the ones lessons added or their homes; the client
-  # configuration as it was: no config.json, contexts, builders, certificates, CLI plugins or
-  # credential helpers, and skopeo's logins and registries.conf; and nothing in /etc/docker
-  # but daemon.json, such as TLS certificates; and no CDI specs
+  # the image's users, groups and subordinate IDs, without the ones lessons added, their homes
+  # or their folders in /run/user; the client configuration as it was: no config.json,
+  # contexts, builders, certificates, CLI plugins or credential helpers, and skopeo's logins
+  # and registries.conf; and nothing in /etc/docker but daemon.json, such as TLS
+  # certificates; and no CDI specs
   for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
-  cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /etc/
-  rm -rf /root/.docker /run/containers /root/.config/containers /etc/cdi /var/run/cdi
+  cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /usr/local/share/sandbox/subuid /usr/local/share/sandbox/subgid /etc/
+  rm -rf /root/.docker /run/user /run/containers /root/.config/containers /etc/cdi /var/run/cdi
   rm -f /usr/local/bin/docker-credential-*
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do

@@ -373,6 +373,7 @@ Each spike is a short, throwaway test, done at the start of the phase that needs
 Results:
 
 - **C1 passed** (2026-09-28): `docker compose bridge convert` from Compose v5.5.1 runs inside a node and writes Kubernetes manifests with Kustomize overlays. Its transformer image, `docker/compose-bridge-kubernetes`, is 7.7 MB and comes through the mirror, so a conversion takes about two seconds once the mirror has it.
+- **R1 passed with conditions** (2026-09-28): a rootless dockerd runs inside a node under a user with a `/etc/subuid` range. It needs `slirp4netns`, `fuse-overlayfs` and the `docker-rootless-extras` tarball that matches the Engine, an `XDG_RUNTIME_DIR` owned by that user, and a tmpfs data root, because overlayfs cannot stack on the node's overlay root filesystem. Without systemd there are no cgroups, so `--memory` and `--cpus` are silently ignored. The lesson must never run `dockerd-rootless-setuptool.sh check`'s suggested `modprobe`, since nodes share the VM kernel. The `reset` script kills non-root daemons and unmounts tmpfs mounts under `/home`.
 
 ## 5. Authoring phases
 

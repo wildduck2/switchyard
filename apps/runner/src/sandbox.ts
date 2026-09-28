@@ -7,7 +7,6 @@
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 import net from "node:net"
-import path from "node:path"
 
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
 import { STOPPED } from "@switchyard/kit/protocol"
@@ -408,16 +407,17 @@ export class Sandbox extends EventEmitter {
     return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, 300_000))
   }
 
-  /** write a file on a node, creating its folder */
+  /**
+   * write a file on a node, creating its folder. Through the node's shell, not the archive API,
+   * which does not see mounts made inside the node, such as the Docker profile's /home
+   */
   async write(file: string, content: string, opts: { mode?: number; node?: number } = {}) {
     if (!file.startsWith("/")) throw new Error("Path must be absolute")
     const id = await this.node(opts.node)
-    const dir = path.posix.dirname(file)
-    await this.execRaw(id, ["mkdir", "-p", dir], 10_000)
-    await this.docker.buffer("PUT", `/containers/${id}/archive?path=${encodeURIComponent(dir)}`, {
-      raw: tarFiles([{ name: path.posix.basename(file), content: new TextEncoder().encode(content), mode: opts.mode ?? 0o644 }]),
-      contentType: "application/x-tar",
-    })
+    const mode = (opts.mode ?? 0o644).toString(8)
+    const script = 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1" && chmod "$3" "$1"'
+    const r = await this.execRaw(id, ["sh", "-c", script, "sh", file, content, mode], 10_000)
+    if (r.code !== 0) throw new Error(`Could not write ${file}: ${r.stderr.trim() || `exit ${r.code}`}`)
   }
 
   /**

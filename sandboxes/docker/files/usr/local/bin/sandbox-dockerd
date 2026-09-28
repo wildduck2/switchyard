@@ -57,6 +57,12 @@ case "${1:-}" in
     # plain unix socket, no TLS: the node is only reachable from its own network
     export DOCKER_TLS_CERTDIR=
     [ -f "$CONF" ] || cp "$DEFAULT" "$CONF"
+    # overlayfs cannot stack on the node's own overlay root, so a rootless daemon's data root,
+    # ~/.local/share/docker, would not work there: homes live on a tmpfs, with what the image had
+    if ! mountpoint -q /home; then
+      tar -C /home -cf /run/homes.tar . && mount -t tmpfs -o size=1g,mode=755 tmpfs /home && tar -C /home -xf /run/homes.tar
+      rm -f /run/homes.tar
+    fi
     # lets the nodes run commands on each other: ssh node2 docker info
     [ -x /usr/sbin/sshd ] && /usr/sbin/sshd -E /var/log/sshd.log
     echo $$ >"$PIDFILE"
