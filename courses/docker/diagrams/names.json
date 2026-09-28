@@ -100,5 +100,6 @@
   "named-contexts",
   "bake-files",
   "bake-variables",
-  "bake-layers"
+  "bake-layers",
+  "bake-matrix"
 ]

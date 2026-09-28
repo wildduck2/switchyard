@@ -1,0 +1,306 @@
+---
+id: matrices
+title: Matrix targets
+summary: "Building the same image for several versions, modes or bases means near-identical targets. Learn how one target with a `matrix` becomes one target per combination, how to name them, how lists of objects carry several values at once, and how to build, list and override the targets a matrix makes."
+minutes: 11
+objectives:
+  - Write a target with a `matrix` and a `name` template
+  - Predict the targets a matrix of several keys makes, and the group it leaves behind
+  - Use lists of objects to vary several attributes together
+  - Build, print and override one variant or all of them
+sources:
+  - title: Matrix targets
+    url: https://docs.docker.com/build/bake/matrices/
+  - title: Bake file reference
+    url: https://docs.docker.com/build/bake/reference/
+resources:
+  - title: "Bake file reference: target.matrix"
+    url: https://docs.docker.com/build/bake/reference/#targetmatrix
+    kind: reference
+    note: "The matrix and name attributes, and the rules for generated names."
+  - title: "docker buildx bake"
+    url: https://docs.docker.com/reference/cli/docker/buildx/bake/
+    kind: reference
+    note: "--print, --list and --set, which all work on generated targets."
+---
+
+## One target, several builds
+
+An image built in two modes needs two targets that differ in one value. A `matrix` writes them for you:
+
+```hcl
+target "app" {
+  name = "app-${mode}"
+  matrix = {
+    mode = ["dev", "prod"]
+  }
+  context = "app"
+  args = {
+    MODE = mode
+  }
+  tags = ["mx/app:${mode}"]
+}
+```
+
+Each key of `matrix` is a list, and Bake makes one target for each value. Inside the block the key is a variable: `mode` is `"dev"` in one target and `"prod"` in the other. `name` names each one:
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c '.group.app, (.target | keys)'
+{"targets":["app-dev","app-prod"]}
+["app-dev","app-prod"]
+```
+
+The block's own name, `app`, becomes a **group** of the generated targets. `docker buildx bake app` builds both in parallel, and `docker buildx bake app-prod` builds one:
+
+```console
+$ docker buildx bake app --progress=plain 2>&1 | grep -E '^#[0-9]+ \[app'
+#2 [app-prod internal] load build definition from Dockerfile
+#4 [app-dev internal] load .dockerignore
+…
+$ docker run --rm mx/app:dev
+dev on 3.22
+$ docker run --rm mx/app:prod
+prod on 3.22
+```
+
+`--list targets` shows the group, with its targets as the description, and each generated target. A `description` can use the matrix values too, such as `"app built in ${mode} mode"`.
+
+## Names
+
+Every generated target needs a different name, made only of letters, digits, `_` and `-`:
+
+| Mistake | Error |
+| --- | --- |
+| no `name`, so every variant is called `app` | `Invalid name; duplicate name "app"` |
+| a `.` from a value, as in `"app-${alpine}"` with `3.22` | `Invalid name; only "[a-zA-Z0-9_-]+" are allowed` |
+
+`replace` fixes the second: `name = "app-${replace(alpine, ".", "-")}"` gives `app-3-22`. Tags may keep the dot, so the image can still be `mx/app:3.22`.
+
+## Several keys
+
+With more than one key Bake makes a target for **every combination**:
+
+```hcl
+target "app" {
+  name = "app-${mode}-${replace(alpine, ".", "-")}"
+  matrix = {
+    mode   = ["dev", "prod"]
+    alpine = ["3.21", "3.22"]
+  }
+  context = "app"
+  args = {
+    MODE   = mode
+    ALPINE = alpine
+  }
+  tags = ["mx/app:${mode}-${alpine}"]
+}
+```
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c '.group.app.targets | sort'
+["app-dev-3-21","app-dev-3-22","app-prod-3-21","app-prod-3-22"]
+```
+
+```diagram bake-matrix
+```
+
+Two lists of two make four targets; three lists of three would make 27. Keep a matrix to the combinations you ship.
+
+```quiz
+id: combinations
+question: "A matrix has `mode = [\"dev\", \"prod\"]`, `alpine = [\"3.20\", \"3.21\", \"3.22\"]` and `arch = [\"amd64\", \"arm64\"]`. How many targets does it make?"
+options:
+  - "7, one per value"
+  - "3, the length of the longest list"
+  - text: "12, one per combination"
+    correct: true
+  - "It fails: a matrix takes one key"
+explain: "Every combination of every key: 2 × 3 × 2 = 12."
+```
+
+## Values that go together
+
+When values change together, such as a base version and the mode that goes with it, a product of two lists makes combinations you do not want. A list of **objects** gives exactly the variants you list:
+
+```hcl
+target "app" {
+  name = "app-${item.name}"
+  matrix = {
+    item = [
+      { name = "old", alpine = "3.21", mode = "legacy" },
+      { name = "new", alpine = "3.22", mode = "current" },
+    ]
+  }
+  context = "app"
+  args = {
+    ALPINE = item.alpine
+    MODE   = item.mode
+  }
+  tags = ["mx/app:${item.name}"]
+}
+```
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c '.target[] | [.args.ALPINE, .args.MODE, .tags[0]]'
+["3.22","current","mx/app:new"]
+["3.21","legacy","mx/app:old"]
+```
+
+A matrix list can also come from a variable with `type = list(string)`, so `MODES=dev,prod,test docker buildx bake app` builds three variants without editing the file. An empty list makes no targets at all, and `docker buildx bake app` then fails with `failed to find target app`.
+
+Any attribute can depend on the matrix value, not only tags and arguments. `output = mode == "prod" ? ["type=docker"] : ["type=cacheonly"]` loads only the `prod` image and just builds the other.
+
+## Working with generated targets
+
+| To | Use |
+| --- | --- |
+| build every variant | the block's name: `docker buildx bake app` |
+| build one | its generated name: `docker buildx bake app-prod` |
+| change one | `--set app-dev.tags=mx/x:1` |
+| change all | a pattern: `--set 'app-*.args.EXTRA=1'` |
+| share settings with the variants | `inherits` inside the matrix block, as in any target |
+| build on one variant | another target with `inherits = ["app-dev"]` |
+
+`app` itself is a group, not a target, so `--set app.tags=…` fails with `could not find any target matching 'app'`, and `inherits = ["app"]` fails with `failed to find target app`.
+
+```quiz
+id: set-variant
+question: "`app` is a matrix target that makes `app-dev` and `app-prod`. How do you add the build argument `DEBUG=1` to both for one run?"
+options:
+  - "`docker buildx bake --set app.args.DEBUG=1 app`"
+  - text: "`docker buildx bake --set 'app-*.args.DEBUG=1' app`"
+    correct: true
+  - "`DEBUG=1 docker buildx bake app`"
+  - "`docker buildx bake --set matrix.args.DEBUG=1 app`"
+explain: "`app` is a group after the matrix is expanded, and `--set` matches targets. `app-*` matches every variant. An environment variable only sets Bake variables, not build arguments."
+```
+
+```command
+id: one-variant
+question: A matrix target `app` makes `app-dev` and `app-prod`. Build only the `prod` variant.
+accept:
+  - docker buildx bake app-prod
+  - docker bake app-prod
+pattern: '^docker (buildx )?bake app-prod$'
+```
+
+```mistakes
+- **Leaving out `name`.** Every variant is then called the same, and Bake stops with `duplicate name`.
+- **Putting a version with dots in `name`.** Use `replace(v, ".", "-")` in the name and keep the dots in the tag.
+- **Crossing lists that belong together.** A list of objects gives the variants you want, not every combination.
+- **Using the block's name in `--set` or `inherits`.** It is a group; use `app-*` or a generated name.
+- **Letting a matrix grow.** Each key multiplies the build count.
+```
+
+## Practice
+
+```task
+id: alpine-versions
+title: Two bases, one target
+goal: |
+  The button below creates `/root/lab/bake/mx` with the project `app`, whose Dockerfile takes the build arguments `ALPINE` and `MODE` and prints both. Write `/root/lab/bake/mx/docker-bake.hcl` with **one** target block, `app`, whose matrix builds it on Alpine **3.21 and 3.22**:
+
+  - the targets are named `app-3-21` and `app-3-22`
+  - the images are tagged `mx/app:3.21` and `mx/app:3.22`
+  - `MODE` is `prod` in both
+
+  Then build both with `docker buildx bake app`.
+hints:
+  - "`matrix = { alpine = [\"3.21\", \"3.22\"] }`, and `args = { ALPINE = alpine, MODE = \"prod\" }`."
+  - "`name = \"app-${replace(alpine, \".\", \"-\")}\"` and `tags = [\"mx/app:${alpine}\"]`."
+setup: |
+  mkdir -p /root/lab/bake/mx/app && cd /root/lab/bake/mx
+  rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
+  printf 'ARG ALPINE=3.22\nFROM alpine:${ALPINE}\nARG MODE=none\nRUN echo "$MODE on $(cut -d. -f1,2 /etc/alpine-release)" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
+  docker rmi mx/app:3.21 mx/app:3.22 >/dev/null 2>&1; true
+checks:
+  - name: The file has one target block
+    run: grep -c '^target' /root/lab/bake/mx/docker-bake.hcl
+    expect: "1"
+  - name: app is a group of app-3-21 and app-3-22
+    run: cd /root/lab/bake/mx && docker buildx bake --print app 2>/dev/null | jq -r '.group.app.targets | sort | join(" ")'
+    expect: app-3-21 app-3-22
+  - name: mx/app:3.21 and mx/app:3.22 run prod on their Alpine version
+    run: docker run --rm mx/app:3.21 && docker run --rm mx/app:3.22
+    expect: |-
+      prod on 3.21
+      prod on 3.22
+solution: |
+  cd /root/lab/bake/mx
+  cat > docker-bake.hcl <<'EOF'
+  target "app" {
+    name = "app-${replace(alpine, ".", "-")}"
+    matrix = {
+      alpine = ["3.21", "3.22"]
+    }
+    context = "app"
+    args = {
+      ALPINE = alpine
+      MODE   = "prod"
+    }
+    tags = ["mx/app:${alpine}"]
+  }
+  EOF
+  docker buildx bake app
+  cd /root
+```
+
+```exercise
+id: paired-variants
+title: Variants that go together
+prompt: |
+  This target builds one variant. Turn it into a matrix of **objects** that builds exactly these two, and no mixes of them:
+
+  - `edge`: `ALPINE` 3.22, `MODE` current, tagged `mxo/app:edge`
+  - `lts`: `ALPINE` 3.21, `MODE` legacy, tagged `mxo/app:lts`
+
+  The generated targets are named `app-edge` and `app-lts`, and `docker buildx bake app` builds both. The checker prints the targets, builds them and runs both images.
+file: /root/lab/bake/mxo/docker-bake.hcl
+lang: hcl
+starter: |
+  target "app" {
+    context = "app"
+    args = {
+      ALPINE = "3.22"
+      MODE   = "current"
+    }
+    tags = ["mxo/app:edge"]
+  }
+lint:
+  - name: The target has a matrix
+    match: 'matrix\s*='
+before: |
+  mkdir -p /root/lab/bake/mxo/app
+  printf 'ARG ALPINE=3.22\nFROM alpine:${ALPINE}\nARG MODE=none\nRUN echo "$MODE on $(cut -d. -f1,2 /etc/alpine-release)" > /msg\nCMD ["cat","/msg"]\n' > /root/lab/bake/mxo/app/Dockerfile
+  docker rmi mxo/app:edge mxo/app:lts >/dev/null 2>&1; true
+checks:
+  - name: app is a group of app-edge and app-lts, and nothing else
+    run: cd /root/lab/bake/mxo && docker buildx bake --print app 2>/dev/null | jq -r '.group.app.targets | sort | join(" ")'
+    expect: app-edge app-lts
+  - name: Each variant has its own ALPINE, MODE and tag
+    run: cd /root/lab/bake/mxo && docker buildx bake --print app 2>/dev/null | jq -r '.target["app-edge"], .target["app-lts"] | [.args.ALPINE, .args.MODE, (.tags | join(","))] | join(" ")'
+    expect: |-
+      3.22 current mxo/app:edge
+      3.21 legacy mxo/app:lts
+  - name: Both images build and run
+    run: cd /root/lab/bake/mxo && docker buildx bake app >/dev/null 2>&1 && docker run --rm mxo/app:edge && docker run --rm mxo/app:lts
+    expect: |-
+      current on 3.22
+      legacy on 3.21
+solution: |
+  target "app" {
+    name = "app-${v.name}"
+    matrix = {
+      v = [
+        { name = "edge", alpine = "3.22", mode = "current" },
+        { name = "lts", alpine = "3.21", mode = "legacy" },
+      ]
+    }
+    context = "app"
+    args = {
+      ALPINE = v.alpine
+      MODE   = v.mode
+    }
+    tags = ["mxo/app:${v.name}"]
+  }
+```

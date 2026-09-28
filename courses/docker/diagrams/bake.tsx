@@ -152,3 +152,49 @@ export function BakeLayers({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** one matrix target expanding into a group of generated targets, one per combination */
+export function BakeMatrix({ caption }: { caption?: string }) {
+  const modes = ["dev", "prod"]
+  const alpines = ["3.21", "3.22"]
+  return (
+    <Figure
+      viewBox="0 0 760 250"
+      label="A target with a matrix of two modes and two Alpine versions becomes four targets, one per combination, named by its name template. The original name becomes a group of the four, so building app builds them all in parallel"
+      caption={caption}
+    >
+      <Box x={10} y={55} w={250} h={140} tone="accent" label='target "app"' align="top" mono />
+      <Text x={30} y={105} mono size={12} anchor="start">
+        {'name = "app-${mode}-…"'}
+      </Text>
+      <Text x={30} y={133} mono size={12} anchor="start">
+        {'mode   = ["dev", "prod"]'}
+      </Text>
+      <Text x={30} y={157} mono size={12} anchor="start">
+        {'alpine = ["3.21", "3.22"]'}
+      </Text>
+      <Arrow
+        points={[
+          [260, 125],
+          [310, 125],
+        ]}
+      />
+      <Box x={310} y={10} w={440} h={230} tone="muted" label="group app" align="top" mono />
+      {alpines.map((a, r) =>
+        modes.map((m, c) => (
+          <Box
+            key={`${m}-${a}`}
+            x={330 + c * 210}
+            y={50 + r * 95}
+            w={190}
+            h={75}
+            tone="success"
+            label={`app-${m}-${a.replace(".", "-")}`}
+            sub={`MODE=${m}, ALPINE=${a}`}
+            mono
+          />
+        )),
+      )}
+    </Figure>
+  )
+}
