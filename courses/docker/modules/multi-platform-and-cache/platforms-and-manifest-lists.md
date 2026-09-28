@@ -94,7 +94,7 @@ Unless told otherwise, Docker pulls and runs the image for **the Engine's own pl
 
 - **`--platform`** on `pull`, `run`, `create`, `build`, `save`, `history`, `image inspect` and `image rm` chooses one explicitly.
 - **`DOCKER_DEFAULT_PLATFORM`**, an environment variable of the CLI, sets the default for every command that has `--platform`.
-- **The only one there is.** If a local image has a single platform that is not the Engine's, Docker runs it and warns you.
+- **The only one the host holds.** When the host holds one platform of an image and it is not the Engine's own, `docker run` runs that one and warns you. It does not pull the Engine's platform, even when the index lists it.
 
 Here `amd-only` was built from a Dockerfile with `FROM alpine:3.22` and `CMD ["uname", "-m"]`, for amd64 only:
 
@@ -109,14 +109,14 @@ x86_64
 
 Both ran because this host can **emulate** amd64, which the next lesson looks at. A Linux server without emulation fails them with `exec format error`. Compatible platforms need no emulation: an arm64 host runs `linux/arm/v7` images natively, without a warning, as long as its CPU and kernel support 32-bit code.
 
-If the index has no image for the platform you ask for, the pull fails:
+Pulling is stricter. If the index has no image for the platform you ask for, the pull fails:
 
 ```console
 $ docker pull --platform linux/mips64le alpine:3.22
 Error response from daemon: no matching manifest for linux/mips64le in the manifest list entries: no match for platform in manifest: not found
 ```
 
-That includes images built for one platform. Docker 29 pushes them as an index too, holding the image and its attestation, so once `amd-only` has gone through a registry, a host of another platform finds no entry for itself, and neither `pull` nor `run` falls back to the amd64 image:
+That goes for one-platform builds too. Docker 29 pushes them as an index, holding the image and its attestation, so once `amd-only` has gone through a registry, a host of another platform finds no entry for itself:
 
 ```console
 $ docker tag amd-only localhost:5000/learn/amd-only:1
@@ -133,6 +133,8 @@ Unable to find image 'localhost:5000/learn/amd-only:1' locally
 x86_64
 ```
 
+Only an image pushed as a plain manifest, without an index, by older tools or with `--provenance=false`, is pulled whatever its platform, and then runs with the warning.
+
 ```quiz
 id: amd-on-arm
 question: "Your amd64 CI builds `app:1` with Docker 29, without `--platform`, and pushes it. A teammate runs `docker run app:1` on an arm64 server. What happens?"
@@ -142,7 +144,7 @@ options:
   - text: It starts, then fails with `exec format error`
     why: "Docker never downloads the amd64 image: the index has no arm64 entry, so the pull stops first."
   - text: It runs under emulation, with a warning
-    why: "Only with `--platform linux/amd64`, and only where emulation is installed."
+    why: "That happens to an image pushed as a plain manifest, without an index. Docker 29's builds push an index."
   - text: Docker builds an arm64 variant on the fly
     why: "Docker runs what the registry has; it never rebuilds images."
 explain: "The pushed index holds the amd64 image and its attestation. Build for every platform your users run, as the rest of this module shows."
@@ -288,5 +290,6 @@ solution: |
 - **Reading `uname -m` as a platform.** `aarch64` is `linux/arm64` and `x86_64` is `linux/amd64`; tools that take `--platform` want Docker's names.
 - **Pushing an image built on one machine for everyone.** Without `--platform`, it is built for that machine's platform only, and hosts of other platforms fail to pull it with `no matching manifest`.
 - **Leaving `DOCKER_DEFAULT_PLATFORM` set in a shell profile.** Every build and run of that shell quietly uses it.
+- **Pulling another platform for a quick test, and forgetting it.** If the host holds only that platform, `docker run` keeps using it under emulation instead of pulling the host's own.
 - **Saving a platform you have not pulled.** `docker save --platform` only writes what the host holds.
 ```
