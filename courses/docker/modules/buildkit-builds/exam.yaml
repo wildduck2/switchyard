@@ -40,12 +40,12 @@ questions:
   - id: e-buildx-use
     question: What does `docker buildx use learnbuilder` change?
     options:
-      - text: Later builds use `learnbuilder` unless told otherwise
+      - text: Later `docker buildx build` commands use `learnbuilder` unless told otherwise
         correct: true
-      - It starts a build right away
+      - Every later `docker build` uses `learnbuilder`
       - It deletes the default builder
       - It only affects the next build
-    explain: "`--builder NAME` picks a builder for one build only."
+    explain: "Plain `docker build` always uses `default`, unless `--builder` or `BUILDX_BUILDER` names another. `--builder NAME` picks a builder for one build only."
 
   - id: e-multi-run
     question: Which step fails in an amd64 multi-platform build for `linux/arm64` without emulation?

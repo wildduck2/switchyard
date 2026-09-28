@@ -89,7 +89,7 @@ default*            docker
 
 The builder is an ordinary container named `buildx_buildkit_learnbuilder0`, started from `moby/buildkit:buildx-stable-1`, so its BuildKit version is not the Engine's. Choosing a builder:
 
-- `docker buildx use learnbuilder` makes it the default for later builds, and `docker buildx use default` switches back.
+- `docker buildx use learnbuilder` makes it the **selected** builder, the one later `docker buildx build` and `docker compose build` commands use, and `docker buildx use default` switches back. Plain `docker build` ignores it: it always uses `default`, unless `--builder` or the `BUILDX_BUILDER` environment variable names another.
 - `docker build --builder learnbuilder .` uses it for one build only.
 - `docker buildx inspect NAME` shows its details, and `docker buildx rm NAME` removes it.
 
@@ -135,7 +135,7 @@ explain: Copying files needs no CPU emulation. Running arm64 programs does.
 
 ```command
 id: use-builder
-question: Make the builder named `learnbuilder` the default for later builds.
+question: Make the builder named `learnbuilder` the selected builder, for later `docker buildx build` commands.
 accept:
   - docker buildx use learnbuilder
   - docker builder use learnbuilder
@@ -144,7 +144,8 @@ pattern: '^docker (buildx|builder) use learnbuilder$'
 
 ```mistakes
 - **Forgetting `--load` with a container builder**, then looking for the image in `docker images`.
-- **Leaving a test builder selected.** Later builds silently use it. Check the `*` in `docker buildx ls`.
+- **Leaving a test builder selected.** Later `docker buildx build` and `docker compose build` commands silently use it. Check the `*` in `docker buildx ls`.
+- **Expecting `docker build` to follow `docker buildx use`.** It keeps using `default`; pass `--builder`, or build with `docker buildx build`.
 - **Expecting `RUN` steps to work for other architectures without emulation.**
 - **Deleting the `buildx_buildkit_…` container by hand.** Use `docker buildx rm`, so Buildx forgets the builder too.
 ```

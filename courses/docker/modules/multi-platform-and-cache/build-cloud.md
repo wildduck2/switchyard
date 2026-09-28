@@ -53,13 +53,13 @@ Buildx names the local endpoint `cloud-ORG-BUILDER`: `acme/default` becomes `clo
 ```sh
 # one build
 docker buildx build --builder cloud-acme-default -t acme/api:1 .
-# every build from now on, in every context
+# every docker buildx build from now on, in every context
 docker buildx use cloud-acme-default --global
 # and back to the local builder
 docker buildx use default
 ```
 
-`docker compose build` uses the selected builder too.
+`docker compose build` uses the selected builder too. Plain `docker build` does not: it always uses `default`, unless `--builder` or `BUILDX_BUILDER` says otherwise.
 
 ## Results, and where the time goes
 
