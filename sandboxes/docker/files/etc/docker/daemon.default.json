@@ -1,1 +1,4 @@
-{ "hosts": ["unix:///var/run/docker.sock"] }
+{
+  "hosts": ["unix:///var/run/docker.sock"],
+  "registry-mirrors": ["http://mirror:5000"]
+}

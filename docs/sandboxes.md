@@ -17,7 +17,7 @@ bun run runner                                       # the app on localhost
 bun run runner --origin https://your-app.vercel.app  # also accept a deployed app
 ```
 
-It needs Docker running and Bun 1.3 or newer. On start it removes nodes, builders and networks left behind by an earlier run, then prints a pairing link. Open it, or paste the pairing code on the Sandbox page. Stopping it with Ctrl-C removes the sandbox.
+It needs Docker running and Bun 1.3 or newer. On start it removes nodes, caches, builders and networks left behind by an earlier run, then prints a pairing link. Open it, or paste the pairing code on the Sandbox page. Stopping it with Ctrl-C removes the sandbox.
 
 | Flag | Default | |
 | --- | --- | --- |
@@ -31,6 +31,8 @@ It needs Docker running and Bun 1.3 or newer. On start it removes nodes, builder
 | `--new-token` | | forget the saved pairing code and make a new one |
 
 The runner reads the profiles when it starts, so restart it after editing one.
+
+Two optional environment variables, `SWITCHYARD_HUB_USERNAME` and `SWITCHYARD_HUB_TOKEN` (a Docker Hub [access token](https://docs.docker.com/security/access-tokens/personal-access-tokens/)), make the [Docker Hub cache](#docker-hub-cache) pull as that account, which has a higher pull limit than anonymous pulls.
 
 ## Profile format
 
@@ -53,6 +55,7 @@ workdir: /root/lab               # the learner's folder, created when a node is 
 resources: { memory: 2048, cpus: 2 }   # per node; defaults 2048 MiB and 2 CPUs
 nodes: { default: 1, max: 3 }    # 1 to 9; defaults 1 and 1
 ports: [8080-8089, 9090]         # node 1 ports published on the learner's 127.0.0.1
+mirror: true                     # run a Docker Hub cache beside the nodes; default false
 ready:
   run: docker info --format '{{.ServerVersion}}'   # a node is ready when this exits 0
   timeout: 60                    # seconds; default 60, at most 600
@@ -86,6 +89,15 @@ Each node is a container named `switchyard-<profile>-<n>` with the hostname `nod
 - Switching to another profile, or needing more memory than the running nodes have, recreates the sandbox. The app asks the learner first.
 
 Everything a learner creates lives inside the nodes, so resetting or removing them cleans up completely and nothing touches the containers and images already on the machine.
+
+## Docker Hub cache
+
+Docker Hub limits anonymous pulls per IP address, and every node is a separate engine behind the same address, so a three-node swarm lesson pulls each image three times. With `mirror: true` the runner starts a pull-through cache beside the nodes:
+
+- a container `switchyard-<profile>-mirror` running the [distribution registry](https://distribution.github.io/distribution/recipes/mirror/) in proxy mode, reachable from the nodes as `http://mirror:5000`. Its image comes from `ghcr.io`, so starting it spends no Docker Hub pulls;
+- a volume `switchyard-mirror` holding what it has fetched. It outlives resets, recreates and the runner itself, so an image is downloaded once per machine. `docker volume rm switchyard-mirror` empties it.
+
+The profile points its engines at the cache; the Docker profile's `daemon.default.json` has `"registry-mirrors": ["http://mirror:5000"]`. Only images from Docker Hub go through it. An engine falls back to Docker Hub when the mirror does not answer, so if the cache fails to start the runner logs it and the sandbox works as before.
 
 ## sandbox-dockerd
 

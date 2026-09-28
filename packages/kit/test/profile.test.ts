@@ -21,7 +21,7 @@ reset: docker ps -aq | xargs -r docker rm -f
 describe("parseProfile", () => {
   it("fills defaults", () => {
     const p = parseProfile(base, "p.yaml")
-    expect(p).toMatchObject({ name: "docker", resources: { memory: 2048, cpus: 2 }, nodes: { default: 1, max: 1 }, ports: [], files: undefined })
+    expect(p).toMatchObject({ name: "docker", resources: { memory: 2048, cpus: 2 }, nodes: { default: 1, max: 1 }, ports: [], files: undefined, mirror: false })
   })
   it("parses ports, nodes and resources", () => {
     const p = parseProfile(`${base}ports: [8080-8082, 9090]\nnodes: { default: 1, max: 3 }\nresources: { memory: 1024, cpus: 1.5 }\nfiles: files/`, "p.yaml")
@@ -29,6 +29,10 @@ describe("parseProfile", () => {
     expect(p.nodes).toEqual({ default: 1, max: 3 })
     expect(p.resources).toEqual({ memory: 1024, cpus: 1.5 })
     expect(p.files).toBe("files/")
+  })
+  it("turns the Docker Hub mirror on only for true", () => {
+    expect(parseProfile(`${base}mirror: true`, "p.yaml").mirror).toBe(true)
+    expect(parseProfile(`${base}mirror: yes please`, "p.yaml").mirror).toBe(false)
   })
   it("rejects a bad name, missing fields, default above max, and services", () => {
     expect(() => parseProfile(base.replace("name: docker", "name: Docker!"), "p.yaml")).toThrow(ContentError)
@@ -50,5 +54,6 @@ describe("shipped profiles", () => {
     const p = readProfiles(`${import.meta.dir}/../../..`).get("docker")
     expect(p?.nodes.max).toBe(3)
     expect(p?.entrypoint).toEqual(["/usr/local/bin/sandbox-dockerd", "supervise"])
+    expect(p?.mirror).toBe(true)
   })
 })
