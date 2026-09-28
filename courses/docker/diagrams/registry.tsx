@@ -44,7 +44,7 @@ import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, Publis
 import { CgroupTree, EngineChain, NamespaceViews, OciLayout, OverlayMount } from "./internals"
 import { MountTypes, VolumeBackup, WritableLayer } from "./storage"
 import { RollingUpdate, RoutingMesh, SwarmCluster } from "./swarm"
-import { EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
+import { DeviceAccess, EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
 import { ClientDaemon, ContainerLifecycle, ContainerVsVm, DockerRunSteps, ImageLayers, ImageReference, LogsAndExec, PortPublishing } from "./docker-basics"
 
 /** diagrams lessons can use with ```diagram <name> */
@@ -61,6 +61,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "env-precedence": EnvPrecedence,
   "restart-policies": RestartPolicies,
   "resource-limits": ResourceLimits,
+  "device-access": DeviceAccess,
   "image-anatomy": ImageAnatomy,
   "push-pull": PushPull,
   "commit-snapshot": CommitSnapshot,

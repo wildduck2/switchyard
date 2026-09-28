@@ -11,6 +11,7 @@
   "env-precedence",
   "restart-policies",
   "resource-limits",
+  "device-access",
   "image-anatomy",
   "push-pull",
   "commit-snapshot",

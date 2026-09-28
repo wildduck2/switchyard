@@ -137,6 +137,9 @@ modules:
       - id: user-workdir-hostname-labels
         title: "User, working directory, hostname, and labels"
         objective: "Set the identity and metadata of a container and find containers by label."
+      - id: devices-gpus-and-ulimits
+        title: "Devices, GPUs, and ulimits"
+        objective: "Give a container one host device, a GPU or a CDI device, set its ulimits, and know what docker update can change."
   - id: images-and-registries
     aliases: [m03]
     part: Foundations

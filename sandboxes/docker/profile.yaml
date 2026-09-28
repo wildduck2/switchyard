@@ -89,10 +89,10 @@ reset: |
   # the image's users and groups, without the ones lessons added or their homes; the client
   # configuration as it was: no config.json, contexts, builders, certificates, CLI plugins or
   # credential helpers, and skopeo's logins and registries.conf; and nothing in /etc/docker
-  # but daemon.json, such as TLS certificates
+  # but daemon.json, such as TLS certificates; and no CDI specs
   for h in /home/*; do grep -qxF "${h#/home/}" /usr/local/share/sandbox/homes || rm -rf "$h"; done
   cp /usr/local/share/sandbox/passwd /usr/local/share/sandbox/group /usr/local/share/sandbox/shadow /etc/
-  rm -rf /root/.docker /run/containers /root/.config/containers
+  rm -rf /root/.docker /run/containers /root/.config/containers /etc/cdi /var/run/cdi
   rm -f /usr/local/bin/docker-credential-*
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do
