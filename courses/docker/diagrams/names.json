@@ -101,5 +101,6 @@
   "bake-files",
   "bake-variables",
   "bake-layers",
-  "bake-matrix"
+  "bake-matrix",
+  "bake-chain"
 ]

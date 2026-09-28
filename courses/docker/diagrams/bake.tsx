@@ -198,3 +198,44 @@ export function BakeMatrix({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** targets feeding other targets through target: contexts */
+export function BakeChain({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 230"
+      label="The target base is used by app and api through contexts = { base = target:base }. Bake builds base once, as part of their builds, and exports nothing for it. A smoke target takes app the same way and runs a check with output type=cacheonly, so it exports nothing either"
+      caption={caption}
+    >
+      <Box x={10} y={85} w={200} h={60} tone="muted" dashed label='target "base"' sub="built once, not exported" mono />
+      <Arrow
+        points={[
+          [210, 115],
+          [240, 115],
+          [240, 50],
+          [340, 50],
+        ]}
+        label="target:base"
+        labelAt={[290, 38]}
+      />
+      <Arrow
+        points={[
+          [240, 115],
+          [240, 180],
+          [340, 180],
+        ]}
+        label="target:base"
+        labelAt={[290, 168]}
+      />
+      <Box x={340} y={20} w={190} h={60} tone="success" label='target "app"' sub="FROM base → chain/app:1" mono />
+      <Box x={340} y={150} w={190} h={60} tone="success" label='target "api"' sub="FROM base → chain/api:1" mono />
+      <Arrow
+        points={[
+          [530, 50],
+          [590, 50],
+        ]}
+      />
+      <Box x={590} y={20} w={160} h={60} tone="plain" dashed label='target "smoke"' sub="FROM app, cacheonly" mono />
+    </Figure>
+  )
+}
