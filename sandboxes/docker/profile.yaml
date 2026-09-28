@@ -39,6 +39,15 @@ reset: |
   # that a broken daemon.json keeps from starting comes back
   sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
+  # a daemon once switched to the classic store keeps it while it has data there, whatever
+  # daemon.json says, and hides that store's images and containers when it is off: drop them
+  # all, so the containerd image store comes back and a later switch starts empty
+  if [ -d /var/lib/docker/image/overlay2 ]; then
+    sandbox-dockerd stop
+    grep -l '"Driver":"overlay2"' /var/lib/docker/containers/*/config.v2.json 2>/dev/null | xargs -r -n1 dirname | xargs -r rm -rf
+    rm -rf /var/lib/docker/overlay2 /var/lib/docker/image/overlay2
+    sandbox-dockerd start >/dev/null
+  fi
   timeout 30 docker swarm leave --force >/dev/null 2>&1 || true
   # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
   if [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" != inactive ]; then

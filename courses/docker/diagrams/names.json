@@ -26,6 +26,7 @@
   "writable-layer",
   "mount-types",
   "volume-backup",
+  "image-store",
   "network-drivers",
   "embedded-dns",
   "multi-network",

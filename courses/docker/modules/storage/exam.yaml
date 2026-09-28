@@ -257,6 +257,46 @@ questions:
       - db's environment variables
     explain: Handy for helper containers that back up or inspect data.
 
+  - id: e-store-driver
+    question: "`docker info` shows `Storage Driver: overlayfs` with `driver-type: io.containerd.snapshotter.v1`. What stores this daemon's images?"
+    options:
+      - text: The containerd image store, with the overlayfs snapshotter
+        correct: true
+      - The classic store, with the overlay2 graph driver
+      - The vfs driver, which copies every layer
+      - A volume driver
+    explain: "The classic store would say `Storage Driver: overlay2`, with its backing filesystem."
+
+  - id: e-store-images
+    question: A daemon is switched from the classic store to the containerd image store. What happens to the images it had?
+    options:
+      - They are converted on the first start
+      - text: They stay on disk but are not listed; pull them again or save and load them
+        correct: true
+      - They are deleted
+      - They are listed, but cannot run
+    explain: Each store has its own images and containers, and nothing moves between them.
+
+  - id: e-store-back
+    question: "A daemon ran with `\"containerd-snapshotter\": false`. You delete that line and restart, and it still says `Storage Driver: overlay2`. Why?"
+    options:
+      - The restart did not reread daemon.json
+      - text: A daemon keeps the classic store while it has data there; set the option to true
+        correct: true
+      - The containerd store needs a kernel module
+      - Deleting the line sets it to false
+    explain: 'The log says "using prior storage driver: overlay2".'
+
+  - id: e-content-size
+    question: "In the containerd store, `docker image ls` shows `alpine:3.22` with DISK USAGE 13.4MB and CONTENT SIZE 4.21MB. What is the 4.21MB?"
+    options:
+      - text: The compressed blobs, as pulled from the registry
+        correct: true
+      - The unpacked layers
+      - The container's writable layer
+      - The part shared with other images
+    explain: DISK USAGE adds the unpacked snapshots to the blobs; the classic store keeps no blobs and shows 0B.
+
 practical:
   intro: Starting resets the sandbox, so earlier containers and volumes do not get in the way. Work under /root/lab/m06/exam.
   tasks:

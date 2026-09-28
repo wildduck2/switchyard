@@ -248,7 +248,7 @@ modules:
     aliases: [m06]
     part: Data and networks
     title: "Storage"
-    outcome: "Choose and use volumes, bind mounts, and tmpfs mounts to persist, share, back up, and protect container data."
+    outcome: "Choose and use volumes, bind mounts, and tmpfs mounts to persist, share, back up, and protect container data, and find where Docker keeps image and container layers."
     lessons:
       - id: writable-layer
         title: "The container writable layer"
@@ -268,6 +268,9 @@ modules:
       - id: backup-restore-and-sharing
         title: "Backup, restore, and sharing volumes"
         objective: "Back up a volume to a tar file and restore it into a new volume."
+      - id: storage-drivers-and-snapshotters
+        title: "Storage drivers and snapshotters"
+        objective: "Find image layers and writable layers on disk in the containerd and classic stores, switch between them, and keep copy-ups out of the writable layer."
   - id: networking
     aliases: [m07]
     part: Data and networks

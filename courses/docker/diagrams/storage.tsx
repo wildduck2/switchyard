@@ -120,3 +120,47 @@ export function VolumeBackup({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** the containerd image store: compressed blobs, unpacked snapshots, and a container's two snapshots on top */
+export function ImageStore({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 350"
+      label="docker pull stores compressed blobs in the content store and unpacks each layer into a snapshot; a container adds an init snapshot and its own writable snapshot, mounted with overlayfs"
+      caption={caption}
+    >
+      <Box x={10} y={30} w={200} h={70} tone="plain" label="content store" sub="compressed blobs, by digest" />
+      <Box x={280} y={30} w={200} h={70} tone="plain" label="snapshots" sub="one unpacked dir per layer" />
+      <Box x={550} y={30} w={200} h={70} tone="accent" label="container" sub="<id>-init, then <id>" />
+      <Arrow
+        points={[
+          [212, 65],
+          [278, 65],
+        ]}
+        label="unpack"
+      />
+      <Arrow
+        points={[
+          [482, 65],
+          [548, 65],
+        ]}
+        label="run"
+      />
+      <Text x={110} y={128} muted size={11}>
+        io.containerd.content.v1.content
+      </Text>
+      <Text x={380} y={128} muted size={11}>
+        io.containerd.snapshotter.v1.overlayfs
+      </Text>
+      <Text x={380} y={172} muted size={11}>
+        the container's root filesystem, mounted at /var/lib/docker/rootfs/overlayfs/&lt;id&gt;
+      </Text>
+      <Box x={140} y={186} w={480} h={40} tone="success" label="upper: <id>, the container's writes" mono />
+      <Box x={140} y={230} w={480} h={40} tone="muted" label="<id>-init: /etc/hosts, /etc/resolv.conf…" mono />
+      <Box x={140} y={274} w={480} h={40} tone="muted" label="image layers, read-only" mono />
+      <Text x={380} y={340} muted size={11}>
+        The classic store keeps only the unpacked layers, under /var/lib/docker/overlay2.
+      </Text>
+    </Figure>
+  )
+}
