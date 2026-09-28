@@ -293,6 +293,8 @@ Diagrams are React components drawing SVG with the helpers in `@switchyard/diagr
 
 Each course's registry loads as its own chunk the first time a lesson shows a diagram.
 
+`Figure` draws to the column's width and scrolls sideways below its `minWidth` (560 by default), fading the edge that has more. Every figure also has an enlarge button in its corner, which the app supplies through `FigureContext`; the dialog draws the same component again, as wide as the screen allows and never narrower than its `viewBox`, so on a phone it pans at full size. A diagram needs nothing extra for this: render one `Figure` and pass `caption` through.
+
 ## Checking your work
 
 ```sh
