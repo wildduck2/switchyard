@@ -83,7 +83,7 @@ A failing `prepare` stops the start and shows its last lines in the app.
 Each node is a container named `switchyard-<profile>-<n>` with the hostname `node<n>`, on a bridge network `switchyard-<profile>` where the others reach it by that name. So `curl node1:8080` and `docker swarm join … node1:2377` work between nodes.
 
 - Only node 1 publishes ports, and only on `127.0.0.1`. A port already in use on the machine is skipped with a log line.
-- In the Docker profile the nodes reach each other over ssh as root: `ssh node2 docker info`, `docker -H ssh://node2 ps` or a `docker context`. That is how a single task's `setup`, running on one node, can build a whole swarm (see `courses/docker/modules/swarm/shared/cluster.sh`).
+- In the Docker profile the nodes reach each other over ssh as root: `ssh node2 docker info`, `docker -H ssh://node2 ps` or a `docker context`. That is how a single task's `setup`, running on one node, can build a whole swarm (see `courses/docker/modules/swarm-fundamentals/shared/cluster.sh`). In scripts, use `ssh -n` in loops, or ssh reads the rest of the loop's input. In the terminal, `ssh node2 <command>` does that by itself: a login shell defines `ssh` to add `-n` when it is given a command, so lines pasted after it, or typed by a solution or a Run button, still run on this node.
 - Every node gets the same memory and CPU limits, a PID limit of 4096 and an init process.
 - Adding nodes to a running sandbox keeps the ones already there. A lesson that needs more nodes offers to add them.
 - Switching to another profile, or needing more memory than the running nodes have, recreates the sandbox. The app asks the learner first.
@@ -112,11 +112,11 @@ The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/dock
 | `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
 | `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
 
-The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. The profile's `reset` starts with `start` and ends with `config-reset`, so a soft reset also brings back a stopped daemon and undoes daemon configuration changes.
+The daemon listens on a plain Unix socket with no TLS, because a node is reachable only from its own network. dockerd starts its own containerd, whose socket is under `/var/run/docker/containerd/`. A wrapper at `/usr/local/sbin/ctr` points `ctr` at it through `CONTAINERD_ADDRESS`, so `ctr` works without `-a`. It must not be linked from `/run/containerd/containerd.sock`: dockerd takes a socket there for an external containerd and then never starts its own. The profile's `reset` starts with `start` and ends with `config-reset`, so a soft reset also brings back a stopped daemon and undoes daemon configuration changes.
 
 ## Reset
 
-- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
+- **Reset** (soft) runs the profile's `reset` on every node. For Docker that removes every container, network, volume and build cache, leaves swarm mode, removes what was made by hand below Docker (runc containers, containerd namespaces other than `moby`, processes in their own PID namespaces, network namespaces and veth pairs, mounts under `/root/lab` and cgroups), empties `/root/lab` and restores `daemon.json`, while keeping pulled images so nothing downloads again.
 - **Recreate** (hard) throws every node away and starts the last requested sandbox again, pulled images included.
 
 The app asks before either. `bun run verify` soft-resets before each lesson and exam, and `--negative` also recreates the sandbox once at the start and soft-resets before every item.
