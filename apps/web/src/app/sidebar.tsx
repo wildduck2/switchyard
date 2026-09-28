@@ -31,7 +31,7 @@ function LessonLink({ course, module, lesson, active }: { course: Course; module
   if (!lesson.ready)
     return (
       <SidebarMenuSubItem>
-        <SidebarMenuSubButton aria-disabled className="cursor-default text-muted-foreground/70 hover:bg-transparent" title="Coming soon">
+        <SidebarMenuSubButton aria-disabled className="cursor-default text-muted-foreground/70 hover:bg-transparent" title={`${lesson.title} (coming soon)`}>
           <StatusIcon status="planned" />
           <span>{lesson.title}</span>
         </SidebarMenuSubButton>
@@ -40,7 +40,7 @@ function LessonLink({ course, module, lesson, active }: { course: Course; module
   return (
     <SidebarMenuSubItem>
       <SidebarMenuSubButton asChild isActive={active}>
-        <a href={`#/learn/${course.id}/${module.id}/${lesson.id}`}>
+        <a href={`#/learn/${course.id}/${module.id}/${lesson.id}`} title={lesson.title}>
           <StatusIcon status={status} />
           <span>{lesson.title}</span>
         </a>
@@ -88,7 +88,7 @@ function ModuleItem({
     <SidebarMenuItem>
       <SidebarMenuButton onClick={onToggle} isActive={here && route.page === "module"} aria-expanded={open} tooltip={module.title} className="pe-12">
         <ChevronRightIcon className={cn("!size-3.5 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
-        <span className={cn("truncate", planned && "text-muted-foreground")}>
+        <span className={cn("truncate", planned && "text-muted-foreground")} title={module.title}>
           <span className="me-1.5 text-muted-foreground tabular-nums">{index + 1}.</span>
           {module.title}
         </span>
