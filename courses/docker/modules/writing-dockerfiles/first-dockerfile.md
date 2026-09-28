@@ -91,7 +91,7 @@ $ docker run --rm hello-img:1.0
 hello from my image
 ```
 
-Each numbered step is a unit of work. `[2/3]` counts the Dockerfile steps after `FROM`. `transferring context` shows how much of your folder was sent to the builder, which matters when a folder holds gigabytes you did not mean to include (Lesson 4).
+Each numbered step is a unit of work. `[2/3]` is the second of three build steps: `FROM` counts, and instructions that only set configuration, such as `CMD`, do not. `transferring context` shows how much of your folder was sent to the builder, which matters when a folder holds gigabytes you did not mean to include (Lesson 4).
 
 ```quiz
 id: build-dot

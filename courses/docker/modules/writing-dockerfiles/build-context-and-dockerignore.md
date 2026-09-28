@@ -32,7 +32,7 @@ resources:
 
 ## What the builder sees
 
-`docker build .` does not read your files while building. It first packs up the **context**, the folder you named, and sends it to the builder. The builder can be a process on your machine, or on a remote server, so it only knows what it received. Everything `COPY` and `ADD` can reach comes from there.
+`docker build .` does not give the builder your disk. The folder you named is the **context**, and the builder fetches from it the files that `COPY` and `ADD` ask for. The builder can be a process on your machine, or on a remote server, so it only knows what it received. With `COPY . .`, that is the whole folder.
 
 Sending a whole project folder usually includes things no image needs:
 
@@ -48,14 +48,15 @@ They slow every build down, and with a careless `COPY . .` they end up in a laye
 
 ```quiz
 id: why-ignore
-question: Your project folder contains a 2 GB `data/` directory the image never uses. What does it cost if you do not ignore it?
+question: Your project folder contains a 2 GB `data/` directory the image never uses, and the Dockerfile has `COPY . .`. What does it cost if you do not ignore it?
 options:
-  - Nothing, Docker only reads files that COPY mentions
-  - text: The folder is sent to the builder on every build, and `COPY . .` would put it in the image
+  - text: Nothing, because the app never reads it
+    why: "`COPY . .` copies everything the ignore file does not exclude."
+  - text: The folder is sent to the builder on every build and copied into the image
     correct: true
   - The build fails
   - Only disk space on the registry
-explain: The whole context is transferred before any instruction runs.
+explain: "The builder fetches what `COPY` and `ADD` ask for, and `COPY . .` asks for the whole folder. `.dockerignore` is how you leave `data/` out."
 ```
 
 ## .dockerignore

@@ -36,7 +36,7 @@ Every Docker Hub image lives in a **repository** inside a **namespace**. A name 
 | You type | Docker pulls | Namespace |
 | --- | --- | --- |
 | `redis:7` | `docker.io/library/redis:7` | `library`: Docker Official Images |
-| `bitnami/redis` | `docker.io/bitnami/redis:latest` | an organization |
+| `grafana/grafana` | `docker.io/grafana/grafana:latest` | an organization |
 | `ada/tools:1` | `docker.io/ada/tools:1` | a personal account |
 
 A namespace belongs to one account or one organization; only its members can push to it. A repository is **public**, which anyone can pull, or **private**, which only accounts you grant access can pull. Organizations give teams access to repositories instead of sharing a login.

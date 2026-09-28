@@ -50,7 +50,7 @@ resources:
 | Part | Default | Examples |
 | --- | --- | --- |
 | Registry host, optional port | `docker.io` | `ghcr.io`, `localhost:5000`, `registry.example.com:8443` |
-| Namespace, one or more path parts | `library` on Docker Hub | `bitnami`, `dockersamples`, `myorg/team` |
+| Namespace, one or more path parts | `library` on Docker Hub | `grafana`, `dockersamples`, `myorg/team` |
 | Repository | none, required | `nginx`, `example-voting-app-vote` |
 | Tag | `latest` | `alpine`, `1.29`, `pr-311` |
 | Digest | none | `sha256:4bcf…` |
@@ -59,14 +59,14 @@ How Docker decides that the first part is a registry: it contains a dot or a col
 
 Two rules trip people up:
 
-- **Repository names are lowercase.** `docker tag alpine Learn/Base:1` fails with `repository name (Base) must be lowercase`.
+- **Repository names are lowercase.** `docker tag alpine Learn/Base:1` fails with `repository name (Base) must be lowercase`. The error names only `Base` because a first part with capital letters counts as a registry host.
 - **Tags** may use letters, digits, `_`, `.` and `-`, up to 128 characters, and cannot start with `.` or `-`. No slashes.
 
 ```quiz
 id: registry-part
 question: Which reference is pulled from a registry other than Docker Hub?
 options:
-  - "`bitnami/redis:7.4`"
+  - "`grafana/grafana:12.1`"
   - "`library/alpine`"
   - text: "`ghcr.io/dockersamples/example-voting-app-vote:pr-311`"
     correct: true

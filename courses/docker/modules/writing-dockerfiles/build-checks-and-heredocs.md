@@ -91,8 +91,7 @@ explain: "`--check` evaluates the rules only and returns exit code 1 if any fire
 A **parser directive** on the first lines of the Dockerfile controls the checks for everyone who builds it:
 
 ```dockerfile
-# check=skip=JSONArgsRecommended,StageNameCasing
-# check=error=true
+# check=skip=JSONArgsRecommended,StageNameCasing;error=true
 FROM alpine:3.22
 ```
 
