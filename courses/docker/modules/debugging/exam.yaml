@@ -3,8 +3,8 @@ title: "[[debugging]] exam: Debugging and observability"
 intro: |
   The practical part gives you containers to investigate and one to repair, graded by what you find and fix.
 passPercent: 80
-minutes: 26
-draw: 20
+minutes: 28
+draw: 22
 
 questions:
   - id: e-captured
@@ -436,6 +436,70 @@ questions:
       - The cache keeps every line even if the server misses some
       - The container is paused while the buffer drains
     explain: In one run of 200,001 lines, the server got 53,059 and the cache 123,890; the cache has its own 1 MB ring buffer.
+
+  - id: e-aws-region
+    question: "`docker run -e AWS_REGION=eu-west-1 --log-driver awslogs --log-opt awslogs-group=app nginx` fails on a laptop with cannot determine region. Why?"
+    options:
+      - text: The daemon reads its own environment, the option or EC2 metadata, never the container's variables
+        correct: true
+      - awslogs-region is required alongside awslogs-group
+      - AWS_REGION must be spelled AWS_DEFAULT_REGION
+      - The region is only read from ~/.aws/config
+    explain: Set --log-opt awslogs-region, or AWS_REGION in the daemon's environment. Without either, the driver asks 169.254.169.254 and gives up after a few seconds.
+  - id: e-aws-both-patterns
+    question: What does Docker do when a container sets both awslogs-datetime-format and awslogs-multiline-pattern?
+    options:
+      - text: It refuses to create the container
+        correct: true
+      - It uses awslogs-datetime-format, which takes precedence
+      - It uses awslogs-multiline-pattern
+      - It starts an event at a line matching either one
+    explain: The docs say the datetime format takes precedence, but the validator refuses the pair with "you cannot configure log opt 'awslogs-datetime-format' and 'awslogs-multiline-pattern' at the same time".
+  - id: e-aws-stream
+    question: A container uses awslogs with no awslogs-stream and no tag. What is its stream called?
+    options:
+      - text: The full 64-character container ID
+        correct: true
+      - The container name
+      - The 12-character short ID
+      - "The image name with : replaced by _"
+    explain: The default template is {{.FullID}}. awslogs-stream wins over tag when both are set.
+  - id: e-aws-event-size
+    question: A container writes one 300,000-character line with awslogs. What reaches CloudWatch?
+    options:
+      - text: Two events, 262,118 and 37,882 characters
+        correct: true
+      - Nineteen events of up to 16 KiB
+      - One event of 300,000 characters
+      - Nothing; the line is too long and dropped
+    explain: awslogs reads lines up to CloudWatch's 256 KiB event limit minus the 26 bytes counted per event, not in 16 KiB pieces.
+  - id: e-splunk-lost
+    question: Splunk's collector answers every POST with 503 and the container exits. Where are its lines?
+    options:
+      - text: In the daemon's log, one "Failed to send a message" error per line with the full event
+        correct: true
+      - Nowhere; the driver drops them silently
+      - In a retry queue on disk that survives a daemon restart
+      - Only in the container's json-file log
+    explain: On its last attempt the splunk driver writes every unsent message to the daemon's log, secrets included.
+  - id: e-splunk-url
+    question: Which splunk-url does the splunk driver accept?
+    options:
+      - text: https://splunk.example.com:8088
+        correct: true
+      - https://splunk.example.com:8088/services/collector
+      - splunk.example.com:8088
+      - https://splunk.example.com:8088/services/collector/event/1.0
+    explain: The URL is a scheme, a host and a port. The driver adds /services/collector/event/1.0 itself and refuses any path; without a scheme the value does not parse.
+  - id: e-splunk-raw
+    question: A container writes "ready", an empty line and "done" with splunk-format=raw. How many events reach the collector?
+    options:
+      - text: Two
+        correct: true
+      - Three, one of them empty
+      - One with all three lines
+      - None, because raw needs a source type
+    explain: The raw format skips empty and blank lines, which HEC refuses; inline and json send the empty line as "".
 
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.

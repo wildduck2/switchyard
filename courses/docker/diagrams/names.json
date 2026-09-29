@@ -54,6 +54,7 @@
   "compose-lifecycle",
   "compose-project-name",
   "compose-bridge-flow",
+  "aws-batch",
   "log-delivery",
   "log-flow",
   "log-rotation",

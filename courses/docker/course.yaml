@@ -457,6 +457,9 @@ modules:
       - id: remote-logging-drivers
         title: "Syslog, journald, GELF and Fluentd"
         objective: "Send logs to syslog, journald, GELF and Fluentd receivers, read what arrives, and predict what docker logs shows and which lines are lost when the receiver is slow or down."
+      - id: cloud-logging-drivers
+        title: "awslogs, Splunk, gcplogs and etwlogs"
+        objective: "Configure awslogs and splunk against local stand-ins, read the API calls and events they send, and predict which checks stop a container and where lines go when the service fails."
       - id: inspect-and-templates
         title: "Inspect and Go templates"
         objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."

@@ -331,3 +331,54 @@ export function LogDelivery({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** awslogs queues lines, joins multi-line events, and sends batches with PutLogEvents */
+export function AwsBatch({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 260"
+      label="The awslogs driver puts each line in a queue of up to 4,096 events, joins lines into one event when a multi-line pattern is set, adds events to a batch of at most 10,000 events and 1 MiB, and sends the batch with PutLogEvents every five seconds, when it is full, or when the container stops"
+      caption={caption}
+    >
+      <Box x={10} y={90} w={120} h={60} tone="muted" label="container" sub="stdout, stderr" />
+      <Arrow
+        points={[
+          [130, 120],
+          [160, 120],
+        ]}
+        tone="strong"
+      />
+      <Box x={160} y={90} w={125} h={60} tone="plain" label="queue" sub="4,096 events" />
+      <Arrow
+        points={[
+          [285, 120],
+          [315, 120],
+        ]}
+        tone="strong"
+      />
+      <Box x={315} y={90} w={140} h={60} tone="plain" dashed label="multi-line buffer" sub="only with a pattern" />
+      <Arrow
+        points={[
+          [455, 120],
+          [485, 120],
+        ]}
+        tone="strong"
+      />
+      <Box x={485} y={80} w={125} h={80} tone="strong" label="batch" sub="≤ 10,000 events, ≤ 1 MiB" />
+      <Arrow
+        points={[
+          [610, 120],
+          [640, 120],
+        ]}
+        tone="strong"
+      />
+      <Box x={640} y={90} w={110} h={60} tone="accent" label="PutLogEvents" sub="to CloudWatch" />
+      <Text x={380} y={205} muted size={11}>
+        a batch goes out every awslogs-force-flush-interval-seconds (5), when it is full, and when the container stops
+      </Text>
+      <Text x={380} y={228} muted size={11}>
+        one event holds at most 262,118 bytes; a longer line becomes several events
+      </Text>
+    </Figure>
+  )
+}
