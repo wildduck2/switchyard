@@ -21,6 +21,7 @@
   "buildx-builders",
   "multi-stage",
   "build-mounts",
+  "cache-sharing",
   "exporters",
   "build-variables",
   "build-tool-variables",

@@ -3,8 +3,8 @@ title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
 intro: |
   The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
 passPercent: 80
-minutes: 28
-draw: 20
+minutes: 30
+draw: 22
 
 questions:
   - id: e-buildx-buildkit
@@ -506,6 +506,106 @@ questions:
       - "`GIT_AUTH_TOKEN.files.example.com:8080`"
       - "`HTTP_AUTH_TOKEN`"
     explain: "The HTTP source appends the hostname without the port. The Git source, in contrast, keeps the port in `GIT_AUTH_TOKEN.<host>`."
+
+  - id: e-cache-default-id
+    question: "Which cache mount shares its cache with `RUN --mount=type=cache,target=/cache ...` in another Dockerfile on the same builder?"
+    options:
+      - "`--mount=type=cache,target=/data,id=cache`"
+      - text: "`--mount=type=cache,target=/data,id=/cache`"
+        correct: true
+      - "`--mount=type=cache,target=/cache` with `--build-arg BUILDKIT_CACHE_MOUNT_NS=other`"
+      - None; caches are never shared between Dockerfiles
+    explain: "The default id is the target, and BuildKit prepends the namespace and a `/`, so both ids become `//cache`. `id=cache` becomes `/cache`, and a namespace makes `other//cache`."
+
+  - id: e-cache-no-cache
+    question: What does `docker build --no-cache` do to the build's cache mounts?
+    options:
+      - Nothing; cache mounts are separate from the layer cache
+      - text: It gives each one a new, empty folder, which later builds keep using
+        correct: true
+      - It makes them read-only for that build
+      - It deletes them after the build
+    explain: "`--no-cache-filter` does the same for the stages it names. To rerun a step and keep its cache, change a build argument it uses instead."
+
+  - id: e-cache-rename
+    question: "A step's cache mount changes from `id=deps-a` to `id=deps-b`. Nothing else changes. What does the next build do?"
+    options:
+      - Runs the step with an empty `deps-b` cache
+      - text: Reuses the step from the layer cache, so `deps-b` stays empty for now
+        correct: true
+      - Copies `deps-a` into `deps-b`
+      - Fails, because the id no longer matches
+    explain: "BuildKit leaves a chosen id and the sharing mode out of the step's cache key. Only the default id is kept in the key, so that adding it later does not cause a surprise rebuild."
+
+  - id: e-cache-prune
+    question: Does `docker builder prune -f`, with no filter, remove cache mounts?
+    options:
+      - text: Yes, every cache mount no build is using right now
+        correct: true
+      - No, only `--filter type=exec.cachemount` removes them
+      - No, cache mounts are kept until the builder is removed
+      - Only cache mounts older than 48 hours
+    explain: "Cache mounts are unused build cache like any other. The 48 hours belong to the first default garbage collection policy, not to prune."
+
+  - id: e-cache-export
+    question: "A CI job builds with a cache mount and `--cache-to type=registry,...,mode=max`. The next job, on a fresh runner, uses `--cache-from` and must rerun that step. What is in its cache mount?"
+    options:
+      - The previous job's cache mount, restored from the registry
+      - text: Nothing; exported build cache holds layers, not cache mounts
+        correct: true
+      - Only the files smaller than 500 KiB
+      - The previous job's cache mount, but read-only
+    explain: "The docs point to buildkit-cache-dance for carrying cache mount contents between CI runs."
+
+  - id: e-cache-uid
+    question: "A Dockerfile has `USER app` (UID 1000) and then `RUN --mount=type=cache,target=/home/app/.cache npm ci`. npm fails with Permission denied. What fixes it?"
+    options:
+      - "`sharing=private`"
+      - text: "`uid=1000,gid=1000` on the mount"
+        correct: true
+      - "`rw` on the mount"
+      - Running `chown` in an earlier step
+    explain: "A new cache folder belongs to root with mode 0755. `uid` and `gid` set the owner of a new cache; a `chown` in an earlier step changes the image, not the cache."
+
+  - id: e-apt-docker-clean
+    question: "An apt step uses cache mounts for `/var/cache/apt` and `/var/lib/apt` with `sharing=locked`, but every build downloads the packages again. Why?"
+    options:
+      - text: "The image's `/etc/apt/apt.conf.d/docker-clean` deletes the downloaded `.deb` files after each install"
+        correct: true
+      - "`sharing=locked` empties the cache after each build"
+      - apt ignores folders that are mounted
+      - Cache mounts do not work with Debian images
+    explain: "Remove `docker-clean` and set `Binary::apt::APT::Keep-Downloaded-Packages \"true\"` first, as the reference's apt example does."
+
+  - id: e-mount-order
+    question: "`RUN --mount=size=64m,type=tmpfs,target=/t make` fails with `unexpected key 'size' for mount type 'bind'`. Why?"
+    options:
+      - text: The options are read from left to right, and `size` came before `type=tmpfs`
+        correct: true
+      - tmpfs mounts have no size option
+      - "`64m` must be written in bytes"
+      - The target must be `/tmp`
+    explain: "Without a type the mount is `bind`, and `size` is only valid for tmpfs. Write `type=` first."
+
+  - id: e-bind-upload
+    question: "The only use of the context in a Dockerfile is `RUN --mount=type=bind,source=package.json,target=/app/package.json ...`. The folder also has a 3 GB `videos/` folder. What does the build upload?"
+    options:
+      - The whole folder
+      - text: Only package.json
+        correct: true
+      - Nothing; bind mounts read your disk directly
+      - Everything except what .gitignore lists
+    explain: "The frontend asks the client only for the paths the build uses, so the upload was a few bytes."
+
+  - id: e-tmpfs-default
+    question: How big can a `RUN --mount=type=tmpfs,target=/scratch` mount get when no `size` is given?
+    options:
+      - 64 MiB
+      - Unlimited
+      - text: The kernel's default for tmpfs, half of the memory
+        correct: true
+      - The size of the build context
+    explain: "BuildKit passes a size only when you set one. With `size=64m` the mount shows `size=65536k`."
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.

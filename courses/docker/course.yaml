@@ -233,8 +233,8 @@ modules:
         title: "Build arguments and scope"
         objective: "Parameterize builds with `ARG`, trace its scope and cache effects, and use the platform, proxy and `BUILDKIT_*` arguments."
       - id: cache-and-bind-mounts
-        title: "RUN cache mounts and bind mounts"
-        objective: "Speed up and slim builds with `RUN --mount=type=cache` and `RUN --mount=type=bind`."
+        title: "RUN cache, bind and tmpfs mounts"
+        objective: "Speed up and slim builds with cache, bind and tmpfs mounts: cache ids, sharing, owners and seeds, what reruns a step, every way a cache ends up empty, and what a bind mount uploads."
       - id: build-secrets
         title: "Build secrets"
         objective: "Give a build credentials with secret mounts, SSH agents and Git and HTTP authentication secrets, without leaving them in layers, history, provenance, logs or cache."
