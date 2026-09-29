@@ -260,3 +260,74 @@ export function LogRotation({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** How a line reaches a remote driver and the dual logging cache, with the ring buffers each mode adds */
+export function LogDelivery({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="The copier reads the container's output in pieces of up to 16 KiB and hands each line to the cache wrapper, which sends it to the driver first and then to the local cache file; mode=non-blocking puts a ring buffer before the driver, and the cache has its own ring buffer unless mode=blocking"
+      caption={caption}
+    >
+      <Box x={10} y={115} w={130} h={60} tone="muted" label="container" sub="stdout, stderr" />
+      <Arrow
+        points={[
+          [140, 145],
+          [170, 145],
+        ]}
+        tone="strong"
+      />
+      <Box x={170} y={115} w={120} h={60} tone="plain" label="copier" sub="16 KiB pieces" />
+      <Arrow
+        points={[
+          [290, 145],
+          [320, 145],
+        ]}
+        tone="strong"
+      />
+      <Box x={320} y={105} w={150} h={80} tone="strong" label="cache wrapper" sub="driver first, then cache" />
+      <Arrow
+        points={[
+          [470, 125],
+          [500, 60],
+        ]}
+        tone="strong"
+        label="1"
+        labelAt={[478, 88]}
+      />
+      <Box x={500} y={35} w={115} h={50} tone="plain" dashed label="ring buffer" sub="only non-blocking" />
+      <Arrow
+        points={[
+          [615, 60],
+          [635, 60],
+        ]}
+        tone="strong"
+      />
+      <Box x={635} y={35} w={115} h={50} tone="accent" label="driver" sub="syslog, gelf, …" />
+      <Text x={692} y={105} muted size={11}>
+        to the network
+      </Text>
+      <Arrow
+        points={[
+          [470, 165],
+          [500, 230],
+        ]}
+        tone="strong"
+        label="2"
+        labelAt={[478, 205]}
+      />
+      <Box x={500} y={205} w={115} h={50} tone="plain" dashed label="ring buffer" sub="unless blocking" />
+      <Arrow
+        points={[
+          [615, 230],
+          [635, 230],
+        ]}
+        tone="strong"
+      />
+      <Box x={635} y={205} w={115} h={50} tone="success" label="cache file" sub="container-cached.log" mono />
+      <Text x={380} y={285} muted size={11}>
+        a line the driver fails to send is not cached; both ring buffers drop lines when full
+      </Text>
+    </Figure>
+  )
+}

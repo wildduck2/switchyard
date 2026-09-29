@@ -454,6 +454,9 @@ modules:
       - id: logging-drivers
         title: "Logging drivers and rotation"
         objective: "Read the files json-file and local write, rotate and compress them, add labels, environment variables and tags to log lines, and set daemon-wide defaults."
+      - id: remote-logging-drivers
+        title: "Syslog, journald, GELF and Fluentd"
+        objective: "Send logs to syslog, journald, GELF and Fluentd receivers, read what arrives, and predict what docker logs shows and which lines are lost when the receiver is slow or down."
       - id: inspect-and-templates
         title: "Inspect and Go templates"
         objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."

@@ -3,8 +3,8 @@ title: "[[debugging]] exam: Debugging and observability"
 intro: |
   The practical part gives you containers to investigate and one to repair, graded by what you find and fix.
 passPercent: 80
-minutes: 24
-draw: 18
+minutes: 26
+draw: 20
 
 questions:
   - id: e-captured
@@ -356,6 +356,86 @@ questions:
       - It compresses the current file too
       - It stores only the first 16 KiB of each line
     explain: With max-size=1k and max-file=3, local kept 71 of 100 short lines where json-file kept 34.
+
+  - id: e-syslog-pri
+    question: "A syslog server receives `<190>Sep 29 21:19:56 efa522606cf6[51]: ready`. What does it tell you?"
+    options:
+      - text: Facility local7 (23), severity info, so standard output; 51 is dockerd's PID
+        correct: true
+      - Facility local0, severity err, so standard error; 51 is the container's PID
+      - Facility daemon, severity info; 51 is the line number
+      - Facility 190 is invalid, so the message came from the wrong driver
+    explain: 190 = 23 × 8 + 6. Docker sends info (6) for stdout, err (3) for stderr, and its own PID in every message.
+
+  - id: e-tcp-down
+    question: "The syslog server behind `syslog-address=tcp://logs:514` is down. What happens to `docker run --log-driver syslog --log-opt syslog-address=tcp://logs:514 app`?"
+    options:
+      - text: The container is created but does not start, with failed to initialize logging driver and connection refused
+        correct: true
+      - It starts and buffers lines until the server is back
+      - It starts and writes to json-file instead
+      - "`docker run` refuses the options before creating anything"
+    explain: TCP and TLS connect when the container starts. UDP never fails to connect and silently loses lines instead; fluentd has fluentd-async for this case.
+
+  - id: e-skip-verify
+    question: Which option makes the syslog driver verify the TLS server's certificate?
+    options:
+      - text: Leaving syslog-tls-skip-verify out and giving syslog-tls-ca-cert
+        correct: true
+      - syslog-tls-skip-verify=false
+      - syslog-tls-skip-verify=0
+      - syslog-tls-verify=true
+    explain: The driver checks only whether syslog-tls-skip-verify is present, so any value, false included, skips verification.
+
+  - id: e-gelf-level
+    question: How do you send GELF messages over UDP without compression?
+    options:
+      - text: gelf-compression-type=none
+        correct: true
+      - gelf-compression-level=-1
+      - gelf-compression-level=0
+      - gelf-address=tcp://… with gelf-compression-type=gzip
+    explain: Level -1 is the compressor's default level and level 0 still wraps each message in gzip; TCP refuses compression options altogether.
+
+  - id: e-fluentd-match
+    question: "Containers log to Fluentd with `tag=docker.{{.Name}}`. Which Fluentd section prints their events?"
+    options:
+      - text: "`<match docker.**>`"
+        correct: true
+      - "`<match *>`"
+      - "`<match docker>`"
+      - "`<match {{.Name}}>`"
+    explain: "* matches one part of a tag, so docker.web is dropped with no patterns matched; ** matches any number of parts."
+
+  - id: e-cache-opts
+    question: "A GELF container runs with `--log-opt cache-max-size=1k --log-opt cache-max-file=2`. What does its dual logging cache do?"
+    options:
+      - text: It ignores both and uses the local driver's defaults, 5 files of 20 MiB, compressed
+        correct: true
+      - It keeps two files of 1 KB
+      - The container fails to start because gelf does not accept cache options
+      - It disables the cache
+    explain: The cache is created with the container's options, where the local driver reads max-size, max-file and compress without the prefix. Only cache-disabled has an effect.
+
+  - id: e-stopped-logs
+    question: A container used the syslog driver over TCP and has exited. The syslog server is down. Why does `docker logs` fail with connection refused, although the cache file is on disk?
+    options:
+      - text: For a stopped container, docker logs creates the logging driver again, and the driver connects to the server first
+        correct: true
+      - The cache is stored on the syslog server
+      - The cache is deleted when the container exits
+      - docker logs never reads the cache for stopped containers
+    explain: For a running container docker logs uses the driver already open. Once something listens on the port again, the same command reads the cache.
+
+  - id: e-nonblocking
+    question: A container logs to a slow syslog server over TCP in non-blocking mode with max-buffer-size=1m. What is true?
+    options:
+      - text: The application never waits, and lines are dropped silently both before the server and in the local cache when the buffers are full
+        correct: true
+      - Every line reaches the server, just later
+      - The cache keeps every line even if the server misses some
+      - The container is paused while the buffer drains
+    explain: In one run of 200,001 lines, the server got 53,059 and the cache 123,890; the cache has its own 1 MB ring buffer.
 
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
