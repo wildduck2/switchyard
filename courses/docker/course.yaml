@@ -270,6 +270,9 @@ modules:
       - id: cache-backends
         title: "Cache backends"
         objective: "Export and import cache with the inline, registry and local backends and `mode=max`, and know when gha and s3 fit."
+      - id: build-garbage-collection
+        title: "Build cache garbage collection"
+        objective: "Read `docker buildx du`, prune with filters and size limits, and read and configure a builder's garbage collection rules."
       - id: named-build-contexts
         title: "Named build contexts"
         objective: "Replace a base image or add sources with `--build-context`."

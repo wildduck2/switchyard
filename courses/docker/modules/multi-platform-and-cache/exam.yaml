@@ -3,8 +3,8 @@ title: "[[multi-platform-and-cache]] exam: Multi-platform builds and cache"
 intro: |
   The practical part asks you to publish a two-platform image without emulation, merge and promote images in a registry, export a cache that skips a build stage, and set up a builder with its own BuildKit configuration.
 passPercent: 80
-minutes: 25
-draw: 15
+minutes: 28
+draw: 17
 
 questions:
   - id: e-index
@@ -296,6 +296,86 @@ questions:
       - Nothing; cloud builders cannot be pruned
       - The builder is deleted
     explain: The cache is the team's. Build Cloud collects old cache on its own.
+
+  - id: e-gc-plain-prune
+    question: "On the default builder, `docker builder prune -f` leaves the layers of a tagged image and the `docker/dockerfile` frontend in the cache. Why?"
+    options:
+      - text: "A prune without `--all` skips shared records, which an image still uses, and frontend and internal records"
+        correct: true
+      - Records younger than 48 hours are protected
+      - The frontend and the layers are still in use by the builder
+      - "`docker builder prune` only removes cache mounts"
+    explain: "Remove the image to unshare its layers, or add `--all`."
+
+  - id: e-gc-reserved
+    question: "A 25 MB cache whose biggest record is 13 MB is pruned with `--reserved-space 10mb` and no other limit. What is left?"
+    options:
+      - The whole cache
+      - About 10 MB
+      - text: Nothing
+        correct: true
+      - Only the 13 MB record
+    explain: "On its own, the reserved space becomes the target. Records are deleted whole until the cache is below 10 MiB, and the 13 MB record is over it by itself."
+
+  - id: e-gc-units
+    question: "How many bytes is `--max-used-space 5mb`?"
+    options:
+      - "5,000,000"
+      - text: "5,242,880"
+        correct: true
+      - "5,000,000, or 5,242,880 with `5MiB`"
+      - It depends on the builder's driver
+    explain: "Buildx, BuildKit and the Engine read sizes with `units.RAMInBytes`, which is binary whatever the letters. `du` prints decimal MB."
+
+  - id: e-gc-timing
+    question: "When does BuildKit run garbage collection?"
+    options:
+      - Every hour, on a timer
+      - Only when the disk is full
+      - text: "One second after it starts and one second after each build, at most once a minute"
+        correct: true
+      - Only when `docker buildx prune` runs
+    explain: "`throttle.After(time.Minute, c.gc)` runs a pass at once and merges later calls into one more pass a minute later. A builder nobody uses does not run GC again."
+
+  - id: e-gc-keepduration
+    question: "How do you give a `daemon.json` GC rule a keep duration of 7 days?"
+    options:
+      - "`\"keepDuration\": \"168h\"`"
+      - "`\"keepDuration\": [\"168h\"]`"
+      - text: "`\"filter\": [\"until=168h\"]`"
+        correct: true
+      - It cannot have one
+    explain: "`daemon.json` rules have `all`, `filter` and the three limits. `keepDuration` is ignored there, although the docs' example uses it; `until` in the filter becomes the rule's keep duration."
+
+  - id: e-gc-docs-filter
+    question: "A `daemon.json` rule has `\"filter\": [\"type=source.local,type=exec.cachemount\"]`. What happens?"
+    options:
+      - The rule deletes contexts and cache mounts
+      - The Engine refuses to start
+      - text: "Every GC pass fails to parse the filter and stops, so no rule runs"
+        correct: true
+      - Only the first type is used
+    explain: "The Engine turns it into `type==source.local,type=exec.cachemount`, and BuildKit refuses the bare `=`. A pass stops at the first failing rule. Two values for one key in separate items stop the Engine from starting instead."
+
+  - id: e-gc-standalone
+    question: "With no configuration, how much disk space may a `docker-container` builder's cache use before rules 1 to 3 delete, on a 500 GB disk?"
+    options:
+      - 60% of the disk, 300 GB
+      - 80% of the disk, 400 GB
+      - text: "100 GB: 80% of the disk, but at most 100 GB"
+        correct: true
+      - 20 GB
+    explain: "From BuildKit's source: reserved 10% up to 10 GB, maximum 80% up to 100 GB, free space 20%. The docs' table says 60%."
+
+  - id: e-gc-bool-filter
+    question: "Which command lists only the shared build cache records?"
+    options:
+      - "`docker buildx du --filter shared`"
+      - "`docker buildx du --filter shared=true`"
+      - text: "`docker buildx du --format '{{.ID}} {{.Shared}}' | grep true`"
+        correct: true
+      - "`docker buildx du --filter private!=true`"
+    explain: "Buildx refuses a bare `shared`, and `shared=true` matches nothing because BuildKit only tests the key's presence. Read the `.Shared` field instead."
 
 practical:
   intro: Starting resets the sandbox, so earlier containers and builders do not get in the way. Each task has its own folder under /root/lab/mp/exam.

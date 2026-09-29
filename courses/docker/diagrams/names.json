@@ -104,6 +104,7 @@
   "net-debug-ladder",
   "cross-compile",
   "cache-backends",
+  "gc-rules",
   "imagetools-merge",
   "build-drivers",
   "named-contexts",
