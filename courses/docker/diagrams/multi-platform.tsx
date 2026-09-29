@@ -215,3 +215,44 @@ export function NamedContexts({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** the four default garbage collection rules of the docker driver, run in order */
+export function GcRules({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 370"
+      label="The docker driver's four default garbage collection rules, run in order on every pass: rule 0 deletes build contexts, cache mounts and Git checkouts unused for 48 hours while they pass 2.96 GiB; rule 1 deletes unshared records unused for 60 days while the cache is over its limits; rule 2 deletes unshared records of any age while it is over its limits; rule 3 deletes any record, shared and internal ones too, while it is over its limits"
+      caption={caption}
+    >
+      <Text x={10} y={20} muted size={11}>
+        which records
+      </Text>
+      <Text x={395} y={20} muted size={11}>
+        not used for
+      </Text>
+      <Text x={560} y={20} muted size={11}>
+        deleted while the cache is
+      </Text>
+
+      <Box x={10} y={34} w={370} h={66} tone="accent" label="rule 0: easy to recreate" sub="build contexts, cache mounts, Git checkouts" />
+      <Box x={395} y={34} w={150} h={66} tone="plain" label="48 hours" />
+      <Box x={560} y={34} w={190} h={66} tone="plain" label="over 2.96 GiB" sub="13.8% of the reserved space" />
+
+      <Box x={10} y={116} w={370} h={66} tone="plain" label="rule 1: unshared records" sub="no image uses their layers" />
+      <Box x={395} y={116} w={150} h={66} tone="plain" label="60 days" />
+      <Box x={560} y={116} w={190} h={66} tone="plain" label="over the limits" sub="reserved, max used, min free" />
+
+      <Box x={10} y={198} w={370} h={66} tone="plain" label="rule 2: unshared records" sub="no image uses their layers" />
+      <Box x={395} y={198} w={150} h={66} tone="muted" label="any age" />
+      <Box x={560} y={198} w={190} h={66} tone="plain" label="over the limits" sub="reserved, max used, min free" />
+
+      <Box x={10} y={280} w={370} h={66} tone="strong" label="rule 3: every record" sub="shared, frontend and internal too (All: true)" />
+      <Box x={395} y={280} w={150} h={66} tone="muted" label="any age" />
+      <Box x={560} y={280} w={190} h={66} tone="plain" label="over the limits" sub="reserved, max used, min free" />
+
+      <Text x={10} y={364} muted size={11}>
+        each rule deletes only until the cache fits; the next rule starts from what is left
+      </Text>
+    </Figure>
+  )
+}

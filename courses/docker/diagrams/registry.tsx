@@ -8,16 +8,18 @@ import { DockerAgent, DockerSandbox, McpGateway, McpToolkit, ModelRunner } from 
 import {
   AuthSecrets,
   BuildInspection,
+  BuilderChoice,
   BuildMounts,
   BuildToolVariables,
   BuildVariables,
   BuildxBuilders,
+  CacheSharing,
   Exporters,
   LayerCompression,
   MultiStage,
   ReproducibleBuilds,
 } from "./buildkit"
-import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
+import { BuildDrivers, CacheBackends, CrossCompile, GcRules, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
 import { AuthzFlow, EciBoundary, IccBridge, RootlessMode, UsernsRemap } from "./engine-hardening"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
@@ -89,8 +91,10 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "build-cache": BuildCache,
   "add-sources": AddSources,
   "buildx-builders": BuildxBuilders,
+  "builder-choice": BuilderChoice,
   "multi-stage": MultiStage,
   "build-mounts": BuildMounts,
+  "cache-sharing": CacheSharing,
   exporters: Exporters,
   "build-variables": BuildVariables,
   "build-tool-variables": BuildToolVariables,
@@ -172,6 +176,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "net-debug-ladder": NetDebugLadder,
   "cross-compile": CrossCompile,
   "cache-backends": CacheBackends,
+  "gc-rules": GcRules,
   "imagetools-merge": ImagetoolsMerge,
   "build-drivers": BuildDrivers,
   "named-contexts": NamedContexts,

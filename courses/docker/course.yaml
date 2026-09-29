@@ -233,8 +233,8 @@ modules:
         title: "Build arguments and scope"
         objective: "Parameterize builds with `ARG`, trace its scope and cache effects, and use the platform, proxy and `BUILDKIT_*` arguments."
       - id: cache-and-bind-mounts
-        title: "RUN cache mounts and bind mounts"
-        objective: "Speed up and slim builds with `RUN --mount=type=cache` and `RUN --mount=type=bind`."
+        title: "RUN cache, bind and tmpfs mounts"
+        objective: "Speed up and slim builds with cache, bind and tmpfs mounts: cache ids, sharing, owners and seeds, what reruns a step, every way a cache ends up empty, and what a bind mount uploads."
       - id: build-secrets
         title: "Build secrets"
         objective: "Give a build credentials with secret mounts, SSH agents and Git and HTTP authentication secrets, without leaving them in layers, history, provenance, logs or cache."
@@ -270,6 +270,9 @@ modules:
       - id: cache-backends
         title: "Cache backends"
         objective: "Export and import cache with the inline, registry and local backends and `mode=max`, and know when gha and s3 fit."
+      - id: build-garbage-collection
+        title: "Build cache garbage collection"
+        objective: "Read `docker buildx du`, prune with filters and size limits, and read and configure a builder's garbage collection rules."
       - id: named-build-contexts
         title: "Named build contexts"
         objective: "Replace a base image or add sources with `--build-context`."

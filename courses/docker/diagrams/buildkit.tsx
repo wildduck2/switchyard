@@ -49,6 +49,56 @@ export function BuildxBuilders({ caption }: { caption?: string }) {
   )
 }
 
+/** the order buildx follows to pick the builder for a command */
+export function BuilderChoice({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 330"
+      label="Which builder a command uses: --builder, then BUILDX_BUILDER, then the context's builder for docker build, else the builder picked with docker buildx use"
+      caption={caption}
+    >
+      <Text x={10} y={20} muted size={11}>
+        checked from top to bottom, the first match wins
+      </Text>
+      <Box x={10} y={34} w={420} h={58} tone="strong" label="1. --builder NAME" sub="on the command line" mono />
+      <Arrow
+        points={[
+          [430, 63],
+          [500, 63],
+        ]}
+      />
+      <Box x={500} y={34} w={250} h={58} tone="accent" label="builder NAME" />
+
+      <Box x={10} y={108} w={420} h={58} tone="strong" label="2. BUILDX_BUILDER=NAME" sub="in the environment" mono />
+      <Arrow
+        points={[
+          [430, 137],
+          [500, 137],
+        ]}
+      />
+      <Box x={500} y={108} w={250} h={58} tone="accent" label="builder NAME" />
+
+      <Box x={10} y={182} w={420} h={58} tone="muted" label="3. docker build, image build, bake, builder" sub="the CLI sets BUILDX_BUILDER to the context" />
+      <Arrow
+        points={[
+          [430, 211],
+          [500, 211],
+        ]}
+      />
+      <Box x={500} y={182} w={250} h={58} tone="success" label="the context's builder" sub="default" mono />
+
+      <Box x={10} y={256} w={420} h={58} tone="muted" label="4. docker buildx …, docker compose" sub="read ~/.docker/buildx/current" />
+      <Arrow
+        points={[
+          [430, 285],
+          [500, 285],
+        ]}
+      />
+      <Box x={500} y={256} w={250} h={58} tone="plain" label="the builder from buildx use" sub="or the context's builder if none" />
+    </Figure>
+  )
+}
+
 /** a build stage with tools feeds only its output into a small runtime stage */
 export function MultiStage({ caption }: { caption?: string }) {
   return (
@@ -92,10 +142,12 @@ export function BuildMounts({ caption }: { caption?: string }) {
       sub: "read-only unless rw; writes discarded",
       tone: "accent",
     },
+    { m: "--mount=type=tmpfs", what: "an empty folder in memory", left: "nothing in the image", sub: "gone when the step ends", tone: "plain" },
     { m: "--mount=type=secret", what: "a secret at /run/secrets/<id>", left: "nothing anywhere", sub: "not in layers, history or cache", tone: "warning" },
+    { m: "--mount=type=ssh", what: "the client's SSH agent socket", left: "nothing anywhere", sub: "keys never leave the agent", tone: "warning" },
   ] as const
   return (
-    <Figure viewBox="0 0 760 240" label="RUN mounts: cache, bind and secret, and what each leaves in the image" caption={caption}>
+    <Figure viewBox="0 0 760 372" label="RUN mounts: cache, bind, tmpfs, secret and ssh, and what each leaves in the image" caption={caption}>
       <Text x={125} y={18} bold size={12}>
         RUN option
       </Text>
@@ -124,6 +176,52 @@ export function BuildMounts({ caption }: { caption?: string }) {
               ]}
             />
             <Box x={520} y={y} w={236} h={48} tone="plain" label={r.left} sub={r.sub} />
+          </g>
+        )
+      })}
+    </Figure>
+  )
+}
+
+/** two builds that use one cache mount at the same time, under each sharing mode */
+export function CacheSharing({ caption }: { caption?: string }) {
+  const rows = [
+    { m: "sharing=shared", note: "the default", cache: "one folder", sub: "both builds write to it at once", tone: "accent", locked: false },
+    { m: "sharing=locked", note: "for apt", cache: "one folder", sub: "one writer at a time", tone: "success", locked: true },
+    { m: "sharing=private", note: "a copy per writer", cache: "two folders", sub: "a new one for the second writer; both kept", tone: "plain", locked: false },
+  ] as const
+  return (
+    <Figure viewBox="0 0 760 276" label="Two builds reach the same cache mount: shared, locked and private" caption={caption}>
+      <Text x={80} y={18} bold size={12}>
+        sharing
+      </Text>
+      <Text x={365} y={18} bold size={12}>
+        two builds at once, time →
+      </Text>
+      <Text x={665} y={18} bold size={12}>
+        cache folders
+      </Text>
+      {rows.map((r, i) => {
+        const y = 32 + i * 80
+        return (
+          <g key={r.m}>
+            <Box x={10} y={y} w={140} h={60} tone="strong" label={r.m} sub={r.note} mono />
+            <Box x={170} y={y} w={250} h={26} tone="accent" label="build 1" />
+            {r.locked ? (
+              <>
+                <Box x={200} y={y + 34} w={220} h={26} tone="plain" label="build 2 waits" dashed />
+                <Box x={420} y={y + 34} w={140} h={26} tone="accent" label="build 2" />
+              </>
+            ) : (
+              <Box x={200} y={y + 34} w={250} h={26} tone="accent" label="build 2" />
+            )}
+            <Arrow
+              points={[
+                [r.locked ? 560 : 450, y + 30],
+                [580, y + 30],
+              ]}
+            />
+            <Box x={580} y={y} w={170} h={60} tone={r.tone} label={r.cache} sub={r.sub} />
           </g>
         )
       })}
