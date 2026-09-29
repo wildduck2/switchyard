@@ -453,7 +453,7 @@ modules:
         objective: "Extract exactly the log lines you need from a container."
       - id: logging-drivers
         title: "Logging drivers and rotation"
-        objective: "Choose a logging driver and prevent logs from filling the disk."
+        objective: "Read the files json-file and local write, rotate and compress them, add labels, environment variables and tags to log lines, and set daemon-wide defaults."
       - id: inspect-and-templates
         title: "Inspect and Go templates"
         objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."

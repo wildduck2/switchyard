@@ -37,7 +37,7 @@ import {
   ComposeSecretDelivery,
   ComposeWatchActions,
 } from "./compose-in-depth"
-import { DebugSidecar, ExitTriage, LogFlow, Metrics } from "./debugging"
+import { DebugSidecar, ExitTriage, LogFlow, LogRotation, Metrics } from "./debugging"
 import {
   AddressPools,
   DaemonDebugTools,
@@ -129,6 +129,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "compose-project-name": ComposeProjectName,
   "compose-bridge-flow": ComposeBridgeFlow,
   "log-flow": LogFlow,
+  "log-rotation": LogRotation,
   "debug-sidecar": DebugSidecar,
   "exit-triage": ExitTriage,
   metrics: Metrics,

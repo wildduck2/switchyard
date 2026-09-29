@@ -55,6 +55,7 @@
   "compose-project-name",
   "compose-bridge-flow",
   "log-flow",
+  "log-rotation",
   "debug-sidecar",
   "exit-triage",
   "metrics",

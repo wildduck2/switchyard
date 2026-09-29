@@ -200,3 +200,63 @@ export function Metrics({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** json-file rotation with max-size=1k and max-file=3: the current file, then .1, then .2, and older lines deleted */
+export function LogRotation({ caption }: { caption?: string }) {
+  const files = [
+    { x: 10, name: "<id>-json.log", sub: "625 B, ends at line 100", tone: "success" },
+    { x: 200, name: "<id>-json.log.1", sub: "1010 B", tone: "plain" },
+    { x: 390, name: "<id>-json.log.2", sub: "1012 B, starts at line 67", tone: "plain" },
+    { x: 580, name: "deleted", sub: "lines 1-66", tone: "danger" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 220"
+      label="With max-size=1k and max-file=3, new lines go to the current file; when it passes 1k it becomes .1, .1 becomes .2, and the old .2 is deleted, so only the newest three files remain"
+      caption={caption}
+    >
+      <Text x={380} y={20} bold size={12}>
+        --log-opt max-size=1k --log-opt max-file=3, after 100 lines
+      </Text>
+      {files.map((f) => (
+        <Box key={f.name} x={f.x} y={50} w={170} h={70} tone={f.tone} label={f.name} sub={f.sub} mono dashed={f.name === "deleted"} />
+      ))}
+      <Arrow
+        points={[
+          [180, 85],
+          [200, 85],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [370, 85],
+          [390, 85],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [560, 85],
+          [580, 85],
+        ]}
+        tone="strong"
+      />
+      <Text x={95} y={140} muted size={11}>
+        newest, being written
+      </Text>
+      <Text x={475} y={140} muted size={11}>
+        oldest kept
+      </Text>
+      <Box
+        x={10}
+        y={160}
+        w={740}
+        h={48}
+        tone="plain"
+        label="compress=true gzips .1 and .2; the local driver does this by default"
+        sub="docker logs reads all kept files, compressed or not, oldest first"
+      />
+    </Figure>
+  )
+}

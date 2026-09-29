@@ -3,8 +3,8 @@ title: "[[debugging]] exam: Debugging and observability"
 intro: |
   The practical part gives you containers to investigate and one to repair, graded by what you find and fix.
 passPercent: 80
-minutes: 20
-draw: 15
+minutes: 24
+draw: 18
 
 questions:
   - id: e-captured
@@ -296,6 +296,66 @@ questions:
       - "`docker stats --no-stream`"
       - "`docker events`"
     explain: The Engine's endpoint counts containers and actions, not their resources, and docker stats shows one moment.
+
+  - id: e-other-driver-opts
+    question: "daemon.json sets `log-driver` to `local` with `max-size` 10m. A container is created with `--log-driver json-file` and no options. What does its LogConfig hold?"
+    options:
+      - text: "`{\"Type\":\"json-file\",\"Config\":{}}`: the daemon's options reach only containers of its own driver"
+        correct: true
+      - "json-file with max-size 10m"
+      - "local with max-size 10m, since daemon.json wins"
+      - The create fails because the drivers differ
+    explain: mergeAndVerifyLogConfig copies the daemon's log-opts only when the container's driver is the daemon's default.
+
+  - id: e-bad-size
+    question: "`docker create --log-opt max-size=abc busybox true` prints a container ID. When is the mistake reported?"
+    options:
+      - text: "At `docker start`: failed to initialize logging driver: invalid size: 'abc'"
+        correct: true
+      - Never; the option is ignored
+      - At the first line the container writes
+      - At `docker logs`
+    explain: Option names are checked at creation, values when the driver starts with the container.
+
+  - id: e-rotated-size
+    question: "With `max-size=1k` and `max-file=3`, the rotated json-file files are 1010 and 1012 bytes. Why above 1,000?"
+    options:
+      - text: The size is checked before each write, and the file rotates once it has reached 1k
+        correct: true
+      - "1k means 1,024 bytes"
+      - Rotation happens once a second
+      - Compression adds a header
+    explain: "`1k` is 1,000 bytes; the last entry written before the check pushes the file past it."
+
+  - id: e-details
+    question: "Which command prints the labels, environment variables and tag each log line carries?"
+    options:
+      - text: "`docker logs --details app`"
+        correct: true
+      - "`docker logs -t app`"
+      - "`docker inspect --format '{{.LogPath}}' app`"
+      - "`docker logs --attrs app`"
+    explain: "--details prints key=value pairs, sorted and URL-escaped, before each line."
+
+  - id: e-tag-fields
+    question: "`--log-opt tag={{.Hostname}}` is set on a container started with `--hostname web`. What does the tag hold?"
+    options:
+      - text: The host name of the machine running the daemon
+        correct: true
+      - "`web`"
+      - The container's short ID
+      - The template fails, since Hostname is not a documented field
+    explain: Hostname and Command are tag fields the docs do not list; Hostname is the daemon host's name.
+
+  - id: e-local-format
+    question: Why does the local driver keep about twice as many lines as json-file in the same max-size?
+    options:
+      - text: It stores each line as a small Protocol Buffers message with its length, not a JSON object with field names
+        correct: true
+      - It drops stderr
+      - It compresses the current file too
+      - It stores only the first 16 KiB of each line
+    explain: With max-size=1k and max-file=3, local kept 71 of 100 short lines where json-file kept 34.
 
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
