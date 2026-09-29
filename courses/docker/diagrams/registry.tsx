@@ -6,6 +6,7 @@ import { DesktopArch, DesktopFileShare, DesktopNetwork } from "./desktop"
 import { WindowsImageMatch, WindowsIsolation, WindowsNetworks, WindowsStack } from "./windows"
 import { DockerAgent, DockerSandbox, McpGateway, McpToolkit, ModelRunner } from "./ai"
 import {
+  AuthSecrets,
   BuildInspection,
   BuildMounts,
   BuildToolVariables,
@@ -95,6 +96,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "build-tool-variables": BuildToolVariables,
   "reproducible-builds": ReproducibleBuilds,
   "layer-compression": LayerCompression,
+  "auth-secrets": AuthSecrets,
   "build-inspection": BuildInspection,
   "writable-layer": WritableLayer,
   "mount-types": MountTypes,

@@ -218,6 +218,64 @@ export function LayerCompression({ caption }: { caption?: string }) {
   )
 }
 
+/** the order BuildKit looks for Git and HTTP authentication secrets, and which one is sent */
+export function AuthSecrets({ caption }: { caption?: string }) {
+  const git = [
+    { label: "GIT_AUTH_HEADER.<host>", sub: "this host only; <host> keeps its port" },
+    { label: "GIT_AUTH_TOKEN.<host>", sub: "sent as basic x-access-token:<token>" },
+    { label: "GIT_AUTH_HEADER", sub: "any host; sent as it is" },
+    { label: "GIT_AUTH_TOKEN", sub: "any host; basic x-access-token:<token>" },
+  ]
+  const http = [
+    { label: "HTTP_AUTH_HEADER_<hostname>", sub: "hostname without the port; sent as it is" },
+    { label: "HTTP_AUTH_TOKEN_<hostname>", sub: "sent as Bearer <token>" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 400"
+      label="For a Git context or ADD of a Git URL, BuildKit looks for GIT_AUTH_HEADER.host, GIT_AUTH_TOKEN.host, GIT_AUTH_HEADER and GIT_AUTH_TOKEN in that order and sends only the first one that exists; for an ADD download it sets HTTP_AUTH_HEADER_hostname and then HTTP_AUTH_TOKEN_hostname, so the token wins when both exist"
+      caption={caption}
+    >
+      <Text x={190} y={22} bold size={13} anchor="middle">
+        Git: a context or ADD of a .git URL
+      </Text>
+      <Text x={570} y={22} bold size={13} anchor="middle">
+        HTTP: ADD of any other URL
+      </Text>
+      {git.map((g, i) => {
+        const y = 36 + i * 70
+        return (
+          <g key={g.label}>
+            <Box x={10} y={y} w={360} h={54} tone="plain" label={g.label} sub={g.sub} mono />
+            <Arrow
+              points={[
+                [190, y + 54],
+                [190, y + 70],
+              ]}
+            />
+          </g>
+        )
+      })}
+      <Box x={10} y={316} w={360} h={70} tone="danger" label="the first one that exists is sent" sub="even when it is wrong; the rest are never tried" />
+      {http.map((h, i) => {
+        const y = 36 + i * 70
+        return (
+          <g key={h.label}>
+            <Box x={390} y={y} w={360} h={54} tone="plain" label={h.label} sub={h.sub} mono />
+            <Arrow
+              points={[
+                [570, y + 54],
+                [570, i === http.length - 1 ? 316 : y + 70],
+              ]}
+            />
+          </g>
+        )
+      })}
+      <Box x={390} y={316} w={360} h={70} tone="accent" label="each one that exists is set, in turn" sub="so the token, set last, wins" />
+    </Figure>
+  )
+}
+
 /** which tool answers which question, from before a build to after it */
 export function BuildInspection({ caption }: { caption?: string }) {
   const rows = [

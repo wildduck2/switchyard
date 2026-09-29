@@ -26,6 +26,7 @@
   "build-tool-variables",
   "reproducible-builds",
   "layer-compression",
+  "auth-secrets",
   "build-inspection",
   "writable-layer",
   "mount-types",

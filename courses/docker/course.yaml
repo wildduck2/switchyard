@@ -237,7 +237,7 @@ modules:
         objective: "Speed up and slim builds with `RUN --mount=type=cache` and `RUN --mount=type=bind`."
       - id: build-secrets
         title: "Build secrets"
-        objective: "Use credentials during a build without leaving them in layers, metadata, or cache."
+        objective: "Give a build credentials with secret mounts, SSH agents and Git and HTTP authentication secrets, without leaving them in layers, history, provenance, logs or cache."
       - id: outputs-and-exporters
         title: "Build outputs and exporters"
         objective: "Send a build's result to the image store, a registry, an OCI or `docker load` file, a folder or a tar file, and choose its names, compression, media types and annotations."

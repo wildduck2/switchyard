@@ -3,8 +3,8 @@ title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
 intro: |
   The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
 passPercent: 80
-minutes: 25
-draw: 18
+minutes: 28
+draw: 20
 
 questions:
   - id: e-buildx-buildkit
@@ -426,6 +426,86 @@ questions:
       - It is stored on the image manifest
       - The build fails
     explain: "Push the image, and read annotations back with `docker buildx imagetools inspect --raw`."
+
+  - id: e-secret-bare-id
+    question: "`API_TOKEN` is not set in your shell, and the current folder has a file named `API_TOKEN`. What does `docker build --secret id=API_TOKEN .` pass?"
+    options:
+      - text: The contents of the file `API_TOKEN`
+        correct: true
+      - An empty secret
+      - Nothing; the build fails because no source was given
+      - The literal text `API_TOKEN`
+    explain: "With no `src` and no `env`, the client reads the environment variable of that name when it is set, and otherwise a file named after the id."
+
+  - id: e-secret-empty-env
+    question: "`--secret id=npm,env=NPM_TOKEN` is passed, but `NPM_TOKEN` is not set. What does the step's `/run/secrets/npm` hold?"
+    options:
+      - text: Nothing; it is an empty file, and the build goes on
+        correct: true
+      - The build fails before it starts
+      - The file does not exist
+      - The text `NPM_TOKEN`
+    explain: "An explicit `env=` is read without checking that the variable exists, so the secret is empty. Check with `test -s` in the step."
+
+  - id: e-secret-provenance
+    question: What does max-mode provenance record about a build's secret mounts?
+    options:
+      - text: Each secret's id, and whether it was optional, but never its value
+        correct: true
+      - Each secret's value, base64-encoded
+      - Nothing at all
+      - Only the secrets marked `required=true`
+    explain: "The ids are under `buildDefinition.externalParameters.request.secrets`. Build argument values, in contrast, are recorded in max mode."
+
+  - id: e-ssh-key-file
+    question: "Which `--ssh` value gives a build a key without an SSH agent running?"
+    options:
+      - text: "`--ssh default=/path/to/private_key`, for a key with no passphrase"
+        correct: true
+      - "`--ssh default=/path/to/private_key.pub`"
+      - "`--ssh default` with `SSH_AUTH_SOCK` unset"
+      - "`--secret id=ssh,src=/path/to/private_key`"
+    explain: "Buildx reads the key file and serves it from its own agent. Public keys give `ssh: no key found`, and keys with a passphrase are refused."
+
+  - id: e-ssh-context
+    question: "`docker build ssh://git@git.example.com/acme-corp/app.git` has no `--ssh` flag. What happens?"
+    options:
+      - text: Buildx forwards the agent in `SSH_AUTH_SOCK` as `default` by itself
+        correct: true
+      - The clone fails because no key was forwarded
+      - Buildx copies `~/.ssh` into the build
+      - The builder uses its own SSH keys
+    explain: "When the context is an SSH Git address and no `--ssh` was given, Buildx adds `--ssh default`. With no agent, it fails with `make sure SSH_AUTH_SOCK is set`."
+
+  - id: e-add-ssh-hostkey
+    question: How is the server's host key checked when `ADD` fetches a repository over SSH?
+    options:
+      - text: The frontend scans the server's key at build time and trusts it, or turns checking off if the scan fails
+        correct: true
+      - Against the client's `~/.ssh/known_hosts`
+      - Against a `known_hosts` file in the build context
+      - "It fails with `Host key verification failed`"
+    explain: "So `ADD` over SSH trusts whichever server answers. To check the server, clone in `RUN` with a verified `known_hosts`, or pin the commit with `--checksum`."
+
+  - id: e-git-auth-token-header
+    question: "What `Authorization` header does BuildKit send for a Git fetch when the secret `GIT_AUTH_TOKEN` holds `abc`?"
+    options:
+      - text: "`basic` followed by the base64 of `x-access-token:abc`"
+        correct: true
+      - "`Bearer abc`"
+      - "`token abc`"
+      - "`abc`"
+    explain: "`GIT_AUTH_HEADER` is sent as it is, and the `HTTP_AUTH_TOKEN_<hostname>` secrets for plain `ADD` downloads become `Bearer <token>`."
+
+  - id: e-http-auth-host
+    question: "`ADD http://files.example.com:8080/tool.tgz /` needs a token. Which secret id does BuildKit use?"
+    options:
+      - text: "`HTTP_AUTH_TOKEN_files.example.com`"
+        correct: true
+      - "`HTTP_AUTH_TOKEN_files.example.com:8080`"
+      - "`GIT_AUTH_TOKEN.files.example.com:8080`"
+      - "`HTTP_AUTH_TOKEN`"
+    explain: "The HTTP source appends the hostname without the port. The Git source, in contrast, keeps the port in `GIT_AUTH_TOKEN.<host>`."
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.
