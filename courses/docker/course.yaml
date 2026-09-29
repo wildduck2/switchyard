@@ -221,7 +221,7 @@ modules:
     aliases: [m05]
     part: Building images
     title: "Advanced builds with BuildKit"
-    outcome: "Use Buildx and BuildKit features: builders, multi-stage builds, build arguments, cache and bind mounts, build secrets, and exporters."
+    outcome: "Use Buildx and BuildKit features: builders, multi-stage builds, build arguments, cache and bind mounts, build secrets, exporters, the build tool's environment variables, and reproducible builds."
     lessons:
       - id: buildx-and-builders
         title: "Buildx, BuildKit, and builders"
@@ -231,19 +231,25 @@ modules:
         objective: "Separate build tooling from the runtime image and build specific stages."
       - id: build-arguments
         title: "Build arguments and scope"
-        objective: "Parameterize builds with `ARG`, including the base image, and read platform arguments."
+        objective: "Parameterize builds with `ARG`, trace its scope and cache effects, and use the platform, proxy and `BUILDKIT_*` arguments."
       - id: cache-and-bind-mounts
         title: "RUN cache mounts and bind mounts"
         objective: "Speed up and slim builds with `RUN --mount=type=cache` and `RUN --mount=type=bind`."
       - id: build-secrets
         title: "Build secrets"
-        objective: "Use credentials during a build without leaving them in layers, metadata, or cache."
+        objective: "Give a build credentials with secret mounts, SSH agents and Git and HTTP authentication secrets, without leaving them in layers, history, provenance, logs or cache."
       - id: outputs-and-exporters
         title: "Build outputs and exporters"
-        objective: "Send build results to the image store, a registry, or the local filesystem."
+        objective: "Send a build's result to the image store, a registry, an OCI or `docker load` file, a folder or a tar file, and choose its names, compression, media types and annotations."
       - id: inspecting-and-debugging-builds
         title: "Inspecting and debugging builds"
         objective: "Diagnose builds with --call, plain progress, buildx history, --metadata-file and buildx debug."
+      - id: build-tool-variables
+        title: "Configuring Buildx with environment variables"
+        objective: "Change the progress display, the builder, Git labels and provenance, the metadata file, loading, attestations and remote Bake files with `BUILDKIT_*` and `BUILDX_*` variables."
+      - id: reproducible-builds
+        title: "Reproducible builds"
+        objective: "Make two builds of the same source give the same digest with `SOURCE_DATE_EPOCH`, `rewrite-timestamp` and a source policy, and compare the right digest when provenance is attached."
   - id: multi-platform-and-cache
     part: Building images
     title: "Multi-platform builds and cache"

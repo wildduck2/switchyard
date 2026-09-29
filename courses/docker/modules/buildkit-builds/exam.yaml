@@ -3,8 +3,8 @@ title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
 intro: |
   The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
 passPercent: 80
-minutes: 20
-draw: 15
+minutes: 28
+draw: 20
 
 questions:
   - id: e-buildx-buildkit
@@ -296,6 +296,216 @@ questions:
       - A container from the last image that built successfully
       - The build retried with `--no-cache`
     explain: It is experimental, so it needs `BUILDX_EXPERIMENTAL=1`, and it needs a terminal.
+
+  - id: e-progress-var
+    question: "CI exports `BUILDKIT_PROGRESS=rawjson`, and one script runs `docker build --progress=plain .`. What does that build print?"
+    options:
+      - text: "Plain text: Buildx reads the variable only when `--progress` is left at `auto`"
+        correct: true
+      - JSON, because the environment wins over the flag
+      - Both formats, one after the other
+      - An error about two progress modes
+    explain: "The flag decides whenever it is given. Leave it out to let the variable choose."
+
+  - id: e-no-default-load
+    question: "A job sets `BUILDX_NO_DEFAULT_LOAD=yes`, yet builds still end up in the image store. Why?"
+    options:
+      - text: "The value is read with `strconv.ParseBool`, which rejects `yes`, so the variable is ignored"
+        correct: true
+      - The variable only affects Bake
+      - It only works on the `docker` driver
+      - "`yes` means the same as loading"
+    explain: "Use `1` or `true`. Values such as `yes` and `on` are not booleans to Go."
+
+  - id: e-git-dirty
+    question: "`BUILDX_GIT_LABELS=1` is set and the working tree has an uncommitted change. What does the image's revision label hold?"
+    options:
+      - text: "The commit hash alone; `-dirty` is appended only when `BUILDX_GIT_CHECK_DIRTY` is also true"
+        correct: true
+      - The commit hash with `-dirty`
+      - Nothing, because Buildx skips labels for a dirty tree
+      - The word `dirty`
+    explain: "The dirty check runs `git status`, which is why it is a separate switch."
+
+  - id: e-epoch-clamp
+    question: "`SOURCE_DATE_EPOCH` is 1700000000 (November 2023) and the output has `rewrite-timestamp=true`. A file the build adds is dated 2020. What time does it have in the layer?"
+    options:
+      - text: "Still 2020: `rewrite-timestamp` only lowers times that are later than the epoch"
+        correct: true
+      - The epoch, like every other file
+      - The time of the build
+      - "1970-01-01"
+    explain: "It clamps, it does not set. Only times after the epoch become the epoch."
+
+  - id: e-epoch-empty
+    question: "A workflow computes `SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` in a job that never ran `actions/checkout`. What happens?"
+    options:
+      - text: "`git log` fails, the variable is empty, and the build ignores an empty value without a warning, so the image carries the build's own time"
+        correct: true
+      - The build fails with an invalid epoch
+      - The epoch becomes 0, so every time is 1970
+      - Buildx reads the time from the Git context instead
+    explain: "Check out the repository first, or set `SOURCE_DATE_EPOCH: context` on the build action."
+
+  - id: e-repro-digest
+    question: "Two builds of the same commit with `SOURCE_DATE_EPOCH` and `rewrite-timestamp=true`, and Buildx's default provenance, give two different tag digests. What should you compare?"
+    options:
+      - text: "The platform's image manifest digest inside the index: the provenance attestation, and so the index, differs between runs"
+        correct: true
+      - The config digest only
+      - Nothing; the build is not reproducible
+      - The digest of the first layer
+    explain: "Even `mode=min` provenance records details of each run. Compare the image manifest, or build with `--provenance=false`."
+
+  - id: e-source-policy
+    question: "Which source policy action rewrites `docker-image://docker.io/library/alpine:3.22` to a reference with a fixed digest?"
+    options:
+      - text: "`CONVERT`, with the pinned reference as the rule's `updates`"
+        correct: true
+      - "`ALLOW`"
+      - "`DENY`"
+      - "`PIN`"
+    explain: "The rule's selector must match the full identifier; a rule that misses does nothing, silently."
+
+  - id: e-zstd-levels
+    question: "Measured on a real layer, which pair of `compression=zstd` levels always produces the same output?"
+    options:
+      - text: "6 and 9, both `SpeedBetterCompression` in klauspost's `EncoderLevelFromZstd`"
+        correct: true
+      - 5 and 6, as the docs' table says
+      - 9 and 22
+      - 0 and 3
+    explain: "Below 3 is fastest, 3 to 5 default, 6 to 9 better, 10 and above best."
+
+  - id: e-force-compression
+    question: "A build with `--output type=image,name=reg/app:1,push=true,compression=zstd` pushes gzip layers. What was missing?"
+    options:
+      - text: "`force-compression=true`: layers that already had a gzip blob, from the base image or the cache, keep it"
+        correct: true
+      - "`compression-level=3`"
+      - "`oci-mediatypes=true`"
+      - A `docker-container` builder
+    explain: "Only layers without a blob are compressed with what you ask for. With force, a blob of the requested algorithm is reused at whatever level it has."
+
+  - id: e-tag-name
+    question: "`docker buildx build -t reg/a:1 --output type=image,name=reg/b:1,push=true .` runs. What reaches the registry?"
+    options:
+      - text: "Only `reg/a:1`: when tags are given they replace `name=`, without a warning"
+        correct: true
+      - Both names
+      - Only `reg/b:1`
+      - Nothing; the build fails
+    explain: "For several names, repeat `-t`, or quote the `name` field: `'type=image,\"name=reg/a:1,reg/a:latest\",push=true'`."
+
+  - id: e-push-by-digest
+    question: "After `push-by-digest=true`, `crane ls` shows no tags for the repository. How do you find the image?"
+    options:
+      - text: "By the manifest digest, from `containerimage.digest` in the `--metadata-file`"
+        correct: true
+      - It was not pushed; push-by-digest only stores locally
+      - Under the tag `latest`
+      - By the config digest that `-q` printed
+    explain: "The docker driver refuses the option. Pushed digests are later joined under one tag with `docker buildx imagetools create`."
+
+  - id: e-oci-mediatypes
+    question: "`--output type=image,name=reg/app:1,push=true,oci-mediatypes=false` fails with `cannot export attestations`. How do you get a Docker v2 manifest?"
+    options:
+      - text: "Add `--provenance=false`, so there is no attestation that needs OCI media types"
+        correct: true
+      - Add `oci-artifact=false`
+      - Use `compression=gzip`
+      - It is impossible with BuildKit
+    explain: "At compatibility version 30, OCI media types are the default whatever the docs' tables say."
+
+  - id: e-annotation-store
+    question: "An image is built with `-t app:1 --annotation org.opencontainers.image.title=App` on the default builder and never pushed. What happens to the annotation?"
+    options:
+      - text: "It is dropped without an error: the Engine's image store does not keep annotations"
+        correct: true
+      - It becomes a label in the image config
+      - It is stored on the image manifest
+      - The build fails
+    explain: "Push the image, and read annotations back with `docker buildx imagetools inspect --raw`."
+
+  - id: e-secret-bare-id
+    question: "`API_TOKEN` is not set in your shell, and the current folder has a file named `API_TOKEN`. What does `docker build --secret id=API_TOKEN .` pass?"
+    options:
+      - text: The contents of the file `API_TOKEN`
+        correct: true
+      - An empty secret
+      - Nothing; the build fails because no source was given
+      - The literal text `API_TOKEN`
+    explain: "With no `src` and no `env`, the client reads the environment variable of that name when it is set, and otherwise a file named after the id."
+
+  - id: e-secret-empty-env
+    question: "`--secret id=npm,env=NPM_TOKEN` is passed, but `NPM_TOKEN` is not set. What does the step's `/run/secrets/npm` hold?"
+    options:
+      - text: Nothing; it is an empty file, and the build goes on
+        correct: true
+      - The build fails before it starts
+      - The file does not exist
+      - The text `NPM_TOKEN`
+    explain: "An explicit `env=` is read without checking that the variable exists, so the secret is empty. Check with `test -s` in the step."
+
+  - id: e-secret-provenance
+    question: What does max-mode provenance record about a build's secret mounts?
+    options:
+      - text: Each secret's id, and whether it was optional, but never its value
+        correct: true
+      - Each secret's value, base64-encoded
+      - Nothing at all
+      - Only the secrets marked `required=true`
+    explain: "The ids are under `buildDefinition.externalParameters.request.secrets`. Build argument values, in contrast, are recorded in max mode."
+
+  - id: e-ssh-key-file
+    question: "Which `--ssh` value gives a build a key without an SSH agent running?"
+    options:
+      - text: "`--ssh default=/path/to/private_key`, for a key with no passphrase"
+        correct: true
+      - "`--ssh default=/path/to/private_key.pub`"
+      - "`--ssh default` with `SSH_AUTH_SOCK` unset"
+      - "`--secret id=ssh,src=/path/to/private_key`"
+    explain: "Buildx reads the key file and serves it from its own agent. Public keys give `ssh: no key found`, and keys with a passphrase are refused."
+
+  - id: e-ssh-context
+    question: "`docker build ssh://git@git.example.com/acme-corp/app.git` has no `--ssh` flag. What happens?"
+    options:
+      - text: Buildx forwards the agent in `SSH_AUTH_SOCK` as `default` by itself
+        correct: true
+      - The clone fails because no key was forwarded
+      - Buildx copies `~/.ssh` into the build
+      - The builder uses its own SSH keys
+    explain: "When the context is an SSH Git address and no `--ssh` was given, Buildx adds `--ssh default`. With no agent, it fails with `make sure SSH_AUTH_SOCK is set`."
+
+  - id: e-add-ssh-hostkey
+    question: How is the server's host key checked when `ADD` fetches a repository over SSH?
+    options:
+      - text: The frontend scans the server's key at build time and trusts it, or turns checking off if the scan fails
+        correct: true
+      - Against the client's `~/.ssh/known_hosts`
+      - Against a `known_hosts` file in the build context
+      - "It fails with `Host key verification failed`"
+    explain: "So `ADD` over SSH trusts whichever server answers. To check the server, clone in `RUN` with a verified `known_hosts`, or pin the commit with `--checksum`."
+
+  - id: e-git-auth-token-header
+    question: "What `Authorization` header does BuildKit send for a Git fetch when the secret `GIT_AUTH_TOKEN` holds `abc`?"
+    options:
+      - text: "`basic` followed by the base64 of `x-access-token:abc`"
+        correct: true
+      - "`Bearer abc`"
+      - "`token abc`"
+      - "`abc`"
+    explain: "`GIT_AUTH_HEADER` is sent as it is, and the `HTTP_AUTH_TOKEN_<hostname>` secrets for plain `ADD` downloads become `Bearer <token>`."
+
+  - id: e-http-auth-host
+    question: "`ADD http://files.example.com:8080/tool.tgz /` needs a token. Which secret id does BuildKit use?"
+    options:
+      - text: "`HTTP_AUTH_TOKEN_files.example.com`"
+        correct: true
+      - "`HTTP_AUTH_TOKEN_files.example.com:8080`"
+      - "`GIT_AUTH_TOKEN.files.example.com:8080`"
+      - "`HTTP_AUTH_TOKEN`"
+    explain: "The HTTP source appends the hostname without the port. The Git source, in contrast, keeps the port in `GIT_AUTH_TOKEN.<host>`."
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.

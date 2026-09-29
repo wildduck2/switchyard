@@ -5,7 +5,18 @@ import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { DesktopArch, DesktopFileShare, DesktopNetwork } from "./desktop"
 import { WindowsImageMatch, WindowsIsolation, WindowsNetworks, WindowsStack } from "./windows"
 import { DockerAgent, DockerSandbox, McpGateway, McpToolkit, ModelRunner } from "./ai"
-import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
+import {
+  AuthSecrets,
+  BuildInspection,
+  BuildMounts,
+  BuildToolVariables,
+  BuildVariables,
+  BuildxBuilders,
+  Exporters,
+  LayerCompression,
+  MultiStage,
+  ReproducibleBuilds,
+} from "./buildkit"
 import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
 import { AuthzFlow, EciBoundary, IccBridge, RootlessMode, UsernsRemap } from "./engine-hardening"
@@ -81,6 +92,11 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "multi-stage": MultiStage,
   "build-mounts": BuildMounts,
   exporters: Exporters,
+  "build-variables": BuildVariables,
+  "build-tool-variables": BuildToolVariables,
+  "reproducible-builds": ReproducibleBuilds,
+  "layer-compression": LayerCompression,
+  "auth-secrets": AuthSecrets,
   "build-inspection": BuildInspection,
   "writable-layer": WritableLayer,
   "mount-types": MountTypes,

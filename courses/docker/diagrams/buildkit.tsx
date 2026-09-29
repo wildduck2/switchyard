@@ -134,28 +134,144 @@ export function BuildMounts({ caption }: { caption?: string }) {
 /** where a build result can go */
 export function Exporters({ caption }: { caption?: string }) {
   const outs = [
-    { l: "image store", s: "default with the docker driver, or --load", t: "success" },
-    { l: "registry", s: "--push, or --output type=registry", t: "accent" },
-    { l: "folder", s: "--output type=local,dest=out", t: "plain" },
-    { l: "tar file", s: "--output type=tar,dest=out.tar", t: "plain" },
+    { l: "image store", s: "the docker driver's default · --load · type=image", t: "success", d: false },
+    { l: "registry", s: "--push · type=registry · type=image,push=true", t: "accent", d: false },
+    { l: "docker load tarball", s: "type=docker,dest=img.tar", t: "plain", d: false },
+    { l: "OCI image layout", s: "type=oci,dest=img.tar · tar=false for a folder", t: "plain", d: false },
+    { l: "folder of files", s: "-o out · type=local,dest=out", t: "plain", d: false },
+    { l: "tar of files", s: "-o - · type=tar,dest=out.tar", t: "plain", d: false },
+    { l: "build cache only", s: "type=cacheonly · a docker-container builder's default", t: "plain", d: true },
   ] as const
   return (
-    <Figure viewBox="0 0 760 250" label="A build's result can go to the image store, a registry, a folder or a tar file" caption={caption}>
-      <Box x={10} y={90} w={200} h={70} tone="strong" label="build result" sub="the final stage, or --target" />
+    <Figure
+      viewBox="0 0 760 420"
+      label="A build's result can go to the image store, a registry, a docker load tarball, an OCI image layout, a folder of files, a tar of files, or only the build cache"
+      caption={caption}
+    >
+      <Box x={10} y={175} w={200} h={70} tone="strong" label="build result" sub="the final stage, or --target" />
       {outs.map((o, i) => {
         const y = 14 + i * 58
         return (
           <g key={o.l}>
             <Arrow
               points={[
-                [210, 125],
+                [210, 210],
                 [300, y + 22],
               ]}
             />
-            <Box x={300} y={y} w={450} h={44} tone={o.t} label={o.l} sub={o.s} />
+            <Box x={300} y={y} w={450} h={44} tone={o.t} label={o.l} sub={o.s} dashed={o.d} />
           </g>
         )
       })}
+    </Figure>
+  )
+}
+
+/** how the image exporter picks the blob it writes for each layer */
+export function LayerCompression({ caption }: { caption?: string }) {
+  const rows = [
+    { when: "no blob yet", sub: "a new layer, first export", to: "compress it now", toSub: "with the type and level you asked for", tone: "accent" },
+    {
+      when: "a blob of the asked-for type",
+      sub: "from the base image or the cache",
+      to: "reuse it",
+      toSub: "at whatever level it was made with",
+      tone: "plain",
+    },
+    {
+      when: "only a blob of another type",
+      sub: "say gzip, when you ask for zstd",
+      to: "reuse it as it is",
+      toSub: "force-compression=true compresses it again",
+      tone: "plain",
+    },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 270"
+      label="For each layer, the image exporter compresses a new layer with the type and level asked for, reuses a blob of the asked-for type at whatever level it was made with, and reuses a blob of another type as it is unless force-compression is set, which compresses it again"
+      caption={caption}
+    >
+      <Box x={10} y={103} w={130} h={64} tone="strong" label="each layer" sub="at export time" />
+      {rows.map((r, i) => {
+        const y = 14 + i * 88
+        return (
+          <g key={r.to}>
+            <Arrow
+              points={[
+                [140, 135],
+                [170, y + 30],
+              ]}
+            />
+            <Box x={170} y={y} w={260} h={60} tone="plain" label={r.when} sub={r.sub} />
+            <Arrow
+              points={[
+                [430, y + 30],
+                [455, y + 30],
+              ]}
+            />
+            <Box x={455} y={y} w={295} h={60} tone={r.tone} label={r.to} sub={r.toSub} />
+          </g>
+        )
+      })}
+    </Figure>
+  )
+}
+
+/** the order BuildKit looks for Git and HTTP authentication secrets, and which one is sent */
+export function AuthSecrets({ caption }: { caption?: string }) {
+  const git = [
+    { label: "GIT_AUTH_HEADER.<host>", sub: "this host only; <host> keeps its port" },
+    { label: "GIT_AUTH_TOKEN.<host>", sub: "sent as basic x-access-token:<token>" },
+    { label: "GIT_AUTH_HEADER", sub: "any host; sent as it is" },
+    { label: "GIT_AUTH_TOKEN", sub: "any host; basic x-access-token:<token>" },
+  ]
+  const http = [
+    { label: "HTTP_AUTH_HEADER_<hostname>", sub: "hostname without the port; sent as it is" },
+    { label: "HTTP_AUTH_TOKEN_<hostname>", sub: "sent as Bearer <token>" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 400"
+      label="For a Git context or ADD of a Git URL, BuildKit looks for GIT_AUTH_HEADER.host, GIT_AUTH_TOKEN.host, GIT_AUTH_HEADER and GIT_AUTH_TOKEN in that order and sends only the first one that exists; for an ADD download it sets HTTP_AUTH_HEADER_hostname and then HTTP_AUTH_TOKEN_hostname, so the token wins when both exist"
+      caption={caption}
+    >
+      <Text x={190} y={22} bold size={13} anchor="middle">
+        Git: a context or ADD of a .git URL
+      </Text>
+      <Text x={570} y={22} bold size={13} anchor="middle">
+        HTTP: ADD of any other URL
+      </Text>
+      {git.map((g, i) => {
+        const y = 36 + i * 70
+        return (
+          <g key={g.label}>
+            <Box x={10} y={y} w={360} h={54} tone="plain" label={g.label} sub={g.sub} mono />
+            <Arrow
+              points={[
+                [190, y + 54],
+                [190, y + 70],
+              ]}
+            />
+          </g>
+        )
+      })}
+      <Box x={10} y={316} w={360} h={70} tone="danger" label="the first one that exists is sent" sub="even when it is wrong; the rest are never tried" />
+      {http.map((h, i) => {
+        const y = 36 + i * 70
+        return (
+          <g key={h.label}>
+            <Box x={390} y={y} w={360} h={54} tone="plain" label={h.label} sub={h.sub} mono />
+            <Arrow
+              points={[
+                [570, y + 54],
+                [570, i === http.length - 1 ? 316 : y + 70],
+              ]}
+            />
+          </g>
+        )
+      })}
+      <Box x={390} y={316} w={360} h={70} tone="accent" label="each one that exists is set, in turn" sub="so the token, set last, wins" />
     </Figure>
   )
 }
@@ -188,6 +304,197 @@ export function BuildInspection({ caption }: { caption?: string }) {
           <Box x={210} y={30 + i * 84} w={540} h={64} tone={r.tone} label={r.label} sub={r.sub} mono />
         </g>
       ))}
+    </Figure>
+  )
+}
+
+/** a global ARG reaches a stage only when consumed; child stages inherit ARG and ENV; only ENV reaches the container */
+export function BuildVariables({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 340"
+      label="A global ARG is visible to FROM lines; a stage sees it only after ARG NAME. A stage built FROM another inherits its ARG and ENV, a stage from another image starts empty, and only ENV reaches the container"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={740} h={52} tone="muted" label="global scope: ARG NAME=joe" sub="before the first FROM: FROM lines can use it, steps cannot" mono />
+      <Arrow
+        points={[
+          [125, 62],
+          [125, 100],
+        ]}
+        label="ARG NAME consumes it"
+        labelAt={[190, 84]}
+      />
+
+      <Box x={10} y={100} w={230} h={136} tone="accent" label="FROM alpine AS base" align="top" mono />
+      <Box x={24} y={140} w={202} h={36} tone="plain" label="ARG NAME → joe" mono />
+      <Box x={24} y={184} w={202} h={36} tone="plain" label="ENV MODE=release" mono />
+
+      <Arrow
+        points={[
+          [240, 168],
+          [265, 168],
+        ]}
+        tone="strong"
+      />
+      <Box x={265} y={100} w={230} h={136} tone="success" label="FROM base AS build" align="top" mono />
+      <Box x={279} y={140} w={202} h={36} tone="plain" label="$NAME is joe" sub="inherited" mono />
+      <Box x={279} y={184} w={202} h={36} tone="plain" label="$MODE is release" sub="inherited" mono />
+
+      <Box x={520} y={100} w={230} h={136} tone="muted" label="FROM alpine AS other" align="top" mono />
+      <Box x={534} y={140} w={202} h={36} tone="plain" label="$NAME is empty" mono />
+      <Box x={534} y={184} w={202} h={36} tone="plain" label="$MODE is empty" mono />
+
+      <Arrow
+        points={[
+          [380, 236],
+          [380, 268],
+        ]}
+        label="docker run"
+        labelAt={[430, 254]}
+      />
+      <Box x={200} y={268} w={360} h={60} tone="strong" label="container from build" sub="MODE=release is set · NAME is gone: an ARG never reaches it" />
+    </Figure>
+  )
+}
+
+/** the BUILDKIT_* and BUILDX_* variables configure the Buildx client, grouped by what they change; none reach RUN steps */
+export function BuildToolVariables({ caption }: { caption?: string }) {
+  const col = [10, 260, 510]
+  const groups: { x: number; y: number; title: string; lines: string[]; tone: "accent" | "plain" }[] = [
+    { x: col[0], y: 110, title: "the progress display", lines: ["BUILDKIT_PROGRESS", "BUILDKIT_COLORS · NO_COLOR", "BUILDKIT_TTY_LOG_LINES"], tone: "accent" },
+    { x: col[1], y: 110, title: "which builder", lines: ["BUILDX_BUILDER", "BUILDKIT_HOST", "BUILDX_CONFIG"], tone: "accent" },
+    { x: col[2], y: 110, title: "Git information", lines: ["BUILDX_GIT_LABELS", "BUILDX_GIT_INFO", "BUILDX_GIT_CHECK_DIRTY"], tone: "accent" },
+    {
+      x: col[0],
+      y: 240,
+      title: "the result",
+      lines: ["BUILDX_NO_DEFAULT_LOAD", "BUILDX_NO_DEFAULT_ATTESTATIONS", "BUILDX_NO_DEFAULT_OCI_ARTIFACT"],
+      tone: "plain",
+    },
+    { x: col[1], y: 240, title: "the metadata file", lines: ["BUILDX_METADATA_PROVENANCE", "BUILDX_METADATA_WARNINGS"], tone: "plain" },
+    {
+      x: col[2],
+      y: 240,
+      title: "remote Bake files",
+      lines: ["BUILDX_BAKE_FILE", "BUILDX_BAKE_PATH_SEPARATOR", "BUILDX_BAKE_GIT_AUTH_TOKEN", "…_AUTH_HEADER · BUILDX_BAKE_GIT_SSH"],
+      tone: "plain",
+    },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 432"
+      label="The Buildx client reads the BUILDKIT_ and BUILDX_ variables when it starts. They change the progress display, the builder, the Git information, the result, the metadata file and how Bake loads files. None of them reach RUN steps in the build container"
+      caption={caption}
+    >
+      <Box x={200} y={10} w={360} h={56} tone="strong" label="Buildx client" sub="docker build, docker buildx build, docker buildx bake" />
+      <Arrow
+        points={[
+          [380, 66],
+          [380, 88],
+          [130, 88],
+          [130, 110],
+        ]}
+      />
+      <Arrow
+        points={[
+          [380, 66],
+          [380, 110],
+        ]}
+      />
+      <Arrow
+        points={[
+          [380, 66],
+          [380, 88],
+          [630, 88],
+          [630, 110],
+        ]}
+      />
+      {groups.map((g) => (
+        <g key={g.title}>
+          <Box x={g.x} y={g.y} w={240} h={120} tone={g.tone} label={g.title} align="top" />
+          {g.lines.map((line, i) => (
+            <Text key={line} x={g.x + 120} y={g.y + 46 + i * 18} size={11} mono>
+              {line}
+            </Text>
+          ))}
+        </g>
+      ))}
+      <Box
+        x={10}
+        y={374}
+        w={740}
+        h={52}
+        tone="muted"
+        dashed
+        label="RUN steps in the build container"
+        sub="none of these variables reach them: an ARG, an ENV or a secret does that"
+      />
+    </Figure>
+  )
+}
+
+export function ReproducibleBuilds({ caption }: { caption?: string }) {
+  const rows: { what: string; whatSub: string; fix: string; fixSub: string }[] = [
+    {
+      what: "the base image",
+      whatSub: "a tag such as alpine:3.22 moves to each new release",
+      fix: "a digest",
+      fixSub: "FROM …@sha256, or a source policy CONVERT rule",
+    },
+    {
+      what: "config and history created",
+      whatSub: "the time each build ran",
+      fix: "SOURCE_DATE_EPOCH",
+      fixSub: "0, a commit time, a Dockerfile default or context",
+    },
+    {
+      what: "file times in new layers",
+      whatSub: "RUN writes now; a fresh clone dates every file",
+      fix: "rewrite-timestamp=true",
+      fixSub: "clamps later times down to the epoch",
+    },
+    {
+      what: "local and tar files, the index",
+      whatSub: "exported files and the created annotation",
+      fix: "SOURCE_DATE_EPOCH",
+      fixSub: "no exporter option needed",
+    },
+    {
+      what: "the provenance attestation",
+      whatSub: "invocationId, startedOn, finishedOn",
+      fix: "compare the image manifest",
+      fixSub: "or build with --provenance=false",
+    },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 404"
+      label="Five things differ between two builds of the same source, each with what makes it equal: the base image is pinned by a digest or a source policy, the config and history times by SOURCE_DATE_EPOCH, file times in new layers by rewrite-timestamp, exported files and the index annotation by SOURCE_DATE_EPOCH, and the provenance attestation never matches, so compare the image manifest"
+      caption={caption}
+    >
+      <Text x={175} y={24} bold>
+        what differs between two builds
+      </Text>
+      <Text x={585} y={24} bold>
+        what makes it equal
+      </Text>
+      {rows.map((r, i) => {
+        const y = 42 + i * 72
+        const last = i === rows.length - 1
+        return (
+          <g key={r.what}>
+            <Box x={10} y={y} w={330} h={58} tone={last ? "muted" : "plain"} dashed={last} label={r.what} sub={r.whatSub} />
+            <Arrow
+              points={[
+                [340, y + 29],
+                [420, y + 29],
+              ]}
+            />
+            <Box x={420} y={y} w={330} h={58} tone={last ? "muted" : "accent"} label={r.fix} sub={r.fixSub} mono={!last && i !== 0} />
+          </g>
+        )
+      })}
     </Figure>
   )
 }
