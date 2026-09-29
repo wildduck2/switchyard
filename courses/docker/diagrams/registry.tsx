@@ -3,6 +3,7 @@ import type { ComponentType } from "react"
 import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
 import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { DesktopArch, DesktopFileShare, DesktopNetwork } from "./desktop"
+import { WindowsImageMatch, WindowsIsolation, WindowsNetworks, WindowsStack } from "./windows"
 import { BuildInspection, BuildMounts, BuildxBuilders, Exporters, MultiStage } from "./buildkit"
 import { BuildDrivers, CacheBackends, CrossCompile, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
@@ -181,4 +182,8 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "desktop-arch": DesktopArch,
   "desktop-file-share": DesktopFileShare,
   "desktop-network": DesktopNetwork,
+  "windows-stack": WindowsStack,
+  "windows-isolation": WindowsIsolation,
+  "windows-image-match": WindowsImageMatch,
+  "windows-networks": WindowsNetworks,
 }

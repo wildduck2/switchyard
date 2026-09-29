@@ -789,6 +789,29 @@ modules:
       - id: build-cloud-and-offload
         title: "Build Cloud and Docker Offload"
         objective: "Know when to move builds to Build Cloud and builds and containers to Docker Offload, and how Offload's sessions work."
+  - id: windows-containers
+    part: Desktop, workflows and platforms
+    title: "Windows containers"
+    outcome: "Understand how Windows containers work and differ from Linux ones, choose base images and isolation that match the host, build Windows images even from Linux, and run them with the right networks, storage, identity and Engine."
+    lessons:
+      - id: how-windows-containers-work
+        title: "How Windows containers work"
+        objective: "Explain what runs under dockerd on Windows, and pull, inspect and take apart a Windows image on a Linux Engine."
+      - id: base-images-and-compatibility
+        title: "Base images and version compatibility"
+        objective: "Pick a Windows base image and tag that matches the host's build, and build one tag for Linux and Windows."
+      - id: isolation-modes
+        title: "Process and Hyper-V isolation"
+        objective: "Choose process or Hyper-V isolation, set it per container or per daemon, and map resource limits to each."
+      - id: windows-dockerfiles
+        title: "Windows Dockerfiles"
+        objective: "Write Windows Dockerfiles with the right escape character, paths and shell, and build one on Linux."
+      - id: networking-and-storage
+        title: "Networks, storage and domain identity"
+        objective: "Know the Windows network drivers and the storage differences, and run a container as a gMSA."
+      - id: running-windows-containers
+        title: "Running a Windows Engine"
+        objective: "Switch engines in Desktop and run, configure, troubleshoot and remove the Engine on Windows Server."
   - id: capstone-single-host
     aliases: [m12]
     part: Capstones

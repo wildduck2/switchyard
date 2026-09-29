@@ -123,5 +123,9 @@
   "pull-policy",
   "desktop-arch",
   "desktop-file-share",
-  "desktop-network"
+  "desktop-network",
+  "windows-stack",
+  "windows-isolation",
+  "windows-image-match",
+  "windows-networks"
 ]
