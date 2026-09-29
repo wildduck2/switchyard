@@ -1,11 +1,13 @@
 import { CheckCircle2Icon, CircleIcon, CircleXIcon, LightbulbIcon, Loader2Icon, WandSparklesIcon } from "lucide-react"
 import { useState } from "react"
 
+import { clock, useNow } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { type CheckOutcome, runCheck } from "@switchyard/kit/grading"
 import type { ItemPatch, ItemState } from "@/progress/store"
 import { runner } from "@/sandbox/runner-client"
+import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { Check } from "@switchyard/kit/types"
 import { Markdown } from "./markdown"
 import { useSandbox } from "@/sandbox/sandbox-status"
@@ -119,11 +121,16 @@ export interface TaskProps<T> {
   exam?: boolean
 }
 
+/** what a setup that ran out of time tells the learner; pulls and downloads it finished stay in the sandbox */
+export const setupTimedOut = `The setup did not finish within ${MAX_EXEC_MS / 60_000} minutes. Run it again: what it already downloaded is kept.`
+
 /** runs a task's setup script, what the learner would otherwise type first */
 export function SetupButton({ script, node = 1 }: { script: string; node?: number }) {
   const sb = useSandbox()
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle")
   const [err, setErr] = useState("")
+  const [since, setSince] = useState(0)
+  const now = useNow(state === "busy")
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <Button
@@ -132,8 +139,10 @@ export function SetupButton({ script, node = 1 }: { script: string; node?: numbe
         disabled={!sb.ready || !runner.nodeReady(node) || state === "busy"}
         onClick={async () => {
           setState("busy")
+          setSince(Date.now())
           try {
-            const r = await runner.exec(script, { node, timeoutMs: 120_000 })
+            const r = await runner.exec(script, { node, timeoutMs: MAX_EXEC_MS })
+            if (r.timedOut) throw new Error(setupTimedOut)
             if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").slice(-2).join(" ") || `exit ${r.code}`)
             setState("done")
           } catch (e) {
@@ -145,6 +154,7 @@ export function SetupButton({ script, node = 1 }: { script: string; node?: numbe
         {state === "busy" ? <Loader2Icon className="animate-spin" /> : <WandSparklesIcon />}
         Prepare the sandbox for this task
       </Button>
+      {state === "busy" && <span className="text-muted-foreground tabular-nums">{clock(now - since)}</span>}
       {state === "done" && <span className="text-success">Ready.</span>}
       {state === "error" && <span className="text-destructive">{err}</span>}
     </div>

@@ -6,10 +6,13 @@ import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { progress, useProgress } from "@/progress/store"
 import { runner } from "@/sandbox/runner-client"
+import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { Exam } from "@switchyard/kit/types"
 import { ChecklistBlock } from "@/blocks/checklist"
 import { useSandbox } from "@/sandbox/sandbox-status"
 import { TaskBlock } from "@/blocks/task"
+import { setupTimedOut } from "@/blocks/checks"
+import { clock, useNow } from "@/lib/time"
 
 /** the ids the practical part needs passed: every task, and the checklist if there is one */
 export const practicalIds = (exam: Exam) => [...exam.practical.tasks.map((t) => t.id), ...(exam.practical.checklist ? [exam.practical.checklist.id] : [])]
@@ -22,17 +25,21 @@ export function Practical({ exam, examId }: { exam: Exam; examId: string }) {
   const [started, setStarted] = useState(!tasks.length)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState("")
+  const [since, setSince] = useState(0)
+  const now = useNow(busy)
   const required = practicalIds(exam)
   const passed = required.filter((id) => state?.practical[id]?.ok).length
   if (!required.length) return null
 
   const start = async () => {
     setBusy(true)
+    setSince(Date.now())
     setErr("")
     try {
       await runner.reset("soft")
       if (exam.practical.setup) {
-        const r = await runner.exec(exam.practical.setup, { timeoutMs: 120_000 })
+        const r = await runner.exec(exam.practical.setup, { timeoutMs: MAX_EXEC_MS })
+        if (r.timedOut) throw new Error(setupTimedOut)
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `setup exited ${r.code}`)
       }
       setStarted(true)
@@ -67,6 +74,7 @@ export function Practical({ exam, examId }: { exam: Exam; examId: string }) {
               {busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
               Reset the sandbox and start
             </Button>
+            {busy && <span className="text-sm text-muted-foreground tabular-nums">{clock(now - since)}</span>}
             <Button variant="ghost" className="text-muted-foreground" onClick={() => setStarted(true)}>
               Show the tasks without resetting
             </Button>

@@ -9,7 +9,7 @@ import { EventEmitter } from "node:events"
 import net from "node:net"
 
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
-import { STOPPED } from "@switchyard/kit/protocol"
+import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
 import { type Docker, DockerError, demux, type RawStream, tarFiles } from "./docker"
 import type { LoadedProfile } from "./profiles"
 
@@ -420,7 +420,7 @@ export class Sandbox extends EventEmitter {
   /** run a shell command on a node (checks, setup scripts) */
   async exec(cmd: string, opts: { node?: number; timeoutMs?: number } = {}) {
     const id = await this.node(opts.node)
-    return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, 300_000))
+    return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, MAX_EXEC_MS))
   }
 
   /**

@@ -24,6 +24,7 @@ import {
   type ClientMsg,
   DEFAULT_RUNNER_PORT,
   type ExecResult,
+  MAX_EXEC_MS,
   PROTOCOL,
   type SandboxInfo,
   type SandboxReq,
@@ -136,6 +137,14 @@ const call = <T>(build: (id: number) => ClientMsg) =>
   })
 const exec = (cmd: string, node = 1, timeoutMs = 60_000) => call<ExecResult>((id) => ({ t: "exec", id, cmd, node, timeoutMs }))
 const reset = () => call((id) => ({ t: "reset", id, mode: "soft" }))
+
+/** run a start, setup or before script; says how it failed, if it did, since the checks after it then fail for that reason */
+async function prep(what: string, script: string, node: number): Promise<string[]> {
+  const r = await exec(script, node, MAX_EXEC_MS)
+  if (r.timedOut) return [`its ${what} ran out of time (${MAX_EXEC_MS / 60_000} minutes)`]
+  if (r.code !== 0) return [`its ${what} exited ${r.code}: ${(r.stderr || r.stdout).trim().split("\n").at(-1) ?? ""}`]
+  return []
+}
 
 /** open the node's terminal once; later calls reuse it */
 async function terminal(node: number) {
@@ -259,11 +268,11 @@ for (const { where, req, item, start } of items) {
     if (!recreated) await call((id) => ({ t: "reset", id, mode: "hard" }))
     recreated = true
     await reset()
-    if (start) await exec(start, node, 120_000)
+    const notes = start ? await prep("start", start, node) : []
     if (item.kind === "exercise") await call((id) => ({ t: "write", id, path: item.file, content: item.starter, mode: exerciseFileMode(item), node }))
-    if (item.kind === "exercise" && item.before) await exec(item.before, node, 120_000)
+    if (item.kind === "exercise" && item.before) notes.push(...(await prep("before step", item.before, node)))
     // a task's setup is what the learner's "prepare" button does, so it is part of the untouched state
-    if (item.kind === "task" && item.setup) await exec(item.setup, node, 120_000)
+    if (item.kind === "task" && item.setup) notes.push(...(await prep("setup", item.setup, node)))
     const failures = await runChecks(item.checks, node)
     if (failures.length) {
       passed++
@@ -272,22 +281,24 @@ for (const { where, req, item, start } of items) {
       failed++
       console.log(`${c.red("WEAK")}  ${label}: every check passes before the learner does anything`)
     }
+    for (const n of notes) console.log(`      ${c.dim(n)}`)
     continue
   }
   try {
     // reset once per lesson: later tasks may build on earlier ones, as they do for a learner
     // and start an exam's practical the way its start button does
+    const notes: string[] = []
     if (where !== lastWhere) {
       await reset()
-      if (start) await exec(start, node, 120_000)
+      if (start) notes.push(...(await prep("start", start, node)))
     }
     lastWhere = where
-    if (item.setup) await exec(item.setup, node, 120_000)
+    if (item.setup) notes.push(...(await prep("setup", item.setup, node)))
     // items without a solution were skipped above
     const solution = item.solution ?? ""
     if (item.kind === "exercise") {
       await call((id) => ({ t: "write", id, path: item.file, content: solution, mode: exerciseFileMode(item), node }))
-      if (item.before) await exec(item.before, node, 120_000)
+      if (item.before) notes.push(...(await prep("before step", item.before, node)))
     } else {
       await type(node, solution)
     }
@@ -295,6 +306,7 @@ for (const { where, req, item, start } of items) {
     if (failures.length) {
       failed++
       console.log(`${c.red("FAIL")}  ${label}`)
+      for (const n of notes) console.log(`      ${c.dim(n)}`)
       for (const f of failures) console.log(`      ${f}`)
     } else {
       passed++

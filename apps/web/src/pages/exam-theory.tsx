@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
+import { clock, useNow } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
@@ -49,21 +50,6 @@ function finish(exam: Exam, key: string, a: ExamAttempt) {
 }
 
 const answered = (a: number[] | string | undefined) => (Array.isArray(a) ? a.length > 0 : !!a?.trim())
-
-function clock(ms: number) {
-  const s = Math.max(0, Math.ceil(ms / 1000))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
-}
-
-function useNow(active: boolean) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (!active) return
-    const t = setInterval(() => setNow(Date.now()), 500)
-    return () => clearInterval(t)
-  }, [active])
-  return now
-}
 
 function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attempt: ExamAttempt }) {
   const [i, setI] = useState(0)

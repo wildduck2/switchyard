@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
 import { exerciseFileMode } from "@switchyard/kit/grading"
+import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { ExerciseItem } from "@switchyard/kit/types"
-import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, type TaskProps } from "./checks"
+import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, setupTimedOut, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
 import { Feedback, ItemFrame, statusOf } from "./item-frame"
@@ -44,7 +45,8 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
       })
       if (item.before) {
         // as long as a task's setup: a before step may pull images or download a scanner's database
-        const r = await runner.exec(item.before, { node, timeoutMs: 120_000 })
+        const r = await runner.exec(item.before, { node, timeoutMs: MAX_EXEC_MS })
+        if (r.timedOut) throw new Error(setupTimedOut)
         if (r.code !== 0) throw new Error(`Could not prepare the check: ${(r.stderr || r.stdout).trim().split("\n").slice(-2).join(" ")}`)
       }
       const ok = lint.every((l) => l.ok) && (await runChecks(item.checks, setRuns, node))
