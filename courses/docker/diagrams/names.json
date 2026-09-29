@@ -19,6 +19,7 @@
   "build-cache",
   "add-sources",
   "buildx-builders",
+  "builder-choice",
   "multi-stage",
   "build-mounts",
   "cache-sharing",

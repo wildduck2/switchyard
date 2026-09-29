@@ -49,6 +49,56 @@ export function BuildxBuilders({ caption }: { caption?: string }) {
   )
 }
 
+/** the order buildx follows to pick the builder for a command */
+export function BuilderChoice({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 330"
+      label="Which builder a command uses: --builder, then BUILDX_BUILDER, then the context's builder for docker build, else the builder picked with docker buildx use"
+      caption={caption}
+    >
+      <Text x={10} y={20} muted size={11}>
+        checked from top to bottom, the first match wins
+      </Text>
+      <Box x={10} y={34} w={420} h={58} tone="strong" label="1. --builder NAME" sub="on the command line" mono />
+      <Arrow
+        points={[
+          [430, 63],
+          [500, 63],
+        ]}
+      />
+      <Box x={500} y={34} w={250} h={58} tone="accent" label="builder NAME" />
+
+      <Box x={10} y={108} w={420} h={58} tone="strong" label="2. BUILDX_BUILDER=NAME" sub="in the environment" mono />
+      <Arrow
+        points={[
+          [430, 137],
+          [500, 137],
+        ]}
+      />
+      <Box x={500} y={108} w={250} h={58} tone="accent" label="builder NAME" />
+
+      <Box x={10} y={182} w={420} h={58} tone="muted" label="3. docker build, image build, bake, builder" sub="the CLI sets BUILDX_BUILDER to the context" />
+      <Arrow
+        points={[
+          [430, 211],
+          [500, 211],
+        ]}
+      />
+      <Box x={500} y={182} w={250} h={58} tone="success" label="the context's builder" sub="default" mono />
+
+      <Box x={10} y={256} w={420} h={58} tone="muted" label="4. docker buildx …, docker compose" sub="read ~/.docker/buildx/current" />
+      <Arrow
+        points={[
+          [430, 285],
+          [500, 285],
+        ]}
+      />
+      <Box x={500} y={256} w={250} h={58} tone="plain" label="the builder from buildx use" sub="or the context's builder if none" />
+    </Figure>
+  )
+}
+
 /** a build stage with tools feeds only its output into a small runtime stage */
 export function MultiStage({ caption }: { caption?: string }) {
   return (

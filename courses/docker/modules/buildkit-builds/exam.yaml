@@ -3,8 +3,8 @@ title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
 intro: |
   The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
 passPercent: 80
-minutes: 30
-draw: 22
+minutes: 32
+draw: 24
 
 questions:
   - id: e-buildx-buildkit
@@ -606,6 +606,76 @@ questions:
         correct: true
       - The size of the build context
     explain: "BuildKit passes a size only when you set one. With `size=64m` the mount shows `size=65536k`."
+
+  - id: e-docker-build-selected
+    question: "`learnbuilder` is selected with `docker buildx use`, and no `--builder` or `BUILDX_BUILDER` is given. Which command builds with it?"
+    options:
+      - "`docker image build .`"
+      - "`docker bake`"
+      - text: "`docker buildx bake`"
+        correct: true
+      - "`docker build .`"
+    explain: "The Docker CLI forwards `docker build`, `docker image build`, `docker bake` and `docker builder …` to Buildx with `BUILDX_BUILDER` set to the current context. Only commands typed as `docker buildx …` (and Compose) read the selection."
+
+  - id: e-builder-precedence
+    question: "`BUILDX_BUILDER=a docker buildx build --builder b .` runs while `c` is selected. Which builder builds?"
+    options:
+      - "`a`"
+      - text: "`b`"
+        correct: true
+      - "`c`"
+      - "`default`"
+    explain: "`--builder` wins, then `BUILDX_BUILDER`, then the selection. The variable is only the flag's default value."
+
+  - id: e-compose-builder
+    question: "`learnbuilder` (docker-container) is selected. What does `docker compose build` do?"
+    options:
+      - Builds with `default`, like `docker build`
+      - Builds with `learnbuilder` and leaves the image in its cache, with a warning
+      - text: Builds with `learnbuilder` and loads the image into the image store
+        correct: true
+      - Fails, because Compose needs the `docker` driver
+    explain: "Compose builds through Buildx's Bake without the CLI shortcut, so it follows the selection, and it loads its results by itself: the output shows `importing to docker` and `sending tarball`."
+
+  - id: e-builder-prune-default
+    question: "`learnbuilder` is selected. Which builder's cache does `docker builder prune -af` empty?"
+    options:
+      - "`learnbuilder`'s"
+      - text: "`default`'s"
+        correct: true
+      - Every builder's
+      - None, it needs `--builder`
+    explain: "`docker builder …` is one of the CLI shortcuts that set `BUILDX_BUILDER` to the context. Use `docker buildx prune --builder learnbuilder` for the container builder."
+
+  - id: e-rm-default
+    question: "What does `docker buildx rm default` do?"
+    options:
+      - Removes the default builder and its cache
+      - Resets it to its first state
+      - text: "Fails: a context's builder cannot be removed, only the context with `docker context rm`"
+        correct: true
+      - Removes the selected builder instead
+    explain: "Every Docker context brings a `docker`-driver builder named after it. Buildx does not store it in `instances/`, so there is nothing to remove."
+
+  - id: e-builder-files
+    question: Where does Buildx record the builders you create and the selected one?
+    options:
+      - In the Docker daemon, next to the images
+      - text: "On the client, in `~/.docker/buildx`: `instances/` and `current`"
+        correct: true
+      - In each builder's state volume
+      - In `/etc/docker/daemon.json`
+    explain: "Builders are client-side. Another user or machine does not see them, and `docker buildx use` only rewrites `current`."
+
+  - id: e-builder-localhost
+    question: "A push to `localhost:5000` works from `default` but fails from a new `docker-container` builder with `connection refused`. What fixes it?"
+    options:
+      - "`--load` before `--push`"
+      - text: "Creating the builder with `--driver-opt network=host`"
+        correct: true
+      - "Adding `--network=host` to the build"
+      - Using `127.0.0.1:5000` instead
+    explain: "The push comes from BuildKit inside its container, where `localhost` and `127.0.0.1` are the container. `--network=host` on the build only affects `RUN` steps."
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.

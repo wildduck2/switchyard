@@ -8,6 +8,7 @@ import { DockerAgent, DockerSandbox, McpGateway, McpToolkit, ModelRunner } from 
 import {
   AuthSecrets,
   BuildInspection,
+  BuilderChoice,
   BuildMounts,
   BuildToolVariables,
   BuildVariables,
@@ -90,6 +91,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "build-cache": BuildCache,
   "add-sources": AddSources,
   "buildx-builders": BuildxBuilders,
+  "builder-choice": BuilderChoice,
   "multi-stage": MultiStage,
   "build-mounts": BuildMounts,
   "cache-sharing": CacheSharing,
