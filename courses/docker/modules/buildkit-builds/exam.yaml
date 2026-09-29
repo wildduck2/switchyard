@@ -3,8 +3,8 @@ title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
 intro: |
   The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
 passPercent: 80
-minutes: 34
-draw: 26
+minutes: 36
+draw: 28
 
 questions:
   - id: e-buildx-buildkit
@@ -296,6 +296,86 @@ questions:
       - A container from the last image that built successfully
       - The build retried with `--no-cache`
     explain: It is experimental, so it needs `BUILDX_EXPERIMENTAL=1`, and it needs a terminal.
+
+  - id: e-history-json
+    question: "A script reads `docker buildx history ls --format json` with `jq '.[0].ref'` and fails. Why?"
+    options:
+      - text: "The command prints one JSON object per line, not an array; use `jq -s '.[0].ref'` or `head -1 | jq .ref`"
+        correct: true
+      - "The keys are `ID` and `Name`, as in the reference"
+      - "JSON output needs `--no-trunc`"
+      - "`--format json` is only accepted by `history inspect`"
+    explain: "Each record is its own object with lower-case keys such as `ref`, `status` and `completed_steps`."
+
+  - id: e-history-filter-ge
+    question: "Which filter lists the builds that took longer than 30 seconds?"
+    options:
+      - text: "`--filter 'duration>30s'`"
+        correct: true
+      - "`--filter 'duration>=30s'`"
+      - "`--filter duration=30s`"
+      - "`--filter 'status!=success'`"
+    explain: "Only `<` and `>` work. The parser finds the `=` in `>=` first, so `duration>=30s` is rejected as an unsupported filter, and `=` is not allowed for durations."
+
+  - id: e-history-status-case
+    question: "`docker buildx history ls` shows two builds with STATUS `Error`, but `--filter status=Error` lists none. What lists them?"
+    options:
+      - text: "`--filter status=error`, plus `status=canceled` for builds that were interrupted"
+        correct: true
+      - "`--filter status=Error --no-trunc`"
+      - "`--filter 'status!=success'`"
+      - "`--filter status=failed`"
+    explain: "Filter values are lower case: running, completed, error and canceled. A build stopped with Ctrl-C shows Error in the table but matches `canceled`."
+
+  - id: e-history-rm-offset
+    question: "What does `docker buildx history rm ^1` do?"
+    options:
+      - text: "It fails with `lease \"ref_^1\": not found`; `rm` takes build IDs, not offsets"
+        correct: true
+      - "It removes the build before the latest one"
+      - "It removes the two latest builds"
+      - "It removes the build cache of that build"
+    explain: "Offsets work for inspect, logs, export and trace. For rm, use the ID from `history ls`; an unknown ID is removed silently with exit status 0."
+
+  - id: e-history-prune
+    question: "After `docker builder prune -af`, what happens to the builder's build records?"
+    options:
+      - text: "They stay; `docker buildx history rm` removes them"
+        correct: true
+      - "They are deleted with the cache"
+      - "Only failed records are kept"
+      - "Their logs are deleted but the records stay"
+    explain: "Prune removes build cache records. Build history is separate, and its logs and traces remain readable."
+
+  - id: e-jaeger-udp
+    question: "A builder has `--driver-opt env.JAEGER_TRACE=localhost:6831` and `network=host`, and Jaeger `all-in-one` 1.76 runs with `-p 6831:6831/udp`. No BuildKit trace arrives. What works instead?"
+    options:
+      - text: "`env.JAEGER_TRACE=http://localhost:14268/api/traces` or `env.OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317`, with that port published"
+        correct: true
+      - "`--progress=rawjson` on every build"
+      - "Setting JAEGER_TRACE in the client's environment only"
+      - "Switching the builder to the docker driver"
+    explain: "A host:port value makes BuildKit send UDP to a Jaeger agent, and current all-in-one images have none. A URL sends to the collector, and OTLP goes over gRPC by default."
+
+  - id: e-rollback-init
+    question: "In a `buildx debug` session, which monitor command restarts the shell on the files the failed step started from?"
+    options:
+      - text: "`rollback --init`"
+        correct: true
+      - "`rollback`"
+      - "`reload`"
+      - "`attach`"
+    explain: "`rollback` restarts on the files the failed command left; `--init` goes back to before the command ran. Both drop your own changes."
+
+  - id: e-metadata-failed
+    question: "What does `docker build --metadata-file build.json .` leave behind when the build fails?"
+    options:
+      - text: "No new build.json; an old one from an earlier run stays as it was"
+        correct: true
+      - "A build.json with an `error` key"
+      - "A build.json with an empty digest"
+      - "A build.json with the last cached layer's digest"
+    explain: "The file is written only for a result. Delete it before the build, or stop on the build's exit status, so a stale digest is never deployed."
 
   - id: e-progress-var
     question: "CI exports `BUILDKIT_PROGRESS=rawjson`, and one script runs `docker build --progress=plain .`. What does that build print?"

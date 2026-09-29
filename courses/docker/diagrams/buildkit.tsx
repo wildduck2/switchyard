@@ -454,7 +454,7 @@ export function BuildInspection({ caption }: { caption?: string }) {
     { when: "before", label: "--call=targets | outline | check", sub: "what the Dockerfile offers, without building it", tone: "plain" },
     { when: "while it runs", label: "--progress=plain", sub: "every step's output, and how long it took", tone: "plain" },
     { when: "when a step fails", label: "buildx debug --on=error", sub: "a shell in the failed step's filesystem", tone: "danger" },
-    { when: "afterwards", label: "buildx history · --metadata-file", sub: "the record: logs, error, materials, digests", tone: "accent" },
+    { when: "afterwards", label: "buildx history · --metadata-file", sub: "the record: logs, error, materials, digests, trace", tone: "accent" },
   ] as const
   return (
     <Figure
@@ -476,6 +476,63 @@ export function BuildInspection({ caption }: { caption?: string }) {
           <Box x={210} y={30 + i * 84} w={540} h={64} tone={r.tone} label={r.label} sub={r.sub} mono />
         </g>
       ))}
+    </Figure>
+  )
+}
+
+/** the three filesystems buildx debug can put you in for a failed RUN step */
+export function DebugRollback({ caption }: { caption?: string }) {
+  const states = [
+    { x: 10, title: "rollback --init", sub: "the step's starting files", files: ["/base  ✓", "/partial  ✗", "/mine  ✗"], tone: "muted" },
+    { x: 265, title: "rollback", sub: "as the failed command left them", files: ["/base  ✓", "/partial  ✓", "/mine  ✗"], tone: "danger" },
+    { x: 520, title: "the shell you are in", sub: "plus what you changed", files: ["/base  ✓", "/partial  ✓", "/mine  ✓"], tone: "accent" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 330"
+      label="For a failed RUN step, rollback --init restarts the shell on the files the step started from, rollback on the files the failed command left, and the running shell also has your own changes, which both kinds of rollback drop"
+      caption={caption}
+    >
+      <Text x={380} y={18} bold size={12}>
+        RUN echo partial &gt; /partial &amp;&amp; false
+      </Text>
+      {states.map((st) => (
+        <g key={st.title}>
+          <Box x={st.x} y={40} w={230} h={170} tone={st.tone} label={st.title} sub={st.sub} align="top" mono />
+          {st.files.map((f, i) => (
+            <Box key={f} x={st.x + 20} y={96 + i * 36} w={190} h={30} tone="plain" label={f} mono />
+          ))}
+        </g>
+      ))}
+      <Arrow
+        points={[
+          [240, 125],
+          [265, 125],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [495, 125],
+          [520, 125],
+        ]}
+        tone="strong"
+      />
+      <Text x={252} y={232} muted size={11}>
+        the command ran
+      </Text>
+      <Text x={507} y={232} muted size={11}>
+        you ran touch /mine
+      </Text>
+      <Box
+        x={10}
+        y={256}
+        w={740}
+        h={60}
+        tone="plain"
+        label="Ctrl-a c switches between the shell and the (buildx) monitor"
+        sub="the monitor's rollback and rollback --init start a new shell and drop what you changed"
+      />
     </Figure>
   )
 }

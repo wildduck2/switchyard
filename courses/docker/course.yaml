@@ -243,7 +243,7 @@ modules:
         objective: "Send a build's result to the image store, a registry, an OCI or `docker load` file, a folder or a tar file, and choose its names, compression, media types and annotations."
       - id: inspecting-and-debugging-builds
         title: "Inspecting and debugging builds"
-        objective: "Diagnose builds with --call, plain progress, buildx history, --metadata-file and buildx debug."
+        objective: "Diagnose builds with --call, every progress mode, build records and their logs, attachments, exports and traces, --metadata-file, OpenTelemetry to Jaeger, buildx debug and buildx dap."
       - id: build-tool-variables
         title: "Configuring Buildx with environment variables"
         objective: "Change the progress display, the builder, Git labels and provenance, the metadata file, loading, attestations and remote Bake files with `BUILDKIT_*` and `BUILDX_*` variables."
