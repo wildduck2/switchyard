@@ -3,8 +3,8 @@ title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
 intro: |
   The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
 passPercent: 80
-minutes: 32
-draw: 24
+minutes: 34
+draw: 26
 
 questions:
   - id: e-buildx-buildkit
@@ -118,14 +118,14 @@ questions:
     explain: Redeclare it without a value inside the stage to inherit the global default.
 
   - id: e-stage-scope
-    question: An `ARG MODE` is declared in stage `build`. Is `$MODE` set in the next stage?
+    question: An `ARG MODE` is declared in stage `build`. Is `$MODE` set in the next stage, which starts `FROM alpine:3.22`?
     options:
       - Yes, arguments carry over
       - text: No, each stage has its own scope; declare it again there
         correct: true
       - Only if it has a default
       - Only for RUN steps
-    explain: A new FROM starts a new scope.
+    explain: A new FROM starts a new scope. Only a stage that starts `FROM build` inherits `MODE`.
 
   - id: e-targetarch
     question: What must you write before using `$TARGETARCH` in a RUN step?
@@ -676,6 +676,86 @@ questions:
       - "Adding `--network=host` to the build"
       - Using `127.0.0.1:5000` instead
     explain: "The push comes from BuildKit inside its container, where `localhost` and `127.0.0.1` are the container. `--network=host` on the build only affects `RUN` steps."
+
+  - id: e-ms-dup-name
+    question: Two stages are both named `build`. What does `COPY --from=build` read?
+    options:
+      - The first stage named `build`
+      - text: The last stage named `build`; the first one does not even run
+        correct: true
+      - Both, merged
+      - Nothing, the build fails with a parse error
+    explain: "The later stage replaces the earlier one by name. The build succeeds, and only `--check` reports `DuplicateStageName`."
+
+  - id: e-ms-source-root
+    question: "Stage `build` has `WORKDIR /src` and writes `/src/main.go`. Why does `COPY --from=build main.go .` fail with `\"/main.go\": not found`?"
+    options:
+      - text: The source path of `COPY --from` is resolved from the root of the source stage, not its `WORKDIR`
+        correct: true
+      - "`COPY --from` cannot copy `.go` files"
+      - The file is created after the copy runs
+      - "`WORKDIR` is not allowed in a build stage"
+    explain: "Use `src/main.go` or `/src/main.go`. The destination `.` is relative to the current stage's `WORKDIR`."
+
+  - id: e-ms-from-var
+    question: "`COPY --from=${FLAVOR} /which /which` fails. Which change keeps the choice in a build argument?"
+    options:
+      - "Quote it: `COPY --from=\"${FLAVOR}\"`"
+      - Declare `ARG FLAVOR` in the stage that copies
+      - text: "Declare `ARG FLAVOR` globally, add a stage `FROM ${FLAVOR} AS chosen`, and `COPY --from=chosen`"
+        correct: true
+      - Pass `--target ${FLAVOR}`
+    explain: "`--from` does not expand variables; `FROM` expands global arguments, so an empty stage becomes an alias for the chosen one."
+
+  - id: e-ms-legacy
+    question: "For stages `base`, `stage1` (FROM base) and `stage2` (FROM base), which stages does `DOCKER_BUILDKIT=0 docker build --target stage2 .` run?"
+    options:
+      - "`base` and `stage2`"
+      - text: "`base`, `stage1` and `stage2`, one after another"
+        correct: true
+      - "Only `stage2`"
+      - "`stage1` and `stage2` at the same time"
+    explain: "The legacy builder runs every instruction up to the target. BuildKit runs only the stages the target needs, and runs independent stages in parallel."
+
+  - id: e-ms-scratch-name
+    question: "A Dockerfile has `FROM alpine:3.22 AS scratch`, and later `FROM scratch` with one `COPY`. How many layers does the result have?"
+    options:
+      - "1, the `COPY` on the empty image"
+      - "0"
+      - text: "More than 1, because the later stage starts from the `scratch` stage, which is Alpine"
+        correct: true
+      - None, the name `scratch` is a parse error
+    explain: "A stage name shadows the image name. `ReservedStageName` warns about it."
+
+  - id: e-ms-export
+    question: What does `docker build --target export -o out .` produce when `export` is a stage `FROM scratch` with one `COPY`?
+    options:
+      - An image named `out`
+      - text: "The stage's files in the folder `out` on the client, and no image"
+        correct: true
+      - A tar archive called `out`
+      - The last stage as an image, plus the folder `out`
+    explain: "`-o out` means `--output type=local,dest=out`. Starting the stage from `scratch` keeps the folder to the build results alone."
+
+  - id: e-ms-targets-desc
+    question: "Which comment above `FROM base AS test` gives `test` a description in `docker build --call targets`?"
+    options:
+      - "`# runs the test suite`"
+      - "`# Test runs the test suite`"
+      - text: "`# test runs the test suite`"
+        correct: true
+      - "`# description: runs the test suite`"
+    explain: "The comment must start with the stage name, lowercase as the parser stores it, and a space. The description is the rest of the line."
+
+  - id: e-ms-image-id
+    question: "Why does `COPY --from=sha256:16bf… /bin/hello /hello` fail with BuildKit?"
+    options:
+      - The image must be pulled first
+      - text: "`--from` takes a stage, a named context or an image reference, and `sha256:…` is read as a repository called `sha256`"
+        correct: true
+      - Image IDs only work with `ADD`
+      - "`COPY --from` needs `--link` for image IDs"
+    explain: "Use a name and tag, or pin with a digest: `alpine:3.22@sha256:…`. Without the prefix, 64 hex characters are refused as a repository name."
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.

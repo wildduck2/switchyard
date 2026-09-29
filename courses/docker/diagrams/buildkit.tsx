@@ -131,6 +131,80 @@ export function MultiStage({ caption }: { caption?: string }) {
   )
 }
 
+/** which stages run for --target release: BuildKit walks the graph, the legacy builder runs every stage in order */
+export function StageGraph({ caption }: { caption?: string }) {
+  const kids = [
+    { x: 20, name: "test", sub: "skipped", tone: "muted" },
+    { x: 135, name: "debug", sub: "skipped", tone: "muted" },
+    { x: 250, name: "release", sub: "target: runs", tone: "accent" },
+  ] as const
+  const legacy = ["base", "test", "debug", "release"]
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="For --target release, BuildKit runs base and release and skips test and debug; the legacy builder runs all four stages in order"
+      caption={caption}
+    >
+      <Text x={185} y={16} bold size={12}>
+        BuildKit
+      </Text>
+      <Box x={125} y={36} w={120} h={44} tone="success" label="base" sub="needed: runs" />
+      {kids.map((k) => (
+        <g key={k.name}>
+          <Arrow
+            points={[
+              [185, 80],
+              [185, 112],
+              [k.x + 55, 112],
+              [k.x + 55, 150],
+            ]}
+            tone={k.tone === "accent" ? "strong" : "muted"}
+            dashed={k.tone === "muted"}
+          />
+          <Box x={k.x} y={150} w={110} h={46} tone={k.tone} label={k.name} sub={k.sub} dashed={k.tone === "muted"} />
+        </g>
+      ))}
+      <Text x={185} y={126} muted size={11}>
+        FROM base
+      </Text>
+      <Text x={185} y={226} muted size={11}>
+        only the target and the stages it needs
+      </Text>
+      <Text x={185} y={244} muted size={11}>
+        independent stages run at the same time
+      </Text>
+
+      <Text x={570} y={16} bold size={12}>
+        Legacy builder (DOCKER_BUILDKIT=0)
+      </Text>
+      {legacy.map((n, i) => (
+        <g key={n}>
+          <Box
+            x={470}
+            y={36 + i * 58}
+            w={200}
+            h={40}
+            tone={n === "release" ? "accent" : "plain"}
+            label={`${i + 1}. ${n}`}
+            sub={n === "release" ? "target" : "runs anyway"}
+          />
+          {i < legacy.length - 1 && (
+            <Arrow
+              points={[
+                [570, 76 + i * 58],
+                [570, 94 + i * 58],
+              ]}
+            />
+          )}
+        </g>
+      ))}
+      <Text x={570} y={284} muted size={11}>
+        every stage up to the target, one after another
+      </Text>
+    </Figure>
+  )
+}
+
 /** the three RUN mounts and what each one leaves behind */
 export function BuildMounts({ caption }: { caption?: string }) {
   const rows = [

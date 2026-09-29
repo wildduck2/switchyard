@@ -228,7 +228,7 @@ modules:
         objective: "Explain the Buildx client and BuildKit server split and manage builders."
       - id: multi-stage-builds
         title: "Multi-stage builds"
-        objective: "Separate build tooling from the runtime image and build specific stages."
+        objective: "Separate build tooling from the runtime image, copy between stages, build or export one stage, and predict which stages run."
       - id: build-arguments
         title: "Build arguments and scope"
         objective: "Parameterize builds with `ARG`, trace its scope and cache effects, and use the platform, proxy and `BUILDKIT_*` arguments."
