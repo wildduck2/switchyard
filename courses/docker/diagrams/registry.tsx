@@ -14,10 +14,12 @@ import {
   BuildVariables,
   BuildxBuilders,
   CacheSharing,
+  DebugRollback,
   Exporters,
   LayerCompression,
   MultiStage,
   ReproducibleBuilds,
+  StageGraph,
 } from "./buildkit"
 import { BuildDrivers, CacheBackends, CrossCompile, GcRules, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
@@ -93,6 +95,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "buildx-builders": BuildxBuilders,
   "builder-choice": BuilderChoice,
   "multi-stage": MultiStage,
+  "stage-graph": StageGraph,
   "build-mounts": BuildMounts,
   "cache-sharing": CacheSharing,
   exporters: Exporters,
@@ -102,6 +105,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "layer-compression": LayerCompression,
   "auth-secrets": AuthSecrets,
   "build-inspection": BuildInspection,
+  "debug-rollback": DebugRollback,
   "writable-layer": WritableLayer,
   "mount-types": MountTypes,
   "volume-backup": VolumeBackup,
