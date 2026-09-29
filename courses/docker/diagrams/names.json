@@ -123,5 +123,14 @@
   "pull-policy",
   "desktop-arch",
   "desktop-file-share",
-  "desktop-network"
+  "desktop-network",
+  "windows-stack",
+  "windows-isolation",
+  "windows-image-match",
+  "windows-networks",
+  "model-runner",
+  "mcp-toolkit",
+  "mcp-gateway",
+  "docker-agent",
+  "docker-sandbox"
 ]

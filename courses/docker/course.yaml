@@ -789,6 +789,85 @@ modules:
       - id: build-cloud-and-offload
         title: "Build Cloud and Docker Offload"
         objective: "Know when to move builds to Build Cloud and builds and containers to Docker Offload, and how Offload's sessions work."
+  - id: windows-containers
+    part: Desktop, workflows and platforms
+    title: "Windows containers"
+    outcome: "Understand how Windows containers work and differ from Linux ones, choose base images and isolation that match the host, build Windows images even from Linux, and run them with the right networks, storage, identity and Engine."
+    lessons:
+      - id: how-windows-containers-work
+        title: "How Windows containers work"
+        objective: "Explain what runs under dockerd on Windows, and pull, inspect and take apart a Windows image on a Linux Engine."
+      - id: base-images-and-compatibility
+        title: "Base images and version compatibility"
+        objective: "Pick a Windows base image and tag that matches the host's build, and build one tag for Linux and Windows."
+      - id: isolation-modes
+        title: "Process and Hyper-V isolation"
+        objective: "Choose process or Hyper-V isolation, set it per container or per daemon, and map resource limits to each."
+      - id: windows-dockerfiles
+        title: "Windows Dockerfiles"
+        objective: "Write Windows Dockerfiles with the right escape character, paths and shell, and build one on Linux."
+      - id: networking-and-storage
+        title: "Networks, storage and domain identity"
+        objective: "Know the Windows network drivers and the storage differences, and run a container as a gMSA."
+      - id: running-windows-containers
+        title: "Running a Windows Engine"
+        objective: "Switch engines in Desktop and run, configure, troubleshoot and remove the Engine on Windows Server."
+  - id: ai-and-docker
+    part: Desktop, workflows and platforms
+    title: "AI and Docker"
+    outcome: "Run models with Model Runner and in Compose, package and share them, run MCP servers through the Toolkit and the gateway, define agents with Docker Agent, run coding agents in Docker Sandboxes with your own secrets, settings, MCP servers and kits, govern them with network, filesystem and MCP policies, run them in the cloud and drive them from code with the Sandboxes API, and control what Gordon, Docker's assistant, may do and see."
+    lessons:
+      - id: model-runner-basics
+        title: "Model Runner basics"
+        objective: "Install Model Runner, pull, run and remove models, and read what the runner and its store keep."
+      - id: model-runner-api
+        title: "Calling models through the API"
+        objective: "Call a model through the OpenAI-compatible API from the host, a container and a Compose service."
+      - id: inference-engines-and-config
+        title: "Inference engines and configuration"
+        objective: "Choose llama.cpp, vLLM or Diffusers and a quantization, and set a model's context size and engine flags."
+      - id: packaging-models
+        title: "Packaging and sharing models"
+        objective: "Package a GGUF file into a model artifact, read it in a registry, and make a variant."
+      - id: models-in-compose
+        title: "Models in Compose"
+        objective: "Declare models in a Compose file, bind them to services, and predict the variables each service gets."
+      - id: mcp-catalog-and-toolkit
+        title: "The MCP Catalog and Toolkit"
+        objective: "Speak MCP to a server by hand, read the Docker MCP Catalog, and build profiles of servers and tools."
+      - id: mcp-gateway
+        title: "The MCP Gateway"
+        objective: "Run the MCP Gateway from a catalog with secrets and configuration, and serve it over HTTP with a token."
+      - id: docker-agent
+        title: "Docker Agent"
+        objective: "Write and run an agent file with models, toolsets and sub-agents against Model Runner."
+      - id: docker-sandboxes
+        title: "Docker Sandboxes"
+        objective: "Explain what a sandbox isolates, install sbx, run the daemon, and create, run and remove sandboxes."
+      - id: sandbox-configuration
+        title: "Configuring sandboxes"
+        objective: "Store secrets at the right scope, and read, set and unset host settings."
+      - id: sandbox-workflows
+        title: "Sandbox workflows"
+        objective: "Give sandboxes MCP servers, SSH access and editor connections."
+      - id: sandbox-kits
+        title: "Sandbox kits"
+        objective: "Author, build, publish and check v3 kits: workloads, mixins and sets."
+      - id: kits-v2
+        title: "Kits v2"
+        objective: "Write, publish, sign and verify v2 kits, and migrate them to v3."
+      - id: sandbox-governance
+        title: "Sandbox governance"
+        objective: "Write network, HTTP and MCP policies, manage organization policies and their API, and read monitoring and audit output."
+      - id: cloud-sandboxes
+        title: "Cloud sandboxes"
+        objective: "Run, size, expire, connect to and remove cloud sandboxes, give them cloud secrets, policy and MCP servers, convert environment files, and move sandboxes between local and cloud."
+      - id: sandboxes-api
+        title: "The Sandboxes API and SDK"
+        objective: "Drive cloud sandboxes from code: sign in, create and wait, run commands, handle files, errors, retries and limits, and clean up."
+      - id: gordon
+        title: "Gordon, Docker's AI assistant"
+        objective: "Control what Gordon may do and see, test its redaction with portcullis, and answer its use-case questions with the Docker commands behind them."
   - id: capstone-single-host
     aliases: [m12]
     part: Capstones

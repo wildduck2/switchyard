@@ -5,6 +5,8 @@
 
 export const PROTOCOL = 2
 export const DEFAULT_RUNNER_PORT = 4839
+/** the longest one exec may run; setup scripts get all of it, since they may pull images or download tools */
+export const MAX_EXEC_MS = 300_000
 
 /** what a lesson, module or course needs; resolved by the compiler, never an image or a command */
 export interface SandboxReq {

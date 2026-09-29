@@ -3,7 +3,7 @@
  * and the result is a fresh object, so unknown keys never reach the sandbox.
  */
 import { MAX_NODES } from "@switchyard/kit/profile"
-import { type ClientMsg, nodeOfTerm, type SandboxReq, termId } from "@switchyard/kit/protocol"
+import { type ClientMsg, MAX_EXEC_MS, nodeOfTerm, type SandboxReq, termId } from "@switchyard/kit/protocol"
 
 type Raw = Record<string, unknown>
 
@@ -54,7 +54,7 @@ export function parseClientMsg(raw: string | Buffer): ClientMsg | null {
     case "term.close":
       return term(m.term) ? { t: "term.close", term: m.term } : null
     case "exec":
-      if (!id(m.id) || !text(m.cmd) || !opt(m.node, node) || !opt(m.timeoutMs, (x): x is number => int(x, 1, 300_000))) return null
+      if (!id(m.id) || !text(m.cmd) || !opt(m.node, node) || !opt(m.timeoutMs, (x): x is number => int(x, 1, MAX_EXEC_MS))) return null
       return clean({ t: "exec" as const, id: m.id, cmd: m.cmd, node: m.node, timeoutMs: m.timeoutMs })
     case "write":
       if (
