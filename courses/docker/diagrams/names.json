@@ -127,5 +127,10 @@
   "windows-stack",
   "windows-isolation",
   "windows-image-match",
-  "windows-networks"
+  "windows-networks",
+  "model-runner",
+  "mcp-toolkit",
+  "mcp-gateway",
+  "docker-agent",
+  "docker-sandbox"
 ]

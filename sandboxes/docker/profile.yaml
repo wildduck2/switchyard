@@ -76,6 +76,37 @@ prepare: |
     LzaoOGKQ/Zql6PsiZ4hVIYVZagzWkD65aG/1ou5/Kly5Y1PtjLg1yn7qu+LZCzVoAl6DZZ/pbz8qOO4RLNlqMg== ]
   mkdir -p /usr/local/lib/devcontainers-cli && tar -xzf "$dc" --strip-components=1 -C /usr/local/lib/devcontainers-cli
   ln -s /usr/local/lib/devcontainers-cli/devcontainer.js /usr/local/bin/devcontainer
+  # AI: the CLI plugins for Model Runner, the MCP Toolkit and Docker Agent, from pinned releases
+  # checked against their SHA-256, in the system plugin folder, which reset keeps. The Model
+  # Runner plugin ships only in Docker's .deb, an ar archive that Python opens (Alpine has no ar)
+  case $a in
+    arm64) dm=21aca7e18f690405ebbbcd190c5d99f8f0818e88a4de29e95beeb87f612196f9 mcp=75e9f9df92355bab788a057b4d59308abd73473f7db209cd22df03456978b70c ag=2679256730a9b7d5fa98cfd14cab3c1feb9764a416e096d663855b463fc624d3 ;;
+    *) dm=684eda6494f860b4285ce079fd23ca7a7c1359023677efa9acb48e57390333eb mcp=8cdd121b87e1afe11e66dfa89ef3bd05433c0389cf27399de70fd3ef0c6434e9 ag=9a723c4e84ebf44ac754cd2557f8c295d87e383df60983ff65a9474f2cdc4a8b ;;
+  esac
+  plugins=/usr/local/libexec/docker/cli-plugins
+  deb=$(fetch "https://download.docker.com/linux/debian/dists/bookworm/pool/stable/$a/docker-model-plugin_1.2.6-1~debian.12~bookworm_$a.deb")
+  echo "$dm  $deb" | sha256sum -c >/dev/null
+  python3 - "$deb" "$plugins/docker-model" <<'EOF'
+  import io, sys, tarfile
+  deb = open(sys.argv[1], "rb").read()
+  i = 8  # after the "!<arch>\n" magic: members with 60-byte headers, each padded to an even size
+  while i < len(deb):
+      name, size = deb[i:i + 16].decode().strip(), int(deb[i + 48:i + 58])
+      if name.startswith("data.tar"):
+          with tarfile.open(fileobj=io.BytesIO(deb[i + 60:i + 60 + size])) as t:
+              open(sys.argv[2], "wb").write(t.extractfile("./usr/libexec/docker/cli-plugins/docker-model").read())
+          break
+      i += 60 + size + size % 2
+  EOF
+  chmod 755 "$plugins/docker-model"
+  mcpgz=$(fetch "$gh/docker/mcp-gateway/releases/download/v0.44.1/docker-mcp-linux-$a.tar.gz")
+  echo "$mcp  $mcpgz" | sha256sum -c >/dev/null && tar -xzof "$mcpgz" -C "$plugins" docker-mcp
+  agent=$(fetch "$gh/docker/docker-agent/releases/download/v1.145.0/docker-agent-linux-$a")
+  echo "$ag  $agent" | sha256sum -c >/dev/null && install -m 755 "$agent" "$plugins/docker-agent"
+  # sandbox kits: kit-tck, the kit specification's conformance checker, from its pinned release
+  case $a in arm64) kt=c1b29534906fdd1f4ef24b597f9f140dc193d131410f49f30302c4b4ae5f94b6 ;; *) kt=e8ffd7086da880e626978abf983d28016a3f0a718d569141d00d12a01aa082ae ;; esac
+  kitgz=$(fetch "$gh/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/kit-tck_3.0.0-m.6_linux_$a.tar.gz")
+  echo "$kt  $kitgz" | sha256sum -c >/dev/null && tar -xzof "$kitgz" -C /usr/local/bin kit-tck
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
@@ -201,6 +232,13 @@ reset: |
   rm -rf /root/.kube
   # the dev container CLI's generated Dockerfiles and Compose overrides
   rm -rf /tmp/devcontainercli-*
+  # CLI plugins left running in the background, such as an MCP gateway or an agent's server,
+  # found by their executable so that this script, which names them, never matches itself;
+  # and Docker Agent's sessions and settings (the MCP Toolkit's went with /root/.docker)
+  for p in /proc/[0-9]*; do
+    case "$(readlink "$p/exe" 2>/dev/null)" in /usr/local/libexec/docker/cli-plugins/docker-*) kill -9 "${p#/proc/}" 2>/dev/null ;; esac
+  done
+  rm -rf /root/.cagent /root/.config/cagent
   curl -sf -o /dev/null 127.0.0.1:8099/repos/lab/app || sandbox-dockerd github-api
   find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} +
   for cg in /sys/fs/cgroup/*/; do

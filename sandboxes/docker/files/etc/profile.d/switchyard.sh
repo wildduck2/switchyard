@@ -26,6 +26,15 @@ ssh() {
   fi
   if [ "$words" -gt 1 ]; then command ssh -n "$@"; else command ssh "$@"; fi
 }
+# Docker Model Runner pulls models itself, not through the Engine, so it never uses the Engine's
+# registry mirror. `docker model install-runner` passes this variable to the runner container,
+# which then tries the sandbox's Docker Hub cache before Docker Hub. Containers on the default
+# bridge cannot resolve the name `mirror`, so the runner is given its address
+m=$(getent hosts mirror 2>/dev/null | awk '{print $1; exit}')
+[ -n "$m" ] && export MODEL_RUNNER_REGISTRY_MIRRORS="http://$m:5000"
+unset m
+# Docker Agent sends anonymous usage data unless this is false
+export TELEMETRY_ENABLED=false
 if [ -z "$SWITCHYARD_MOTD" ]; then
   export SWITCHYARD_MOTD=1
   # short lines, so a narrow terminal does not wrap them mid-word

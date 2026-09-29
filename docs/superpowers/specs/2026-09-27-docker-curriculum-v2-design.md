@@ -328,22 +328,31 @@ Modules are grouped into parts with `part:`. ● marks an existing module (its o
 | `networking-and-storage` | Know the Windows network drivers and the storage differences. |
 | `running-windows-containers` | Switch engines in Desktop and run on Windows Server. |
 
-### 29 · `ai-and-docker`
+### 29 · `ai-and-docker` (mixed)
 
-**Outcome:** Run models, MCP servers and agents with Docker.
+**Outcome:** Run models, MCP servers and agents with Docker, run coding agents in local and cloud sandboxes and govern them, drive sandboxes from code, and control Gordon.
 
 | Lesson | Objective |
 | --- | --- |
-| `model-runner-basics` | Pull and run a small model with Docker Model Runner. Graded if spike M1 passes, otherwise `optional`. |
-| `model-runner-api` | Call a model through the OpenAI-compatible API. |
-| `inference-engines-and-config` | Configure context size and choose between llama.cpp and vLLM. |
-| `models-in-compose` | Declare `models:` and provider services in Compose. |
-| `mcp-catalog-and-toolkit` | Find and enable MCP servers with the MCP Catalog and Toolkit. |
-| `mcp-gateway` | Run MCP Gateway as a container with profiles and dynamic MCP. |
-| `docker-agent` | Define and run an agent with Docker Agent. |
-| `sandboxes-and-gordon` | Run coding agents in Docker Sandboxes and use Gordon (sandbox: none, checklist). Includes a one-paragraph overview of the Docker Agentic Platform. |
+| `model-runner-basics` | Install Model Runner, pull, run and remove models, and read what the runner and its store keep. |
+| `model-runner-api` | Call a model through the OpenAI-compatible API from the host, a container and a Compose service. |
+| `inference-engines-and-config` | Choose llama.cpp, vLLM or Diffusers and a quantization, and set a model's context size and engine flags. |
+| `packaging-models` | Package a GGUF file into a model artifact, read it in a registry, and make a variant. |
+| `models-in-compose` | Declare `models:` and provider services in Compose, and predict the variables each service gets. |
+| `mcp-catalog-and-toolkit` | Speak MCP by hand, read the Docker MCP Catalog, and build profiles of servers and tools. |
+| `mcp-gateway` | Run the MCP Gateway from a catalog with secrets and configuration, and serve it over HTTP with a token. |
+| `docker-agent` | Write and run an agent file with models, toolsets and sub-agents against Model Runner. |
+| `docker-sandboxes` | Explain what a sandbox isolates, install `sbx`, run the daemon, and create, run and remove sandboxes (self-checked). |
+| `sandbox-configuration` | Store secrets at the right scope, and read, set and unset host settings (self-checked). |
+| `sandbox-workflows` | Give sandboxes MCP servers, SSH access and editor connections (self-checked). |
+| `sandbox-kits` | Author, build, publish and check v3 kits: workloads, mixins and sets. |
+| `kits-v2` | Write, publish, sign and verify v2 kits, and migrate them to v3 (self-checked). |
+| `sandbox-governance` | Write network, HTTP and MCP policies, manage organization policies and their API, and read monitoring and audit output. |
+| `cloud-sandboxes` | Run, size, expire, connect to and remove cloud sandboxes, and move sandboxes between local and cloud. |
+| `sandboxes-api` | Drive cloud sandboxes from code with the SDK, against an offline stand-in of the API. |
+| `gordon` | Control what Gordon may do and see, test its redaction with portcullis, and answer its use cases with the Docker commands behind them. |
 
-Sandbox memory: `4096` if spike M1 passes.
+Sandbox memory: the default 2048 MB, one model loaded at a time (spike M1).
 
 ### 31 · `capstone-release-pipeline` (3 nodes)
 
@@ -381,6 +390,7 @@ Results:
 - **K1 passed** (2026-09-28): kind v0.33.0 created a single-node Kubernetes 1.37.0 cluster (`kindest/node:v1.37.0@sha256:a1ed56cf…`, 355 MB to download, 1.3 GB on disk) inside a node capped at 1.5 GiB. The node peaked at about 1 GiB with the cluster running, and a two-node cluster fitted in 1.1 GiB. The first creation took 2 min 44 s with the image pull through the mirror; later ones took 30 to 80 s with `--wait` (29 s to a Ready node once nothing else ran in the node), so a lesson's setup can recreate the cluster within its 120 s. `kind load docker-image` copies an image in 4 s, a NodePort answers on the node through `extraPortMappings`, and the kind node's containerd pulls through the sandbox's mirror when `/etc/containerd/certs.d/docker.io/hosts.toml` names the mirror's IP (the name `mirror` does not resolve inside kind's nodes). The kubelet sets `kernel.panic` to 10 in Desktop's VM, as Desktop's own Kubernetes does; the user approved this. kubectl 1.36 comes from Alpine, one minor version behind the cluster, which is supported. Reset removes the clusters with the containers and `/root/.kube` with them.
 - **A2 passed** (2026-09-28): Testcontainers for Python 4.15.0, installed from its pinned wheel over Alpine's `py3-docker-py`, `py3-dotenv`, `py3-wrapt`, `py3-typing-extensions` and `py3-urllib3`, ran a pytest test against a container of a freshly built image in about 6 s, and Ryuk removed the container afterwards. The Go and Java libraries, the ones Docker maintains, are shown in `console` blocks.
 - **A3 passed** (2026-09-28): inside a node, `docker:29-dind` with TLS certificates in a shared volume served `docker:29-cli` on another container, which built and ran an image; a mounted socket listed the node's containers; `moby/buildkit:rootless` built and pushed as uid 1000 with `buildctl-daemonless.sh` and `--oci-worker-no-process-sandbox`, and as a `remote` buildx builder. The images are large (480, 224 and 377 MB), so a lesson pulls each once, through the mirror.
+- **M1 passed with conditions** (2026-09-29): the Model Runner plugin 1.2.6, unpacked from Docker's `.deb`, installs `docker/model-runner:latest` (server v1.2.8, llama.cpp b9879 for CPU, a 4.02 GB image that comes through the mirror) inside a node. `ai/smollm2:360M-Q4_K_M` (256 MiB) loads in about 1.5 s and answers at about 50 tokens/s on 2 CPUs, and the runner with `ai/qwen3:0.6B-Q4_K_M` loaded uses 971 MiB. Docker Desktop's VM on the authoring machine has 1.93 GiB, so the module keeps the default 2048 MB limit rather than 4096, and its lessons load one model at a time. The runner pulls models itself, past the Engine's mirror; `MODEL_RUNNER_REGISTRY_MIRRORS` (found in the source, not the docs), set in the shell to the cache's address, brings a cached pull from 79 s to 2 s. vLLM and Diffusers need CUDA and are shown in `console` blocks. MCP Gateway v0.44.1 and Docker Agent v1.145.0 run fully on Engine. The `sbx` CLI v0.46.0 runs its daemon in a glibc container, but every sandbox needs KVM and a Docker sign-in, so the Sandboxes lessons are self-checked, and building a kit with Buildx is graded.
 
 ## 5. Authoring phases
 
