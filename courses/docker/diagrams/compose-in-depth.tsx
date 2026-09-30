@@ -387,6 +387,83 @@ export function ComposeLifecycle({ caption }: { caption?: string }) {
   )
 }
 
+/** pre_start: every container is created, dependencies are met, each step runs in its own container, then the service starts */
+export function ComposePreStart({ caption }: { caption?: string }) {
+  const rows = [
+    { l: "create basic-db-1  ·  create basic-app-1", s: "up creates every container first; a step borrows app-1's mounts", t: "plain" },
+    { l: "start basic-db-1  ·  health_status: healthy", s: "app's depends_on conditions are met before any step runs", t: "accent" },
+    { l: "create · start · die · destroy thirsty_wescoff", s: "pre_start[0]: its own container, removed because it exited 0", t: "warning" },
+    { l: "create · start · die · destroy modest_hopper", s: "pre_start[1]: starts only after [0]; a non-zero exit keeps it and stops here", t: "warning" },
+    { l: "start basic-app-1", s: "the service's own container starts last, then its post_start hooks", t: "success" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 310"
+      label="up creates db and app, starts db and waits for it to be healthy, runs app's first step in its own container and removes it, runs the second step the same way, and only then starts app's container"
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" bold size={12}>
+        first
+      </Text>
+      <Arrow
+        points={[
+          [40, 32],
+          [40, 280],
+        ]}
+      />
+      <Text x={20} y={298} anchor="start" muted size={12}>
+        last
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.l} x={70} y={20 + i * 56} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
+      ))}
+    </Figure>
+  )
+}
+
+/** which commands run a service's pre_start steps again */
+export function ComposePreStartReruns({ caption }: { caption?: string }) {
+  const runs = [
+    "the first up",
+    "up after stop",
+    "start after stop",
+    "up --force-recreate",
+    "up after a change to the service",
+    "run: a stopped dependency it starts",
+  ]
+  const skips = [
+    "up while a replica is running",
+    "up --scale (one replica running)",
+    "up --no-recreate",
+    "restart",
+    "the Engine's restart policy",
+    "create, and run's one-off container",
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="The steps run on the first up, up or start after a stop, up with --force-recreate, up after a change, and for a stopped dependency that run starts. They do not run while a replica is running, when scaling up, with --no-recreate, on restart, on the Engine's restart policy, on create, or for run's one-off container."
+      caption={caption}
+    >
+      <Text x={200} y={24} bold size={13}>
+        the steps run
+      </Text>
+      <Text x={560} y={24} bold size={13}>
+        the steps do not run
+      </Text>
+      {runs.map((r, i) => (
+        <Box key={r} x={30} y={40 + i * 42} w={340} h={34} tone="success" label={r} mono />
+      ))}
+      {skips.map((r, i) => (
+        <Box key={r} x={390} y={40 + i * 42} w={340} h={34} tone="muted" label={r} mono />
+      ))}
+      <Text x={380} y={292} muted size={11}>
+        the rule: up or start is starting the service, and none of its containers is running
+      </Text>
+    </Figure>
+  )
+}
+
 /** where a project's name comes from, strongest first */
 export function ComposeProjectName({ caption }: { caption?: string }) {
   const rows = [

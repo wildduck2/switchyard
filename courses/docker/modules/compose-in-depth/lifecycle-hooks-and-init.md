@@ -56,7 +56,9 @@ web running 0
 
 `seed` is an **init service**: it runs, exits 0, and only then does Compose start `web`. Database migrations, downloading assets into a volume, generating certificates and fixing a volume's ownership are typical jobs for one.
 
-Two things to know about them:
+Compose also has `pre_start`, which runs such a job as a step of one service, in its own short-lived container; the next lesson covers it in depth. An init service is still the tool when several services wait for the same job.
+
+Two things to know about init services:
 
 - **They run on every `up`.** An exited container is a stopped container, so the next `docker compose up -d` or `start` runs `seed` again, even when nothing changed. Write init services so a second run is harmless: create the table only if it is missing, skip the download if the file exists.
 - **A failure stops the services that wait for it.** If `seed` exits with anything but 0, `up` fails and `web` stays created but not started:

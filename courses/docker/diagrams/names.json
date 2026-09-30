@@ -52,6 +52,8 @@
   "compose-watch-actions",
   "compose-replicas",
   "compose-lifecycle",
+  "compose-pre-start",
+  "compose-pre-start-reruns",
   "compose-project-name",
   "compose-bridge-flow",
   "compose-oci-artifact",

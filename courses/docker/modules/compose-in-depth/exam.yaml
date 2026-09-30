@@ -507,6 +507,66 @@ questions:
       - "Publishes the build context as a layer"
     explain: Publish pushes images with failures ignored. Build first, so that consumers can pull the image.
 
+  - id: e-ps-output
+    question: "A `pre_start` step fails. Where do you read what it printed?"
+    options:
+      - text: "`docker logs` of the kept step container, found with `docker ps -a --filter label=com.docker.compose.hook=pre_start`"
+        correct: true
+      - "In the `up` error message, after the exit code"
+      - "`docker compose logs` of the service, prefixed with `pre_start[0] ->`"
+      - "Nowhere; failed steps are removed like successful ones"
+    explain: "Compose opens the step's log stream before starting it, and the Engine closes the stream at once, so neither `up` nor its error message has the output. The failed step's container is kept until the next run or `down`."
+
+  - id: e-ps-user
+    question: "A service sets `user: \"1000\"` and `working_dir: /app`. Its `pre_start` step sets neither. As whom, and in which directory, does the step run?"
+    options:
+      - text: "As the image's user, in the image's working directory"
+        correct: true
+      - "As 1000, in /app"
+      - "As root, in /app"
+      - "As 1000, in the image's working directory"
+    explain: "The step's container takes `user` and `working_dir` from the step only; the Engine falls back to the image's `USER` and `WORKDIR`. Only the environment, the mounts and the networks come from the service."
+
+  - id: e-ps-rerun
+    question: "A step succeeded yesterday. Which command runs it again although nothing changed?"
+    options:
+      - text: "`docker compose stop` followed by `docker compose start`"
+        correct: true
+      - "`docker compose restart`"
+      - "`docker compose up -d` while the service is running"
+      - "`docker compose up -d --scale app=3` while one replica is running"
+    explain: "Steps run whenever `up` or `start` starts a service none of whose containers is running. `restart`, a running replica and scaling never run them."
+
+  - id: e-ps-anon
+    question: "A service with 2 replicas mounts an anonymous volume at `/cache`, and its step fills `/cache`. What do the replicas see?"
+    options:
+      - text: "Replica 1 sees the files; replica 2 has an empty volume"
+        correct: true
+      - "Both see the files"
+      - "Neither: steps cannot use anonymous volumes"
+      - "Each replica gets its own copy, because the step runs once per replica"
+    explain: "The step is created with volumes-from the lowest-numbered replica, and each replica has its own anonymous volume. Share a step's work through a named volume or a bind mount."
+
+  - id: e-ps-name
+    question: "While `api`'s `pre_start` step runs, it calls `http://api:8080/health`. What answers?"
+    options:
+      - text: "The step's own container, or nothing: the name `api` resolves to the step while the service's containers are not running"
+        correct: true
+      - "api's first replica"
+      - "A random replica of api"
+      - "Nothing; a step is not on the service's networks"
+    explain: "The step joins the service's networks with the aliases `<project>-api-0` and `api`, and the service's containers are only created, not started, so they have no DNS entry yet."
+
+  - id: e-ps-lock
+    question: "Which command pins a step's `image` to a digest?"
+    options:
+      - text: "`docker compose config --resolve-image-digests`"
+        correct: true
+      - "`docker compose config --lock-image-digests`"
+      - "`docker compose pull --policy always`"
+      - "`docker compose pull --include-deps`"
+    explain: "`--lock-image-digests` leaves steps out of its override file and warns, because a `pre_start` list in a second file adds steps instead of changing them."
+
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/cid/exam.
   tasks:

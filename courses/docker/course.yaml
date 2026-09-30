@@ -445,6 +445,9 @@ modules:
       - id: lifecycle-hooks-and-init
         title: "Lifecycle hooks and init services"
         objective: "Use `post_start`/`pre_stop` hooks and one-shot init services with `service_completed_successfully`."
+      - id: pre-start-init-containers
+        title: "Init containers with pre_start"
+        objective: "Run init containers with `pre_start`, predict what each step inherits, shares and leaves behind, and know exactly when steps run again."
       - id: projects-and-instances
         title: "Projects and instances"
         objective: "Control project names and run several instances of one application side by side."
