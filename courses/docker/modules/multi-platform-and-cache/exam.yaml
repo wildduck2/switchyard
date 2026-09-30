@@ -297,6 +297,56 @@ questions:
       - The builder is deleted
     explain: The cache is the team's. Build Cloud collects old cache on its own.
 
+  - id: e-cloud-docker-build
+    question: "After `docker buildx use cloud-acme-default --global`, which builder does `docker build -t api .` use?"
+    options:
+      - text: "The `docker` builder of the current Docker context"
+        correct: true
+      - cloud-acme-default, because it was selected globally
+      - The builder that ran the last build
+      - None; the command fails until a builder is selected for the context
+    explain: "The Docker CLI sets `BUILDX_BUILDER` to the context's name for `docker build` unless `--builder` or `BUILDX_BUILDER` is given. `docker buildx build`, `docker buildx bake` and Compose use the selection."
+
+  - id: e-cloud-unset
+    question: "`docker buildx use cloud-acme-default --global` is in effect. Which command makes `docker buildx build` use the context's `docker` builder again?"
+    options:
+      - text: "`docker buildx use default`"
+        correct: true
+      - "`docker context use default`"
+      - "`docker buildx stop cloud-acme-default`"
+      - "`docker logout`"
+    explain: "A global choice holds in every context, so switching contexts does not undo it. `docker buildx use default` writes an empty, non-global choice to Buildx's `current` file."
+
+  - id: e-cloud-multi-load
+    question: "`docker buildx build --platform linux/amd64,linux/arm64 -t app --load .` on a Build Cloud builder fails. Why?"
+    options:
+      - text: "Each platform runs on its own node, and Buildx cannot load one image from two nodes"
+        correct: true
+      - Build Cloud cannot build arm64 images
+      - "`--load` needs `--push` as well"
+      - The local Engine lacks QEMU for amd64
+    explain: "The error is `oci for multi-node builds currently not supported`. Push a multi-platform image from the builder, or load one platform at a time."
+
+  - id: e-cloud-args
+    question: A build on the team's cloud builder needs an API token. Which way keeps the token's value out of the shared build history and the image's provenance?
+    options:
+      - text: "`--secret id=token,env=TOKEN` and a `RUN --mount=type=secret` in the Dockerfile"
+        correct: true
+      - "`--build-arg TOKEN=...` with `ARG TOKEN`"
+      - "`ENV TOKEN=...` in the Dockerfile"
+      - "`--label token=...`"
+    explain: "Build arguments are stored in the cache, shown by `docker buildx history inspect` to every user of the builder, and recorded in max provenance. Secret mounts are not."
+
+  - id: e-cloud-rm
+    question: "What does `docker buildx rm cloud-acme-default` do to the Build Cloud builder?"
+    options:
+      - text: "Nothing in the cloud: it deletes only your machine's connection to it"
+        correct: true
+      - It deletes the builder and its cache for the whole organization
+      - It clears the builder's cache but keeps the builder
+      - It stops the builder's two machines until the next build
+    explain: "The cloud driver's `Rm` and `Stop` do nothing remotely. Teammates keep using the builder; it is deleted in the Build Cloud dashboard."
+
   - id: e-gc-plain-prune
     question: "On the default builder, `docker builder prune -f` leaves the layers of a tagged image and the `docker/dockerfile` frontend in the cache. Why?"
     options:

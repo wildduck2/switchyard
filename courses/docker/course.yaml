@@ -278,7 +278,7 @@ modules:
         objective: "Replace a base image or add sources with `--build-context`."
       - id: build-cloud
         title: "Docker Build Cloud"
-        objective: "Know what Docker Build Cloud offloads, how to connect to it, and when it pays off."
+        objective: "Connect a Build Cloud builder, know which outputs load, push or stay in the cloud cache, pick the builder for docker buildx build, docker build and Compose, and keep secrets, cache and CI safe for the team."
   - id: bake
     part: Building images
     title: "Bake"
