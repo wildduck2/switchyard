@@ -577,6 +577,46 @@ questions:
       - "Nothing until `docker compose start` runs"
     explain: "The credentials are a config copied at start, and `up` starts containers from the project without it. `docker compose run` copies it."
 
+  - id: s-sdk-status
+    question: "A Python script runs `c = client.containers.run(\"alpine\", \"true\", detach=True)`, then `c.wait()`, then prints `c.status`. What does it print?"
+    options:
+      - text: "created"
+        correct: true
+      - "exited"
+      - "running"
+      - "dead"
+    explain: "A model's attributes are a snapshot taken when the object was made. `c.reload()` fetches them again and gives `exited`."
+
+  - id: s-sdk-notfound
+    question: "Which exception does `client.containers.run(\"lab/none:1\")` raise when the image is neither local nor in the registry?"
+    options:
+      - text: "docker.errors.NotFound, from the pull that run() tries"
+        correct: true
+      - "docker.errors.ImageNotFound, as run()'s docstring says"
+      - "docker.errors.ContainerError"
+      - "requests.exceptions.ConnectionError"
+    explain: "The create raises ImageNotFound, which run() catches to pull the image; the failed pull raises plain NotFound. `containers.create` raises ImageNotFound."
+
+  - id: s-sdk-context
+    question: "The CLI's current context points to node2 and no DOCKER_ variables are set. Which engine do `docker.from_env()` and a Compose SDK program that initializes `command.NewDockerCli()` reach?"
+    options:
+      - text: "from_env reaches the local socket; the Compose SDK program follows the context to node2"
+        correct: true
+      - "Both reach node2"
+      - "Both reach the local socket"
+      - "from_env reaches node2; the Compose SDK program reaches the local socket"
+    explain: "The Python SDK reads only the environment. The Compose SDK is built on the docker CLI's own objects, which read config.json and its current context."
+
+  - id: s-compose-sdk-writer
+    question: "In Compose 5.5.1, which call gives a Compose SDK program the same output as `docker compose --progress plain`?"
+    options:
+      - text: "compose.WithEventProcessor(display.Plain(w)), with display from github.com/docker/compose/v5/cmd/display"
+        correct: true
+      - "compose.WithEventProcessor(progress.NewPlainWriter(w))"
+      - "compose.WithOutputStream(w)"
+      - "Nothing: plain output is the default"
+    explain: "The writers are display.Full, Plain, JSON and Quiet; the Compose SDK page's progress.New… names do not exist in 5.5.1. Without an event processor, events are dropped."
+
 practical:
   intro: Starting resets the sandbox. Work on node1 under /root/lab/ctx/exam; node2 is reachable over SSH as root. Check each task before you prepare the next.
   tasks:

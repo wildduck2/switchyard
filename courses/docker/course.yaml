@@ -557,7 +557,7 @@ modules:
         objective: "Give a container the daemon's socket and credentials with --use-api-socket and use_api_socket, and know where the credentials end up."
       - id: sdks
         title: "Scripting Docker with the SDKs"
-        objective: "Script local and remote engines with the Python SDK, and read code that uses the Go SDK."
+        objective: "Script local and remote engines with the Python SDK, catch its errors by class, and read Go code that uses the Engine SDK and the Compose SDK."
       - id: cli-plugins
         title: "CLI plugins"
         objective: "Find, install and write CLI plugins that respect docker's global options."
