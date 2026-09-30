@@ -217,6 +217,46 @@ questions:
       - By its label
     explain: Digests identify content and never change.
 
+  - id: e-tv-domain
+    question: "Which of these names is sent to Docker Hub by `docker push`?"
+    options:
+      - text: "`buildhost/app:1`"
+        correct: true
+      - "`buildhost:5000/app:1`"
+      - "`registry.lab/app:1`"
+      - "`localhost/app:1`"
+    explain: "The first part is a registry only if it is `localhost`, contains `.` or `:`, or is not all lowercase. `buildhost/app` is `docker.io/buildhost/app`."
+
+  - id: e-tv-latest-stale
+    question: "Release 1.4.3 was built and pushed with the tags 1.4.3, 1.4 and 1. What does `docker run registry.lab/shop-api` start?"
+    options:
+      - text: "Whatever `latest` pointed to before, 1.4.2 in the lesson: nothing moved `latest`"
+        correct: true
+      - "1.4.3, the newest image"
+      - "An error, because no tag was given"
+      - "1.4, the newest minor"
+    explain: "No tag means `:latest`, and `latest` moves only when it is tagged and pushed."
+
+  - id: e-tv-tag-digest
+    question: "A Dockerfile says `FROM alpine:3.21@sha256:<digest of an Alpine 3.22 image>`. What is built?"
+    options:
+      - text: "Alpine 3.22: with a digest, the tag is not used or checked"
+        correct: true
+      - "Alpine 3.21"
+      - "The build fails because they disagree"
+      - "Whichever Alpine is in the local store"
+    explain: "The lesson's build printed 3.22.6. Let Dependabot or Renovate write both parts."
+
+  - id: e-tv-annotation
+    question: "Where does `docker buildx build --annotation index:org.opencontainers.image.revision=9b7e0d4 --push` put the key?"
+    options:
+      - text: "In the `annotations` of the pushed image index"
+        correct: true
+      - "In the image config's labels"
+      - "In each platform manifest"
+      - "In the layer tarballs"
+    explain: "Without a prefix, `--annotation` targets the platform manifests; `index:` targets the index. Labels are a separate thing in the config."
+
   - id: e-stop-sequence
     question: What does `docker stop` do by default?
     options:

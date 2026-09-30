@@ -687,7 +687,7 @@ modules:
         objective: "Measure image size, choose a base image, keep files out of layers, and ship only the result."
       - id: tagging-and-versioning
         title: "Tagging and versioning"
-        objective: "Tag releases so humans get convenience and deployments get immutability."
+        objective: "Read image references, tag and push semantic version releases, and deploy and pin by digest."
       - id: signals-and-init
         title: "PID 1, init, and graceful shutdown"
         objective: "Make containers stop quickly and cleanly."
