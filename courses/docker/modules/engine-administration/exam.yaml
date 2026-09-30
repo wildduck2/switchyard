@@ -351,14 +351,84 @@ questions:
     explain: "live-restore is on the reload list for exactly this reason."
 
   - id: e-live-ports
-    question: "With live restore, while dockerd is down, a container's published port does not answer. Why?"
+    question: "With live restore, while dockerd is down, `curl localhost:8080` to a published port gets no answer, but the same port on the host's own IP address works. Why?"
     options:
-      - text: "The processes that forward published ports belong to dockerd"
+      - text: "localhost is served by docker-proxy, a child of dockerd that went with it; the host's address goes through a DNAT rule that stays in the kernel"
         correct: true
-      - "The container is paused"
-      - "The kernel drops all traffic while dockerd is down"
-      - "Live restore does not cover networking at all"
-    explain: "The container runs; the path to it comes back with the daemon."
+      - "The container is paused while the daemon is down"
+      - "The kernel drops loopback traffic while dockerd is down"
+      - "Live restore keeps only the IPv6 half of a published port"
+    explain: "Clients on other machines keep working; clients on the host using localhost wait for the daemon and its new docker-proxy processes."
+
+  - id: e-restart-unless-daemon
+    question: "Container `api` has `--restart unless-stopped` and ignores SIGTERM. The daemon restarts without live restore, so the stopping daemon kills it. Does it come back?"
+    options:
+      - text: "Yes: only a stop or kill you run yourself counts as stopped; the daemon's own stop does not"
+        correct: true
+      - "No: it was stopped, and unless-stopped never restarts a stopped container"
+      - "No: it exited 137, which counts as a failure"
+      - "Only if it also has a retry limit"
+    explain: "The daemon sets HasBeenManuallyStopped only when it is not shutting down; the docs' \"manually or otherwise\" is wrong for daemon stops."
+
+  - id: e-restart-onfail-killed
+    question: "Before a daemon restart, you stopped container `job` (`--restart on-failure`, running `sleep 1d`) with `docker stop -t 1`. What happens when the daemon starts again?"
+    options:
+      - text: "It starts: SIGKILL left exit code 137, and on-failure only looks at the exit code"
+        correct: true
+      - "It stays stopped, because you stopped it by hand"
+      - "It stays stopped, because on-failure ignores daemon restarts"
+      - "It is removed"
+    explain: "Use unless-stopped when a manual stop must hold, or make the process exit 0 on its stop signal."
+
+  - id: e-restart-backoff
+    question: "A container with `--restart always` exits 1 right after every start. What does the daemon do?"
+    options:
+      - text: "Restarts it with a wait of 100 ms that doubles each time, up to one minute"
+        correct: true
+      - "Nothing, because it never ran for 10 seconds"
+      - "Restarts it every 10 seconds"
+      - "Gives up after 10 restarts"
+    explain: "A run of 10 seconds or more resets the wait to 100 ms. Only a container whose process never starts (exit 127, still Created) stays out of the loop."
+
+  - id: e-restart-count-start
+    question: "Container `retry3` has `--restart on-failure:3` and has given up with `RestartCount` 3. You run `docker start retry3` and it fails again. What happens?"
+    options:
+      - text: "It gets three more restarts: a manual start resets the count and the wait"
+        correct: true
+      - "It is not restarted, because the limit was already reached"
+      - "It gets one more restart"
+      - "It restarts without limit"
+    explain: "docker start resets the restart manager; docker update of the policy does not cancel a restart already waiting."
+
+  - id: e-live-swarm
+    question: "A Swarm manager has `\"live-restore\": true` added to daemon.json and reloaded. What happens at the next daemon restart?"
+    options:
+      - text: "dockerd fails to start: live restore is incompatible with swarm mode"
+        correct: true
+      - "Services keep running and the daemon starts normally"
+      - "The node leaves the swarm"
+      - "Live restore is ignored for this node"
+    explain: "The reload does not check; every daemon start in a swarm does. Set it to false (or leave the swarm) to start the daemon again."
+
+  - id: e-live-logs
+    question: "With live restore, dockerd has been down for a while. Why has a container that logs a lot stopped working?"
+    options:
+      - text: "Its writes block once the pipe to its shim and the FIFO to the daemon are full; they resume when the daemon reads again"
+        correct: true
+      - "The shim kills containers after 64K of logs"
+      - "Containers pause while the daemon is down"
+      - "The log driver deletes the container"
+    explain: "The docs say 64K; two 64 KiB pipe buffers plus what the shim holds let about 140 KB through before the process sleeps in pipe_write."
+
+  - id: e-live-reload-remove
+    question: "Live restore is on. You delete the `live-restore` key from daemon.json and reload. What is the setting now?"
+    options:
+      - text: "Still on: a reload changes only the keys the file sets"
+        correct: true
+      - "Off, the default"
+      - "Off until the next restart"
+      - "The reload fails"
+    explain: "Write `\"live-restore\": false` and reload to turn it off without a restart."
 
   - id: e-logs-journal
     question: "Where is the Docker daemon's log on an Ubuntu server?"

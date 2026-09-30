@@ -227,6 +227,56 @@ questions:
       - 1.25 GB
     explain: Filling the mount can get processes killed for running out of memory.
 
+  - id: e-tmpfs-mode-restart
+    question: "`--tmpfs /cache` shows mode `1777` on the first start and `755` after `docker restart`. Why?"
+    options:
+      - text: "The first start created `/cache` in the writable layer with `755`, and later starts give the new tmpfs that directory's mode because no `mode=` was set"
+        correct: true
+      - Docker resets every mount to `755` on restart
+      - The restart made the tmpfs read-only
+      - The kernel lowers tmpfs permissions when memory is short
+    explain: "An explicit `mode=1777` is kept on every start. `uid=` and `gid=` survive a restart too, but do not fix the mode."
+
+  - id: e-tmpfs-cp
+    question: "What does `docker cp` see at a path where a running container has a tmpfs mount?"
+    options:
+      - The files in the tmpfs
+      - text: The directory underneath, in the container's writable layer or image
+        correct: true
+      - An error, always
+      - A copy of the tmpfs made when the container started
+    explain: "`docker cp`, `docker commit` and `docker export` all leave tmpfs files out. Read them with `docker exec`."
+
+  - id: e-tmpfs-swap
+    question: How can files kept in a tmpfs mount end up on a disk?
+    options:
+      - In the container's writable layer when it stops
+      - In an anonymous volume
+      - text: "In swap, when the container's `--memory-swap` allows swap and memory runs short"
+        correct: true
+      - They cannot
+    explain: "The docs warn about it. `--memory-swap` equal to `--memory` gives the container no swap."
+
+  - id: e-tmpfs-compose-mode
+    question: "In a Compose `type: tmpfs` volume, which `tmpfs.mode` value gives the mount mode `750`?"
+    options:
+      - text: "`0750`"
+        correct: true
+      - "`750`"
+      - "`\"u=rwx,g=rx\"`"
+      - "`mode=750`"
+    explain: "`750` is read as a decimal number and gives mode `1356`. `0750` is octal (488 in decimal)."
+
+  - id: e-tmpfs-exec-flag
+    question: A tmpfs must allow running programs. Which flag can make one?
+    options:
+      - "`--mount type=tmpfs,dst=/work,tmpfs-mode=755`"
+      - text: "`--tmpfs /work:exec`"
+        correct: true
+      - "`--mount type=tmpfs,dst=/work,exec`"
+      - "`--read-only=false`"
+    explain: "`--mount` has only the path, `tmpfs-size` and `tmpfs-mode` keys for a tmpfs. The Engine API's `TmpfsOptions.Options` accepts `exec` and `noexec` and nothing else."
+
   - id: e-backup-how
     question: What is the usual way to back up a volume?
     options:

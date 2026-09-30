@@ -278,7 +278,7 @@ modules:
         objective: "Replace a base image or add sources with `--build-context`."
       - id: build-cloud
         title: "Docker Build Cloud"
-        objective: "Know what Docker Build Cloud offloads, how to connect to it, and when it pays off."
+        objective: "Connect a Build Cloud builder, know which outputs load, push or stay in the cloud cache, pick the builder for docker buildx build, docker build and Compose, and keep secrets, cache and CI safe for the team."
   - id: bake
     part: Building images
     title: "Bake"
@@ -322,7 +322,7 @@ modules:
         objective: "Share host files with a container and protect the host with read-only mounts."
       - id: tmpfs-mounts
         title: "tmpfs mounts"
-        objective: "Keep temporary or sensitive data in memory only."
+        objective: "Keep temporary or sensitive data in memory with --tmpfs, --mount and Compose, choose its size, mode and exec options, and predict what a restart, a memory limit, docker cp and commit do to it."
       - id: backup-restore-and-sharing
         title: "Backup, restore, and sharing volumes"
         objective: "Back up a volume to a tar file and restore it into a new volume."
@@ -354,8 +354,8 @@ modules:
         title: "DNS, hostnames, and hosts entries"
         objective: "Control how a container names itself and resolves other names."
       - id: host-and-none
-        title: "Host and none networking"
-        objective: "Know when to remove network isolation entirely and when to remove networking entirely."
+        title: "Host, none and container networking"
+        objective: "Run containers in the host's network namespace, with loopback only, or in another container's namespace, and know what each shares, refuses and costs, in the CLI and in Compose."
       - id: exposure-and-publishing
         title: "Exposure and publishing decisions"
         objective: "Publish only what outside clients need and keep internal services unpublished."
@@ -444,7 +444,7 @@ modules:
         objective: "Give a Compose build secrets, SSH, caches, extra contexts, platforms, entitlements and attestations, and build one service on another's image."
       - id: compose-watch
         title: "Live development with watch"
-        objective: "Sync, restart or rebuild services as you edit with `docker compose watch`."
+        objective: "Write watch rules that sync, reload, restart or rebuild, predict which changes they act on and whose files land in the container, and run watch in the background."
       - id: scaling-and-deploy
         title: "Replicas and resources"
         objective: "Run replicas, set `deploy` resources and GPU reservations, and know which keys apply."
@@ -524,7 +524,7 @@ modules:
         objective: "Configure registry mirrors, insecure registries, and proxies for the daemon and for containers."
       - id: live-restore-and-restarts
         title: "Restarting the daemon safely"
-        objective: "Predict which containers survive a daemon restart, and use live restore where it applies."
+        objective: "Predict which containers a daemon stop, crash or restart leaves running or brings back, read the restart back-off, and use live restore where it holds."
       - id: daemon-logs-and-debug
         title: "Daemon logs and debugging"
         objective: "Read the daemon's log, turn on debug mode without a restart, and take a stack dump."
@@ -670,6 +670,12 @@ modules:
       - id: build-policies
         title: "Build policies"
         objective: "Allow only trusted base images and sources into a build with a Rego policy."
+      - id: policy-loading-and-debugging
+        title: "Build policies: loading, debugging and testing"
+        objective: "Control which policies a build loads, follow an evaluation in the debug log, test policies and check what RUN steps download."
+      - id: validating-images-git-and-downloads
+        title: "Build policies: validating images, Git and downloads"
+        objective: "Write policies that check what an image, a Git reference and a download really are, verify Git and PGP signatures, and pin images from a policy."
       - id: base-image-updates
         title: "Keeping base images current"
         objective: "Pin base images by digest and let Renovate or Dependabot update them."
@@ -690,7 +696,7 @@ modules:
         objective: "Read image references, tag and push semantic version releases, and deploy and pin by digest."
       - id: signals-and-init
         title: "PID 1, init, and graceful shutdown"
-        objective: "Make containers stop quickly and cleanly."
+        objective: "Know which process is PID 1 and why it ignores signals, make containers stop cleanly with exec, a trap or --init, and tune stop signals and timeouts in the CLI, Compose and the daemon."
       - id: runtime-hardening-defaults
         title: "Production runtime defaults"
         objective: "Build and verify a production container, change it live where possible, and keep its settings in a production Compose file."
