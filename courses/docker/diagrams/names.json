@@ -84,6 +84,7 @@
   "context-resolution",
   "mutual-tls",
   "api-container-lifecycle",
+  "api-socket-injection",
   "log-stream-frame",
   "cli-plugin-dispatch",
   "managed-plugin-anatomy",

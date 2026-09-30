@@ -440,3 +440,61 @@ export function ManagedPluginAnatomy({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** docker run --use-api-socket: the socket bind mount, the copied config.json and DOCKER_CONFIG */
+export function ApiSocketInjection({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="docker run --use-api-socket reads credentials from DOCKER_AUTH_CONFIG, or else from config.json and its helpers. It bind-mounts /var/run/docker.sock, copies a config.json with the resolved credentials to /run/secrets/docker after creating the container, and sets DOCKER_CONFIG only when there are credentials. The file lives in the container's writable layer."
+      caption={caption}
+    >
+      <Box x={10} y={16} w={230} h={56} tone="plain" label="DOCKER_AUTH_CONFIG" sub="used first, when it holds auths" mono />
+      <Box x={10} y={96} w={230} h={56} tone="plain" label="config.json and helpers" sub="otherwise: every login, resolved" />
+      <Arrow
+        points={[
+          [242, 44],
+          [288, 70],
+        ]}
+      />
+      <Arrow
+        points={[
+          [242, 124],
+          [288, 100],
+        ]}
+      />
+      <Box x={290} y={50} w={200} h={70} tone="accent" label="docker CLI" sub="--use-api-socket" mono />
+      <Arrow
+        points={[
+          [492, 70],
+          [538, 44],
+        ]}
+      />
+      <Arrow
+        points={[
+          [492, 85],
+          [538, 118],
+        ]}
+      />
+      <Arrow
+        points={[
+          [492, 100],
+          [538, 192],
+        ]}
+      />
+      <Box x={540} y={16} w={210} h={56} tone="success" label="/var/run/docker.sock" sub="bind mount at create" mono />
+      <Box x={540} y={90} w={210} h={56} tone="warning" label="/run/secrets/docker" sub="config.json, 0600 root, after create" mono />
+      <Box x={540} y={164} w={210} h={56} tone="plain" label="DOCKER_CONFIG" sub="only with credentials" mono />
+      <Box
+        x={10}
+        y={236}
+        w={740}
+        h={52}
+        tone="danger"
+        dashed
+        label="the file is in the container's writable layer"
+        sub="docker diff, docker cp and docker commit see it; removing the container removes it"
+      />
+    </Figure>
+  )
+}

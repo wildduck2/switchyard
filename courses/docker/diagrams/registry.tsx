@@ -1,6 +1,15 @@
 import type { ComponentType } from "react"
 
-import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
+import {
+  ApiContainerLifecycle,
+  ApiSocketInjection,
+  CliPluginDispatch,
+  ContextResolution,
+  CredentialHelpers,
+  LogStreamFrame,
+  ManagedPluginAnatomy,
+  MutualTls,
+} from "./api-plugins"
 import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { DesktopArch, DesktopFileShare, DesktopNetwork } from "./desktop"
 import { WindowsImageMatch, WindowsIsolation, WindowsNetworks, WindowsStack } from "./windows"
@@ -166,6 +175,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "context-resolution": ContextResolution,
   "mutual-tls": MutualTls,
   "api-container-lifecycle": ApiContainerLifecycle,
+  "api-socket-injection": ApiSocketInjection,
   "log-stream-frame": LogStreamFrame,
   "cli-plugin-dispatch": CliPluginDispatch,
   "managed-plugin-anatomy": ManagedPluginAnatomy,

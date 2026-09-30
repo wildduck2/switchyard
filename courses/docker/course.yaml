@@ -552,6 +552,9 @@ modules:
       - id: engine-api-with-curl
         title: "The Engine API with curl"
         objective: "Call the Engine API over the socket: versions, filters, a container's life, logs and events."
+      - id: api-socket-in-containers
+        title: "The API socket inside a container"
+        objective: "Give a container the daemon's socket and credentials with --use-api-socket and use_api_socket, and know where the credentials end up."
       - id: sdks
         title: "Scripting Docker with the SDKs"
         objective: "Script local and remote engines with the Python SDK, and read code that uses the Go SDK."
