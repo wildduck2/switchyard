@@ -544,12 +544,12 @@ questions:
   - id: bp-policy-path
     question: "A pipeline keeps its release policy in `/etc/ci/release.rego`, outside the build context. What does `--policy filename=/etc/ci/release.rego` do?"
     options:
-      - text: "Fails with `invalid argument`: the file has to be in the build context, so copy it there first"
+      - text: "Fails with `invalid argument`: a plain `filename=` has to stay inside the build context"
         correct: true
       - "Applies it on top of the repository's policy"
       - "Applies it instead of the repository's policy"
       - "Ignores it, with a warning"
-    explain: "`filename=` is relative to the build context and cannot leave it."
+    explain: "`filename=` is relative to the build context and cannot leave it. Copy the file into the context, or run from `/etc/ci` with `filename=cwd://release.rego`, which reads from the current folder."
 
   - id: bp-env
     question: "A policy should be stricter for release builds, which use `--target release`. What can a rule read to tell?"
@@ -568,6 +568,86 @@ questions:
       - docker buildx policy eval --fields image.checksum --print docker-image://alpine:3.22
     pattern: '^docker buildx policy eval(?=.* --print( |$))(?=.* --fields(=| )image\.checksum( |$))( (--print|--fields(=| )image\.checksum))+ docker-image://alpine:3\.22$'
     explain: "Fields that a reference cannot tell stay unresolved until a rule needs them, or `--fields` asks for them."
+
+  - id: pl-local-dot
+    question: "A policy allows local inputs with `allow if input.local.name == \".\"`. What happens to `docker buildx build .`?"
+    options:
+      - text: "It fails with `failed to read dockerfile`: the local sources are named `dockerfile` and `context`"
+        correct: true
+      - "It builds: `.` is the build context"
+      - "It builds, but the context is sent empty"
+      - "It fails at the first `FROM`"
+    explain: "The Dockerfile is the first source a build checks. Allow `input.local`, or compare the name with `dockerfile` and `context`."
+
+  - id: pl-caps-request
+    question: "A policy has `allow if input.local`, `allow if input.image` and `decision := {\"allow\": allow}`, but no `default allow`. What does a build do?"
+    options:
+      - text: "Fails with `failed to evaluate policy caps: policy returned zero result` before checking any source"
+        correct: true
+      - "Builds, since every input is allowed"
+      - "Fails at the first `ADD`"
+      - "Builds, with a warning about the missing default"
+    explain: "Buildx first runs the policy with only `input.env` to read `caps`. No rule matches that input, so `decision` is undefined."
+
+  - id: pl-load-json
+    question: "The policy `policies/release.rego` calls `load_json(\"approved.json\")`, and `approved.json` sits next to it. The build context is `.`. What happens?"
+    options:
+      - text: "The file is not found and every rule that uses it stays undefined, so the images are refused without any message about the file"
+        correct: true
+      - "It works: paths are relative to the policy"
+      - "The build fails with `no such file or directory`"
+      - "The debug log names the missing file"
+    explain: "`load_json` reads from the build context's root: write `policies/approved.json`."
+
+  - id: pl-bake-string
+    question: "Which Bake attribute adds `extra.rego` to a target's automatic `Dockerfile.rego`?"
+    options:
+      - text: "`policy = [\"filename=extra.rego\"]`"
+        correct: true
+      - "`policy = [\"extra.rego\"]`"
+      - "`policy = \"extra.rego\"`"
+      - "None: Bake takes policies only from `--policy`"
+    explain: "Each string is parsed like a `--policy` value, so a bare name fails with `invalid value extra.rego`. `{ filename = \"extra.rego\" }` works too, and `bake --policy` refuses `filename`."
+
+  - id: pl-log-level
+    question: "A build with `--policy log-level=warn` uses a policy that refuses its base image. What does `--progress=plain` show?"
+    options:
+      - text: "No policy step at all, only the build's final `ERROR`: the build still fails"
+        correct: true
+      - "The denial and the policy's messages, but no ALLOW lines"
+      - "Nothing, and the build succeeds"
+      - "A warning, and the build succeeds"
+    explain: "`log-level` changes what the policy step prints, never the decision. Below `info` the step prints nothing."
+
+  - id: pl-proxy-port
+    question: "A policy returns `caps: {\"exec.proxy\": true}`. What is `input.http.host` for `apk add` fetching `https://dl-cdn.alpinelinux.org/alpine/v3.22/main/aarch64/APKINDEX.tar.gz` in a `RUN` step?"
+    options:
+      - text: "`dl-cdn.alpinelinux.org:443`"
+        correct: true
+      - "`dl-cdn.alpinelinux.org`"
+      - "`https://dl-cdn.alpinelinux.org`"
+      - "Nothing: `RUN` steps are never checked"
+    explain: "The proxy checks each request with the port in the URL, so a rule comparing the bare host refuses every request and `apk` reports `Permission denied`."
+
+  - id: pl-test-subfolders
+    question: "Tests are in `Dockerfile_test.rego` and in `tests/images_test.rego`. What does `docker buildx policy test .` run?"
+    options:
+      - text: "Only the tests in `Dockerfile_test.rego`: the folder is read without its subfolders"
+        correct: true
+      - "Both files, recursively"
+      - "Only `tests/`, the conventional folder"
+      - "Nothing: a path must name a file"
+    explain: "Run `docker buildx policy test tests` too. The policy always comes from `Dockerfile.rego` in the current folder, whatever the path."
+
+  - id: pl-two-files
+    question: "`main.rego` uses `approved_repos`, which `list.rego` defines in the same package. Which flag builds with both?"
+    options:
+      - text: "`--policy reset=true,filename=main.rego,filename=list.rego`"
+        correct: true
+      - "`--policy reset=true,filename=main.rego --policy filename=list.rego`"
+      - "`--policy reset=true,filename=main.rego`: Buildx loads the rest of the package"
+      - "`--policy filename=*.rego`"
+    explain: "Files in one `--policy` are compiled together as one policy. Each `--policy` is a policy of its own, where `main.rego` fails with `var approved_repos is unsafe`."
 
   - id: up-platform-pin
     question: "A digest came from `crane digest --platform linux/arm64 alpine:3.22`. What does `docker pull --platform linux/amd64 alpine@` that digest do?"

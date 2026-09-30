@@ -670,6 +670,9 @@ modules:
       - id: build-policies
         title: "Build policies"
         objective: "Allow only trusted base images and sources into a build with a Rego policy."
+      - id: policy-loading-and-debugging
+        title: "Build policies: loading, debugging and testing"
+        objective: "Control which policies a build loads, follow an evaluation in the debug log, test policies and check what RUN steps download."
       - id: base-image-updates
         title: "Keeping base images current"
         objective: "Pin base images by digest and let Renovate or Dependabot update them."
