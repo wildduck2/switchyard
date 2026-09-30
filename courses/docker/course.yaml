@@ -419,6 +419,9 @@ modules:
       - id: compose-cli-options
         title: "Compose's global options and variables"
         objective: "Control which files, `.env` files and project name Compose uses, load files from git, and set progress, colour, parallelism, dry runs, orphans, the menu and every `COMPOSE_*` variable."
+      - id: compose-up-down
+        title: "up, down, start, stop and restart, flag by flag"
+        objective: "Choose what `up` attaches to and when it returns, stop it cleanly, wait for health, control recreates, pulls, builds and prompts, and remove exactly what you mean with `down`."
   - id: compose-in-depth
     part: Multi-container apps
     title: "Compose in depth"

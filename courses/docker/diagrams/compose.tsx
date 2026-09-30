@@ -126,6 +126,40 @@ export function ComposeOptionSources({ caption }: { caption?: string }) {
   )
 }
 
+/** what up does when db's config hash changes: web (restart: true) is stopped, db replaced, both started */
+export function ComposeRecreate({ caption }: { caption?: string }) {
+  const rows = [
+    { l: "kill rec-web-1  ·  die rec-web-1", s: "web depends on db with restart: true, so it is stopped first", t: "warning" },
+    { l: "create d310d14beb1e_rec-db-1", s: "the new db, under a temporary name; it is given the old anonymous volume", t: "accent" },
+    { l: "kill  ·  die  ·  destroy rec-db-1", s: "the old db container is stopped and removed", t: "danger" },
+    { l: "rename rec-db-1  ·  start rec-db-1", s: "the new container takes the service's name and starts", t: "success" },
+    { l: "start rec-web-1", s: "web comes back; side (plain depends_on) was never stopped", t: "strong" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 310"
+      label="When db's configuration changes, up stops web, creates the new db under a temporary name, removes the old db, renames the new one, then starts db and web"
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" bold size={12}>
+        first
+      </Text>
+      <Arrow
+        points={[
+          [40, 32],
+          [40, 280],
+        ]}
+      />
+      <Text x={20} y={298} anchor="start" muted size={12}>
+        last
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.l} x={70} y={20 + i * 56} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
+      ))}
+    </Figure>
+  )
+}
+
 /** depends_on conditions: db must be healthy, migrate must finish, then app starts */
 export function StartupOrder({ caption }: { caption?: string }) {
   return (
