@@ -322,7 +322,7 @@ modules:
         objective: "Share host files with a container and protect the host with read-only mounts."
       - id: tmpfs-mounts
         title: "tmpfs mounts"
-        objective: "Keep temporary or sensitive data in memory only."
+        objective: "Keep temporary or sensitive data in memory with --tmpfs, --mount and Compose, choose its size, mode and exec options, and predict what a restart, a memory limit, docker cp and commit do to it."
       - id: backup-restore-and-sharing
         title: "Backup, restore, and sharing volumes"
         objective: "Back up a volume to a tar file and restore it into a new volume."
