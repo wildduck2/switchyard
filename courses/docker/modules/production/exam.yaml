@@ -67,6 +67,46 @@ questions:
       - Neither; the build fails
     explain: HEALTHCHECK NONE removes an inherited one.
 
+  - id: e-hc-merge
+    question: "An image has `HEALTHCHECK --interval=5s --timeout=3s CMD check`. A container runs with `--health-interval=2s` only. What does it use?"
+    options:
+      - text: "`check` every 2 s with a 3 s timeout: the daemon fills empty fields from the image"
+        correct: true
+      - "`check` every 2 s with the default 30 s timeout"
+      - "No check, because the flags replace the whole healthcheck"
+      - "The image's 5 s interval, because the image wins"
+    explain: "At run time, fields left at 0 take the image's value, so 0 cannot reset a field to the default either."
+
+  - id: e-hc-child
+    question: "A child image writes `HEALTHCHECK CMD check-b` over a base image's `HEALTHCHECK --interval=5s CMD check-a`. What interval does it get?"
+    options:
+      - text: "30 s, the default: a Dockerfile HEALTHCHECK replaces the whole config"
+        correct: true
+      - "5 s from the base image"
+      - "Both checks run, each at its own interval"
+      - "The build fails"
+    explain: "Unlike the `docker run` flags, the instruction does not merge with the parent's values."
+
+  - id: e-hc-timeout
+    question: "A check runs longer than its timeout. What is recorded?"
+    options:
+      - text: "It is killed, counted as a failure with exit code -1, and the output starts with `Health check exceeded timeout`"
+        correct: true
+      - "It keeps running, and the next check waits for it"
+      - "It is ignored and not counted"
+      - "The container is restarted"
+    explain: "The process is stopped with SIGKILL, and whatever it printed before is kept after the message."
+
+  - id: e-hc-pause
+    question: "A healthy container is paused. What does `State.Health.Status` say?"
+    options:
+      - text: "`unhealthy`, set without a check or an event, until a check passes after unpause"
+        correct: true
+      - "`healthy`, because no check failed"
+      - "`paused`"
+      - "`starting`"
+    explain: "Stopping the monitor, on pause or stop, sets unhealthy for compatibility; a start or restart sets starting."
+
   - id: e-rm-layer
     question: Why does `RUN rm /big` in its own step not shrink an image?
     options:

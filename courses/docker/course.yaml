@@ -681,7 +681,7 @@ modules:
     lessons:
       - id: healthchecks
         title: "Healthchecks"
-        objective: "Give images a meaningful healthcheck and read health state."
+        objective: "Write healthchecks, predict their timing, read health state, and override them at run time."
       - id: small-images
         title: "Small and lean images"
         objective: "Cut image size without breaking the app."
