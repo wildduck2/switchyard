@@ -257,6 +257,96 @@ questions:
       - The image is signed
     explain: Unknown vulnerabilities, copied-in binaries and bad configuration stay invisible.
 
+  - id: e-seccomp-marker
+    question: "A call fails with EPERM. With a copy of the default profile whose `defaultErrnoRet` is 42, it fails with ENOMSG instead. What refused it?"
+    options:
+      - text: The seccomp filter's default action
+        correct: true
+      - A missing capability
+      - The kernel, because the call's arguments were wrong
+      - AppArmor
+    explain: Only refusals by the filter's default action pick up the marker errno. A capability check after the filter would still say EPERM.
+
+  - id: e-seccomp-exec-priv
+    question: "A container was started with default options. Does `docker exec --privileged` let the exec'd process create a user namespace?"
+    options:
+      - text: No. It gets every capability, but the container's filter, generated at creation, still refuses unshare
+        correct: true
+      - Yes, --privileged turns seccomp off for the exec'd process
+      - Yes, because the filter checks capabilities at call time
+      - No, because exec --privileged is refused for running containers
+    explain: "The capture showed `CapEff: 000001ffffffffff` followed by `unshare(0x10000000): Operation not permitted`."
+
+  - id: e-seccomp-empty
+    question: "What filter does `--security-opt seccomp=empty.json` give when the file contains `{}`?"
+    options:
+      - text: None. With no defaultAction and no syscalls, the daemon treats seccomp as disabled
+        correct: true
+      - One that blocks every call
+      - Docker's default profile
+      - The container fails to start
+    explain: "`/proc/1/status` showed `Seccomp: 0`."
+
+  - id: e-seccomp-sysadmin
+    question: "How does `--cap-add SYS_ADMIN` change a container's seccomp profile?"
+    options:
+      - text: "It adds a 26-call rule with mount, unshare, setns and bpf, and removes the clone argument rule and the clone3 ENOSYS rule"
+        correct: true
+      - It doesn't. Seccomp ignores capabilities
+      - It removes the filter, like --privileged
+      - It only allows mount
+    explain: "Rules in default.json carry `includes` and `excludes` conditions on capabilities, and the daemon applies them when it creates the container."
+
+  - id: e-seccomp-kill-thread
+    question: What is the difference between SCMP_ACT_KILL and SCMP_ACT_KILL_PROCESS in a multi-threaded program?
+    options:
+      - text: KILL ends only the calling thread. KILL_PROCESS ends the whole process
+        correct: true
+      - They are the same
+      - KILL sends SIGKILL, KILL_PROCESS sends SIGTERM
+      - KILL_PROCESS also stops the container
+    explain: SCMP_ACT_KILL is KILL_THREAD. In the capture, the main thread kept running and still saw the killed worker as alive.
+
+  - id: e-seccomp-log-flag
+    question: A profile refuses mkdirat with SCMP_ACT_ERRNO. How do you get those refusals into the kernel log?
+    options:
+      - text: "Add `\"flags\": [\"SECCOMP_FILTER_FLAG_LOG\"]` to the profile"
+        correct: true
+      - They are always logged
+      - Run the container with --log-level debug
+      - Change defaultErrnoRet
+    explain: "Plain ERRNO answers aren't logged. With the flag, a type=1326 record appeared with code=0x50000."
+
+  - id: e-seccomp-relative
+    question: "Where does `docker run --security-opt seccomp=profile.json` look for the file?"
+    options:
+      - text: In the CLI's current working directory, on the client machine
+        correct: true
+      - In /etc/docker on the daemon's host
+      - In the image
+      - Next to the daemon's socket
+    explain: The CLI reads the file and sends its compacted JSON. Compose resolves relative paths from the project directory instead.
+
+  - id: e-seccomp-privileged-builtin
+    question: "What happens with `docker run --privileged --security-opt seccomp=builtin …`?"
+    options:
+      - text: "The daemon refuses it: it tries to parse `builtin` as a JSON profile"
+        correct: true
+      - The container gets the default profile
+      - The container runs without a filter
+      - The CLI refuses the combination
+    explain: "The privileged branch hands the value straight to LoadProfile. Without --privileged, `builtin` selects the default profile."
+
+  - id: e-systempaths
+    question: What does `--security-opt systempaths=unconfined` remove?
+    options:
+      - text: Docker's masked paths, such as /proc/kcore, and read-only paths, such as /proc/sys
+        correct: true
+      - The seccomp filter
+      - The AppArmor profile
+      - The read-only cgroup mount
+    explain: The CLI sends empty MaskedPaths and ReadonlyPaths lists instead of the option.
+
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/m10/exam.
   tasks:

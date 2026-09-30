@@ -290,15 +290,15 @@ export function LogStreamFrame({ caption }: { caption?: string }) {
 /** find the plugin, ask for its metadata, run it with the whole command line */
 export function CliPluginDispatch({ caption }: { caption?: string }) {
   const dirs = [
-    { n: "1", d: "~/.docker/cli-plugins/docker-hello" },
-    { n: "2", d: "cliPluginsExtraDirs from config.json" },
+    { n: "1", d: "cliPluginsExtraDirs from config.json" },
+    { n: "2", d: "~/.docker/cli-plugins (the config folder's)" },
     { n: "3", d: "/usr/local/lib/docker/cli-plugins" },
     { n: "", d: "/usr/local/libexec/…, /usr/lib/…, /usr/libexec/…" },
   ]
   return (
     <Figure
       viewBox="0 0 760 380"
-      label="docker --context node2 hello world: hello is not a built-in, so the CLI looks for docker-hello in ~/.docker/cli-plugins, then the cliPluginsExtraDirs directories, then the system plugin directories, and takes the first match. It runs docker-hello docker-cli-plugin-metadata and reads the JSON it prints, then runs docker-hello --context node2 hello world, with docker's own options first, for the plugin to apply"
+      label="docker --context node2 hello world: hello is not a built-in, so the CLI looks for docker-hello in the cliPluginsExtraDirs directories, then ~/.docker/cli-plugins, then the system plugin directories, and takes the first file it finds; if that one is invalid, the command fails. It runs docker-hello docker-cli-plugin-metadata and reads the JSON it prints, then runs docker-hello --context node2 hello world, with docker's own options first, for the plugin to apply"
       caption={caption}
     >
       <Box x={10} y={10} w={700} h={44} tone="strong" label="docker --context node2 hello world" mono />
@@ -317,7 +317,7 @@ export function CliPluginDispatch({ caption }: { caption?: string }) {
         label="find"
         labelAt={[290, 106]}
       />
-      <Box x={330} y={86} w={420} h={118} tone="plain" label="search, the first match wins" align="top" />
+      <Box x={330} y={86} w={420} h={118} tone="plain" label="search, the first file found wins" align="top" />
       {dirs.map((d, i) => (
         <g key={d.d}>
           <Text x={346} y={126 + i * 20} anchor="start" mono size={11.5} muted>

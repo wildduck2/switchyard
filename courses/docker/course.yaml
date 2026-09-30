@@ -310,7 +310,7 @@ modules:
     lessons:
       - id: writable-layer
         title: "The container writable layer"
-        objective: "Explain where container writes go and why they disappear with the container."
+        objective: "Find a container's writable layer and init layer on disk, read docker diff and docker ps -s the way the daemon computes them, predict copy-up, whiteouts and what deleting or renaming image files costs, and keep data that matters out of the layer."
       - id: named-volumes
         title: "Named volumes"
         objective: "Persist data beyond a container's life with named volumes."
@@ -343,7 +343,7 @@ modules:
     lessons:
       - id: default-bridge
         title: "The default bridge network"
-        objective: "Describe what containers on the default bridge can and cannot do."
+        objective: "Take the default bridge apart from docker0 to a container's veth, show who reaches an unpublished port and how traffic leaves, move running containers on and off it, read and remove legacy links, and configure it in daemon.json without breaking it."
       - id: user-defined-bridges
         title: "User-defined bridge networks"
         objective: "Create a network where containers find each other by name and alias."
@@ -352,7 +352,7 @@ modules:
         objective: "Build a front/back topology where only chosen containers reach the backend."
       - id: dns-and-hosts
         title: "DNS, hostnames, and hosts entries"
-        objective: "Control how a container names itself and resolves other names."
+        objective: "Predict and control /etc/hostname, /etc/hosts and /etc/resolv.conf on every network mode: --hostname, --add-host with host-gateway, --dns flags, daemon defaults, Compose and builds."
       - id: host-and-none
         title: "Host, none and container networking"
         objective: "Run containers in the host's network namespace, with loopback only, or in another container's namespace, and know what each shares, refuses and costs, in the CLI and in Compose."
@@ -378,8 +378,8 @@ modules:
         title: "Containers on the LAN with macvlan"
         objective: "Give containers their own addresses on the parent network with macvlan."
       - id: ipvlan
-        title: "ipvlan in L2 and L3 modes"
-        objective: "Use ipvlan in L2 and L3 modes and know when to prefer it over macvlan."
+        title: "ipvlan in L2, L3 and L3S modes"
+        objective: "Run ipvlan in L2, L3 and L3S modes with one MAC address for every container: give the node a shim in the right mode, predict the missing gateway, the dummy parent, --internal and a lost VLAN parent, route an L3 subnet, put the node's firewall in the path with L3S, isolate containers with private and vepa, run IPv6 with Docker's addresses or SLAAC, and choose between ipvlan and macvlan."
       - id: embedded-dns
         title: "Inside the embedded DNS server"
         objective: "Explain the embedded DNS server at `127.0.0.11` and configure `--dns`, search domains and options."
@@ -489,7 +489,7 @@ modules:
         objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."
       - id: exec-cp-and-namespaces
         title: "Exec, cp, and debug sidecars"
-        objective: "Investigate a running container from inside and from a helper container."
+        objective: "Run commands in a live container with exec and know what the process inherits, move files with cp and its ownership rules, and debug shell-less containers from sidecars and the host."
       - id: events
         title: "The events stream"
         objective: "Reconstruct what happened to a container from daemon events."
@@ -527,7 +527,7 @@ modules:
         objective: "Predict which containers a daemon stop, crash or restart leaves running or brings back, read the restart back-off, and use live restore where it holds."
       - id: daemon-logs-and-debug
         title: "Daemon logs and debugging"
-        objective: "Read the daemon's log, turn on debug mode without a restart, and take a stack dump."
+        objective: "Find and read the daemon's log on every platform, turn debug mode on and off with a reload, set log-level and log-format, check a configuration with dockerd --validate, and take goroutine stack dumps of dockerd and containerd."
       - id: systemd-and-upgrades
         title: "systemd and upgrades"
         objective: "Manage dockerd with systemd and drop-ins, and upgrade it on purpose."
@@ -560,7 +560,7 @@ modules:
         objective: "Script local and remote engines with the Python SDK, catch its errors by class, and read Go code that uses the Engine SDK and the Compose SDK."
       - id: cli-plugins
         title: "CLI plugins"
-        objective: "Find, install and write CLI plugins that respect docker's global options."
+        objective: "Find the CLI plugins the client sees and the copies they shadow, predict which copy runs from cliPluginsExtraDirs and the config folder, write plugins that answer the metadata call and apply docker's global options, fix rejected plugins, and add hints with hooks."
       - id: managed-plugins
         title: "Managed plugins"
         objective: "Install, configure, use and remove engine plugins, reading the privileges they ask for."
@@ -584,7 +584,7 @@ modules:
         objective: "Make a container's filesystem immutable while keeping the paths it must write."
       - id: seccomp-and-lsm
         title: "Seccomp and security profiles"
-        objective: "Understand the default seccomp profile and apply a custom one."
+        objective: "Read the seccomp profile a container really gets, tell a seccomp refusal from a capability one, and write profiles with every action and condition."
       - id: handling-secrets
         title: "Handling secrets"
         objective: "Keep secrets out of images, environment dumps, and history."

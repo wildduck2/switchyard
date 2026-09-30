@@ -57,6 +57,86 @@ questions:
       - It is impossible once the container stopped
     explain: "`docker cp` works on stopped containers too. `exec` needs a running one."
 
+  - id: e-diff-init
+    question: "Which layer does `docker diff` compare a container's filesystem with?"
+    options:
+      - text: "The writable layer's parent, the container's init layer, which already has placeholders for `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf` and `/.dockerenv`"
+        correct: true
+      - The image's bottom layer
+      - The image as it is in the registry
+      - The container's filesystem when it last started
+    explain: "That is why the placeholders never appear as changes. Writes to the bind-mounted files land outside the layer anyway."
+
+  - id: e-diff-order
+    question: "Why should a script sort `docker diff` output before comparing it?"
+    options:
+      - text: "The daemon builds the list from Go maps, so the order of entries changes between calls"
+        correct: true
+      - "The output is sorted by time, newest first"
+      - "`docker diff` pages its output"
+      - The API returns entries in reverse
+    explain: "`docker diff app | sort -k2` sorts by path."
+
+  - id: e-diff-metadata
+    question: "A program rewrites a file with the same number of bytes and sets its modification time back. What does `docker diff` show for it?"
+    options:
+      - text: Nothing, because diff compares metadata such as mode, owner, size and time, never contents
+        correct: true
+      - "`C` with the path"
+      - "`D` and then `A`"
+      - An error
+    explain: "The source comment admits it: the check breaks down when code intentionally sets back mtime."
+
+  - id: e-open-copy-up
+    question: "A container opens a large image file for writing and writes nothing. What happens to its writable layer?"
+    options:
+      - text: "The whole file is copied up, so SIZE grows by the file's size, and `docker diff` lists nothing because the copy keeps the original's metadata"
+        correct: true
+      - Nothing, because nothing was written
+      - Only a whiteout is added
+      - "The image layer is changed"
+    explain: "The kernel copies up at the first access that needs write access. The metacopy feature would change this for chmod and chown, but not for opening to write."
+
+  - id: e-whiteout
+    question: "A container deletes `/etc/motd`, which came with its image, and is then committed. How does the new layer record the deletion?"
+    options:
+      - text: "As an empty file named `etc/.wh.motd` in the layer tar; on disk, the writable layer held a character device 0,0"
+        correct: true
+      - The layer leaves out `etc/motd`, and that is enough
+      - The image's older layer is rewritten without the file
+      - As a symbolic link to /dev/null
+    explain: "A folder deleted and made again is opaque on disk (`trusted.overlay.opaque`); in a tar it can be `.wh.` entries or one `.wh..wh..opq`."
+
+  - id: e-rename-dir
+    question: "`mv /opt/app /opt/app.old` on a folder from the image makes the container's layer grow by the folder's full size. Why?"
+    options:
+      - text: "Overlay returns EXDEV for renaming a lower folder unless redirect_dir is on, and mv falls back to copying the tree and deleting the original"
+        correct: true
+      - mv always copies
+      - The folder is a mount point
+      - The rename changed the image layer
+    explain: "Renaming a single file works: the kernel copies it up and renames the copy. A folder created in the container renames in place."
+
+  - id: e-size-blocks
+    question: "On the containerd store, a new container shows `4.1kB` in `docker ps -s`, and on the classic overlay2 store the same container shows `0B`. Why the difference?"
+    options:
+      - text: The containerd snapshotter counts allocated blocks of the upper folder, including the folder itself; overlay2 counts the bytes in files
+        correct: true
+      - The containerd store writes a log file into the layer
+      - The containerd store copies /etc/hosts into the layer
+      - overlay2 hides the first 4 kB
+    explain: "A 5-byte file then shows as 8.19kB on the containerd store and 5B on overlay2."
+
+  - id: e-storage-opt
+    question: "`docker run --storage-opt size=10M` on a default Docker Engine 29 host (containerd image store, overlayfs snapshotter). What happens?"
+    options:
+      - text: The option is accepted and ignored, so the container can write past 10 MB
+        correct: true
+      - The container's layer is capped at 10 MB
+      - The run fails with exit status 125
+      - The container's memory is capped at 10 MB
+    explain: "The classic overlay2 driver refuses it unless the backing filesystem is xfs with pquota. Neither sets a limit on this node."
+
   - id: e-volume-vs-bind
     question: What is the main difference between a volume and a bind mount?
     options:

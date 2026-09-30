@@ -167,6 +167,86 @@ questions:
       - It is impossible
     explain: The sidecar shares its process and network namespaces without changing it.
 
+  - id: e-exec-umask
+    question: "`docker exec app sh -c 'echo x > /tmp/f'` creates a file. What mode does it get, when the container's main process runs with umask 0022?"
+    options:
+      - text: "666 (rw-rw-rw-), because exec processes start with umask 0000"
+        correct: true
+      - 644, the same as the main process
+      - 600, because exec is a separate session
+      - It depends on the user given with -u
+    explain: Every exec in the captures reported Umask 0000 while PID 1 had 0022. Set a umask inside the command or chmod afterwards.
+
+  - id: e-exec-env-unset
+    question: "In `docker exec -e DEBUG app env`, `DEBUG` is set on your machine. What does the container's process get?"
+    options:
+      - text: "`DEBUG` with your machine's value, for this exec only"
+        correct: true
+      - An empty DEBUG
+      - Nothing; exec needs NAME=value
+      - DEBUG is saved in the container's configuration
+    explain: "A name without = copies the value from the CLI's environment; if it is unset there, the variable is left out. Nothing is stored in the container."
+
+  - id: e-exec-priv-seccomp
+    question: "`docker exec --privileged app mount -t tmpfs none /mnt` fails with permission denied. Why?"
+    options:
+      - text: The exec gets all capabilities but keeps the container's seccomp filter, which blocks mount
+        correct: true
+      - --privileged is ignored by docker exec
+      - Only root can use --privileged, and the exec ran as another user
+      - The container needs a restart for --privileged to apply
+    explain: The filter was generated when the container started. `docker run --privileged` leaves it out; `docker exec --privileged` only raises capabilities.
+
+  - id: e-cp-owner-in
+    question: "A file owned by uid 1234 on your machine is copied in with `docker cp f app:/srv/`. Who owns `/srv/f`?"
+    options:
+      - text: uid 1234, the owner from the local file
+        correct: true
+      - root, as the reference says
+      - The container's USER
+      - The user running the docker CLI
+    explain: The tar stream carries the local owner and the daemon extracts it as is. `-a` would use the container's configured user instead.
+
+  - id: e-cp-a-user
+    question: "The container `app` was started with `-u 1000`. Where does `docker cp -a f app:/tmp/` differ from a plain copy?"
+    options:
+      - text: The file is owned by 1000:1000 instead of the local owner
+        correct: true
+      - The file keeps the local owner and the date
+      - The file is owned by root
+      - There is no difference when copying in
+    explain: "With -a the daemon resolves the container's Config.User and applies it; a user name missing from /etc/passwd fails the copy."
+
+  - id: e-cp-proc
+    question: What does `docker cp app:/proc/1/status .` do?
+    options:
+      - text: "Fails with `Could not find the file`, because docker cp reads the container's filesystem and /proc is empty there"
+        correct: true
+      - Copies the status of PID 1
+      - Copies an empty file
+      - Copies the host's /proc/1/status
+    explain: "Use `docker exec app cat /proc/1/status > status`. tar inside the container would archive an empty file."
+
+  - id: e-ptrace-gid
+    question: "The target runs as uid 65534 and gid 0 with no capabilities. Which sidecar can read its `/proc/1/root`?"
+    options:
+      - text: "`docker run --pid container:app -u 65534:0 busybox ls /proc/1/root`"
+        correct: true
+      - "`docker run --pid container:app busybox ls /proc/1/root`"
+      - "`docker run --pid container:app -u 65534 busybox ls /proc/1/root`"
+      - "`docker run --network container:app busybox ls /proc/1/root`"
+    explain: "The ptrace access check needs the same user and group IDs (and at least the target's capabilities), or CAP_SYS_PTRACE. BusyBox's nobody has gid 65534, and plain root has another uid."
+
+  - id: e-api-detach
+    question: A client detached from an exec with the detach keys through the API. What does inspecting that exec show while its process still runs?
+    options:
+      - text: "`Running: false` and `ExitCode: 126`"
+        correct: true
+      - "`Running: true` and `ExitCode: null`"
+      - "`Running: false` and `ExitCode: 0`"
+      - The exec record is deleted
+    explain: The daemon treats the detach as a failed start and sets the default 126, though the process runs on. Check the process with docker top, not the exec record.
+
   - id: e-events-die
     question: Which event carries a container's exit code?
     options:
@@ -627,6 +707,96 @@ questions:
       - Two points, one from each program, named the same
       - Nothing at all, because plugins are not measured
     explain: The CLI passes the endpoint and docker.cli.cobra.command_path to the plugin and does not time plugin commands. Plugins built on the CLI's library, like buildx and compose, report on their own.
+  - id: e-mem-percent-limit
+    question: "A container runs with `-m 256m`, and `docker stats` shows `MEM USAGE / LIMIT` as `128MiB / 256MiB` on a machine with 8 GB. What does `MEM %` show?"
+    options:
+      - text: "50.00%, the usage as a share of the container's limit"
+        correct: true
+      - "1.56%, the usage as a share of the machine's memory"
+      - "--, because a limit is set"
+      - "100%, since the container has a limit"
+    explain: MEM % divides the usage by the LIMIT column, which is the container's limit when it has one.
+
+  - id: e-block-io-order
+    question: "`docker stats` shows `BLOCK I/O  1.2GB / 0B` for a database container. What does it mean?"
+    options:
+      - text: It read 1.2 GB from block devices and has written nothing to them yet
+        correct: true
+      - It wrote 1.2 GB and read nothing
+      - It received 1.2 GB over the network
+      - It holds 1.2 GB of page cache
+    explain: The pair is read / written. Writes appear only once the kernel flushes them to disk.
+
+  - id: e-net-host
+    question: "A container with `--network host` serves heavy traffic, yet `docker stats` shows `NET I/O  0B / 0B`. Why?"
+    options:
+      - text: Docker counts only the interfaces it creates for the container's networks, and a host-network container has none
+        correct: true
+      - Host networking disables all statistics
+      - The traffic is counted under BLOCK I/O
+      - The container is paused
+    explain: The traffic goes through the host's own interfaces and is counted there.
+
+  - id: e-stats-script
+    question: "A cron job runs `docker stats --format '{{.Name}} {{.CPUPerc}}' > usage.txt`. It never finishes, and the file is full of escape codes. What fixes it?"
+    options:
+      - text: "Add `--no-stream`, which takes one reading per container and exits"
+        correct: true
+      - "Add `--no-trunc`"
+      - "Use `--format json`"
+      - "Redirect stderr too"
+    explain: Without --no-stream the CLI redraws every 500 ms with cursor codes until it is stopped.
+
+  - id: e-top-forest
+    question: "`docker top web f` fails with `ps: exit status 1`. What works instead?"
+    options:
+      - text: "`docker top web axf`, which selects every process so the daemon can filter the container's"
+        correct: true
+      - "`docker top web -f`"
+      - "`docker exec web ps f`, since docker top cannot draw trees"
+      - "`docker top --tree web`"
+    explain: ps refuses a tree with -q, and the retry without -q selects the daemon's own terminal processes, which is none.
+
+  - id: e-top-pid-column
+    question: "Why does `docker top app -o ppid,args` fail with `Couldn't find PID field in ps output`?"
+    options:
+      - text: The daemon runs ps on the host and needs a column titled PID to keep only the container's lines
+        correct: true
+      - ppid is not a valid ps column
+      - docker top only accepts -ef
+      - The image has no ps
+    explain: "Add pid: `docker top app -o pid,ppid,args`."
+
+  - id: e-ps-size-auto
+    question: "`docker ps --format '{{.Names}} {{.Size}}'` is slow on a busy host, though `-s` was not given. Why?"
+    options:
+      - text: The CLI sees .Size in the template and asks the daemon for sizes, which walks every writable layer
+        correct: true
+      - --format always computes every field
+      - .Size reads the image registry
+      - It is not slower; sizes are cached
+    explain: "`--size=false` turns the automatic request off, and .Size then prints 0B."
+
+  - id: e-df-verbose-format
+    question: "What does `docker system df -v --format json` print?"
+    options:
+      - text: One JSON document with the lists Images, Containers, Volumes and BuildCache
+        correct: true
+      - The same four summary lines as without -v
+      - An error, since -v and --format cannot be combined
+      - The verbose tables, ignoring --format
+    explain: The reference says --format has no effect with -v; the CLI does use it.
+
+  - id: e-reclaim-shared
+    question: "Images `base` and `app` (built FROM base) share 13 MB and have no containers. How does `docker system df` count that 13 MB?"
+    options:
+      - text: Not at all in RECLAIMABLE, which adds only each unused image's unique size, although removing both frees it
+        correct: true
+      - Twice, once per image
+      - Once, as reclaimable
+      - As build cache
+    explain: RECLAIMABLE can be less than what removing the unused images frees.
+
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
   tasks:
