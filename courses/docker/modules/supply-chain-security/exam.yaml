@@ -649,6 +649,76 @@ questions:
       - "`--policy filename=*.rego`"
     explain: "Files in one `--policy` are compiled together as one policy. Each `--policy` is a policy of its own, where `main.rego` fails with `var approved_repos is unsafe`."
 
+  - id: vi-repo-short
+    question: "Which rule allows `FROM alpine:3.22` and no other image?"
+    options:
+      - text: "`input.image.fullRepo == \"docker.io/library/alpine\"`"
+        correct: true
+      - "`input.image.repo == \"library/alpine\"`"
+      - "`input.image.host == \"docker.io\"`"
+      - "`input.image.host == \"registry-1.docker.io\"`"
+    explain: "`repo` is the familiar name, `alpine`, so `library/alpine` never occurs. `host == \"docker.io\"` allows every Docker Hub image, and `registry-1.docker.io` is only the host of a reference that spells it out."
+
+  - id: vi-index-checksum
+    question: "`imagetools inspect app:1.0` shows an index `sha256:aaa…` with an arm64 manifest `sha256:bbb…`. On an arm64 build of `FROM app:1.0`, what is `input.image.checksum` after it is resolved?"
+    options:
+      - text: "`sha256:aaa…`, the digest the tag points to"
+        correct: true
+      - "`sha256:bbb…`, the image for the build's platform"
+      - "Both, as a list"
+      - "Nothing: a tag has no checksum"
+    explain: "`checksum` is the top-level digest of what the reference names, whatever the platform. A reference written with `@sha256:bbb…` has `bbb…`."
+
+  - id: vi-guard-crash
+    question: "BuildKit 0.33 crashes when it reads attestations of a single-manifest image. Which policy keeps `FROM localhost:5000/app:1.0`, a single manifest, from triggering it?"
+    options:
+      - text: "`allow if { input.image.host == \"docker.io\"; input.image.hasProvenance }` plus a rule allowing the app by `fullRepo` and `checksum`"
+        correct: true
+      - "`allow if input.image.fullRepo == \"localhost:5000/app\"` placed before `allow if input.image.hasProvenance`"
+      - "`allow if input.image.hasProvenance` with `default allow := true`"
+      - "Any policy: `hasProvenance` is false for a single manifest"
+    explain: "Buildx fetches the fields still needed after partial evaluation. A body already false on `host` does not need `hasProvenance`; a separate rule that allows the image leaves the other rule's field to be fetched, and the daemon crashes."
+
+  - id: vi-git-ref
+    question: "A Dockerfile has `ADD https://example.com/lib.git#v1.2.0 /src`. Which rule matches it?"
+    options:
+      - text: "`input.git.tagName == \"v1.2.0\"`"
+        correct: true
+      - "`input.git.ref == \"v1.2.0\"`"
+      - "`input.git.branch == \"v1.2.0\"`"
+      - "`input.git.tag == \"v1.2.0\"`"
+    explain: "`ref` is always the full name, `refs/tags/v1.2.0`. `tag` is the parsed tag object, for annotated tags only."
+
+  - id: vi-missing-null
+    question: "A policy has `deny_msg contains \"unsigned\" if input.git.commit.pgpSignature == null`. What happens for an unsigned commit?"
+    options:
+      - text: "The message never appears: the field is missing, not null, so the comparison is undefined"
+        correct: true
+      - "The message appears"
+      - "The build fails with a Rego type error"
+      - "The commit is allowed"
+    explain: "Buildx leaves empty fields out of the input. Use `not input.git.commit.pgpSignature`."
+
+  - id: vi-verify-silent
+    question: "`verify_git_signature(input.git.tag, \"keys/team.asc\")` refuses a tag you expected to pass. What does the debug log say about why?"
+    options:
+      - text: "Nothing: a failed verification, a missing key file and an SSH-signed tag with a PGP key all just make the rule undefined"
+        correct: true
+      - "It prints `verification failed` with the key ID"
+      - "It prints `failed opening file` when the path is wrong"
+      - "It prints the Rego error with the line number"
+    explain: "Function errors are not reported during evaluation. Test with a reference that must pass as well as ones that must fail."
+
+  - id: vi-pgp-download
+    question: "How does `verify_http_pgp_signature(input.http, \"sigs/tool.tar.gz.asc\", \"keys/vendor.asc\")` get the data it verifies?"
+    options:
+      - text: "It reads the signature and the key from the build context, and asks BuildKit for a hash of the download with the signature's suffix"
+        correct: true
+      - "It downloads `tool.tar.gz.asc` from the same server"
+      - "It uses the Dockerfile's `ADD --checksum` value"
+      - "It downloads the file twice, once for the policy and once for the build"
+    explain: "The debug log shows `resolve missing fields []`: the checksum request is made for the function, and the file is fetched once."
+
   - id: up-platform-pin
     question: "A digest came from `crane digest --platform linux/arm64 alpine:3.22`. What does `docker pull --platform linux/amd64 alpine@` that digest do?"
     options:

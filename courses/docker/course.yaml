@@ -673,6 +673,9 @@ modules:
       - id: policy-loading-and-debugging
         title: "Build policies: loading, debugging and testing"
         objective: "Control which policies a build loads, follow an evaluation in the debug log, test policies and check what RUN steps download."
+      - id: validating-images-git-and-downloads
+        title: "Build policies: validating images, Git and downloads"
+        objective: "Write policies that check what an image, a Git reference and a download really are, verify Git and PGP signatures, and pin images from a policy."
       - id: base-image-updates
         title: "Keeping base images current"
         objective: "Pin base images by digest and let Renovate or Dependabot update them."
