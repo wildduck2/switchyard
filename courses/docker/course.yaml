@@ -527,7 +527,7 @@ modules:
         objective: "Predict which containers a daemon stop, crash or restart leaves running or brings back, read the restart back-off, and use live restore where it holds."
       - id: daemon-logs-and-debug
         title: "Daemon logs and debugging"
-        objective: "Read the daemon's log, turn on debug mode without a restart, and take a stack dump."
+        objective: "Find and read the daemon's log on every platform, turn debug mode on and off with a reload, set log-level and log-format, check a configuration with dockerd --validate, and take goroutine stack dumps of dockerd and containerd."
       - id: systemd-and-upgrades
         title: "systemd and upgrades"
         objective: "Manage dockerd with systemd and drop-ins, and upgrade it on purpose."

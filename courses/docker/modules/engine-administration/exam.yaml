@@ -470,6 +470,86 @@ questions:
       - "Delete /var/run/docker.pid"
     explain: "The dump lands in /var/run/docker/goroutine-stacks-<time>.log and the daemon keeps running."
 
+  - id: e-logs-4xx
+    question: "At the default log level, which failed API requests show up in the daemon's log?"
+    options:
+      - text: "Only those answered with a 5xx status, as `Handler for ... returned error`"
+        correct: true
+      - "Every failed request, 404s included"
+      - "None: failures are only logged in debug mode"
+      - "Only requests made by `docker` itself"
+    explain: "A 404 from `docker inspect nosuch` adds no line at info; debug mode logs every request and its status."
+
+  - id: e-logs-debug-off-level
+    question: "daemon.json has `\"log-level\": \"warn\"`. You turn debug on with a reload, then set `\"debug\": false` and reload again. What level does dockerd log at now?"
+    options:
+      - text: "info"
+        correct: true
+      - "warn"
+      - "debug"
+      - "error"
+    explain: "Turning debug off sets info; log-level is only read at start, so restart to get warn back."
+
+  - id: e-logs-env-masked
+    question: "Debug mode is on and someone runs `docker run -e DB_PASSWORD=s3cret app`. How does the create request appear in the log?"
+    options:
+      - text: "With `DB_PASSWORD=s3cret` in clear text in form-data"
+        correct: true
+      - "With the Env value replaced by `*****`"
+      - "Without its body, because create requests are never logged"
+      - "Without the Env list, which the daemon strips"
+    explain: "Only values under keys named data, jointoken, password, secret, signingcakey or unlockkey are masked. Env entries are strings in a list."
+
+  - id: e-logs-body-limit
+    question: "Which POST bodies does debug mode write to the log?"
+    options:
+      - text: "JSON bodies of at most 4095 bytes"
+        correct: true
+      - "Every body, cut at 4 KB"
+      - "Only bodies sent by the docker CLI"
+      - "Any body with a Content-Length header"
+    explain: "The middleware skips non-JSON requests and any body that doesn't fit in its 4096-byte buffer with room to reach EOF."
+
+  - id: e-logs-containerd-level
+    question: "dockerd was started without debug. You turn debug on with a reload. What about containerd's log level?"
+    options:
+      - text: "It doesn't change: dockerd writes containerd's level into containerd.toml only when it starts containerd"
+        correct: true
+      - "It switches to debug too"
+      - "It switches to debug after the next container starts"
+      - "containerd stops logging"
+    explain: "Start dockerd with `\"debug\": true` to get containerd's debug lines."
+
+  - id: e-logs-validate
+    question: "How do you check a new daemon.json for errors without touching the running daemon?"
+    options:
+      - text: "`dockerd --validate`"
+        correct: true
+      - "`docker info --validate`"
+      - "`kill -HUP` and read the log"
+      - "`dockerd --dry-run`"
+    explain: "It prints `configuration OK` or the error and exits; `--config-file` checks another file."
+
+  - id: e-logs-dump-quiet
+    question: "dockerd runs with `\"log-level\": \"error\"` and you send it SIGUSR1. What happens?"
+    options:
+      - text: "The dump file is written to the exec root, but no log line announces it"
+        correct: true
+      - "Nothing: the signal only works in debug mode"
+      - "The dump goes into the log at error level"
+      - "The daemon exits after writing the dump"
+    explain: "`goroutine stacks written to ...` is an info line. `ls -t /var/run/docker/goroutine-stacks-*.log` finds the file."
+
+  - id: e-logs-containerd-dump
+    question: "You send SIGUSR1 to containerd. Where does its stack dump go?"
+    options:
+      - text: "Into one info line of its log, and a file /tmp/containerd.<pid>.stacks.log"
+        correct: true
+      - "Into /var/run/docker/goroutine-stacks-<time>.log"
+      - "Nowhere: containerd ignores SIGUSR1"
+      - "Into the journal of docker.service only, one goroutine per line"
+    explain: "containerd writes the whole dump as one line with escaped newlines."
+
   - id: e-systemd-socket
     question: "After `systemctl stop docker`, a monitoring tool calls the Docker API. What happens?"
     options:
