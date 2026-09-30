@@ -354,3 +354,84 @@ export function RegistryCopyPaths({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** docker/github-builder's build.yml: a caller's one job becomes registry-identities and prepare, one build job per platform, and finalize */
+export function GithubBuilderJobs({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 850 340"
+      label="Your workflow has one job that calls build.yml at @v1 with inputs, secrets and permissions. Inside docker/github-builder the call becomes four jobs. registry-identities validates keyless login settings. prepare installs the pinned runtime and Cosign, verifies the pinned BuildKit, SBOM and binfmt images, turns the runner mapping and platforms into a matrix, and decides whether to sign. One build job per platform, each on its own runner, fetches the Git context from the server at the pushed commit, pushes by digest and returns a result_N output. finalize joins the digests into one index with imagetools create and your tags, or merges the local artifacts, and hands back digest, meta-json, signed and the cosign verify commands, which verify.yml can check"
+      caption={caption}
+    >
+      <Box x={8} y={130} w={140} h={76} label="your workflow" sub="uses: build.yml@v1" mono />
+      <rect x={168} y={32} width={676} height={300} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={506} y={22} bold size={13}>
+        docker/github-builder · build.yml
+      </Text>
+      <Box x={188} y={56} w={156} h={56} label="registry-identities" sub="validate logins" />
+      <Box x={188} y={200} w={156} h={76} tone="accent" label="prepare" sub="pins, runners, sign" />
+      <Box x={392} y={56} w={196} h={64} label="build · linux/amd64" sub="ubuntu-24.04" mono />
+      <Box x={392} y={206} w={196} h={64} label="build · linux/arm64" sub="ubuntu-24.04-arm" mono />
+      <Text x={490} y={146} muted size={11}>
+        Git context at the commit,
+      </Text>
+      <Text x={490} y={162} muted size={11}>
+        push by digest → result_N
+      </Text>
+      <Box x={636} y={126} w={192} h={84} tone="success" label="finalize" sub="imagetools create · merge" />
+      <Text x={732} y={250} muted size={11}>
+        digest · meta-json · signed
+      </Text>
+      <Text x={732} y={268} muted size={11}>
+        cosign-verify-commands
+      </Text>
+      <Text x={732} y={286} muted size={11}>
+        → verify.yml
+      </Text>
+      <Arrow
+        points={[
+          [150, 168],
+          [186, 238],
+        ]}
+      />
+      <Arrow
+        points={[
+          [150, 160],
+          [186, 88],
+        ]}
+      />
+      <Arrow
+        points={[
+          [346, 230],
+          [390, 94],
+        ]}
+      />
+      <Arrow
+        points={[
+          [346, 238],
+          [390, 238],
+        ]}
+      />
+      <Arrow
+        points={[
+          [346, 84],
+          [390, 84],
+        ]}
+      />
+      <Arrow
+        points={[
+          [590, 88],
+          [634, 150],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [590, 238],
+          [634, 186],
+        ]}
+        tone="success"
+      />
+    </Figure>
+  )
+}

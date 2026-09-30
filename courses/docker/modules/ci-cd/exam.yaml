@@ -492,6 +492,46 @@ questions:
       - "Set `readme-filepath: README.md` without `./`"
     explain: "The action reads the input with `Boolean()`, so the string \"false\" turns completion on."
 
+  - id: e-gb-runner-prefix
+    question: "`build.yml` gets `runner` lines `default=ubuntu-24.04` and `linux/arm=ubuntu-24.04-arm`. Which runners build `linux/arm/v7` and `linux/arm64`?"
+    options:
+      - text: "`ubuntu-24.04-arm` for `linux/arm/v7`, `ubuntu-24.04` for `linux/arm64`"
+        correct: true
+      - "`ubuntu-24.04-arm` for both"
+      - "`ubuntu-24.04` for both"
+      - "The call fails, because `linux/arm64` has no rule"
+    explain: "Rules match whole path parts: `linux/arm` matches `linux/arm/v7` but not `linux/arm64`, which falls back to `default`."
+
+  - id: e-gb-source
+    question: "What does `build.yml` use as the build context?"
+    options:
+      - text: "The event's commit, fetched from the Git server by hash (`checksum` and `fetch-by-commit=true`)"
+        correct: true
+      - "The calling job's checked-out folder"
+      - "The branch's newest commit when the build job starts"
+      - "An artifact uploaded by the calling workflow"
+    explain: "There is no checkout; the build's context is a Git URL with the event's ref and commit, so only pushed contents can be built."
+
+  - id: e-gb-sign-push
+    question: "Which call makes `build.yml`'s prepare job fail?"
+    options:
+      - text: "`output: image`, `push: false`, `sign: \"true\"`"
+        correct: true
+      - "`output: image`, `push: false`, `sign: auto`"
+      - "`output: local`, `push: true`"
+      - "`output: image`, `push: true`, `sign: auto`"
+    explain: "Signing attaches signatures to attestation manifests in the registry, so an explicit `sign: \"true\"` without a push fails with `signing attestation manifests requires push to be enabled`. `local` with `push` only warns."
+
+  - id: e-gb-bake-set
+    question: "Why does `set: image.platform=linux/amd64,linux/arm64` in `bake.yml` give one build job?"
+    options:
+      - text: "The line stays one override, so the definition has one platform entry, `linux/amd64,linux/arm64`, and the matrix one entry"
+        correct: true
+      - "`bake.yml` ignores `distribute`"
+      - "Bake builds every platform in one job by design"
+      - "`set` cannot change platforms, so the definition's single default is used"
+    explain: "A `platform` override adds one entry per `--set`, and `bake.yml` reads `set` with `ignoreComma: true`. Give each platform its own line to get a job per platform."
+
 practical:
   intro: Starting resets the sandbox. Each task works under /root/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
   tasks:

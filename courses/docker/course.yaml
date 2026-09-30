@@ -729,6 +729,9 @@ modules:
       - id: several-registries
         title: "Several registries in one workflow"
         objective: "Push one build to two registries, copy an image between registries and know what the copy leaves behind, log in with registry-auth and scope, and update a Docker Hub description from the README."
+      - id: github-builder
+        title: "Docker's reusable build workflows"
+        objective: "Call docker/github-builder's build.yml and bake.yml, choose runners per platform, and know what the workflow builds, signs, caches and returns."
   - id: swarm-fundamentals
     aliases: [swarm]
     part: Production and orchestration

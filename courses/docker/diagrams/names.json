@@ -145,6 +145,7 @@
   "promote-digest",
   "build-result-paths",
   "registry-copy-paths",
+  "github-builder-jobs",
   "k8s-concepts-map",
   "kind-node",
   "probes",
