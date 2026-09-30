@@ -584,7 +584,7 @@ modules:
         objective: "Make a container's filesystem immutable while keeping the paths it must write."
       - id: seccomp-and-lsm
         title: "Seccomp and security profiles"
-        objective: "Understand the default seccomp profile and apply a custom one."
+        objective: "Read the seccomp profile a container really gets, tell a seccomp refusal from a capability one, and write profiles with every action and condition."
       - id: handling-secrets
         title: "Handling secrets"
         objective: "Keep secrets out of images, environment dumps, and history."
