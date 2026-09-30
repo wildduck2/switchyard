@@ -507,6 +507,180 @@ questions:
       - "Publishes the build context as a layer"
     explain: Publish pushes images with failures ignored. Build first, so that consumers can pull the image.
 
+  - id: e-ps-output
+    question: "A `pre_start` step fails. Where do you read what it printed?"
+    options:
+      - text: "`docker logs` of the kept step container, found with `docker ps -a --filter label=com.docker.compose.hook=pre_start`"
+        correct: true
+      - "In the `up` error message, after the exit code"
+      - "`docker compose logs` of the service, prefixed with `pre_start[0] ->`"
+      - "Nowhere; failed steps are removed like successful ones"
+    explain: "Compose opens the step's log stream before starting it, and the Engine closes the stream at once, so neither `up` nor its error message has the output. The failed step's container is kept until the next run or `down`."
+
+  - id: e-ps-user
+    question: "A service sets `user: \"1000\"` and `working_dir: /app`. Its `pre_start` step sets neither. As whom, and in which directory, does the step run?"
+    options:
+      - text: "As the image's user, in the image's working directory"
+        correct: true
+      - "As 1000, in /app"
+      - "As root, in /app"
+      - "As 1000, in the image's working directory"
+    explain: "The step's container takes `user` and `working_dir` from the step only; the Engine falls back to the image's `USER` and `WORKDIR`. Only the environment, the mounts and the networks come from the service."
+
+  - id: e-ps-rerun
+    question: "A step succeeded yesterday. Which command runs it again although nothing changed?"
+    options:
+      - text: "`docker compose stop` followed by `docker compose start`"
+        correct: true
+      - "`docker compose restart`"
+      - "`docker compose up -d` while the service is running"
+      - "`docker compose up -d --scale app=3` while one replica is running"
+    explain: "Steps run whenever `up` or `start` starts a service none of whose containers is running. `restart`, a running replica and scaling never run them."
+
+  - id: e-ps-anon
+    question: "A service with 2 replicas mounts an anonymous volume at `/cache`, and its step fills `/cache`. What do the replicas see?"
+    options:
+      - text: "Replica 1 sees the files; replica 2 has an empty volume"
+        correct: true
+      - "Both see the files"
+      - "Neither: steps cannot use anonymous volumes"
+      - "Each replica gets its own copy, because the step runs once per replica"
+    explain: "The step is created with volumes-from the lowest-numbered replica, and each replica has its own anonymous volume. Share a step's work through a named volume or a bind mount."
+
+  - id: e-ps-name
+    question: "While `api`'s `pre_start` step runs, it calls `http://api:8080/health`. What answers?"
+    options:
+      - text: "The step's own container, or nothing: the name `api` resolves to the step while the service's containers are not running"
+        correct: true
+      - "api's first replica"
+      - "A random replica of api"
+      - "Nothing; a step is not on the service's networks"
+    explain: "The step joins the service's networks with the aliases `<project>-api-0` and `api`, and the service's containers are only created, not started, so they have no DNS entry yet."
+
+  - id: e-ps-lock
+    question: "Which command pins a step's `image` to a digest?"
+    options:
+      - text: "`docker compose config --resolve-image-digests`"
+        correct: true
+      - "`docker compose config --lock-image-digests`"
+      - "`docker compose pull --policy always`"
+      - "`docker compose pull --include-deps`"
+    explain: "`--lock-image-digests` leaves steps out of its override file and warns, because a `pre_start` list in a second file adds steps instead of changing them."
+
+  - id: e-cb-print
+    question: "Which command shows the Bake definition Compose would build from, without building?"
+    options:
+      - text: "`docker compose build --print`"
+        correct: true
+      - "`docker compose config --format json`"
+      - "`docker compose build --dry-run`"
+      - "`docker buildx bake --print`"
+    explain: "`--print` writes the JSON Compose would pipe into `docker buildx bake --file -`: one target per service, with absolute contexts, tags, labels and output. `config` shows the Compose model, not the Bake file."
+
+  - id: e-cb-image-build
+    question: "A service has `image: registry.example.com/team/api:1` and `build: .`, no `pull_policy`, and no local image. The tag exists in the registry. What does `docker compose up` do?"
+    options:
+      - text: "Pulls the registry's image and runs it, without building"
+        correct: true
+      - "Builds from the Dockerfile, because the service has `build`"
+      - "Pulls, then builds on top of the pulled image"
+      - "Fails, because `image` and `build` conflict"
+    explain: "With `image` and `build`, `up` uses a local image, else pulls, and builds only when the pull fails. `up --build` or `pull_policy: build` build instead."
+
+  - id: e-cb-inline
+    question: "`dockerfile_inline` contains `RUN echo \"$${GREETING}\"` and `args` sets `GREETING: hi`. What does the step print?"
+    options:
+      - text: "`hi`"
+        correct: true
+      - "An empty line, with a warning that GREETING is not set"
+      - "`$${GREETING}`"
+      - "`${GREETING}`"
+    explain: "Compose turns `$$` into `$`, so the Dockerfile has `${GREETING}`, which the builder fills in from the build argument. With one `$`, Compose would have replaced it with an empty string first."
+
+  - id: e-cb-args
+    question: "`args` lists `- REGION` with no value, `.env` sets `REGION=eu`, and the shell sets `REGION=us`. Which value does `docker compose build` pass?"
+    options:
+      - text: "`us`"
+        correct: true
+      - "`eu`"
+      - "An empty string"
+      - "None: Compose asks for it"
+    explain: "An argument without a value takes Compose's environment: the shell first, then `.env`. `--build-arg REGION=…` would win over both."
+
+  - id: e-cb-labels
+    question: "Where do labels go that should be on the image, not on the container?"
+    options:
+      - text: "Under `build.labels`"
+        correct: true
+      - "Under the service's `labels`"
+      - "Under `build.args`"
+      - "Under `deploy.labels`"
+    explain: "`build.labels` become `LABEL`s of the built image, next to Compose's three project labels. The service's `labels` are set on the container when it is created."
+
+  - id: e-cb-network
+    question: "A build sets `network: shop_default`, the project's network, and runs with BuildKit. What happens?"
+    options:
+      - text: "The build fails: BuildKit accepts only `default`, `none` and `host`"
+        correct: true
+      - "The `RUN` steps join `shop_default` and can reach the other services"
+      - "The key is ignored and the build uses the default network"
+      - "Compose creates the network first, then builds"
+    explain: "The message is `network mode \"shop_default\" not supported by buildkit`. Only the classic builder joins a named network, and a build never joins the project's networks through Compose."
+  - id: e-cba-secret-mode
+    question: "A build secret is declared with `uid: \"1000\"` and `mode: 0444` under the service's `build.secrets`. What does the `RUN --mount=type=secret` step see?"
+    options:
+      - text: "A file owned by root with mode 0400; Compose drops uid, gid and mode"
+        correct: true
+      - "A file owned by 1000 with mode 0444"
+      - "A file owned by 1000 with mode 0400"
+      - "The build fails: build secrets take no uid or mode"
+    explain: "Compose passes only the id and the source to Bake. Set `uid`, `gid` and `mode` on the `RUN --mount` line instead."
+  - id: e-cba-service-context
+    question: "`b.Dockerfile` starts `FROM service_a`, and service `a` builds `image: service_a`. How do you make one `docker compose build` build `a` first and use it for `b`?"
+    options:
+      - text: "Add `additional_contexts: { service_a: \"service:a\" }` to b's build"
+        correct: true
+      - "Add `depends_on: [a]` to service b"
+      - "Run `docker compose build --with-dependencies b`"
+      - "Set `COMPOSE_BAKE=false` so that services build one after another"
+    explain: "Compose turns `service:a` into Bake's `target:a`, so b's build contains a's steps. `depends_on` orders containers, not builds, and Compose v5.5.1 always builds through Bake."
+  - id: e-cba-platforms
+    question: "A service has `platform: linux/amd64`, and its build lists `platforms: [linux/arm64]`. What does `docker compose build` do?"
+    options:
+      - text: "Refuses the project: `service.build.platforms MUST include service.platform`"
+        correct: true
+      - "Builds for both platforms"
+      - "Builds for linux/arm64 only"
+      - "Builds for linux/amd64 only"
+    explain: "The service's platform must be in the list. Without `build.platforms`, the service's platform alone is the build's platform."
+  - id: e-cba-privileged
+    question: "`build.privileged: true` is set, and the build fails with `granting entitlement security.insecure is not allowed by build daemon configuration`. What fixes it?"
+    options:
+      - text: "Allowing security.insecure on the builder: `builder.entitlements.security-insecure` in daemon.json, or a builder created with `--allow-insecure-entitlement security.insecure`"
+        correct: true
+      - "Adding `entitlements: [security.insecure]` next to `privileged: true`"
+      - "Setting `privileged: true` on the service as well"
+      - "Running `docker compose build --allow security.insecure`"
+    explain: "The build asked for the entitlement; the builder refused it. Compose already passes `--allow security.insecure` to Bake, and has no such flag of its own."
+  - id: e-cba-provenance
+    question: "A service has no `provenance` key. What attestation does its pushed image carry?"
+    options:
+      - text: "A `mode=min` SLSA v1 provenance, the builder's default"
+        correct: true
+      - "None"
+      - "A `mode=max` provenance and an SBOM"
+      - "A SLSA v0.2 provenance"
+    explain: "No key sends no `attest` entry, and the builder adds its default provenance. `provenance: false` sends `type=provenance,disabled=true`, which removes it."
+  - id: e-cba-push
+    question: "`docker compose build --push` runs on a project where one service has `build` but no `image`. What happens to that service?"
+    options:
+      - text: "It is built and loaded into the local image store, with no warning, and the command exits 0"
+        correct: true
+      - "Compose prints a warning and skips building it"
+      - "The command fails: every service needs `image` for `--push`"
+      - "It is pushed to Docker Hub under `<project>-<service>`"
+    explain: "Compose asks Bake for `type=registry` only when the service has an image name, and `type=docker` otherwise. The docs promise a warning that v5.5.1 does not print."
+
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/cid/exam.
   tasks:

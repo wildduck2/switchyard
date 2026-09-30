@@ -93,6 +93,8 @@ dind
 
 It is fast, and every job shares the host's images and build cache. It is also the host: a job can list and stop other jobs' containers, read their environment, and start a privileged container that mounts the host's root filesystem. Giving a job the socket is giving it root on the machine, so it is only for runners where every job is trusted.
 
+`docker run --use-api-socket` (and Compose's `use_api_socket`) mounts the same socket and also copies every registry login of the client into the container; [[contexts-api-and-plugins]] shows where they end up.
+
 Containers the job starts are **siblings** of the job, not children. The daemon resolves every path on the host, so in `docker run -v "$PWD:/src" …` the `$PWD` of the job's container means that path on the host, which usually does not exist or holds something else. Copy files in with `docker cp`, build with the context sent over the socket, or mount the same host folder into the job at the same path.
 
 ```quiz

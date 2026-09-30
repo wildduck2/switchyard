@@ -1,6 +1,15 @@
 import type { ComponentType } from "react"
 
-import { ApiContainerLifecycle, CliPluginDispatch, ContextResolution, CredentialHelpers, LogStreamFrame, ManagedPluginAnatomy, MutualTls } from "./api-plugins"
+import {
+  ApiContainerLifecycle,
+  ApiSocketInjection,
+  CliPluginDispatch,
+  ContextResolution,
+  CredentialHelpers,
+  LogStreamFrame,
+  ManagedPluginAnatomy,
+  MutualTls,
+} from "./api-plugins"
 import { AddSources, BuildCache, BuildFlow } from "./builds"
 import { DesktopArch, DesktopFileShare, DesktopNetwork } from "./desktop"
 import { WindowsImageMatch, WindowsIsolation, WindowsNetworks, WindowsStack } from "./windows"
@@ -25,14 +34,20 @@ import { BuildDrivers, CacheBackends, CrossCompile, GcRules, ImagetoolsMerge, Na
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
 import { AuthzFlow, EciBoundary, IccBridge, RootlessMode, UsernsRemap } from "./engine-hardening"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
-import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
+import { ComposeEnv, ComposeMerge, ComposeModel, ComposeOptionSources, ComposeRecreate, StartupOrder } from "./compose"
 import {
   ComposeAnchorMerge,
   ComposeBridgeFlow,
   ComposeOciArtifact,
+  ComposeBuildBake,
+  ComposeBuildImageRules,
+  ComposeBuildServiceContext,
+  ComposeBuildEntitlements,
   ComposeIncludeExtends,
   ComposeLifecycle,
   ComposeMergeRules,
+  ComposePreStart,
+  ComposePreStartReruns,
   ComposeProjectName,
   ComposeReplicas,
   ComposeSecretDelivery,
@@ -128,9 +143,17 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "compose-watch-actions": ComposeWatchActions,
   "compose-replicas": ComposeReplicas,
   "compose-lifecycle": ComposeLifecycle,
+  "compose-pre-start": ComposePreStart,
+  "compose-pre-start-reruns": ComposePreStartReruns,
   "compose-project-name": ComposeProjectName,
   "compose-bridge-flow": ComposeBridgeFlow,
   "compose-oci-artifact": ComposeOciArtifact,
+  "compose-build-bake": ComposeBuildBake,
+  "compose-build-image-rules": ComposeBuildImageRules,
+  "compose-build-service-context": ComposeBuildServiceContext,
+  "compose-build-entitlements": ComposeBuildEntitlements,
+  "compose-option-sources": ComposeOptionSources,
+  "compose-recreate": ComposeRecreate,
   "aws-batch": AwsBatch,
   "log-delivery": LogDelivery,
   "log-plugin": LogPlugin,
@@ -152,6 +175,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "context-resolution": ContextResolution,
   "mutual-tls": MutualTls,
   "api-container-lifecycle": ApiContainerLifecycle,
+  "api-socket-injection": ApiSocketInjection,
   "log-stream-frame": LogStreamFrame,
   "cli-plugin-dispatch": CliPluginDispatch,
   "managed-plugin-anatomy": ManagedPluginAnatomy,

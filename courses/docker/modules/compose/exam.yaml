@@ -107,6 +107,66 @@ questions:
       - Both
     explain: environment beats env_file, which beats the image's ENV.
 
+  - id: e-env-bare-unset
+    question: "The image sets `ENV LEVEL=info`. Which service definition gives a container with no `LEVEL` at all, when `LEVEL` is set neither in the shell nor in `.env`?"
+    options:
+      - text: "`environment: [LEVEL]`"
+        correct: true
+      - "`env_file: level.env`, where `level.env` holds the bare line `LEVEL`"
+      - "`docker compose run -e LEVEL` on a service without `environment`"
+      - "`environment: [LEVEL=]`"
+    explain: "A bare name in `environment` reaches the Engine as `LEVEL` with no `=`, which removes the image's variable. A bare env-file line and a bare `-e` are dropped, so the image's `info` stays; `LEVEL=` sets it to an empty string."
+
+  - id: e-env-raw
+    question: "Which `env_file` entry passes `TOKEN=\"a$b\"` to the container as `\"a$b\"`, quotes and dollar included?"
+    options:
+      - text: "`- path: token.env` with `format: raw`"
+        correct: true
+      - "`- path: token.env` with `required: false`"
+      - "`env_file: token.env`"
+      - "`- path: token.env` with `format: yaml`"
+    explain: "`raw` uses the parser of `docker run --env-file`, with no interpolation and no quote removal. The default format removes the quotes and reads `$b` as a variable; `yaml` is refused with `unsupported env_file format`."
+
+  - id: e-env-per-file
+    question: "`base.yaml` has `image: app:${TAG:?TAG is required}`. `prod.yaml` sets `image: app:2.1`. With `TAG` unset, what does `docker compose -f base.yaml -f prod.yaml config` do?"
+    options:
+      - text: "It fails: each file is interpolated before the merge"
+        correct: true
+      - "It prints `image: app:2.1`"
+      - "It prints `image: 'app:'` with a warning"
+      - "It prints `image: app:${TAG:?TAG is required}`"
+    explain: "Interpolation runs per file, before the merge, so `base.yaml` fails on its own before `prod.yaml` can replace the value."
+
+  - id: e-env-rule2
+    question: "`env_file` gives `MODE=${PROFILE}` with `PROFILE=debug` in the shell, and `environment` sets `MODE: prod`. What is `MODE` in the container?"
+    options:
+      - text: "`prod`"
+        correct: true
+      - "`debug`, because interpolated values rank higher"
+      - "`${PROFILE}`"
+      - "Empty"
+    explain: "Interpolation only turns the env-file line into `MODE=debug`. `environment` then overwrites it. The docs' rule that an interpolated value beats `environment` does not hold."
+
+  - id: e-env-dash
+    question: "`V` is set to an empty string. What do `${V-a}`, `${V:-a}`, `${V+b}` and `${V:+b}` give?"
+    options:
+      - text: "empty, `a`, `b`, empty"
+        correct: true
+      - "`a`, `a`, `b`, `b`"
+      - "empty, empty, empty, empty"
+      - "`a`, `a`, empty, empty"
+    explain: "The forms without `:` only ask whether `V` is set, and it is. The forms with `:` treat an empty value as missing."
+
+  - id: e-env-required-false
+    question: "A service lists `- path: local.env` with `required: false`, and `local.env` does not exist. What happens on `docker compose up`?"
+    options:
+      - text: "The entry is ignored silently and the other files are read"
+        correct: true
+      - "Compose warns and continues"
+      - "Compose stops with `env file … not found`"
+      - "Compose creates an empty `local.env`"
+    explain: "`required: false` makes a missing file a no-op. With the default `required: true`, `up`, `run` and `config` stop with `env file … not found`; `ps` and `down` still work, because they do not read env files."
+
   - id: e-service-dns
     question: How does service `web` reach service `api` on the project's network?
     options:
@@ -196,6 +256,76 @@ questions:
       - CMD is only for Dockerfiles
       - There is none
     explain: Use CMD-SHELL for pipes, `||` and variable expansion.
+
+  - id: e-hc-dollar
+    question: "A healthcheck is `test: [\"CMD-SHELL\", \"test -f $READY_FILE\"]`, `READY_FILE` is set only in the service's `environment`, and the file does not exist. What status does the container get?"
+    options:
+      - text: "healthy: Compose interpolates `$READY_FILE` to an empty string, and `test -f` alone succeeds"
+        correct: true
+      - "unhealthy: the shell reads `READY_FILE` from the container"
+      - "An error when the project is loaded"
+      - "No status, because the check is skipped"
+    explain: "Compose only warns that the variable is not set. Write `$$READY_FILE` to leave it for the container's shell."
+
+  - id: e-hc-retries-zero
+    question: "An image has `HEALTHCHECK --retries=2 CMD true`. The service sets `healthcheck: { retries: 0, interval: 1s }`. What retries value does the container get?"
+    options:
+      - text: "2, because 0 means \"not set\" and the image's value is kept"
+        correct: true
+      - "0, so the first failure makes it unhealthy"
+      - "3, the Engine's default"
+      - "An error, because retries must be at least 1"
+    explain: "Compose merges field by field with the image's `HEALTHCHECK`, and a zero value is treated as unset. Use `retries: 1` to fail on the first failure."
+
+  - id: e-dep-created
+    question: "`web` depends on `db` with `condition: service_healthy`. In what order do `docker compose up`'s steps happen?"
+    options:
+      - text: "db created, web created, db started, db healthy, web started"
+        correct: true
+      - "db created, db started, db healthy, web created, web started"
+      - "db and web created and started at the same time"
+      - "web created, web started, then db"
+    explain: "`up` creates every container first, in dependency order. Conditions are checked before each start, although the reference says db is healthy before web is created."
+
+  - id: e-dep-no-healthcheck
+    question: "`web` depends on `db` with `condition: service_healthy`, and `db` has no healthcheck. What does `docker compose up -d` do?"
+    options:
+      - text: "Starts db, then fails with `container ...-db-1 has no healthcheck configured`, leaving web created"
+        correct: true
+      - "Treats db as healthy once it runs"
+      - "Refuses the file before creating anything"
+      - "Waits forever for db to become healthy"
+    explain: "The check happens at run time, when Compose waits for the condition. `docker compose config` accepts the file."
+
+  - id: e-dep-required-false
+    question: "`web` depends on `migrate` with `condition: service_completed_successfully` and `required: false`. `migrate` exits with code 3. What happens?"
+    options:
+      - text: "Compose waits for migrate, prints a warning, starts web, and exits 0"
+        correct: true
+      - "Compose fails with `didn't complete successfully: exit 3`"
+      - "Compose starts web without waiting for migrate"
+      - "Compose runs migrate again until it succeeds"
+    explain: "`required: false` turns the failed condition into a `Skipped: optional dependency` line and a warning. The wait itself still happens."
+
+  - id: e-dep-restart-crash
+    question: "`web` depends on `db` with `restart: true`. Which of these restarts `web`?"
+    options:
+      - text: "`docker compose restart db`"
+        correct: true
+      - "db crashing and being restarted by `restart: always`"
+      - "`docker compose stop db` followed by `docker compose start db`"
+      - "`docker compose restart --no-deps db`"
+    explain: "`restart: true` follows restarts and updates done by Compose. An `up` that recreates db also stops and starts web; the Engine's restart policy does not."
+
+  - id: e-dep-implicit
+    question: "`vpn` has `network_mode: \"service:gateway\"`. What does `docker compose config` show for `vpn`?"
+    options:
+      - text: "A `depends_on` entry for gateway with `condition: service_started` and `restart: true`"
+        correct: true
+      - "Nothing: network_mode does not create a dependency"
+      - "A dependency with `condition: service_healthy`"
+      - "A dependency with `required: false`"
+    explain: "Compose adds dependencies for `links`, `volumes_from` and `network_mode: service:`. `links` and `network_mode` also get `restart: true`; `volumes_from` does not."
 
   - id: e-wait
     question: What does `docker compose up -d --wait` add?
@@ -326,6 +456,146 @@ questions:
       - "It is written as JSON"
       - "It names the network `default`"
     explain: "The generated ports carry `host_ip: invalid IP`, which Compose rejects. The file also lacks each service's command and dependencies, so treat it as a draft."
+
+  - id: e-opt-search
+    question: "`/opt/app/compose.yaml` is the only Compose file on the system. What does `docker compose ps`, run in `/opt/app/src/lib`, use?"
+    options:
+      - text: "`/opt/app/compose.yaml`, in a project named `app`"
+        correct: true
+      - "Nothing: it fails with `no configuration file provided: not found`"
+      - "`/opt/app/compose.yaml`, in a project named `lib`"
+      - "Nothing: the search only goes up one folder"
+    explain: "Without `-f`, Compose looks for the four file names in the current folder and each folder above it, up to `/`. The project directory, and so the name, is the folder where the file was found."
+
+  - id: e-opt-dotenv-f
+    question: "In `/app/sub`, `docker compose -f ../compose.yaml config` runs. `/app/sub/.env` sets `TAG=2` and `/app/.env` sets `TAG=1`. Which `TAG` is used?"
+    options:
+      - text: "1: with `-f`, only the project directory's `.env` is read"
+        correct: true
+      - "2: the current folder's `.env` is read first and wins"
+      - "None: `.env` is not read when `-f` is used"
+      - "It fails, because two `.env` files set `TAG`"
+    explain: "With `-f` or `--project-directory`, the project directory is known from the start and only its `.env` is read. The current folder's `.env` is read first only when the file comes from the search or from `COMPOSE_FILE`."
+
+  - id: e-opt-git-offline
+    question: "A file was loaded once from `git://git.example.com/app.git` (the `main` branch, commit `3bfd14…`). The server then goes down. Which address still works?"
+    options:
+      - text: "The address with the full 40-character commit ID after `#`"
+        correct: true
+      - "The plain address: the branch's commit is in the cache"
+      - "The address with `#main`"
+      - "The address with a 7-character commit ID after `#`"
+    explain: "A branch, a tag or a short ID is resolved with `git ls-remote` on every run, so it needs the server. A full commit ID skips that step and uses the cached folder."
+
+  - id: e-opt-env-file-order
+    question: "`one.env` sets `B=one` and `two.env` sets `B=two`. What is `B` with `docker compose --env-file one.env --env-file two.env config`?"
+    options:
+      - text: "`two`: a later file wins"
+        correct: true
+      - "`one`: the first file wins"
+      - "`one two`: the values are joined"
+      - "It fails, because both files set `B`"
+    explain: "The files are read in order, and a later one overrides an earlier one. Neither replaces a variable set in the shell, and `.env` is not read unless it is listed too."
+
+  - id: e-opt-dotenv-progress
+    question: "`.env` sets `COMPOSE_PROGRESS=json` and `COMPOSE_PROJECT_NAME=shop`. Which of them does `docker compose up -d` use?"
+    options:
+      - text: "Only `COMPOSE_PROJECT_NAME`: `COMPOSE_PROGRESS` is the default of `--progress`, computed before `.env` is read"
+        correct: true
+      - "Both"
+      - "Only `COMPOSE_PROGRESS`"
+      - "Neither: `.env` is only for variables used in the Compose file"
+    explain: "Compose copies `.env`'s `COMPOSE_*` keys into its environment just before the command runs. Variables read later, like the project name, see them; flag defaults, `COMPOSE_ENV_FILES` and `COMPOSE_STATUS_STDOUT` do not."
+
+  - id: e-opt-parallel
+    question: "Which command does `--parallel 1` slow down, in Compose v5.5.1?"
+    options:
+      - text: "`docker compose --parallel 1 pull`, which pulls one image at a time"
+        correct: true
+      - "`docker compose --parallel 1 stop`, which stops one container at a time"
+      - "`docker compose --parallel 1 up`, which starts one container at a time"
+      - "`docker compose --parallel 1 logs`, which follows one container at a time"
+    explain: "The limit is applied to pulls, pushes, removing images with `down --rmi` and classic builds. Starting and stopping containers ignore it."
+
+  - id: e-opt-orphan-vars
+    question: "The shell sets `COMPOSE_IGNORE_ORPHANS=1` and `COMPOSE_REMOVE_ORPHANS=1`. What does `docker compose up -d` do?"
+    options:
+      - text: "It fails with `cannot combine COMPOSE_IGNORE_ORPHANS and --remove-orphans`"
+        correct: true
+      - "It removes the orphans: removing wins over ignoring"
+      - "It ignores the orphans silently: ignoring wins"
+      - "It warns about the orphans and leaves them"
+    explain: "`COMPOSE_REMOVE_ORPHANS` stands for `--remove-orphans`, and `up` refuses to both ignore and remove orphans."
+
+  - id: e-ud-attach-deps
+    question: "`api` depends on `db`. You run `docker compose up --attach-dependencies api`, and `api` exits with code 0. What happens?"
+    options:
+      - text: "`up` returns with status 0; `db` keeps running, and its later output is not shown"
+        correct: true
+      - "`up` keeps running until `db` exits too, since it is attached"
+      - "`up` stops `db`, then returns with status 0"
+      - "`up` fails: `--attach-dependencies` needs `--abort-on-container-exit`"
+    explain: "`--attach-dependencies` shows the dependencies' output, but `up` only waits for the services named on the command line. When they have exited, it returns and leaves the rest running."
+
+  - id: e-ud-ctrlc-menu
+    question: "An attached `docker compose up` runs in a terminal with the menu on. A container ignores SIGTERM and has no `stop_grace_period`. You press Ctrl-C twice, one second apart. How long does `up` take to return, and with which status?"
+    options:
+      - text: "About one second, with status 130: the second Ctrl-C kills the containers"
+        correct: true
+      - "About 10 seconds, with status 130: the second Ctrl-C is ignored"
+      - "About one second, with status 0"
+      - "About 10 seconds, with status 0"
+    explain: "With the menu on, Ctrl-C is read as a key, and the second one kills the containers. With the menu off, the first Ctrl-C cancels Compose's context and the second is ignored. Either way the status is 130."
+
+  - id: e-ud-script-signals
+    question: "A CI runner sends SIGTERM three times, one second apart, to a `docker compose up` it started without a terminal. A container needs 10 seconds to stop. What is left?"
+    options:
+      - text: "`docker` exits 1 with `got 3 SIGTERM/SIGINTs, forcefully exiting`, and the slow container keeps running"
+        correct: true
+      - "All containers are stopped, and `up` returns 130"
+      - "All containers are killed on the third signal, and `up` returns 137"
+      - "Nothing: signals are ignored without a terminal"
+    explain: "Without a terminal, the `docker` command handles the signals: the first starts Compose's graceful stop, the third SIGKILLs Compose itself, which leaves the stop unfinished."
+
+  - id: e-ud-wait-restart
+    question: "A service without a healthcheck exits 1 every second and has `restart: always`. What does `docker compose up --wait` return?"
+    options:
+      - text: "0: the container was running when Compose checked"
+        correct: true
+      - "1, with `container … exited (1)`"
+      - "1, with `application not healthy after …`"
+      - "It waits forever"
+    explain: "Without a healthcheck, `--wait` only needs the container to be running at the moment it looks. Only a healthcheck makes it check that the service works."
+
+  - id: e-ud-hash-deps
+    question: "Which of these edits to a running service does NOT make `docker compose up -d` recreate its container?"
+    options:
+      - text: "Adding a service to its `depends_on`"
+        correct: true
+      - "Changing its `command`"
+      - "Adding a label"
+      - "Changing an environment variable"
+    explain: "The config hash leaves out `build`, `pull_policy`, `scale`, `deploy.replicas`, `depends_on` and `profiles`."
+
+  - id: e-ud-anon-leak
+    question: "A service mounts an anonymous volume at `/cache`. You run `docker compose down`, then `up -d`, then `down -v`. How many of its anonymous volumes are left?"
+    options:
+      - text: "One: the first container's, which the plain `down` left and nothing uses"
+        correct: true
+      - "None: `down -v` removes the project's anonymous volumes"
+      - "Two: `down -v` only removes named volumes"
+      - "None: the second `up` reused the first volume, and `down -v` removed it"
+    explain: "A plain `down` leaves the anonymous volume, and the next `up` does not mount it again but creates a new one. `down -v` removes only the new one, with its container."
+
+  - id: e-ud-down-service
+    question: "`web` depends on `db`, and both run. What does `docker compose down db` do?"
+    options:
+      - text: "It removes the `db` container only; `web` keeps running, and the shared network stays because it is in use"
+        correct: true
+      - "It removes `db` and `web`, since `web` depends on it"
+      - "It stops `db` without removing it"
+      - "It fails: `down` takes no service names"
+    explain: "`down SERVICE` removes only the named services' containers, then tries to remove their networks, reporting `Resource is still in use` for networks other containers use."
 
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/m08/exam.

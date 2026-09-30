@@ -537,6 +537,46 @@ questions:
       - "Sign images before they are pushed"
     explain: "It is listed under authorization-plugins in daemon.json. If it stops answering, requests fail."
 
+  - id: s-use-api-socket
+    question: "What does `docker run --use-api-socket` add to a container when the client has registry logins?"
+    options:
+      - text: "A bind mount of /var/run/docker.sock, DOCKER_CONFIG=/run/secrets/docker, and a config.json with the logins copied in after create"
+        correct: true
+      - "A read-only bind mount of the socket and nothing else"
+      - "A tmpfs with the logins that disappears when the container stops"
+      - "An Engine feature that proxies only pull and push requests"
+    explain: "The Engine knows nothing of the flag: the CLI adds a mount, an environment variable, and copies the file into the writable layer."
+
+  - id: s-auth-config
+    question: "`DOCKER_AUTH_CONFIG` holds one login, and `~/.docker/config.json` holds three. What does `--use-api-socket` copy into the container?"
+    options:
+      - text: "Only the login in DOCKER_AUTH_CONFIG"
+        correct: true
+      - "All four logins, merged"
+      - "The three logins from config.json"
+      - "Nothing, because DOCKER_AUTH_CONFIG disables the flag"
+    explain: "DOCKER_AUTH_CONFIG wins when it holds credentials. With `{}` the CLI falls back to config.json and its helpers."
+
+  - id: s-no-creds
+    question: "How do you give a container the socket through `--use-api-socket` but none of your credentials?"
+    options:
+      - text: "Set DOCKER_CONFIG for the container, with `-e DOCKER_CONFIG=…`"
+        correct: true
+      - "Add `--read-only`"
+      - "Run the container with `--user 1000`"
+      - "Log out first; the flag then fails"
+    explain: "With DOCKER_CONFIG already set, the CLI assumes you know what you are doing and copies nothing. `--read-only` only turns the copy into a warning."
+
+  - id: s-compose-up
+    question: "A Compose service has `use_api_socket: true`. What is in its container after `docker compose up -d` with Compose 5.5.1?"
+    options:
+      - text: "The socket and DOCKER_CONFIG=/run/secrets/docker, but no config.json there"
+        correct: true
+      - "The socket, DOCKER_CONFIG and the credentials file"
+      - "Only the credentials file"
+      - "Nothing until `docker compose start` runs"
+    explain: "The credentials are a config copied at start, and `up` starts containers from the project without it. `docker compose run` copies it."
+
 practical:
   intro: Starting resets the sandbox. Work on node1 under /root/lab/ctx/exam; node2 is reachable over SSH as root. Check each task before you prepare the next.
   tasks:

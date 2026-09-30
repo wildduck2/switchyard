@@ -56,18 +56,18 @@ export function ComposeModel({ caption }: { caption?: string }) {
 
 /** where a container's environment comes from in Compose, strongest first */
 export function ComposeEnv({ caption }: { caption?: string }) {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose's own ${VAR} syntax, shown as text
+  const VAR = "${VAR}"
   const rows = [
-    { l: "docker compose run -e KEY=value", s: "one-off runs only", t: "strong" },
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose's own ${VAR} syntax, shown as text
-    { l: "environment: or env_file: with ${VAR}", s: "value from the shell, .env or --env-file", t: "accent" },
-    { l: "environment: KEY: value", s: "written in compose.yaml", t: "plain" },
-    { l: "env_file: app.env", s: "variables read from a file", t: "plain" },
-    { l: "ENV in the image", s: "the Dockerfile's defaults", t: "muted" },
+    { l: "docker compose run -e KEY=value", s: "one-off runs only; a bare -e KEY is filled from the shell or .env", t: "strong" },
+    { l: "environment:", s: `literal or ${VAR}; a bare KEY that nothing fills removes the image's value`, t: "accent" },
+    { l: "env_file:", s: "later files win; a bare KEY line that nothing fills is dropped", t: "plain" },
+    { l: "ENV in the image", s: "the Dockerfile's defaults, kept unless something above sets them", t: "muted" },
   ] as const
   return (
     <Figure
       viewBox="0 0 760 300"
-      label="Compose environment precedence: run -e, then interpolated values, then environment, then env_file, then the image's ENV"
+      label={`Compose environment precedence: run -e, then environment, then env_file, then the image's ENV; ${VAR} is filled before, from the shell, then --env-file or .env`}
       caption={caption}
     >
       <Text x={20} y={20} anchor="start" bold size={12}>
@@ -76,10 +76,57 @@ export function ComposeEnv({ caption }: { caption?: string }) {
       <Arrow
         points={[
           [40, 32],
-          [40, 276],
+          [40, 226],
         ]}
       />
-      <Text x={20} y={292} anchor="start" muted size={12}>
+      <Text x={20} y={242} anchor="start" muted size={12}>
+        loses
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.l} x={70} y={20 + i * 54} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
+      ))}
+      <Box
+        x={70}
+        y={246}
+        w={680}
+        h={44}
+        tone="success"
+        label={`before all of this: ${VAR} in the file`}
+        sub="filled from the shell, then --env-file files or .env, then the :- default"
+        mono
+      />
+    </Figure>
+  )
+}
+
+/** where Compose's own settings come from: flags, then the shell, then .env, then defaults */
+export function ComposeOptionSources({ caption }: { caption?: string }) {
+  const rows = [
+    { l: "-f  -p  --env-file  --progress  --ansi  --parallel", s: "flags on the command line always win", t: "strong" },
+    { l: "COMPOSE_FILE=…  COMPOSE_PROJECT_NAME=…  (shell)", s: "used when the flag is not given", t: "accent" },
+    {
+      l: ".env: current folder, then project folder",
+      s: "COMPOSE_* keys copied in when unset; too late for PROGRESS, ENV_FILES, STATUS_STDOUT",
+      t: "plain",
+    },
+    { l: "defaults", s: "first compose.yaml from the project folder up; the folder's name", t: "muted" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 250"
+      label="Compose settings: command-line flags win, then COMPOSE_ variables in the shell, then COMPOSE_ keys in .env files, then the defaults"
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" bold size={12}>
+        wins
+      </Text>
+      <Arrow
+        points={[
+          [40, 32],
+          [40, 222],
+        ]}
+      />
+      <Text x={20} y={240} anchor="start" muted size={12}>
         loses
       </Text>
       {rows.map((r, i) => (
@@ -89,10 +136,48 @@ export function ComposeEnv({ caption }: { caption?: string }) {
   )
 }
 
+/** what up does when db's config hash changes: web (restart: true) is stopped, db replaced, both started */
+export function ComposeRecreate({ caption }: { caption?: string }) {
+  const rows = [
+    { l: "kill rec-web-1  ·  die rec-web-1", s: "web depends on db with restart: true, so it is stopped first", t: "warning" },
+    { l: "create d310d14beb1e_rec-db-1", s: "the new db, under a temporary name; it is given the old anonymous volume", t: "accent" },
+    { l: "kill  ·  die  ·  destroy rec-db-1", s: "the old db container is stopped and removed", t: "danger" },
+    { l: "rename rec-db-1  ·  start rec-db-1", s: "the new container takes the service's name and starts", t: "success" },
+    { l: "start rec-web-1", s: "web comes back; side (plain depends_on) was never stopped", t: "strong" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 310"
+      label="When db's configuration changes, up stops web, creates the new db under a temporary name, removes the old db, renames the new one, then starts db and web"
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" bold size={12}>
+        first
+      </Text>
+      <Arrow
+        points={[
+          [40, 32],
+          [40, 280],
+        ]}
+      />
+      <Text x={20} y={298} anchor="start" muted size={12}>
+        last
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.l} x={70} y={20 + i * 56} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
+      ))}
+    </Figure>
+  )
+}
+
 /** depends_on conditions: db must be healthy, migrate must finish, then app starts */
 export function StartupOrder({ caption }: { caption?: string }) {
   return (
-    <Figure viewBox="0 0 760 250" label="Compose starts db, waits for its healthcheck, runs migrate to completion, then starts app" caption={caption}>
+    <Figure
+      viewBox="0 0 760 250"
+      label="Compose creates db, migrate and app first, then starts db, starts migrate when db is healthy, and starts app when migrate has exited with code 0"
+      caption={caption}
+    >
       <Text x={20} y={24} anchor="start" muted size={11}>
         time
       </Text>
@@ -102,26 +187,33 @@ export function StartupOrder({ caption }: { caption?: string }) {
           [750, 20],
         ]}
       />
-      <Box x={20} y={44} w={250} h={48} tone="warning" label="db starting" sub="healthcheck: pg_isready fails" />
-      <Box x={280} y={44} w={470} h={48} tone="success" label="db healthy" sub="pg_isready succeeds, service_healthy is met" />
+      <Box x={20} y={40} w={190} h={48} tone="muted" label="create all three" sub="db, migrate, app: created" />
+      <Box x={220} y={40} w={190} h={48} tone="warning" label="db starts" sub="checks fail: starting" />
+      <Box x={420} y={40} w={330} h={48} tone="success" label="db healthy" sub="a check passes: service_healthy is met" />
       <Arrow
         points={[
-          [290, 92],
-          [290, 120],
+          [430, 88],
+          [430, 116],
         ]}
       />
-      <Box x={290} y={120} w={220} h={48} tone="accent" label="migrate runs" sub="then exits with code 0" />
+      <Box x={430} y={116} w={180} h={48} tone="accent" label="migrate starts" sub="then exits with code 0" />
       <Arrow
         points={[
-          [510, 168],
-          [520, 196],
+          [610, 164],
+          [610, 192],
         ]}
       />
-      <Box x={520} y={196} w={230} h={48} tone="strong" label="app starts" sub="db healthy and migrate completed" />
-      <Text x={150} y={150} muted size={11}>
+      <Box x={570} y={192} w={180} h={48} tone="strong" label="app starts" sub="db healthy, migrate done" />
+      <Text x={20} y={140} anchor="start" muted size={11}>
+        conditions are checked before each start,
+      </Text>
+      <Text x={20} y={158} anchor="start" muted size={11}>
+        not before each create
+      </Text>
+      <Text x={20} y={200} anchor="start" muted size={11}>
         without conditions, all three
       </Text>
-      <Text x={150} y={168} muted size={11}>
+      <Text x={20} y={218} anchor="start" muted size={11}>
         would start at once
       </Text>
     </Figure>

@@ -387,6 +387,83 @@ export function ComposeLifecycle({ caption }: { caption?: string }) {
   )
 }
 
+/** pre_start: every container is created, dependencies are met, each step runs in its own container, then the service starts */
+export function ComposePreStart({ caption }: { caption?: string }) {
+  const rows = [
+    { l: "create basic-db-1  ·  create basic-app-1", s: "up creates every container first; a step borrows app-1's mounts", t: "plain" },
+    { l: "start basic-db-1  ·  health_status: healthy", s: "app's depends_on conditions are met before any step runs", t: "accent" },
+    { l: "create · start · die · destroy thirsty_wescoff", s: "pre_start[0]: its own container, removed because it exited 0", t: "warning" },
+    { l: "create · start · die · destroy modest_hopper", s: "pre_start[1]: starts only after [0]; a non-zero exit keeps it and stops here", t: "warning" },
+    { l: "start basic-app-1", s: "the service's own container starts last, then its post_start hooks", t: "success" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 310"
+      label="up creates db and app, starts db and waits for it to be healthy, runs app's first step in its own container and removes it, runs the second step the same way, and only then starts app's container"
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" bold size={12}>
+        first
+      </Text>
+      <Arrow
+        points={[
+          [40, 32],
+          [40, 280],
+        ]}
+      />
+      <Text x={20} y={298} anchor="start" muted size={12}>
+        last
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.l} x={70} y={20 + i * 56} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
+      ))}
+    </Figure>
+  )
+}
+
+/** which commands run a service's pre_start steps again */
+export function ComposePreStartReruns({ caption }: { caption?: string }) {
+  const runs = [
+    "the first up",
+    "up after stop",
+    "start after stop",
+    "up --force-recreate",
+    "up after a change to the service",
+    "run: a stopped dependency it starts",
+  ]
+  const skips = [
+    "up while a replica is running",
+    "up --scale (one replica running)",
+    "up --no-recreate",
+    "restart",
+    "the Engine's restart policy",
+    "create, and run's one-off container",
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="The steps run on the first up, up or start after a stop, up with --force-recreate, up after a change, and for a stopped dependency that run starts. They do not run while a replica is running, when scaling up, with --no-recreate, on restart, on the Engine's restart policy, on create, or for run's one-off container."
+      caption={caption}
+    >
+      <Text x={200} y={24} bold size={13}>
+        the steps run
+      </Text>
+      <Text x={560} y={24} bold size={13}>
+        the steps do not run
+      </Text>
+      {runs.map((r, i) => (
+        <Box key={r} x={30} y={40 + i * 42} w={340} h={34} tone="success" label={r} mono />
+      ))}
+      {skips.map((r, i) => (
+        <Box key={r} x={390} y={40 + i * 42} w={340} h={34} tone="muted" label={r} mono />
+      ))}
+      <Text x={380} y={292} muted size={11}>
+        the rule: up or start is starting the service, and none of its containers is running
+      </Text>
+    </Figure>
+  )
+}
+
 /** where a project's name comes from, strongest first */
 export function ComposeProjectName({ caption }: { caption?: string }) {
   const rows = [
@@ -536,6 +613,222 @@ export function ComposeOciArtifact({ caption }: { caption?: string }) {
       <Text x={650} y={238} muted size={11}>
         variables, remote include
       </Text>
+    </Figure>
+  )
+}
+
+/** Compose turns the build sections into one Bake definition and runs buildx bake; the classic builder is only a fallback */
+export function ComposeBuildBake({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="Compose writes one Bake target per service with a build section into a JSON Bake definition, which docker compose build --print shows; it runs docker buildx bake --file - with a metadata file and fs.read permissions for each local context; BuildKit builds every target in one session and loads the images into the image store with output type=docker; Compose reads the image digests back from the metadata file. With DOCKER_BUILDKIT=0 or no buildx plugin, the classic builder builds one service at a time instead"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={180} h={60} tone="plain" label="compose.yaml" sub="services with build" mono />
+      <Arrow
+        points={[
+          [190, 50],
+          [250, 50],
+        ]}
+      />
+      <Box x={250} y={20} w={220} h={60} tone="accent" label="Bake definition" sub="one target per service" />
+      <Text x={360} y={100} muted size={11}>
+        build --print shows it
+      </Text>
+      <Arrow
+        points={[
+          [470, 50],
+          [520, 50],
+        ]}
+      />
+      <Box x={520} y={20} w={230} h={60} tone="strong" label="docker buildx bake --file -" sub="--metadata-file, --allow fs.read" mono />
+      <Arrow
+        points={[
+          [635, 80],
+          [635, 130],
+        ]}
+      />
+      <Box x={520} y={130} w={230} h={56} tone="plain" label="BuildKit" sub="all targets in one session" />
+      <Arrow
+        points={[
+          [635, 186],
+          [635, 230],
+        ]}
+      />
+      <Box x={520} y={230} w={230} h={56} tone="accent" label="image store" sub="output type=docker" />
+      <Arrow
+        points={[
+          [520, 158],
+          [470, 158],
+        ]}
+      />
+      <Box x={250} y={130} w={220} h={56} tone="plain" label="Compose" sub="reads the digests back" />
+      <Arrow
+        points={[
+          [100, 80],
+          [100, 230],
+        ]}
+      />
+      <Text x={160} y={160} muted size={11}>
+        fallback
+      </Text>
+      <Box x={10} y={230} w={230} h={56} tone="plain" label="classic builder" sub="DOCKER_BUILDKIT=0 or no buildx" />
+    </Figure>
+  )
+}
+
+/** What up does for a service with image and build, and the three ways to force a build */
+export function ComposeBuildImageRules({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="For a service with image and build, up without --build uses the image if it is in the local store; otherwise it pulls it, and runs the pulled image if the pull works; if the pull fails, because the tag is not in the registry or the registry is unreachable, it shows a warning and builds. pull_policy: build builds on every up, up --build builds this time, and docker compose build always builds"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={170} h={56} tone="strong" label="up" sub="image + build" />
+      <Arrow
+        points={[
+          [180, 48],
+          [220, 48],
+        ]}
+      />
+      <Box x={220} y={20} w={170} h={56} tone="plain" label="in the local store?" />
+      <Text x={410} y={40} muted size={11}>
+        yes
+      </Text>
+      <Arrow
+        points={[
+          [390, 48],
+          [430, 48],
+        ]}
+      />
+      <Box x={430} y={20} w={140} h={56} tone="accent" label="use it" sub="no pull, no build" />
+      <Text x={330} y={100} muted size={11}>
+        no
+      </Text>
+      <Arrow
+        points={[
+          [305, 76],
+          [305, 120],
+        ]}
+      />
+      <Box x={220} y={120} w={170} h={56} tone="plain" label="pull" />
+      <Text x={410} y={140} muted size={11}>
+        found
+      </Text>
+      <Arrow
+        points={[
+          [390, 148],
+          [430, 148],
+        ]}
+      />
+      <Box x={430} y={120} w={140} h={56} tone="accent" label="run the pulled image" sub="not your Dockerfile" />
+      <Text x={360} y={200} muted size={11}>
+        not found, unreachable
+      </Text>
+      <Arrow
+        points={[
+          [305, 176],
+          [305, 220],
+        ]}
+      />
+      <Box x={220} y={220} w={170} h={56} tone="accent" label="build" sub="after a warning" />
+      <Box x={600} y={20} w={150} h={56} tone="plain" label="pull_policy: build" sub="builds on every up" mono />
+      <Box x={600} y={120} w={150} h={56} tone="plain" label="up --build" sub="builds this time" mono />
+      <Box x={600} y={220} w={150} h={56} tone="plain" label="compose build" sub="always builds" mono />
+    </Figure>
+  )
+}
+
+/** a service built FROM another service's image, without and with a service: context */
+export function ComposeBuildServiceContext({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="Without a service context, Bake builds a and b at the same time; b's FROM service_a is an image name, looked up in the local store or the registry while a is still building, so the first build fails with not found and later builds use the previous service_a. With additional_contexts service_a: service:a, Compose passes target:a to Bake, b's build contains a's steps in the same session, and building b alone builds a too"
+      caption={caption}
+    >
+      <Text x={185} y={18} bold size={12}>
+        FROM service_a only
+      </Text>
+      <Box x={10} y={34} w={160} h={52} tone="plain" label="target a" sub="builds service_a" />
+      <Box x={200} y={34} w={160} h={52} tone="plain" label="target b" sub="FROM service_a" mono />
+      <Text x={185} y={110} muted size={11}>
+        both start at once
+      </Text>
+      <Arrow
+        points={[
+          [280, 86],
+          [280, 140],
+        ]}
+        tone="danger"
+      />
+      <Box x={200} y={140} w={160} h={52} tone="danger" label="docker.io/library/service_a" sub="looked up by name" mono />
+      <Box x={10} y={214} w={350} h={70} tone="warning" label="first build: not found" sub="later builds: the previous service_a, one build late" />
+      <Text x={575} y={18} bold size={12}>
+        service_a: "service:a"
+      </Text>
+      <Box x={400} y={34} w={350} h={52} tone="accent" label="Bake target b" sub='contexts: {"service_a": "target:a"}' mono />
+      <Arrow
+        points={[
+          [575, 86],
+          [575, 140],
+        ]}
+        tone="success"
+      />
+      <Box x={400} y={140} w={350} h={52} tone="success" label="b's build includes a's steps" sub="one session, shared steps run once" />
+      <Box x={400} y={214} w={350} h={70} tone="plain" label="build b builds a too" sub="group: [a, b]; images tagged service_a and service_b" />
+    </Figure>
+  )
+}
+
+/** a privileged build step needs both the build's request and the builder's permission */
+export function ComposeBuildEntitlements({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="A RUN --security=insecure or RUN --network=host step needs the build to ask for the entitlement, with build.privileged or build.entitlements, which Compose passes to Bake as the target's entitlements plus --allow security.insecure for privileged; and it needs the builder to allow it, with builder.entitlements in the Engine's daemon.json or a docker-container builder created with --allow-insecure-entitlement. Without the request BuildKit says the entitlement is not allowed when it loads the LLB; without the builder's permission it says granting it is not allowed by the build daemon configuration"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={230} h={64} tone="plain" label="Dockerfile" sub="RUN --security=insecure" mono />
+      <Box x={265} y={20} w={230} h={64} tone="accent" label="the build asks" sub="privileged: true / entitlements" mono />
+      <Box x={520} y={20} w={230} h={64} tone="accent" label="the builder allows" sub="daemon.json builder.entitlements" mono />
+      <Arrow
+        points={[
+          [240, 52],
+          [265, 52],
+        ]}
+      />
+      <Arrow
+        points={[
+          [495, 52],
+          [520, 52],
+        ]}
+      />
+      <Text x={380} y={108} muted size={11}>
+        Compose: target entitlements + bake --allow security.insecure
+      </Text>
+      <Text x={635} y={108} muted size={11}>
+        or --allow-insecure-entitlement on a builder
+      </Text>
+      <Arrow
+        points={[
+          [380, 84],
+          [380, 140],
+        ]}
+        tone="danger"
+      />
+      <Box x={265} y={140} w={230} h={60} tone="danger" label="missing: failed to load LLB" sub="security.insecure is not allowed" mono />
+      <Arrow
+        points={[
+          [635, 84],
+          [635, 140],
+        ]}
+        tone="danger"
+      />
+      <Box x={520} y={140} w={230} h={60} tone="danger" label="missing: granting entitlement" sub="not allowed by build daemon configuration" mono />
+      <Box x={140} y={228} w={480} h={56} tone="success" label="both: the step runs with every capability" sub="CapEff 000001ffffffffff" mono />
     </Figure>
   )
 }
