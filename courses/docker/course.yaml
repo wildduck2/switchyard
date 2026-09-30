@@ -557,7 +557,7 @@ modules:
         objective: "Give a container the daemon's socket and credentials with --use-api-socket and use_api_socket, and know where the credentials end up."
       - id: sdks
         title: "Scripting Docker with the SDKs"
-        objective: "Script local and remote engines with the Python SDK, and read code that uses the Go SDK."
+        objective: "Script local and remote engines with the Python SDK, catch its errors by class, and read Go code that uses the Engine SDK and the Compose SDK."
       - id: cli-plugins
         title: "CLI plugins"
         objective: "Find, install and write CLI plugins that respect docker's global options."
@@ -681,22 +681,22 @@ modules:
     lessons:
       - id: healthchecks
         title: "Healthchecks"
-        objective: "Give images a meaningful healthcheck and read health state."
+        objective: "Write healthchecks, predict their timing, read health state, and override them at run time."
       - id: small-images
         title: "Small and lean images"
-        objective: "Cut image size without breaking the app."
+        objective: "Measure image size, choose a base image, keep files out of layers, and ship only the result."
       - id: tagging-and-versioning
         title: "Tagging and versioning"
-        objective: "Tag releases so humans get convenience and deployments get immutability."
+        objective: "Read image references, tag and push semantic version releases, and deploy and pin by digest."
       - id: signals-and-init
         title: "PID 1, init, and graceful shutdown"
         objective: "Make containers stop quickly and cleanly."
       - id: runtime-hardening-defaults
         title: "Production runtime defaults"
-        objective: "Combine restart, resource, logging, filesystem, and health settings into one production run command."
+        objective: "Build and verify a production container, change it live where possible, and keep its settings in a production Compose file."
       - id: cleanup-and-disk
         title: "Cleanup and disk management"
-        objective: "Reclaim disk space deliberately without deleting what you still need."
+        objective: "Measure disk use, know what each prune removes, cap logs and cache, and clean up without losing data."
   - id: ci-cd
     part: Production and orchestration
     title: "CI/CD"
@@ -708,6 +708,9 @@ modules:
       - id: github-actions-build-push
         title: "Build and push with GitHub Actions"
         objective: "Write a workflow with login-action, setup-buildx-action and build-push-action, and run it with act."
+      - id: build-action-recipes
+        title: "Load, hand over, pin and check in a workflow"
+        objective: "Load a built image into the runner's Docker, hand it to another job as a tarball, replace a base image with a named context, and fail a workflow on build check warnings."
       - id: tags-and-labels-with-metadata
         title: "Tags and labels with metadata-action"
         objective: "Generate tags, labels and annotations from Git refs and events with metadata-action."
@@ -723,6 +726,12 @@ modules:
       - id: promote-by-digest
         title: "Promote by digest"
         objective: "Promote the image you tested from one environment to the next by its digest, with its attestations and signatures."
+      - id: several-registries
+        title: "Several registries in one workflow"
+        objective: "Push one build to two registries, copy an image between registries and know what the copy leaves behind, log in with registry-auth and scope, and update a Docker Hub description from the README."
+      - id: github-builder
+        title: "Docker's reusable build workflows"
+        objective: "Call docker/github-builder's build.yml and bake.yml, choose runners per platform, and know what the workflow builds, signs, caches and returns."
   - id: swarm-fundamentals
     aliases: [swarm]
     part: Production and orchestration

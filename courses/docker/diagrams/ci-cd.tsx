@@ -191,3 +191,247 @@ export function PromoteDigest({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** where a build's result goes with each driver, and where a named context's image is looked up */
+export function BuildResultPaths({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 850 330"
+      label="Two panels. On the left, the docker-container driver: BuildKit runs in a container of its own, builder-uuid, with its own cache. With load: true it exports an OCI tarball and the Engine imports it into its image store; with outputs type=docker,dest it writes the tarball to a file; with push it sends the image to a registry; with none of them the result stays in the builder's cache. A named context docker-image://lab/base is looked up in a registry, Docker Hub for a bare name, never in the Engine's image store, so an image that was only loaded is not found. On the right, the docker driver: BuildKit is part of dockerd, so its result lands in the image store directly and a named context finds lab/base there"
+      caption={caption}
+    >
+      <rect x={4} y={36} width={446} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={227} y={26} bold size={13}>
+        docker-container driver
+      </Text>
+      <Box x={20} y={52} w={250} h={56} tone="accent" label="builder-<uuid>" sub="BuildKit in its own container" mono />
+      <Box x={290} y={52} w={144} h={56} tone="muted" label="no output" sub="stays in its cache" />
+      <Arrow
+        points={[
+          [272, 80],
+          [288, 80],
+        ]}
+        dashed
+      />
+      <Box x={20} y={176} w={130} h={56} tone="success" label="image store" sub="load: true" />
+      <Box x={162} y={176} w={130} h={56} label="myimage.tar" sub="type=docker,dest" mono />
+      <Box x={304} y={176} w={130} h={56} label="registry" sub="push: true" />
+      <Arrow
+        points={[
+          [60, 110],
+          [60, 174],
+        ]}
+        tone="success"
+        label="tarball, importing"
+        labelAt={[134, 146]}
+      />
+      <Arrow
+        points={[
+          [227, 110],
+          [227, 174],
+        ]}
+      />
+      <Arrow
+        points={[
+          [250, 110],
+          [250, 140],
+          [369, 140],
+          [369, 174],
+        ]}
+      />
+      <Box x={20} y={256} w={414} h={52} tone="danger" label="docker-image://lab/base" sub="looked up on Docker Hub: pull access denied" mono />
+      <rect x={462} y={36} width={384} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={654} y={26} bold size={13}>
+        docker driver
+      </Text>
+      <rect x={478} y={52} width={352} height={180} rx={10} className="fill-none stroke-border" />
+      <Text x={654} y={72} muted size={11}>
+        dockerd
+      </Text>
+      <Box x={494} y={90} w={150} h={56} tone="accent" label="BuildKit" sub="the default builder" />
+      <Box x={664} y={90} w={150} h={56} tone="success" label="image store" sub="lab/base, results" />
+      <Arrow
+        points={[
+          [646, 108],
+          [662, 108],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [662, 132],
+          [646, 132],
+        ]}
+      />
+      <Text x={654} y={176} muted size={11}>
+        results land in the store; named contexts read from it
+      </Text>
+      <Box x={478} y={256} w={352} h={52} tone="muted" label="no tarball, no import" sub="one daemon, one store" />
+    </Figure>
+  )
+}
+
+export function RegistryCopyPaths({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 850 330"
+      label="Three panels. First, every tag in build-push-action: BuildKit in the builder fetches the credentials of each registry from the client and pushes the layers and the same index to localhost:5000 and localhost:5001. Second, imagetools create after the push: the buildx client on the runner reads the index, its images and attestation manifests from localhost:5000 and writes them to localhost:5001 with the runner's logins; signatures on the index are not looked up, and on registries without the referrers API the copied ones are not linked. Third, oras cp -r: the oras client copies the index and the signatures that refer to it, and writes the sha256-digest fallback tag in the destination"
+      caption={caption}
+    >
+      <rect x={4} y={36} width={272} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={140} y={26} bold size={13}>
+        every tag in build-push-action
+      </Text>
+      <Box x={40} y={52} w={200} h={56} tone="accent" label="BuildKit" sub="in the builder" />
+      <Box x={20} y={236} w={112} h={56} label="localhost:5000" sub="index + layers" mono />
+      <Box x={148} y={236} w={112} h={56} label="localhost:5001" sub="index + layers" mono />
+      <Arrow
+        points={[
+          [90, 110],
+          [76, 234],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [190, 110],
+          [204, 234],
+        ]}
+        tone="success"
+      />
+      <Text x={140} y={150} muted size={11}>
+        credentials per registry,
+      </Text>
+      <Text x={140} y={166} muted size={11}>
+        layers uploaded to each
+      </Text>
+      <rect x={290} y={36} width={272} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={426} y={26} bold size={13}>
+        imagetools create
+      </Text>
+      <Box x={306} y={52} w={240} h={48} label="localhost:5000" sub="index, images, attestations" mono />
+      <Box x={326} y={140} w={200} h={52} tone="accent" label="buildx client" sub="the runner's logins" />
+      <Box x={306} y={236} w={240} h={56} tone="success" label="localhost:5001" sub="same index digest" mono />
+      <Arrow
+        points={[
+          [426, 102],
+          [426, 138],
+        ]}
+      />
+      <Arrow
+        points={[
+          [426, 194],
+          [426, 234],
+        ]}
+        tone="success"
+      />
+      <Text x={426} y={310} muted size={11}>
+        signatures: not carried
+      </Text>
+      <rect x={576} y={36} width={270} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={711} y={26} bold size={13}>
+        oras cp -r
+      </Text>
+      <Box x={592} y={52} w={238} h={48} label="localhost:5000" sub="index + its referrers" mono />
+      <Box x={612} y={140} w={198} h={52} tone="accent" label="oras client" sub="follows the digest's referrers" />
+      <Box x={592} y={236} w={238} h={56} tone="success" label="localhost:5001" sub="index, signature, sha256-… tag" mono />
+      <Arrow
+        points={[
+          [711, 102],
+          [711, 138],
+        ]}
+      />
+      <Arrow
+        points={[
+          [711, 194],
+          [711, 234],
+        ]}
+        tone="success"
+      />
+      <Text x={711} y={310} muted size={11}>
+        only the copied digest's referrers
+      </Text>
+    </Figure>
+  )
+}
+
+/** docker/github-builder's build.yml: a caller's one job becomes registry-identities and prepare, one build job per platform, and finalize */
+export function GithubBuilderJobs({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 850 340"
+      label="Your workflow has one job that calls build.yml at @v1 with inputs, secrets and permissions. Inside docker/github-builder the call becomes four jobs. registry-identities validates keyless login settings. prepare installs the pinned runtime and Cosign, verifies the pinned BuildKit, SBOM and binfmt images, turns the runner mapping and platforms into a matrix, and decides whether to sign. One build job per platform, each on its own runner, fetches the Git context from the server at the pushed commit, pushes by digest and returns a result_N output. finalize joins the digests into one index with imagetools create and your tags, or merges the local artifacts, and hands back digest, meta-json, signed and the cosign verify commands, which verify.yml can check"
+      caption={caption}
+    >
+      <Box x={8} y={130} w={140} h={76} label="your workflow" sub="uses: build.yml@v1" mono />
+      <rect x={168} y={32} width={676} height={300} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={506} y={22} bold size={13}>
+        docker/github-builder · build.yml
+      </Text>
+      <Box x={188} y={56} w={156} h={56} label="registry-identities" sub="validate logins" />
+      <Box x={188} y={200} w={156} h={76} tone="accent" label="prepare" sub="pins, runners, sign" />
+      <Box x={392} y={56} w={196} h={64} label="build · linux/amd64" sub="ubuntu-24.04" mono />
+      <Box x={392} y={206} w={196} h={64} label="build · linux/arm64" sub="ubuntu-24.04-arm" mono />
+      <Text x={490} y={146} muted size={11}>
+        Git context at the commit,
+      </Text>
+      <Text x={490} y={162} muted size={11}>
+        push by digest → result_N
+      </Text>
+      <Box x={636} y={126} w={192} h={84} tone="success" label="finalize" sub="imagetools create · merge" />
+      <Text x={732} y={250} muted size={11}>
+        digest · meta-json · signed
+      </Text>
+      <Text x={732} y={268} muted size={11}>
+        cosign-verify-commands
+      </Text>
+      <Text x={732} y={286} muted size={11}>
+        → verify.yml
+      </Text>
+      <Arrow
+        points={[
+          [150, 168],
+          [186, 238],
+        ]}
+      />
+      <Arrow
+        points={[
+          [150, 160],
+          [186, 88],
+        ]}
+      />
+      <Arrow
+        points={[
+          [346, 230],
+          [390, 94],
+        ]}
+      />
+      <Arrow
+        points={[
+          [346, 238],
+          [390, 238],
+        ]}
+      />
+      <Arrow
+        points={[
+          [346, 84],
+          [390, 84],
+        ]}
+      />
+      <Arrow
+        points={[
+          [590, 88],
+          [634, 150],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [590, 238],
+          [634, 186],
+        ]}
+        tone="success"
+      />
+    </Figure>
+  )
+}

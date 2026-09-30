@@ -412,6 +412,126 @@ questions:
       - "Move `latest` back"
     explain: "Every environment runs a digest, so going back is promoting an older one."
 
+  - id: e-load-driver
+    question: "A job sets up Buildx with the default docker-container driver and builds with build-push-action, with neither `push`, `load` nor `outputs`. What does a later `docker run` of the tag find?"
+    options:
+      - text: "No such image: the result stayed in the builder's cache"
+        correct: true
+      - "The image, because build-push-action always loads"
+      - "The image, pulled from the registry"
+      - "An empty image"
+    explain: "Buildx warns that no output was specified. `load: true` sends the result to the Engine as a tarball."
+
+  - id: e-share-platforms
+    question: "Why does Docker's recipe for sharing an image between jobs work only for single-platform images?"
+    options:
+      - text: "It writes the image with the docker exporter, which does not support manifest lists"
+        correct: true
+      - "upload-artifact cannot upload files over 100 MB"
+      - "docker load can only load images for the runner's platform"
+      - "Each job runs on a different platform"
+    explain: "The docker exporter refuses several platforms. An OCI tarball or a registry can carry them."
+
+  - id: e-named-context-registry
+    question: "A workflow pushes a base image to a registry service on `localhost:5000` and names it in `build-contexts`. Which setup-buildx-action input lets the build reach it?"
+    options:
+      - text: "`driver-opts: network=host`"
+        correct: true
+      - "`driver: docker-container`"
+      - "`buildkitd-flags: --allow-insecure-entitlement network.host`"
+      - "`install: true`"
+    explain: "The builder container then shares the runner's network, where the service's port is published."
+
+  - id: e-check-fails
+    question: "A build-push-action step with `call: check` finds two warnings. What happens to the job?"
+    options:
+      - text: "The step fails with the check's summary as an error annotation, and later steps do not run"
+        correct: true
+      - "The step passes and prints two warnings"
+      - "The step builds the image and marks it with the warnings"
+      - "Only a pull request would fail"
+    explain: "`docker buildx build --call check` exits 1 when a check reports a warning, and the action fails the step."
+
+  - id: e-copy-login
+    question: "A workflow pushes `user/app:1` to Docker Hub, then runs `docker buildx imagetools create --tag ghcr.io/user/app:1 user/app:1`. Which logins does the copy step need?"
+    options:
+      - text: "Both registries, on the runner: the buildx client reads from one and writes to the other"
+        correct: true
+      - "Only ghcr.io; the builder already has Docker Hub's"
+      - "None, the builder copies with the build's credentials"
+      - "Only Docker Hub"
+    explain: "imagetools create does not use the builder. It copies through the client with the credentials in the runner's `config.json`."
+
+  - id: e-prefer-index
+    question: "Which flag makes `docker buildx imagetools create` copy a single image manifest without wrapping it in a new index?"
+    options:
+      - text: "`--prefer-index=false`"
+        correct: true
+      - "`--platform linux/amd64`"
+      - "`--append`"
+      - "`--dry-run`"
+    explain: "`--prefer-index` defaults to true, so a single source manifest becomes an index with a new digest."
+
+  - id: e-registry-auth-mix
+    question: "A login-action step sets both `registry: ghcr.io` and `registry-auth`. What happens?"
+    options:
+      - text: "The step fails with `Cannot use registry-auth with other inputs`"
+        correct: true
+      - "It logs in to ghcr.io and to every registry in the list"
+      - "`registry` is ignored"
+      - "`registry-auth` is ignored"
+    explain: "`registry-auth` excludes `registry`, `username`, `password`, `scope` and `ecr`; only `logout` may be set beside it."
+
+  - id: e-url-completion
+    question: "How do you keep dockerhub-description from rewriting the README's relative links?"
+    options:
+      - text: "Leave `enable-url-completion` out"
+        correct: true
+      - "Set `enable-url-completion: false`"
+      - "Set `image-extensions` to an empty string"
+      - "Set `readme-filepath: README.md` without `./`"
+    explain: "The action reads the input with `Boolean()`, so the string \"false\" turns completion on."
+
+  - id: e-gb-runner-prefix
+    question: "`build.yml` gets `runner` lines `default=ubuntu-24.04` and `linux/arm=ubuntu-24.04-arm`. Which runners build `linux/arm/v7` and `linux/arm64`?"
+    options:
+      - text: "`ubuntu-24.04-arm` for `linux/arm/v7`, `ubuntu-24.04` for `linux/arm64`"
+        correct: true
+      - "`ubuntu-24.04-arm` for both"
+      - "`ubuntu-24.04` for both"
+      - "The call fails, because `linux/arm64` has no rule"
+    explain: "Rules match whole path parts: `linux/arm` matches `linux/arm/v7` but not `linux/arm64`, which falls back to `default`."
+
+  - id: e-gb-source
+    question: "What does `build.yml` use as the build context?"
+    options:
+      - text: "The event's commit, fetched from the Git server by hash (`checksum` and `fetch-by-commit=true`)"
+        correct: true
+      - "The calling job's checked-out folder"
+      - "The branch's newest commit when the build job starts"
+      - "An artifact uploaded by the calling workflow"
+    explain: "There is no checkout; the build's context is a Git URL with the event's ref and commit, so only pushed contents can be built."
+
+  - id: e-gb-sign-push
+    question: "Which call makes `build.yml`'s prepare job fail?"
+    options:
+      - text: "`output: image`, `push: false`, `sign: \"true\"`"
+        correct: true
+      - "`output: image`, `push: false`, `sign: auto`"
+      - "`output: local`, `push: true`"
+      - "`output: image`, `push: true`, `sign: auto`"
+    explain: "Signing attaches signatures to attestation manifests in the registry, so an explicit `sign: \"true\"` without a push fails with `signing attestation manifests requires push to be enabled`. `local` with `push` only warns."
+
+  - id: e-gb-bake-set
+    question: "Why does `set: image.platform=linux/amd64,linux/arm64` in `bake.yml` give one build job?"
+    options:
+      - text: "The line stays one override, so the definition has one platform entry, `linux/amd64,linux/arm64`, and the matrix one entry"
+        correct: true
+      - "`bake.yml` ignores `distribute`"
+      - "Bake builds every platform in one job by design"
+      - "`set` cannot change platforms, so the definition's single default is used"
+    explain: "A `platform` override adds one entry per `--set`, and `bake.yml` reads `set` with `ignoreComma: true`. Give each platform its own line to get a job per platform."
+
 practical:
   intro: Starting resets the sandbox. Each task works under /root/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
   tasks:

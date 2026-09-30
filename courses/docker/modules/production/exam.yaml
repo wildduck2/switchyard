@@ -67,6 +67,46 @@ questions:
       - Neither; the build fails
     explain: HEALTHCHECK NONE removes an inherited one.
 
+  - id: e-hc-merge
+    question: "An image has `HEALTHCHECK --interval=5s --timeout=3s CMD check`. A container runs with `--health-interval=2s` only. What does it use?"
+    options:
+      - text: "`check` every 2 s with a 3 s timeout: the daemon fills empty fields from the image"
+        correct: true
+      - "`check` every 2 s with the default 30 s timeout"
+      - "No check, because the flags replace the whole healthcheck"
+      - "The image's 5 s interval, because the image wins"
+    explain: "At run time, fields left at 0 take the image's value, so 0 cannot reset a field to the default either."
+
+  - id: e-hc-child
+    question: "A child image writes `HEALTHCHECK CMD check-b` over a base image's `HEALTHCHECK --interval=5s CMD check-a`. What interval does it get?"
+    options:
+      - text: "30 s, the default: a Dockerfile HEALTHCHECK replaces the whole config"
+        correct: true
+      - "5 s from the base image"
+      - "Both checks run, each at its own interval"
+      - "The build fails"
+    explain: "Unlike the `docker run` flags, the instruction does not merge with the parent's values."
+
+  - id: e-hc-timeout
+    question: "A check runs longer than its timeout. What is recorded?"
+    options:
+      - text: "It is killed, counted as a failure with exit code -1, and the output starts with `Health check exceeded timeout`"
+        correct: true
+      - "It keeps running, and the next check waits for it"
+      - "It is ignored and not counted"
+      - "The container is restarted"
+    explain: "The process is stopped with SIGKILL, and whatever it printed before is kept after the message."
+
+  - id: e-hc-pause
+    question: "A healthy container is paused. What does `State.Health.Status` say?"
+    options:
+      - text: "`unhealthy`, set without a check or an event, until a check passes after unpause"
+        correct: true
+      - "`healthy`, because no check failed"
+      - "`paused`"
+      - "`starting`"
+    explain: "Stopping the monitor, on pause or stop, sets unhealthy for compatibility; a start or restart sets starting."
+
   - id: e-rm-layer
     question: Why does `RUN rm /big` in its own step not shrink an image?
     options:
@@ -76,6 +116,46 @@ questions:
       - Layers are copied twice
       - Docker ignores deletions
     explain: Create, use and delete in one RUN, or use a multi-stage build.
+
+  - id: e-si-chmod
+    question: "Why does `COPY app /app` followed by `RUN chown app /app` double the space the file takes?"
+    options:
+      - text: "Layers record whole files, so the chown layer holds a new copy of `/app`"
+        correct: true
+      - "chown writes a backup of the file"
+      - "BuildKit does not compress chown layers"
+      - "It does not; ownership is metadata only"
+    explain: "Set owner and mode as the file is written: `COPY --chown=app --chmod=755 app /app`."
+
+  - id: e-si-content
+    question: "Which `docker images` column tells how much a pull of the image downloads?"
+    options:
+      - text: "`CONTENT SIZE`, the compressed blobs"
+        correct: true
+      - "`DISK USAGE`"
+      - "`SIZE` in `docker history`"
+      - "None; only the registry knows"
+    explain: "Disk usage adds the unpacked snapshots; history shows each layer unpacked."
+
+  - id: e-si-scratch
+    question: "A dynamically linked binary copied into `FROM scratch` fails with `no such file or directory`. What fixes it?"
+    options:
+      - text: "Build it statically, or use a base that has its loader and C library"
+        correct: true
+      - "`chmod +x` on the binary"
+      - "An ENTRYPOINT in shell form"
+      - "Running it as root"
+    explain: "The missing file is the interpreter the binary names, such as `/lib/ld-linux-aarch64.so.1`."
+
+  - id: e-si-apt
+    question: "Which `RUN` keeps apt's downloads and lists out of a Debian image's layer?"
+    options:
+      - text: "`apt-get update && apt-get install -y --no-install-recommends pkg && rm -rf /var/lib/apt/lists/*`"
+        correct: true
+      - "`apt-get update` in one RUN, the install in the next, and `apt-get clean` in a third"
+      - "`apt-get install -y pkg` without update"
+      - "`apt-get install -y pkg && apt-get clean` only"
+    explain: "The lists must go in the same RUN. Official Debian images already delete the downloaded .deb files through `docker-clean`."
 
   - id: e-multistage-size
     question: What makes multi-stage builds so effective for size?
@@ -136,6 +216,46 @@ questions:
       - By its short ID
       - By its label
     explain: Digests identify content and never change.
+
+  - id: e-tv-domain
+    question: "Which of these names is sent to Docker Hub by `docker push`?"
+    options:
+      - text: "`buildhost/app:1`"
+        correct: true
+      - "`buildhost:5000/app:1`"
+      - "`registry.lab/app:1`"
+      - "`localhost/app:1`"
+    explain: "The first part is a registry only if it is `localhost`, contains `.` or `:`, or is not all lowercase. `buildhost/app` is `docker.io/buildhost/app`."
+
+  - id: e-tv-latest-stale
+    question: "Release 1.4.3 was built and pushed with the tags 1.4.3, 1.4 and 1. What does `docker run registry.lab/shop-api` start?"
+    options:
+      - text: "Whatever `latest` pointed to before, 1.4.2 in the lesson: nothing moved `latest`"
+        correct: true
+      - "1.4.3, the newest image"
+      - "An error, because no tag was given"
+      - "1.4, the newest minor"
+    explain: "No tag means `:latest`, and `latest` moves only when it is tagged and pushed."
+
+  - id: e-tv-tag-digest
+    question: "A Dockerfile says `FROM alpine:3.21@sha256:<digest of an Alpine 3.22 image>`. What is built?"
+    options:
+      - text: "Alpine 3.22: with a digest, the tag is not used or checked"
+        correct: true
+      - "Alpine 3.21"
+      - "The build fails because they disagree"
+      - "Whichever Alpine is in the local store"
+    explain: "The lesson's build printed 3.22.6. Let Dependabot or Renovate write both parts."
+
+  - id: e-tv-annotation
+    question: "Where does `docker buildx build --annotation index:org.opencontainers.image.revision=9b7e0d4 --push` put the key?"
+    options:
+      - text: "In the `annotations` of the pushed image index"
+        correct: true
+      - "In the image config's labels"
+      - "In each platform manifest"
+      - "In the layer tarballs"
+    explain: "Without a prefix, `--annotation` targets the platform manifests; `index:` targets the index. Labels are a separate thing in the config."
 
   - id: e-stop-sequence
     question: What does `docker stop` do by default?
@@ -227,6 +347,46 @@ questions:
       - Pulls images again after a reboot
     explain: Useful for upgrading Docker without downtime.
 
+  - id: e-rh-swap
+    question: "A container runs with `-m 128m` and no `--memory-swap`, on a host with swap. How much swap may it use?"
+    options:
+      - text: "Up to another 128m; set `--memory-swap 128m` for none"
+        correct: true
+      - "None"
+      - "Unlimited"
+      - "Half of the memory limit"
+    explain: "`--memory-swap` is memory plus swap. Equal values mean no swap; the lesson's container read `memory.swap.max` 0."
+
+  - id: e-rh-update
+    question: "Which of these can `docker update` change on a running container?"
+    options:
+      - text: "The memory limit, the PIDs limit and the restart policy"
+        correct: true
+      - "The user and the capabilities"
+      - "The log driver"
+      - "The read-only root filesystem"
+    explain: "Everything else is fixed at creation: recreate the container, ideally from a Compose file."
+
+  - id: e-rh-local-logpath
+    question: "A container uses the `local` log driver. What does `docker inspect -f '{{.LogPath}}'` print, and how do you read its logs?"
+    options:
+      - text: "An empty string; read them with `docker logs`"
+        correct: true
+      - "The path of a JSON file to tail"
+      - "A syslog address"
+      - "An error, because local logs are not stored"
+    explain: "Its files are Docker's own compressed format, in `local-logs/` under the container's directory, meant for the daemon only."
+
+  - id: e-rh-override
+    question: "How does a production Compose file replace, rather than extend, the development file's `ports` list?"
+    options:
+      - text: "`ports: !override` followed by the new list"
+        correct: true
+      - "List the ports again; later files always replace lists"
+      - "`ports: []` in the production file"
+      - "Run `docker compose down` first"
+    explain: "Without the tag, Compose kept both `6379:6379` and `127.0.0.1:6379:6379` in the lesson."
+
   - id: e-prune-defaults
     question: Which objects does `docker system prune -f` leave alone?
     options:
@@ -256,6 +416,46 @@ questions:
       - "`docker system prune -af`"
       - "`docker container prune -a`"
     explain: Label temporary objects at creation so cleanups can target them.
+
+  - id: e-cd-labels-and
+    question: "Which containers does `docker container prune -f --filter label=a --filter label=b` remove?"
+    options:
+      - text: "Stopped containers that have both labels"
+        correct: true
+      - "Stopped containers that have either label"
+      - "All containers with either label, running or not"
+      - "None: the second filter replaces the first"
+    explain: "The Engine ANDs repeated label filters (the lesson removed only c-ab), although the docs describe OR."
+
+  - id: e-cd-logs
+    question: "Where does a chatty container's `json-file` log count in `docker system df`?"
+    options:
+      - text: "Nowhere: logs are not included, and no prune removes them while the container exists"
+        correct: true
+      - "In the container's SIZE"
+      - "In Local Volumes"
+      - "In Build Cache"
+    explain: "Cap them with `--log-opt max-size=… --log-opt max-file=…` or the same keys under `log-opts` in daemon.json."
+
+  - id: e-cd-builder-until
+    question: "What does `docker builder prune -f --filter until=24h` remove?"
+    options:
+      - text: "Cache records not used in the last 24 hours"
+        correct: true
+      - "Cache records created more than 24 hours ago"
+      - "Cache records created in the last 24 hours"
+      - "All cache, after a 24-hour delay"
+    explain: "For build cache, `until` keeps records used within the duration. For containers, images and networks it is the creation time."
+
+  - id: e-cd-shared-cache
+    question: "`docker builder prune -af` reports `Total: 34.34MB`, yet disk usage barely changes. Why?"
+    options:
+      - text: "Most records were shared with images, which still hold those layers"
+        correct: true
+      - "The prune needs a daemon restart to take effect"
+      - "Build cache is stored in volumes"
+      - "The total counts compressed sizes"
+    explain: "`docker buildx du` splits Shared and Private; `docker system df` counts only the private part as reclaimable."
 
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/m11/exam.

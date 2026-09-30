@@ -24,7 +24,7 @@ export function HealthStates({ caption }: { caption?: string }) {
           [470, 100],
           [590, 100],
         ]}
-        label="N fails"
+        label="retries fails"
         labelAt={[530, 88]}
         tone="danger"
       />
@@ -37,7 +37,7 @@ export function HealthStates({ caption }: { caption?: string }) {
         labelAt={[530, 140]}
         tone="success"
       />
-      <Box x={590} y={80} w={160} h={64} tone="danger" label="unhealthy" sub="exit code 1" />
+      <Box x={590} y={80} w={160} h={64} tone="danger" label="unhealthy" sub="non-zero exit or timeout" />
       <Arrow
         points={[
           [95, 144],
@@ -51,7 +51,7 @@ export function HealthStates({ caption }: { caption?: string }) {
         dashed
       />
       <Text x={380} y={30} muted size={11}>
-        Docker only reports health; restart policies and Compose conditions act on it
+        Docker only reports health: restart policies ignore it; Compose, Swarm and load balancers act on it
       </Text>
     </Figure>
   )

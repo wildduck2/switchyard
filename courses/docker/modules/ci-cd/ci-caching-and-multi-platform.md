@@ -208,9 +208,9 @@ jobs:
 | `platforms` | the platforms; `distribute: true`, the default, builds each on its own runner, chosen by `runner` |
 | `meta-images`, `meta-tags`, `meta-flavor` | metadata-action's `images`, `tags` and `flavor` |
 | `cache`, `cache-mode` | the gha backend; the cache entries are signed and checked before use |
-| `sbom`, `sign` | an SBOM attestation, and signing, on by default when pushing |
+| `sbom`, `sign` | an SBOM attestation (off by default), and signing (`auto`: on when pushing) |
 
-`id-token: write` lets the workflow sign with the job's GitHub identity. `bake.yml` does the same from a Bake file. Its `digest` output feeds a deploy job like any other.
+`id-token: write` lets the workflow sign with the job's GitHub identity. `bake.yml` does the same from a Bake file. Its `digest` output feeds a deploy job like any other. The [reusable build workflows](/courses/docker/ci-cd/github-builder) lesson runs both, job by job: how runners are chosen, what is built from where, what is signed and cached, and every input.
 
 ## Here, with act
 

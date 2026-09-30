@@ -78,7 +78,7 @@ import { DaemonSocket, SecretPaths, SecurityLayers } from "./security"
 import { AttestationIndex, CooldownTimeline, KeylessSigning, PolicyCheck } from "./supply-chain"
 import { HealthStates, StopSignals, TagScheme } from "./production"
 import { CapstoneArch, RebalanceOrder, ReleaseFlow, ReleasePipeline } from "./capstone"
-import { DockerInCi, ImagePipeline, PromoteDigest } from "./ci-cd"
+import { BuildResultPaths, DockerInCi, GithubBuilderJobs, ImagePipeline, PromoteDigest, RegistryCopyPaths } from "./ci-cd"
 import { K8sConceptsMap, KindNode, Probes, PullPolicy } from "./kubernetes"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, PublishPath } from "./advanced-network"
@@ -234,6 +234,9 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "image-pipeline": ImagePipeline,
   "docker-in-ci": DockerInCi,
   "promote-digest": PromoteDigest,
+  "build-result-paths": BuildResultPaths,
+  "registry-copy-paths": RegistryCopyPaths,
+  "github-builder-jobs": GithubBuilderJobs,
   "k8s-concepts-map": K8sConceptsMap,
   "kind-node": KindNode,
   probes: Probes,
