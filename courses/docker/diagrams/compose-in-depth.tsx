@@ -740,3 +740,95 @@ export function ComposeBuildImageRules({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** a service built FROM another service's image, without and with a service: context */
+export function ComposeBuildServiceContext({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="Without a service context, Bake builds a and b at the same time; b's FROM service_a is an image name, looked up in the local store or the registry while a is still building, so the first build fails with not found and later builds use the previous service_a. With additional_contexts service_a: service:a, Compose passes target:a to Bake, b's build contains a's steps in the same session, and building b alone builds a too"
+      caption={caption}
+    >
+      <Text x={185} y={18} bold size={12}>
+        FROM service_a only
+      </Text>
+      <Box x={10} y={34} w={160} h={52} tone="plain" label="target a" sub="builds service_a" />
+      <Box x={200} y={34} w={160} h={52} tone="plain" label="target b" sub="FROM service_a" mono />
+      <Text x={185} y={110} muted size={11}>
+        both start at once
+      </Text>
+      <Arrow
+        points={[
+          [280, 86],
+          [280, 140],
+        ]}
+        tone="danger"
+      />
+      <Box x={200} y={140} w={160} h={52} tone="danger" label="docker.io/library/service_a" sub="looked up by name" mono />
+      <Box x={10} y={214} w={350} h={70} tone="warning" label="first build: not found" sub="later builds: the previous service_a, one build late" />
+      <Text x={575} y={18} bold size={12}>
+        service_a: "service:a"
+      </Text>
+      <Box x={400} y={34} w={350} h={52} tone="accent" label="Bake target b" sub='contexts: {"service_a": "target:a"}' mono />
+      <Arrow
+        points={[
+          [575, 86],
+          [575, 140],
+        ]}
+        tone="success"
+      />
+      <Box x={400} y={140} w={350} h={52} tone="success" label="b's build includes a's steps" sub="one session, shared steps run once" />
+      <Box x={400} y={214} w={350} h={70} tone="plain" label="build b builds a too" sub="group: [a, b]; images tagged service_a and service_b" />
+    </Figure>
+  )
+}
+
+/** a privileged build step needs both the build's request and the builder's permission */
+export function ComposeBuildEntitlements({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="A RUN --security=insecure or RUN --network=host step needs the build to ask for the entitlement, with build.privileged or build.entitlements, which Compose passes to Bake as the target's entitlements plus --allow security.insecure for privileged; and it needs the builder to allow it, with builder.entitlements in the Engine's daemon.json or a docker-container builder created with --allow-insecure-entitlement. Without the request BuildKit says the entitlement is not allowed when it loads the LLB; without the builder's permission it says granting it is not allowed by the build daemon configuration"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={230} h={64} tone="plain" label="Dockerfile" sub="RUN --security=insecure" mono />
+      <Box x={265} y={20} w={230} h={64} tone="accent" label="the build asks" sub="privileged: true / entitlements" mono />
+      <Box x={520} y={20} w={230} h={64} tone="accent" label="the builder allows" sub="daemon.json builder.entitlements" mono />
+      <Arrow
+        points={[
+          [240, 52],
+          [265, 52],
+        ]}
+      />
+      <Arrow
+        points={[
+          [495, 52],
+          [520, 52],
+        ]}
+      />
+      <Text x={380} y={108} muted size={11}>
+        Compose: target entitlements + bake --allow security.insecure
+      </Text>
+      <Text x={635} y={108} muted size={11}>
+        or --allow-insecure-entitlement on a builder
+      </Text>
+      <Arrow
+        points={[
+          [380, 84],
+          [380, 140],
+        ]}
+        tone="danger"
+      />
+      <Box x={265} y={140} w={230} h={60} tone="danger" label="missing: failed to load LLB" sub="security.insecure is not allowed" mono />
+      <Arrow
+        points={[
+          [635, 84],
+          [635, 140],
+        ]}
+        tone="danger"
+      />
+      <Box x={520} y={140} w={230} h={60} tone="danger" label="missing: granting entitlement" sub="not allowed by build daemon configuration" mono />
+      <Box x={140} y={228} w={480} h={56} tone="success" label="both: the step runs with every capability" sub="CapEff 000001ffffffffff" mono />
+    </Figure>
+  )
+}

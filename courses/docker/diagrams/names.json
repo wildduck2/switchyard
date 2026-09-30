@@ -59,6 +59,8 @@
   "compose-oci-artifact",
   "compose-build-bake",
   "compose-build-image-rules",
+  "compose-build-service-context",
+  "compose-build-entitlements",
   "compose-option-sources",
   "compose-recreate",
   "aws-batch",

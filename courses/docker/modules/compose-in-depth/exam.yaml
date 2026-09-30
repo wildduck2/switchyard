@@ -626,6 +626,60 @@ questions:
       - "The key is ignored and the build uses the default network"
       - "Compose creates the network first, then builds"
     explain: "The message is `network mode \"shop_default\" not supported by buildkit`. Only the classic builder joins a named network, and a build never joins the project's networks through Compose."
+  - id: e-cba-secret-mode
+    question: "A build secret is declared with `uid: \"1000\"` and `mode: 0444` under the service's `build.secrets`. What does the `RUN --mount=type=secret` step see?"
+    options:
+      - text: "A file owned by root with mode 0400; Compose drops uid, gid and mode"
+        correct: true
+      - "A file owned by 1000 with mode 0444"
+      - "A file owned by 1000 with mode 0400"
+      - "The build fails: build secrets take no uid or mode"
+    explain: "Compose passes only the id and the source to Bake. Set `uid`, `gid` and `mode` on the `RUN --mount` line instead."
+  - id: e-cba-service-context
+    question: "`b.Dockerfile` starts `FROM service_a`, and service `a` builds `image: service_a`. How do you make one `docker compose build` build `a` first and use it for `b`?"
+    options:
+      - text: "Add `additional_contexts: { service_a: \"service:a\" }` to b's build"
+        correct: true
+      - "Add `depends_on: [a]` to service b"
+      - "Run `docker compose build --with-dependencies b`"
+      - "Set `COMPOSE_BAKE=false` so that services build one after another"
+    explain: "Compose turns `service:a` into Bake's `target:a`, so b's build contains a's steps. `depends_on` orders containers, not builds, and Compose v5.5.1 always builds through Bake."
+  - id: e-cba-platforms
+    question: "A service has `platform: linux/amd64`, and its build lists `platforms: [linux/arm64]`. What does `docker compose build` do?"
+    options:
+      - text: "Refuses the project: `service.build.platforms MUST include service.platform`"
+        correct: true
+      - "Builds for both platforms"
+      - "Builds for linux/arm64 only"
+      - "Builds for linux/amd64 only"
+    explain: "The service's platform must be in the list. Without `build.platforms`, the service's platform alone is the build's platform."
+  - id: e-cba-privileged
+    question: "`build.privileged: true` is set, and the build fails with `granting entitlement security.insecure is not allowed by build daemon configuration`. What fixes it?"
+    options:
+      - text: "Allowing security.insecure on the builder: `builder.entitlements.security-insecure` in daemon.json, or a builder created with `--allow-insecure-entitlement security.insecure`"
+        correct: true
+      - "Adding `entitlements: [security.insecure]` next to `privileged: true`"
+      - "Setting `privileged: true` on the service as well"
+      - "Running `docker compose build --allow security.insecure`"
+    explain: "The build asked for the entitlement; the builder refused it. Compose already passes `--allow security.insecure` to Bake, and has no such flag of its own."
+  - id: e-cba-provenance
+    question: "A service has no `provenance` key. What attestation does its pushed image carry?"
+    options:
+      - text: "A `mode=min` SLSA v1 provenance, the builder's default"
+        correct: true
+      - "None"
+      - "A `mode=max` provenance and an SBOM"
+      - "A SLSA v0.2 provenance"
+    explain: "No key sends no `attest` entry, and the builder adds its default provenance. `provenance: false` sends `type=provenance,disabled=true`, which removes it."
+  - id: e-cba-push
+    question: "`docker compose build --push` runs on a project where one service has `build` but no `image`. What happens to that service?"
+    options:
+      - text: "It is built and loaded into the local image store, with no warning, and the command exits 0"
+        correct: true
+      - "Compose prints a warning and skips building it"
+      - "The command fails: every service needs `image` for `--push`"
+      - "It is pushed to Docker Hub under `<project>-<service>`"
+    explain: "Compose asks Bake for `type=registry` only when the service has an image name, and `type=docker` otherwise. The docs promise a warning that v5.5.1 does not print."
 
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/cid/exam.

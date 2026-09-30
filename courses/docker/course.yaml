@@ -439,6 +439,9 @@ modules:
       - id: compose-build
         title: "The build section, key by key"
         objective: "Describe a service's build in `compose.yaml`, and predict whether and how Compose builds its image."
+      - id: compose-build-advanced
+        title: "Secrets, SSH, caches and platforms in Compose builds"
+        objective: "Give a Compose build secrets, SSH, caches, extra contexts, platforms, entitlements and attestations, and build one service on another's image."
       - id: compose-watch
         title: "Live development with watch"
         objective: "Sync, restart or rebuild services as you edit with `docker compose watch`."
