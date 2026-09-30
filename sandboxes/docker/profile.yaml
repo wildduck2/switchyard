@@ -207,13 +207,17 @@ reset: |
   # node's eth interfaces, which are veths too: its links to the Docker that runs the sandbox
   ip -o link show type veth | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -v '^eth' | xargs -r -n1 ip link delete 2>/dev/null
   # and what the networking lessons changed on the node: macvlan, ipvlan, VLAN and dummy links
-  # made by hand, routes to other nodes' container subnets, and firewall rules of their own
+  # and bridges made by hand (Docker's own went with its networks, all but docker0), routes to
+  # other nodes' container subnets, and firewall rules of their own, in DOCKER-USER and INPUT
   for t in macvlan ipvlan vlan dummy; do
     ip -o link show type $t | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 ip link delete 2>/dev/null
   done
+  ip -o link show type bridge | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -vx docker0 | xargs -r -n1 ip link delete 2>/dev/null
   ip -4 route show | grep -v -e '^default' -e ' proto kernel ' | while read -r r; do ip route del $r; done
   iptables -F DOCKER-USER 2>/dev/null
   ip6tables -F DOCKER-USER 2>/dev/null
+  iptables -P INPUT ACCEPT 2>/dev/null; iptables -F INPUT 2>/dev/null
+  ip6tables -P INPUT ACCEPT 2>/dev/null; ip6tables -F INPUT 2>/dev/null
   nft list tables 2>/dev/null | while read -r _ family name; do
     case $name in nat | filter | raw | mangle | security | docker-bridges) ;; *) nft delete table "$family" "$name" ;; esac
   done

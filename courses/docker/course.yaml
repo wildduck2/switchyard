@@ -378,8 +378,8 @@ modules:
         title: "Containers on the LAN with macvlan"
         objective: "Give containers their own addresses on the parent network with macvlan."
       - id: ipvlan
-        title: "ipvlan in L2 and L3 modes"
-        objective: "Use ipvlan in L2 and L3 modes and know when to prefer it over macvlan."
+        title: "ipvlan in L2, L3 and L3S modes"
+        objective: "Run ipvlan in L2, L3 and L3S modes with one MAC address for every container: give the node a shim in the right mode, predict the missing gateway, the dummy parent, --internal and a lost VLAN parent, route an L3 subnet, put the node's firewall in the path with L3S, isolate containers with private and vepa, run IPv6 with Docker's addresses or SLAAC, and choose between ipvlan and macvlan."
       - id: embedded-dns
         title: "Inside the embedded DNS server"
         objective: "Explain the embedded DNS server at `127.0.0.11` and configure `--dns`, search domains and options."

@@ -295,7 +295,77 @@ questions:
       - Restart the daemon between the two creates
       - Use `--force` on network create
       - Create the second network as macvlan on eth0
-    explain: Docker allows one macvlan or ipvlan network per parent, and a parent with ipvlan children cannot take macvlan ones.
+    explain: 'Docker allows one ipvlan network per parent and names the one already using it as `di-` plus 12 ID characters. A macvlan network on the same parent is created, but its containers fail to start with "device or resource busy": the kernel lets only one of the two drivers attach to a device.'
+
+  - id: e-ipvlan-no-gateway
+    question: 'An ipvlan L2 network is created with `--subnet 192.168.1.0/24 -o parent=eth0` and no `--gateway`. Its containers answer on the LAN but cannot reach the internet. Why?'
+    options:
+      - text: The driver allocates no gateway when none is named, so the containers have no default route
+        correct: true
+      - The LAN's router drops traffic from MAC addresses it doesn't know
+      - ipvlan L2 containers can only reach their own subnet by design
+      - Docker's NAT rules for the network are missing
+    explain: "GetSkipGwAlloc makes ipvlan skip the gateway, and a container can even get .1 as its own address. Recreate the network with `--gateway` set to the LAN's router."
+
+  - id: e-ipvlan-internal
+    question: What does `--internal` change on an ipvlan network that has `-o parent=eth0`?
+    options:
+      - text: The containers get no default route, but they stay on eth0's LAN and machines there still reach them
+        correct: true
+      - Docker replaces eth0 with a dummy parent, isolating the network completely
+      - Nothing; ipvlan ignores `--internal`
+      - The containers can reach the internet but not the LAN
+    explain: Only an empty parent makes the `di-` dummy link. With a parent, Join just skips the routes of an internal network.
+
+  - id: e-ipvlan-shim
+    question: 'A node must reach its own ipvlan L2 containers through a shim link on the same parent. Which command creates the shim?'
+    options:
+      - text: "`ip link add shim link eth0 type ipvlan mode l2`"
+        correct: true
+      - "`ip link add shim link eth0 type ipvlan`"
+      - "`ip link add shim link eth0 type macvlan mode bridge`"
+      - "`ip link add shim type veth peer name eth0`"
+    explain: 'Without a mode the kernel makes an L3 link, and the last link added sets the mode for every link on the parent: the containers switch to L3 and NOARP until they are recreated. A macvlan link cannot share a parent with ipvlan links.'
+
+  - id: e-ipvlan-l3s
+    question: How does L3S mode differ from L3 mode for traffic to a container?
+    options:
+      - text: The traffic passes the node's netfilter hooks, so INPUT rules and connection tracking apply to it
+        correct: true
+      - Containers get a gateway address and ARP on the LAN
+      - Docker publishes the containers' ports on the node
+      - Containers get their own MAC addresses
+    explain: In L2 and L3 mode the node's INPUT rules and conntrack never see container traffic. L3S is routed like L3 and adds the hooks.
+
+  - id: e-ipvlan-vepa
+    question: Two containers on an ipvlan network with `-o ipvlan_flag=vepa` cannot ping each other. What would make it work?
+    options:
+      - text: Turning on hairpin (reflective relay) on the switch port the parent is plugged into
+        correct: true
+      - Adding `--gateway` to the network
+      - Recreating the network with `-o ipvlan_flag=private`
+      - Publishing their ports with `-p`
+    explain: vepa sends all traffic out of the parent, so the switch must send it back. private drops container-to-container traffic whatever the switch does.
+
+  - id: e-ipvlan-lost-parent
+    question: 'The VLAN link eth0.30 under network ipv30 was deleted, and `docker restart web` failed. What restores web at its old address 10.30.0.10?'
+    options:
+      - text: Recreate eth0.30 (or restart the daemon), then `docker network connect --ip 10.30.0.10 ipv30 web` and `docker start web`
+        correct: true
+      - '`docker start web`, since Docker recreates the link when the container starts'
+      - '`docker network rm ipv30` and create it again; web reconnects by itself'
+      - Nothing; the container must be recreated
+    explain: The failed start removes ipv30 from web's settings, and a later start gives it only `lo`. The daemon recreates VLAN parents it made at start, but the container must be connected again.
+
+  - id: e-ipvlan-driver-opt
+    question: 'Why does `--driver-opt="com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.addr_gen_mode=3,net.ipv6.conf.IFNAME.disable_ipv6=0"` set only the first sysctl when typed in bash?'
+    options:
+      - text: The shell removes the double quotes, and the CLI splits the value at the comma like a CSV field
+        correct: true
+      - The daemon only accepts one sysctl per endpoint
+      - disable_ipv6 cannot be set per endpoint
+      - IFNAME is replaced only once
+    explain: 'Keep literal double quotes around the value, for example by wrapping the whole option in single quotes, so the comma-separated list stays one option.'
 
   - id: e-dns-socket
     question: What answers DNS queries sent to 127.0.0.11 inside a container?
