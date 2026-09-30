@@ -693,7 +693,7 @@ modules:
         objective: "Make containers stop quickly and cleanly."
       - id: runtime-hardening-defaults
         title: "Production runtime defaults"
-        objective: "Combine restart, resource, logging, filesystem, and health settings into one production run command."
+        objective: "Build and verify a production container, change it live where possible, and keep its settings in a production Compose file."
       - id: cleanup-and-disk
         title: "Cleanup and disk management"
         objective: "Measure disk use, know what each prune removes, cap logs and cache, and clean up without losing data."

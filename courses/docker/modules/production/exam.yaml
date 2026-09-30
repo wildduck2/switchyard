@@ -347,6 +347,46 @@ questions:
       - Pulls images again after a reboot
     explain: Useful for upgrading Docker without downtime.
 
+  - id: e-rh-swap
+    question: "A container runs with `-m 128m` and no `--memory-swap`, on a host with swap. How much swap may it use?"
+    options:
+      - text: "Up to another 128m; set `--memory-swap 128m` for none"
+        correct: true
+      - "None"
+      - "Unlimited"
+      - "Half of the memory limit"
+    explain: "`--memory-swap` is memory plus swap. Equal values mean no swap; the lesson's container read `memory.swap.max` 0."
+
+  - id: e-rh-update
+    question: "Which of these can `docker update` change on a running container?"
+    options:
+      - text: "The memory limit, the PIDs limit and the restart policy"
+        correct: true
+      - "The user and the capabilities"
+      - "The log driver"
+      - "The read-only root filesystem"
+    explain: "Everything else is fixed at creation: recreate the container, ideally from a Compose file."
+
+  - id: e-rh-local-logpath
+    question: "A container uses the `local` log driver. What does `docker inspect -f '{{.LogPath}}'` print, and how do you read its logs?"
+    options:
+      - text: "An empty string; read them with `docker logs`"
+        correct: true
+      - "The path of a JSON file to tail"
+      - "A syslog address"
+      - "An error, because local logs are not stored"
+    explain: "Its files are Docker's own compressed format, in `local-logs/` under the container's directory, meant for the daemon only."
+
+  - id: e-rh-override
+    question: "How does a production Compose file replace, rather than extend, the development file's `ports` list?"
+    options:
+      - text: "`ports: !override` followed by the new list"
+        correct: true
+      - "List the ports again; later files always replace lists"
+      - "`ports: []` in the production file"
+      - "Run `docker compose down` first"
+    explain: "Without the tag, Compose kept both `6379:6379` and `127.0.0.1:6379:6379` in the lesson."
+
   - id: e-prune-defaults
     question: Which objects does `docker system prune -f` leave alone?
     options:
