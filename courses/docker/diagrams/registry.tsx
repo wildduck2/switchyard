@@ -46,6 +46,7 @@ import {
   DataRootMove,
   EngineUpgradePath,
   RegistryMirrorFlow,
+  RuntimeChoice,
 } from "./engine-admin"
 import {
   AirGapTransfer,
@@ -143,6 +144,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "daemon-restart-containers": DaemonRestartContainers,
   "daemon-debug-tools": DaemonDebugTools,
   "engine-upgrade-path": EngineUpgradePath,
+  "runtime-choice": RuntimeChoice,
   "credential-helpers": CredentialHelpers,
   "context-resolution": ContextResolution,
   "mutual-tls": MutualTls,

@@ -507,6 +507,9 @@ modules:
       - id: systemd-and-upgrades
         title: "systemd and upgrades"
         objective: "Manage dockerd with systemd and drop-ins, and upgrade it on purpose."
+      - id: alternative-runtimes
+        title: "Alternative container runtimes"
+        objective: "Choose, register and change container runtimes, and run containers under youki, gVisor and Wasmtime."
   - id: contexts-api-and-plugins
     part: Operating the Engine
     title: "Contexts, the API and plugins"

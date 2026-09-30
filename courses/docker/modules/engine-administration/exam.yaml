@@ -450,6 +450,76 @@ questions:
       - "Docker Hub deletes old images"
     explain: "Test upgrades on a test host first."
 
+  - id: e-rt-shim-name
+    question: "With nothing in daemon.json, which binary does `docker run --runtime io.containerd.kata.v2 …` make containerd look for?"
+    options:
+      - text: "containerd-shim-kata-v2, on containerd's PATH"
+        correct: true
+      - "kata-runtime, on the daemon's PATH"
+      - "io.containerd.kata.v2, in /var/lib/docker/runtimes"
+      - "Nothing: the daemon refuses a name that is not registered"
+    explain: "The last two parts of the name give the binary, containerd-shim-NAME-VERSION. The daemon passes unregistered names on when they contain a dot, no slash and do not start with a dot; a missing shim is only found at docker start."
+
+  - id: e-rt-refused
+    question: "Which `--runtime` value does the daemon refuse with `unknown or invalid runtime name`, whatever is installed?"
+    options:
+      - text: "/usr/local/bin/containerd-shim-runc-v2"
+        correct: true
+      - "io.containerd.runc.v2"
+      - "runc"
+      - "lab.v1"
+    explain: "A slash would make containerd run that path as a shim, so the daemon never passes one on. Register a shim outside PATH with runtimeType in daemon.json instead."
+
+  - id: e-rt-remove
+    question: "daemon.json registered a runtime named logger. You delete the whole `runtimes` key and run a reload. What does `docker run --runtime logger …` do?"
+    options:
+      - text: "It still works: a reload without the key keeps the old runtimes"
+        correct: true
+      - "It fails with unknown or invalid runtime name"
+      - "It runs on runc instead"
+      - "The reload is refused"
+    explain: "A reload changes the runtimes only when the file has the key. Write \"runtimes\": {} and reload, or restart the daemon, to remove them."
+
+  - id: e-rt-options-typo
+    question: "A runtime has runtimeType io.containerd.runc.v2 and options {\"BinaryNmae\": \"/usr/local/bin/youki\"}. What happens?"
+    options:
+      - text: "The daemon starts, and its containers run on plain runc"
+        correct: true
+      - "The daemon refuses to start"
+      - "dockerd --validate reports an unknown option"
+      - "Containers on it fail to start"
+    explain: "The options are turned into the shim's options type through TOML, and a key with no matching field is dropped silently. Check which binary really ran."
+
+  - id: e-rt-validate
+    question: "daemon.json registers a runtime named runc with a path. What do `dockerd --validate` and a daemon start say?"
+    options:
+      - text: "--validate prints configuration OK, and the daemon fails to start"
+        correct: true
+      - "Both report that runc is reserved"
+      - "Both succeed, and the entry replaces the built-in runc"
+      - "--validate fails, and the daemon starts with a warning"
+    explain: "--validate checks keys and types; the runtime rules, such as reserved names and path with options, run only when the daemon builds its runtimes."
+
+  - id: e-rt-default-existing
+    question: "You change default-runtime to youki and restart dockerd. Which containers now run on youki?"
+    options:
+      - text: "Only containers created after the change, without --runtime"
+        correct: true
+      - "Every container, at its next start"
+      - "Every running container, straight away"
+      - "Only containers started with --restart always"
+    explain: "The default is written into HostConfig.Runtime when a container is created. Older containers keep the runtime they were created with."
+
+  - id: e-rt-runtimeargs
+    question: "A drop-in has runtimeArgs [\"--root\", \"/srv/state\"]. Why does the runtime still keep its state in /var/run/docker/runtime-runc/moby?"
+    options:
+      - text: "The shim adds its own --root after your arguments, and the last one wins"
+        correct: true
+      - "runtimeArgs are only passed to the features command"
+      - "The daemon drops --root from runtimeArgs"
+      - "--root must be set in options instead"
+    explain: "runtimeArgs come first on the command line, through a wrapper script in /var/lib/docker/runtimes; the shim's --root, --log and --log-format follow."
+
 practical:
   intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under /root/lab/eng/exam.
   tasks:

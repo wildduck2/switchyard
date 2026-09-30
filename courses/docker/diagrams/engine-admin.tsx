@@ -393,3 +393,80 @@ export function EngineUpgradePath({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** how dockerd turns --runtime into a shim and the program that builds the container */
+export function RuntimeChoice({ caption }: { caption?: string }) {
+  const rows = [
+    {
+      when: "registered with path",
+      whenSub: "+ runtimeArgs: youki, runsc",
+      shim: "containerd-shim-runc-v2",
+      shimSub: "BinaryName: the path or a wrapper",
+      runs: "that binary",
+      runsSub: "--root …/runtime-runc/moby",
+      tone: "accent" as const,
+    },
+    {
+      when: "registered with runtimeType",
+      whenSub: "a shim's name or path, + options",
+      shim: "the shim you named",
+      shimSub: "only the options you wrote",
+      runs: "the shim's runtime",
+      runsSub: "or BinaryName, in its root",
+      tone: "plain" as const,
+    },
+    {
+      when: "not registered, has a dot",
+      whenSub: "io.containerd.kata.v2",
+      shim: "containerd-shim-kata-v2",
+      shimSub: "found on containerd's PATH",
+      runs: "the shim's runtime",
+      runsSub: "no options at all",
+      tone: "plain" as const,
+    },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 370"
+      label="dockerd resolves the name given to --runtime in three ways. A runtime registered with a path runs through the runc shim, which calls that binary, or a wrapper script when runtimeArgs are set, with Docker's root folder. A runtime registered with runtimeType starts the named shim with only the options written in daemon.json. A name that is not registered but contains a dot makes containerd look for containerd-shim-name-version on its PATH. Anything else is refused as an unknown or invalid runtime name"
+      caption={caption}
+    >
+      <Text x={125} y={20} muted size={11.5}>
+        the name after --runtime
+      </Text>
+      <Text x={395} y={20} muted size={11.5}>
+        the shim containerd starts
+      </Text>
+      <Text x={650} y={20} muted size={11.5}>
+        what builds the container
+      </Text>
+      {rows.map((r, i) => (
+        <g key={r.when}>
+          <Box x={10} y={34 + i * 84} w={230} h={64} tone={r.tone} label={r.when} sub={r.whenSub} mono />
+          <Arrow
+            points={[
+              [242, 66 + i * 84],
+              [278, 66 + i * 84],
+            ]}
+          />
+          <Box x={280} y={34 + i * 84} w={230} h={64} tone="muted" label={r.shim} sub={r.shimSub} mono />
+          <Arrow
+            points={[
+              [512, 66 + i * 84],
+              [548, 66 + i * 84],
+            ]}
+          />
+          <Box x={550} y={34 + i * 84} w={200} h={64} tone="success" label={r.runs} sub={r.runsSub} mono />
+        </g>
+      ))}
+      <Box x={10} y={286} w={230} h={64} tone="plain" dashed label="anything else" sub="no dot, a leading dot, a slash" mono />
+      <Arrow
+        points={[
+          [242, 318],
+          [278, 318],
+        ]}
+      />
+      <Box x={280} y={286} w={470} h={64} tone="warning" label="unknown or invalid runtime name" sub="refused by docker create, before any shim runs" mono />
+    </Figure>
+  )
+}

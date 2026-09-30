@@ -69,6 +69,7 @@
   "daemon-restart-containers",
   "daemon-debug-tools",
   "engine-upgrade-path",
+  "runtime-choice",
   "credential-helpers",
   "context-resolution",
   "mutual-tls",
