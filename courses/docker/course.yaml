@@ -310,7 +310,7 @@ modules:
     lessons:
       - id: writable-layer
         title: "The container writable layer"
-        objective: "Explain where container writes go and why they disappear with the container."
+        objective: "Find a container's writable layer and init layer on disk, read docker diff and docker ps -s the way the daemon computes them, predict copy-up, whiteouts and what deleting or renaming image files costs, and keep data that matters out of the layer."
       - id: named-volumes
         title: "Named volumes"
         objective: "Persist data beyond a container's life with named volumes."
