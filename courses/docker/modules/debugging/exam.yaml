@@ -564,6 +564,69 @@ questions:
       - It upgrades and enables the plugin
     explain: The "Plugin images do not match, are you sure?" question is separate from the privileges one. Answer it with y on standard input, or pass --skip-remote-check.
 
+  - id: e-otel-var
+    question: Which setting makes the docker CLI send its command metrics to a collector on localhost:4317, in a context with no otel metadata?
+    options:
+      - text: DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+        correct: true
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+      - docker context update --docker host=tcp://localhost:4317
+      - '"otel": true in daemon.json'
+    explain: The CLI reads its own variable, or OTEL_EXPORTER_OTLP_ENDPOINT only under the context's otel metadata. The standard variable on its own is ignored, a context's docker host is the daemon's address, and the daemon's own config has nothing to do with it.
+  - id: e-otel-docs-recipe
+    question: With the docs' otelcol.yml, whose grpc block is empty, docker -D version prints write broken pipe and Prometheus shows nothing. What fixes it?
+    options:
+      - text: Adding endpoint 0.0.0.0:4317 under grpc, because the default endpoint is localhost inside the container
+        correct: true
+      - Publishing port 8889 as well
+      - Using https:// in the CLI's endpoint
+      - Adding a traces pipeline
+    explain: An empty receiver block listens on 127.0.0.1:4317 in the container, and a published port arrives on the container's own address. The image's own config sets 0.0.0.0 explicitly.
+  - id: e-otel-status
+    question: A command exits with status 127 while the CLI sends metrics. What does command.status.code say?
+    options:
+      - text: "1, with command.error.type generic"
+        correct: true
+      - "127"
+      - "0"
+      - Nothing, because failed commands send no metric
+    explain: The CLI checks for its own statusError type, but commands return cli.StatusError, so every failure is recorded as 1. Only flag errors and --help send no point.
+  - id: e-otel-silent
+    question: The collector the CLI points at is down. How do you find out?
+    options:
+      - text: Run the command with docker -D, which prints the otel errors at debug level
+        correct: true
+      - The command prints a warning on stderr
+      - The command exits with status 1
+      - docker info shows a telemetry warning
+    explain: The export errors go to a debug-level handler, and the command itself behaves normally, about 100 ms slower.
+  - id: e-otel-context
+    question: A context has otel metadata pointing at collector A, and DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT points at collector B. Where do the metrics go?
+    options:
+      - text: Collector B, because a non-empty variable wins
+        correct: true
+      - Collector A, because the context wins
+      - Both collectors
+      - Neither, because the two settings conflict
+    explain: The variable overrides the context only when it is non-empty, so setting it to an empty string leaves the context's endpoint in use.
+  - id: e-otel-target-info
+    question: Developers set OTEL_RESOURCE_ATTRIBUTES=team=<name>. How do you sum command time by team in the docs' Prometheus?
+    options:
+      - text: Join command_time_milliseconds_total with target_info on exported_instance and group_left(team), then sum by (team)
+        correct: true
+      - sum by (team) (command_time_milliseconds_total)
+      - rate(command_time_milliseconds_total[5m]) by team
+      - Query the team label on the up metric
+    explain: The Prometheus exporter keeps resource attributes on target_info. Each run is its own series with its own exported_instance, which is also the key to join on.
+  - id: e-otel-plugins
+    question: What does the docker CLI send for docker compose ls when metrics are on?
+    options:
+      - text: Nothing itself; compose sends its own command.time with service.name docker-compose
+        correct: true
+      - A command.time point named compose ls, and compose sends nothing
+      - Two points, one from each program, named the same
+      - Nothing at all, because plugins are not measured
+    explain: The CLI passes the endpoint and docker.cli.cobra.command_path to the plugin and does not time plugin commands. Plugins built on the CLI's library, like buildx and compose, report on their own.
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
   tasks:

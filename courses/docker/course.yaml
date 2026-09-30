@@ -478,6 +478,9 @@ modules:
       - id: metrics
         title: "Engine and container metrics"
         objective: "Scrape the Engine's Prometheus endpoint, read per-container cgroup metrics, and run cAdvisor."
+      - id: cli-telemetry
+        title: "OpenTelemetry for the Docker CLI"
+        objective: "Send the docker CLI's command metrics to an OpenTelemetry collector and Prometheus, and know what they get wrong."
       - id: troubleshooting
         title: "Troubleshooting failing containers"
         objective: "Work from symptom to cause for containers that will not start or keep dying."

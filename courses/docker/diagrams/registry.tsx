@@ -37,7 +37,7 @@ import {
   ComposeSecretDelivery,
   ComposeWatchActions,
 } from "./compose-in-depth"
-import { AwsBatch, DebugSidecar, ExitTriage, LogDelivery, LogFlow, LogPlugin, LogRotation, Metrics } from "./debugging"
+import { AwsBatch, CliOtel, DebugSidecar, ExitTriage, LogDelivery, LogFlow, LogPlugin, LogRotation, Metrics } from "./debugging"
 import {
   AddressPools,
   DaemonDebugTools,
@@ -132,6 +132,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "aws-batch": AwsBatch,
   "log-delivery": LogDelivery,
   "log-plugin": LogPlugin,
+  "cli-otel": CliOtel,
   "log-flow": LogFlow,
   "log-rotation": LogRotation,
   "debug-sidecar": DebugSidecar,

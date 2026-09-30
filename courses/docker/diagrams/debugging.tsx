@@ -452,3 +452,75 @@ export function LogPlugin({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** where the docker CLI takes its OTLP endpoint from, and where the metric goes */
+export function CliOtel({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="The docker CLI takes its endpoint from DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT, or else from the otel field of the current context's metadata; it sends command.time and two HTTP client metrics over OTLP gRPC to a collector whose receiver must listen on 0.0.0.0:4317; the collector's prometheus exporter serves them on port 8889 for Prometheus to scrape"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={230} h={70} tone="accent" label="docker CLI" sub="command.time · http.client.*" />
+      <Box x={10} y={160} w={110} h={60} tone="plain" label="variable" sub="DOCKER_CLI_OTEL_…" mono />
+      <Box x={130} y={160} w={110} h={60} tone="muted" dashed label="context" sub='metadata "otel"' />
+      <Arrow
+        points={[
+          [65, 160],
+          [65, 90],
+        ]}
+        tone="strong"
+        label="wins"
+        labelAt={[88, 128]}
+      />
+      <Arrow
+        points={[
+          [185, 160],
+          [185, 90],
+        ]}
+        dashed
+        label="else"
+        labelAt={[206, 128]}
+      />
+      <Arrow
+        points={[
+          [240, 55],
+          [300, 55],
+        ]}
+        tone="strong"
+        label="OTLP gRPC"
+        labelAt={[270, 45]}
+      />
+      <Box x={300} y={20} w={200} h={70} tone="plain" label="collector" sub="otlp receiver 0.0.0.0:4317" />
+      <Arrow
+        points={[
+          [500, 55],
+          [560, 55],
+        ]}
+        tone="strong"
+      />
+      <Box x={560} y={20} w={190} h={70} tone="plain" label="prometheus exporter" sub=":8889/metrics" />
+      <Arrow
+        points={[
+          [655, 160],
+          [655, 90],
+        ]}
+        label="scrape"
+        labelAt={[680, 128]}
+      />
+      <Box x={560} y={160} w={190} h={60} tone="success" label="Prometheus" sub="command_time_milliseconds_total" />
+      <Text x={400} y={130} muted size={11}>
+        no endpoint in the receiver: 127.0.0.1 only,
+      </Text>
+      <Text x={400} y={146} muted size={11}>
+        and a published port reaches nothing
+      </Text>
+      <Text x={380} y={262} muted size={11}>
+        each export waits at most 50 ms; failures show only with docker -D
+      </Text>
+      <Text x={380} y={282} muted size={11}>
+        spans are made for every API call but sent only when the 5 s batch timer fires
+      </Text>
+    </Figure>
+  )
+}

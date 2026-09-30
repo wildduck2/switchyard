@@ -57,6 +57,7 @@
   "aws-batch",
   "log-delivery",
   "log-plugin",
+  "cli-otel",
   "log-flow",
   "log-rotation",
   "debug-sidecar",
