@@ -560,7 +560,7 @@ modules:
         objective: "Script local and remote engines with the Python SDK, catch its errors by class, and read Go code that uses the Engine SDK and the Compose SDK."
       - id: cli-plugins
         title: "CLI plugins"
-        objective: "Find, install and write CLI plugins that respect docker's global options."
+        objective: "Find the CLI plugins the client sees and the copies they shadow, predict which copy runs from cliPluginsExtraDirs and the config folder, write plugins that answer the metadata call and apply docker's global options, fix rejected plugins, and add hints with hooks."
       - id: managed-plugins
         title: "Managed plugins"
         objective: "Install, configure, use and remove engine plugins, reading the privileges they ask for."

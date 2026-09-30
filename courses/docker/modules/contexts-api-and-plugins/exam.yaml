@@ -408,14 +408,94 @@ questions:
     explain: "Older code imports it as github.com/docker/docker/client."
 
   - id: p-search-first
-    question: "Where does the docker CLI look first for a plugin named `docker-foo`?"
+    question: "Docker 29.8.1 finds `docker-foo` in three places: a folder listed in `cliPluginsExtraDirs`, `~/.docker/cli-plugins` and `/usr/local/lib/docker/cli-plugins`. Which copy runs?"
     options:
-      - text: "`~/.docker/cli-plugins`"
+      - text: "The one in the `cliPluginsExtraDirs` folder"
         correct: true
-      - "`/usr/libexec/docker/cli-plugins`"
-      - "Every directory in PATH"
-      - "The directories in `cliPluginsExtraDirs`"
-    explain: "The user's directory, then cliPluginsExtraDirs, then the system directories. The first match wins."
+      - "The one in `~/.docker/cli-plugins`"
+      - "The one in `/usr/local/lib/docker/cli-plugins`"
+      - "The one with the highest Version"
+    explain: "cliPluginsExtraDirs, then the config folder's cli-plugins, then the system directories; the first file found is used. The source comment lists the user folder first, but the code does not."
+
+  - id: p-invalid-first
+    question: "`~/.docker/cli-plugins/docker-foo` has no Vendor in its metadata, and a valid `docker-foo` sits in `/usr/libexec/docker/cli-plugins`. What does `docker foo` do?"
+    options:
+      - text: "Fails with `docker: unknown command: docker foo`"
+        correct: true
+      - "Runs the valid copy in /usr/libexec"
+      - "Runs the invalid copy with a warning"
+      - "Prints the vendor error and exits 125"
+    explain: "The client takes the first file it finds and does not fall back; docker info shows the reason and ShadowedPaths shows the hidden valid copy."
+
+  - id: p-hooks-terminal
+    question: "Hooks are enabled and a plugin hooks `volume create`. Which run shows its hint?"
+    options:
+      - text: "`docker volume create data` typed in an interactive terminal"
+        correct: true
+      - "`docker volume create data | tee log.txt`"
+      - "`docker volume create data` in a CI job"
+      - "`docker volume create data`, but only when it fails"
+    explain: "Hooks run only when the client's stdout is a terminal. error-hooks are the ones that need a failure."
+
+  - id: p-hook-prefix
+    question: "A plugin's config has `\"hooks\": \"image\"`. After which command is it called?"
+    options:
+      - text: "`docker image ls`"
+        correct: true
+      - "`docker images`"
+      - "`docker imagetools inspect`"
+      - "`docker buildx imagetools inspect`"
+    explain: "The hook's words must equal the command's first words; `images` is a different word."
+
+  - id: p-builder-forward
+    question: "buildx is installed and valid. What does the client run for `docker builder prune -f`?"
+    options:
+      - text: "The buildx plugin, with the arguments `buildx prune -f` and BUILDX_BUILDER set to the current context"
+        correct: true
+      - "The built-in builder prune"
+      - "The buildx plugin with `builder prune -f`"
+      - "The legacy builder, with a deprecation warning"
+    explain: "build, image build, builder and bake are forwarded to buildx; a broken buildx makes build fall back and bake fail."
+
+  - id: p-alias-limit
+    question: "config.json has `\"aliases\": {\"ps\": \"mytool\"}`. What happens?"
+    options:
+      - text: "Every docker command fails with `not allowed to alias \"ps\"`"
+        correct: true
+      - "`docker ps` runs the mytool plugin"
+      - "The alias is ignored"
+      - "Only `docker ps` fails"
+    explain: "builder is the only alias allowed, and the client checks aliases before it runs any command."
+
+  - id: p-config-folder
+    question: "Your plugins are in `~/.docker/cli-plugins`. You run `DOCKER_CONFIG=/tmp/cfg docker compose version`, and /tmp/cfg has only a config.json. What happens?"
+    options:
+      - text: "It works only if Compose is also in a system folder, because the plugin folder is now /tmp/cfg/cli-plugins"
+        correct: true
+      - "Compose runs from ~/.docker/cli-plugins as usual"
+      - "The client merges both config folders"
+      - "It fails because DOCKER_CONFIG cannot be used with plugins"
+    explain: "The config folder decides both config.json and the cli-plugins folder; --config does the same."
+
+  - id: p-signal-three
+    question: "Without a terminal, a supervisor sends SIGTERM to a `docker` process running a shell plugin that ignores the plugin socket. After how many signals does the client kill the plugin?"
+    options:
+      - text: "Three: then it sends SIGKILL, prints `got 3 SIGTERM/SIGINTs, forcefully exiting` and exits 1"
+        correct: true
+      - "One: the client passes SIGTERM on"
+      - "Never: the client only waits"
+      - "Two, and it exits 143"
+    explain: "The first signal closes the plugin socket, which Go plugins watch; the third forces the kill."
+
+  - id: p-schema
+    question: "A plugin's metadata has `\"SchemaVersion\": \"2.0.0\"`. What does Docker 29.8.1 do?"
+    options:
+      - text: "Rejects it: the major version must be lower than 2"
+        correct: true
+      - "Accepts it; only 0.1.0 is special"
+      - "Accepts it with a warning"
+      - "Ignores SchemaVersion"
+    explain: "0.1.0 is always accepted, 1.x and even 0.2 pass, 2.0.0 and v1 are refused. Use 0.1.0 for older clients."
 
   - id: p-metadata
     question: "What does the client do before it runs a CLI plugin?"
