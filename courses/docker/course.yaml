@@ -696,7 +696,7 @@ modules:
         objective: "Combine restart, resource, logging, filesystem, and health settings into one production run command."
       - id: cleanup-and-disk
         title: "Cleanup and disk management"
-        objective: "Reclaim disk space deliberately without deleting what you still need."
+        objective: "Measure disk use, know what each prune removes, cap logs and cache, and clean up without losing data."
   - id: ci-cd
     part: Production and orchestration
     title: "CI/CD"

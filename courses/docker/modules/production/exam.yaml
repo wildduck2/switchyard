@@ -377,6 +377,46 @@ questions:
       - "`docker container prune -a`"
     explain: Label temporary objects at creation so cleanups can target them.
 
+  - id: e-cd-labels-and
+    question: "Which containers does `docker container prune -f --filter label=a --filter label=b` remove?"
+    options:
+      - text: "Stopped containers that have both labels"
+        correct: true
+      - "Stopped containers that have either label"
+      - "All containers with either label, running or not"
+      - "None: the second filter replaces the first"
+    explain: "The Engine ANDs repeated label filters (the lesson removed only c-ab), although the docs describe OR."
+
+  - id: e-cd-logs
+    question: "Where does a chatty container's `json-file` log count in `docker system df`?"
+    options:
+      - text: "Nowhere: logs are not included, and no prune removes them while the container exists"
+        correct: true
+      - "In the container's SIZE"
+      - "In Local Volumes"
+      - "In Build Cache"
+    explain: "Cap them with `--log-opt max-size=… --log-opt max-file=…` or the same keys under `log-opts` in daemon.json."
+
+  - id: e-cd-builder-until
+    question: "What does `docker builder prune -f --filter until=24h` remove?"
+    options:
+      - text: "Cache records not used in the last 24 hours"
+        correct: true
+      - "Cache records created more than 24 hours ago"
+      - "Cache records created in the last 24 hours"
+      - "All cache, after a 24-hour delay"
+    explain: "For build cache, `until` keeps records used within the duration. For containers, images and networks it is the creation time."
+
+  - id: e-cd-shared-cache
+    question: "`docker builder prune -af` reports `Total: 34.34MB`, yet disk usage barely changes. Why?"
+    options:
+      - text: "Most records were shared with images, which still hold those layers"
+        correct: true
+      - "The prune needs a daemon restart to take effect"
+      - "Build cache is stored in volumes"
+      - "The total counts compressed sizes"
+    explain: "`docker buildx du` splits Shared and Private; `docker system df` counts only the private part as reclaimable."
+
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/m11/exam.
   tasks:
