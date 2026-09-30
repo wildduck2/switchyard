@@ -690,7 +690,7 @@ modules:
         objective: "Read image references, tag and push semantic version releases, and deploy and pin by digest."
       - id: signals-and-init
         title: "PID 1, init, and graceful shutdown"
-        objective: "Make containers stop quickly and cleanly."
+        objective: "Know which process is PID 1 and why it ignores signals, make containers stop cleanly with exec, a trap or --init, and tune stop signals and timeouts in the CLI, Compose and the daemon."
       - id: runtime-hardening-defaults
         title: "Production runtime defaults"
         objective: "Build and verify a production container, change it live where possible, and keep its settings in a production Compose file."

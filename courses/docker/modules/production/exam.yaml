@@ -317,6 +317,46 @@ questions:
       - Logs are written on stop
     explain: The image knows which signal its program expects.
 
+  - id: e-sg-dash
+    question: "A Debian-based image has `CMD myserver --port 80` in shell form. Which process receives `docker stop`'s SIGTERM?"
+    options:
+      - text: /bin/sh (dash), which runs myserver as its child and ignores the signal as PID 1
+        correct: true
+      - myserver, because the shell execs it
+      - Both processes
+      - docker-init
+    explain: "Debian's /bin/sh is dash, which stays as PID 1 even for a single command. Use the exec form, `CMD [\"myserver\", \"--port\", \"80\"]`."
+
+  - id: e-sg-zombie
+    question: "`ps` in a container shows `[sleep]` with STAT `Z` and PPID 1. What is going on?"
+    options:
+      - text: An orphaned process exited and PID 1, which never calls wait, has not reaped it
+        correct: true
+      - sleep is frozen by the cgroup
+      - The container is paused
+      - The process is waiting for a signal
+    explain: Orphans are adopted by PID 1. tini, used by --init, reaps any exited child with waitpid(-1).
+
+  - id: e-sg-reload
+    question: "After setting `default-stop-timeout` to 3 and reloading the daemon with SIGHUP, you delete the key and reload again. What default applies now?"
+    options:
+      - text: Still 3 seconds, until the key is set again or the daemon restarts
+        correct: true
+      - 10 seconds
+      - No timeout
+      - The reload fails
+    explain: A reload only changes keys present in the file; the daemon reload event shows the value in use.
+
+  - id: e-sg-trap
+    question: "Why do graceful shell entrypoints loop with `sleep 1 & wait $!` rather than `sleep 1`?"
+    options:
+      - text: A trap waits for a foreground command to finish, but interrupts wait immediately
+        correct: true
+      - Background sleeps use less CPU
+      - wait forwards the signal to sleep
+      - It is required for exec form
+    explain: POSIX defers traps during foreground commands; with wait the trap runs at once.
+
   - id: e-unless-stopped
     question: Which restart policy fits most long-running production services?
     options:
