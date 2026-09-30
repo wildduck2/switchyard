@@ -437,6 +437,76 @@ questions:
       - "`docker compose config --format templates > mine`"
     explain: It writes a Dockerfile and the templates, which you change, then use with --templates or build with docker build.
 
+  - id: e-oci-http
+    question: "`docker compose publish localhost:5000/lab/app:1` against a plain-HTTP registry fails with `http: server gave HTTP response to HTTPS client`, though `docker push` to it works. What is the supported fix?"
+    options:
+      - text: "Serve the registry over TLS and trust its CA, for example with `SSL_CERT_FILE`"
+        correct: true
+      - "Add localhost:5000 to the daemon's `insecure-registries`"
+      - "Put the CA in `/etc/docker/certs.d/localhost:5000/`"
+      - "Run `docker login localhost:5000` first"
+    explain: Compose pushes the artifact with its own client, which always uses HTTPS and ignores the daemon's settings. Its --insecure-registry flag is hidden and meant for testing.
+
+  - id: e-oci-layers
+    question: "You publish with `-f compose.yaml -f compose.prod.yaml publish --with-env --resolve-image-digests`, and compose.yaml has `env_file: app.env`. Which layers does the manifest get?"
+    options:
+      - text: "compose.yaml, compose.prod.yaml, the env file under `<sha256 of its path>.env`, and image-digests.yaml"
+        correct: true
+      - "One layer with the merged output of `docker compose config`"
+      - "compose.yaml and compose.prod.yaml, with app.env pasted into them"
+      - "compose.yaml, compose.prod.yaml and app.env under its own name"
+    explain: Each file is uploaded as written, env_file paths are replaced by a hash of the path, and the env file itself is uploaded only with --with-env.
+
+  - id: e-oci-bind
+    question: "What does Compose 5.5.1 do when you publish a service with `./site:/www`?"
+    options:
+      - text: "It asks whether to publish the bind mount declaration; without an answer it exits 130"
+        correct: true
+      - "It refuses, as the docs' limitations say"
+      - "It uploads the contents of ./site as a layer"
+      - "It turns the bind mount into a named volume"
+    explain: "Only the declaration is published. On the consumer's side ./site resolves inside the cache folder, while absolute paths such as /var/run/docker.sock stay what they say."
+
+  - id: e-oci-cache
+    question: "Where does `docker compose -f oci://registry.example.com/team/app:2 up -d` read the project from, on Linux?"
+    options:
+      - text: "`~/.cache/docker-compose/<manifest digest>/`, which also becomes the project's working directory"
+        correct: true
+      - "A temporary folder deleted after up"
+      - "The current directory, where the files are downloaded"
+      - "The registry, on every command, without touching the disk"
+    explain: XDG_CACHE_HOME moves it; on macOS it is ~/Library/Caches/docker-compose. down leaves it in place.
+
+  - id: e-oci-prompts
+    question: "Which of these gets no prompt before `docker compose -f oci://… up -d` starts it?"
+    options:
+      - text: "A project whose service extends a privileged service from another oci:// artifact, and has no variables"
+        correct: true
+      - "A project that includes another oci:// artifact"
+      - "A project with `${TAG:-1.37}` in it"
+      - "A project with `${GREETING:?}` set in the shell"
+    explain: "Only variables and remote include entries are asked about. Read `docker compose -f oci://… config` before up."
+
+  - id: e-oci-pin
+    question: "You reviewed `oci://registry.example.com/base:v2` last week. How do you make sure `include` keeps using what you reviewed?"
+    options:
+      - text: "Include it by digest: `oci://registry.example.com/base@sha256:…`"
+        correct: true
+      - "Publish it again with the same tag"
+      - "Add `--resolve-image-digests` when you run it"
+      - "Keep `~/.cache/docker-compose`, which stops Compose from checking the tag"
+    explain: "Tags move when someone publishes again, and the cache has one folder per digest, so a moved tag is simply fetched again."
+
+  - id: e-oci-build
+    question: "A service has `build: .` and `image: registry.example.com/team/api:1.0`, and the image was never built. What does `docker compose publish registry.example.com/team/app:1` do?"
+    options:
+      - text: "Prints `tag does not exist`, publishes the project anyway and exits 0"
+        correct: true
+      - "Builds the image, pushes it, then publishes"
+      - "Refuses the project because the image is missing"
+      - "Publishes the build context as a layer"
+    explain: Publish pushes images with failures ignored. Build first, so that consumers can pull the image.
+
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/cid/exam.
   tasks:

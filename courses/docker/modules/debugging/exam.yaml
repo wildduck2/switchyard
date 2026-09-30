@@ -3,8 +3,8 @@ title: "[[debugging]] exam: Debugging and observability"
 intro: |
   The practical part gives you containers to investigate and one to repair, graded by what you find and fix.
 passPercent: 80
-minutes: 20
-draw: 15
+minutes: 30
+draw: 24
 
 questions:
   - id: e-captured
@@ -297,6 +297,336 @@ questions:
       - "`docker events`"
     explain: The Engine's endpoint counts containers and actions, not their resources, and docker stats shows one moment.
 
+  - id: e-other-driver-opts
+    question: "daemon.json sets `log-driver` to `local` with `max-size` 10m. A container is created with `--log-driver json-file` and no options. What does its LogConfig hold?"
+    options:
+      - text: "`{\"Type\":\"json-file\",\"Config\":{}}`: the daemon's options reach only containers of its own driver"
+        correct: true
+      - "json-file with max-size 10m"
+      - "local with max-size 10m, since daemon.json wins"
+      - The create fails because the drivers differ
+    explain: mergeAndVerifyLogConfig copies the daemon's log-opts only when the container's driver is the daemon's default.
+
+  - id: e-bad-size
+    question: "`docker create --log-opt max-size=abc busybox true` prints a container ID. When is the mistake reported?"
+    options:
+      - text: "At `docker start`: failed to initialize logging driver: invalid size: 'abc'"
+        correct: true
+      - Never; the option is ignored
+      - At the first line the container writes
+      - At `docker logs`
+    explain: Option names are checked at creation, values when the driver starts with the container.
+
+  - id: e-rotated-size
+    question: "With `max-size=1k` and `max-file=3`, the rotated json-file files are 1010 and 1012 bytes. Why above 1,000?"
+    options:
+      - text: The size is checked before each write, and the file rotates once it has reached 1k
+        correct: true
+      - "1k means 1,024 bytes"
+      - Rotation happens once a second
+      - Compression adds a header
+    explain: "`1k` is 1,000 bytes; the last entry written before the check pushes the file past it."
+
+  - id: e-details
+    question: "Which command prints the labels, environment variables and tag each log line carries?"
+    options:
+      - text: "`docker logs --details app`"
+        correct: true
+      - "`docker logs -t app`"
+      - "`docker inspect --format '{{.LogPath}}' app`"
+      - "`docker logs --attrs app`"
+    explain: "--details prints key=value pairs, sorted and URL-escaped, before each line."
+
+  - id: e-tag-fields
+    question: "`--log-opt tag={{.Hostname}}` is set on a container started with `--hostname web`. What does the tag hold?"
+    options:
+      - text: The host name of the machine running the daemon
+        correct: true
+      - "`web`"
+      - The container's short ID
+      - The template fails, since Hostname is not a documented field
+    explain: Hostname and Command are tag fields the docs do not list; Hostname is the daemon host's name.
+
+  - id: e-local-format
+    question: Why does the local driver keep about twice as many lines as json-file in the same max-size?
+    options:
+      - text: It stores each line as a small Protocol Buffers message with its length, not a JSON object with field names
+        correct: true
+      - It drops stderr
+      - It compresses the current file too
+      - It stores only the first 16 KiB of each line
+    explain: With max-size=1k and max-file=3, local kept 71 of 100 short lines where json-file kept 34.
+
+  - id: e-syslog-pri
+    question: "A syslog server receives `<190>Sep 29 21:19:56 efa522606cf6[51]: ready`. What does it tell you?"
+    options:
+      - text: Facility local7 (23), severity info, so standard output; 51 is dockerd's PID
+        correct: true
+      - Facility local0, severity err, so standard error; 51 is the container's PID
+      - Facility daemon, severity info; 51 is the line number
+      - Facility 190 is invalid, so the message came from the wrong driver
+    explain: 190 = 23 × 8 + 6. Docker sends info (6) for stdout, err (3) for stderr, and its own PID in every message.
+
+  - id: e-tcp-down
+    question: "The syslog server behind `syslog-address=tcp://logs:514` is down. What happens to `docker run --log-driver syslog --log-opt syslog-address=tcp://logs:514 app`?"
+    options:
+      - text: The container is created but does not start, with failed to initialize logging driver and connection refused
+        correct: true
+      - It starts and buffers lines until the server is back
+      - It starts and writes to json-file instead
+      - "`docker run` refuses the options before creating anything"
+    explain: TCP and TLS connect when the container starts. UDP never fails to connect and silently loses lines instead; fluentd has fluentd-async for this case.
+
+  - id: e-skip-verify
+    question: Which option makes the syslog driver verify the TLS server's certificate?
+    options:
+      - text: Leaving syslog-tls-skip-verify out and giving syslog-tls-ca-cert
+        correct: true
+      - syslog-tls-skip-verify=false
+      - syslog-tls-skip-verify=0
+      - syslog-tls-verify=true
+    explain: The driver checks only whether syslog-tls-skip-verify is present, so any value, false included, skips verification.
+
+  - id: e-gelf-level
+    question: How do you send GELF messages over UDP without compression?
+    options:
+      - text: gelf-compression-type=none
+        correct: true
+      - gelf-compression-level=-1
+      - gelf-compression-level=0
+      - gelf-address=tcp://… with gelf-compression-type=gzip
+    explain: Level -1 is the compressor's default level and level 0 still wraps each message in gzip; TCP refuses compression options altogether.
+
+  - id: e-fluentd-match
+    question: "Containers log to Fluentd with `tag=docker.{{.Name}}`. Which Fluentd section prints their events?"
+    options:
+      - text: "`<match docker.**>`"
+        correct: true
+      - "`<match *>`"
+      - "`<match docker>`"
+      - "`<match {{.Name}}>`"
+    explain: "* matches one part of a tag, so docker.web is dropped with no patterns matched; ** matches any number of parts."
+
+  - id: e-cache-opts
+    question: "A GELF container runs with `--log-opt cache-max-size=1k --log-opt cache-max-file=2`. What does its dual logging cache do?"
+    options:
+      - text: It ignores both and uses the local driver's defaults, 5 files of 20 MiB, compressed
+        correct: true
+      - It keeps two files of 1 KB
+      - The container fails to start because gelf does not accept cache options
+      - It disables the cache
+    explain: The cache is created with the container's options, where the local driver reads max-size, max-file and compress without the prefix. Only cache-disabled has an effect.
+
+  - id: e-stopped-logs
+    question: A container used the syslog driver over TCP and has exited. The syslog server is down. Why does `docker logs` fail with connection refused, although the cache file is on disk?
+    options:
+      - text: For a stopped container, docker logs creates the logging driver again, and the driver connects to the server first
+        correct: true
+      - The cache is stored on the syslog server
+      - The cache is deleted when the container exits
+      - docker logs never reads the cache for stopped containers
+    explain: For a running container docker logs uses the driver already open. Once something listens on the port again, the same command reads the cache.
+
+  - id: e-nonblocking
+    question: A container logs to a slow syslog server over TCP in non-blocking mode with max-buffer-size=1m. What is true?
+    options:
+      - text: The application never waits, and lines are dropped silently both before the server and in the local cache when the buffers are full
+        correct: true
+      - Every line reaches the server, just later
+      - The cache keeps every line even if the server misses some
+      - The container is paused while the buffer drains
+    explain: In one run of 200,001 lines, the server got 53,059 and the cache 123,890; the cache has its own 1 MB ring buffer.
+
+  - id: e-aws-region
+    question: "`docker run -e AWS_REGION=eu-west-1 --log-driver awslogs --log-opt awslogs-group=app nginx` fails on a laptop with cannot determine region. Why?"
+    options:
+      - text: The daemon reads its own environment, the option or EC2 metadata, never the container's variables
+        correct: true
+      - awslogs-region is required alongside awslogs-group
+      - AWS_REGION must be spelled AWS_DEFAULT_REGION
+      - The region is only read from ~/.aws/config
+    explain: Set --log-opt awslogs-region, or AWS_REGION in the daemon's environment. Without either, the driver asks 169.254.169.254 and gives up after a few seconds.
+  - id: e-aws-both-patterns
+    question: What does Docker do when a container sets both awslogs-datetime-format and awslogs-multiline-pattern?
+    options:
+      - text: It refuses to create the container
+        correct: true
+      - It uses awslogs-datetime-format, which takes precedence
+      - It uses awslogs-multiline-pattern
+      - It starts an event at a line matching either one
+    explain: The docs say the datetime format takes precedence, but the validator refuses the pair with "you cannot configure log opt 'awslogs-datetime-format' and 'awslogs-multiline-pattern' at the same time".
+  - id: e-aws-stream
+    question: A container uses awslogs with no awslogs-stream and no tag. What is its stream called?
+    options:
+      - text: The full 64-character container ID
+        correct: true
+      - The container name
+      - The 12-character short ID
+      - "The image name with : replaced by _"
+    explain: The default template is {{.FullID}}. awslogs-stream wins over tag when both are set.
+  - id: e-aws-event-size
+    question: A container writes one 300,000-character line with awslogs. What reaches CloudWatch?
+    options:
+      - text: Two events, 262,118 and 37,882 characters
+        correct: true
+      - Nineteen events of up to 16 KiB
+      - One event of 300,000 characters
+      - Nothing; the line is too long and dropped
+    explain: awslogs reads lines up to CloudWatch's 256 KiB event limit minus the 26 bytes counted per event, not in 16 KiB pieces.
+  - id: e-splunk-lost
+    question: Splunk's collector answers every POST with 503 and the container exits. Where are its lines?
+    options:
+      - text: In the daemon's log, one "Failed to send a message" error per line with the full event
+        correct: true
+      - Nowhere; the driver drops them silently
+      - In a retry queue on disk that survives a daemon restart
+      - Only in the container's json-file log
+    explain: On its last attempt the splunk driver writes every unsent message to the daemon's log, secrets included.
+  - id: e-splunk-url
+    question: Which splunk-url does the splunk driver accept?
+    options:
+      - text: https://splunk.example.com:8088
+        correct: true
+      - https://splunk.example.com:8088/services/collector
+      - splunk.example.com:8088
+      - https://splunk.example.com:8088/services/collector/event/1.0
+    explain: The URL is a scheme, a host and a port. The driver adds /services/collector/event/1.0 itself and refuses any path; without a scheme the value does not parse.
+  - id: e-splunk-raw
+    question: A container writes "ready", an empty line and "done" with splunk-format=raw. How many events reach the collector?
+    options:
+      - text: Two
+        correct: true
+      - Three, one of them empty
+      - One with all three lines
+      - None, because raw needs a source type
+    explain: The raw format skips empty and blank lines, which HEC refuses; inline and json send the empty line as "".
+  - id: e-plugin-typo
+    question: "`docker run --log-driver lablg busybox true` has a typo in the driver's name, and nothing called lablg is installed. What happens?"
+    options:
+      - text: It waits about 15 seconds, then fails with plugin "lablg" not found
+        correct: true
+      - It fails at once with an unknown log driver error
+      - It starts the container with the daemon's default driver
+      - It waits until a plugin called lablg appears
+    explain: A name that is not a built-in driver is looked up as a plugin, with retries 1, 2, 4 and 8 seconds apart before the daemon gives up.
+  - id: e-plugin-caps
+    question: Which answer to /LogDriver.Capabilities makes the daemon call the plugin's ReadLogs for docker logs?
+    options:
+      - text: '{"Cap": {"ReadLogs": true}}'
+        correct: true
+      - '{"ReadLogs": true}'
+      - '{"Implements": ["ReadLogs"]}'
+      - An empty answer; the daemon tries ReadLogs by default
+    explain: 'The daemon decodes the answer into a struct whose Cap field holds ReadLogs. The docs'' {"ReadLogs": true} leaves Cap empty, so the daemon''s own cache serves docker logs.'
+  - id: e-plugin-newline
+    question: A plugin sends each stored line back from ReadLogs exactly as it got it from the FIFO. What does docker logs print for a container that wrote two lines?
+    options:
+      - text: Both lines run together on one line
+        correct: true
+      - The two lines, one per line
+      - Nothing, because the entries lack a newline
+      - An error decoding the log message
+    explain: The daemon cuts lines at the newline and drops it before writing the entry, and prints ReadLogs' lines as they come. The plugin must add the newline back to whole lines.
+  - id: e-plugin-slow
+    question: A logging plugin reads slowly. A container writes 100,000 short lines and exits. What does the default mode=blocking do?
+    options:
+      - text: It waits up to 10 seconds for the lines to be sent, then closes the FIFO; the rest are lost and counted as failed writes
+        correct: true
+      - It waits until the plugin has read every line
+      - It drops lines once the 64 KiB FIFO is full
+      - It keeps the container running until the plugin catches up
+    explain: The container exits once its output fits in the daemon's 1 MB buffer. The copier then gets 10 seconds; afterwards each write fails, and the daemon logs at most 333 such errors a second.
+  - id: e-plugin-dead-rm
+    question: A logging plugin crashed while a busy container was writing to it. Why does docker rm -f on that container hang?
+    options:
+      - text: A write to the full FIFO holds the driver's lock, and closing the driver needs the same lock
+        correct: true
+      - The daemon waits for StopLogging to succeed before removing any container
+      - docker rm -f waits for the plugin to restart
+      - The container ignores SIGKILL while its output is blocked
+    explain: Nothing times out there. Reading the FIFO in /run/docker/logging, or starting the plugin again, lets the write finish and the removal go on.
+  - id: e-plugin-alias
+    question: Why install a plugin with docker plugin install --alias shipper registry.example.com/acme/shipper:2.1?
+    options:
+      - text: So containers can name the driver shipper instead of the full reference with its tag
+        correct: true
+      - So the plugin can be upgraded, which needs an alias
+      - So the plugin runs without asking for privileges
+      - So two versions of the same plugin can run from one rootfs
+    explain: Without an alias the driver's name is the whole reference, tag included unless it is latest, and it ends up in every container's LogConfig.Type.
+  - id: e-plugin-upgrade
+    question: A script runs docker plugin upgrade --grant-all-permissions shipper registry.example.com/acme/shipper:2.2 with no terminal and nothing on standard input, and checks the exit code. What happens?
+    options:
+      - text: The CLI asks whether the images may differ, reads no answer, changes nothing and exits 0
+        correct: true
+      - The upgrade succeeds, because --grant-all-permissions answers every question
+      - It fails with a non-zero exit code
+      - It upgrades and enables the plugin
+    explain: The "Plugin images do not match, are you sure?" question is separate from the privileges one. Answer it with y on standard input, or pass --skip-remote-check.
+
+  - id: e-otel-var
+    question: Which setting makes the docker CLI send its command metrics to a collector on localhost:4317, in a context with no otel metadata?
+    options:
+      - text: DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+        correct: true
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+      - docker context update --docker host=tcp://localhost:4317
+      - '"otel": true in daemon.json'
+    explain: The CLI reads its own variable, or OTEL_EXPORTER_OTLP_ENDPOINT only under the context's otel metadata. The standard variable on its own is ignored, a context's docker host is the daemon's address, and the daemon's own config has nothing to do with it.
+  - id: e-otel-docs-recipe
+    question: With the docs' otelcol.yml, whose grpc block is empty, docker -D version prints write broken pipe and Prometheus shows nothing. What fixes it?
+    options:
+      - text: Adding endpoint 0.0.0.0:4317 under grpc, because the default endpoint is localhost inside the container
+        correct: true
+      - Publishing port 8889 as well
+      - Using https:// in the CLI's endpoint
+      - Adding a traces pipeline
+    explain: An empty receiver block listens on 127.0.0.1:4317 in the container, and a published port arrives on the container's own address. The image's own config sets 0.0.0.0 explicitly.
+  - id: e-otel-status
+    question: A command exits with status 127 while the CLI sends metrics. What does command.status.code say?
+    options:
+      - text: "1, with command.error.type generic"
+        correct: true
+      - "127"
+      - "0"
+      - Nothing, because failed commands send no metric
+    explain: The CLI checks for its own statusError type, but commands return cli.StatusError, so every failure is recorded as 1. Only flag errors and --help send no point.
+  - id: e-otel-silent
+    question: The collector the CLI points at is down. How do you find out?
+    options:
+      - text: Run the command with docker -D, which prints the otel errors at debug level
+        correct: true
+      - The command prints a warning on stderr
+      - The command exits with status 1
+      - docker info shows a telemetry warning
+    explain: The export errors go to a debug-level handler, and the command itself behaves normally, about 100 ms slower.
+  - id: e-otel-context
+    question: A context has otel metadata pointing at collector A, and DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT points at collector B. Where do the metrics go?
+    options:
+      - text: Collector B, because a non-empty variable wins
+        correct: true
+      - Collector A, because the context wins
+      - Both collectors
+      - Neither, because the two settings conflict
+    explain: The variable overrides the context only when it is non-empty, so setting it to an empty string leaves the context's endpoint in use.
+  - id: e-otel-target-info
+    question: Developers set OTEL_RESOURCE_ATTRIBUTES=team=<name>. How do you sum command time by team in the docs' Prometheus?
+    options:
+      - text: Join command_time_milliseconds_total with target_info on exported_instance and group_left(team), then sum by (team)
+        correct: true
+      - sum by (team) (command_time_milliseconds_total)
+      - rate(command_time_milliseconds_total[5m]) by team
+      - Query the team label on the up metric
+    explain: The Prometheus exporter keeps resource attributes on target_info. Each run is its own series with its own exported_instance, which is also the key to join on.
+  - id: e-otel-plugins
+    question: What does the docker CLI send for docker compose ls when metrics are on?
+    options:
+      - text: Nothing itself; compose sends its own command.time with service.name docker-compose
+        correct: true
+      - A command.time point named compose ls, and compose sends nothing
+      - Two points, one from each program, named the same
+      - Nothing at all, because plugins are not measured
+    explain: The CLI passes the endpoint and docker.cli.cobra.command_path to the plugin and does not time plugin commands. Plugins built on the CLI's library, like buildx and compose, report on their own.
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
   tasks:

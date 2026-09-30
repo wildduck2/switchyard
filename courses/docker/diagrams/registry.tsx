@@ -29,6 +29,7 @@ import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
   ComposeAnchorMerge,
   ComposeBridgeFlow,
+  ComposeOciArtifact,
   ComposeIncludeExtends,
   ComposeLifecycle,
   ComposeMergeRules,
@@ -37,7 +38,7 @@ import {
   ComposeSecretDelivery,
   ComposeWatchActions,
 } from "./compose-in-depth"
-import { DebugSidecar, ExitTriage, LogFlow, Metrics } from "./debugging"
+import { AwsBatch, CliOtel, DebugSidecar, ExitTriage, LogDelivery, LogFlow, LogPlugin, LogRotation, Metrics } from "./debugging"
 import {
   AddressPools,
   DaemonDebugTools,
@@ -46,6 +47,7 @@ import {
   DataRootMove,
   EngineUpgradePath,
   RegistryMirrorFlow,
+  RuntimeChoice,
 } from "./engine-admin"
 import {
   AirGapTransfer,
@@ -128,7 +130,13 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "compose-lifecycle": ComposeLifecycle,
   "compose-project-name": ComposeProjectName,
   "compose-bridge-flow": ComposeBridgeFlow,
+  "compose-oci-artifact": ComposeOciArtifact,
+  "aws-batch": AwsBatch,
+  "log-delivery": LogDelivery,
+  "log-plugin": LogPlugin,
+  "cli-otel": CliOtel,
   "log-flow": LogFlow,
+  "log-rotation": LogRotation,
   "debug-sidecar": DebugSidecar,
   "exit-triage": ExitTriage,
   metrics: Metrics,
@@ -139,6 +147,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "daemon-restart-containers": DaemonRestartContainers,
   "daemon-debug-tools": DaemonDebugTools,
   "engine-upgrade-path": EngineUpgradePath,
+  "runtime-choice": RuntimeChoice,
   "credential-helpers": CredentialHelpers,
   "context-resolution": ContextResolution,
   "mutual-tls": MutualTls,

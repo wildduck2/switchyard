@@ -257,6 +257,76 @@ questions:
       - Fails
     explain: Set `scale:` in the file to make it permanent.
 
+  - id: e-cmd-pull-buildable
+    question: "In CI, `docker compose pull` fails with `failed to resolve reference` for a service that has `build:` and `image: shop-api:dev`. What makes the pull step pass?"
+    options:
+      - text: "`docker compose pull --ignore-buildable`"
+        correct: true
+      - "`docker compose pull --policy missing`"
+      - "`docker compose pull --include-deps`"
+      - "`docker compose pull -q`"
+    explain: "`--ignore-buildable` skips services with a `build` section. `--policy missing` still tries images that are not present, including that one."
+
+  - id: e-cmd-push
+    question: "Which services does `docker compose push` push?"
+    options:
+      - text: "Those with both `build` and `image`, under the `image` name and every name in `build.tags`"
+        correct: true
+      - "Every service that has an `image`"
+      - "Every service that has a `build` section, under the default name `<project>-<service>`"
+      - "Only services named on the command line"
+    explain: "A service without `build` pulls someone else's image, and one without `image` has no name to push to. Both are printed as `Skipped`."
+
+  - id: e-cmd-rm-oneoff
+    question: "`docker compose run` left an exited container `shop-api-run-3f2a…`. Which command removes it?"
+    options:
+      - text: "`docker compose down --remove-orphans`"
+        correct: true
+      - "`docker compose rm -f`"
+      - "`docker compose rm -s -f -v api`"
+      - "`docker compose stop`"
+    explain: "`rm` never touches one-off containers, although the reference says it does. `down --remove-orphans` removes them, and `run --rm` avoids them."
+
+  - id: e-cmd-wait
+    question: "`docker compose wait job1 job2`: `job1` exits 1 after 2 s, `job2` exits 0 after 9 s. What is `wait`'s exit status?"
+    options:
+      - text: "0, the status of `job2`, the last container to stop"
+        correct: true
+      - "1, the first non-zero status"
+      - "1, because `wait` returns when the first container stops"
+      - "42, because the two statuses differ"
+    explain: "`wait` waits for every container named and exits with the status of the last one. `--down-project` also waits for all of them before running `down`."
+
+  - id: e-cmd-cp-out
+    question: "`web` has containers 1, 2 and 3, and 3 was created last. Which one does `docker compose cp web:/app/log.txt .` copy from?"
+    options:
+      - text: "3, the newest, whatever its state"
+        correct: true
+      - "1, the lowest number"
+      - "All three, the last copy winning"
+      - "The first running one"
+    explain: "Out of a service, `cp` takes the first container in the daemon's list, which is the newest. Use `--index`."
+
+  - id: e-cmd-scale-volumes
+    question: "After `docker compose scale api=4` and `docker compose scale api=1`, what happened to the anonymous volumes of the three removed containers?"
+    options:
+      - text: "They still exist, unused; `docker volume prune` removes them"
+        correct: true
+      - "They were removed with the containers"
+      - "They were attached to `api-1`"
+      - "`docker compose down -v` removes them later"
+    explain: "Scaling down removes containers without their anonymous volumes, and `down -v` only removes the volumes of the containers it removes."
+
+  - id: e-cmd-generate
+    question: "Why does a Compose file written by `docker compose alpha generate` fail to load in Compose v5.5.1?"
+    options:
+      - text: "Every port has `host_ip: invalid IP`"
+        correct: true
+      - "It has no `services:` key"
+      - "It is written as JSON"
+      - "It names the network `default`"
+    explain: "The generated ports carry `host_ip: invalid IP`, which Compose rejects. The file also lacks each service's command and dependencies, so treat it as a draft."
+
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/m08/exam.
   tasks:
