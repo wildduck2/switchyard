@@ -489,7 +489,7 @@ modules:
         objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."
       - id: exec-cp-and-namespaces
         title: "Exec, cp, and debug sidecars"
-        objective: "Investigate a running container from inside and from a helper container."
+        objective: "Run commands in a live container with exec and know what the process inherits, move files with cp and its ownership rules, and debug shell-less containers from sidecars and the host."
       - id: events
         title: "The events stream"
         objective: "Reconstruct what happened to a container from daemon events."

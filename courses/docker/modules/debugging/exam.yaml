@@ -167,6 +167,86 @@ questions:
       - It is impossible
     explain: The sidecar shares its process and network namespaces without changing it.
 
+  - id: e-exec-umask
+    question: "`docker exec app sh -c 'echo x > /tmp/f'` creates a file. What mode does it get, when the container's main process runs with umask 0022?"
+    options:
+      - text: "666 (rw-rw-rw-), because exec processes start with umask 0000"
+        correct: true
+      - 644, the same as the main process
+      - 600, because exec is a separate session
+      - It depends on the user given with -u
+    explain: Every exec in the captures reported Umask 0000 while PID 1 had 0022. Set a umask inside the command or chmod afterwards.
+
+  - id: e-exec-env-unset
+    question: "In `docker exec -e DEBUG app env`, `DEBUG` is set on your machine. What does the container's process get?"
+    options:
+      - text: "`DEBUG` with your machine's value, for this exec only"
+        correct: true
+      - An empty DEBUG
+      - Nothing; exec needs NAME=value
+      - DEBUG is saved in the container's configuration
+    explain: "A name without = copies the value from the CLI's environment; if it is unset there, the variable is left out. Nothing is stored in the container."
+
+  - id: e-exec-priv-seccomp
+    question: "`docker exec --privileged app mount -t tmpfs none /mnt` fails with permission denied. Why?"
+    options:
+      - text: The exec gets all capabilities but keeps the container's seccomp filter, which blocks mount
+        correct: true
+      - --privileged is ignored by docker exec
+      - Only root can use --privileged, and the exec ran as another user
+      - The container needs a restart for --privileged to apply
+    explain: The filter was generated when the container started. `docker run --privileged` leaves it out; `docker exec --privileged` only raises capabilities.
+
+  - id: e-cp-owner-in
+    question: "A file owned by uid 1234 on your machine is copied in with `docker cp f app:/srv/`. Who owns `/srv/f`?"
+    options:
+      - text: uid 1234, the owner from the local file
+        correct: true
+      - root, as the reference says
+      - The container's USER
+      - The user running the docker CLI
+    explain: The tar stream carries the local owner and the daemon extracts it as is. `-a` would use the container's configured user instead.
+
+  - id: e-cp-a-user
+    question: "The container `app` was started with `-u 1000`. Where does `docker cp -a f app:/tmp/` differ from a plain copy?"
+    options:
+      - text: The file is owned by 1000:1000 instead of the local owner
+        correct: true
+      - The file keeps the local owner and the date
+      - The file is owned by root
+      - There is no difference when copying in
+    explain: "With -a the daemon resolves the container's Config.User and applies it; a user name missing from /etc/passwd fails the copy."
+
+  - id: e-cp-proc
+    question: What does `docker cp app:/proc/1/status .` do?
+    options:
+      - text: "Fails with `Could not find the file`, because docker cp reads the container's filesystem and /proc is empty there"
+        correct: true
+      - Copies the status of PID 1
+      - Copies an empty file
+      - Copies the host's /proc/1/status
+    explain: "Use `docker exec app cat /proc/1/status > status`. tar inside the container would archive an empty file."
+
+  - id: e-ptrace-gid
+    question: "The target runs as uid 65534 and gid 0 with no capabilities. Which sidecar can read its `/proc/1/root`?"
+    options:
+      - text: "`docker run --pid container:app -u 65534:0 busybox ls /proc/1/root`"
+        correct: true
+      - "`docker run --pid container:app busybox ls /proc/1/root`"
+      - "`docker run --pid container:app -u 65534 busybox ls /proc/1/root`"
+      - "`docker run --network container:app busybox ls /proc/1/root`"
+    explain: "The ptrace access check needs the same user and group IDs (and at least the target's capabilities), or CAP_SYS_PTRACE. BusyBox's nobody has gid 65534, and plain root has another uid."
+
+  - id: e-api-detach
+    question: A client detached from an exec with the detach keys through the API. What does inspecting that exec show while its process still runs?
+    options:
+      - text: "`Running: false` and `ExitCode: 126`"
+        correct: true
+      - "`Running: true` and `ExitCode: null`"
+      - "`Running: false` and `ExitCode: 0`"
+      - The exec record is deleted
+    explain: The daemon treats the detach as a failed start and sets the default 126, though the process runs on. Check the process with docker top, not the exec record.
+
   - id: e-events-die
     question: Which event carries a container's exit code?
     options:
