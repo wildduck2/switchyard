@@ -208,14 +208,44 @@ questions:
     explain: They share the host's ports, just like two programs on the host.
 
   - id: e-none
-    question: Which interfaces does a container started with `--network none` have?
+    question: Which network interfaces are up in a container started with `--network none`?
     options:
       - text: Only loopback, `lo`
         correct: true
       - "`lo` and `eth0`"
       - None at all
       - The host's
-    explain: Nothing gets in or out.
+    explain: "Nothing gets in or out. Tunnel devices such as `tunl0` may be listed, because the kernel creates them in every namespace, but they stay down."
+
+  - id: e-host-uts
+    question: "Which namespaces does `docker run --network host` share with the host?"
+    options:
+      - text: "Only the network namespace; the hostname, processes and files stay the container's own"
+        correct: true
+      - "Network and UTS, so `--hostname` is refused"
+      - "Network and PID, so the container sees the host's processes"
+      - "All of them, like a process on the host"
+    explain: "The container gets the host's hostname but in a UTS namespace of its own, so `--hostname` works. `--uts host` would share the UTS namespace too, and then `--hostname` is refused."
+
+  - id: e-none-connect
+    question: "`docker network connect bridge job` fails for a container started with `--network none`. What works?"
+    options:
+      - text: "`docker network disconnect none job`, then `docker network connect bridge job`"
+        correct: true
+      - "`docker network connect --force bridge job`"
+      - "`docker update --network bridge job`"
+      - "Nothing; the container must be recreated"
+    explain: "`none` refuses to share a container with other networks. Once it is disconnected, the container can join any network while it runs."
+
+  - id: e-container-ns
+    question: "`sidecar` was started with `--network container:app`. `app` is restarted. What does `sidecar` see until it is restarted too?"
+    options:
+      - text: "Only loopback, in the old namespace that lost its interface"
+        correct: true
+      - "`app`'s new namespace"
+      - "Nothing, because it was stopped with `app`"
+      - "A new `eth0` on the default bridge"
+    explain: "A container joins another's namespace when it starts. The restarted `app` gets a new namespace; restarting `sidecar` joins it. `sidecar` cannot start at all while `app` is stopped."
 
   - id: e-publish-need
     question: The app container and the database share a user-defined network. Does the database need `-p 5432:5432`?

@@ -354,8 +354,8 @@ modules:
         title: "DNS, hostnames, and hosts entries"
         objective: "Control how a container names itself and resolves other names."
       - id: host-and-none
-        title: "Host and none networking"
-        objective: "Know when to remove network isolation entirely and when to remove networking entirely."
+        title: "Host, none and container networking"
+        objective: "Run containers in the host's network namespace, with loopback only, or in another container's namespace, and know what each shares, refuses and costs, in the CLI and in Compose."
       - id: exposure-and-publishing
         title: "Exposure and publishing decisions"
         objective: "Publish only what outside clients need and keep internal services unpublished."
