@@ -56,18 +56,18 @@ export function ComposeModel({ caption }: { caption?: string }) {
 
 /** where a container's environment comes from in Compose, strongest first */
 export function ComposeEnv({ caption }: { caption?: string }) {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose's own ${VAR} syntax, shown as text
+  const VAR = "${VAR}"
   const rows = [
-    { l: "docker compose run -e KEY=value", s: "one-off runs only", t: "strong" },
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose's own ${VAR} syntax, shown as text
-    { l: "environment: or env_file: with ${VAR}", s: "value from the shell, .env or --env-file", t: "accent" },
-    { l: "environment: KEY: value", s: "written in compose.yaml", t: "plain" },
-    { l: "env_file: app.env", s: "variables read from a file", t: "plain" },
-    { l: "ENV in the image", s: "the Dockerfile's defaults", t: "muted" },
+    { l: "docker compose run -e KEY=value", s: "one-off runs only; a bare -e KEY is filled from the shell or .env", t: "strong" },
+    { l: "environment:", s: `literal or ${VAR}; a bare KEY that nothing fills removes the image's value`, t: "accent" },
+    { l: "env_file:", s: "later files win; a bare KEY line that nothing fills is dropped", t: "plain" },
+    { l: "ENV in the image", s: "the Dockerfile's defaults, kept unless something above sets them", t: "muted" },
   ] as const
   return (
     <Figure
       viewBox="0 0 760 300"
-      label="Compose environment precedence: run -e, then interpolated values, then environment, then env_file, then the image's ENV"
+      label={`Compose environment precedence: run -e, then environment, then env_file, then the image's ENV; ${VAR} is filled before, from the shell, then --env-file or .env`}
       caption={caption}
     >
       <Text x={20} y={20} anchor="start" bold size={12}>
@@ -76,15 +76,25 @@ export function ComposeEnv({ caption }: { caption?: string }) {
       <Arrow
         points={[
           [40, 32],
-          [40, 276],
+          [40, 226],
         ]}
       />
-      <Text x={20} y={292} anchor="start" muted size={12}>
+      <Text x={20} y={242} anchor="start" muted size={12}>
         loses
       </Text>
       {rows.map((r, i) => (
         <Box key={r.l} x={70} y={20 + i * 54} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
       ))}
+      <Box
+        x={70}
+        y={246}
+        w={680}
+        h={44}
+        tone="success"
+        label={`before all of this: ${VAR} in the file`}
+        sub="filled from the shell, then --env-file files or .env, then the :- default"
+        mono
+      />
     </Figure>
   )
 }

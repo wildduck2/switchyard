@@ -107,6 +107,66 @@ questions:
       - Both
     explain: environment beats env_file, which beats the image's ENV.
 
+  - id: e-env-bare-unset
+    question: "The image sets `ENV LEVEL=info`. Which service definition gives a container with no `LEVEL` at all, when `LEVEL` is set neither in the shell nor in `.env`?"
+    options:
+      - text: "`environment: [LEVEL]`"
+        correct: true
+      - "`env_file: level.env`, where `level.env` holds the bare line `LEVEL`"
+      - "`docker compose run -e LEVEL` on a service without `environment`"
+      - "`environment: [LEVEL=]`"
+    explain: "A bare name in `environment` reaches the Engine as `LEVEL` with no `=`, which removes the image's variable. A bare env-file line and a bare `-e` are dropped, so the image's `info` stays; `LEVEL=` sets it to an empty string."
+
+  - id: e-env-raw
+    question: "Which `env_file` entry passes `TOKEN=\"a$b\"` to the container as `\"a$b\"`, quotes and dollar included?"
+    options:
+      - text: "`- path: token.env` with `format: raw`"
+        correct: true
+      - "`- path: token.env` with `required: false`"
+      - "`env_file: token.env`"
+      - "`- path: token.env` with `format: yaml`"
+    explain: "`raw` uses the parser of `docker run --env-file`, with no interpolation and no quote removal. The default format removes the quotes and reads `$b` as a variable; `yaml` is refused with `unsupported env_file format`."
+
+  - id: e-env-per-file
+    question: "`base.yaml` has `image: app:${TAG:?TAG is required}`. `prod.yaml` sets `image: app:2.1`. With `TAG` unset, what does `docker compose -f base.yaml -f prod.yaml config` do?"
+    options:
+      - text: "It fails: each file is interpolated before the merge"
+        correct: true
+      - "It prints `image: app:2.1`"
+      - "It prints `image: 'app:'` with a warning"
+      - "It prints `image: app:${TAG:?TAG is required}`"
+    explain: "Interpolation runs per file, before the merge, so `base.yaml` fails on its own before `prod.yaml` can replace the value."
+
+  - id: e-env-rule2
+    question: "`env_file` gives `MODE=${PROFILE}` with `PROFILE=debug` in the shell, and `environment` sets `MODE: prod`. What is `MODE` in the container?"
+    options:
+      - text: "`prod`"
+        correct: true
+      - "`debug`, because interpolated values rank higher"
+      - "`${PROFILE}`"
+      - "Empty"
+    explain: "Interpolation only turns the env-file line into `MODE=debug`. `environment` then overwrites it. The docs' rule that an interpolated value beats `environment` does not hold."
+
+  - id: e-env-dash
+    question: "`V` is set to an empty string. What do `${V-a}`, `${V:-a}`, `${V+b}` and `${V:+b}` give?"
+    options:
+      - text: "empty, `a`, `b`, empty"
+        correct: true
+      - "`a`, `a`, `b`, `b`"
+      - "empty, empty, empty, empty"
+      - "`a`, `a`, empty, empty"
+    explain: "The forms without `:` only ask whether `V` is set, and it is. The forms with `:` treat an empty value as missing."
+
+  - id: e-env-required-false
+    question: "A service lists `- path: local.env` with `required: false`, and `local.env` does not exist. What happens on `docker compose up`?"
+    options:
+      - text: "The entry is ignored silently and the other files are read"
+        correct: true
+      - "Compose warns and continues"
+      - "Compose stops with `env file … not found`"
+      - "Compose creates an empty `local.env`"
+    explain: "`required: false` makes a missing file a no-op. With the default `required: true`, `up`, `run` and `config` stop with `env file … not found`; `ps` and `down` still work, because they do not read env files."
+
   - id: e-service-dns
     question: How does service `web` reach service `api` on the project's network?
     options:

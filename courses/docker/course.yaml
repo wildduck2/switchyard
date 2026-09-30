@@ -397,7 +397,7 @@ modules:
         objective: "Describe an app as services in `compose.yaml` and run its lifecycle."
       - id: environment-and-interpolation
         title: "Environment and interpolation"
-        objective: "Configure services from `.env`, `environment`, and `env_file`, and predict which value wins."
+        objective: "Interpolate with every `${VAR}` form, write `.env` and env files by their rules, set container variables with `environment`, `env_file` (`required`, `format: raw`), `run -e` and `exec -e`, and predict which value wins."
       - id: networks-and-service-discovery
         title: "Networks and service discovery"
         objective: "Reach services by name and isolate tiers with custom Compose networks."
