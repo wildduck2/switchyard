@@ -54,6 +54,7 @@
   "compose-lifecycle",
   "compose-project-name",
   "compose-bridge-flow",
+  "compose-oci-artifact",
   "aws-batch",
   "log-delivery",
   "log-plugin",

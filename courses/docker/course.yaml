@@ -439,6 +439,9 @@ modules:
       - id: projects-and-instances
         title: "Projects and instances"
         objective: "Control project names and run several instances of one application side by side."
+      - id: compose-oci-artifacts
+        title: "Publishing Compose apps to a registry"
+        objective: "Publish a Compose project as an OCI artifact, run it from the registry, and know which remote content Compose warns about."
       - id: compose-bridge
         title: "From Compose to Kubernetes with Compose Bridge"
         objective: "Convert a Compose app to Kubernetes manifests or a Helm chart, and customize the templates."

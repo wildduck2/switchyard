@@ -29,6 +29,7 @@ import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
 import {
   ComposeAnchorMerge,
   ComposeBridgeFlow,
+  ComposeOciArtifact,
   ComposeIncludeExtends,
   ComposeLifecycle,
   ComposeMergeRules,
@@ -129,6 +130,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "compose-lifecycle": ComposeLifecycle,
   "compose-project-name": ComposeProjectName,
   "compose-bridge-flow": ComposeBridgeFlow,
+  "compose-oci-artifact": ComposeOciArtifact,
   "aws-batch": AwsBatch,
   "log-delivery": LogDelivery,
   "log-plugin": LogPlugin,

@@ -480,3 +480,62 @@ export function ComposeBridgeFlow({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** docker compose publish turns each file into a layer of one OCI manifest; -f oci:// pulls it into a cache folder and runs it */
+export function ComposeOciArtifact({ caption }: { caption?: string }) {
+  const files = [
+    { l: "compose.yaml", s: "a layer, as written" },
+    { l: "compose.prod.yaml", s: "a layer per -f file" },
+    { l: "common.yaml", s: "extends: <sha256>.yaml" },
+    { l: "app.env", s: "only with --with-env" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="docker compose publish pushes one OCI manifest whose layers are the Compose files as written, an extends file under a hashed name, the env file only with --with-env and an image-digests.yaml with --resolve-image-digests; docker compose -f oci:// pulls the manifest by digest into ~/.cache/docker-compose, joins the Compose layers into one compose.yaml and runs it"
+      caption={caption}
+    >
+      {files.map((f, i) => (
+        <Box key={f.l} x={10} y={20 + i * 62} w={190} h={50} tone="plain" label={f.l} sub={f.s} mono />
+      ))}
+      <Text x={240} y={112} muted size={11}>
+        publish
+      </Text>
+      <Arrow
+        points={[
+          [200, 124],
+          [280, 124],
+        ]}
+      />
+      <Box x={280} y={20} w={210} h={70} tone="accent" label="OCI manifest" sub="artifactType …compose.project" />
+      <Box x={280} y={104} w={210} h={50} tone="plain" label="layers" sub="file+yaml, envfile" mono />
+      <Box x={280} y={168} w={210} h={50} tone="plain" label="image-digests.yaml" sub="--resolve-image-digests" mono />
+      <Text x={385} y={244} muted size={11}>
+        a tag moves; @sha256 does not
+      </Text>
+      <Text x={520} y={42} muted size={11}>
+        -f oci://
+      </Text>
+      <Arrow
+        points={[
+          [490, 55],
+          [550, 55],
+        ]}
+      />
+      <Box x={550} y={20} w={200} h={70} tone="strong" label="~/.cache/docker-compose" sub="<digest>/compose.yaml" mono />
+      <Arrow
+        points={[
+          [650, 90],
+          [650, 130],
+        ]}
+      />
+      <Box x={550} y={130} w={200} h={60} tone="accent" label="up, config, down" sub="layers joined by ---" />
+      <Text x={650} y={220} muted size={11}>
+        up and run can ask first:
+      </Text>
+      <Text x={650} y={238} muted size={11}>
+        variables, remote include
+      </Text>
+    </Figure>
+  )
+}
