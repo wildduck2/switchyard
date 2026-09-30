@@ -89,6 +89,43 @@ export function ComposeEnv({ caption }: { caption?: string }) {
   )
 }
 
+/** where Compose's own settings come from: flags, then the shell, then .env, then defaults */
+export function ComposeOptionSources({ caption }: { caption?: string }) {
+  const rows = [
+    { l: "-f  -p  --env-file  --progress  --ansi  --parallel", s: "flags on the command line always win", t: "strong" },
+    { l: "COMPOSE_FILE=…  COMPOSE_PROJECT_NAME=…  (shell)", s: "used when the flag is not given", t: "accent" },
+    {
+      l: ".env: current folder, then project folder",
+      s: "COMPOSE_* keys copied in when unset; too late for PROGRESS, ENV_FILES, STATUS_STDOUT",
+      t: "plain",
+    },
+    { l: "defaults", s: "first compose.yaml from the project folder up; the folder's name", t: "muted" },
+  ] as const
+  return (
+    <Figure
+      viewBox="0 0 760 250"
+      label="Compose settings: command-line flags win, then COMPOSE_ variables in the shell, then COMPOSE_ keys in .env files, then the defaults"
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" bold size={12}>
+        wins
+      </Text>
+      <Arrow
+        points={[
+          [40, 32],
+          [40, 222],
+        ]}
+      />
+      <Text x={20} y={240} anchor="start" muted size={12}>
+        loses
+      </Text>
+      {rows.map((r, i) => (
+        <Box key={r.l} x={70} y={20 + i * 54} w={680} h={44} tone={r.t} label={r.l} sub={r.s} mono />
+      ))}
+    </Figure>
+  )
+}
+
 /** depends_on conditions: db must be healthy, migrate must finish, then app starts */
 export function StartupOrder({ caption }: { caption?: string }) {
   return (

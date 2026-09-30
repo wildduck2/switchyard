@@ -25,7 +25,7 @@ import { BuildDrivers, CacheBackends, CrossCompile, GcRules, ImagetoolsMerge, Na
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
 import { AuthzFlow, EciBoundary, IccBridge, RootlessMode, UsernsRemap } from "./engine-hardening"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
-import { ComposeEnv, ComposeMerge, ComposeModel, StartupOrder } from "./compose"
+import { ComposeEnv, ComposeMerge, ComposeModel, ComposeOptionSources, StartupOrder } from "./compose"
 import {
   ComposeAnchorMerge,
   ComposeBridgeFlow,
@@ -131,6 +131,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "compose-project-name": ComposeProjectName,
   "compose-bridge-flow": ComposeBridgeFlow,
   "compose-oci-artifact": ComposeOciArtifact,
+  "compose-option-sources": ComposeOptionSources,
   "aws-batch": AwsBatch,
   "log-delivery": LogDelivery,
   "log-plugin": LogPlugin,

@@ -327,6 +327,76 @@ questions:
       - "It names the network `default`"
     explain: "The generated ports carry `host_ip: invalid IP`, which Compose rejects. The file also lacks each service's command and dependencies, so treat it as a draft."
 
+  - id: e-opt-search
+    question: "`/opt/app/compose.yaml` is the only Compose file on the system. What does `docker compose ps`, run in `/opt/app/src/lib`, use?"
+    options:
+      - text: "`/opt/app/compose.yaml`, in a project named `app`"
+        correct: true
+      - "Nothing: it fails with `no configuration file provided: not found`"
+      - "`/opt/app/compose.yaml`, in a project named `lib`"
+      - "Nothing: the search only goes up one folder"
+    explain: "Without `-f`, Compose looks for the four file names in the current folder and each folder above it, up to `/`. The project directory, and so the name, is the folder where the file was found."
+
+  - id: e-opt-dotenv-f
+    question: "In `/app/sub`, `docker compose -f ../compose.yaml config` runs. `/app/sub/.env` sets `TAG=2` and `/app/.env` sets `TAG=1`. Which `TAG` is used?"
+    options:
+      - text: "1: with `-f`, only the project directory's `.env` is read"
+        correct: true
+      - "2: the current folder's `.env` is read first and wins"
+      - "None: `.env` is not read when `-f` is used"
+      - "It fails, because two `.env` files set `TAG`"
+    explain: "With `-f` or `--project-directory`, the project directory is known from the start and only its `.env` is read. The current folder's `.env` is read first only when the file comes from the search or from `COMPOSE_FILE`."
+
+  - id: e-opt-git-offline
+    question: "A file was loaded once from `git://git.example.com/app.git` (the `main` branch, commit `3bfd14…`). The server then goes down. Which address still works?"
+    options:
+      - text: "The address with the full 40-character commit ID after `#`"
+        correct: true
+      - "The plain address: the branch's commit is in the cache"
+      - "The address with `#main`"
+      - "The address with a 7-character commit ID after `#`"
+    explain: "A branch, a tag or a short ID is resolved with `git ls-remote` on every run, so it needs the server. A full commit ID skips that step and uses the cached folder."
+
+  - id: e-opt-env-file-order
+    question: "`one.env` sets `B=one` and `two.env` sets `B=two`. What is `B` with `docker compose --env-file one.env --env-file two.env config`?"
+    options:
+      - text: "`two`: a later file wins"
+        correct: true
+      - "`one`: the first file wins"
+      - "`one two`: the values are joined"
+      - "It fails, because both files set `B`"
+    explain: "The files are read in order, and a later one overrides an earlier one. Neither replaces a variable set in the shell, and `.env` is not read unless it is listed too."
+
+  - id: e-opt-dotenv-progress
+    question: "`.env` sets `COMPOSE_PROGRESS=json` and `COMPOSE_PROJECT_NAME=shop`. Which of them does `docker compose up -d` use?"
+    options:
+      - text: "Only `COMPOSE_PROJECT_NAME`: `COMPOSE_PROGRESS` is the default of `--progress`, computed before `.env` is read"
+        correct: true
+      - "Both"
+      - "Only `COMPOSE_PROGRESS`"
+      - "Neither: `.env` is only for variables used in the Compose file"
+    explain: "Compose copies `.env`'s `COMPOSE_*` keys into its environment just before the command runs. Variables read later, like the project name, see them; flag defaults, `COMPOSE_ENV_FILES` and `COMPOSE_STATUS_STDOUT` do not."
+
+  - id: e-opt-parallel
+    question: "Which command does `--parallel 1` slow down, in Compose v5.5.1?"
+    options:
+      - text: "`docker compose --parallel 1 pull`, which pulls one image at a time"
+        correct: true
+      - "`docker compose --parallel 1 stop`, which stops one container at a time"
+      - "`docker compose --parallel 1 up`, which starts one container at a time"
+      - "`docker compose --parallel 1 logs`, which follows one container at a time"
+    explain: "The limit is applied to pulls, pushes, removing images with `down --rmi` and classic builds. Starting and stopping containers ignore it."
+
+  - id: e-opt-orphan-vars
+    question: "The shell sets `COMPOSE_IGNORE_ORPHANS=1` and `COMPOSE_REMOVE_ORPHANS=1`. What does `docker compose up -d` do?"
+    options:
+      - text: "It fails with `cannot combine COMPOSE_IGNORE_ORPHANS and --remove-orphans`"
+        correct: true
+      - "It removes the orphans: removing wins over ignoring"
+      - "It ignores the orphans silently: ignoring wins"
+      - "It warns about the orphans and leaves them"
+    explain: "`COMPOSE_REMOVE_ORPHANS` stands for `--remove-orphans`, and `up` refuses to both ignore and remove orphans."
+
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/m08/exam.
   tasks:

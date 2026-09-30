@@ -416,6 +416,9 @@ modules:
       - id: compose-commands
         title: "The rest of the Compose CLI"
         objective: "Pull, push, create, pause, kill, remove, wait for, inspect, copy, commit, export, scale and attach to service containers, and generate a graph or a file with `alpha`."
+      - id: compose-cli-options
+        title: "Compose's global options and variables"
+        objective: "Control which files, `.env` files and project name Compose uses, load files from git, and set progress, colour, parallelism, dry runs, orphans, the menu and every `COMPOSE_*` variable."
   - id: compose-in-depth
     part: Multi-container apps
     title: "Compose in depth"
