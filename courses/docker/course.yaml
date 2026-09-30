@@ -524,7 +524,7 @@ modules:
         objective: "Configure registry mirrors, insecure registries, and proxies for the daemon and for containers."
       - id: live-restore-and-restarts
         title: "Restarting the daemon safely"
-        objective: "Predict which containers survive a daemon restart, and use live restore where it applies."
+        objective: "Predict which containers a daemon stop, crash or restart leaves running or brings back, read the restart back-off, and use live restore where it holds."
       - id: daemon-logs-and-debug
         title: "Daemon logs and debugging"
         objective: "Read the daemon's log, turn on debug mode without a restart, and take a stack dump."
