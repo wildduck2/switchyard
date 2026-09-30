@@ -173,7 +173,11 @@ export function ComposeRecreate({ caption }: { caption?: string }) {
 /** depends_on conditions: db must be healthy, migrate must finish, then app starts */
 export function StartupOrder({ caption }: { caption?: string }) {
   return (
-    <Figure viewBox="0 0 760 250" label="Compose starts db, waits for its healthcheck, runs migrate to completion, then starts app" caption={caption}>
+    <Figure
+      viewBox="0 0 760 250"
+      label="Compose creates db, migrate and app first, then starts db, starts migrate when db is healthy, and starts app when migrate has exited with code 0"
+      caption={caption}
+    >
       <Text x={20} y={24} anchor="start" muted size={11}>
         time
       </Text>
@@ -183,26 +187,33 @@ export function StartupOrder({ caption }: { caption?: string }) {
           [750, 20],
         ]}
       />
-      <Box x={20} y={44} w={250} h={48} tone="warning" label="db starting" sub="healthcheck: pg_isready fails" />
-      <Box x={280} y={44} w={470} h={48} tone="success" label="db healthy" sub="pg_isready succeeds, service_healthy is met" />
+      <Box x={20} y={40} w={190} h={48} tone="muted" label="create all three" sub="db, migrate, app: created" />
+      <Box x={220} y={40} w={190} h={48} tone="warning" label="db starts" sub="checks fail: starting" />
+      <Box x={420} y={40} w={330} h={48} tone="success" label="db healthy" sub="a check passes: service_healthy is met" />
       <Arrow
         points={[
-          [290, 92],
-          [290, 120],
+          [430, 88],
+          [430, 116],
         ]}
       />
-      <Box x={290} y={120} w={220} h={48} tone="accent" label="migrate runs" sub="then exits with code 0" />
+      <Box x={430} y={116} w={180} h={48} tone="accent" label="migrate starts" sub="then exits with code 0" />
       <Arrow
         points={[
-          [510, 168],
-          [520, 196],
+          [610, 164],
+          [610, 192],
         ]}
       />
-      <Box x={520} y={196} w={230} h={48} tone="strong" label="app starts" sub="db healthy and migrate completed" />
-      <Text x={150} y={150} muted size={11}>
+      <Box x={570} y={192} w={180} h={48} tone="strong" label="app starts" sub="db healthy, migrate done" />
+      <Text x={20} y={140} anchor="start" muted size={11}>
+        conditions are checked before each start,
+      </Text>
+      <Text x={20} y={158} anchor="start" muted size={11}>
+        not before each create
+      </Text>
+      <Text x={20} y={200} anchor="start" muted size={11}>
         without conditions, all three
       </Text>
-      <Text x={150} y={168} muted size={11}>
+      <Text x={20} y={218} anchor="start" muted size={11}>
         would start at once
       </Text>
     </Figure>

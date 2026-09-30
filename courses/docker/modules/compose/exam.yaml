@@ -257,6 +257,76 @@ questions:
       - There is none
     explain: Use CMD-SHELL for pipes, `||` and variable expansion.
 
+  - id: e-hc-dollar
+    question: "A healthcheck is `test: [\"CMD-SHELL\", \"test -f $READY_FILE\"]`, `READY_FILE` is set only in the service's `environment`, and the file does not exist. What status does the container get?"
+    options:
+      - text: "healthy: Compose interpolates `$READY_FILE` to an empty string, and `test -f` alone succeeds"
+        correct: true
+      - "unhealthy: the shell reads `READY_FILE` from the container"
+      - "An error when the project is loaded"
+      - "No status, because the check is skipped"
+    explain: "Compose only warns that the variable is not set. Write `$$READY_FILE` to leave it for the container's shell."
+
+  - id: e-hc-retries-zero
+    question: "An image has `HEALTHCHECK --retries=2 CMD true`. The service sets `healthcheck: { retries: 0, interval: 1s }`. What retries value does the container get?"
+    options:
+      - text: "2, because 0 means \"not set\" and the image's value is kept"
+        correct: true
+      - "0, so the first failure makes it unhealthy"
+      - "3, the Engine's default"
+      - "An error, because retries must be at least 1"
+    explain: "Compose merges field by field with the image's `HEALTHCHECK`, and a zero value is treated as unset. Use `retries: 1` to fail on the first failure."
+
+  - id: e-dep-created
+    question: "`web` depends on `db` with `condition: service_healthy`. In what order do `docker compose up`'s steps happen?"
+    options:
+      - text: "db created, web created, db started, db healthy, web started"
+        correct: true
+      - "db created, db started, db healthy, web created, web started"
+      - "db and web created and started at the same time"
+      - "web created, web started, then db"
+    explain: "`up` creates every container first, in dependency order. Conditions are checked before each start, although the reference says db is healthy before web is created."
+
+  - id: e-dep-no-healthcheck
+    question: "`web` depends on `db` with `condition: service_healthy`, and `db` has no healthcheck. What does `docker compose up -d` do?"
+    options:
+      - text: "Starts db, then fails with `container ...-db-1 has no healthcheck configured`, leaving web created"
+        correct: true
+      - "Treats db as healthy once it runs"
+      - "Refuses the file before creating anything"
+      - "Waits forever for db to become healthy"
+    explain: "The check happens at run time, when Compose waits for the condition. `docker compose config` accepts the file."
+
+  - id: e-dep-required-false
+    question: "`web` depends on `migrate` with `condition: service_completed_successfully` and `required: false`. `migrate` exits with code 3. What happens?"
+    options:
+      - text: "Compose waits for migrate, prints a warning, starts web, and exits 0"
+        correct: true
+      - "Compose fails with `didn't complete successfully: exit 3`"
+      - "Compose starts web without waiting for migrate"
+      - "Compose runs migrate again until it succeeds"
+    explain: "`required: false` turns the failed condition into a `Skipped: optional dependency` line and a warning. The wait itself still happens."
+
+  - id: e-dep-restart-crash
+    question: "`web` depends on `db` with `restart: true`. Which of these restarts `web`?"
+    options:
+      - text: "`docker compose restart db`"
+        correct: true
+      - "db crashing and being restarted by `restart: always`"
+      - "`docker compose stop db` followed by `docker compose start db`"
+      - "`docker compose restart --no-deps db`"
+    explain: "`restart: true` follows restarts and updates done by Compose. An `up` that recreates db also stops and starts web; the Engine's restart policy does not."
+
+  - id: e-dep-implicit
+    question: "`vpn` has `network_mode: \"service:gateway\"`. What does `docker compose config` show for `vpn`?"
+    options:
+      - text: "A `depends_on` entry for gateway with `condition: service_started` and `restart: true`"
+        correct: true
+      - "Nothing: network_mode does not create a dependency"
+      - "A dependency with `condition: service_healthy`"
+      - "A dependency with `required: false`"
+    explain: "Compose adds dependencies for `links`, `volumes_from` and `network_mode: service:`. `links` and `network_mode` also get `restart: true`; `volumes_from` does not."
+
   - id: e-wait
     question: What does `docker compose up -d --wait` add?
     options:

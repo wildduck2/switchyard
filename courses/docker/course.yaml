@@ -406,7 +406,7 @@ modules:
         objective: "Persist service data across `down`/`up` and remove it deliberately."
       - id: healthchecks-and-startup-order
         title: "Healthchecks and startup order"
-        objective: "Start services only when their dependencies are ready."
+        objective: "Write healthchecks, read their state and log, and order startup, shutdown and restarts with depends_on conditions, required and restart."
       - id: profiles-and-multiple-files
         title: "Profiles and multiple Compose files"
         objective: "Enable optional services on demand and layer environment-specific overrides."
