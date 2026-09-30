@@ -684,7 +684,7 @@ modules:
         objective: "Write healthchecks, predict their timing, read health state, and override them at run time."
       - id: small-images
         title: "Small and lean images"
-        objective: "Cut image size without breaking the app."
+        objective: "Measure image size, choose a base image, keep files out of layers, and ship only the result."
       - id: tagging-and-versioning
         title: "Tagging and versioning"
         objective: "Tag releases so humans get convenience and deployments get immutability."

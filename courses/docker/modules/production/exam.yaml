@@ -117,6 +117,46 @@ questions:
       - Docker ignores deletions
     explain: Create, use and delete in one RUN, or use a multi-stage build.
 
+  - id: e-si-chmod
+    question: "Why does `COPY app /app` followed by `RUN chown app /app` double the space the file takes?"
+    options:
+      - text: "Layers record whole files, so the chown layer holds a new copy of `/app`"
+        correct: true
+      - "chown writes a backup of the file"
+      - "BuildKit does not compress chown layers"
+      - "It does not; ownership is metadata only"
+    explain: "Set owner and mode as the file is written: `COPY --chown=app --chmod=755 app /app`."
+
+  - id: e-si-content
+    question: "Which `docker images` column tells how much a pull of the image downloads?"
+    options:
+      - text: "`CONTENT SIZE`, the compressed blobs"
+        correct: true
+      - "`DISK USAGE`"
+      - "`SIZE` in `docker history`"
+      - "None; only the registry knows"
+    explain: "Disk usage adds the unpacked snapshots; history shows each layer unpacked."
+
+  - id: e-si-scratch
+    question: "A dynamically linked binary copied into `FROM scratch` fails with `no such file or directory`. What fixes it?"
+    options:
+      - text: "Build it statically, or use a base that has its loader and C library"
+        correct: true
+      - "`chmod +x` on the binary"
+      - "An ENTRYPOINT in shell form"
+      - "Running it as root"
+    explain: "The missing file is the interpreter the binary names, such as `/lib/ld-linux-aarch64.so.1`."
+
+  - id: e-si-apt
+    question: "Which `RUN` keeps apt's downloads and lists out of a Debian image's layer?"
+    options:
+      - text: "`apt-get update && apt-get install -y --no-install-recommends pkg && rm -rf /var/lib/apt/lists/*`"
+        correct: true
+      - "`apt-get update` in one RUN, the install in the next, and `apt-get clean` in a third"
+      - "`apt-get install -y pkg` without update"
+      - "`apt-get install -y pkg && apt-get clean` only"
+    explain: "The lists must go in the same RUN. Official Debian images already delete the downloaded .deb files through `docker-clean`."
+
   - id: e-multistage-size
     question: What makes multi-stage builds so effective for size?
     options:
