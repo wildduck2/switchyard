@@ -412,6 +412,46 @@ questions:
       - "Move `latest` back"
     explain: "Every environment runs a digest, so going back is promoting an older one."
 
+  - id: e-load-driver
+    question: "A job sets up Buildx with the default docker-container driver and builds with build-push-action, with neither `push`, `load` nor `outputs`. What does a later `docker run` of the tag find?"
+    options:
+      - text: "No such image: the result stayed in the builder's cache"
+        correct: true
+      - "The image, because build-push-action always loads"
+      - "The image, pulled from the registry"
+      - "An empty image"
+    explain: "Buildx warns that no output was specified. `load: true` sends the result to the Engine as a tarball."
+
+  - id: e-share-platforms
+    question: "Why does Docker's recipe for sharing an image between jobs work only for single-platform images?"
+    options:
+      - text: "It writes the image with the docker exporter, which does not support manifest lists"
+        correct: true
+      - "upload-artifact cannot upload files over 100 MB"
+      - "docker load can only load images for the runner's platform"
+      - "Each job runs on a different platform"
+    explain: "The docker exporter refuses several platforms. An OCI tarball or a registry can carry them."
+
+  - id: e-named-context-registry
+    question: "A workflow pushes a base image to a registry service on `localhost:5000` and names it in `build-contexts`. Which setup-buildx-action input lets the build reach it?"
+    options:
+      - text: "`driver-opts: network=host`"
+        correct: true
+      - "`driver: docker-container`"
+      - "`buildkitd-flags: --allow-insecure-entitlement network.host`"
+      - "`install: true`"
+    explain: "The builder container then shares the runner's network, where the service's port is published."
+
+  - id: e-check-fails
+    question: "A build-push-action step with `call: check` finds two warnings. What happens to the job?"
+    options:
+      - text: "The step fails with the check's summary as an error annotation, and later steps do not run"
+        correct: true
+      - "The step passes and prints two warnings"
+      - "The step builds the image and marks it with the warnings"
+      - "Only a pull request would fail"
+    explain: "`docker buildx build --call check` exits 1 when a check reports a warning, and the action fails the step."
+
 practical:
   intro: Starting resets the sandbox. Each task works under /root/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
   tasks:

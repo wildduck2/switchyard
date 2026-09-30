@@ -708,6 +708,9 @@ modules:
       - id: github-actions-build-push
         title: "Build and push with GitHub Actions"
         objective: "Write a workflow with login-action, setup-buildx-action and build-push-action, and run it with act."
+      - id: build-action-recipes
+        title: "Load, hand over, pin and check in a workflow"
+        objective: "Load a built image into the runner's Docker, hand it to another job as a tarball, replace a base image with a named context, and fail a workflow on build check warnings."
       - id: tags-and-labels-with-metadata
         title: "Tags and labels with metadata-action"
         objective: "Generate tags, labels and annotations from Git refs and events with metadata-action."

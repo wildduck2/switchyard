@@ -143,6 +143,7 @@
   "image-pipeline",
   "docker-in-ci",
   "promote-digest",
+  "build-result-paths",
   "k8s-concepts-map",
   "kind-node",
   "probes",

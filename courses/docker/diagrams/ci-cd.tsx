@@ -191,3 +191,82 @@ export function PromoteDigest({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** where a build's result goes with each driver, and where a named context's image is looked up */
+export function BuildResultPaths({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 850 330"
+      label="Two panels. On the left, the docker-container driver: BuildKit runs in a container of its own, builder-uuid, with its own cache. With load: true it exports an OCI tarball and the Engine imports it into its image store; with outputs type=docker,dest it writes the tarball to a file; with push it sends the image to a registry; with none of them the result stays in the builder's cache. A named context docker-image://lab/base is looked up in a registry, Docker Hub for a bare name, never in the Engine's image store, so an image that was only loaded is not found. On the right, the docker driver: BuildKit is part of dockerd, so its result lands in the image store directly and a named context finds lab/base there"
+      caption={caption}
+    >
+      <rect x={4} y={36} width={446} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={227} y={26} bold size={13}>
+        docker-container driver
+      </Text>
+      <Box x={20} y={52} w={250} h={56} tone="accent" label="builder-<uuid>" sub="BuildKit in its own container" mono />
+      <Box x={290} y={52} w={144} h={56} tone="muted" label="no output" sub="stays in its cache" />
+      <Arrow
+        points={[
+          [272, 80],
+          [288, 80],
+        ]}
+        dashed
+      />
+      <Box x={20} y={176} w={130} h={56} tone="success" label="image store" sub="load: true" />
+      <Box x={162} y={176} w={130} h={56} label="myimage.tar" sub="type=docker,dest" mono />
+      <Box x={304} y={176} w={130} h={56} label="registry" sub="push: true" />
+      <Arrow
+        points={[
+          [60, 110],
+          [60, 174],
+        ]}
+        tone="success"
+        label="tarball, importing"
+        labelAt={[134, 146]}
+      />
+      <Arrow
+        points={[
+          [227, 110],
+          [227, 174],
+        ]}
+      />
+      <Arrow
+        points={[
+          [250, 110],
+          [250, 140],
+          [369, 140],
+          [369, 174],
+        ]}
+      />
+      <Box x={20} y={256} w={414} h={52} tone="danger" label="docker-image://lab/base" sub="looked up on Docker Hub: pull access denied" mono />
+      <rect x={462} y={36} width={384} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={654} y={26} bold size={13}>
+        docker driver
+      </Text>
+      <rect x={478} y={52} width={352} height={180} rx={10} className="fill-none stroke-border" />
+      <Text x={654} y={72} muted size={11}>
+        dockerd
+      </Text>
+      <Box x={494} y={90} w={150} h={56} tone="accent" label="BuildKit" sub="the default builder" />
+      <Box x={664} y={90} w={150} h={56} tone="success" label="image store" sub="lab/base, results" />
+      <Arrow
+        points={[
+          [646, 108],
+          [662, 108],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [662, 132],
+          [646, 132],
+        ]}
+      />
+      <Text x={654} y={176} muted size={11}>
+        results land in the store; named contexts read from it
+      </Text>
+      <Box x={478} y={256} w={352} h={52} tone="muted" label="no tarball, no import" sub="one daemon, one store" />
+    </Figure>
+  )
+}
