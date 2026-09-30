@@ -1998,7 +1998,7 @@ exit 0
 
 - With the menu off, `d` is an ordinary key: the terminal echoed it, and `up` stayed attached until the driver killed it after 8 seconds.
 - `--menu` with `-d` is accepted and ignored.
-- The docs say the default is on only for Compose installed with Docker Desktop. In v5.5.1 (the source's `resolveNavigationMenu`), the menu is off when stdout is not a terminal; otherwise `--menu` decides, then `COMPOSE_MENU`, and the default is on. This lab's Compose is a plain Linux install, and the menu was on.
+- The docs say the default is on only for Compose installed with Docker Desktop. In v5.5.1 (the source's `resolveNavigationMenu`), the menu is off when stdout is not a terminal; otherwise `--menu` decides, then `COMPOSE_MENU`, and the default is on. This lab's Compose is a plain Linux install, and the menu was on. `up` then adds two more conditions (`display.Mode != display.ModePlain && dockerCli.In().IsTerminal()` in `runUp`): the menu is also off with `--progress plain` and when stdin is not a terminal, as the lesson on `up` and `down` shows.
 
 `ptydrive.py` is a small Python script that runs a command on a pseudo-terminal of 24 × 100, presses one key after a delay, prints everything the command wrote, and kills it after a time limit (`python3 /root/ptydrive.py '<command>' <key> <delay> <limit>`). It is only a way to show a terminal feature in a lesson; on your own machine, run `docker compose up` in a terminal.
 
@@ -2011,7 +2011,7 @@ options:
   - "The menu is only shown with Docker Desktop"
   - "The menu needs `--menu`; it is off by default"
   - "The menu is only shown with `up --watch`"
-explain: "`resolveNavigationMenu` checks stdout first. When stdout is a terminal, `--menu`, then `COMPOSE_MENU`, then the default (on) decide."
+explain: "`resolveNavigationMenu` checks stdout first. When stdout is a terminal, `--menu`, then `COMPOSE_MENU`, then the default (on) decide; `up` also needs stdin to be a terminal and a display other than `plain`."
 ```
 
 ## Variables that do nothing here
