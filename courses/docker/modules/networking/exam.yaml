@@ -138,14 +138,14 @@ questions:
     explain: Internal networks cannot be reached from outside.
 
   - id: e-hostname
-    question: A container runs with `--name db1 --hostname primary`. What do other containers use to reach it?
+    question: A container runs with `--name db1 --hostname primary` on a user-defined network. Which names can other containers on that network use to reach it?
     options:
-      - "`primary`"
-      - text: "`db1`, or an alias"
+      - "Only `primary`"
+      - "Only `db1`, or an alias"
+      - text: "`db1`, `primary` or its 12-character ID"
         correct: true
-      - Its hostname and name both
       - Only its IP
-    explain: The hostname is only the container's own idea of its name.
+    explain: "The embedded DNS server answers every entry in the endpoint's `DNSNames`: the container name, its aliases, the short ID and the hostname."
 
   - id: e-add-host
     question: What does `--add-host legacy:10.0.0.5` do?
@@ -176,6 +176,66 @@ questions:
       - Both nameservers
       - The host's servers
     explain: Container names keep working.
+
+  - id: e-hosts-restart
+    question: You append a line to `/etc/hosts` inside a running container, then restart it. What happens to the line?
+    options:
+      - text: It's gone; Docker writes the file again at every start
+        correct: true
+      - It stays, because the file lives in the writable layer
+      - It stays until the container is removed
+      - It's copied into the image
+    explain: "The three files are generated per start in the container's folder on the host and bind-mounted in. Use `--add-host` for lasting entries."
+
+  - id: e-bridge-dns
+    question: "The host's `/etc/resolv.conf` has only `nameserver 127.0.0.1`. Which servers does a new container on the default bridge use?"
+    options:
+      - "`127.0.0.1`"
+      - "`127.0.0.11`"
+      - text: "`8.8.8.8` and `8.8.4.4`"
+        correct: true
+      - None
+    explain: The legacy transform drops loopback servers and falls back to Google's public servers when none are left.
+
+  - id: e-hg-network
+    question: "With default daemon settings, what does `host-gateway` become for a container on a user-defined network with gateway `172.18.0.1`?"
+    options:
+      - "`172.18.0.1`"
+      - text: "The default bridge's address, `172.17.0.1` by default"
+        correct: true
+      - "`127.0.0.1`"
+      - "`host.docker.internal`"
+    explain: "host-gateway resolves to the daemon's host-gateway addresses (`host-gateway-ips`), which default to the default bridge's, whatever network the container is on."
+
+  - id: e-daemon-dns-merge
+    question: "daemon.json sets `dns-search` to `corp.test` and `dns-opts` to `timeout:2`. A container runs with `--dns-option ndots:1`. What does its resolv.conf get?"
+    options:
+      - text: "`search corp.test` and `options ndots:1`"
+        correct: true
+      - "`search corp.test` and `options timeout:2 ndots:1`"
+      - "No search line and `options ndots:1`"
+      - "`search corp.test` and `options timeout:2`"
+    explain: Each list (servers, search domains, options) comes from the container if it set one, otherwise from the daemon. Lists never merge.
+
+  - id: e-resolv-edited
+    question: "You overwrite `/etc/resolv.conf` in a container on the default bridge, then connect it to a user-defined network. Can it resolve container names on that network?"
+    options:
+      - "Yes, Docker adds `127.0.0.11` to the file"
+      - text: "No, Docker leaves an edited file alone until the container restarts"
+        correct: true
+      - Yes, the embedded DNS server intercepts every query
+      - Only after `docker network disconnect bridge`
+    explain: "Docker compares the file with `resolv.conf.hash` and skips edited files, so the container never gets `127.0.0.11`. A restart regenerates it."
+
+  - id: e-own-hosts
+    question: "A container runs with `-v ./myhosts:/etc/hosts --add-host extra:10.3.3.3`. What does its `/etc/hosts` hold?"
+    options:
+      - "Your file plus `10.3.3.3 extra`"
+      - text: Exactly your file; `--add-host` is ignored without a warning
+        correct: true
+      - Docker's generated file; the mount is ignored
+      - The run fails with a conflict
+    explain: "Your mount replaces Docker's file, and `HostsPath` points at it. Docker doesn't write to it, even on `network connect`."
 
   - id: e-host-mode
     question: What does `--network host` give a container?
