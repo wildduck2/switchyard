@@ -205,7 +205,7 @@ questions:
       - A target path
       - An exec command
       - Nothing; Compose pulls the image again
-    explain: The other actions work on any service; rebuild needs build:.
+    explain: "Watch refuses to start with \"can't watch service with action rebuild without a build context\". The other actions work on a service that runs any image."
 
   - id: e-watch-detach
     question: "What do you run to watch a project that already runs, in the background, keeping the terminal?"
@@ -236,6 +236,56 @@ questions:
       - "`restart`"
       - "`rebuild`"
     explain: The file must be copied in and the process restarted to read it; a rebuild would work but costs more.
+
+  - id: e-watch-nested-ignore
+    question: "A sync rule has `path: ./src` and `ignore: [\"*.log\"]`, and `src/app` already exists. Which change still reaches the container?"
+    options:
+      - text: "`src/app/debug.log`"
+        correct: true
+      - "`src/debug.log`"
+      - "`src/.main.py.swp`"
+      - "`src/debug.log` and `src/app/debug.log`"
+    explain: "Patterns are anchored at the rule's path, and `*` does not cross a `/`. `**/*.log` skips both; `.swp` files are on the built-in editor list."
+
+  - id: e-watch-owner
+    question: "A service runs as `USER 1000` and syncs into `/app`, a directory owned by root. What happens?"
+    options:
+      - text: New files are copied and owned by 1000, but deleting them fails
+        correct: true
+      - Nothing is copied, because user 1000 cannot write to /app
+      - Files are copied with your machine's owner, and deletes work
+      - Files are copied as root, and the app cannot write them
+    explain: "Compose copies through the Engine with CopyUIDGID, which gives the files to the container's user; deletes run `rm -rf` as that user, who needs write permission on the directory."
+
+  - id: e-watch-initial-sync
+    question: "What does `initial_sync: true` on a `sync` rule do when a watch session starts and the container already exists?"
+    options:
+      - text: Copies every file under the path into the container, overwriting what is there
+        correct: true
+      - Copies only files whose content differs
+      - Copies only files newer than the container's copy
+      - Rebuilds the image
+    explain: "It walks the path and copies everything, without comparing, and it does not run for `sync+exec` rules."
+
+  - id: e-watch-stop
+    question: "You stop `docker compose watch` with `kill`. What is left?"
+    options:
+      - text: The containers keep running, and the lock file stays with the old PID
+        correct: true
+      - The containers are stopped and the lock file is removed
+      - The containers are removed
+      - The next watch refuses to start until you delete the lock file
+    explain: "Watch only watches. The lock refuses a second session only while the PID in the file still runs; `up --watch` is different and stops its containers."
+
+  - id: e-watch-exec-fail
+    question: "A `sync+exec` rule runs `nginx -s reload`, and you save an `nginx.conf` with a syntax error. What happens?"
+    options:
+      - text: The broken file is in the container, nginx keeps serving the old configuration, and watch logs an error
+        correct: true
+      - Compose checks the file and does not copy it
+      - nginx stops, and the container exits
+      - Compose rolls the file back in the container
+    explain: "The sync comes first, then the command; `nginx -s reload` refuses the file and exits 1. With `sync+restart`, nginx would read the broken file at startup and exit."
 
   - id: e-replicas-range
     question: "A service publishes `8100-8101:80` with `deploy.replicas: 3`. What happens on `up`?"

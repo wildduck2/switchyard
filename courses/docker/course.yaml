@@ -444,7 +444,7 @@ modules:
         objective: "Give a Compose build secrets, SSH, caches, extra contexts, platforms, entitlements and attestations, and build one service on another's image."
       - id: compose-watch
         title: "Live development with watch"
-        objective: "Sync, restart or rebuild services as you edit with `docker compose watch`."
+        objective: "Write watch rules that sync, reload, restart or rebuild, predict which changes they act on and whose files land in the container, and run watch in the background."
       - id: scaling-and-deploy
         title: "Replicas and resources"
         objective: "Run replicas, set `deploy` resources and GPU reservations, and know which keys apply."
