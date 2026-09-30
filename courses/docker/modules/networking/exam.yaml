@@ -57,6 +57,96 @@ questions:
       - The default bridge has no internet access
     explain: The default bridge has no name resolution and holds every container started without `--network`.
 
+  - id: e-db-stopped-ip
+    question: "What is a stopped container's IPAddress on the default bridge?"
+    options:
+      - text: "Empty: the address is released when it stops, and the next start gets the lowest free one"
+        correct: true
+      - "The address it had, reserved until it starts again"
+      - "The address it had, until the container is removed"
+      - "`0.0.0.0`"
+    explain: "`docker network inspect bridge` lists only running containers, and another container can take the freed address."
+
+  - id: e-db-disconnect
+    question: "Can a running container be taken off the default bridge?"
+    options:
+      - text: "Yes: `docker network connect` it to another network, then `docker network disconnect bridge` it"
+        correct: true
+      - "No, it must be stopped and recreated with other network options"
+      - "Only after `docker stop`"
+      - "Only with `--privileged`"
+    explain: "Both commands work on a running container in Docker 29. NetworkMode still reads `bridge`; the list of networks is what counts."
+
+  - id: e-db-link-hosts
+    question: "web runs with `--link db-a:db`. What does web's `/etc/hosts` line for it hold?"
+    options:
+      - text: "db-a's address, then `db`, db-a's hostname and `db-a`"
+        correct: true
+      - "db-a's address and `db` only"
+      - "Nothing: links work through Docker's DNS server"
+      - "web's own address under the name `db`"
+    explain: "The alias, the target's hostname and its name, and only in the recipient: db-a gets no line for web."
+
+  - id: e-db-link-stopped
+    question: "web links to db-a, and db-a is stopped. Which of these still works?"
+    options:
+      - text: "`docker stop web`"
+        correct: true
+      - "`docker restart web`"
+      - "`docker exec web true`"
+      - "`docker run --link db-a:db alpine true`"
+    explain: "Starting web, exec into web and a new container with the link all check that every link target runs. restart stops web and then fails to start it."
+
+  - id: e-db-link-env
+    question: "In Docker 29, a container is started with `--link db:db`. Which DB_ environment variables does it get?"
+    options:
+      - text: "None, unless dockerd runs with `DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1`"
+        correct: true
+      - "DB_PORT, DB_NAME and DB_ENV_ for every variable of db"
+      - "DB_NAME only"
+      - "Only the ones listed in db's `--expose`"
+    explain: "Link environment variables are off by default since Engine 29.0 and are removed in 30.0."
+
+  - id: e-db-gateway
+    question: "Which daemon.json key, copied from the docs' example without a router behind it, cuts containers on the default bridge off from everything outside their subnet?"
+    options:
+      - text: "`default-gateway`"
+        correct: true
+      - "`bip`"
+      - "`fixed-cidr`"
+      - "`mtu`"
+    explain: "Containers get a default route via that address. If nothing answers ARP for it, their packets never leave the bridge."
+
+  - id: e-db-bip-sticky
+    question: "You remove `bip` from daemon.json and restart. docker0 had `192.168.1.1/24`. What does it have now?"
+    options:
+      - text: "Still `192.168.1.1/24`"
+        correct: true
+      - "`172.17.0.1/16`"
+      - "No address until the next container starts"
+      - "The first pool of `default-address-pools`"
+    explain: "Without bip, the daemon uses the address the bridge already has. Set bip to what you want, restart, then remove it."
+
+  - id: e-db-validate
+    question: "Which daemon.json passes `dockerd --validate` but stops the daemon from starting?"
+    options:
+      - text: "`{\"bip\": \"192.168.1.1\"}`"
+        correct: true
+      - "`{\"bip\": \"192.168.1.1/24\"}`"
+      - "`{\"icc\": false}`"
+      - "`{\"mtu\": 1400}`"
+    explain: "bip needs a prefix length. --validate doesn't parse it; the start fails with parse bip failed: invalid CIDR address. icc false with iptables false behaves the same way."
+
+  - id: e-db-icc-link
+    question: "The daemon has `\"icc\": false`. web links to db (nginx, exposing 80/tcp). What can web reach on db?"
+    options:
+      - text: "TCP port 80 only"
+        correct: true
+      - "Every port, since links bypass icc"
+      - "Nothing, since icc blocks all traffic between containers"
+      - "Port 80 and ping"
+    explain: "The link adds ACCEPT rules for the target's exposed ports, both directions, and nothing else."
+
   - id: e-embedded-dns
     question: What is `127.0.0.11` inside a container on a user-defined network?
     options:

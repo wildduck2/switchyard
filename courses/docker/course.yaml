@@ -343,7 +343,7 @@ modules:
     lessons:
       - id: default-bridge
         title: "The default bridge network"
-        objective: "Describe what containers on the default bridge can and cannot do."
+        objective: "Take the default bridge apart from docker0 to a container's veth, show who reaches an unpublished port and how traffic leaves, move running containers on and off it, read and remove legacy links, and configure it in daemon.json without breaking it."
       - id: user-defined-bridges
         title: "User-defined bridge networks"
         objective: "Create a network where containers find each other by name and alias."
