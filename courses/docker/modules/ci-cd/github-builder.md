@@ -1240,6 +1240,211 @@ In each build job, Prepare adds overrides of its own after yours (from the sourc
 
 It builds with bake-action v7.3.0 (`source`, `files`, `targets`, `sbom`, `set`, and the environment), and reads the digest from bake's metadata as `metadata[<target>]['containerimage.digest']`. metadata-action's tags, and its labels and annotations with `set-meta-labels` and `set-meta-annotations`, arrive as extra Bake files (`cwd://` paths from its `bake-file-*` outputs) defining the target `meta-bake-target`; your target takes them only if it `inherits` that target. Templates work in `set`: `*.args.VERSION={{meta.version}}`.
 
+### bake.yml in the sandbox
+
+Three calls, each in its own workflow file with the same header; only `with:` changes:
+
+```yaml
+name: bake-default
+
+on: push
+
+jobs:
+  bake:
+    uses: docker/github-builder/.github/workflows/bake.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+```
+
+**No target.** The first call leaves `target` out, so it asks for `default`:
+
+```console
+$ sed -n '/with:/,$p' wf/bake-default.yml
+    with:
+      output: image
+      push: false
+      meta-images: localhost:5000/lab/app
+$ act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/bake-default.yml > ../bake-default.log 2>&1; echo "exit $?"
+exit 1
+$ grep -E 'prepare.*(\[command\].*buildx bake|::error::|Job (succeeded|failed))' ../bake-default.log
+[bake/bake/prepare            ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --sbom false --print default
+[bake/bake/prepare            ]   ❗  ::error::Error: Unable to resolve default target, found: binaries, image
+[bake/bake/prepare            ] 🏁  Job failed
+```
+
+- The command is the one run by hand above: the Git source, `--sbom false`, `--print default`. There is no `--file`, because `files` is empty and Buildx looks for `docker-bake.hcl` in the source itself, and no `--set`, because `set` is empty.
+- `Unable to resolve default target, found: binaries, image` is the validator's message: `default` is a group, and the validator lists the targets it found. `prepare` failed, so the `build` and `finalize` jobs, which need it, never started.
+
+**A target, `vars` and `set`.** The second call names `image` and uses the `set` line from the quiz above:
+
+```console
+$ sed -n '/with:/,$p' wf/bake-image.yml
+    with:
+      output: image
+      push: false
+      target: image
+      vars: |
+        VERSION=${{ github.sha }}
+      set: |
+        *.args.BUILD_RUN_ID=${{ github.run_id }}
+        image.platform=linux/amd64,linux/arm64,linux/riscv64
+      meta-images: localhost:5000/lab/app
+$ act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/bake-image.yml > ../bake-image.log 2>&1; echo "exit $?"
+exit 1
+$ sed -n '/::group::Set envs/,/::endgroup::/p' ../bake-image.log
+[bake/bake/prepare            ]   ❓  ::group::Set envs
+[bake/bake/prepare            ]   | {
+[bake/bake/prepare            ]   |   "VERSION": "354381676ff64031db637de3a665fc4e3114c46c",
+[bake/bake/prepare            ]   |   "BUILDKIT_MULTI_PLATFORM": "1",
+[bake/bake/prepare            ]   |   "BUILDX_BAKE_GIT_AUTH_TOKEN": "***"
+[bake/bake/prepare            ]   | }
+[bake/bake/prepare            ]   ❓  ::endgroup::
+$ grep -E 'prepare.*(\[command\].*buildx bake|#0 building with)' ../bake-image.log
+[bake/bake/prepare            ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --set *.args.BUILD_RUN_ID=1 --set image.platform=linux/amd64,linux/arm64,linux/riscv64 --sbom false --print image
+[bake/bake/prepare            ]   | #0 building with "builder-13c972fc-5870-4f14-9703-2eae9346444d" instance using docker-container driver
+$ sed -n '/::group::Set includes output/,/::endgroup::/p' ../bake-image.log
+[bake/bake/prepare            ]   ❓  ::group::Set includes output
+[bake/bake/prepare            ]   | [
+[bake/bake/prepare            ]   |   {
+[bake/bake/prepare            ]   |     "index": 0,
+[bake/bake/prepare            ]   |     "platform": "linux/amd64,linux/arm64,linux/riscv64",
+[bake/bake/prepare            ]   |     "runner": "ubuntu-24.04"
+[bake/bake/prepare            ]   |   }
+[bake/bake/prepare            ]   | ]
+[bake/bake/prepare            ]   ❓  ::endgroup::
+$ grep -E '::error::|Job (succeeded|failed)' ../bake-image.log
+[registry-identities/setup-registry-identities/setup-registry-identities] 🏁  Job succeeded
+[bake/bake/prepare            ] 🏁  Job succeeded
+[bake/bake/build              ]   ❗  ::error::This workflow requires a GitHub-hosted Linux runner, got: environment=unknown, os=Linux
+[bake/bake/build              ] 🏁  Job failed
+```
+
+- **Set envs** is the environment every `buildx bake` of the call gets. `vars` became `VERSION`, with `${{ github.sha }}` expanded to the pushed commit. `BUILDKIT_MULTI_PLATFORM=1` is added to every call, the name `build.yml`'s build step also sets, and `BUILDX_BAKE_GIT_AUTH_TOKEN` lets Buildx fetch the Git source with the workflow's token; the log shows `***` because the runner masks secrets.
+- The validator's command has one `--set` per line of `set`. `${{ github.run_id }}` is `1`: this is act's first run of the workflow.
+- `#0 building with "builder-…" instance using docker-container driver`: the validation runs on the builder that setup-buildx-action created for the job, not on the node's `default` builder that the hand-run command used.
+- **Set includes output** is the matrix: one entry, whose `platform` is the whole comma list. That string matches neither runner rule (`linux/arm`, `linux/arm64`), so it gets `defaultRunner`, `ubuntu-24.04`: one x86-64 runner for all three platforms.
+- `prepare` succeeded; the one `build` job then failed at its first step, because this call used the real `github-builder` checkout, which refuses runners that are not GitHub-hosted (see "Why only GitHub-hosted Linux runners" below).
+
+**Local output, one job.** The third call uses the lab copy without the runner check (`GB_DIR`), builds `binaries` to files, and keeps both platforms in one job:
+
+```console
+$ sed -n '/with:/,$p' wf/bake-local.yml
+    with:
+      output: local
+      target: binaries
+      distribute: false
+$ GB_DIR=/root/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/bake-local.yml > ../bake-local.log 2>&1; echo "exit $?"
+exit 0
+$ sed -n '/Run Main Prepare/,/Success - Main Prepare/p' ../bake-local.log | grep -v LocalRepositoryCache
+[bake/bake/build              ] ⭐ Run Main Prepare
+[bake/bake/build              ]   ❓  ::group::Set source output
+[bake/bake/build              ]   | git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true
+[bake/bake/build              ]   ❓  ::endgroup::
+[bake/bake/build              ]   ❓  ::group::Set target output
+[bake/bake/build              ]   | binaries
+[bake/bake/build              ]   ❓  ::endgroup::
+[bake/bake/build              ]   ❓  ::group::Set sbom
+[bake/bake/build              ]   | false
+[bake/bake/build              ]   ❓  ::endgroup::
+[bake/bake/build              ]   ❓  ::group::Set envs
+[bake/bake/build              ]   | {
+[bake/bake/build              ]   |   "BUILDKIT_MULTI_PLATFORM": "1",
+[bake/bake/build              ]   |   "BUILDX_BAKE_GIT_AUTH_TOKEN": "***"
+[bake/bake/build              ]   | }
+[bake/bake/build              ]   ❓  ::endgroup::
+[bake/bake/build              ]   ❓  ::group::Set bake files
+[bake/bake/build              ]   | [
+[bake/bake/build              ]   |   "docker-bake.hcl"
+[bake/bake/build              ]   | ]
+[bake/bake/build              ]   ❓  ::endgroup::
+[bake/bake/build              ]   ❓  ::group::Set bake overrides
+[bake/bake/build              ]   | [
+[bake/bake/build              ]   |   "*.output=type=local,platform-split=true,dest=/tmp/buildx-output",
+[bake/bake/build              ]   |   "*.tags=",
+[bake/bake/build              ]   |   "*.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1"
+[bake/bake/build              ]   | ]
+[bake/bake/build              ]   ❓  ::endgroup::
+[bake/bake/build              ]   ✅  Success - Main Prepare [1.462257668s]
+```
+
+The build job's Prepare step works out what bake-action gets:
+
+- **source**: the same Git URL, pinned to the commit.
+- **target**: `binaries`, the one target.
+- **sbom**: `false`, as in every command so far.
+- **envs**: no `VERSION` this time, because `vars` is empty.
+- **bake files**: `docker-bake.hcl`, the default, as a path inside the Git source.
+- **bake overrides**: three of the overrides listed above. The local exporter with a folder per platform; `*.tags=` to clear tags; provenance in `max` mode, whose `builder-id` is the run's URL on the Git server, `…/actions/runs/1/attempts/1`. There is no `*.platform`, because `distribute: false` builds both platforms in this one job, and no cache overrides, because `cache` is off.
+
+bake-action runs Buildx three times:
+
+```console
+$ grep -E 'bake/build .*\[command\].*buildx bake' ../bake-local.log
+[bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --sbom false --print binaries
+[bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --allow fs=* --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --metadata-file /root/.cache/act/d15ca3d272c703f1/tmp/docker-actions-toolkit-eKlmkn/bake-metadata-c8038bb171.json --sbom false binaries --print
+[bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --allow fs=* --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --metadata-file /root/.cache/act/d15ca3d272c703f1/tmp/docker-actions-toolkit-eKlmkn/bake-metadata-c8038bb171.json --sbom false binaries
+```
+
+1. **Parsing raw definition**: `--print binaries` with the files and overrides, so the action knows the targets before it builds.
+2. **Bake definition**: the real command with `--print` appended, logged so you can read the final definition. It adds `--allow fs=*` ("allow filesystem entitlements by default", from the source, with Buildx 0.18 or later) and `--metadata-file`, a temporary JSON file for the results.
+3. The build: the same command without `--print`.
+
+```console
+$ grep -E 'bake/build .*#(0|6|7|10) ' ../bake-local.log
+[bake/bake/build              ]   | #0 building with "builder-c1a21620-1598-4218-b39b-272ca318d2f0" instance using docker-container driver
+[bake/bake/build              ]   | #0 building with "builder-c1a21620-1598-4218-b39b-272ca318d2f0" instance using docker-container driver
+[bake/bake/build              ]   | #0 building with "builder-c1a21620-1598-4218-b39b-272ca318d2f0" instance using docker-container driver
+[bake/bake/build              ]   | #6 [linux/amd64 build 2/2] RUN mkdir /out && echo "app unknown for linux/amd64" > /out/app.txt
+[bake/bake/build              ]   | #6 DONE 0.6s
+[bake/bake/build              ]   | #7 [linux/arm64 build 2/2] RUN mkdir /out && echo "app unknown for linux/arm64" > /out/app.txt
+[bake/bake/build              ]   | #7 DONE 0.2s
+[bake/bake/build              ]   | #10 exporting to client directory
+[bake/bake/build              ]   | #10 copying files linux/arm64 10.77kB 0.0s done
+[bake/bake/build              ]   | #10 copying files linux/amd64 10.77kB 0.0s done
+[bake/bake/build              ]   | #10 DONE 0.0s
+$ sed -n '/::group::Metadata/,/::endgroup::/p' ../bake-local.log
+[bake/bake/build              ]   ❓  ::group::Metadata
+[bake/bake/build              ]   | {
+[bake/bake/build              ]   |   "binaries": {
+[bake/bake/build              ]   |     "buildx.build.ref": "builder-c1a21620-1598-4218-b39b-272ca318d2f0/builder-c1a21620-1598-4218-b39b-272ca318d2f00/inryqt3gfe827tfnlxifsf70h"
+[bake/bake/build              ]   |   }
+[bake/bake/build              ]   | }
+[bake/bake/build              ]   ❓  ::endgroup::
+$ cat /tmp/buildx-output/linux_amd64/app.txt /tmp/buildx-output/linux_arm64/app.txt
+app unknown for linux/amd64
+app unknown for linux/arm64
+$ jq -r '.predicateType, .predicate.buildDefinition.externalParameters.request.frontend, .predicate.runDetails.builder.id' /tmp/buildx-output/linux_arm64/provenance.json
+https://slsa.dev/provenance/v1
+dockerfile.v0
+git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1
+$ grep -E 'Job (succeeded|failed)' ../bake-local.log
+[registry-identities/setup-registry-identities/setup-registry-identities] 🏁  Job succeeded
+[bake/bake/prepare            ] 🏁  Job succeeded
+[bake/bake/build              ] 🏁  Job succeeded
+[bake/bake/finalize           ] 🏁  Job succeeded
+```
+
+- All three commands used the job's own docker-container builder.
+- One job built both platforms: `#6` for `linux/amd64` and `#7` for `linux/arm64`. The amd64 `RUN` works on this Arm node because Docker Desktop's VM already runs amd64 programs through emulation. On a GitHub-hosted runner, a job that builds a foreign platform needs `setup-qemu: true`, which `bake.yml` has too.
+- `#10 exporting to client directory` writes one folder per platform, as `platform-split=true` asks.
+- **Metadata** has only `buildx.build.ref`, the build's record on the builder. There is no `containerimage.digest`: no image was made, so `finalize` has no digest to tag and runs only Install dependencies and Set outputs.
+- `app unknown for …`: the `binaries` target sets no `args`, so the Dockerfile's `ARG VERSION=unknown` stays.
+- `provenance.json` is an SLSA v1 provenance (`https://slsa.dev/provenance/v1`) from the `dockerfile.v0` frontend, and its `builder.id` is the `builder-id` from the override.
+
+```quiz
+id: bake-no-target
+question: "A workflow calls `bake.yml` without `target`, and the definition's `default` group lists `image` and `binaries`. What happens?"
+options:
+  - text: "`prepare` fails with `Unable to resolve default target, found: binaries, image`, and no build job starts"
+    correct: true
+  - "Two build jobs start, one for each target in the group"
+  - "`image` is built, because it comes first in the group"
+  - "The build jobs start and each fails on its own target"
+explain: "`bake.yml` builds exactly one target, and `default` must be a target, not a group. The validator in `prepare` runs `buildx bake --print default`, sees two targets, and fails before any build job exists. Name one target in `target:` and call the workflow again for the other."
+```
+
 ## Logging in: registry-auths and registry-identities
 
 Two ways to give the workflow registry access, usable together.

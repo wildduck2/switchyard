@@ -532,6 +532,16 @@ questions:
       - "`set` cannot change platforms, so the definition's single default is used"
     explain: "A `platform` override adds one entry per `--set`, and `bake.yml` reads `set` with `ignoreComma: true`. Give each platform its own line to get a job per platform."
 
+  - id: e-gb-bake-vars
+    question: "A `bake.yml` call has `vars: VERSION=${{ github.sha }}` and the definition declares `variable \"VERSION\" { default = \"dev\" }`. How does the value reach the definition?"
+    options:
+      - text: "As an environment variable of every `buildx bake` the call runs, which overrides the variable's default"
+        correct: true
+      - "As a `--set *.args.VERSION=…` override"
+      - "As a `--build-arg` added to every target"
+      - "It does not; `vars` only works with metadata templates"
+    explain: "`prepare` prints it under **Set envs** next to `BUILDKIT_MULTI_PLATFORM` and `BUILDX_BAKE_GIT_AUTH_TOKEN`. Bake reads an HCL variable's value from the environment variable of the same name."
+
 practical:
   intro: Starting resets the sandbox. Each task works under /root/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
   tasks:
