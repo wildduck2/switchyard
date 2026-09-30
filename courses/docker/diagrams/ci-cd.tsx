@@ -270,3 +270,87 @@ export function BuildResultPaths({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+export function RegistryCopyPaths({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 850 330"
+      label="Three panels. First, every tag in build-push-action: BuildKit in the builder fetches the credentials of each registry from the client and pushes the layers and the same index to localhost:5000 and localhost:5001. Second, imagetools create after the push: the buildx client on the runner reads the index, its images and attestation manifests from localhost:5000 and writes them to localhost:5001 with the runner's logins; signatures on the index are not looked up, and on registries without the referrers API the copied ones are not linked. Third, oras cp -r: the oras client copies the index and the signatures that refer to it, and writes the sha256-digest fallback tag in the destination"
+      caption={caption}
+    >
+      <rect x={4} y={36} width={272} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={140} y={26} bold size={13}>
+        every tag in build-push-action
+      </Text>
+      <Box x={40} y={52} w={200} h={56} tone="accent" label="BuildKit" sub="in the builder" />
+      <Box x={20} y={236} w={112} h={56} label="localhost:5000" sub="index + layers" mono />
+      <Box x={148} y={236} w={112} h={56} label="localhost:5001" sub="index + layers" mono />
+      <Arrow
+        points={[
+          [90, 110],
+          [76, 234],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [190, 110],
+          [204, 234],
+        ]}
+        tone="success"
+      />
+      <Text x={140} y={150} muted size={11}>
+        credentials per registry,
+      </Text>
+      <Text x={140} y={166} muted size={11}>
+        layers uploaded to each
+      </Text>
+      <rect x={290} y={36} width={272} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={426} y={26} bold size={13}>
+        imagetools create
+      </Text>
+      <Box x={306} y={52} w={240} h={48} label="localhost:5000" sub="index, images, attestations" mono />
+      <Box x={326} y={140} w={200} h={52} tone="accent" label="buildx client" sub="the runner's logins" />
+      <Box x={306} y={236} w={240} h={56} tone="success" label="localhost:5001" sub="same index digest" mono />
+      <Arrow
+        points={[
+          [426, 102],
+          [426, 138],
+        ]}
+      />
+      <Arrow
+        points={[
+          [426, 194],
+          [426, 234],
+        ]}
+        tone="success"
+      />
+      <Text x={426} y={310} muted size={11}>
+        signatures: not carried
+      </Text>
+      <rect x={576} y={36} width={270} height={286} rx={10} className="fill-none stroke-border" strokeDasharray="4 4" />
+      <Text x={711} y={26} bold size={13}>
+        oras cp -r
+      </Text>
+      <Box x={592} y={52} w={238} h={48} label="localhost:5000" sub="index + its referrers" mono />
+      <Box x={612} y={140} w={198} h={52} tone="accent" label="oras client" sub="follows the digest's referrers" />
+      <Box x={592} y={236} w={238} h={56} tone="success" label="localhost:5001" sub="index, signature, sha256-… tag" mono />
+      <Arrow
+        points={[
+          [711, 102],
+          [711, 138],
+        ]}
+      />
+      <Arrow
+        points={[
+          [711, 194],
+          [711, 234],
+        ]}
+        tone="success"
+      />
+      <Text x={711} y={310} muted size={11}>
+        only the copied digest's referrers
+      </Text>
+    </Figure>
+  )
+}

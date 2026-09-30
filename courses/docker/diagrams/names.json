@@ -144,6 +144,7 @@
   "docker-in-ci",
   "promote-digest",
   "build-result-paths",
+  "registry-copy-paths",
   "k8s-concepts-map",
   "kind-node",
   "probes",

@@ -726,6 +726,9 @@ modules:
       - id: promote-by-digest
         title: "Promote by digest"
         objective: "Promote the image you tested from one environment to the next by its digest, with its attestations and signatures."
+      - id: several-registries
+        title: "Several registries in one workflow"
+        objective: "Push one build to two registries, copy an image between registries and know what the copy leaves behind, log in with registry-auth and scope, and update a Docker Hub description from the README."
   - id: swarm-fundamentals
     aliases: [swarm]
     part: Production and orchestration

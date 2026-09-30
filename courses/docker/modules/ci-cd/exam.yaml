@@ -452,6 +452,46 @@ questions:
       - "Only a pull request would fail"
     explain: "`docker buildx build --call check` exits 1 when a check reports a warning, and the action fails the step."
 
+  - id: e-copy-login
+    question: "A workflow pushes `user/app:1` to Docker Hub, then runs `docker buildx imagetools create --tag ghcr.io/user/app:1 user/app:1`. Which logins does the copy step need?"
+    options:
+      - text: "Both registries, on the runner: the buildx client reads from one and writes to the other"
+        correct: true
+      - "Only ghcr.io; the builder already has Docker Hub's"
+      - "None, the builder copies with the build's credentials"
+      - "Only Docker Hub"
+    explain: "imagetools create does not use the builder. It copies through the client with the credentials in the runner's `config.json`."
+
+  - id: e-prefer-index
+    question: "Which flag makes `docker buildx imagetools create` copy a single image manifest without wrapping it in a new index?"
+    options:
+      - text: "`--prefer-index=false`"
+        correct: true
+      - "`--platform linux/amd64`"
+      - "`--append`"
+      - "`--dry-run`"
+    explain: "`--prefer-index` defaults to true, so a single source manifest becomes an index with a new digest."
+
+  - id: e-registry-auth-mix
+    question: "A login-action step sets both `registry: ghcr.io` and `registry-auth`. What happens?"
+    options:
+      - text: "The step fails with `Cannot use registry-auth with other inputs`"
+        correct: true
+      - "It logs in to ghcr.io and to every registry in the list"
+      - "`registry` is ignored"
+      - "`registry-auth` is ignored"
+    explain: "`registry-auth` excludes `registry`, `username`, `password`, `scope` and `ecr`; only `logout` may be set beside it."
+
+  - id: e-url-completion
+    question: "How do you keep dockerhub-description from rewriting the README's relative links?"
+    options:
+      - text: "Leave `enable-url-completion` out"
+        correct: true
+      - "Set `enable-url-completion: false`"
+      - "Set `image-extensions` to an empty string"
+      - "Set `readme-filepath: README.md` without `./`"
+    explain: "The action reads the input with `Boolean()`, so the string \"false\" turns completion on."
+
 practical:
   intro: Starting resets the sandbox. Each task works under /root/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
   tasks:
