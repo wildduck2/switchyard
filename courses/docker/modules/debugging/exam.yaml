@@ -627,6 +627,96 @@ questions:
       - Two points, one from each program, named the same
       - Nothing at all, because plugins are not measured
     explain: The CLI passes the endpoint and docker.cli.cobra.command_path to the plugin and does not time plugin commands. Plugins built on the CLI's library, like buildx and compose, report on their own.
+  - id: e-mem-percent-limit
+    question: "A container runs with `-m 256m`, and `docker stats` shows `MEM USAGE / LIMIT` as `128MiB / 256MiB` on a machine with 8 GB. What does `MEM %` show?"
+    options:
+      - text: "50.00%, the usage as a share of the container's limit"
+        correct: true
+      - "1.56%, the usage as a share of the machine's memory"
+      - "--, because a limit is set"
+      - "100%, since the container has a limit"
+    explain: MEM % divides the usage by the LIMIT column, which is the container's limit when it has one.
+
+  - id: e-block-io-order
+    question: "`docker stats` shows `BLOCK I/O  1.2GB / 0B` for a database container. What does it mean?"
+    options:
+      - text: It read 1.2 GB from block devices and has written nothing to them yet
+        correct: true
+      - It wrote 1.2 GB and read nothing
+      - It received 1.2 GB over the network
+      - It holds 1.2 GB of page cache
+    explain: The pair is read / written. Writes appear only once the kernel flushes them to disk.
+
+  - id: e-net-host
+    question: "A container with `--network host` serves heavy traffic, yet `docker stats` shows `NET I/O  0B / 0B`. Why?"
+    options:
+      - text: Docker counts only the interfaces it creates for the container's networks, and a host-network container has none
+        correct: true
+      - Host networking disables all statistics
+      - The traffic is counted under BLOCK I/O
+      - The container is paused
+    explain: The traffic goes through the host's own interfaces and is counted there.
+
+  - id: e-stats-script
+    question: "A cron job runs `docker stats --format '{{.Name}} {{.CPUPerc}}' > usage.txt`. It never finishes, and the file is full of escape codes. What fixes it?"
+    options:
+      - text: "Add `--no-stream`, which takes one reading per container and exits"
+        correct: true
+      - "Add `--no-trunc`"
+      - "Use `--format json`"
+      - "Redirect stderr too"
+    explain: Without --no-stream the CLI redraws every 500 ms with cursor codes until it is stopped.
+
+  - id: e-top-forest
+    question: "`docker top web f` fails with `ps: exit status 1`. What works instead?"
+    options:
+      - text: "`docker top web axf`, which selects every process so the daemon can filter the container's"
+        correct: true
+      - "`docker top web -f`"
+      - "`docker exec web ps f`, since docker top cannot draw trees"
+      - "`docker top --tree web`"
+    explain: ps refuses a tree with -q, and the retry without -q selects the daemon's own terminal processes, which is none.
+
+  - id: e-top-pid-column
+    question: "Why does `docker top app -o ppid,args` fail with `Couldn't find PID field in ps output`?"
+    options:
+      - text: The daemon runs ps on the host and needs a column titled PID to keep only the container's lines
+        correct: true
+      - ppid is not a valid ps column
+      - docker top only accepts -ef
+      - The image has no ps
+    explain: "Add pid: `docker top app -o pid,ppid,args`."
+
+  - id: e-ps-size-auto
+    question: "`docker ps --format '{{.Names}} {{.Size}}'` is slow on a busy host, though `-s` was not given. Why?"
+    options:
+      - text: The CLI sees .Size in the template and asks the daemon for sizes, which walks every writable layer
+        correct: true
+      - --format always computes every field
+      - .Size reads the image registry
+      - It is not slower; sizes are cached
+    explain: "`--size=false` turns the automatic request off, and .Size then prints 0B."
+
+  - id: e-df-verbose-format
+    question: "What does `docker system df -v --format json` print?"
+    options:
+      - text: One JSON document with the lists Images, Containers, Volumes and BuildCache
+        correct: true
+      - The same four summary lines as without -v
+      - An error, since -v and --format cannot be combined
+      - The verbose tables, ignoring --format
+    explain: The reference says --format has no effect with -v; the CLI does use it.
+
+  - id: e-reclaim-shared
+    question: "Images `base` and `app` (built FROM base) share 13 MB and have no containers. How does `docker system df` count that 13 MB?"
+    options:
+      - text: Not at all in RECLAIMABLE, which adds only each unused image's unique size, although removing both frees it
+        correct: true
+      - Twice, once per image
+      - Once, as reclaimable
+      - As build cache
+    explain: RECLAIMABLE can be less than what removing the unused images frees.
+
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
   tasks:
