@@ -382,3 +382,73 @@ export function AwsBatch({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** The path a line takes to a logging plugin, and the calls the daemon makes over the plugin's socket */
+export function LogPlugin({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 320"
+      label="The container's output goes into a buffer of about 1 MB per stream; the copier cuts it into lines and pieces of up to 16 KiB; non-blocking mode adds a ring buffer; the driver writes each entry, a 4-byte size and a LogEntry, to a FIFO of 64 KiB that the plugin reads; separately, dockerd calls Capabilities, StartLogging, StopLogging and ReadLogs over the plugin's Unix socket"
+      caption={caption}
+    >
+      <Box x={10} y={60} w={100} h={60} tone="muted" label="container" sub="stdout, stderr" />
+      <Arrow
+        points={[
+          [110, 90],
+          [130, 90],
+        ]}
+        tone="strong"
+      />
+      <Box x={130} y={60} w={110} h={60} tone="plain" label="buffer" sub="about 1 MB" />
+      <Arrow
+        points={[
+          [240, 90],
+          [260, 90],
+        ]}
+        tone="strong"
+      />
+      <Box x={260} y={60} w={110} h={60} tone="plain" label="copier" sub="lines, 16 KiB" />
+      <Arrow
+        points={[
+          [370, 90],
+          [390, 90],
+        ]}
+        tone="strong"
+      />
+      <Box x={390} y={60} w={110} h={60} tone="plain" dashed label="ring buffer" sub="non-blocking only" />
+      <Arrow
+        points={[
+          [500, 90],
+          [520, 90],
+        ]}
+        tone="strong"
+      />
+      <Box x={520} y={60} w={120} h={60} tone="strong" label="FIFO" sub="64 KiB, [size][entry]" />
+      <Arrow
+        points={[
+          [640, 90],
+          [660, 90],
+        ]}
+        tone="strong"
+      />
+      <Box x={660} y={50} w={90} h={200} tone="accent" label="plugin" sub="lablog.py" />
+      <Box x={240} y={180} w={300} h={60} tone="plain" label="dockerd" sub="Capabilities · StartLogging · StopLogging · ReadLogs" />
+      <Arrow
+        points={[
+          [540, 210],
+          [660, 210],
+        ]}
+        tone="muted"
+        dashed
+        label="HTTP on the socket"
+        labelAt={[600, 200]}
+      />
+      <Text x={380} y={282} muted size={11}>
+        a full FIFO stops the copier; a full buffer stops the container (mode=blocking)
+      </Text>
+      <Text x={380} y={304} muted size={11}>
+        10 s after the container exits, the daemon closes the FIFO: lines not yet written are lost
+      </Text>
+    </Figure>
+  )
+}

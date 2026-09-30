@@ -3,8 +3,8 @@ title: "[[debugging]] exam: Debugging and observability"
 intro: |
   The practical part gives you containers to investigate and one to repair, graded by what you find and fix.
 passPercent: 80
-minutes: 28
-draw: 22
+minutes: 30
+draw: 24
 
 questions:
   - id: e-captured
@@ -500,6 +500,69 @@ questions:
       - One with all three lines
       - None, because raw needs a source type
     explain: The raw format skips empty and blank lines, which HEC refuses; inline and json send the empty line as "".
+  - id: e-plugin-typo
+    question: "`docker run --log-driver lablg busybox true` has a typo in the driver's name, and nothing called lablg is installed. What happens?"
+    options:
+      - text: It waits about 15 seconds, then fails with plugin "lablg" not found
+        correct: true
+      - It fails at once with an unknown log driver error
+      - It starts the container with the daemon's default driver
+      - It waits until a plugin called lablg appears
+    explain: A name that is not a built-in driver is looked up as a plugin, with retries 1, 2, 4 and 8 seconds apart before the daemon gives up.
+  - id: e-plugin-caps
+    question: Which answer to /LogDriver.Capabilities makes the daemon call the plugin's ReadLogs for docker logs?
+    options:
+      - text: '{"Cap": {"ReadLogs": true}}'
+        correct: true
+      - '{"ReadLogs": true}'
+      - '{"Implements": ["ReadLogs"]}'
+      - An empty answer; the daemon tries ReadLogs by default
+    explain: 'The daemon decodes the answer into a struct whose Cap field holds ReadLogs. The docs'' {"ReadLogs": true} leaves Cap empty, so the daemon''s own cache serves docker logs.'
+  - id: e-plugin-newline
+    question: A plugin sends each stored line back from ReadLogs exactly as it got it from the FIFO. What does docker logs print for a container that wrote two lines?
+    options:
+      - text: Both lines run together on one line
+        correct: true
+      - The two lines, one per line
+      - Nothing, because the entries lack a newline
+      - An error decoding the log message
+    explain: The daemon cuts lines at the newline and drops it before writing the entry, and prints ReadLogs' lines as they come. The plugin must add the newline back to whole lines.
+  - id: e-plugin-slow
+    question: A logging plugin reads slowly. A container writes 100,000 short lines and exits. What does the default mode=blocking do?
+    options:
+      - text: It waits up to 10 seconds for the lines to be sent, then closes the FIFO; the rest are lost and counted as failed writes
+        correct: true
+      - It waits until the plugin has read every line
+      - It drops lines once the 64 KiB FIFO is full
+      - It keeps the container running until the plugin catches up
+    explain: The container exits once its output fits in the daemon's 1 MB buffer. The copier then gets 10 seconds; afterwards each write fails, and the daemon logs at most 333 such errors a second.
+  - id: e-plugin-dead-rm
+    question: A logging plugin crashed while a busy container was writing to it. Why does docker rm -f on that container hang?
+    options:
+      - text: A write to the full FIFO holds the driver's lock, and closing the driver needs the same lock
+        correct: true
+      - The daemon waits for StopLogging to succeed before removing any container
+      - docker rm -f waits for the plugin to restart
+      - The container ignores SIGKILL while its output is blocked
+    explain: Nothing times out there. Reading the FIFO in /run/docker/logging, or starting the plugin again, lets the write finish and the removal go on.
+  - id: e-plugin-alias
+    question: Why install a plugin with docker plugin install --alias shipper registry.example.com/acme/shipper:2.1?
+    options:
+      - text: So containers can name the driver shipper instead of the full reference with its tag
+        correct: true
+      - So the plugin can be upgraded, which needs an alias
+      - So the plugin runs without asking for privileges
+      - So two versions of the same plugin can run from one rootfs
+    explain: Without an alias the driver's name is the whole reference, tag included unless it is latest, and it ends up in every container's LogConfig.Type.
+  - id: e-plugin-upgrade
+    question: A script runs docker plugin upgrade --grant-all-permissions shipper registry.example.com/acme/shipper:2.2 with no terminal and nothing on standard input, and checks the exit code. What happens?
+    options:
+      - text: The CLI asks whether the images may differ, reads no answer, changes nothing and exits 0
+        correct: true
+      - The upgrade succeeds, because --grant-all-permissions answers every question
+      - It fails with a non-zero exit code
+      - It upgrades and enables the plugin
+    explain: The "Plugin images do not match, are you sure?" question is separate from the privileges one. Answer it with y on standard input, or pass --skip-remote-check.
 
 practical:
   intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.

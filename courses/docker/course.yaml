@@ -460,6 +460,9 @@ modules:
       - id: cloud-logging-drivers
         title: "awslogs, Splunk, gcplogs and etwlogs"
         objective: "Configure awslogs and splunk against local stand-ins, read the API calls and events they send, and predict which checks stop a container and where lines go when the service fails."
+      - id: logging-plugins
+        title: "Logging plugins"
+        objective: "Run a logging plugin, read the calls and entries the daemon sends it, predict what a slow, dead or failing plugin costs, and build, push, install and upgrade one as a managed plugin."
       - id: inspect-and-templates
         title: "Inspect and Go templates"
         objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."

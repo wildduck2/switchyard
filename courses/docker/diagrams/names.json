@@ -56,6 +56,7 @@
   "compose-bridge-flow",
   "aws-batch",
   "log-delivery",
+  "log-plugin",
   "log-flow",
   "log-rotation",
   "debug-sidecar",
