@@ -567,6 +567,66 @@ questions:
       - "`docker compose pull --include-deps`"
     explain: "`--lock-image-digests` leaves steps out of its override file and warns, because a `pre_start` list in a second file adds steps instead of changing them."
 
+  - id: e-cb-print
+    question: "Which command shows the Bake definition Compose would build from, without building?"
+    options:
+      - text: "`docker compose build --print`"
+        correct: true
+      - "`docker compose config --format json`"
+      - "`docker compose build --dry-run`"
+      - "`docker buildx bake --print`"
+    explain: "`--print` writes the JSON Compose would pipe into `docker buildx bake --file -`: one target per service, with absolute contexts, tags, labels and output. `config` shows the Compose model, not the Bake file."
+
+  - id: e-cb-image-build
+    question: "A service has `image: registry.example.com/team/api:1` and `build: .`, no `pull_policy`, and no local image. The tag exists in the registry. What does `docker compose up` do?"
+    options:
+      - text: "Pulls the registry's image and runs it, without building"
+        correct: true
+      - "Builds from the Dockerfile, because the service has `build`"
+      - "Pulls, then builds on top of the pulled image"
+      - "Fails, because `image` and `build` conflict"
+    explain: "With `image` and `build`, `up` uses a local image, else pulls, and builds only when the pull fails. `up --build` or `pull_policy: build` build instead."
+
+  - id: e-cb-inline
+    question: "`dockerfile_inline` contains `RUN echo \"$${GREETING}\"` and `args` sets `GREETING: hi`. What does the step print?"
+    options:
+      - text: "`hi`"
+        correct: true
+      - "An empty line, with a warning that GREETING is not set"
+      - "`$${GREETING}`"
+      - "`${GREETING}`"
+    explain: "Compose turns `$$` into `$`, so the Dockerfile has `${GREETING}`, which the builder fills in from the build argument. With one `$`, Compose would have replaced it with an empty string first."
+
+  - id: e-cb-args
+    question: "`args` lists `- REGION` with no value, `.env` sets `REGION=eu`, and the shell sets `REGION=us`. Which value does `docker compose build` pass?"
+    options:
+      - text: "`us`"
+        correct: true
+      - "`eu`"
+      - "An empty string"
+      - "None: Compose asks for it"
+    explain: "An argument without a value takes Compose's environment: the shell first, then `.env`. `--build-arg REGION=…` would win over both."
+
+  - id: e-cb-labels
+    question: "Where do labels go that should be on the image, not on the container?"
+    options:
+      - text: "Under `build.labels`"
+        correct: true
+      - "Under the service's `labels`"
+      - "Under `build.args`"
+      - "Under `deploy.labels`"
+    explain: "`build.labels` become `LABEL`s of the built image, next to Compose's three project labels. The service's `labels` are set on the container when it is created."
+
+  - id: e-cb-network
+    question: "A build sets `network: shop_default`, the project's network, and runs with BuildKit. What happens?"
+    options:
+      - text: "The build fails: BuildKit accepts only `default`, `none` and `host`"
+        correct: true
+      - "The `RUN` steps join `shop_default` and can reach the other services"
+      - "The key is ignored and the build uses the default network"
+      - "Compose creates the network first, then builds"
+    explain: "The message is `network mode \"shop_default\" not supported by buildkit`. Only the classic builder joins a named network, and a build never joins the project's networks through Compose."
+
 practical:
   intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/cid/exam.
   tasks:

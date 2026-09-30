@@ -57,6 +57,8 @@
   "compose-project-name",
   "compose-bridge-flow",
   "compose-oci-artifact",
+  "compose-build-bake",
+  "compose-build-image-rules",
   "compose-option-sources",
   "compose-recreate",
   "aws-batch",

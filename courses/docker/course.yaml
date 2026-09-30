@@ -436,6 +436,9 @@ modules:
       - id: secrets-and-configs
         title: "Secrets and configs"
         objective: "Deliver passwords and configuration as files instead of environment variables."
+      - id: compose-build
+        title: "The build section, key by key"
+        objective: "Describe a service's build in `compose.yaml`, and predict whether and how Compose builds its image."
       - id: compose-watch
         title: "Live development with watch"
         objective: "Sync, restart or rebuild services as you edit with `docker compose watch`."

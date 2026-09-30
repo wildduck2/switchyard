@@ -616,3 +616,127 @@ export function ComposeOciArtifact({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** Compose turns the build sections into one Bake definition and runs buildx bake; the classic builder is only a fallback */
+export function ComposeBuildBake({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="Compose writes one Bake target per service with a build section into a JSON Bake definition, which docker compose build --print shows; it runs docker buildx bake --file - with a metadata file and fs.read permissions for each local context; BuildKit builds every target in one session and loads the images into the image store with output type=docker; Compose reads the image digests back from the metadata file. With DOCKER_BUILDKIT=0 or no buildx plugin, the classic builder builds one service at a time instead"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={180} h={60} tone="plain" label="compose.yaml" sub="services with build" mono />
+      <Arrow
+        points={[
+          [190, 50],
+          [250, 50],
+        ]}
+      />
+      <Box x={250} y={20} w={220} h={60} tone="accent" label="Bake definition" sub="one target per service" />
+      <Text x={360} y={100} muted size={11}>
+        build --print shows it
+      </Text>
+      <Arrow
+        points={[
+          [470, 50],
+          [520, 50],
+        ]}
+      />
+      <Box x={520} y={20} w={230} h={60} tone="strong" label="docker buildx bake --file -" sub="--metadata-file, --allow fs.read" mono />
+      <Arrow
+        points={[
+          [635, 80],
+          [635, 130],
+        ]}
+      />
+      <Box x={520} y={130} w={230} h={56} tone="plain" label="BuildKit" sub="all targets in one session" />
+      <Arrow
+        points={[
+          [635, 186],
+          [635, 230],
+        ]}
+      />
+      <Box x={520} y={230} w={230} h={56} tone="accent" label="image store" sub="output type=docker" />
+      <Arrow
+        points={[
+          [520, 158],
+          [470, 158],
+        ]}
+      />
+      <Box x={250} y={130} w={220} h={56} tone="plain" label="Compose" sub="reads the digests back" />
+      <Arrow
+        points={[
+          [100, 80],
+          [100, 230],
+        ]}
+      />
+      <Text x={160} y={160} muted size={11}>
+        fallback
+      </Text>
+      <Box x={10} y={230} w={230} h={56} tone="plain" label="classic builder" sub="DOCKER_BUILDKIT=0 or no buildx" />
+    </Figure>
+  )
+}
+
+/** What up does for a service with image and build, and the three ways to force a build */
+export function ComposeBuildImageRules({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="For a service with image and build, up without --build uses the image if it is in the local store; otherwise it pulls it, and runs the pulled image if the pull works; if the pull fails, because the tag is not in the registry or the registry is unreachable, it shows a warning and builds. pull_policy: build builds on every up, up --build builds this time, and docker compose build always builds"
+      caption={caption}
+    >
+      <Box x={10} y={20} w={170} h={56} tone="strong" label="up" sub="image + build" />
+      <Arrow
+        points={[
+          [180, 48],
+          [220, 48],
+        ]}
+      />
+      <Box x={220} y={20} w={170} h={56} tone="plain" label="in the local store?" />
+      <Text x={410} y={40} muted size={11}>
+        yes
+      </Text>
+      <Arrow
+        points={[
+          [390, 48],
+          [430, 48],
+        ]}
+      />
+      <Box x={430} y={20} w={140} h={56} tone="accent" label="use it" sub="no pull, no build" />
+      <Text x={330} y={100} muted size={11}>
+        no
+      </Text>
+      <Arrow
+        points={[
+          [305, 76],
+          [305, 120],
+        ]}
+      />
+      <Box x={220} y={120} w={170} h={56} tone="plain" label="pull" />
+      <Text x={410} y={140} muted size={11}>
+        found
+      </Text>
+      <Arrow
+        points={[
+          [390, 148],
+          [430, 148],
+        ]}
+      />
+      <Box x={430} y={120} w={140} h={56} tone="accent" label="run the pulled image" sub="not your Dockerfile" />
+      <Text x={360} y={200} muted size={11}>
+        not found, unreachable
+      </Text>
+      <Arrow
+        points={[
+          [305, 176],
+          [305, 220],
+        ]}
+      />
+      <Box x={220} y={220} w={170} h={56} tone="accent" label="build" sub="after a warning" />
+      <Box x={600} y={20} w={150} h={56} tone="plain" label="pull_policy: build" sub="builds on every up" mono />
+      <Box x={600} y={120} w={150} h={56} tone="plain" label="up --build" sub="builds this time" mono />
+      <Box x={600} y={220} w={150} h={56} tone="plain" label="compose build" sub="always builds" mono />
+    </Figure>
+  )
+}

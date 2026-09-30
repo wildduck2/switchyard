@@ -63,6 +63,8 @@ The long form exposes everything `docker build` can do:
 
 Without `image:`, Compose names the image `<project>-<service>`.
 
+Every other key of the `build` section, how Compose hands the build to Bake, and what `up` does when a service has both `image` and `build` (it tries to pull the image before it builds) are in the build section lesson of the Compose in depth module.
+
 **When does Compose build?** `docker compose up` builds an image only when it **does not exist yet**. After you change the code, a plain `up -d` keeps using the old image. Use `docker compose up -d --build`, or `docker compose build` first.
 
 ```console
