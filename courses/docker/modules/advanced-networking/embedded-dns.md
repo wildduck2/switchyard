@@ -437,7 +437,7 @@ e65617cd1de2   172.18.0.4
 | `API1` | Names are stored and looked up in lower case, so DNS is case-insensitive as it should be. |
 | `box1` | The hostname is in `DNSNames`. |
 | `api1.` | A trailing dot, meaning "fully qualified", is trimmed. |
-| `3d82f2c61210` | The short ID: the first 12 characters of the container ID. |
+| `e65617cd1de2` | The short ID: the first 12 characters of the container ID. |
 
 How dockerd splits a name with dots, from the source (from the source, `sandbox.go`):
 

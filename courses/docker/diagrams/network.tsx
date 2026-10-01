@@ -104,15 +104,15 @@ export function MultiNetwork({ caption }: { caption?: string }) {
   return (
     <Figure
       viewBox="0 0 760 280"
-      label="web and app share appnet; app and db share the internal backnet; web cannot reach db, and backnet has no route out"
+      label="web and app share frontnet; app and db share the internal backnet; web cannot reach db, and backnet has no route out"
       caption={caption}
     >
-      <Box x={10} y={40} w={400} h={180} tone="accent" label="appnet" align="top" />
+      <Box x={10} y={40} w={400} h={180} tone="accent" label="frontnet" align="top" />
       <Box x={350} y={40} w={400} h={180} tone="warning" dashed label="" align="top" />
       <Text x={640} y={58} bold size={12} mono>
         backnet --internal
       </Text>
-      <Box x={30} y={100} w={140} h={56} tone="plain" label="web" sub="appnet only" />
+      <Box x={30} y={100} w={140} h={56} tone="plain" label="web" sub="frontnet only" />
       <Box x={310} y={100} w={140} h={56} tone="strong" label="app" sub="on both networks" />
       <Box x={590} y={100} w={140} h={56} tone="plain" label="db" sub="backnet only" />
       <Arrow
