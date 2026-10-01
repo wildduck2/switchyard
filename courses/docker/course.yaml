@@ -346,10 +346,10 @@ modules:
         objective: "Take the default bridge apart from docker0 to a container's veth, show who reaches an unpublished port and how traffic leaves, move running containers on and off it, read and remove legacy links, and configure it in daemon.json without breaking it."
       - id: user-defined-bridges
         title: "User-defined bridge networks"
-        objective: "Create a network where containers find each other by name and alias."
+        objective: "Create networks where containers find each other by name and alias, plan their subnets, ranges, gateways and fixed addresses, use every bridge driver option, and list, filter, remove and prune networks without stranding stopped containers."
       - id: multiple-and-internal-networks
         title: "Multiple networks and internal networks"
-        objective: "Build a front/back topology where only chosen containers reach the backend."
+        objective: "Put containers on several networks with repeated --network flags, the long syntax and network connect, choose which network gives the default route with gw-priority, build a front and back layout, and predict what internal networks block, including published ports, host services, the isolated gateway mode and Compose's internal: true."
       - id: dns-and-hosts
         title: "DNS, hostnames, and hosts entries"
         objective: "Predict and control /etc/hostname, /etc/hosts and /etc/resolv.conf on every network mode: --hostname, --add-host with host-gateway, --dns flags, daemon defaults, Compose and builds."
@@ -358,7 +358,7 @@ modules:
         objective: "Run containers in the host's network namespace, with loopback only, or in another container's namespace, and know what each shares, refuses and costs, in the CLI and in Compose."
       - id: exposure-and-publishing
         title: "Exposure and publishing decisions"
-        objective: "Publish only what outside clients need and keep internal services unpublished."
+        objective: "Prove who reaches unpublished and published ports, choose the address for each binding, see why INPUT rules miss published ports, block remote clients in DOCKER-USER by the original port without breaking replies, and audit a host with docker ps filters, ss and a scan from another machine, in Docker and Compose."
   - id: advanced-networking
     part: Data and networks
     title: "Advanced networking"

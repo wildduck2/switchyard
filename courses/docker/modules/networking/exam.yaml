@@ -225,7 +225,7 @@ questions:
         correct: true
       - The network becomes normal
       - The container fails to start
-    explain: Internal networks cannot be reached from outside.
+    explain: "Ports are published through the endpoint that gives the container its default route, and an internal network gives none. `-p` is accepted without a warning; connecting an ordinary network publishes the port."
 
   - id: e-hostname
     question: A container runs with `--name db1 --hostname primary` on a user-defined network. Which names can other containers on that network use to reach it?
@@ -425,7 +425,7 @@ questions:
       - ufw only filters UDP
       - Docker disables ufw
       - Published ports use IPv6 only
-    explain: Do not publish internal services, or bind them to 127.0.0.1.
+    explain: "The DNAT rule in the nat table's PREROUTING sends the packet to the container's address, so it is forwarded and never enters INPUT, where ufw's rules are. Don't publish internal services, bind them to 127.0.0.1, or filter in DOCKER-USER."
 
   - id: e-expose
     question: What does `EXPOSE 5432` in an image do for security on its own?
@@ -436,6 +436,126 @@ questions:
       - Blocks every other port
       - Publishes to localhost
     explain: Only `-p` and `-P` publish.
+
+  - id: e-named-subnet
+    question: "The node's LAN is `172.19.0.0/16`. What does `docker network create --subnet 172.19.5.0/24 inlan` do?"
+    options:
+      - It fails because the subnet overlaps the LAN
+      - Docker picks another subnet instead
+      - text: "It creates the network, and the node's more specific route sends `172.19.5.x` into the new bridge instead of onto the LAN"
+        correct: true
+      - It creates the network without a route
+    explain: "Docker checks routes only when it picks a subnet itself. A subnet you name is accepted as given."
+
+  - id: e-opt-ignored
+    question: "What does the bridge driver do with an option key it doesn't know, such as a misspelled `-o com.docker.network.bridge.enable_icc_=false`?"
+    options:
+      - Refuses to create the network
+      - text: Ignores it, so the network is created with the default behaviour
+        correct: true
+      - Applies the closest known option
+      - Warns on stderr and applies it anyway
+    explain: "The key is stored in `Options` and nothing reads it. Check the result with `docker network inspect` and a test, not only the exit status."
+
+  - id: e-stopped-network-rm
+    question: "The only container on the network `jobs` has exited. What does `docker network prune -f` do with `jobs`?"
+    options:
+      - Keeps it, because a container still refers to it
+      - text: Removes it; a stopped container holds no endpoint on the network
+        correct: true
+      - Removes the container too
+      - Asks which container to move
+    explain: "The container keeps the old network's ID and fails to start with `network ... not found`, even after a network with the same name is created, until it is disconnected and connected again."
+
+  - id: e-route-by-name
+    question: "A container is on the ordinary networks `zeta` and `beta`, with no `gw-priority`. Which network's gateway is its default route?"
+    options:
+      - "The one given first with `--network`"
+      - text: "`beta`'s, the network whose name sorts first"
+        correct: true
+      - The newest network's
+      - Both, with equal weight
+    explain: "With equal priority, gateways and internal flags, the endpoints are sorted by network name. Set `gw-priority` to choose on purpose."
+
+  - id: e-gw-priority
+    question: "How do you make `frontnet` give a container its default route, whatever other networks it joins later with default settings?"
+    options:
+      - Name the network so it sorts first
+      - "Give `--network frontnet` first"
+      - text: "Connect it with `gw-priority=1` (`--network name=frontnet,gw-priority=1` or `docker network connect --gw-priority 1`)"
+        correct: true
+      - Make the other networks internal
+    explain: "The default priority is 0, and the highest wins. A negative priority keeps a network from ever giving the default route."
+
+  - id: e-internal-host-service
+    question: "A service on the host listens on `0.0.0.0:7070`. Can a container on an internal network reach it?"
+    options:
+      - No, internal networks reach nothing outside their subnet
+      - text: "Yes, at the network's gateway address, which belongs to the host; the isolated gateway mode removes that address"
+        correct: true
+      - Only if the port is published
+      - Only through the embedded DNS server
+    explain: "DOCKER-INTERNAL drops forwarded traffic. Traffic to the host's own gateway address is delivered locally and isn't forwarded."
+
+  - id: e-disconnect-last
+    question: "A running container is disconnected from its only network. What happens?"
+    options:
+      - The disconnect is refused
+      - The container is stopped
+      - It is put back on the default bridge
+      - text: It keeps running with only the loopback interface until it is connected to a network again
+        correct: true
+    explain: "A restart doesn't bring the old network back either: the container's network settings are empty."
+
+  - id: e-unpublished-other-host
+    question: "Another machine adds a route to a container subnet through the Docker host and connects to an unpublished port of a container there. What happens?"
+    options:
+      - It connects, because the route is correct
+      - text: "The packets are dropped by a raw-table rule for the container's address, so the connection times out"
+        correct: true
+      - The host answers with connection refused
+      - It works only for ping
+    explain: "Docker adds a `raw PREROUTING` rule per container that drops packets addressed to it which didn't arrive on its network's bridge. Only published ports, on the host's addresses, are reachable from outside."
+
+  - id: e-docker-user-dport
+    question: "web is published with `-p 8080:80`. A rule `iptables -I DOCKER-USER -p tcp --dport 8080 -j DROP` counts no packets. Why?"
+    options:
+      - DOCKER-USER sees only outgoing traffic
+      - text: "DNAT already changed the destination to the container's port 80; match the client's port with `-m conntrack --ctorigdstport 8080`"
+        correct: true
+      - The rule must use `-A`, not `-I`
+      - DOCKER-USER is ignored while ufw is running
+    explain: "`--dport 80` would match, but for port 80 of every container. `--ctorigdstport` reads the connection as the client sent it."
+
+  - id: e-docker-user-replies
+    question: "`iptables -I DOCKER-USER -i eth0 ! -s 192.0.2.2 -j DROP` keeps everyone but 192.0.2.2 away from published ports. What else breaks?"
+    options:
+      - Nothing
+      - Traffic between containers on the same network
+      - text: "The containers' own connections to other machines, whose replies arrive on eth0 from other addresses"
+        correct: true
+      - Access from the host itself
+    explain: "Add `-m state --state RELATED,ESTABLISHED -j ACCEPT` above it, as the docs say, or limit the drop to new connections with `-m conntrack --ctstate NEW`."
+
+  - id: e-ps-publish
+    question: "`docker run -d -p 80 nginx` got host port 32772. Which filter finds it?"
+    options:
+      - "`docker ps --filter publish=80`"
+      - text: "`docker ps --filter publish=32772`, or `--filter expose=80`"
+        correct: true
+      - "`docker ps --filter publish=0.0.0.0:32772`"
+      - "`docker ps --filter port=80`"
+    explain: "The daemon compares `publish` with the host port and `expose` with the container port. A value with `:` is refused."
+
+  - id: e-loopback-bind
+    question: "A container is published with `-p 127.0.0.1:8087:80`. What stops a machine on the same LAN from sending packets for `127.0.0.1:8087` to the host's MAC address?"
+    options:
+      - Nothing; that is why such ports are unsafe
+      - text: "A raw-table rule that drops packets for 127.0.0.1:8087 that didn't arrive on the loopback interface"
+        correct: true
+      - ufw
+      - The container's own firewall
+    explain: "Docker 28 and later add the rule. In older releases, hosts on the same L2 segment could reach ports published to localhost."
 
 practical:
   intro: Starting resets the sandbox, so earlier containers and networks do not get in the way.
