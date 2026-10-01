@@ -367,25 +367,25 @@ modules:
     lessons:
       - id: how-publishing-works
         title: "How publishing works"
-        objective: "Explain DNAT, `docker-proxy`, the userland proxy and the `nat` and `routed` gateway modes."
+        objective: "Read the nat, filter and raw rules and the conntrack entries behind a published port, predict whether DNAT or docker-proxy serves a client and which address the container logs, explain how the Engine holds and allocates host ports, publish without the userland proxy, control masquerading, SNAT and default bind addresses, and reach containers directly with allow-direct-routing, trusted interfaces and the four gateway modes."
       - id: packet-filtering
         title: "Filtering traffic to containers"
-        objective: "Read Docker's iptables and nftables rules and filter traffic in `DOCKER-USER`."
+        objective: "Read every chain Docker writes in the filter, nat and raw tables and follow a connection through their counters, restrict a published port in `DOCKER-USER` by the original client and port without cutting the containers' own connections, explain the `FORWARD` DROP policy, ip-forward, ip-forward-no-drop and iptables false and route between host interfaces under them, then switch to nftables, read docker-bridges, filter in a table of your own at filter - 1 and override Docker's drops with bridge-accept-fwmark."
       - id: ipv6-networks
         title: "IPv6 networks"
-        objective: "Enable IPv6 on the daemon and on a network, and reach a container over IPv6."
+        objective: "Create dual-stack and IPv6-only networks and say where Docker's ULA subnets come from, read what IPv6 gives the bridge and a container, trace IPv6 publishing, masquerading and the raw-table drops, switch to routed mode, configure the default bridge and address pools without breaking the daemon, fix addresses, and predict whether musl or glibc tries IPv6 or IPv4 first."
       - id: macvlan
-        title: "Containers on the LAN with macvlan"
-        objective: "Give containers their own addresses on the parent network with macvlan."
+        title: "macvlan in bridge, private, vepa and passthru modes"
+        objective: "Put containers on the LAN with a MAC address of their own: read the network and the container's link, give the node a shim in bridge mode or a second network with the right gateway priority, predict the missing gateway, random MAC addresses, the dummy parent and --internal, choose between the four modes, carry containers on VLANs and recover a lost VLAN parent, run IPv6 with Docker's addresses or SLAAC with a fixed MAC, stretch one network across a swarm with config-only networks, and declare it in Compose."
       - id: ipvlan
         title: "ipvlan in L2, L3 and L3S modes"
         objective: "Run ipvlan in L2, L3 and L3S modes with one MAC address for every container: give the node a shim in the right mode, predict the missing gateway, the dummy parent, --internal and a lost VLAN parent, route an L3 subnet, put the node's firewall in the path with L3S, isolate containers with private and vepa, run IPv6 with Docker's addresses or SLAAC, and choose between ipvlan and macvlan."
       - id: embedded-dns
         title: "Inside the embedded DNS server"
-        objective: "Explain the embedded DNS server at `127.0.0.11` and configure `--dns`, search domains and options."
+        objective: "Trace a query to `127.0.0.11` through NAT rules to dockerd, predict what it answers and forwards (upstream order, failures, internal networks, the ndots rule), make search domains work in musl and glibc, and diagnose truncation, the 1024-query limit and the debug log."
       - id: network-troubleshooting
         title: "Troubleshooting container networks"
-        objective: "Diagnose connectivity layer by layer with `nsenter`, `tcpdump`, conntrack and netshoot."
+        objective: "Diagnose a failing connection with five questions in order: read sockets with nsenter, ss and /proc (even in images with no tools), test names with getent rather than nslookup, read routes and tell a reset, a timeout and Network unreachable apart, find the dropping rule with counters, conntrack and an nftables trace, read captures on a veth and with -i any, and repair forwarding switched off for one interface, a bridge without its address and a deleted bridge."
   - id: compose
     aliases: [m08]
     part: Multi-container apps

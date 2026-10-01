@@ -81,7 +81,7 @@ import { CapstoneArch, RebalanceOrder, ReleaseFlow, ReleasePipeline } from "./ca
 import { BuildResultPaths, DockerInCi, GithubBuilderJobs, ImagePipeline, PromoteDigest, RegistryCopyPaths } from "./ci-cd"
 import { K8sConceptsMap, KindNode, Probes, PullPolicy } from "./kubernetes"
 import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
-import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, PublishPath } from "./advanced-network"
+import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, NftForwardHook, PublishPath } from "./advanced-network"
 import { CgroupTree, EngineChain, NamespaceViews, OciLayout, OverlayMount } from "./internals"
 import { ImageMount, ImageStore, MountTypes, VolumeBackup, VolumeOptions, WritableLayer } from "./storage"
 import { RollingUpdate, RoutingMesh, SwarmCluster } from "./swarm"
@@ -207,6 +207,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "overlay-mount": OverlayMount,
   "publish-path": PublishPath,
   "forward-chains": ForwardChains,
+  "nft-forward-hook": NftForwardHook,
   "macvlan-lan": MacvlanLan,
   "ipvlan-modes": IpvlanModes,
   "dns-path": DnsPath,
