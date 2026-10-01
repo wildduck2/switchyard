@@ -116,6 +116,7 @@
   "overlay-mount",
   "publish-path",
   "forward-chains",
+  "nft-forward-hook",
   "macvlan-lan",
   "ipvlan-modes",
   "dns-path",

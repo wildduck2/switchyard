@@ -5,7 +5,7 @@ export function PublishPath({ caption }: { caption?: string }) {
   return (
     <Figure
       viewBox="0 0 760 330"
-      label="A request from node2 to node1:8080 is rewritten by a DNAT rule in nat PREROUTING to 172.17.0.2:80, passes the filter FORWARD chain and crosses docker0 to the container. A request to localhost:8080 on node1 itself is answered by docker-proxy, which opens its own connection to the container"
+      label="A request from node2 to node1:8080 is rewritten by a DNAT rule in nat PREROUTING to 172.17.0.2:80, passes the filter FORWARD chain and crosses docker0 to the container. A request to localhost:8080 on node1 itself, or from a container on the same bridge, is answered by docker-proxy, which opens its own connection to the container"
       caption={caption}
     >
       <Box x={10} y={50} w={140} h={56} tone="plain" label="node2" sub="curl node1:8080" />
@@ -60,10 +60,10 @@ export function PublishPath({ caption }: { caption?: string }) {
         from outside: the packet is rewritten, the client address is kept
       </Text>
       <Text x={380} y={174} muted size={11}>
-        from the node: a proxy process relays it
+        from the loopback or the same bridge: docker-proxy relays it
       </Text>
       <Text x={380} y={314} muted size={11}>
-        with "userland-proxy": false, the node's own requests take the DNAT path too (nat OUTPUT) and no proxy runs
+        with "userland-proxy": false, those take the DNAT path too (nat OUTPUT, hairpin) and no proxy runs
       </Text>
     </Figure>
   )
@@ -72,7 +72,7 @@ export function PublishPath({ caption }: { caption?: string }) {
 /** Docker's filter chains for forwarded traffic, with DOCKER-USER first */
 export function ForwardChains({ caption }: { caption?: string }) {
   const rows = [
-    { y: 10, label: "DOCKER-CT", sub: "replies to known connections: accept", tone: "success" as const },
+    { y: 10, label: "DOCKER-CT", sub: "established connections into a bridge: accept", tone: "success" as const },
     { y: 76, label: "DOCKER-INTERNAL", sub: "into or out of internal networks: drop", tone: "danger" as const },
     { y: 142, label: "DOCKER-BRIDGE → DOCKER", sub: "published ports: accept; the rest: drop", tone: "plain" as const },
     { y: 208, label: "-i docker0 -j ACCEPT", sub: "leaving a bridge: accept", tone: "success" as const },
@@ -80,7 +80,7 @@ export function ForwardChains({ caption }: { caption?: string }) {
   return (
     <Figure
       viewBox="0 0 760 330"
-      label="Forwarded packets enter FORWARD, which jumps to DOCKER-USER first and then to DOCKER-FORWARD. DOCKER-FORWARD accepts replies in DOCKER-CT, drops traffic to internal networks in DOCKER-INTERNAL, accepts published ports and drops the rest in DOCKER-BRIDGE and DOCKER, and accepts traffic leaving a bridge"
+      label="Forwarded packets enter FORWARD, which jumps to DOCKER-USER first and then to DOCKER-FORWARD. DOCKER-FORWARD accepts established connections in DOCKER-CT, drops traffic to internal networks in DOCKER-INTERNAL, accepts published ports and drops the rest in DOCKER-BRIDGE and DOCKER, and accepts traffic leaving a bridge. Before any of this, the raw table's PREROUTING chain drops packets for a container that arrive on any interface but its own bridge"
       caption={caption}
     >
       <Box x={20} y={10} w={230} h={48} tone="muted" label="FORWARD" sub="every routed packet" mono />
@@ -115,7 +115,65 @@ export function ForwardChains({ caption }: { caption?: string }) {
           />
         </g>
       ))}
-      <Box x={20} y={276} w={720} h={44} tone="warning" label="raw PREROUTING: drop packets from outside sent straight to a container's address" mono />
+      <Box
+        x={20}
+        y={276}
+        w={720}
+        h={44}
+        tone="warning"
+        label="raw PREROUTING: drop packets for a container arriving on any other interface, other bridges too"
+        mono
+      />
+    </Figure>
+  )
+}
+
+/** nftables runs every base chain on a hook in priority order; only a drop is final */
+export function NftForwardHook({ caption }: { caption?: string }) {
+  const pre = [
+    { y: 50, label: "raw-PREROUTING · raw (-300)", sub: "docker-bridges: DROP DIRECT ACCESS", tone: "warning" as const },
+    { y: 116, label: "nat-PREROUTING · dstnat (-100)", sub: "docker-bridges: DNAT to the container", tone: "plain" as const },
+  ]
+  const fwd = [
+    { y: 240, label: "lab forward · filter - 1", sub: "yours: drop, or meta mark set 1", tone: "accent" as const },
+    { y: 306, label: "filter-FORWARD · filter (0)", sub: "docker-bridges: accept the mark, drop unpublished", tone: "plain" as const },
+    { y: 372, label: "ip filter FORWARD · filter (0)", sub: "iptables-nft: DOCKER-USER, then the policy", tone: "muted" as const },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 446"
+      label="At the prerouting hook, Docker's raw-PREROUTING chain at priority -300 drops packets sent straight to a container from the wrong interface, then nat-PREROUTING at -100 applies DNAT. At the forward hook, your own chain at filter - 1 runs first, then Docker's filter-FORWARD at priority 0, and the iptables FORWARD chain, also at 0. A drop in any chain is final. An accept only ends its own chain, so the next chain still runs; a firewall mark set in your chain is what Docker's chain accepts"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={470} h={168} tone="muted" label="prerouting hook" align="top" />
+      <Box x={10} y={200} w={470} h={234} tone="muted" label="forward hook" align="top" />
+      {[...pre, ...fwd].map((r) => (
+        <Box key={r.label} x={30} y={r.y} w={430} h={48} tone={r.tone} label={r.label} sub={r.sub} mono />
+      ))}
+      {[
+        [98, 116],
+        [164, 240],
+        [288, 306],
+        [354, 372],
+      ].map(([a, b]) => (
+        <Arrow
+          key={a}
+          points={[
+            [245, a],
+            [245, b],
+          ]}
+          tone="strong"
+        />
+      ))}
+      <Box x={510} y={50} w={240} h={60} tone="danger" label="drop" sub="final: no later chain sees it" />
+      <Box x={510} y={130} w={240} h={60} tone="success" label="accept" sub="ends only its own chain" />
+      <Box x={510} y={210} w={240} h={60} tone="accent" label="meta mark set 1" sub="no verdict: Docker accepts it" mono />
+      <Text x={630} y={306} muted size={11}>
+        same hook: lowest number first
+      </Text>
+      <Text x={630} y={324} muted size={11}>
+        equal numbers: no order to rely on
+      </Text>
     </Figure>
   )
 }
@@ -130,7 +188,7 @@ export function MacvlanLan({ caption }: { caption?: string }) {
     >
       <Box x={10} y={10} w={380} h={200} tone="muted" label="node1" align="top" />
       <Box x={30} y={50} w={160} h={56} tone="success" label="lanweb" sub="own MAC, own address" />
-      <Box x={210} y={50} w={160} h={56} tone="success" label="lanapi" sub="own MAC, own address" />
+      <Box x={210} y={50} w={160} h={56} tone="success" label="lanb" sub="own MAC, own address" />
       <Box x={30} y={150} w={340} h={40} tone="plain" label="eth0: the parent" mono />
       <Arrow
         dashed
@@ -156,7 +214,7 @@ export function MacvlanLan({ caption }: { caption?: string }) {
         no NAT, so -p does nothing
       </Text>
       <Text x={585} y={42} muted size={11}>
-        the parent cannot reach its own children
+        node1 needs a shim, or a LAN that hairpins
       </Text>
     </Figure>
   )

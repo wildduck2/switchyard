@@ -1263,7 +1263,7 @@ nameserver 8.8.4.4
 # Used default nameservers.
 ```
 
-The same container went from the fallbacks to `192.0.2.53` and back. *Inside the embedded DNS server* in [[advanced-networking]] sets `dns-search` for every container in its practice task.
+The same container went from the fallbacks to `192.0.2.53` and back. *Inside the embedded DNS server* in [[advanced-networking]] shows what musl and glibc do with a search domain under Docker's `ndots:0`, query by query.
 
 ```quiz
 id: daemon-dns-per-field
