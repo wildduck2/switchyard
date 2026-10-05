@@ -125,7 +125,67 @@ questions:
       - Containers that are both exited and dead
       - Nothing
       - All containers
-    explain: The same key twice is OR; different keys are AND.
+    explain: The same key twice is OR, except label; different keys are AND.
+
+  - id: e-filter-label-and
+    question: What does `docker ps --filter label=team=a --filter label=team=b` list?
+    options:
+      - text: Nothing; every label filter must match, and a label key has one value
+        correct: true
+      - Containers labeled team=a or team=b
+      - Only containers labeled team=b; the last one wins
+      - An error
+    explain: MatchKVList returns false as soon as one label value doesn't match.
+
+  - id: e-inspect-order
+    question: A container and a volume are both named `cache`. What does `docker inspect cache` return?
+    options:
+      - text: The container; the CLI tries containers, then images, networks and volumes, and stops at the first found
+        correct: true
+      - Both, in one array
+      - An ambiguity error
+      - The volume, since volumes are checked first
+    explain: Use --type volume or docker volume inspect for the volume.
+
+  - id: e-id-Id
+    question: Each of `{{.ID}}` and `{{.Id}}` works alone in `docker inspect -f`, but `{{.ID}} {{.Id}}` fails. Why?
+    options:
+      - text: The template runs on the Go value (field ID) and, if that fails, on the JSON (key Id); neither pass has both
+        correct: true
+      - Two fields can't be printed in one template
+      - ID is reserved
+      - The second field is read before the container is loaded
+    explain: The second pass uses missingkey=error, so the missing ID is an error there.
+
+  - id: e-name-regex
+    question: Why does `docker ps --filter name=web` also list `myweb2`?
+    options:
+      - text: The name filter is an unanchored regular expression; use name=^web$
+        correct: true
+      - Name filters match by prefix
+      - It matches the image name
+      - Names are case insensitive
+    explain: The daemon calls regexp.MatchString with the value, so a match anywhere counts.
+
+  - id: e-ps-json-size
+    question: "`docker ps --format json` prints `\"Size\":\"0B\"` for a container that wrote 8 kB. What prints the real size?"
+    options:
+      - text: "`-s`, or a template that uses .Size such as '{{json .}}'"
+        correct: true
+      - "--no-trunc"
+      - "-a"
+      - Nothing; sizes are only in docker system df
+    explain: The CLI requests sizes only when the template uses .Size; the word json isn't checked as a template.
+
+  - id: e-prune-negated
+    question: Which stopped containers survive `docker container prune --filter label!=foo --filter label!=bar`?
+    options:
+      - text: Only those labeled both foo and bar
+        correct: true
+      - Those labeled foo or bar
+      - None
+      - Those with neither label
+    explain: Several label! values form one condition; a container is spared only if all of them match it.
 
   - id: e-format-table
     question: What does the `table` prefix do in `docker ps --format 'table {{.Names}}\t{{.Status}}'`?
@@ -277,6 +337,76 @@ questions:
       - It does not appear
     explain: Filter with --filter event=health_status.
 
+  - id: e-events-until-only
+    question: "What does `docker events --until -10s` print, with no `--since`?"
+    options:
+      - text: Every event the daemon still holds, up to 256, then new events for ten seconds
+        correct: true
+      - Only new events, for ten seconds
+      - The events of the last ten seconds, then it exits
+      - An error, because --until needs --since
+    explain: "-10s is ten seconds in the future. Any --until turns on the replay, and without --since it starts at the oldest stored event."
+
+  - id: e-events-256
+    question: "An hour after a container died, `docker events --since 2h --until 0s --filter container=api` finds nothing. Why, most likely?"
+    options:
+      - text: The daemon keeps only the last 256 events of all kinds, in memory, and newer events replaced them
+        correct: true
+      - Filters work only on live events
+      - --since cannot go back more than an hour
+      - die events are kept only while the container exists
+    explain: The list is shared by every object type; filters only choose among the events still in it.
+
+  - id: e-events-label-and
+    question: "Which events does `docker events --filter label=team=shop --filter label=tier=web` show?"
+    options:
+      - text: Those of objects with both labels
+        correct: true
+      - Those with either label
+      - Only those with tier=web; the last label filter wins
+      - None; label can be given once
+    explain: Repeating any other key is an OR, but every label value must match.
+
+  - id: e-events-prefix
+    question: "`docker events --filter container=br` prints `network connect` events. Why?"
+    options:
+      - text: Name filters match by prefix on the actor's ID or name, for every event type, and the network bridge begins with br
+        correct: true
+      - The bridge network is a container
+      - Network events always pass container filters
+      - container= is a regular expression
+    explain: "Add --filter type=container, and use full names: container=web also matches webcache."
+
+  - id: e-events-restart-policy
+    question: A container with `--restart on-failure:2` crashed three times and gave up. Which events does it leave?
+    options:
+      - text: Three start and die pairs, and no restart event
+        correct: true
+      - Three die events and two restart events
+      - One die event with a restartCount attribute
+      - Only oom events
+    explain: The restart event comes only from docker restart. RestartCount in docker inspect counts the policy's restarts.
+
+  - id: e-events-format
+    question: "`docker events --format '{{.ID}}'` exits with status 64. Why?"
+    options:
+      - text: The event message has no ID field; the CLI tests the template on an empty message and refuses it. Use {{.Actor.ID}}
+        correct: true
+      - No events matched
+      - The daemon is too old for templates
+      - --format needs json
+    explain: Status and ID belong to the old event format, still added to the JSON only below API 1.52.
+
+  - id: e-events-detach
+    question: You detach from `docker run -it` with Ctrl-P Ctrl-Q. Which event does the daemon record?
+    options:
+      - text: None; the CLI detects the keys itself and closes its connection
+        correct: true
+      - detach
+      - die
+      - stop
+    explain: The daemon records detach only when it reads the keys itself, from an API client that sends them.
+
   - id: e-cpu
     question: A container shows `150%` CPU in docker stats. What does that mean?
     options:
@@ -336,6 +466,66 @@ questions:
       - "`docker start -ai CONTAINER`"
       - "`docker attach CONTAINER`"
     explain: exec needs a running container; a new one with another entrypoint does not.
+
+  - id: e-crlf-255
+    question: "A container exits with 255 and logs `exec /app/run.sh: no such file or directory`, though the file is in the image. What's the likely cause?"
+    options:
+      - text: The script has Windows line endings, so its interpreter /bin/sh\r doesn't exist
+        correct: true
+      - The script isn't executable
+      - The script is missing from the image
+      - The container ran out of memory
+    explain: A missing command gives 127 and a Created container. Here the container started and the exec inside it failed.
+
+  - id: e-port-lost
+    question: A container failed to start because its host port was taken. After freeing the port, `docker start` runs it. What did Docker 29.8.1 do with the port?
+    options:
+      - text: Nothing; the container ran without publishing it, and only a new container got the port
+        correct: true
+      - It published the port as usual
+      - It picked a random host port instead
+      - It refused to start the container
+    explain: NetworkSettings.Ports stayed empty while HostConfig.PortBindings kept the port. Remove and recreate the container.
+
+  - id: e-run-d-exit
+    question: "`docker run -d busybox sh -c 'exit 2'` returns which status, and where is the 2?"
+    options:
+      - text: 0; the 2 is in docker ps -a (Exited (2)), .State.ExitCode and the die event
+        correct: true
+      - 2, like a foreground run
+      - 125, because the container failed
+      - 1
+    explain: With -d, docker run returns once the container has started.
+
+  - id: e-bind-enotdir
+    question: "`docker run -v /etc/hostname:/etc busybox true` fails with `not a directory`. What do `$?` and `.State.ExitCode` show?"
+    options:
+      - text: 125 from the CLI, and 127 recorded by the daemon
+        correct: true
+      - 127 and 127
+      - 126 and 126
+      - 125 and 125
+    explain: The CLI maps only executable-not-found and no-such-file to 127; the daemon also maps ENOTDIR.
+
+  - id: e-wait
+    question: What does `docker wait app` print and return when app exits with 5?
+    options:
+      - text: It prints 5 and returns 0
+        correct: true
+      - It prints nothing and returns 5
+      - It prints 5 and returns 5
+      - It prints "exited" and returns 0
+    explain: The exit code is printed; the command fails only for errors such as a missing container.
+
+  - id: e-restart-backoff
+    question: A container with --restart always fails at once, every time. How long does Docker wait between attempts?
+    options:
+      - text: 100 ms, then twice as long each time, up to one minute; back to 100 ms after a run of 10 seconds or more
+        correct: true
+      - Always 1 second
+      - 10 seconds
+      - It doesn't wait
+    explain: The restart manager's backoffMultiplier is 2, defaultTimeout 100 ms, maxRestartTimeout one minute.
 
   - id: e-metrics-addr
     question: "You add `\"metrics-addr\": \"127.0.0.1:9323\"` to daemon.json and send the daemon a reload. What does `curl localhost:9323/metrics` do?"
