@@ -94,25 +94,25 @@ modules:
     lessons:
       - id: what-is-a-container
         title: "What a container is"
-        objective: "Describe a container as an isolated process that shares the host kernel, and contrast it with a VM and a normal process."
+        objective: "Show a container as a host process in its own namespaces and cgroup, sharing the host kernel, and reach the daemon through its socket and API."
       - id: images-and-registries
         title: "Images, containers, and registries"
-        objective: "Distinguish images from containers and registries from repositories, and pull images by name and tag."
+        objective: "Read pull output layer by layer, map image list columns to the store, and tell images, containers, registries and repositories apart by digest."
       - id: first-docker-run
         title: "Your first docker run"
-        objective: "Explain the pull, create, start sequence behind `docker run` and reproduce it step by step."
+        objective: "Trace `docker run` through its events, reproduce it with pull, create and start, and read exit codes 125, 126 and 127."
       - id: container-lifecycle
         title: "Listing, stopping, starting, and removing"
-        objective: "Move containers through created, running, and exited states and remove them safely."
+        objective: "Move containers through every state, time stop against kill with their signals and exit codes, and remove and prune them safely."
       - id: names-interactive-and-rm
         title: "Names, interactive shells, and --rm"
-        objective: "Name containers correctly, open an interactive shell, and create throwaway containers."
+        objective: "Name, rename and generate container names, use -i, -t, detach keys and Ctrl-C correctly, and know what --rm removes."
       - id: detached-logs-exec
         title: "Background containers, logs, and exec"
-        objective: "Run containers in the background, read their output, and run extra commands inside them."
+        objective: "Run containers detached, read logs with every flag and from the json-file, run extra processes with exec, and use attach safely."
       - id: publishing-ports
         title: "Publishing a port"
-        objective: "Make a containerized web server reachable from the host and control which interface and port it uses."
+        objective: "Publish ports by address, range, protocol or at random, trace the proxy and nat rule behind them, and fix port clashes."
   - id: configuring-containers
     aliases: [m02]
     part: Foundations
