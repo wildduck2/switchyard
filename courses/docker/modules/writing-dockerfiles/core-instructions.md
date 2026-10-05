@@ -1,13 +1,14 @@
 ---
 id: core-instructions
 title: RUN, ENV, ARG, LABEL, EXPOSE
-summary: Beyond copying files, a Dockerfile runs commands, sets configuration and documents the image. Learn the instructions you will use in almost every Dockerfile, and which of them survive into the running container and which exist only while the image builds.
-minutes: 16
+summary: "Beyond copying files, a Dockerfile runs commands, sets variables and documents the image. Run steps in shell and exec form and see what they see, fail and cache, keep layers small, set ENV with every form and modifier, keep build-only values in ARG knowing what the history records, label images, and expose ports, each with real output."
+minutes: 30
 objectives:
-  - Run build commands with `RUN`, in shell form and exec form
-  - Tell `ENV` (kept in the image) from `ARG` (build time only), and pass `--build-arg`
-  - Label images with `LABEL` and the standard OCI keys, and document ports with `EXPOSE`
-  - Choose `COPY` over `ADD` unless you need what only `ADD` does
+  - Run build commands with `RUN` in shell and exec form, and predict what a step sees, when it fails, and when the cache skips it
+  - Keep files out of layers by cleaning up in the same `RUN`, and measure the difference
+  - Set variables with `ENV` in every form, use the substitution modifiers, and know what an image inherits and a container can override
+  - Tell `ENV` from `ARG`, pass `--build-arg`, and know what the history and build checks reveal
+  - Label images with `LABEL`, expose ports with `EXPOSE`, and choose `COPY` over `ADD` unless you need what only `ADD` does
 sources:
   - title: Dockerfile reference
     url: https://docs.docker.com/reference/dockerfile/
@@ -33,65 +34,352 @@ resources:
     kind: tool
     note: "Lints the shell inside RUN lines, a good companion to Docker's built-in checks."
 ---
+## RUN: a command at build time
 
-## RUN: execute a command at build time
+"The `RUN` instruction will execute any commands to create a new layer on top of the current image. The added layer is used in the next step in the Dockerfile" (from the docs). It is how software gets into an image.
 
-`RUN` runs a command inside the image being built and keeps whatever it changed as a new layer. It is how software gets installed:
+### Shell form and exec form
+
+`RUN`, `CMD` and `ENTRYPOINT` each have two forms (from the docs):
+
+- **Exec form**, `INSTRUCTION ["executable","param1","param2"]`: "parsed as a JSON array, which means that you must use double-quotes (") around words, not single-quotes (')". No shell runs.
+- **Shell form**, `INSTRUCTION command param1 param2`: "automatically uses a command shell", `/bin/sh -c` on Linux.
+
+All three ways in one file:
+
+```text
+$ cat Dockerfile
+FROM alpine:3.22
+RUN echo "shell form: HOME=$HOME" && echo "second command"
+RUN ["echo", "exec form: HOME=$HOME"]
+RUN ["sh", "-c", "echo exec form through sh: HOME=$HOME"]
+```
+
+```text
+$ docker build --progress=plain -t run:forms . 2>&1 | grep -E '^#[5-8] '
+#5 [2/4] RUN echo "shell form: HOME=$HOME" && echo "second command"
+#5 0.092 shell form: HOME=/root
+#5 0.092 second command
+#5 DONE 0.1s
+#6 [3/4] RUN ["echo", "exec form: HOME=$HOME"]
+#6 0.114 exec form: HOME=$HOME
+#6 DONE 0.1s
+#7 [4/4] RUN ["sh", "-c", "echo exec form through sh: HOME=$HOME"]
+#7 0.104 exec form through sh: HOME=/root
+#7 DONE 0.1s
+#8 exporting to image
+#8 exporting layers 0.0s done
+#8 exporting manifest sha256:7e13cd1739ca7cad209c84501ac9715052089454d24ef9df3ff10a0c4d4af474 done
+#8 exporting config sha256:366f343d2ad08a0b3047d350186ff15cf41fefa6a5b605530de9452eeecd45e5 done
+#8 exporting attestation manifest sha256:2d272ca20eeb2b5a5d83c5818a13518d4d040aea3fe07dce57ade2af8ed97a17 done
+#8 exporting manifest list sha256:f7f39e03740f2fb0e831971e0b5ee8f47fd75fa64074ce30aa39c5174b7b6705 done
+#8 naming to docker.io/library/run:forms done
+#8 unpacking to docker.io/library/run:forms done
+#8 DONE 0.1s
+```
+
+- **`#5 0.092 shell form: HOME=/root`** and **`second command`**: a step's output, each line with the seconds since the step started. The shell expanded `$HOME` and ran both commands joined by `&&`.
+- **`exec form: HOME=$HOME`**: `echo` got the text as written. "Using the exec form doesn't automatically invoke a command shell. This means that normal shell processing, such as variable substitution, doesn't happen" (from the docs).
+- **`exec form through sh: HOME=/root`**: an exec form that runs `sh -c` itself; "it's the shell that's doing the environment variable substitution, not the builder".
+- **`[2/4]`** … **`[4/4]`**: every `RUN` is a step, and makes a layer.
+
+Single quotes are not JSON:
+
+```text
+$ cat Dockerfile; docker build -q -t run:quotes . 2>&1 | tail -2
+FROM alpine:3.22
+RUN ['echo', 'single quotes']
+--------------------
+ERROR: failed to build: failed to solve: process "/bin/sh -c ['echo', 'single quotes']" did not complete successfully: exit code: 127
+```
+
+**`/bin/sh -c ['echo', 'single quotes']`**: not valid JSON, so the line was taken as shell form, and the shell found no command named `[echo,`: **`exit code: 127`**, command not found.
+
+### What a RUN step sees
+
+```text
+$ docker build --progress=plain -t run:env . 2>&1 | grep -E '^#6 [0-9]'
+#6 0.061 uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
+#6 0.061 /srv
+#6 0.062 buildkitsandbox
+#6 0.062 HOME=/root
+#6 0.062 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+#6 0.062 PWD=/srv
+#6 0.062 SHLVL=1
+```
+
+- **`uid=0(root)`**: steps run as root, until a `USER` instruction says otherwise.
+- **`/srv`**: the `WORKDIR` set before it.
+- **`buildkitsandbox`**: the hostname of every build step.
+- **`HOME`**, **`PATH`**, **`PWD`**, **`SHLVL`**: the whole environment: `PATH` from `alpine:3.22`'s config, the others from the shell and BuildKit. Variables set with `ENV` and `ARG` join them.
+
+### A failing step
+
+```text
+$ docker build --progress=plain -t run:fail . > build.log 2>&1; echo "exit $?"; grep -E '^#5|^ERROR' build.log; docker image ls run -q | wc -l
+exit 1
+#5 [2/2] RUN echo before && false && echo after
+#5 0.065 before
+#5 ERROR: process "/bin/sh -c echo before && false && echo after" did not complete successfully: exit code: 1
+ERROR: failed to build: failed to solve: process "/bin/sh -c echo before && false && echo after" did not complete successfully: exit code: 1
+0
+```
+
+- **`before`**: the step's output, up to the failure.
+- **`did not complete successfully: exit code: 1`**: `false` returned 1, `&&` stopped there, and the shell's status ended the step. Any non-zero exit fails the build.
+- **`exit 1`**, and **`0`** images named `run`: nothing was exported.
+
+### Each RUN is a layer
+
+The same 20 MB file, created and deleted in two steps, then in one:
 
 ```dockerfile
 FROM alpine:3.22
-RUN apk add --no-cache curl
-RUN mkdir -p /srv && echo "served by python" > /srv/index.html
+RUN head -c 20000000 /dev/urandom > /big
+RUN rm /big
 ```
 
-It comes in two forms:
-
-- **Shell form**, `RUN mkdir -p /srv && echo hi > /srv/f`, runs through `/bin/sh -c`, so `&&`, pipes, redirects and `$VARIABLES` work.
-- **Exec form**, `RUN ["mkdir", "-p", "/srv"]`, runs the program directly with no shell: no expansion, no pipes. It is written as a JSON array with double quotes.
-
-For `RUN`, shell form is usual. The difference matters much more for `CMD` and `ENTRYPOINT`, in the next lesson.
-
-Each `RUN` makes a layer, and a file deleted in a later layer still takes space in the earlier one. Clean up **in the same `RUN`** that created the mess:
-
-```dockerfile
-RUN apk add --no-cache build-base && make && apk del build-base
+```text
+$ docker build -q -t run:two-steps . >/dev/null; printf 'FROM alpine:3.22\nRUN head -c 20000000 /dev/urandom > /big && rm /big\n' | docker build -q -t run:one-step - >/dev/null; docker image ls run --format '{{.Tag}} {{.Size}} {{.ID}}' | grep step
+one-step 13.3MB 2b08d549ce8e
+two-steps 53.3MB 6eedcf11077b
 ```
 
-```tip Heredocs for long RUN steps
-Long `RUN` lines with `&& \` continuations are hard to read. Lesson 6 shows `RUN <<EOF` heredocs, which let you write a script inside the Dockerfile.
+- **`two-steps 53.3MB`**: the file is gone from the container's view, and still in the layer that created it. Random data doesn't compress, so it is there twice: 20 MB as the compressed blob, 20 MB unpacked.
+- **`one-step 13.3MB`**: `alpine:3.22` and almost nothing else.
+
+```text
+$ docker image history run:two-steps --format '{{.CreatedBy}}  {{.Size}}' | head -3; docker image history run:one-step --format '{{.CreatedBy}}  {{.Size}}' | head -1
+RUN /bin/sh -c rm /big # buildkit  4.1kB
+RUN /bin/sh -c head -c 20000000 /dev/urandom…  20MB
+CMD ["/bin/sh"]  0B
+RUN /bin/sh -c head -c 20000000 /dev/urandom…  4.1kB
 ```
 
-## ENV and ARG
+- **`RUN /bin/sh -c head … 20MB`**: the first step's layer, with the file.
+- **`RUN /bin/sh -c rm /big # buildkit 4.1kB`**: the deletion, a small layer that hides it.
+- **`4.1kB`**: in one step, the file never reached a layer.
 
-Both set variables, but they live for different amounts of time:
+Create and clean up in the same `RUN`. *Image layers and history* in [[images-and-registries]] shows the whiteout a deletion leaves.
 
-| | `ENV KEY=value` | `ARG KEY=default` |
-| --- | --- | --- |
-| Available to later build steps | yes | yes |
-| Stored in the image, visible in containers | **yes** | no |
-| Can be set on the command line | at run time, with `-e` | at build time, with `--build-arg` |
+### RUN and the cache
 
-```dockerfile
+> The cache for `RUN` instructions isn't invalidated automatically during the next build.
+
+(from the docs). A step that writes the time:
+
+```text
+$ cat Dockerfile; docker build -q -t run:date . >/dev/null; docker run --rm run:date
+FROM alpine:3.22
+RUN date +%T > /built
+CMD ["cat", "/built"]
+15:09:41
+```
+
+```text
+$ sleep 2; docker build --progress=plain -t run:date . 2>&1 | grep -E '^#5 (\[|CACHED)'; docker run --rm run:date
+#5 [2/2] RUN date +%T > /built
+#5 CACHED
+15:09:41
+```
+
+**`CACHED`**, and the same **`15:09:41`** two seconds later: the command didn't run again. BuildKit compares the instruction's text and what came before it, not what the command would do; a `RUN apt-get upgrade -y` is reused the same way.
+
+```text
+$ docker build --no-cache --progress=plain -t run:date . 2>&1 | grep -E '^#5 (\[|CACHED|DONE)'; docker run --rm run:date
+#5 [2/2] RUN date +%T > /built
+#5 DONE 0.1s
+15:09:44
+```
+
+`--no-cache` runs every step: **`15:09:44`**. *Layers and the build cache* is about when a step's cache is used.
+
+`RUN` also takes options: `--mount`, `--network`, `--security` and `--device`. *RUN cache, bind and tmpfs mounts* and *Build secrets* in [[buildkit-builds]] use `--mount`.
+
+## ENV: variables for the build and the container
+
+"The `ENV` instruction sets the environment variable `<key>` to the value `<value>`. This value will be in the environment for all subsequent instructions in the build stage" (from the docs), and it stays in the image for every container. The docs' examples, and two more:
+
+```text
+$ cat Dockerfile
+FROM alpine:3.22
+ENV MY_NAME="John Doe"
+ENV MY_DOG=Rex\ The\ Dog
+ENV MY_CAT=fluffy
+ENV ONE TWO= THREE=world
+ENV GREETING="hello $MY_NAME" LITERAL=\$MY_CAT
+ENV abc=hello
+ENV abc=bye def=$abc
+ENV ghi=$abc
+RUN echo "in RUN: $GREETING, $MY_DOG" > /from-build
+CMD ["cat", "/from-build"]
+```
+
+```text
+$ docker build -q -t env:1 . >/dev/null && docker image inspect env:1 -f '{{range .Config.Env}}{{println .}}{{end}}'
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MY_NAME=John Doe
+MY_DOG=Rex The Dog
+MY_CAT=fluffy
+ONE=TWO= THREE=world
+GREETING=hello John Doe
+LITERAL=$MY_CAT
+abc=bye
+def=hello
+ghi=bye
+```
+
+- **`MY_NAME=John Doe`**, **`MY_DOG=Rex The Dog`**: quotes and backslashes keep the spaces, and are removed. "The value will be interpreted for other environment variables, so quote characters will be removed if they are not escaped."
+- **`ONE=TWO= THREE=world`**: the old form, `ENV <key> <value>`, without `=`, sets one variable to the rest of the line, as the docs warn: "This syntax does not allow for multiple environment-variables to be set in a single `ENV` instruction, and can be confusing."
+- **`GREETING=hello John Doe`**: `$MY_NAME` was replaced when the image was built. **`LITERAL=$MY_CAT`**: `\$` keeps a dollar sign.
+- **`abc=bye`**, **`def=hello`**, **`ghi=bye`**: "Environment variable substitution use the same value for each variable throughout the entire instruction" (from the docs). In `ENV abc=bye def=$abc`, `$abc` was still `hello`; the next instruction sees `bye`.
+- **`PATH=…`**: first, from `alpine:3.22`.
+
+```text
+$ docker run --rm env:1; docker run --rm env:1 printenv ONE; docker run --rm -e MY_CAT=tom env:1 sh -c 'echo $MY_CAT $LITERAL'
+in RUN: hello John Doe, Rex The Dog
+TWO= THREE=world
+tom $MY_CAT
+```
+
+- **`in RUN: hello John Doe, Rex The Dog`**: the `RUN` step had the variables.
+- **`TWO= THREE=world`**: `ONE`, in a container.
+- **`tom $MY_CAT`**: `-e` replaces an image's value. `LITERAL` still holds the text `$MY_CAT`: the shell expanded `$LITERAL` once, and doesn't expand the result again.
+
+### Substitution and its modifiers
+
+The builder replaces variables in `ADD`, `COPY`, `ENV`, `EXPOSE`, `FROM`, `LABEL`, `STOPSIGNAL`, `USER`, `VOLUME`, `WORKDIR` and `ONBUILD`; in `RUN`, `CMD` and `ENTRYPOINT`, a shell does it, when one runs. The `${variable}` form takes the modifiers of `bash`:
+
+```text
+$ cat Dockerfile
+FROM alpine:3.22
+ENV SET=yes EMPTY=
+RUN echo "1 [${SET:-word}] [${EMPTY:-word}] [${UNSET:-word}]"
+RUN echo "2 [${SET-word}] [${EMPTY-word}] [${UNSET-word}]"
+RUN echo "3 [${SET:+word}] [${EMPTY:+word}] [${UNSET:+word}]"
+RUN echo "4 [${SET+word}] [${EMPTY+word}] [${UNSET+word}]"
+ENV A=${SET:-x}/${EMPTY:-x}/${UNSET:-x} B=${SET:+on}${EMPTY:+on}
+ENV str=foobarbaz
+ENV C=${str#f*b} D=${str%%b*} E=${str//ba/fo}
+```
+
+```text
+$ docker build --progress=plain -t env:2 . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ [1-4] '; docker image inspect env:2 -f '{{range .Config.Env}}{{println .}}{{end}}' | grep -E '^[A-E]='
+#5 0.075 1 [yes] [word] [word]
+#6 0.077 2 [yes] [] [word]
+#7 0.137 3 [word] [] []
+#8 0.115 4 [word] [word] []
+A=yes/x/x
+B=on
+C=arbaz
+D=foo
+E=fooforfoz
+```
+
+The `RUN` lines show the shell's results; `A` and `B`, in `ENV`, the builder's, the same:
+
+| | set (`yes`) | set, empty | unset |
+| --- | --- | --- | --- |
+| `${v:-word}` | the value | `word` | `word` |
+| `${v-word}` | the value | empty | `word` |
+| `${v:+word}` | `word` | empty | empty |
+| `${v+word}` | `word` | `word` | empty |
+
+- **`C=arbaz`**, **`D=foo`**, **`E=fooforfoz`**: `${str#f*b}` removes the shortest match from the start, `${str%%b*}` the longest from the end, and `${str//ba/fo}` replaces every match. The reference says these "are supported in a pre-release version of Dockerfile syntax" with `docker/dockerfile-upstream:master`; here, the builder in Engine 29.8.1 handled them with no `# syntax` line.
+
+### Inherited from the base
+
+```text
+$ docker image inspect nginx:alpine -f '{{range .Config.Env}}{{println .}}{{end}}'
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+NGINX_VERSION=1.31.6
+PKG_RELEASE=1
+DYNPKG_RELEASE=1
+NJS_VERSION=1.0.1
+NJS_RELEASE=1
+ACME_VERSION=0.4.1
+```
+
+`nginx:alpine` sets its versions with `ENV`. An image built on it, with `ENV NGINX_VERSION=mine APP=web`:
+
+```text
+$ docker build -q -t env:3 . >/dev/null && docker image inspect env:3 -f '{{range .Config.Env}}{{println .}}{{end}}'
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+NGINX_VERSION=mine
+PKG_RELEASE=1
+DYNPKG_RELEASE=1
+NJS_VERSION=1.0.1
+NJS_RELEASE=1
+ACME_VERSION=0.4.1
+APP=web
+```
+
+**`NGINX_VERSION=mine`**, in its old place, and **`APP=web`** at the end: "A stage inherits any environment variables that were set using `ENV` by its parent stage or any ancestor" (from the docs), and a new value replaces the old.
+
+"Environment variable persistence can cause unexpected side effects. For example, setting `ENV DEBIAN_FRONTEND=noninteractive` changes the behavior of `apt-get`, and may confuse users of your image" (from the docs). For a value only the build needs, set it on the command, `RUN DEBIAN_FRONTEND=noninteractive apt-get …`, or use `ARG`.
+
+## ARG: variables for the build only
+
+```text
+$ cat Dockerfile
 FROM alpine:3.22
 ARG APP_VERSION=1.0
+ARG DEBIAN_FRONTEND=noninteractive
 ENV APP_VERSION=${APP_VERSION}
-RUN echo "built $APP_VERSION" > /build-info.txt
+RUN echo "built $APP_VERSION, frontend $DEBIAN_FRONTEND" > /build-info.txt
 CMD ["cat", "/build-info.txt"]
 ```
 
-```console
-$ docker build --build-arg APP_VERSION=2.5 -t argdemo .
-$ docker run --rm argdemo
-built 2.5
-$ docker run --rm argdemo printenv APP_VERSION
+```text
+$ docker build -q -t argdemo . >/dev/null && docker run --rm argdemo; docker build -q --build-arg APP_VERSION=2.5 -t argdemo . >/dev/null && docker run --rm argdemo
+built 1.0, frontend noninteractive
+built 2.5, frontend noninteractive
+```
+
+- **`built 1.0`**: the `ARG`'s default. **`built 2.5`**: `--build-arg APP_VERSION=2.5` replaced it.
+- **`frontend noninteractive`**: the `RUN` step had `DEBIAN_FRONTEND`.
+
+```text
+$ docker run --rm argdemo printenv APP_VERSION; docker run --rm argdemo printenv DEBIAN_FRONTEND; echo "exit $?"
 2.5
+exit 1
 ```
 
-`ARG` gives a build a parameter with a default. Copying it into `ENV`, as above, is the usual way to make a build-time value visible at run time.
+- **`2.5`**: `APP_VERSION` reached the container through `ENV APP_VERSION=${APP_VERSION}`.
+- **`exit 1`**: `printenv` found no `DEBIAN_FRONTEND`. An `ARG` isn't kept in the image's config.
 
-```warning ARG is not secret either
-Every `RUN` after an `ARG` records the argument's value in the image history, whether the command uses it or not: `docker image history --no-trunc` shows `RUN |1 APP_VERSION=2.5 /bin/sh -c …`. Never pass passwords or tokens with `--build-arg`. [[buildkit-builds]] covers build secrets.
+```text
+$ docker image history argdemo --no-trunc --format '{{.CreatedBy}}' | head -3
+CMD ["cat" "/build-info.txt"]
+RUN |2 APP_VERSION=2.5 DEBIAN_FRONTEND=noninteractive /bin/sh -c echo "built $APP_VERSION, frontend $DEBIAN_FRONTEND" > /build-info.txt # buildkit
+ENV APP_VERSION=2.5
 ```
+
+**`RUN |2 APP_VERSION=2.5 DEBIAN_FRONTEND=noninteractive /bin/sh -c …`**: the history records each `RUN` with the build arguments in effect, `|2` for two of them, and **`ENV APP_VERSION=2.5`** with the value it set.
+
+So an `ARG` is no place for a secret:
+
+```text
+$ cat Dockerfile; docker build --progress=plain --build-arg TOKEN=abc -t argtoken . 2>&1 | grep -iE 'warn|SecretsUsed|characters$'
+FROM alpine:3.22
+ARG TOKEN
+RUN echo "using a token of ${#TOKEN} characters"
+#1 WARN: SecretsUsedInArgOrEnv: Do not use ARG or ENV instructions for sensitive data (ARG "TOKEN") (line 2)
+#5 0.079 using a token of 3 characters
+ 1 warning found (use docker --debug to expand):
+ - SecretsUsedInArgOrEnv: Do not use ARG or ENV instructions for sensitive data (ARG "TOKEN") (line 2)
+```
+
+- **`WARN: SecretsUsedInArgOrEnv`**: a build check, from the argument's name, and repeated at the end of the build. *Build checks and heredocs* has the checks.
+- **`using a token of 3 characters`**: the step used it.
+
+```text
+$ docker image history argtoken --no-trunc --format '{{.CreatedBy}}' | head -1; docker run --rm argtoken printenv TOKEN; echo "exit $?"
+RUN |1 TOKEN=abc /bin/sh -c echo "using a token of ${#TOKEN} characters" # buildkit
+exit 1
+```
+
+**`RUN |1 TOKEN=abc …`**: the value is in the image for anyone who pulls it, though no container has it. *Build secrets* in [[buildkit-builds]] passes secrets the right way; *Build arguments and scope* there has the rest of `ARG`: its scope, `ARG` before `FROM`, and the predefined ones.
 
 ```quiz
 id: arg-vs-env
@@ -105,22 +393,124 @@ options:
 explain: ARG values do not reach the container's environment, but every RUN after the ARG is recorded with its value.
 ```
 
-## LABEL and EXPOSE
+```command
+id: build-arg-cmd
+question: Build the current folder as `api:2.0`, setting the build argument `APP_VERSION` to `2.0`.
+accept:
+  - docker build --build-arg APP_VERSION=2.0 -t api:2.0 .
+  - docker build -t api:2.0 --build-arg APP_VERSION=2.0 .
+  - docker buildx build --build-arg APP_VERSION=2.0 -t api:2.0 .
+  - docker build --build-arg=APP_VERSION=2.0 -t api:2.0 .
+pattern: '^docker (buildx )?build (--build-arg[ =]APP_VERSION=2\.0 (-t|--tag)[ =]api:2\.0|(-t|--tag)[ =]api:2\.0 --build-arg[ =]APP_VERSION=2\.0) \.$'
+```
 
-`LABEL` attaches metadata to the image, exactly like `--label` did for containers in [[configuring-containers]]. Use the standard **OCI keys** so tools understand them:
+## LABEL: metadata
+
+"The `LABEL` instruction adds metadata to an image. A `LABEL` is a key-value pair" (from the docs). The docs' examples, on `nginx:alpine`, with two more:
 
 ```dockerfile
-LABEL org.opencontainers.image.title="py-web" \
-      org.opencontainers.image.version="1.0" \
-      org.opencontainers.image.source="https://github.com/example/py-web"
+FROM nginx:alpine
+LABEL "com.example.vendor"="ACME Incorporated"
+LABEL com.example.label-with-value="foo"
+LABEL version="1.0"
+LABEL description="This text illustrates \
+that label-values can span multiple lines."
+LABEL multi.label1="value1" multi.label2="value2" other="value3"
+ENV TIER=web
+LABEL tier="$TIER" literal='$TIER'
+LABEL maintainer="the lab"
 ```
 
-`EXPOSE 8000` records that the app listens on port 8000. As [[configuring-containers]] showed, it publishes nothing by itself; it documents the port and lets `-P` find it. Both end up in the image config, here for an image built with the three labels above and `EXPOSE 8000`:
+The base's labels:
 
-```console
-$ docker image inspect -f '{{json .Config.Labels}} {{json .Config.ExposedPorts}}' py-web
-{"org.opencontainers.image.source":"https://github.com/example/py-web","org.opencontainers.image.title":"py-web","org.opencontainers.image.version":"1.0"} {"8000/tcp":{}}
+```text
+$ docker image inspect nginx:alpine --format='{{json .Config.Labels}}'
+{"maintainer":"NGINX Docker Maintainers <docker-maint@nginx.com>"}
 ```
+
+And the new image's, one per line:
+
+```text
+$ docker build -q -t labels:1 . >/dev/null && docker image inspect labels:1 --format='{{json .Config.Labels}}' | tr ',' '\n'
+{"com.example.label-with-value":"foo"
+"com.example.vendor":"ACME Incorporated"
+"description":"This text illustrates that label-values can span multiple lines."
+"literal":"$TIER"
+"maintainer":"the lab"
+"multi.label1":"value1"
+"multi.label2":"value2"
+"other":"value3"
+"tier":"web"
+"version":"1.0"}
+```
+
+- **`description`**: the continued line, joined.
+- **`tier":"web"`** and **`literal":"$TIER"`**: "Be sure to use double quotes and not single quotes. Particularly when you are using string interpolation (e.g. `LABEL example="foo-$ENV_VAR"`), single quotes will take the string as is without unpacking the variable's value" (from the docs).
+- **`maintainer":"the lab"`**: inherited from `nginx:alpine`, and replaced: "If a label already exists but with a different value, the most-recently-applied value overrides any previously-set value."
+- In alphabetical order: the config keeps labels as a map, not in the Dockerfile's order.
+
+```text
+$ docker image ls --filter label=version=1.0 --format '{{.Repository}}:{{.Tag}}'; docker image history labels:1 --format '{{.CreatedBy}} {{.Size}}' | head -2
+labels:1
+LABEL maintainer=the lab 0B
+LABEL tier=web literal=$TIER 0B
+```
+
+- **`labels:1`**: `--filter label=version=1.0` finds images by label.
+- **`0B`**: a label is a setting, with no layer. "Prior to Docker 1.10, this decreased the size of the final image, but this is no longer the case" (from the docs), so one label per line costs nothing.
+
+For shared keys, the OCI image spec defines `org.opencontainers.image.title`, `.version`, `.source`, `.licenses`, `.created` and others. `MAINTAINER` is deprecated in favour of `LABEL org.opencontainers.image.authors=…`.
+
+## EXPOSE: ports, documented
+
+"The `EXPOSE` instruction informs Docker that the container listens on the specified network ports at runtime. You can specify whether the port listens on TCP or UDP, and the default is TCP if you don't specify a protocol" (from the docs).
+
+```dockerfile
+FROM nginx:alpine
+ARG ADMIN_PORT=9000
+EXPOSE 80/tcp
+EXPOSE 80/udp
+EXPOSE 8000-8002 ${ADMIN_PORT}
+```
+
+```text
+$ docker build -q -t expose:1 . >/dev/null && docker image inspect expose:1 -f '{{json .Config.ExposedPorts}}'
+{"80/tcp":{},"80/udp":{},"8000/tcp":{},"8001/tcp":{},"8002/tcp":{},"9000/tcp":{}}
+```
+
+Every port, by protocol: the range as three ports, and **`9000/tcp`** from the argument.
+
+```text
+$ docker run -d --name ex -P expose:1 >/dev/null; docker port ex | sort
+80/tcp -> 0.0.0.0:32768
+80/tcp -> [::]:32768
+80/udp -> 0.0.0.0:32768
+80/udp -> [::]:32768
+8000/tcp -> 0.0.0.0:32769
+8000/tcp -> [::]:32769
+8001/tcp -> 0.0.0.0:32770
+8001/tcp -> [::]:32770
+8002/tcp -> 0.0.0.0:32771
+8002/tcp -> [::]:32771
+9000/tcp -> 0.0.0.0:32772
+9000/tcp -> [::]:32772
+```
+
+`-P` publishes each exposed port on a random host port. **`80/tcp`** and **`80/udp`** both got **`32768`**: the docs say that with `-P` "TCP and UDP doesn't use the same port", and on Engine 29.8.1 they did, since a TCP port and a UDP port with the same number don't conflict.
+
+```text
+$ docker rm -f ex >/dev/null; docker run -d --name ex expose:1 >/dev/null; docker port ex; docker ps --format '{{.Names}} {{.Ports}}'
+ex 80/tcp, 8000-8002/tcp, 9000/tcp, 80/udp
+```
+
+Without `-P`, **`docker port`** prints nothing: "The `EXPOSE` instruction doesn't actually publish the port" (from the docs). `docker ps` lists the exposed ports, ranges joined, with no `->`.
+
+```text
+$ docker build -q -t expose:2 . 2>&1 | tail -1
+ERROR: failed to build: failed to solve: invalid port: "80/http": invalid proto: http
+```
+
+**`invalid proto: http`**: the protocols are `tcp`, `udp` and `sctp`.
 
 ```quiz
 id: expose-effect
@@ -136,31 +526,24 @@ explain: EXPOSE is documentation that `-P` can use. Only `-p` or `-P` publishes.
 
 ## COPY or ADD?
 
-Both copy files into the image. `ADD` can also download a URL, check out a Git repository, and unpack a local `.tar` archive into the destination. Those extra features are exactly why the docs recommend `COPY` for ordinary files: it does one predictable thing. Reach for `ADD` only when you want the extraction or the remote source, for example `ADD --checksum=sha256:… https://example.com/tool.tar.gz /opt/`.
+Both copy files from the context. `ADD` also downloads URLs, checks out Git repositories and unpacks local archives:
 
-`COPY` has useful options of its own:
+```text
+$ cat Dockerfile; docker build -q -t add:1 . >/dev/null && docker run --rm add:1 sh -c 'ls -R /copied /added'
+FROM alpine:3.22
+COPY app.tar.gz /copied/
+ADD app.tar.gz /added/
+/added:
+app
 
-- `COPY --chown=1000:1000 app/ /srv/app/` sets the owner of the copied files.
-- `COPY --chmod=755 run.sh /usr/local/bin/` sets their mode.
+/added/app:
+index.js
 
-```command
-id: build-arg-cmd
-question: Build the current folder as `api:2.0`, setting the build argument `APP_VERSION` to `2.0`.
-accept:
-  - docker build --build-arg APP_VERSION=2.0 -t api:2.0 .
-  - docker build -t api:2.0 --build-arg APP_VERSION=2.0 .
-  - docker buildx build --build-arg APP_VERSION=2.0 -t api:2.0 .
-  - docker build --build-arg=APP_VERSION=2.0 -t api:2.0 .
-pattern: '^docker (buildx )?build (--build-arg[ =]APP_VERSION=2\.0 (-t|--tag)[ =]api:2\.0|(-t|--tag)[ =]api:2\.0 --build-arg[ =]APP_VERSION=2\.0) \.$'
+/copied:
+app.tar.gz
 ```
 
-```mistakes
-- **Cleaning up in a separate `RUN`.** The files are still in the earlier layer. Clean up in the same step.
-- **Expecting `ARG` values inside containers.** Copy them into `ENV` if the app needs them.
-- **Passing secrets with `ARG` or `ENV`.** Both leak through `docker image history` or `docker inspect`.
-- **Using `ADD` for local files.** Use `COPY`, unless you need extraction or a remote source.
-- **Single quotes in exec form.** `RUN ['echo', 'hi']` is not valid JSON, so Docker treats it as shell form.
-```
+`COPY` kept **`app.tar.gz`**; `ADD` unpacked it into **`/added/app/index.js`**. The docs recommend `COPY` for ordinary files, because it does only that; use `ADD` when you want the unpacking or a remote source. *The rest of the Dockerfile* has `ADD`'s sources, `--checksum`, and `COPY`'s options such as `--chown` and `--chmod`.
 
 ## Practice
 
@@ -238,4 +621,41 @@ solution: |
   ARG APP_VERSION=1.0
   ENV APP_VERSION=${APP_VERSION}
   CMD ["sh", "-c", "echo version $APP_VERSION"]
+```
+
+```task
+id: build-only-variable
+title: A variable for the build only
+goal: |
+  `/root/lab/m04/frontend/Dockerfile` sets `DEBIAN_FRONTEND=noninteractive` with `ENV`, so every container of the image has it. Change it so that the `RUN` step still sees the value and containers don't, and build it as **frontend:1**.
+hints:
+  - "`ARG` values exist only while the image builds."
+setup: |
+  mkdir -p /root/lab/m04/frontend && cd /root/lab/m04/frontend
+  printf 'FROM alpine:3.22\nENV DEBIAN_FRONTEND=noninteractive\nRUN echo "frontend=$DEBIAN_FRONTEND" > /seen\nCMD ["cat", "/seen"]\n' > Dockerfile
+  docker image rm frontend:1 >/dev/null 2>&1; true
+checks:
+  - name: The build step saw the value
+    run: docker run --rm frontend:1
+    expect: frontend=noninteractive
+  - name: Containers don't have DEBIAN_FRONTEND
+    run: docker run --rm frontend:1 sh -c 'echo "[${DEBIAN_FRONTEND-unset}]"'
+    expect: "[unset]"
+solution: |
+  cd /root/lab/m04/frontend
+  printf 'FROM alpine:3.22\nARG DEBIAN_FRONTEND=noninteractive\nRUN echo "frontend=$DEBIAN_FRONTEND" > /seen\nCMD ["cat", "/seen"]\n' > Dockerfile
+  docker build -t frontend:1 .
+```
+
+```mistakes Common mistakes
+- **Cleaning up in a separate `RUN`.** The files stay in the earlier layer. Clean up in the same step.
+- **Single quotes in exec form.** `RUN ['echo', 'hi']` is not valid JSON, so it runs as shell form and fails.
+- **Expecting a variable in exec form.** `RUN ["echo", "$HOME"]` prints `$HOME`; use the shell form or `sh -c`.
+- **Expecting `RUN` to rerun by itself.** A cached step is reused until something before it changes, or `--no-cache`.
+- **Expecting `ARG` values inside containers.** Copy them into `ENV` if the app needs them.
+- **Passing secrets with `ARG` or `ENV`.** `ENV` is in the config, and every `RUN` after an `ARG` records its value in the history.
+- **`ENV` for a build-only setting.** `DEBIAN_FRONTEND` and the like stay in every container; use `ARG` or set it on the command.
+- **Single quotes in a `LABEL` with a variable.** They keep `$VAR` as text.
+- **Expecting `EXPOSE` to publish.** Only `-p` and `-P` publish.
+- **Using `ADD` for local files.** Use `COPY`, unless you want an archive unpacked or a remote source.
 ```

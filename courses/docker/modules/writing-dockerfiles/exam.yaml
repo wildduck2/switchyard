@@ -305,6 +305,136 @@ questions:
       - No, the build fails
     explain: Each container still gets an anonymous volume at /data, filled from the image.
 
+  - id: e-chown-colon
+    question: "The user `app` is UID 1000 with primary group 1000. With BuildKit v0.33, which owner does `COPY --chown=app: app.conf /etc/` give the file?"
+    options:
+      - text: "1000:0, because the empty group after the colon is sent as group 0"
+        correct: true
+      - "1000:1000, the user's primary group, as the docs say"
+      - "0:0, because the group is missing"
+      - The build fails on the empty group
+    explain: "Write the group out, `--chown=app:app`, or use numbers, `--chown=1000:1000`."
+
+  - id: e-chown-unknown
+    question: "An image has a user `app`, and a Dockerfile says `COPY --chown=apps:apps config /etc/app/`. What happens?"
+    options:
+      - text: "The build passes, and the files belong to 0:0"
+        correct: true
+      - The build fails because `apps` is not in /etc/passwd
+      - The files belong to `app`, the closest name
+      - The files keep the owner they had on the host
+    explain: "BuildKit leaves the IDs at 0 when no line of /etc/passwd matches; check owners with `stat` in the image."
+
+  - id: e-multi-dest
+    question: "`/multi` does not exist. What does `COPY a.txt b.txt /multi` produce?"
+    options:
+      - text: "A file /multi with the content of b.txt"
+        correct: true
+      - "A directory /multi holding a.txt and b.txt"
+      - The build fails because the destination has no trailing slash
+      - "A file /multi holding both files joined"
+    explain: "With several sources, end the destination with `/` so it is a directory."
+
+  - id: e-checksum-cache
+    question: "`ADD --checksum=sha256:… http://host/tool.tar.gz /opt/` built once. The file on the server then changes. What does `docker build --no-cache .` do?"
+    options:
+      - text: "It passes, using the cached download; the mismatch is caught only once the build cache is pruned"
+        correct: true
+      - It fails at once with a digest mismatch
+      - It downloads the new file and updates the checksum
+      - It fails because --no-cache cannot be used with --checksum
+    explain: "With a checksum, BuildKit uses the pinned digest as the cache key and reuses the stored file."
+
+  - id: e-exclude-level
+    question: "`src/` holds `top.md` and `x/notes.md`. Which Markdown files does `COPY --exclude=*.md src/ /out/` copy?"
+    options:
+      - text: "x/notes.md only"
+        correct: true
+      - None
+      - Both
+      - "top.md only"
+    explain: "`*` does not cross `/`; use `**/*.md` for every level."
+
+  - id: e-link-tmp
+    question: "What is the mode of /tmp in an alpine image after `COPY --link a.txt /tmp/`?"
+    options:
+      - text: "755 (drwxr-xr-x), because the linked layer's /tmp replaces the original"
+        correct: true
+      - "1777 (drwxrwxrwt), as before"
+      - "777 (drwxrwxrwx)"
+      - "The mode of the source folder on the host"
+    explain: "A linked copy is made in an empty directory, and its directories replace the ones below; use a plain COPY or --chmod for /tmp."
+
+  - id: e-chmod-dirs
+    question: "`/etc/app` does not exist. After `COPY --chown=app:app --chmod=640 app.conf /etc/app/app.conf`, can the user `app` read the file?"
+    options:
+      - text: "No: /etc/app is created with mode 640 too, and without x nobody but root can enter it"
+        correct: true
+      - Yes, the file is app's and readable by it
+      - "Yes, new directories are always 755"
+      - No, because the file belongs to root
+    explain: "Create the directory first, or use a symbolic mode such as `u=rwX,g=rX,o=`."
+
+  - id: e-network-host
+    question: "A Dockerfile has `RUN --network=host curl http://localhost:8080/`. What does a plain `docker build .` do?"
+    options:
+      - text: "It fails with `network.host is not allowed` until the build adds `--allow network.host`"
+        correct: true
+      - It runs the step on the default bridge network
+      - It runs the step on the host's network
+      - The parser rejects host as a network mode
+    explain: "`host`, `security.insecure` and `device` are entitlements the build must ask for."
+
+  - id: e-shell-inherit
+    question: '`base` ends with `SHELL ["/bin/sh", "-xc"]`. A child is `FROM base` and `RUN echo child`, with no SHELL. How does its RUN run?'
+    options:
+      - text: "With /bin/sh -xc, so the command is traced, because SHELL is stored in the image's config"
+        correct: true
+      - With /bin/sh -c, because SHELL applies only in its own Dockerfile
+      - The build fails until the child sets its own SHELL
+      - "In exec form"
+    explain: "Config.Shell is inherited, and shell-form CMD and ENTRYPOINT use it too."
+
+  - id: e-stopsignal
+    question: "An image has `STOPSIGNAL SIGUSR1`. Its container was started with `--stop-signal TERM`. Which signal does `docker stop` send?"
+    options:
+      - text: "SIGTERM"
+        correct: true
+      - SIGUSR1
+      - SIGKILL
+      - SIGINT
+    explain: "The container's setting replaces the image's. Ctrl+C sends SIGINT whatever either says."
+
+  - id: e-volume-quote
+    question: "What does `VOLUME ['/data']`, with single quotes, declare?"
+    options:
+      - text: "A volume at /[/data], because the line is not JSON and is read as shell form"
+        correct: true
+      - A volume at /data
+      - Nothing; the build fails
+      - "Two volumes, ['/data'] and /data"
+    explain: "The JSON form needs double quotes."
+
+  - id: e-ignore-comment
+    question: "A `.dockerignore` has the line `  # secrets`, starting with two spaces. What is it?"
+    options:
+      - text: "The pattern `# secrets`, because only a # in the first column starts a comment"
+        correct: true
+      - A comment
+      - An error that stops the build
+      - A pattern that ignores every file under secrets/
+    explain: "Lines are trimmed, and then the # is part of the pattern."
+
+  - id: e-ignore-specific
+    question: "A folder has `.dockerignore` and `app.Dockerfile.dockerignore`. Which file is read by `docker build -f app.Dockerfile .`?"
+    options:
+      - text: "Only app.Dockerfile.dockerignore"
+        correct: true
+      - Both, added together
+      - Only .dockerignore
+      - Neither, because -f turns ignore files off
+    explain: "A Dockerfile-specific ignore file replaces the root one; repeat its patterns."
+
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m04/exam.
   tasks:
