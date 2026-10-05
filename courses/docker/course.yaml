@@ -486,7 +486,7 @@ modules:
         objective: "Run a logging plugin, read the calls and entries the daemon sends it, predict what a slow, dead or failing plugin costs, and build, push, install and upgrade one as a managed plugin."
       - id: inspect-and-templates
         title: "Inspect and Go templates"
-        objective: "Pull precise facts out of `docker inspect` and format CLI output for scripts."
+        objective: "Read any object's JSON with docker inspect, cut it down with Go templates knowing the Go and JSON passes, format docker ps and images output, and combine filters as the daemon matches them."
       - id: exec-cp-and-namespaces
         title: "Exec, cp, and debug sidecars"
         objective: "Run commands in a live container with exec and know what the process inherits, move files with cp and its ownership rules, and debug shell-less containers from sidecars and the host."
@@ -504,7 +504,7 @@ modules:
         objective: "Send the docker CLI's command metrics to an OpenTelemetry collector and Prometheus, and know what they get wrong."
       - id: troubleshooting
         title: "Troubleshooting failing containers"
-        objective: "Work from symptom to cause for containers that will not start or keep dying."
+        objective: "Find why a container won't start, exits or restarts: exit codes from the CLI and the daemon, failed-start leftovers, OOM kills, restart backoff, unrunnable scripts, and the daemon and kernel checks."
   - id: engine-administration
     part: Operating the Engine
     title: "Engine administration"
