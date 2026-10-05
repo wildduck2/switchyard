@@ -1,22 +1,27 @@
 ---
 id: container-from-scratch
 title: A container from scratch
-summary: "Put the last four lessons together: an exported root filesystem, new namespaces, pivot_root and a cgroup make a container with no Docker in sight. Then hand the same job to runc with a bundle of your own."
-minutes: 20
+summary: "Put the last four lessons together: an exported root filesystem, new namespaces, pivot_root and a cgroup make a container with no Docker in sight. See what chroot leaves shared, why pivot_root says Resource busy, what an empty /dev does, and why memory.max alone does not kill. Then hand the same job to runc and read what its default bundle adds, and find Docker's containers in runc's own list."
+minutes: 40
 objectives:
-  - Export a root filesystem from an image
-  - Explain why pivot_root isolates a filesystem where chroot does not
-  - Start a process in new namespaces, with its own root and hostname, inside a cgroup
-  - Write an OCI bundle with runc spec and run it with runc
+  - "Export a root filesystem from an image, and explain the files Docker's -init layer leaves in it"
+  - "Show what chroot changes and what it leaves shared with the node"
+  - "Switch roots with pivot_root inside a new mount namespace, and explain its Resource busy failures"
+  - "Write a start script that becomes PID 1 of new namespaces, and run it inside a cgroup"
+  - "Explain why a container needs its own /dev, and why a memory limit needs swap limited too"
+  - "Run, exec into, pause, kill and delete a container with runc, and read what its default config.json adds"
+  - "Find Docker's containers, bundles and shims through runc's state directory"
 sources:
   - title: pivot_root(2)
     url: https://man7.org/linux/man-pages/man2/pivot_root.2.html
+  - title: chroot(2)
+    url: https://man7.org/linux/man-pages/man2/chroot.2.html
   - title: unshare(1)
     url: https://man7.org/linux/man-pages/man1/unshare.1.html
-  - title: runc
-    url: https://github.com/opencontainers/runc
   - title: OCI runtime bundle
     url: https://github.com/opencontainers/runtime-spec/blob/main/bundle.md
+  - title: docker container export
+    url: https://docs.docker.com/reference/cli/docker/container/export/
 resources:
   - title: "Containers from scratch (Liz Rice)"
     url: https://github.com/lizrice/containers-from-scratch
@@ -26,71 +31,219 @@ resources:
     url: https://github.com/opencontainers/runtime-spec/blob/main/config.md
     kind: spec
     note: "Everything a config.json can say, including what runc spec leaves at its defaults."
+  - title: "runc"
+    url: https://github.com/opencontainers/runc
+    kind: tool
+    note: "The runtime itself; libcontainer/rootfs_linux.go builds /dev, masks paths and pivots the root."
+  - title: "util-linux: sys-utils/unshare.c"
+    url: https://github.com/util-linux/util-linux/blob/master/sys-utils/unshare.c
+    kind: reference
+    note: "How unshare forks, sets propagation, and passes a child's fatal signal on to its caller."
 ---
-
 ## The recipe
 
-After the last four lessons, a container is no longer mysterious. It is:
+The last four lessons took a container apart. Put back together, it is:
 
 1. **A root filesystem**, unpacked from an image.
-2. **New namespaces**, so the process sees its own PIDs, hostname, network and mounts.
+2. **New namespaces**, so the process has its own PIDs, hostname, network, IPC and mounts (*Namespaces by hand*).
 3. **A new root**, switched to with `pivot_root`, so the node's files are out of reach.
-4. **A cgroup**, so its resource use is limited.
+4. **A cgroup**, so its resource use is limited (*Cgroups by hand*).
 
-Docker adds much more on top: dropped capabilities, seccomp and AppArmor profiles, masked `/proc` paths, a network, logging. [[security]] covers those. The four above are enough to make something recognizably a container, so build one.
+Build one from those four with nothing but `unshare`, `mount` and `pivot_root`, then see what runc does on top: a populated `/dev`, dropped capabilities, masked `/proc` files, a read-only root. Docker adds more again (a seccomp profile, AppArmor, a network); [[security]] covers those.
 
 ## A root filesystem
 
-`docker export` writes a container's whole filesystem as one tar file, all layers merged. `docker create` makes a container to export without running anything:
+`docker export` writes a container's whole filesystem as one tar stream, every layer merged. `docker create` makes a container to export without starting it:
 
-```sh
-mkdir -p /root/lab/scratch/rootfs
-c=$(docker create alpine)
-docker export $c | tar -xC /root/lab/scratch/rootfs
-docker rm $c
-ls /root/lab/scratch/rootfs
+```text
+$ cd /root/lab/scratch; mkdir rootfs; c=$(docker create alpine:3.22); docker export $c | tar -xC rootfs; docker rm $c > /dev/null; ls -A rootfs; du -sh rootfs; ls -l rootfs/.dockerenv rootfs/etc/hostname rootfs/etc/resolv.conf; ls rootfs/proc rootfs/sys | wc -l
+.dockerenv
+bin
+dev
+etc
+home
+lib
+media
+mnt
+opt
+proc
+root
+run
+sbin
+srv
+sys
+tmp
+usr
+var
+8.8M	rootfs
+-rwxr-xr-x    1 root     root             0 Oct  5 17:21 rootfs/.dockerenv
+-rwxr-xr-x    1 root     root             0 Oct  5 17:21 rootfs/etc/hostname
+-rwxr-xr-x    1 root     root             0 Oct  5 17:21 rootfs/etc/resolv.conf
+3
 ```
 
-```console
-bin  dev  etc  home  lib  media  mnt  opt  proc  root  run  sbin  srv  sys  tmp  usr  var
-```
+- **`bin` … `var`**: Alpine's tree, **8.8M** unpacked.
+- **`.dockerenv`**, **`etc/hostname`**, **`etc/resolv.conf`**: empty files, **0** bytes. They come from the container's `-init` layer (*Overlay filesystems by hand*): `export` merges every layer of the container, Docker's own included.
+- **`3`**: `ls` of two empty directories prints only `rootfs/proc:`, a blank line and `rootfs/sys:`. `proc` and `sys` are empty mount points; something must mount them.
 
-### Why not chroot
+## chroot, and what it leaves shared
 
-`chroot` changes where a process's `/` points, and for decades that was the whole isolation story. It is not enough:
+`chroot` changes the directory a process resolves `/` against. That is all it does: "This call changes an ingredient in the pathname resolution process and does nothing else. In particular, it is not intended to be used for any kind of security purpose, neither to fully sandbox a process nor to restrict filesystem system calls" (from the man page, `chroot(2)`).
 
-```sh
-chroot /root/lab/scratch/rootfs /bin/hostname
-```
-
-```console
+```text
+$ chroot /root/lab/scratch/rootfs /bin/sh -c 'cat /etc/alpine-release; hostname; ls /proc | wc -l; ps'; echo "exit $?"
+3.22.6
 node1
+0
+PID   USER     TIME  COMMAND
+exit 0
 ```
 
-Only the view of files changed. The hostname is the node's, and the process tree, the network and the mounts are all still shared. Worse, a root process can leave a chroot: the old root is still mounted and reachable with a few system calls. `pivot_root` works on the mount table instead. Inside a new mount namespace it makes the new directory the root mount and moves the old root to a subdirectory, which can then be unmounted, so nothing of the node's filesystem is left to reach.
+- **`3.22.6`**: `/etc/alpine-release` is Alpine's, so `/` now means the rootfs.
+- **`node1`**: the hostname is the node's.
+- **`0`** entries in `/proc` and a `ps` that prints only its header: nothing mounted `/proc` in here. BusyBox `ps` reads `/proc` and finds no processes.
 
-`pivot_root` has conditions:
+The same process, seen from the node:
 
-- The new root must be a **mount point**. A plain directory is not, so bind-mount it onto itself first.
-- It must run in a **new mount namespace**, or it would swap the root of the whole node.
-- The place for the old root must be a directory under the new one.
+```text
+$ chroot /root/lab/scratch/rootfs /bin/sleep 4100 & P=$!; sleep 0.5; readlink /proc/$P/root; for n in mnt uts ipc pid net cgroup; do [ $(readlink /proc/$P/ns/$n) = $(readlink /proc/self/ns/$n) ] && echo "$n: the node's"; done; cat /proc/$P/cgroup; kill $P
+/root/lab/scratch/rootfs
+mnt: the node's
+uts: the node's
+ipc: the node's
+pid: the node's
+net: the node's
+cgroup: the node's
+0::/init
+```
+
+- **`/root/lab/scratch/rootfs`**: `/proc/<pid>/root` is the process's root directory, a path in the node's tree.
+- **`mnt`, `uts`, `ipc`, `pid`, `net`, `cgroup`: the node's**: every namespace link is the same as the shell's own.
+- **`0::/init`**: the node's cgroup, with no limits of its own.
+
+Mount `/proc` inside the chroot:
+
+```text
+$ chroot /root/lab/scratch/rootfs /bin/sh -c 'mount -t proc proc /proc; ps | wc -l; wc -l < /proc/mounts'; grep scratch /proc/mounts; umount /root/lab/scratch/rootfs/proc; grep -c scratch /proc/mounts
+14
+1
+proc /root/lab/scratch/rootfs/proc proc rw,relatime 0 0
+0
+```
+
+- **`14`**: `ps` now prints a header and **13** processes, every process on the node.
+- **`1`**: the chroot's `/proc/mounts` has one line. It lists only mounts under the process's root, so the node's other mounts are hidden, not gone.
+- **`proc /root/lab/scratch/rootfs/proc`** in the node's `/proc/mounts`: the mount was made in the node's mount namespace, at the path the chroot calls `/proc`.
+- **`0`** after `umount`: removed again from the node.
+
+A chroot shares everything except the meaning of `/`. Isolation comes from namespaces, and the root switch that works with them is `pivot_root`.
+
+## pivot_root
+
+"pivot_root() changes the root mount in the mount namespace of the calling process. More precisely, it moves the root mount to the directory put_old and makes new_root the new root mount" (from the man page, `pivot_root(2)`). Where `chroot` changes one process's view, `pivot_root` changes the mount table: once the old root is unmounted, no path leads back to it. The restrictions that matter here:
+
+- "new_root and put_old must not be on the same mount as the current root."
+- "put_old must be at or underneath new_root".
+- "new_root must be a path to a mount point, but can't be "/". A path that is not already a mount point can be converted into one by bind mounting the path onto itself."
+- "The propagation type of the parent mount of new_root and the parent mount of the current root directory must not be MS_SHARED".
+
+`pivot_root` swaps the root of a whole mount namespace, so it always runs inside `unshare --mount`. `unshare` also makes the new namespace's mounts private: "unshare since util-linux version 2.27 automatically sets propagation to private in a new mount namespace to make sure that the new namespace is really unshared" (from the man page, `unshare(1)`), which satisfies the last rule.
+
+Try it on the plain directory first:
+
+```text
+$ cd /root/lab/scratch/rootfs; unshare --mount sh -c 'mkdir -p .oldroot; pivot_root . .oldroot'; echo "exit $?"
+pivot_root: failed to change root from `.' to `.oldroot': Resource busy
+exit 1
+```
+
+**`Resource busy`**, exit **1**: `rootfs` is a directory on the node's root mount, the `EBUSY` case: "new_root or put_old is on the current root mount" (from the man page).
+
+Bind-mount it onto itself, still from inside it:
+
+```text
+$ cd /root/lab/scratch/rootfs; unshare --mount sh -c 'mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs; pivot_root . .oldroot'; echo "exit $?"
+pivot_root: failed to change root from `.' to `.oldroot': Resource busy
+exit 1
+```
+
+The same **`Resource busy`**. The shell's working directory was opened before the bind mount, so `.` still means the directory underneath it, on the root mount. The mount is a new layer on top of that path, and only a fresh `cd` enters it:
+
+```text
+$ cd /root/lab/scratch/rootfs; unshare --mount sh -c 'mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs; cd /root/lab/scratch/rootfs; pivot_root . .oldroot; echo "exit $?"; cd /; ls /; ls -d /.oldroot/var/lib/docker; wc -l < /.oldroot/proc/mounts; umount -l /.oldroot; ls /.oldroot | wc -l'; grep -c scratch /proc/mounts
+exit 0
+bin
+dev
+etc
+home
+lib
+media
+mnt
+opt
+proc
+root
+run
+sbin
+srv
+sys
+tmp
+usr
+var
+/.oldroot/var/lib/docker
+19
+0
+0
+```
+
+- **`exit 0`**: the pivot worked.
+- **`bin` … `var`**: `/` is now Alpine's tree.
+- **`/.oldroot/var/lib/docker`** and **`19`**: the old root, the node's whole tree, still mounted under `/.oldroot`, with the node's `/proc` and its 19 mounts.
+- **`0`** after `umount -l /.oldroot`: empty. `-l` (lazy) detaches it even while something still uses it. Nothing under the new root leads back to the node's files any more.
+- **`0`** on the node: none of this appeared in the node's mount table. The mounts stayed in the private namespace, which ended with the shell.
 
 ```quiz
 id: pivot-vs-chroot
-question: Why do container runtimes use pivot_root rather than chroot?
+question: Why do container runtimes switch roots with pivot_root rather than chroot?
 options:
-  - text: pivot_root changes the root mount itself, so the old root can be unmounted and is gone from the process's view
+  - text: "pivot_root moves the root mount of a mount namespace, so the old root can be unmounted and nothing in the namespace leads back to it"
     correct: true
   - text: chroot does not work on overlay filesystems
+    why: "The capture ran `chroot` into a directory on the node's overlay without trouble."
   - text: pivot_root also creates a new PID namespace
-    why: pivot_root only changes the root. Namespaces come from clone or unshare.
+    why: "pivot_root only changes mounts. Namespaces come from `clone` or `unshare`."
   - text: chroot needs a network namespace
-explain: After a chroot, the old root is still mounted and a privileged process can climb back out. After pivot_root and an unmount, there is nothing left to climb to.
+    why: "It needs none, and changes none: every namespace stayed the node's."
+explain: "chroot changes how one process resolves `/`, and its mounts land in the node's mount table. pivot_root inside a new mount namespace changes the root mount itself, and `umount -l` on the old root takes the node's files out of reach."
 ```
 
 ## The script that becomes PID 1
 
-`unshare` can create the namespaces, but something must run inside them before the real command: mount the new root, pivot into it, mount `/proc`, drop the old root and set the hostname. Runtimes run the same steps in a short-lived init; here it is a shell script.
+`unshare` creates the namespaces, but some code has to run inside them before the real program: bind-mount the root, pivot, mount `/proc`, drop the old root, set the hostname. runc does the same in its short-lived `runc init`. As a shell script:
+
+```text
+$ cat /root/lab/scratch/start.sh
+#!/bin/sh
+# PID 1 of the new namespaces, still on the node's filesystem
+set -e
+mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs
+cd /root/lab/scratch/rootfs
+mkdir -p .oldroot
+pivot_root . .oldroot
+cd /
+mount -t proc proc /proc
+umount -l /.oldroot
+rmdir /.oldroot
+hostname scratch
+exec "$@"
+```
+
+- **`set -e`**: stop at the first failing step instead of running the program on the wrong root.
+- **`mount --bind`** then **`cd`**: make the rootfs a mount point, then enter the mount, as the failures above require.
+- **`pivot_root . .oldroot`**, **`cd /`**: switch roots. `pivot_root` "does not change the caller's current working directory (unless it is on the old root directory), and thus it should be followed by a chdir("/") call" (from the man page).
+- **`mount -t proc proc /proc`**: a `/proc` for the new PID namespace, so `ps` sees only the container.
+- **`umount -l /.oldroot`**, **`rmdir`**: drop the node's tree.
+- **`hostname scratch`**: allowed, since the UTS namespace is new.
+- **`exec "$@"`**: replace the script with the program, which keeps PID 1.
 
 ```exercise
 id: start-script
@@ -120,10 +273,9 @@ lint:
   - name: Hands over to the command with exec "$@"
     match: 'exec "\$@"'
 setup: |
-  docker pull -q alpine >/dev/null
   if [ ! -e /root/lab/scratch/rootfs/bin/busybox ]; then
     mkdir -p /root/lab/scratch/rootfs
-    c=$(docker create alpine); docker export $c | tar -xC /root/lab/scratch/rootfs; docker rm $c >/dev/null
+    c=$(docker create alpine:3.22); docker export $c | tar -xC /root/lab/scratch/rootfs; docker rm -v $c >/dev/null
   fi
   echo inside > /root/lab/scratch/rootfs/etc/scratch-marker
 checks:
@@ -158,47 +310,217 @@ solution: |
   exec "$@"
 ```
 
-The `cd` after the bind mount matters, as it did in the overlay lesson: the shell has to be inside the new mount, not the directory beneath it, or `pivot_root` fails with `Resource busy`.
+Run a shell command through it:
 
-Try it by hand. You get a shell that is PID 1, on host `scratch`, seeing only Alpine's files and two mounts:
-
-```sh
-unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh /bin/sh
-```
-
-```console
-/ # ps
+```text
+$ unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c 'echo "PID $$ on $(hostname)"; ps; cut -d" " -f1-3 /proc/mounts; ip link show lo; ip route | wc -l; ls -a /; ls -l /dev'
+PID 1 on scratch
 PID   USER     TIME  COMMAND
-    1 root      0:00 /bin/sh
-    9 root      0:00 ps
-/ # hostname
-scratch
-/ # ip route
-/ # exit
+    1 root      0:00 sh -c echo "PID $$ on $(hostname)"; ps; cut -d" " -f1-3 /proc/mounts; ip link show lo; ip route | wc -l; ls -a /; ls -l /dev
+   10 root      0:00 ps
+overlay / overlay
+proc /proc proc
+1: lo: <LOOPBACK> mtu 65536 qdisc noop state DOWN qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+0
+.
+..
+.dockerenv
+bin
+dev
+etc
+home
+lib
+media
+mnt
+opt
+proc
+root
+run
+sbin
+srv
+sys
+tmp
+usr
+var
+total 8
+-rwxr-xr-x    1 root     root             0 Oct  5 17:21 console
+drwxr-xr-x    2 root     root          4096 Oct  5 17:21 pts
+drwxr-xr-x    2 root     root          4096 Oct  5 17:21 shm
 ```
 
-PIDs 2 to 8 went to the `mount`, `hostname` and other commands the script ran before its `exec`. The route table is empty: the new network namespace has no interface that is up. Wiring it to the node is the veth-pair work from the namespaces lesson, which Docker does for every container.
+- **`PID 1 on scratch`**: the command is PID 1, on its own hostname.
+- **`ps`**: PID **1** and `ps` as PID **10**. PIDs 2 to 9 went to the script's commands before `exec`, and to the `$(hostname)` subshell.
+- **`overlay / overlay`** and **`proc /proc proc`**: two mounts. The root is a bind mount of a directory on the node's overlay, so it reports the overlay's type.
+- **`lo`**, **`state DOWN`**, and **`0`** routes: a new network namespace, with nothing connected. Wiring it to the node takes a veth pair (*Namespaces by hand*).
+- **`.dockerenv` … `var`**: Alpine's tree, no `.oldroot`.
+- **`console`**, **`pts`**, **`shm`**: `/dev` holds only the empty `-init` placeholders.
+
+```text
+$ hostname; grep -c scratch /proc/mounts; ls -a /root/lab/scratch/rootfs | grep -c oldroot
+node1
+0
+0
+```
+
+**`node1`**, **`0`**, **`0`**: on the node, the hostname, the mount table and the rootfs (no `.oldroot` left) are as before.
+
+## The missing /dev
+
+An empty `/dev` is not harmless:
+
+```text
+$ mkdir /sys/fs/cgroup/scratch; echo 32M > /sys/fs/cgroup/scratch/memory.max; cat /sys/fs/cgroup/scratch/memory.max; sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 & sleep 1; cat /sys/fs/cgroup/scratch/cgroup.procs; ps -o pid,ppid,args --forest -p $(cat /sys/fs/cgroup/scratch/cgroup.procs | tr '\n' ',' | sed 's/,$//')
+33554432
+28601
+28603
+  PID  PPID COMMAND
+28601 28598 unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+28603 28601  \_ sleep 4001
+```
+
+- **`-rw-r--r-- ... 3 ... /dev/null`**: `echo hi > /dev/null` created a regular file, since there is no device to write to.
+- **`hi`**: and reading it back returns the data.
+- The same 3-byte file in **`/root/lab/scratch/rootfs/dev/null`** on the node: written into the image's files. Programs that send output to `/dev/null` would fill the root filesystem.
+
+A Docker container's `/dev`, for comparison:
+
+```text
+$ P=$(pgrep -xf 'sleep 4001'); lsns -p $P; grep NSpid /proc/$P/status; cat /proc/$P/cgroup; nsenter -t $P -u hostname; readlink /proc/$P/root
+        NS TYPE   NPROCS   PID USER COMMAND
+4026531837 user       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+4026533377 cgroup     13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+4026533506 time       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+4026533510 mnt         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533511 uts         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533512 ipc         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533513 pid         1 28603 root │ └─sleep 4001
+4026533640 net         2 28601 root └─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+NSpid:	28603	1
+0::/scratch
+scratch
+/
+```
+
+- **`null`**, **`zero`**, **`full`**, **`random`**, **`urandom`**, **`tty`**, **`ptmx`**, and **`fd`**, **`stdin`**, **`stdout`**, **`stderr`**, **`core`**.
+- **`tmpfs /dev`**: a fresh tmpfs, not the image's directory, with the device nodes created in it.
+- **`devpts /dev/pts`**, **`mqueue /dev/mqueue`**, **`shm /dev/shm`**: their own filesystems.
+
+The runtime spec lists the devices every container must get (*The OCI specs, by hand*), and the runtime builds them. runc does, below.
 
 ## Add a cgroup
 
-The process should be limited too. Create a cgroup and move a shell into it before `unshare` runs; everything it starts is born inside:
+A process can be moved into a cgroup before `unshare` runs, and everything it starts is born inside. `sh -c 'echo $$ > …/cgroup.procs; exec unshare …'` writes the shell's own PID, then replaces the shell with `unshare`, which keeps that PID:
 
-```sh
-mkdir -p /sys/fs/cgroup/scratch
-echo 32M > /sys/fs/cgroup/scratch/memory.max
+```text
+$ unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c 'echo hi > /dev/null; ls -l /dev/null; cat /dev/null'; ls -l /root/lab/scratch/rootfs/dev/null; rm /root/lab/scratch/rootfs/dev/null
+-rw-r--r--    1 root     root             3 Oct  5 17:21 /dev/null
+hi
+-rw-r--r--    1 root     root             3 Oct  5 17:21 /root/lab/scratch/rootfs/dev/null
 ```
+
+- **`33554432`**: `32M` in bytes.
+- **`28601`** and **`28603`**: two processes in the cgroup, `unshare` (the moved shell, after `exec`) and its child.
+- **`28601 28598 unshare …`** and **`28603 28601 \_ sleep 4001`**: `--fork` made `sleep` a child, and `start.sh` became `sleep` with `exec`.
+
+```text
+$ docker run --rm alpine:3.22 sh -c 'ls /dev; grep -E " /dev(/pts|/shm|/mqueue)? " /proc/mounts | cut -d" " -f1-3'
+core
+fd
+full
+mqueue
+null
+ptmx
+pts
+random
+shm
+stderr
+stdin
+stdout
+tty
+urandom
+zero
+tmpfs /dev tmpfs
+devpts /dev/pts devpts
+mqueue /dev/mqueue mqueue
+shm /dev/shm tmpfs
+```
+
+- **`user`**, **`cgroup`**, **`time`** with **13** processes and PID **1**: the node's, shared by every process on it. The script asked for none of them.
+- **`mnt`**, **`uts`**, **`ipc`**, **`net`** with **2** processes: `unshare` creates the namespaces and joins them before it forks, so it shares them with `sleep`.
+- **`pid`** with **1** process: only `sleep`. A new PID namespace takes effect for the children, not for `unshare` itself.
+- **`NSpid: 28603 1`**: PID 28603 on the node, **1** inside.
+- **`0::/scratch`**, **`scratch`**: its cgroup and hostname.
+- **`/`**: `readlink /proc/<pid>/root` gives the root as a path in the process's own mount namespace. After `pivot_root` there is no node path to print.
+
+Now a process that needs more than 32 MiB, a 64,000,000-byte string kept in a shell variable:
+
+```text
+$ sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'; echo "exit $?"; grep -E '^(oom|oom_kill) ' /sys/fs/cgroup/scratch/memory.events; cat /sys/fs/cgroup/scratch/memory.swap.max /sys/fs/cgroup/scratch/memory.swap.peak
+63999999
+exit 0
+oom 0
+oom_kill 0
+max
+128315392
+```
+
+- **`63999999`**: the shell holds the whole string (the last newline is dropped by `$( )`), and **`exit 0`**.
+- **`oom 0`**, **`oom_kill 0`**: no OOM.
+- **`max`** and **`128315392`**: `memory.swap.max` is unlimited, and the cgroup's swap use peaked at about 122 MiB. `memory.max` caps RAM only; the rest went to swap. `docker run -m` sets `memory.swap.max` too (*Cgroups by hand*).
+
+With swap set to 0:
+
+```text
+$ echo 0 > /sys/fs/cgroup/scratch/memory.swap.max; sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'; echo "exit $?"; grep -E '^(oom|oom_kill) ' /sys/fs/cgroup/scratch/memory.events
+bash: line 1: 28729 Killed                     sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'
+exit 137
+oom 2
+oom_kill 1
+```
+
+- **`Killed`**, exit **137**: 128 + 9, SIGKILL. The OOM killer killed the shell inside, and `unshare`, which waits for its child, killed itself with the same signal so the caller sees it (from the source, util-linux `sys-utils/unshare.c`):
+
+```c
+		if (WIFSIGNALED(status)) {
+
+			/* Ensure the signal that terminated the child will
+			 * also terminate the parent. */
+
+			int termsig = WTERMSIG(status);
+
+			if (termsig != SIGKILL && signal(termsig, SIG_DFL) == SIG_ERR)
+				err(EXIT_FAILURE,
+					_("signal handler reset failed"));
+			if (sigemptyset(&sigset) != 0 ||
+				sigaddset(&sigset, termsig) != 0 ||
+				sigprocmask(SIG_UNBLOCK, &sigset, NULL) != 0)
+				err(EXIT_FAILURE,
+					_("sigprocmask unblock failed"));
+
+			kill(getpid(), termsig);
+```
+
+- **`oom 2`**: the cgroup hit its limit twice. **`oom_kill 1`**: one process killed.
+
+```text
+$ echo 1 > /sys/fs/cgroup/scratch/cgroup.kill; sleep 0.5; cat /sys/fs/cgroup/scratch/cgroup.procs | wc -l; rmdir /sys/fs/cgroup/scratch; ls -d /sys/fs/cgroup/scratch
+0
+ls: /sys/fs/cgroup/scratch: No such file or directory
+```
+
+**`0`** processes after `cgroup.kill`, then `rmdir` removes the cgroup (**No such file or directory** afterwards).
 
 ```task
 id: scratch-container
 title: Run it as a container
-goal: "Start `sleep 4001` in the background as a container of your own: new mount, UTS, IPC, network and PID namespaces, the root filesystem `/root/lab/scratch/rootfs`, hostname **scratch**, inside the cgroup `/sys/fs/cgroup/scratch` with a memory limit of **32M**. Use your start.sh."
+goal: "Start `sleep 4001` in the background as a container of your own: new mount, UTS, IPC, network and PID namespaces, the root filesystem `/root/lab/scratch/rootfs`, hostname **scratch**, inside the cgroup `/sys/fs/cgroup/scratch` with a memory limit of **32M**."
 hints:
   - "`sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare … /root/lab/scratch/start.sh sleep 4001' &`"
 setup: |
-  docker pull -q alpine >/dev/null
   if [ ! -e /root/lab/scratch/rootfs/bin/busybox ]; then
     mkdir -p /root/lab/scratch/rootfs
-    c=$(docker create alpine); docker export $c | tar -xC /root/lab/scratch/rootfs; docker rm $c >/dev/null
+    c=$(docker create alpine:3.22); docker export $c | tar -xC /root/lab/scratch/rootfs; docker rm -v $c >/dev/null
   fi
   if [ ! -x /root/lab/scratch/start.sh ]; then
     printf '%s\n' '#!/bin/sh' 'set -e' 'mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs' 'cd /root/lab/scratch/rootfs' \
@@ -230,77 +552,245 @@ checks:
 solution: |
   mkdir -p /sys/fs/cgroup/scratch
   echo 32M > /sys/fs/cgroup/scratch/memory.max
-  sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001' &
+  sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 &
 ```
-
-From the node, it looks like any container: a process in its own namespaces and cgroup.
-
-```sh
-lsns -p $(pgrep -xf 'sleep 4001')
-```
-
-```console
-        NS TYPE   NPROCS   PID USER COMMAND
-4026531837 user       29     1 root /bin/sh /usr/local/bin/sandbox-dockerd supervise
-4026533914 cgroup     23     1 root /bin/sh /usr/local/bin/sandbox-dockerd supervise
-4026534043 time       24     1 root /bin/sh /usr/local/bin/sandbox-dockerd supervise
-4026535796 mnt         2  1151 root unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026535797 uts         2  1151 root unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026535798 ipc         2  1151 root unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026535799 pid         1  1158 root └─sleep 4001
-4026535800 net         2  1151 root unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-```
-
-The mount, UTS, IPC and network namespaces are shared by two processes: `unshare` joined them itself before forking. The PID namespace holds `sleep` alone, as its PID 1. The user, cgroup and time namespaces are the node's, since nothing asked for new ones; Docker adds a cgroup namespace too.
 
 ## The same, with runc
 
-runc does this job for Docker, driven by a bundle's `config.json` instead of a script. `runc spec` writes a default one:
+runc does this job for Docker, driven by a bundle's `config.json` instead of a script. *The OCI specs, by hand* reads that file field by field and walks `runc create`, `start`, `kill` and `delete`; here, the default `runc spec` file against the script, and runc's everyday commands.
 
-```sh
-mkdir -p /root/lab/tiny/rootfs && cd /root/lab/tiny
-c=$(docker create alpine); docker export $c | tar -xC rootfs; docker rm $c
-runc spec
-jq -c '{terminal: .process.terminal, args: .process.args, root, namespaces: [.linux.namespaces[].type]}' config.json
+```text
+$ mkdir -p /root/lab/tiny/rootfs && cd /root/lab/tiny && c=$(docker create alpine:3.22) && docker export $c | tar -xC rootfs && docker rm $c > /dev/null; runc spec; ls; jq -c '{ociVersion, root, hostname}' config.json; jq -c '.process | {terminal, args, cwd, env, user}' config.json
+config.json
+rootfs
+{"ociVersion":"1.3.0","root":{"path":"rootfs","readonly":true},"hostname":"runc"}
+{"terminal":true,"args":["sh"],"cwd":"/","env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","TERM=xterm"],"user":{"uid":0,"gid":0}}
 ```
 
-```console
-{"terminal":true,"args":["sh"],"root":{"path":"rootfs","readonly":true},"namespaces":["pid","network","ipc","uts","mount","cgroup"]}
+- **`config.json`** next to **`rootfs`**: a bundle.
+- **`"root":{"path":"rootfs","readonly":true}`**: the root filesystem, mounted read-only. The script's was writable.
+- **`"hostname":"runc"`**: the default hostname.
+- **`"terminal":true`**, **`"args":["sh"]`**: an interactive shell on a pseudo-terminal.
+- **`"env"`** with `PATH` and `TERM=xterm`, **`"user":{"uid":0,"gid":0}`**, **`"cwd":"/"`**.
+
+```text
+$ cd /root/lab/tiny; jq -c '.process | {bounding: .capabilities.bounding, effective: .capabilities.effective, rlimits, noNewPrivileges}' config.json; jq -c '[.linux.namespaces[].type]' config.json; jq -r '.mounts[] | "\(.destination) \(.type) \(.options // [] | join(","))"' config.json
+{"bounding":["CAP_AUDIT_WRITE","CAP_KILL","CAP_NET_BIND_SERVICE"],"effective":["CAP_AUDIT_WRITE","CAP_KILL","CAP_NET_BIND_SERVICE"],"rlimits":[{"type":"RLIMIT_NOFILE","hard":1024,"soft":1024}],"noNewPrivileges":true}
+["pid","network","ipc","uts","mount","cgroup"]
+/proc proc
+/dev tmpfs nosuid,strictatime,mode=755,size=65536k
+/dev/pts devpts nosuid,noexec,newinstance,ptmxmode=0666,mode=0620,gid=5
+/dev/shm tmpfs nosuid,noexec,nodev,mode=1777,size=65536k
+/dev/mqueue mqueue nosuid,noexec,nodev
+/sys sysfs nosuid,noexec,nodev,ro
+/sys/fs/cgroup cgroup nosuid,noexec,nodev,relatime,ro
 ```
 
-The default runs an interactive `sh` on a terminal. For a detached container, turn the terminal off and give it a command:
+- **`bounding`** and **`effective`**: three capabilities, **`CAP_AUDIT_WRITE`**, **`CAP_KILL`**, **`CAP_NET_BIND_SERVICE`**. The script's process kept every capability of root.
+- **`RLIMIT_NOFILE`** 1024, **`noNewPrivileges`** `true`: no gaining privileges through setuid programs.
+- **`["pid","network","ipc","uts","mount","cgroup"]`**: the script's five namespaces, plus `cgroup`.
+- The mounts: **`/proc`**; **`/dev tmpfs`** with `size=65536k` (64 MiB); **`/dev/pts devpts`** with `newinstance`, a devpts instance of its own, apart from the node's terminals; **`/dev/shm tmpfs`**; **`/dev/mqueue mqueue`**; **`/sys sysfs ... ro`**; **`/sys/fs/cgroup cgroup ... ro`**. The `/dev` the script lacked.
 
-```sh
-jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "tiny"' config.json > config.tmp && mv config.tmp config.json
-runc run -d tiny > /dev/null 2>&1 < /dev/null
-runc list
-runc exec tiny ps
-cd /root/lab
+```text
+$ cd /root/lab/tiny; jq -c '.linux | {maskedPaths, readonlyPaths, resources}' config.json
+{"maskedPaths":["/proc/acpi","/proc/asound","/proc/kcore","/proc/keys","/proc/latency_stats","/proc/timer_list","/proc/timer_stats","/proc/sched_debug","/sys/firmware","/proc/scsi"],"readonlyPaths":["/proc/bus","/proc/fs","/proc/irq","/proc/sys","/proc/sysrq-trigger"],"resources":{"devices":[{"allow":false,"access":"rwm"}]}}
 ```
 
-```console
+- **`maskedPaths`**: ten paths in `/proc` and `/sys` hidden from the container, such as **`/proc/kcore`** (the kernel's memory, as an ELF core file) and **`/proc/keys`**.
+- **`readonlyPaths`**: five, such as **`/proc/sys`** and **`/proc/sysrq-trigger`**, readable but not writable.
+- **`"devices":[{"allow":false,"access":"rwm"}]`**: the cgroup device rule: deny read, write and mknod on every device. runc adds allow rules for the devices it creates.
+
+### runc run
+
+```text
+$ cd /root/lab/tiny; runc run -d tiny; echo "exit $?"; runc list
+time="2026-10-05T17:21:47Z" level=error msg="runc run failed: cannot allocate tty if runc will detach without setting console socket"
+exit 1
+ID          PID         STATUS      BUNDLE      CREATED     OWNER
+```
+
+**`cannot allocate tty if runc will detach without setting console socket`**, exit **1**: with `"terminal": true`, a detached runc must hand the terminal's master side to someone over a socket (`--console-socket`). The empty **`runc list`** shows nothing was left behind.
+
+Turn off the terminal, give it a command and a hostname:
+
+```text
+$ cd /root/lab/tiny; jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "tiny"' config.json > config.tmp && mv config.tmp config.json; runc run -d tiny > /dev/null 2>&1 < /dev/null; echo "exit $?"; runc list
+exit 0
 ID          PID         STATUS      BUNDLE           CREATED                          OWNER
-tiny        987         running     /root/lab/tiny   2026-09-28T01:41:44.224706092Z   root
+tiny        29593       running     /root/lab/tiny   2026-10-05T17:21:47.983822011Z   root
+```
+
+- **`exit 0`**: `runc run -d` returned once the container was running.
+- **`tiny  29593  running  /root/lab/tiny  2026-10-05T…  root`**: ID, PID on the node, status, bundle, creation time, owner.
+
+```text
+$ runc state tiny; echo
+{
+  "ociVersion": "1.3.0",
+  "id": "tiny",
+  "pid": 29593,
+  "status": "running",
+  "bundle": "/root/lab/tiny",
+  "rootfs": "/root/lab/tiny/rootfs",
+  "created": "2026-10-05T17:21:47.983822011Z",
+  "owner": ""
+}
+```
+
+The state the runtime spec defines: **`ociVersion`**, **`id`**, **`pid`**, **`status`**, **`bundle`**, plus runc's **`rootfs`**, **`created`** and **`owner`**.
+
+```text
+$ P=$(runc state tiny | jq .pid); ps -o pid,ppid,args -p $P; cat /proc/$P/cgroup; cat /sys/fs/cgroup/tiny/cgroup.procs; ls /run/runc/tiny
+  PID  PPID COMMAND
+29593     1 sleep 3600
+0::/tiny
+29593
+state.json
+```
+
+- **`29593  1  sleep 3600`**: the parent is PID 1. runc itself has exited, so the container was handed to the node's init. Under Docker, a containerd shim is the parent instead (below).
+- **`0::/tiny`** and **`29593`** in `/sys/fs/cgroup/tiny/cgroup.procs`: runc made a cgroup named after the container.
+- **`state.json`** in **`/run/runc/tiny`**: runc's own record, in its default root directory.
+
+### runc exec
+
+```text
+$ runc exec tiny ps; runc exec tiny hostname; runc exec tiny ip -o link | cut -d' ' -f2; runc exec tiny touch /x; echo "exit $?"; runc exec tiny ls /dev
 PID   USER     TIME  COMMAND
     1 root      0:00 sleep 3600
-   13 root      0:00 ps
+    7 root      0:00 ps
+tiny
+lo:
+tunl0@NONE:
+gre0@NONE:
+gretap0@NONE:
+erspan0@NONE:
+ip_vti0@NONE:
+ip6_vti0@NONE:
+sit0@NONE:
+ip6tnl0@NONE:
+ip6gre0@NONE:
+touch: /x: Read-only file system
+exit 1
+core
+fd
+full
+mqueue
+null
+ptmx
+pts
+random
+shm
+stderr
+stdin
+stdout
+tty
+urandom
+zero
 ```
 
-runc exited once `tiny` was running, which is why its parent is PID 1: in Docker, the shim would be the parent instead. Its cgroup is `/sys/fs/cgroup/tiny`, named after the container. `runc kill tiny KILL` stops it and `runc delete tiny` removes it.
+- **`1 sleep 3600`** and **`7 ps`**: `runc exec` runs a process in the container's namespaces; `sleep` is PID 1.
+- **`tiny`**: the hostname from `config.json`.
+- **`lo:`** and the fallback tunnels: a new network namespace with no interface for traffic.
+- **`touch: /x: Read-only file system`**, exit **1**: `"readonly": true`.
+- **`core`** … **`zero`**: the same `/dev` as the Docker container's, built by runc on its `/dev` tmpfs.
 
-```tip Docker's containers are in runc's list too
-Docker's runc keeps its state in its own root directory. `runc --root /var/run/docker/runtime-runc/moby list` shows every Docker container, by full ID, with the bundle path from the OCI specs lesson.
+```text
+$ runc exec tiny grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status; runc exec tiny cat /proc/kcore; echo "exit $?"; runc exec tiny grep -E ' /proc/(kcore|keys|sys|bus) ' /proc/mounts; runc exec tiny cat /proc/1/cgroup
+CapEff:	0000000020000420
+NoNewPrivs:	1
+Seccomp:	0
+exit 0
+proc /proc/bus proc ro,relatime 0 0
+proc /proc/sys proc ro,relatime 0 0
+tmpfs /proc/kcore tmpfs rw,nosuid,size=65536k,mode=755 0 0
+tmpfs /proc/keys tmpfs rw,nosuid,size=65536k,mode=755 0 0
+0::/
 ```
+
+- **`CapEff: 0000000020000420`**: bits 5, 10 and 29, `CAP_KILL`, `CAP_NET_BIND_SERVICE` and `CAP_AUDIT_WRITE`.
+- **`NoNewPrivs: 1`**: set.
+- **`Seccomp: 0`**: no seccomp filter. The default `runc spec` file has none; Docker adds its default profile to every container ([[security]]).
+- An empty **`/proc/kcore`** and **`exit 0`**: the file reads as empty.
+- **`proc /proc/bus proc ro`**, **`proc /proc/sys proc ro`**: read-only paths are read-only bind mounts of themselves.
+- **`tmpfs /proc/kcore`**, **`tmpfs /proc/keys`**: masked files are covered by `/dev/null`, which lives on the container's `/dev` tmpfs (from the source, runc's `libcontainer/rootfs_linux.go`):
+
+```go
+// maskPaths masks the top of the specified paths inside a container to avoid
+// security issues from processes reading information from non-namespace aware
+// mounts ( proc/kcore ).
+// For files, maskPath bind mounts /dev/null over the top of the specified path.
+// For directories, maskPath mounts read-only tmpfs over the top of the specified path.
+```
+
+- **`0::/`**: inside its cgroup namespace, the container's own cgroup is the root.
+
+```text
+$ runc ps tiny; runc events --stats tiny | jq -c '.data | {pids: .pids.current, memory: .memory.usage.usage, cpu_ns: .cpu.usage.total}'
+UID        PID  PPID  C STIME TTY          TIME CMD
+root     29593     1  0 17:21 ?        00:00:00 sleep 3600
+{"pids":1,"memory":1396736,"cpu_ns":20753000}
+```
+
+- **`runc ps`**: the container's processes, as `ps -ef` columns, by node PID.
+- **`runc events --stats`**: one sample of the cgroup's counters, **`pids`** 1, **`memory`** in bytes, **`cpu_ns`** of CPU time.
+
+```text
+$ runc pause tiny; runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3; cat /sys/fs/cgroup/tiny/cgroup.freeze; runc resume tiny; runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3
+tiny 29593 paused
+1
+tiny 29593 running
+```
+
+**`paused`** with **`cgroup.freeze`** at **`1`**: `runc pause` freezes the cgroup, as `docker pause` does (*Cgroups by hand*). `runc resume` sets it back to `running`.
+
+```text
+$ runc delete tiny; echo "exit $?"; runc kill tiny KILL; sleep 0.5; runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3; runc delete tiny; runc list; ls -d /sys/fs/cgroup/tiny /run/runc/tiny
+time="2026-10-05T17:21:48Z" level=error msg="cannot delete container tiny that is not stopped: running"
+exit 1
+tiny 0 stopped
+ID          PID         STATUS      BUNDLE      CREATED     OWNER
+ls: /sys/fs/cgroup/tiny: No such file or directory
+ls: /run/runc/tiny: No such file or directory
+```
+
+- **`cannot delete container tiny that is not stopped: running`**, exit **1**: `delete` needs a stopped container (or `-f`).
+- **`tiny 0 stopped`**: after `runc kill tiny KILL`, the PID is 0.
+- After `runc delete`, an empty list, and **`No such file or directory`** for both `/sys/fs/cgroup/tiny` and `/run/runc/tiny`: the cgroup and the state are gone.
+
+### Docker's containers in runc's list
+
+dockerd's runc keeps its state under its own root:
+
+```text
+$ docker run -d --name box alpine:3.22 sleep 3000 > /dev/null; id=$(docker inspect -f '{{.Id}}' box); runc --root /var/run/docker/runtime-runc/moby list | sed "s/$id/<id>/g" | tr -s ' '
+ID PID STATUS BUNDLE CREATED OWNER
+<id> 29935 running /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id> 2026-10-05T17:21:48.649287762Z root
+```
+
+- **`<id>`**: the container's full ID is the runc ID.
+- **`/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>`**: the bundle, written by containerd in the `moby` namespace.
+
+```text
+$ id=$(docker inspect -f '{{.Id}}' box); P=$(runc --root /var/run/docker/runtime-runc/moby state $id | jq .pid); ps -o pid,ppid,args -p $P,$(ps -o ppid= -p $P) | sed "s/$id/<id>/g"; ls /var/run/docker/runtime-runc/moby/$id; docker rm -f -v box > /dev/null
+  PID  PPID COMMAND
+29935 29911 sleep 3000
+29911     1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id <id> -address /var/run/docker/containerd/containerd.sock
+state.json
+```
+
+- **`sleep 3000`** with PPID **29911**: the container's process.
+- **`29911 1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id <id> -address /var/run/docker/containerd/containerd.sock`**: its parent is the shim, containerd's process for this one container (*The Engine's moving parts*). The shim's own parent is PID 1.
+- **`state.json`**: the same record as `tiny`'s.
 
 ```task
 id: runc-bundle
 title: Your own bundle
-goal: "Make an OCI bundle at `/root/lab/tiny` from an exported `alpine` root filesystem, and run it with runc as container **tiny**, running `sleep 3600` in the background with the hostname **tiny**."
+goal: "Make an OCI bundle at `/root/lab/tiny` from an exported `alpine:3.22` root filesystem, and run it with runc as container **tiny**, running `sleep 3600` in the background with the hostname **tiny**."
 hints:
   - "`runc spec` in the bundle directory writes config.json."
   - "`runc run -d` needs `process.terminal` set to false."
 setup: |
-  docker pull -q alpine >/dev/null
   runc delete -f tiny >/dev/null 2>&1
   rm -rf /root/lab/tiny
   true
@@ -316,7 +806,7 @@ checks:
     expect: tiny
 solution: |
   mkdir -p /root/lab/tiny/rootfs && cd /root/lab/tiny
-  c=$(docker create alpine); docker export $c | tar -xC rootfs; docker rm $c
+  c=$(docker create alpine:3.22); docker export $c | tar -xC rootfs; docker rm -v $c
   runc spec
   jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "tiny"' config.json > config.tmp && mv config.tmp config.json
   runc run -d tiny > /dev/null 2>&1 < /dev/null
@@ -325,6 +815,10 @@ solution: |
 
 ```mistakes Common mistakes
 - **pivot_root: Resource busy.** Either the new root is not a mount point, or the shell is still in the directory beneath the bind mount. Bind-mount, then `cd` again.
-- **Running the script without unshare.** Without a new mount namespace, the bind mount and pivot happen on the node itself. Always start it through `unshare --mount`.
-- **runc run -d with terminal true.** A detached container cannot have runc's terminal. Set `process.terminal` to false, or run it in the foreground.
+- **Running the script without unshare --mount.** The bind mount and the pivot would happen in the node's mount namespace. Always start it through `unshare --mount`.
+- **Treating chroot as isolation.** It changes how `/` resolves and nothing else: namespaces, mounts, hostname and cgroup stay the node's.
+- **Forgetting /dev.** An exported rootfs has no device nodes; writes to `/dev/null` land in the image's files.
+- **Setting memory.max alone.** With swap available, the process swaps instead of being killed. Set `memory.swap.max` too.
+- **runc run -d with terminal true.** A detached container cannot have runc's terminal without `--console-socket`. Set `process.terminal` to false.
+- **runc delete on a running container.** Kill it first, or use `runc delete -f`.
 ```

@@ -295,7 +295,7 @@ questions:
       - chroot needs a network namespace
       - pivot_root also creates a PID namespace
       - chroot cannot run as root
-    explain: A privileged process can climb out of a chroot, because the old root is still mounted.
+    explain: "chroot changes only how `/` resolves; the mount table, the namespaces and the hostname stay the node's. pivot_root in a new mount namespace moves the root mount, and the old one can be unmounted."
 
   - id: e-export
     question: What does `docker export` produce?
@@ -356,6 +356,126 @@ questions:
       - The container is still running
       - An error, since only Docker may stop its containers
     explain: dockerd follows containerd's events, so it sees the task exit whoever caused it.
+
+  - id: e-pivot-busy
+    question: "Inside `unshare --mount`, a script bind-mounts `rootfs` onto itself from inside `rootfs`, then runs `pivot_root . .oldroot`. It fails with `Resource busy`. Why?"
+    options:
+      - text: "The shell's working directory is still the directory beneath the bind mount, on the node's root mount; it must cd into the path again"
+        correct: true
+      - "pivot_root cannot run in a new mount namespace"
+      - ".oldroot must be created outside rootfs"
+      - "The bind mount needs the rbind option"
+    explain: "`.` resolves to the directory opened before the mount, which is on the current root mount: the EBUSY case of pivot_root(2). A fresh `cd` enters the mount."
+
+  - id: e-chroot-proc
+    question: "A process in a chroot (no new namespaces) mounts proc on /proc. What happens?"
+    options:
+      - text: "ps shows every process on the node, and the mount appears in the node's mount table under the chroot directory"
+        correct: true
+      - "ps shows only the chrooted process"
+      - "The mount fails, since chroot forbids mounts"
+      - "The mount is private to the chroot and vanishes when it exits"
+    explain: "A chroot shares the node's PID and mount namespaces; only the meaning of `/` changed."
+
+  - id: e-empty-dev
+    question: "In a container built by hand from an exported rootfs, `echo hi > /dev/null` succeeds and `cat /dev/null` prints hi. Why?"
+    options:
+      - text: "The exported /dev has no device nodes, so the shell created a regular file"
+        correct: true
+      - "The container shares the node's /dev"
+      - "/dev/null is a FIFO in Alpine"
+      - "The write went to the node's /dev/null and was echoed back"
+    explain: "Runtimes mount a tmpfs on /dev and create the devices; runc's default config.json lists it, and docker run's /dev shows it."
+
+  - id: e-swap-oom
+    question: "A cgroup has memory.max 32M, and a process in it holds a 64 MB string without being killed. What allows that?"
+    options:
+      - text: "memory.swap.max is max, so the rest went to swap"
+        correct: true
+      - "memory.max only applies to new processes"
+      - "The kernel rounds the limit up to the next 64 MB"
+      - "Strings in a shell are not counted"
+    explain: "memory.max caps RAM. With memory.swap.max at 0 the same process is OOM-killed with 137. docker run -m sets both."
+
+  - id: e-masked-kcore
+    question: "In a runc container from the default `runc spec`, /proc/kcore reads empty and /proc/mounts lists it as tmpfs. Why?"
+    options:
+      - text: "It is a masked path: runc bind-mounts /dev/null, which lives on the container's /dev tmpfs, over it"
+        correct: true
+      - "The kernel hides kcore in every PID namespace"
+      - "kcore is always empty on overlay filesystems"
+      - "runc deletes the file from the container's /proc"
+    explain: "For files, maskPaths bind-mounts /dev/null; for directories it mounts a read-only tmpfs."
+
+  - id: e-init-layer
+    question: "A root filesystem made with `docker export` contains an empty /.dockerenv and empty /etc/hostname, /etc/hosts and /etc/resolv.conf. Where do they come from?"
+    options:
+      - text: "The container's -init layer, which Docker creates so the bind mounts of those files have a target"
+        correct: true
+      - "The alpine image's last layer"
+      - "docker export adds them to every archive"
+      - "The node's /etc, copied at export time"
+    explain: "export merges every layer of the container, Docker's -init layer included."
+
+  - id: e-rename-exdev
+    question: "A program in a container calls rename(2) on a directory that came from the image. With Docker's default overlay mount, what happens?"
+    options:
+      - text: "It fails with EXDEV, and the program must copy the tree and delete the original, as mv does"
+        correct: true
+      - "The directory is renamed instantly"
+      - "The kernel copies the tree and then renames it"
+      - "It fails with EPERM, since image directories are read-only"
+    explain: "Only with redirect_dir=on can overlayfs rename a lower directory, and Docker's mounts do not set it."
+
+  - id: e-chmod-copy
+    question: "A container runs chmod on a 4 MiB file from its image, with no metacopy. How much is written to the upper directory?"
+    options:
+      - text: "The whole 4 MiB file"
+        correct: true
+      - "Only the new mode, a few bytes"
+      - "Nothing; modes live in the lower layer"
+      - "One 4 KiB block"
+    explain: "Copy-up works on whole files. metacopy=on would copy only the metadata until the data changes."
+
+  - id: e-stopped-containerd
+    question: "A Docker container is stopped. What does `ctr -n moby containers ls` show for it?"
+    options:
+      - text: "Nothing: dockerd deletes the containerd container at every exit, and only a lease keeps its snapshots"
+        correct: true
+      - "The container, with a stopped task"
+      - "The container, with no task"
+      - "The container, marked as paused"
+    explain: "dockerd keeps its own record and creates the containerd container again at the next start."
+
+  - id: e-docker-snapshotkey
+    question: "Why is SnapshotKey empty in containerd's record of a Docker container?"
+    options:
+      - text: "dockerd mounts the root filesystem itself and gives containerd its path in the spec's root.path"
+        correct: true
+      - "Docker containers have no writable layer"
+      - "The snapshot is stored in a label instead"
+      - "containerd hides snapshot keys in the moby namespace"
+    explain: "A container started with ctr has Snapshotter overlayfs and its own SnapshotKey, mounted by containerd in the task's bundle."
+
+  - id: e-import-zero
+    question: "`docker save alpine:3.22 | ctr -n lab images import -` reports `total: 0.0 B`. Why?"
+    options:
+      - text: "The blobs are already in containerd's content store; namespaces share content and keep only their own names and records"
+        correct: true
+      - "The import failed silently"
+      - "ctr imports only the manifest, never layers"
+      - "docker save wrote an empty archive"
+    explain: "\"Underlying image content is still shared via content addresses but image names and metadata are separate per namespace\" (from containerd's docs)."
+
+  - id: e-ctr-memory
+    question: "`ctr run --memory-limit 67108864` starts a task. What are its memory.max and memory.swap.max?"
+    options:
+      - text: "67108864 and max"
+        correct: true
+      - "67108864 and 67108864"
+      - "67108864 and 0"
+      - "max and 67108864"
+    explain: "ctr sets only the memory limit; docker run -m also limits swap."
 
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/exam.

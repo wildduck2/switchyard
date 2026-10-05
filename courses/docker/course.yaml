@@ -183,13 +183,13 @@ modules:
         objective: "Find a container's cgroup v2 directory and set memory and CPU limits by writing files."
       - id: overlayfs-by-hand
         title: "Overlay filesystems by hand"
-        objective: "Mount an overlay filesystem from layers and find a container's upper directory."
+        objective: "Mount an overlay by hand and watch copy-up, whiteouts, opaque and renamed directories, metacopy and failed mounts, then find a container's snapshots and upper directory."
       - id: container-from-scratch
         title: "A container from scratch"
-        objective: "Build a container without Docker from an exported rootfs, `unshare`, `pivot_root` and a cgroup."
+        objective: "Build a container without Docker from an exported rootfs, `unshare`, `pivot_root` and a cgroup, then run the same with runc and find Docker's containers in runc's state."
       - id: containerd-directly
         title: "containerd without Docker"
-        objective: "Use `ctr` in the `moby` namespace, list snapshots, and explain the containerd image store."
+        objective: "Read Docker's containers, snapshots, leases and events through `ctr`, stop one from below, and run containers of your own in another containerd namespace."
   - id: writing-dockerfiles
     aliases: [m04]
     part: Building images
