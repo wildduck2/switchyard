@@ -1,13 +1,13 @@
 ---
 id: cmd-vs-entrypoint
 title: CMD vs ENTRYPOINT
-summary: [[configuring-containers]] overrode an image's command and entrypoint from the outside. Now write them yourself. Learn how the two combine, why exec form is almost always right, and how to build an image that behaves like a command-line tool with sensible defaults.
-minutes: 14
+summary: "ENTRYPOINT is the program an image is, CMD its default arguments. Combine them in all nine ways and read what the runtime would execute, override both from docker run, see a shell-form command keep the shell as PID 1 and a docker stop take 10 seconds, and write entrypoint scripts that end with exec."
+minutes: 25
 objectives:
-  - Write `CMD` and `ENTRYPOINT` in exec form and predict the command they produce together
-  - Explain why shell form breaks arguments and signals
-  - Build an image that works like a command with overridable default arguments
-  - Use the `exec "$@"` pattern in entrypoint scripts
+  - Predict the process for every combination of `ENTRYPOINT` and `CMD`, in shell and exec form, and read it from `.Path` and `.Args`
+  - Override `CMD` with arguments and `ENTRYPOINT` with `--entrypoint`, including clearing it
+  - Explain why exec form keeps the program as PID 1 and lets `docker stop` work, and when a shell replaces itself
+  - Write an entrypoint script that ends with `exec "$@"`, and know that setting `ENTRYPOINT` resets an inherited `CMD`
 sources:
   - title: "Dockerfile reference: understand how CMD and ENTRYPOINT interact"
     url: https://docs.docker.com/reference/dockerfile/#understand-how-cmd-and-entrypoint-interact
@@ -31,70 +31,230 @@ resources:
     kind: docs
     note: "Docker's guidance on using ENTRYPOINT for the main command and a helper script for setup."
 ---
-
 ## Two instructions, one command
 
-A container starts one process. Its argument list is `ENTRYPOINT` followed by `CMD`, just as you saw from the outside in [[configuring-containers]]:
+A container starts one process. "The `CMD` instruction sets the command to be executed when running a container from an image", and "An `ENTRYPOINT` allows you to configure a container that will run as an executable" (from the docs). The process's argument list is the `ENTRYPOINT` followed by the `CMD`, as *Override the command and entrypoint* in [[configuring-containers]] showed from the outside:
 
 - `ENTRYPOINT` is the part that stays: the program the image **is**.
-- `CMD` is the part that is easy to replace: default arguments, which anything after the image name in `docker run` overrides.
+- `CMD` is the part that is easy to replace: "If the user specifies arguments to `docker run` then they will override the default specified in `CMD`, but still use the default `ENTRYPOINT`" (from the docs).
 
-```dockerfile
+```text
+$ cat Dockerfile; docker build -q -t greeter:1.0 . >/dev/null; docker image inspect greeter:1.0 -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}'
 FROM alpine:3.22
 ENTRYPOINT ["echo", "greeting:"]
 CMD ["world"]
+["echo","greeting:"] ["world"]
 ```
 
-```console
-$ docker build -t greeter:1.0 .
-$ docker run --rm greeter:1.0
+The image's config keeps both as JSON arrays: **`["echo","greeting:"]`** and **`["world"]`**.
+
+```text
+$ docker run --rm greeter:1.0; docker run --rm greeter:1.0 docker; docker run --rm greeter:1.0 to you all; docker run --rm --entrypoint echo greeter:1.0 replaced
 greeting: world
-$ docker run --rm greeter:1.0 docker
 greeting: docker
-$ docker run --rm --entrypoint echo greeter:1.0 replaced
+greeting: to you all
 replaced
 ```
 
-Without an `ENTRYPOINT`, `CMD` is the whole command, which is what most images do: `CMD ["nginx", "-g", "daemon off;"]`.
+- **`greeting: world`**: entrypoint, then `CMD`.
+- **`greeting: docker`**, **`greeting: to you all`**: everything after the image name replaced `CMD`, word by word, and was appended to the entrypoint.
+- **`replaced`**: `--entrypoint echo` replaced the entrypoint, and dropped the image's `CMD` with it; `replaced` became the arguments.
 
 ```diagram entrypoint-and-cmd
 The same rules as in [[configuring-containers]], now set by your Dockerfile.
 ```
 
-## Exec form and shell form
+`--entrypoint` takes one program, with no shell:
 
-Both instructions accept two forms, and the choice matters far more here than for `RUN`:
+```text
+$ docker run --rm --entrypoint 'echo hi' greeter:1.0; echo "exit $?"
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "echo hi": executable file not found in $PATH
 
-| Form | Written as | What Docker starts |
-| --- | --- | --- |
-| **exec** | `CMD ["python", "app.py"]` | `python app.py` directly, as PID 1 |
-| **shell** | `CMD python app.py` | `/bin/sh -c "python app.py"`, with the shell as PID 1 |
-
-Shell form has two problems:
-
-- **Signals.** `docker stop` sends SIGTERM to PID 1. In shell form that is the shell, which does not pass it on to your app. The app never shuts down cleanly and gets killed after the 10 second timeout.
-- **Arguments.** A shell-form `ENTRYPOINT` ignores `CMD` and anything you pass to `docker run`, because everything is folded into one `sh -c` string.
-
-The full table, from the Dockerfile reference:
-
-| | No ENTRYPOINT | `ENTRYPOINT exec_entry p1` | `ENTRYPOINT ["exec_entry", "p1"]` |
-| --- | --- | --- | --- |
-| **No CMD** | error | `/bin/sh -c exec_entry p1` | `exec_entry p1` |
-| **`CMD ["exec_cmd", "p1"]`** | `exec_cmd p1` | `/bin/sh -c exec_entry p1` | `exec_entry p1 exec_cmd p1` |
-| **`CMD exec_cmd p1`** | `/bin/sh -c exec_cmd p1` | `/bin/sh -c exec_entry p1` | `exec_entry p1 /bin/sh -c exec_cmd p1` |
-
-Use exec form for both, and the result is always "entrypoint followed by arguments". Docker's build checks warn about shell form with the `JSONArgsRecommended` rule.
-
-```warning Exec form does not expand variables
-`CMD ["echo", "$HOME"]` prints the text `$HOME`, because no shell runs. If you need a shell, say so explicitly: `CMD ["sh", "-c", "echo $HOME"]`, and make the shell `exec` the final program so it still receives signals.
+Run 'docker run --help' for more information
+exit 127
 ```
+
+**`exec: "echo hi": executable file not found in $PATH`**, **`exit 127`**: the whole string was taken as a program's name. "You can override the `ENTRYPOINT` setting using `--entrypoint`, but this can only set the binary to exec (no `sh -c` will be used)" (from the docs).
+
+```text
+$ docker run --rm --entrypoint '' greeter:1.0 date -u +%Y; docker run --rm --entrypoint '' greeter:1.0; echo "exit $?"
+2026
+docker: Error response from daemon: no command specified
+
+Run 'docker run --help' for more information
+exit 125
+```
+
+- **`--entrypoint ''`** clears it: **`2026`**, from `date` alone.
+- **`no command specified`**, **`exit 125`**: no entrypoint and no command left. The daemon refused the container.
+
+## Every combination
+
+The reference's table, built for real: nine images `FROM scratch`, so nothing is inherited, each with one of the combinations, and a container created from each. `.Path` and `.Args` are what the runtime would execute:
+
+```text
+$ for i in 1 2 3 4 5 6 7 8 9; do printf '%s | ' "$(grep -E '^(ENTRYPOINT|CMD)' Dockerfile.$i | tr '\n' ';')"; docker build -q -f Dockerfile.$i -t table:$i . >/dev/null 2>&1; docker create --name t$i table:$i >/dev/null 2>/tmp/err && docker inspect t$i -f '{{.Path}} {{json .Args}}' || cat /tmp/err; done
+ | Error response from daemon: no command specified
+CMD ["exec_cmd", "p1_cmd"]; | exec_cmd ["p1_cmd"]
+CMD exec_cmd p1_cmd; | /bin/sh ["-c","exec_cmd p1_cmd"]
+ENTRYPOINT exec_entry p1_entry; | /bin/sh ["-c","exec_entry p1_entry"]
+ENTRYPOINT exec_entry p1_entry;CMD ["exec_cmd", "p1_cmd"]; | /bin/sh ["-c","exec_entry p1_entry","exec_cmd","p1_cmd"]
+ENTRYPOINT exec_entry p1_entry;CMD exec_cmd p1_cmd; | /bin/sh ["-c","exec_entry p1_entry","/bin/sh","-c","exec_cmd p1_cmd"]
+ENTRYPOINT ["exec_entry", "p1_entry"]; | exec_entry ["p1_entry"]
+ENTRYPOINT ["exec_entry", "p1_entry"];CMD ["exec_cmd", "p1_cmd"]; | exec_entry ["p1_entry","exec_cmd","p1_cmd"]
+ENTRYPOINT ["exec_entry", "p1_entry"];CMD exec_cmd p1_cmd; | exec_entry ["p1_entry","/bin/sh","-c","exec_cmd p1_cmd"]
+```
+
+| | no `ENTRYPOINT` | `ENTRYPOINT exec_entry p1_entry` | `ENTRYPOINT ["exec_entry", "p1_entry"]` |
+| --- | --- | --- | --- |
+| **no `CMD`** | `no command specified` | `/bin/sh -c "exec_entry p1_entry"` | `exec_entry p1_entry` |
+| **`CMD ["exec_cmd", "p1_cmd"]`** | `exec_cmd p1_cmd` | `/bin/sh -c "exec_entry p1_entry" exec_cmd p1_cmd` | `exec_entry p1_entry exec_cmd p1_cmd` |
+| **`CMD exec_cmd p1_cmd`** | `/bin/sh -c "exec_cmd p1_cmd"` | `/bin/sh -c "exec_entry p1_entry" /bin/sh -c "exec_cmd p1_cmd"` | `exec_entry p1_entry /bin/sh -c "exec_cmd p1_cmd"` |
+
+- **Shell form** is stored as `["/bin/sh", "-c", "<the whole line>"]`: one string for the shell.
+- **A shell-form `ENTRYPOINT`** still gets the `CMD` appended, as **`"exec_cmd","p1_cmd"`** after the script. The reference's table leaves them out, because `sh -c` gives them to its script as `$0` and `$1`, and a script that doesn't use them ignores them: "The shell form of `ENTRYPOINT` ignores any `CMD` or `docker run` command line arguments" (from the docs).
+- **An exec `ENTRYPOINT` with a shell `CMD`** gets `/bin/sh -c …` as its arguments: "the `ENTRYPOINT` receives a shell invocation as its argument rather than the bare command and parameters" (from the docs).
+- **Both in exec form** is the only combination that always means "the program, then its arguments".
+
+```text
+$ docker rm t2 t3 t4 t5 t6 t7 t8 t9 >/dev/null; docker image inspect table:9 -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}'
+["exec_entry","p1_entry"] ["/bin/sh","-c","exec_cmd p1_cmd"]
+```
+
+**`["/bin/sh","-c","exec_cmd p1_cmd"]`**: the shell-form `CMD`, converted when the image was built. A build check warns about it:
+
+```text
+$ docker build --progress=plain -f Dockerfile.9 -t table:9 . 2>&1 | grep -E 'WARN'
+#1 WARN: JSONArgsRecommended: JSON arguments recommended for CMD to prevent unintended behavior related to OS signals (line 4)
+```
+
+**`JSONArgsRecommended`**: "JSON arguments recommended for CMD to prevent unintended behavior related to OS signals". The next section shows the behaviour.
+
+Two more rules:
+
+```text
+$ docker build --progress=plain -t two-cmds . 2>&1 | grep WARN; docker run --rm two-cmds
+#1 WARN: MultipleInstructionsDisallowed: Multiple CMD instructions should not be used in the same stage because only the last one will be used (line 2)
+second
+```
+
+**`MultipleInstructionsDisallowed`**, and **`second`**: "There can only be one `CMD` instruction in a Dockerfile. If you list more than one `CMD`, only the last one takes effect" (from the docs). The same holds for `ENTRYPOINT`.
+
+```text
+$ docker build -q -t args-only . >/dev/null; docker run --rm args-only; echo "exit $?"
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "-c": executable file not found in $PATH
+
+Run 'docker run --help' for more information
+exit 127
+```
+
+A `CMD` of arguments alone, `["-c", "echo hi"]`, with no `ENTRYPOINT`: **`exec: "-c": executable file not found`**. Its first word is the program.
+
+## Exec form keeps your program as PID 1
+
+### Variables
+
+```text
+$ docker build -q -f Dockerfile.exec -t vars:exec . >/dev/null; docker build -q -f Dockerfile.sh -t vars:sh . >/dev/null; docker run --rm vars:exec; docker run --rm vars:sh
+$GREETING from $HOME
+hello from /root
+```
+
+- **`$GREETING from $HOME`**: the exec form ran `echo` with the text as written; no shell, no expansion.
+- **`hello from /root`**: `["sh", "-c", "…"]` asks for a shell, which expands both.
+
+### Signals
+
+`docker stop` sends `SIGTERM` to the container's PID 1, waits 10 seconds, then sends `SIGKILL`. Whether your program gets the `SIGTERM` depends on whether it is PID 1. The reference's examples, on `ubuntu:22.04`. First, both in exec form, run with `-H` in place of `-c`:
+
+```text
+$ cat Dockerfile.exec; docker build -q -f Dockerfile.exec -t top:exec . >/dev/null; docker run -d --name test top:exec -H >/dev/null; sleep 1; docker top test; docker exec test cat /proc/1/cmdline | tr '\0' ' '; echo
+FROM ubuntu:22.04
+ENTRYPOINT ["top", "-b"]
+CMD ["-c"]
+UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
+root                46230               46205               0                   15:13               ?                   00:00:00            top -b -H
+top -b -H
+```
+
+- **`top -b -H`**: one process. `docker top` lists the container's processes from the host; **`46230`** is the host's PID for it.
+- **`/proc/1/cmdline`** in the container: `top` itself is PID 1.
+
+```text
+$ time docker stop test
+test
+
+real	0m0.084s
+user	0m0.006s
+sys	0m0.001s
+```
+
+**`0.084s`**: `top` got `SIGTERM` and exited.
+
+The shell form, as in the reference:
+
+```text
+$ cat Dockerfile.shell; docker build -q -f Dockerfile.shell -t top:shell . >/dev/null; docker run -d --name test top:shell --ignored-param2 >/dev/null; sleep 1; docker top test; docker inspect test -f '{{.Path}} {{json .Args}}'
+FROM ubuntu:22.04
+ENTRYPOINT top -b
+CMD -- --ignored-param1
+UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
+root                46418               46394               0                   15:13               ?                   00:00:00            /bin/sh -c top -b --ignored-param2
+root                46432               46418               0                   15:13               ?                   00:00:00            top -b
+/bin/sh ["-c","top -b","--ignored-param2"]
+```
+
+- **`/bin/sh -c top -b --ignored-param2`**: PID 1 is the shell, and **`top -b`** is its child. `--ignored-param2` replaced `CMD`, and became the shell's `$0`: `top` never saw it.
+- **`/bin/sh ["-c","top -b","--ignored-param2"]`**: the same, as Docker stored it.
+
+```text
+$ time docker stop test
+test
+
+real	0m10.138s
+user	0m0.013s
+sys	0m0.005s
+```
+
+**`10.138s`**: the shell, as PID 1, has no handler for `SIGTERM`, so the kernel drops it; `top` never got one. After 10 seconds, `SIGKILL` ended both. "If you then run `docker stop test`, the container will not exit cleanly" (from the docs).
+
+The reference's fix for the shell form, `exec`:
+
+```text
+$ cat Dockerfile.shellexec; docker build -q -f Dockerfile.shellexec -t top:shellexec . >/dev/null; docker run -d --name test top:shellexec >/dev/null; sleep 1; docker top test
+FROM ubuntu:22.04
+ENTRYPOINT exec top -b
+UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
+root                46595               46572               0                   15:13               ?                   00:00:00            top -b
+```
+
+```text
+$ time docker stop test
+test
+
+real	0m0.097s
+user	0m0.010s
+sys	0m0.005s
+```
+
+**`top -b`** alone, and **`0.097s`**: `exec` made the shell replace itself with `top`.
+
+Whether a shell does that by itself depends on the shell. Ubuntu's `/bin/sh` is `dash`, which kept itself as PID 1 above. Alpine's is BusyBox:
+
+```text
+$ docker run -d --name test alpine:3.22 sh -c 'sleep 300' >/dev/null; sleep 1; docker top test; docker rm -f test >/dev/null
+UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
+root                46716               46691               0                   15:13               ?                   00:00:00            sleep 300
+```
+
+**`sleep 300`** is PID 1: BusyBox's `sh -c` replaced itself with a single simple command. Don't count on it: a second command, a pipe or a redirection keeps the shell. Exec form is the same everywhere.
 
 ```quiz
 id: shell-entry
 question: "A Dockerfile has `ENTRYPOINT python app.py` (shell form). What does `docker run myimg --debug` run?"
 options:
   - "`python app.py --debug`"
-  - text: "`/bin/sh -c \"python app.py\"`, and `--debug` is ignored"
+  - text: "`/bin/sh -c \"python app.py\"`, with `--debug` as the shell's `$0`, unused"
     correct: true
   - "`--debug`"
   - "`python --debug`"
@@ -103,7 +263,7 @@ explain: A shell-form ENTRYPOINT ignores CMD and run arguments. Exec form, `ENTR
 
 ```quiz
 id: sigterm-shell
-question: "Why can `docker stop` take the full 10 seconds for an image with `CMD node server.js`?"
+question: "Why can `docker stop` take the full 10 seconds for an image based on Ubuntu with `CMD node server.js`?"
 options:
   - Node.js always ignores signals
   - text: The shell is PID 1 and does not forward SIGTERM to node
@@ -115,25 +275,129 @@ explain: Shell form wraps the command in `/bin/sh -c`. Use exec form so node its
 
 ## Entrypoint scripts
 
-Real images often need setup before the main program starts: create a config from environment variables, wait for a database, fix permissions. The common pattern is a small script as `ENTRYPOINT` that ends with `exec "$@"`:
+Many images need setup before the main program: a config written from environment variables, a database initialized, permissions fixed. The usual answer is a script as the `ENTRYPOINT` that ends with `exec "$@"`. The reference's example, for PostgreSQL:
 
-```sh
-#!/bin/sh
+```bash
+#!/usr/bin/env bash
 set -e
-# setup work goes here, for example:
-echo "starting with APP_ENV=${APP_ENV:-dev}"
+
+if [ "$1" = 'postgres' ]; then
+    chown -R postgres "$PGDATA"
+
+    if [ -z "$(ls -A "$PGDATA")" ]; then
+        gosu postgres initdb
+    fi
+
+    exec gosu postgres "$@"
+fi
+
 exec "$@"
 ```
 
-```dockerfile
-COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/
+`"$@"` is the script's arguments, the `CMD` or what you gave `docker run`; `exec` replaces the script with them. A small one of your own, and a copy without `exec`:
+
+```text
+$ cat docker-entrypoint.sh; diff docker-entrypoint.sh no-exec.sh; cat Dockerfile
+#!/bin/sh
+set -e
+echo "setup: APP_ENV=${APP_ENV:-dev}, starting $*"
+exec "$@"
+--- docker-entrypoint.sh
++++ no-exec.sh
+@@ -1,4 +1,4 @@
+ #!/bin/sh
+ set -e
+ echo "setup: APP_ENV=${APP_ENV:-dev}, starting $*"
+-exec "$@"
++"$@"
+FROM nginx:alpine
+COPY --chmod=755 docker-entrypoint.sh no-exec.sh /usr/local/bin/
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["nginx", "-g", "daemon off;"]
 ```
 
-`exec "$@"` replaces the script with whatever `CMD`, or the user, supplied. The main program becomes PID 1 and gets signals directly, and `docker run image sh` still gives you a shell after the setup ran. That is exactly how `nginx:alpine` and `redis:alpine` are built.
+```text
+$ docker build -q -t entry . >/dev/null; docker run -d --name web -e APP_ENV=prod entry >/dev/null; sleep 1; docker logs web 2>&1 | head -1; docker top web -o pid,args | head -3
+setup: APP_ENV=prod, starting nginx -g daemon off;
+PID                 COMMAND
+46879               nginx: master process nginx -g daemon off;
+46894               nginx: worker process
+```
 
-One more rule: setting `ENTRYPOINT` in your Dockerfile **resets the `CMD` inherited from the base image**. If you want default arguments, set `CMD` again after it.
+- **`setup: APP_ENV=prod, starting nginx -g daemon off;`**: the script ran first, with `CMD` as its arguments.
+- **`nginx: master process`** is the first process: `exec` replaced the script with nginx.
+
+```text
+$ time docker stop web
+web
+
+real	0m0.149s
+user	0m0.008s
+sys	0m0.005s
+```
+
+**`0.149s`**: nginx got `SIGTERM`.
+
+```text
+$ docker run -d --name web2 --entrypoint no-exec.sh entry nginx -g 'daemon off;' >/dev/null; sleep 1; docker top web2 -o pid,args | head -4
+PID                 COMMAND
+47002               /bin/sh /usr/local/bin/no-exec.sh nginx -g daemon off;
+47016               nginx: master process nginx -g daemon off;
+47021               nginx: worker process
+```
+
+**`/bin/sh /usr/local/bin/no-exec.sh nginx -g daemon off;`** first, nginx below it: without `exec`, the script waits for its child.
+
+```text
+$ time docker stop web2; docker inspect web2 -f '{{.State.ExitCode}}'
+web2
+
+real	0m10.150s
+user	0m0.011s
+sys	0m0.003s
+137
+```
+
+**`10.150s`** and **`137`**: the script as PID 1 dropped `SIGTERM`, and `SIGKILL` ended the container, 128 + 9.
+
+```text
+$ docker run --rm entry sh -c 'echo a shell, after the setup'
+setup: APP_ENV=dev, starting sh -c echo a shell, after the setup
+a shell, after the setup
+```
+
+`docker run IMAGE sh -c …` still runs the setup, then **`a shell, after the setup`**: the arguments replaced `CMD` and went through the script.
+
+```text
+$ docker image inspect nginx:alpine -f '{{json .Config.Entrypoint}}'; docker run --rm --entrypoint tail nginx:alpine -n 3 /docker-entrypoint.sh
+["/docker-entrypoint.sh"]
+fi
+
+exec "$@"
+```
+
+`nginx:alpine` is built this way: its entrypoint, `/docker-entrypoint.sh`, ends with **`exec "$@"`**.
+
+### Setting ENTRYPOINT resets CMD
+
+> If `CMD` is defined from the base image, setting `ENTRYPOINT` will reset `CMD` to an empty value. In this scenario, `CMD` must be defined in the current image to have a value.
+
+(from the docs). An image `FROM nginx:alpine` that sets only the same `ENTRYPOINT` again:
+
+```text
+$ docker image inspect nginx:alpine -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}'; docker build -q -t reset . >/dev/null; docker image inspect reset -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}'
+["/docker-entrypoint.sh"] ["nginx","-g","daemon off;"]
+["/docker-entrypoint.sh"] null
+```
+
+**`null`**: `nginx:alpine`'s `CMD` is gone.
+
+```text
+$ docker run --rm reset; echo "exit $?"
+exit 0
+```
+
+**`exit 0`** and no output: the entrypoint script ran with no arguments, and `exec` with nothing to run ended it. Set `CMD` again after your `ENTRYPOINT`.
 
 ```command
 id: exec-args
@@ -142,14 +406,6 @@ accept:
   - CMD ["python", "-m", "http.server", "8000"]
   - CMD ["python","-m","http.server","8000"]
 pattern: '^CMD \[ ?"python", ?"-m", ?"http\.server", ?"8000" ?\]$'
-```
-
-```mistakes
-- **Shell form for `CMD` or `ENTRYPOINT`.** Signals and arguments break. Use exec form.
-- **Single quotes in exec form.** It must be JSON, with double quotes.
-- **Entrypoint scripts without `exec`.** The script stays PID 1 and swallows signals.
-- **Expecting `$VARS` to expand in exec form.** Use `["sh", "-c", "…"]` when you need a shell.
-- **Setting `ENTRYPOINT` and losing the base image's `CMD`.** Set `CMD` again.
 ```
 
 ## Practice
@@ -201,4 +457,40 @@ solution: |
   FROM busybox
   ENTRYPOINT ["seq"]
   CMD ["3"]
+```
+
+```task
+id: clean-stop
+title: Stop in under a second
+goal: |
+  `/root/lab/m04/stopper` builds an image whose entrypoint script starts nginx without `exec`, so `docker stop` waits 10 seconds. Fix the script, build it as **stopper:1**, and run it detached as **stopper**.
+hints:
+  - "The script's last line should replace the shell with the command."
+setup: |
+  docker rm -f stopper >/dev/null 2>&1; docker image rm stopper:1 >/dev/null 2>&1
+  mkdir -p /root/lab/m04/stopper && cd /root/lab/m04/stopper
+  printf '#!/bin/sh\necho "starting $*"\n"$@"\n' > entrypoint.sh
+  printf 'FROM nginx:alpine\nCOPY --chmod=755 entrypoint.sh /usr/local/bin/\nENTRYPOINT ["entrypoint.sh"]\nCMD ["nginx", "-g", "daemon off;"]\n' > Dockerfile
+checks:
+  - name: nginx is the container's first process
+    run: docker top stopper -o args | sed -n 2p
+    match: 'nginx: master process.*'
+  - name: docker stop returns in under 3 seconds
+    run: s=$(date +%s); docker stop stopper >/dev/null; echo $(( $(date +%s) - s < 3 ))
+    expect: "1"
+solution: |
+  cd /root/lab/m04/stopper
+  printf '#!/bin/sh\necho "starting $*"\nexec "$@"\n' > entrypoint.sh
+  docker build -t stopper:1 .
+  docker run -d --name stopper stopper:1
+```
+
+```mistakes Common mistakes
+- **Shell form for `CMD` or `ENTRYPOINT`.** The shell may stay PID 1 and drop `SIGTERM`, and a shell-form `ENTRYPOINT` ignores arguments. Use exec form.
+- **Single quotes in exec form.** It must be JSON, with double quotes.
+- **Entrypoint scripts without `exec`.** The script stays PID 1, and `docker stop` waits 10 seconds.
+- **Expecting `$VARS` to expand in exec form.** Use `["sh", "-c", "…"]` when you need a shell.
+- **Setting `ENTRYPOINT` and losing the base image's `CMD`.** Set `CMD` again.
+- **Passing a command line to `--entrypoint`.** It takes one program; put its arguments after the image.
+- **Two `CMD` lines.** Only the last counts.
 ```

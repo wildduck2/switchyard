@@ -198,25 +198,25 @@ modules:
     lessons:
       - id: first-dockerfile
         title: "Your first Dockerfile"
-        objective: "Write a Dockerfile with `FROM`, `WORKDIR`, `COPY`, and `CMD` and build a tagged image."
+        objective: "Write a Dockerfile with `FROM`, `WORKDIR`, `COPY` and `CMD`, build and tag it, and read what the build sent, ran and stored."
       - id: core-instructions
         title: "RUN, ENV, ARG, LABEL, EXPOSE"
-        objective: "Use the core instructions and know which ones persist into the running container."
+        objective: "Use RUN, ENV, ARG, LABEL and EXPOSE in both forms, and know which values reach the image config, the history and the running container."
       - id: cmd-vs-entrypoint
         title: "CMD vs ENTRYPOINT"
-        objective: "Combine `ENTRYPOINT` and `CMD` so an image behaves like a command with overridable defaults."
+        objective: "Combine `ENTRYPOINT` and `CMD` in exec form so an image behaves like a command with overridable defaults and stops on SIGTERM."
       - id: build-context-and-dockerignore
         title: "Build context and .dockerignore"
-        objective: "Control exactly which files reach the builder."
+        objective: "Control exactly which files reach the builder: local, tar and Git contexts, .dockerignore patterns and Dockerfile-specific ignore files."
       - id: layers-and-build-cache
         title: "Layers and the build cache"
-        objective: "Order instructions so that code changes do not invalidate slow steps."
+        objective: "Predict which steps the cache reuses from what is in each key, and order instructions so code changes do not rerun slow steps."
       - id: build-checks-and-heredocs
         title: "Build checks and heredocs"
-        objective: "Lint Dockerfiles with build checks and write multi-line steps with heredocs."
+        objective: "Trigger, read and configure every build check, and write steps and files with heredocs."
       - id: remaining-instructions
         title: "The rest of the Dockerfile"
-        objective: "Use ADD for downloads and Git with checksums, COPY's other options, SHELL, VOLUME, ONBUILD and parser directives."
+        objective: "Use ADD with checksums, every COPY flag, RUN --network, --security and --device, SHELL, VOLUME, STOPSIGNAL, ONBUILD and parser directives, including where BuildKit differs from the docs."
   - id: buildkit-builds
     aliases: [m05]
     part: Building images
