@@ -277,6 +277,76 @@ questions:
       - It does not appear
     explain: Filter with --filter event=health_status.
 
+  - id: e-events-until-only
+    question: "What does `docker events --until -10s` print, with no `--since`?"
+    options:
+      - text: Every event the daemon still holds, up to 256, then new events for ten seconds
+        correct: true
+      - Only new events, for ten seconds
+      - The events of the last ten seconds, then it exits
+      - An error, because --until needs --since
+    explain: "-10s is ten seconds in the future. Any --until turns on the replay, and without --since it starts at the oldest stored event."
+
+  - id: e-events-256
+    question: "An hour after a container died, `docker events --since 2h --until 0s --filter container=api` finds nothing. Why, most likely?"
+    options:
+      - text: The daemon keeps only the last 256 events of all kinds, in memory, and newer events replaced them
+        correct: true
+      - Filters work only on live events
+      - --since cannot go back more than an hour
+      - die events are kept only while the container exists
+    explain: The list is shared by every object type; filters only choose among the events still in it.
+
+  - id: e-events-label-and
+    question: "Which events does `docker events --filter label=team=shop --filter label=tier=web` show?"
+    options:
+      - text: Those of objects with both labels
+        correct: true
+      - Those with either label
+      - Only those with tier=web; the last label filter wins
+      - None; label can be given once
+    explain: Repeating any other key is an OR, but every label value must match.
+
+  - id: e-events-prefix
+    question: "`docker events --filter container=br` prints `network connect` events. Why?"
+    options:
+      - text: Name filters match by prefix on the actor's ID or name, for every event type, and the network bridge begins with br
+        correct: true
+      - The bridge network is a container
+      - Network events always pass container filters
+      - container= is a regular expression
+    explain: "Add --filter type=container, and use full names: container=web also matches webcache."
+
+  - id: e-events-restart-policy
+    question: A container with `--restart on-failure:2` crashed three times and gave up. Which events does it leave?
+    options:
+      - text: Three start and die pairs, and no restart event
+        correct: true
+      - Three die events and two restart events
+      - One die event with a restartCount attribute
+      - Only oom events
+    explain: The restart event comes only from docker restart. RestartCount in docker inspect counts the policy's restarts.
+
+  - id: e-events-format
+    question: "`docker events --format '{{.ID}}'` exits with status 64. Why?"
+    options:
+      - text: The event message has no ID field; the CLI tests the template on an empty message and refuses it. Use {{.Actor.ID}}
+        correct: true
+      - No events matched
+      - The daemon is too old for templates
+      - --format needs json
+    explain: Status and ID belong to the old event format, still added to the JSON only below API 1.52.
+
+  - id: e-events-detach
+    question: You detach from `docker run -it` with Ctrl-P Ctrl-Q. Which event does the daemon record?
+    options:
+      - text: None; the CLI detects the keys itself and closes its connection
+        correct: true
+      - detach
+      - die
+      - stop
+    explain: The daemon records detach only when it reads the keys itself, from an API client that sends them.
+
   - id: e-cpu
     question: A container shows `150%` CPU in docker stats. What does that mean?
     options:

@@ -471,7 +471,7 @@ modules:
     lessons:
       - id: logs-deep-dive
         title: "Logs in depth"
-        objective: "Extract exactly the log lines you need from a container."
+        objective: "Explain what Docker captures and how it stores each line, then extract exactly the lines you need with -n, -t, --since, --until, -f and the two streams, from the CLI or the API."
       - id: logging-drivers
         title: "Logging drivers and rotation"
         objective: "Read the files json-file and local write, rotate and compress them, add labels, environment variables and tags to log lines, and set daemon-wide defaults."
@@ -492,7 +492,7 @@ modules:
         objective: "Run commands in a live container with exec and know what the process inherits, move files with cp and its ownership rules, and debug shell-less containers from sidecars and the host."
       - id: events
         title: "The events stream"
-        objective: "Reconstruct what happened to a container from daemon events."
+        objective: "Reconstruct what happened to a container from daemon events: replay or stream with --since and --until, filter knowing which keys match by prefix or must all match, and format the 256 events the daemon keeps, from the CLI or the API."
       - id: stats-top-and-disk
         title: "Stats, processes, and disk usage"
         objective: "Measure live resource use and find what consumes disk."
