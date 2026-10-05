@@ -488,14 +488,44 @@ questions:
     explain: "Add --multi-arch all to copy the index, every platform, and keep the digest."
 
   - id: x-load-name
-    question: "`docker load` reads an OCI archive whose index gives the ref name `web`, and no image name annotation. What is the loaded image called?"
+    question: "`docker load` reads an OCI archive whose index gives the ref name `web`, and no image name annotation. It prints `Loaded image: web:latest`. What does `docker image inspect web:latest` say?"
     options:
-      - text: "`web:latest`"
+      - text: "No such image: the content is stored under the bare name `web`, which Docker never looks up"
         correct: true
-      - "Nothing: it loads without a name"
-      - "The name it had in the source registry"
-      - "`oci/web`"
-    explain: "Write the layout with a full image name, such as registry.lab/web:1."
+      - "It shows the image under `web:latest`"
+      - "It shows the image under the name it had in the source registry"
+      - "It shows a dangling image with no name"
+    explain: "The message normalizes the name for display only. Write the layout with a full image name, such as registry.lab/web:1, and remove stray names with ctr or docker image prune -a."
+
+  - id: x-docker-archive
+    question: "You copy `team/api:1` from a registry to `docker-archive:api.tar` with skopeo, then from the archive to another registry. Is the digest the same?"
+    options:
+      - text: "No: the archive stores no manifest, and a new Docker schema 2 manifest is made when it is read"
+        correct: true
+      - "Yes: skopeo never changes digests"
+      - "Yes, as long as the layers are not recompressed"
+      - "No: docker-archive drops the config"
+    explain: "docker-archive keeps the config and the layers, uncompressed and named by diff ID, but not the manifest. Use oci: or oci-archive: to keep the digest."
+
+  - id: x-preserve
+    question: "`skopeo copy --preserve-digests --dest-compress-format zstd docker://… oci:layout:app` exits 0. What did it write?"
+    options:
+      - text: "The image as it was, with gzip layers and the same digest: the recompression was skipped"
+        correct: true
+      - "zstd layers with the original digest"
+      - "zstd layers with a new digest, and a warning"
+      - "Nothing: the options conflict, and it failed silently"
+    explain: "Recompressing changes the digests, so skopeo kept them by not recompressing, without a word. Read the layer media types to see what was written."
+
+  - id: x-index-only
+    question: "`skopeo copy --multi-arch index-only docker://registry/app:1 oci:layout:app` exits 0. What can you do with the layout?"
+    options:
+      - text: "Very little: it holds the index, and none of the manifests the index names"
+        correct: true
+      - "Run the image on any platform"
+      - "Run the image on the host's platform only"
+      - "Push it to a registry that has never seen the image"
+    explain: "The docs expect index-only to fail unless the destination already has the manifests. An OCI layout accepts it, with one blob."
 
   - id: x-oras-ref
     question: "What does `oras cp -r … --to-oci-layout /transfer/layout:team/api:1` write?"

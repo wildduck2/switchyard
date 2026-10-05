@@ -4,7 +4,7 @@ intro: |
   The practical part gives you three tasks in your sandbox, graded only by what you actually build.
 passPercent: 80
 minutes: 20
-draw: 15
+draw: 18
 
 questions:
   - id: e-ps-running
@@ -273,6 +273,118 @@ questions:
       - docker container port web 80
       - docker container port web 80/tcp
     pattern: '^docker (container )?port web 80(/tcp)?$'
+
+  - id: e-exit-126-127
+    question: "`docker run alpine nope` exits with 127. What is left behind?"
+    options:
+      - text: Nothing; the container was never created
+        why: That is exit 125, for errors before the container exists.
+      - text: A container in the `Created` state
+        correct: true
+      - A running container
+      - A stopped container with exit code 127 in `docker ps`
+    explain: The container is created first, then its command cannot be found, so it stays `Created` until you remove it.
+
+  - id: e-pull-attestation
+    question: "`docker pull alpine:3.22` prints two lines that only ever say `Download complete`. What are they?"
+    options:
+      - Layers already in the store
+      - text: Blobs the image's attestation manifest points to, records of how it was built and what it contains
+        correct: true
+      - The manifest and the config
+      - Failed downloads that will be retried
+    explain: The manifest and config get no progress line at all. The extra blobs belong to the attestation manifest in the index.
+
+  - id: e-image-id-digest
+    question: On the containerd image store, what is the image ID that `docker images` shows?
+    options:
+      - A random number assigned at pull time
+      - The digest of the first layer
+      - text: The digest of the image index, the same one in `RepoDigests`
+        correct: true
+      - The digest of the config, as with the classic store
+    explain: The ID is the index digest, so it matches `RepoDigests` and the registry's `Docker-Content-Digest`.
+
+  - id: e-restart-count
+    question: A container with `--restart always` keeps failing. Which statement is true?
+    options:
+      - text: "`docker restart` increases `RestartCount`"
+        why: Only restarts by the policy count.
+      - text: Its status alternates between running and `restarting`, and `RestartCount` climbs
+        correct: true
+      - Docker gives up after ten restarts
+      - "`docker container prune` removes it while it restarts"
+    explain: The policy restarts it each time it exits, with a growing delay, and counts those restarts.
+
+  - id: e-init-exit
+    question: "`docker run -d --init busybox sleep 1d` and then `docker stop`. How does it end?"
+    options:
+      - After 10 seconds, with exit code 137
+      - text: At once, with exit code 143
+        correct: true
+      - At once, with exit code 0
+      - It keeps running
+    explain: "`docker-init` is PID 1 and passes `SIGTERM` to `sleep`, which dies of it: 128 + 15 = 143."
+
+  - id: e-it-not-terminal
+    question: "A script runs `docker run -it alpine echo hi` with standard input from a file. What happens?"
+    options:
+      - It prints `hi`
+      - text: "It fails with `cannot attach stdin to a TTY-enabled container because stdin is not a terminal`, exit 1"
+        correct: true
+      - It hangs forever
+      - "`-t` is silently ignored"
+    explain: "`-t` needs a terminal on the client side. In scripts, use `-i` alone."
+
+  - id: e-rm-anon-volumes
+    question: What does `--rm` remove when the container exits?
+    options:
+      - Only the container
+      - text: The container and its anonymous volumes
+        correct: true
+      - The container, its volumes and its image
+      - The container and its named volumes
+    explain: "`--rm` removes the container and the anonymous volumes created with it, like `docker rm -v`. Named volumes stay."
+
+  - id: e-logs-streams
+    question: How do you save only what a container wrote to standard error?
+    options:
+      - "`docker logs --stderr app > err.txt`"
+      - text: "`docker logs app 2> err.txt >/dev/null`"
+        correct: true
+      - "`docker logs -t app > err.txt`"
+      - It is impossible; `docker logs` mixes the streams
+    explain: "`docker logs` writes the container's stdout to its own stdout and the container's stderr to its own stderr, when the container has no terminal."
+
+  - id: e-exec-exit
+    question: "`docker exec web sh -c 'exit 3'`. What is `docker exec`'s exit code?"
+    options:
+      - "0"
+      - "1"
+      - text: "3"
+        correct: true
+      - "126"
+    explain: "`docker exec` returns the exit code of the command it ran."
+
+  - id: e-random-port
+    question: "Where does the host port of `-p 80` (no host port) come from?"
+    options:
+      - It is always 8080
+      - It is the same as the container port
+      - text: The host's ephemeral port range, `/proc/sys/net/ipv4/ip_local_port_range`
+        correct: true
+      - The image's `EXPOSE` line
+    explain: Docker picks a free port from that range, and picks again at every start.
+
+  - id: e-loopback-bind
+    question: "With `-p 127.0.0.1:9090:80`, what answers a connection to the host's LAN address on port 9090?"
+    options:
+      - The container
+      - text: Nothing; the connection is refused
+        correct: true
+      - "`docker-proxy`, which then rejects it"
+      - The container, but only over IPv6
+    explain: The port is published on the loopback address only, so the host's other addresses have nothing listening on 9090.
 
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way.
