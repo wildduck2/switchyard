@@ -248,7 +248,7 @@ Error: no signatures found
 error during command execution: no signatures found
 ```
 
-`crane digest --platform linux/arm64` prints the digest of the arm64 manifest, `b27682e8…`. Signing the index signed the index's digest, and nothing else: the manifests it lists have digests of their own, with no signature.
+`crane digest --platform linux/arm64` prints the digest of the arm64 manifest. Signing the index signed the index's digest, and nothing else: the manifests it lists have digests of their own, with no signature.
 
 ```command
 id: verify-release

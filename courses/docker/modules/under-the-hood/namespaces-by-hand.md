@@ -130,11 +130,11 @@ $ lsns -t net; lsns -p $(docker inspect -f '{{.State.Pid}}' web)
 4026533647 time        5 20077 root nginx: master process nginx -g daemon off;
 ```
 
-- **`NPROCS`**: **12** processes in the node's network namespace, **5** in the container's: nginx's master and its four workers.
-- **`PID`**: the "lowest PID in the namespace" (from `lsns -H`, which describes every column). `17608` is nginx's master as the node numbers it.
+- **`NPROCS`**: **16** processes in the node's network namespace, **5** in the container's: nginx's master and its four workers.
+- **`PID`**: the "lowest PID in the namespace" (from `lsns -H`, which describes every column). `20077` is nginx's master as the node numbers it.
 - **`NETNSID`**: the "namespace ID as used by network subsystem". **`1`** is the ID the node's namespace uses to refer to the container's, the number a veth reports for its peer's namespace; **`unassigned`** is the node's own.
-- **`NSFS`**: the "nsfs mountpoint", the file the namespace is mounted on. **`/run/docker/netns/5ade93ccf9a6`** is the container's. **`/run/docker/netns/default`** is the node's own namespace: dockerd keeps a handle on it as well.
-- The second table: the eight namespaces of nginx's master. The **`user`** row shows **16** processes and the node's PID 1, the same one the node's processes are in.
+- **`NSFS`**: the "nsfs mountpoint", the file the namespace is mounted on. **`/run/docker/netns/245b6bada736`** is the container's. **`/run/docker/netns/default`** is the node's own namespace: dockerd keeps a handle on it as well.
+- The second table: the eight namespaces of nginx's master. The **`user`** row shows **20** processes and the node's PID 1, the same one the node's processes are in.
 
 Docker records that file as the container's **`SandboxKey`**:
 
@@ -148,9 +148,9 @@ net:[4026533378] /run/docker/netns/default nsfs nsfs
 net:[4026533519] /run/docker/netns/245b6bada736 nsfs nsfs
 ```
 
-- **`/var/run/docker/netns/5ade93ccf9a6`**: `/var/run` links to `/run`, so this is the file `lsns` named. `5ade93ccf9a6` is the sandbox ID, not the container's ID.
+- **`/var/run/docker/netns/245b6bada736`**: `/var/run` links to `/run`, so this is the file `lsns` named. `245b6bada736` is the sandbox ID, not the container's ID.
 - **`-r--r--r-- ... 0`**: an empty file. What makes it the namespace is a mount:
-- **`net:[4026533515] /run/docker/netns/5ade93ccf9a6 nsfs nsfs`**: fields 4, 5, 9 and 10 of `mountinfo`: the source (the namespace itself), the mount point, the filesystem type `nsfs` and the source name. The namespace is mounted on the file the way a disk is mounted on a folder.
+- **`net:[4026533519] /run/docker/netns/245b6bada736 nsfs nsfs`**: fields 4, 5, 9 and 10 of `mountinfo`: the source (the namespace itself), the mount point, the filesystem type `nsfs` and the source name. The namespace is mounted on the file the way a disk is mounted on a folder.
 
 Entering through the file or through the process lands in the same place:
 
@@ -334,8 +334,8 @@ inside:
 key        msqid      owner      perms      used-bytes   messages
 ```
 
-- **`Message queue id: 0`**: `ipcmk -Q` created a System V message queue on the node.
-- **`0x161040af 0 root 644`**: `ipcs -q` lists it: its key, ID, owner and permissions.
+- **`Message queue id: 1`**: `ipcmk -Q` created a System V message queue on the node.
+- **`0xdecd1846 1 root 644`**: `ipcs -q` lists it: its key, ID, owner and permissions.
 - **`inside:`**: in a new IPC namespace, the list is empty. Programs that use shared memory or queues to talk (some databases do) must share the namespace: `--ipc container:<name>` joins another container's, and `--ipc shareable` lets others join this one's.
 
 ## Time: clocks with an offset
@@ -348,8 +348,8 @@ monotonic           0         0
 boottime        86400         0
 ```
 
-- **`259532.27`**: the node's uptime in seconds, from `/proc/uptime`.
-- **`345932.28`**: inside a new time namespace with **`--boottime 86400`**, the same clock reads a day later.
+- **`259557.25`**: the node's uptime in seconds, from `/proc/uptime`.
+- **`345957.26`**: inside a new time namespace with **`--boottime 86400`**, the same clock reads a day later.
 - **`boottime 86400 0`**: the offset, which can be set only before the first process enters: "after the first process has been created in or has entered the namespace, write(2)s on this file fail with the error EACCES" (from the docs, `time_namespaces(7)`). The wall clock (`date`) is not in a time namespace at all; only the monotonic and boot-time clocks are.
 
 ## User: IDs of your own
@@ -502,8 +502,8 @@ veth-host@if2240 DOWN           fe:e1:0c:4a:8a:c4 <BROADCAST,MULTICAST>
 veth-lab@if2241  DOWN           66:65:18:cf:95:f9 <BROADCAST,MULTICAST>
 ```
 
-- **`veth-host@if2238`**: the peer is now in another namespace, so the node shows only its **interface index** there, 2238, and no longer checks whether it is up: `M-DOWN` is gone.
-- **`veth-lab@if2239`**: inside `lab`, the peer is index 2239 in the node's namespace. A container's `eth0@ifN` reads the same way.
+- **`veth-host@if2240`**: the peer is now in another namespace, so the node shows only its **interface index** there, 2240, and no longer checks whether it is up: `M-DOWN` is gone.
+- **`veth-lab@if2241`**: inside `lab`, the peer is index 2241 in the node's namespace. A container's `eth0@ifN` reads the same way.
 
 Give each end an address and bring it up:
 
@@ -523,8 +523,8 @@ ip6gre0@NONE     DOWN
 veth-lab@if2241  UP             10.200.0.2/24 fe80::6465:18ff:fecf:95f9/64
 ```
 
-- **`veth-host@if2238 UP 10.200.0.1/24`** and the `fe80::` address: the kernel added an IPv6 link-local address when the interface came up.
-- Inside: **`lo DOWN`** still, and **`veth-lab@if2239 UP 10.200.0.2/24`**.
+- **`veth-host@if2240 UP 10.200.0.1/24`** and the `fe80::` address: the kernel added an IPv6 link-local address when the interface came up.
+- Inside: **`lo DOWN`** still, and **`veth-lab@if2241 UP 10.200.0.2/24`**.
 
 ```text
 $ ping -c 1 -W 2 10.200.0.2 | head -2; ip netns exec lab ping -c 1 -W 2 10.200.0.2 | tail -2; ip netns exec lab ip link set lo up; ip netns exec lab ping -c 1 -W 2 10.200.0.2 | head -2
@@ -538,7 +538,7 @@ PING 10.200.0.2 (10.200.0.2): 56 data bytes
 
 - **`64 bytes from 10.200.0.2`**: the node reaches the namespace through the pair.
 - **`100% packet loss`**: inside `lab`, pinging its own address fails. Traffic to a local address goes through `lo`, which is down.
-- After **`ip link set lo up`**, the same ping answers in **`0.081 ms`**. runc brings `lo` up in every container with a network namespace of its own: for a private network namespace it adds `configs.Network{Type: "loopback"}` (from the source, runc `libcontainer/specconv/spec_linux.go`).
+- After **`ip link set lo up`**, the same ping answers in **`0.107 ms`**. runc brings `lo` up in every container with a network namespace of its own: for a private network namespace it adds `configs.Network{Type: "loopback"}` (from the source, runc `libcontainer/specconv/spec_linux.go`).
 
 ```text
 $ ip route get 10.200.0.2; ip netns exec lab ip route; ip netns exec lab ping -c 1 -W 2 172.17.0.1 2>&1 | tail -1

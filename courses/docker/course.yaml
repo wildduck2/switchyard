@@ -787,7 +787,7 @@ modules:
         objective: "Find why tasks are pending, rejected, failing or unreachable, and fix them."
       - id: swarm-security
         title: "Swarm security"
-        objective: "Rotate join tokens and the root CA, shorten certificate lifetimes, and encrypt overlay traffic."
+        objective: "Read the swarm's TLS, roles and gossip encryption from outside, remove a node that joined with a leaked token, and rotate tokens, certificate lifetimes and the root CA, your own included."
   - id: docker-to-kubernetes
     part: Production and orchestration
     title: "Docker to Kubernetes"

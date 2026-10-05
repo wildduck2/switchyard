@@ -66,11 +66,10 @@ co5y0z0jg9mwtgvvr3aqlr4ar   db_password             Less than a second ago   Les
         }
     }
 ]
-@@sw6#2
 ```
 
 - **`printf 'labpass'`**: `printf` and not `echo`, so the secret has no trailing newline. Everything the command reads becomes the secret, byte for byte.
-- **`xyy2c5en7fu7…`**: the new secret's ID, printed by `docker secret create`.
+- **`co5y0z0jg9mw…`**: the new secret's ID, printed by `docker secret create`.
 - **`docker secret ls`**: `ID`, `NAME`, `DRIVER` (empty: the swarm keeps the data itself), and when it was created and updated.
 - **`docker secret inspect`**: the record has an ID, a `Version`, the times and a `Spec` with the **`Name`** and **`Labels`**. There is **no data**. No command or API call gives a secret's content back.
 
@@ -90,7 +89,6 @@ big
 db_password
 secret file is required
 big
-@@sw6#3
 ```
 
 - **`error reading from STDIN: data is empty`**: the CLI refuses an empty secret before sending anything.
@@ -149,7 +147,6 @@ total 4
 labpass
 sh: line 0: can't create /run/secrets/db_password: Read-only file system
 458 434 0:142 /co5y0z0jg9mwtgvvr3aqlr4ar /run/secrets/db_password ro,relatime master:66 - tmpfs tmpfs ro
-@@sw6#4
 ```
 
 - **`--secret db_password`**: the short form. The secret becomes the file **`/run/secrets/db_password`**.
@@ -164,7 +161,6 @@ $ docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Secrets}}' 
 [{"File":{"Name":"db_password","UID":"0","GID":"0","Mode":292},"SecretID":"co5y0z0jg9mwtgvvr3aqlr4ar","SecretName":"db_password"}]
 co5y0z0jg9mwtgvvr3aqlr4ar
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"] []
-@@sw6#5
 ```
 
 - **`"File":{"Name":"db_password","UID":"0","GID":"0","Mode":292}`**: the target file, its owner and its mode. **`292`** is decimal for octal **`0444`**, `r--r--r--`.
@@ -184,7 +180,6 @@ labpass
 snap-v3-encrypted
 wal-v3-encrypted
 labpass: not found under /var/lib/docker/swarm
-@@sx6#2
 ```
 
 - **`/var/lib/docker/containers/<container-id>/mounts/secrets`**, **`tmpfs`**, **`ro`**: the per-container tmpfs. The Engine mounts it, writes the files, then remounts it read-only.
@@ -269,7 +264,6 @@ total 0
 -rw-r--r--    1 root     root             0 Oct  5 20:08 db_password
 0 /run/secrets/db_password
 Error response from daemon: This node is not a swarm manager. Worker nodes can't be used to view or modify cluster state. Please run this command on a manager node or promote the current node to a manager.
-@@sw6#7
 ```
 
 - **`docker commit`** then **`ls -l /run/secrets`** in the new image: **`db_password`**, **`0`** bytes, `-rw-r--r--`. The image keeps the empty file the runtime created as a mount point, never the content. (The docs' example shows `No such file or directory` here.)
@@ -300,8 +294,6 @@ $ docker service create -d -q --name opts --constraint node.hostname==node1 --se
 -r--r--r--    1 0        0                7 Oct  5 20:08 /run/secrets/db.pw
 db.pw 1000:1000 -r--------
 /etc/app/password 0:0 -r--r--r--
-
-@@sw6#8
 ```
 
 - **`source=db_password,target=db.pw,uid=1000,gid=1000,mode=0400`**: a file named `db.pw` in `/run/secrets`, owned by 1000, readable only by its owner.
@@ -366,7 +358,6 @@ The `mode` is read as a number in Go syntax (from the source, docker/cli `opts/s
 $ docker service create -d -q --name dec --constraint node.hostname==node1 --secret source=db_password,target=dec.pw,mode=400 busybox sleep infinity >/dev/null; until [ -n "$(docker ps -q -f label=com.docker.swarm.service.name=dec)" ]; do sleep 1; done; c=$(docker ps -q -f label=com.docker.swarm.service.name=dec); docker exec $c ls -l /run/secrets/dec.pw; docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{printf "%d %o" .File.Mode .File.Mode}}{{end}}' dec; docker service rm dec >/dev/null
 -rw--w----    1 root     root             7 Oct  5 20:08 /run/secrets/dec.pw
 400 620
-@@sw6#9
 ```
 
 - **`mode=400`**: decimal 400, which is octal **`620`**: **`-rw--w----`**, writable by the owner (on a read-only mount) and by the group. Write the leading zero: `mode=0400`.
@@ -387,7 +378,6 @@ invalid argument "source=db_password,where=x" for "--secret" flag: invalid field
 Usage:  docker service create [OPTIONS] IMAGE [COMMAND] [ARG...]
 
 Run 'docker service create --help' for more information
-@@sw6#10
 ```
 
 - **`secret not found: nope`**: the CLI looks up the names before sending the service.
@@ -400,7 +390,6 @@ One mistake gets through:
 ```text
 $ docker service create -d -q --name byname --secret source=db_password,uid=nobody busybox sleep infinity >/dev/null; for i in $(seq 30); do docker service ps --format '{{.Error}}' byname | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' byname | grep -m1 -v '| $'; docker service rm byname >/dev/null
 Failed less than a second ago | "starting container failed: strconv.Atoi: parsing "nobody": invalid syntax"
-@@sw6#11
 ```
 
 - **`uid=nobody`**: the CLI and the managers accept any string.
@@ -412,7 +401,6 @@ Failed less than a second ago | "starting container failed: strconv.Atoi: parsin
 $ docker secret rm db_password; docker secret ls --format '{{.Name}}'
 Error response from daemon: rpc error: code = InvalidArgument desc = secret 'db_password' is in use by the following services: opts, app
 db_password
-@@sw6#12
 ```
 
 - **`secret 'db_password' is in use by the following services: opts, app`**: a secret cannot be removed while a service refers to it, running or not.
@@ -454,8 +442,6 @@ server {
   listen 80;
   location / { return 200 "configured v1\n"; }
 }
-
-@@sw6#13
 ```
 
 - **`docker config create site_conf site.conf`**: from a file this time (`-` reads standard input, as for secrets). The output is the ID.
@@ -472,7 +458,6 @@ configured v1
 579 570 0:166 /z8ox26qig1ev75oles5gmrwzw /site_conf ro,relatime master:75 - tmpfs tmpfs ro
 583 570 0:166 /z8ox26qig1ev75oles5gmrwzw /etc/nginx/conf.d/default.conf ro,relatime master:75 - tmpfs tmpfs ro
 z8ox26qig1ev75oles5gmrwzw
-@@sw6#14
 ```
 
 - **`--config source=site_conf,target=/etc/nginx/conf.d/default.conf`**: replaces nginx's default site. **`configured v1`** from node3, through the routing mesh, comes from this file.
@@ -500,7 +485,6 @@ The same owner rules as secrets, too:
 $ docker service create -d -q --name cfgname --config source=site_conf,target=/x.conf,uid=nginx nginx:alpine >/dev/null; for i in $(seq 30); do docker service ps --format '{{.Error}}' cfgname | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' cfgname | grep -m1 -v '| $'; docker service rm cfgname >/dev/null; docker config rm site_conf
 Failed less than a second ago | "starting container failed: strconv.Atoi: parsing "nginx": invalid syntax"
 Error response from daemon: rpc error: code = InvalidArgument desc = config 'site_conf' is in use by the following service: proxy
-@@sw6#15
 ```
 
 - **`uid=nginx`**: **`strconv.Atoi: parsing "nginx": invalid syntax`**: the task fails. The docs say otherwise:
@@ -524,7 +508,6 @@ node-env={{ env "NODE" }}
 268oeyx5k2n0mcy966dwt6pmp
 wsa2uf6k0g5utmohay2rri3lt
 {"Name":"golang"}
-@@sw6#16
 ```
 
 - **`{{ .Service.Name }}`**, **`{{ .Task.Slot }}`**, **`{{ .Node.Hostname }}`**, **`{{ .Node.Platform.OS }}`**: fields about the task.
@@ -553,7 +536,6 @@ node2
 user-tpl
 z0djvpele5zjuehtynuqebn5n node1
 rz9y4rl9e3d1da8ankw192px0 node2
-@@sw6#17
 ```
 
 - **`service=tpl`**: the service name.
@@ -625,7 +607,6 @@ Failures happen on the node, when the task starts:
 $ docker service create -d -q --name nosec --config source=hello,target=/hello.txt busybox sleep infinity >/dev/null; docker config create --template-driver jinja jcfg /root/lab/sec/hello.tmpl >/dev/null && docker service create -d -q --name jinja --config source=jcfg,target=/j.txt busybox sleep infinity >/dev/null; for i in $(seq 30); do docker service ps --format '{{.Error}}' nosec | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' nosec | grep -m1 -v '| $'; for i in $(seq 30); do docker service ps --format '{{.Error}}' jinja | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' jinja | grep -m1 -v '| $'; docker service rm nosec jinja >/dev/null; sleep 2; docker config rm jcfg >/dev/null
 Failed less than a second ago | "starting container failed: unable to get config from config store: failed to expand templated config 268oeyx5k2n0mcy966dwt6pmp: template: expansion:4:12: executing "expansion" at <secret "db_password">: error calling secret: secret target db_password not found"
 Failed less than a second ago | "starting container failed: unable to get config from config store: failed to expand templated config kom2sz804xewsam4ef7lzblwx: unrecognized template type"
-@@sw6#18
 ```
 
 - **`nosec`**: the same config in a service **without** the secret: **`error calling secret: secret target db_password not found`**. A template can only read what the service was given.
@@ -641,7 +622,6 @@ Error response from daemon: rpc error: code = InvalidArgument desc = secret refe
 labpass2
 app.1 Running Running 5 seconds ago
 app.1 Shutdown Shutdown 5 seconds ago
-@@sw6#19
 ```
 
 - **`--secret-add source=db_password_v2,target=db_password`** alone: **`secret references 'db_password' and 'db_password_v2' have a conflicting target: 'db_password'`**. The old reference is still there.
@@ -683,7 +663,6 @@ Error response from daemon: rpc error: code = InvalidArgument desc = secret 'db_
 db_password
 tsec
 hello
-@@sw6#20
 ```
 
 - **`in use by the following services: opts, tpl`**: two other services still had it.
@@ -703,7 +682,6 @@ site_conf_v2 -> /etc/nginx/conf.d/default.conf
 site_conf
 site_conf_v2
 db_password_v2
-@@sw6#21
 ```
 
 - **`configured v2`**: the new file, served.
@@ -757,7 +735,6 @@ Creating service stk_web
 api_key
 stk_db_password com.docker.stack.namespace=stk
 stk_site
-@@sw6#22
 ```
 
 - **`DB_PASSWORD_FILE: /run/secrets/db_password`**: a variable that names a **file** to read the value from, so the value itself is never in the environment. nginx ignores it; it is here to show the convention. The docs:
@@ -781,8 +758,6 @@ $ cd /root/lab/sec && docker stack config -c compose.yaml | sed -n '/secrets:/,/
 secrets:
 api_key -> api.key 101:101 -r--------
 stk_db_password -> db_password 0:0 -r--r--r--
-
-@@sw6#23
 ```
 
 - **`mode: 256`**: YAML read `0400` as octal, and `docker stack config` prints the number in decimal: 256 = 0o400.
@@ -812,7 +787,6 @@ total 8
 -r--r--r--    1 0        0                7 Oct  5 20:09 db_password
 labpass
 configured v1
-@@sw6#24
 ```
 
 - **`-r-------- 1 101 101 … api.key`**: owned by UID 101, nginx's user in `nginx:alpine`.
@@ -826,7 +800,6 @@ $ cd /root/lab/sec && printf 'labpass2' > db_password.txt && docker stack deploy
 Since --detach=false was not specified, tasks will be created in the background.
 In a future release, --detach=false will become the default.
 failed to update secret stk_db_password: Error response from daemon: rpc error: code = InvalidArgument desc = only updates to Labels are allowed
-@@sw6#25
 ```
 
 - **`failed to update secret stk_db_password: … only updates to Labels are allowed`**: the stack tried to update the existing secret with new data, and the managers refused (from the source, swarmkit `manager/controlapi/secret.go`):
@@ -863,7 +836,6 @@ Updating service stk_web (id: tj06pdafz4fpt9563dc47y6zd)
 api_key
 stk_db_password
 stk_db_password_v2
-@@sw6#26
 ```
 
 - **`name: stk_db_password_v2`**: the secret's name in the swarm. The key `db_password`, the target and the service's view stay the same.
@@ -881,7 +853,6 @@ Removing config stk_site
 Removing network stk_default
 api_key
 api_key
-@@sw6#27
 ```
 
 - **`Removing secret stk_db_password_v2`**, **`Removing secret stk_db_password`**, **`Removing config stk_site`**: `docker stack rm` removes every secret and config with the stack's label, used or not.

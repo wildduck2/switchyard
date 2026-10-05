@@ -46,7 +46,6 @@ $ docker service create -d --name hello --replicas 2 --constraint node.hostname!
 gwk2qwtor1e7nmdnhu49gf392
 hello.1 node2 Running 5 seconds ago
 hello.2 node1 Running 5 seconds ago
-@@sw3#2
 ```
 
 - **`--publish published=8081,target=80`**: the long form of `-p 8081:80`. `published` is the port on the nodes, `target` the port inside the tasks.
@@ -60,7 +59,6 @@ Hostname: bbd9b0eb8759
 Hostname: fd4dfee96996
 Hostname: bbd9b0eb8759
 Hostname: fd4dfee96996
-@@sw3#3
 ```
 
 Four answers, from two containers in turn. Every node listens on the published port and passes the connection to one of the service's tasks: this is the **routing mesh** (from the docs): "The routing mesh enables each node in the swarm to accept connections on published ports for any service running in the swarm, even if there's no task running on the node."
@@ -84,8 +82,6 @@ Host: node3:8081
 User-Agent: Wget
 Accept: */*
 Connection: close
-
-@@sw3#4
 ```
 
 - **`Hostname: bbd9b0eb8759`**: the container that answered.
@@ -140,7 +136,6 @@ $ docker service inspect -f '{{json .Endpoint}}' hello | jq
     }
   ]
 }
-@@sw3#5
 ```
 
 - **`Spec`**: what you asked for. **`Mode: vip`** is the default endpoint mode, **`PublishMode: ingress`** the routing mesh.
@@ -181,7 +176,6 @@ $ docker network inspect ingress | jq '.[0] | {Name, Id, Scope, Driver, Ingress,
 }
 hello.2.0e10xs65wgvrt1kj5lli5vdj9 10.0.0.7/24
 ingress-endpoint 10.0.0.2/24
-@@sw3#6
 ```
 
 - **`Scope: swarm`**, **`Driver: overlay`**, **`Ingress: true`**: the overlay network the swarm creates for the mesh.
@@ -207,7 +201,6 @@ LISTEN 0      4096         0.0.0.0:8081       0.0.0.0:*    users:(("docker-proxy
 LISTEN 0      4096            [::]:8081          [::]:*    users:(("docker-proxy",pid=10414,fd=8))
 -A DOCKER ! -i docker_gwbridge -p tcp -m tcp --dport 8081 -j DNAT --to-destination 172.18.0.2:8081
 -A DOCKER -d 172.18.0.2/32 ! -i docker_gwbridge -o docker_gwbridge -p tcp -m tcp --dport 8081 -j ACCEPT
-@@sw3#7
 ```
 
 - **`docker-proxy`** listens on 8081, IPv4 and IPv6: the same userland proxy as `docker run -p` ([[networking]]).
@@ -231,7 +224,6 @@ eth1@if259       UP             172.18.0.2/16
 -A PREROUTING -p tcp -m tcp --dport 8081 -j MARK --set-xmark 0x10e/0xffffffff
 -A INPUT -d 10.0.0.5/32 -j MARK --set-xmark 0x10e/0xffffffff
 -A POSTROUTING -d 10.0.0.0/24 -m ipvs --ipvs -j SNAT --to-source 10.0.0.4
-@@sw3#8
 ```
 
 - **`eth0`**: **`10.0.0.4`**, node3's address on `ingress`, and **`10.0.0.5/32`**, the service's virtual IP.
@@ -249,7 +241,6 @@ Prot LocalAddress:Port Scheduler Flags
 FWM  0000010E rr
   -> 0A000007:0000      Masq    1      0          3
   -> 0A000006:0000      Masq    1      0          2
-@@sw3#9
 ```
 
 - **`FWM 0000010E rr`**: a virtual service matched by firewall mark `0x10e`, scheduled **round robin**: each new connection goes to the next server.
@@ -272,7 +263,6 @@ default via 172.18.0.1 dev eth1
 -A INPUT -d 10.0.0.7/32 -p sctp -j DROP
 -A INPUT -d 10.0.0.7/32 -p udp -j DROP
 -A INPUT -d 10.0.0.7/32 -p tcp -j DROP
-@@sw3#10
 ```
 
 - **`eth0`** on `ingress`, **`eth1`** on `docker_gwbridge`, and the **default route via `172.18.0.1`**: the task's own outgoing traffic leaves through `docker_gwbridge`, not through the mesh.
@@ -314,7 +304,6 @@ $ docker network inspect docker_gwbridge | jq '.[0] | {Name, Scope, Driver, IPAM
     "com.docker.network.bridge.name": "docker_gwbridge"
   }
 }
-@@sw3#11
 ```
 
 - **`Scope: local`**, **`Driver: bridge`**: one per node, not shared.
@@ -335,7 +324,6 @@ A published port belongs to one service on the whole swarm:
 ```text
 $ docker service create --name clash -p 8081:80 traefik/whoami:v1.11
 Error response from daemon: rpc error: code = InvalidArgument desc = port '8081' is already in use by service 'hello' (gwk2qwtor1e7nmdnhu49gf392) as an ingress port
-@@sw3#12
 ```
 
 The check is made on the managers before anything is created (from the source, swarmkit `manager/controlapi/service.go`):
@@ -376,7 +364,6 @@ Without `published`, the swarm picks the port:
 $ docker service create -d --name rand -p 80 traefik/whoami:v1.11; docker service inspect -f '{{json .Endpoint.Ports}}' rand
 6ia5b65t53xso4obxpxndwsxh
 [{"Protocol":"tcp","TargetPort":80,"PublishedPort":30000,"PublishMode":"ingress"}]
-@@sw3#13
 ```
 
 - **`-p 80`**: only the target.
@@ -401,7 +388,6 @@ rand
 {"Protocol":"udp","TargetPort":53,"PublishedPort":8053,"PublishMode":"ingress"}
 {"Protocol":"tcp","TargetPort":80,"PublishedPort":8082,"PublishMode":"ingress"}
 rand
-@@sw3#14
 ```
 
 - **`--publish-add published=8053,target=53,protocol=udp`**: UDP; without `protocol`, TCP. The short form is `-p 8053:53/udp`, and one port can be published twice, once per protocol.
@@ -418,7 +404,6 @@ zb5y7aqos2ast3ul63o3q619p
 node3 Running 5 seconds ago *:8085->80/tcp,*:8085->80/tcp
 node1 Running 5 seconds ago *:8085->80/tcp,*:8085->80/tcp
 node2 Running 5 seconds ago *:8085->80/tcp,*:8085->80/tcp
-@@sw3#15
 ```
 
 - **`--mode global`**: one task per node, so one port per node.
@@ -435,7 +420,6 @@ IP: 127.0.0.1
 IP: ::1
 IP: 172.17.0.2
 RemoteAddr: 172.19.0.5:37680
-@@sw3#16
 ```
 
 - **`docker-proxy`** and **`DNAT --to-destination 172.17.0.2:80`**: straight to the container on **`docker0`**, the default bridge. Without the mesh and without an overlay network, a task joins the default bridge like a plain container.
@@ -455,7 +439,6 @@ edge2.1 node2 Running 5 seconds ago
 edge2.2 node1 Running 5 seconds ago
 edge2.3  Pending 5 seconds ago "no suitable node (host-mode port already in use on 3 nodes)"
 edge2.4 node3 Running 5 seconds ago
-@@sw3#17
 ```
 
 - Three tasks, one per node, and **`edge2.3`** **`Pending`**: **`"no suitable node (host-mode port already in use on 3 nodes)"`**. It waits until a node frees port 8086 or joins.
@@ -473,7 +456,6 @@ edge3.4 node1 *:32769->80/tcp,*:32769->80/tcp
 edge
 edge2
 edge3
-@@sw3#18
 ```
 
 - **`edge3.1`** and **`edge3.2`**, both on node3, on **`32773`** and **`32772`**: each picked by the Engine on its node from the kernel's ephemeral range, **`32768 60999`**, as for `docker run -p 80`. Find them with `docker service ps`.
@@ -503,7 +485,6 @@ r6l8k21k0wv79dqwa8r7egj3j
     "com.docker.network.driver.overlay.vxlanid_list": "4097"
   }
 }
-@@sw3#19
 ```
 
 - **`--attachable`**: plain containers may join it too, with `docker run --network backend`. Without it, only services can.
@@ -531,7 +512,6 @@ ktt253dgoj2qqft8os8jjtrjr
 api.1 node2
 api.2 node1
 api.3 node3
-@@sw3#20
 ```
 
 - **`VirtualIPs`**: one virtual IP, **`10.0.1.2`**, on `backend`. No `ingress` address: nothing is published.
@@ -565,8 +545,6 @@ Name:	tasks.api
 Address: 10.0.1.4
 
 Non-authoritative answer:
-
-@@sw3#21
 ```
 
 - **`Server: 127.0.0.11`**: the embedded DNS server, inside the container.
@@ -585,7 +563,6 @@ RemoteAddr: 10.0.1.8:60398
 api.2.grpeaa73kunnr2zoaw23joer2 10.0.1.4/24
 client 10.0.1.9/24
 backend-endpoint 10.0.1.8/24
-@@sw3#22
 ```
 
 - Three requests to `http://api`, three tasks: connections to the virtual IP are balanced round robin.
@@ -606,7 +583,6 @@ FWM  00000108 rr
   -> 0A000103:0000      Masq    1      0          1
   -> 0A000105:0000      Masq    1      0          1
   -> 0A000104:0000      Masq    1      0          1
-@@sw3#23
 ```
 
 - **`lb_r6l8k21k0`**: `lb_` and the start of the network ID.
@@ -623,7 +599,6 @@ eth1@if361       UP             172.18.0.5/16
 default via 172.18.0.1 dev eth1
 10.0.1.0/24 dev eth0 proto kernel scope link src 10.0.1.9
 172.18.0.0/16 dev eth1 proto kernel scope link src 172.18.0.5
-@@sw3#24
 ```
 
 - The container on an overlay has **`eth0`** on `backend`, **`eth1`** on `docker_gwbridge`, and its **default route via `docker_gwbridge`**: the overlay carries only traffic to `10.0.1.0/24`.
@@ -648,7 +623,6 @@ Name:	db
 Address: 10.0.1.10
 Name:	db
 Address: 10.0.1.11
-@@sw3#25
 ```
 
 - **`{"Mode":"dnsrr"}`** and **`VirtualIPs: null`**.
@@ -661,7 +635,6 @@ $ docker service create --name bad --endpoint-mode dnsrr -p 8090:80 traefik/whoa
 Error response from daemon: rpc error: code = InvalidArgument desc = EndpointSpec: port published with ingress mode can't be used with dnsrr mode
 vhxacm7mqsx20u3pxegnxz99g
 db2
-@@sw3#26
 ```
 
 - **`port published with ingress mode can't be used with dnsrr mode`**: the mesh needs a virtual IP.
@@ -698,7 +671,6 @@ RemoteAddr: 10.0.2.7:33710
 dclient 10.0.2.7/24
 dapi.2.fa4kp9gzbghygsxv0eagcv5is 10.0.2.4/24
 dsrnet-endpoint 10.0.2.6/24
-@@sw3#27
 ```
 
 - **`--opt dsr`** on the network.
@@ -716,7 +688,6 @@ FWM  0000010A rr
 dclient
 dapi
 dsrnet
-@@sw3#28
 ```
 
 - **`Route`** instead of **`Masq`**: IPVS forwards the packet unchanged to the task's MAC address, and the task answers the client directly.
@@ -744,7 +715,6 @@ vxlan id 4097 srcport 0 0 dstport 4789
 02:42:0a:00:01:03 dst 172.19.0.4 link-netnsid 0 self permanent
 02:42:0a:00:01:0b dst 172.19.0.4 link-netnsid 0 self permanent
 02:42:0a:00:01:0a dst 172.19.0.5 link-netnsid 0 self permanent
-@@sw3#29
 ```
 
 - **`1-r6l8k21k0w`**: `1-` and the start of the network ID.
@@ -762,7 +732,6 @@ api task on node2: 10.0.1.3
 IP 10.0.1.9 > 10.0.1.3: ICMP echo request, id 43, seq 0, length 64
 19:10:23.046130 IP 172.19.0.4.43197 > 172.19.0.3.4789: VXLAN, flags [I] (0x08), vni 4097
 IP 10.0.1.3 > 10.0.1.9: ICMP echo reply, id 43, seq 0, length 64
-@@sw3#30
 ```
 
 - **`172.19.0.3.43197 > 172.19.0.4.4789: VXLAN, flags [I] (0x08), vni 4097`**: a UDP packet from node1 to node2, port 4789, carrying VNI 4097.
@@ -778,7 +747,6 @@ $ docker network create -d overlay lonely; ssh -n node3 'docker network ls --fil
 0
 mlk6cd9905pq2t8qo1qzcp1sj
 lonely 2r1pd4d7jfy8 swarm
-@@sw3#31
 ```
 
 - **`0`**: before any task uses it, node3 does not know `lonely`.
@@ -790,7 +758,6 @@ solo
 gone from node3 after 14 s
 lonely swarm
 lonely
-@@sw3#32
 ```
 
 - **`gone from node3 after 14 s`**: when its last task is removed, the worker deletes its copy of the network (from the source, moby `daemon/cluster/executor/container/adapter.go`, called when a task's container is removed):
@@ -825,7 +792,6 @@ The docs say "Overlay networks are automatically created on swarm worker nodes a
 $ docker network rm backend
 Error response from daemon: rpc error: code = FailedPrecondition desc = network r6l8k21k0wv79dqwa8r7egj3j is in use by service ktt253dgoj2qqft8os8jjtrjr
 exit status 1
-@@sw3#33
 ```
 
 - A network in use by a service cannot be removed: **`is in use by service ktt253dg…`**, the ID of `api`.
@@ -855,7 +821,6 @@ d6n2bny4syh7zm1fl768k62g7
 k19t4dp0gvnottyhcojvx302a
 0c4f8b80ad522532b8ae3b072590eb9a7b233b5ff34e9c6940f319ccf9c34148
 {"com.docker.network.driver.overlay.vxlanid_list":"4100","encrypted":""}
-@@sw3#34
 ```
 
 - **`"encrypted": ""`** among the options, and **`vxlanid_list: 4100`**.
@@ -865,7 +830,6 @@ $ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.secure.IPAdd
 64 bytes from 10.0.2.3: seq=0 ttl=64 time=0.443 ms
 19:10:52.152375 IP 172.19.0.3 > 172.19.0.4: ESP(spi=0xcb9c2232,seq=0x1), length 140
 19:10:52.152555 IP 172.19.0.4 > 172.19.0.3: ESP(spi=0x552cbfaa,seq=0x1), length 140
-@@sw3#35
 ```
 
 - **`ESP(spi=0xcb9c2232,seq=0x1)`**: the same ping, now IPsec ESP between node1 and node2. No VXLAN header, no inner addresses are visible.
@@ -887,7 +851,6 @@ src 172.19.0.3/32 dst 172.19.0.4/32 proto udp dport 4789
 		proto esp spi 0xcb9c2232 reqid 13681891 mode transport
 -A OUTPUT -p udp -m udp --dport 4789 -m bpf --bytecode "7,32 0 0 4294963252,7 0 0 0,64 0 0 4,116 0 0 8,21 1 0 4100,6 0 0 0,6 0 0 4294967295" -j MARK --set-xmark 0xd0c4e3/0xffffffff
 -A INPUT -p udp -m policy --dir in --pol none -m udp --dport 4789 -m bpf --bytecode "7,32 0 0 4294963252,7 0 0 0,64 0 0 4,116 0 0 8,21 1 0 4100,6 0 0 0,6 0 0 4294967295" -j DROP
-@@sw3#36
 ```
 
 - **`ip xfrm state`**: IPsec security associations with node2, **`mode transport`**, with Docker's **`reqid 13681891`**, which is `0xD0C4E3`. Three are for receiving, **`src 172.19.0.4 dst 172.19.0.3`**, one per key the swarm keeps, and one for sending, with the current key only. Packets encrypted with an older or a newer key still decrypt while the keys rotate.
@@ -946,7 +909,6 @@ $ docker swarm init --default-addr-pool 10.20.0.0/16 --default-addr-pool-mask-le
   SubnetSize: 26
   Data Path Port: 4790
 [{"Subnet":"10.20.0.0/26","Gateway":"10.20.0.1"}]
-@@sw3#37
 ```
 
 - **`--default-addr-pool 10.20.0.0/16 --default-addr-pool-mask-length 26`**: subnets of 64 addresses from `10.20.0.0/16`.
@@ -963,7 +925,6 @@ unknown flag: --default-addr-pool
 Usage:  docker swarm update [OPTIONS]
 
 Run 'docker swarm update --help' for more information
-@@sw3#38
 ```
 
 - **`one`** and **`two`**: the next blocks, **`10.20.0.64/26`** and **`10.20.0.128/26`**.
@@ -982,8 +943,6 @@ llmr207wkyyqxtznv3d5xe3wi
 WARNING! Before removing the routing-mesh network, make sure all the nodes in your swarm run the same docker engine version. Otherwise, removal may not be effective and functionality of newly create ingress networks will be impaired.
 Are you sure you want to continue? [y/N] Error response from daemon: rpc error: code = FailedPrecondition desc = ingress network cannot be removed because service llmr207wkyyqxtznv3d5xe3wi depends on it
 exit status 1
-
-@@sw3#39
 ```
 
 - **`echo y |`** answers the prompt. **`-f`** on `docker network rm` does not skip it: `-f` only ignores missing networks.
@@ -1014,7 +973,6 @@ Are you sure you want to continue? [y/N] ingress
 
 h8a1nur6nnpcqprb0dkfsg3w0
 Error response from daemon: rpc error: code = AlreadyExists desc = ingress network (h8a1nur6nnpcqprb0dkfsg3w0) is already present
-@@sw3#40
 ```
 
 - **`containers gone after 6 s`**: wait until the publishing services' containers are gone from every node before removing `ingress`.

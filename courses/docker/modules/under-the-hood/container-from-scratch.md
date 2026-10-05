@@ -370,13 +370,10 @@ node1
 An empty `/dev` is not harmless:
 
 ```text
-$ mkdir /sys/fs/cgroup/scratch; echo 32M > /sys/fs/cgroup/scratch/memory.max; cat /sys/fs/cgroup/scratch/memory.max; sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 & sleep 1; cat /sys/fs/cgroup/scratch/cgroup.procs; ps -o pid,ppid,args --forest -p $(cat /sys/fs/cgroup/scratch/cgroup.procs | tr '\n' ',' | sed 's/,$//')
-33554432
-28601
-28603
-  PID  PPID COMMAND
-28601 28598 unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-28603 28601  \_ sleep 4001
+$ unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c 'echo hi > /dev/null; ls -l /dev/null; cat /dev/null'; ls -l /root/lab/scratch/rootfs/dev/null; rm /root/lab/scratch/rootfs/dev/null
+-rw-r--r--    1 root     root             3 Oct  5 17:21 /dev/null
+hi
+-rw-r--r--    1 root     root             3 Oct  5 17:21 /root/lab/scratch/rootfs/dev/null
 ```
 
 - **`-rw-r--r-- ... 3 ... /dev/null`**: `echo hi > /dev/null` created a regular file, since there is no device to write to.
@@ -384,44 +381,6 @@ $ mkdir /sys/fs/cgroup/scratch; echo 32M > /sys/fs/cgroup/scratch/memory.max; ca
 - The same 3-byte file in **`/root/lab/scratch/rootfs/dev/null`** on the node: written into the image's files. Programs that send output to `/dev/null` would fill the root filesystem.
 
 A Docker container's `/dev`, for comparison:
-
-```text
-$ P=$(pgrep -xf 'sleep 4001'); lsns -p $P; grep NSpid /proc/$P/status; cat /proc/$P/cgroup; nsenter -t $P -u hostname; readlink /proc/$P/root
-        NS TYPE   NPROCS   PID USER COMMAND
-4026531837 user       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-4026533377 cgroup     13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-4026533506 time       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-4026533510 mnt         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026533511 uts         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026533512 ipc         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026533513 pid         1 28603 root │ └─sleep 4001
-4026533640 net         2 28601 root └─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-NSpid:	28603	1
-0::/scratch
-scratch
-/
-```
-
-- **`null`**, **`zero`**, **`full`**, **`random`**, **`urandom`**, **`tty`**, **`ptmx`**, and **`fd`**, **`stdin`**, **`stdout`**, **`stderr`**, **`core`**.
-- **`tmpfs /dev`**: a fresh tmpfs, not the image's directory, with the device nodes created in it.
-- **`devpts /dev/pts`**, **`mqueue /dev/mqueue`**, **`shm /dev/shm`**: their own filesystems.
-
-The runtime spec lists the devices every container must get (*The OCI specs, by hand*), and the runtime builds them. runc does, below.
-
-## Add a cgroup
-
-A process can be moved into a cgroup before `unshare` runs, and everything it starts is born inside. `sh -c 'echo $$ > …/cgroup.procs; exec unshare …'` writes the shell's own PID, then replaces the shell with `unshare`, which keeps that PID:
-
-```text
-$ unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c 'echo hi > /dev/null; ls -l /dev/null; cat /dev/null'; ls -l /root/lab/scratch/rootfs/dev/null; rm /root/lab/scratch/rootfs/dev/null
--rw-r--r--    1 root     root             3 Oct  5 17:21 /dev/null
-hi
--rw-r--r--    1 root     root             3 Oct  5 17:21 /root/lab/scratch/rootfs/dev/null
-```
-
-- **`33554432`**: `32M` in bytes.
-- **`28601`** and **`28603`**: two processes in the cgroup, `unshare` (the moved shell, after `exec`) and its child.
-- **`28601 28598 unshare …`** and **`28603 28601 \_ sleep 4001`**: `--fork` made `sleep` a child, and `start.sh` became `sleep` with `exec`.
 
 ```text
 $ docker run --rm alpine:3.22 sh -c 'ls /dev; grep -E " /dev(/pts|/shm|/mqueue)? " /proc/mounts | cut -d" " -f1-3'
@@ -444,6 +403,47 @@ tmpfs /dev tmpfs
 devpts /dev/pts devpts
 mqueue /dev/mqueue mqueue
 shm /dev/shm tmpfs
+```
+
+- **`null`**, **`zero`**, **`full`**, **`random`**, **`urandom`**, **`tty`**, **`ptmx`**, and **`fd`**, **`stdin`**, **`stdout`**, **`stderr`**, **`core`**.
+- **`tmpfs /dev`**: a fresh tmpfs, not the image's directory, with the device nodes created in it.
+- **`devpts /dev/pts`**, **`mqueue /dev/mqueue`**, **`shm /dev/shm`**: their own filesystems.
+
+The runtime spec lists the devices every container must get (*The OCI specs, by hand*), and the runtime builds them. runc does, below.
+
+## Add a cgroup
+
+A process can be moved into a cgroup before `unshare` runs, and everything it starts is born inside. `sh -c 'echo $$ > …/cgroup.procs; exec unshare …'` writes the shell's own PID, then replaces the shell with `unshare`, which keeps that PID:
+
+```text
+$ mkdir /sys/fs/cgroup/scratch; echo 32M > /sys/fs/cgroup/scratch/memory.max; cat /sys/fs/cgroup/scratch/memory.max; sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 & sleep 1; cat /sys/fs/cgroup/scratch/cgroup.procs; ps -o pid,ppid,args --forest -p $(cat /sys/fs/cgroup/scratch/cgroup.procs | tr '\n' ',' | sed 's/,$//')
+33554432
+28601
+28603
+  PID  PPID COMMAND
+28601 28598 unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+28603 28601  \_ sleep 4001
+```
+
+- **`33554432`**: `32M` in bytes.
+- **`28601`** and **`28603`**: two processes in the cgroup, `unshare` (the moved shell, after `exec`) and its child.
+- **`28601 28598 unshare …`** and **`28603 28601 \_ sleep 4001`**: `--fork` made `sleep` a child, and `start.sh` became `sleep` with `exec`.
+
+```text
+$ P=$(pgrep -xf 'sleep 4001'); lsns -p $P; grep NSpid /proc/$P/status; cat /proc/$P/cgroup; nsenter -t $P -u hostname; readlink /proc/$P/root
+        NS TYPE   NPROCS   PID USER COMMAND
+4026531837 user       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+4026533377 cgroup     13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+4026533506 time       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+4026533510 mnt         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533511 uts         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533512 ipc         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533513 pid         1 28603 root │ └─sleep 4001
+4026533640 net         2 28601 root └─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+NSpid:	28603	1
+0::/scratch
+scratch
+/
 ```
 
 - **`user`**, **`cgroup`**, **`time`** with **13** processes and PID **1**: the node's, shared by every process on it. The script asked for none of them.

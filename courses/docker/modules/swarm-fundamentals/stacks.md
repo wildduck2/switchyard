@@ -67,7 +67,6 @@ In a future release, --detach=false will become the default.
 Creating network shop_back
 Creating service shop_web
 Creating service shop_api
-@@sw5#2
 ```
 
 The file:
@@ -93,7 +92,6 @@ ymndp8j0lrrl   shop_web   replicated   2/2        nginx:alpine           *:8083-
 shop_api.1 node1 Running Running 7 seconds ago
 shop_web.1 node2 Running Running 8 seconds ago
 shop_web.2 node1 Running Running 8 seconds ago
-@@sw5#3
 ```
 
 - **`docker stack ls`**: the stacks and their number of services.
@@ -109,7 +107,6 @@ yes6acjbx3xx   shop_back   overlay   swarm
 {"com.docker.stack.image":"nginx:alpine","com.docker.stack.namespace":"shop"}
 [{"Target":"yes6acjbx3xxki08322x9exmr","Aliases":["api"]}]
 {"com.docker.stack.namespace":"shop"}
-@@sw5#4
 ```
 
 - **`--filter label=com.docker.stack.namespace=shop`**: the network carries the label, and so does everything else the stack made. `docker stack ls`, `services`, `ps` and `rm` all work by this filter.
@@ -129,7 +126,6 @@ tasks.shop_api -> 10.0.1.8
 web -> 10.0.1.2
 10.0.1.7/24
 10.0.0.5/24 10.0.1.2/24
-@@sx5#2
 ```
 
 - **`api -> 10.0.1.7`** and **`shop_api -> 10.0.1.7`**: both names resolve to the service's **virtual IP** on `back` (the routing mesh lesson). The alias and the full name are the same service.
@@ -145,7 +141,6 @@ $ n=$(docker service ps shop_web -f desired-state=running --format "{{.Node}}" |
 Hostname: 72a7fd2ba14d
 IP: 10.0.1.8
 RemoteAddr: 10.0.1.6:42300
-@@sx5#3
 ```
 
 - **`Hostname: 72a7fd2ba14d`**: the `api` task's container.
@@ -201,7 +196,6 @@ services:
 networks:
   back:
     driver: overlay
-@@sw5#7
 ```
 
 - **`version: "3.13"`**: the file had no `version`. `docker stack` reads the **Compose file format version 3**, the format before the Compose Specification that `docker compose` uses, and assumes its last version, 3.13. Some newer keys are refused (below).
@@ -243,7 +237,6 @@ verify: Waiting 2 seconds to verify that tasks are stable...
 verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service jkffmnwn2c7xxw7bk1kybh5hh converged
 same tasks as before
-@@sw5#6
 ```
 
 - **`Updating service shop_web (id: ymndp8j0…)`** and **`shop_api`**: every service in the file is sent again, as an update.
@@ -327,7 +320,6 @@ ID             NAME       MODE         REPLICAS   IMAGE                  PORTS
 jkffmnwn2c7x   shop_api   replicated   1/1        traefik/whoami:v1.11
 ymndp8j0lrrl   shop_web   replicated   3/3        nginx:alpine           *:8083->80/tcp
 shop_api task kept
-@@sw5#12
 ```
 
 - **`sed -i 's/replicas: 2/replicas: 3/'`**: the file now asks for 3.
@@ -368,7 +360,6 @@ services:
 yaml: unmarshal errors:
   line 23: mapping key "services" already defined at line 1
 0
-@@sw5#11
 ```
 
 - **`prod.yaml`**: only `web.deploy.replicas: 3`.
@@ -401,7 +392,6 @@ shop_web
 Removing service shop_api
 Updating service shop_web (id: ymndp8j0lrrl6470ku8410fhv)
 shop_web
-@@sw5#13
 ```
 
 - **`Updating service shop_web`**: only `web` is in the file now.
@@ -456,7 +446,6 @@ template parsing error: template: :1:7: executing "" at <.Spec.TaskTemplate.Cont
 Removing service bad_api
 Removing service bad_web
 Removing network bad_default
-@@sw5#8
 ```
 
 - **`Ignoring unsupported options: build, privileged, restart`**: three keys the stack does not use.
@@ -567,7 +556,6 @@ compose file contains unsupported options:
 mem_limit: Set resource limits using deploy.resources
 
 Configuration contains forbidden properties
-@@sx5#4
 ```
 
 - **`compose file contains unsupported options:`** and **`mem_limit: Set resource limits using deploy.resources`**: `docker stack deploy` names the key and the replacement.
@@ -583,7 +571,6 @@ Configuration contains forbidden properties
 services.web.deploy.resources.limits.cpus: must be a string
 --- spec.yaml
 services.web: additional property 'pull_policy' is not allowed
-@@sw5#9
 ```
 
 - **`mem.yaml`**: the forbidden `mem_limit`, as above.
@@ -621,7 +608,6 @@ COLOR=green
       COLOR: green
       GREETING: from-dotenv
     image: busybox
-@@sw5#10
 ```
 
 - **`.env`** says `GREETING=from-dotenv`, **`app.env`** says `COLOR=green`.
@@ -659,7 +645,6 @@ RUN echo shop v1 > /usr/share/nginx/html/index.html
  127.0.0.1:5000/shop-web:1 Pushing
  127.0.0.1:5000/shop-web:1 Pushed
 {"name":"shop-web","tags":["1"]}
-@@sw5#14
 ```
 
 - **`wget: can't connect to remote host (127.0.0.1): Connection refused`**: the first try of the `until` loop, before the registry was up.
@@ -678,7 +663,6 @@ Creating service app_web
 127.0.0.1:5000/shop-web:1@sha256:f967356e44591b4b99b0bdafbdd2b75ec0e3db6401ba7af0f0e2af2f73276d27
 127.0.0.1:5000/shop-web:1
 shop v1
-@@sw5#15
 ```
 
 - **`Ignoring unsupported options: build`**: the stack uses `image` and skips `build`.
@@ -704,7 +688,6 @@ Ignoring unsupported options: build
 Updating service app_web (id: k0b2z0j7qk6ri48some3vcwv4)
 127.0.0.1:5000/shop-web:1@sha256:69305b0f504f3cff53630e7e5cb5f0450e8b055c2f4d27aeb21c6bce3548905a
 shop v2
-@@sw5#16
 ```
 
 - **`--resolve-image changed`**: the image name in the file did not change, so the CLI copied the old digest from the service: still **`shop v1`**.
@@ -783,7 +766,6 @@ ID             NAME        MODE             REPLICAS               IMAGE        
 vz1yl9kxznus   kit_db      replicated       2/2 (max 1 per node)   traefik/whoami:v1.11
 r8w5z5ruqo1y   kit_once    replicated job   0/2 (2/2 completed)    busybox:latest
 pz4g0p3vgwwu   kit_store   global           3/3                    busybox:latest
-@@sw5#17
 ```
 
 - **`Creating network kit_default`**: no networks in the file, so one default overlay network.
@@ -801,7 +783,6 @@ $ docker service inspect -f '{{json .Spec.Mode}} {{json .Spec.Labels}}' kit_agen
 {"com.docker.stack.namespace":"kit","com.example.role":"container-label"}
 {"Limits":{"NanoCPUs":250000000,"MemoryBytes":33554432,"Pids":50},"Reservations":{"MemoryBytes":16777216}}
 {"Condition":"on-failure","Delay":3000000000,"MaxAttempts":3,"Window":30000000000}
-@@sw5#18
 ```
 
 - **`{"Global":{}}`**: `mode: global`.
@@ -821,7 +802,6 @@ $ docker service inspect -f '{{json .Spec.EndpointSpec}} {{json .Spec.TaskTempla
 {"ReplicatedJob":{"MaxConcurrent":2,"TotalCompletions":2}} 0
 kit_once.1 Complete 15 seconds ago
 kit_once.sh44f5f2yzzlu1c4oifevqig6 Complete 15 seconds ago
-@@sw5#19
 ```
 
 - **`{"Mode":"dnsrr"}`**: `endpoint_mode: dnsrr`: no virtual IP, the name resolves to the tasks directly (the routing mesh lesson).
@@ -912,7 +892,6 @@ local     kit_data
 kit_data
 kit_data
 {"com.docker.stack.namespace":"kit"}
-@@sw5#20
 ```
 
 - **`kit_data`** on node1, node2 and node3: the stack's prefix again, one volume per node, created by each node's Engine when the task started there.
@@ -933,7 +912,6 @@ node3: kit_data
 Error response from daemon: remove kit_data: volume is in use - [8f36f6a92ab211f2b9d5ddc76423f9609296697b0f245e312e15cef58994f2a1]
 Error response from daemon: remove kit_data: volume is in use - [0bf1c96486b5df6cf20fce63f003c9f0d8d4929308c05edfbffa8cac18ace0e9]
 Error response from daemon: remove kit_data: volume is in use - [5c7cbe9501730140c73d93f328736e6e111273eb779cd88f290346ef36b3b6d8]
-@@sw5#21
 ```
 
 - **`Removing service …`**, **`Removing network kit_default`**: `docker stack rm` removes services, networks, secrets and configs with the stack's label.

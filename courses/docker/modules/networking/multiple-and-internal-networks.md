@@ -1015,8 +1015,8 @@ $ iptables -S DOCKER-FORWARD; iptables -S DOCKER-INTERNAL
 
 | Rule | Meaning |
 |---|---|
-| `! -s 172.18.0.0/16 -o br-3999a53836a7 -j DROP` | Drop anything going into the bridge from outside its subnet |
-| `! -d 172.18.0.0/16 -i br-3999a53836a7 -j DROP` | Drop anything coming out of the bridge to outside its subnet |
+| `! -s 172.18.0.0/16 -o br-87914f7607e5 -j DROP` | Drop anything going into the bridge from outside its subnet |
+| `! -d 172.18.0.0/16 -i br-87914f7607e5 -j DROP` | Drop anything coming out of the bridge to outside its subnet |
 
 The last rule of `DOCKER-FORWARD` accepts traffic between containers of the network (`-i` and `-o` the same bridge). The node's own traffic to and from the gateway address never passes through `FORWARD`, which is why both directions with the node work.
 

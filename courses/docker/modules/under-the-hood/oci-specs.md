@@ -168,6 +168,32 @@ Every name is its hash. Change a byte and the hash no longer matches the name, o
 Nine blobs, for an index that names sixteen manifests. Which of them are here:
 
 ```text
+$ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.manifests[].digest' blobs/sha256/$I | while read d; do f=blobs/sha256/${d#sha256:}; echo "$(echo ${d#sha256:} | cut -c1-12)  $( [ -f $f ] && echo present || echo missing)"; done
+3e9b4b680bfc  present
+136a7e91b81e  missing
+450c744b1ef4  missing
+f46290174829  missing
+947bab19f99a  missing
+139bbf958aa5  missing
+2e1a7aa4cbc4  present
+5c31d5314188  present
+1136d3a02432  missing
+fac6ecbe38df  missing
+d3f9354d41e5  missing
+e6529a469f2e  missing
+ddd567990d0f  missing
+d66f3df088e4  missing
+5fd1c1a839a5  missing
+8b078795f726  missing
+```
+
+The node is `linux/arm64`, so **`2e1a7aa4cbc4`** (arm64) and **`5c31d5314188`** (its attestation) are present. **`3e9b4b680bfc`**, amd64's manifest, is present too, but none of the blobs it names: this node's store had fetched that one document earlier, and `docker save` copies what the store has. The other thirteen are **missing**. The spec allows it: "The blobs directory MAY be missing referenced blobs, in which case the missing blobs SHOULD be fulfilled by an external blob store" (from the spec), that is, by a registry. `docker save` writes only what the store has. *Save, load and remove* in [[images-and-registries]] and *Offline and air-gapped* in [[registries-and-distribution]] save other platforms and whole indexes.
+
+### Manifest, config, layer
+
+The arm64 manifest:
+
+```text
 $ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2); ls blobs/sha256/$M && jq . blobs/sha256/$M
 blobs/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 {
@@ -195,32 +221,6 @@ blobs/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
     "org.opencontainers.image.version": "3.22.6"
   }
 }
-```
-
-The node is `linux/arm64`, so **`2e1a7aa4cbc4`** (arm64) and **`5c31d5314188`** (its attestation) are present. **`3e9b4b680bfc`**, amd64's manifest, is present too, but none of the blobs it names: this node's store had fetched that one document earlier, and `docker save` copies what the store has. The other thirteen are **missing**. The spec allows it: "The blobs directory MAY be missing referenced blobs, in which case the missing blobs SHOULD be fulfilled by an external blob store" (from the spec), that is, by a registry. `docker save` writes only what the store has. *Save, load and remove* in [[images-and-registries]] and *Offline and air-gapped* in [[registries-and-distribution]] save other platforms and whole indexes.
-
-### Manifest, config, layer
-
-The arm64 manifest:
-
-```text
-$ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.manifests[].digest' blobs/sha256/$I | while read d; do f=blobs/sha256/${d#sha256:}; echo "$(echo ${d#sha256:} | cut -c1-12)  $( [ -f $f ] && echo present || echo missing)"; done
-3e9b4b680bfc  present
-136a7e91b81e  missing
-450c744b1ef4  missing
-f46290174829  missing
-947bab19f99a  missing
-139bbf958aa5  missing
-2e1a7aa4cbc4  present
-5c31d5314188  present
-1136d3a02432  missing
-fac6ecbe38df  missing
-d3f9354d41e5  missing
-e6529a469f2e  missing
-ddd567990d0f  missing
-d66f3df088e4  missing
-5fd1c1a839a5  missing
-8b078795f726  missing
 ```
 
 - **`config`**: a descriptor of the image config, `application/vnd.oci.image.config.v1+json`, 627 bytes.
@@ -422,7 +422,7 @@ c8d13d3530f9
 
 - **`"args":["sleep","3000"]`**: `Entrypoint` `["sleep"]` with `Cmd` `["3000"]` appended, as the spec requires.
 - **`"cwd":"/srv"`**: `WorkingDir`, verbatim.
-- **`"env"`**: the image's `PATH` and `GREETING=hello`, verbatim, plus **`HOSTNAME=b5d3823a1fbe`**, which Docker adds. The spec allows it: "The converter MAY add additional entries to `process.env` but it SHOULD NOT add entries that have variable names present in `Config.Env`" (from the spec).
+- **`"env"`**: the image's `PATH` and `GREETING=hello`, verbatim, plus **`HOSTNAME=c8d13d3530f9`**, which Docker adds. The spec allows it: "The converter MAY add additional entries to `process.env` but it SHOULD NOT add entries that have variable names present in `Config.Env`" (from the spec).
 - **`"user":{"uid":405,"gid":100,"additionalGids":[100]}`**: `guest` resolved through the container's own files:
 
 ```text

@@ -267,6 +267,86 @@ questions:
       - "`--publish-add 8090:0`"
     explain: "`--publish-rm` takes the target port, the one inside the container."
 
+  - id: e-rotate-down
+    question: A manager was stopped while the unlock key was rotated. It starts again, locked. Which key unlocks it?
+    options:
+      - text: The old key, the one current before the rotation
+        correct: true
+      - The new key
+      - Either key
+      - Neither; it must leave and join again
+    explain: Its files were encrypted with the old key, and it was down when the others switched. Keep the old key for a while after a rotation.
+
+  - id: e-unlock-waits
+    question: Two of three managers of an autolocked swarm are gone. The third restarts, and `docker swarm unlock` is given the right key. What happens?
+    options:
+      - text: It waits, with no timeout, until enough managers are back to elect a leader
+        correct: true
+      - It unlocks the manager at once
+      - It fails with *invalid key provided*
+      - It fails at once with *The swarm does not have a leader*
+    explain: "`UnlockSwarm` waits for the node to be ready, and a manager is not ready without a leader."
+
+  - id: e-old-managers-rejoin
+    question: A swarm was restored on node2 from a backup with `--force-new-cluster`. Then the old managers node1 and node3 start again. What happens?
+    options:
+      - text: They are told they left Raft, clear their own Raft data, and join again as managers with the restored state
+        correct: true
+      - They keep their own state and split the swarm in two
+      - They stay out until someone runs `docker swarm join` on them
+      - node2 refuses them for good
+    explain: Their node records still say manager, so they get manager certificates again and rejoin under new Raft IDs. Anything only they had is gone.
+
+  - id: e-max-attempts
+    question: A service has `--restart-max-attempts 2`, and its program always exits with 1. How many tasks fail in its slot before the swarm stops trying?
+    options:
+      - text: Three
+        correct: true
+      - Two
+      - One
+      - It never stops
+    explain: The limit counts restarts, so the first try and two more. An update of the service, or a new leader, starts the count again.
+
+  - id: e-complete-unhealthy
+    question: An nginx service's tasks end in `Complete` every few seconds, with no error. What is the likely cause?
+    options:
+      - text: Its health check fails, and nginx exits with 0 when it is stopped
+        correct: true
+      - nginx crashes on start
+      - The image cannot be pulled
+      - The restart condition is `on-failure`
+    explain: The health error is reported only with a non-zero exit code. The container's health log, on its node, shows what failed.
+
+  - id: e-rejected-failed
+    question: One service's tasks are `Rejected`, another's are `Failed` with *starting container failed … executable file not found*. What separates the two states?
+    options:
+      - text: A rejected task failed before its container was created; a failed one got that far
+        correct: true
+      - Rejected tasks never got a node
+      - Failed tasks always ran for a while
+      - Nothing; they are two names for one state
+    explain: Errors while preparing, such as the pull or a mount, reject the task. Errors from starting or running the container fail it.
+
+  - id: e-log-opt
+    question: "`docker service create --log-opt labels=team …` is run without `--log-driver`. What happens to the option?"
+    options:
+      - text: The CLI drops it without a word
+        correct: true
+      - It applies to the daemon's default driver
+      - The command fails
+      - It is stored, and ignored by the nodes
+    explain: "With no driver name, the CLI sends no log driver, options included. `.Spec.TaskTemplate.LogDriver` is `null`."
+
+  - id: e-drained-first
+    question: Every node is drained when a service with three replicas is created. Then node2 is set back to `active`, then the others. Where do the tasks run?
+    options:
+      - text: All three on node2
+        correct: true
+      - One on each node
+      - Two on node2 and one elsewhere
+      - Nowhere until every node is active
+    explain: The scheduler places tasks as nodes become available, and it does not move running tasks later.
+
   - id: e-token-leak
     question: You rotate a leaked worker join token. What happens to the workers that joined with it?
     options:
@@ -317,13 +397,103 @@ questions:
       - Anyone who can reach port 7946
     explain: A global service with `/` bind-mounted runs as root on every node. Guard managers' sockets like root passwords.
 
+  - id: e-no-client-cert
+    question: A machine with no swarm certificate opens a TLS connection to a manager's port 2377. What happens?
+    options:
+      - text: The handshake succeeds, and only the calls that fetch the root certificate and ask for a node certificate are served
+        correct: true
+      - The handshake fails, since the manager requires a client certificate
+      - Every read-only call is served, such as listing nodes
+      - The connection is dropped unless it comes from a known node address
+    explain: "The server uses `tls.VerifyClientCertIfGiven`: a certificate is checked when one is sent. The three CA calls marked `insecure` in `ca.proto` need none; every other call checks the certificate's role."
+
+  - id: e-role-in-cert
+    question: Where does a swarm node's role (manager or worker) live, as far as the other nodes are concerned?
+    options:
+      - text: In the OU field of its TLS certificate, so a promotion or demotion gives it a new certificate
+        correct: true
+      - In a label on the node, which any manager can edit
+      - In the join token it used
+      - In its engine's daemon.json
+    explain: "The certificate says `OU=swarm-manager` or `OU=swarm-worker`. A promoted node had a manager certificate, and listened on 2377, within two seconds."
+
+  - id: e-token-digest
+    question: A node joins with a token whose digest part does not match the manager's root CA. What happens?
+    options:
+      - text: The joining node refuses the manager with `remote CA does not match fingerprint`, before it sends the token's secret
+        correct: true
+      - The manager refuses the node with `A valid join token is necessary`
+      - The node joins, and is marked Needs Rotation
+      - The node joins as a worker, whatever role the token was for
+    explain: "The digest lets the joining node check the manager it reached. A fake manager cannot pass that check, so it never sees the secret."
+
+  - id: e-demoted-raft
+    question: A manager is demoted. What happens to the Raft data on its disk?
+    options:
+      - text: The node deletes its Raft log and snapshots, and the keys that encrypted them
+        correct: true
+      - It is kept, so the node can be promoted again faster
+      - It is kept until the node is removed with `docker node rm`
+      - It is moved into a backup directory
+    explain: "In swarmkit, a demotion stops the manager with `clearData = true`, which clears the Raft logger and its keys. A node whose owner wants a copy can of course keep one first."
+
+  - id: e-removed-running
+    question: A manager runs `docker node rm --force node3` while node3 is up. What does `docker info` on node3 report afterwards?
+    options:
+      - text: Swarm still `active`, with its old node ID; its engine keeps retrying and gets `was removed from swarm`
+        correct: true
+      - Swarm `inactive`
+      - Swarm `pending`, until it joins again by itself
+      - Swarm `locked`
+    explain: The removal puts the node ID on the swarm's blacklist. Nothing tells the node's engine; run `docker swarm leave --force` on it.
+
+  - id: e-gossip-encrypted
+    question: How is the gossip on port 7946 between swarm nodes protected?
+    options:
+      - text: AES-128-GCM, with keys the managers make and rotate every 12 hours
+        correct: true
+      - It is not; it only carries node health
+      - With the same mutual TLS as port 2377
+      - Only when an overlay network is created with `--opt encrypted`
+    explain: "Each UDP payload starts with version byte `01` and a 12-byte nonce. The `networking:gossip` keys come from the managers' key manager."
+
+  - id: e-rotation-down-node
+    question: "`docker swarm ca --rotate` never finishes, and `docker node ls` shows an old entry of a node that joined again: `Down`, `Needs Rotation`. What finishes the rotation?"
+    options:
+      - text: "`docker node rm` of the down entry"
+        correct: true
+      - Running `docker swarm ca --rotate` again
+      - Restarting the leader's engine
+      - Rotating both join tokens
+    explain: The rotation waits for every registered node to have a certificate from the new root. Removing an entry takes it off that list.
+
+  - id: e-own-ca-rules
+    question: "Which of these makes `docker swarm ca --rotate --ca-cert root.crt --ca-key root.key` fail?"
+    options:
+      - text: "`root.crt` expires in six months"
+        correct: true
+      - "`root.crt` is not named `swarm-ca`"
+      - The swarm already has a root made by Docker
+      - "`root.key` is an ECDSA P-256 key"
+    explain: "The managers want at least a year left (`CA certificate expires too soon`), a key that matches the certificate, and a key the swarm does not already use."
+
+  - id: e-ca-key-readback
+    question: After rotating to your own root with `--ca-key`, can a manager's API give the key back?
+    options:
+      - text: No; the managers clear the key, and the certificate given, from every cluster object the API returns
+        correct: true
+      - "Yes, in `docker info` under `CAConfig`"
+      - "Yes, with `docker swarm ca --ca-key`"
+      - Only to the leader
+    explain: "`redactClusters` in swarmkit clears `SigningCAKey`, `SigningCACert` and the root's `CAKey`. The key lives in the Raft log."
+
 practical:
   intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under /root/lab/swarm/exam.
   tasks:
     - id: p-placement
       title: Placement and maintenance
       goal: |
-        Label **node2** with `disk=ssd` and run a service **exam-db** from `redis:alpine` that may only run on nodes with that label. Then drain **node3** for maintenance.
+        Label **node2** with `disk=ssd` and run a service **exam-db** from `nginx:alpine` that may only run on nodes with that label. Then drain **node3** for maintenance.
       setup: |
         @include shared/cluster.sh
       checks:
@@ -340,7 +510,7 @@ practical:
           within: 30
       solution: |
         docker node update --label-add disk=ssd node2
-        docker service create --name exam-db --constraint node.labels.disk==ssd redis:alpine
+        docker service create --name exam-db --constraint node.labels.disk==ssd nginx:alpine
         docker node update --availability drain node3
 
     - id: p-fix
@@ -404,7 +574,7 @@ practical:
     - id: p-security
       title: A leaked token and an encrypted network
       goal: |
-        The **manager** join token has leaked: rotate it. Then create an **encrypted** overlay network **exam-net**, and run a service **exam-cache** on it, with 2 replicas of `redis:alpine`.
+        The **manager** join token has leaked: rotate it. Then create an **encrypted** overlay network **exam-net**, and run a service **exam-cache** on it, with 2 replicas of `nginx:alpine`.
       setup: |
         @include shared/cluster.sh
         mkdir -p /root/lab/swarm/exam
@@ -426,4 +596,4 @@ practical:
       solution: |
         docker swarm join-token --rotate manager
         docker network create -d overlay --opt encrypted exam-net
-        docker service create --name exam-cache --replicas 2 --network exam-net redis:alpine
+        docker service create --name exam-cache --replicas 2 --network exam-net nginx:alpine

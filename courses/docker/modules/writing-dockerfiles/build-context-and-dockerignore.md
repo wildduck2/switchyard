@@ -86,7 +86,7 @@ $ docker build --progress=plain -t ctx-test . 2>&1 | grep 'transferring context'
 ```
 
 - **`#3 transferring context: 2B done`**: step `#3` is `[internal] load .dockerignore`. There is no `.dockerignore` yet, and the builder still asks for it; 2 bytes is the size of an empty answer.
-- **`#4 transferring context: 30.01MB 0.1s done`**: step `#4` is `[internal] load build context`. `COPY . /ctx` asked for every file, so every byte crossed to the builder, 30.01 MB in decimal megabytes.
+- **`#5 transferring context: 30.01MB 0.0s done`**: step `#5` is `[internal] load build context`. `COPY . /ctx` asked for every file, so every byte crossed to the builder, 30.01 MB in decimal megabytes.
 - The 16 listed paths are all the files of the folder: the password file **`./.env`**, the history **`./.git/HEAD`**, the logs, and **`./node_modules/big/blob.bin`**.
 
 BuildKit only sends what the Dockerfile asks for. *Your first Dockerfile* sent 35 bytes for a `COPY app.sh .` while a 3 MB file sat next to it. `COPY . .` asks for everything, and everything is then in a layer:
