@@ -48,6 +48,52 @@ export function SwarmCluster({ caption }: { caption?: string }) {
   )
 }
 
+/** a service's desired state becomes slots of tasks, each assigned to a node and run as one container */
+export function ServiceTasks({ caption }: { caption?: string }) {
+  const slots = [
+    { y: 20, task: "web.1", node: "node2", container: "web.1.ojf6bf…" },
+    { y: 110, task: "web.2", node: "node3", container: "web.2.sgn2bd…" },
+    { y: 200, task: "web.3", node: "node1", container: "web.3.t49t07…" },
+  ]
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="The service holds the desired state, three replicas of nginx:alpine. The orchestrator keeps one task per slot, the scheduler assigns each task to a node, and that node's agent runs it as one container. A task that fails is replaced by a new task in the same slot"
+      caption={caption}
+    >
+      <Box x={10} y={95} w={150} h={90} tone="strong" label="service web" sub="3 replicas, nginx:alpine" />
+      <Text x={85} y={210} muted size={11}>
+        desired state, in Raft
+      </Text>
+      {slots.map((s) => (
+        <g key={s.task}>
+          <Arrow
+            points={[
+              [160, 140],
+              [210, 140],
+              [210, s.y + 30],
+              [250, s.y + 30],
+            ]}
+          />
+          <Box x={250} y={s.y} w={150} h={60} tone="accent" label={`task ${s.task}`} sub="slot, ID, desired state" />
+          <Arrow
+            points={[
+              [400, s.y + 30],
+              [470, s.y + 30],
+            ]}
+            label="assigned"
+            labelAt={[435, s.y + 22]}
+          />
+          <Box x={470} y={s.y} w={280} h={60} tone="success" label={`${s.node}: container`} sub={s.container} />
+        </g>
+      ))}
+      <Text x={380} y={290} muted size={11}>
+        a failed task stays as history; the orchestrator creates a new task in the same slot
+      </Text>
+    </Figure>
+  )
+}
+
 /** a published port answers on every node and is balanced across the tasks */
 export function RoutingMesh({ caption }: { caption?: string }) {
   const nodes = [

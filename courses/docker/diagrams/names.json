@@ -108,6 +108,7 @@
   "rebalance-order",
   "swarm-cluster",
   "routing-mesh",
+  "service-tasks",
   "rolling-update",
   "engine-chain",
   "oci-layout",

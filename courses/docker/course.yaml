@@ -759,10 +759,10 @@ modules:
         objective: "Ship a new image to every node without downtime and roll back a bad release."
       - id: stacks
         title: "Stacks"
-        objective: "Deploy, update and remove a multi-service app from a Compose file."
+        objective: "Deploy, redeploy, prune and remove a multi-service app from a Compose file, knowing which keys a swarm ignores or refuses and how each `deploy` key lands in the service."
       - id: secrets-and-configs
         title: "Secrets and configs"
-        objective: "Give services passwords and configuration files without baking them into images."
+        objective: "Give services passwords and configuration files as in-memory files with the right owner and mode, template them per task, and rotate them without downtime."
   - id: swarm-operations
     part: Production and orchestration
     title: "Swarm operations"

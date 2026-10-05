@@ -260,12 +260,121 @@ questions:
   - id: e-config-vs-secret
     question: What sets a config apart from a secret?
     options:
-      - text: Its content can be read back with `docker config inspect`, and it can be mounted anywhere
+      - text: Its content can be read back with `docker config inspect`, and its default target is `/<name>`
         correct: true
       - Configs are encrypted and secrets are not
       - Configs can be changed in place
       - Configs only work in stacks
-    explain: Use configs for files that are not secret, such as an nginx site.
+    explain: Both live on the same per-container tmpfs, but a secret's data never comes back out of the API and its default target is `/run/secrets/<name>`.
+  - id: e-stack-names
+    question: In the stack `shop`, how does a task of `web` reach the service `api` on their shared network?
+    options:
+      - text: As `api` or `shop_api`, which resolve to the same virtual IP
+        correct: true
+      - Only as `shop_api`
+      - Only through a published port
+      - Only as `tasks.api`
+    explain: Stack services join their networks with their name from the file as an alias.
+
+  - id: e-stack-resolve
+    question: You push new content under the same tag and run `docker stack deploy --resolve-image changed` with an unchanged file. What runs?
+    options:
+      - text: The old image, because the CLI copies the old digest when the image name is unchanged
+        correct: true
+      - The new image, because the tag moved
+      - Nothing; the deploy fails
+      - A mix of old and new tasks
+    explain: With `changed` or `never`, only a new name in the file makes the CLI ask the registry. The default, `always`, picks up a moved tag.
+
+  - id: e-stack-forbidden
+    question: "A stack file sets `mem_limit: 64m` on a service. What does `docker stack deploy` do?"
+    options:
+      - text: Refuses the file and points to `deploy.resources`
+        correct: true
+      - Ignores it with a warning
+      - Applies it as a memory limit
+      - Applies it as a reservation
+    explain: "`mem_limit` is on the forbidden list: *Set resource limits using deploy.resources*."
+
+  - id: e-stack-job
+    question: "In a stack, a service has `mode: replicated-job` and `replicas: 3`. What does the swarm do?"
+    options:
+      - text: Runs 3 completions, up to 3 at once
+        correct: true
+      - Runs 1 completion, 3 times in a row
+      - Keeps 3 tasks running forever
+      - Refuses `replicas` for a job
+    explain: The converter sets both `TotalCompletions` and `MaxConcurrent` to the replica count.
+
+  - id: e-stack-rm-volumes
+    question: What does `docker stack rm` leave behind?
+    options:
+      - text: The volumes its services created on each node
+        correct: true
+      - Its networks
+      - Its secrets and configs
+      - Nothing at all
+    explain: Services, networks, secrets and configs with the stack's label go. Volumes stay, one per node that ran a task.
+
+  - id: e-secret-size
+    question: What is the largest secret the managers accept?
+    options:
+      - text: 511,999 bytes, just under 500 KiB
+        correct: true
+      - 1 MiB
+      - 64 KiB
+      - There is no limit
+    explain: Swarmkit requires the data to be larger than 0 and less than 512,000 bytes.
+
+  - id: e-secret-mode
+    question: A service has `--secret source=key,mode=400`. What mode does `/run/secrets/key` get?
+    options:
+      - text: 0620, because 400 without a leading zero is decimal
+        correct: true
+      - "0400"
+      - "0444"
+      - The service is refused
+    explain: The CLI parses the mode with Go's base-0 rules. Write `mode=0400`.
+
+  - id: e-secret-uid-name
+    question: A service has `--secret source=key,uid=nobody`. What happens?
+    options:
+      - text: The service is created, and every task fails to start with `strconv.Atoi`
+        correct: true
+      - The file is owned by the user nobody
+      - The CLI refuses the flag
+      - The file is owned by root
+    explain: The node converts the UID to a number when it writes the file. Use numeric IDs.
+
+  - id: e-secret-twice
+    question: A service gets the same secret twice, once as `a` owned by 1000 with mode 0400, once as `b` with the defaults. What do the files look like?
+    options:
+      - text: Both are root's with mode 0444, because both targets share one file and the last reference wins
+        correct: true
+      - "`a` is 1000's with 0400, `b` is root's with 0444"
+      - Both are 1000's with 0400
+      - The service is refused
+    explain: The node writes one file per secret ID and bind-mounts it at each target.
+
+  - id: e-stack-secret-change
+    question: You change the file behind a stack's secret and deploy again. What happens?
+    options:
+      - text: "The deploy fails: only updates to labels are allowed"
+        correct: true
+      - The secret is updated and the tasks are replaced
+      - The secret is updated, and running tasks keep the old file
+      - The old secret is removed and a new one created
+    explain: Secrets are immutable. Give the secret a new `name:` so the stack creates a new one.
+
+  - id: e-template-node
+    question: A config created with `--template-driver golang` contains `{{ .Node.Hostname }}`. What does a task see?
+    options:
+      - text: An empty string
+        correct: true
+      - The hostname of the node running the task
+      - The hostname of the manager
+      - The task fails to start
+    explain: The Engine fills payload templates without the node's description. Pass it through `-e NODE={{.Node.Hostname}}` and `{{ env "NODE" }}`.
 practical:
   intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under /root/lab/swarm/exam.
   tasks:

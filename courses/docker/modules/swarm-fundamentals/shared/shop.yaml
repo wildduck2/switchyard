@@ -9,8 +9,8 @@ services:
       update_config:
         parallelism: 1
         order: start-first
-  cache:
-    image: redis:alpine
+  api:
+    image: traefik/whoami:v1.11
     networks: [back]
     deploy:
       replicas: 1
