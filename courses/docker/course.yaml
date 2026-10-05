@@ -148,22 +148,22 @@ modules:
     lessons:
       - id: image-layers-and-history
         title: "Layers and history"
-        objective: "Read an image's layers and configuration and explain why layers are shared and immutable."
+        objective: "Read an image's layers, history and configuration, and explain how layers are stored, shared and whited out."
       - id: names-tags-and-digests
         title: "Names, tags, and digests"
-        objective: "Decode a full image reference and pin an image by its content digest."
+        objective: "Parse any image reference by the grammar, and pin an image by the digest of its index or a platform manifest."
       - id: pull-policies-and-platforms
         title: "Pull policies and platforms"
-        objective: "Control when Docker pulls and which platform variant it uses."
+        objective: "Control when Docker and Compose pull, and which platform variant an image runs, pulls or keeps."
       - id: commit-a-container
         title: "Creating an image from a container"
-        objective: "Capture a container's changes as a new image and explain why a Dockerfile is preferred."
+        objective: "Commit a container with every option, flatten one with export and import, and explain why a Dockerfile is preferred."
       - id: tag-and-push
         title: "Tagging and pushing to a registry"
-        objective: "Tag an image for a registry, push it, and pull it back."
+        objective: "Push to a registry, read the result with its HTTP API, and fix push errors, including plain HTTP and single-platform pushes."
       - id: save-load-and-remove
         title: "Saving, loading, and removing images"
-        objective: "Move images without a registry and remove images and tags safely."
+        objective: "Move images through files blob by blob, remove images despite container conflicts, and prune dangling and unused images with filters."
   - id: under-the-hood
     part: Foundations
     title: "Under the hood"

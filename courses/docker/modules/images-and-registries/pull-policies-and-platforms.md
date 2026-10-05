@@ -1,170 +1,532 @@
 ---
 id: pull-policies-and-platforms
 title: Pull policies and platforms
-summary: When does Docker contact the registry, and which variant of an image does it download? Learn the three pull policies, how one tag can hold builds for many CPU architectures, and how to ask for a specific platform.
-minutes: 13
+summary: "Decide when an image is pulled and which platform runs: every value of `--pull` for `docker run` and `docker create` with real errors and exit codes, every Compose `pull_policy` (including two the docs don't list, and a documented `latest` rule that didn't happen), the daemon's platform and its two names, pulling, inspecting and running other platforms under emulation, `DOCKER_DEFAULT_PLATFORM`, and removing one platform's content."
+minutes: 30
 objectives:
-  - Choose between the `missing`, `always` and `never` pull policies for `run` and `create`
-  - Explain a multi-platform image as an index of per-platform manifests
-  - Pull and inspect a specific platform with `--platform`
-  - Know what happens when you run an image built for another CPU
+  - Choose between the `missing`, `always` and `never` pull policies, and predict the error and exit code of each failure
+  - Use Compose's `pull_policy` values, including `daily`, `every_<duration>` and `--pull` on `docker compose up`
+  - Find the daemon's platform and tell Go's architecture names from the kernel's
+  - Pull, inspect and run a chosen platform with `--platform` or `DOCKER_DEFAULT_PLATFORM`
+  - See which platforms of an index have content locally, and remove one with `docker image rm --platform`
 sources:
   - title: "docker container run: set the pull policy"
     url: https://docs.docker.com/reference/cli/docker/container/run/#pull
+  - title: "Compose file reference: pull_policy"
+    url: https://docs.docker.com/reference/compose-file/services/#pull_policy
+  - title: "docker image rm: remove specific platforms"
+    url: https://docs.docker.com/reference/cli/docker/image/rm/#platform
   - title: docker image pull
     url: https://docs.docker.com/reference/cli/docker/image/pull/
   - title: Multi-platform builds
     url: https://docs.docker.com/build/building/multi-platform/
-  - title: docker buildx imagetools inspect
-    url: https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/
 resources:
-  - title: "OCI image index"
+  - title: "OCI image spec: image index"
     url: https://github.com/opencontainers/image-spec/blob/main/image-index.md
     kind: spec
-    note: "The document that lists one manifest per platform under a single tag."
-  - title: "containerd image store"
-    url: https://docs.docker.com/engine/storage/containerd/
-    kind: docs
-    note: "Why Docker Engine 29 can keep several platforms of one image side by side, and show them with docker image ls --tree."
-  - title: "Docker Hub"
-    url: https://hub.docker.com/
+    note: "The platform object (os, architecture, variant) that --platform matches against."
+  - title: "Go's GOOS and GOARCH values"
+    url: https://go.dev/doc/install/source#environment
+    kind: reference
+    note: "Where the architecture names amd64, arm64, s390x and the others come from."
+  - title: "QEMU user-mode emulation"
+    url: https://www.qemu.org/docs/master/user/main.html
     kind: tool
-    note: "Each tag on a repository page lists the OS and architecture it was built for."
-  - title: "binfmt (tonistiigi/binfmt)"
-    url: https://github.com/tonistiigi/binfmt
-    kind: tool
-    note: "Installs QEMU emulators so a host can run images built for other CPUs, slowly."
+    note: "The emulator that runs another architecture's programs on your CPU."
 ---
 
-## When Docker pulls
+Two decisions happen before every container starts: **is the image pulled** (or is the local copy used), and **which platform's image** out of a multi-platform index. This lesson goes through every pull policy of `docker run`, `docker create` and Compose, then platforms: what the daemon is, what `--platform` and `DOCKER_DEFAULT_PLATFORM` choose, running another architecture under emulation, and keeping or removing one platform's content. Everything runs on Docker 29.8.1 with the containerd image store, on an arm64 machine.
 
-`docker run` and `docker create` look in the local image store first. What happens next depends on the **pull policy**, set with `--pull`:
+## `--pull`: the three policies
 
-| Policy | Behaviour |
+"Use the `--pull` flag to set the image pull policy when creating (and running) the container" (from the docs, *docker container run*). Its values (from the docs):
+
+| Value | Description |
 | --- | --- |
-| `missing` (default) | Pull only if the image is not in the local store. |
-| `always` | Check the registry every time, and pull if the tag now points to something new. |
-| `never` | Never pull. Fail if the image is not local. |
+| `missing` (default) | "Pull the image if it was not found in the image cache, or use the cached image otherwise." |
+| `never` | "Do not pull the image, even if it's missing, and produce an error if the image does not exist in the image cache." |
+| `always` | "Always perform a pull before creating the container." |
 
-```console
-$ docker run --rm --pull always alpine:3.22 true
-3.22: Pulling from library/alpine
-Digest: sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
-Status: Image is up to date for alpine:3.22
-$ docker run --pull never busybox:1.36 true
+### `never`
+
+```text
+$ docker image ls busybox:1.36; docker run --rm --pull never busybox:1.36 true; echo "exit $?"
+IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
 docker: Error response from daemon: No such image: busybox:1.36
+
+Run 'docker run --help' for more information
+exit 125
 ```
 
-- `missing` lets you run images you built yourself and never pushed, and saves network traffic.
-- `always` makes sure a moving tag like `nginx:alpine` is current. It costs a registry round trip, and it replaces a local image of the same name with the registry's version.
-- `never` suits offline machines and reproducible test runs: nothing is fetched behind your back. With `run`, the failure exits with code 125, like any error from Docker itself.
+`busybox:1.36` isn't here: `image ls` prints only its header. `--pull never` refuses to fetch it: `No such image`, and exit code **125**, the code `docker run` uses for its own errors (rather than the container's).
 
-`docker pull -q` pulls quietly and prints only the full reference, which is handy in scripts. `docker pull -a` pulls **every** tag of a repository, which is rarely what you want.
+### `missing`, the default
+
+```text
+$ docker run --rm busybox:1.36 echo ran
+Unable to find image 'busybox:1.36' locally
+1.36: Pulling from library/busybox
+821d9dafb26d: Pulling fs layer
+f015501df97a: Download complete
+821d9dafb26d: Download complete
+821d9dafb26d: Pull complete
+Digest: sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+Status: Downloaded newer image for busybox:1.36
+ran
+```
+
+With no `--pull`, the image is pulled because it's missing: `Unable to find image 'busybox:1.36' locally`, then a normal pull, then the container runs. "When creating (and running) a container from an image, the daemon checks if the image exists in the local image cache. If the image is missing, an error is returned to the CLI, allowing it to initiate a pull" (from the docs): the *CLI* pulls, after the daemon said no.
+
+A second `docker run busybox:1.36` would use the local copy without asking any registry, even if the tag has moved since.
+
+### `always`
+
+```text
+$ docker run --rm --pull always busybox:1.36 echo ran
+1.36: Pulling from library/busybox
+Digest: sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+Status: Image is up to date for busybox:1.36
+ran
+```
+
+`always` asks the registry every time. The tag still points to the same digest, so `Status: Image is up to date` and nothing is downloaded, but the registry was asked.
+
+`always` has a trap with images you built yourself and haven't pushed: "pulling the image overwrites the existing image in the image cache" (from the docs). Or the pull fails:
+
+```text
+$ docker run --rm --pull always localhost:5000/learn/local:1; echo "exit $?"; docker run --rm localhost:5000/learn/local:1
+docker: Error response from daemon: failed to resolve reference "localhost:5000/learn/local:1": failed to do request: Head "https://localhost:5000/v2/learn/local/manifests/1": dial tcp [::1]:5000: connect: connection refused
+
+Run 'docker run --help' for more information
+exit 125
+local build
+```
+
+`localhost:5000/learn/local:1` was built here; there's no registry at `localhost:5000`. `--pull always` tried anyway: `connection refused`, exit 125, and no container, although the image is right here. Without `--pull` it ran.
+
+### Bad values and `docker create`
+
+```text
+$ docker run --rm --pull sometimes busybox:1.36 true; echo "exit $?"
+docker: invalid pull option: 'sometimes': must be one of "always", "missing" or "never"
+
+Run 'docker run --help' for more information
+exit 125
+```
+
+Only three values exist: `must be one of "always", "missing" or "never"`.
+
+```text
+$ docker create --pull never --name pc busybox:1.36 >/dev/null && echo created; docker rm pc >/dev/null; docker rmi busybox:1.36 >/dev/null; docker create --pull never --name pc busybox:1.36; echo "exit $?"
+created
+Error response from daemon: No such image: busybox:1.36
+exit 1
+```
+
+`docker create` takes the same flag. With the image present, `--pull never` creates the container; after `docker rmi`, it fails with `No such image`. Note the exit code: **1**, not 125. `create` and `run` report the same error with different codes.
+
+## Compose's `pull_policy`
+
+A Compose service's `pull_policy` "defines the decisions Compose makes when it starts to pull images" (from the docs, *Compose file reference*). Its values (from the docs):
+
+- **`always`**: "Compose always pulls the image from the registry."
+- **`never`**: "Compose doesn't pull the image from a registry and relies on the platform cached image. If there is no cached image, a failure is reported."
+- **`missing`**: "Compose pulls the image only if it's not available in the platform cache. This is the default option if you are not also using the Compose Build Specification. `if_not_present` is considered an alias for this value for backward compatibility. The `latest` tag is always pulled even when the `missing` pull policy is used."
+- **`build`**: "Compose builds the image. Compose rebuilds the image if it's already present."
+- **`daily`**, **`weekly`**: "Compose checks the registry for image updates if the last pull took place more than 24 hours ago" (or 7 days).
+- **`every_<duration>`**: the same, with a duration in `w`, `d`, `h`, `m` and `s`, for example `every_12h`.
+
+Every one of them, with Compose v5.5.1:
+
+```text
+$ cd /root/lab/pp && cat compose.yaml && docker compose up 2>&1 | tail -2; echo "exit ${PIPESTATUS[0]}"
+name: pp
+services:
+  never:
+    image: busybox:1.36
+    pull_policy: never
+    command: echo never
+ service:never:1 Error response from daemon: No such image: busybox:1.36
+Error response from daemon: No such image: busybox:1.36
+exit 1
+```
+
+`never`, with no `busybox:1.36` here: `No such image`, and `docker compose up` exits 1.
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: never/pull_policy: missing/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
+ Image busybox:1.36 Pulling
+ 821d9dafb26d Pulling fs layer 0B
+ 821d9dafb26d Pull complete 0B
+ Image busybox:1.36 Pulled
+ Container pp-never-1 Creating
+ Container pp-never-1 Created
+Attaching to never-1
+ Container pp-never-1 Starting
+never-1  | never
+ Container pp-never-1 Started
+
+never-1 exited with code 0
+```
+
+`missing`: pulled (`Image busybox:1.36 Pulling`, then `Pulled`), then the container ran and printed `never` (the service is still called `never`, from the first test).
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: missing/pull_policy: always/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
+ Image busybox:1.36 Pulling
+ Image busybox:1.36 Pulled
+Attaching to never-1
+ Container pp-never-1 Starting
+never-1  | never
+ Container pp-never-1 Started
+
+never-1 exited with code 0
+```
+
+`always`: `Pulling` and `Pulled` again, although the image was pulled seconds ago. No layer lines this time: the registry had nothing new.
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: always/pull_policy: daily/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'; docker compose up 2>&1 | grep -E 'Pull|never-1'
+Attaching to never-1
+ Container pp-never-1 Starting
+never-1  | never
+ Container pp-never-1 Started
+
+never-1 exited with code 0
+Attaching to never-1
+ Container pp-never-1 Starting
+never-1  | never
+ Container pp-never-1 Started
+
+never-1 exited with code 0
+```
+
+`daily`, twice: no pull either time. The last pull was seconds ago, less than 24 hours.
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: daily/pull_policy: sometimes/' compose.yaml && docker compose up 2>&1 | tail -1
+validating /root/lab/pp/compose.yaml: services.never.pull_policy 'sometimes' does not match pattern '^(always|never|build|if_not_present|missing|refresh|daily|weekly|every_([0-9]+[wdhms])+)$'
+```
+
+`sometimes` isn't a value: Compose validates the file and prints the full list it accepts as a regular expression. Two values aren't in the docs' list: **`if_not_present`** (the alias) and **`refresh`**.
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: refresh/pull_policy: every_5s/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'; sleep 6; echo '--- 6s later'; docker compose up 2>&1 | grep -E 'Pull|Image'
+---
+--- 6s later
+ Image busybox:1.36 Pulling
+ Image busybox:1.36 Pulled
+```
+
+`refresh` pulled on both runs, like `always`.
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: every_5s/pull_policy: build/' compose.yaml && docker compose up 2>&1 | tail -2
+ Container pp-web-1 Started
+
+web-1 exited with code 0
+```
+
+`every_5s`: the first two runs didn't pull, because the `refresh` pull a moment ago was under 5 seconds old. Six seconds later it pulled. Compose remembers when it last pulled each image.
+
+```text
+$ cd /root/lab/pp && docker compose down 2>&1 | tail -1; docker image ls --tree alpine:3.22 | grep -c s390x; docker pull -q --platform linux/s390x alpine:3.22; docker image inspect --platform linux/s390x -f '{{.Os}}/{{.Architecture}}' alpine:3.22; docker image ls --tree alpine:3.22 | grep -E 'arm64|s390x'
+ Network pp_default Removed
+1
+docker.io/library/alpine:3.22
+linux/s390x
+├─ linux/arm64/v8       2e1a7aa4cbc4       13.3MB         4.12MB
+└─ linux/s390x          5fd1c1a839a5       12.7MB         3.64MB
+```
+
+`build` on a service with no `build:` section: there's nothing to build, and Compose started the container from the local image.
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: sometimes/pull_policy: never/' compose.yaml && docker compose up --pull always 2>&1 | grep -E 'Pull|never-1'; docker compose down 2>&1 | tail -1
+ Image busybox:1.36 Pulling
+ Image busybox:1.36 Pulled
+Attaching to never-1
+ Container pp-never-1 Starting
+never-1  | never
+ Container pp-never-1 Started
+
+never-1 exited with code 0
+ Network pp_default Removed
+```
+
+`docker compose up --pull always` overrides the file: the service says `never`, and Compose pulled.
+
+### `latest` and `missing`
+
+The docs say "the `latest` tag is always pulled even when the `missing` pull policy is used". Tested:
+
+```text
+$ cd /root/lab/pp && cat compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
+name: pp
+services:
+  web:
+    image: busybox
+    pull_policy: missing
+    command: echo up
+---
+```
+
+`image: busybox` is `busybox:latest`, and `busybox:latest` is already here. Two runs with `pull_policy: missing`: no `Pulling` line either time. On Compose v5.5.1, `latest` isn't pulled when it's present.
+
+```text
+$ cd /root/lab/pp && sed -i 's/image: busybox/image: busybox:1.36/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
+ Image busybox:1.36 Pulling
+ 821d9dafb26d Pulling fs layer 0B
+ 821d9dafb26d Pull complete 0B
+ Image busybox:1.36 Pulled
+---
+```
+
+The same file with `busybox:1.36`, which isn't here: pulled once, and not again.
+
+```quiz
+id: pull-default
+question: "You run `docker run nginx:1.29` on a machine that pulled `nginx:1.29` last month. Since then the tag was moved to a new build. What runs?"
+options:
+  - The new build, because `docker run` checks the registry first
+  - text: "The old build, because the default policy `missing` only pulls an image that isn't present"
+    correct: true
+  - An error, until you run `docker pull`
+  - Whichever build is smaller
+explain: "`missing` never contacts the registry when the name exists locally. Use `--pull always`, or `docker pull` first, to take the new build."
+```
 
 ```quiz
 id: pull-always-local
-question: You built `myapp:dev` locally and never pushed it. What does `docker run --pull always myapp:dev` do?
+question: "You built `myapp:dev` locally and never pushed it. What does `docker run --pull always myapp:dev` do?"
 options:
-  - Runs your local build
-  - text: Tries to pull `myapp:dev` from Docker Hub first, which fails or replaces your build
+  - Runs the local image, because a pull isn't needed
+  - text: Tries to pull `docker.io/library/myapp:dev` first, and fails if the registry doesn't have it
     correct: true
-  - Rebuilds the image
+  - Pushes the image, then runs it
   - Ignores `--pull` for local images
-explain: "`always` contacts the registry no matter what is local. Use the default, `missing`, for images that exist only on your machine."
-```
-
-## One tag, many platforms
-
-The same `alpine:3.22` runs on an x86 laptop, an ARM Mac and a Raspberry Pi, even though their CPUs need different machine code. That works because the tag points to an **image index**: a list with one manifest per **platform**, written `os/architecture[/variant]`, such as `linux/amd64` or `linux/arm64/v8`.
-
-```diagram image-anatomy
-```
-
-When you pull, Docker picks the entry that matches the daemon's own platform. You can list what a tag offers without pulling anything:
-
-```console
-$ docker buildx imagetools inspect alpine:3.22
-Name:      docker.io/library/alpine:3.22
-MediaType: application/vnd.oci.image.index.v1+json
-Digest:    sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
-
-Manifests:
-  Name:        docker.io/library/alpine:3.22@sha256:eafc1edb…
-  MediaType:   application/vnd.oci.image.manifest.v1+json
-  Platform:    linux/amd64
-
-  Name:        docker.io/library/alpine:3.22@sha256:ad59e9f7…
-  MediaType:   application/vnd.oci.image.manifest.v1+json
-  Platform:    linux/arm64/v8
-  …
-```
-
-Check your daemon's platform, and the platform of an image you pulled:
-
-```sh
-docker version -f '{{.Server.Os}}/{{.Server.Arch}}'
-docker image inspect -f '{{.Os}}/{{.Architecture}}' alpine:3.22
+explain: "`always` means a pull before every create. A name that isn't in any registry fails the pull, and no container is created."
 ```
 
 ```quiz
-id: index-digest
-question: "`docker images --digests --format '{{.Repository}}@{{.Digest}}' alpine:3.22` on an amd64 host and on an arm64 host print the same digest. Why?"
+id: create-exit
+question: "`docker create --pull never` and `docker run --pull never`, for an image that isn't present. Which exit codes?"
 options:
-  - The two hosts downloaded identical layers
-  - text: It is the digest of the multi-platform index, which is the same everywhere
+  - 125 and 125
+  - text: 1 and 125
     correct: true
-  - Digests ignore the architecture
-  - It is a coincidence
-explain: The tag points to the index. Each host then fetches its own platform's manifest and layers, which have different digests.
+  - 0 and 125
+  - 1 and 1
+explain: "Both print `No such image`. `docker run` uses 125 for its own errors; `docker create` exits with 1."
 ```
 
-## Asking for another platform
+## Platforms
 
-`--platform` on `pull`, `run`, `create` and `build` chooses a platform explicitly. With Docker Engine 29's image store, several platforms of one image can live side by side, and `docker image ls --tree` shows them:
+A **platform** is an OS, an architecture and sometimes a variant: `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`. A multi-platform tag points to an index with one manifest per platform (*Names, tags, and digests*).
 
-```console
-$ docker pull -q --platform linux/arm64 busybox:1.37
-docker.io/library/busybox:1.37
-$ docker image ls --tree busybox
-IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
-busybox:1.37            bdf57e528e45       6.14MB          1.9MB
-├─ linux/amd64          66a6306db78b           0B             0B
-├─ linux/arm/v5         88132f86ce62           0B             0B
-├─ linux/arm/v6         80ddcd89e4e9           0B             0B
-├─ linux/arm/v7         91aa2a66a996           0B             0B
-├─ linux/arm64/v8       d82c2ab94640       6.14MB          1.9MB
-├─ linux/386            a88c21a22c5d           0B             0B
-├─ linux/ppc64le        025d95c7d9b6           0B             0B
-├─ linux/riscv64        be2e8702261d           0B             0B
-└─ linux/s390x          7f0d4675ec87           0B             0B
-$ docker image inspect --platform linux/arm64 -f '{{.Os}}/{{.Architecture}}' busybox:1.37
+```text
+$ docker info -f '{{.OSType}}/{{.Architecture}}'; docker version -f '{{.Server.Os}}/{{.Server.Arch}}'
+linux/aarch64
 linux/arm64
 ```
 
-The rows with 0B are platforms the index lists but you have not downloaded.
+The daemon's platform, two ways:
 
-Running an image built for another CPU only works if the host can **emulate** that CPU. Docker Desktop ships with QEMU emulation. A plain Linux host without it fails with `exec format error`. Emulation works, but it is much slower, so production hosts should run images built for their own architecture. [[buildkit-builds]] builds images for several platforms at once.
+- **`docker info`**: `OSType` `linux` and `Architecture` `aarch64`: the kernel's own name for the CPU, as `uname -m` prints it.
+- **`docker version`**: `Os` `linux` and `Arch` `arm64`: Go's name, the one image platforms use.
 
-```warning Apple Silicon and amd64-only images
-Some images are published only for `linux/amd64`. On an ARM Mac, Docker Desktop runs them under emulation and prints a platform warning, or, if they were pushed as an index, refuses to pull them with `no matching manifest` until you add `--platform linux/amd64`. They work, but slowly, and some programs misbehave. Prefer images that list `linux/arm64`.
+Same CPU, two names. An image platform is always the Go name.
+
+### What's on disk
+
+```text
+$ docker image ls --tree alpine:3.22
+IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.22             5291449c3df7       13.4MB         4.21MB
+├─ linux/amd64          3e9b4b680bfc           0B             0B
+├─ linux/arm/v6         450c744b1ef4           0B             0B
+├─ linux/arm/v7         947bab19f99a           0B             0B
+├─ linux/arm64/v8       2e1a7aa4cbc4       13.3MB         4.12MB
+├─ linux/386            1136d3a02432           0B             0B
+├─ linux/ppc64le        d3f9354d41e5           0B             0B
+├─ linux/riscv64        ddd567990d0f           0B             0B
+└─ linux/s390x          5fd1c1a839a5           0B             0B
+```
+
+Eight platforms in the index; only `linux/arm64/v8` has content here. When you pull without `--platform`, Docker pulls the daemon's own platform.
+
+```text
+$ docker pull --platform linux/amd64 alpine:3.22
+3.22: Pulling from library/alpine
+53f8f5e03afd: Pulling fs layer
+0629b44bdb87: Download complete
+b2e1ce860133: Download complete
+53f8f5e03afd: Download complete
+53f8f5e03afd: Pull complete
+Digest: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
+Status: Image is up to date for alpine:3.22
+docker.io/library/alpine:3.22
+```
+
+`--platform linux/amd64` pulls the amd64 manifest, config and layer (`53f8f5e03afd`). `Status: Image is up to date for alpine:3.22`: the *index* didn't change, so the tag is "up to date", even though a layer was downloaded.
+
+```text
+$ docker image ls --tree alpine:3.22
+IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.22             5291449c3df7       26.3MB         8.09MB
+├─ linux/amd64          3e9b4b680bfc       12.8MB         3.79MB
+├─ linux/arm/v6         450c744b1ef4           0B             0B
+├─ linux/arm/v7         947bab19f99a           0B             0B
+├─ linux/arm64/v8       2e1a7aa4cbc4       13.3MB         4.12MB
+├─ linux/386            1136d3a02432           0B             0B
+├─ linux/ppc64le        d3f9354d41e5           0B             0B
+├─ linux/riscv64        ddd567990d0f           0B             0B
+└─ linux/s390x          5fd1c1a839a5           0B             0B
+```
+
+Two platforms with content now: amd64 12.8MB on disk (3.79MB of content), arm64 13.3MB. The top line adds them up: 26.3MB on disk.
+
+```text
+$ docker image inspect -f '{{.Architecture}}' alpine:3.22; docker image inspect --platform linux/amd64 -f '{{.Architecture}} {{.Size}}' alpine:3.22
+arm64
+amd64 12759852
+```
+
+A plain `inspect` shows the daemon's platform, `arm64`. `--platform linux/amd64` shows the other one: `amd64`, 12,759,852 bytes. "If the image or the server is not multi-platform capable, the command will error out if the platform does not match" (from the docs, *docker image inspect*).
+
+### Running another platform
+
+```text
+$ docker run --rm alpine:3.22 uname -m; docker run --rm --platform linux/amd64 alpine:3.22 uname -m; echo "exit $?"
+aarch64
+x86_64
+exit 0
+```
+
+The default is the native image: `aarch64`. `--platform linux/amd64` runs the amd64 image: `x86_64`, on an arm64 CPU, and exit code 0. Docker Desktop sets up emulation of other architectures in its VM, so x86_64 programs run on this arm64 CPU, slower than native ones. [[multi-platform-and-cache]] shows how emulation works.
+
+```text
+$ DOCKER_DEFAULT_PLATFORM=linux/amd64 docker run --rm alpine:3.22 uname -m; echo "exit $?"
+x86_64
+exit 0
+```
+
+`DOCKER_DEFAULT_PLATFORM` is an environment variable the CLI reads: the platform for every command that has a `--platform` flag and wasn't given one. Here `docker run` picked amd64 without a flag. Handy in a shell or CI job that must build or run another platform, and a surprise when it's set and forgotten.
+
+```text
+$ docker run --rm --platform linux/s390x alpine:3.22 uname -m; echo "exit $?"
+Unable to find image 'alpine:3.22' locally
+3.22: Pulling from library/alpine
+6c1c1a646e51: Pulling fs layer
+3be918537baf: Download complete
+2f72b7b458a4: Download complete
+6c1c1a646e51: Download complete
+6c1c1a646e51: Pull complete
+Digest: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
+Status: Image is up to date for alpine:3.22
+s390x
+exit 0
+```
+
+`--platform linux/s390x`: `Unable to find image 'alpine:3.22' locally`, although `alpine:3.22` is right here. The tag exists, but not with s390x content, so `missing` counts it as missing and pulls the s390x layers. Then the IBM mainframe build of alpine ran: `s390x`.
+
+### Removing one platform
+
+`docker image rm --platform` "allows you to specify which platform variants of the image to remove" (from the docs, *docker image rm*). And: "Removing a specific platform removes the image from all images that reference the same content, and requires the `--force` option to be used. Omitting the `--force` option produces a warning, and the remove is canceled" (from the docs).
+
+```text
+$ docker image rm --platform linux/amd64 alpine:3.22; docker image ls --tree alpine:3.22
+Error response from daemon: Content will be removed from all images referencing this variant. Use —-force to force delete.
+IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.22             5291449c3df7         39MB         11.8MB
+├─ linux/amd64          3e9b4b680bfc       12.8MB         3.79MB
+├─ linux/arm/v6         450c744b1ef4           0B             0B
+├─ linux/arm/v7         947bab19f99a           0B             0B
+├─ linux/arm64/v8       2e1a7aa4cbc4       13.3MB         4.12MB
+├─ linux/386            1136d3a02432           0B             0B
+├─ linux/ppc64le        d3f9354d41e5           0B             0B
+├─ linux/riscv64        ddd567990d0f           0B             0B
+└─ linux/s390x          5fd1c1a839a5       12.7MB         3.64MB
+```
+
+Canceled, as documented, with the docs' own message, typo and all: `Use —-force` (an em dash and a hyphen). The tree shows three platforms with content: amd64, arm64 and s390x, 39MB.
+
+```text
+$ docker image rm --platform linux/amd64 --force alpine:3.22 && docker image rm --platform linux/s390x --force alpine:3.22; docker image ls --tree alpine:3.22 | grep -E 'alpine|amd64|arm64|s390x'
+Deleted: sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+Deleted: sha256:5fd1c1a839a5c24fe563cb20862fca94368fa229800ad960bdc22fe166b06d6c
+alpine:3.22             5291449c3df7       13.6MB         4.38MB
+├─ linux/amd64          3e9b4b680bfc           0B             0B
+├─ linux/arm64/v8       2e1a7aa4cbc4       13.3MB         4.12MB
+└─ linux/s390x          5fd1c1a839a5           0B             0B
+```
+
+With `--force`: `Deleted:` with the manifest's digest, and the tree shows `0B` for amd64 and s390x again. The tag and the index are still here; only those platforms' content is gone. "You can pass multiple platforms either by passing the `--platform` flag multiple times, or by passing a comma-separated list of platforms to remove" (from the docs).
+
+```text
+$ cd /root/lab/pp && sed -i 's/pull_policy: missing/pull_policy: refresh/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
+ Image busybox:1.36 Pulling
+ Image busybox:1.36 Pulled
+---
+ Image busybox:1.36 Pulling
+ Image busybox:1.36 Pulled
+```
+
+The same s390x content, pulled back: `docker pull -q --platform linux/s390x` prints only the reference, and `inspect --platform linux/s390x` now answers `linux/s390x`. Before the pull, `grep -c s390x` already found `1` line: the tree always lists every platform of the index, with or without content.
+
+```quiz
+id: s390x-pull
+question: "`alpine:3.22` is present for arm64. What does `docker run --platform linux/s390x alpine:3.22 uname -m` do?"
+options:
+  - Fails, because the image is present but for another platform
+  - Runs the arm64 image and prints `aarch64`
+  - text: "Pulls the s390x content (the policy is `missing`, and it is missing), then runs it under emulation and prints `s390x`"
+    correct: true
+  - Converts the arm64 image to s390x
+explain: "`missing` is checked per platform. The index lists s390x, so Docker pulls its manifest and layers, and emulation runs them."
+```
+
+```quiz
+id: arch-names
+question: "`docker info` says `aarch64`, `docker version` says `arm64`. Which one belongs in `--platform`?"
+options:
+  - "`linux/aarch64`"
+  - text: "`linux/arm64`"
+    correct: true
+  - Either one
+  - Neither, `--platform` takes a CPU model
+explain: "`aarch64` is the kernel's name (`uname -m`); image platforms use Go's names: `amd64`, `arm64`, `arm`, `386`, `ppc64le`, `s390x`, `riscv64`."
 ```
 
 ```command
-id: pull-arm
-question: Pull the `linux/arm64` variant of `alpine:3.22`.
+id: pull-never-cmd
+question: Run `alpine:3.22` with the command `true` and auto-removal, but never pull it, even if it's missing.
 accept:
-  - docker pull --platform linux/arm64 alpine:3.22
-  - docker pull --platform=linux/arm64 alpine:3.22
-  - docker image pull --platform linux/arm64 alpine:3.22
-  - docker pull --platform linux/arm64/v8 alpine:3.22
-pattern: '^docker (image )?pull --platform[ =]linux/arm64(/v8)? alpine:3\.22$'
+  - docker run --rm --pull never alpine:3.22 true
+  - docker run --pull never --rm alpine:3.22 true
+  - docker run --rm --pull=never alpine:3.22 true
+  - docker container run --rm --pull never alpine:3.22 true
+pattern: '^docker (container )?run (--rm --pull[ =]never|--pull[ =]never --rm) alpine:3\.22 true$'
+```
+
+```command
+id: rm-platform-cmd
+question: Remove only the `linux/amd64` content of `alpine:3.22`, without the confirmation error.
+accept:
+  - docker image rm --platform linux/amd64 --force alpine:3.22
+  - docker image rm --force --platform linux/amd64 alpine:3.22
+  - docker rmi --platform linux/amd64 --force alpine:3.22
+  - docker image rm --platform linux/amd64 -f alpine:3.22
+pattern: '^docker (image rm|rmi) ((--platform[ =]linux/amd64) (--force|-f)|(--force|-f) (--platform[ =]linux/amd64)) alpine:3\.22$'
 ```
 
 ```mistakes
-- **Using `--pull always` with images you only built locally.** It reaches for the registry and fails or overwrites your build.
-- **Expecting `--pull never` to fall back to pulling.** It fails, by design.
-- **Assuming every image supports your CPU.** Check its platforms before relying on it.
-- **Shipping images you only built on an ARM laptop to amd64 servers.** Build for the servers' platform too.
+- **Expecting `docker run` to update an image.** The default is `missing`: a present tag is never checked. Pull, or use `--pull always`.
+- **`--pull always` with a local-only image.** The pull fails and no container is created.
+- **Trusting `latest` to be refreshed by Compose.** With `missing` it wasn't, on Compose v5.5.1, although the docs say so.
+- **Using `aarch64` or `x86_64` in `--platform`.** Platforms use `arm64` and `amd64`.
+- **Forgetting `DOCKER_DEFAULT_PLATFORM`.** Every command without `--platform` follows it, and runs emulated.
+- **Removing a platform without `--force`.** It's refused with a warning; the content stays.
 ```
 
 ## Practice
@@ -212,16 +574,39 @@ solution: |
 ```
 
 ```task
-id: arm-variant
+id: other-platform
 title: Fetch another platform
-goal: Pull the `linux/arm64` variant of `busybox:1.37` into your image store, next to the native one. Look at both with `docker image ls --tree busybox`.
+goal: Pull the `linux/s390x` content of `alpine:3.22` into your image store, next to the native one, and look at both with `docker image ls --tree alpine:3.22`.
+setup: docker image rm --platform linux/s390x --force alpine:3.22 >/dev/null 2>&1; docker pull -q alpine:3.22 >/dev/null; true
 hints:
-  - "`--platform linux/arm64` on `docker pull`."
+  - "`--platform linux/s390x` on `docker pull`."
 checks:
-  - name: The linux/arm64 variant of busybox:1.37 is local
-    run: docker image inspect --platform linux/arm64 -f '{{.Os}}/{{.Architecture}}' busybox:1.37
-    expect: linux/arm64
+  - name: The linux/s390x content of alpine:3.22 is local
+    run: docker image inspect --platform linux/s390x -f '{{.Os}}/{{.Architecture}}' alpine:3.22
+    expect: linux/s390x
+  - name: The native content is still there
+    run: docker image inspect -f '{{.Os}}/{{.Architecture}}' alpine:3.22 | grep -c -v s390x
+    expect: "1"
 solution: |
-  docker pull --platform linux/arm64 busybox:1.37
-  docker image ls --tree busybox
+  docker pull --platform linux/s390x alpine:3.22
+  docker image ls --tree alpine:3.22
+```
+
+```task
+id: drop-platform
+title: Remove one platform
+goal: "`alpine:3.22` here has content for your own platform and for `linux/s390x`. Remove only the s390x content. `alpine:3.22` must still work on your own platform."
+setup: docker pull -q alpine:3.22 >/dev/null; docker pull -q --platform linux/s390x alpine:3.22 >/dev/null
+hints:
+  - "`docker image ls --tree alpine:3.22` shows which platforms have content."
+  - "`docker image rm --platform` needs `--force`."
+checks:
+  - name: The s390x content is gone, and the platform is still listed with 0B
+    run: docker image ls --tree alpine:3.22 | grep 'linux/s390x' | awk '{print $4}'
+    expect: 0B
+  - name: The native image still runs
+    run: docker run --rm --pull never alpine:3.22 echo ok
+    expect: ok
+solution: |
+  docker image rm --platform linux/s390x --force alpine:3.22
 ```
