@@ -347,6 +347,156 @@ questions:
       - The read-only cgroup mount
     explain: The CLI sends empty MaskedPaths and ReadonlyPaths lists instead of the option.
 
+  - id: e-nonroot-capadd
+    question: A container runs with `--user 1000 --cap-add NET_ADMIN`. What can its process do with NET_ADMIN?
+    options:
+      - text: Nothing; the capability is only in the bounding set, the effective set stays empty
+        correct: true
+      - Everything NET_ADMIN allows, as for root
+      - Only read network settings
+      - Docker refuses the combination
+    explain: "--cap-add gives capabilities to root. A non-root user gets them only through a program file that has them."
+
+  - id: e-privileged-drop
+    question: What capabilities does `docker run --privileged --cap-drop ALL busybox` have?
+    options:
+      - text: All of them; privileged mode ignores the add and drop lists
+        correct: true
+      - None
+      - The default fourteen
+      - Only those not dropped
+    explain: "TweakCapabilities returns every capability for a privileged container before it looks at the lists."
+
+  - id: e-nnp-root
+    question: A root process in a default container runs with `--security-opt no-new-privileges`. What changes in its capabilities?
+    options:
+      - text: Nothing; no-new-privileges stops gaining privileges through setuid or file capabilities, it doesn't remove any
+        correct: true
+      - It loses all capabilities
+      - It keeps only NET_BIND_SERVICE
+      - It becomes UID 65534
+    explain: Combine it with --cap-drop ALL and a non-root user.
+
+  - id: e-device-rule
+    question: "What does `--device-cgroup-rule 'c 10:229 rwm'` allow?"
+    options:
+      - text: Creating and opening the character device with major 10 and minor 229, which the default device rules refuse
+        correct: true
+      - Mounting a file system on /dev
+      - Reading /dev/mem
+      - Nothing without --privileged
+    explain: The rule matches device numbers, so the container still has to create or get the device node.
+
+  - id: e-docker-group-ro
+    question: "Does mounting the Docker socket read-only (`-v /var/run/docker.sock:/var/run/docker.sock:ro`) stop a container from controlling the daemon?"
+    options:
+      - text: No; a container with the socket mounted :ro can still start containers through it
+        correct: true
+      - Yes, the API becomes read-only
+      - Only POST requests are blocked
+      - Yes, if the container runs as non-root
+    explain: ":ro stops writes to the socket file, not connections through it. The Engine API has no read-only mode on this socket."
+
+  - id: e-chown-unknown
+    question: "`COPY --chown=ghost:ghost app/ /srv/` runs with BuildKit v0.33 in an image with no `ghost` user or group. What happens?"
+    options:
+      - text: The build succeeds and the files belong to 0:0
+        correct: true
+      - The build fails with an unknown user error
+      - BuildKit creates the user
+      - The files keep the build context's owner
+    explain: The solver keeps 0 when a name isn't found. Use numeric IDs, or check with ls -ln.
+
+  - id: e-user-numeric-group
+    question: An image ends with `USER 4242`, and `/etc/passwd` has no user 4242. Which group does the process run with?
+    options:
+      - text: The root group, GID 0
+        correct: true
+      - GID 4242
+      - GID 65534
+      - The build fails
+    explain: Write USER 4242:4242.
+
+  - id: e-volume-readonly
+    question: An image declares `VOLUME /data`. A container from it runs with `--read-only` and no `-v`. Is `/data` writable?
+    options:
+      - text: Yes; Docker creates an anonymous volume for it, mounted read-write
+        correct: true
+      - No, --read-only covers every path
+      - Only for root
+      - Only after docker volume create
+    explain: --read-only covers the image's root filesystem; volumes keep their own mode.
+
+  - id: e-dev-exec
+    question: In a `--read-only` container running as root with no other options, where can a copied binary be executed?
+    options:
+      - text: In /dev, a tmpfs mounted without noexec
+        correct: true
+      - In /tmp
+      - In /dev/shm
+      - Nowhere
+    explain: "/dev/shm is noexec and /tmp is read-only. /dev is writable only by root, so a non-root user closes the gap."
+
+  - id: e-env-commit
+    question: "`docker commit` runs on a container started with `-e API_KEY=key-42`. What does the new image contain?"
+    options:
+      - text: The key, in its configuration's environment
+        correct: true
+      - Nothing of the key; commit copies only files
+      - The key in a layer
+      - A placeholder instead of the key
+    explain: The image's Config.Env is copied from the container's.
+
+  - id: e-file-secret-uid
+    question: "A Compose secret has `file: ./token.txt` and sets `uid` and `mode` in the service's long syntax. What do uid and mode change?"
+    options:
+      - text: Nothing; a file secret is a bind mount that keeps the host file's owner and mode
+        correct: true
+      - The owner and mode of the file in the container
+      - The host file's owner and mode
+      - Only the mode
+    explain: They work for environment secrets. For file secrets, change the host file.
+
+  - id: e-env-secret-layer
+    question: Where does Compose put a secret whose source is `environment`?
+    options:
+      - text: In a file it writes into the container's writable layer
+        correct: true
+      - In the container's environment
+      - In a tmpfs
+      - In the Compose file
+    explain: "docker diff shows it, and docker commit would copy it into an image."
+
+  - id: e-build-arg-leak
+    question: A `RUN` step uses the build argument `API_TOKEN`. Where can someone with the image find its value?
+    options:
+      - text: In `docker history --no-trunc`, as `RUN |1 API_TOKEN=...`
+        correct: true
+      - Nowhere, build arguments are not stored
+      - Only in the build log
+      - Only in the provenance attestation
+    explain: Use a secret mount, which never reaches the history or a layer.
+
+  - id: e-provenance-default
+    question: "`docker build --push -t localhost:5000/app:1 .` runs with no attestation flags on Docker Engine 29. What does the registry receive?"
+    options:
+      - text: An image index with the image and an attestation manifest holding min-mode provenance
+        correct: true
+      - A single image manifest
+      - An image with an SBOM and max-mode provenance
+      - An error, because provenance needs a flag
+    explain: "Provenance with mode=min is the default; --provenance=false turns it off."
+
+  - id: e-digest-wins
+    question: "What does `FROM alpine:3.21@sha256:<digest of alpine 3.22.6>` build on?"
+    options:
+      - text: alpine 3.22.6; the digest decides and the tag is ignored
+        correct: true
+      - alpine 3.21
+      - Nothing; the build fails
+      - Whichever is cached
+    explain: Keep the tag honest, as a note for humans.
+
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/m10/exam.
   tasks:
