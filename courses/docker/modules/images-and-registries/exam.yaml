@@ -258,6 +258,116 @@ questions:
       - docker save app:1.0 worker:1.0 > /root/lab/bundle.tar
     pattern: '^docker (image )?save ((-o|--output)[ =]/root/lab/bundle\.tar app:1\.0 worker:1\.0|app:1\.0 worker:1\.0 ((-o|--output)[ =]/root/lab/bundle\.tar|> ?/root/lab/bundle\.tar))$'
 
+  - id: e-image-id-index
+    question: "On the containerd image store, `docker pull alpine:3.22` gives the image ID `5291449c3df7`. What is that ID?"
+    options:
+      - The digest of the image config
+      - text: The digest of the image index the tag points to
+        correct: true
+      - The digest of the first layer
+      - A random ID the daemon assigns
+    explain: On the containerd store the image ID is the digest of the top-level object, here the index. The same digest appears in the archive `docker save` writes.
+
+  - id: e-run-never-exit
+    question: "`docker run --pull never app:1` fails because `app:1` isn't local. Which exit code does the shell see?"
+    options:
+      - "1"
+      - text: "125"
+        correct: true
+      - "127"
+      - "0"
+    explain: 125 is `docker run`'s own error code, before any container exists. `docker create --pull never` exits with 1.
+
+  - id: e-mounted-from
+    question: "A push prints `16fc4f52163f: Mounted from learn/app`. What happened?"
+    options:
+      - text: The registry linked a blob it already had in `learn/app` into this repository, so nothing was uploaded
+        correct: true
+      - The layer was read from a mounted volume
+      - The push failed and retried from another repository
+      - The layer was uploaded twice
+    explain: A cross-repository mount. A registry stores each blob once, by digest, and repositories share them.
+
+  - id: e-push-platform
+    question: "After `docker push --platform linux/arm64 localhost:5000/app:1`, what does the tag in the registry point to?"
+    options:
+      - The full image index, with every platform
+      - text: The arm64 image manifest alone, without the index and the attestations
+        correct: true
+      - Only the arm64 layers, with no manifest
+      - An empty index
+    explain: "`--platform` pushes one platform's manifest as a single-platform image. The registry answers with `Content-Type` `...manifest.v1+json`."
+
+  - id: e-tag-moves
+    question: "You push a new build as `localhost:5000/app:1`. Earlier you had pushed the old build as `:1`, `:1.0` and `:latest`. What do `:1.0` and `:latest` point to now?"
+    options:
+      - text: The old build, until you push those tags too
+        correct: true
+      - The new build, because they share a repository
+      - Nothing, they were removed
+      - "`:latest` follows the new build, `:1.0` doesn't"
+    explain: Each tag moves only when you push that tag. `latest` has no special meaning to a registry.
+
+  - id: e-save-content
+    question: "On an arm64 machine, `docker save alpine:3.22` writes 8 blobs, though alpine's index lists 8 platforms. Why?"
+    options:
+      - text: "`docker save` writes only the content the store holds: the index plus the arm64 image and its attestation"
+        correct: true
+      - It compresses the other platforms into one blob
+      - The other platforms are downloaded when you load it
+      - "`docker save` always writes 8 blobs"
+    explain: The index still lists every platform, but only content that is in the store goes into the file.
+
+  - id: e-load-id
+    question: "`docker load -i x.tar` prints `Loaded image ID: sha256:...`, with no name. Why?"
+    options:
+      - The file is corrupt
+      - text: The archive was saved by image ID, so it carries no name
+        correct: true
+      - "`-q` hides the name"
+      - The image already existed
+    explain: Saved by ID, `RepoTags` is null. Tag the image after loading it.
+
+  - id: e-export-not-save
+    question: "`docker load` rejects a file with `unrecognized image format`. The file came from `docker export`. Which command makes an image of it?"
+    options:
+      - text: "`docker import`"
+        correct: true
+      - "`docker load --platform`"
+      - "`docker commit`"
+      - "`docker save`"
+    explain: "`docker export` writes a container's files. `docker import` turns such a tar into a one-layer image with no configuration."
+
+  - id: e-rmi-force-running
+    question: "A running container uses `app:1`, the image's only name. What does `docker rmi -f app:1` do?"
+    options:
+      - Stops the container and deletes the image
+      - text: Removes the name; the image stays as `<none>:<none>` and the container keeps running
+        correct: true
+      - "Fails with `cannot be forced`"
+      - Deletes the image and the container exits
+    explain: With `-f` a name is removed even when a container uses it. Removing the image by ID while the container runs is refused with `cannot be forced`.
+
+  - id: e-rebuild-old
+    question: On Docker 29 with the containerd store, you rebuild `app:1` after changing the Dockerfile. What happens to the previous build?
+    options:
+      - text: It is gone; no `<none>:<none>` image is left
+        correct: true
+      - It becomes a dangling `<none>:<none>` image
+      - It keeps the name and the new build is unnamed
+      - It is pushed to the registry
+    explain: A build that takes a name doesn't keep the old image on the containerd store. Moving a name with `docker tag` does leave a dangling image.
+
+  - id: e-prune-until
+    question: "`busybox:1.36` was built years ago and pulled 10 seconds ago. Does `docker image prune -a -f --filter until=1m` remove it?"
+    options:
+      - Yes, its build date is years old
+      - text: No, it has been in the store for only 10 seconds
+        correct: true
+      - Only if a container uses it
+      - Only with `--filter dangling=true`
+    explain: "On the containerd store, `until` compares the time the image was added to the store, not the `Created` date in its config."
+
 practical:
   intro: Starting resets the sandbox, so earlier containers do not get in the way. Images you already pulled stay.
   tasks:
