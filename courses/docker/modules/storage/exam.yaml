@@ -497,6 +497,206 @@ questions:
       - The part shared with other images
     explain: DISK USAGE adds the unpacked snapshots to the blobs; the classic store keeps no blobs and shows 0B.
 
+  - id: e-anon-label
+    question: "Which label marks a volume as anonymous, so that `docker volume prune` without `-a` removes it when unused?"
+    options:
+      - text: "`com.docker.volume.anonymous`"
+        correct: true
+      - "`com.docker.compose.volume`"
+      - "`anonymous=true`"
+      - "None: prune tells anonymous volumes by their 64-character name"
+    explain: "The daemon adds the label to every volume created without a name, including `docker volume create` with no name. Prune without -a filters on it."
+
+  - id: e-volume-buildkit
+    question: "A Dockerfile has `VOLUME /cache` and then `RUN touch /cache/ready`. With BuildKit, is `ready` in the image?"
+    options:
+      - text: "Yes. Only the legacy builder discards changes made after VOLUME"
+        correct: true
+      - "No. Changes to a volume path after VOLUME are always discarded"
+      - "Only if the build uses --no-cache"
+      - "Only in the first container"
+    explain: "BuildKit keeps the change, and the copy rule fills each container's new anonymous volume with it."
+
+  - id: e-prune-options
+    question: "After `docker volume prune -af`, an unused volume made with `-o type=tmpfs -o device=tmpfs` is still there. Why?"
+    options:
+      - text: "Prune skips local volumes that have mount options"
+        correct: true
+      - "tmpfs volumes are always in use"
+      - "-a only adds named volumes without labels"
+      - "Prune never removes named volumes"
+    explain: "There is no space to reclaim on the host for an NFS, CIFS or tmpfs volume. Remove it with docker volume rm."
+
+  - id: e-compose-renew
+    question: "`docker compose up -d --renew-anon-volumes` recreates a service whose image declares a VOLUME. What happens to the old anonymous volume?"
+    options:
+      - text: "It stays, dangling, until a prune"
+        correct: true
+      - "It is removed"
+      - "It is mounted into the new container"
+      - "It is renamed after the service"
+    explain: "-V gives the new container a new volume and leaves the old one. down -v removes only the current container's anonymous volumes."
+
+  - id: e-bind-relative
+    question: "What does `docker run -v data:/app/data myimage` mount, if a directory `data` exists in the current directory?"
+    options:
+      - text: "A volume named data"
+        correct: true
+      - "The directory ./data"
+      - "Nothing: the command fails as ambiguous"
+      - "The directory /data on the host"
+    explain: "Without a leading . or /, the first field is a volume name. Write ./data for the directory."
+
+  - id: e-bind-inode
+    question: "A config file is bind-mounted into a running container. On the host it is edited with `sed -i`. What does the container read?"
+    options:
+      - text: "The old content, until the container is restarted"
+        correct: true
+      - "The new content, at once"
+      - "An empty file"
+      - "An error: the file was deleted"
+    explain: "sed -i writes a new file and renames it over the old one. The mount holds the old inode; a restart mounts the file again."
+
+  - id: e-propagation
+    question: "Mounts made later under a bind mount's source on the host should appear in a running container, and nothing should go back. Which propagation?"
+    options:
+      - text: "rslave"
+        correct: true
+      - "rprivate, the default"
+      - "rshared"
+      - "private"
+    explain: "rprivate shows only what was there at start. rshared also sends the container's mounts back to the host."
+
+  - id: e-bind-recursive
+    question: "A host directory with a tmpfs mounted inside it is bind-mounted read-only with `--mount …,ro`. On kernel 6.12, can the container write to the tmpfs?"
+    options:
+      - text: "No: submounts are made read-only too, with rro"
+        correct: true
+      - "Yes: ro applies only to the top mount"
+      - "The tmpfs isn't visible at all"
+      - "It depends on the propagation"
+    explain: "bind-recursive=enabled, the default, makes the submounts read-only too, on kernels that support it. writable keeps them writable; disabled leaves them out."
+
+  - id: e-daemon-root
+    question: "Which propagation does a bind mount of `/var/lib/docker/volumes` get when none is given?"
+    options:
+      - text: "rslave, and rprivate is refused"
+        correct: true
+      - "rprivate, like any bind mount"
+      - "rshared"
+      - "None: the daemon root can't be bind-mounted"
+    explain: "A private copy of a mount from the daemon root would keep the daemon from removing it later."
+
+  - id: e-volumes-from-rw
+    question: "`binder` has a read-only bind mount at `/conf`. What does `docker run --volumes-from binder:rw` give at `/conf`?"
+    options:
+      - text: "The same mount, still read-only"
+        correct: true
+      - "The same mount, made writable"
+      - "An error: modes conflict"
+      - "Nothing: bind mounts aren't copied"
+    explain: "The mode is the original's AND the suffix: :ro can remove write access, :rw can't add it."
+
+  - id: e-volumes-from-order
+    question: "Containers a and b both have a volume at `/data`. What does `docker run --volumes-from a --volumes-from b` mount at `/data`?"
+    options:
+      - text: "b's volume: the last one wins"
+        correct: true
+      - "a's volume: the first one wins"
+      - "Both, one over the other"
+      - "Nothing: the start fails"
+    explain: "Mounts are kept one per destination; a later --volumes-from replaces an earlier one, and -v or --mount replace both."
+
+  - id: e-tar-owner
+    question: "A volume holds files owned by uid 1000. You back it up with `tar` in a helper and restore it as root. Who owns the restored files?"
+    options:
+      - text: "uid 1000: tar run as root restores the stored owners"
+        correct: true
+      - "root"
+      - "The user running docker"
+      - "nobody"
+    explain: "Archives store each file's owner. Only root can give files to another user, so a non-root restore makes them its own."
+
+  - id: e-tmpfs-volume-copy
+    question: "A tmpfs volume is mounted over a directory that holds files in the image. What does the container see there?"
+    options:
+      - text: "An empty directory: the copy rule's files are lost when the tmpfs is unmounted before start"
+        correct: true
+      - "The image's files, copied into the tmpfs"
+      - "The image's files, read-only"
+      - "An error at create"
+    explain: "The daemon copies into the volume when it creates the container, then unmounts it; a tmpfs that is unmounted is gone."
+
+  - id: e-nfs-addr
+    question: "An NFS volume has `o=addr=nfs.lab,nfsvers=4.2`. Who resolves `nfs.lab`?"
+    options:
+      - text: "The daemon, before it calls mount, using the host's resolver"
+        correct: true
+      - "The container's DNS server"
+      - "The kernel's NFS client"
+      - "Nobody: addr must be an address"
+    explain: "For nfs and cifs, the local driver resolves a name in addr and passes the address to the kernel."
+
+  - id: e-image-mount-prune
+    question: "`web` runs `nginx:alpine` with the image `site:1` mounted. `docker image rm site:1` refuses. What does `docker image prune -af` do to `site:1`?"
+    options:
+      - text: "Removes it: prune checks only each container's own image, not its image mounts"
+        correct: true
+      - "Keeps it, like image rm"
+      - "Keeps it until web is stopped"
+      - "Fails with a conflict"
+    explain: "web keeps serving the mounted snapshot, even across restarts, but recreating it fails with No such image: site:1."
+
+  - id: e-image-mount-missing
+    question: "`busybox:musl` is not on the host. `docker run --mount type=image,source=busybox:musl,target=/dbg alpine:3.22` prints `Unable to find image 'alpine:3.22' locally` though alpine:3.22 is there. Why?"
+    options:
+      - text: "The daemon's not-found error was about busybox:musl, and the CLI's retry always pulls the container's own image"
+        correct: true
+      - "alpine:3.22 had been removed by the mount"
+      - "Image mounts need the container image to be pulled again"
+      - "The CLI pulls every image named in the command"
+    explain: "The retry pulls alpine:3.22, finds it up to date, and fails again with No such image: busybox:musl. Pull the mounted image first."
+
+  - id: e-prior-driver
+    question: "On a host with images in `/var/lib/docker/overlay2`, `daemon.json` sets nothing about storage. Which store does Engine 29 use?"
+    options:
+      - text: "The classic store with overlay2, the prior driver"
+        correct: true
+      - "The containerd store, the default"
+      - "Whichever has more images"
+      - "Neither: it refuses to start"
+    explain: "A graph driver directory with data, other than vfs, keeps the classic store unless features.containerd-snapshotter is true."
+
+  - id: e-migration-threshold
+    question: "`features.containerd-migration` is true, the classic store has one 8 MB image and no containers, and `DOCKER_MIGRATE_SNAPSHOTTER_THRESHOLD` is not set. What happens at start?"
+    options:
+      - text: "Nothing: the threshold is 0 bytes, so the daemon stays on overlay2"
+        correct: true
+      - "The image is migrated and the daemon switches"
+      - "The daemon switches but leaves the image behind"
+      - "The daemon refuses to start"
+    explain: "Without the variable, only an empty classic store switches. With 200M, it switches and copies the image into the containerd store, if that store is empty."
+
+  - id: e-chmod-copy-up
+    question: "A container runs `chown app /opt/model.bin` on a 2 GB file from its image. How big does its writable layer get?"
+    options:
+      - text: "About 2 GB: changing metadata copies the whole file up"
+        correct: true
+      - "A few bytes for the new owner"
+      - "0: only the inode changes"
+      - "It depends on the volume driver"
+    explain: "Docker's overlay mounts don't use metacopy, so a chmod or chown copies the file. Do it in the Dockerfile, or use a volume."
+
+  - id: e-snapshotter-native
+    question: "The daemon runs with `\"storage-driver\": \"native\"` and no other storage setting. Which store is it?"
+    options:
+      - text: "The containerd store, with the native snapshotter, a full copy per snapshot"
+        correct: true
+      - "The classic store, with the vfs graph driver"
+      - "The classic store, with overlay2"
+      - "None: native is not a valid driver"
+    explain: "A name that is not a registered graph driver is taken as a snapshotter; docker info still shows driver-type io.containerd.snapshotter.v1."
+
 practical:
   intro: Starting resets the sandbox, so earlier containers and volumes do not get in the way. Work under /root/lab/m06/exam.
   tasks:

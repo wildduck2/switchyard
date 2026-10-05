@@ -313,28 +313,28 @@ modules:
         objective: "Find a container's writable layer and init layer on disk, read docker diff and docker ps -s the way the daemon computes them, predict copy-up, whiteouts and what deleting or renaming image files costs, and keep data that matters out of the layer."
       - id: named-volumes
         title: "Named volumes"
-        objective: "Persist data beyond a container's life with named volumes."
+        objective: "Create, mount, inspect and remove named volumes with -v and --mount, predict when Docker copies image files into a volume, mount a subdirectory, and know how Compose names and removes volumes."
       - id: anonymous-volumes-and-cleanup
         title: "Anonymous volumes and cleanup"
-        objective: "Recognize anonymous volumes and remove volumes without losing data you need."
+        objective: "Recognize anonymous volumes and the label that marks them, predict what VOLUME does, and know which removals and prunes take which volumes."
       - id: bind-mounts
         title: "Bind mounts"
-        objective: "Share host files with a container and protect the host with read-only mounts."
+        objective: "Bind-mount host files and directories, predict what a missing source does, protect the host with recursive read-only mounts, and choose a propagation mode."
       - id: tmpfs-mounts
         title: "tmpfs mounts"
         objective: "Keep temporary or sensitive data in memory with --tmpfs, --mount and Compose, choose its size, mode and exec options, and predict what a restart, a memory limit, docker cp and commit do to it."
       - id: backup-restore-and-sharing
         title: "Backup, restore, and sharing volumes"
-        objective: "Back up a volume to a tar file and restore it into a new volume."
+        objective: "Back up a volume with tar in a helper container, restore it with owners and modes, copy it through a pipe, back up a database consistently, and share volumes with --volumes-from."
       - id: volume-drivers-and-options
         title: "Volume drivers and options"
         objective: "Create volumes with the local driver's options: an NFS export, a tmpfs shared by containers, a host directory, and recreate them to change their options."
       - id: image-mounts
         title: "Image mounts"
-        objective: "Mount an image's files into a container read-only: serve a website shipped as its own image, update it by recreating the container, and borrow tools from another image."
+        objective: "Mount an image, or a folder or file of it, read-only, find its snapshot, serve a website shipped as its own image, update it by recreating the container, keep prune from removing it, and borrow tools from another image."
       - id: storage-drivers-and-snapshotters
         title: "Storage drivers and snapshotters"
-        objective: "Find image layers and writable layers on disk in the containerd and classic stores, switch between them, and keep copy-ups out of the writable layer."
+        objective: "Read the containerd store's blobs and snapshots and overlay2's layers on disk, know which store the daemon picks and why, switch stores and snapshotters, try the migration, and keep copy-ups out of the writable layer."
   - id: networking
     aliases: [m07]
     part: Data and networks
