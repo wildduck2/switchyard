@@ -1,26 +1,33 @@
 ---
 id: docker-hub-in-depth
 title: Docker Hub in depth
-summary: "Docker Hub is where `docker pull nginx` goes when you name no registry. Learn how it names repositories, which images someone stands behind, how to log in with access tokens instead of a password, and how its pull limits work: what counts as a pull, and how to read how many you have left from the registry's own headers."
-minutes: 15
+summary: "Docker Hub is where `docker pull nginx` goes when you name no registry. How its names expand, the trusted content programs, docker search with every flag (against a stand-in), access tokens and what docker login stores, and the pull limit read from a real token and real headers, with what counted and what didn't."
+minutes: 32
 objectives:
   - Tell official, verified and personal repositories apart by name and badge
   - Log in to Docker Hub with a personal or organization access token, without the token reaching the process list
   - Read your remaining pulls from the rate-limit headers, and know which requests count
+  - Search a registry with filters, limits and templates, and explain why a filter can return fewer rows than the limit
+  - Decode an anonymous Docker Hub token and read its scope and pull limit
+  - Explain what `docker login` stores without a credential helper, and why `--password-stdin`
 sources:
   - title: Docker Hub
     url: https://docs.docker.com/docker-hub/
   - title: Docker Hub usage and limits
     url: https://docs.docker.com/docker-hub/usage/
-  - title: Personal access tokens
+  - title: Access tokens
     url: https://docs.docker.com/security/access-tokens/
+  - title: docker login
+    url: https://docs.docker.com/reference/cli/docker/login/
+  - title: docker search
+    url: https://docs.docker.com/reference/cli/docker/search/
 resources:
   - title: Trusted content
     url: https://docs.docker.com/docker-hub/image-library/trusted-content/
     kind: docs
     note: "Docker Official Images, Verified Publisher and Docker-Sponsored Open Source: what each program promises."
   - title: Organization access tokens
-    url: https://docs.docker.com/enterprise/security/access-tokens/
+    url: https://docs.docker.com/security/access-tokens/organization-access-tokens/
     kind: docs
     note: "Tokens that belong to an organization rather than to a person, for CI and automation."
   - title: "Docker Hub pull usage and limits: checking your limit"
@@ -28,10 +35,9 @@ resources:
     kind: docs
     note: "What counts as a pull, and the header check this lesson scripts."
 ---
-
 ## Namespaces and repositories
 
-Every Docker Hub image lives in a **repository** inside a **namespace**. A name without a registry is a Docker Hub name, and a name without a namespace is in `library`, the namespace of the Docker Official Images:
+"A Docker Hub repository is a collection of container images, enabling you to store, manage, and share Docker images publicly or privately" (from the docs). Every repository lives in a **namespace**. A name without a registry is a Docker Hub name, and a name without a namespace is in `library`, the namespace of the Docker Official Images:
 
 | You type | Docker pulls | Namespace |
 | --- | --- | --- |
@@ -39,35 +45,215 @@ Every Docker Hub image lives in a **repository** inside a **namespace**. A name 
 | `grafana/grafana` | `docker.io/grafana/grafana:latest` | an organization |
 | `ada/tools:1` | `docker.io/ada/tools:1` | a personal account |
 
-A namespace belongs to one account or one organization; only its members can push to it. A repository is **public**, which anyone can pull, or **private**, which only accounts you grant access can pull. Organizations give teams access to repositories instead of sharing a login.
+```text
+$ docker pull -q busybox; docker pull -q library/busybox:latest; docker pull -q docker.io/library/busybox:latest
+docker.io/library/busybox:latest
+docker.io/library/busybox:latest
+docker.io/library/busybox:latest
+```
 
-Three host names are all Docker Hub. You meet each one in its own place:
+Three spellings, one image. `docker pull` prints the full name it resolved, and all three are `docker.io/library/busybox:latest`.
 
-- `docker.io` in image names;
-- `registry-1.docker.io`, which serves the registry API;
-- `https://index.docker.io/v1/`, the key under which `docker login` stores the credential in `~/.docker/config.json`.
+```text
+$ docker image ls --format '{{.Repository}}:{{.Tag}}  {{.ID}}' busybox
+busybox:latest  fd7dc98638c8
+```
+
+The store holds it once, under its short name. A namespace belongs to one account or one organization, and only its members can push to it. A repository is **public**, which anyone can pull, or **private**, which only accounts you grant access can pull.
+
+Three host names are all Docker Hub, each in its own place:
+
+```text
+$ docker info -f '{{.IndexServerAddress}}'; docker info -f '{{json .RegistryConfig.Mirrors}}'
+https://index.docker.io/v1/
+["http://mirror:5000/"]
+```
+
+- **`docker.io`** in image names.
+- **`registry-1.docker.io`**, which serves the registry API (the requests below).
+- **`https://index.docker.io/v1/`**, the daemon's `IndexServerAddress`: the key under which `docker login` stores a Docker Hub credential.
+
+The second line is your sandbox's daemon configuration: a **registry mirror**, `http://mirror:5000/`. Pulls from Docker Hub go there first, so most of your pulls here never reach Docker Hub. *Registry mirrors, insecure registries and proxies* in [[engine-administration]] set that up, and *Pull-through caches* in this module builds one.
 
 ## Content someone stands behind
 
-Anyone can create an account and push an image called `ada/nginx`. Before you build on an image, check who publishes it. Docker Hub marks three kinds of publisher with a badge:
+Anyone can create an account and push an image called `ada/nginx`. Before you build on an image, check who publishes it. Docker Hub's **trusted content** has four programs, each with its own badge on the website (from the docs, *Trusted content*):
 
-- **Docker Official Images**, in `library`: curated Dockerfiles in a public repository, reviewed, documented and rebuilt when their base or a security fix changes.
-- **Verified Publisher**: images published by the software's vendor, with a verified identity.
-- **Docker-Sponsored Open Source**: open source projects that Docker sponsors.
+- **Docker Official Images**, in `library`: "a curated set of Docker repositories hosted on Docker Hub". Each repository's description lists its supported tags with links to the Dockerfiles that built them.
+- **Docker Hardened Images**: "minimal, secure, and production-ready container base and application images maintained by Docker", with signed SBOMs and provenance.
+- **Verified Publisher**: "high-quality images from commercial publishers verified by Docker".
+- **Docker-Sponsored Open Source**: "images that are published and maintained by open-source projects sponsored by Docker".
 
-`docker search` queries Docker Hub from the command line, and can filter for official images:
+Stars and pull counts measure popularity, not trust.
 
-```console
-$ docker search --filter is-official=true --limit 3 alpine
-NAME      DESCRIPTION                                     STARS     OFFICIAL
-alpine    A minimal Docker image based on Alpine Linux…   11556     [OK]
-$ docker search --format '{{.Name}} {{.IsOfficial}} {{.StarCount}}' --limit 3 postgres
-postgres [OK] 15023
-cimg/postgres  9
-circleci/postgres  35
+### docker search
+
+`docker search` sends a search to a registry's `/v1/search` endpoint; with no registry in the term, that's Docker Hub ("Search Docker Hub for images", from the docs). So that the output here doesn't depend on Docker Hub's live data, this lesson runs a **stand-in** on the node: a few lines of Python serving made-up results on `localhost:5055`, which the term names as the registry. The daemon speaks the same protocol to it.
+
+```python
+# A stand-in for Docker Hub's search endpoint and a login check, for this lesson only.
+import base64, json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse, parse_qs
+
+DATA = [
+    {"name": "alpine", "description": "A minimal image based on Alpine Linux with a complete package index", "star_count": 11000, "is_official": True, "is_automated": False},
+    {"name": "lab-org/alpine-python", "description": "Alpine with Python 3", "star_count": 120, "is_official": False, "is_automated": False},
+    {"name": "lab-org/alpine-tools", "description": "Alpine with curl, jq and git", "star_count": 42, "is_official": False, "is_automated": False},
+    {"name": "lab-user/alpine-dev", "description": "My dev box", "star_count": 3, "is_official": False, "is_automated": False},
+]
+LOGIN = "Basic " + base64.b64encode(b"lab-user:labpass").decode()
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        url = urlparse(self.path)
+        print("GET", self.path, file=sys.stderr, flush=True)
+        if url.path == "/v1/search":
+            q = parse_qs(url.query)
+            term, n = q["q"][0], int(q.get("n", ["25"])[0])
+            results = [d for d in DATA if term in d["name"]][:n]
+            self.reply(200, {"num_results": len(results), "query": term, "results": results})
+        elif url.path == "/v2/":
+            if self.headers.get("Authorization") == LOGIN:
+                self.reply(200, {})
+            else:
+                self.reply(401, {"errors": [{"code": "UNAUTHORIZED"}]}, {"WWW-Authenticate": 'Basic realm="lab"'})
+        else:
+            self.reply(404, {})
+
+    def reply(self, code, body, headers={}):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        for k, v in headers.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+HTTPServer(("127.0.0.1", 5055), Handler).serve_forever()
 ```
 
-The verified and sponsored badges show only on the website, where the search has a **Trusted content** filter. Stars and pull counts measure popularity, not trust.
+```text
+$ docker search localhost:5055/alpine
+NAME                    DESCRIPTION                                     STARS     OFFICIAL
+alpine                  A minimal image based on Alpine Linux with a…   11000     [OK]
+lab-org/alpine-python   Alpine with Python 3                            120
+lab-org/alpine-tools    Alpine with curl, jq and git                    42
+lab-user/alpine-dev     My dev box                                      3
+```
+
+Four columns: `NAME`, `DESCRIPTION` cut short with `…`, `STARS`, and `OFFICIAL`, which says `[OK]` for `is_official`. That is all a search result carries (from the source, `api/types/registry/search.go`):
+
+```go
+type SearchResult struct {
+	// StarCount indicates the number of stars this repository has
+	StarCount int `json:"star_count"`
+	// IsOfficial is true if the result is from an official repository.
+	IsOfficial bool `json:"is_official"`
+	// Name is the name of the repository
+	Name string `json:"name"`
+	// IsAutomated indicates whether the result is automated.
+	//
+	// Deprecated: the "is_automated" field is deprecated and will always be "false".
+	IsAutomated bool `json:"is_automated"`
+	// Description is a textual description of the repository
+	Description string `json:"description"`
+}
+```
+
+There is no field for Verified Publisher, Sponsored OSS or Hardened Images: those badges show only on the website, where the search has a **Trusted content** filter.
+
+```text
+$ docker search --no-trunc --filter is-official=true localhost:5055/alpine
+NAME      DESCRIPTION                                                           STARS     OFFICIAL
+alpine    A minimal image based on Alpine Linux with a complete package index   11000     [OK]
+```
+
+- **`--no-trunc`**: the whole description.
+- **`--filter is-official=true`**: official repositories only. The other filters are `stars=N` (at least N stars) and `is-automated`, deprecated (from the docs).
+
+```text
+$ docker search --filter stars=40 localhost:5055/alpine; docker search --limit 2 localhost:5055/alpine
+NAME                    DESCRIPTION                                     STARS     OFFICIAL
+alpine                  A minimal image based on Alpine Linux with a…   11000     [OK]
+lab-org/alpine-python   Alpine with Python 3                            120
+lab-org/alpine-tools    Alpine with curl, jq and git                    42
+NAME                    DESCRIPTION                                     STARS     OFFICIAL
+alpine                  A minimal image based on Alpine Linux with a…   11000     [OK]
+lab-org/alpine-python   Alpine with Python 3                            120
+```
+
+`--filter stars=40` keeps 11000, 120 and 42 and drops 3. `--limit 2` returns two results.
+
+```text
+$ docker search --format '{{.Name}}: {{.StarCount}} {{.IsOfficial}}' localhost:5055/alpine
+alpine: 11000 [OK]
+lab-org/alpine-python: 120
+lab-org/alpine-tools: 42
+lab-user/alpine-dev: 3
+```
+
+`--format` takes a Go template with `.Name`, `.Description`, `.StarCount` and `.IsOfficial`. `.IsOfficial` prints `[OK]` or nothing, not `true` or `false`. The CLI's formatter does both, and cuts descriptions to 45 characters, the `…` included (from the source, `cli/command/registry/formatter_search.go`):
+
+```go
+func (c *searchContext) Description() string {
+	desc := strings.ReplaceAll(c.s.Description, "\n", " ")
+	desc = strings.ReplaceAll(desc, "\r", " ")
+	if c.trunc {
+		desc = formatter.Ellipsis(desc, 45)
+	}
+	return desc
+}
+
+func (c *searchContext) StarCount() string {
+	return strconv.Itoa(c.s.StarCount)
+}
+
+func (c *searchContext) formatBool(value bool) string {
+	switch {
+	case value && c.json:
+		return "true"
+	case value:
+		return "[OK]"
+	case c.json:
+		return "false"
+	default:
+		return ""
+	}
+}
+```
+
+`--format json` sets `c.json`, and then the field is `true` or `false`.
+
+```text
+$ docker search --format 'table {{.Name}}\t{{.IsOfficial}}' --filter stars=100 --limit 3 localhost:5055/alpine
+NAME                    OFFICIAL
+alpine                  [OK]
+lab-org/alpine-python
+```
+
+`--limit 3` with `--filter stars=100`: only **two** rows. The log shows why:
+
+```text
+$ cat searchd.log
+GET /v1/_ping
+GET /v1/search?q=alpine&n=25
+GET /v1/_ping
+GET /v1/search?q=alpine&n=25
+GET /v1/_ping
+GET /v1/search?q=alpine&n=25
+GET /v1/_ping
+GET /v1/search?q=alpine&n=2
+GET /v1/_ping
+GET /v1/search?q=alpine&n=25
+GET /v1/_ping
+GET /v1/search?q=alpine&n=3
+```
+
+Each search is two requests: `/v1/_ping`, then `/v1/search` with `q`, the term, and `n`, the limit, `25` when you give none ("the default is set by the daemon", from the docs). `--limit 3` asked the registry for three results, and the daemon applied the `stars` filter to those three, removing `lab-org/alpine-tools` (42 stars). A filter never fetches more results to make up the number.
 
 ```quiz
 id: library-namespace
@@ -82,35 +268,102 @@ options:
 explain: "No registry means docker.io; no namespace means library."
 ```
 
-## Access tokens instead of passwords
-
-`docker login` with no options starts a **web-based login**: it prints a one-time code and waits while you confirm it in a browser.
-
-```console
-$ docker login
-
-USING WEB-BASED LOGIN
-
-i Info → To sign in with credentials on the command line, use 'docker login -u <username>'
-
-Your one-time device confirmation code is: XXXX-XXXX
-Press ENTER to open your browser or submit your device code here: https://login.docker.com/activate
-
-Waiting for authentication in the browser…
+```quiz
+id: search-limit-filter
+question: "`docker search --limit 5 --filter is-official=true redis` prints one row. What can you conclude?"
+options:
+  - Docker Hub has exactly one official image whose name contains redis
+  - text: "Of the first five results Docker Hub returned, one is official"
+    correct: true
+  - The search failed for the other four
+  - "`--limit` is ignored when a filter is set"
+explain: "The limit is sent to the registry as `n`; the daemon filters the results it got back."
 ```
 
-Scripts, CI jobs and servers have no browser. They log in with an **access token**, which you create in Docker Hub's account settings and use in place of the password:
+## Logging in: tokens instead of passwords
 
-- **Personal access tokens** act as you. Each has an expiry date and an access level, such as *Read-only*, *Read & Write*, or *Public Repo Read-only*. With two-factor authentication or single sign-on turned on, a token is the only way to log in from the command line.
-- **Organization access tokens** belong to an organization, not to a person, so automation keeps working when that person leaves. They are scoped to the organization's repositories.
+"For Docker Hub, the `docker login` command uses a device code flow by default, unless the `--username` flag is specified" (from the docs): it prints a one-time code and a URL, `https://login.docker.com/activate`, and waits while you confirm the code in a browser.
 
-A token can be revoked alone, without changing a password, and its access level limits the damage if it leaks. Give each machine its own token with the lowest level it needs: *Read-only* for a server that pulls, *Read & Write* for the CI job that pushes.
+Scripts, CI jobs and servers have no browser. They log in with an **access token**, which you create on Docker's website and give where a password goes. "Use a token for the Docker CLI, automation, and any account that has two-factor authentication (2FA) or enforced single sign-on (SSO), because password sign-in to the CLI is not supported in those cases" (from the docs). Two kinds:
 
-Pass the token on standard input. As a command-line argument it would show in the process list and in shell history:
+- **Personal access tokens (PATs)** act as you. Each has a description, an **expiration date** and **access permissions: Read, Write, or Delete**. "You can't edit the expiration date on an existing personal access token" (from the docs): you create a new one. A token can be deactivated or deleted alone, without changing your password.
+- **Organization access tokens (OATs)** belong to an organization, not a person, so automation keeps working when someone leaves. Each is given access per repository, and "OATs have their own Docker Hub rate limits, not counting against personal accounts". They need a Team or Business subscription, and "Organization access tokens are incompatible with Docker Desktop and Image Access Management" (from the docs).
 
-```sh
-printf '%s' "$HUB_TOKEN" | docker login -u ada --password-stdin
+Give each machine its own token with the least access it needs: Read for a server that pulls, Read and Write for the CI job that pushes.
+
+### What docker login does with it
+
+Logging in to Docker Hub needs an account, so the mechanics are shown against the stand-in, which also answers `/v2/` and accepts `lab-user` with the password `labpass`. `DOCKER_CONFIG` points the client at a configuration directory of its own:
+
+```text
+$ mkdir -p cfg; DOCKER_CONFIG=$PWD/cfg docker login -u lab-user -p labpass localhost:5055
+WARNING! Using --password via the CLI is insecure. Use --password-stdin.
+
+WARNING! Your credentials are stored unencrypted in '/root/lab/hub/cfg/config.json'.
+Configure a credential helper to remove this warning. See
+https://docs.docker.com/go/credential-store/
+
+Login Succeeded
 ```
+
+With `-p`, the client warns: `Using --password via the CLI is insecure`. A password on the command line is visible to every user of the machine in the process list while the command runs, and stays in your shell history.
+
+```text
+$ DOCKER_CONFIG=$PWD/cfg docker logout localhost:5055; printf 'labpass' | DOCKER_CONFIG=$PWD/cfg docker login -u lab-user --password-stdin localhost:5055; cat cfg/config.json; echo
+Removing login credentials for localhost:5055
+
+WARNING! Your credentials are stored unencrypted in '/root/lab/hub/cfg/config.json'.
+Configure a credential helper to remove this warning. See
+https://docs.docker.com/go/credential-store/
+
+Login Succeeded
+{
+	"auths": {
+		"localhost:5055": {
+			"auth": "bGFiLXVzZXI6bGFicGFzcw=="
+		}
+	}
+}
+```
+
+`--password-stdin` reads it from standard input instead: "Using `STDIN` prevents the password from ending up in the shell's history, or log-files" (from the docs). The second warning matters as much: with no credential helper configured, the login lands in `config.json`, under the registry's address:
+
+```text
+$ jq -r '.auths["localhost:5055"].auth' cfg/config.json | base64 -d; echo
+lab-user:labpass
+```
+
+`auth` is only **base64**, not encryption: `lab-user:labpass`. "If you don't configure a credential store, Docker stores credentials in the `config.json` file in a base64-encoded format. This method is less secure than configuring and using a credential store" (from the docs). "If you use Docker Desktop, credentials are automatically saved to the native keychain of your operating system" (from the docs); *TLS and authentication* in this module sets one up on Linux.
+
+```text
+$ printf 'wrong' | DOCKER_CONFIG=$PWD/cfg docker login -u lab-user --password-stdin localhost:5055; echo "exit $?"
+Error response from daemon: login attempt to http://localhost:5055/v2/ failed with status: 401 Unauthorized
+exit 1
+```
+
+A wrong password: `login attempt to http://localhost:5055/v2/ failed with status: 401 Unauthorized`, exit 1, and nothing is stored.
+
+```text
+$ DOCKER_CONFIG=$PWD/cfg docker logout localhost:5055; cat cfg/config.json; echo
+Removing login credentials for localhost:5055
+{
+	"auths": {}
+}
+```
+
+`docker logout` removes the entry. It doesn't contact the registry:
+
+```text
+$ grep -v search searchd.log
+GET /v2/
+GET /v2/
+GET /v2/
+GET /v2/
+GET /v2/
+GET /v2/
+```
+
+Six requests for three logins: each login asks `/v2/` once without credentials, gets `401` with a challenge, and asks again with them. For Docker Hub, the same command with a token is `docker login -u ada --password-stdin`, and the entry is stored under `https://index.docker.io/v1/`.
 
 ```command
 id: login-stdin
@@ -127,65 +380,260 @@ placeholder: docker login …
 id: token-level
 question: "A deployment server only ever pulls your organization's private images. Which credential should it have?"
 options:
-  - text: "An organization access token with read-only access to the images it runs"
+  - text: "An organization access token with read access to the repositories it runs"
     correct: true
   - text: "The password of the engineer who set the server up"
     why: "It stops working when they leave, can do everything they can, and cannot be revoked alone."
-  - text: "A personal access token with Read, Write & Delete, so it never lacks a permission"
+  - text: "A personal access token with Read, Write and Delete, so it never lacks a permission"
     why: "A leak would let an attacker overwrite or delete your images. Give the least access that works."
 explain: "Tokens that belong to the organization, one per machine, with the least access it needs."
 ```
 
+```quiz
+id: config-base64
+question: "Without a credential helper, what protects the password in `~/.docker/config.json`?"
+options:
+  - Encryption with a key in the Docker daemon
+  - text: Nothing but the file's permissions; it is base64-encoded
+    correct: true
+  - It is hashed, so it can't be read back
+  - Docker stores only a short-lived token
+explain: "`base64 -d` turns `auth` back into `user:password`. Use a credential helper."
+```
+
 ## Pull limits
 
-Docker Hub limits how many images an address or account pulls in a window of time. Anonymous pulls are counted per IP address, and authenticated pulls per account, with higher or no limits on paid plans. The numbers change over time; the registry reports yours in every manifest response.
+Docker Hub limits how many pulls an address or account makes (from the docs, *Docker Hub usage and limits*):
 
-Asking takes two requests. The registry first sends you to its token server:
+| User type | Pull rate limit per 6 hours |
+| --- | --- |
+| Business, Team, Pro (authenticated) | Unlimited |
+| Personal (authenticated) | 200 |
+| Unauthenticated users | 100 per IPv4 address or IPv6 /64 subnet |
 
-```console
-$ curl -si https://registry-1.docker.io/v2/ | grep -i www-authenticate
+The registry reports yours in its responses. Reading them takes the same requests a pull makes, so here is a pull's conversation with Docker Hub, by hand.
+
+### The token
+
+```text
+$ curl -sI https://registry-1.docker.io/v2/ | grep -i -E '^(HTTP|www-authenticate|docker-distribution)'
+HTTP/2 401
+docker-distribution-api-version: registry/2.0
 www-authenticate: Bearer realm="https://auth.docker.io/token",service="registry.docker.io"
 ```
+
+The registry answers `/v2/` with `401` and a `www-authenticate` header: get a **Bearer** token from `realm`, `https://auth.docker.io/token`, for the `service` `registry.docker.io`.
+
+```text
+$ curl -sI https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep -i -E '^(HTTP|www-authenticate)'
+HTTP/2 401
+www-authenticate: Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:ratelimitpreview/test:pull"
+```
+
+A manifest request adds the `scope` it needs: `repository:ratelimitpreview/test:pull`. (`ratelimitpreview/test` is the repository the docs use for checking limits.)
 
 ```diagram hub-token-flow
 The client asks the token server for a token for a scope, then sends it to the registry. The manifest response carries the rate-limit headers.
 ```
 
-An anonymous token for pulling one repository comes from that realm, and it is valid for 300 seconds. Then a **HEAD** request for a manifest returns the headers without downloading anything:
-
-```sh
-repo=library/alpine
-token=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull" | jq -r .token)
-curl -sI -H "Authorization: Bearer $token" https://registry-1.docker.io/v2/$repo/manifests/latest | grep -i ratelimit
+```text
+$ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull' > tok.json; jq '{expires_in, issued_at, token: (.token[0:12] + "…"), same_as_access_token: (.token == .access_token)}' tok.json
+{
+  "expires_in": 300,
+  "issued_at": "2026-10-05T03:33:11.085066775Z",
+  "token": "eyJhbGciOiJS…",
+  "same_as_access_token": true
+}
 ```
 
-```console
-$ curl -sI -H "Authorization: Bearer $token" https://registry-1.docker.io/v2/$repo/manifests/latest | grep -i ratelimit
+The token server answers anyone, without a login: `expires_in` 300 seconds, `issued_at`, and the token itself (only its first 12 characters shown), sent twice, as `token` and as `access_token`. It is a **JWT**: three base64url parts joined by dots, a header, the claims, and a signature. A few lines of Python print the first two:
+
+```text
+$ cat jwt.py
+# Prints the header and claims of a JWT read on standard input.
+import base64, json, sys
+
+def part(s):
+    s += "=" * (-len(s) % 4)
+    return json.loads(base64.urlsafe_b64decode(s))
+
+header, payload = (part(p) for p in sys.stdin.read().strip().split(".")[:2])
+if len(sys.argv) > 1:
+    print(json.dumps(payload[sys.argv[1]]))
+else:
+    header["x5c"] = "%d certificates" % len(header.get("x5c", []))
+    print(json.dumps(header))
+    print(json.dumps(payload, indent=2))
+```
+
+```text
+$ jq -r .token tok.json | python3 jwt.py | grep -v '"jti"'
+{"alg": "RS256", "typ": "JWT", "x5c": "1 certificates"}
+{
+  "access": [
+    {
+      "actions": [
+        "pull"
+      ],
+      "name": "ratelimitpreview/test",
+      "parameters": {
+        "pull_limit": "100",
+        "pull_limit_interval": "21600",
+        "registry_region": "us-east-1"
+      },
+      "type": "repository"
+    }
+  ],
+  "aud": "registry.docker.io",
+  "exp": 1791171491,
+  "iat": 1791171191,
+  "iss": "auth.docker.io",
+  "nbf": 1791170891,
+  "sub": ""
+}
+```
+
+- **header**: signed with `RS256`, with the signing certificate in `x5c`.
+- **`access`**: what the token allows. `pull` on the repository `ratelimitpreview/test`, with **`pull_limit` 100** and **`pull_limit_interval` 21600** (6 hours, as in the docs).
+- **`aud`** `registry.docker.io` and **`iss`** `auth.docker.io`: for whom, and from whom.
+- **`sub`** empty: anonymous.
+- **`iat`**, **`exp`**, **`nbf`**: issued at, expires at (`iat` + 300), and not valid before (`iat` − 300).
+
+```text
+$ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull,push' | jq -r .token | python3 jwt.py access
+[{"actions": ["pull"], "name": "library/alpine", "parameters": {"pull_limit": "100", "pull_limit_interval": "21600", "registry_region": "us-east-1"}, "type": "repository"}]
+```
+
+Ask anonymously for `pull,push` on `library/alpine`, and the token grants only `pull`. The token server doesn't refuse; it leaves out what you may not do, and the registry would refuse the push.
+
+### The headers
+
+"These headers are returned on both GET and HEAD requests. Using GET emulates a real pull and counts towards the limit. Using HEAD won't" (from the docs).
+
+```text
+$ TOKEN=$(jq -r .token tok.json); for i in 1 2; do curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep -i -E '^(HTTP|content-type|ratelimit-)'; done
+HTTP/2 200
+content-type: application/vnd.docker.distribution.manifest.v2+json
 ratelimit-limit: 100;w=3600
-ratelimit-remaining: 92;w=3600
+ratelimit-remaining: 98;w=3600
+HTTP/2 200
+content-type: application/vnd.docker.distribution.manifest.v2+json
+ratelimit-limit: 100;w=3600
+ratelimit-remaining: 98;w=3600
 ```
 
-`limit;w=seconds` is the number of pulls allowed in a window of that many seconds; `ratelimit-remaining` is what is left of it. What counts:
+Two **HEAD** requests: `200`, the manifest's media type, and two rate-limit headers:
 
-- **A GET of a manifest counts** as a pull. A `docker pull` of a multi-platform image fetches the index and one manifest, which counts once.
-- **HEAD requests do not count**, which is why the check above uses one, and neither do layer downloads.
-- **Images you already have cost nothing to run.** `docker run` pulls only what is missing; `docker pull` and `--pull always` ask the registry again.
+- **`ratelimit-limit: 100;w=3600`**: 100 pulls per window of 3600 seconds.
+- **`ratelimit-remaining: 98;w=3600`**: what is left of it, the same after both requests.
 
-When the limit is reached, pulls fail with `toomanyrequests`. The fixes, in order: log in, so pulls count against your account instead of a shared address; stop pulling what you already have; and put a cache in front of Docker Hub, which [[engine-administration]] configured as a mirror and the lesson on pull-through caches builds. Your sandbox already has one: its nodes pull through a cache, so most of your pulls here never reach Docker Hub.
+The header says `w=3600`, one hour, while the docs and the token's own `pull_limit_interval` say 21600, six hours. Read the header for the window that is applied to you.
+
+### What counts
+
+"Version checks do not count towards usage pricing. A pull for a normal image makes one pull for a single manifest. A pull for a multi-arch image will count as one pull for each different architecture" (from the docs). Measured, step by step, on `alpine:3.22`:
+
+```text
+$ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull' > atok.json; TOKEN=$(jq -r .token atok.json); curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i -E '^(HTTP|content-type|docker-content-digest|ratelimit-remaining)'
+HTTP/2 200
+content-type: application/vnd.oci.image.index.v1+json
+docker-content-digest: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
+ratelimit-remaining: 98;w=3600
+```
+
+A HEAD for the tag: an **index** (`application/vnd.oci.image.index.v1+json`) with its digest. Still 98.
+
+```text
+$ TOKEN=$(jq -r .token atok.json); curl -s -D headers.txt -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.index.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/3.22 > index.json; grep -i -E '^(HTTP|ratelimit-remaining)' headers.txt; jq -r '.manifests[] | select(.platform.architecture=="amd64") | .digest' index.json
+HTTP/2 200
+ratelimit-remaining: 98;w=3600
+sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+```
+
+A **GET** of the index, as `docker pull` makes first. Its own response says 98, and the amd64 manifest's digest comes from the index.
+
+```text
+$ TOKEN=$(jq -r .token atok.json); curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i -E '^ratelimit-remaining'
+ratelimit-remaining: 98;w=3600
+```
+
+Still 98: fetching the index didn't count.
+
+```text
+$ TOKEN=$(jq -r .token atok.json); D=$(jq -r '.manifests[] | select(.platform.architecture=="amd64") | .digest' index.json); curl -s -D headers.txt -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.manifest.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/$D; grep -i -E '^(HTTP|content-type|ratelimit-remaining)' headers.txt
+HTTP/2 200
+content-type: application/vnd.oci.image.manifest.v1+json
+ratelimit-remaining: 97;w=3600
+```
+
+A GET of the **amd64 manifest**, by digest: 97. That one counted.
+
+```text
+$ TOKEN=$(jq -r .token atok.json); D=$(jq -r '.manifests[] | select(.platform.architecture=="arm64") | .digest' index.json); curl -s -D headers.txt -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.manifest.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/$D; grep -i -E '^(HTTP|ratelimit-remaining)' headers.txt
+HTTP/2 200
+ratelimit-remaining: 97;w=3600
+```
+
+A GET of the **arm64 manifest**: its response still says 97.
+
+```text
+$ TOKEN=$(jq -r .token atok.json); curl -s -D headers.txt -o /dev/null -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/blobs/$(jq -r '.manifests[0].digest' index.json); grep -i -E '^(HTTP|ratelimit-remaining)' headers.txt
+HTTP/2 307
+```
+
+A request on the **blob** endpoint, which layers are downloaded from, with a digest from the index: `307`, a redirect to the storage that serves blobs, and no rate-limit headers.
+
+A minute later, in a second capture, with a new token:
+
+```text
+$ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull' > atok.json; TOKEN=$(jq -r .token atok.json); curl -s -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.index.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/3.22 > index.json; curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i '^ratelimit-remaining'
+ratelimit-remaining: 96;w=3600
+```
+
+An index GET and a HEAD: **96**. One more pull was counted since the last check: the arm64 manifest late, or this index GET; the headers can't tell which.
+
+```text
+$ TOKEN=$(jq -r .token atok.json); D=$(jq -r '.manifests[] | select(.platform.architecture=="amd64") | .digest' index.json); curl -s -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.manifest.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/$D; curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i '^ratelimit-remaining'
+ratelimit-remaining: 96;w=3600
+```
+
+The amd64 manifest again: still 96. The counter is Docker Hub's own, and it doesn't promise to move by one on each request. What holds: a HEAD never spent a pull, a platform manifest GET did, and the remaining number is the one to plan with.
+
+### Over the limit
+
+"When you issue a pull and you are over the limit, Docker Hub returns a `429` response code with the following body when the manifest is requested" (from the docs):
+
+> You have reached your pull rate limit. You may increase the limit by authenticating and upgrading: https://www.docker.com/increase-rate-limits
+
+A separate **abuse rate limit** applies to every request to Docker Hub, "in the order of thousands of requests per minute"; "The abuse limit returns a simple `429 Too Many Requests` response. The pull limit returns a longer error message that includes a link to documentation" (from the docs).
+
+The fixes, in order: log in, so pulls count against your account instead of a shared address; stop pulling what you already have (`docker run` pulls only what is missing, while `docker pull` and `--pull always` ask again); and put a cache in front of Docker Hub, like your sandbox's mirror.
 
 ```quiz
 id: what-counts
-question: "Which of these requests to Docker Hub counts against your pull limit?"
+question: "Which of these requests to Docker Hub is a pull, by the docs' rules?"
 options:
-  - text: "GET /v2/library/nginx/manifests/latest"
+  - text: "GET /v2/library/nginx/manifests/sha256:… for the linux/amd64 manifest"
     correct: true
   - text: "HEAD /v2/library/nginx/manifests/latest"
-    why: "HEAD requests are not counted; they are how you check the limit without spending it."
+    why: "A HEAD is a version check. It is how you read the limit without spending it."
   - text: "GET /v2/library/nginx/blobs/sha256:…"
-    why: "Layer downloads are not counted: the manifest GET before them was."
+    why: "Blob requests are redirected to storage and carry no rate-limit headers. The manifest GET before them was the pull."
   - text: "The request to auth.docker.io for a token"
-    why: "Tokens are free. Only manifest GETs count."
-explain: "A pull is a manifest GET."
+    why: "Tokens are free."
+explain: "A pull is a manifest GET. The index and HEAD requests are version checks."
+```
+
+```quiz
+id: anonymous-push-scope
+question: "You request an anonymous token with `scope=repository:library/alpine:pull,push`. What do you get?"
+options:
+  - An error, because anonymous users can't ask for push
+  - text: "A token whose `access` grants only `pull`"
+    correct: true
+  - A token that grants both, and the registry refuses the push later
+  - A token with no access at all
+explain: "The token server grants the part of the scope you're allowed and leaves out the rest."
 ```
 
 ## Practice
@@ -200,7 +648,7 @@ lang: shell
 starter: |
   #!/bin/sh
   # prints how many anonymous Docker Hub pulls this address has left
-  repo=library/alpine
+  repo=ratelimitpreview/test
 lint:
   - name: Asks auth.docker.io for a token
     match: auth\.docker\.io/token
@@ -214,10 +662,42 @@ setup: mkdir -p /root/lab/reg
 solution: |
   #!/bin/sh
   # prints how many anonymous Docker Hub pulls this address has left
-  repo=library/alpine
+  repo=ratelimitpreview/test
   token=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull" | jq -r .token)
   curl -sI -H "Authorization: Bearer $token" "https://registry-1.docker.io/v2/$repo/manifests/latest" |
     tr -d '\r' | awk -F': ' 'tolower($1) == "ratelimit-remaining" { split($2, v, ";"); print "remaining: " v[1] }'
+```
+
+```exercise
+id: hub-digest
+title: Does the tag exist, and what is it now?
+prompt: |
+  Write `/root/lab/reg/hub-digest.sh`, which prints the current digest of `library/alpine:3.22` on Docker Hub, as one line such as `sha256:5291…`, without spending a pull.
+file: /root/lab/reg/hub-digest.sh
+lang: shell
+starter: |
+  #!/bin/sh
+  # prints the digest of library/alpine:3.22 on Docker Hub, without a pull
+  repo=library/alpine
+  tag=3.22
+lint:
+  - name: Asks auth.docker.io for a token
+    match: auth\.docker\.io/token
+  - name: Uses a HEAD request, which is not counted
+    match: (curl[^\n]*\s(-[a-zA-Z]*I[a-zA-Z]*|--head)\b|-X\s*HEAD)
+checks:
+  - name: The script prints one digest
+    run: sh /root/lab/reg/hub-digest.sh
+    match: 'sha256:[0-9a-f]{64}'
+setup: mkdir -p /root/lab/reg
+solution: |
+  #!/bin/sh
+  # prints the digest of library/alpine:3.22 on Docker Hub, without a pull
+  repo=library/alpine
+  tag=3.22
+  token=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull" | jq -r .token)
+  curl -sI -H "Authorization: Bearer $token" "https://registry-1.docker.io/v2/$repo/manifests/$tag" |
+    tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" { print $2 }'
 ```
 
 ```task
@@ -225,9 +705,9 @@ id: hub-token-login
 title: Log in with an access token
 optional: true
 goal: |
-  You need a Docker Hub account for this one. Create a **personal access token** with the *Read-only* access level and an expiry date, then log in to Docker Hub in the sandbox with it, passing it on standard input. Once the check passes, `docker logout` removes it again.
+  You need a Docker Hub account for this one. Create a **personal access token** with **Read** access and an expiration date, then log in to Docker Hub in the sandbox with it, passing it on standard input. Once the check passes, `docker logout` removes it again.
 hints:
-  - "Account settings → Personal access tokens → Generate new token."
+  - "Account settings, then Personal access tokens, then Generate new token."
   - "`docker login -u YOUR_USERNAME --password-stdin`, then paste the token and press Ctrl-D."
 checks:
   - name: The client has a Docker Hub credential
@@ -236,8 +716,11 @@ checks:
 ```
 
 ```mistakes Common mistakes
-- **Logging in with your password in scripts.** It fails once two-factor authentication is on, and cannot be revoked alone. Use a token.
-- **`docker login -p TOKEN`.** The token lands in the process list and shell history; use `--password-stdin`.
-- **Checking the limit with GET.** It spends a pull; use HEAD.
+- **Logging in with your password in scripts.** It fails once two-factor authentication is on, and can't be revoked alone. Use a token.
+- **`docker login -p TOKEN`.** The token shows in the process list and stays in shell history; use `--password-stdin`.
+- **Treating `config.json` as safe storage.** Its `auth` is base64. Configure a credential helper.
+- **Checking the limit with GET.** It can spend a pull; use HEAD.
+- **Trusting the window in the docs over the header.** `ratelimit-limit` says what is applied to you.
 - **Anonymous pulls from CI runners that share an address.** They share one limit. Log in, or pull through a cache.
+- **Reading `docker search` with `--limit` and a filter as a full count.** The filter runs on the limited results.
 ```

@@ -21,7 +21,7 @@ resources:
     kind: tool
     note: "Copying images between registries, and tagging a digest in place without moving any data."
   - title: "oras cp"
-    url: https://oras.land/docs/commands/oras_copy/
+    url: https://oras.land/docs/commands/oras_cp/
     kind: tool
     note: "Copying an image with its referrers, such as signatures and SBOMs, using -r."
   - title: "workflow_dispatch"
