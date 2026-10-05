@@ -84,7 +84,7 @@ import { EmbeddedDns, MultiNetwork, NetworkDrivers } from "./network"
 import { DnsPath, ForwardChains, IpvlanModes, MacvlanLan, NetDebugLadder, NftForwardHook, PublishPath } from "./advanced-network"
 import { CgroupTree, EngineChain, NamespaceViews, OciLayout, OverlayMount } from "./internals"
 import { ImageMount, ImageStore, MountTypes, VolumeBackup, VolumeOptions, WritableLayer } from "./storage"
-import { RollingUpdate, RoutingMesh, SwarmCluster } from "./swarm"
+import { RollingUpdate, RoutingMesh, ServiceTasks, SwarmCluster } from "./swarm"
 import { DeviceAccess, EntrypointAndCmd, EnvPrecedence, ResourceLimits, RestartPolicies } from "./run-config"
 import { ClientDaemon, ContainerLifecycle, ContainerVsVm, DockerRunSteps, ImageLayers, ImageReference, LogsAndExec, PortPublishing } from "./docker-basics"
 
@@ -199,6 +199,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "release-flow": ReleaseFlow,
   "swarm-cluster": SwarmCluster,
   "routing-mesh": RoutingMesh,
+  "service-tasks": ServiceTasks,
   "rolling-update": RollingUpdate,
   "engine-chain": EngineChain,
   "oci-layout": OciLayout,
