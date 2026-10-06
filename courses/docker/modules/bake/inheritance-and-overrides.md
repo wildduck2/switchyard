@@ -84,7 +84,33 @@ api
 app
 ```
 
-A group shows up in the list too, with its targets as the description. For a script, `--list type=targets,format=json` gives the same list as JSON, with `"group": true` on groups.
+A group shows up in the list too, with its targets as the description, and for a script `--list type=targets,format=json` gives the same list as JSON. Adding `group "all" { targets = ["app", "api"] }` to the file above:
+
+```console
+$ docker buildx bake --list targets 2>/dev/null
+TARGET  DESCRIPTION
+all     api, app
+api
+app
+$ docker buildx bake --list type=targets,format=json 2>/dev/null
+[
+  {
+    "name": "all",
+    "description": "api, app",
+    "group": true
+  },
+  {
+    "name": "api"
+  },
+  {
+    "name": "app"
+  }
+]
+```
+
+- The group sorts in with the targets by name, and its **description is its target list**, which is where a group's description would otherwise go.
+- In the JSON, a group is marked **`"group": true`**, and a plain target has no such key rather than `false`. A target with no description has no `description` key either, which is why `api` and `app` are a single key each.
+- `_common` is absent from both, as it is from the table.
 
 A `null` does **not** remove an inherited value. `args = { MODE = null }` in `app` still gives the inherited `MODE`, and `tags = null` keeps the inherited tags.
 

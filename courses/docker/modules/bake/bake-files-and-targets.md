@@ -222,17 +222,34 @@ Bake does not read or write outside the working directory unless you allow it. A
 
 ```console
 $ docker buildx bake -f /tmp/o.hcl out
+#0 building with "default" instance using docker driver
+
+#1 [internal] load local bake definitions
+#1 reading /tmp/o.hcl 49B / 49B done
+#1 DONE 0.0s
 Your build is requesting privileges for following possibly insecure capabilities:
 
  - Read access to path ../outside
 
 Pass "--allow=fs.read=../outside" to grant requested privileges.
-…
+
+Your full command with requested privileges:
+
+docker buildx bake --allow=fs.read=../outside -f /tmp/o.hcl out
+
+To disable filesystem entitlements checks, you can set BUILDX_BAKE_ENTITLEMENTS_FS=0 .
+
 ERROR: additional privileges requested
+$ echo $?
+1
 ```
 
+- The path it names is **`../outside`**, relative to the working directory, although the Bake file said `/root/lab/outside`. The check is about where the build reads from in relation to where you ran it, so the message is phrased that way too.
+- **It hands you the command.** `Your full command with requested privileges:` is the line to read first: Buildx has written out your own invocation with the one `--allow` it wants added, so granting the privilege is a copy rather than a guess about syntax.
 - `--allow=fs.read=PATH` lets it read a context, a Dockerfile or a secret there.
 - `--allow=fs.write=PATH` lets it write an `output` there, such as `type=local,dest=/tmp/out`.
+- **`BUILDX_BAKE_ENTITLEMENTS_FS=0`** turns the check off for every path at once, and the message offers it. Granting the single path the build needs is the better answer; the variable is there for a build system that has already made that decision elsewhere.
+- Nothing was built: the error is before the build, and the exit code is `1`.
 
 The check exists because a Bake file can come from someone else, even from a Git URL, as the last lesson of this module shows. It should not be able to read your `~/.ssh` or write where it likes without you saying so.
 

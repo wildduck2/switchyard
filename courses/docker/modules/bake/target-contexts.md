@@ -238,9 +238,9 @@ checks:
       /usr/bin/jq
       api
       base for data
-  - name: No image called base was loaded
-    run: docker image ls --format '{{.Repository}}' | grep -cx base
-    expect: "0"
+  - name: The two images were loaded, and no image called base was
+    run: 'printf "%s %s %s\n" "$(docker image ls --format ''{{.Repository}}'' | grep -cx chain/app)" "$(docker image ls --format ''{{.Repository}}'' | grep -cx chain/api)" "$(docker image ls --format ''{{.Repository}}'' | grep -cx base)"'
+    expect: "1 1 0"
 solution: |
   cd /root/lab/bake/chain
   cat > docker-bake.hcl <<'EOF'

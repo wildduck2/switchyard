@@ -271,15 +271,30 @@ $ docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
 $ VERSION=2.10.0 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
 ["app:2","app:2.10","app:2.10.0"]
 $ VERSION=main docker buildx bake --print app
-ERROR: … Call to function "regex" failed: pattern did not match any part of the given string.
+ERROR: docker-bake.hcl:17,13-18: Error in function call; Call to function "tags" failed: docker-bake.hcl:12,23-30: Error in function call; Call to function "semver" failed: docker-bake.hcl:7,12-18: Error in function call; Call to function "regex" failed: pattern did not match any part of the given string.., and 2 other diagnostic(s)., and 1 other diagnostic(s)
 ```
 
-`variadic_params = rest` collects any further arguments into a list, so `tagall("app", "1", "latest")` can take as many tags as it is given. A function can use variables and other functions. It cannot read a target: `target.app.context` inside one fails with `variable "target" does not exist`.
+- Read that error **from the outside in**, because it is the call chain: line 17 called `tags`, which at line 12 called `semver`, which at line 7 called `regex`, and `regex` is the one that failed. With nested functions this is how you find the function actually at fault rather than the one you called.
+- **`pattern did not match any part of the given string`** is `regex`'s failure, not a validation message. `regex` has no way to return "no match": it errors. That is why `semver` is only safe on input that has already been checked, and why the `validation` block of the previous section is worth having -- a bad `VERSION` should be refused by name, not surfaced as this.
+- **`and 2 other diagnostic(s)`** is Bake saying it stopped reporting: `tags` calls `semver` three times, so the same failure happened three times, and only the first is spelled out.
+
+
+`variadic_params = rest` collects any further arguments into a list, so `tagall("app", "1", "latest")` can take as many tags as it is given. A function can use variables and other functions. It cannot read a target: `target.app.context` inside one fails with `ERROR: docker-bake.hcl:3,12-30: Invalid expression; variable "target" does not exist: undefined`. Functions are evaluated before targets exist, so a function takes what it needs as a parameter.
 
 Bake also sets two variables of its own:
 
 - `BAKE_CMD_CONTEXT` is where the build context comes from: `cwd://` for the working directory, or the Git URL of a remote Bake definition.
-- `BAKE_LOCAL_PLATFORM` is the platform of the machine running Bake, such as `linux/arm64/v8` on an Apple silicon Mac.
+- `BAKE_LOCAL_PLATFORM` is the platform of the machine running Bake.
+
+Passing both through as build arguments shows what they hold:
+
+```console
+$ docker buildx bake --print app 2>/dev/null | jq -c '.target.app.args'
+{"CTX":"cwd://","PLAT":"linux/arm64/v8"}
+```
+
+- **`cwd://`** has that trailing `//` because it is a URL scheme with an empty host: the same slot that holds `https://github.com/...` for a remote definition. A Bake file can branch on it to tell a local build from a remote one.
+- **`linux/arm64/v8`** carries the variant, `v8`, which `--platform linux/arm64` leaves off. It is the running machine, not the build's target, so it is for choosing a default rather than for naming what to produce.
 
 ```command
 id: set-version
@@ -401,8 +416,8 @@ checks:
     run: cd /root/lab/bake/guard && VERSION=1.2.3 LATEST=true docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
     expect: guard/app:1.2.3 guard/app:latest
   - name: The build gives guard/app:4.5.6 and guard/app:latest as one image
-    run: cd /root/lab/bake/guard && VERSION=4.5.6 LATEST=true docker buildx bake app >/dev/null 2>&1 && docker image inspect guard/app:4.5.6 guard/app:latest --format '{{.Id}}' | uniq | wc -l
-    expect: "1"
+    run: 'cd /root/lab/bake/guard && VERSION=4.5.6 LATEST=true docker buildx bake app >/dev/null 2>&1 && ids=$(docker image inspect guard/app:4.5.6 guard/app:latest --format ''{{.Id}}'' 2>/dev/null); printf "%s %s\n" "$(printf ''%s\n'' "$ids" | grep -c .)" "$(printf ''%s\n'' "$ids" | sort -u | grep -c .)"'
+    expect: "2 1"
 solution: |
   variable "VERSION" {
     default = "0.1.0"
