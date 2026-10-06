@@ -269,7 +269,9 @@ explain: "Moving a task means stopping one that works. The swarm leaves that cho
 
 `docker service update --force` replaces every task of a service even when its spec has not changed, following `update_config`, one task at a time. Each new task goes where the scheduler puts it, so node3 should get one. Here is what happened, three times over.
 
-### First try: rejected on node3
+### One try that was rejected on node3
+
+A `--force` update can run into two different things here, and which one you get is not up to you. The first is a task node3 refuses to start. It does not happen on every drill -- the cause, below, is a leftover from the Engine's stop, and a clean stop usually leaves nothing behind -- so if your update simply completes, read this section for the diagnosis and skip the `ip link delete` at its end. What follows is a drill where it did happen:
 
 ```console
 $ docker service update -d=false --force status_status
@@ -343,13 +345,13 @@ $ ssh node3 ip -o link show type vxlan | wc -l
 - **`nsenter --net=…`** runs a command in one of them. Inside `status_default`'s: the bridge **`br0`**, the VXLAN interface renamed **`vxlan0`**, and two veth ends, whose other ends are the `eth0` of the load balancer and the `eth0` of the task's container. `-br` is the brief format; `grep -v @NONE` drops the fallback tunnel devices, `tunl0`, `gre0` and the like, that the kernel adds to every namespace once their modules are loaded.
 - node3's own namespace has **no** VXLAN interface left: in a working node, each lives in its network's namespace.
 
-So `vx-001002-3erg6` in node3's own namespace is left over from the Engine's stop or start: down, used by nothing, and in the way of the next task, whose create fails with `file exists`. It happened in most of the drills run for this lesson, not all. It is safe to delete, since nothing uses it:
+So `vx-001002-3erg6` in node3's own namespace is left over from the Engine's stop or start: down, used by nothing, and in the way of the next task, whose create fails with `file exists`. How often it happens is worth being exact about, because it decides whether you should expect it. A clean stop cleans up after itself: `sandbox-dockerd stop` with a task running on the node was checked on Engine 29.8.1, and it left node3 with no VXLAN interface in its own namespace and nothing under `/var/run/docker/netns` at all. The leftover comes from a stop or start that did not finish its cleanup, and from a VNI being handed out again afterwards -- a network removed and recreated while the node was down, so the new `status_default` asks for the interface name the old one's is still using. That is why the name carries both the VNI and the network ID: the collision needs both to match. Expect the clean case; recognise this one. It is safe to delete, since nothing uses it:
 
 ```console
 $ ssh node3 ip link delete vx-001002-3erg6
 ```
 
-### Second try: completed, and uneven
+### A try that completed, and left the spread uneven
 
 ```console
 $ docker service update -d=false --force status_status
@@ -375,8 +377,9 @@ gplb7oa3okdr   status_status.2   127.0.0.1:5000/status@sha256:84b718f5442fdbca8b
 qosugdfahzxe   status_status.3   127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc   node2     Running         Running 30 seconds ago
 ```
 
-- The **`1/3: network sandbox join failed`** line is old news: the progress begins with the last task of each slot, and slot 1's was the task rejected in the first try. No task failed in this update, which is why it `completed`; the service's history shows no other rejected task.
+- The **`1/3: network sandbox join failed`** line is old news: the progress begins with the last task of each slot, and slot 1's was the task rejected in the previous try. No task failed in this update, which is why it `completed`; the service's history shows no other rejected task. On a drill where nothing was rejected, that line is simply absent.
 - node3 runs a task again. **node1 runs none**, and node2 two.
+- **This outcome is not guaranteed either**, and the next section is why: where each new task lands depends on the counts at the instant it is created, and those change as the old tasks stop. Run the same drill twice and it can come out one task per node. That is the real lesson about `start-first` for a rebalance -- not that it always leaves a node empty, but that it *may*, because the scheduler is comparing nodes while the thing being moved still counts against its old one. A rebalance you cannot predict is not a rebalance.
 
 ```console
 $ ./watch.sh stop
@@ -395,7 +398,7 @@ For each new task, the scheduler keeps the nodes that can run it (ready, active,
 
 A node with five or more failures of the service in the last five minutes goes last, whatever its counts.
 
-A task counts on its node from the moment it is created until its desired state passes `Running`. Here is the second try, slot by slot, in the order the update went, with `order: start-first`: the old task keeps running, and counting, until its replacement is healthy. node1 always has one task more in all, the registry.
+A task counts on its node from the moment it is created until its desired state passes `Running`. Here is the try above, slot by slot, in the order that update went, with `order: start-first`: the old task keeps running, and counting, until its replacement is healthy. node1 always has one task more in all, the registry. Read it as a trace of one run, not a rule -- the slots are not replaced in a fixed order, and each row's counts depend on whether the previous slot's old task has stopped yet, which is a matter of how quickly its replacement became healthy.
 
 | Slot | Old task on | Tasks of the service (node1, node2, node3) | Tasks in all | New task on |
 | --- | --- | --- | --- | --- |
@@ -405,7 +408,7 @@ A task counts on its node from the moment it is created until its desired state 
 
 When slot 2's old task stopped, node1 had none left. With start-first, the slot being replaced still counts on its old node, so the scheduler sees every node as busy as before, and cannot tell that moving the task off node1 leaves node1 empty.
 
-### Third try: stop-first
+### stop-first, the try that is not a matter of timing
 
 With `stop-first`, the old task's desired state becomes `Shutdown` before its replacement is placed, so it no longer counts. `--update-order` changes the order for this update and the ones after it:
 
@@ -498,7 +501,7 @@ With the watcher, that is the evidence requirement 6 asks for:
 
 - node3's Engine stopped, and started 22 seconds later;
 - the managers marked it `Down` and `Unreachable`, and the swarm, with two managers of three, moved its task to node2 in 18 seconds;
-- 106 requests during the outage, 554 through it and the first two rebalances, and 284 through the third, all answered;
+- 106 requests during the outage, 554 through it and the two `start-first` tries, and 284 through the `stop-first` one, all answered;
 - node3 back as a `Reachable` manager, and one task on each node, with the spec of the stack file.
 
 ```quiz
@@ -585,9 +588,20 @@ setup: |
   @include shared/release.sh
   @include shared/watch.sh
   cd /root/lab/release && ./watch.sh stop >/dev/null 2>&1; rm -f watch.log
-  # VXLAN interfaces left in the nodes' own namespaces by an Engine that stopped
+  # the drill needs a task running on node3, so the stack starts from nothing: three replicas on
+  # three idle nodes always spread one per node, while a stack an earlier lesson left running can
+  # have two slots on one node and none on node3, and then stopping node3 proves nothing
+  docker stack rm status >/dev/null 2>&1
+  for i in $(seq 1 30); do docker network ls -q --filter name=status_default | grep -q . || break; sleep 1; done
+  # VXLAN interfaces left in the nodes' own namespaces by an Engine that stopped. The stack is
+  # already gone, so none of these is carrying traffic
   for n in node2 node3; do for l in $(ssh -n $n ip -o link show type vxlan | cut -d: -f2); do ssh -n $n ip link delete $l; done; done
   @include shared/stack.sh
+  # and wait for the spread the drill assumes, rather than trusting it
+  for i in $(seq 1 60); do
+    [ "$(docker service ps status_status --filter desired-state=running --format '{{.Node}}' | sort -u | grep -c .)" = 3 ] && break
+    sleep 2
+  done
   docker node demote node2 node3 >/dev/null 2>&1
   date -u +%Y-%m-%dT%H:%M:%S > /root/lab/release/.drill-start
 checks:
@@ -600,15 +614,16 @@ checks:
     expect: |-
       API listen on /var/run/docker.sock
       Daemon shutdown complete
-  - name: One task on each node
-    run: docker service ps status_status --filter desired-state=running --format '{{.Node}} {{.CurrentState}}' | grep ' Running' | cut -d' ' -f1 | sort | xargs
+  - name: One task on each node, every one of them placed during the drill
+    run: |-
+      t=$(cat /root/lab/release/.drill-start) && docker service ps status_status --filter desired-state=running --format '{{.ID}} {{.Node}}' | while read id node; do c=$(docker inspect "$id" --format '{{.CreatedAt}}' | cut -c1-19 | tr " " T); awk -v c="$c" -v t="$t" 'BEGIN{exit !(c>t)}' && echo "$node"; done | sort | xargs
     expect: node1 node2 node3
     within: 60
-  - name: The update settings are stack.yaml's
-    run: docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.RollbackConfig.Order}}'
-    expect: start-first rollback start-first
-  - name: watch.sh has stopped
-    run: '[ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'
+  - name: A force update happened, and the settings are stack.yaml's again
+    run: docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.RollbackConfig.Order}} {{if gt .Spec.TaskTemplate.ForceUpdate 0}}forced{{else}}never forced{{end}}'
+    expect: start-first rollback start-first forced
+  - name: watch.sh ran and has stopped
+    run: '[ -s /root/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'
     expect: stopped
   - name: The service answered every request of the drill
     run: cd /root/lab/release && ./watch.sh report
