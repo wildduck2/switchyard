@@ -1,5 +1,6 @@
-# checkpoint 3: compose.yaml from "Compose the stack"
+# checkpoint 3: compose.yaml from "Compose the stack" (restored, so a re-prepare resets it)
 cd /root/lab/m12
-[ -f compose.yaml ] || cat > compose.yaml <<'EOF'
+cat > compose.yaml <<'EOF'
 @include compose-basic.yaml
 EOF
+docker compose up -d --wait >/dev/null 2>&1; true

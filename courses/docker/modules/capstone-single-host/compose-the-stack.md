@@ -115,20 +115,63 @@ explain: That tag is what Lesson 5 pushes to the registry.
 
 ## Start it
 
+Compose prints every state change as its own line. After the network and volume lines come the containers, and they are worth reading closely — the dependency chain is right there in the output:
+
 ```console
 $ cd /root/lab/m12
 $ docker compose up -d --wait
+ Network capstone_back Creating
+ Volume capstone_cache-data Creating
+ Network capstone_front Creating
+ Volume capstone_cache-data Created
+ Network capstone_front Created
+ Network capstone_back Created
+ Container capstone-cache-1 Creating
+ Container capstone-cache-1 Created
+ Container capstone-api-1 Creating
+ Container capstone-api-1 Created
+ Container capstone-web-1 Creating
+ Container capstone-web-1 Created
+ Container capstone-cache-1 Starting
+ Container capstone-cache-1 Started
+ Container capstone-cache-1 Waiting
+ Container capstone-cache-1 Healthy
+ Container capstone-api-1 Starting
+ Container capstone-api-1 Started
+ Container capstone-api-1 Waiting
+ Container capstone-api-1 Healthy
+ Container capstone-web-1 Starting
+ Container capstone-web-1 Started
+ Container capstone-web-1 Waiting
+ Container capstone-api-1 Waiting
+ Container capstone-cache-1 Waiting
+ Container capstone-web-1 Healthy
  Container capstone-cache-1 Healthy
  Container capstone-api-1 Healthy
- Container capstone-web-1 Healthy
+```
+
+All three containers are **created** up front, then started one at a time: `cache` starts, Compose *waits* for its healthcheck, and only when it reports `Healthy` does `api` start — then the same again before `web`. That `Waiting` between `Started` and `Healthy` is `condition: service_healthy` doing its work; with the short `depends_on` form there would be no `Waiting` line at all.
+
+The last three lines are `--wait` itself, re-checking all three services after everything is up, which is why they appear in a different order from the startup. Do not read the order of *those* lines as the start order; read the clock instead:
+
+```console
+$ for c in capstone-cache-1 capstone-api-1 capstone-web-1; do echo "$c $(docker inspect -f '{{.State.StartedAt}}' $c)"; done
+capstone-cache-1 2026-10-06T01:53:00.544500138Z
+capstone-api-1 2026-10-06T01:53:02.17308868Z
+capstone-web-1 2026-10-06T01:53:03.778201583Z
+```
+
+Cache, then api 1.6 seconds later, then web 1.6 seconds after that: the plan's chain, each step costing one healthcheck interval. `--wait` returns only when every service runs and every healthcheck passes, and exits non-zero otherwise, which is what makes it safe in a script.
+
+```console
 $ docker compose ps
 NAME               IMAGE                COMMAND                  SERVICE   CREATED         STATUS                   PORTS
 capstone-api-1     capstone/api:1.0.0   "python app.py"          api       4 seconds ago   Up 2 seconds (healthy)   8000/tcp
-capstone-cache-1   redis:alpine         "docker-entrypoint.s…"   cache     4 seconds ago   Up 4 seconds (healthy)   6379/tcp
+capstone-cache-1   redis:alpine         "docker-entrypoint.s…"   cache     4 seconds ago   Up 3 seconds (healthy)   6379/tcp
 capstone-web-1     nginx:alpine         "/docker-entrypoint.…"   web       4 seconds ago   Up Less than a second    0.0.0.0:8100->80/tcp, [::]:8100->80/tcp
 ```
 
-The order is the plan's dependency chain: `cache` starts and turns healthy, then `api`, then `web`. `--wait` returns only when all of them run and every healthcheck passes, and exits with an error otherwise, which makes it safe in scripts. The whole stack is up in about four seconds, thanks to the start intervals.
+The whole stack is up in about four seconds, thanks to the one-second start intervals; with the default ten-second interval the same three healthchecks would have taken half a minute. Only `web` lists a host port — the other two show bare container ports, reachable on the networks and nowhere else.
 
 ```console
 $ curl -s localhost:8100/hits
@@ -166,10 +209,21 @@ $ docker compose exec cache nc -z -w 2 1.1.1.1 80; echo $?
 $ docker network inspect -f '{{.Internal}}' capstone_back
 true
 $ docker inspect -f '{{json .Config.Env}}' capstone-api-1
-["REDIS_HOST=cache","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","PYTHON_VERSION=3.12.11","LANG=C.UTF-8","PYTHONDONTWRITEBYTECODE=1","PYTHONUNBUFFERED=1"]
+["REDIS_HOST=cache","PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","LANG=C.UTF-8","GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305","PYTHON_VERSION=3.12.15","PYTHON_SHA256=c2c4321961fab0fb999d66e0cecf521c2ab3994c7992873ea99e306c1094fd5a","PYTHONDONTWRITEBYTECODE=1","PYTHONUNBUFFERED=1"]
 ```
 
-`web` cannot even resolve `cache`; `api` reaches it; `cache` cannot get out; and the token is in no environment variable. Each line maps back to a requirement of the brief.
+`web` cannot even resolve `cache`, because `cache` is not on any network `web` is on and Docker's DNS only answers for names a container shares a network with; `api` reaches it; and `cache` cannot get out, because `back` has no gateway.
+
+The environment is the interesting one. `REDIS_HOST=cache` is ours; everything after it comes from `python:3.12-alpine`, and that list changes whenever the base image is rebuilt — `PYTHON_VERSION` and the `GPG_KEY` and `PYTHON_SHA256` the image used to verify its own download are not things to memorise. What matters is what is **not** there, and that is better asserted than eyeballed:
+
+```console
+$ docker inspect -f '{{json .Config.Env}}' capstone-api-1 | grep -cF "$(tr -d '\n' < secrets/api_token.txt)"
+0
+$ docker compose exec api cat /run/secrets/api_token | wc -c
+41
+```
+
+Zero occurrences of the token in the environment, and the same 41 bytes readable at `/run/secrets/api_token` — in the filesystem, where only this container's user can read it, rather than in a variable that `docker inspect` prints to anyone and every child process inherits. Each line here maps back to a requirement of the brief.
 
 ```quiz
 id: service-healthy
@@ -220,6 +274,7 @@ goal: |
 setup: |
   @include shared/files.sh
   @include shared/image.sh
+  cd /root/lab/m12 && docker compose down -v >/dev/null 2>&1; rm -f compose.yaml
 checks:
   - name: Hits count up through the proxy, and the secret is loaded
     run: a=$(curl -s localhost:8100/hits | jq -r .hits); b=$(curl -s localhost:8100/hits | jq -r .hits); [ "$b" -gt "$a" ] 2>/dev/null && echo counting; curl -s localhost:8100/healthz | jq -r .secret_loaded
