@@ -598,7 +598,7 @@ modules:
     lessons:
       - id: rootless-mode
         title: "Rootless mode"
-        objective: "Run the daemon and its containers as an ordinary user, and know what that costs."
+        objective: "Run the daemon and its containers as an ordinary user with RootlessKit, trace its namespaces and published ports, and know each limit and its workaround."
       - id: userns-remap
         title: "User namespace remapping"
         objective: "Map container root to an unprivileged host range with `userns-remap`."

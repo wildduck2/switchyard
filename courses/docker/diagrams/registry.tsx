@@ -32,7 +32,7 @@ import {
 } from "./buildkit"
 import { BuildDrivers, CacheBackends, CrossCompile, GcRules, ImagetoolsMerge, NamedContexts } from "./multi-platform"
 import { BakeChain, BakeFiles, BakeLayers, BakeMatrix, BakeVariables } from "./bake"
-import { AuthzFlow, EciBoundary, IccBridge, RootlessMode, UsernsRemap } from "./engine-hardening"
+import { AuthzFlow, EciBoundary, IccBridge, RootlessMode, RootlessNetwork, UsernsRemap } from "./engine-hardening"
 import { CommitSnapshot, ImageAnatomy, PushPull } from "./images"
 import { ComposeEnv, ComposeMerge, ComposeModel, ComposeOptionSources, ComposeRecreate, StartupOrder } from "./compose"
 import {
@@ -225,6 +225,7 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "bake-matrix": BakeMatrix,
   "bake-chain": BakeChain,
   "rootless-mode": RootlessMode,
+  "rootless-network": RootlessNetwork,
   "userns-remap": UsernsRemap,
   "icc-bridge": IccBridge,
   "authz-flow": AuthzFlow,
