@@ -369,30 +369,29 @@ docker run -d --name r-rw --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-rec
 ```
 
 ```text
-$ grep subtmp /proc/self/mountinfo | cut -d' ' -f5,6,9
-/root/lab/b/tree/inner rw,relatime tmpfs
-invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'bind-propagation=rprivate' to be specified in conjunction
-
-Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
-
-Run 'docker run --help' for more information
-```
-
-- **`r-v`**, **`r-enabled`**: the submount is there, and read-only too. "If the bind mount is read-only, the Docker Engine makes a best-effort attempt at making the submounts read-only as well. This is referred to as recursive read-only mounts. Recursive read-only mounts require Linux kernel version 5.12 or later" (from the docs). node1's kernel is 6.12.
-- **`r-disabled`**: **no submount**: `/t/inner` is the empty directory under the tmpfs, read-only like the rest.
-- **`r-writable`**: the submount, writable, under a read-only `/t`.
-- **`r-rw`**: no submount, and the directory under it is writable.
-
-The options Docker hands runc:
-
-```text
 $ for c in r-v r-enabled r-disabled r-writable r-readonly r-rw; do printf '%-11s ' $c; docker exec $c sh -c 'touch /t/inner/w 2>/dev/null && echo -n "inner writable  " || echo -n "inner read-only "; grep -q " /t/inner " /proc/self/mountinfo && echo submount || echo "no submount"'; done
 r-v         inner read-only submount
 r-enabled   inner read-only submount
 r-disabled  inner read-only no submount
 r-writable  inner writable  submount
-r-readonly  Error response from daemon: No such container: r-readonly
+r-readonly  inner read-only submount
 r-rw        inner writable  no submount
+```
+
+- **`r-v`**, **`r-enabled`**: the submount is there, and read-only too. "If the bind mount is read-only, the Docker Engine makes a best-effort attempt at making the submounts read-only as well. This is referred to as recursive read-only mounts. Recursive read-only mounts require Linux kernel version 5.12 or later" (from the docs). node1's kernel is 6.12.
+- **`r-disabled`**: **no submount**: `/t/inner` is the empty directory under the tmpfs, read-only like the rest.
+- **`r-writable`**: the submount, writable, under a read-only `/t`.
+- **`r-readonly`**: the submount, read-only, and Docker refuses to start the container if it cannot make it so (below).
+- **`r-rw`**: no submount, and the directory under it is writable.
+
+The options Docker hands runc:
+
+```text
+$ for c in r-v r-enabled r-writable r-disabled; do C=$(docker inspect -f '{{.Id}}' $c); echo "$c $(jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json)"; done
+r-v ["rbind","rro","rprivate"]
+r-enabled ["rbind","rro","rprivate"]
+r-writable ["rbind","ro","rprivate"]
+r-disabled ["bind","rro","rprivate"]
 ```
 
 - **`rbind`**: a recursive bind, with the submounts. **`bind`** for `disabled`.
@@ -435,11 +434,9 @@ From the source, `daemon/oci_linux.go`:
 `supportsRecursivelyReadOnly` checks the kernel and the runtime. With `enabled`, an old kernel gives `ro`, silently; with `readonly`, it is an error. `docker inspect` records the choice in **`BindOptions`**:
 
 ```text
-$ for c in r-v r-enabled r-writable r-disabled; do C=$(docker inspect -f '{{.Id}}' $c); echo "$c $(jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json)"; done
-r-v ["rbind","rro","rprivate"]
-r-enabled ["rbind","rro","rprivate"]
-r-writable ["rbind","ro","rprivate"]
-r-disabled ["bind","rro","rprivate"]
+$ docker inspect -f '{{json .HostConfig.Mounts}}' r-writable | jq -c '.[0].BindOptions'; docker inspect -f '{{json .HostConfig.Mounts}}' r-disabled | jq -c '.[0].BindOptions'
+{"ReadOnlyNonRecursive":true}
+{"NonRecursive":true}
 ```
 
 `ReadOnlyNonRecursive` for `writable`, `NonRecursive` for `disabled`. And `readonly`:
@@ -465,9 +462,17 @@ Run 'docker run --help' for more information
 `bind-recursive=readonly` needs **`bind-propagation=rprivate`** as well, which the docs don't mention.
 
 ```text
-$ docker inspect -f '{{json .HostConfig.Mounts}}' r-writable | jq -c '.[0].BindOptions'; docker inspect -f '{{json .HostConfig.Mounts}}' r-disabled | jq -c '.[0].BindOptions'
-{"ReadOnlyNonRecursive":true}
-{"NonRecursive":true}
+$ docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly alpine:3.22 true; docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-nonrecursive alpine:3.22 sh -c 'grep -c " /t/inner " /proc/self/mountinfo'
+invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'readonly' to be specified in conjunction
+
+Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+
+Run 'docker run --help' for more information
+invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,bind-nonrecursive" for "--mount" flag: bind-nonrecursive is deprecated, use bind-recursive=disabled instead
+
+Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+
+Run 'docker run --help' for more information
 ```
 
 - Without **`ro`**: `requires 'readonly' to be specified in conjunction`.
@@ -585,16 +590,20 @@ The docs' examples:
 $ docker run --rm --mount type=bind,src=.,dst=/project,ro,bind-propagation=rshared alpine:3.22 sh -c 'ls /project; grep " /project " /proc/self/mountinfo | cut -d" " -f5-7'
 readme
 /project ro,relatime shared:9
+$ docker run --rm -v .:/project:ro,rshared alpine:3.22 ls /project
+readme
 ```
 
 Both work, on node1, with `.` as the source. The docs' other example mounts `target` at `/app` and again at `/app2` with `ro,rslave`, then says: "Now if you create `/app/foo/`, `/app2/foo/` also exists." That is true for any two mounts of the same directory, as the first section showed; propagation is about **mounts** created under them.
 
 ```text
-$ docker run --rm -v .:/project:ro,rshared alpine:3.22 ls /project
-readme
+$ docker run --rm --mount type=bind,src=/root/lab/b/proj,dst=/p,bind-propagation=rshared,ro alpine:3.22 true; docker run --rm -v /root/lab/b/proj:/p:shared,rslave alpine:3.22 true
+docker: Error response from daemon: invalid mode: shared,rslave
+
+Run 'docker run --help' for more information
 ```
 
-One propagation mode per mount: **`invalid mode: shared,rslave`**.
+The first command, with one mode, runs and prints nothing. Two modes on one mount: **`invalid mode: shared,rslave`**.
 
 ```quiz
 id: propagation
@@ -624,15 +633,9 @@ pattern: '^docker (container )?run -d -v /media:/media:(rslave|slave|rshared) al
 A bind mount from Docker's own directory is treated apart:
 
 ```text
-$ docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly alpine:3.22 true; docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-nonrecursive alpine:3.22 sh -c 'grep -c " /t/inner " /proc/self/mountinfo'
-invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'readonly' to be specified in conjunction
-
-Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
-
-Run 'docker run --help' for more information
-invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,bind-nonrecursive" for "--mount" flag: bind-nonrecursive is deprecated, use bind-recursive=disabled instead
-
-Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+$ docker run -d --name inroot -v /var/lib/docker/volumes:/vols:ro alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{range .Mounts}}{{.Source}} Propagation={{.Propagation}}{{end}}' inroot; docker run --rm --mount type=bind,src=/var/lib/docker/volumes,dst=/vols,bind-propagation=rprivate alpine:3.22 true
+/var/lib/docker/volumes Propagation=rslave
+docker: Error response from daemon: invalid mount config: must use either propagation mode "rslave" or "rshared" when mount source is within the daemon root, daemon root: "/var/lib/docker", bind mount source: "/var/lib/docker/volumes", propagation: "rprivate"
 
 Run 'docker run --help' for more information
 ```
@@ -701,9 +704,11 @@ The comment says why: a private copy of a mount from the daemon's root would hol
 (from the docs). node1 has no SELinux:
 
 ```text
-$ docker run -d --name inroot -v /var/lib/docker/volumes:/vols:ro alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{range .Mounts}}{{.Source}} Propagation={{.Propagation}}{{end}}' inroot; docker run --rm --mount type=bind,src=/var/lib/docker/volumes,dst=/vols,bind-propagation=rprivate alpine:3.22 true
-/var/lib/docker/volumes Propagation=rslave
-docker: Error response from daemon: invalid mount config: must use either propagation mode "rslave" or "rshared" when mount source is within the daemon root, daemon root: "/var/lib/docker", bind mount source: "/var/lib/docker/volumes", propagation: "rprivate"
+$ docker run --rm -v /root/lab/b/proj:/p:z alpine:3.22 true && docker create --name zz -v /root/lab/b/proj:/p:Z alpine:3.22 >/dev/null && docker inspect -f '{{range .Mounts}}Mode={{.Mode}}{{end}}' zz; docker run --rm --mount type=bind,src=/root/lab/b/proj,dst=/p,z alpine:3.22 true
+Mode=Z
+invalid argument "type=bind,src=/root/lab/b/proj,dst=/p,z" for "--mount" flag: invalid field 'z' must be a key=value pair
+
+Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
 
 Run 'docker run --help' for more information
 ```

@@ -43,7 +43,6 @@ $ mkdir -p /root/lab/site/v1 && cd /root/lab/site && printf "FROM nginx:alpine\n
 FROM nginx:alpine
 RUN echo v1 > /usr/share/nginx/html/index.html
 sha256:c21714872f0004e32875ab6e4de347e1b44dab4125508ebe06834f702facd4ca
-@@sw4#2
 ```
 
 - **`127.0.0.1:5000/site:1`**: the name says where the image will be pushed later, a registry on port 5000 of the local machine. Nothing is pushed yet: `docker build` stores the image only on node1.
@@ -54,7 +53,6 @@ $ docker image ls 127.0.0.1:5000/site; ssh -n node2 docker image ls 127.0.0.1:50
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 127.0.0.1:5000/site:1   c21714872f00         93MB         26.3MB
 IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
-@@sw4#3
 ```
 
 node1 has it; node2's list is empty. Now create a service from it, with three replicas:
@@ -77,7 +75,6 @@ early.2 node2 Rejected 14 seconds ago "failed to resolve reference "…"
 early.3 node2 Rejected 4 seconds ago "failed to resolve reference "…"
 early.3 node3 Rejected 9 seconds ago "failed to resolve reference "…"
 early.3 node3 Rejected 14 seconds ago "failed to resolve reference "…"
-@@sw4#4
 ```
 
 - **`image … could not be accessed on a registry to record its digest`**: a warning from the client. Before `docker service create` sends the service, the CLI asks the registry which digest the tag points to, so the service can be **pinned** to it (the next section). There is no registry at `127.0.0.1:5000` yet, so the client prints this (from the source, docker `client/service_create.go`) and sends the tag as it is:
@@ -144,7 +141,6 @@ verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service 0vnvx41l24ol2zmk7cn1gpics converged
 {}
 {}
-@@sw4#5
 ```
 
 - **`--publish 5000:5000`**: publishes the registry through the routing mesh (the previous lesson), so **every** node answers on port 5000, wherever the registry's one task runs.
@@ -155,7 +151,6 @@ And `127.0.0.1` is the address every node uses. *Registry TLS and authentication
 ```text
 $ ssh -n node2 docker pull node1:5000/site:1
 Error response from daemon: failed to resolve reference "node1:5000/site:1": failed to do request: Head "https://node1:5000/v2/site/manifests/1": http: server gave HTTP response to HTTPS client
-@@sw4#9
 ```
 
 - **`Head "https://node1:5000/v2/site/manifests/1"`**: node2 tried HTTPS, because `node1` is not a loopback address.
@@ -178,7 +173,6 @@ d766d06974fa: Pushed
 e86222d9729a: Pushed
 1efec2485f45: Pushed
 1: digest: sha256:c21714872f0004e32875ab6e4de347e1b44dab4125508ebe06834f702facd4ca size: 856
-@@sw4#6
 ```
 
 - **11 layers `Pushed`**: `nginx:alpine`'s layers plus the one the `RUN` line made.
@@ -193,7 +187,6 @@ early.2 node1 Running 8 seconds ago
 early.3 node1 Running 8 seconds ago
 127.0.0.1:5000/site:1
 early
-@@sw4#7
 ```
 
 All three tasks run, **all on node1**. The image could be pulled everywhere by then, yet the scheduler kept away from node2 and node3, because each had failed this service at least five times in the last five minutes (from the source, swarmkit `manager/scheduler/scheduler.go`):
@@ -243,7 +236,6 @@ sha256:e35011ff97a0102cd9b909af2f3da57483077a2f9c11b0b8133dd9bf3c7fcd32
 sha256:93bf98fe85298d41c680637722a52a0669ab71b9ad21f3162d967ab4c1bef711
 127.0.0.1:5000/site:3
 {"name":"site","tags":["1","2","3"]}
-@@sw4#8
 ```
 
 - **`FROM nginx:alpine` / `CMD ["false"]`**: v3's Dockerfile, printed by `cat`.
@@ -286,7 +278,6 @@ verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service j9vax8m3q7yfenzhn2zdxp5t9 converged
 127.0.0.1:5000/site:1@sha256:c21714872f0004e32875ab6e4de347e1b44dab4125508ebe06834f702facd4ca
 linux/arm64
-@@sw4#10
 ```
 
 - **`overall progress: 0 out of 3 tasks`** … **`verify: Service … converged`**: without `-d`, the CLI follows the tasks until they run, then waits 5 more seconds ("verify") to be sure they stay up.
@@ -341,7 +332,6 @@ RollbackConfig:
  Max failure ratio: 0
  Rollback order:    stop-first
 ContainerSpec:
-@@sw4#11
 ```
 
 - **`Parallelism: 1`**: how many tasks are replaced at the same time. `0` means all of them at once.
@@ -397,7 +387,6 @@ verify: Waiting 3 seconds to verify that tasks are stable...
 verify: Waiting 2 seconds to verify that tasks are stable...
 verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service site converged
-@@sw4#12
 ```
 
 - **`--update-delay 5s`**: changes the policy and starts the update in one command. Both apply to this update.
@@ -410,7 +399,6 @@ What the 110 requests saw:
 $ uniq -c /root/lab/poll.txt | awk '{printf "%s×%s ", $1, $2} END {print ""}'; grep -c ERR /root/lab/poll.txt
 20×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 19×v2
 0
-@@sw4#13
 ```
 
 - **`20×v1`**: before the first task changed.
@@ -433,7 +421,6 @@ site.2 127.0.0.1:5000/site:2 node1 Running Running 22 seconds ago
 site.2 127.0.0.1:5000/site:1 node1 Shutdown Shutdown 23 seconds ago
 site.3 127.0.0.1:5000/site:2 node3 Running Running 14 seconds ago
 site.3 127.0.0.1:5000/site:1 node3 Shutdown Shutdown 14 seconds ago
-@@sw4#14
 ```
 
 - **`Running`** and **`Shutdown`** for each of `site.1`, `site.2`, `site.3`: each **slot** has its new task and the old one it replaced. The old tasks stay in the list as history, up to the swarm's task history limit ([[swarm-operations]]).
@@ -449,7 +436,6 @@ slot 3 127.0.0.1:5000/site:1 created 19:23:52 shutdown since 19:24:10
 slot 2 127.0.0.1:5000/site:2 created 19:23:58 running since 19:24:02
 slot 3 127.0.0.1:5000/site:2 created 19:24:07 running since 19:24:11
 slot 1 127.0.0.1:5000/site:2 created 19:24:16 running since 19:24:19
-@@sw4#15
 ```
 
 - **slot 2 first**: the new task was created at `19:23:58`, the old one stopped at `19:24:01`, the new one ran from `19:24:02`.
@@ -462,7 +448,6 @@ $ docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' site; d
 127.0.0.1:5000/site:2
 127.0.0.1:5000/site:1@sha256:c21714872f0004e32875ab6e4de347e1b44dab4125508ebe06834f702facd4ca
 updating | update in progress | 2026-10-05 19:23:58.462754918 +0000 UTC | <nil>
-@@sw4#16
 ```
 
 - **`Spec … 127.0.0.1:5000/site:2`**: the new spec.
@@ -569,7 +554,6 @@ replaced  --env-add COLOR=blue
 replaced  --publish-add 8083:8080
 replaced  --publish-rm 8080
 replaced  --force
-@@sw4#17
 ```
 
 - **kept**: the policy (`--update-parallelism`, `--update-delay`), `--replicas`, a service label (`--label-add`), and a placement constraint every current node already meets.
@@ -632,7 +616,6 @@ $ docker service update -q --update-parallelism 1 --update-order stop-first --fo
 slot 1: old shutdown at 19:25:53.678, new running at 19:25:54.042
 slot 2: old shutdown at 19:25:49.957, new running at 19:25:50.288
 slot 3: old shutdown at 19:25:57.431, new running at 19:25:57.806
-@@sw4#18
 ```
 
 - **`--update-parallelism 1`**: back to one at a time; the previous step had set it to 0.
@@ -647,7 +630,6 @@ $ docker service update -q --update-order start-first --force site >/dev/null; d
 slot 1: old shutdown at 19:26:07.445, new running at 19:26:03.953
 slot 2: old shutdown at 19:26:06.991, new running at 19:26:03.483
 slot 3: old shutdown at 19:26:07.808, new running at 19:26:04.435
-@@sw4#19
 ```
 
 - **`new running at 19:26:03.483`**, **`old shutdown at 19:26:06.991`**: the new task ran first, and the old one stopped about 3.5 seconds later. For a while the slot had **two** tasks, so the service briefly runs one task more than its replicas.
@@ -727,7 +709,6 @@ site.3 Running 3 seconds ago
 after 18 s:
 site.2 Running less than a second ago
 site.3 Running 9 seconds ago
-@@sw4#20
 ```
 
 - **`--health-cmd 'wget -qO /dev/null http://127.0.0.1/ || exit 1'`**: the check, run inside the container: fetch the page, exit 1 if it fails.
@@ -742,7 +723,6 @@ After 12 more seconds the update is still in progress, and node2 shows the healt
 $ sleep 12; docker service inspect -f '{{.UpdateStatus.State}}' site; ssh -n node2 "docker ps --filter label=com.docker.swarm.service.name=site --format '{{.Names}} {{.Status}}'"
 updating
 site.3.mo5mxga0j9p48vfohh9at6a0z Up 26 seconds (healthy)
-@@sw4#21
 ```
 
 - **`updating`**: each task now needs its first healthy check (about 5 s) before the next starts.
@@ -796,7 +776,6 @@ overall progress: 0 out of 3 tasks
 2/3:
 3/3:
 overall progress: 0 out of 3 tasks
-@@sw4#22
 ```
 
 - **`service update paused: update paused due to failure or early termination of task ownh167…`**: the CLI's error, printed before the progress lines it had already queued. The first new task exited with code 1, and the managers paused the update.
@@ -819,7 +798,6 @@ UpdateStatus:
  State:		paused
  Started:	3 seconds ago
  Message:	update paused due to failure or early termination of task ownh167uwi5wrej0w9af52d32
-@@sw4#23
 ```
 
 - **`site.2 … site:3 Shutdown Failed … "task: non-zero exit (1)"`**: the first replacement, which failed.
@@ -890,7 +868,6 @@ verify: Waiting 3 seconds to verify that tasks are stable...
 verify: Waiting 2 seconds to verify that tasks are stable...
 verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service site converged
-@@sw4#24
 ```
 
 - **`rollback: manually requested rollback`**: the managers' status message for a rollback you asked for.
@@ -903,7 +880,6 @@ $ docker service inspect -f 'spec {{.Spec.TaskTemplate.ContainerSpec.Image}}' si
 spec 127.0.0.1:5000/site:2
 previous 127.0.0.1:5000/site:3
 rollback_completed: rollback completed
-@@sw4#25
 ```
 
 - **`spec … site:2`**: v2 again.
@@ -955,7 +931,6 @@ $ docker service rollback -d site; sleep 12; docker service inspect -f 'spec {{.
 site
 spec 127.0.0.1:5000/site:3
 rollback_paused: update paused due to failure or early termination of task h7jxgczc5jsostp8xvv8n6v81
-@@sw4#26
 ```
 
 - **`spec … site:3`**: the broken version again.
@@ -968,7 +943,6 @@ $ docker service update -q --image 127.0.0.1:5000/site:2 site; docker service in
 site
 completed
 other flags may not be combined with --rollback
-@@sw4#27
 ```
 
 - **`completed`**: after the update to v2.
@@ -1013,7 +987,6 @@ site
 spec 127.0.0.1:5000/site:3
 previous 127.0.0.1:5000/site:3
 paused: update paused due to failure or early termination of task 3kb87r2xtc4ted20fj2hoxpsk
-@@sw4#28
 ```
 
 - **`paused`**: the update to v3 failed and paused.
@@ -1064,7 +1037,6 @@ verify: Waiting 3 seconds to verify that tasks are stable...
 verify: Waiting 2 seconds to verify that tasks are stable...
 verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service site converged
-@@sw4#29
 ```
 
 - **`site`** twice: the two updates, the first one quiet.
@@ -1132,7 +1104,6 @@ verify: Waiting 2 seconds to verify that tasks are stable...
 verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service site converged
 rollback: rollback completed
-@@sw4#30
 ```
 
 - **`2/3: task: non-zero exit (1)`**, again and again: the CLI's progress for slot 2. In a terminal these lines are redrawn in place; piped, each redraw is a new line.
@@ -1147,7 +1118,6 @@ $ docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}} {{.Spec.
 rollback_completed: rollback completed
 <nil>
 Error response from daemon: rpc error: code = FailedPrecondition desc = service j9vax8m3q7yfenzhn2zdxp5t9 does not have a previous spec
-@@sw4#31
 ```
 
 - **`site:2 rollback`**: v2, with the failure action still `rollback`.
@@ -1179,7 +1149,6 @@ $ docker service update -q --update-failure-action pause site; docker service up
 site
 127.0.0.1:5000/site:2 pause
 rollback_completed
-@@sw4#32
 ```
 
 - **`site:2 pause`**: the update was rolled back, so the `rollback` given in the same command applied: the managers read the policy from the new spec.
@@ -1196,7 +1165,6 @@ So a failure action is part of the spec like everything else: set it in its own 
 $ docker service update -d --update-max-failure-ratio 0.5 --image 127.0.0.1:5000/site:3 site >/dev/null; sleep 15; docker service inspect -f '{{.UpdateStatus.State}}: {{.UpdateStatus.Message}}' site; docker service ps -f desired-state=running site --format '{{.Name}} {{.Image}} {{.CurrentState}}'
 paused: update paused due to failure or early termination of task peoclh45rqucens5zkeoslf8m
 site.1 127.0.0.1:5000/site:2 Running about a minute ago
-@@sw4#33
 ```
 
 - **`paused: … task peoclh45…`**: the first failure was 1 of 3, 0.33, not more than 0.5, so the update went on. The second was 2 of 3, 0.67, and the update paused.
@@ -1210,7 +1178,6 @@ site
 completed: update completed
 ID             NAME      MODE         REPLICAS   IMAGE                   PORTS
 j9vax8m3q7yf   site      replicated   0/3        127.0.0.1:5000/site:3   *:8082->80/tcp
-@@sw4#34
 ```
 
 - **`site`**: the first, quiet update back to v2 (and ratio 0).
@@ -1250,7 +1217,6 @@ ID             NAME      MODE         REPLICAS   IMAGE                   PORTS
 j9vax8m3q7yf   site      replicated   3/3        127.0.0.1:5000/site:2   *:8082->80/tcp
 site
 {"Parallelism":0,"FailureAction":"pause","Monitor":2000000000,"MaxFailureRatio":0,"Order":"start-first"}
-@@sw4#35
 ```
 
 - **`3/3 … site:2`**: the rollback worked.
@@ -1288,7 +1254,6 @@ Error response from daemon: rpc error: code = InvalidArgument desc = Jobs may no
 once
 {"Parallelism":1,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0,"Order":"stop-first"} {"Parallelism":1,"Delay":5000000000,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0,"Order":"stop-first"}
 once
-@@sw4#36
 ```
 
 - **`Jobs may not have an update config`**: `--update-delay` on a job is refused by the managers (`InvalidArgument`).
@@ -1332,7 +1297,6 @@ The service runs `127.0.0.1:5000/site:2`, by tag, since the CLI did not pin it. 
 $ cd /root/lab/site && mkdir -p v2b && printf "FROM nginx:alpine\nRUN echo v2-rebuilt > /usr/share/nginx/html/index.html\n" > v2b/Dockerfile && docker build -q -t 127.0.0.1:5000/site:2 v2b && docker push -q 127.0.0.1:5000/site:2
 sha256:8e87ce4b8ffe89874103762e7b10c3241e0998a7057c6f7e0517161117a07dff
 127.0.0.1:5000/site:2
-@@sw4#37
 ```
 
 - **`sha256:8e87ce4b…`**: a new image ID; the tag `2` in the registry now points to it.
@@ -1349,7 +1313,6 @@ node3: v2
 site.1 127.0.0.1:5000/site:2 node2
 site.2 127.0.0.1:5000/site:2 node1
 site.3 127.0.0.1:5000/site:2 node3
-@@sw4#38
 ```
 
 - **`127.0.0.1:5000/site:2`**: the spec, a tag.

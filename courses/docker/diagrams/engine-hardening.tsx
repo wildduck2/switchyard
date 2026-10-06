@@ -62,6 +62,64 @@ export function RootlessMode({ caption }: { caption?: string }) {
   )
 }
 
+/** rootless networking with --detach-netns: the daemon and the port listener on the node, the containers in a namespace of their own */
+export function RootlessNetwork({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 760 300"
+      label="With --detach-netns, dockerd, RootlessKit's port listener and slirp4netns run in node1's own network namespace, as dev. The containers, docker0 and tap0 are in a detached namespace. A published port is accepted by rootlesskit on node1 and handed to 127.0.0.1:8081 in the detached namespace, where a DNAT rule or docker-proxy passes it to the container. Outbound traffic leaves through tap0 to slirp4netns, which sends it from node1 as dev"
+      caption={caption}
+    >
+      <Box x={10} y={10} w={360} h={280} tone="muted" label="node1's network namespace" align="top" />
+      <Box x={30} y={56} w={140} h={54} tone="plain" label="eth0" sub="172.19.0.3" />
+      <Box x={190} y={56} w={160} h={54} tone="accent" label="rootlesskit" sub="listens on :8081" />
+      <Box x={30} y={146} w={140} h={54} tone="plain" label="dockerd" sub="pulls from here" />
+      <Box x={190} y={146} w={160} h={54} tone="plain" label="slirp4netns" sub="TCP/IP in user space" />
+      <Text x={190} y={238} muted size={11}>
+        --net=host containers listen here too
+      </Text>
+      <Text x={190} y={258} muted mono size={11}>
+        everything here runs as dev
+      </Text>
+      <Box x={390} y={10} w={360} h={280} tone="muted" label="the detached namespace" align="top" />
+      <Box x={570} y={56} w={160} h={54} tone="accent" label="127.0.0.1:8081" sub="DNAT or docker-proxy" />
+      <Box x={410} y={146} w={140} h={54} tone="plain" label="tap0" sub="10.0.2.100" />
+      <Box x={410} y={222} w={140} h={54} tone="plain" label="docker0" sub="172.17.0.1" />
+      <Box x={590} y={222} w={140} h={54} tone="success" label="web" sub="172.17.0.2:80" />
+      <Arrow
+        points={[
+          [350, 83],
+          [570, 83],
+        ]}
+        label="a published port"
+        labelAt={[460, 70]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [660, 110],
+          [660, 222],
+        ]}
+        tone="success"
+      />
+      <Arrow
+        points={[
+          [480, 222],
+          [480, 200],
+        ]}
+      />
+      <Arrow
+        points={[
+          [410, 173],
+          [350, 173],
+        ]}
+        label="outbound"
+        labelAt={[380, 160]}
+      />
+    </Figure>
+  )
+}
+
 /** userns-remap: container UIDs land in the remap user's range, and the host's own IDs show as nobody */
 export function UsernsRemap({ caption }: { caption?: string }) {
   const rows = [

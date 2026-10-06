@@ -111,7 +111,6 @@ inactive
 bridge bridge local
 host host local
 none null local
-@@sw1#2
 ```
 
 - **`inactive`**: `.Swarm.LocalNodeState` from `docker info`. The other values are `pending` (joining), `active`, `error` and `locked`.
@@ -125,7 +124,6 @@ The other nodes must reach a manager at an address it **advertises**. `docker sw
 $ ip -4 -o addr show eth0 | awk "{print \$2, \$4}"; ip addr add 10.99.0.1/24 dev eth0; docker swarm init; ip addr del 10.99.0.1/24 dev eth0
 eth0 172.19.0.3/16
 Error response from daemon: could not choose an IP address to advertise since this system has multiple addresses on interface eth0 (172.19.0.3 and 10.99.0.1) - specify one with --advertise-addr
-@@sw1#3
 ```
 
 - **`eth0 172.19.0.3/16`**: node1's one address, on the sandbox network.
@@ -176,12 +174,11 @@ To add a worker to this swarm, run the following command:
     docker swarm join --token SWMTKN-1-2d2pvp…-6zyb… 172.19.0.3:2377
 
 To add a manager to this swarm, run 'docker swarm join-token manager' and follow the instructions.
-@@sw1#4
 ```
 
-- **`current node (72kr1calp8cqwe2cwf0pezt2j)`**: node1's **node ID**, 25 random characters, the name the swarm uses for it.
+- **`current node (wdzd095w2d6vgogcelf412www)`**: node1's **node ID**, 25 random characters, the name the swarm uses for it.
 - **`is now a manager`**: the first manager, and with no other, the leader.
-- **`docker swarm join --token SWMTKN-1-2pqfib…-5m87… 172.19.0.3:2377`**: the command another Engine runs to join as a worker. Tokens are shortened in this lesson: a join token is a password. `172.19.0.3:2377` is the advertised address and the management port.
+- **`docker swarm join --token SWMTKN-1-2d2pvp…-6zyb… 172.19.0.3:2377`**: the command another Engine runs to join as a worker. Tokens are shortened in this lesson: a join token is a password. `172.19.0.3:2377` is the advertised address and the management port.
 - **`docker swarm join-token manager`**: the command that prints the other token, the one that makes managers.
 
 Running it again changes nothing:
@@ -189,7 +186,6 @@ Running it again changes nothing:
 ```text
 $ docker swarm init
 Error response from daemon: This node is already part of a swarm. Use "docker swarm leave" to leave this swarm and join another one.
-@@sw1#6
 ```
 
 ### What the node is now
@@ -220,11 +216,10 @@ $ docker info 2>/dev/null | sed -n '/^ Swarm:/,/^ Runtimes:/p' | sed '$d'
   Node Address: 172.19.0.3
   Manager Addresses:
    172.19.0.3:2377
-@@sw1#5
 ```
 
 - **`Swarm: active`**, **`Is Manager: true`**, and the **`NodeID`** from the init.
-- **`ClusterID: dck0gkw0ja8yw023ktyve6lao`**: the swarm's own ID. Every node of this swarm carries it in its certificate, below.
+- **`ClusterID: ze5kdobmukpu6he42k4ndcmpq`**: the swarm's own ID. Every node of this swarm carries it in its certificate, below.
 - **`Managers: 1`**, **`Nodes: 1`**: counts that only a manager shows.
 - **`Data Path Port: 4789`**: the UDP port overlay networks use between nodes ([[swarm-fundamentals]], *The routing mesh and overlay networks*). `--data-path-port` at init changes it.
 - **`Task History Retention Limit: 5`**: how many old tasks the swarm keeps per slot, which is the history `docker service ps` shows (*Services, tasks and scaling*).
@@ -247,7 +242,6 @@ ingress overlay swarm
 none null local
 [{"Subnet":"10.0.0.0/24","Gateway":"10.0.0.1"}] ingress=true
 [{"Subnet":"172.18.0.0/16","Gateway":"172.18.0.1"}] {"com.docker.network.bridge.enable_icc":"false","com.docker.network.bridge.enable_ip_masquerade":"true","com.docker.network.bridge.name":"docker_gwbridge"}
-@@sw1#7
 ```
 
 - **`ingress overlay swarm`**: an **overlay** network, spanning every node, with **`10.0.0.0/24`**. It carries published ports, the routing mesh. **`ingress=true`** marks it as that network; a swarm has at most one.
@@ -261,7 +255,6 @@ udp   UNCONN 0      0            0.0.0.0:4789       0.0.0.0:*
 udp   UNCONN 0      0                  *:7946             *:*
 tcp   LISTEN 0      4096               *:7946             *:*
 tcp   LISTEN 0      4096               *:2377             *:*
-@@sw1#8
 ```
 
 - **`tcp *:2377`**: cluster management, the managers' API. Only managers listen on it.
@@ -293,13 +286,12 @@ snap-v3-encrypted/
 wal-v3-encrypted/
 [{"node_id":"wdzd095w2d6vgogcelf412www","addr":"172.19.0.3:2377"}]
 {"LocalAddr":"172.19.0.3","RemoteAddr":"","ListenAddr":"0.0.0.0:2377","AdvertiseAddr":"172.19.0.3:2377","DataPathAddr":"","DefaultAddressPool":[],"SubnetSize":24,"DataPathPort":4789,"JoinInProgress":false}
-@@sw1#9
 ```
 
 - **`certificates/`**: the node's certificate and key, and the swarm's root CA certificate.
 - **`raft/`**: the Raft log (`wal-v3-encrypted`) and snapshots (`snap-v3-encrypted`), the whole cluster state. Only managers have it. Both are encrypted with a key the manager keeps; with `--autolock`, a key you keep instead.
 - **`worker/`**: the tasks this node runs, in `tasks.db`.
-- **`state.json`**: the managers this node knows, with their addresses: **`[{"node_id":"72kr…","addr":"172.19.0.3:2377"}]`**.
+- **`state.json`**: the managers this node knows, with their addresses: **`[{"node_id":"wdzd…","addr":"172.19.0.3:2377"}]`**.
 - **`docker-state.json`**: the addresses the init used: **`ListenAddr":"0.0.0.0:2377"`** (every interface), **`AdvertiseAddr":"172.19.0.3:2377"`**, **`DataPathPort":4789`**, **`SubnetSize":24`** and an empty **`DefaultAddressPool`**: overlay networks get `/24` subnets from Docker's default pool, `10.0.0.0/8`. `--default-addr-pool` and `--default-addr-pool-mask-length` at init change them.
 
 ### Certificates, made for you
@@ -320,15 +312,14 @@ subject=CN=swarm-ca
 notBefore=Oct  5 18:22:00 2026 GMT
 notAfter=Sep 30 18:22:00 2046 GMT
 Mon Oct  5 18:27:07 UTC 2026
-@@sw1#10
 ```
 
-- **`subject=O=dck0gkw0…, OU=swarm-manager, CN=72kr1calp8…`**: the organization is the cluster ID, the organizational unit is the **role**, and the common name is the node ID. The role is part of the certificate: a worker's says `swarm-worker`, as you will see, and promoting or demoting a node gets it a new certificate.
+- **`subject=O=ze5kdobm…, OU=swarm-manager, CN=wdzd095w…`**: the organization is the cluster ID, the organizational unit is the **role**, and the common name is the node ID. The role is part of the certificate: a worker's says `swarm-worker`, as you will see, and promoting or demoting a node gets it a new certificate.
 - **`issuer=CN=swarm-ca`**: signed by the swarm's own root CA.
-- **`notBefore=Oct  5 17:26:00`**, an hour before **`date -u`** printed **`18:26:04`**, and **`notAfter=Jan  3 18:26:00 2027`**: 90 days from now.
+- **`notBefore=Oct  5 17:27:00`**, an hour before **`date -u`** printed **`18:27:07`**, and **`notAfter=Jan  3 18:27:00 2027`**: 90 days from now.
 - **`TLS Web Server Authentication, TLS Web Client Authentication`**: one certificate for both sides of a connection.
-- **`DNS:swarm-manager, DNS:72kr…, DNS:swarm-ca`**: the names it is valid for, the role, the node ID and, on managers, the CA.
-- The root CA: **`notAfter=Sep 30 18:21:00 2046`**, 20 years.
+- **`DNS:swarm-manager, DNS:wdzd…, DNS:swarm-ca`**: the names it is valid for, the role, the node ID and, on managers, the CA.
+- The root CA: **`notAfter=Sep 30 18:22:00 2046`**, 20 years.
 
 The numbers come from SwarmKit (from the source, swarmkit `ca/certificates.go`):
 
@@ -365,8 +356,6 @@ $ docker swarm join-token worker
 To add a worker to this swarm, run the following command:
 
     docker swarm join --token SWMTKN-1-2d2pvp…-6zyb… 172.19.0.3:2377
-
-@@sw1#11
 ```
 
 `-q` prints only the token, for scripts. Look at its parts:
@@ -376,7 +365,6 @@ $ docker swarm join-token -q worker | awk -F- "{print \$1, \$2, length(\$3), len
 SWMTKN 1 50 25
 SWMTKN 1 50 25
 third part is the same
-@@sw1#12
 ```
 
 - **`SWMTKN`** and **`1`**: the prefix and the format version.
@@ -416,7 +404,6 @@ Decode the third part back to hexadecimal, and compare it with the CA certificat
 $ t=$(docker swarm join-token -q worker); python3 -c "import sys; print(\"%064x\" % int(sys.argv[1].split(\"-\")[2], 36))" "$t"; sha256sum /var/lib/docker/swarm/certificates/swarm-root-ca.crt | cut -d" " -f1
 5ed12057b972b1d47b1d864210964ace590472bea01fd5b76d1332cfc85ddbd8
 5ed12057b972b1d47b1d864210964ace590472bea01fd5b76d1332cfc85ddbd8
-@@sw1#13
 ```
 
 The two lines are the same. This is what makes a token safe to use over a network you do not trust (from the docs):
@@ -429,7 +416,6 @@ So the joining node knows it talks to the right swarm, and the swarm knows the n
 $ ssh -n node2 docker swarm join --token SWMTKN-1-not-a-token node1:2377; t=$(docker swarm join-token -q worker); ssh -n node2 docker swarm join --token ${t%-*}-0000000000000000000000000 node1:2377
 Error response from daemon: invalid join token
 Error response from daemon: rpc error: code = InvalidArgument desc = A valid join token is necessary to join this cluster
-@@sw1#14
 ```
 
 - **`invalid join token`**: `SWMTKN-1-not-a-token` does not have the shape above, and node2's own daemon refuses it before contacting anyone.
@@ -448,7 +434,6 @@ docker swarm join --token <worker token> node1:2377
 ```text
 $ ssh node2 docker swarm join --token $(docker swarm join-token -q worker) node1:2377
 This node joined a swarm as a worker.
-@@sw1#15
 ```
 
 The `$(…)` runs on node1, so node2 receives the token itself. In a loop or a script, add `-n`: without it, ssh reads your terminal's input and swallows the commands meant to run after it:
@@ -460,7 +445,6 @@ ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS
 wdzd095w2d6vgogcelf412www *   node1      Ready     Active         Leader           29.8.1
 kpri12mtgjamp8inwegqtov88     node2      Ready     Active                          29.8.1
 4nvcgrj5mtdqdbmaomzwuw0pf     node3      Ready     Active                          29.8.1
-@@sw1#16
 ```
 
 - **`ID`**: the node ID, with **`*`** marking the node you are on.
@@ -475,7 +459,6 @@ Node and service commands work only on a manager:
 ```text
 $ ssh -n node2 docker node ls
 Error response from daemon: This node is not a swarm manager. Worker nodes can't be used to view or modify cluster state. Please run this command on a manager node or promote the current node to a manager.
-@@sw1#17
 ```
 
 (from the source, moby `daemon/cluster/errors.go`):
@@ -500,7 +483,6 @@ docker-state.json
 state.json
 worker/
 subject=O=ze5kdobmukpu6he42k4ndcmpq, OU=swarm-worker, CN=kpri12mtgjamp8inwegqtov88
-@@sw1#18
 ```
 
 - **`Is Manager: false`**, with no cluster ID, counts or Raft settings.
@@ -568,7 +550,6 @@ PQQDAgNHADBEAiBBzguyALHLxvW4IqQT31k4Ir0h1HlpwAuXiXwUop9FQQIgIgkX
 
  Issuer Subject:	MBMxETAPBgNVBAMTCHN3YXJtLWNh
  Issuer Public Key:	MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWMx7dVpxMhrDSscRI6x8zQZcD3BR1aHrJ/leZ1Y6nJ1rNAPCGDoWn/MkfF0y6GvF5LaX+zHF71IYe9LDHf7EmQ==
-@@sw1#19
 ```
 
 - **`Joined at`**: when it joined.
@@ -583,7 +564,6 @@ PQQDAgNHADBEAiBBzguyALHLxvW4IqQT31k4Ir0h1HlpwAuXiXwUop9FQQIgIgkX
 $ docker node inspect node2 -f '{{.Spec.Role}} {{.Spec.Availability}} {{.Status.State}} {{.Status.Addr}}'; docker node inspect self -f '{{.ManagerStatus.Leader}} {{.ManagerStatus.Reachability}} {{.ManagerStatus.Addr}}'
 worker active ready 172.19.0.4
 true reachable 172.19.0.3:2377
-@@sw1#20
 ```
 
 - **`worker active ready 172.19.0.4`**: `.Spec` holds what you asked for (`Role`, `Availability`), `.Status` what is.
@@ -604,10 +584,9 @@ To add a worker to this swarm, run the following command:
 Node left the swarm.
 Error response from daemon: rpc error: code = InvalidArgument desc = A valid join token is necessary to join this cluster
 This node joined a swarm as a worker.
-@@sw1#21
 ```
 
-- **`Successfully rotated worker join token.`** The new token has the same **`SWMTKN-1-2pqfib…`** start, the same CA, and a new secret, **`-1311…`**.
+- **`Successfully rotated worker join token.`** The new token has the same **`SWMTKN-1-2d2pvp…`** start, the same CA, and a new secret, **`-cua6…`**.
 - node3 leaves, then tries the **old** token: **`A valid join token is necessary to join this cluster`**.
 - With the new one: **`This node joined a swarm as a worker.`**
 - node2, which joined with the old token, is untouched: tokens are checked only at joining.
@@ -628,7 +607,6 @@ kpri12mtgjamp8inwegqtov88     node2      Ready     Active                       
 yhkm7hj3sunlpv1bzxk98xztt     node3      Ready     Active                          29.8.1
 4nvcgrj5mtdqdbmaomzwuw0pf down heartbeat failure
 yhkm7hj3sunlpv1bzxk98xztt ready
-@@sw1#22
 ```
 
 - **`Down after 4 s`** of polling. The manager marks a node down when its heartbeats stop for three periods, 15 seconds, give or take, counted from the leave, which happened before the two joins.
@@ -655,7 +633,6 @@ Error response from daemon: rpc error: code = FailedPrecondition desc = node yhk
 node1 Ready
 node2 Ready
 node3 Ready
-@@sw1#23
 ```
 
 - **`node node3 is ambiguous (2 matches found)`**: a hostname works only while it is unique. Use the ID.
@@ -687,7 +664,6 @@ A manager is protected more:
 ```text
 $ docker swarm leave
 Error response from daemon: You are attempting to leave the swarm on a node that is participating as a manager. Removing the last manager erases all current state of the swarm. Use `--force` to ignore this message.
-@@sw1#24
 ```
 
 With other managers, the message says how many would be left and whether the quorum survives (from the source, moby `daemon/cluster/swarm.go`):

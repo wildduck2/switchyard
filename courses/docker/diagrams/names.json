@@ -134,6 +134,7 @@
   "bake-matrix",
   "bake-chain",
   "rootless-mode",
+  "rootless-network",
   "userns-remap",
   "icc-bridge",
   "authz-flow",

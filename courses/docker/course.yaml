@@ -598,10 +598,10 @@ modules:
     lessons:
       - id: rootless-mode
         title: "Rootless mode"
-        objective: "Run the daemon and its containers as an ordinary user, and know what that costs."
+        objective: "Run the daemon and its containers as an ordinary user with RootlessKit, trace its namespaces and published ports, and know each limit and its workaround."
       - id: userns-remap
         title: "User namespace remapping"
-        objective: "Map container root to an unprivileged host range with `userns-remap`."
+        objective: "Map container root to an unprivileged host range with `userns-remap`, trace the range through data root, layers, processes and files, and know what it refuses and how each bad value fails."
       - id: daemon-security-defaults
         title: "Daemon security defaults"
         objective: "Set daemon-wide `no-new-privileges`, `icc: false` and seccomp defaults."
@@ -787,7 +787,7 @@ modules:
         objective: "Find why tasks are pending, rejected, failing or unreachable, and fix them."
       - id: swarm-security
         title: "Swarm security"
-        objective: "Rotate join tokens and the root CA, shorten certificate lifetimes, and encrypt overlay traffic."
+        objective: "Read the swarm's TLS, roles and gossip encryption from outside, remove a node that joined with a leaked token, and rotate tokens, certificate lifetimes and the root CA, your own included."
   - id: docker-to-kubernetes
     part: Production and orchestration
     title: "Docker to Kubernetes"

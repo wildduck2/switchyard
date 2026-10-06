@@ -61,12 +61,64 @@ questions:
   - id: h-rootless-root
     question: "Does rootless mode stop root on the host from using dev's daemon?"
     options:
-      - text: "No: it protects the host from the daemon, and root can still use `docker -H unix:///run/user/1000/docker.sock`"
+      - text: "No: it protects the host from the daemon, and root can still use `docker -H unix:///home/dev/.docker/run/docker.sock`"
         correct: true
       - "Yes: the socket accepts only dev"
       - "Yes: RootlessKit hides the daemon from root"
       - "No, but only while dev is logged in"
     explain: "Rootless mode limits what the daemon can do to the host, not who can reach it."
+
+  - id: h-rootless-source-ip
+    question: "nginx runs on a rootless daemon behind `-p 8081:80`, on the default bridge, and logs 172.17.0.1 for every client. What makes it log the real client addresses, keeping it on the bridge?"
+    options:
+      - text: "`\"userland-proxy\": false` in `~/.config/docker/daemon.json`, then a restart of the daemon"
+        correct: true
+      - "`--cap-add NET_ADMIN` on the container"
+      - "`\"iptables\": false` in the daemon's configuration"
+      - "Publishing on `127.0.0.1:8081:80` instead"
+    explain: "RootlessKit delivers each connection to 127.0.0.1 in its namespace, where docker-proxy reconnects to nginx from the bridge's address. With the proxy off, a DNAT rule takes the connection and RootlessKit's builtin port driver (v3.0 or later) keeps the client's address."
+
+  - id: h-rootless-netns
+    question: "A rootless daemon was started by `dockerd-rootless.sh` with its defaults. Whose namespaces do you enter with `nsenter -U --preserve-credentials -n` to reach a container's IP address?"
+    options:
+      - text: "RootlessKit's child, whose PID is in `$XDG_RUNTIME_DIR/dockerd-rootless/child_pid`"
+        correct: true
+      - "dockerd's, whose PID is in `$XDG_RUNTIME_DIR/docker.pid`"
+      - "slirp4netns's"
+      - "None: the address is reachable from the host as it is"
+    explain: "With `--detach-netns`, dockerd stays in the host's network namespace, and joining that from the user's namespace fails with `Operation not permitted`. The containers live in the child's detached namespace."
+
+  - id: h-rootless-rm
+    question: "dev uninstalled rootless Docker, and `rm -rf ~/.local/share/docker` fails with `Permission denied` on a volume's files, owned by UID 100999. How does dev remove the directory?"
+    options:
+      - text: "`rootlesskit rm -rf ~/.local/share/docker`"
+        correct: true
+      - "`dockerd-rootless-setuptool.sh uninstall --force`"
+      - "`chown -R dev ~/.local/share/docker` first"
+      - "Only root can ever remove it"
+    explain: "The files belong to a subordinate UID, container UID 1000. RootlessKit runs `rm` as root of a user namespace with dev's mapping, where that UID is mapped and root may delete it. `uninstall` never removes data."
+
+  - id: h-rootless-nproc
+    question: "Without cgroups, the docs replace `--pids-limit=100` with `docker run --user 2000 --ulimit nproc=100`. Why does the `--user 2000` matter?"
+    options:
+      - text: "RLIMIT_NPROC counts every process of the real user ID, and container root is the daemon's user, whose daemon processes already count"
+        correct: true
+      - "Docker ignores `--ulimit` for container root"
+      - "UID 2000 is the only container UID a rootless daemon maps"
+      - "`nproc` limits threads for root and processes for everyone else"
+    explain: "Container UID 2000 is a subordinate host UID that runs nothing else, so the limit counts only that container's processes, and those of any other container running as 2000."
+
+  - id: h-rootless-unsupported
+    question: "Which of these does the docs' list of known limitations say rootless mode does not support?"
+    options:
+      - text: "Overlay networks"
+        correct: true
+      - text: "Exposing SCTP ports"
+        correct: true
+      - text: "AppArmor"
+        correct: true
+      - "Publishing TCP ports"
+    explain: "The docs list AppArmor, checkpoint, overlay networks and exposing SCTP ports. A swarm initializes, but its tasks on an overlay network are rejected, and an SCTP port fails with `no IP addresses specified`."
 
   - id: h-remap-uid
     question: "With `\"userns-remap\": \"default\"` and `dockremap:165536:65536`, which host UID runs a container's `--user 1000` process?"
@@ -129,6 +181,56 @@ questions:
       - "vfs, since overlay cannot remap"
       - "Whatever the storage-driver key says, unchanged"
     explain: "`docker info` shows Driver: overlay2 after the restart."
+
+  - id: h-remap-ranges
+    question: "`/etc/subuid` gives `remap` six ranges, in this order: `300000:1000`, `310000:1000`, `320000:1000`, `330000:1000`, `340000:1000` and `350000:60536`. On a daemon with `\"userns-remap\": \"remap\"` and a 6.12 kernel, which host UID runs a container's `--user 5500` process?"
+    options:
+      - text: "350500"
+        correct: true
+      - "305500"
+      - "The container fails: Docker uses only the first five ranges"
+      - "355500"
+    explain: "Each range continues the container IDs where the last one ended, so container UIDs 5000 and up are in the sixth range, from 350000: 350000 + 500. Kernels since 4.16 accept up to 340 lines in `uid_map`, and Docker passes them all."
+
+  - id: h-remap-subgid
+    question: "`userns-remap` is `remap`. `/etc/subuid` has `remap:300000:65536` and `/etc/subgid` has no line for `remap`. What does dockerd print as it fails to start?"
+    options:
+      - text: "`error creating ID mappings: no subuid ranges found for user \"remap\"`"
+        correct: true
+      - "`error creating ID mappings: no subgid ranges found for user \"remap\"`"
+      - "Nothing: it starts and maps GIDs one to one"
+      - "`Error during gid lookup for \"remap\"`"
+    explain: "The same function reads both files and its message always says subuid. Check `/etc/subgid` too."
+
+  - id: h-remap-root-value
+    question: "`daemon.json` sets `\"userns-remap\": \"root\"`. What does the daemon do?"
+    options:
+      - text: "Logs that user namespaces are OFF, yet still uses the `overlay2` graph driver, in `/var/lib/docker/0.0`"
+        correct: true
+      - "Runs exactly as with no `userns-remap` key"
+      - "Refuses to start"
+      - "Maps container root to host root through a user namespace"
+    explain: "An empty mapping turns the namespaces off, but the snapshotter switch and the data root only check that the key is set, and the root pair of an empty mapping is 0 and 0."
+
+  - id: h-remap-default-alpine
+    question: "On an Alpine host with no `dockremap` user, `\"userns-remap\": \"default\"` fails with `cannot add user; no useradd/adduser binary found`, although `/usr/sbin/adduser` exists. Why?"
+    options:
+      - text: "It is a link to BusyBox, and Docker uses a binary only if its real name is `adduser` or `useradd`"
+        correct: true
+      - "dockerd's PATH does not include /usr/sbin"
+      - "Only root may run adduser, and dockerd drops root first"
+      - "Docker needs `usermod` and reports it under the wrong name"
+    explain: "`resolveBinary` follows the link and compares the base name. Create `dockremap` and its ranges yourself on such hosts."
+
+  - id: h-remap-exec
+    question: "On a remapped daemon, which command runs a process in a container with the host's user IDs?"
+    options:
+      - text: "None of these: `docker exec` has no `--userns` flag; start the container with `--userns=host` instead"
+        correct: true
+      - "`docker exec --userns=host web id`"
+      - "`docker exec --privileged web id`"
+      - "`docker exec --user 0 web id`"
+    explain: "A process run with `docker exec` joins the container's own namespaces, its user namespace included. Only `docker run` and `docker create` take `--userns=host`."
 
   - id: h-defaults-icc-scope
     question: "`\"icc\": false` is set and the daemon restarted. Which containers can no longer reach each other directly?"

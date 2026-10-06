@@ -58,7 +58,6 @@ verify: Waiting 3 seconds to verify that tasks are stable...
 verify: Waiting 2 seconds to verify that tasks are stable...
 verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service 85yd81nj7fo7bwks1zxosz255 converged
-@@sw2#2
 ```
 
 - **`85yd81nj7fo7bwks1zxosz255`**: the new service's ID, printed first.
@@ -76,7 +75,6 @@ ID             NAME      IMAGE          NODE      DESIRED STATE   CURRENT STATE 
 ojf6bfczhhz7   web.1     nginx:alpine   node2     Running         Running 5 seconds ago
 sgn2bdcu1vqe   web.2     nginx:alpine   node3     Running         Running 5 seconds ago
 t49t07aubkyq   web.3     nginx:alpine   node1     Running         Running 5 seconds ago
-@@sw2#3
 ```
 
 - `docker service ls`: one line per service. **`MODE replicated`**, **`REPLICAS 3/3`**: three tasks running out of three wanted. **`PORTS *:8080->80/tcp`**: port 8080 on every node, to port 80 in the tasks (*The routing mesh and overlay networks*).
@@ -172,8 +170,6 @@ Ports:
   Protocol = tcp
   TargetPort = 80
   PublishMode = ingress
-
-@@sw2#4
 ```
 
 - **`Service Mode: Replicated`**, **`Replicas: 3`**.
@@ -186,7 +182,6 @@ Ports:
 $ docker service inspect web -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}'; docker service inspect web -f '{{range .Spec.TaskTemplate.Placement.Platforms}}{{.OS}}/{{.Architecture}} {{end}}'
 nginx:alpine@sha256:df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2
 linux/amd64 linux/ linux/arm64 linux/386 linux/ppc64le linux/riscv64 linux/s390x
-@@sw2#5
 ```
 
 - When you create a service, the CLI asks the registry for the tag's digest and stores **`nginx:alpine@sha256:df22…`**. Every node then pulls exactly the same image, even if someone pushes a new `nginx:alpine` in between. `--no-resolve-image` keeps the bare tag.
@@ -228,7 +223,6 @@ $ t=$(docker service ps -q web -f node=node2); docker inspect $t -f 'id={{.ID}} 
 id=ojf6bfczhhz7g60ypcqyjdho1 slot=1 node=u296socn7sddz91hibdrswew8
 desired=running state=running message=started
 0f91ac17b112
-@@sw2#6
 ```
 
 - **`slot=1`**: the slot it fills, **`node=u296socn…`**: node2's ID.
@@ -248,7 +242,6 @@ $ ssh -n node2 "docker ps --format '{{.ID}} {{.Names}} {{.Image}}'"; ssh -n node
   "com.docker.swarm.task.id": "ojf6bfczhhz7g60ypcqyjdho1",
   "com.docker.swarm.task.name": "web.1.ojf6bfczhhz7g60ypcqyjdho1"
 }
-@@sw2#7
 ```
 
 - **`web.1.ojf6bfczhhz7g60ypcqyjdho1`**: the container is named service, slot and task ID.
@@ -263,7 +256,6 @@ $ for i in 1 2 3; do wget -qO /dev/null http://node1:8080/; done; docker service
 web.2.sgn2bdcu1vqe@node3    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
 web.3.t49t07aubkyq@node1    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
 web.1.ojf6bfczhhz7@node2    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
-@@sw2#8
 ```
 
 - **`web.2.sgn2bdcu1vqe@node3    |`**: each line is prefixed with the task name, a short task ID, and the node.
@@ -278,7 +270,6 @@ $ docker service logs --tail 1 --raw web; docker service logs --tail 1 --no-task
 85yd81nj7fo7bwks1zxosz255.3@yc35e8w3rbgmrvgz1rg59imdx    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
 85yd81nj7fo7bwks1zxosz255.1@u296socn7sddz91hibdrswew8    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
 85yd81nj7fo7bwks1zxosz255.2@egelkkljkmvmcp26rhu2stovi    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
-@@sw2#9
 ```
 
 - **`--raw`** drops the prefixes, for piping into other tools.
@@ -308,7 +299,6 @@ verify: Waiting 3 seconds to verify that tasks are stable...
 verify: Waiting 2 seconds to verify that tasks are stable...
 verify: Waiting 1 seconds to verify that tasks are stable...
 verify: Service web converged
-@@sw2#10
 ```
 
 - **`web scaled to 5`**, then progress for all five slots: `docker service scale` changes the desired replica count and follows the service like a create.
@@ -337,7 +327,6 @@ web.2 node3 Running 11 seconds ago
 web.3 node1 Running 11 seconds ago
 web.4 node1 Running 5 seconds ago
 web.5 node3 Running 5 seconds ago
-@@sw2#11
 ```
 
 - **`web.4 node1`** and **`web.5 node3`**: two new slots, on two of the nodes that each already ran one task. The first three are untouched.
@@ -352,7 +341,6 @@ web.2 node3 Running Running 14 seconds ago
 web.3 node1 Remove Running 2 seconds ago
 web.4 node1 Remove Running 2 seconds ago
 web.5 node3 Remove Running 2 seconds ago
-@@sw2#12
 ```
 
 - **`-d`** returns at once, so the shutdown is visible.
@@ -392,7 +380,6 @@ web
 web.1 node2
 web.2 node3
 web.3 node1
-@@sw2#13
 ```
 
 - **`web`**: `update -d` prints the service name.
@@ -421,7 +408,6 @@ wmvd9i37jvck   agent     global       3/3        busybox:latest
 agent.egelkkljkmvmcp26rhu2stovi node3 Running 3 seconds ago
 agent.u296socn7sddz91hibdrswew8 node2 Running 3 seconds ago
 agent.yc35e8w3rbgmrvgz1rg59imdx node1 Running 3 seconds ago
-@@sw2#14
 ```
 
 - **`MODE global`**, **`REPLICAS 3/3`**: one per node, three nodes.
@@ -434,7 +420,6 @@ A global service has no replica count to set or scale:
 $ docker service create --name bad --mode global --replicas 2 busybox sleep 86400; docker service scale agent=2
 replicas can only be used with replicated or replicated-job mode
 agent: scale can only be used with replicated or replicated-job mode
-@@sw2#15
 ```
 
 ```quiz
@@ -469,7 +454,6 @@ active tasks: 0 out of 2 tasks
 active tasks: 2 out of 2 tasks
 active tasks: 0 out of 0 tasks
 job complete
-@@sw2#16
 ```
 
 - **`active tasks: 0 out of 2 tasks`**: the progress counts the tasks running now against `--max-concurrent`, **2**.
@@ -484,7 +468,6 @@ migrate.1 node3 Complete Complete 2 seconds ago
 migrate.2 node2 Complete Complete less than a second ago
 migrate.3 node1 Complete Complete less than a second ago
 migrate.yc35e8w3rbgmrvgz1rg59imdx node1 Complete Complete 2 seconds ago
-@@sw2#17
 ```
 
 - **`MODE replicated job`**, **`REPLICAS 0/2 (4/4 completed)`**: none running out of two at a time, and four completions out of four.
@@ -522,7 +505,6 @@ node2-u296socn7sddz91hibdrswew8
 node3-egelkkljkmvmcp26rhu2stovi
 ID             NAME      MODE         REPLICAS              IMAGE            PORTS
 vwm2l9xobfup   prep      global job   0/0 (3/3 completed)   busybox:latest
-@@sw2#18
 ```
 
 - **`node1-yc35e8w3…`**: `{{.Node.Hostname}}` is the node's hostname. `{{.Task.Slot}}` is the docs' "Task slot", but a global task has no slot, so it is the node ID (from the source, swarmkit `template/context.go`):
@@ -563,7 +545,6 @@ ID             NAME        IMAGE          NODE      DESIRED STATE   CURRENT STAT
 ojf6bfczhhz7    \_ web.1   nginx:alpine   node2     Shutdown        Failed 7 seconds ago     "task: non-zero exit (137)"
 sgn2bdcu1vqe   web.2       nginx:alpine   node3     Running         Running 43 seconds ago
 90x97p0d680s   web.3       nginx:alpine   node1     Running         Running 28 seconds ago
-@@sw2#19
 ```
 
 - **`0f91ac17b112`**: the container `docker rm -f` removed.
@@ -589,7 +570,6 @@ ID             NAME      MODE         REPLICAS   IMAGE            PORTS
 crash.1 node3 Shutdown Failed 10 seconds ago "task: non-zero exit (3)"
 crash.1 node3 Shutdown Failed 12 seconds ago "task: non-zero exit (3)"
 crash.1 node1 Shutdown Failed 14 seconds ago "task: non-zero exit (3)"
-@@sw2#20
 ```
 
 - **`REPLICAS 0/1`**: nothing runs, and the swarm has stopped trying.
@@ -645,7 +625,6 @@ tidy.1 Shutdown Complete 5 seconds ago
 ID             NAME      MODE         REPLICAS   IMAGE            PORTS
 m1909n0rgo2b   once      replicated   0/1        busybox:latest
 1n1qqmr9am85   tidy      replicated   0/1        busybox:latest
-@@sw2#21
 ```
 
 - **`once.1`** and **`tidy.1`**: both **`Complete`**, both stay down, **`0/1`**. `none` never restarts; `on-failure` does not restart an exit 0. With `any`, the default, `busybox true` would restart every 5 s forever.
@@ -665,7 +644,6 @@ sick.1 node3 Ready Ready 3 seconds ago
 sick.1 node1 Shutdown Complete 3 seconds ago
 sick.1 node1 Shutdown Complete 10 seconds ago
 sick.1 node3 Shutdown Complete 18 seconds ago
-@@sw2#22
 ```
 
 - **`sick2.1`**, from `busybox sleep`: **`Failed`**, **`"task: non-zero exit (137): dockerexec: unhealthy container"`**. `false` as the check, one retry, every 2 s: unhealthy after a few seconds, stopped, killed after the 2 s `--stop-grace-period` because `sleep` as PID 1 ignores SIGTERM, and replaced.
@@ -720,7 +698,6 @@ $ docker service create -d --name flap --restart-delay 1s busybox sh -c 'sleep 1
 rb5wek6akxyfpq7zdxub2zac6
       1 flap.1 Ready
       4 flap.1 Shutdown
-@@sw2#23
 ```
 
 - One task **`Ready`** to start, and **`4`** in **`Shutdown`**: five per slot, the **`Task History Retention Limit: 5`** of `docker info`, current task included.
@@ -730,7 +707,6 @@ $ docker swarm update --task-history-limit 2; sleep 10; docker service ps flap -
 Swarm updated.
       1 flap.1 Running
       1 flap.1 Shutdown
-@@sw2#24
 ```
 
 - **`--task-history-limit 2`**: the current task and **one** old one.
