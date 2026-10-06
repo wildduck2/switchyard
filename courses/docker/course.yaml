@@ -601,7 +601,7 @@ modules:
         objective: "Run the daemon and its containers as an ordinary user with RootlessKit, trace its namespaces and published ports, and know each limit and its workaround."
       - id: userns-remap
         title: "User namespace remapping"
-        objective: "Map container root to an unprivileged host range with `userns-remap`."
+        objective: "Map container root to an unprivileged host range with `userns-remap`, trace the range through data root, layers, processes and files, and know what it refuses and how each bad value fails."
       - id: daemon-security-defaults
         title: "Daemon security defaults"
         objective: "Set daemon-wide `no-new-privileges`, `icc: false` and seccomp defaults."

@@ -182,6 +182,56 @@ questions:
       - "Whatever the storage-driver key says, unchanged"
     explain: "`docker info` shows Driver: overlay2 after the restart."
 
+  - id: h-remap-ranges
+    question: "`/etc/subuid` gives `remap` six ranges, in this order: `300000:1000`, `310000:1000`, `320000:1000`, `330000:1000`, `340000:1000` and `350000:60536`. On a daemon with `\"userns-remap\": \"remap\"` and a 6.12 kernel, which host UID runs a container's `--user 5500` process?"
+    options:
+      - text: "350500"
+        correct: true
+      - "305500"
+      - "The container fails: Docker uses only the first five ranges"
+      - "355500"
+    explain: "Each range continues the container IDs where the last one ended, so container UIDs 5000 and up are in the sixth range, from 350000: 350000 + 500. Kernels since 4.16 accept up to 340 lines in `uid_map`, and Docker passes them all."
+
+  - id: h-remap-subgid
+    question: "`userns-remap` is `remap`. `/etc/subuid` has `remap:300000:65536` and `/etc/subgid` has no line for `remap`. What does dockerd print as it fails to start?"
+    options:
+      - text: "`error creating ID mappings: no subuid ranges found for user \"remap\"`"
+        correct: true
+      - "`error creating ID mappings: no subgid ranges found for user \"remap\"`"
+      - "Nothing: it starts and maps GIDs one to one"
+      - "`Error during gid lookup for \"remap\"`"
+    explain: "The same function reads both files and its message always says subuid. Check `/etc/subgid` too."
+
+  - id: h-remap-root-value
+    question: "`daemon.json` sets `\"userns-remap\": \"root\"`. What does the daemon do?"
+    options:
+      - text: "Logs that user namespaces are OFF, yet still uses the `overlay2` graph driver, in `/var/lib/docker/0.0`"
+        correct: true
+      - "Runs exactly as with no `userns-remap` key"
+      - "Refuses to start"
+      - "Maps container root to host root through a user namespace"
+    explain: "An empty mapping turns the namespaces off, but the snapshotter switch and the data root only check that the key is set, and the root pair of an empty mapping is 0 and 0."
+
+  - id: h-remap-default-alpine
+    question: "On an Alpine host with no `dockremap` user, `\"userns-remap\": \"default\"` fails with `cannot add user; no useradd/adduser binary found`, although `/usr/sbin/adduser` exists. Why?"
+    options:
+      - text: "It is a link to BusyBox, and Docker uses a binary only if its real name is `adduser` or `useradd`"
+        correct: true
+      - "dockerd's PATH does not include /usr/sbin"
+      - "Only root may run adduser, and dockerd drops root first"
+      - "Docker needs `usermod` and reports it under the wrong name"
+    explain: "`resolveBinary` follows the link and compares the base name. Create `dockremap` and its ranges yourself on such hosts."
+
+  - id: h-remap-exec
+    question: "On a remapped daemon, which command runs a process in a container with the host's user IDs?"
+    options:
+      - text: "None of these: `docker exec` has no `--userns` flag; start the container with `--userns=host` instead"
+        correct: true
+      - "`docker exec --userns=host web id`"
+      - "`docker exec --privileged web id`"
+      - "`docker exec --user 0 web id`"
+    explain: "A process run with `docker exec` joins the container's own namespaces, its user namespace included. Only `docker run` and `docker create` take `--userns=host`."
+
   - id: h-defaults-icc-scope
     question: "`\"icc\": false` is set and the daemon restarted. Which containers can no longer reach each other directly?"
     options:
