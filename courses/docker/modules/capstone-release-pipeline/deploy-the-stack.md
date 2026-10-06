@@ -234,8 +234,8 @@ release 1 from 257d965067fa
 release 1 from b5e0afa82345
 ```
 
-- The routing mesh on each node balances with IPVS, round robin over the service's healthy tasks. Each node keeps its own rotation, so the first request on every node went to the same task, `b5e0afa82345`.
-- Six requests from node1 went to the three tasks in turn. The host name is the container's short ID, `b5e0afa82345` for `8ws8rsuedso9…`'s container, and so on.
+- The routing mesh on each node balances with IPVS, round robin over the service's healthy tasks **wherever they run**. Here all three nodes happened to answer from the same task, `b5e0afa82345`, but that is where their independent rotations happened to be, not a rule: each node keeps its own and nothing synchronises them, so repeat the loop and the three answers will often disagree. What the run does prove is the part that matters — node2 and node3 served a request from a task that is not theirs, so a request is never routed preferentially to the local replica, and a node with no task of the service at all still answers.
+- Six requests from node1 went to the three tasks in turn, and then round again in the same order. The stable order is what makes it a rotation rather than a random choice. The host name is the container's short ID, `b5e0afa82345` for `8ws8rsuedso9…`'s container, and so on.
 
 ```quiz
 id: digest-required

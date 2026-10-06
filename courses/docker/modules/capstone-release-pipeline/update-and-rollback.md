@@ -145,13 +145,15 @@ About 15 seconds later, `State` is `completed`, with a `CompletedAt`. A manager 
 
 ```console
 $ docker events --since 2m --until 0s --filter type=service --format '{{.Action}} {{json .Actor.Attributes}}'
-…
+update {"image.new":"127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc","image.old":"127.0.0.1:5000/status@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550","name":"status_status"}
+update {"name":"status_status","updatestate.new":"updating"}
 update {"name":"status_status","updatestate.new":"completed","updatestate.old":"updating"}
 ```
 
 - `--filter type=service` keeps the events of services, which only managers emit; containers, networks and nodes have their own types.
 - `--since 2m --until 0s` prints what happened in the last two minutes and exits, instead of waiting for new events.
-- `.Actor.Attributes` holds what changed: here the update state, from `updating` to `completed`.
+- `.Actor.Attributes` holds what changed. One update to the service produced **three** events, and they are worth reading as a sequence. The first is the spec change itself, and it is the only one that names the images: `image.old` is what was running, `image.new` what was asked for. It carries no `updatestate`, because at that instant the manager has accepted the new spec but not yet begun. The second says `updatestate.new: updating` with no `updatestate.old`, since there was no update state before. The third is the one that matters for a pipeline: `updating` → `completed`.
+- Every event after the first names only the state, never the image, so a script that watches for the outcome has to have remembered the digest from the first event. That is why the next section reads `UpdateStatus` instead: it is one query that holds both the state and the times, and it does not depend on catching an event stream at the right moment.
 
 The swarm also keeps the spec it replaced:
 
@@ -175,8 +177,12 @@ Signing artifact...
 $ ./gate.sh 127.0.0.1:5000/status@$DIGEST && docker stack deploy -d=false -c stack.yaml status
 passed: 127.0.0.1:5000/status@sha256:b0a0f9f4448b268fbb83e7f976c7de457e5d03f05db5fd00eda32c05fadf62fd
 Updating service status_status (id: obt0hlzyfi9wg3u7k49ltj3vs)
-…
+overall progress: 0 out of 3 tasks
+1/3:
+2/3:
+3/3:
 rollback: update rolled back due to failure or early termination of task sjv0i6hlosrki3n835260q9wb
+overall progress: rolling back update: 3 out of 3 tasks
 verify: Service obt0hlzyfi9wg3u7k49ltj3vs converged
 $ echo $?
 0
@@ -187,7 +193,9 @@ $ ./watch.sh stop
 
 - **`.broken["containerimage.digest"]`**: the metadata file has one key per target built, and this build was `broken`.
 - **The gate passed it.** It is pinned, signed, has an SBOM and no vulnerabilities. A gate checks where an image comes from and what is in it; whether it works is the health check's job.
-- **`rollback: update rolled back due to failure or early termination of task sjv0i6hlosrk…`**: the swarm gave up on release 3 and went back to release 2, on its own, as `failure_action: rollback` asked.
+- **`overall progress: 0 out of 3 tasks`, and it never moved.** A slot counts as done when its new task is healthy, and no release 3 task ever was, so the counter sat at zero until the rollback took over. Compare the previous lesson's deploy, where it climbed 1, 2, 3.
+- **`rollback: update rolled back due to failure or early termination of task sjv0i6hlosrk…`**: the swarm gave up on release 3 and went back to release 2, on its own, as `failure_action: rollback` asked. "Early termination" is the swarm's phrase for a task that stopped before it could be counted — here because the swarm itself stopped it for being unhealthy.
+- **`overall progress: rolling back update: 3 out of 3 tasks`.** The rollback is reported through the same progress counter as an update, and it reached 3 out of 3: this is the line that says the rollback finished, not just that it started. Read with the one above, the pair is the whole story — the update got 0 of 3, the rollback got 3 of 3.
 - **`echo $?` prints `0`.** `docker stack deploy` succeeded in sending the new spec, and the service converged, on release 2. Its exit code does not say that the release you shipped is not running.
 - **159 requests, none failed, all release 2.** Release 3 never answered one: a task that is not healthy is never running, and a task that is not running gets no traffic from the routing mesh. And with `start-first`, no release 2 task had been stopped.
 
@@ -420,8 +428,8 @@ checks:
   - name: The swarm tried release 3 and rolled it back
     run: d3=$(crane digest 127.0.0.1:5000/status:3) && docker service ps status_status --format '{{.Image}} {{.DesiredState}}' | grep "$d3" | cut -d' ' -f2 | sort -u
     expect: Shutdown
-  - name: watch.sh has stopped
-    run: '[ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'
+  - name: watch.sh ran and has stopped
+    run: '[ -s /root/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'
     expect: stopped
   - name: The watcher saw releases 1 and 2 answer, never 3, and no request failed
     run: cd /root/lab/release && ./watch.sh report
