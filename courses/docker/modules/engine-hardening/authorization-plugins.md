@@ -129,7 +129,7 @@ explain: "Compose creates containers through the same request as `docker run`. `
 
 The daemon cannot check a request without the plugin, so it refuses it:
 
-- **A running daemon** retries for about 45 seconds, then fails every request: `plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: connection refused`.
+- **A running daemon** retries the plugin with a growing backoff, up to the 30-second timeout (`defaultTimeOut` in `pkg/plugins`), then fails the request: `plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: connection refused`. A plugin that dies leaves its socket behind, so the dial is refused; if the socket is gone too, the message ends `no such file or directory` instead.
 - **A starting daemon** does not start: `failed to validate authorization plugin: legacy plugin: Post "http://plugin.moby.localhost/Plugin.Activate": ... connect: connection refused`.
 - **A plugin that crashes on a request** gives `... AuthZPlugin.AuthZReq": EOF`. `plugin.py` catches its errors and refuses instead, so a typo in `policy.py` shows up at once as `policy error: SyntaxError(...)`.
 
