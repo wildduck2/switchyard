@@ -96,13 +96,32 @@ The API already runs as user 10001, writes nothing, and needs no capability. The
 
 ## web: nginx's master process
 
-With the defaults alone, `web` exits at once:
+`web` is the service that fights back, and it does so twice. Read the errors one at a time rather than reaching for `privileged: true`.
 
-```text
+With the defaults alone it exits immediately, and the complaint is about writing, not privileges:
+
+```console
+$ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
+  --add-host api:127.0.0.1 nginx:alpine
+2026/10/06 01:56:09 [emerg] 1#1: mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
+nginx: [emerg] mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
+```
+
+That is `read_only: true` working as designed: nginx wants scratch directories for buffering request and response bodies, and the root filesystem will not take them. The fix is not to turn `read_only` off but to give it the two paths it writes as tmpfs mounts ([[security]]). Do only that, and a *second*, different error appears:
+
+```console
+$ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /var/cache/nginx --tmpfs /run \
+  -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
+  --add-host api:127.0.0.1 nginx:alpine
+2026/10/06 01:56:09 [emerg] 1#1: chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
 nginx: [emerg] chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
 ```
 
-nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users. Port 80 needs nothing: Docker lets unprivileged processes bind low ports inside a container's network namespace. And with a read-only root, nginx needs its two writable paths as tmpfs mounts ([[security]]):
+The directory can be created now, but not given away. nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users — and `cap_drop: [ALL]` took all three. Note what is *not* on the list: port 80 needs nothing, because Docker lets unprivileged processes bind low ports inside a container's own network namespace.
+
+Two errors, two fixes, both named by the message itself:
 
 ```yaml
   web:
@@ -208,7 +227,9 @@ capstone-api-1     8.383MiB / 128MiB   1
 capstone-cache-1   3.609MiB / 256MiB   6
 ```
 
-The only root process left in the stack is nginx's master, holding three capabilities; everything that handles requests runs as a normal user.
+The only root process left in the stack is nginx's master, holding three capabilities; everything that handles requests runs as a normal user. `nginx.conf` ships `worker_processes auto;`, so the number of `nginx: worker process` rows — and `web`'s `PIDS` in `docker stats` — follows the host's CPU count and will differ from this capture on your machine.
+
+The count carried on from `{"hits": 2}` to `{"hits": 3}` across the recreation, which is the other thing worth noticing: `up -d --wait` replaced all three containers because their configuration changed, and said so (`Container capstone-web-1 Recreate`, `Recreated`, `Started`), but `capstone_cache-data` is a named volume and was never in the containers' writable layers. Hardening changed how the processes run; it did not touch the data.
 
 ```command
 id: compose-top-cmd

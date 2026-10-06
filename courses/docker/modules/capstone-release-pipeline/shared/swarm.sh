@@ -3,7 +3,9 @@
 mkdir -p /root/lab/release
 sandbox-dockerd start >/dev/null
 for n in node2 node3; do ssh -n $n sandbox-dockerd start >/dev/null; done
-[ "$(docker info -f '{{.Swarm.LocalNodeState}}')" = active ] || docker swarm init >/dev/null
+# --advertise-addr names the interface, since a user-defined network from an earlier lesson
+# leaves a second address behind and a bare init then refuses to choose
+[ "$(docker info -f '{{.Swarm.LocalNodeState}}')" = active ] || docker swarm init --advertise-addr eth0 >/dev/null
 for n in node2 node3; do
   if [ "$(ssh -n $n docker info -f '{{.Swarm.LocalNodeState}}')" != active ]; then
     # forget the entry it left behind, if it was not removed
