@@ -6,4 +6,5 @@ sed -i 's/version="1.0.0"/version="1.0.1"/' Dockerfile
 docker build -q -t localhost:5000/capstone/api:1.0.1 . >/dev/null && docker push -q localhost:5000/capstone/api:1.0.1 >/dev/null
 bad=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.1 --format '{{.Manifest.Digest}}')
 cd /root/lab/m12 && sed -i "s#image: localhost:5000/capstone/api@sha256:[0-9a-f]*#image: localhost:5000/capstone/api@$bad#" compose.yaml
-docker compose up -d >/dev/null 2>&1
+# up -d fails here on purpose: web waits for api to be healthy and it never will be
+docker compose up -d >/dev/null 2>&1; true

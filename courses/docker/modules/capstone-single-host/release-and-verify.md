@@ -48,16 +48,19 @@ $ docker run -d --name registry -p 5000:5000 registry:3
 $ docker tag capstone/api:1.0.0 localhost:5000/capstone/api:1.0.0
 $ docker push localhost:5000/capstone/api:1.0.0
 The push refers to repository [localhost:5000/capstone/api]
-944a6f6a7367: Pushed
-...
-1.0.0: digest: sha256:3d593a1a7ff4936b775e35ec405fd248ea33c9fca9dd53cd5b04fb8b88bcb904 size: 856
+32bef0b52008: Pushed
+a9986cd6f37d: Pushed
+08693f0e5690: Pushed
+d2f05272023c: Pushed
+776bdb191e7f: Pushed
+1.0.0: digest: sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 size: 856
 ```
 
 `push` prints the digest. When you need it later, or in a script, ask the registry, which is what every server will do when it pulls:
 
 ```console
 $ docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}'
-sha256:3d593a1a7ff4936b775e35ec405fd248ea33c9fca9dd53cd5b04fb8b88bcb904
+sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
 ```
 
 ## Deploy by digest
@@ -67,7 +70,7 @@ In `compose.yaml`, the `api` service loses its `build:` line and names the relea
 ```yaml
   api:
     <<: *hardening
-    image: localhost:5000/capstone/api@sha256:3d593a1a7ff4936b775e35ec405fd248ea33c9fca9dd53cd5b04fb8b88bcb904
+    image: localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
 ```
 
 Or, in one step:
@@ -87,7 +90,7 @@ Two things changed, and both matter:
 ```console
 $ docker compose config --images
 nginx:alpine
-localhost:5000/capstone/api@sha256:3d593a1a7ff4936b775e35ec405fd248ea33c9fca9dd53cd5b04fb8b88bcb904
+localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
 redis:alpine
 ```
 
@@ -113,6 +116,66 @@ accept:
 pattern: '^docker compose config --images$'
 ```
 
+## A tag moves; a digest cannot
+
+That first bullet is worth proving rather than believing, because "a tag should never move" is a convention and conventions get broken by a tired person with push access. Push something else under the same tag:
+
+```console
+$ docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}'
+sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
+$ docker tag redis:alpine localhost:5000/capstone/api:1.0.0
+$ docker push -q localhost:5000/capstone/api:1.0.0
+$ docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}'
+sha256:41a10b18bd238fa7837b1615b2b5b113edff1654233238ac82d87e6fb5531f44
+```
+
+The registry accepted it without a word. `1.0.0` now means a Redis. Anything deploying that tag would have picked it up on its next pull, and nothing in the file that asked for `1.0.0` changed. The digest, meanwhile, is untouched and still there:
+
+```console
+$ docker buildx imagetools inspect localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 --format '{{.Manifest.Digest}}'
+sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
+$ docker run --rm --entrypoint sh localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 -c 'grep -c hits /app/app.py'
+2
+```
+
+A digest is the hash of the manifest, so asking for one either returns those exact bytes or fails; there is no third answer where it returns something else. That is the whole guarantee, and it is why the deployment pins the digest while the tag stays as a human-readable label pointing at it.
+
+The other half of the guarantee is the failure. Ask for a digest the registry does not have and the pull stops before anything runs:
+
+```console
+$ docker pull localhost:5000/capstone/api@sha256:0000000000000000000000000000000000000000000000000000000000000000
+Error response from daemon: failed to resolve reference "localhost:5000/capstone/api@sha256:0000…0000": localhost:5000/capstone/api@sha256:0000…0000: not found
+```
+
+A deployment that names a digest therefore fails loudly on a bad release instead of silently running the wrong thing. On the server, the pull is its own step, which is where that failure surfaces:
+
+```console
+$ docker compose pull api
+ Image localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 Pulling
+ Image localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 Pulled
+```
+
+And the registry's own API answers the two questions a human asks while debugging a release, without pulling anything:
+
+```console
+$ curl -s localhost:5000/v2/_catalog
+{"repositories":["capstone/api"]}
+$ curl -s localhost:5000/v2/capstone/api/tags/list
+{"name":"capstone/api","tags":["1.0.0"]}
+```
+
+```quiz
+id: digest-cannot-move
+question: A colleague pushes a different image under the tag `1.0.0`. What happens to a stack whose `compose.yaml` pins `capstone/api@sha256:24d6…`?
+options:
+  - It picks up the new image on the next `docker compose pull`
+  - text: Nothing; the digest still resolves to the same manifest, and the only way to change what runs is to edit the digest in the file
+    correct: true
+  - Compose refuses to start because the tag no longer matches the digest
+  - The registry rejects the second push because the tag already exists
+explain: A digest is the hash of the manifest, so it either returns those exact bytes or fails. Moving a tag cannot affect it.
+```
+
 ## Prove it survives
 
 `docker compose down` removes the containers and networks, but not named volumes ([[compose]]). Bringing the stack back from the digest should find every hit where it was:
@@ -125,7 +188,7 @@ $ docker compose up -d --wait
 $ curl -s localhost:8100/hits
 {"hits": 43}
 $ docker inspect -f '{{.Config.Image}}' capstone-api-1
-localhost:5000/capstone/api@sha256:3d593a1a7ff4936b775e35ec405fd248ea33c9fca9dd53cd5b04fb8b88bcb904
+localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
 ```
 
 `docker compose down -v` would have deleted `capstone_cache-data` too. It belongs in cleanup scripts for throwaway environments, never in a deployment.

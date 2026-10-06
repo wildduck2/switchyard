@@ -41,7 +41,7 @@ Users only ever see the entrypoint. Every failure of this stack shows up at `loc
 | Symptom at :8100 | First look | Cause in this stack |
 | --- | --- | --- |
 | `/hits` answers `503`, `/healthz` answers `200` | `docker compose ps` | `cache` is stopped or unreachable |
-| `502 Bad Gateway` from nginx | `docker compose ps`, then `logs api` | `api` is crashing, restarting or stopped |
+| `502` or `504` from nginx | `docker compose ps`, then `logs api` | `api` is crashing, restarting or stopped |
 | connection refused | `docker compose logs web` | `web` cannot start, for example `host not found in upstream "api"` |
 | `up --wait` fails with `is unhealthy` | `docker inspect -f '{{json .State.Health}}'` | a healthcheck keeps failing |
 
@@ -68,11 +68,51 @@ $ docker compose ps --format '{{.Service}} {{.Status}}'
 api Restarting (1) Less than a second ago
 cache Up 22 seconds (healthy)
 web Up 24 seconds
-$ docker compose logs --tail 3 api
+$ docker compose logs --tail 6 api
+api-1  | Traceback (most recent call last):
+api-1  |   File "/app/app.py", line 8, in <module>
+api-1  |     CACHE = (os.environ.get("REDIS_HOST", "cache"), int(os.environ["CACHE_PORT"]))
 api-1  |                                                         ~~~~~~~~~~^^^^^^^^^^^^^^
-api-1  |   File "<frozen os>", line 679, in __getitem__
+api-1  |   File "<frozen os>", line 714, in __getitem__
 api-1  | KeyError: 'CACHE_PORT'
 ```
+
+Repeat that `curl` a few times and the code moves between `502` and `504`. Both mean "the proxy could not get an answer from `api`", and nginx's own error log says which happened:
+
+```console
+$ docker compose logs web | grep -oE '\[error\].*while connecting to upstream' | sed 's/.*\[error\] //' | sort -u
+22#22: *11 connect() failed (111: Connection refused) while connecting to upstream
+22#22: *15 upstream timed out (110: Operation timed out) while connecting to upstream
+```
+
+`Connection refused` gives the `502`: the container is up, so its address answers, but nothing is listening on 8000 because the process died on import. `upstream timed out` gives the `504`: the container is between restarts and the address goes nowhere, so nginx waits out `proxy_connect_timeout` first. Two codes, one cause, and neither is worth debugging in nginx.
+
+Run `docker compose ps` twice and the `api` row will often disagree with itself, which is the symptom rather than a glitch. `unless-stopped` keeps restarting a container that exits, and Docker waits longer before each attempt:
+
+```console
+$ for i in 1 2 3 4; do docker compose ps --format '{{.Service}} {{.Status}}' | grep '^api'; sleep 2; done
+api Restarting (1) 13 seconds ago
+api Restarting (1) 15 seconds ago
+api Up Less than a second (health: starting)
+api Restarting (1) 1 second ago
+$ docker inspect -f '{{.State.ExitCode}} {{.RestartCount}}' capstone-api-1
+1 10
+```
+
+Most of the time the container is not running at all; it is waiting out a backoff that grows after each failure, which is why the "N seconds ago" climbs. The brief `Up Less than a second (health: starting)` is the next attempt, and it never reaches `healthy` because the process dies before the healthcheck's first probe. `RestartCount` is the number that actually tells the story: a service that has restarted ten times is crash-looping, however it happens to look in `ps` at the moment you ask.
+
+There is one more thing worth knowing about this failure, because it decides whether a deployment script notices it. The `depends_on` condition from Lesson 3 means `web` refuses to start until `api` is healthy, so the deployment that rolled this release out *already failed*, with no `--wait` anywhere:
+
+```console
+$ docker compose up -d
+ Container capstone-api-1 Waiting
+ Container capstone-api-1 Error dependency api failed to start
+dependency failed to start: container capstone-api-1 is unhealthy
+$ echo $?
+1
+```
+
+`--wait` makes `up` wait for every service's healthcheck; a `service_healthy` condition makes it wait for that one dependency whether or not you asked. Either way the command exits non-zero, which is what lets `up -d --wait && ./smoke.sh` from Lesson 5 stop instead of marching on to declare success.
 
 **web cannot find the API.** nginx resolves `api` once, at startup. If `api` does not exist at that moment, for example after `docker compose rm api` followed by a restart of `web`, nginx refuses to start, and `unless-stopped` keeps retrying:
 
@@ -203,6 +243,7 @@ setup: |
   @include shared/hardened.sh
   @include shared/release.sh
   @include shared/up.sh
+  rm -rf /root/lab/m12/backup
   docker exec capstone-cache-1 redis-cli set hits 41 >/dev/null
 checks:
   - name: The archive holds Redis's append-only files
