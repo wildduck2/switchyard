@@ -179,7 +179,7 @@ $ docker offload status --format json
 ```
 
 - The pretty format shows the account, the session's state, when it started, and how long until it goes idle; with no session, `N/A` and `Stopped`.
-- The pretty format draws on the terminal. Run from a script, with no terminal, it failed with `Could not open a new TTY: open /dev/tty: device not configured` and exit status 1; `--format json` works anywhere.
+- The pretty format draws on the terminal. Run from a script, with no terminal, it failed with `could not open a new TTY: open /dev/tty: device not configured` and exit status 1; `--format json` works anywhere.
 - In JSON, `status` and `engineStatus` are the session's and the cloud engine's states, both stopped here; `accountName` and `engineWorkerID` are empty because there is no session; `failedReason` is `ENGINE_FAILED_REASON_UNKNOWN`, no failure recorded.
 - `--watch` keeps printing updates as the state changes.
 
