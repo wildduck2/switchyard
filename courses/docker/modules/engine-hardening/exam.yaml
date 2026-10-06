@@ -554,6 +554,56 @@ questions:
       - "Only privileged containers"
     explain: "Remove existing containers before turning it on."
 
+  - id: h-eci-restricted-mount
+    question: "With ECI on, `docker run -v /etc/docker/daemon.json:/mnt/daemon.json alpine` fails. Why?"
+    options:
+      - text: "The path is a restricted host mount: Sysbox refuses mounts of the VM's own configuration"
+        correct: true
+      - "The file does not exist in the Docker Desktop VM"
+      - "Bind mounts need `allowDerivedImages`"
+      - "Only read-only mounts of it are refused"
+    explain: "The error reads `can't mount /etc/docker/daemon.json because it's configured as a restricted host mount`. Folders you share from your own machine still mount normally; the VM's files do not."
+
+  - id: h-eci-derived
+    question: "A Paketo buildpack builds an ephemeral local image and runs it with the Docker socket. What makes that work under ECI?"
+    options:
+      - text: "`allowDerivedImages: true`, with the buildpack's base image in the allowlist and pulled locally"
+        correct: true
+      - "Adding the ephemeral image's name to `imageList`"
+      - "Nothing: local-only images can never mount the socket"
+      - "A `commandList` of type `allow`"
+    explain: "A derived image has no digest in any registry, so it is allowed by its parentage instead. It must be local only, the base must already be pulled, and validation adds up to a second to each container start."
+
+  - id: h-eci-build-driver
+    question: "Which Buildx driver is protected by ECI on every Docker Desktop version and backend?"
+    options:
+      - text: "`docker-container`"
+        correct: true
+      - "`docker`, the default"
+      - "`remote`"
+      - "None; builds are never protected"
+    explain: "The default `docker` driver is protected from Docker Desktop 4.30, except on WSL 2. `docker-container` always is, and is also the way to run a build that needs `--network=host` or the `network.host` and `security.insecure` entitlements, which ECI otherwise refuses."
+
+  - id: h-eci-k8s
+    question: "Which Docker Desktop Kubernetes provisioner runs its nodes in ECI-protected containers?"
+    options:
+      - text: "`kind`"
+        correct: true
+      - "`kubeadm`"
+      - "Both"
+      - "Neither; Kubernetes always runs unprotected"
+    explain: "With the legacy `kubeadm` provisioner a privileged pod can reach the VM. The `kind` provisioner runs each node in a protected container, and is faster and able to make multi-node clusters besides."
+
+  - id: h-eci-procfs
+    question: "A container started a second ago reads `/proc/uptime`. What does it see with ECI on, and what without?"
+    options:
+      - text: "Its own uptime with ECI, because Sysbox emulates the file per container; the VM's uptime without"
+        correct: true
+      - "The VM's uptime either way: `/proc/uptime` is not namespaced"
+      - "Its own uptime either way: the kernel namespaces it"
+      - "An empty file with ECI on"
+    explain: "The kernel does not namespace `/proc/uptime`, so without ECI the container reports how long the Docker Desktop VM has been up. Sysbox emulates parts of /proc and /sys per container, which both hides VM information and lets workloads that write non-namespaced `/proc/sys` values run safely."
+
 practical:
   intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under /root/lab.
   tasks:

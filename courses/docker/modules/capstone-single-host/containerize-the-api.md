@@ -181,6 +181,8 @@ goal: |
   Build it as `capstone/api:1.0.0`.
 setup: |
   @include shared/files.sh
+  rm -f /root/lab/m12/api/Dockerfile
+  docker image rm -f capstone/api:1.0.0 >/dev/null 2>&1; true
 checks:
   - name: The Dockerfile passes the build checks
     run: cd /root/lab/m12/api && docker build --check . >/dev/null 2>&1 && echo lint-clean
@@ -247,7 +249,8 @@ before: |
   printf 'import signal\nimport sys\nfrom http.server import HTTPServer, SimpleHTTPRequestHandler\n\nsignal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\nHTTPServer(("0.0.0.0", 8080), SimpleHTTPRequestHandler).serve_forever()\n' > app.py
   printf 'API_TOKEN=dev-token-123\n' > .env
   printf '# notes\nrotate the token before the release\n' > notes.md
-  docker rm -f review-check >/dev/null 2>&1; true
+  docker rm -f review-check >/dev/null 2>&1
+  docker image rm -f review:check >/dev/null 2>&1; true
 checks:
   - name: It builds without warnings
     run: cd /root/lab/m12/review && docker build --check . >/dev/null 2>&1 && docker build -q -t review:check . >/dev/null && echo clean

@@ -604,7 +604,7 @@ modules:
         objective: "Map container root to an unprivileged host range with `userns-remap`, trace the range through data root, layers, processes and files, and know what it refuses and how each bad value fails."
       - id: daemon-security-defaults
         title: "Daemon security defaults"
-        objective: "Set daemon-wide `no-new-privileges`, `icc: false` and seccomp defaults."
+        objective: "Make the safe choice the default with `no-new-privileges`, `icc: false`, `ip: 127.0.0.1` and a seccomp profile of your own, know which networks each reaches, opt one container out, and read how a bad profile file fails."
       - id: authorization-plugins
         title: "Authorization plugins"
         objective: "Explain how authorization plugins filter API requests, and enforce a simple policy."
@@ -616,7 +616,7 @@ modules:
         objective: "Apply AppArmor and SELinux profiles, and know what the sandbox cannot show."
       - id: enhanced-container-isolation
         title: "Enhanced Container Isolation"
-        objective: "Know what Enhanced Container Isolation in Docker Desktop protects against."
+        objective: "Contain Docker Desktop's containers with Sysbox: a user namespace each, refused mounts and namespaces, socket exceptions for trusted images, and the backends, builders and provisioners it does not cover."
   - id: registries-and-distribution
     part: Security and supply chain
     title: "Registries and distribution"
