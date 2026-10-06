@@ -199,6 +199,7 @@ exit 0
 
 ```console
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5000/forged@$d1
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
 Error: no matching attestations: failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1
 error during command execution: no matching attestations: failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1
 ```
@@ -212,6 +213,7 @@ And for an image with no signature at all:
 
 ```console
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1)
+WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
 Error: no signatures found
 error during command execution: no signatures found
 ```
@@ -254,10 +256,27 @@ Total: 6 (HIGH: 6, CRITICAL: 0)
 │            │                │          │        │                      │                      │ https://avd.aquasec.com/nvd/cve-2024-6119                │
 ├────────────┤                │          │        │                      │                      │                                                          │
 │ libssl3    │                │          │        │                      │                      │                                                          │
-…
+│            │                │          │        │                      │                      │                                                          │
+├────────────┼────────────────┤          │        ├──────────────────────┼──────────────────────┼──────────────────────────────────────────────────────────┤
+│ musl       │ CVE-2025-26519 │          │        │ 1.2.4_git20230717-r4 │ 1.2.4_git20230717-r5 │ musl libc 0.9.13 through 1.2.5 before 1.2.6 has an       │
+│            │                │          │        │                      │                      │ out-of-bounds write ......                               │
+│            │                │          │        │                      │                      │ https://avd.aquasec.com/nvd/cve-2025-26519               │
+│            ├────────────────┤          │        │                      ├──────────────────────┼──────────────────────────────────────────────────────────┤
+│            │ CVE-2026-40200 │          │        │                      │ 1.2.4_git20230717-r6 │ musl: musl libc: Arbitrary code execution and denial of  │
+│            │                │          │        │                      │                      │ service via stack-based...                               │
+│            │                │          │        │                      │                      │ https://avd.aquasec.com/nvd/cve-2026-40200               │
+├────────────┼────────────────┤          │        │                      ├──────────────────────┼──────────────────────────────────────────────────────────┤
+│ musl-utils │ CVE-2025-26519 │          │        │                      │ 1.2.4_git20230717-r5 │ musl libc 0.9.13 through 1.2.5 before 1.2.6 has an       │
+│            │                │          │        │                      │                      │ out-of-bounds write ......                               │
+│            │                │          │        │                      │                      │ https://avd.aquasec.com/nvd/cve-2025-26519               │
+│            ├────────────────┤          │        │                      ├──────────────────────┼──────────────────────────────────────────────────────────┤
+│            │ CVE-2026-40200 │          │        │                      │ 1.2.4_git20230717-r6 │ musl: musl libc: Arbitrary code execution and denial of  │
+│            │                │          │        │                      │                      │ service via stack-based...                               │
+│            │                │          │        │                      │                      │ https://avd.aquasec.com/nvd/cve-2026-40200               │
+└────────────┴────────────────┴──────────┴────────┴──────────────────────┴──────────────────────┴──────────────────────────────────────────────────────────┘
 ```
 
-Six HIGH findings, all with a fixed version: the gate refuses it.
+Three CVEs, six findings, every one of them fixed upstream: the gate refuses it. The count is six because Trivy reports a vulnerability once per affected package, and both CVE-2025-26519 and CVE-2026-40200 are in `musl`, which Alpine ships as `musl` and `musl-utils`. `--ignore-unfixed` is what makes the list actionable: every row here names a `Fixed Version`, so rebuilding on a current Alpine clears all six, and a finding with nothing to upgrade to would not have stopped the release.
 
 ## The database
 
@@ -370,23 +389,23 @@ checks:
     run: '[ -x /root/lab/release/gate.sh ] && echo executable'
     expect: executable
   - name: It refuses status:1, a tag
-    run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/status:1 >/dev/null 2>&1 && echo passed || echo refused
-    expect: refused
+    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/status:1 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'not pinned by digest')"
+    expect: "1 1"
   - name: It refuses unsigned:1, which has no signature
-    run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1) >/dev/null 2>&1 && echo passed || echo refused
-    expect: refused
+    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no signature from')"
+    expect: "1 1"
   - name: It refuses forged:1, signed with a key that is not the team's
-    run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/forged@$(crane digest 127.0.0.1:5000/forged:1) >/dev/null 2>&1 && echo passed || echo refused
-    expect: refused
+    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/forged@$(crane digest 127.0.0.1:5000/forged:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no signature from')"
+    expect: "1 1"
   - name: It refuses nosbom:1, which has no SBOM
-    run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1) >/dev/null 2>&1 && echo passed || echo refused
-    expect: refused
+    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no SBOM')"
+    expect: "1 1"
   - name: It refuses old:1, which has fixable HIGH vulnerabilities
-    run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1) >/dev/null 2>&1 && echo passed || echo refused
-    expect: refused
+    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'fixable HIGH or CRITICAL vulnerabilities on')"
+    expect: "1 1"
   - name: It passes release 1 by digest, from any directory
-    run: cd / && /root/lab/release/gate.sh 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1) >/dev/null 2>&1 && echo passed || echo refused
-    expect: passed
+    run: cd / && out=$(/root/lab/release/gate.sh 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c '^passed')"
+    expect: "0 1"
 solution: |
   cd /root/lab/release
   cat > gate.sh <<'EOF'
