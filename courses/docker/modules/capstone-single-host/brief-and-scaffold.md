@@ -204,7 +204,24 @@ server {
 }
 ```
 
-`api` is the Compose service name, resolved by Docker's embedded DNS on the `front` network. nginx looks it up once, when it starts: if `api` does not exist at that moment, nginx refuses to start. Startup order (Lesson 3) takes care of that.
+`api` is the Compose service name, resolved by Docker's embedded DNS on the `front` network. nginx resolves `proxy_pass` host names **once, while it reads the configuration**, and treats a name it cannot resolve as a fatal configuration error rather than something to retry. Run this file with nothing called `api` around and nginx does not start at all:
+
+```console
+$ docker run --rm -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine
+/docker-entrypoint.sh: Configuration complete; ready for start up
+2026/10/06 01:40:55 [emerg] 1#1: host not found in upstream "api" in /etc/nginx/conf.d/default.conf:5
+nginx: [emerg] host not found in upstream "api" in /etc/nginx/conf.d/default.conf:5
+```
+
+`[emerg]` is nginx's fatal level, and line 5 is the `proxy_pass`. This is why the configuration cannot be checked on its own: `nginx -t` has to resolve the name too, so a syntax check needs something answering to `api`, even a fake one:
+
+```console
+$ docker run --rm --add-host api:127.0.0.1 -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+```
+
+In the real stack, startup order (Lesson 3) is what guarantees `api` is resolvable by the time `web` reads this file.
 
 ## The token
 
@@ -215,7 +232,56 @@ chown 10001 secrets/api_token.txt
 chmod 400 secrets/api_token.txt
 ```
 
-Thirty random bytes make a 40-character token. The ownership matters more than it looks. Compose delivers a secret that comes from a `file:` as a **bind mount** of that file, so the container sees the host's owner and mode; the `uid`, `gid` and `mode` options of the long secret syntax are ignored for file secrets. The API will run as user `10001` (Lesson 2). A token owned by root with mode `600` would be visible at `/run/secrets/api_token` and unreadable to the API. Owned by `10001` with mode `400`, only the API's user and root can read it.
+Thirty random bytes make a 40-character token, and the file is 41 bytes with its newline:
+
+```console
+$ tr -d '\n' < secrets/api_token.txt | wc -c
+40
+$ stat -c '%i %u %g %a' secrets/api_token.txt
+46427 10001 0 400
+```
+
+The ownership matters more than it looks. Compose delivers a secret that comes from a `file:` as a **bind mount** of that file, so the container sees the host's own owner and mode — and the `uid`, `gid` and `mode` options of the long secret syntax are **ignored** for file secrets. Ask for all three and watch them have no effect:
+
+```yaml
+services:
+  probe:
+    image: alpine:3.22
+    command: sh -c 'stat -c "%i %u %g %a" /run/secrets/api_token'
+    secrets:
+      - source: api_token
+        target: api_token
+        uid: "999"      # ignored for a file secret
+        gid: "999"      # ignored
+        mode: 0444      # ignored
+secrets:
+  api_token:
+    file: ./secrets/api_token.txt
+```
+
+```console
+$ docker compose run --rm probe
+46427 10001 0 400
+```
+
+The same inode, the same owner, the same mode as on the host: one file, mounted, not a copy Docker made and could have re-owned. The documentation is explicit that this is silent — a bind mount cannot remap a UID, so Compose drops the request without a word.
+
+Those three options are not useless, though. They work when the secret's source is `environment:`, because then Compose writes the value into a file of its own making and can own it as asked. The same service, the same options, one line of top-level YAML changed:
+
+```yaml
+secrets:
+  api_token:
+    environment: TOKEN
+```
+
+```console
+$ TOKEN=$(cat secrets/api_token.txt) docker compose run --rm probe
+60625 999 999 444
+```
+
+A different inode — a new file — owned `999:999` with mode `444`, exactly as asked. That is the tell for which kind of secret you have. This capstone keeps `file:`, because requirement 4 says the token must never pass through an environment variable, and `environment:` would put it in the shell that runs Compose. So the host's `chown` and `chmod` are the only things that decide who can read it.
+
+So the API will run as user `10001` (Lesson 2), and the token has to be readable by that UID on the host. A token left owned by root with mode `600` would be present at `/run/secrets/api_token` and unreadable to the API — a failure that looks fine in `ls` on the host and only shows up as a `secret_loaded: false` at runtime. Owned by `10001` with mode `400`, only the API's user and root can read it.
 
 ```command
 id: chown-token
@@ -237,6 +303,18 @@ options:
   - Compose refuses to mount files from inside a build context
   - The token is deleted after the build
 explain: A .dockerignore would also work, but a file that is not in the context at all cannot leak by mistake.
+```
+
+```quiz
+id: secret-mode-ignored
+question: "A Compose secret declared as `file: ./secrets/api_token.txt` is granted with `uid: \"999\"` and `mode: 0444`. Inside the container, `/run/secrets/api_token` is owned by `10001` with mode `400`. Why?"
+options:
+  - "Compose applies the options only after the container's first restart"
+  - text: "A `file:` secret is bind-mounted, which cannot remap a UID, so the options are silently ignored and the host's owner and mode are what the container sees"
+    correct: true
+  - "`mode: 0444` is invalid octal and was rejected"
+  - "The options apply only to the `target` path, not the file"
+explain: "The same inode appears on both sides, so there is one file, not a copy. The options do work when the source is `environment:`, where Compose creates the file itself. With `file:`, `chown` and `chmod` on the host are the only controls."
 ```
 
 ```mistakes
@@ -268,7 +346,7 @@ checks:
     run: f=/root/lab/m12/api/.dockerignore; grep -Eq '(^|/)__pycache__/?$' $f && grep -Eq '(^|/)\*\.pyc$' $f && grep -Eq '(^|/)\.env$' $f && echo ignored
     expect: ignored
   - name: The proxy configuration is valid and points at api:8000
-    run: grep -cE 'proxy_pass +http://api:8000/?;' /root/lab/m12/proxy/default.conf; docker run --rm --add-host api:127.0.0.1 -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t 2>&1 | grep -c 'syntax is ok'
+    run: cd /root/lab/m12 && c=$(grep -cE 'proxy_pass +http://api:8000/?;' proxy/default.conf 2>/dev/null); echo "${c:-0}"; docker run --rm --add-host api:127.0.0.1 -v /root/lab/m12/proxy:/etc/nginx/conf.d:ro nginx:alpine nginx -t 2>&1 | grep -c 'syntax is ok'
     expect: |-
       1
       1
