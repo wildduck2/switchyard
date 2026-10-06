@@ -181,13 +181,95 @@ images:
 
 The standalone `kustomize` command writes that entry for you with `kustomize edit set image registry.example.com/shop-api@sha256:3f1c9a4be2d7…`; kubectl has Kustomize built in for everything else:
 
+Three commands use it. On the lab cluster, with a two-resource `kustomization.yaml` of the same shape pinning `localhost:5001/lab/private`, `kubectl kustomize .` prints what would be sent:
+
 ```console
-$ kubectl kustomize .          # print the manifests with the changes applied
-$ kubectl diff -k .            # what would change in the cluster
-$ kubectl apply -k .           # apply them
+$ kubectl kustomize .
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: api
+  name: api
+  namespace: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+      - image: localhost:5001/lab/private@sha256:83041a08a2e66aedc35f1b8900b16b1431f896eca60b5d2ae6ceb90baf5d6f3d
+        name: api
+        ports:
+        - containerPort: 8080
+      imagePullSecrets:
+      - name: regcred
 ```
 
-`kubectl diff` sends the objects to the API server as a dry run and shows the difference from what runs, defaults included, so it catches surprises that reading YAML does not. `kubectl apply --dry-run=server` runs every validation and admission check without changing anything.
+Two changes were made without touching `api.yaml`: `namespace: shop` was added to the Deployment, and the image's tag `:1` became `@sha256:8304…`. The `images` entry matched by **name**, the part before the tag, and **replaced** the reference, so a digest and a tag do not end up side by side.
+
+Then apply it, change `replicas` to 3, and ask what that would do:
+
+```console
+$ kubectl apply -k .
+namespace/shop created
+deployment.apps/api created
+$ kubectl diff -k .
+--- /tmp/LIVE-3624596595/apps.v1.Deployment.shop.api
++++ /tmp/MERGED-497344357/apps.v1.Deployment.shop.api
+@@ -6,7 +6,7 @@
+     kubectl.kubernetes.io/last-applied-configuration: |
+       {"apiVersion":"apps/v1","kind":"Deployment",…}
+   creationTimestamp: "2026-10-06T05:28:33Z"
+-  generation: 1
++  generation: 2
+   labels:
+     app: api
+   name: api
+@@ -15,7 +15,7 @@
+ spec:
+   progressDeadlineSeconds: 600
+-  replicas: 2
++  replicas: 3
+   revisionHistoryLimit: 10
+   selector:
+     matchLabels:
+$ echo $?
+1
+$ kubectl apply -k .
+namespace/shop unchanged
+deployment.apps/api configured
+$ kubectl diff -k . ; echo "exit $?"
+exit 0
+```
+
+- `kubectl diff` sends the objects to the API server as a dry run and diffs the result against what runs. It writes both sides to temporary files and diffs those, which is why the header names paths under `/tmp` with random suffixes — they are not yours and they are gone when it returns.
+- The difference is shown **defaults included**: `progressDeadlineSeconds: 600` and `revisionHistoryLimit: 10` are in the context lines although no file mentions them, and that is the point of asking the server rather than reading YAML. The same applies to anything a mutating admission webhook would add.
+- It diffs more than the fields you set. `generation: 1` → `2` is the server telling you the spec would change at all, and the `last-applied-configuration` annotation carries the whole previous object as one JSON line, abbreviated above as `…`, which is what makes the diff of a large change long.
+- **The exit status is the answer**: `1` when something differs, `0` with no output when nothing does. A pipeline can gate on `kubectl diff -k . || echo "drift"` without parsing the text. Note that this reverses the usual meaning, so `set -e` in a script will abort on a difference, which is normally not what you want.
+- `kubectl apply` names each object and what happened to it: `created`, `configured` for a change, and `unchanged` for an object that already matched, which is how the second apply reports the Namespace it did not need to touch.
+
+`kubectl apply --dry-run=server` runs every validation and admission check without changing anything. It reports the same verbs with `(server dry run)` after each:
+
+```console
+$ kubectl apply -k . --dry-run=server
+namespace/shop unchanged (server dry run)
+deployment.apps/api configured (server dry run)
+$ echo $?
+0
+```
+
+Unlike `diff` it exits **0** whether or not the objects would change, so it answers "would this be accepted?" and not "would this change anything?". Use `diff` to detect drift and `--dry-run=server` to validate.
 
 ```command
 id: dry-run-deployment
