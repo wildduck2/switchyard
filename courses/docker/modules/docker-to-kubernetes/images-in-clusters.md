@@ -93,11 +93,20 @@ $ kubectl get pods -l app=private
 NAME                      READY   STATUS         RESTARTS   AGE
 private-9c679dc89-dqmjd   0/1     ErrImagePull   0          8s
 $ kubectl get events --field-selector involvedObject.kind=Pod
-…  Failed to pull image "localhost:5001/lab/private@sha256:4acc…": … pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials
-…  Back-off pulling image "localhost:5001/lab/private@sha256:4acc…"
+LAST SEEN   TYPE      REASON      OBJECT                         MESSAGE
+12s         Warning   Failed      pod/private-5fd756c645-z4bcn   Failed to pull image "localhost:5001/lab/private@sha256:4acc…": failed to pull and unpack image "localhost:5001/lab/private@sha256:4acc…": failed to resolve reference "localhost:5001/lab/private@sha256:4acc…": pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials
+11s         Normal    BackOff     pod/private-5fd756c645-z4bcn   Back-off pulling image "localhost:5001/lab/private@sha256:4acc…"
 ```
 
-**ErrImagePull** is a failed attempt; the kubelet then waits longer and longer between attempts, up to five minutes, and shows **ImagePullBackOff** while it waits. The event's message is the runtime's own error, and `no basic auth credentials` means the node had nothing to log in with.
+(The digest is written in full three times in the real message; `4acc…` stands for it here.) **ErrImagePull** is a failed attempt; the kubelet then waits longer and longer between attempts, up to five minutes, and shows **ImagePullBackOff** while it waits.
+
+That message is three errors nested in one, and it is worth reading **from the inside out**, because the innermost one is the cause:
+
+1. `pull access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials` — containerd's own words. The node had nothing to log in with. Note what it does **not** know: a registry answers `401` the same way whether the repository is private or absent, which is why one message offers both.
+2. `failed to resolve reference` — the step that failed was resolving the reference to a manifest, before any layer was fetched. A failure further in would say `unpack` or name a layer's digest.
+3. `failed to pull and unpack image` — the whole operation the kubelet asked for.
+
+The `TYPE` column separates them too: the pull failure is a `Warning`, while `BackOff` is `Normal`, because waiting before a retry is the kubelet working as designed rather than a second fault.
 
 A node pulls with the credentials the Pod gives it. They live in a Secret of type `kubernetes.io/dockerconfigjson`, which holds the same JSON as `~/.docker/config.json`:
 
@@ -129,7 +138,10 @@ Or every Pod of a service account gets it, which is how a namespace is usually s
 
 ```console
 $ kubectl patch serviceaccount default -p '{"imagePullSecrets": [{"name": "regcred"}]}'
+serviceaccount/default patched
 ```
+
+That is a **strategic merge patch**, the default, so the one key given replaces `imagePullSecrets` and leaves the rest of the service account alone. It is not additive: patching a second time with a different name replaces the list rather than appending to it, and to take the secrets off again you need a JSON patch that removes the key, `kubectl patch serviceaccount default --type=json -p '[{"op":"remove","path":"/imagePullSecrets"}]'`. Pods already running keep what they were created with; only new Pods pick the change up.
 
 - The Secret must be in the Pod's namespace.
 - `--from-file=.dockerconfigjson=$HOME/.docker/config.json` copies a config file into a Secret, but only credentials written **in** the file: with a `credsStore` such as Docker Desktop's, the file holds no passwords and the Secret is useless.

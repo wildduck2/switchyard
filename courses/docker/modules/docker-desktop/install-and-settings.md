@@ -238,6 +238,23 @@ $ ls ~/Library/Group\ Containers/group.com.docker/
 ls: ~/Library/Group Containers/group.com.docker/: Operation not permitted
 ```
 
+`Operation not permitted` rather than `Permission denied` is the giveaway: the folder's own permissions would allow it, and macOS's TCC is refusing the process. Grant the terminal **Full Disk Access** in **System Settings > Privacy & Security** and the same command works:
+
+```console
+$ ls ~/Library/Group\ Containers/group.com.docker/
+analyticsmonitor.dat
+features-overrides.json
+Library
+marlin.dat
+reports.log
+settings-store.json
+unleash-v2-docker-desktop.json
+userId
+wc.dat
+```
+
+`settings-store.json` is the one to read. The rest is Docker Desktop's own bookkeeping — telemetry state, a feature-flag cache, an installation identifier — and none of it is meant to be edited by hand. Edit settings in the dashboard, or through Settings Management, and treat this folder as read-only when you are diagnosing.
+
 The Engine's own settings are separate. **Settings > Docker Engine** edits `$HOME/.docker/daemon.json`, which Docker Desktop passes to `dockerd` in the VM. On this Mac it holds the defaults Docker Desktop writes:
 
 ```console

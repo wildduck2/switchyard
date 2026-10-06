@@ -131,7 +131,11 @@ A kubeconfig has three lists, like a Docker context split in parts:
 $ kubectl cluster-info
 Kubernetes control plane is running at https://127.0.0.1:38115
 CoreDNS is running at https://127.0.0.1:38115/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+
+To further debug and diagnose cluster problems, use 'kubectl cluster-info dump'.
 ```
+
+Two addresses, and a pointer: `kubectl cluster-info dump` writes the state of every namespace and the control plane's logs, which is a lot of output and the first thing to collect about a cluster that is misbehaving. The hint goes to **stdout**, not stderr, so a script that captures this command's output gets it too.
 
 ## Inside the cluster
 
@@ -148,15 +152,15 @@ dev-control-plane   Ready    control-plane   36s   v1.37.0   172.18.0.2    <none
 ```console
 $ kubectl get pods -A
 NAMESPACE            NAME                                        READY   STATUS    RESTARTS   AGE
-kube-system          coredns-559f6c778d-2ns5g                    1/1     Running   0          27s
-kube-system          coredns-559f6c778d-g5clb                    1/1     Running   0          27s
-kube-system          etcd-dev-control-plane                      1/1     Running   0          31s
-kube-system          kindnet-zbz9z                               1/1     Running   0          27s
-kube-system          kube-apiserver-dev-control-plane            1/1     Running   0          31s
+kube-system          coredns-559f6c778d-n7wfg                    1/1     Running   0          25s
+kube-system          coredns-559f6c778d-npbvd                    1/1     Running   0          25s
+kube-system          etcd-dev-control-plane                      1/1     Running   0          34s
+kube-system          kindnet-nl2f6                               1/1     Running   0          25s
+kube-system          kube-apiserver-dev-control-plane            1/1     Running   0          34s
 kube-system          kube-controller-manager-dev-control-plane   1/1     Running   0          34s
-kube-system          kube-proxy-w9fqs                            1/1     Running   0          27s
-kube-system          kube-scheduler-dev-control-plane            1/1     Running   0          31s
-local-path-storage   local-path-provisioner-75f7fc7dc5-czbjs     1/1     Running   0          25s
+kube-system          kube-proxy-cqvxb                            1/1     Running   0          25s
+kube-system          kube-scheduler-dev-control-plane            1/1     Running   0          34s
+local-path-storage   local-path-provisioner-75f7fc7dc5-6w5qt     1/1     Running   0          25s
 ```
 
 `-A` is every namespace. The control plane Pods are named after their node: the kubelet starts them from files in `/etc/kubernetes/manifests` on the node, as **static Pods**. **CoreDNS** answers the cluster's DNS names, like Docker's embedded DNS server; **kube-proxy** programs the node's firewall so that Services' addresses reach their Pods, like the routing mesh; **kindnet** gives Pods their addresses.
@@ -166,14 +170,23 @@ Those Pods' containers are not Docker containers. `docker ps` shows only the nod
 ```console
 $ docker exec dev-control-plane crictl ps
 CONTAINER           IMAGE               CREATED             STATE               NAME                      ATTEMPT             POD ID              POD                                         NAMESPACE
-7623deee78782       0771a8a05619f       9 seconds ago       Running             local-path-provisioner    0                   f2552572ee856       local-path-provisioner-75f7fc7dc5-czbjs     local-path-storage
-3e799b679abfa       fbccbf70a429f       9 seconds ago       Running             coredns                   0                   ffba373f7af1b       coredns-559f6c778d-2ns5g                    kube-system
-2b04d672e9c72       8e13ccc0aaa68       24 seconds ago      Running             kindnet-cni               0                   1c55e6522c432       kindnet-zbz9z                               kube-system
-4113d9ca9f4d2       550b682d81d41       25 seconds ago      Running             kube-proxy                0                   26c28c9ec936e       kube-proxy-w9fqs                            kube-system
-88b42d3e27aa9       c2e426bbd1cd6       43 seconds ago      Running             etcd                      0                   4fc79b6dc78ba       etcd-dev-control-plane                      kube-system
-89e265b08af05       6003d52023b9d       44 seconds ago      Running             kube-apiserver            0                   1f3c98ad75833       kube-apiserver-dev-control-plane            kube-system
-…
+cedb8cca2853c       fbccbf70a429f       13 seconds ago      Running             coredns                   0                   7eece06351cbd       coredns-559f6c778d-n7wfg                    kube-system
+9904e1132e00f       fbccbf70a429f       13 seconds ago      Running             coredns                   0                   fea73e7429757       coredns-559f6c778d-npbvd                    kube-system
+ce0e9b43f25aa       0771a8a05619f       13 seconds ago      Running             local-path-provisioner    0                   3ca681c76973c       local-path-provisioner-75f7fc7dc5-6w5qt     local-path-storage
+9def618b55c45       8e13ccc0aaa68       24 seconds ago      Running             kindnet-cni               0                   7117258ef8256       kindnet-nl2f6                               kube-system
+4908ff6f430bb       550b682d81d41       24 seconds ago      Running             kube-proxy                0                   5140af5f9935a       kube-proxy-cqvxb                            kube-system
+60e97959c6fd4       c2e426bbd1cd6       36 seconds ago      Running             etcd                      0                   d732c9b78a70d       etcd-dev-control-plane                      kube-system
+f5208733ce23b       b1ad0e33c9012       36 seconds ago      Running             kube-controller-manager   0                   fa982fecba5b1       kube-controller-manager-dev-control-plane   kube-system
+9fef6b6cdf801       384eabc4fe526       36 seconds ago      Running             kube-scheduler            0                   24808c7a26bfd       kube-scheduler-dev-control-plane            kube-system
+1b40239ee8c67       6003d52023b9d       36 seconds ago      Running             kube-apiserver            0                   c120eaff898c2       kube-apiserver-dev-control-plane            kube-system
 ```
+
+Nine containers for the nine Pods above, one each, newest first. Read the columns against `docker ps`:
+
+- **CONTAINER** and **POD ID** are two different ids, because a Pod is not a container: the Pod id belongs to the **sandbox**, the extra container that holds the namespaces the Pod's containers join. `docker ps` has nothing like it; a Pod with two containers would show two rows with one POD ID.
+- **IMAGE** is a truncated image **id**, not a name — `crictl ps` does not resolve it to a tag, and the two `coredns` rows share `fbccbf70a429f` because both Pods run the same image. `crictl images` maps the ids to names.
+- **ATTEMPT** is how many times the kubelet has restarted this container, the same number `kubectl get pods` prints under RESTARTS, `0` on a cluster that came up cleanly.
+- **NAME** is the container's name inside the Pod, so it is short and repeats across Pods, where `docker ps` names are unique per engine.
 
 `crictl ps`, `crictl images`, `crictl logs` and `crictl inspect` are the node-level equivalents of `docker ps`, `docker images`, `docker logs` and `docker inspect`, and they are how you debug a node where kubectl cannot help.
 
@@ -314,7 +327,7 @@ Docker Desktop can run a cluster for you. In the Dashboard, the **Kubernetes** v
 
 - **Memory.** The sandbox's node used about 1 GiB with a single-node cluster running, and about 150 MB more with a worker.
 - **Disk.** The node image takes 1.3 GB, and each node keeps its own images.
-- **The kernel.** Every node's kubelet sets a few kernel settings of the machine it runs on. On Docker Desktop's VM, the one that changes is `kernel.panic`, from 0 to 10, which makes the VM reboot 10 seconds after a kernel panic instead of hanging. Desktop's own Kubernetes does the same.
+- **The kernel.** Every node's kubelet sets a few kernel settings of the machine it runs on. On Docker Desktop's VM, the one that changes is `kernel.panic`, from 0 to 10, which makes the VM reboot 10 seconds after a kernel panic instead of hanging. Desktop's own Kubernetes does the same. This is the one cost that is **not** given back: `sysctl kernel.panic` still reads 10 after `kind delete cluster`, because the kubelet sets it on the way up and nothing restores it on the way down. A node container's own settings go with the container; a setting the kubelet made on the shared kernel does not.
 
 `kind delete cluster --name dev` removes the node containers and the context; `kind get clusters` lists what is left:
 
@@ -386,6 +399,11 @@ hints:
 setup: |
   @include shared/cluster.sh
   kubectl delete deploy,svc hello --ignore-not-found >/dev/null 2>&1
+  # the task asks for NodePort 30080 by number, and a node port is cluster-wide: a Service in
+  # any namespace still holding it makes the create fail with "provided port is already
+  # allocated". Later lessons in this module put their own Services on it, so free it from
+  # whoever has it rather than assuming it is the hello of a previous attempt
+  kubectl get svc -A -o json | jq -r '.items[] | select(any(.spec.ports[]?; .nodePort == 30080)) | "\(.metadata.namespace) \(.metadata.name)"' | while read -r ns n; do kubectl -n "$ns" delete svc "$n" >/dev/null; done
   docker rmi -f lab/hello:1 >/dev/null 2>&1
   docker exec lab-control-plane crictl rmi docker.io/lab/hello:1 >/dev/null 2>&1
   mkdir -p /root/lab/k8s/hello
