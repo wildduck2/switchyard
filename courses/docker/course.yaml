@@ -616,7 +616,7 @@ modules:
         objective: "Apply AppArmor and SELinux profiles, and know what the sandbox cannot show."
       - id: enhanced-container-isolation
         title: "Enhanced Container Isolation"
-        objective: "Know what Enhanced Container Isolation in Docker Desktop protects against."
+        objective: "Contain Docker Desktop's containers with Sysbox: a user namespace each, refused mounts and namespaces, socket exceptions for trusted images, and the backends, builders and provisioners it does not cover."
   - id: registries-and-distribution
     part: Security and supply chain
     title: "Registries and distribution"
