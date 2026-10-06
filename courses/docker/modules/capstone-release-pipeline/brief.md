@@ -232,11 +232,15 @@ cosign 3 records every signature in Rekor, Sigstore's public transparency log, a
 
 ```console
 $ cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json
-$ jq -c . offline.json
-{"mediaType":"application/vnd.dev.sigstore.signingconfig.v0.2+json"}
+$ jq . offline.json
+{
+  "mediaType": "application/vnd.dev.sigstore.signingconfig.v0.2+json",
+  "rekorTlogConfig": {},
+  "tsaConfig": {}
+}
 ```
 
-Each `--no-default-…` removes one public service: the certificate authority Fulcio, the transparency log Rekor, a timestamp authority, and the OIDC issuer that proves who is signing. What is left is a configuration with no services at all, and `cosign sign --signing-config offline.json` then signs with the key alone. The gate verifies with `--insecure-ignore-tlog=true`, which says that no log entry is expected.
+Each `--no-default-…` removes one public service: the certificate authority Fulcio, the transparency log Rekor, a timestamp authority, and the OIDC issuer that proves who is signing. What is left names no service anywhere. The two objects cosign 3.0.6 still writes are empty, and that is the point: `rekorTlogConfig` and `tsaConfig` hold the rules for *how many* logs and timestamp authorities a signature needs, so with no services listed there is nothing to satisfy. `cosign sign --signing-config offline.json` then signs with the key alone, and the gate verifies with `--insecure-ignore-tlog=true`, which says that no log entry is expected.
 
 ```command
 id: generate-key-pair
@@ -256,7 +260,13 @@ registry
 $ docker service create --name registry --constraint node.hostname==node1 \
     --mount type=volume,source=registry,target=/var/lib/registry \
     --publish 5000:5000 registry:3
+g507hxx1g5tj3nufid6v2tz1n
+overall progress: 1 out of 1 tasks
+1/1: running   [==================================================>]
+verify: Service g507hxx1g5tj3nufid6v2tz1n converged
 ```
+
+The first line is the service's ID; `registry` is the name you will use instead. Then `docker service create` follows the task until the service **converges**, which is not the same as "started": after the task reports `running`, Docker watches it for five more seconds to be sure it stays that way, counting down through `verify: Waiting 5 seconds to verify that tasks are stable...`. A task that crashes in that window is restarted and the count begins again, so a command that returns `converged` has told you something a bare `started` would not. Add `-d` and it returns as soon as the request is accepted, printing the ID alone — which is what a script wants, as long as the script checks afterwards.
 
 - **`docker volume create registry`** on node1 creates the volume where the registry will run. `--mount type=volume` would also create it on first use; creating it first makes the plan visible.
 - **`--constraint node.hostname==node1`** lets the scheduler place the task only on the node whose host name is `node1`.

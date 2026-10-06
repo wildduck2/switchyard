@@ -573,6 +573,10 @@ Before anything signs or deploys it, the release should start, be healthy and an
 
 ```console
 $ docker run -d --rm --pull always --name status-check -p 127.0.0.1:18090:8080 127.0.0.1:5000/status:1
+1: Pulling from status
+aafbf43278fa: Pulling fs layer
+Digest: sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550
+Status: Image is up to date for 127.0.0.1:5000/status:1
 37bf579b46ee45da77a8d359a2acb9700009f9b9c5c58f7948c1fe654f16e45b
 $ docker ps --filter name=status-check --format '{{.Status}}'
 Up Less than a second (health: starting)
@@ -634,6 +638,8 @@ setup: |
   @include shared/app.sh
   @include shared/registry.sh
   cd /root/lab/release && rm -f app/Dockerfile docker-bake.hcl meta.json
+  # also drop the release itself, so the checks that read the registry start from nothing
+  crane delete 127.0.0.1:5000/status:1 >/dev/null 2>&1; true
 checks:
   - name: "The target status builds app/ for both platforms, as 127.0.0.1:5000/status:1, with an SBOM and max provenance, to the registry"
     run: cd /root/lab/release && docker buildx bake --print status 2>/dev/null | jq -c '.target.status | [.context, .platforms, .tags, ([.attest[] | .type + (if .mode then "," + .mode else "" end)] | sort), .output, .args.VERSION]'
@@ -648,7 +654,7 @@ checks:
     run: docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Manifest}}' | jq -c '[.manifests[] | .platform.os + "/" + .platform.architecture] | sort'
     expect: '["linux/amd64","linux/arm64","unknown/unknown","unknown/unknown"]'
   - name: meta.json has the digest the registry holds for status:1
-    run: cd /root/lab/release && [ "$(jq -r '.status["containerimage.digest"]' meta.json)" = "$(docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Manifest}}' | jq -r .digest)" ] && echo same
+    run: cd /root/lab/release && m=$(jq -r '.status["containerimage.digest"]' meta.json 2>/dev/null); r=$(docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest); case "$m" in sha256:*) [ "$m" = "$r" ] && echo same;; esac
     expect: same
   - name: Both platforms have an SBOM, and provenance that holds the Dockerfile
     run: |-
