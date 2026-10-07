@@ -129,7 +129,9 @@ $ docker buildx du --format '{{.Size}} | [{{.Description}}]' | grep 13.33
 13.33MB | []
 ```
 
-Same record, same 13.33MB layer, same `Shared: true` - only the description is gone. A base image's record is the one record you cannot find by its description, so identify it by size, or by its lack of a parent, rather than by the text.
+Same record, same 13.33MB layer, same `Shared: true` - only the description is gone. So a base image's record is the one record you cannot find by its description.
+
+Do not reach for its size instead. That moves too: the same `alpine:3.22` layer measures 13.33MB after a build that loads an image and less after one that only writes to the cache. What does not move is its place in the chain. The verbose view in the next section shows why: `Parents` appears only on a record built on another one, so every `RUN` layer has a parent, and the base layer, at the bottom of the chain, has none. That is what to match on in anything that has to keep working.
 
 ### The verbose view
 
