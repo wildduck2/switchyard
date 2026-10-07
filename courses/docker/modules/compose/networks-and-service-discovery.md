@@ -331,8 +331,13 @@ Those two lines look contradictory and are not. `HostConfig.Links` is **empty** 
 was created, no `/etc/hosts` entry of the old kind, nothing that would make the Engine treat the
 two containers as linked. Yet `outsider` resolves to the other container's address.
 
-The alias really does come from the key, which a control settles: remove `external_links` from that
-file, change nothing else, and the same ping fails.
+The alias really does come from the key, which a control settles. Remove `external_links` from that
+file, change nothing else, and ask for both names:
+
+```sh
+docker compose exec app ping -c1 -W2 outsider
+docker compose exec app ping -c1 -W2 legacy-outsider
+```
 
 ```console
 ping: bad address 'outsider'
