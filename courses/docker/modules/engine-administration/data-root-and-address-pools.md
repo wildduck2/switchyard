@@ -210,12 +210,38 @@ checks:
     run: docker info -f '{{.DockerRootDir}}'
     expect: /mnt/docker-data
   - name: The alpine image and container ledger came along
-    run: docker image inspect alpine -f 'image ok' && docker inspect ledger -f '{{.Name}}'
+    run: |
+      out=$(docker image inspect alpine -f 'image ok' 2>&1 && docker inspect ledger -f '{{.Name}}' 2>&1)
+      printf '%s\n' "$out"
+      # In a full run this has reported `No such image: alpine:latest` while the FIRST check
+      # passed, i.e. the daemon moved but its data did not come along. The reason has to be
+      # visible in the two directories and the mount, so print them instead of leaving the next
+      # reader to guess: whether the new root is still a tmpfs and how full it is, what landed in
+      # it (rsync without trailing slashes would nest everything one level down), and what the
+      # old root still has.
+      case "$out" in
+        *"image ok"*) : ;;
+        *)
+          echo "--- the new data root, $(docker info -f '{{.DockerRootDir}}' 2>&1):"
+          ls /mnt/docker-data 2>&1 | head -12
+          df -TPh /mnt/docker-data 2>&1 | tail -1
+          du -sm /mnt/docker-data 2>/dev/null | cut -f1 | sed 's/^/total MB: /'
+          echo "--- and the old /var/lib/docker:"
+          ls /var/lib/docker 2>&1 | head -12
+          du -sm /var/lib/docker 2>/dev/null | cut -f1 | sed 's/^/total MB: /'
+          ;;
+      esac
     expect: |-
       image ok
       /ledger
   - name: The volume notes kept its file
-    run: docker run --rm -v notes:/n alpine cat /n/note.txt
+    run: |
+      out=$(docker run --rm -v notes:/n alpine cat /n/note.txt 2>&1)
+      printf '%s\n' "$out"
+      case "$out" in
+        remember) : ;;
+        *) echo "--- the volumes the daemon can see now:"; docker volume ls --format '{{.Name}}' 2>&1 | head -10 ;;
+      esac
     expect: remember
 solution: |
   sandbox-dockerd stop
