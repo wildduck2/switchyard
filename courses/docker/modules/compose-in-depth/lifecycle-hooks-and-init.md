@@ -2,7 +2,7 @@
 id: lifecycle-hooks-and-init
 title: Lifecycle hooks and init services
 summary: "Some work belongs just before or just after a service runs: create a schema, fill a volume, tell a load balancer a container is leaving. Compose has two tools for it. An init service is a container that runs to completion before others start; lifecycle hooks run commands inside a service's container right after it starts and right before Compose stops it. Learn both, and what happens when either fails."
-minutes: 14
+minutes: 26
 objectives:
   - Run a one-shot init service before others with `service_completed_successfully`
   - Run commands in a container after it starts and before it stops with `post_start` and `pre_stop`
@@ -129,19 +129,126 @@ draining
 
 Hooks belong to Compose, not the Engine. A container stopped with plain `docker stop`, killed by the kernel, or restarted by its restart policy runs no hooks, so never make a hook the only thing that keeps data safe.
 
-A hook that fails does not stop the container, and - unlike an init service - it does not fail `up` either. Compose prints the hook's status and carries on:
+A hook that fails does **not** stop the container - but it does fail the command. On Compose 5.5.1 a
+`post_start` hook that exits 4 leaves the service running and `up` returning 1:
 
 ```console
 $ docker compose up -d
- Container t7-web-1 Starting
- web hook exited with status 4
+ Container caphook-app-1 Starting
+app hook exited with status 4: on the hook stdout
 $ echo "up exit status: $?"
-up exit status: 0
+up exit status: 1
 $ docker compose ps --format '{{.Service}} {{.State}}'
-web running
+app running
 ```
 
-Exit 0 from `up`, with the failure only on the output. That is the sharpest difference between the two tools in this lesson: a failing init service makes `up` exit non-zero and leaves the services that waited on it unstarted, while a failing `post_start` hook is advisory - the service is up, the project is up, and the only trace is a line that scrolled past. So anything that must actually hold up the application belongs in an init service, and a hook's own script has to handle its errors, because nothing above it will.
+Three runs of that file returned 1 every time, and the same file with the hook changed to `exit 0`
+returned 0 - so the 1 is the hook's, not the project's. A failing `pre_stop` does the same to the
+command that triggered it: `stop` returns 1, and so does `down`.
+
+Two details in that output are worth keeping. The hook's **stdout is on Compose's line**, after the
+status (`status 4: on the hook stdout`), and it is *only* there - the container's own log stream
+never sees it, so `docker compose logs` comes back empty. And a failing hook **stops the ones after
+it**: with three `post_start` hooks where the first exits 4, a breadcrumb file shows only the first
+one ran. The second, whose command was a path that does not exist, never reported anything of its
+own.
+
+So the difference between the two tools is not that one fails loudly and the other quietly. Both
+fail the command. It is *what is left running*: a failing init service leaves the services that
+waited on it unstarted, while a failing `post_start` leaves the service up and the rest of its hooks
+unrun. Work the application cannot start without belongs in an init service; a hook's script still
+has to handle its own errors, because nothing retries it.
+
+### The table, run
+
+Each row below is one command against a service whose `post_start` and `pre_stop` each append a line
+to a file in a named volume, and whose main process appends one of its own. The main-process line is
+the control: it says whether the container really started again.
+
+```console
+$ docker compose up -d       # then: read the log, empty it, run the next command
+main-process started
+post_start ran
+$ docker compose stop
+pre_stop ran
+$ docker compose start
+main-process started
+post_start ran
+$ docker compose restart
+pre_stop ran
+main-process started
+post_start ran
+$ docker stop $(docker compose ps -q app)
+$ docker kill $(docker compose ps -q app)
+$ docker compose down
+pre_stop ran
+```
+
+`docker stop` and `docker kill` printed nothing at all: the Engine knows nothing about hooks.
+
+The Engine's **restart policy** is the one row that needs care to measure, because `docker kill` does
+not trigger it - the Engine does not restart a container the user stopped or killed, so the test has
+to let the process exit on its own. With `restart: always` and a command that sleeps and then exits
+7:
+
+```console
+$ docker inspect $(docker compose ps -aq app) -f '{{.RestartCount}}'
+3
+$ # and the log:
+main-process started
+post_start ran
+main-process started
+main-process started
+main-process started
+```
+
+Four main-process lines for three restarts, and `post_start ran` exactly **once** - from the `up`
+that created the container. `pre_stop ran` never appears, though the container stopped three times.
+The policy's restarts are the Engine's, and they carry no hooks.
+
+### What a hook runs as
+
+Four `post_start` hooks on one service, which itself runs as root with `working_dir: /`:
+
+```console
+1 map-form    REASON=from-map SVC=from-service
+2 list-form   REASON=from-list SVC=from-service
+3 no-env      REASON=unset SVC=from-service
+4 uid/wd      uid=1000 pwd=/tmp
+```
+
+- They run in **file order**, 1 to 4.
+- `environment` works in both forms, the map (`REASON: from-map`) and the list
+  (`- REASON=from-list`).
+- A hook **inherits the service's environment**: `SVC=from-service` reached all three, including the
+  hook that set no environment of its own. A hook's `environment` adds to that, it does not replace
+  it.
+- `user` and `working_dir` apply together: hook 4 ran as uid 1000 in `/tmp`, while the service runs
+  as uid 0 in `/`.
+
+### A dollar sign in a hook command belongs to Compose
+
+A hook's `command` is a string in the Compose file, so **Compose interpolates it before the container
+ever sees it**. Writing `${REASON:-unset}` there does not read the hook's environment; it reads
+Compose's, at the moment the file is parsed, and substitutes the result into the command.
+`docker compose config` shows what is really being sent:
+
+```console
+$ docker compose config | sed -n '/post_start/,/environment/p'
+    post_start:
+      - command:
+          - sh
+          - -c
+          - echo "map-form  REASON=unset" >> /hl/log
+        environment:
+          REASON: from-map
+```
+
+The `environment` entry is still there and still correct - but the command now has the word `unset`
+baked into it, and no value of `REASON` can change that. Escape the dollar sign as `$$` to leave the
+expansion to the container's shell, and `config` keeps it as `$${REASON:-unset}`. This is the same
+rule as everywhere else in a Compose file; it is just easier to miss in a hook, because the symptom
+is a variable that looks unset no matter what you do.
 
 ```quiz
 id: hook-or-init
