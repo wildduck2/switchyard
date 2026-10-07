@@ -44,7 +44,7 @@ Docker Model Runner (DMR) runs AI models the way Docker runs images. From the do
 
 > Models are pulled from Docker Hub, an OCI-compliant registry, or Hugging Face the first time you use them and are stored locally. They load into memory only at runtime when a request is made, and unload when not in use to optimize resources. (from the docs)
 
-A model is an OCI artifact, pushed and pulled with the same registries as images. Once it is pulled, Model Runner serves it on an HTTP API that speaks the OpenAI, Anthropic and Ollama dialects, so an application written for any of those can call a local model instead ([[ai-and-docker]]'s next lesson does exactly that).
+A model is an OCI artifact, pushed and pulled with the same registries as images. Once it is pulled, Model Runner serves it on an HTTP API that speaks the OpenAI, Anthropic and Ollama dialects, so an application written for any of those can call a local model instead (this module's next lesson does exactly that).
 
 Behind the API sits an **inference engine**, the program that loads the model's weights and generates text. The docs list three:
 

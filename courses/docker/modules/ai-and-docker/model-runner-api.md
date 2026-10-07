@@ -191,7 +191,7 @@ llama.cpp turns the schema into a grammar and allows only tokens that keep the o
 
 ## Tool calls
 
-A **tool** is a function your program offers the model: a name, a description and a JSON schema of its arguments. The model does not run it; it answers with a request to run it, and your program calls the function and sends the result back as a message with the role `tool`. This is how agents work ([[ai-and-docker]]'s Docker Agent lesson builds one). The docs say function calling works "with llama.cpp for compatible models", and the model must have been trained for it. SmolLM2 was not, and answered in prose that it has no weather data. Qwen3 0.6B, 484 MB, was:
+A **tool** is a function your program offers the model: a name, a description and a JSON schema of its arguments. The model does not run it; it answers with a request to run it, and your program calls the function and sends the result back as a message with the role `tool`. This is how agents work (this module's Docker Agent lesson builds one). The docs say function calling works "with llama.cpp for compatible models", and the model must have been trained for it. SmolLM2 was not, and answered in prose that it has no weather data. Qwen3 0.6B, 484 MB, was:
 
 ```console
 $ curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/qwen3:0.6B-Q4_K_M","messages":[{"role":"user","content":"What is the weather in Paris? /no_think"}],"tools":[{"type":"function","function":{"name":"get_weather","description":"Get the weather for a city","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}],"max_tokens":200,"temperature":0}' | jq '.choices[0] | {finish_reason, message}'

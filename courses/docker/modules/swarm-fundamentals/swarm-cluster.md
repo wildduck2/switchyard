@@ -221,7 +221,7 @@ $ docker info 2>/dev/null | sed -n '/^ Swarm:/,/^ Runtimes:/p' | sed '$d'
 - **`Swarm: active`**, **`Is Manager: true`**, and the **`NodeID`** from the init.
 - **`ClusterID: ze5kdobmukpu6he42k4ndcmpq`**: the swarm's own ID. Every node of this swarm carries it in its certificate, below.
 - **`Managers: 1`**, **`Nodes: 1`**: counts that only a manager shows.
-- **`Data Path Port: 4789`**: the UDP port overlay networks use between nodes ([[swarm-fundamentals]], *The routing mesh and overlay networks*). `--data-path-port` at init changes it.
+- **`Data Path Port: 4789`**: the UDP port overlay networks use between nodes (*The routing mesh and overlay networks*, later in this module). `--data-path-port` at init changes it.
 - **`Task History Retention Limit: 5`**: how many old tasks the swarm keeps per slot, which is the history `docker service ps` shows (*Services, tasks and scaling*).
 - **`Raft:`** the consensus settings: a snapshot of the state every **10000** log entries, **0** old snapshots kept, a heartbeat every **1** tick and an election after **10** ticks without one.
 - **`Dispatcher: Heartbeat Period: 5 seconds`**: how often every node reports to the managers. A node silent for three periods is marked down, as you will see.

@@ -214,7 +214,7 @@ time="2026-09-30T12:34:59.337960722Z" level=debug msg="shut down container" cont
 time="2026-09-30T12:34:59.338560847Z" level=debug msg="Clean shutdown succeeded"
 ```
 
-The minimum was 3 seconds, but db's 30 plus 5 made it **35**. Both containers exited on SIGQUIT in about 150 ms, so the restart took 2.5 seconds; the timeout is only how long the daemon would have waited. On a systemd host, the unit's `TimeoutStopSec` must be longer still, or systemd kills dockerd first ([[engine-administration]]'s systemd lesson sets it with a drop-in).
+The minimum was 3 seconds, but db's 30 plus 5 made it **35**. Both containers exited on SIGQUIT in about 150 ms, so the restart took 2.5 seconds; the timeout is only how long the daemon would have waited. On a systemd host, the unit's `TimeoutStopSec` must be longer still, or systemd kills dockerd first (this module's systemd lesson sets it with a drop-in).
 
 ### When the daemon crashes
 
@@ -1304,7 +1304,7 @@ docker0 172.17.0.1/16
 
 ### Upgrades
 
-The docs (from the docs): live restore "is only supported when installing patch releases (`YY.MM.x`), not for major (`YY.MM`) daemon upgrades." 29.8.1 to 29.8.2 keeps containers running; 29.8 to 29.9 or 30.0 does not. And "If you skip releases during an upgrade, the daemon may not restore its connection to the containers. If the daemon can't restore the connection, it can't manage the running containers and you must stop them manually." Installing a package restarts the daemon ([[engine-administration]]'s systemd lesson), so a minor upgrade needs a window.
+The docs (from the docs): live restore "is only supported when installing patch releases (`YY.MM.x`), not for major (`YY.MM`) daemon upgrades." 29.8.1 to 29.8.2 keeps containers running; 29.8 to 29.9 or 30.0 does not. And "If you skip releases during an upgrade, the daemon may not restore its connection to the containers. If the daemon can't restore the connection, it can't manage the running containers and you must stop them manually." Installing a package restarts the daemon (this module's systemd lesson), so a minor upgrade needs a window.
 
 The docs also note that live restore "isn't supported for Windows containers, but it does work for Linux containers running on Docker Desktop for Windows."
 
