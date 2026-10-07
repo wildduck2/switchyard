@@ -1508,7 +1508,11 @@ before: |
   mkdir -p /root/lab/cid/conf
 checks:
   - name: "`docker compose up -d` returns 0"
-    run: 'cd /root/lab/cid/conf && docker compose up -d >/dev/null 2>&1; echo "exit $?"'
+    run: |
+      cd /root/lab/cid/conf
+      out=$(docker compose up -d 2>&1); c=$?
+      echo "exit $c"
+      [ "$c" -eq 0 ] || printf '%s\n' "$out" | tail -3
     expect: exit 0
   - name: web is running
     run: docker inspect -f '{{.State.Status}}' conf-web-1 2>&1
