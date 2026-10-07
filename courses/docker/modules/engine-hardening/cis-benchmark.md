@@ -2,7 +2,7 @@
 id: cis-benchmark
 title: The CIS Docker Benchmark
 summary: "The CIS Docker Benchmark is a checklist for a Docker host, from audit rules to the flags of each container, and docker-bench-security runs most of it as a shell script. Run it, learn what a WARN and a PASS really mean, fix the daemon section, harden a service until its container checks pass, and leave out the checks you have decided against."
-minutes: 14
+minutes: 24
 objectives:
   - Run docker-bench-security, a group of checks or single checks, and save a JSON report
   - Tell a real finding from a check that does not apply to the host or that tests less than its title says
@@ -108,6 +108,145 @@ cat > /root/lab/cis/cli/config.json <<'EOF'
 EOF
 DOCKER_CONFIG=/root/lab/cis/cli bash docker-bench-security.sh -b -c check_4_6 -i unprivileged
 ```
+
+## A real report, read against this host
+
+### The Engine 29 bug, at its root
+
+The claim is that the script reads image IDs from the third column of `docker images`. That column,
+on this Engine:
+
+```console
+$ docker images
+IMAGE                           ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:latest                   294b683cb724       13.6MB         4.28MB
+```
+
+Third field is `DISK USAGE`, and the script hands each one to `docker inspect`. Six times in one
+run:
+
+```console
+error: no such object: 13.6MB
+error: no such object: 12.9MB
+error: no such object: 2.21MB
+error: no such object: 358MB
+```
+
+Those are sizes where object IDs should be. Nothing in the message says so, which is what makes
+the bug expensive: the run continues and section 4 reports on no images at all.
+
+### Sections 1 and 3, and the difference between WARN and File not found
+
+The lesson above says section 1 warns about audit rules. More precisely, the ones that **warn** are
+the paths that exist and have no audit rule, while the ones that report `File not found` are the
+systemd units a sandbox does not have - and those come out as `[INFO]`, not `[WARN]`:
+
+```console
+[WARN] 1.1.3 - Ensure auditing is configured for the Docker daemon (Automated)
+[WARN] 1.1.4 - Ensure auditing is configured for Docker files and directories -/run/containerd (Automated)
+[WARN] 1.1.5 - Ensure auditing is configured for Docker files and directories - /var/lib/docker (Automated)
+[WARN] 1.1.6 - Ensure auditing is configured for Docker files and directories - /etc/docker (Automated)
+[INFO] 1.1.7 - Ensure auditing is configured for Docker files and directories - docker.service (Automated)
+[INFO]        * File not found
+[WARN] 1.1.8 - Ensure auditing is configured for Docker files and directories - containerd.sock (Automated)
+[INFO] 1.1.9 - Ensure auditing is configured for Docker files and directories - docker.socket (Automated)
+[INFO]        * File not found
+```
+
+That split is worth noticing, because `[INFO] File not found` is not a pass. The check had nothing
+to look at and said so, and a host that really does use systemd would get a WARN there instead.
+Section 3 is the same story for the whole section:
+
+```console
+[INFO] 3.1 - Ensure that the docker.service file ownership is set to root:root (Automated)
+[INFO]      * File not found
+[INFO] 3.2 - Ensure that docker.service file permissions are appropriately set (Automated)
+[INFO]      * File not found
+[PASS] 3.5 - Ensure that the /etc/docker directory ownership is set to root:root (Automated)
+```
+
+### The daemon section against a known daemon.json
+
+This node's configuration is small enough to hold in your head, which makes section 2 readable:
+
+```console
+{"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"]}
+```
+
+```console
+[WARN] 2.2 - Ensure network traffic is restricted between containers on the default bridge (Scored)
+[PASS] 2.5 - Ensure insecure registries are not used (Scored)
+[INFO] 2.7 - Ensure TLS authentication for Docker daemon is configured (Scored)
+[INFO]      * Docker daemon not listening on TCP
+[WARN] 2.9 - Enable user namespace support (Scored)
+[WARN] 2.14 - Ensure containers are restricted from acquiring new privileges (Scored)
+[WARN] 2.15 - Ensure live restore is enabled (Scored)
+[WARN] 2.16 - Ensure Userland Proxy is Disabled (Scored)
+[INFO] Checks: 18
+[INFO] Score: -1
+```
+
+2.2, 2.14 and 2.16 warn because the file above does not mention `icc`, `no-new-privileges` or
+`userland-proxy` - exactly the table's point that these read the file and not the daemon. 2.5
+passes even though `registry-mirrors` names a plain-HTTP registry, because it reads
+`insecure-registries` and nothing else. And a negative score is normal: warnings subtract.
+
+### 5.3 is one line for the whole host
+
+The check does not print a verdict per container. It prints one line, and names only the containers
+that failed it. Two containers, one with `--security-opt no-new-privileges` and one with nothing:
+
+```console
+cis-nnp    SecurityOpt=[no-new-privileges]
+cis-plain  SecurityOpt=[]
+```
+
+```console
+[WARN] 5.3 - Ensure that, if applicable, SELinux security options are set (Automated)
+[WARN]      * No SecurityOptions Found: cis-plain
+```
+
+`cis-nnp` satisfied the check and is simply absent from the list - which is how a container with no
+SELinux anything on a kernel with no SELinux at all "passes" it:
+
+```console
+$ docker info --format '{{.SecurityOptions}}'
+[name=seccomp,profile=builtin name=cgroupns]
+```
+
+A host whose every container carried some `--security-opt` would show `[PASS] 5.3` on that one
+line. 5.12 behaves the same way and flagged both, neither having been given `--cpus` or
+`--cpu-shares`:
+
+```console
+[WARN] 5.12 - Ensure that CPU priority is set appropriately on containers (Automated)
+[WARN]       * Container running without CPU restrictions: cis-plain
+[WARN]       * Container running without CPU restrictions: cis-nnp
+```
+
+### A check with nothing to look at
+
+With no images for it to read, 4.6 does not warn or skip:
+
+```console
+[PASS] 4.6 - Ensure that HEALTHCHECK instructions have been added to container images (Automated)
+[INFO] Checks: 1
+[INFO] Score: 1
+```
+
+A pass worth exactly nothing, and scored as a point. This is the same shape as the table above: the
+score counts checks that ran, not risks that were ruled out.
+
+### The JSON report
+
+`-l` writes a log and, alongside it, a JSON report whose top level is:
+
+```console
+["checks","dockerbenchsecurity","end","score","start","tests"]
+```
+
+`score` is the same number the run prints, and `tests` holds the per-section results, so a pipeline
+can diff two runs instead of reading them.
 
 ```quiz
 id: selinux-pass
