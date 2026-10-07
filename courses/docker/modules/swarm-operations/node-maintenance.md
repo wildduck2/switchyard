@@ -676,7 +676,7 @@ explain: Demote it so the Raft cluster shrinks cleanly, let it leave, then remov
 Tasks only go to nodes that have the plugins they use. A volume driver nobody installed:
 
 ```text
-$ docker service create -d -q --name vol --mount type=volume,source=v,target=/v,volume-driver=nope busybox sleep infinity >/dev/null; sleep 4; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' vol; docker node inspect -f '{{json .Description.Engine.Plugins}}' node2; docker service rm vol >/dev/null
+$ docker service create -d -q --name vol --mount type=volume,source=data,target=/v,volume-driver=nope busybox sleep infinity >/dev/null; sleep 4; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' vol; docker node inspect -f '{{json .Description.Engine.Plugins}}' node2; docker service rm vol >/dev/null
 vol.1 Pending 3 seconds ago | "no suitable node (missing plugin on 3 nodes)"
 [{"Type":"Log","Name":"awslogs"},{"Type":"Log","Name":"fluentd"},{"Type":"Log","Name":"gcplogs"},{"Type":"Log","Name":"gelf"},{"Type":"Log","Name":"journald"},{"Type":"Log","Name":"json-file"},{"Type":"Log","Name":"local"},{"Type":"Log","Name":"splunk"},{"Type":"Log","Name":"syslog"},{"Type":"Network","Name":"bridge"},{"Type":"Network","Name":"host"},{"Type":"Network","Name":"ipvlan"},{"Type":"Network","Name":"macvlan"},{"Type":"Network","Name":"null"},{"Type":"Network","Name":"overlay"},{"Type":"Volume","Name":"local"}]
 ```
@@ -694,6 +694,46 @@ and
 
 The Engine API can: a service whose task template holds a `PluginSpec` instead of a `ContainerSpec` installs a plugin on its nodes.
 
+## Changing a mount in place
+
+A task stuck on a missing driver needs its mount replaced, not its service recreated. `docker service update` takes `--mount-add` and `--mount-rm`, and the obvious combination of the two is a trap:
+
+```text
+$ docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}' files
+[{"Type":"volume","Source":"data","Target":"/v","VolumeOptions":{"DriverConfig":{"Name":"nope"}}}]
+$ docker service update -d --mount-rm /v --mount-add type=volume,source=data,target=/v files; docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}' files
+files
+null
+```
+
+The mount is gone entirely. **In one update, `--mount-rm` is applied after `--mount-add`**, and here both name the same target `/v`, so the removal takes away the mount the addition just made. The flags are not a sequence you write in the order you want things to happen.
+
+`--mount-add` on its own is enough, because a mount added at a target that already has one replaces it:
+
+```text
+$ docker service update -d --mount-add type=volume,source=data,target=/v files; docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}' files
+files
+[{"Type":"volume","Source":"data","Target":"/v"}]
+$ docker service ls --filter name=files --format '{{.Replicas}}'
+1/1
+```
+
+- **No `volume-driver=`**: the mount uses `local`, which every node has, so the `PluginFilter` lets the task through and it starts.
+- **`VolumeOptions` is gone** rather than merged with what was there: an added mount replaces the whole mount, not the fields you mention.
+
+So keep `--mount-rm` for a mount you want gone, or for a *different* target than the one you are adding. Two separate updates, `--mount-rm /v` and then `--mount-add ...target=/v`, reach the same place as the single `--mount-add`; the service just reconverges twice.
+
+### A name the driver will not take
+
+A mount spec is accepted when you write it and validated when a node acts on it, so an unusable volume name surfaces as a rejected task rather than a CLI error:
+
+```text
+$ docker service update -d --mount-add type=volume,source=v,target=/v files >/dev/null; sleep 8; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' files | head -1
+Rejected 2 seconds ago | "create v: volume name is too short, names should be at least two alphanumeric characters"
+```
+
+`v` is a perfectly legal mount source as far as the API is concerned. It is the `local` driver that refuses it, on the node, when it tries to create the volume — which is why the state is **`Rejected`** and not `Pending`: the scheduler did find a node, and the node turned the task down. Volume names need at least two alphanumeric characters.
+
 ```mistakes
 - **Expecting a rebalance** after a node comes back. The swarm places only new tasks there, and global tasks. Use `docker service update --force` when the spread matters.
 - **Rebooting without draining.** The tasks come back elsewhere only after the node misses its heartbeats, about 15 seconds, and connections to them break mid-request.
@@ -702,6 +742,8 @@ The Engine API can: a service whose task template holds a `PluginSpec` instead o
 - **Leaving a manager with `--force`.** It stays in the Raft cluster as an unreachable member until it is demoted, and the swarm is one failure closer to losing its majority.
 - **Removing a node without leaving it first.** `docker node rm --force` works, but the node itself keeps believing it is in the swarm until `docker swarm leave` is run on it.
 - **Expecting a rejoined node to keep its labels.** It joins as a new node with a new ID.
+- **Writing `--mount-rm` and `--mount-add` for the same target in one update.** `--mount-rm` is applied last, so it takes away the mount just added and the service is left with none. `--mount-add` alone replaces a mount at that target.
+- **Reading `Rejected` as a scheduling problem.** `Pending` means no node was chosen; `Rejected` means one was, and it refused the task - an invalid volume name, for instance.
 - **Demoting right after promoting**, or stopping a new manager before it is `Reachable`. It has not joined the Raft cluster yet, so it adds nothing to the quorum.
 ```
 
@@ -861,20 +903,20 @@ solution: |
 id: local-volume
 title: A driver nobody has
 goal: |
-  The service **files** mounts a volume **v** at **/v** with a volume driver called **nope**, which no node has, so its task waits forever. Keep the mount, at the same target, but with the default **local** driver, so the service runs.
+  The service **files** mounts a volume **data** at **/v** with a volume driver called **nope**, which no node has, so its task waits forever. Keep the mount, at the same target, but with the default **local** driver, so the service runs.
 hints:
-  - "`--mount-rm` takes the mount's target."
+  - "A `--mount-add` at a target that already has a mount replaces it, so you do not need `--mount-rm` here at all."
   - "A `--mount-add` without `volume-driver=` uses `local`."
 setup: |
   @include shared/cluster.sh
-  docker service inspect files >/dev/null 2>&1 || docker service create -d -q --name files --mount type=volume,source=v,target=/v,volume-driver=nope busybox sleep infinity >/dev/null
+  docker service inspect files >/dev/null 2>&1 || docker service create -d -q --name files --mount type=volume,source=data,target=/v,volume-driver=nope busybox sleep infinity >/dev/null
 checks:
   - name: The service still mounts v at /v
     run: docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{{.Source}}:{{.Target}}{{end}}' files
-    expect: v:/v
+    expect: data:/v
   - name: Its task runs
     run: docker service ls --filter name=files --format '{{.Replicas}}'
     expect: 1/1
     within: 30
-solution: docker service update --mount-rm /v --mount-add type=volume,source=v,target=/v files
+solution: docker service update --mount-add type=volume,source=data,target=/v files
 ```
