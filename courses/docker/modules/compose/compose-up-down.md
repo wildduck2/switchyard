@@ -2939,7 +2939,11 @@ before: |
   mkdir -p /root/lab/m08/ex3
 checks:
   - name: "`docker compose up --wait` returns 0"
-    run: 'cd /root/lab/m08/ex3 && docker compose up --wait >/dev/null 2>&1; echo "exit $?"'
+    run: |
+      cd /root/lab/m08/ex3
+      out=$(docker compose up --wait 2>&1); c=$?
+      echo "exit $c"
+      [ "$c" -eq 0 ] || printf '%s\n' "$out" | tail -3
     expect: exit 0
   - name: api is healthy
     run: "docker inspect -f '{{.State.Health.Status}}' ex3-api-1 2>&1"
