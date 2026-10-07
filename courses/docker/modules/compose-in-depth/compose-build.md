@@ -2,7 +2,7 @@
 id: compose-build
 title: "The build section, key by key"
 summary: "A service's `build` section tells Compose how to make its image. This lesson runs every key of the Compose Build Specification that shapes a normal build, with real output: how Compose turns the section into a Bake file and hands it to `docker buildx bake`, where the context and the Dockerfile come from (paths, `~`, git repositories, and the files Bake refuses to read), `dockerfile_inline` and its two kinds of `$`, build arguments from the file, `.env`, the shell, `--build-arg` and the proxy settings, `target`, `tags` and `labels`, what `up` does when a service has both `image` and `build`, `pull`, `no_cache`, the settings of the build's `RUN` containers, and the classic builder that still runs when BuildKit is off. It also shows five places where the docs no longer match Compose v5.5.1."
-minutes: 50
+minutes: 53
 objectives:
   - Read the Bake definition Compose builds with `docker compose build --print`, and name the target, tags, labels and output of every service
   - Point `context` and `dockerfile` at folders, files and git repositories, and fix the error Bake gives for files outside the project folder
@@ -1166,6 +1166,30 @@ The second `up` built again, and Compose kept the container: there is no `Creati
 With `pull_policy: build`, an edited source always reaches the container on the next `up`, and an unchanged one leaves it alone.
 
 The other policies, from the images lesson, apply to `image` alone: `always` pulls on every `up` and never builds (a failed pull is still ignored, then the image must already be local); `never` uses only a local image; `missing`, the default, is the rule above.
+
+### pull_refresh_after, which the schema takes and this version ignores
+
+The specification also lists `pull_refresh_after`, a duration that says how long a pulled tag may
+be trusted before `pull_policy: always` should go and look again. On Compose 5.5.1 it validates and
+then disappears:
+
+```console
+$ docker compose config | grep -n pull
+10:    pull_policy: always
+```
+
+`pull_policy` survives; `pull_refresh_after: 24h` is not in the rendered model at all. That is not
+how Compose treats a key it does not know, which a control shows:
+
+```console
+$ docker compose config          # with totally_bogus_key: 42 on the service
+validating /root/lab/cid/pk/compose.yaml: services.app additional properties 'totally_bogus_key' not allowed
+```
+
+An unrecognised key is a validation error, so `pull_refresh_after` is in this version's schema and
+accepted - it simply has no effect yet. Worth knowing in both directions: you will not get an error
+that tells you it did nothing, and you cannot conclude from a silent `config` that a key works.
+Check the rendered model for anything you are relying on.
 
 ### A built image replaces the tag it is named after
 
