@@ -655,7 +655,23 @@ practical:
           run: cd /root/lab/exam/api && actionlint && echo clean
           expect: clean
         - name: api runs localhost:5000/exam/api by the digest the registry has
-          run: 'd=$(curl -sI -H "Accept: application/vnd.oci.image.index.v1+json" -H "Accept: application/vnd.oci.image.manifest.v1+json" localhost:5000/v2/exam/api/manifests/1 | tr -d "\r" | awk "tolower(\$1)==\"docker-content-digest:\"{print \$2}") && [ -n "$d" ] && [ "$(docker inspect api --format "{{.Config.Image}}")" = "localhost:5000/exam/api@$d" ] && echo "by digest"'
+          run: |
+            d=$(curl -sI -H "Accept: application/vnd.oci.image.index.v1+json" -H "Accept: application/vnd.oci.image.manifest.v1+json" localhost:5000/v2/exam/api/manifests/1 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:"{print $2}')
+            img=$(docker inspect api --format '{{.Config.Image}}' 2>&1)
+            if [ -n "$d" ] && [ "$img" = "localhost:5000/exam/api@$d" ]; then
+              echo "by digest"
+            else
+              # This was one long && chain, so any failing link printed NOTHING and the report
+              # said only that the output was not what the check expects. Each thing the chain
+              # tests gets its own line now, and the workflow's own log is the last word: if the
+              # build job failed, deploy never ran and there is no api container to inspect.
+              echo "registry digest for :1 = ${d:-NONE - the tag was never pushed}"
+              echo "container api image    = $img"
+              echo "containers now:"
+              docker ps -a --format '  {{.Names}} {{.Image}} {{.Status}}' 2>&1 | head -6
+              echo "end of the workflow run:"
+              tail -8 /tmp/exam-digest.log 2>&1 | sed 's/^/  /'
+            fi
           expect: by digest
         - name: It answers on port 8080
           run: curl -fsS --max-time 5 localhost:8080
