@@ -2,7 +2,7 @@
 id: imagetools
 title: Manifest lists with imagetools
 summary: "`docker buildx imagetools` works on indexes in the registry itself, without pulling anything. Learn to inspect an index and each image in it, merge images built on different machines into one tag, add, drop and annotate platforms, and copy an image between repositories and registries with its digest intact."
-minutes: 14
+minutes: 30
 objectives:
   - Inspect an index and its images with `imagetools inspect`, `--raw` and `--format`
   - Merge single-platform images into one multi-platform tag with `imagetools create`
@@ -99,13 +99,94 @@ Five subcommands, and the shape of the work is different from `imagetools`:
   reaches the registry until you push, and a list you forget to push sits on the client until `rm`
   removes it. `imagetools create` writes the index straight into the registry in one command and
   keeps nothing locally.
-- **Every subcommand prints the EXPERIMENTAL banner**, `inspect` included, and the reference says
-  the same: "This command is experimental. Experimental features are intended for testing and
+- **The EXPERIMENTAL banner is in the help, not in the output.** The reference carries the same
+  warning - "This command is experimental. Experimental features are intended for testing and
   feedback as their functionality or design may change between releases without warning or can be
-  removed entirely in a future release." It still works; the banner is the warning.
+  removed entirely in a future release" - but a subcommand that actually runs prints no banner at
+  all. Counted, with each call's exit status beside it:
+
+  ```console
+  docker manifest inspect --insecure localhost:5000/lab/mf:amd64   exit=0  EXPERIMENTAL lines: 0
+  docker manifest inspect --insecure localhost:5000/lab/mf:multi   exit=0  EXPERIMENTAL lines: 0
+  docker manifest --help                                           exit=0  EXPERIMENTAL lines: 5
+  docker manifest rm localhost:5000/lab/mf:multi                   exit=0  EXPERIMENTAL lines: 0
+  ```
+
+  Every one exited 0, which is what makes the zeros worth anything - a command that errors may
+  never reach the point of printing a banner. `inspect` opens with the JSON and nothing else:
+
+  ```console
+  $ docker manifest inspect --insecure localhost:5000/lab/mf:multi | head -2
+  {
+     "schemaVersion": 2,
+  ```
+
+  So nothing warns you at the point of use. It still works; the banner is the warning, and you
+  have to go looking for it.
 - **`annotate` sets the platform fields by hand.** Its five options are `--os`, `--arch`,
   `--variant`, `--os-version` and `--os-features`. With `imagetools`, the platform comes from each
   source image's own config, so there is nothing to type and nothing to mistype.
+
+### The two-step workflow, run
+
+Two single-platform images in a registry, and `create` on them. Note what the registry has
+afterwards, which is the whole point of the word "local":
+
+```console
+$ docker manifest create --insecure localhost:5000/lab/mf:multi \
+    localhost:5000/lab/mf:amd64 localhost:5000/lab/mf:arm64
+Created manifest list localhost:5000/lab/mf:multi
+$ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5000/v2/lab/mf/manifests/multi
+404
+$ curl -s http://localhost:5000/v2/lab/mf/tags/list | jq -c '.tags | sort'
+["amd64","arm64"]
+```
+
+The list exists and the registry has never heard of it. It is on the client, in files named after
+the reference:
+
+```console
+$ find <HOME>/.docker/manifests -type f
+<HOME>/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-amd64
+<HOME>/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-arm64
+```
+
+`annotate` edits those files. The arm64 entry before and after `--variant v8`:
+
+```console
+{"ref":"mf:arm64","platform":{"architecture":"arm64","os":"linux"}}
+{"ref":"mf:arm64","platform":{"architecture":"arm64","os":"linux","variant":"v8"}}
+```
+
+Nothing has reached the registry yet. `push` is what does, and the variant typed in by hand is
+what a different tool reads back out:
+
+```console
+$ docker manifest push --insecure localhost:5000/lab/mf:multi
+sha256:83f623112b7bf4d5b601eb7a24bc94f1c705b78ae7ed5c7bf8394b89bd1c62ae
+$ crane manifest --insecure localhost:5000/lab/mf:multi | jq -c '{mediaType, entries: [.manifests[] | "\(.platform.os)/\(.platform.architecture)\(if .platform.variant then "/" + .platform.variant else "" end)"]}'
+{"mediaType":"application/vnd.oci.image.index.v1+json","entries":["linux/amd64","linux/arm64/v8"]}
+```
+
+And `rm` takes away the local copy only - the pushed index is not its business:
+
+```console
+$ docker manifest rm localhost:5000/lab/mf:multi      # local lists: 1 -> 0
+$ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5000/v2/lab/mf/manifests/multi
+200
+```
+
+One more thing this needs that the lesson above does not mention. The source images have to be
+plain image manifests. Built with attestations on - the default - even a single-platform push is an
+index, and `create` refuses it outright:
+
+```console
+localhost:5000/lab/mf:amd64 is a manifest list
+```
+
+`--provenance=false --sbom=false` on those builds is what makes them ordinary manifests.
+`imagetools create` has no such restriction, which is one more reason it is the command to reach
+for.
 
 So `docker manifest inspect` is a fine way to look at an index from a shell that has no Buildx,
 and that is most of what it is still used for. For anything that writes, prefer
