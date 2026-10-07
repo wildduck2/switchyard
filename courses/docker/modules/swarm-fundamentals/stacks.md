@@ -1128,7 +1128,17 @@ checks:
     run: docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{println .}}{{end}}' hello_hello | grep '^GREETING='
     expect: GREETING=hi
   - name: The task sees it
-    run: n=$(docker service ps -f desired-state=running --format '{{.Node}}' hello_hello | head -1); ssh -n $n 'docker exec $(docker ps -q --filter label=com.docker.swarm.service.name=hello_hello | head -1) printenv GREETING'
+    run: |
+      n=$(docker service ps -f desired-state=running --format '{{.Node}}' hello_hello | head -1)
+      if [ -z "$n" ]; then
+        # An empty $n used to vanish from `ssh -n $n '<command>'`, so ssh took the command
+        # string as the hostname and said "hostname contains invalid characters" - which
+        # tells you nothing about hello_hello. Say what the service is actually doing instead.
+        echo "no task of hello_hello is desired-state=running. Every task it has:"
+        docker service ps hello_hello --no-trunc --format '{{.Name}} node={{.Node}} desired={{.DesiredState}} current={{.CurrentState}} err={{.Error}}' 2>&1 | head -8
+        exit 0
+      fi
+      ssh -n "$n" 'docker exec $(docker ps -q --filter label=com.docker.swarm.service.name=hello_hello | head -1) printenv GREETING'
     expect: hi
     within: 30
 solution: |

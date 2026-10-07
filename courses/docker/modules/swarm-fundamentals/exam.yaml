@@ -420,7 +420,17 @@ practical:
           run: for n in node1 node2 node3; do wget -qO- -T 3 http://$n:8087; done | tr '\n' ' '
           expect: exam ok exam ok exam ok
         - name: A task reads the secret
-          run: n=$(docker service ps exam_api -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f name=exam_api. | head -1) cat /run/secrets/exam_token'
+          run: |
+            n=$(docker service ps exam_api -f desired-state=running --format '{{.Node}}' | head -1)
+            if [ -z "$n" ]; then
+              # An empty $n used to vanish from `ssh -n $n '<command>'`, so ssh took the command
+              # string as the hostname and said "hostname contains invalid characters" - which
+              # tells you nothing about exam_api. Say what the service is actually doing instead.
+              echo "no task of exam_api is desired-state=running. Every task it has:"
+              docker service ps exam_api --no-trunc --format '{{.Name}} node={{.Node}} desired={{.DesiredState}} current={{.CurrentState}} err={{.Error}}' 2>&1 | head -8
+              exit 0
+            fi
+            ssh -n "$n" 'docker exec $(docker ps -q -f name=exam_api. | head -1) cat /run/secrets/exam_token'
           expect: s3cret-token
       solution: |
         cd /root/lab/swarm/exam/stack
