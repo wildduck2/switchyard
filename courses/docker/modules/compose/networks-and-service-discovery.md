@@ -77,7 +77,10 @@ $ docker compose exec proxy sh -c 'nc -z -w 2 cache 6379 || echo blocked'
 blocked
 ```
 
-This is the layout from [[networking]], in a dozen lines: the proxy cannot even resolve `cache`, and the back network has no way out.
+This is the layout from [[networking]], in a dozen lines. The two things it buys are easy to read as one, and they come from different places:
+
+- **`proxy` cannot reach `cache` because they share no network.** Compose's DNS answers only for names on a network the asking container is itself on, so from `proxy` the name `cache` does not resolve at all - there is nothing to connect to, which is why `nc` fails rather than being refused. That holds with or without `internal`.
+- **`internal: true` is about leaving.** It does not change who can resolve whom inside the project. It marks `back` so that traffic on it has no way off the host: `api` can still talk to `cache`, because they share `back`, and `cache` can reach nothing else.
 
 ```quiz
 id: default-left
