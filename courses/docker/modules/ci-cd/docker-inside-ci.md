@@ -2,7 +2,7 @@
 id: docker-inside-ci
 title: Docker inside CI
 summary: "Many CI systems run each job in a container, and a container has no Docker daemon. Learn the three ways such a job builds images: Docker-in-Docker as a service with TLS, the host's socket mounted into the job, and rootless BuildKit that builds and pushes with no daemon and no privileges; what each costs in security, cache and speed; and why a path in a bind mount means the host's path, not the job's."
-minutes: 15
+minutes: 24
 objectives:
   - Run Docker-in-Docker as a CI service with TLS, and connect a client container to it
   - Know what mounting the host's Docker socket into a job gives away, and why its containers are siblings
@@ -61,6 +61,36 @@ docker run --rm --network ci \
   -v ci-certs:/certs/client:ro docker:29-cli docker version --format '{{.Server.Version}}'
 ```
 
+Run, that is a daemon of version 29.8.2 answering over TLS, and a certificate authority the
+daemon generated for itself at start:
+
+```console
+$ docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2376 -e DOCKER_TLS_VERIFY=1 \
+    -e DOCKER_CERT_PATH=/certs/client -v ci-certs:/certs/client:ro docker:29-cli \
+    docker version --format '{{.Server.Version}}'
+29.8.2
+$ docker exec dind find /certs -type f | sort
+/certs/ca/cert.pem
+/certs/ca/cert.srl
+/certs/ca/key.pem
+/certs/client/ca.pem
+/certs/client/cert.pem
+/certs/client/csr.pem
+/certs/client/key.pem
+/certs/client/openssl.cnf
+/certs/server/ca.pem
+/certs/server/cert.pem
+/certs/server/csr.pem
+/certs/server/key.pem
+/certs/server/openssl.cnf
+$ docker exec dind netstat -ltn | grep -E ':(2375|2376) '
+tcp        0      0 :::2376                 :::*                    LISTEN
+```
+
+Three directories: the authority that signs both ends, the server certificate the daemon listens
+with, and the client certificate the job presents. Only `/certs/client` is shared with the job, and
+the daemon listens on **2376 only** - there is no plaintext port to find.
+
 GitLab CI says the same in its own terms: a `services:` entry for the daemon, and the three variables in the job.
 
 ```yaml title=".gitlab-ci.yml"
@@ -80,7 +110,29 @@ build:
 
 Setting `DOCKER_TLS_CERTDIR` to an empty string turns TLS off and moves the daemon to port `2375`, where anything on the network that reaches it controls a privileged daemon. Keep TLS.
 
+With the default in place, both wrong ways in are refused. A client that reaches 2376 without the
+certificates is talking HTTP to an HTTPS listener, and 2375 is not open at all:
+
+```console
+$ docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2376 docker:29-cli docker version
+Error response from daemon: Client sent an HTTP request to an HTTPS server.
+$ docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2375 docker:29-cli docker version
+Cannot connect to the Docker daemon at tcp://docker:2375. Is the docker daemon running?
+```
+
 The costs: every job starts with an empty `/var/lib/docker`, so every base image is pulled again and nothing is cached unless a cache backend brings it; and a privileged container is as strong as the host's kernel, which is why shared runners rarely allow it.
+
+That emptiness is literal. The daemon in the container has its own `/var/lib/docker`, and it starts
+with nothing in it, while the node it runs on has a full image store:
+
+```console
+$ docker exec dind docker images -q | wc -l
+0
+$ docker exec dind docker buildx du | tail -1
+Total:		0B
+$ docker images -q | wc -l
+9
+```
 
 ## The host's socket
 
@@ -96,6 +148,32 @@ It is fast, and every job shares the host's images and build cache. It is also t
 `docker run --use-api-socket` (and Compose's `use_api_socket`) mounts the same socket and also copies every registry login of the client into the container; [[contexts-api-and-plugins]] shows where they end up.
 
 Containers the job starts are **siblings** of the job, not children. The daemon resolves every path on the host, so in `docker run -v "$PWD:/src" …` the `$PWD` of the job's container means that path on the host, which usually does not exist or holds something else. Copy files in with `docker cp`, build with the context sent over the socket, or mount the same host folder into the job at the same path.
+
+Worth doing once, because the failure is silent. The job below has the socket and a directory
+mounted at `/jobdir`; the node has a different directory, with a different file in it:
+
+```console
+$ docker exec cli ls /jobdir
+job-file
+$ docker exec cli docker run --rm -v /jobdir:/src busybox:1.37 ls -A /src
+$ docker exec cli docker run --rm -v /root/lab/capci/hostdir:/src busybox:1.37 ls -A /src
+host-file
+```
+
+The first `ls` printed nothing: the daemon looked for `/jobdir` on the node, not in the job. No
+error, no warning - and worse, **the daemon created it**, so an empty `/jobdir` now exists on the
+node and every later mount of that path will keep succeeding and keep being empty. Naming a real
+node path works, which is the whole point: the path belongs to the daemon's machine.
+
+The sibling relationship is just as visible from inside the job:
+
+```console
+$ docker exec cli docker ps --format '{{.Names}}'
+cli
+dind
+```
+
+`cli` is the job's own container, listing itself beside everything else on the node.
 
 ```quiz
 id: sibling-path
@@ -125,6 +203,33 @@ docker run --rm --network host \
 - `seccomp=unconfined` and `apparmor=unconfined` let the unprivileged BuildKit make the user namespace it builds in. No `--privileged`.
 - `--oci-worker-no-process-sandbox` runs each `RUN` without a PID namespace of its own, for hosts that forbid mounting a new `/proc`. A `RUN` can then see BuildKit's processes, so only build trusted Dockerfiles with it.
 - `buildctl` is BuildKit's own client. `--local` names the context and the folder with the Dockerfile, and `--output` is the same exporter syntax as `docker buildx build --output`.
+
+That build, run against a registry on the node, builds and pushes without a daemon anywhere in
+sight:
+
+```console
+#4 [1/1] COPY message.txt /
+#4 DONE 0.0s
+
+#5 exporting to image
+#5 exporting layers 0.1s done
+#5 exporting manifest sha256:838c2c2d8216502c2151088f7653efd2c97430c38fb2cbaba8f2825829fd9094 0.0s done
+#5 exporting config sha256:9759f024c23e1deb393099be4fa8e174e9546ae2e1e6e8e54ab68a08cb44a5fd done
+#5 pushing layers 0.1s done
+#5 pushing manifest for localhost:5000/lab/rootless:1@sha256:838c2c2d8216502c2151088f7653efd2c97430c38fb2cbaba8f2825829fd9094 0.0s done
+#5 DONE 0.2s
+```
+
+`exporting` and `pushing` are one step, `#5`: the exporter writes the image straight to the registry
+rather than into a local store and then pushing it. There is no local store to write to. Afterwards
+the registry has the tag and the node has no container left:
+
+```console
+$ curl -s localhost:5000/v2/lab/rootless/tags/list
+{"name":"lab/rootless","tags":["1"]}
+$ docker ps -aq --filter ancestor=moby/buildkit:rootless | wc -l
+0
+```
 
 In Kubernetes, the same image runs as a Deployment that every job shares, and jobs reach it as a **remote** Buildx builder, which also keeps its cache between jobs:
 
