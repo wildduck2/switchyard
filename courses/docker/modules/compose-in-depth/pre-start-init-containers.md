@@ -1437,6 +1437,11 @@ goal: |
 
   Fix it with a `pre_start` step of **app**, so that `docker compose up -d` leaves **app** running and `/data/hello.txt` owned by user 1000. Keep **app** running as `1000:1000`, and do not add another service. Bring the project up.
 setup: |
+  # This task runs busybox:1.37 but never asked for it, so it inherited whatever an earlier
+  # lesson left in the image store. A run where that image's config blob was missing failed every
+  # task here with `failed to read config content: NotFound`. A pull is a no-op when it is intact
+  # and repairs it when it is not.
+  docker pull -q busybox:1.37 >/dev/null 2>&1
   docker compose -p own down -v -t 0 >/dev/null 2>&1
   docker rm -f -v $(docker ps -aq --filter label=com.docker.compose.project=own) >/dev/null 2>&1
   rm -rf /root/lab/cid/own && mkdir -p /root/lab/cid/own
@@ -1510,6 +1515,11 @@ starter: |
       pre_start:
         - command: ["sh", "-c", "echo mode=prod > settings"]
 before: |
+  # This task runs busybox:1.37 but never asked for it, so it inherited whatever an earlier
+  # lesson left in the image store. A run where that image's config blob was missing failed every
+  # task here with `failed to read config content: NotFound`. A pull is a no-op when it is intact
+  # and repairs it when it is not.
+  docker pull -q busybox:1.37 >/dev/null 2>&1
   docker compose -p conf down -v -t 0 >/dev/null 2>&1
   docker rm -f -v $(docker ps -aq --filter label=com.docker.compose.project=conf) >/dev/null 2>&1
   mkdir -p /root/lab/cid/conf
