@@ -1450,7 +1450,14 @@ hints:
   - "Changing the file changes the config hash, so a plain `docker compose up -d` recreates **app** and runs the step."
 checks:
   - name: app is running
-    run: docker inspect -f '{{.State.Status}}' own-app-1 2>&1
+    run: |
+      cd /root/lab/cid/own
+      s=$(docker inspect -f '{{.State.Status}}' own-app-1 2>&1); echo "$s"
+      # when it is not running, say what the project looks like instead of leaving the next
+      # reader with "no such object" and nothing else. Read-only: this starts nothing.
+      [ "$s" = running ] || { docker compose ps -a 2>&1; docker compose logs --no-log-prefix --tail 20 2>&1; \
+        docker ps -a --filter label=com.docker.compose.project=own --format '{{.Names}} {{.Status}}' 2>&1; \
+        docker volume ls --filter label=com.docker.compose.project=own --format '{{.Name}}' 2>&1; }
     expect: running
     within: 15
   - name: hello.txt is owned by user 1000
@@ -1512,7 +1519,10 @@ checks:
       cd /root/lab/cid/conf
       out=$(docker compose up -d 2>&1); c=$?
       echo "exit $c"
-      [ "$c" -eq 0 ] || printf '%s\n' "$out" | tail -3
+      # the WHOLE output when it fails: `| tail -3` here used to cut the error off and leave
+      # only Compose's progress lines, so three full runs reported this failure without once
+      # recording why it happened
+      [ "$c" -eq 0 ] || printf '%s\n' "$out"
     expect: exit 0
   - name: web is running
     run: docker inspect -f '{{.State.Status}}' conf-web-1 2>&1
