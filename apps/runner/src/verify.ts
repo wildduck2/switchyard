@@ -223,6 +223,17 @@ let marker = 0
 /** type lines into a node's shell and wait until they have all run */
 async function type(node: number, script: string, timeoutMs = 300_000) {
   const term = await reclaim(node)
+  // A shell whose working directory was deleted under it - by a later lesson's setup clearing the
+  // directory an earlier solution had cd'd into - keeps answering, and the `pwd` BUILTIN still
+  // reports the old path because it reads $PWD, so nothing looks wrong. Every getcwd() fails
+  // though: Compose refuses the project with "getwd: no such file or directory", and the CLI's
+  // plugin discovery comes up empty, so `docker mcp ...` silently degrades into plain `docker` and
+  // reports "unknown flag: --name". Both were full-run-only failures on tasks that pass alone,
+  // which is exactly what reclaim() above exists to prevent. `/bin/pwd` is the external binary and
+  // does call getcwd, so it detects what the builtin hides; the cd runs only when it is really
+  // broken, leaving a task that builds on an earlier task's cd alone.
+  send({ t: "term.input", term, data: "/bin/pwd >/dev/null 2>&1 || cd /root\r" })
+  await sleep(250)
   // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
   for (const l of script.replace(/\s+$/, "").split("\n")) {
     send({ t: "term.input", term, data: `${l}\r` })

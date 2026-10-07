@@ -195,7 +195,7 @@ setup: |
   sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
   mkdir -p /root/lab/eng
-  rm -f /root/lab/eng/trace
+  rm -f /root/lab/eng/trace /root/lab/eng/rsync.err
   docker rm -f ledger >/dev/null 2>&1
   docker volume rm -f notes >/dev/null 2>&1
   docker image prune -af >/dev/null 2>&1
@@ -241,6 +241,12 @@ checks:
           # defect is in the harness, not the lesson.
           echo "--- which lines of the solution actually ran:"
           cat /root/lab/eng/trace 2>&1 || echo "(no trace file at all)"
+          # and what rsync itself said, which a bare `rsync=3` does not tell anyone. Exit 3 is
+          # "errors selecting input/output files, dirs", and one way to get it with two absolute
+          # paths is a working directory that was deleted under the shell: rsync calls getcwd()
+          # whatever paths it was given, and fails before copying anything.
+          echo "--- and what rsync said, if anything:"
+          cat /root/lab/eng/rsync.err 2>/dev/null || echo "(nothing on rsync's stderr)"
           ;;
       esac
     expect: |-
@@ -258,7 +264,7 @@ checks:
 solution: |
   sandbox-dockerd stop
   echo "stopped" >> /root/lab/eng/trace
-  rsync -aHAX /var/lib/docker/ /mnt/docker-data/
+  rsync -aHAX /var/lib/docker/ /mnt/docker-data/ 2>> /root/lab/eng/rsync.err
   echo "rsync=$? newroot=$(du -sm /mnt/docker-data 2>/dev/null | cut -f1)MB" >> /root/lab/eng/trace
   jq '. + {"data-root": "/mnt/docker-data"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
   echo "daemon.json edited" >> /root/lab/eng/trace

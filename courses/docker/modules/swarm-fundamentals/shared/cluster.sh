@@ -29,3 +29,19 @@ for n in node1 node2 node3; do
     i=$((i + 1)); sleep 0.5
   done
 done
+# A task joining an overlay network is REJECTED when a VXLAN interface for that network's VNI is
+# still in the node's own namespace: `subnet sandbox join failed for "10.0.1.0/24": error creating
+# vxlan interface: file exists`. In a working node there are none there - the driver creates each in
+# the node's namespace and then moves it into its network's - so one still sitting here is left
+# over from a daemon stop or start that did not finish its cleanup. A course run stops and starts
+# node1's daemon many times, which is why node1 collects these and the workers do not, and why a
+# whole run's worth of overlay tasks pile up behind one interface nothing is using: it is `state
+# DOWN`, and the next network handed the same VNI cannot create its own under that name.
+# routing-mesh-and-overlays.md and node-failure-drill.md both teach this, and the drill deletes one
+# by hand after establishing that it is safe. Clear them before a lesson allocates any network.
+for n in node1 node2 node3; do
+  if [ "$n" = node1 ]; then r=""; else r="ssh -n $n"; fi
+  for dev in $($r ip -o link show type vxlan 2>/dev/null | sed -n 's/^[0-9][0-9]*: *\(vx-[^:@ ]*\).*/\1/p'); do
+    $r ip link delete "$dev" >/dev/null 2>&1
+  done
+done
