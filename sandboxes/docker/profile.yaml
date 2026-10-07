@@ -258,6 +258,24 @@ reset: |
     echo 1 >"$cg/cgroup.kill" 2>/dev/null
     find "$cg" -depth -type d -exec rmdir {} \; 2>/dev/null
   done
+  # stand-in servers a lesson started with `setsid` outlive the shell that launched them, which
+  # is the point - a build or a container has to reach them - but they also outlive the item,
+  # the lesson and this reset. Then the next lesson's container cannot bind a port one of them
+  # still holds, and the delete below leaves the server answering 404 for a directory that is
+  # gone. They are interpreter stand-ins - an http.server, a DNS one - so the match needs the
+  # interpreter AND the lab path. This script runs as `sh -c <all of it>`, so its own command
+  # line contains every literal written below, and matching on the lab path alone would kill
+  # the reset itself, along with any subshell it forks, and silently skip everything after the
+  # loop (it exits 137 and the lab is never cleaned). Hence the bracket in the pattern: the
+  # glob still matches the real process, while nothing written here spells the name it looks
+  # for. Keep it that way - do not name the interpreter in these comments. The path is
+  # assembled at run time as a second guard.
+  d=/root/l; d="${d}ab"
+  for c in /proc/[0-9]*/cmdline; do
+    case "$(tr '\0' ' ' <"$c" 2>/dev/null)" in
+      *p[y]thon*"$d"*) q=${c%/cmdline}; kill -9 "${q#/proc/}" 2>/dev/null ;;
+    esac
+  done
   find /root/lab -mindepth 1 -delete 2>/dev/null
   mkdir -p /root/lab
   # default-address-pools or bip moves the default bridge, which keeps its subnet after the

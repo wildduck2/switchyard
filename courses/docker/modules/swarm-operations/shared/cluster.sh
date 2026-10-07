@@ -26,3 +26,13 @@ for id in $(docker node ls -q); do
     *) docker node demote $id >/dev/null 2>&1; docker node rm --force $id >/dev/null 2>&1 ;;
   esac
 done
+# a node can be active locally, and known to this manager, while the manager still has it
+# down: one that just joined is waiting for its first heartbeat, and after a CA rotation it is
+# waiting for a new certificate. The scheduler places nothing on a node that is not ready, so
+# a service asking for one task per node would never converge. Wait for all three.
+for n in node1 node2 node3; do
+  i=0
+  while [ "$(docker node inspect -f '{{.Status.State}}' $n 2>/dev/null)" != ready ] && [ "$i" -lt 60 ]; do
+    i=$((i + 1)); sleep 0.5
+  done
+done
