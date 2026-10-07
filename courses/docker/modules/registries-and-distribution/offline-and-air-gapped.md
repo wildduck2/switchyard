@@ -973,7 +973,7 @@ starter: |
   cd /root/lab/reg/offline
 lint:
   - name: Reads images.txt
-    match: images\.txt
+    match: '(<|cat)[^\n]*images\.txt'
   - name: Copies every platform
     match: (--multi-arch[ =]all|--all\b|-a\b)
 before: |
