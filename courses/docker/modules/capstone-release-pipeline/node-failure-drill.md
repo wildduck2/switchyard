@@ -615,12 +615,34 @@ checks:
       API listen on /var/run/docker.sock
       Daemon shutdown complete
   - name: One task on each node, every one of them placed during the drill
-    run: |-
-      t=$(cat /root/lab/release/.drill-start) && docker service ps status_status --filter desired-state=running --format '{{.ID}} {{.Node}}' | while read id node; do c=$(docker inspect "$id" --format '{{.CreatedAt}}' | cut -c1-19 | tr " " T); awk -v c="$c" -v t="$t" 'BEGIN{exit !(c>t)}' && echo "$node"; done | sort | xargs
+    run: |
+      t=$(cat /root/lab/release/.drill-start)
+      out=$(docker service ps status_status --filter desired-state=running --format '{{.ID}} {{.Node}}' | while read id node; do c=$(docker inspect "$id" --format '{{.CreatedAt}}' | cut -c1-19 | tr " " T); awk -v c="$c" -v t="$t" 'BEGIN{exit !(c>t)}' && echo "$node"; done | sort | xargs)
+      echo "$out"
+      [ "$out" = "node1 node2 node3" ] || {
+        echo "--- the drill started at $t. Every running task, with the time it was created:"
+        docker service ps status_status --filter desired-state=running --format '{{.ID}} {{.Node}}' | while read id node; do
+          echo "  $node created=$(docker inspect "$id" --format '{{.CreatedAt}}' | cut -c1-19 | tr " " T)"
+        done
+        echo "--- a task older than the drill was never replaced, so the force update did not reach its node"
+      }
     expect: node1 node2 node3
     within: 60
   - name: A force update happened, and the settings are stack.yaml's again
-    run: docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.RollbackConfig.Order}} {{if gt .Spec.TaskTemplate.ForceUpdate 0}}forced{{else}}never forced{{end}}'
+    run: |
+      s=$(docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.RollbackConfig.Order}} {{if gt .Spec.TaskTemplate.ForceUpdate 0}}forced{{else}}never forced{{end}}' 2>&1)
+      echo "$s"
+      case "$s" in
+        "start-first rollback start-first forced") : ;;
+        *)
+          echo "--- ForceUpdate counter and the service's own update state:"
+          docker service inspect status_status --format '  ForceUpdate={{.Spec.TaskTemplate.ForceUpdate}} state={{if .UpdateStatus}}{{.UpdateStatus.State}} msg={{.UpdateStatus.Message}}{{else}}no update has ever run{{end}}' 2>&1
+          echo "  service updated at: $(docker service inspect status_status --format '{{.UpdatedAt}}' 2>&1 | cut -c1-19)"
+          echo "  drill started at:   $(cat /root/lab/release/.drill-start 2>&1)"
+          echo "--- note: a stack deploy AFTER the force update rebuilds the spec from stack.yaml,"
+          echo "    which is one way ForceUpdate goes back to 0 even though an update did happen."
+          ;;
+      esac
     expect: start-first rollback start-first forced
   - name: watch.sh ran and has stopped
     run: '[ -s /root/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'

@@ -322,6 +322,17 @@ setup: |
   for i in $(seq 1 30); do docker network ls -q --filter name=status_default | grep -q . || break; sleep 1; done
   rm -f /root/lab/release/stack.yaml
 checks:
+  - name: All three nodes are ready to be scheduled on
+    # Placement is decided ONCE, when the service is created, and only across nodes the manager
+    # already calls ready. shared/swarm.sh waits for that, but gives up silently after 30s - so
+    # a slow node leaves the stack with every replica on whichever node was ready, and the
+    # report said only `got: 0 0 3`. This names the precondition instead of leaving it a theory.
+    run: |
+      r=$(docker node ls --format '{{.Status}} {{.Availability}}' 2>&1 | grep -c 'Ready Active')
+      echo "$r"
+      [ "$r" = 3 ] || docker node ls --format '  {{.Hostname}} status={{.Status}} availability={{.Availability}} manager={{.ManagerStatus}}' 2>&1
+    expect: "3"
+    within: 60
   - name: status_status runs release 1 by its digest
     run: '[ "$(docker service inspect status_status --format "{{.Spec.TaskTemplate.ContainerSpec.Image}}")" = "127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1)" ] && echo pinned'
     expect: pinned

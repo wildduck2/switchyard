@@ -416,7 +416,34 @@ setup: |
   @include shared/stack.sh
 checks:
   - name: The service runs status:2 by its digest, 3 tasks
-    run: d2=$(crane digest 127.0.0.1:5000/status:2) && [ "$(docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}')" = "127.0.0.1:5000/status@$d2" ] && docker service ps status_status --filter desired-state=running --format '{{.Image}} {{.CurrentState}}' | grep "$d2" | grep -c Running
+    run: |
+      d2=$(crane digest 127.0.0.1:5000/status:2 2>/dev/null)
+      if [ -z "$d2" ]; then
+        # This was one && chain, so a missing :2 printed NOTHING at all. The tag list is the
+        # discriminator: no :2 means bake never pushed it, while a :2 that exists means the gate
+        # or the deploy refused it - and the solution's own output is never reported, so the
+        # check has to say which.
+        echo "127.0.0.1:5000/status has no :2 tag. The tags it does have:"
+        crane ls 127.0.0.1:5000/status 2>&1 | head -8 | sed 's/^/  /'
+        echo "--- what the service runs, and its update state:"
+        docker service inspect status_status --format 'image={{.Spec.TaskTemplate.ContainerSpec.Image}} update={{if .UpdateStatus}}{{.UpdateStatus.State}}{{else}}none{{end}}' 2>&1
+        echo "--- meta.json, which bake writes only when it succeeds:"
+        if [ -f /root/lab/release/meta.json ]; then
+          jq -r 'to_entries[] | "  " + .key + " -> " + (.value["containerimage.digest"] // "no digest")' /root/lab/release/meta.json 2>&1 | head -5
+        else
+          echo "  meta.json does not exist, so bake never finished"
+        fi
+        exit 0
+      fi
+      img=$(docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>&1)
+      if [ "$img" != "127.0.0.1:5000/status@$d2" ]; then
+        echo "the tag :2 exists but the service does not run it, so the gate or the deploy refused it"
+        echo "  service runs: $img"
+        echo "  :2 is:        127.0.0.1:5000/status@$d2"
+        docker service inspect status_status --format '  update={{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.Message}}{{else}}none{{end}}' 2>&1
+        exit 0
+      fi
+      docker service ps status_status --filter desired-state=running --format '{{.Image}} {{.CurrentState}}' | grep "$d2" | grep -c Running
     expect: "3"
     within: 60
   - name: Release 2 is signed with release=2
