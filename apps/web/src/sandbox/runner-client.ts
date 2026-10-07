@@ -19,7 +19,7 @@ import {
   termId,
 } from "@switchyard/kit/protocol"
 
-export type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
+type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
 
 export interface RunnerState {
   status: RunnerStatus

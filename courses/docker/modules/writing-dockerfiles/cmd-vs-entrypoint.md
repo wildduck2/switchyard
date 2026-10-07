@@ -180,6 +180,15 @@ top -b -H
 - **`top -b -H`**: one process. `docker top` lists the container's processes from the host; **`46230`** is the host's PID for it.
 - **`/proc/1/cmdline`** in the container: `top` itself is PID 1.
 
+Anything after the container name is passed straight through to the host's `ps`, so `docker top web -o pid,args` picks the columns. One rule: **the list must include `pid`.** The daemon runs `ps`, then reads the PID column to keep only the processes in this container's cgroup, so a list without it fails before you see any output:
+
+```console
+$ docker top web -o args
+Error response from daemon: Couldn't find PID field in ps output
+```
+
+That is also why `docker top` cannot be trusted to put PID 1 first: it prints `ps`'s order, not the container's. To ask what PID 1 is, read `/proc/1/cmdline` as above.
+
 ```text
 $ time docker stop test
 test
@@ -473,7 +482,7 @@ setup: |
   printf 'FROM nginx:alpine\nCOPY --chmod=755 entrypoint.sh /usr/local/bin/\nENTRYPOINT ["entrypoint.sh"]\nCMD ["nginx", "-g", "daemon off;"]\n' > Dockerfile
 checks:
   - name: nginx is the container's first process
-    run: docker top stopper -o args | sed -n 2p
+    run: docker top stopper -o pid,args | awk 'NR==2 {$1=""; sub(/^ +/, ""); print}'
     match: 'nginx: master process.*'
   - name: docker stop returns in under 3 seconds
     run: s=$(date +%s); docker stop stopper >/dev/null; echo $(( $(date +%s) - s < 3 ))

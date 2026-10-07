@@ -50,7 +50,7 @@ function load() {
   return highlighter
 }
 
-export const langOf = (lang: string) => {
+const langOf = (lang: string) => {
   const l = ALIASES[lang] ?? lang
   return LANGS.includes(l) ? l : null
 }

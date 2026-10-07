@@ -2,7 +2,7 @@ import type { Course } from "@switchyard/kit/types"
 
 export type SearchKind = "page" | "course" | "module" | "lesson" | "exam"
 
-export interface SearchEntry {
+interface SearchEntry {
   kind: SearchKind
   title: string
   /** where it sits, shown under the title */

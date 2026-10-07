@@ -240,6 +240,10 @@ reset: |
   rm -f /usr/local/bin/docker-credential-*
   # act's workspaces and cache server, and the GitHub API stand-in if a lesson stopped it
   rm -rf /root/.cache/act /root/.cache/actcache
+  # compose's cache of the compose files it pulled as OCI artifacts, keyed by a hash of the
+  # reference: a lesson that publishes to one registry and then runs from another would
+  # otherwise read a file an earlier lesson put there
+  rm -rf /root/.cache/docker-compose
   # kind's clusters went with the containers; their kubeconfig entries go too
   rm -rf /root/.kube
   # the dev container CLI's generated Dockerfiles and Compose overrides
@@ -257,6 +261,24 @@ reset: |
     case $cg in */docker/ | */init/) continue ;; esac
     echo 1 >"$cg/cgroup.kill" 2>/dev/null
     find "$cg" -depth -type d -exec rmdir {} \; 2>/dev/null
+  done
+  # stand-in servers a lesson started with `setsid` outlive the shell that launched them, which
+  # is the point - a build or a container has to reach them - but they also outlive the item,
+  # the lesson and this reset. Then the next lesson's container cannot bind a port one of them
+  # still holds, and the delete below leaves the server answering 404 for a directory that is
+  # gone. They are interpreter stand-ins - an http.server, a DNS one - so the match needs the
+  # interpreter AND the lab path. This script runs as `sh -c <all of it>`, so its own command
+  # line contains every literal written below, and matching on the lab path alone would kill
+  # the reset itself, along with any subshell it forks, and silently skip everything after the
+  # loop (it exits 137 and the lab is never cleaned). Hence the bracket in the pattern: the
+  # glob still matches the real process, while nothing written here spells the name it looks
+  # for. Keep it that way - do not name the interpreter in these comments. The path is
+  # assembled at run time as a second guard.
+  d=/root/l; d="${d}ab"
+  for c in /proc/[0-9]*/cmdline; do
+    case "$(tr '\0' ' ' <"$c" 2>/dev/null)" in
+      *p[y]thon*"$d"*) q=${c%/cmdline}; kill -9 "${q#/proc/}" 2>/dev/null ;;
+    esac
   done
   find /root/lab -mindepth 1 -delete 2>/dev/null
   mkdir -p /root/lab

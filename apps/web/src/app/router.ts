@@ -116,11 +116,6 @@ export function canonical(route: Route, query: URLSearchParams, map: AliasMap, k
   }
 }
 
-export function navigate(to: Route | string) {
-  const h = typeof to === "string" ? to : href(to)
-  if (window.location.hash !== h) window.location.hash = h
-}
-
 /** replace the query part of the hash without adding a history entry */
 export function setQuery(params: Record<string, string | null | undefined>) {
   const [path, q = ""] = window.location.hash.split("?")

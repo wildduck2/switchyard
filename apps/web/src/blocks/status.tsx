@@ -5,7 +5,7 @@ import { examKey, lessonKey } from "@/content"
 import { bestAttempt, examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 
-export type LessonStatus = "done" | "started" | "todo" | "planned"
+type LessonStatus = "done" | "started" | "todo" | "planned"
 
 export function useLessonStatus(key: string, ready = true): LessonStatus {
   return useProgress((s) => {

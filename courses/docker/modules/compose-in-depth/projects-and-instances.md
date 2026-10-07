@@ -88,6 +88,12 @@ site-blue           running(1)          /root/lab/t8/My.Shop/compose.yaml
 site-green          running(1)          /root/lab/t8/My.Shop/compose.yaml
 ```
 
+Three columns, and the two projects above show what each one is for:
+
+- **NAME** is the project name, the one the rules above decided.
+- **STATUS** is the state of the project's containers, with how many are in that state in parentheses. `running(1)` is one running container.
+- **CONFIG FILES** is the file the project was created from. Compose did not go looking for it: `up` recorded the path on the containers it made, and `ls` reads it back. That is why both rows name the same file - these are two instances of it - and why the column still has a path even though this command ran from somewhere else entirely.
+
 Because Compose finds containers by label, commands that act on what exists work from any directory once you name the project:
 
 ```sh

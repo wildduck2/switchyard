@@ -144,6 +144,15 @@ mcr.microsoft.com/windows/nanoserver:ltsc2022   8e17c72fbf58        428MB       
 
 With the containerd image store, `CONTENT SIZE` is the compressed blobs from the registry, 121 MB, and `DISK USAGE` adds the layer unpacked into a snapshot, 428 MB in total. The ID is the start of the list's digest.
 
+`EXTRA` is empty here and easy to miss. It carries one-letter flags, and the one you will meet is `U`, **in use**: create a container from this image and the same row grows a `U`, remove the container and it goes again. A container that only exists, never started, is enough. That flag is what `docker image rm` refuses to act on:
+
+```console
+$ docker image rm mcr.microsoft.com/windows/nanoserver:ltsc2022
+Error response from daemon: conflict: unable to delete mcr.microsoft.com/windows/nanoserver:ltsc2022 (must be forced) - container 9f554592d1f9 is using its referenced image 8e17c72fbf58
+```
+
+The message names the container, which is how you find what is holding an image you thought was unused.
+
 The config says what kind of image this is:
 
 ```console
@@ -401,7 +410,7 @@ checks:
     run: docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format '{{.Os}}/{{.Architecture}}'
     expect: windows/amd64
   - name: os-version.txt holds the image's OS version
-    run: '[ "$(cat /root/lab/win/os-version.txt 2>/dev/null)" = "$(docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format "{{.OsVersion}}")" ] && echo same || echo different'
+    run: 'v=$(docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format "{{.OsVersion}}") && f=$(cat /root/lab/win/os-version.txt) && case "$v" in 10.0.*.*) [ "$f" = "$v" ] && echo same || echo "different: file=$f image=$v" ;; *) echo "no OS version on the image: $v" ;; esac'
     expect: same
   - name: A container named nano was created from it and never started
     run: docker inspect nano --format '{{.State.Status}} {{.Config.Image}}'

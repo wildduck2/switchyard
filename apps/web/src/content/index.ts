@@ -23,7 +23,7 @@ export const known: Known = {
 export const lessonKey = (course: string, module: string, lesson: string) => `${course}/${module}/${lesson}`
 export const examKey = (course: string, module: string) => `${course}/${module}`
 
-export interface FlatLesson {
+interface FlatLesson {
   course: Course
   module: Module
   lesson: LessonRef
@@ -41,7 +41,7 @@ export function flatLessons(course: Course): FlatLesson[] {
 
 export const moduleNumber = (course: Course, moduleId: string) => course.modules.findIndex((m) => m.id === moduleId) + 1
 
-export interface PartGroup {
+interface PartGroup {
   /** undefined for modules that name no part */
   part?: string
   modules: { module: Module; index: number }[]
@@ -117,9 +117,3 @@ async function cached<T>(key: string, cache: Map<string, T>, load: (k: string) =
 /** a lesson or exam outside React, through the same cache the pages use */
 export const fetchLesson = (key: string) => cached(key, lessonCache, loadLesson)
 export const fetchExam = (key: string) => cached(key, examCache, loadExam)
-
-/** gradable item ids per lesson, needed for progress without loading every lesson */
-export async function lessonItemIds(key: string) {
-  const l = await fetchLesson(key)
-  return l ? l.blocks.filter(isGradable).map((b) => b.id) : []
-}

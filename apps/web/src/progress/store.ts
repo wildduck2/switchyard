@@ -22,7 +22,7 @@ export interface ItemState {
   reviewed?: number
 }
 
-export interface LessonState {
+interface LessonState {
   started: number
   completed?: number
   items: Record<string, ItemState>

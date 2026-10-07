@@ -1144,7 +1144,7 @@ setup: |
   chmod +x /usr/local/bin/docker-credential-lab
   rm -f /root/lab/reg/creds.json /root/lab/reg/helper.log
   docker logout node1:5443 >/dev/null 2>&1
-  rm -f ~/.docker/config.json
+  mkdir -p ~/.docker && rm -f ~/.docker/config.json
   docker pull -q busybox >/dev/null
   docker tag busybox node1:5443/team/base:1
 checks:
@@ -1174,6 +1174,7 @@ solution: |
 - **MD5 or SHA hashes in htpasswd.** registry:3 accepts bcrypt only: `htpasswd -B`. Other entries never match.
 - **A wrong `REGISTRY_AUTH_HTPASSWD_PATH`.** The registry creates a file there with a user `docker` and a random password.
 - **Expecting htpasswd users to have roles.** Every user can push everything; use token auth for permissions.
+- **Writing `config.json` with a redirect when `~/.docker` does not exist.** `echo ... > ~/.docker/config.json` fails outright, and the next `docker login` then creates the file itself - with the password in it, which is the one thing the helper was there to prevent. `mkdir -p ~/.docker` first.
 - **`insecure-registries` to get past a certificate error.** It turns verification off; trust the CA instead.
 - **Leaving the password in config.json.** Use a credential helper, or `DOCKER_AUTH_CONFIG` in CI.
 ```

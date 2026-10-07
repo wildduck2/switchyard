@@ -1409,7 +1409,7 @@ checks:
     within: 20
   - name: nginx reloaded its configuration instead of restarting
     run: cd /root/lab/cid/reload && docker compose logs web | grep -c 'reconfiguring'
-    match: '^[1-9]'
+    match: '[1-9][0-9]*'
     within: 10
   - name: A nested .tmp file is skipped while a nested page is synced
     run: cd /root/lab/cid/reload && echo t > site/deep/x.tmp && echo y > site/deep/y.html && sleep 3 && docker compose exec -T web ls /usr/share/nginx/html/deep

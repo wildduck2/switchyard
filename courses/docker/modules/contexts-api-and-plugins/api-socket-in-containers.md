@@ -661,6 +661,8 @@ starter: |
 lint:
   - name: Uses use_api_socket
     match: 'use_api_socket: true'
+  - name: Does not mount the socket by hand
+    not: 'docker\.sock'
 before: cd /root/lab/sockex 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: up succeeds and ci sees web
