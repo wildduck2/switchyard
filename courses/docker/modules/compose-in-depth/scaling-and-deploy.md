@@ -2,7 +2,7 @@
 id: scaling-and-deploy
 title: Replicas and resources
 summary: "`deploy` started as Swarm's section of a Compose file, and plain Compose now honours most of it: replicas, CPU, memory and process limits, memory reservations, restart policies and GPU reservations. Learn which keys apply on a single Engine and which are silently ignored, how replicas share a name and a range of ports, and how to give a service a GPU."
-minutes: 14
+minutes: 24
 objectives:
   - Run several replicas of a service and reach them through one name
   - Publish a scaled service on a range of host ports
@@ -155,6 +155,141 @@ The older service-level keys `cpus`, `mem_limit`, `pids_limit` and `restart` set
 $ docker compose config
 services.a: can't set distinct values on 'cpus' and 'deploy.resources.limits.cpus': invalid compose project
 ```
+
+### The rest of the service-level keys, and which ones the Engine actually gets
+
+`cpus`, `mem_limit`, `pids_limit` and `restart` are the four you meet most often, but the Compose
+specification carries a dozen more of the same vintage, several with no `deploy` equivalent at all.
+Their `docker run` flags are taught elsewhere in this course - `--cpu-shares`, `--sysctl`,
+`--device-cgroup-rule`, `--storage-opt` - so what is missing is only how to spell them in a Compose
+file, and which of them still work.
+
+The honest test is not whether `up` succeeds. It is whether the Engine received the value, which
+`docker inspect` answers:
+
+```sh
+mkdir -p /root/lab/cid/legacy && cd /root/lab/cid/legacy
+cat > compose.yaml <<'EOF'
+name: legacy
+services:
+  app:
+    image: busybox:1.37
+    command: sleep 1d
+    cpu_shares: 512
+    cpu_period: 100000
+    cpu_quota: 50000
+    cpuset: "0"
+    mem_limit: 256m
+    mem_reservation: 128m
+    mem_swappiness: 0
+    memswap_limit: 256m
+    oom_score_adj: 500
+    pids_limit: 100
+    shm_size: 64m
+EOF
+docker compose up -d
+docker inspect legacy-app-1 --format '{{printf "CpuShares=%v\nCpuPeriod=%v\nCpuQuota=%v\nCpusetCpus=%q\nMemory=%v\nMemoryReservation=%v\nMemorySwappiness=%v\nMemorySwap=%v\nOomScoreAdj=%v\nPidsLimit=%v\nShmSize=%v" .HostConfig.CpuShares .HostConfig.CpuPeriod .HostConfig.CpuQuota .HostConfig.CpusetCpus .HostConfig.Memory .HostConfig.MemoryReservation .HostConfig.MemorySwappiness .HostConfig.MemorySwap .HostConfig.OomScoreAdj .HostConfig.PidsLimit .HostConfig.ShmSize}}'
+docker compose exec app cat /sys/fs/cgroup/cpu.max
+docker compose exec app cat /sys/fs/cgroup/memory.max
+```
+
+```console
+CpuShares=512
+CpuPeriod=100000
+CpuQuota=50000
+CpusetCpus="0"
+Memory=268435456
+MemoryReservation=134217728
+MemorySwappiness=<nil>
+MemorySwap=268435456
+OomScoreAdj=500
+PidsLimit=100
+ShmSize=67108864
+50000 100000
+268435456
+```
+
+Ten of the eleven arrived. `256m` became `268435456` bytes, `64m` became `67108864`, and the
+container's own `cpu.max` reads `50000 100000` - the quota and period, exactly as asked, which is
+the cgroup file the Engine wrote. Those are real.
+
+`MemorySwappiness=<nil>` is the exception, and `0` is not the reason: setting `mem_swappiness: 60`
+also produces `<nil>`. Compose accepts the key, says nothing, and the Engine never sees it.
+
+That makes three distinct outcomes worth separating, because a Compose file gives you no hint
+which one you are getting.
+
+**Accepted and delivered.** Besides the ten above:
+
+```sh
+cat > compose.yaml <<'EOF'
+name: legacy
+services:
+  app:
+    image: busybox:1.37
+    command: sleep 1d
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+      net.ipv4.tcp_syncookies: "1"
+    cgroup_parent: /docker
+    device_cgroup_rules:
+      - "c 1:3 rw"
+    oom_kill_disable: true
+    mem_limit: 128m
+EOF
+docker compose up -d
+docker inspect legacy-app-1 --format '{{printf "Sysctls=%v\nCgroupParent=%q\nDeviceCgroupRules=%v\nOomKillDisable=%v" .HostConfig.Sysctls .HostConfig.CgroupParent .HostConfig.DeviceCgroupRules .HostConfig.OomKillDisable}}'
+```
+
+```console
+Sysctls=map[net.ipv4.ip_unprivileged_port_start:0 net.ipv4.tcp_syncookies:1]
+CgroupParent="/docker"
+DeviceCgroupRules=[c 1:3 rw]
+OomKillDisable=<nil>
+```
+
+`sysctls`, `cgroup_parent` and `device_cgroup_rules` all land. `oom_kill_disable: true` does not -
+another silently dropped key, like `mem_swappiness`. `storage_opt` lands too, and on this node's
+containerd image store it is accepted rather than refused:
+
+```sh
+# storage_opt: {size: "2G"}
+docker inspect legacy-app-1 --format '{{.HostConfig.StorageOpt}}'    # -> map[size:2G]
+```
+
+**Accepted, then fatal.** `blkio_config` is the trap in this group. Compose validates it, the
+Engine stores it, and the container cannot start:
+
+```console
+ Container legacy-app-1 Starting
+Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error setting cgroup config for procHooks process: openat2 /sys/fs/cgroup/docker/5d7443cf1e8e8b3dd8f4d65b1b6c5a559876a3cae72d8e63be67037f9ab8d583/io.weight: no such file or directory
+up exit: 1
+BlkioWeight=300
+```
+
+`BlkioWeight=300` is in the container's HostConfig of a container that will never run: runc went to
+write `io.weight` in the cgroup and the file does not exist, because this kernel's cgroup v2 has no
+I/O weight controller mounted. A `weight:` that works on one host is a hard failure on the next,
+and the error names a cgroup path rather than the key you wrote.
+
+`cpu_rt_runtime` and `cpu_rt_period` fail earlier and much more clearly:
+
+```console
+ service:app:1 Error response from daemon: kernel does not support CPU real-time scheduler
+up exit: 1
+```
+
+**Accepted and meaningless.** `cpu_count` and `cpu_percent` are Windows keys. On Linux they are
+taken without complaint:
+
+```console
+CpuCount=2 CpuPercent=0
+```
+
+`cpu_count` was even stored; `cpu_percent` was not. Neither does anything here. Read this group as
+a warning about the whole set: Compose's job is to validate the *file*, and a key that is
+syntactically valid, platform-specific or quietly unsupported looks exactly like one that works.
+`docker inspect` on the running container is the only way to tell, and it is cheap.
 
 That message names `deploy.resources.limits.cpus` even when `limits` sets only `memory` and never
 mentions `cpus` at all - the service above has `cpus: 0.25` beside a `limits` block with nothing

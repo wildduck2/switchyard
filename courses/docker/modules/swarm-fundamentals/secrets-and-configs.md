@@ -926,7 +926,17 @@ checks:
     run: docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{.SecretName}}:{{.File.Name}} {{end}}' app
     expect: db_password:db_password
   - name: A task of app reads exactly labpass from the file
-    run: n=$(docker service ps app -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=app | head -1) cat /run/secrets/db_password; echo "|"'
+    run: |
+      n=$(docker service ps app -f desired-state=running --format '{{.Node}}' | head -1)
+      if [ -z "$n" ]; then
+        # An empty $n used to vanish from `ssh -n $n '<command>'`, so ssh took the command
+        # string as the hostname and said "hostname contains invalid characters" - which
+        # tells you nothing about app. Say what the service is actually doing instead.
+        echo "no task of app is desired-state=running. Every task it has:"
+        docker service ps app --no-trunc --format '{{.Name}} node={{.Node}} desired={{.DesiredState}} current={{.CurrentState}} err={{.Error}}' 2>&1 | head -8
+        exit 0
+      fi
+      ssh -n "$n" 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=app | head -1) cat /run/secrets/db_password; echo "|"'
     expect: labpass|
     within: 30
 solution: |
@@ -950,7 +960,17 @@ checks:
     run: docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{.SecretName}} {{.File.Name}} {{.File.UID}}:{{.File.GID}} {{.File.Mode}}{{end}}' vault
     expect: api_key api.key 1000:1000 -r--------
   - name: The file in the task has that owner and mode
-    run: n=$(docker service ps vault -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=vault | head -1) ls -ln /run/secrets/api.key' | awk '{print $1, $3, $4}'
+    run: |
+      n=$(docker service ps vault -f desired-state=running --format '{{.Node}}' | head -1)
+      if [ -z "$n" ]; then
+        # An empty $n used to vanish from `ssh -n $n '<command>'`, so ssh took the command
+        # string as the hostname and said "hostname contains invalid characters" - which
+        # tells you nothing about vault. Say what the service is actually doing instead.
+        echo "no task of vault is desired-state=running. Every task it has:"
+        docker service ps vault --no-trunc --format '{{.Name}} node={{.Node}} desired={{.DesiredState}} current={{.CurrentState}} err={{.Error}}' 2>&1 | head -8
+        exit 0
+      fi
+      ssh -n "$n" 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=vault | head -1) ls -ln /run/secrets/api.key' | awk '{print $1, $3, $4}'
     expect: -r-------- 1000 1000
     within: 30
 solution: |
@@ -1009,7 +1029,17 @@ checks:
     run: docker secret ls --format '{{.Name}}' | grep -cx db_password
     expect: "0"
   - name: The task reads the new password
-    run: n=$(docker service ps app -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=app | head -1) cat /run/secrets/db_password'
+    run: |
+      n=$(docker service ps app -f desired-state=running --format '{{.Node}}' | head -1)
+      if [ -z "$n" ]; then
+        # An empty $n used to vanish from `ssh -n $n '<command>'`, so ssh took the command
+        # string as the hostname and said "hostname contains invalid characters" - which
+        # tells you nothing about app. Say what the service is actually doing instead.
+        echo "no task of app is desired-state=running. Every task it has:"
+        docker service ps app --no-trunc --format '{{.Name}} node={{.Node}} desired={{.DesiredState}} current={{.CurrentState}} err={{.Error}}' 2>&1 | head -8
+        exit 0
+      fi
+      ssh -n "$n" 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=app | head -1) cat /run/secrets/db_password'
     expect: labpass2
     within: 30
 solution: |
@@ -1049,7 +1079,20 @@ checks:
     run: docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{.File.Name}}{{end}}' vault_web
     expect: db_password
   - name: The task reads labpass2
-    run: n=$(docker service ps vault_web -f desired-state=running --format '{{.Node}}' | head -1); ssh -n $n 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=vault_web | head -1) cat /run/secrets/db_password'
+    run: |
+      n=$(docker service ps vault_web -f desired-state=running --format '{{.Node}}' | head -1)
+      if [ -z "$n" ]; then
+        # An empty $n used to vanish from `ssh -n $n '<command>'`, so ssh took the command
+        # string as the hostname and said "hostname contains invalid characters" - which
+        # tells you nothing about vault_web. Say what the service is actually doing instead.
+        echo "no task of vault_web is desired-state=running. Every task it has:"
+        docker service ps vault_web --no-trunc --format '{{.Name}} node={{.Node}} desired={{.DesiredState}} current={{.CurrentState}} err={{.Error}}' 2>&1 | head -8
+        echo "--- and whether the redeploy converged:"
+        docker service inspect vault_web -f 'update={{if .UpdateStatus}}{{.UpdateStatus.State}}{{else}}none{{end}} secrets={{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{.SecretName}} {{end}}' 2>&1
+        docker secret ls --format '{{.Name}}' 2>&1 | head -6 | sed 's/^/  secret: /'
+        exit 0
+      fi
+      ssh -n "$n" 'docker exec $(docker ps -q -f label=com.docker.swarm.service.name=vault_web | head -1) cat /run/secrets/db_password'
     expect: labpass2
     within: 40
 solution: |

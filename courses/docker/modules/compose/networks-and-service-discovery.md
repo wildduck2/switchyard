@@ -2,7 +2,7 @@
 id: networks-and-service-discovery
 title: Networks and service discovery
 summary: Compose gives every project its own network, and every service a DNS name, without a single network command. Learn how service discovery works in Compose, how to split a project into front and back networks with an internal tier, add per-network aliases, and join networks that live outside the project.
-minutes: 15
+minutes: 23
 objectives:
   - Explain the default `<project>_default` network and service names as DNS names
   - Declare custom networks, attach services to them, and make one `internal`
@@ -294,6 +294,81 @@ shared-edge
 ```
 
 That is the whole contract for `external: true` - Compose attaches and detaches its own containers and never creates or removes the network.
+
+One key the specification adds for exactly this situation is `external_links`, which gives a
+container *outside* the project a name inside it. It looks like the ancient `links:` key and is not
+the same thing:
+
+```sh
+docker network create legacy-ext
+docker run -d --name legacy-outsider --network legacy-ext busybox:1.37 sleep 1d
+cat > compose.yaml <<'EOF'
+name: legacy
+services:
+  app:
+    image: busybox:1.37
+    command: sleep 1d
+    networks: [ext]
+    external_links:
+      - "legacy-outsider:outsider"
+networks:
+  ext:
+    name: legacy-ext
+    external: true
+EOF
+docker compose up -d
+docker inspect legacy-app-1 --format 'Links={{.HostConfig.Links}}'
+docker compose exec app ping -c1 -W2 outsider
+```
+
+```console
+Links=[]
+PING outsider (172.20.0.2): 56 data bytes
+64 bytes from 172.20.0.2: seq=0 ttl=64 time=0.063 ms
+```
+
+Those two lines look contradictory and are not. `HostConfig.Links` is **empty** - no legacy link
+was created, no `/etc/hosts` entry of the old kind, nothing that would make the Engine treat the
+two containers as linked. Yet `outsider` resolves to the other container's address.
+
+The alias really does come from the key, which a control settles: remove `external_links` from that
+file, change nothing else, and the same ping fails.
+
+```console
+ping: bad address 'outsider'
+PING legacy-outsider (172.20.0.2): 56 data bytes
+```
+
+The container's real name still resolves, because both containers sit on `legacy-ext` and a
+user-defined bridge has embedded DNS. Only the *alias* disappears. So `external_links` is a DNS
+alias for something Compose did not create, implemented on the modern network rather than through
+legacy links - and it needs the two containers to share a network anyway, which is the same
+condition the real name needs. Its only real use is giving an outside container the name your
+application already expects.
+
+Two network-level keys are worth knowing in the same breath, because their `docker network create`
+flags appear throughout this course and their Compose spellings do not:
+
+```sh
+# networks: {att: {driver: bridge, attachable: true}}
+docker network inspect legacy_att -f 'Driver={{.Driver}} Attachable={{.Attachable}} EnableIPv4={{.EnableIPv4}} EnableIPv6={{.EnableIPv6}}'
+# networks: {v6only: {driver: bridge, enable_ipv4: false, enable_ipv6: true}}
+docker network inspect legacy_v6only -f 'EnableIPv4={{.EnableIPv4}} EnableIPv6={{.EnableIPv6}} {{range .IPAM.Config}}subnet={{.Subnet}} {{end}}'
+docker compose exec app ip -o addr show eth0
+```
+
+```console
+Driver=bridge Attachable=true EnableIPv4=true EnableIPv6=false
+EnableIPv4=false EnableIPv6=true subnet=fdf1:d283:9ca2::/64
+11: eth0    inet6 fdf1:d283:9ca2::2/64 scope global flags 02 \       valid_lft forever preferred_lft forever
+11: eth0    inet6 fe80::a8f8:e3ff:fe97:8e7b/64 scope link tentative \       valid_lft forever preferred_lft forever
+```
+
+`attachable: true` is accepted on a bridge, the same as `docker network create --attachable`, and
+matters when something outside the project needs to `docker network connect` to it. `enable_ipv4:
+false` really does produce a network with no IPv4 at all: the container's `eth0` has only the
+network's IPv6 address and a link-local one, and no `inet` line anywhere. A service on it can reach
+other IPv6 addresses and nothing else.
 
 `network_mode:` replaces networks entirely: `host`, `none`, or `service:NAME` to share another service's network stack, like a sidecar that must see the same `localhost`. A service sharing another's stack has no network of its own:
 

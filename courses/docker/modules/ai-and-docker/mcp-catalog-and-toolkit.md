@@ -1037,7 +1037,13 @@ hints:
   - "`docker mcp profile config team_tools --set 'shout.prefix=TEAM: '` (quote it, for the space)."
   - "Try it before pushing: `docker mcp tools call shout text=ready --gateway-arg=--profile=team_tools`."
 setup: |
+  # an earlier swarm lesson leaves a SERVICE named registry publishing 5000 through the routing
+  # mesh, and `docker rm` does not touch a service. Reproduced on node1: the run below then fails
+  # with "Bind for 0.0.0.0:5000 failed: port is already allocated", the wait loop below is
+  # satisfied by that foreign registry, and the task proceeds against someone else's repositories.
+  docker service rm registry >/dev/null 2>&1
   docker rm -f -v registry >/dev/null 2>&1
+  for i in $(seq 20); do ss -ltn 2>/dev/null | grep -q ':5000 ' || break; sleep 0.5; done
   docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   # every other registry setup in the course waits for /v2/ before anything pushes to it;
   # a push that starts too early fails in the solution, where no output is captured
@@ -1117,9 +1123,25 @@ setup: |
           description: Text put before every answer
   Y
   docker mcp feature enable profiles >/dev/null 2>&1
-  docker mcp catalog pull mcp/docker-mcp-catalog >/dev/null
+  # `docker mcp profile create --server catalog://mcp/docker-mcp-catalog/time` exits 1 with
+  # "catalog mcp/docker-mcp-catalog:latest not found" when the catalog is absent, and then no
+  # profile exists, nothing is pushed, and every later check reports a manifest error instead of
+  # the cause. This pull reaches docker.io, so it can be refused or rate-limited; retry it, and
+  # let the last attempt show its error rather than discarding it.
+  for i in 1 2 3; do
+    docker mcp catalog list 2>/dev/null | grep -q '^mcp/docker-mcp-catalog' && break
+    docker mcp catalog pull mcp/docker-mcp-catalog >/dev/null 2>&1 || sleep 2
+  done
+  docker mcp catalog list 2>/dev/null | grep -q '^mcp/docker-mcp-catalog' || docker mcp catalog pull mcp/docker-mcp-catalog
   docker pull -q mcp/time@sha256:9c46a918633fb474bf8035e3ee90ebac6bcf2b18ccb00679ac4c179cba0ebfcf >/dev/null
 checks:
+  - name: The Docker MCP Catalog is present, which the servers are named from
+    # When this is 0, `docker mcp profile create --server catalog://mcp/docker-mcp-catalog/time`
+    # exits 1 with "catalog mcp/docker-mcp-catalog:latest not found", nothing is pushed, and every
+    # check below reports MANIFEST_UNKNOWN instead of the reason. Measured on node1: the listing
+    # prints a header and one row per catalog, so the count is 1.
+    run: docker mcp catalog list 2>&1 | grep -c '^mcp/docker-mcp-catalog'
+    expect: "1"
   - name: The registry holds an MCP profile
     run: |
       m=$(crane manifest --insecure localhost:5000/lab/profiles/team_tools:v1 2>&1)
@@ -1172,11 +1194,27 @@ setup: |
   # a push that starts too early fails in the solution, where no output is captured
   for i in $(seq 40); do curl -sf -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 0.5; done
   docker image inspect lab/shout-mcp:2 >/dev/null 2>&1 || docker build -q -t lab/shout-mcp:2 /root/lab/shout >/dev/null
-  docker mcp catalog list 2>/dev/null | grep -q '^mcp/docker-mcp-catalog' || docker mcp catalog pull mcp/docker-mcp-catalog >/dev/null
+  # `docker mcp profile create --server catalog://mcp/docker-mcp-catalog/time` exits 1 with
+  # "catalog mcp/docker-mcp-catalog:latest not found" when the catalog is absent, and then no
+  # profile exists, nothing is pushed, and every later check reports a manifest error instead of
+  # the cause. This pull reaches docker.io, so it can be refused or rate-limited; retry it, and
+  # let the last attempt show its error rather than discarding it.
+  for i in 1 2 3; do
+    docker mcp catalog list 2>/dev/null | grep -q '^mcp/docker-mcp-catalog' && break
+    docker mcp catalog pull mcp/docker-mcp-catalog >/dev/null 2>&1 || sleep 2
+  done
+  docker mcp catalog list 2>/dev/null | grep -q '^mcp/docker-mcp-catalog' || docker mcp catalog pull mcp/docker-mcp-catalog
   docker mcp catalog remove localhost:5000/lab/approved:1 >/dev/null 2>&1
   rm -rf /root/lab/app
   mkdir -p /root/lab/app && cd /root/lab/app && git init -q .
 checks:
+  - name: The Docker MCP Catalog is present, which the servers are named from
+    # When this is 0, `docker mcp profile create --server catalog://mcp/docker-mcp-catalog/time`
+    # exits 1 with "catalog mcp/docker-mcp-catalog:latest not found", nothing is pushed, and every
+    # check below reports MANIFEST_UNKNOWN instead of the reason. Measured on node1: the listing
+    # prints a header and one row per catalog, so the count is 1.
+    run: docker mcp catalog list 2>&1 | grep -c '^mcp/docker-mcp-catalog'
+    expect: "1"
   - name: The registry holds an MCP catalog
     run: |
       m=$(crane manifest --insecure localhost:5000/lab/approved:1 2>&1)

@@ -178,6 +178,30 @@ async function settle(term: string, maxMs: number) {
 /** a terminal's escape sequences, such as the cursor query busybox's shell sends after its prompt */
 const escapes = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g")
 
+/** the shell is sitting at a prompt, so nothing is running in it */
+const idlePrompt = (term: string) => /[#$>] $/.test((terms.get(term) ?? "").replace(escapes, ""))
+
+/** bring a node's shell back to a prompt before typing a solution into it.
+ *
+ * There is one terminal per node for the whole run, so a solution that ran out of time leaves its
+ * command still running. Without this, the next task's lines are typed into that busy shell, queue
+ * behind it unseen, and never produce a prompt - so every later task on the node fails with "the
+ * solution did not finish in time" for no defect of its own, and the failure list stops being a
+ * list of independent defects. Interrupt the stuck command; if the shell cannot be brought back,
+ * replace it. Costs nothing when the shell is already idle, which is the normal case. */
+async function reclaim(node: number) {
+  const term = await terminal(node)
+  if (idlePrompt(term)) return term
+  for (let attempt = 0; attempt < 2; attempt++) {
+    send({ t: "term.input", term, data: "\u0003" })
+    await atPrompt(term, 10_000)
+    if (idlePrompt(term)) return term
+  }
+  send({ t: "term.close", term })
+  terms.delete(term)
+  return await terminal(node)
+}
+
 /** wait until the shell is back at its prompt and quiet, for as long as the last command takes */
 async function atPrompt(term: string, maxMs: number) {
   const until = Date.now() + maxMs
@@ -198,7 +222,7 @@ const interactive = /\s-(it|ti)\b|\s-i\s+-t\b|\s-t\s+-i\b/
 let marker = 0
 /** type lines into a node's shell and wait until they have all run */
 async function type(node: number, script: string, timeoutMs = 300_000) {
-  const term = await terminal(node)
+  const term = await reclaim(node)
   // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
   for (const l of script.replace(/\s+$/, "").split("\n")) {
     send({ t: "term.input", term, data: `${l}\r` })

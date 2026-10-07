@@ -2,7 +2,7 @@
 id: profiles-and-multiple-files
 title: Profiles and multiple Compose files
 summary: One application runs in several shapes. Development wants debug tools, production wants restart policies and different ports, CI wants a test runner. Learn profiles for optional services, the automatic `compose.override.yaml`, stacking files with `-f`, and the merge rules that decide what the final configuration looks like.
-minutes: 16
+minutes: 26
 objectives:
   - Mark optional services with `profiles` and enable them with `--profile` or `COMPOSE_PROFILES`
   - Explain how `compose.override.yaml` is merged automatically
@@ -65,6 +65,47 @@ Typical profiles: `debug` tools, an `admin` UI, `test` runners, seed jobs.
 
 One trap: `docker compose down` without the profile leaves profiled containers running (and their network in place). Pass the same `--profile` to `down`, or set `COMPOSE_PROFILES` in `.env` so every command sees it.
 
+That trap is worth watching happen, because a successful-looking `down` is exactly what hides it:
+
+```sh
+cd /root/lab/m08/profiles
+docker compose --profile debug up -d            # both services running
+docker compose down                             # note: no --profile
+docker ps -a --filter label=com.docker.compose.project=profdemo --format '{{.Names}} {{.Status}}'
+docker network ls --filter name=profdemo --format '{{.Name}} {{.Driver}}'
+docker compose ps -a --format '{{.Service}} {{.State}}'
+docker compose --profile debug down             # the fix
+```
+
+```console
+ Container profdemo-web-1 Stopping
+ Container profdemo-web-1 Stopped
+ Container profdemo-web-1 Removing
+ Container profdemo-web-1 Removed
+ Network profdemo_default Removing
+ Network profdemo_default Resource is still in use
+profdemo-debug-1 Up Less than a second
+profdemo_default bridge
+debug running
+ Container profdemo-debug-1 Stopping
+ Container profdemo-debug-1 Stopped
+ Container profdemo-debug-1 Removing
+ Container profdemo-debug-1 Removed
+ Network profdemo_default Removing
+ Network profdemo_default Removed
+```
+
+`down` removed `web`, then tried to remove the network and said `Resource is still in use` - because
+`profdemo-debug-1` is still attached to it. And then it **exited 0**. That is the whole problem:
+nothing in the output says "I left a container running", the one line that hints at it is about the
+network rather than the container, and a script that checks only the exit status learns nothing at
+all.
+
+`docker compose ps -a` does list the survivor as `debug running`, so the project is not hidden from
+you - but you have to go and look, and the natural reading of a `down` that exited 0 is that the
+project is gone. With `--profile debug`, the same `down` removes the container and then the network
+really does go.
+
 ```quiz
 id: profile-start
 question: "`web` has no profiles and `debug` has `profiles: [debug]`. What does `docker compose up -d` start?"
@@ -104,6 +145,31 @@ services:
 ```diagram compose-merge
 ```
 
+The merge is easy to describe and easy to get wrong, so look at the result rather than the two
+inputs:
+
+```sh
+cd /root/lab/m08/override
+docker compose config --format json | jq -S '.services.web.environment'
+docker compose up -d
+docker compose exec web printenv STAGE DEBUG
+```
+
+```console
+{
+  "DEBUG": "1",
+  "STAGE": "override"
+}
+override
+1
+```
+
+Two different things happened to one map. `DEBUG` did not exist in the base file, so it was added.
+`STAGE` existed as `base`, and the later file's single value *replaced* it - `base` is simply gone,
+not appended to, not warned about. `printenv` inside the running container confirms the merged file
+is what actually ran, which is the point worth trusting: `config` is not a preview of something
+Compose might do differently at `up` time, it is the same merged model.
+
 ## Stacking files with -f
 
 `-f` names the files explicitly, merged left to right, and then `compose.override.yaml` is **not** loaded:
@@ -131,6 +197,73 @@ services:
     environment:
       DEBUG: !reset null           # remove a key the earlier file set
 ```
+
+Both tags are easier to trust once you have seen the unfixed version. Staying in the override
+directory, because `compose.override.yaml` being ignored is half of what this demonstrates:
+
+```sh
+cd /root/lab/m08/override
+cat > compose.prod.yaml <<'EOF'
+services:
+  web:
+    ports: ["8481:80"]
+    environment:
+      STAGE: prod
+EOF
+docker compose -f compose.yaml -f compose.prod.yaml config --format json | jq -c '.services.web.ports | map(.published + ":" + (.target|tostring))'
+docker compose -f compose.yaml -f compose.prod.yaml config --format json | jq -S '.services.web.environment'
+docker compose -f compose.yaml -f compose.prod.yaml up -d
+docker compose -f compose.yaml -f compose.prod.yaml ps --format '{{.Ports}}'
+for p in 8480 8481; do
+  printf '  %s -> %s\n' "$p" "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 localhost:$p)"
+done
+```
+
+```console
+["8480:80","8481:80"]
+{
+  "STAGE": "prod"
+}
+0.0.0.0:8480->80/tcp, 0.0.0.0:8481->80/tcp, [::]:8480->80/tcp, [::]:8481->80/tcp
+  8480 -> 200
+  8481 -> 200
+```
+
+The base file's `8480:80` is still there and the prod file's `8481:80` is next to it. Both are
+really published - two IPv4 mappings, two IPv6 mappings, and both ports answer `200` - so this is
+not a quirk of how `config` prints things. A prod file written expecting to *change* the port
+instead opens a second one, and the old one stays reachable.
+
+The environment is the other half: it says `prod` and not `override`, which is how you can tell
+`compose.override.yaml` was not read. It is sitting in that same directory, and naming files with
+`-f` turned it off.
+
+Now with the tags:
+
+```sh
+cat > compose.fix.yaml <<'EOF'
+services:
+  web:
+    ports: !override ["8482:80"]
+    environment:
+      STAGE: !reset null
+EOF
+docker compose -f compose.yaml -f compose.fix.yaml config --format json | jq -c '.services.web.ports | map(.published + ":" + (.target|tostring))'
+docker compose -f compose.yaml -f compose.fix.yaml config --format json | jq -S '.services.web.environment'
+docker compose -f compose.yaml -f compose.fix.yaml up -d
+docker compose -f compose.yaml -f compose.fix.yaml ps --format '{{.Ports}}'
+```
+
+```console
+["8482:80"]
+null
+0.0.0.0:8482->80/tcp, [::]:8482->80/tcp
+```
+
+`!override` replaced the whole list: `8480:80` is not in the merged model and not in the published
+ports. `!reset null` removed `STAGE`, and since it was the base file's only variable, the service
+ends up with `environment: null` - the key is gone entirely rather than set to an empty map or to a
+null value. Both tags act at merge time, which is why `config` is the right place to check them.
 
 ```quiz
 id: ports-merge

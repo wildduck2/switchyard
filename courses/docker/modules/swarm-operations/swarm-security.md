@@ -1398,5 +1398,5 @@ checks:
     within: 30
 solution: |
   docker network create -d overlay --opt encrypted --attachable secure-net
-  docker service create --name internal --replicas 2 --replicas-max-per-node 1 --constraint node.hostname!=node1 --network secure-net nginx:alpine
+  docker service create -d --name internal --replicas 2 --replicas-max-per-node 1 --constraint node.hostname!=node1 --network secure-net nginx:alpine
 ```

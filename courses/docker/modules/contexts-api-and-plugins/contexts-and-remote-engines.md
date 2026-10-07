@@ -2,7 +2,7 @@
 id: contexts-and-remote-engines
 title: Contexts and remote engines
 summary: "The docker command can drive any engine it can reach, not only the one on your machine. Learn to point it at another host over SSH, to save those endpoints as contexts you switch between, and exactly which setting wins when a flag, an environment variable and the current context disagree."
-minutes: 13
+minutes: 19
 objectives:
   - Run commands against another host's engine over SSH with `-H` or `DOCKER_HOST`
   - Create, switch, inspect and remove contexts
@@ -83,6 +83,43 @@ The `*` marks the current context. `docker context use` writes `currentContext` 
 | `docker context export node2` / `import` | move a context, TLS files included, to another machine |
 
 Contexts live in `~/.docker/contexts/meta/<sha256 of the name>/meta.json`, and their certificates in `~/.docker/contexts/tls/`.
+
+"TLS files included" is the row worth proving, because it decides whether an exported context is
+something you can email or something you have to treat as a secret. Exporting a mutual-TLS
+context of the kind the socket lesson builds later in this module:
+
+```sh
+docker context export node2-tls /root/lab/tls/ctx.tar
+tar -tvf /root/lab/tls/ctx.tar | awk '{print "   " $1, $3, $NF}'
+docker context import node2-copy /root/lab/tls/ctx.tar
+docker context inspect node2-copy -f '{{.Endpoints.docker.Host}}'
+docker --context node2-copy info -f '{{.Name}}'
+docker context inspect node2-copy -f '{{.Storage.TLSPath}}'
+```
+
+```console
+   -rw-r--r-- 107 meta.json
+   drwx------ 0 tls
+   drwx------ 0 tls/docker
+   -rw------- 1822 tls/docker/ca.pem
+   -rw------- 1801 tls/docker/cert.pem
+   -rw------- 3268 tls/docker/key.pem
+Successfully imported context "node2-copy"
+tcp://node2:2376
+node2
+/root/.docker/contexts/tls/477ec386bc27f0bac09e9319acdc4d8fe661423b522dc7f6d3798c09f3e5555f
+```
+
+The archive is `meta.json` plus a `tls/docker/` directory, and the third file in it is
+`key.pem` - the client's **private key**, 3268 bytes, mode `600` inside the archive. The import
+works end to end: the copy has the same endpoint and `docker --context node2-copy info` answers
+`node2`, which it could only do with that key.
+
+So treat an exported context the way you treat the key itself. It is a credential for root on the
+remote daemon, the tar carries no passphrase, and `tar` preserves the `600` mode only if whatever
+moves the file does too - email, a chat upload or an object store generally will not. If you only
+need to share *where* the daemon is, send the `--docker "host=…"` line and let the other side
+supply its own certificate.
 
 ## Which engine a command talks to
 

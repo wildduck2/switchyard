@@ -1013,8 +1013,18 @@ setup: |
   @include shared/cluster.sh
 checks:
   - name: The stack deploys, with 2 web and 1 api replica running
-    run: cd /root/lab/swarm/shop && docker stack deploy --detach=false -c compose.yaml shop >/dev/null 2>&1; docker stack services shop --format '{{.Name}} {{.Replicas}}' | sort | tr '\n' ' '
+    run: |
+      cd /root/lab/swarm/shop
+      # This used --detach=false, which waits for every task to converge. A check gets ONE
+      # 30-second exec, so under the load of a full run the deploy alone outran it and the report
+      # said only "The check timed out" - and `within:` could not have saved it, because it
+      # retries the same 30-second window rather than extending it. So deploy DETACHED and let
+      # `within:` poll until the replicas are up. Re-deploying on a retry is a no-op while the
+      # file is unchanged, which is the property this lesson demonstrates two tasks earlier.
+      docker stack deploy -d -c compose.yaml shop >/dev/null 2>&1
+      docker stack services shop --format '{{.Name}} {{.Replicas}}' | sort | tr '\n' ' '
     expect: shop_api 1/1 shop_web 2/2
+    within: 90
   - name: back is an overlay network
     run: docker network inspect -f '{{.Driver}}' shop_back
     expect: overlay
@@ -1051,11 +1061,14 @@ checks:
   - name: shop_web runs 3 replicas
     run: docker service ls --filter name=shop_web --format '{{.Replicas}}'
     expect: 3/3
-    within: 30
+    # 90, not 30: the setup deploys this stack DETACHED, so this check waits for the setup's own
+    # convergence (two image pulls, three tasks) as well as the scale to 3. The solution used to
+    # absorb that wait with --detach=false and ran out of its 300 seconds doing it.
+    within: 90
 solution: |
   cd /root/lab/swarm/shop
   sed -i 's/replicas: 2/replicas: 3/' compose.yaml
-  docker stack deploy --detach=false -c compose.yaml shop
+  docker stack deploy -d -c compose.yaml shop
   cd /root/lab
 ```
 
@@ -1115,7 +1128,17 @@ checks:
     run: docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{println .}}{{end}}' hello_hello | grep '^GREETING='
     expect: GREETING=hi
   - name: The task sees it
-    run: n=$(docker service ps -f desired-state=running --format '{{.Node}}' hello_hello | head -1); ssh -n $n 'docker exec $(docker ps -q --filter label=com.docker.swarm.service.name=hello_hello | head -1) printenv GREETING'
+    run: |
+      n=$(docker service ps -f desired-state=running --format '{{.Node}}' hello_hello | head -1)
+      if [ -z "$n" ]; then
+        # An empty $n used to vanish from `ssh -n $n '<command>'`, so ssh took the command
+        # string as the hostname and said "hostname contains invalid characters" - which
+        # tells you nothing about hello_hello. Say what the service is actually doing instead.
+        echo "no task of hello_hello is desired-state=running. Every task it has:"
+        docker service ps hello_hello --no-trunc --format '{{.Name}} node={{.Node}} desired={{.DesiredState}} current={{.CurrentState}} err={{.Error}}' 2>&1 | head -8
+        exit 0
+      fi
+      ssh -n "$n" 'docker exec $(docker ps -q --filter label=com.docker.swarm.service.name=hello_hello | head -1) printenv GREETING'
     expect: hi
     within: 30
 solution: |
