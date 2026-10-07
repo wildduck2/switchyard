@@ -1347,7 +1347,9 @@ checks:
     run: cd /root/lab/ci/multireg && actionlint && echo clean
     expect: clean
   - name: act push succeeds
-    run: cat /tmp/act-multireg.exit
+    run: |
+      c=$(cat /tmp/act-multireg.exit); echo "$c"
+      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-multireg.log | tail -4
     expect: "0"
   - name: One step logged in to both registries
     run: grep -c "::group::Login to localhost:500[01]" /tmp/act-multireg.log
