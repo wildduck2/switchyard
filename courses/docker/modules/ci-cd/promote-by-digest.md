@@ -2,7 +2,7 @@
 id: promote-by-digest
 title: Promote by digest
 summary: "The image that passed staging is the one that should reach production, byte for byte. Learn to promote a digest from one environment to the next by moving a tag or copying between registries without rebuilding, which tools keep attestations and signatures on the way, how a workflow_dispatch workflow with a production environment asks for approval and takes the digest as an input without letting it inject shell, and how rolling back is promoting an older digest."
-minutes: 15
+minutes: 30
 objectives:
   - Promote an image by moving an environment tag or copying it to another registry, with its digest unchanged
   - Know which copy tools keep attestations and which also keep signatures and other referrers
@@ -52,9 +52,146 @@ There are two common shapes:
 | ORAS | `oras cp -r acme/web@sha256:… prod.example.com/web:1.4.2` | the index and its **referrers**: cosign signatures, SBOMs and VEX attached to it |
 | skopeo | `skopeo copy --all --preserve-digests docker://… docker://…` | every platform, and fails rather than change a digest |
 
-BuildKit's provenance and SBOM live in the index, so every tool that copies the index keeps them. Signatures made with cosign or Notation are separate artifacts that **refer** to the image, and only a copy that follows referrers, `oras cp -r` or `cosign copy`, brings them along. The supply chain module signed an image again after promoting it for this reason. Copying within one registry, or tagging in place, keeps the referrers where they are.
+Two of those rows are worth running, because "moves no data" and "keeps the digest" are easy to say
+and hard to believe. A two-platform image pushed to the lab registry, then promoted two ways:
+
+```sh
+crane manifest localhost:5000/lab/app:staging | jq -r '.mediaType, (.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.mediaType)")'
+D=$(crane digest localhost:5000/lab/app:staging)
+curl -s localhost:5000/v2/lab/app/tags/list | jq -r '.tags | sort | join(",")'
+crane tag localhost:5000/lab/app@$D prod
+curl -s localhost:5000/v2/lab/app/tags/list | jq -r '.tags | sort | join(",")'
+crane manifest localhost:5000/lab/app:staging > s.json
+crane manifest localhost:5000/lab/app:prod > p.json
+cmp s.json p.json && echo identical
+docker buildx imagetools create -t localhost:5000/lab/app:prod2 localhost:5000/lab/app@$D
+crane digest localhost:5000/lab/app:prod2
+```
+
+```console
+application/vnd.oci.image.index.v1+json
+linux/amd64 application/vnd.oci.image.manifest.v1+json
+linux/arm64 application/vnd.oci.image.manifest.v1+json
+unknown/unknown application/vnd.oci.image.manifest.v1+json
+unknown/unknown application/vnd.oci.image.manifest.v1+json
+staging
+2026/10/07 11:05:41 localhost:5000/lab/app:prod: digest: sha256:0eca386c9996c9af2dc26af6b44c4a5015b2f86ad397133943b9cfcf3c64a345 size: 1607
+prod,staging
+identical
+#1 0.003 pushing sha256:0eca386c9996c9af2dc26af6b44c4a5015b2f86ad397133943b9cfcf3c64a345 to localhost:5000/lab/app:prod2
+prod2 sha256:0eca386c9996c9af2dc26af6b44c4a5015b2f86ad397133943b9cfcf3c64a345
+```
+
+The index holds four manifests, not two: `linux/amd64`, `linux/arm64`, and two with the platform
+`unknown/unknown`, which is how BuildKit's provenance and SBOM attestations travel inside an index.
+That is why "every tool that copies the index keeps them" is true by construction - they are not
+attached to the image, they are *in* it.
+
+`crane tag` printed one line, the tag list went from `staging` to `prod,staging`, and the two
+manifests are byte-identical (`cmp` says so). No blob moved and no manifest was written: a tag is
+a name pointing at a digest, and promotion is giving a second name to a digest that already exists.
+`imagetools create` ends at the same digest `sha256:0eca386c…`, so it copied the index rather than
+rebuilding one.
+
+BuildKit's provenance and SBOM live in the index, so every tool that copies the index keeps them. Signatures made with cosign or Notation are separate artifacts that **refer** to the image, and only a copy that follows them brings them along: `oras cp -r` does, and `cosign copy` is built for it, though the measurement below found it did not move a signature written in cosign v3's new bundle format. The supply chain module signed an image again after promoting it for this reason. Copying within one registry, or tagging in place, keeps the referrers where they are.
+
+That paragraph has a measurable half, so here it is - signed offline with a local key, against the
+lab registry:
+
+```sh
+cosign signing-config create --out sc.json          # names no services: nothing is contacted
+cosign sign --signing-config sc.json --key cosign.key -y --allow-http-registry localhost:5000/lab/app@$D
+curl -s localhost:5000/v2/lab/app/tags/list | jq -r '.tags | sort | join(" ")'
+curl -s -o /dev/null -w 'referrers -> HTTP %{http_code}\n' localhost:5000/v2/lab/app/referrers/$D
+cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/lab/app@$D
+```
+
+```console
+{"mediaType":"application/vnd.dev.sigstore.signingconfig.v0.2+json","rekorTlogConfig":{},"tsaConfig":{}}
+Signing artifact...
+sha256-1712b0bbb49204aee548c9df1900bbf1905eb22555f294571b0b9c2200d174b5 staging
+referrers -> HTTP 404
+Verification for localhost:5000/lab/app@sha256:1712b0bbb49204aee548c9df1900bbf1905eb22555f294571b0b9c2200d174b5 --
+The following checks were performed on each of these signatures:
+```
+
+The signature is a second **tag** in the same repository, named after the digest it covers:
+`sha256-1712b0bb…` next to `staging`. It is not inside the index and it is not reachable from it -
+nothing in the image points at the signature, the signature points at the image. (This registry
+answers `404` for the OCI referrers API, so on it the tag *is* the whole mechanism.)
+
+Now promote the digest three ways and ask the only question that settles it - does the copy still
+verify?
+
+```sh
+crane copy localhost:5000/lab/app@$D localhost:5000/prod/web:1.0
+curl -s localhost:5000/v2/prod/web/tags/list | jq -r '.tags | sort | join(" ")'
+cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/prod/web:1.0; echo "verify exit: $?"
+oras cp -r localhost:5000/lab/app@$D localhost:5000/prod2/web:1.0 --from-plain-http --to-plain-http
+cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/prod2/web:1.0; echo "verify exit: $?"
+cosign copy --allow-http-registry localhost:5000/lab/app@$D localhost:5000/prod3/web:1.0
+cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/prod3/web:1.0; echo "verify exit: $?"
+```
+
+```console
+1.0 sha256-21a47bd915a426ef24cd31aa99991e4836c44ec243a988946b21d678d4572eef sha256-abd77a2f9bbdaf0c230feda05130b51702afa4cff6e6a54eaf9082ae77b3058b
+Error: no signatures found
+verify exit: 10
+[{"critical":{"identity":{"docker-reference":"localhost:5000/prod2/web:1.0"},"image":{"docker-manifest-digest":"sha256:1712b0bbb49204aee548c9df1900bbf1905eb22555f294571b0b9c2200d174b5"},"type":"https://sigstore.dev/cosign/sign/v1"},"optional":{}}]
+verify exit: 0
+verify exit: 10
+```
+
+`crane copy` moved the image and left the signature: `verify` exits `10`, `no signatures found`.
+`oras cp -r` brought it, and `verify` exits `0` and prints the payload, with the
+`docker-reference` now naming `prod2/web:1.0`. That is the quiz's answer, measured.
+
+Two warnings from that output. The first is the tag list in `prod/web`: there *are* two
+`sha256-…` tags sitting next to `1.0`, and they are not the signature. They are the index's two
+attestation manifests, which `crane copy` names in the destination - a controlled run with no
+signing at all produces exactly the same pair. A tag list cannot tell you whether a signature
+followed; only `cosign verify` can.
+
+The second is `cosign copy`, which exists for precisely this job and, measured here, did not do
+it - `verify exit: 10` against `prod3/web:1.0`. The signature in this run uses cosign v3's new
+bundle format, which is required when signing offline from a `--signing-config` and which stores
+the signature at `sha256-<digest>` with no `.sig` suffix. Whatever the reason, the lesson is the
+same one: **verify after promoting, in the target repository**. A promotion that silently drops a
+signature looks exactly like a promotion that kept it until something checks.
 
 `docker pull`, `docker tag` and `docker push` is not a promotion: it takes only the host's platform, and with the classic image store it pushes a new manifest under a new digest.
+
+It is worth seeing how badly, since this node runs the containerd image store and the sentence
+above only promises a new digest on the classic one:
+
+```sh
+docker info -f 'driver={{.Driver}}'
+docker pull -q localhost:5000/lab/app:staging
+docker buildx imagetools inspect --raw localhost:5000/lab/app:staging | jq -r .mediaType
+docker image inspect localhost:5000/lab/app:staging -f '{{.Os}}/{{.Architecture}}'
+docker tag localhost:5000/lab/app:staging localhost:5000/lab/app:pushed
+docker push -q localhost:5000/lab/app:pushed
+crane digest localhost:5000/lab/app:pushed
+crane manifest localhost:5000/lab/app:pushed | jq -r .mediaType
+```
+
+```console
+driver=overlayfs
+application/vnd.oci.image.index.v1+json
+linux/arm64
+sha256:abd77a2f9bbdaf0c230feda05130b51702afa4cff6e6a54eaf9082ae77b3058b
+application/vnd.oci.image.manifest.v1+json
+```
+
+The original was `sha256:0eca386c…`, an index with four manifests. What came out the other end is
+`sha256:abd77a2f…`, a single `image.manifest` with no platform list at all. So the digest changed
+*and* the other platform was dropped - on the containerd store, which keeps the whole index
+locally, as the `image.index` line shows. Holding the index is not the same as pushing it: `docker
+push` publishes the one platform the daemon selected for this machine, `linux/arm64` here, and that
+single manifest gets its own digest.
+
+A pipeline that promotes this way produces an artifact nobody tested, under a digest nobody signed,
+missing the architecture half the fleet runs on - and every command in it exits 0.
 
 ```quiz
 id: promote-copy
