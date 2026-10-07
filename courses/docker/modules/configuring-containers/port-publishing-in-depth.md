@@ -510,5 +510,10 @@ solution: |
   docker run -d --name hidden nginx:alpine
   ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hidden)
   mkdir -p /root/lab/m02
-  curl -s "http://$ip/" > /root/lab/m02/hidden.html
+  # nginx is a second or so behind `docker run -d` returning. Fetching too early writes an
+  # empty file, and the saved page is then wrong with nothing to retry - so wait for a body.
+  for i in $(seq 20); do
+    curl -sf "http://$ip/" > /root/lab/m02/hidden.html && [ -s /root/lab/m02/hidden.html ] && break
+    sleep 1
+  done
 ```
