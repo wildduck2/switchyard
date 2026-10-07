@@ -68,6 +68,50 @@ $ docker buildx imagetools inspect alpine:3.22 --format '{{(index .Image "linux/
 [/bin/sh]
 ```
 
+## The older command: `docker manifest`
+
+`imagetools` is not the only way to build an index by hand. The Engine CLI has carried
+`docker manifest` since before Buildx existed, and it is still there:
+
+```console
+$ docker manifest --help
+Usage:  docker manifest COMMAND
+
+EXPERIMENTAL:
+  docker manifest is an experimental feature.
+  Experimental features provide early access to product functionality. These
+  features may change between releases without warning, or can be removed from a
+  future release.
+
+Commands:
+  annotate    Add additional information to a local image manifest
+  create      Create a local manifest list for annotating and pushing to a registry
+  inspect     Display an image manifest, or manifest list
+  push        Push a manifest list to a repository
+  rm          Delete one or more manifest lists from local storage
+```
+
+Five subcommands, and the shape of the work is different from `imagetools`:
+
+- **It is a two-step, stateful workflow.** `create` builds the list in **local storage**, which is
+  the CLI's own wording - `docker manifest rm` is documented as "Delete one or more manifest lists
+  from local storage". `annotate` edits it there and `push` sends it to the registry, so nothing
+  reaches the registry until you push, and a list you forget to push sits on the client until `rm`
+  removes it. `imagetools create` writes the index straight into the registry in one command and
+  keeps nothing locally.
+- **Every subcommand prints the EXPERIMENTAL banner**, `inspect` included, and the reference says
+  the same: "This command is experimental. Experimental features are intended for testing and
+  feedback as their functionality or design may change between releases without warning or can be
+  removed entirely in a future release." It still works; the banner is the warning.
+- **`annotate` sets the platform fields by hand.** Its five options are `--os`, `--arch`,
+  `--variant`, `--os-version` and `--os-features`. With `imagetools`, the platform comes from each
+  source image's own config, so there is nothing to type and nothing to mistype.
+
+So `docker manifest inspect` is a fine way to look at an index from a shell that has no Buildx,
+and that is most of what it is still used for. For anything that writes, prefer
+`imagetools create`: one step, no local state, and the platform data comes from the images
+themselves.
+
 ## Merging images into one tag
 
 `imagetools create` writes a new index from the images it is given, and pushes it under each `-t`:
