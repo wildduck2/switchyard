@@ -9,7 +9,7 @@ import type { CommandItem, QuizItem } from "@switchyard/kit/types"
 import { Feedback, ItemFrame, statusOf } from "./item-frame"
 import { InlineMarkdown, Markdown } from "./markdown"
 
-export interface ItemProps<T> {
+interface ItemProps<T> {
   item: T
   state?: ItemState
   onResult: (r: { ok: boolean; answer?: unknown; assisted?: boolean }) => void

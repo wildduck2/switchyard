@@ -2,7 +2,7 @@ import type { Nodes, PhrasingContent, Root } from "mdast"
 import { createContext } from "react"
 
 /** the course whose "Module N" mentions become links; pages a learner should not leave by accident, like exams, set none */
-export interface ModuleLinks {
+interface ModuleLinks {
   course: string
   /** module ids in outline order */
   modules: readonly string[]

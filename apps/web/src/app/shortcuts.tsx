@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/ui/dial
 export const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent)
 const mod = mac ? "⌘" : "Ctrl"
 
-export const SHORTCUTS: { keys: string[][]; what: string }[] = [
+const SHORTCUTS: { keys: string[][]; what: string }[] = [
   { keys: [[mod, "K"], ["/"]], what: "Search lessons and pages" },
   { keys: [["N"]], what: "Next lesson or module" },
   { keys: [["P"]], what: "Previous lesson or module" },
@@ -20,7 +20,7 @@ const typing = (t: EventTarget | null) =>
 
 const follow = (rel: "next" | "prev") => document.querySelector<HTMLAnchorElement>(`a[rel~="${rel}"]`)?.click()
 
-export interface ShortcutActions {
+interface ShortcutActions {
   search: () => void
   help: () => void
   /** absent on pages without a terminal */

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import type { ItemState } from "@/progress/store"
 
-export type ItemStatus = "todo" | "passed" | "failed" | "skipped"
+type ItemStatus = "todo" | "passed" | "failed" | "skipped"
 
 export function statusOf(s: ItemState | undefined, failedNow = false): ItemStatus {
   if (s?.ok) return "passed"
@@ -14,7 +14,7 @@ export function statusOf(s: ItemState | undefined, failedNow = false): ItemStatu
   return "todo"
 }
 
-export function StatusBadge({ status, assisted, self }: { status: ItemStatus; assisted?: boolean; self?: boolean }) {
+function StatusBadge({ status, assisted, self }: { status: ItemStatus; assisted?: boolean; self?: boolean }) {
   if (status === "passed")
     return (
       <Badge variant="outline" size="sm" className="gap-1 border-success/30 bg-success/10 text-success">

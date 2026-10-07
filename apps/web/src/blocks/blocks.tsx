@@ -22,7 +22,7 @@ const CALLOUT = {
   mistakes: { icon: BugIcon, title: "Common mistakes", cls: "border-destructive/25 bg-destructive/[0.04]", icls: "text-destructive" },
 }
 
-export function Callout({ tone, title, md }: { tone: keyof typeof CALLOUT; title?: string; md: string }) {
+function Callout({ tone, title, md }: { tone: keyof typeof CALLOUT; title?: string; md: string }) {
   const c = CALLOUT[tone]
   return (
     <aside className={cn("not-prose my-6 flex gap-3 rounded-xl border px-4 py-3.5", c.cls)}>

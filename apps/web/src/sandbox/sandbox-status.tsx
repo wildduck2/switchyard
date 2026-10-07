@@ -7,10 +7,10 @@ import { Input } from "@/ui/input"
 import { DEFAULT_RUNNER_PORT, type ProfileInfo } from "@switchyard/kit/protocol"
 import { type RunnerState, runner, useRunner } from "@/sandbox/runner-client"
 
-export type Tone = "ok" | "busy" | "off" | "bad"
+type Tone = "ok" | "busy" | "off" | "bad"
 
 /** the running sandbox's profile, from what the runner offers */
-export const activeProfile = (s: RunnerState): ProfileInfo | undefined => s.profiles.find((p) => p.name === s.sandbox.profile)
+const activeProfile = (s: RunnerState): ProfileInfo | undefined => s.profiles.find((p) => p.name === s.sandbox.profile)
 
 export function describe(s: RunnerState): { tone: Tone; label: string; detail: string } {
   if (s.status === "unpaired") return { tone: "off", label: "Sandbox not set up", detail: "Start the runner on your machine and pair this browser." }
@@ -124,7 +124,7 @@ function Step({ n }: { n: number }) {
   return <span className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-xs font-semibold tabular-nums">{n}</span>
 }
 
-export function CommandLine({ text }: { text: string }) {
+function CommandLine({ text }: { text: string }) {
   return (
     <div className="flex items-center gap-2 rounded-md border bg-muted/50 py-1 ps-3 pe-1 font-mono text-[13px]">
       <span className="select-none text-muted-foreground">$</span>
