@@ -27,8 +27,9 @@ resources:
 $ docker info -f '{{.DockerRootDir}}'
 /var/lib/docker
 $ ls /var/lib/docker
-buildkit    containers  image    network  runtimes  tmp
-containerd  engine-id   plugins  swarm    volumes
+buildkit    engine-id  network  rootfs    swarm  volumes
+containerd  image      plugins  runtimes  tmp
+containers
 ```
 
 | Directory | Holds |
@@ -38,8 +39,48 @@ containerd  engine-id   plugins  swarm    volumes
 | `network/` | the networks and their subnets |
 | `buildkit/` | the build cache |
 | `swarm/` | swarm state, on a swarm node |
+| `rootfs/` | the layers themselves, under the snapshotter that unpacked them |
+| `containerd/` | the containerd this dockerd started, when it starts its own |
 
-Image layers and container filesystems are where the image store keeps them. Since Docker Engine 29 that is **containerd**, and on an installation from packages containerd runs as its own service with its own root, **`/var/lib/containerd`**. Moving Docker's data root leaves that directory where it is; to move it too, set `root` in `/etc/containerd/config.toml` and restart containerd. Your sandbox node is the exception: its dockerd starts a containerd of its own, whose root is the `containerd/` directory above, so there the data root holds everything.
+Two of those are worth opening. A container's directory is named by its full ID, and holds the files the engine generates for it rather than anything from the image:
+
+```console
+$ ls /var/lib/docker/containers/63ae1486458914fc5baa3a26a21f5b464aec82bb67b6b4bf877cb6a0653b2056
+63ae1486458914fc5baa3a26a21f5b464aec82bb67b6b4bf877cb6a0653b2056-json.log
+checkpoints
+config.v2.json
+hostconfig.json
+hostname
+hosts
+mounts
+resolv.conf
+resolv.conf.hash
+```
+
+`config.v2.json` and `hostconfig.json` are the two halves `docker inspect` prints as `Config` and `HostConfig`. `hostname`, `hosts` and `resolv.conf` are the three files bind-mounted into the container at those paths - which is why editing `/etc/hosts` inside a container survives a restart but not a recreate. The `-json.log` is the log itself, one JSON object per line, and it is why `docker logs` works on a stopped container and why a container with a noisy process can fill a disk through a directory nobody thinks to look in.
+
+A named volume is just a directory, with the data one level down in `_data`:
+
+```console
+$ ls -a /var/lib/docker/volumes/probevol
+.  ..  _data
+$ ls /var/lib/docker/volumes
+backingFsBlockDev  metadata.db  myshop_data  probevol
+```
+
+So a volume's contents are readable from the host at `volumes/<name>/_data`, without the container running - handy for a backup, and worth knowing before you decide a volume is a security boundary. `metadata.db` holds the volumes' labels and options, and `backingFsBlockDev` is a device node the engine uses to detect the filesystem underneath.
+
+Image layers and container filesystems are where the image store keeps them. Since Docker Engine 29 that is **containerd**, and on an installation from packages containerd runs as its own service with its own root, **`/var/lib/containerd`**. Moving Docker's data root leaves that directory where it is; to move it too, set `root` in `/etc/containerd/config.toml` and restart containerd. Your sandbox node is the exception: its dockerd starts a containerd of its own, whose root is the `containerd/` directory above, so there the data root holds everything. You can see both halves of that:
+
+```console
+$ ps -o args= -C containerd
+/usr/local/bin/containerd --config /var/run/docker/containerd/containerd.toml
+$ du -sh /var/lib/docker/containerd /var/lib/docker/rootfs
+188.4M	/var/lib/docker/containerd
+332.8M	/var/lib/docker/rootfs
+```
+
+A containerd started by dockerd with a generated configuration, and 333 MB of unpacked layers under the data root rather than under `/var/lib/containerd`. On a packaged installation those bytes would be outside the data root, and moving Docker's root would leave them behind.
 
 ## Moving it
 
@@ -109,6 +150,20 @@ Each new network takes the next free block of the pool.
 - **The default bridge** moves to the pool's first subnet. `"bip": "10.200.0.1/24"` sets its address and subnet explicitly instead.
 - **New networks**, including Compose's, take the next free blocks.
 - **Existing networks keep their subnets.** Remove and recreate them to move them, which means disconnecting their containers first.
+
+That last rule has a sting in it that is easy to meet by accident: the default bridge is an existing network too, as soon as the pool has renumbered it once. Take the option back out of `daemon.json` and restart, and the bridge does **not** go back:
+
+```console
+$ cat /etc/docker/daemon.json
+{
+  "hosts": ["unix:///var/run/docker.sock"],
+  "registry-mirrors": ["http://mirror:5000"]
+}
+$ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
+10.201.0.0/24
+```
+
+No pool in the configuration, and the bridge still has a subnet from one. `default-address-pools` only decides what a network gets **when it is created**; `bridge` was re-created under the pool and now keeps that subnet like any other existing network. So trying out a pool on a machine is not a reversible experiment: undoing the configuration leaves the default bridge where the pool put it, and anything that assumed `172.17.0.0/16` - a firewall rule, a route, a hard-coded address in a script - stays broken after the setting is gone. Moving it back means recreating the network, which on the default bridge means a daemon that has no containers attached to it.
 
 Swarm's overlay networks have separate pools, chosen when the swarm is created with `docker swarm init --default-addr-pool`.
 
