@@ -1061,11 +1061,14 @@ checks:
   - name: shop_web runs 3 replicas
     run: docker service ls --filter name=shop_web --format '{{.Replicas}}'
     expect: 3/3
-    within: 30
+    # 90, not 30: the setup deploys this stack DETACHED, so this check waits for the setup's own
+    # convergence (two image pulls, three tasks) as well as the scale to 3. The solution used to
+    # absorb that wait with --detach=false and ran out of its 300 seconds doing it.
+    within: 90
 solution: |
   cd /root/lab/swarm/shop
   sed -i 's/replicas: 2/replicas: 3/' compose.yaml
-  docker stack deploy --detach=false -c compose.yaml shop
+  docker stack deploy -d -c compose.yaml shop
   cd /root/lab
 ```
 
