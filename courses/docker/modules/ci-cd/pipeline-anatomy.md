@@ -362,7 +362,10 @@ checks:
   - name: act pull_request succeeds
     run: |
       c=$(cat /tmp/act-pr.exit); echo "$c"
-      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-pr.log | tail -4
+      # the failing step with the lines around it, not four matches from the end of the log:
+      # run 3 reported "Failure - Main Test" and nothing about why the step died
+      [ "$c" = 0 ] || { grep -a -B2 -A10 'Failure - Main' /tmp/act-pr.log | head -30; \
+        grep -aE '::error|Error:|Conflict|already (in use|allocated)|No such' /tmp/act-pr.log | head -10; }
     expect: "0"
   - name: A pull request deploys nothing
     run: cat /tmp/act-pr.web

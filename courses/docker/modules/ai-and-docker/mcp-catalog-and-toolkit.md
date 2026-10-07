@@ -1121,7 +1121,14 @@ setup: |
   docker pull -q mcp/time@sha256:9c46a918633fb474bf8035e3ee90ebac6bcf2b18ccb00679ac4c179cba0ebfcf >/dev/null
 checks:
   - name: The registry holds an MCP profile
-    run: crane manifest --insecure localhost:5000/lab/profiles/team_tools:v1 | jq -r .artifactType
+    run: |
+      m=$(crane manifest --insecure localhost:5000/lab/profiles/team_tools:v1 2>&1)
+      printf '%s\n' "$m" | jq -r .artifactType 2>/dev/null
+      # MANIFEST_UNKNOWN says the tag is not there; it does not say whether the push ran at
+      # all. Ask the registry what it does hold, so the next reader is not left guessing.
+      printf '%s\n' "$m" | jq -e .artifactType >/dev/null 2>&1 || { printf 'manifest: %s\n' "$m"; \
+        curl -s --max-time 5 localhost:5000/v2/_catalog 2>&1 | head -c 400; echo; \
+        curl -s --max-time 5 localhost:5000/v2/lab/profiles/team_tools/tags/list 2>&1 | head -c 200; echo; }
     expect: application/vnd.docker.mcp.profile.v1+json
   - name: It holds shout and time
     run: |
@@ -1171,7 +1178,12 @@ setup: |
   mkdir -p /root/lab/app && cd /root/lab/app && git init -q .
 checks:
   - name: The registry holds an MCP catalog
-    run: crane manifest --insecure localhost:5000/lab/approved:1 | jq -r .artifactType
+    run: |
+      m=$(crane manifest --insecure localhost:5000/lab/approved:1 2>&1)
+      printf '%s\n' "$m" | jq -r .artifactType 2>/dev/null
+      printf '%s\n' "$m" | jq -e .artifactType >/dev/null 2>&1 || { printf 'manifest: %s\n' "$m"; \
+        curl -s --max-time 5 localhost:5000/v2/_catalog 2>&1 | head -c 400; echo; \
+        curl -s --max-time 5 localhost:5000/v2/lab/approved/tags/list 2>&1 | head -c 200; echo; }
     expect: application/vnd.docker.mcp.catalog.v1+json
   - name: Its title is Approved tools
     run: |
