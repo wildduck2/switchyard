@@ -2,7 +2,7 @@
 id: securing-the-socket-with-tls
 title: Protecting a remote daemon with TLS
 summary: "Some tools cannot use SSH and need the daemon on a TCP port. Unprotected, that port gives root on the host to anyone who reaches it. Learn to make a small certificate authority, give the daemon a server certificate and each client its own, and connect with flags, variables or a context, reading the errors that each missing piece produces."
-minutes: 16
+minutes: 26
 objectives:
   - Explain what an unprotected TCP socket exposes, and when SSH is the simpler choice
   - Create a CA, a server certificate and a client certificate with openssl
@@ -37,6 +37,32 @@ msg="You can override this by explicitly specifying '--tls=false' or '--tlsverif
 ```
 
 The daemon waits 15 seconds before it starts, and the log adds that support for it will be removed.
+
+"Slowed down" is measurable, and so is the threat in the notice. Restarting node2's daemon twice,
+once configured for mutual TLS and once with a plain TCP address:
+
+```sh
+# with tlsverify and tcp://0.0.0.0:2376 in daemon.json
+time sandbox-dockerd restart
+# with tcp://0.0.0.0:2375 and no tlsverify
+time sandbox-dockerd restart
+sandbox-dockerd logs 40 | grep -o 'msg="[^"]*"' | grep -i deprecat
+```
+
+```console
+restart with tlsverify took 4s
+restart with tcp and NO tls took 20s
+msg="[DEPRECATION NOTICE]: API is accessible on http://0.0.0.0:2375 without encryption.\n         Access to the remote API is equivalent to root access on the host. Refer\n         to the 'Docker daemon attack surface' section in the documentation for\n         more information: https://docs.docker.com/go/attack-surface/\nIn future versions this will be a hard failure preventing the daemon from starting! Learn more at: https://docs.docker.com/go/api-security/"
+```
+
+Four seconds against twenty, on the same daemon with the same storage: the sixteen-second
+difference is the deliberate delay. It is a design choice worth recognising - the daemon cannot
+refuse to start without breaking existing setups, so it makes the configuration annoying instead
+and says why.
+
+The last sentence of the notice is the part to plan around: *In future versions this will be a hard
+failure preventing the daemon from starting!* A host configured this way is not just insecure, it
+is scheduled to stop booting its daemon.
 
 Two ways to reach a daemon safely from elsewhere:
 
@@ -78,6 +104,41 @@ Three details decide whether this works later:
 - **`extendedKeyUsage`** makes a certificate a server's or a client's. The daemon refuses the server certificate when a client offers it.
 - **`keyUsage` on the CA.** The Docker docs' recipe leaves it out, and the Go client accepts that, but Python 3.13 and later reject such a CA: `CA cert does not include key usage extension`.
 
+The middle one is easy to check, and so are the daemon's other refusals. With node2 configured for
+mutual TLS, these are the four ways to get it wrong:
+
+```sh
+curl -sk --max-time 5 -o /dev/null https://node2:2376/_ping; echo "curl exit: $?"
+docker -H tcp://node2:2376 info -f '{{.Name}}'
+docker -H tcp://node2:2376 --tlsverify --tlscacert ca.pem --tlscert server-cert.pem --tlskey server-key.pem info
+docker -H tcp://node2:2376 --tlsverify --tlscacert ca.pem --tlscert other-cert.pem --tlskey other-key.pem info
+```
+
+```console
+curl exit: 56
+Error response from daemon: Client sent an HTTP request to an HTTPS server.
+the server probably has client authentication (--tlsverify) enabled; check your TLS client certification settings: Get "https://node2:2376/v1.56/info": remote error: tls: bad certificate
+error during connect: Get "https://node2:2376/v1.56/info": remote error: tls: certificate required
+```
+
+Read them as four different failures, because they are:
+
+- **No client certificate**, with `curl -k` skipping verification of the server: exit `56`, which
+  curl uses for a failure receiving data. The handshake got far enough for the server to ask for a
+  certificate and then end the connection.
+- **No TLS at all.** `Client sent an HTTP request to an HTTPS server` - the daemon is speaking TLS
+  on that port and the client sent plaintext.
+- **The server's own certificate offered as a client certificate.** `remote error: tls: bad
+  certificate`, sent by the *server*, is the daemon rejecting it: that certificate carries
+  `extendedKeyUsage = serverAuth`, so it cannot act as a client even though the CA signed it and
+  the key matches. This is the bullet above, measured.
+- **A certificate from a different CA.** `tls: certificate required` - from the daemon's point of
+  view no acceptable certificate was offered at all, because the one presented was not signed by
+  the CA it was told to trust.
+
+Every one of these is the daemon refusing a connection, which is what hardening looks like from the
+outside: a short, unhelpful-looking error and no access.
+
 ## The daemon's side
 
 Copy the CA certificate and node2's certificate and key to node2, and tell the daemon to require client certificates:
@@ -116,6 +177,26 @@ DOCKER_HOST=tcp://node2:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/root/lab/tls 
 docker context create node2-tls \
   --docker "host=tcp://node2:2376,ca=/root/lab/tls/ca.pem,cert=/root/lab/tls/cert.pem,key=/root/lab/tls/key.pem"
 ```
+
+All three work, and the lesson is more convincing once you have seen the successful call rather
+than only the failures:
+
+```sh
+docker --context node2-tls info -f 'Name={{.Name}} ServerVersion={{.ServerVersion}} Containers={{.Containers}} Driver={{.Driver}}'
+docker -H tcp://node2:2376 --tlsverify --tlscacert ca.pem --tlscert cert.pem --tlskey key.pem info -f '{{.Name}}'
+DOCKER_HOST=tcp://node2:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/root/lab/tls docker info -f '{{.Name}}'
+```
+
+```console
+Name=node2 ServerVersion=29.8.1 Containers=2 Driver=overlayfs
+node2
+node2
+```
+
+`Name=node2` is the whole point: this is node1's CLI reporting node2's daemon, over a socket that
+is open to the network and still refuses everyone without a certificate from the right CA. The
+three forms are interchangeable - the context is only a stored copy of the same four values, which
+is why it is worth preferring for anything you will type twice.
 
 Each missing piece has its own error, measured on your nodes:
 
