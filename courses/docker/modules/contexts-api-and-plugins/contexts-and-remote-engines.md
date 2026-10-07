@@ -197,10 +197,10 @@ setup: |
 checks:
   - name: shop's web runs on node2
     node: 2
-    run: docker ps -f label=com.docker.compose.project=shop --format '{{.Label "com.docker.compose.service"}} {{.State}}'
+    run: docker ps -f label=com.docker.compose.project=shop --format '{{.Label "com.docker.compose.service"}} {{.State}}' 2>&1
     expect: web running
   - name: node2:8082 answers from node1
-    run: curl -s --max-time 3 node2:8082 | grep -o '<title>.*</title>'
+    run: curl -s --max-time 3 node2:8082 2>&1 | grep -o '<title>.*</title>' || curl -s -o /dev/null -w 'curl said %{http_code} after %{time_total}s\n' --max-time 3 node2:8082 2>&1
     expect: <title>Welcome to nginx!</title>
     within: 10
   - name: Nothing of shop runs on node1, and node2 has no copy of the file
