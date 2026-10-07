@@ -1441,7 +1441,9 @@ setup: |
   docker rm -f -v $(docker ps -aq --filter label=com.docker.compose.project=own) >/dev/null 2>&1
   rm -rf /root/lab/cid/own && mkdir -p /root/lab/cid/own
   printf 'services:\n  app:\n    image: busybox:1.37\n    user: "1000:1000"\n    command: ["sh", "-c", "echo hello > /data/hello.txt && echo wrote && sleep infinity"]\n    init: true\n    volumes:\n      - data:/data\nvolumes:\n  data: {}\n' > /root/lab/cid/own/compose.yaml
-  cd /root/lab/cid/own && docker compose up -d >/dev/null 2>&1
+  # app is meant to fail here with Permission denied: that is the state the learner
+  # starts from, so up's non-zero exit must not be taken for a broken setup
+  cd /root/lab/cid/own && docker compose up -d >/dev/null 2>&1 || true
 hints:
   - "A step runs as the image's user unless it sets `user`; busybox's is root."
   - "`chown -R 1000:1000 /data` in the step. The step borrows the service's mounts, so `/data` is the same volume."

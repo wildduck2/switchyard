@@ -340,6 +340,7 @@ modules:
     part: Data and networks
     title: "Networking"
     outcome: "Connect containers through bridge, user-defined, internal, host, and none networks and control what is reachable from where."
+    sandbox: { nodes: 2 }
     lessons:
       - id: default-bridge
         title: "The default bridge network"

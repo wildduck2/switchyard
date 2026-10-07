@@ -1132,7 +1132,7 @@ setup: |
 checks:
   - name: api still has a health check of its own
     run: docker service inspect -f '{{join .Spec.TaskTemplate.ContainerSpec.Healthcheck.Test " "}}' api
-    match: '^CMD-SHELL '
+    match: 'CMD-SHELL .+'
   - name: api runs 1 of 1
     run: docker service ls --filter name=api --format '{{.Replicas}}'
     expect: 1/1
