@@ -120,6 +120,17 @@ There are six record types (from the reference), and this build made four of the
 
 Notice that the `RUN` step with the cache mount wrote only 8.224kB into its layer. The 2 MB went into the cache mount's own record.
 
+One description above is worth reading twice, because it is the only one that depends on something other than the build. `pulled from docker.io/library/alpine:3.22@...` is there because *this* build pulled the image. The description records the pull, so once `alpine:3.22` sits in the image store a later build resolves it from there, has no pull to describe, and leaves the field empty:
+
+```console
+$ docker buildx prune -af >/dev/null
+$ docker build -q -t gc:1 . >/dev/null
+$ docker buildx du --format '{{.Size}} | [{{.Description}}]' | grep 13.33
+13.33MB | []
+```
+
+Same record, same 13.33MB layer, same `Shared: true` - only the description is gone. A base image's record is the one record you cannot find by its description, so identify it by size, or by its lack of a parent, rather than by the text.
+
 ### The verbose view
 
 `--verbose` is short for `--format=pretty` and prints every field of every record:
@@ -1326,8 +1337,11 @@ checks:
       [ "$n" -gt 0 ] && [ "$n" -lt 20971520 ] && echo "under 20 MiB" || echo "$n bytes"
     expect: under 20 MiB
   - name: The alpine layer and the first RUN layer are still there
-    run: docker buildx du --format '{{.Description}}' | grep -cE 'alpine:3.22@|> /1$'
-    expect: "2"
+    run: |
+      docker buildx du --format '{{.Size}} {{.Description}}' |
+        awk '$1 ~ /MB$/ && $1 + 0 >= 13 { base = 1 } /> \/1$/ { first = 1 }
+             END { print (base && first) ? "both kept" : "base " base + 0 ", first RUN " first + 0 }'
+    expect: both kept
 solution: |
   docker buildx prune -f --max-used-space 20mb
 ```
