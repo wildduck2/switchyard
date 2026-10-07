@@ -632,7 +632,7 @@ practical:
               - name: Test
                 run: |
                   docker run -d --name test -p 8081:8080 "$IMAGE:1"
-                  curl -fsS --retry 5 --retry-connrefused localhost:8081 | grep "exam api"
+                  curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8081 | grep "exam api"
               - if: always()
                 run: docker rm -f test
               - name: Push
@@ -682,7 +682,7 @@ practical:
               - name: Test
                 run: |
                   docker run -d --name test -p 8081:8080 "$IMAGE:1"
-                  curl -fsS --retry 5 --retry-connrefused localhost:8081 | grep "exam api"
+                  curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8081 | grep "exam api"
               - if: always()
                 run: docker rm -f test
               - name: Push
