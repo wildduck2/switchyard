@@ -1,8 +1,8 @@
 ---
 id: merge-include-extends
 title: Merging, include and extends
-summary: "A large application outgrows one Compose file. Learn the four rules Compose uses to merge files, so you can predict the result instead of guessing, then split a project two ways: `include` pulls in another team's whole file with its own paths and `.env`, and `extends` reuses one service definition as the start of another."
-minutes: 18
+summary: "A large application outgrows one Compose file. Learn the four rules Compose uses to merge files, so you can predict the result instead of guessing, then split a project two ways: `include` pulls in another team's whole file with its own relative paths, and `extends` reuses one service definition as the start of another."
+minutes: 27
 objectives:
   - Predict how Compose merges scalars, mappings, sequences and unique resources across files
   - Split a project into files with `include`, each resolving its own relative paths and `.env`
@@ -165,6 +165,94 @@ include:
 
 A list under `path` is the documented way to change an included service: the files are merged by the rules above before the result joins the project. Compose's documentation says that defining the same service again in the including file is a conflict. Versions have differed on whether they reject it or merge it, so do not rely on either.
 
+### Why include exists, shown rather than asserted
+
+That `-f` resolves every relative path against the **first** file's directory is the whole reason
+`include` exists, and it takes two directories to see. Each gets its own `index.html` and its own
+`.env`:
+
+```sh
+mkdir -p /root/lab/cid/merge/child/html /root/lab/cid/merge/html && cd /root/lab/cid/merge
+printf 'PARENT html\n' > html/index.html
+printf 'CHILD html\n'  > child/html/index.html
+printf 'PORT=8520\n' > .env
+printf 'PORT=8521\n' > child/.env
+```
+
+`child/compose.yaml` mounts `./html` and publishes `${PORT}`, written to work from its own folder.
+Stack it with `-f` and ask Compose what it resolved:
+
+```console
+$ docker compose -f compose.yaml -f child/compose.yaml config --format json | jq -r '.services.api.volumes[0].source'
+/root/lab/cid/merge/html
+$ curl -s localhost:8520
+PARENT html
+```
+
+The child asked for `./html` and got the **parent's** `html`. Nothing failed and nothing warned: it
+served the wrong bytes. That is the failure mode to remember, because a path resolved against the
+wrong directory is not an error, it is wrong content.
+
+Through `include`, the same file keeps its own directory, and the including file keeps its own:
+
+```console
+$ docker compose config --format json | jq -r '.services.api.volumes[0].source'
+/root/lab/cid/merge/child/html
+$ curl -s localhost:8520
+CHILD html
+$ curl -s localhost:8522
+PARENT html
+```
+
+### The included file's .env is read, but it does not win
+
+The directory half of that promise holds exactly. The `.env` half is narrower than it sounds. The
+child publishes `${PORT}`, the parent's `.env` says 8520 and the child's says 8521:
+
+```console
+$ docker compose config --format json | jq -r '.services.api.ports[0].published'
+8520
+```
+
+The including project's value wins. Remove the parent's `.env` and the child's turns out to be read
+after all:
+
+```console
+$ rm .env && docker compose config --format json | jq -r '.services.api.ports[0].published'
+8521
+```
+
+So the included file's `.env` is not ignored - it fills in the keys the including project does not
+define. Naming it explicitly does not change that order either, which is the part most likely to
+surprise you:
+
+```console
+$ cat compose.yaml
+name: merge
+include:
+  - path: child/compose.yaml
+    env_file: child/.env
+$ docker compose config --format json | jq -r '.services.api.ports[0].published'
+8520
+```
+
+Write an included file so that it works on its own, and treat any variable the including project
+also defines as the including project's to set.
+
+### Redefining an included service, on this version
+
+The warning above stands for other versions. On Compose 5.5.1 the answer is measurable, and it
+merges by the four rules at the top of this lesson rather than rejecting:
+
+```console
+$ docker compose config --format json | jq -c '.services.api | {image, env: .environment, published: .ports[0].published, source: .volumes[0].source}'
+{"image":"nginx:alpine","env":{"ADDED_BY_PARENT":"yes"},"published":"8520","source":"/root/lab/cid/merge/child/html"}
+```
+
+`docker compose config` exits 0, and the child's `image`, `ports` and `volumes` all survive with the
+including file's `environment` added on top. Knowing what this version does is worth having; relying
+on it is still what the warning is about.
+
 ## extends: one service as a template
 
 `extends` works on a single service. It copies another service's definition, from the same file or another one, and applies the local attributes on top with the same merge rules:
@@ -207,7 +295,32 @@ Three things to notice:
 
 - `extends: mail` is the short form, for a service in the same file, and extending an extended service works.
 - Relative paths come from the file that defines them: `./src` is `common/src`.
-- Only the service is copied. If `worker` had `depends_on: [redis]`, the project would need its own `redis`; Compose refuses a dependency on a service that is not there.
+- Only the service is copied, but its relationships travel with it, which the next section measures.
+
+### What extends carries that you may not expect
+
+`depends_on`, `links` and `volumes_from` are all copied onto the extending service, so the
+extending project must define whatever they name. All three fail the same way when it does not,
+and `links` and `volumes_from` are both reported as a *depends*, which is the detail that makes
+the error hard to recognise:
+
+```console
+$ docker compose config          # the base has links: [helper]; this project has no helper
+service "child" depends on undefined service "helper": invalid compose project
+$ docker compose config          # the base has volumes_from: [datavol] instead
+service "child" depends on undefined service "datavol": invalid compose project
+```
+
+Define the service it names and the copy is plain:
+
+```console
+$ docker compose config --format json | jq -c '.services.child | {depends_on}'
+{"depends_on":{"helper":{"condition":"service_started","required":true}}}
+```
+
+So `extends` is not only "the attributes of one service". Treat a base service's dependencies as
+part of what you are copying, and keep template services free of them if the template is meant to
+be used anywhere.
 
 ```diagram compose-include-extends
 -f merges whole files, include adds another application, extends copies one service.
@@ -223,7 +336,7 @@ options:
     why: "With -f, relative paths resolve against the first file's directory and only that directory's .env is read, so the payments file's paths and variables break."
   - text: "`extends` for each payments service"
     why: extends copies services one at a time and leaves out their networks, volumes and dependencies.
-explain: include loads the file as an application of its own, so its paths and .env keep working.
+explain: include loads the file as an application of its own, so its relative paths keep working. Its `.env` is read too, but only fills in variables the including project does not define.
 ```
 
 ```command

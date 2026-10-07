@@ -190,7 +190,9 @@ hints:
   - "`addgroup alice docker`, then try `su alice -c 'docker ps'` and `su bob -c 'docker ps'`."
 setup: |
   mkdir -p /root/lab/eng
-  for u in alice bob; do deluser --remove-home $u 2>/dev/null; done
+  # deluser exits non-zero for a user that is not there, and this loop is the setup's last
+  # command, so without the guard a first run reports a setup failure that means nothing
+  for u in alice bob; do deluser --remove-home $u 2>/dev/null || true; done
 checks:
   - name: alice and bob exist
     run: id -un alice && id -un bob

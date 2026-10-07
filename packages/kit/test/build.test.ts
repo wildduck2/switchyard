@@ -54,7 +54,7 @@ describe("build", () => {
   it("numbers [[module]] references by the outline, and rejects unknown ones", () => {
     const fs = mem({
       "course.yaml": course.replace("title: Swarm", "title: Swarm\n    outcome: Scale what [[one]] built."),
-      "modules/one/hello.md": "---\nid: hello\ntitle: T\nsummary: [[swarm]] builds on it.\n---\nSee [[swarm]], then [[one]]. `[[ -n $x ]]` is left alone.\n",
+      "modules/one/hello.md": "---\nid: hello\ntitle: T\nsummary: [[swarm]] builds on it.\n---\nSee [[swarm]]. `[[ -n $x ]]` is left alone.\n",
       "modules/swarm/join.md": lesson("join", "As in [[nope]]."),
     })
     const src = readOutline(fs, env)
@@ -62,9 +62,24 @@ describe("build", () => {
     expect(buildLesson(src, "one/hello", fs, env).summary).toBe("Module 2 builds on it.")
     expect(buildLesson(src, "one/hello", fs, env).blocks[0]).toMatchObject({
       kind: "markdown",
-      md: expect.stringContaining("See Module 2, then Module 1. `[[ -n $x ]]`"),
+      md: expect.stringContaining("See Module 2. `[[ -n $x ]]`"),
     })
     expect(() => buildLesson(src, "swarm/join", fs, env)).toThrow(/join\.md:5: \[\[nope\]\] names no module in course\.yaml/)
+  })
+  it("rejects a [[module]] reference to the module the lesson is already in", () => {
+    // it would expand to the number of the module the reader is standing in: "(Module 1's systemd
+    // lesson)" inside Module 1. The course.yaml outcome above keeps [[one]] legal outside a lesson.
+    const fs = mem({ "course.yaml": course, "modules/one/hello.md": lesson("hello", "As in [[one]].") })
+    expect(() => buildLesson(readOutline(fs, env), "one/hello", fs, env)).toThrow(/hello\.md:5: \[\[one\]\] is the module this file is already in/)
+  })
+  it("lets an exam title itself with its own module, which reads as a label", () => {
+    // every exam.yaml is titled "[[its-own-module]] exam: …", rendering as "Module 1 exam: One".
+    const fs = mem({
+      "course.yaml": course,
+      "modules/one/exam.yaml":
+        "id: e\ntitle: '[[one]] exam: One'\nquestions:\n  - id: q\n    question: Q\n    options: [a, { text: b, correct: true }]\npractical:\n  tasks:\n    - id: t\n      title: T\n      goal: G\n      checks: [{ name: c, run: 'true' }]\n",
+    })
+    expect(buildExam(readOutline(fs, env), "one", fs, env, []).title).toBe("Module 1 exam: One")
   })
   it("expands includes relative to the module folder", () => {
     const fs = mem({

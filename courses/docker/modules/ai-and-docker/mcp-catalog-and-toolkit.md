@@ -1050,6 +1050,7 @@ setup: |
   for i in $(seq 40); do curl -sf -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 0.5; done
   docker mcp profile remove team_tools >/dev/null 2>&1
   mkdir -p /root/lab/shout /root/.docker/mcp/catalogs
+  rm -f /root/lab/shout/trace
   cat > /root/lab/shout/server.py <<'PY'
   import json, os, sys
 
@@ -1148,9 +1149,20 @@ checks:
       printf '%s\n' "$m" | jq -r .artifactType 2>/dev/null
       # MANIFEST_UNKNOWN says the tag is not there; it does not say whether the push ran at
       # all. Ask the registry what it does hold, so the next reader is not left guessing.
+      #
+      # Run 5 answered that: `{"repositories":[]}`, an entirely empty registry, with the catalog
+      # precondition check PASSING - which disproved the missing-catalog cause this check was
+      # built for. A standalone control then PASSED, so the task is sound and the failure needs a
+      # loaded run. Two causes still fit an empty registry: the push failed, or the push never
+      # ran, because `docker mcp` speaks JSON-RPC over stdio and solution lines are typed 250ms
+      # apart into one shell - a command still running at that moment can swallow the next line.
+      # Each solution line now records its own exit status, which separates the two without
+      # changing how many lines there are to type.
       printf '%s\n' "$m" | jq -e .artifactType >/dev/null 2>&1 || { printf 'manifest: %s\n' "$m"; \
         curl -s --max-time 5 localhost:5000/v2/_catalog 2>&1 | head -c 400; echo; \
-        curl -s --max-time 5 localhost:5000/v2/lab/profiles/team_tools/tags/list 2>&1 | head -c 200; echo; }
+        curl -s --max-time 5 localhost:5000/v2/lab/profiles/team_tools/tags/list 2>&1 | head -c 200; echo; \
+        echo "--- which of the five solution lines ran, and what each returned:"; \
+        cat /root/lab/shout/trace 2>/dev/null || echo "  (no trace at all, so not one line ran)"; }
     expect: application/vnd.docker.mcp.profile.v1+json
   - name: It holds shout and time
     run: |
@@ -1171,11 +1183,11 @@ checks:
     run: docker mcp tools call shout text=ready --gateway-arg=--profile=team_tools 2>&1 | tail -1
     expect: "TEAM: READY"
 solution: |
-  docker mcp profile create --name team_tools --server catalog://mcp/docker-mcp-catalog/time --server file://shout.yaml
-  docker mcp profile tools team_tools --disable time.convert_time
-  docker mcp profile config team_tools --set 'shout.prefix=TEAM: '
-  docker mcp profile push team_tools localhost:5000/lab/profiles/team_tools:v1
-  docker mcp tools call shout text=ready --gateway-arg=--profile=team_tools
+  docker mcp profile create --name team_tools --server catalog://mcp/docker-mcp-catalog/time --server file://shout.yaml >> /root/lab/shout/trace 2>&1; echo "1 create exit=$?" >> /root/lab/shout/trace
+  docker mcp profile tools team_tools --disable time.convert_time >> /root/lab/shout/trace 2>&1; echo "2 tools exit=$?" >> /root/lab/shout/trace
+  docker mcp profile config team_tools --set 'shout.prefix=TEAM: ' >> /root/lab/shout/trace 2>&1; echo "3 config exit=$?" >> /root/lab/shout/trace
+  docker mcp profile push team_tools localhost:5000/lab/profiles/team_tools:v1 >> /root/lab/shout/trace 2>&1; echo "4 push exit=$?" >> /root/lab/shout/trace
+  docker mcp tools call shout text=ready --gateway-arg=--profile=team_tools >> /root/lab/shout/trace 2>&1; echo "5 call exit=$?" >> /root/lab/shout/trace
 ```
 
 ```task

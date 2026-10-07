@@ -607,9 +607,18 @@ goal: |
 hints:
   - "`docker image inspect` has the field `RepoDigests`, a list."
   - "`{{index .RepoDigests 0}}` picks its first entry."
+setup: docker pull -q busybox:latest >/dev/null 2>&1
 checks:
   - name: The file holds busybox's digest name
-    run: test "$(cat /root/lab/m01/busybox.digest)" = "$(docker image inspect -f '{{index .RepoDigests 0}}' busybox:latest)" && echo match
+    run: |
+      d=$(cat /root/lab/m01/busybox.digest 2>/dev/null)
+      # a missing file and a missing image both read as "", and comparing them would pass
+      # before the learner had written anything, so insist on the shape before comparing
+      case "$d" in
+        busybox@sha256:?*) ;;
+        *) echo "not a digest name: '$d'"; exit 0 ;;
+      esac
+      [ "$d" = "$(docker image inspect -f '{{index .RepoDigests 0}}' busybox:latest)" ] && echo match
     expect: match
 solution: |
   mkdir -p /root/lab/m01

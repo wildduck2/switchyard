@@ -1072,7 +1072,32 @@ checks:
     run: docker service inspect -f '{{len .Spec.EndpointSpec.Ports}}' api 2>/dev/null || echo 0
     expect: "0"
   - name: A container on backend reaches api by name
-    run: docker run --rm --network backend busybox wget -qO- -T 5 http://api | grep -q 'Welcome to nginx' && echo reachable
+    # Run 5 failed here while the three checks above PASSED, so the network was an attachable
+    # overlay and api had its 2 replicas - only joining an ad-hoc container to it failed:
+    #   failed to set up container networking: attaching to network failed, make sure your
+    #   network options are correct and check manager logs: context deadline exceeded
+    # An attach to an overlay is allocated by the MANAGER, so this says the manager did not
+    # answer in time rather than anything about the network's options. What would settle it is
+    # the manager's state and how much it is holding - a `status` stack left by an earlier run
+    # was deliberately not removed before this run, and it would show up here. No second attempt
+    # is made: the failing attach already burns much of the 30s exec budget.
+    run: |
+      out=$(docker run --rm --network backend busybox wget -qO- -T 5 http://api 2>&1)
+      case "$out" in
+        *"Welcome to nginx"*) echo reachable ;;
+        *)
+          printf '%s\n' "$out" | head -3
+          echo "--- the network, which the checks above already found correct:"
+          docker network inspect backend -f 'driver={{.Driver}} attachable={{.Attachable}} containers={{len .Containers}} subnet={{range .IPAM.Config}}{{.Subnet}}{{end}}' 2>&1
+          echo "--- the swarm, because the manager allocates the attach:"
+          docker node ls --format '{{.Hostname}} {{.Status}} {{.Availability}} {{.ManagerStatus}}' 2>&1
+          echo "--- what else the manager is holding:"
+          docker service ls --format '{{.Name}} {{.Mode}} {{.Replicas}}' 2>&1
+          docker network ls --filter driver=overlay --format '{{.Name}} {{.Scope}}' 2>&1
+          echo "--- api's own tasks:"
+          docker service ps api --no-trunc --format '{{.Node}} {{.CurrentState}} {{.Error}}' 2>&1 | head -3
+          ;;
+      esac
     expect: reachable
     within: 30
 solution: |

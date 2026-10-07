@@ -1393,7 +1393,29 @@ checks:
     expect: node2 node3
     within: 30
   - name: node1 reaches internal over secure-net
-    run: docker run --rm --network secure-net nginx:alpine wget -qO- -T 3 http://internal | grep -c '<h1>Welcome to nginx'
+    # Run 5 reported a bare `0` here, which is all `grep -c` can ever say: the pipe throws away
+    # whatever `docker run` wrote to stderr, so a failed ATTACH and a served-but-wrong page look
+    # identical. The three checks above passed, so secure-net is encrypted and attachable and
+    # internal's two tasks are running on node2 and node3 - only joining an ad-hoc container to
+    # the overlay from node1 failed. routing-mesh-and-overlays > overlay failed the same way in
+    # the same run ("attaching to network failed ... context deadline exceeded"), so the two may
+    # share a cause: an attach is allocated by the manager, and node1 is the manager.
+    run: |
+      out=$(docker run --rm --network secure-net nginx:alpine wget -qO- -T 3 http://internal 2>&1)
+      printf '%s\n' "$out" | grep -c '<h1>Welcome to nginx'
+      case "$out" in
+        *"Welcome to nginx"*) : ;;
+        *)
+          echo "--- what the run actually said:"
+          printf '%s\n' "$out" | head -3
+          echo "--- the network, which the checks above already found correct:"
+          docker network inspect secure-net -f 'driver={{.Driver}} attachable={{.Attachable}} containers={{len .Containers}}' 2>&1
+          echo "--- internal's tasks:"
+          docker service ps internal --no-trunc --format '{{.Node}} {{.CurrentState}} {{.Error}}' 2>&1 | head -3
+          echo "--- the nodes:"
+          docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}' 2>&1
+          ;;
+      esac
     expect: "1"
     within: 30
 solution: |

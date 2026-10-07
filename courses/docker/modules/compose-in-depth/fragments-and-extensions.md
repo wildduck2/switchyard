@@ -2,7 +2,7 @@
 id: fragments-and-extensions
 title: YAML anchors and extension fields
 summary: "Ten services with the same logging, restart policy and environment make a long file where one copy is always out of date. Define the shared parts once with YAML anchors, merge them into services with `<<`, keep them in `x-` extension fields that Compose ignores, and learn the one limit that catches everyone: the merge is shallow."
-minutes: 12
+minutes: 18
 objectives:
   - Define a fragment once with an anchor and reuse it with an alias
   - Merge a fragment into a mapping with `<<` and override single keys
@@ -122,6 +122,33 @@ Two more limits:
 - **`<<` merges mappings only.** Lists cannot be merged; an alias can only repeat a whole list.
 - **Anchors live in one file.** An alias cannot refer to an anchor in another file, even one stacked with `-f` or included. Across files, use the merge rules and `extends` from the last lesson.
 
+Both break with a **YAML parser** error rather than a Compose one, which is why they are worth
+seeing once. Neither message mentions Compose, a service, or the rule it broke:
+
+```console
+$ docker compose config
+failed to parse /root/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L3.C5: map merge requires map or sequence of maps as the value
+```
+
+That is `<<: *ports` where `ports` anchors a list. "map merge requires map or sequence of maps" is
+the whole rule, phrased from the parser's side. The cross-file case reads even less like its cause:
+
+```console
+$ docker compose config
+go-yaml load error in composer at L6.C11: unknown anchor 'log' referenced
+$ docker compose config
+go-yaml load error in composer at L8.C11: unknown anchor 'log' referenced
+```
+
+The first is stacked with `-f`, the second goes through `include`, and both name the alias rather
+than the file, so it reads like a misspelling. A control settles that it is about files and not
+about the anchor: move the same anchor and alias into one file and it resolves normally.
+
+```console
+$ docker compose config --format json | jq -c '.services.web.logging'
+{"driver":"json-file","options":{"max-size":"10m"}}
+```
+
 ```quiz
 id: shallow-merge
 question: "`x-hc: &hc {interval: 10s, timeout: 3s, retries: 5}`. A service has `healthcheck: {<<: *hc, test: [\"CMD\", \"true\"], retries: 2}`. What healthcheck does it get?"
@@ -151,7 +178,26 @@ services:
 docker compose config | grep 'x-'
 ```
 
-The JSON form of `config` leaves service-level extension fields out, so read them from the YAML output. Compose Bridge, at the end of this module, is one tool that reads a Compose file's model; its templates can use such fields.
+The JSON form of `config` leaves service-level extension fields out, so read them from the YAML output. Both halves of that are worth seeing, because the
+same file answers differently depending on which form you ask for:
+
+```console
+$ docker compose config | grep 'x-'
+    x-alert-channel: '#web-oncall'
+    x-owner: team-web
+    x-note: kept here too
+$ docker compose config --format json | jq -c '{svc: .services.web["x-owner"], net: .networks.default["x-note"]}'
+{"svc":null,"net":null}
+```
+
+The `x-` prefix is what buys that tolerance, and it is the prefix rather than the shape of the
+value. Drop it and the identical key is rejected by validation:
+
+```console
+$ docker compose config
+validating /root/lab/cid/frag/compose.yaml: services.web additional properties 'my-tool' not allowed
+```
+ Compose Bridge, at the end of this module, is one tool that reads a Compose file's model; its templates can use such fields.
 
 ```command
 id: config-json

@@ -352,9 +352,26 @@ checks:
   - name: Tasks stop within 10s and restart on any exit after 2s
     run: docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.StopGracePeriod}} {{.Spec.TaskTemplate.RestartPolicy.Condition}} {{.Spec.TaskTemplate.RestartPolicy.Delay}}'
     expect: 10s any 2s
-  - name: One healthy task on each node
-    run: for n in node1 node2 node3; do printf '%s ' "$(ssh -n $n "docker ps --filter name=status_status --filter health=healthy -q" | wc -l)"; done
-    expect: 1 1 1
+  - name: Three healthy tasks, wherever the scheduler put them
+    # This asked for `1 1 1`, which the task never requires: the goal asks for 3 replicas and says
+    # nothing about placement, and the stack sets neither max_replicas_per_node nor a spread
+    # preference. Swarm's default spread balances on each node's TOTAL task count, so tasks left on
+    # node1 by earlier lessons - it is the manager - push all three replicas onto node2 and node3.
+    # Run 1 and run 5 both reported `0 2 1` here, which was the scheduler obeying its own rules.
+    # Assert what the goal does demand, three healthy tasks, and print the spread instead of
+    # failing on it.
+    run: |
+      t=0; spread=""
+      for n in node1 node2 node3; do
+        c=$(ssh -n $n "docker ps --filter name=status_status --filter health=healthy -q" | wc -l)
+        t=$((t + c)); spread="$spread$n=$c "
+      done
+      echo "$t healthy"
+      [ "$t" = 3 ] || {
+        echo "--- where they actually are: $spread"
+        docker service ps status_status --no-trunc --format '{{.Node}} {{.CurrentState}} {{.Error}}' 2>&1 | head -5
+      }
+    expect: 3 healthy
     within: 60
   - name: node2 and node3 answer with release 1
     run: for n in node2 node3; do ssh -n $n curl -s --max-time 3 127.0.0.1:8090/ | cut -d' ' -f1-2; done

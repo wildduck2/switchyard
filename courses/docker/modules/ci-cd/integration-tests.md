@@ -2,7 +2,7 @@
 id: integration-tests
 title: Integration tests
 summary: "Unit tests check the code; integration tests check the image, started with the services it really talks to. Learn to test before pushing with build-push-action, to run an image and its dependencies with Compose in a job, wait for them to be healthy, run the tests, keep the logs and always clean up, and to start containers from the tests themselves with Testcontainers, which picks free ports, waits for readiness and has Ryuk remove everything when the tests end."
-minutes: 16
+minutes: 26
 objectives:
   - Build an image, test it and push the same image, with build-push-action's load and push
   - Run an image and its dependencies with Compose in a job, wait for health, run tests and clean up on failure
@@ -116,6 +116,78 @@ services:
 - **`if: always()`** takes the stack down even after a failure, with `-v` for its volumes. On a hosted runner the machine is thrown away anyway; on a self-hosted runner the next job would find the old database.
 
 `docker compose up --abort-on-container-exit --exit-code-from tests` does it in one command: it starts everything with the tests in the foreground, stops all services when any container exits, and returns the tests' exit code. It prints every service's log as it goes, and it does not wait for health unless `depends_on` asks for it.
+
+### The exit codes, measured
+
+Every claim above turns on an exit code, which is the one thing a CI lesson has to get right. All
+of them fit on one small stack: an `api` service, and a `tests` service in a profile whose tests
+exit 3.
+
+```console
+$ docker compose run --rm tests; echo "exit: $?"
+tests ran
+exit: 3
+$ docker compose up -d >/dev/null && docker compose ps --services
+api
+```
+
+The tests' code comes through, and the profile does keep the tests out of a plain `up`. The
+one-command form carries it too, and says what it is doing as it goes:
+
+```console
+$ docker compose up --abort-on-container-exit --exit-code-from tests; echo "exit: $?"
+tests-1  | tests ran
+tests-1 exited with code 3
+ Compose Stopping Aborting on container exit...
+ Container it-tests-1  Stopping
+ Container it-api-1  Stopping
+exit: 3
+```
+
+`--exit-code-from` also carries the code **without** `--abort-on-container-exit` beside it, which
+is worth knowing before you debug a workflow that only passes one of the two:
+
+```console
+$ docker compose up --exit-code-from tests; echo "exit: $?"
+exit: 3
+```
+
+### What --wait promises, and what it does not
+
+With a health check that passes, `--wait` returns 0 and the service really is healthy:
+
+```console
+$ docker compose up -d --wait; echo "exit: $?"
+exit: 0
+$ docker compose ps --format '{{.Service}} {{.Health}}'
+api healthy
+```
+
+With a health check that can never pass, it fails instead of hanging - after about three seconds
+here, as soon as the check has failed enough times:
+
+```console
+$ docker compose up -d --wait; echo "exit: $?"
+container it-api-1 is unhealthy
+exit: 1
+$ docker inspect it-api-1 --format '{{.State.Health.Status}} FailingStreak={{.State.Health.FailingStreak}}'
+unhealthy FailingStreak=2
+```
+
+Now the case the quiz below asks about. The same api with its `healthcheck` **removed**, and a
+server that takes five seconds to bind its port:
+
+```console
+$ docker compose up -d --wait; echo "exit: $?"
+exit: 0
+$ docker compose exec api wget -qO- -T 2 http://localhost:8080 >/dev/null; echo "exit: $?"
+exit: 1
+```
+
+`--wait` returned 0 in about a second. The server needs five, and nothing is answering the port
+when it returns. Without a health check `--wait` waits for the container to be **running**, which
+a process that has not finished starting already is - so the step passes and the first test gets
+`connection refused`. A health check is the only thing that closes that gap.
 
 Jobs that share a self-hosted runner's Docker also share its container names and ports. `docker compose -p ci-${{ github.run_id }}`, or `COMPOSE_PROJECT_NAME` in the job's `env`, gives each run its own project, and publishing no ports keeps them from colliding: the tests reach the api over the project's network.
 

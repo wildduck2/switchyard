@@ -771,6 +771,9 @@ lint:
     match: 'headers:\s*\n\s+X-Served-By:'
 before: |
   docker rm -f cfg-registry >/dev/null 2>&1
+  # a bind mount whose source does not exist makes Docker create a DIRECTORY at that path, and
+  # the learner's own `cat > config.yml` would then fail with "Is a directory". Stop first.
+  [ -f /root/lab/reg/config.yml ] || { echo "there is no /root/lab/reg/config.yml to serve yet"; exit 0; }
   docker run -d --name cfg-registry -p 5002:5000 -v /root/lab/reg/config.yml:/etc/distribution/config.yml:ro registry:3 >/dev/null
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5002/v2/ && break; sleep 1; done

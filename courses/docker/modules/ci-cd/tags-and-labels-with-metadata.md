@@ -2,7 +2,7 @@
 id: tags-and-labels-with-metadata
 title: Tags and labels with metadata-action
 summary: "A release gets several tags, a branch build gets others, and a pull request gets none that anyone deploys. metadata-action works them out from the event that started the workflow, and adds the OCI labels and annotations that say where an image came from. Learn its tag types and their order, semver tags and when latest is added, labels and annotations and the level an annotation lands on, how to pass all of it to build-push-action or Bake, and how to run a workflow for a tag or a pull request with act."
-minutes: 17
+minutes: 30
 objectives:
   - Turn branch pushes, tag pushes, pull requests and schedules into image tags with metadata-action's tag types
   - Make semver tags from a Git tag, and know when latest is added and when it is not
@@ -191,7 +191,74 @@ The level is `manifest` by default. An image for several platforms is an index o
           images: acme/web
 ```
 
-`docker buildx imagetools inspect --raw` on the pushed tag shows the index and its `annotations`.
+### Which document holds which
+
+One build can set both, and they come back out of two different places. `--annotation` and
+`--label` are the same flags `build-push-action` feeds from metadata-action's two outputs, so this
+is the workflow above without the workflow:
+
+```sh
+docker buildx build \
+  --label org.opencontainers.image.version=9.9.9 \
+  --annotation org.opencontainers.image.description=lives-in-the-manifest \
+  --output type=registry -t node1:5000/lab/an2:1 .
+```
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/an2:1 | jq -c '{mediaType, annotations}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":{"org.opencontainers.image.description":"lives-in-the-manifest"}}
+$ docker buildx imagetools inspect localhost:5000/lab/an2:1 --format '{{json .Image.Config.Labels}}'
+{"org.opencontainers.image.version":"9.9.9"}
+```
+
+The annotation is in the manifest, the label is in the config, and neither appears in the other:
+
+```console
+  manifest annotations: ["org.opencontainers.image.description"]
+  config labels:        ["org.opencontainers.image.version"]
+```
+
+### The level, on a real index
+
+`docker buildx imagetools inspect --raw` on the pushed tag shows the index and its `annotations` -
+and with the default level, there are none to show. A two-platform build with nothing set:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/annot:1 | jq -c '{mediaType, index_annotations: (.annotations // "NONE"), platforms: [.manifests[].platform.architecture]}'
+{"mediaType":"application/vnd.oci.image.index.v1+json","index_annotations":"NONE","platforms":["amd64","arm64"]}
+```
+
+Empty, and that is the document a registry page reads. The descriptors inside it are bare too,
+which is also where the two attestation manifests of a provenance build show themselves:
+
+```console
+  linux/amd64      sha256:5670094c2fb0  descriptor_annotations=none
+  linux/arm64      sha256:98d293125b24  descriptor_annotations=none
+  unknown/unknown  sha256:51ae5f5e4e21  descriptor_annotations={"vnd.docker.reference.type":"attestation-manifest"}
+  unknown/unknown  sha256:342345d8b77e  descriptor_annotations={"vnd.docker.reference.type":"attestation-manifest"}
+```
+
+The annotations are one level down, on each platform's own manifest, which is what `manifest` as a
+default means:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/annot@sha256:98d293125b24… | jq -c '{mediaType, annotations}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":{"org.opencontainers.image.description":"from-the-manifest-level"}}
+```
+
+With `manifest,index`, the same build writes both documents. The two builds below used different
+description strings on purpose, so the output says which document answered:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/annot:2 | jq -c '.annotations'
+{"org.opencontainers.image.description":"from-the-INDEX-level"}
+$ # each platform's manifest, unchanged by the index level
+  sha256:d69e4750c217  {"org.opencontainers.image.description":"from-the-manifest-level"}
+  sha256:1e274b02a1af  {"org.opencontainers.image.description":"from-the-manifest-level"}
+```
+
+So `manifest,index` **adds** the index; it does not move anything off the manifests. That is why a
+package page can be blank while `inspect` on a platform digest shows a perfectly good description.
 
 ```quiz
 id: annotation-level

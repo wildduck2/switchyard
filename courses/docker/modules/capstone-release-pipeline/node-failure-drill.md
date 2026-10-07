@@ -624,26 +624,50 @@ checks:
         docker service ps status_status --filter desired-state=running --format '{{.ID}} {{.Node}}' | while read id node; do
           echo "  $node created=$(docker inspect "$id" --format '{{.CreatedAt}}' | cut -c1-19 | tr " " T)"
         done
-        echo "--- a task older than the drill was never replaced, so the force update did not reach its node"
+        old=$(docker service ps status_status --filter desired-state=running --format '{{.ID}}' | while read id; do c=$(docker inspect "$id" --format '{{.CreatedAt}}' | cut -c1-19 | tr " " T); awk -v c="$c" -v t="$t" 'BEGIN{exit !(c<=t)}' && echo x; done | wc -l)
+        # Unlike deploy-release, THIS goal does ask for one task on each node, so the expectation
+        # is right and must not be weakened. Run 5 got `node2 node2 node3` with every task created
+        # after the drill started: the force update did reach every node, and the scheduler simply
+        # declined to use node1. Swarm spreads on each node's TOTAL running task count, so a node1
+        # still carrying tasks from earlier lessons is skipped while 3 replicas fit on two nodes.
+        # That total is the missing measurement. The old message here claimed a task was "older
+        # than the drill", which was false whenever this branch ran with all tasks new.
+        if [ "$old" -gt 0 ]; then
+          echo "--- $old task(s) predate the drill, so the force update did not reach their node"
+        else
+          echo "--- every task is newer than the drill, so the force update DID reach every node"
+        fi
+        echo "--- each node's TOTAL running tasks, which is what the scheduler spreads on:"
+        for n in node1 node2 node3; do
+          printf '  %s total=%s avail=%s\n' "$n" "$(docker node ps $n --filter desired-state=running -q 2>/dev/null | wc -l | tr -d ' ')" "$(docker node inspect $n --format '{{.Spec.Availability}}' 2>&1)"
+        done
       }
     expect: node1 node2 node3
     within: 60
-  - name: A force update happened, and the settings are stack.yaml's again
+  - name: The settings are stack.yaml's again, and the drill forced an update
+    # This asserted `ForceUpdate > 0`, which THIS TASK'S OWN SOLUTION makes impossible: it force
+    # updates the service and then runs `docker stack deploy -c stack.yaml`, which rebuilds the
+    # spec from the file and resets the counter to 0. Run 5 duly reported `never forced` with
+    # `ForceUpdate=0`, and the note below - added in an earlier pass - had already named the
+    # mechanism. A counter that the solution legitimately erases cannot be the evidence. What the
+    # goal actually asks is that the settings are stack.yaml's again and that the drill updated the
+    # service, and UpdatedAt against the recorded drill start proves the second without the counter.
     run: |
-      s=$(docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.RollbackConfig.Order}} {{if gt .Spec.TaskTemplate.ForceUpdate 0}}forced{{else}}never forced{{end}}' 2>&1)
+      s=$(docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.RollbackConfig.Order}}' 2>&1)
+      u=$(docker service inspect status_status --format '{{.UpdatedAt}}' 2>&1 | cut -c1-19 | tr ' ' T)
+      t=$(cat /root/lab/release/.drill-start 2>/dev/null)
+      if awk -v u="$u" -v t="$t" 'BEGIN{exit !(u>t)}'; then s="$s updated during the drill"; else s="$s not updated during the drill"; fi
       echo "$s"
       case "$s" in
-        "start-first rollback start-first forced") : ;;
+        "start-first rollback start-first updated during the drill") : ;;
         *)
           echo "--- ForceUpdate counter and the service's own update state:"
           docker service inspect status_status --format '  ForceUpdate={{.Spec.TaskTemplate.ForceUpdate}} state={{if .UpdateStatus}}{{.UpdateStatus.State}} msg={{.UpdateStatus.Message}}{{else}}no update has ever run{{end}}' 2>&1
           echo "  service updated at: $(docker service inspect status_status --format '{{.UpdatedAt}}' 2>&1 | cut -c1-19)"
           echo "  drill started at:   $(cat /root/lab/release/.drill-start 2>&1)"
-          echo "--- note: a stack deploy AFTER the force update rebuilds the spec from stack.yaml,"
-          echo "    which is one way ForceUpdate goes back to 0 even though an update did happen."
           ;;
       esac
-    expect: start-first rollback start-first forced
+    expect: start-first rollback start-first updated during the drill
   - name: watch.sh ran and has stopped
     run: '[ -s /root/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'
     expect: stopped

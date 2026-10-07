@@ -250,7 +250,19 @@ checks:
         (ss -ltn 2>/dev/null | grep ':8082 ' || echo "  8082 closed"); }
     expect: web running
   - name: node2:8082 answers from node1
-    run: curl -s --max-time 3 node2:8082 2>&1 | grep -o '<title>.*</title>' || curl -s -o /dev/null -w 'curl said %{http_code} after %{time_total}s\n' --max-time 3 node2:8082 2>&1
+    # In runs 4 and 5 this reported `curl said 000 after 0.00036s` - refused in a third of a
+    # millisecond, so nothing was listening rather than something being slow - while node2 held
+    # only the PREVIOUS task's plain `remote-web`, started two seconds earlier. The solution is a
+    # single line, so no line was swallowed: either the `ssh://` call failed or it had not
+    # finished when the check ran. This lesson's own Common mistakes names the first case (a
+    # password prompt or an unknown host key makes `ssh://` fail), so the solution now keeps its
+    # output and this prints it. "up exit=0" with nothing on 8082 would mean the check ran too
+    # early; a non-zero exit names the real reason.
+    run: |
+      curl -s --max-time 3 node2:8082 2>&1 | grep -o '<title>.*</title>' && exit 0
+      curl -s -o /dev/null -w 'curl said %{http_code} after %{time_total}s\n' --max-time 3 node2:8082 2>&1
+      echo "--- what the solution's own up -d printed:"
+      cat /root/lab/remote/up.log 2>&1 || echo "(no up.log: the solution line never ran)"
     expect: <title>Welcome to nginx!</title>
     within: 10
   - name: Nothing of shop runs on node1, and node2 has no copy of the file
@@ -259,7 +271,7 @@ checks:
       0
       1
 solution: |
-  docker -H ssh://root@node2 compose -f /root/lab/remote/compose.yaml up -d
+  docker -H ssh://root@node2 compose -f /root/lab/remote/compose.yaml up -d > /root/lab/remote/up.log 2>&1; echo "up exit=$?" >> /root/lab/remote/up.log
 ```
 
 ```mistakes Common mistakes

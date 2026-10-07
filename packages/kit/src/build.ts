@@ -103,9 +103,17 @@ function parseNames(text: string, file: string): string[] {
   return names
 }
 
+/**
+ * The module a LESSON belongs to, used to reject a reference to that same module.
+ *
+ * Only lessons: every exam.yaml titles itself "[[its-own-module]] exam: …", which renders as
+ * "Module 28 exam: Windows containers" and is a label rather than a cross-reference.
+ */
+const moduleOf = (rel: string) => (rel.endsWith(".md") ? /^modules\/([^/]+)\//.exec(rel)?.[1] : undefined)
+
 /** the file's text with [[module]] references expanded */
 function withRefs(numbers: ReadonlyMap<string, number>, fs: Fs, env: BuildEnv, rel: string) {
-  return expandModuleRefs(read(fs, env, rel), `${env.prefix}/${rel}`, numbers)
+  return expandModuleRefs(read(fs, env, rel), `${env.prefix}/${rel}`, numbers, false, moduleOf(rel))
 }
 
 /** the file's text with [[module]] references and @include lines expanded; `seen` gets the included files, relative to the course folder */

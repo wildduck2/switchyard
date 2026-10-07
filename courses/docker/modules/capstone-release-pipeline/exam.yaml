@@ -399,7 +399,32 @@ practical:
           run: cd /root/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:2) >/dev/null 2>&1 && echo verified
           expect: verified
         - name: The service runs status:2 by its digest, 3 tasks
-          run: d2=$(crane digest 127.0.0.1:5000/status:2) && [ "$(docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}')" = "127.0.0.1:5000/status@$d2" ] && docker service ps status_status --filter desired-state=running --format '{{.Image}} {{.CurrentState}}' | grep "$d2" | grep -c Running
+          # Run 5 reported this with NO `got:` line at all - one `&&` chain, so a broken first
+          # link printed nothing on either stream and named no cause. Its two sibling checks said
+          # `stop-first pause` and `rollback_completed`, and all three are ONE event: a rollback
+          # reverts the service spec to the PREVIOUS one, which here is the deliberately broken
+          # stack.yaml this task's own setup writes. So the update to release 2 failed, rolled
+          # back, and restored stop-first/pause along with release 1. The identical release-2
+          # rollback hit update-and-rollback > ship-and-roll-back in the same run, so the two share
+          # a cause and the task error below is the thing neither of them has ever printed.
+          run: |
+            d2=$(crane digest 127.0.0.1:5000/status:2 2>/dev/null)
+            if [ -z "$d2" ]; then
+              echo "127.0.0.1:5000/status has no :2 tag, so bake never pushed release 2. The tags it has:"
+              crane ls 127.0.0.1:5000/status 2>&1 | head -8 | sed 's/^/  /'
+              exit 0
+            fi
+            img=$(docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>&1)
+            if [ "$img" != "127.0.0.1:5000/status@$d2" ]; then
+              echo "the service does not run release 2's digest"
+              echo "  service runs: $img"
+              echo "  :2 is:        127.0.0.1:5000/status@$d2"
+              docker service inspect status_status --format '  update={{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.Message}}{{else}}no update has ever run{{end}}' 2>&1
+              echo "--- the tasks, newest first, with whatever error fired the rollback:"
+              docker service ps status_status --no-trunc --format '  {{.Name}} desired={{.DesiredState}} {{.CurrentState}} {{.Error}}' 2>&1 | head -8
+              exit 0
+            fi
+            docker service ps status_status --filter desired-state=running --format '{{.Image}} {{.CurrentState}}' | grep "$d2" | grep -c Running
           expect: "3"
           within: 60
         - name: Updates start first and roll back on failure
