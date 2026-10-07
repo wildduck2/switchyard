@@ -195,6 +195,7 @@ setup: |
   sandbox-dockerd config-reset >/dev/null 2>&1
   sandbox-dockerd start >/dev/null
   mkdir -p /root/lab/eng
+  rm -f /root/lab/eng/trace
   docker rm -f ledger >/dev/null 2>&1
   docker volume rm -f notes >/dev/null 2>&1
   docker image prune -af >/dev/null 2>&1
@@ -229,6 +230,17 @@ checks:
           echo "--- and the old /var/lib/docker:"
           ls /var/lib/docker 2>&1 | head -12
           du -sm /var/lib/docker 2>/dev/null | cut -f1 | sed 's/^/total MB: /'
+          # Run 5 showed check 1 PASSING (data-root moved) with a new root of 176K that lacks
+          # `policy` and `rootfs`, i.e. a tree the daemon created from nothing: the rsync
+          # contributed not even a directory entry, while the `jq` line two lines later clearly
+          # ran. So the question is no longer "did rsync fail" but "which lines of the solution
+          # ran at all" - verify.ts types them 250ms apart and warns in its own comment that a
+          # command reading the terminal swallows a line typed ahead of it. The solution now
+          # drops a breadcrumb after each step; this prints them. A MISSING trace file, or a
+          # trace with "stopped" and no "rsync=" line, means the line was swallowed and the
+          # defect is in the harness, not the lesson.
+          echo "--- which lines of the solution actually ran:"
+          cat /root/lab/eng/trace 2>&1 || echo "(no trace file at all)"
           ;;
       esac
     expect: |-
@@ -245,8 +257,11 @@ checks:
     expect: remember
 solution: |
   sandbox-dockerd stop
+  echo "stopped" >> /root/lab/eng/trace
   rsync -aHAX /var/lib/docker/ /mnt/docker-data/
+  echo "rsync=$? newroot=$(du -sm /mnt/docker-data 2>/dev/null | cut -f1)MB" >> /root/lab/eng/trace
   jq '. + {"data-root": "/mnt/docker-data"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
+  echo "daemon.json edited" >> /root/lab/eng/trace
   sandbox-dockerd start
 ```
 

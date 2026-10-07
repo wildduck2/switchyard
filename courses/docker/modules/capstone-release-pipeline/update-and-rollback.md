@@ -441,6 +441,16 @@ checks:
         echo "  service runs: $img"
         echo "  :2 is:        127.0.0.1:5000/status@$d2"
         docker service inspect status_status --format '  update={{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.Message}}{{else}}none{{end}}' 2>&1
+        # Run 5 reached this branch with update=rollback_completed and a digest belonging to
+        # NEITHER :2 nor :3, while the watcher counted "301 release 1" and no other release. So
+        # release 2's own deploy rolled back and release 2 never served a request. Naming the
+        # digest takes a tag list, and the reason the rollback fired is in the task history: the
+        # stack monitors each new task for 15s with failure_action: rollback, which is tight for a
+        # container to pass its healthcheck under the load of a full run.
+        echo "--- which release each tag is, so the digest above can be named:"
+        for v in 1 2 3; do printf '  :%s -> %s\n' "$v" "$(crane digest 127.0.0.1:5000/status:$v 2>&1)"; done
+        echo "--- the tasks, newest first, with whatever error triggered the rollback:"
+        docker service ps status_status --no-trunc --format '  {{.Name}} desired={{.DesiredState}} {{.CurrentState}} {{.Error}}' 2>&1 | head -8
         exit 0
       fi
       docker service ps status_status --filter desired-state=running --format '{{.Image}} {{.CurrentState}}' | grep "$d2" | grep -c Running

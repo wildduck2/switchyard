@@ -1022,7 +1022,26 @@ checks:
       # `within:` poll until the replicas are up. Re-deploying on a retry is a no-op while the
       # file is unchanged, which is the property this lesson demonstrates two tasks earlier.
       docker stack deploy -d -c compose.yaml shop >/dev/null 2>&1
-      docker stack services shop --format '{{.Name}} {{.Replicas}}' | sort | tr '\n' ' '
+      out=$(docker stack services shop --format '{{.Name}} {{.Replicas}}' | sort | tr '\n' ' ')
+      printf '%s\n' "$out"
+      # Run 5 reported `shop_api 0/1 shop_web 2/2`, and then shop-scale - which uses this same
+      # stack - PASSED. So api's task did start, just not inside the 90 seconds above, and the
+      # deploy, the overlay and the placement were all fine. The replica count cannot say what
+      # it was waiting on; the task's own state can. api is the only service here pulling
+      # traefik/whoami, which the nodes fetch through the mirror, so a first pull is the leading
+      # candidate - but it is not fixed here, because pre-pulling it in the setup would destroy
+      # the measurement that would confirm it.
+      case "$out" in
+        *"shop_api 1/1"*) : ;;
+        *)
+          echo "--- api's task, with its error and state in full:"
+          docker service ps shop_api --no-trunc --format '{{.Node}} {{.DesiredState}} {{.CurrentState}} {{.Error}}' 2>&1 | head -4
+          echo "--- the nodes it is allowed on (it is pinned to managers):"
+          docker node ls --format '{{.Hostname}} {{.Status}} {{.Availability}} {{.ManagerStatus}}' 2>&1
+          echo "--- is the image already on this node:"
+          docker image inspect traefik/whoami:v1.11 -f 'image present' 2>&1 | tail -1
+          ;;
+      esac
     expect: shop_api 1/1 shop_web 2/2
     within: 90
   - name: back is an overlay network
