@@ -338,7 +338,12 @@ checks:
     run: cd /root/lab/ci/tags && actionlint && echo clean
     expect: clean
   - name: The three runs succeed
-    run: echo "$(cat /tmp/act-main.exit) $(cat /tmp/act-tag.exit) $(cat /tmp/act-pr.exit)"
+    run: |
+      echo "$(cat /tmp/act-main.exit) $(cat /tmp/act-tag.exit) $(cat /tmp/act-pr.exit)"
+      for l in main tag pr; do
+        [ "$(cat /tmp/act-$l.exit)" = 0 ] ||
+          { echo "--- act-$l"; grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-$l.log | tail -4; }
+      done
     expect: 0 0 0
   - name: A push to main is tagged edge and sha-<commit>, and the pull request pushes nothing
     run: sed "s/sha-$(git -C /root/lab/ci/tags rev-parse --short=7 HEAD)/sha-<commit>/" /tmp/act-main.tags

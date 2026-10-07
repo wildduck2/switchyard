@@ -988,7 +988,9 @@ checks:
     run: cd /root/lab/ci/recipes && actionlint && echo clean
     expect: clean
   - name: act push succeeds
-    run: cat /tmp/act-recipes.exit
+    run: |
+      c=$(cat /tmp/act-recipes.exit); echo "$c"
+      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-recipes.log | tail -4
     expect: "0"
   - name: The workflow ran the build checks
     run: grep -q "docker buildx build --call check" /tmp/act-recipes.log && echo checked
