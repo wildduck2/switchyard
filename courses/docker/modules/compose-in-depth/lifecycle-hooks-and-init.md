@@ -247,8 +247,8 @@ $ docker compose config | sed -n '/post_start/,/environment/p'
 The `environment` entry is still there and still correct - but the command now has the word `unset`
 baked into it, and no value of `REASON` can change that. Escape the dollar sign as `$$` to leave the
 expansion to the container's shell, and `config` keeps it as `$${REASON:-unset}`. This is the same
-rule as everywhere else in a Compose file; it is just easier to miss in a hook, because the symptom
-is a variable that looks unset no matter what you do.
+rule the lesson *Environment and interpolation* covers in full; it is just easier to miss in a hook,
+because the symptom is a variable that looks unset no matter what you do.
 
 ```quiz
 id: hook-or-init
