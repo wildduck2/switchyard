@@ -488,6 +488,19 @@ r6l8k21k0wv79dqwa8r7egj3j
 ```
 
 - **`--attachable`**: plain containers may join it too, with `docker run --network backend`. Without it, only services can.
+
+  Joining one is not instant. A plain container's attachment has to be allocated by a manager, and
+  on a busy node the request can run out of time before that finishes:
+
+```text
+$ docker run --rm --network backend busybox wget -qO- http://api
+docker: Error response from daemon: failed to set up container networking: attaching to network failed, make sure your network options are correct and check manager logs: context deadline exceeded
+```
+
+  `context deadline exceeded` is a timeout, not a refusal: the network options in that message are
+  rarely the problem. Run it again, and on a cluster whose managers are healthy it attaches. A
+  service task does not hit this, because the manager allocates its network before the task is
+  dispatched to a node - it is specific to attaching a container of your own after the fact.
 - **`Scope: swarm`**: it exists for the whole swarm.
 - **`Subnet: 10.0.1.0/24`**: allocated right away. The docs say "The network's subnet and gateway are dynamically configured when a service connects to the network for the first time"; here the network has a subnet before any service uses it.
 - **`vxlanid_list: 4097`**: the next free VNI. They start at 4096 (from the source, moby `daemon/libnetwork/drivers/overlay/ovmanager/ovmanager.go`):
@@ -1061,6 +1074,7 @@ checks:
   - name: A container on backend reaches api by name
     run: docker run --rm --network backend busybox wget -qO- -T 5 http://api | grep -q 'Welcome to nginx' && echo reachable
     expect: reachable
+    within: 30
 solution: |
   docker network create --driver overlay --attachable backend
   docker service create --name api --replicas 2 --network backend nginx:alpine
