@@ -289,6 +289,7 @@ checks:
   - name: hello:cross builds for linux/amd64 and linux/arm64
     run: cd /root/lab/mp/hello && docker build -q --platform linux/amd64,linux/arm64 -t hello:cross . >/dev/null 2>&1 && echo built
     expect: built
+    within: 120
   - name: "The amd64 image has an x86-64 binary (003e), the arm64 one an AArch64 binary (00b7)"
     run: for p in amd64 arm64; do c=$(docker create --platform linux/$p hello:cross); docker cp $c:/usr/local/bin/hello - | tar -xO | od -An -tx2 -j18 -N2 | tr -d ' '; docker rm $c >/dev/null; done
     expect: |-

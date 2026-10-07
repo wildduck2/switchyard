@@ -195,9 +195,75 @@ services:
     image: httpd:alpine
     networks:
       front:
-        aliases: [backend]
+        aliases: [backend, legacy-api]
       back:
 ```
+
+"Per network" is the whole point, and one container shows it. `api` above is on both
+`front` and `back`, and only `front` carries aliases:
+
+```console
+$ docker inspect aliased-api-1 \
+    -f '{{range $n, $c := .NetworkSettings.Networks}}{{$n}} aliases={{$c.Aliases}} dnsnames={{$c.DNSNames}}
+{{end}}'
+aliased_back aliases=[aliased-api-1 api] dnsnames=[aliased-api-1 api d43d0ee65edd]
+aliased_front aliases=[aliased-api-1 api backend legacy-api] dnsnames=[aliased-api-1 api backend legacy-api d43d0ee65edd]
+```
+
+The same container, two entries, two different name lists:
+
+- **`aliased_back`** gets the two names every Compose service gets: the container name
+  `aliased-api-1` and the service name `api`. Nothing was declared for `back`, so nothing extra
+  appears.
+- **`aliased_front`** gets those two plus `backend` and `legacy-api`. The aliases were declared
+  under `front`, and that is the only network they exist on.
+- **`DNSNames`** adds `d43d0ee65edd`, the container's short ID, on both. That is the engine's
+  own doing, not Compose's, which is why it is in `DNSNames` and not in `Aliases`.
+
+So a name is not a property of the container; it is a property of the container's attachment to
+one network. From a service on `front`, all four names reach it:
+
+```console
+$ for n in api backend legacy-api aliased-api-1; do
+    printf '%-18s %s\n' "$n" "$(docker compose exec -T web wget -qO- -T 3 http://$n | grep -o 'It works!')"
+  done
+api                It works!
+backend            It works!
+legacy-api         It works!
+aliased-api-1      It works!
+```
+
+And from a service that is **not** on `front`, they do not exist. Add a `worker` on `back` only
+and ask it the same three names:
+
+```console
+$ docker inspect aliased2-worker-1 -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}'
+aliased2_back
+$ for n in api backend legacy-api; do
+    printf '%-12s addresses=%s\n' "$n" \
+      "$(docker compose exec -T worker nslookup -timeout=2 $n | grep -c '^Address:')"
+  done
+api          addresses=2
+backend      addresses=1
+legacy-api   addresses=1
+```
+
+`nslookup` prints one `Address:` line for the server it asked and one more for each answer it
+got. So `api` with two lines resolved once - `worker` and `api` are both on `back`, where the
+service name always works - and the two aliases with one line each resolved to nothing at all.
+Asking for one of them returns a header and no answer:
+
+```console
+$ docker compose exec -T worker nslookup -timeout=2 backend
+
+Non-authoritative answer:
+
+```
+
+That empty answer is the mistake worth remembering: declaring the alias under the wrong network
+leaves the name undefined exactly where the client is, while `docker inspect` still lists it
+under the other network. The alias looks present and does not answer, and nothing in the error
+says which network it is missing from.
 
 To join a network that something **outside** the project created, such as a shared reverse proxy network, mark it external. Compose will neither create nor remove it:
 

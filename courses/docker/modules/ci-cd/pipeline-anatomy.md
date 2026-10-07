@@ -110,7 +110,7 @@ jobs:
       - name: Test
         run: |
           docker run -d --name test -p 8081:8080 "$IMAGE:sha-${GITHUB_SHA::7}"
-          curl -fsS --retry 5 --retry-connrefused localhost:8081 | grep "hello from ci"
+          curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8081 | grep "hello from ci"
       - name: Remove the test container
         if: always()
         run: docker rm -f test
@@ -145,6 +145,42 @@ jobs:
 | `if` | a condition; `github.event_name == 'push'` skips the step or job for pull requests |
 
 `${{ … }}` is an **expression**, which GitHub fills in before the step runs. `$IMAGE` and `$GITHUB_SHA` are plain environment variables, which the shell expands; `${GITHUB_SHA::7}` is the commit's first seven characters.
+
+### Why the test step needs three retry options
+
+`docker run -d` returns when the container has been **created and started**, not when the program
+inside it is listening. The published port is already in place by then, so the first request does
+not bounce off a closed port - something accepts the TCP connection and then drops it, because
+nothing is reading on the other side yet. curl reports that as error 56, not as a refusal:
+
+```text
+[ci/build]   | 37532ab7d06bb329066e1e66cf5a68e1656c4e6e42174f660e39dc52de33ed25
+[ci/build]   | curl: (56) Recv failure: Connection reset by peer
+[ci/build]   ❌  Failure - Main Test [93.345042ms]
+[ci/build] exit status 1
+```
+
+93 milliseconds: the request went out before the server had bound its socket. This is the ordinary
+shape of a flaky pipeline - it passes on a quiet machine and fails on a busy one, which is the
+worst way for a test to fail.
+
+The three options each do one job, and `curl --help all` describes them in one line apiece:
+
+| Option | What curl says it does |
+| --- | --- |
+| `--retry <num>` | "Retry request if transient problems occur" |
+| `--retry-connrefused` | "Retry on connection refused (with --retry)" |
+| `--retry-all-errors` | "Retry all errors (with --retry)" |
+
+`--retry` on its own treats timeouts and some 5xx replies as transient, and a reset is neither.
+`--retry-connrefused` adds exactly one more condition, a refused connection - which is the error
+you get when **no** port is published yet, not the one above. So a pipeline that publishes a port
+and then curls it needs `--retry-all-errors`: it is the only one of the three that covers a
+connection the kernel accepted and the server then reset.
+
+A readiness check in the image is better still - `HEALTHCHECK` plus `docker run --wait`, or a
+`healthcheck` in Compose with `depends_on: condition: service_healthy` - because then the wait is
+part of the image rather than a flag the next person may drop.
 
 ## Handing the digest on
 
@@ -332,7 +368,7 @@ starter: |
         - name: Test
           run: |
             docker run -d --name test -p 8081:8080 "$IMAGE:sha-${GITHUB_SHA::7}"
-            curl -fsS --retry 5 --retry-connrefused localhost:8081 | grep "hello from ci"
+            curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8081 | grep "hello from ci"
         - name: Remove the test container
           if: always()
           run: docker rm -f test
@@ -362,7 +398,10 @@ checks:
   - name: act pull_request succeeds
     run: |
       c=$(cat /tmp/act-pr.exit); echo "$c"
-      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-pr.log | tail -4
+      # the failing step with the lines around it, not four matches from the end of the log:
+      # run 3 reported "Failure - Main Test" and nothing about why the step died
+      [ "$c" = 0 ] || { grep -a -B2 -A10 'Failure - Main' /tmp/act-pr.log | head -30; \
+        grep -aE '::error|Error:|Conflict|already (in use|allocated)|No such' /tmp/act-pr.log | head -10; }
     expect: "0"
   - name: A pull request deploys nothing
     run: cat /tmp/act-pr.web
@@ -374,7 +413,7 @@ checks:
     run: 'd=$(curl -sI -H "Accept: application/vnd.oci.image.index.v1+json" localhost:5000/v2/lab/web/manifests/sha-$(git -C /root/lab/ci/web rev-parse --short=7 HEAD) | tr -d "\r" | awk "tolower(\$1)==\"docker-content-digest:\"{print \$2}") && [ "$(docker inspect web --format "{{.Config.Image}}")" = "localhost:5000/lab/web@$d" ] && echo "by digest"'
     expect: by digest
   - name: It answers on port 8080
-    run: curl -fsS --retry 5 --retry-connrefused localhost:8080
+    run: curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8080
     expect: <h1>hello from ci</h1>
 solution: |
   name: ci
@@ -409,7 +448,7 @@ solution: |
         - name: Test
           run: |
             docker run -d --name test -p 8081:8080 "$IMAGE:sha-${GITHUB_SHA::7}"
-            curl -fsS --retry 5 --retry-connrefused localhost:8081 | grep "hello from ci"
+            curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8081 | grep "hello from ci"
         - name: Remove the test container
           if: always()
           run: docker rm -f test

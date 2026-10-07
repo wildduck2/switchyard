@@ -195,9 +195,22 @@ setup: |
   ssh node2 rm -rf /root/lab/remote
   true
 checks:
+  - name: compose reads the file as project shop
+    run: docker compose -f /root/lab/remote/compose.yaml config --format json 2>&1 | jq -r '.name' 2>&1
+    expect: shop
   - name: shop's web runs on node2
     node: 2
-    run: docker ps -f label=com.docker.compose.project=shop --format '{{.Label "com.docker.compose.service"}} {{.State}}' 2>&1
+    run: |
+      out=$(docker ps -f label=com.docker.compose.project=shop --format '{{.Label "com.docker.compose.service"}} {{.State}}' 2>&1)
+      printf '%s\n' "$out"
+      # With no container this printed nothing at all, and an empty got: tells the next reader
+      # only that both streams were empty. Say what node2 does have instead - and in a FULL run
+      # the previous task's plain `remote-web` is still here, which is not this project, so print
+      # each container's project label rather than just its name.
+      [ -n "$out" ] || { echo "no container carries label com.docker.compose.project=shop; node2 has:"; \
+        docker ps -a --format '{{.Names}} [{{.Label "com.docker.compose.project"}}] {{.Status}}' 2>&1 | head -10; \
+        echo "and nothing is listening on 8082:"; \
+        (ss -ltn 2>/dev/null | grep ':8082 ' || echo "  8082 closed"); }
     expect: web running
   - name: node2:8082 answers from node1
     run: curl -s --max-time 3 node2:8082 2>&1 | grep -o '<title>.*</title>' || curl -s -o /dev/null -w 'curl said %{http_code} after %{time_total}s\n' --max-time 3 node2:8082 2>&1

@@ -1740,7 +1740,15 @@ checks:
     run: "SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt crane manifest localhost:5443/lab/stack:1.0 | jq -r '[.layers[] | .annotations[\"com.docker.compose.file\"] // .mediaType] | join(\" \")'"
     expect: compose.yaml application/vnd.docker.compose.envfile image-digests.yaml
   - name: stack-web-1 runs from the cache, with a pinned image
-    run: docker inspect stack-web-1 --format '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.working_dir"}} {{.Config.Image}}' | grep -o '^true /root/.cache/docker-compose/[0-9a-f]* docker.io/library/busybox:1.37@sha256:' | sed 's|compose/[0-9a-f]*|compose/<digest>|'
+    run: |
+      raw=$(docker inspect stack-web-1 --format '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.working_dir"}} {{.Config.Image}}' 2>&1)
+      printf '%s\n' "$raw" | grep -o '^true /root/.cache/docker-compose/[0-9a-f]* docker.io/library/busybox:1.37@sha256:' | sed 's|compose/[0-9a-f]*|compose/<digest>|'
+      # when the grep matches nothing the check used to print nothing, which is how this item
+      # failed three full runs without ever saying what went wrong. Show the raw inspect and
+      # what the project and the cache actually hold.
+      printf '%s\n' "$raw" | grep -q '^true /root/.cache/docker-compose/' || { printf 'inspect: %s\n' "$raw"; \
+        docker ps -a --filter label=com.docker.compose.project=stack --format '{{.Names}} {{.Status}}' 2>&1; \
+        ls /root/.cache/docker-compose 2>&1 | head -5; }
     expect: 'true /root/.cache/docker-compose/<digest> docker.io/library/busybox:1.37@sha256:'
   - name: The env file reached the container
     run: docker exec stack-web-1 printenv GREETING

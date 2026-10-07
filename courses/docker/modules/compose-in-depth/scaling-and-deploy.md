@@ -59,11 +59,69 @@ Each replica takes a free port from the published range, and the service name re
 
 Three things follow from it:
 
-- **Ports come from the range in no set order.** Each replica takes a free port from `8100-8102`. A fourth replica fails with `all ports are allocated`; make the range as large as the most replicas you will run, or publish only on a proxy in front.
+- **Ports come from the range in no set order.** Each replica takes a free port from `8100-8102` - above, `api-2` got 8102 and `api-3` got 8101.
 - **The service name resolves to every replica.** Clients inside the project connect to `api` and DNS spreads them, as round-robin aliases did in the [[advanced-networking]] module.
 - **`container_name` and replicas exclude each other.** Container names must be unique, so Compose refuses the combination.
 
-Scaling down removes the highest-numbered replicas first. `docker compose up -d --scale api=5` still works and overrides `replicas` for that run.
+A fourth replica has no port left, and the whole message is worth seeing, because the part that
+names the cause is at the end of a long one:
+
+```console
+$ docker compose up -d --scale api=4
+ Container myproj-api-4 Creating
+ Container myproj-api-4 Created
+ Container myproj-api-4 Starting
+Error response from daemon: failed to set up container networking: driver failed programming
+external connectivity on endpoint myproj-api-4 (dc1365a57f2b…): all ports are allocated
+$ docker compose ps -q api | wc -l
+3
+```
+
+Two details in that: the container is **created and started** before the failure - publishing a
+port is the last step of starting, not a check Compose makes first - and the three that were
+already running are untouched. So a failed scale-up leaves the service working at its old size,
+with a stopped fourth container to clean up. Make the range as large as the most replicas you
+will run, or publish only on a proxy in front.
+
+A **fixed** port on a replicated service fails differently, and the difference tells you which
+mistake you made:
+
+```console
+$ docker compose up -d        # ports: ["8465:80"], replicas: 2
+ Container two-api-1 Started
+ Container two-api-2 Starting
+Error response from daemon: failed to set up container networking: driver failed programming
+external connectivity on endpoint two-api-2 (c24b6168a6a7…): Bind for 0.0.0.0:8465 failed:
+port is already allocated
+```
+
+`all ports are allocated` means the range ran out; `Bind for 0.0.0.0:8465 failed: port is already
+allocated` means two replicas were sent at the same single port. The first replica gets it and
+the second cannot.
+
+`container_name` with replicas is refused before anything runs, and the message reads oddly - it
+is reported against `deploy.replicas` and quotes the service name where you might expect the
+container name:
+
+```console
+$ docker compose config
+services.deploy.replicas: can't set container_name and api as container name must be unique: invalid compose project
+```
+
+Scaling down removes the highest-numbered replicas first, and `replicas` in the file wins again
+on the next plain `up`:
+
+```console
+$ docker compose up -d --scale api=2
+$ docker compose ps --format '{{.Name}}' api
+myproj-api-1
+myproj-api-2
+$ docker compose up -d          # the file still says replicas: 3
+$ docker compose ps -q api | wc -l
+3
+```
+
+`docker compose up -d --scale api=5` overrides `replicas` for that run only.
 
 ## Resources
 
@@ -98,12 +156,36 @@ $ docker compose config
 services.a: can't set distinct values on 'cpus' and 'deploy.resources.limits.cpus': invalid compose project
 ```
 
+That message names `deploy.resources.limits.cpus` even when `limits` sets only `memory` and never
+mentions `cpus` at all - the service above has `cpus: 0.25` beside a `limits` block with nothing
+but `memory: 128M`, and it is still refused. Compose compares the service-level key against what
+`limits` would hold, not against what it happens to set.
+
 Not everything under `deploy` applies to one Engine. Compose ignores, without a warning:
 
 - `reservations.cpus`, since the Engine has no CPU reservation for a single container;
 - `placement`, `update_config`, `rollback_config`, `endpoint_mode` and `mode: global`, which describe Swarm scheduling.
 
-The swarm modules use those. On one machine, a file that sets them runs as if they were not there.
+"Without a warning" is literal. A service with a CPU reservation, a placement constraint, an
+`update_config` and `endpoint_mode: dnsrr` all at once comes up with nothing said about any of
+them, and `docker inspect` shows only the memory limit landed:
+
+```console
+$ docker compose up -d
+ Network demo_default Created
+ Container demo-a-1 Creating
+ Container demo-a-1 Created
+ Container demo-a-1 Starting
+ Container demo-a-1 Started
+$ docker inspect demo-a-1 -f 'Memory={{.HostConfig.Memory}} NanoCpus={{.HostConfig.NanoCpus}} CpuShares={{.HostConfig.CpuShares}} CpusetCpus="{{.HostConfig.CpusetCpus}}"'
+Memory=268435456 NanoCpus=0 CpuShares=0 CpusetCpus=""
+```
+
+`Memory=268435456` is the 256 MB limit, applied. Every CPU field is zero or empty: the
+`reservations.cpus: "1"` set nothing at all - not `NanoCpus`, not `CpuShares`, not a cpuset. The
+swarm modules use those keys. On one machine, a file that sets them runs as if they were not
+there, which is why the quiz below says to check with `docker inspect` rather than by reading the
+file.
 
 ```quiz
 id: ignored-deploy
@@ -138,14 +220,42 @@ services:
               capabilities: [gpu]
 ```
 
-`capabilities` is required; without it the file does not validate. The shorter service-level form `gpus: all`, or a list like the `devices` entries, does the same.
-
-The sandbox has no GPU, and a container that asks for one there does not start:
+`capabilities` is required; without it the file does not validate, and the message names the
+entry by index:
 
 ```console
-$ docker compose up -d train
+$ docker compose config
+validating compose.yaml: services.train.deploy.resources.reservations.devices.0 missing property 'capabilities'
+```
+
+The sandbox has no GPU, and a container that asks for one there does not start. Which error you
+get depends on **which syntax you used**, and the two are not interchangeable:
+
+```console
+$ docker compose up -d train            # deploy.resources.reservations.devices, driver: nvidia
+ Container train-1 Starting
+Error response from daemon: could not select device driver "nvidia" with capabilities:
+```
+
+The message ends with the capability list, printed the way Go prints a slice of slices - so the
+single `gpu` you asked for comes back nested inside two sets of brackets. That is one list of
+device requests, each with its own list of capabilities.
+
+```console
+$ docker compose up -d train            # the short form: gpus: all
+ Container train-1 Starting
 Error response from daemon: failed to discover GPU vendor from CDI: no known GPU vendor found
 ```
+
+The long form asks for a **named driver**, and the daemon reports that it has no `nvidia` driver
+to select. `gpus: all` names no driver, so the daemon goes looking for one through CDI and
+reports that it found no GPU vendor. Both mean "no GPU here", but only the first is about the
+driver you asked for by name - so on a machine where the toolkit is half-installed, the two forms
+can fail for different reasons and send you to different places.
+
+That is also why `gpus: all` is not simply shorthand for the `devices` block, however often it is
+described that way. The reservation form and the `gpus` form take different paths, and the error
+text is the first place that shows.
 
 On a machine with an NVIDIA GPU and the toolkit installed, `docker compose run --rm train` prints the GPU `nvidia-smi` sees.
 
