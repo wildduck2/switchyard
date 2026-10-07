@@ -2,7 +2,7 @@
 id: build-garbage-collection
 title: Build cache garbage collection
 summary: "Every build leaves records in its builder, and nothing deletes them until you prune or garbage collection runs. Learn to read `docker buildx du` down to each marker and total, to prune by type, age, description and ID and with size limits, and to predict exactly what goes. Then read the garbage collection rules of a builder, see when they run, and change them for a container builder in `buildkitd.toml` and for the default builder in `daemon.json`, including the settings from the docs that do nothing or stop garbage collection altogether."
-minutes: 35
+minutes: 40
 objectives:
   - Read every column, marker, field and total of `docker buildx du`, and relate them to `docker system df`
   - Prune by type, age, description and ID, and explain which records a plain prune keeps and why
@@ -358,6 +358,89 @@ So a prune without `--all` skips three kinds of record:
 - **shared** records, whose space an image still holds.
 
 Everything else that is not in use goes.
+
+### On this host, every committed record is shared
+
+The capture above unshares records by removing the image that held them. On a daemon using the
+**containerd image store** there is no image to remove: a record is shared with containerd's
+snapshot store, which is where the layer already lives. `docker info` names the store:
+
+```console
+$ docker info -f 'Storage Driver: {{.Driver}}'
+Storage Driver: overlayfs
+$ docker info -f '{{json .DriverStatus}}'
+[["driver-type","io.containerd.snapshotter.v1"]]
+```
+
+Build `Dockerfile.big` with `-o type=cacheonly`, so the build leaves cache records and **no
+image at all**, and every committed record still reports `shared=true`:
+
+```console
+$ docker buildx prune -af >/dev/null
+$ docker build -q -f Dockerfile.big --build-arg X=$(cat /proc/sys/kernel/random/uuid) \
+    --no-cache -o type=cacheonly . >/dev/null 2>&1
+$ docker buildx du --format '{{.Type}} shared={{.Shared}} {{.Size}} {{.Description}}'
+source.local shared=false 4.096kB local source for context
+source.local shared=false 8.192kB local source for dockerfile
+regular shared=true 3.011MB mount / from exec /bin/sh -c head -c 3000000 /dev/urandom > /2
+regular shared=true 3.011MB mount / from exec /bin/sh -c head -c 3000000 /dev/urandom > /3
+regular shared=true 3.011MB mount / from exec /bin/sh -c head -c 3000000 /dev/urandom > /4
+regular shared=true 3.011MB mount / from exec /bin/sh -c head -c 3000000 /dev/urandom > /1
+regular shared=true 4.123MB
+```
+
+The last one, 4.123MB with no description, is the base image's record - blank for the reason
+given earlier. So a plain prune takes the two `source.local` records and nothing else, 12.29 kB
+out of 16,177,612 bytes:
+
+```console
+$ docker buildx prune -f | tail -1
+Total:	12.29kB
+$ docker buildx du --format '{{.Type}}' | sort | uniq -c
+      5 regular
+```
+
+Three builds and three prunes in a row each reclaimed 12.29 kB and each left 16,165,324 bytes in
+those five records.
+
+**No space limit gets past this.** Each row below ran against a fresh 28,170,700-byte cache of
+four 6 MB layers on the same base, and every one of them reclaimed `0B`:
+
+| prune | reclaimed |
+| --- | --- |
+| `--max-used-space 20mb` | `0B` |
+| `--max-used-space 10mb` | `0B` |
+| `--max-used-space 20mb --min-free-space 0` | `0B` |
+| `--reserved-space 10mb --max-used-space 20mb` | `0B` |
+| `--filter type=regular --filter description~=urandom` | `0B` |
+
+Space an image store still holds is not space a prune can return, so no limit makes those
+records eligible. Only `--all` removes them.
+
+Records that nothing else holds still behave the way the flags promise. A `scratch` base with
+four `COPY` layers shares nothing:
+
+```console
+$ docker buildx du --format '{{.Type}} shared={{.Shared}} {{.Size}} {{.Description}}'
+source.local shared=false 4.096kB local source for context
+source.local shared=false 8.192kB local source for dockerfile
+regular shared=false 6.005MB [4/4] COPY f4 /4
+regular shared=false 6.005MB [1/4] COPY f1 /1
+regular shared=false 6.005MB [2/4] COPY f2 /2
+regular shared=false 6.005MB [3/4] COPY f3 /3
+source.local shared=false 24.01MB local source for context
+$ docker buildx prune -f --max-used-space 20mb | tail -1
+Total:	30.02MB
+```
+
+48,037,888 bytes down to 18,022,400, under the 20,971,520-byte ceiling. The 24.01MB record is the
+context itself: four 6 MB files that `COPY` had to read.
+
+**Which** records survive is not fixed. Three identical runs of that build and prune left
+18,014,208 bytes in 3 records, 18,014,208 in 3, and 6,004,736 in 1; an earlier run left nothing
+at all. Treat a space limit as a ceiling it will get under, never as a promise about what is
+still there afterwards.
+
 
 `docker system prune` removes build cache too, along with containers, networks and images:
 
@@ -1317,33 +1400,30 @@ solution: |
 
 ```task
 id: cap-cache
-title: Under 20 MiB, not empty
+title: What a plain prune is allowed to take
 goal: |
-  The button below empties the default builder's cache and builds `/root/lab/gc/Dockerfile.big`, which leaves about 25 MB: `alpine:3.22` and four 3 MB layers on top of it.
+  The button below empties the default builder's cache and builds `/root/lab/gc/Dockerfile.big` with `-o type=cacheonly`, so the build leaves cache records and no image: `alpine:3.22` and four 3 MB layers on top of it, **seven records** in all.
 
-  With **one prune**, bring the cache under **20 MiB** (20,971,520 bytes), keeping the `alpine` layer and the first `RUN` layer (`> /1`). Do not rebuild.
+  Run **one** prune, without `--all`, that takes everything it is allowed to take. All five `regular` records must survive it.
 hints:
-  - "A size limit stops a prune once the cache is small enough. Which one sets a maximum?"
-  - "`docker buildx prune -f --max-used-space 20mb`"
+  - "A prune without `--all` skips shared records, and under this host's containerd image store every committed layer is shared."
+  - "That leaves the two `source.local` records as the only ones it may take."
+  - "`docker buildx prune -f`"
 setup: |
   docker buildx use default
   mkdir -p /root/lab/gc && cd /root/lab/gc
   printf 'FROM alpine:3.22\nRUN head -c 3000000 /dev/urandom > /1\nRUN head -c 3000000 /dev/urandom > /2\nRUN head -c 3000000 /dev/urandom > /3\nRUN head -c 3000000 /dev/urandom > /4\n' > Dockerfile.big
+  docker pull -q alpine:3.22 >/dev/null 2>&1
   docker buildx prune -af >/dev/null
   docker build -q -f Dockerfile.big --build-arg X=$(cat /proc/sys/kernel/random/uuid) --no-cache -o type=cacheonly . >/dev/null 2>&1
   cd /root
 checks:
-  - name: The cache is under 20 MiB
-    run: |
-      n=$(curl -s --unix-socket /var/run/docker.sock 'http://localhost/system/df?type=build-cache' | jq '[.BuildCache[]?.Size] | add // 0')
-      [ "$n" -gt 0 ] && [ "$n" -lt 20971520 ] && echo "under 20 MiB" || echo "$n bytes"
-    expect: under 20 MiB
-  - name: The alpine layer and the first RUN layer are still there
-    run: |
-      docker buildx du --format '{{.Type}} {{len .Parents}} {{.Description}}' |
-        awk '$1 == "regular" && $2 == 0 { base = 1 } /> \/1$/ { first = 1 }
-             END { print (base && first) ? "both kept" : "base " base + 0 ", first RUN " first + 0 }'
-    expect: both kept
+  - name: Neither source.local record is left
+    run: docker buildx du --format '{{.Type}}' | grep -c '^source.local$'
+    expect: "0"
+  - name: All five committed layers are still there
+    run: docker buildx du --format '{{.Type}}' | grep -c '^regular$'
+    expect: "5"
 solution: |
-  docker buildx prune -f --max-used-space 20mb
+  docker buildx prune -f
 ```
