@@ -129,15 +129,19 @@ draining
 
 Hooks belong to Compose, not the Engine. A container stopped with plain `docker stop`, killed by the kernel, or restarted by its restart policy runs no hooks, so never make a hook the only thing that keeps data safe.
 
-A hook that fails does not stop the container. `up` reports it and fails, but the container keeps running:
+A hook that fails does not stop the container, and - unlike an init service - it does not fail `up` either. Compose prints the hook's status and carries on:
 
 ```console
 $ docker compose up -d
- Container t7-web-1 Started
-web hook exited with status 4
+ Container t7-web-1 Starting
+ web hook exited with status 4
+$ echo "up exit status: $?"
+up exit status: 0
 $ docker compose ps --format '{{.Service}} {{.State}}'
 web running
 ```
+
+Exit 0 from `up`, with the failure only on the output. That is the sharpest difference between the two tools in this lesson: a failing init service makes `up` exit non-zero and leaves the services that waited on it unstarted, while a failing `post_start` hook is advisory - the service is up, the project is up, and the only trace is a line that scrolled past. So anything that must actually hold up the application belongs in an init service, and a hook's own script has to handle its errors, because nothing above it will.
 
 ```quiz
 id: hook-or-init
