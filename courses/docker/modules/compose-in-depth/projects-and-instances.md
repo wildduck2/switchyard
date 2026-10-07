@@ -34,6 +34,88 @@ A project name prefixes everything the project creates, and labels it:
 
 Compose finds a project's containers by that label, not by a file. So the name decides which containers `docker compose ps`, `stop` and `down` act on, and two projects with different names never touch each other's objects.
 
+That one label is the one you look things up by, but it is not the only one Compose writes. A container carries ten:
+
+```console
+$ docker inspect -f '{{json .Config.Labels}}' myshop-web-1 | jq
+{
+  "com.docker.compose.config-hash": "cb40bfea310bd94b42edd6455a9032ea4b2b6a7b7c62d9bcbacb92f0607fe3e3",
+  "com.docker.compose.container-number": "1",
+  "com.docker.compose.depends_on": "",
+  "com.docker.compose.image": "sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f",
+  "com.docker.compose.oneoff": "False",
+  "com.docker.compose.project": "myshop",
+  "com.docker.compose.project.config_files": "/root/lab/t8/My.Shop/compose.yaml",
+  "com.docker.compose.project.working_dir": "/root/lab/t8/My.Shop",
+  "com.docker.compose.service": "web",
+  "com.docker.compose.version": "5.5.1"
+}
+```
+
+Each one is load-bearing somewhere:
+
+- **`project`**, **`service`** and **`container-number`** are the three parts of the name `myshop-web-1`, stored separately so Compose does not have to parse the name back apart. `container-number` is what `--scale` increments.
+- **`config-hash`** is a digest of the service's resolved configuration. `up` compares it against the running container's, and that comparison is what makes `up` recreate a container whose definition changed and leave an unchanged one alone.
+- **`image`** is the image ID the container was created from, not the tag. A tag that has since moved does not confuse it.
+- **`depends_on`** records the dependencies, empty here because `web` has none.
+- **`oneoff`** separates containers `up` made from containers `run` made - the next section is about that.
+- **`project.config_files`** and **`project.working_dir`** are how a project remembers where it came from.
+- **`version`** is the Compose that created it.
+
+A network and a volume carry a smaller set, with the object's own name in place of `service`:
+
+```console
+$ docker network inspect -f '{{json .Labels}}' myshop_default | jq
+{
+  "com.docker.compose.config-hash": "9243016e8303bfc596bb28551c2296e1c560d65ddfd137d279a126ae4f8fe476",
+  "com.docker.compose.network": "default",
+  "com.docker.compose.project": "myshop",
+  "com.docker.compose.version": "5.5.1"
+}
+$ docker volume inspect -f '{{json .Labels}}' myshop_data | jq
+{
+  "com.docker.compose.config-hash": "b03e2f8cb7a7898f292bd412ee6401a62b94fbbf28314bed3814f2b7b651800f",
+  "com.docker.compose.project": "myshop",
+  "com.docker.compose.version": "5.5.1",
+  "com.docker.compose.volume": "data"
+}
+```
+
+Note that the network's label is `network: default` and the volume's is `volume: data` - the short name from the Compose file, not the prefixed `myshop_default` the object actually has. That is what lets `down` work out which objects belong to this project and what they were called in the file.
+
+## One-off containers break the naming rule
+
+The table above covers containers `up` creates. `docker compose run` creates one of its own, and it is named differently:
+
+```console
+$ docker compose run -d --name "" web sleep 30
+ Container myshop-web-run-e7cfb3d0518d Created
+3aeb3038aedc32676b3b2dcbb11702205a31d7c912b1c7db493373f739667e31
+$ docker ps -a --filter label=com.docker.compose.project=myshop --format '{{.Names}}'
+myshop-web-run-e7cfb3d0518d
+myshop-web-1
+```
+
+`myshop-web-run-<hash>` instead of a container number, because a one-off is not the first or second instance of anything - you can start ten without them colliding. Its labels say so:
+
+```console
+$ docker inspect -f '{{json .Config.Labels}}' myshop-web-run-e7cfb3d0518d |
+    jq '{oneoff: ."com.docker.compose.oneoff", service: ."com.docker.compose.service"}'
+{
+  "com.docker.compose.oneoff": "True",
+  "com.docker.compose.service": "web"
+}
+```
+
+The `oneoff=True` is the part that matters, because `docker compose ps` filters on it:
+
+```console
+$ docker compose ps -a --format '{{.Name}}\t{{.Service}}'
+myshop-web-1	web
+```
+
+The one-off is in the project and shares its `service` label, but `ps` does not list it even with `-a`. `docker ps` does. So a `run` container that outlived its command is invisible to the command you would most likely use to look for it - `docker compose down` does remove it, since that works from the project label.
+
 ## Where the name comes from
 
 ```diagram compose-project-name
@@ -93,6 +175,40 @@ Three columns, and the two projects above show what each one is for:
 - **NAME** is the project name, the one the rules above decided.
 - **STATUS** is the state of the project's containers, with how many are in that state in parentheses. `running(1)` is one running container.
 - **CONFIG FILES** is the file the project was created from. Compose did not go looking for it: `up` recorded the path on the containers it made, and `ls` reads it back. That is why both rows name the same file - these are two instances of it - and why the column still has a path even though this command ran from somewhere else entirely.
+
+The label is the whole of that mechanism, and you can read it the same way `ls` does:
+
+```console
+$ docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' myshop-web-1
+/root/lab/t8/My.Shop/compose.yaml
+```
+
+Delete the file and the column still shows its path, because the path is on the container; move the project and the old path stays until something recreates the container.
+
+STATUS summarises every container in the project, so a project that is partly up names both states with a count each:
+
+```console
+$ docker compose ls -a
+NAME                STATUS                  CONFIG FILES
+myshop              exited(1), running(1)   /root/lab/t8/My.Shop/compose.yaml
+```
+
+One container exited and one is running - one project, one row, both states. This is also why `running(1)` on its own is worth reading carefully: it means every container in the project is running, not that the project has one container.
+
+For anything that has to parse this, ask for JSON instead of the columns:
+
+```console
+$ docker compose ls --format json | jq
+[
+  {
+    "Name": "myshop",
+    "Status": "running(1)",
+    "ConfigFiles": "/root/lab/t8/My.Shop/compose.yaml"
+  }
+]
+```
+
+Three keys matching the three columns, with `ConfigFiles` as one string - it is comma-separated when a project was created from several files with `-f`.
 
 Because Compose finds containers by label, commands that act on what exists work from any directory once you name the project:
 

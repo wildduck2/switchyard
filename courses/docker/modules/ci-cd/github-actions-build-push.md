@@ -307,13 +307,17 @@ checks:
     run: cd /root/lab/ci/app && actionlint && echo clean
     expect: clean
   - name: act pull_request succeeds
-    run: cat /tmp/act-pr.exit
+    run: |
+      c=$(cat /tmp/act-pr.exit); echo "$c"
+      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-pr.log | tail -4
     expect: "0"
   - name: A pull request builds and pushes nothing
     run: grep -q "docker buildx build" /tmp/act-pr.log && cat /tmp/act-pr.repos
     expect: "0"
   - name: act push succeeds
-    run: cat /tmp/act-push.exit
+    run: |
+      c=$(cat /tmp/act-push.exit); echo "$c"
+      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-push.log | tail -4
     expect: "0"
   - name: The registry has localhost:5000/lab/app tagged with the commit SHA
     run: curl -s -u ci:ci-pass localhost:5000/v2/lab/app/tags/list | jq -r '.tags // [] | .[]' | grep -cx "$(git -C /root/lab/ci/app rev-parse HEAD)"

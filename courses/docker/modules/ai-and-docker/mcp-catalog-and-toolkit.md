@@ -1039,6 +1039,9 @@ hints:
 setup: |
   docker rm -f -v registry >/dev/null 2>&1
   docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+  # every other registry setup in the course waits for /v2/ before anything pushes to it;
+  # a push that starts too early fails in the solution, where no output is captured
+  for i in $(seq 40); do curl -sf -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 0.5; done
   docker mcp profile remove team_tools >/dev/null 2>&1
   mkdir -p /root/lab/shout /root/.docker/mcp/catalogs
   cat > /root/lab/shout/server.py <<'PY'
@@ -1158,6 +1161,9 @@ hints:
   - "`cat .mcp.json` shows what Claude Code will start."
 setup: |
   docker start registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+  # every other registry setup in the course waits for /v2/ before anything pushes to it;
+  # a push that starts too early fails in the solution, where no output is captured
+  for i in $(seq 40); do curl -sf -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 0.5; done
   docker image inspect lab/shout-mcp:2 >/dev/null 2>&1 || docker build -q -t lab/shout-mcp:2 /root/lab/shout >/dev/null
   docker mcp catalog list 2>/dev/null | grep -q '^mcp/docker-mcp-catalog' || docker mcp catalog pull mcp/docker-mcp-catalog >/dev/null
   docker mcp catalog remove localhost:5000/lab/approved:1 >/dev/null 2>&1

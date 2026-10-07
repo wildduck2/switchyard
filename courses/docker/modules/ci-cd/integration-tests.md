@@ -258,7 +258,9 @@ checks:
     run: cd /root/lab/ci/stack && actionlint && echo clean
     expect: clean
   - name: With a working server, the job succeeds and leaves no containers
-    run: echo "$(cat /tmp/act-pass.exit) $(cat /tmp/act-pass.left)"
+    run: |
+      echo "$(cat /tmp/act-pass.exit) $(cat /tmp/act-pass.left)"
+      [ "$(cat /tmp/act-pass.exit)" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-pass.log | tail -4
     expect: 0 0
   - name: With a broken server, the job fails
     run: '[ "$(cat /tmp/act-fail.exit)" != 0 ] && grep -q "health check said: broken" /tmp/act-fail.log && echo failed'

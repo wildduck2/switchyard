@@ -360,7 +360,9 @@ checks:
     run: cd /root/lab/ci/web && actionlint && echo clean
     expect: clean
   - name: act pull_request succeeds
-    run: cat /tmp/act-pr.exit
+    run: |
+      c=$(cat /tmp/act-pr.exit); echo "$c"
+      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-pr.log | tail -4
     expect: "0"
   - name: A pull request deploys nothing
     run: cat /tmp/act-pr.web

@@ -1340,8 +1340,8 @@ checks:
     expect: under 20 MiB
   - name: The alpine layer and the first RUN layer are still there
     run: |
-      docker buildx du --format '{{.Size}} {{.Description}}' |
-        awk '$1 ~ /MB$/ && $1 + 0 >= 13 { base = 1 } /> \/1$/ { first = 1 }
+      docker buildx du --format '{{.Type}} {{len .Parents}} {{.Description}}' |
+        awk '$1 == "regular" && $2 == 0 { base = 1 } /> \/1$/ { first = 1 }
              END { print (base && first) ? "both kept" : "base " base + 0 ", first RUN " first + 0 }'
     expect: both kept
 solution: |

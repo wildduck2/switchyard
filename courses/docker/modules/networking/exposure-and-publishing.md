@@ -936,6 +936,7 @@ checks:
     run: |-
       ssh node2 nc -z -w 2 node1 8092 && ssh node2 nc -z -w 2 node1 $(docker port svc-d 6379/tcp | head -1 | cut -d: -f2) && echo both
     expect: both
+    within: 20
 solution: |
   docker ps --filter name=svc- --format '{{.Names}} {{.Ports}}' | grep -E '0\.0\.0\.0|\[::\]' | cut -d' ' -f1 | sort > /root/lab/exposed.txt
   cat /root/lab/exposed.txt
@@ -964,12 +965,14 @@ checks:
   - name: The node still gets the page
     run: curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:8090
     expect: "200"
+    within: 20
   - name: node2 can't connect
     run: ssh node2 curl -s -m 3 -o /dev/null -w '%{http_code}' http://node1:8090; true
     expect: "000"
   - name: web still reaches the registry mirror
     run: docker exec web wget -qO- -T 3 http://$(getent hosts mirror | awk '{print $1}'):5000/v2/
     expect: "{}"
+    within: 20
 solution: |
   iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctstate NEW --ctorigdstport 8090 -j DROP
   iptables -S DOCKER-USER

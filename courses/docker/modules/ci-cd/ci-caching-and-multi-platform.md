@@ -298,7 +298,12 @@ checks:
     run: cd /root/lab/ci/multi && actionlint && echo clean
     expect: clean
   - name: Both runs succeed
-    run: echo "$(cat /tmp/act-1.exit) $(cat /tmp/act-2.exit)"
+    run: |
+      echo "$(cat /tmp/act-1.exit) $(cat /tmp/act-2.exit)"
+      for n in 1 2; do
+        [ "$(cat /tmp/act-$n.exit)" = 0 ] ||
+          { echo "--- act-$n"; grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-$n.log | tail -4; }
+      done
     expect: 0 0
   - name: The image holds linux/amd64 and linux/arm64
     run: docker buildx imagetools inspect "localhost:5000/lab/multi:$(git -C /root/lab/ci/multi rev-parse HEAD)" --raw | jq -r '[.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"] | sort | join(" ")'

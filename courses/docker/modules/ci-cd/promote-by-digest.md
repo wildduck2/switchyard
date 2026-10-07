@@ -193,7 +193,9 @@ checks:
     run: cd /root/lab/ci/promote && actionlint && echo clean
     expect: clean
   - name: The run with the digest succeeds
-    run: cat /tmp/act-good.exit
+    run: |
+      c=$(cat /tmp/act-good.exit); echo "$c"
+      [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-good.log | tail -4
     expect: "0"
   - name: prod has the digest of lab/app:1
     run: '[ "$(docker buildx imagetools inspect localhost:5000/lab/app:prod --format "{{json .Manifest}}" | jq -r .digest)" = "$(cat /tmp/promote.digest)" ] && echo same digest'

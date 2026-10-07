@@ -484,6 +484,7 @@ checks:
   - name: nginx is the container's first process
     run: docker top stopper -o pid,args | awk 'NR==2 {$1=""; sub(/^ +/, ""); print}'
     match: 'nginx: master process.*'
+    within: 15
   - name: docker stop returns in under 3 seconds
     run: s=$(date +%s); docker stop stopper >/dev/null; echo $(( $(date +%s) - s < 3 ))
     expect: "1"

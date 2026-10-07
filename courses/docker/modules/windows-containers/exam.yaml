@@ -450,7 +450,7 @@ practical:
       checks:
         - name: each OS version entry was built on the matching base
           run: |
-            cd /tmp && rm -f exam-two.tar && docker image save exam-two -o exam-two.tar 2>/dev/null && idx=$(docker image inspect exam-two --format '{{.Id}}' | cut -d: -f2) && tar -xOf exam-two.tar blobs/sha256/$idx | jq -r '.manifests[] | select(.platform.os=="windows") | .platform["os.version"] + " " + .digest' | while read v d; do c=$(tar -xOf exam-two.tar blobs/sha256/${d#sha256:} | jq -r .config.digest); echo "$v=$(tar -xOf exam-two.tar blobs/sha256/${c#sha256:} | jq -r '."os.version"' | cut -d. -f1-3)"; done | sort | tr '\n' ' '; rm -f exam-two.tar
+            cd /tmp && rm -rf exam-two.tar exam-two.d && docker image save exam-two -o exam-two.tar 2>/dev/null && mkdir -p exam-two.d && tar -xf exam-two.tar -C exam-two.d blobs && idx=$(docker image inspect exam-two --format '{{.Id}}' | cut -d: -f2) && jq -r '.manifests[] | select(.platform.os=="windows") | .platform["os.version"] + " " + .digest' exam-two.d/blobs/sha256/$idx | while read v d; do c=$(jq -r .config.digest exam-two.d/blobs/sha256/${d#sha256:}); echo "$v=$(jq -r '."os.version"' exam-two.d/blobs/sha256/${c#sha256:} | cut -d. -f1-3)"; done | sort | tr '\n' ' '; rm -rf exam-two.tar exam-two.d
           expect: 10.0.20348=10.0.20348 10.0.26100=10.0.26100
         - name: the command and user
           run: docker image inspect --platform windows/amd64 exam-two --format '{{json .Config.Cmd}} {{.Config.User}}'

@@ -244,6 +244,11 @@ reset: |
   # reference: a lesson that publishes to one registry and then runs from another would
   # otherwise read a file an earlier lesson put there
   rm -rf /root/.cache/docker-compose
+  # the exit code and log that three ci-cd lessons each leave at the same /tmp path. Every one
+  # of them writes before its checks read, so this is not a live bug - but the paths are shared,
+  # so a `before:` that stopped short would let a check read the previous lesson's success and
+  # PASS. A false pass is worth more care than a false failure, because nothing reports it.
+  rm -f /tmp/act-*
   # kind's clusters went with the containers; their kubeconfig entries go too
   rm -rf /root/.kube
   # the dev container CLI's generated Dockerfiles and Compose overrides
