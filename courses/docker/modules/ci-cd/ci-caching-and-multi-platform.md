@@ -2,7 +2,7 @@
 id: ci-caching-and-multi-platform
 title: Caching and multi-platform builds in CI
 summary: "A CI job starts on a fresh machine with an empty builder, so without help it rebuilds every layer on every run. Learn where a workflow can keep BuildKit's cache between runs, the GitHub Actions cache and a registry, and what each costs; why pull requests from forks cannot write cache; and three ways to build for several platforms in Actions, emulation, cross-compilation and one native runner per platform, including Docker's reusable workflow that does the last for you."
-minutes: 16
+minutes: 28
 objectives:
   - Keep build cache between CI runs with the gha and registry backends, and choose mode, scope and when to export
   - Know what cache mounts and the gha backend's limits mean for CI
@@ -74,6 +74,38 @@ The backend talks to the cache service with a token that only exists inside a jo
 
 The cache is an image manifest of its own, pushed beside the image, so it needs the same login as the push. A pull request from a fork has no secrets and cannot push, which is why `cache-to` above is empty for pull requests: they read the cache and write nothing. The same rule protects the gha backend's `main` cache from pull requests.
 
+### What a cache ref actually is, and what mode=max adds
+
+Both claims are visible in one repository. A two-stage build - a builder stage with two fat layers,
+then a final image that copies a single file out of it - exported `mode=min` and `mode=max` to tags
+beside the image:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/cc:cache-min | jq -c '{mediaType, config: .config.mediaType, layers: (.layers | length)}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","config":"application/vnd.buildkit.cacheconfig.v0","layers":2}
+$ docker buildx imagetools inspect --raw localhost:5000/lab/cc:cache-max | jq -c '{mediaType, config: .config.mediaType, layers: (.layers | length)}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","config":"application/vnd.buildkit.cacheconfig.v0","layers":4}
+```
+
+It is an ordinary image manifest, with a config of its own media type -
+`application/vnd.buildkit.cacheconfig.v0` - which is how a registry stores something that is not an
+image without knowing anything about BuildKit. The image pushed beside it is a different kind of
+document entirely:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/cc:1 | jq -c '{mediaType}'
+{"mediaType":"application/vnd.oci.image.index.v1+json"}
+$ curl -s http://localhost:5000/v2/lab/cc/tags/list | jq -c '.tags | sort'
+["1","cache-max","cache-min"]
+```
+
+Three tags, one repository - which is the concrete reason the cache needs the same login as the
+push, and why a fork's pull request cannot write it.
+
+The layer counts are `mode=max` in one number: **2 against 4**. The two extra are the builder
+stage's, which never appear in the final image, so `mode=min` has no reason to keep them and
+`mode=max` does.
+
 Some registries reject the index BuildKit uses for cache by default; `image-manifest=true,oci-mediatypes=true` stores it as an ordinary OCI image manifest instead.
 
 ```quiz
@@ -91,6 +123,36 @@ explain: "Exporting cache is a push. Export only for pushes to your own branches
 ## Cache mounts are not cached
 
 `RUN --mount=type=cache,target=/root/.cache/go-build` keeps a directory between builds on one builder. No cache backend exports it: `mode=max` exports layers, and a cache mount is not a layer. In CI the directory starts empty, so a Go or npm build that relies on it downloads and compiles everything, even when the layers before it were cached.
+
+A `RUN` that counts the files in its cache mount makes the whole thing visible. On one builder the
+mount persists, which is the behaviour people reasonably extrapolate from:
+
+```console
+$ # build A, then build B with only the ARG changed so the RUN must execute again
+#5 0.058 BUST=A sees 0 file(s) in the cache mount
+#5 0.047 BUST=B sees 1 file(s) in the cache mount
+```
+
+Now a **fresh** builder with the registry cache available, which is what a CI runner is. The layers
+do come back - so the cache is working - and the mount is still empty:
+
+```console
+$ # repeat of build B, unchanged, on a new builder reading cache-max
+CACHED steps: 1
+$ # and with the ARG busted, so the RUN runs and reports what it sees
+#6 0.047 BUST=C sees 0 file(s) in the cache mount
+```
+
+The layers were cached and the mount was not, in the same build. The files were never lost either -
+back on the original builder, the mount still has everything it accumulated:
+
+```console
+#5 0.048 BUST=D sees 2 file(s) in the cache mount
+```
+
+So the directory is fine; it simply does not travel. That control matters, because "the cache mount
+was empty" and "the cache did not work" look identical in a CI log, and the fix for one is nothing
+like the fix for the other.
 
 When that matters, the `buildkit-cache-dance` action copies such directories into the Actions cache after a build and back into the builder before the next one. Otherwise, arrange the Dockerfile so that dependencies are a layer of their own, which the backends do cache.
 
