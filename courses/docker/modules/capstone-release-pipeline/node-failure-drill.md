@@ -593,9 +593,6 @@ setup: |
   # have two slots on one node and none on node3, and then stopping node3 proves nothing
   docker stack rm status >/dev/null 2>&1
   for i in $(seq 1 30); do docker network ls -q --filter name=status_default | grep -q . || break; sleep 1; done
-  # VXLAN interfaces left in the nodes' own namespaces by an Engine that stopped. The stack is
-  # already gone, so none of these is carrying traffic
-  for n in node2 node3; do for l in $(ssh -n $n ip -o link show type vxlan | cut -d: -f2); do ssh -n $n ip link delete $l; done; done
   @include shared/stack.sh
   # and wait for the spread the drill assumes, rather than trusting it
   for i in $(seq 1 60); do
