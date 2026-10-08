@@ -2,11 +2,12 @@
 id: inspecting-and-debugging-builds
 title: Inspecting and debugging builds
 summary: "A build that fails in CI leaves a red line and a scrolled-away log. BuildKit can tell you much more: what a Dockerfile offers before you build it, every step's output while it runs, a record of each build afterwards with its logs, error, materials and trace, and a shell or an editor inside the step that failed. This lesson runs each tool against real builds and reads every line they print."
-minutes: 45
+minutes: 48
 objectives:
   - Describe a Dockerfile without building it, with `--call=targets`, `outline` and `check`, as a table or as JSON
   - Choose a progress mode, read plain, tty and rawjson output, and rerun the steps the cache hides
   - List, filter, inspect, read, export and remove build records with `docker buildx history`, and know where it differs from its reference
+  - Use `history export --finalize` so that an export taken straight after a build still contains the build's trace
   - Record a build's result with `--metadata-file`, and read the provenance and warnings in it
   - Debug a failing step with `buildx debug` and its monitor, or from an editor with `buildx dap`, and send build traces to Jaeger
 sources:
@@ -934,6 +935,58 @@ The config is the record itself (`historyrecord`), and the layers are the build'
 $ docker buildx history export --all -o all.dockerbuild; ls -l all.dockerbuild | awk '{print $5, $9}'
 72353 all.dockerbuild
 ```
+
+#### The trace that is not there yet
+
+That `otlp.json.v0` layer is not always in the file. A record is still being written as the build
+finishes, and an export taken in the same breath leaves the trace out of it. `--finalize` - "Ensure
+build records are finalized before exporting" - is what waits for it. Both of these ran
+immediately after the same build, with nothing in between:
+
+```console
+$ docker buildx history export ^0 -o plain.dockerbuild; stat -c %s plain.dockerbuild
+5633
+$ docker buildx history export --finalize ^0 -o fin.dockerbuild; stat -c %s fin.dockerbuild
+9938
+```
+
+Unpacking each and listing its manifest's layers says where the difference is:
+
+```console
+plain:    [{"t":"status.v0","size":4315},{"t":"application/vnd.in-toto+json","size":17174},{"t":"application/json","size":855}]
+finalize: [{"t":"otlp.json.v0","size":86474},{"t":"status.v0","size":4315},{"t":"application/vnd.in-toto+json","size":17174},{"t":"application/json","size":855}]
+```
+
+The progress log, the provenance attestation and the config are in both, at identical sizes. The
+86,474-byte OpenTelemetry trace is in the finalized one only - 4,305 bytes of the gzipped file,
+since that much repetitive JSON compresses hard. It is also the layer every timing in *history
+trace* below is read out of, so the unfinalized export is the one that opens fine and has no
+timings in it.
+
+Finalizing changes the **record**, not the export, and it sticks. A third export of the same
+record, passing no flag at all, now matches the finalized file byte for byte:
+
+```console
+$ docker buildx history export ^0 -o after.dockerbuild; stat -c %s after.dockerbuild
+9938
+$ cmp -s fin.dockerbuild after.dockerbuild && echo identical
+identical
+$ cmp -s plain.dockerbuild after.dockerbuild && echo identical || echo different
+different
+```
+
+On a record that is already finalized the flag is a no-op - `history inspect` reads identically
+before and after - and it combines with `--all` (212,824 bytes here). An unknown reference fails
+the way every other `history` command does:
+
+```console
+$ docker buildx history export --finalize nosuchref -o /dev/null
+ERROR: no record found for ref "nosuchref"
+```
+
+The export at the top of this section carried its `otlp.json.v0` layer with no flag at all, so a
+record does arrive at that state by itself. `--finalize` is for not racing it: pass it whenever the
+export runs in the same script as the build, which in practice means CI.
 
 Without `-o`, `export` writes to standard output, but not to a terminal:
 
