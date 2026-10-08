@@ -412,13 +412,11 @@ accept:
 pattern: '^docker (buildx )?build(?=.* (--sbom(=| )true|--attest(=| )type=sbom)( |$))(?=.* (-t|--tag)(=| )localhost:5000/app:2( |$))(?=.* --push( |$))( (--sbom(=| )true|--attest(=| )type=sbom|(-t|--tag)(=| )localhost:5000/app:2|--push))+ \.$'
 ```
 
-```mistakes
-- **Expecting an SBOM from a plain push.** It gets provenance only; add `--sbom=true`.
-- **Reading `.SBOM.SPDX` of a multi-platform image.** It is `null`; use `(index .SBOM "linux/amd64").SPDX`.
-- **Deleting the package database to save space.** The packages stay, and the SBOM and every scanner stop seeing them.
-- **Setting `BUILDKIT_SBOM_SCAN_STAGE` anywhere but in the stage.** A build argument or a stage name in the final stage scans nothing.
-- **Reading an SBOM as a scan.** It lists packages; it says nothing about which are vulnerable.
-- **Looking for BuildKit's attestations with `oras discover`.** They are entries in the image index, not referrers, so a referrer query finds nothing:
+## Why a referrer query finds nothing
+
+BuildKit's attestations are **in** the index, as extra manifests beside the platforms. That is a
+different mechanism from the referrers of [[registries-and-distribution]], where an artifact points
+at a subject, and the tooling for one does not see the other:
 
 ```console
 $ oras discover localhost:5000/sb/keep:1 --plain-http
@@ -428,7 +426,18 @@ image application/vnd.oci.image.manifest.v1+json
 attestation-manifest application/vnd.oci.image.manifest.v1+json
 ```
 
-`oras discover` prints the digest it was asked about and lists nothing under it. The attestation is right there in the index, one line below the image, marked by the `vnd.docker.reference.type` annotation. Two different mechanisms for attaching things to an image, and the tooling for one does not see the other.
+`oras discover` prints the digest it was asked about and lists nothing under it, while the index
+one line below shows the attestation plainly, marked by the `vnd.docker.reference.type` annotation.
+So a tool reporting "no attestations" may simply be asking the wrong question: ask the index, with
+`imagetools inspect --raw`, before concluding a build produced none.
+
+```mistakes
+- **Expecting an SBOM from a plain push.** It gets provenance only; add `--sbom=true`.
+- **Reading `.SBOM.SPDX` of a multi-platform image.** It is `null`; use `(index .SBOM "linux/amd64").SPDX`.
+- **Deleting the package database to save space.** The packages stay, and the SBOM and every scanner stop seeing them.
+- **Setting `BUILDKIT_SBOM_SCAN_STAGE` anywhere but in the stage.** A build argument or a stage name in the final stage scans nothing.
+- **Reading an SBOM as a scan.** It lists packages; it says nothing about which are vulnerable.
+- **Looking for BuildKit's attestations with `oras discover`.** They are entries in the image index, not referrers, so a referrer query finds nothing.
 ```
 
 ## Practice

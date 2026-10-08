@@ -58,6 +58,19 @@ export function parseBlocks(body: string, bodyLine: number, file: string, opts: 
     i++
     while (i < lines.length && !(lines[i].startsWith(fence) && lines[i].slice(fence.length).trim() === "")) inner.push(lines[i++])
     if (i >= lines.length) throw new ContentError(file, bodyLine + start, `unclosed code fence`)
+    // A fence of the same length with an info string does not close this block, so the block ends
+    // at the next bare fence instead and silently swallows whatever lies between. That has already
+    // cost one task. Only flag it where the content is ours to structure: a quiz, task or callout.
+    if (ITEMS.has(lang) || CALLOUTS.has(lang)) {
+      const nested = inner.findIndex((l) => l.startsWith(fence))
+      if (nested >= 0)
+        throw new ContentError(
+          file,
+          bodyLine + start + 1 + nested,
+          `\`\`\`${lang} holds a nested ${fence} fence, which ends the block early and drops what follows. ` +
+            `Move the example out of the block, or open the block with ${fence}\` instead.`,
+        )
+    }
     i++ // closing fence
     const at = bodyLine + start
     if (ITEMS.has(lang)) {
