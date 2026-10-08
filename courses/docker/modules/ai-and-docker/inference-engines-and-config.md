@@ -15,7 +15,7 @@ sources:
   - title: Configuration options
     url: https://docs.docker.com/ai/model-runner/configuration/
   - title: docker model configure
-    url: https://docs.docker.com/reference/cli/docker/model/configure/
+    url: https://docs.docker.com/reference/cli/docker/model/
   - title: docker model bench
     url: https://docs.docker.com/reference/cli/docker/model/bench/
 resources:

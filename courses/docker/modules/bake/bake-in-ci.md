@@ -13,7 +13,7 @@ sources:
   - title: Remote Bake file definition
     url: https://docs.docker.com/build/bake/remote-definition/
   - title: Bake with GitHub Actions
-    url: https://docs.docker.com/build/ci/github-actions/bake/
+    url: https://docs.docker.com/build/ci/github-actions/
   - title: "docker buildx bake"
     url: https://docs.docker.com/reference/cli/docker/buildx/bake/
 resources:

@@ -68,7 +68,7 @@ $ docker exec switchyard-docker-1 docker run --rm -v /etc/docker/daemon.json:/mn
 4 /mnt/daemon.json
 ```
 
-So a container that is privileged, that mounts the socket, or that shares the VM's PID or network namespace can read and rewrite the policies from inside. On a developer's own laptop that may not matter: they could change the settings in the UI anyway. It matters when an organization sets policies the developer is not meant to lift, and runs images nobody on the team wrote. That is who ECI is for, and it needs a **Docker Business** subscription; an administrator rolling it out for everyone also needs [enforced sign-in](https://docs.docker.com/enterprise/enforce-sign-in/), or there is nothing to tie a setting to.
+So a container that is privileged, that mounts the socket, or that shares the VM's PID or network namespace can read and rewrite the policies from inside. On a developer's own laptop that may not matter: they could change the settings in the UI anyway. It matters when an organization sets policies the developer is not meant to lift, and runs images nobody on the team wrote. That is who ECI is for, and it needs a **Docker Business** subscription; an administrator rolling it out for everyone also needs [enforced sign-in](https://docs.docker.com/enterprise/security/enforce-sign-in/), or there is nothing to tie a setting to.
 
 ## Sysbox, the runtime behind it
 

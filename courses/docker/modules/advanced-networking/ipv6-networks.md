@@ -11,7 +11,7 @@ objectives:
   - "Give containers fixed IPv6 addresses, turn IPv6 off in one container, and predict whether musl or glibc tries IPv6 or IPv4 first"
 sources:
   - title: Use IPv6 networking
-    url: https://docs.docker.com/engine/network/ipv6/
+    url: https://docs.docker.com/engine/daemon/ipv6/
   - title: "Bridge network driver: IPv6"
     url: https://docs.docker.com/engine/network/drivers/bridge/#use-ipv6-in-a-user-defined-bridge-network
   - title: "Port publishing and mapping: direct routing and gateway modes"

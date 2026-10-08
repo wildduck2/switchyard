@@ -45,8 +45,8 @@ sources:
     url: https://docs.docker.com/reference/cli/docker/compose/scale/
   - title: docker compose attach
     url: https://docs.docker.com/reference/cli/docker/compose/attach/
-  - title: docker compose alpha
-    url: https://docs.docker.com/reference/cli/docker/compose/alpha/
+  - title: "Experimental features, which docker compose alpha prints a link to"
+    url: https://docs.docker.com/go/experimental/
 resources:
   - title: Compose source
     url: https://github.com/docker/compose/tree/main/pkg/compose
