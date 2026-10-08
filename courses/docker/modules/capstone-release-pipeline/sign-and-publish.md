@@ -2,7 +2,7 @@
 id: sign-and-publish
 title: Sign and publish
 summary: "Sign the digest that Bake pushed with the team's key and an annotation naming the release, without any public service. Then read what the registry holds for the signature: the fallback tag, the signature manifest and its subject, and the Sigstore bundle inside it with its signed statement. Verify it, see how verification fails, and sign every platform with --recursive."
-minutes: 16
+minutes: 32
 objectives:
   - Sign a release by the digest its build pushed, with an annotation
   - Read the signature manifest, its subject and its Sigstore bundle in a registry without the referrers API
@@ -250,15 +250,133 @@ error during command execution: no signatures found
 
 `crane digest --platform linux/arm64` prints the digest of the arm64 manifest. Signing the index signed the index's digest, and nothing else: the manifests it lists have digests of their own, with no signature.
 
-```command
-id: verify-release
-question: "Verify the signature of `127.0.0.1:5000/status@$digest` with `cosign.pub`, expecting no transparency log entry, and require the annotation `release=1`."
-accept:
-  - cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=1 127.0.0.1:5000/status@$digest
-  - cosign verify --key cosign.pub --insecure-ignore-tlog -a release=1 127.0.0.1:5000/status@$digest
-pattern: '^cosign verify (--key cosign\.pub --insecure-ignore-tlog(=true)? -a release=1|--insecure-ignore-tlog(=true)? --key cosign\.pub -a release=1|--key cosign\.pub -a release=1 --insecure-ignore-tlog(=true)?) 127\.0\.0\.1:5000/status@\$digest$'
-explain: "The gate of the next lesson runs this check, without the annotation."
+Note the exit code, because a pipeline should treat two outcomes differently. **`10` means nothing was signed**; `1` means something was signed and did not pass. "Nobody signed this" and "someone signed this and the signature is wrong" are different incidents, and the exit code is the only place that distinction appears. Both are measured below.
+
+## Moving a signed release
+
+A release approved in one registry usually has to appear in another: staging to production, or into an air-gapped network. The signature is a **separate manifest** under its own tag, so whether it travels depends entirely on which tool you use, and the answers are not the ones you would guess.
+
+The four runs below are a later pass over the same Bake target, so they have their own index digest, `sha256:10c997f1b79f…`, rather than release 1's - a build with new timestamps produces a new digest, unless it is pinned the way [[buildkit-builds]] shows. `$digest` below is that one, signed the same way with `-a release=1`.
+
+**`docker pull` and `docker push` do not move the release at all.** Not just the signature - the release:
+
+```console
+$ docker pull -q 127.0.0.1:5000/status:1
+$ docker image ls --tree 127.0.0.1:5000/status:1
+IMAGE                     ID             DISK USAGE   CONTENT SIZE   EXTRA
+127.0.0.1:5000/status:1   10c997f1b79f       8.43MB         2.52MB
+├─ linux/amd64            be07f5ee3dec           0B             0B
+└─ linux/arm64            018a306089bb       8.42MB         2.51MB
+$ docker tag 127.0.0.1:5000/status:1 127.0.0.1:5001/status:1
+$ docker push -q 127.0.0.1:5001/status:1
+$ crane digest 127.0.0.1:5001/status:1
+sha256:018a306089bbcab44b0fc240dc9e0c0a7d03ff47230acfa8550b50e870287cf5
+$ crane manifest 127.0.0.1:5001/status:1 | jq -r '.mediaType, (.manifests | length // 0)'
+application/vnd.oci.image.manifest.v1+json
+0
 ```
+
+Read the two digests. The index is `10c997f1…`; what arrived is `018a3060…`, which the tree names as the **arm64 manifest** - the one platform this host holds. `amd64` shows `0B`, never downloaded, so it could not be pushed, and the two attestation manifests went the same way: a four-manifest index became a one-platform image, with a different digest and a different media type. `cosign verify` against the index digest then says `no signatures found` and exits `10`, which is true and is the least of the problems: nothing you signed is in that registry.
+
+**`cosign copy` is deprecated, and it destroys the signature.** It says the first part itself:
+
+```console
+$ cosign copy 127.0.0.1:5000/status:1 127.0.0.1:5002/status:1
+Command "copy" is deprecated, there are several options you can use instead:
+  - "oras copy -r" will copy images and referring artifacts
+  - "cosign save" to write to disk, followed by "cosign load" for a new registry
+  - "cosign download" followed by "cosign attach" to just copy the bundle
+Copying 127.0.0.1:5000/status@sha256:018a306089bb… to 127.0.0.1:5002/status:sha256-018a306089bb…
+Copying 127.0.0.1:5000/status@sha256:be07f5ee3dec… to 127.0.0.1:5002/status:sha256-be07f5ee3dec…
+Copying 127.0.0.1:5000/status@sha256:10c997f1b79f… to 127.0.0.1:5002/status:sha256-10c997f1b79f…
+Copying 127.0.0.1:5000/status@sha256:9e2c79b6cbe6… to 127.0.0.1:5002/status:sha256-9e2c79b6cbe6…
+Copying 127.0.0.1:5000/status@sha256:96119fa32174… to 127.0.0.1:5002/status:sha256-96119fa32174…
+Copying 127.0.0.1:5000/status@sha256:10c997f1b79f… to 127.0.0.1:5002/status:1...
+$ echo $?
+0
+$ cosign verify --key cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5002/status@$digest
+Error: no signatures found
+$ echo $?
+10
+```
+
+Exit `0`, the index arrives at the right digest, and the signature is gone. Look at where it wrote: **each manifest** went to a tag named `sha256-<that manifest's digest>` - and one of those names, `sha256-10c997f1b79f…`, is exactly the fallback tag the signature lives under. The same tag in the two registries, side by side:
+
+```console
+$ crane manifest 127.0.0.1:5000/status:sha256-10c997f1b79f… | jq -c '{n: (.manifests|length), first: .manifests[0].digest}'
+{"n":1,"first":"sha256:253fb4b027b53cd15929bf310f139ecb9ff295734e2a68062fbf90b64b150b81"}
+$ crane manifest 127.0.0.1:5002/status:sha256-10c997f1b79f… | jq -c '{n: (.manifests|length), first: .manifests[0].digest}'
+{"n":4,"first":"sha256:be07f5ee3dec248202acc6f25ce6cba132e64925ef973b848626c81e763fb49a"}
+```
+
+At the source, that tag is the referrers index with **one** entry: the signature, `253fb4b0…`. At the destination it is the release index with **four**, starting with the amd64 image - `cosign copy` overwrote the fallback tag with the image. The signature manifest was never copied, and the tag that would have found it now points at something else. A deprecation notice and exit `0` is the whole warning you get.
+
+**`oras cp -r` does the job**, which is what that notice recommends:
+
+```console
+$ oras cp -r --from-plain-http --to-plain-http 127.0.0.1:5000/status:1 127.0.0.1:5003/status:1
+Copied  253fb4b027b5 application/vnd.oci.image.manifest.v1+json
+Copied [registry] 127.0.0.1:5000/status:1 => [registry] 127.0.0.1:5003/status:1
+Digest: sha256:10c997f1b79fab2b143bb257d08a82f9b4690b9231e3a6539cae6c3b90815b1d
+$ cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=1 127.0.0.1:5003/status@$digest
+Verification for 127.0.0.1:5003/status@sha256:10c997f1b79f… --
+The following checks were performed on each of these signatures:
+  - The specified annotations were verified.
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The signatures were verified against the specified public key
+$ echo $?
+0
+```
+
+`253fb4b027b5` in its output is the signature manifest, copied by name: that is what `-r`, for referrers, means. The index digest is unchanged, the annotation still verifies, and this is the command a promotion job should run. `--from-plain-http` and `--to-plain-http` are for an unauthenticated HTTP registry; a real pair of registries needs neither.
+
+**`crane copy` moves the index faithfully and leaves the referrers behind**, which makes it the instructive case:
+
+```console
+$ crane copy 127.0.0.1:5000/status:1 127.0.0.1:5004/status:1
+$ crane digest 127.0.0.1:5004/status:1
+sha256:10c997f1b79fab2b143bb257d08a82f9b4690b9231e3a6539cae6c3b90815b1d
+$ cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=1 127.0.0.1:5004/status@$digest
+Error: no signatures found
+$ crane copy 127.0.0.1:5000/status:sha256-10c997f1b79f… 127.0.0.1:5004/status:sha256-10c997f1b79f…
+$ cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=1 127.0.0.1:5004/status@$digest
+Verification for 127.0.0.1:5004/status@sha256:10c997f1b79f… --
+The following checks were performed on each of these signatures:
+  - The specified annotations were verified.
+  - The cosign claims were validated
+…
+$ echo $?
+0
+```
+
+The right digest and no signature, until the fallback tag is copied too, by name - after which it verifies. Which is the entire mechanism in two commands: **a signature is a manifest under a tag, and a tool that copies images copies images.**
+
+| Tool | Index digest | Signature | Verdict |
+| --- | --- | --- | --- |
+| `docker pull` + `push` | **changes** - one platform only | gone | not a copy of the release |
+| `cosign copy` | preserved | **destroyed**, fallback tag overwritten | deprecated; do not use |
+| `oras cp -r` | preserved | copied | use this |
+| `crane copy` | preserved | left behind | fine if the fallback tag is copied too |
+
+Verify after every promotion, in the registry promoted **to**, by digest. Three of these four exit `0` having not moved the thing that was approved.
+
+### A valid signature from the wrong key
+
+The third failure is the one a key rotation produces, and it reads unlike the other two:
+
+```console
+$ cosign verify --key other/cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5000/status@$digest
+Error: no matching attestations: failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1
+$ echo $?
+1
+$ openssl pkey -pubin -in cosign.pub -outform DER | openssl dgst -sha256 -binary | base64
+AhSds5zfezk9Z1+T0lTwZVPymmb5Uvt60vtNlelCmB4=
+$ openssl pkey -pubin -in other/cosign.pub -outform DER | openssl dgst -sha256 -binary | base64
+y/MOwqLB4qbOOrsBoatFI1oCXiDSmsGwxVNddpk+t3o=
+```
+
+`Found: 0, Expected 1` counts the signatures that satisfied the key supplied, not the signatures present: there is one, and this key does not match it. When that is the message, compare the bundle's `publicKey.hint` with the hash of the key being verified with - the same two commands as above, on this build's key pair. If they differ, the problem is the wrong public key, not a tampered image.
 
 ## Signing every platform
 
@@ -273,7 +391,19 @@ Signing artifact...
 Signing artifact...
 ```
 
-Five signatures: the index, the two images and the two attestation manifests, each with its own fallback tag. The team's gate and stack use the index digest, so the pipeline signs only the index; `--recursive` is for when a consumer resolves the platform first.
+Five signatures: the index, the two images and the two attestation manifests, each with its own fallback tag, so `tags/list` grows from two entries to six. Each is a signature in its own right and carries only the annotations given on **this** command: the run above passed no `-a`, so `cosign verify -a release=1` against a platform's digest exits `1` even though the index's own earlier signature has the annotation. Pass the same `-a` flags to a `--recursive` signing that you passed to the index. The team's gate and stack use the index digest, so the pipeline signs only the index; `--recursive` is for when a consumer resolves the platform first.
+
+```quiz
+id: promote-tool
+question: "A promotion job runs `cosign copy staging/app:1 prod/app:1`, which exits `0`. What does `cosign verify prod/app@<the same digest>` report?"
+options:
+  - "Verified: cosign copy moves the signature"
+  - text: "no signatures found, exit 10: cosign copy overwrote the signature's fallback tag with the image"
+    correct: true
+  - "missing or incorrect annotation"
+  - "It fails only if the destination lacks the referrers API"
+explain: "`cosign copy` is deprecated and says so; `oras cp -r` copies the referrers."
+```
 
 ```quiz
 id: signed-what
@@ -316,7 +446,10 @@ explain: "A tag is a name that anyone with push access can move; a digest names 
 - **Signing with the default configuration in a private network.** The signature is uploaded to a public log, with your image's name and digest.
 - **Assuming a signed index means signed platforms.** A signature covers one digest; use `--recursive` for tools that verify a platform's manifest.
 - **Verifying without `-a`.** Any signature from the key passes, including one made for another release of the same image.
-- **Copying a release with `docker pull` and `docker push`.** The signature is a separate manifest that does not travel with them; `oras cp -r` or `cosign copy` copies both ([[supply-chain-security]]).
+- **Copying a release with `docker pull` and `docker push`.** They move one platform of it, under a new digest, with no signature and no attestations. Promote with `oras cp -r` ([[supply-chain-security]]).
+- **Reaching for `cosign copy`.** It is deprecated, and it overwrites the signature's fallback tag with the image, so the destination verifies as unsigned - after exiting `0`.
+- **Treating every verification failure alike.** `10` is "no signature", `1` is "a signature that did not pass". The second one is an incident; the first may just be an unpromoted image.
+- **Not verifying in the registry promoted to.** Verifying the source proves nothing about the copy, and three of the four copying tools lose or break the signature while exiting `0`.
 ```
 
 ## Practice
