@@ -1150,7 +1150,8 @@ exit status 1
 
 Copying between two services (`web:/a worker:/b`) is refused with `copying between services is not supported` (from the source). Copy to the host, then on.
 
-`-L` follows a symbolic link in the source instead of copying the link:
+`-L`, spelled `--follow-link` in full, follows a symbolic link in the source instead of copying
+the link itself:
 
 ```console
 $ docker compose exec web ln -s /etc/hostname /tmp/link; docker compose cp web:/tmp/link ./link1; ls -l link1; docker compose cp -L web:/tmp/link ./link2; ls -l link2
@@ -1164,7 +1165,7 @@ lrwxrwxrwx    1 root     root            13 Sep 30 02:50 link1 -> /etc/hostname
 
 `link1` is a link to `/etc/hostname`, which on the host is the host's file, not the container's. `link2` is a copy of the container's file, 13 bytes: 12 hex digits and a newline.
 
-`-a` (archive) keeps the file's user and group IDs. Without it, files copied into a container belong to root. Here both give `0 0`, because the file on the host belongs to root too:
+`-a`, or `--archive`, keeps the file's user and group IDs. Without it, files copied into a container belong to root. Here both give `0 0`, because the file on the host belongs to root too:
 
 ```console
 $ docker compose cp -a index.html web:/tmp/a.html; docker compose exec web ls -ln /tmp/a.html

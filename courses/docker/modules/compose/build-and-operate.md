@@ -2,7 +2,7 @@
 id: build-and-operate
 title: Building and operating services
 summary: Compose is also where images get built during development, and where you run the stack day to day. Learn the `build` section, when Compose rebuilds and when it does not, scaling services, one-off commands with `run`, and the operations commands that replace a dozen `docker` invocations.
-minutes: 16
+minutes: 20
 objectives:
   - Build service images with `build`, including context, target and build arguments
   - Know when `up` rebuilds, and force it with `--build`
@@ -120,6 +120,55 @@ Two things to know:
 `exec` needs the service running; `run` starts a fresh container, named like `builddemo-api-run-3f2a...`, which is exactly right for migrations, tests and admin shells. Add `--rm` or those containers pile up.
 
 A `restart:` key per service works like `docker run --restart`, and `restart: unless-stopped` or `always` is the usual production choice.
+
+### `-T`, and a help text that disagrees with itself
+
+`exec` and `run` both take `-T`, whose long spelling is `--no-tty`. Scripts carry it everywhere,
+and on this Compose it changes nothing - because it is already on:
+
+```text
+$ docker compose exec --help | grep -A2 no-tty
+  -T, --no-tty            Disable pseudo-TTY allocation. By default
+                          'docker compose exec' allocates a TTY. (default
+                          true)
+```
+
+Those three lines contradict each other: the prose says a TTY is allocated by default, and
+`(default true)` sits on the flag whose job is to stop that. The flag's default is the one telling
+the truth. With and without it, the bytes coming back are identical:
+
+```text
+$ docker compose exec web echo hello | od -c | head -1
+0000000   h   e   l   l   o  \n
+$ docker compose exec -T web echo hello | od -c | head -1
+0000000   h   e   l   l   o  \n
+```
+
+To see what the flag is actually about, turn it off by hand. From an interactive shell - stdin a
+terminal - a pseudo-TTY is allocated, and a terminal ends its lines with CRLF:
+
+```text
+$ docker compose exec --no-tty=false web echo hello | od -c | head -1
+0000000   h   e   l   l   o  \r  \n
+```
+
+That `\r` is the whole point of `-T`. A program parsing the output of `compose exec` would get an
+extra byte on every line it never asked for. The flag was needed back when the TTY was allocated
+by default; now it is insurance, and costs nothing.
+
+The other half is why the default changed. A pseudo-TTY needs a terminal on stdin to attach to,
+and in a script there is none - so the same command that worked above fails:
+
+```text
+$ docker compose exec --no-tty=false web echo hello; echo "exit=$?"
+cannot attach stdin to a TTY-enabled container because stdin is not a terminal
+exit=1
+```
+
+`run` says the same thing with one extra word - `-T, --no-tty  Disable pseudo-TTY allocation
+(default: auto-detected) (default true)` - so it reads the same way. Keep `-T` in scripts out of
+habit if you like; just do not expect it to be the thing that fixes a mangled line.
+
 
 ```quiz
 id: exec-vs-run
