@@ -2,7 +2,7 @@
 id: scaling-and-deploy
 title: Replicas and resources
 summary: "`deploy` started as Swarm's section of a Compose file, and plain Compose now honours most of it: replicas, CPU, memory and process limits, memory reservations, restart policies and GPU reservations. Learn which keys apply on a single Engine and which are silently ignored, how replicas share a name and a range of ports, and how to give a service a GPU."
-minutes: 24
+minutes: 27
 objectives:
   - Run several replicas of a service and reach them through one name
   - Publish a scaled service on a range of host ports
@@ -122,6 +122,51 @@ $ docker compose ps -q api | wc -l
 ```
 
 `docker compose up -d --scale api=5` overrides `replicas` for that run only.
+
+```quiz
+id: scale-two-port-errors
+question: "Two replicated services fail to start. One says `all ports are allocated`; the other says `Bind for 0.0.0.0:8465 failed: port is already allocated`. What is wrong with each?"
+options:
+  - text: "The first published a range that ran out of free ports; the second published a single fixed port, so the second replica was sent at a port the first already holds"
+    correct: true
+  - text: "Both ran out of ports; the second message is just the older wording"
+    why: "They are different conditions: a range with nothing left, against two replicas aimed at one port."
+  - text: "The first has a port used by another container on the host; the second has a range that ran out"
+    why: "Reversed. `all ports are allocated` is the exhausted-range message."
+  - text: "The first is a Compose validation error and the second comes from the daemon"
+    why: "Both are `Error response from daemon: failed to set up container networking`."
+explain: "A fixed port can never work for more than one replica. A range has to be at least as large as the most replicas you will run - or publish nothing per replica and put a proxy in front. Within a range, ports are handed out in no set order: `api-2` took 8102 and `api-3` took 8101."
+```
+
+```quiz
+id: scale-failed-leaves-stopped
+question: "`docker compose up -d --scale api=4` fails on ports with three replicas already running. What is the state of the project?"
+options:
+  - text: "The three keep running untouched, and a created-and-started fourth container is left stopped for you to clean up"
+    correct: true
+  - text: "All four are stopped, because Compose rolls the scale-up back"
+    why: "`docker compose ps -q api | wc -l` still reports 3 running. Nothing is rolled back."
+  - text: "The fourth was never created, since Compose checks ports before creating anything"
+    why: "The output shows `Creating`, `Created` and `Starting` before the error: publishing a port is the last step of starting, not a pre-flight check."
+  - text: "The three are restarted to make room, and the fourth takes one of their ports"
+    why: "Running replicas are not disturbed by a failed scale-up."
+explain: "So the failure mode is mild but untidy: the service still works at its old size, and something has to remove the leftover container. It is also why the useful part of that long error is at the very end of it."
+```
+
+```quiz
+id: scale-file-wins
+question: "The file says `replicas: 3`. You run `up -d --scale api=2`, then later a plain `up -d`. How many replicas run, and which ones went away in between?"
+options:
+  - text: "Three again - `replicas` in the file wins on the next plain `up` - and the scale-down had removed the highest-numbered replicas, leaving `api-1` and `api-2`"
+    correct: true
+  - text: "Two, because --scale is remembered as the service's new size"
+    why: "`--scale` overrides `replicas` for that run only."
+  - text: "Three, and the scale-down had removed the lowest-numbered replicas"
+    why: "Scaling down removes from the top: `api-3` went first."
+  - text: "Compose refuses the plain up, since it conflicts with the earlier --scale"
+    why: "There is no stored conflict to detect; the file is simply authoritative again."
+explain: "That is the difference from `--scale` as the [[compose]] module used it: `deploy.replicas` is part of the file, so every `up` restores it. One thing `replicas` cannot be combined with is `container_name` - names have to be unique - and that is refused before anything runs, by a message reported against `services.deploy.replicas`."
+```
 
 ## Resources
 
