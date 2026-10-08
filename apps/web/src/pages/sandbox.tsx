@@ -156,7 +156,7 @@ export function SandboxPage() {
           )}
         </div>
         <div className="h-[460px] overflow-hidden rounded-xl border">
-          <TerminalDock />
+          <TerminalDock guide={false} />
         </div>
       </section>
 

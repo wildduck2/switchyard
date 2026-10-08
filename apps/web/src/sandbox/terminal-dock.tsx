@@ -60,8 +60,15 @@ function saveTab(n: number) {
   }
 }
 
-/** Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear */
-export function TerminalDock({ onClose, className }: { onClose?: () => void; className?: string }) {
+/**
+ * Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear.
+ *
+ * `guide` draws the state and the connect steps in the dock's body while there is no
+ * terminal to show. On a lesson page the dock is the only sandbox surface, so it does.
+ * The sandbox page states all of it beside the dock already, so it passes `guide={false}`
+ * and the body stays a single line.
+ */
+export function TerminalDock({ onClose, className, guide = true }: { onClose?: () => void; className?: string; guide?: boolean }) {
   const sb = useSandbox()
   const [epoch, setEpoch] = useState(0)
   const [tab, setTab] = useState(readTab)
@@ -161,7 +168,7 @@ export function TerminalDock({ onClose, className }: { onClose?: () => void; cla
             </div>
           )}
         </div>
-      ) : (
+      ) : guide ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
           <div>
             <p className="font-medium">{sb.label}</p>
@@ -173,6 +180,10 @@ export function TerminalDock({ onClose, className }: { onClose?: () => void; cla
             </pre>
           )}
           {sb.state.status !== "connected" && <ConnectSteps compact />}
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+          <p className="text-sm text-muted-foreground">The terminal opens here once the sandbox is running.</p>
         </div>
       )}
     </section>
