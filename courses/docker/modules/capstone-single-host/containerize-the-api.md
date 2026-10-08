@@ -2,7 +2,7 @@
 id: containerize-the-api
 title: Containerize the API
 summary: Write the API's Dockerfile the way [[writing-dockerfiles]], [[security]] and [[production]] taught. A small base, a numeric non-root user, code the app cannot change, an exec-form command that handles SIGTERM, and a healthcheck that needs no extra tools. Then lint it, build it, and prove each of those properties on the image alone, before any Compose file exists.
-minutes: 14
+minutes: 26
 objectives:
   - Write a Dockerfile that passes `docker build --check` without warnings
   - Run the API as a numeric non-root user that cannot modify its own code
@@ -79,7 +79,14 @@ A few of these deserve a second look.
 
 **Numeric `USER`.** `USER app` works, but `app` means nothing until something reads `/etc/passwd` inside the image. `USER 10001` can be checked from the outside: Kubernetes' `runAsNonRoot`, for example, refuses to start a container whose user it cannot prove is not root.
 
-**The healthcheck.** `urlopen` raises an exception on a refused connection, a timeout or an HTTP error, so `python -c` exits with 1 exactly when the API is unhealthy, and needs no `curl` in the image. `--start-interval=1s` probes every second during the 10-second start period, so the container turns healthy about a second after it starts instead of after the first 10-second interval. That also makes `docker compose up --wait` return sooner.
+**The healthcheck.** `urlopen` raises an exception on a refused connection, a timeout or an HTTP error, so `python -c` exits with 1 exactly when the API is unhealthy, and needs no `curl` in the image. `--start-interval=1s` probes every second during the 10-second start period. Build the same image with and without that one flag and time how long each takes to report `healthy`:
+
+```console
+with --start-interval=1s   healthy after  1.3s
+without it                 healthy after  5.3s
+```
+
+Five seconds, not ten: with no `--start-interval` the daemon falls back to its own default of 5s during the start period, so dropping the flag costs about four seconds here rather than the full `--interval`. It is still four seconds on every start, and it is what `docker compose up --wait` waits for.
 
 ```quiz
 id: numeric-user
@@ -114,13 +121,81 @@ $ cd /root/lab/m12/api
 $ docker build --check .
 Check complete, no warnings found.
 $ docker build -t capstone/api:1.0.0 .
+...
+#9 exporting attestation manifest sha256:83c5b415b925… done
+#9 exporting manifest list sha256:b4911dc19cb7… done
+#9 naming to docker.io/capstone/api:1.0.0 done
+#9 unpacking to docker.io/capstone/api:1.0.0 0.0s done
+#9 DONE 0.1s
+$ docker image ls capstone/api --format '{{.Repository}}:{{.Tag}}  {{.Size}}'
+capstone/api:1.0.0  87.9MB
+$ docker image inspect -f '{{len .RootFS.Layers}} layers' capstone/api:1.0.0
+7 layers
 ```
 
 The build context is `api/`: `app.py`, the Dockerfile and `.dockerignore`. The token in `../secrets` is not part of it.
 
+Two details in that output are worth noticing. `docker.io/capstone/api:1.0.0` is just how the daemon spells a name with no registry - nothing was pushed anywhere. And a plain local build exports an **attestation manifest** and a **manifest list**, not a single image manifest, because the default builder records provenance; [[supply-chain-security]] reads what is in it.
+
 ## Prove it before composing
 
-A property you have not seen is a property you do not have. Run the image alone and check each one:
+A property you have not seen is a property you do not have. Most of them can be read off the image before anything runs, which is also how a registry or an admission controller would see it:
+
+```console
+$ docker image inspect capstone/api:1.0.0 --format '{{"User:        "}}{{.Config.User}}
+{{"WorkingDir:  "}}{{.Config.WorkingDir}}
+{{"Cmd:         "}}{{json .Config.Cmd}}
+{{"Entrypoint:  "}}{{json .Config.Entrypoint}}
+{{"Exposed:     "}}{{json .Config.ExposedPorts}}
+{{"Labels:      "}}{{json .Config.Labels}}
+{{"StopSignal:  "}}{{.Config.StopSignal}}'
+User:        10001
+WorkingDir:  /app
+Cmd:         ["python","app.py"]
+Entrypoint:  null
+Exposed:     {"8000/tcp":{}}
+Labels:      {"org.opencontainers.image.title":"capstone-api","org.opencontainers.image.version":"1.0.0"}
+StopSignal:
+```
+
+`StopSignal` is **empty**, which is not a mistake: the Dockerfile never set one, and `SIGTERM` is the daemon's default rather than something stored in the image. Set `STOPSIGNAL` only when an application wants a different one.
+
+The healthcheck comes out as the daemon stores it:
+
+```console
+$ docker image inspect -f '{{json .Config.Healthcheck}}' capstone/api:1.0.0 | jq .
+{
+  "Test": [
+    "CMD",
+    "python",
+    "-c",
+    "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
+  ],
+  "Interval": 10000000000,
+  "Timeout": 3000000000,
+  "StartPeriod": 10000000000,
+  "StartInterval": 1000000000
+}
+$ docker image inspect -f '{{.Config.Healthcheck.StartInterval}}' capstone/api:1.0.0
+1s
+```
+
+`Test[0]` is `CMD` for the exec form and `CMD-SHELL` for the shell form, which is how a check can tell them apart. The durations are nanoseconds in JSON and a Go duration through `--format`, so the same field reads `1000000000` or `1s` depending on how you ask - worth knowing before writing a comparison against either.
+
+The numeric user is the one property a machine can judge from here:
+
+```console
+$ docker image inspect -f '{{.Config.User}}' capstone/api:1.0.0 | grep -Eq '^[1-9][0-9]*(:[0-9]+)?$' && echo non-root
+non-root
+$ docker image inspect -f '{{.Config.User}}' capstone/api:named
+app
+$ docker run --rm --entrypoint id capstone/api:named
+uid=10001(app) gid=10001(app) groups=10001(app)
+```
+
+The second image is the same Dockerfile with `USER app`. Inside, the two are identical - the same uid, the same groups - but from the outside one says `10001` and the other says `app`, and nothing outside the image can turn `app` into a number without opening it.
+
+Then run it and check what only running can show:
 
 ```console
 $ docker run -d --name api-solo -p 8000:8000 capstone/api:1.0.0
@@ -146,6 +221,26 @@ SIGTERM received, shutting down
 
 Healthy within two seconds, no secret yet (Compose provides it), a clean `503` without Redis, non-root, unable to change its code, and stopped in under a second with exit code 0. Clean up with `docker rm api-solo`.
 
+Three of those deserve the detail:
+
+```console
+$ docker inspect -f '{{json .State.Health}}' api-solo | jq -c '{Status, FailingStreak, log: (.Log|length), firstExit: .Log[0].ExitCode, firstOut: .Log[0].Output}'
+{"Status":"healthy","FailingStreak":0,"log":1,"firstExit":0,"firstOut":""}
+$ docker exec api-solo ls -l /app
+total 4
+-rw-r--r--    1 root     root          1508 Oct  8 13:30 app.py
+$ docker exec api-solo ls -a /app
+. .. app.py
+$ curl -s -o /dev/null -w '%{http_code}\n' localhost:8000/hits
+503
+$ curl -s localhost:8000/nope
+{"error": "not found"}
+$ docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}} [{{.State.Error}}]' api-solo
+0 false []
+```
+
+One health entry, no failures, exit 0 and no output - `urlopen` prints nothing when it succeeds, so a healthy check has an empty `Output` and that is not a sign the probe did not run. `app.py` is `root root` with mode `644`: readable by everyone, writable by root alone, which is what makes the `touch` fail. And `/app` holds only `app.py` - `.dockerignore` is not copied into an image, and nothing from `../secrets` could be, since the context is `api/`.
+
 ```command
 id: health-status-cmd
 question: Print only the health status of the container `api-solo`.
@@ -157,11 +252,55 @@ accept:
 pattern: '^docker (container )?inspect (-f|--format)[ =](''|")\{\{ ?\.State\.Health\.Status ?\}\}(''|") api-solo$'
 ```
 
+## What the checks catch, and what they do not
+
+Write the same API the easy way - `chown -R`, a named user, `curl` for the healthcheck, a shell-form command - and `docker build --check` has exactly one thing to say:
+
+```console
+$ docker build --check -f Dockerfile.bad .
+Check complete, 1 warning has been found!
+
+WARNING: JSONArgsRecommended - https://docs.docker.com/go/dockerfile/rule/json-args-recommended/
+JSON arguments recommended for CMD to prevent unintended behavior related to OS signals
+Dockerfile.bad:9
+--------------------
+   7 |     EXPOSE 8000
+   8 |     HEALTHCHECK --interval=10s CMD curl -f http://127.0.0.1:8000/healthz || exit 1
+   9 | >>> CMD python app.py
+--------------------
+```
+
+One warning, for the `CMD`. The checks say nothing about `chown -R app /app`, nothing about `USER app`, and nothing about a healthcheck that calls a program the image does not contain - those are not Dockerfile mistakes it can see. They show up when it runs:
+
+```console
+$ docker inspect -f '{{.State.Health.Status}}' api-bad
+starting
+$ docker inspect -f '{{(index .State.Health.Log 0).Output}}' api-bad
+/bin/sh: curl: not found
+$ docker exec api-bad touch /app/app.py; echo "exit=$?"
+exit=0
+```
+
+Stuck at `starting` forever, because a probe that cannot run never passes and the container never turns `unhealthy` during its start period either; `Log[0].Output` names the reason in four words. And the application can rewrite its own code.
+
+The `CMD` warning is the subtle one, and on this image it costs nothing at all. Three forms of the same command, each run and then stopped:
+
+```console
+FORM       PID 1 INSIDE                               RESULT
+exec       python app.py                               0.1s, exit 0   handler ran
+shell      python app.py                               0.1s, exit 0   handler ran
+shelland   /bin/sh -c python app.py && echo never     10.2s, exit 137 handler did NOT run
+```
+
+`CMD python app.py` behaves **exactly** like the exec form here: busybox `sh -c` with a single command replaces itself with that command, so Python is still PID 1 and still gets the signal. Add anything the shell has to stay around for - `&&`, a pipe, a redirect, a second command - and the shell remains PID 1, Python never sees `SIGTERM`, `docker stop` waits the full ten seconds and kills it: exit `137` is `128 + 9`, SIGKILL.
+
+`--check` warns on both shell forms, because it cannot know which shell the image has or what the command will grow into next. That is the right call: the exec form is one pair of brackets, and it is the difference between a 0.1-second stop and a 10-second one.
+
 ```mistakes
 - **`chown -R app /app`**, giving the application write access to its own code.
 - **`USER app`** in images that must be verifiably non-root.
 - **Installing `curl` just for the healthcheck** when the runtime can do it.
-- **Shell-form `CMD`**, which `docker build --check` flags and which can keep the stop signal from the app.
+- **Shell-form `CMD`**, which `docker build --check` flags; harmless for a single command on busybox, 10 seconds and exit 137 as soon as the shell has a reason to stay.
 - **A healthcheck that tests dependencies**, so one database hiccup marks every service unhealthy.
 ```
 
