@@ -1,7 +1,7 @@
 import { PlayIcon } from "lucide-react"
-import { useContext, useEffect, useState } from "react"
+import { useContext, useEffect, useMemo, useState } from "react"
 
-import { cn } from "@/lib/utils"
+import { consoleCommands, consoleRuns } from "@/lib/console"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
@@ -27,30 +27,46 @@ function useHighlighted(code: string, lang: string) {
 }
 
 /** a `console` block: lines starting with "$ " are commands, the rest is output */
-function ConsoleBody({ code }: { code: string }) {
-  const lines = code.split("\n")
-  const scroll = useScrollable<HTMLPreElement>("Terminal session")
+/**
+ * One stretch of output, in a box that scrolls sideways on its own.
+ *
+ * Output is nearly always columns, which only line up if the lines are not wrapped, so this is the
+ * part that scrolls. Keeping it to its own box is what lets the commands above wrap at the width
+ * on screen instead of at the width of the widest row of some table further down.
+ */
+function OutputRun({ lines }: { lines: string[] }) {
+  const scroll = useScrollable<HTMLDivElement>("Output")
   return (
-    <pre
+    <div
       {...scroll}
-      className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      className="overflow-x-auto text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
     >
-      {lines.map((l, i) => {
-        const cmd = /^\$ ?(.*)$/.exec(l)
-        return (
-          <div key={i} className={cn("min-h-[1.2em] whitespace-pre", cmd ? "text-foreground" : "text-muted-foreground")}>
-            {cmd ? (
-              <>
-                <span className="select-none text-success">$ </span>
-                <span className="font-medium">{cmd[1]}</span>
-              </>
-            ) : (
-              l || " "
-            )}
+      {lines.map((l, i) => (
+        <div key={i} className="min-h-[1.2em] whitespace-pre">
+          {l || " "}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ConsoleBody({ code }: { code: string }) {
+  const runs = useMemo(() => consoleRuns(code), [code])
+  return (
+    <div className="px-4 py-3 font-mono text-[13px] leading-relaxed">
+      {runs.map((r, i) =>
+        r.kind === "output" ? (
+          <OutputRun key={i} lines={r.lines} />
+        ) : (
+          // the hanging indent puts a wrapped command's later lines under its first word rather
+          // than under the prompt, so the `$` still marks one command and not two
+          <div key={i} className="min-h-[1.2em] ps-[1.25em] text-foreground [text-indent:-1.25em]">
+            <span className="select-none text-success">$ </span>
+            <span className="font-medium break-words whitespace-pre-wrap">{r.text}</span>
           </div>
-        )
-      })}
-    </pre>
+        ),
+      )}
+    </div>
   )
 }
 
@@ -66,12 +82,7 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole && !noSandbox
   const ready = sb.ready && runner.nodeReady(node ?? 1)
   const html = useHighlighted(code, isConsole ? "" : lang)
-  const commands = isConsole
-    ? code
-        .split("\n")
-        .flatMap((l) => /^\$ ?(.*)$/.exec(l)?.[1] || [])
-        .join("\n")
-    : code
+  const commands = isConsole ? consoleCommands(code) : code
   const label = title ?? (isConsole ? "Terminal" : canRun ? "Shell" : lang || "Code")
 
   return (
