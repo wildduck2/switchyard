@@ -17,14 +17,27 @@ import { useEffect, useRef, useState } from "react"
  * return <pre {...scroll} className="overflow-x-auto">…</pre>
  * ```
  */
+/** the four numbers that decide whether a box has content outside itself */
+export type Extent = { scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number }
+
+/**
+ * Whether a box's content reaches past the box, in either direction.
+ *
+ * The slack matters: a sub-pixel device ratio, a border rounded to a fraction or a scrollbar
+ * measured a hair wide all leave a difference of less than a pixel on a box that fits perfectly,
+ * and treating that as overflow would hand a tab stop to every table on the page.
+ */
+export function overflows(m: Extent) {
+  return m.scrollWidth - m.clientWidth > 1 || m.scrollHeight - m.clientHeight > 1
+}
+
 export function useScrollable<T extends HTMLElement>(label: string) {
   const ref = useRef<T>(null)
   const [scrollable, setScrollable] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (!el || typeof ResizeObserver === "undefined") return
-    // a scrollbar of its own takes a fraction of a pixel, so compare with a little room
-    const measure = () => setScrollable(el.scrollWidth - el.clientWidth > 1 || el.scrollHeight - el.clientHeight > 1)
+    const measure = () => setScrollable(overflows(el))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
