@@ -2,7 +2,7 @@
 id: securing-the-socket-with-tls
 title: Protecting a remote daemon with TLS
 summary: "Some tools cannot use SSH and need the daemon on a TCP port. Unprotected, that port gives root on the host to anyone who reaches it. Learn to make a small certificate authority, give the daemon a server certificate and each client its own, and connect with flags, variables or a context, reading the errors that each missing piece produces."
-minutes: 26
+minutes: 28
 objectives:
   - Explain what an unprotected TCP socket exposes, and when SSH is the simpler choice
   - Create a CA, a server certificate and a client certificate with openssl
@@ -73,6 +73,21 @@ Two ways to reach a daemon safely from elsewhere:
 One CA signs a server certificate for node2 and a client certificate for each client; each side checks the other's against the CA.
 ```
 
+```quiz
+id: tls-startup-delay
+question: "The same daemon restarts in 4 seconds configured for mutual TLS on 2376, and 20 seconds with a plain `tcp://0.0.0.0:2375`. What is the extra sixteen seconds?"
+options:
+  - text: "A deliberate delay the daemon adds so the deprecation notice is noticed: \"Startup is intentionally being slowed down to show this message\""
+    correct: true
+  - text: "The cost of binding a second address, which TLS avoids by reusing the socket"
+    why: "Both configurations bind a TCP address. Binding is not what takes sixteen seconds."
+  - text: "Certificate parsing, which the TLS run does once and caches"
+    why: "The TLS run is the *fast* one. The slow run has no certificates to parse."
+  - text: "A scan for other daemons on the port, done only when TLS is off"
+    why: "No such scan exists; the daemon's own log says what the pause is for."
+explain: "The daemon cannot refuse to start without breaking existing setups, so it makes the configuration annoying and says why - and `--tls=false` explicitly overrides the slowdown. The notice's last sentence is the part to plan around: \"In future versions this will be a hard failure preventing the daemon from starting!\""
+```
+
 ## A CA and two certificates
 
 Everything here is made on node1 with openssl. The CA's key signs certificates, so it stays where you made it; node2 gets the CA's certificate, never its key.
@@ -139,6 +154,21 @@ Read them as four different failures, because they are:
 Every one of these is the daemon refusing a connection, which is what hardening looks like from the
 outside: a short, unhelpful-looking error and no access.
 
+```quiz
+id: tls-eku-server-as-client
+question: "A client offers node2's own `server-cert.pem` and `server-key.pem` as its client certificate. The CA signed it and the key matches, yet the daemon answers `remote error: tls: bad certificate`. Why?"
+options:
+  - text: "That certificate carries `extendedKeyUsage = serverAuth`, so it is not valid as a client certificate however correctly it was signed"
+    correct: true
+  - text: "A certificate may only be used by the host named in its CN, and the CN is node2"
+    why: "The name is checked against what the *client* connects to, not against who presents a client certificate."
+  - text: "The server will not accept a copy of its own certificate, as a loop-prevention measure"
+    why: "There is no such rule. Any certificate with `clientAuth` signed by the trusted CA is accepted, including one made on the same machine."
+  - text: "The key was `chmod 0400`, so the client could not read it"
+    why: "An unreadable key gives a local error before any handshake, not a refusal from the server."
+explain: "Three fields decide whether this setup works: `extendedKeyUsage` separates server certificates from client ones, `subjectAltName` must list every name *or address* clients use - a client connecting by IP to a `DNS:node2`-only certificate fails - and `keyUsage` on the CA, which Docker's own recipe omits and Python 3.13 rejects with `CA cert does not include key usage extension`."
+```
+
 ## The daemon's side
 
 Copy the CA certificate and node2's certificate and key to node2, and tell the daemon to require client certificates:
@@ -160,6 +190,21 @@ scp ca.pem server-cert.pem server-key.pem node2:/etc/docker/tls/
 ```
 
 Keep the Unix socket in `hosts`, or local commands on node2 stop working. `tlsverify` is the setting that matters: `tls` alone encrypts but accepts any client. On a systemd host, the `-H fd://` in `docker.service` conflicts with `hosts`, as [[engine-administration]] showed, so set the TCP address in a drop-in instead. Then restart node2's daemon.
+
+```quiz
+id: tls-certificate-required
+question: "Two of the four failures in this lesson differ by one word: `tls: bad certificate` and `tls: certificate required`. What distinguishes them?"
+options:
+  - text: "`bad certificate` means a certificate was offered and rejected on its contents; `certificate required` means nothing acceptable was offered at all, which is what a certificate from the wrong CA looks like to the daemon"
+    correct: true
+  - text: "`bad certificate` comes from the client and `certificate required` from the server"
+    why: "Both are `remote error:` - sent by the server. That prefix is how you can tell."
+  - text: "`certificate required` means the daemon has `tlsverify` off and wants it on"
+    why: "With `tlsverify` off the daemon would accept the connection. The demand for a certificate is `tlsverify` working."
+  - text: "They are the same refusal, reported differently by different client versions"
+    why: "They are produced by two different client configurations against one daemon in this lesson."
+explain: "A certificate signed by an untrusted CA cannot be evaluated against the CA the daemon was told to trust, so from the daemon's side the client presented nothing usable. `curl -k` with no certificate at all ends differently again, as exit 56, because the server asks and then closes."
+```
 
 ## The client's side
 
