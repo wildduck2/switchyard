@@ -562,7 +562,7 @@ Status:           running
 BuildKit version: v0.32.2
 ```
 
-`create` prints the builder's name. `inspect --bootstrap` connects to it: the builder `remote` has one node, `remote0`, at the address from the variable. `BuildKit version: v0.32.2` is the daemon in the container, not the Engine's embedded v0.33.0.
+`create` prints the builder's name. `inspect --bootstrap` connects to it: the builder `remote` has one node, `remote0`, at the address from the variable. `BuildKit version: v0.32.2` is the daemon in the container, not the Engine's embedded v0.33.0. The number is the reading from the day this was captured: `buildx-stable-1` is a moving tag, and *Buildx, BuildKit, and builders* shows how to read what it holds now. What does not move is that the two BuildKits are unrelated, and the container's can be ahead of the Engine's.
 
 "If you specify both the `BUILDKIT_HOST` environment variable and a positional argument, the argument takes priority" (from the docs). Here the variable points at port 9, where nothing listens, and the argument at the real daemon:
 
