@@ -189,6 +189,13 @@ $ docker mcp oauth ls
 Get "http://localhost/apps": dial unix /root/.docker/desktop/tools.sock: connect: no such file or directory
 ```
 
+`oauth` has two more subcommands beside `ls`, and both name an app rather than a server:
+`docker mcp oauth authorize <app>`, which takes `--open-browser` to open the authorization URL for
+you and `--scopes` to ask for particular scopes space-separated, and
+`docker mcp oauth revoke <app>` to hand the grant back. They need the same `tools.sock` that `ls`
+could not find here, so they are Desktop-side commands - the browser step happens on the machine
+you sit at, which is why a remote or headless host cannot complete one.
+
 `docker pass` is the secret store's own CLI plugin, which Desktop installs. Without it, a gateway reads secrets from a file instead, as the next lesson shows. The docs also note that "MCP Gateway as part of Docker AI Governance is an invite-only feature" (from the docs); the gateway in this module is the open one in the plugin.
 
 ### Features behind a flag

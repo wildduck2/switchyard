@@ -106,6 +106,7 @@ Run 'docker extension COMMAND --help' for more information on a command.
 - **`install IMAGE[:TAG]`** installs an extension from its image; `-f` or `--force` skips the confirmation.
 - **`update`** removes and reinstalls it. For an extension installed from the CLI, give the new tag: after `docker extension install john/my-extension:0.0.1`, run `docker extension update john/my-extension:0.0.2`. `-f` skips the confirmation.
 - **`rm EXTENSION`** removes it; `uninstall` and `remove` are aliases.
+- **`share IMAGE:[TAG]`** prints nothing to a registry: it "generate[s] a URL to distribute an extension. Clicking on this link will display the extension in Docker Desktop, allowing an easy install" (from the help). The extension still has to be pushed somewhere Desktop can pull it from; `share` only produces the link that opens Desktop at it.
 - **`ls`** lists installed extensions. The docs show its columns:
 
 ```console
