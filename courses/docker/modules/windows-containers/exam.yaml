@@ -427,6 +427,136 @@ questions:
       - "Windows nodes ignore Placement.Platforms"
     explain: "`docker service create` copies the index's platforms into `Placement.Platforms` without `os.version`. A label such as `winbuild=26100` and `--constraint node.labels.winbuild==26100` keep it on the right nodes."
 
+  - id: e-driver-discovery
+    question: "Two containers on the same Windows host must find each other by name. Which drivers give them that, according to Microsoft's service discovery table?"
+    options:
+      - "All five, since HNS runs the DNS for every driver"
+      - text: "`nat` and `overlay` have local discovery; `transparent` has none, and `l2bridge` only with kube-dns"
+        correct: true
+      - "Only `overlay`, because discovery is a swarm feature"
+      - "`transparent` and `l2bridge`, which share the host's own DNS"
+    explain: "It is the single most surprising row of that table: `transparent` puts containers on the physical network with real addresses and still gives them no way to resolve one another. A transparent network is for reaching things, not for finding them."
+
+  - id: e-ipam-by-driver
+    question: "Where does a container's IP address come from on a `transparent` network, compared with `nat`?"
+    options:
+      - "Both from HNS, which owns every Windows network's addressing"
+      - text: "`nat` gets dynamic allocation and assignment by the Host Network Service; `transparent` takes a static address or one from the physical network's own DHCP server"
+        correct: true
+      - "Both from the Docker daemon's IPAM driver, as on Linux"
+      - "`transparent` from HNS and `nat` from the daemon's embedded pool"
+    explain: "The four patterns in Microsoft's IPAM table: HNS for `nat` and `l2bridge`; static or external DHCP for `transparent`; Docker's swarm-managed prefixes assigned through HNS for `overlay`; and \"from plugin\" for `l2tunnel`. Which one applies decides who you ask when an address is wrong."
+
+  - id: e-windowsshim-interface
+    question: "`docker network create -d transparent -o com.docker.network.windowsshim.interface=\"Ethernet 2\" …` - what exactly goes in that value?"
+    options:
+      - "The adapter's description string, as Device Manager shows it"
+      - text: "The adapter's **Name** as PowerShell's `Get-NetAdapter` prints it, which is the physical adapter the external vSwitch binds to; several names separated by commas set up Switch Embedded Teaming"
+        correct: true
+      - "The adapter's MAC address, since names are not stable across reboots"
+      - "The vSwitch's name, which must already exist"
+    explain: "The option applies to every driver except `nat`, which needs no physical adapter. It is also why an adapter is a scarce resource: any given adapter can be bound to only one switch at a time."
+
+  - id: e-networkname-option
+    question: "What does `-o com.docker.network.windowsshim.networkname=<name>` do?"
+    options:
+      - "Renames the Docker network, as an alias to `docker network create <name>`"
+      - text: "Sets the name HNS gives the network, which otherwise differs from the name Docker uses - so the two tools can be made to agree"
+        correct: true
+      - "Sets the DNS suffix containers on the network receive"
+      - "Names the external vSwitch that the driver creates"
+    explain: "Without it you debug across two naming schemes: `docker network ls` shows one name and `Get-HnsNetwork` another for the same network. The option is purely for the humans and tools that have to correlate them."
+
+  - id: e-vlanid-trunk
+    question: "You set `-o com.docker.network.windowsshim.vlanid=42` on a transparent network and tagged traffic does not get through. What does Microsoft's page say to check?"
+    options:
+      - "That every container sets the same VLAN id in its own run command"
+      - text: "That the host's physical adapter is in **trunk** mode, so all tagged traffic reaches the vSwitch, with the container's endpoint port in access mode on the correct VLAN"
+        correct: true
+      - "That the VLAN id is below 1006, the Windows limit"
+      - "That the network uses `l2tunnel`, the only driver supporting VLANs outside Azure"
+    explain: "`vlanid` applies to `transparent` and `l2bridge`, and it sets the VLAN for every endpoint on the network rather than per container. The host-side trunk configuration is outside Docker entirely, which is why the failure looks like a Docker problem and is not one."
+
+  - id: e-no-host-network
+    question: "`docker run --network host` is not supported for Windows containers. What follows?"
+    options:
+      - "Nothing practical; `--network nat` behaves identically"
+      - text: "A Windows container always has its own IP stack, so there is no mode in which it shares the host's addresses and ports directly"
+        correct: true
+      - "Ports cannot be published at all, only mapped through NAT rules you write yourself"
+      - "The container shares the host's stack but Docker refuses to say so"
+    explain: "Two neighbours on the same unsupported list change designs as much: no `--internal`, so Docker cannot build you a network without outside access, and no `--opt encrypted`, so a Windows overlay carries VXLAN in the clear. `docker run` also rejects `--ip6` and `--dns-option`."
+
+  - id: e-ipv6-partial
+    question: "Which Windows network drivers support containers communicating over IPv6?"
+    options:
+      - "All of them from Windows Server 2022, when the host has IPv6 enabled"
+      - text: "`l2bridge` from Windows Server 2022, and `transparent` with self-assigned addresses needing no HNS services; NAT and overlay do not support it"
+        correct: true
+      - "Only `overlay`, which tunnels IPv6 inside VXLAN"
+      - "None: Windows containers are IPv4 only"
+    explain: "\"Partial\" is the accurate word, and the two that do not support it are the default driver and the swarm driver - which between them cover most deployments. A design that requires IPv6 end to end therefore constrains the driver first."
+
+  - id: e-firewall-by-isolation
+    question: "Which firewall filters a Windows container's traffic, and how does it differ by isolation mode?"
+    options:
+      - "The host's Windows Firewall in both modes, since the container has no firewall of its own"
+      - text: "Process-isolated containers use the host's Windows Firewall, enlightened with network namespaces, plus VFP; a Hyper-V isolated container has its own kernel and so runs its own instance of Windows Firewall inside the utility VM"
+        correct: true
+      - "VFP alone in both modes, with Windows Firewall bypassed for containers"
+      - "Process isolation uses VFP alone and Hyper-V isolation uses the host's firewall"
+    explain: "Where you change the defaults follows from that, and it is not uniform: Windows Firewall for process isolation on `transparent` and `nat`; both Windows Firewall and VFP for `l2bridge`, `l2tunnel` and `overlay`; VFP alone for Hyper-V isolation on those three. For Hyper-V isolation on `transparent` and `nat`, Microsoft's page says the default port ACLs currently cannot be reconfigured at all."
+
+  - id: e-timezone-virtualized
+    question: "A Windows container shows the wrong time zone. You fix it on the host. What happens?"
+    options:
+      - "The running container picks it up, since it reads the host's registry"
+      - text: "Nothing: the host's zone is inherited only when the container starts, and a later host change does not reach a running container"
+        correct: true
+      - "The container restarts to apply the new zone"
+      - "The container's zone is unaffected because Windows containers always run UTC"
+    explain: "Setting it inside is the fix - `tzutil /s \"<zone name>\"`, or PowerShell's `Set-TimeZone` - and it has a consequence: once set inside, the configuration is virtualized and the container stops referring to the host at all. It needs `SeTimeZonePrivilege`, which `ContainerAdministrator` has, and Nano Server ships neither tool. Linux containers take their zone from `TZ` or `/etc/localtime` in the image instead."
+
+  - id: e-placement-platforms
+    question: "`docker service create` from a Windows image on a Linux-only swarm leaves the task `Pending` with `no suitable node (unsupported platform on 1 node)`. Where did the platform requirement come from?"
+    options:
+      - "The service's default constraint, which matches the manager's own platform"
+      - text: "`service create` looked the tag up in the registry, pinned it to a digest, and copied the platforms out of the image's index into `Spec.TaskTemplate.Placement.Platforms`"
+        correct: true
+      - "The task tried to start on the node and reported the mismatch back to the scheduler"
+      - "The node refused the task, and the scheduler recorded the refusal as a platform constraint"
+    explain: "Nothing ever ran: the requirement was derived at create time, from the index, before scheduling. The digest pinning happens in the same step, which is why `service inspect` shows the image with a digest you never typed."
+
+  - id: e-multi-os-tag-constraint
+    question: "A stack deploys `hello-world:latest`, whose index has both Linux and Windows entries, to a mixed swarm. What is needed to control where it lands?"
+    options:
+      - "Nothing: the scheduler prefers the OS of the node with most free capacity"
+      - text: "An explicit constraint such as `node.platform.os == windows`, because a multi-OS index satisfies either kind of node and the task could otherwise land on either"
+        correct: true
+      - "A `platform:` key on the service, which Compose translates into a placement rule"
+      - "Separate services per OS, since one service cannot target a multi-OS image"
+    explain: "The derived `Placement.Platforms` only *excludes* nodes the image cannot run on, so a multi-OS image excludes nobody. In a stack file the constraint goes under `deploy.placement.constraints` as `- node.platform.os == windows`, and `node.platform.os` works without any labelling because every node already reports its platform."
+
+  - id: e-routing-mesh-dnsrr
+    question: "Microsoft's swarm page suggests publishing a Windows service with `--publish mode=host,target=80` and `--endpoint-mode dnsrr`. What is that working around?"
+    options:
+      - "A limit of 1024 published ports per Windows node"
+      - text: "The routing mesh, which Windows nodes support only from Windows Server 2019 - `mode=host` publishes each task on its own host port, and `dnsrr` makes the service name resolve to the tasks' addresses instead of a virtual IP, leaving an external load balancer to spread the traffic"
+        correct: true
+      - "The absence of overlay networking on Windows, which the routing mesh requires"
+      - "HNS's inability to allocate more than one endpoint per container"
+    explain: "The two halves go together: without the mesh there is no virtual IP worth resolving to, so `dnsrr` hands out the real task addresses and something outside the swarm does the balancing. The same page's other Windows limit is that data-plane encryption is unsupported."
+
+  - id: e-one-switch-per-adapter
+    question: "`docker swarm init` fails on a Windows Server host that already has a working transparent network, and the host has one network adapter. Why?"
+    options:
+      - "Swarm mode requires the `nat` driver, which a transparent network replaces"
+      - text: "Overlay and transparent networks each need an external vSwitch on a host adapter, and any given adapter can be bound to only one switch at a time - so the existing transparent network has already claimed the only one"
+        correct: true
+      - "A Windows host cannot be a swarm manager, only a worker"
+      - "The transparent network's DHCP addresses conflict with the swarm's managed prefixes"
+    explain: "A single-adapter host therefore has to choose. It also explains a confusing symptom order: the failure arrives at `swarm init` or at overlay creation, long after the transparent network that caused it was created and tested successfully."
+
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/exam.
   tasks:
