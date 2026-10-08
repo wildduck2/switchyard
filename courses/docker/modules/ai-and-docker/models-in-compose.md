@@ -2,7 +2,7 @@
 id: models-in-compose
 title: Models in Compose
 summary: "A Compose file can declare the models an application needs next to its services: Compose pulls them, configures them in Model Runner and hands each service the URL and name in environment variables. Write the models element with a context size and engine flags, bind it with the short and long syntax, see what up and down do to the runner, convert it to Kubernetes with Compose Bridge, and build a provider service of your own to see the protocol underneath."
-minutes: 26
+minutes: 29
 objectives:
   - Declare models with the models top-level element, including context_size and runtime_flags
   - Bind a model to a service with the short and long syntax and predict the variable names
@@ -111,6 +111,21 @@ models:
 
 (Parts of `app2` cut.) The short syntax became a map whose entries are `null`: a binding with the default variable names. The flag's value is a quoted string, `"0"`, because every item of `runtime_flags` is a string.
 
+```quiz
+id: runtime-flags-items
+question: "You want llama.cpp started with `--temp 0`. How does that go in `runtime_flags`?"
+options:
+  - text: "As two items, `- \"--temp\"` then `- \"0\"`, because the list is raw command-line arguments"
+    correct: true
+  - text: "As one item, `- \"--temp 0\"`, which the engine splits on the space"
+    why: "Nothing splits it. The engine would receive a single argument spelled `--temp 0`."
+  - text: "As a map, `--temp: 0`, like `environment`"
+    why: "`runtime_flags` is a list of strings, not a mapping."
+  - text: "It does not: `--temp` is set by `context_size` and cannot be passed here"
+    why: "`context_size` is its own attribute; the engine's sampling flags only reach it through `runtime_flags`."
+explain: "\"A list of raw command-line flags passed to the inference engine when the model is started\" (from the docs), so each flag and each value is its own item. `docker compose config` shows the value as the quoted string `\"0\"`, since every item is a string."
+```
+
 ## What up does
 
 ```console
@@ -164,6 +179,36 @@ $ docker compose exec app sh -c 'wget -qO- $LLM_URL/models' | head -c 300
 
 `docker compose down` removes the containers and the network, and leaves the models: `docker model ls -q` listed the same IDs afterwards. Remove them with `docker model rm` when you are done.
 
+```quiz
+id: model-urls-identical
+question: "A service bound to two models gets `LLM_URL` and `EMBEDDER_URL`, and both are `http://172.17.0.1:12434/v1/`. Is that a bug?"
+options:
+  - text: "No. One runner serves every model at one OpenAI-compatible base URL, and the `_MODEL` variable is what selects the model per request"
+    correct: true
+  - text: "Yes: each model should get its own port, and the duplicate means the second binding was ignored"
+    why: "Both bindings are present; `docker inspect` shows all four variables. Models are not served on separate ports."
+  - text: "No, but only because both models are the same size and share an engine"
+    why: "They are different models on different engines' terms; the shared endpoint is the runner's API, not a consequence of their size."
+  - text: "Yes: `/v1/` means the URL is incomplete and the app must append the model name"
+    why: "`/v1/` is the OpenAI base URL an SDK expects. The model name goes in the request body, not the path."
+explain: "The address itself differs between platforms - it is the runner as containers on this Engine reach it, and Desktop's differs - which is the reason to read `LLM_URL` at runtime instead of writing an address into the application."
+```
+
+```quiz
+id: compose-configures-every-up
+question: "The runner forgets model configurations when it restarts. What does that make `docker compose up` worth?"
+options:
+  - text: "It re-applies them: `up` configures every model in the file before starting containers, so the settings come back with the application"
+    correct: true
+  - text: "Nothing: Compose reads configurations but never writes them"
+    why: "The `Configuring` and `Configured` lines in `up`'s output are Compose running `docker model configure`."
+  - text: "Nothing, because Compose stores its settings in the project rather than in the runner"
+    why: "`docker model configure show` lists exactly what Compose wrote, outside any project."
+  - text: "It makes them permanent, since Compose marks them as managed"
+    why: "There is no such mark. They last until the runner forgets them or something else replaces them."
+explain: "`up` pulls and configures every model first, and only then creates the containers, so a container never starts against an unconfigured model. `docker compose down` removes the containers and the network but leaves the models in the store; `docker model rm` is what removes those."
+```
+
 ## Configurations from the docs
 
 The docs give `models` blocks for common cases, all built from the flags of the third lesson:
@@ -179,6 +224,21 @@ The docs give `models` blocks for common cases, all built from the flags of the 
 | Embeddings | 2048 | `--embeddings` |
 
 For the last, the docs say: "When using embedding models with the `/v1/embeddings` endpoint, you must include the `--embeddings` runtime flag for the model to be properly configured" (from the docs). The embedder above had none and Compose stored an empty completion-mode configuration for it; the API lesson's embeddings worked with no configuration at all, so treat the flag as the documented way and test your own model.
+
+```quiz
+id: embeddings-flag
+question: "The docs say an embedding model needs the `--embeddings` runtime flag \"for the model to be properly configured\", yet this course's embeddings worked through `/v1/embeddings` with no configuration at all. What do you do?"
+options:
+  - text: "Set the flag as documented, and test your own model either way, since the behaviour without it is not something to rely on"
+    correct: true
+  - text: "Leave it out: the measurement disproves the documentation"
+    why: "One model answering without it does not make it unnecessary for others, or for later versions."
+  - text: "Set the flag and skip testing, because the documented path is guaranteed"
+    why: "The documented path is the right default, but this lesson just showed the documentation and the behaviour disagreeing."
+  - text: "Use `context_size: 2048` instead, which turns on embedding mode"
+    why: "`context_size` sizes the context. It says nothing about which endpoints the model serves."
+explain: "Compose stored an empty completion-mode configuration for the unflagged embedder, and the endpoint answered anyway. Both facts are in this lesson; the documented flag is the one to write down."
+```
 
 ## Portability and Compose Bridge
 
