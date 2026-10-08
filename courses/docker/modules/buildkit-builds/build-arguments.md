@@ -1009,7 +1009,7 @@ $ docker build --no-cache --build-arg BUILDKIT_SYNTAX=docker/dockerfile:1 .
 
 The argument wins over the broken line, and the build uses `docker/dockerfile:1`.
 
-The reference says `dockerfile.v0` selects "the built-in frontend instead". With BuildKit v0.33.0 in the Engine, and v0.32.2 in a `docker-container` builder, it does **not**:
+The reference says `dockerfile.v0` selects "the built-in frontend instead". With BuildKit v0.33.0 in the Engine, and whatever `moby/buildkit:buildx-stable-1` currently holds in a `docker-container` builder, it does **not**:
 
 ```console
 $ docker build --no-cache --build-arg BUILDKIT_SYNTAX=dockerfile.v0 .
