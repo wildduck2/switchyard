@@ -2,7 +2,7 @@
 id: cache-backends
 title: Cache backends
 summary: "The build cache lives inside a builder, so a new CI runner starts every build from nothing. Learn to export the cache with `--cache-to` and import it with `--cache-from`: in a registry, inline in the image, or in a local directory. See what `mode=max` adds for multi-stage builds, what happens when a cache is missing, and when the gha, s3 and azblob backends fit."
-minutes: 24
+minutes: 32
 objectives:
   - Explain why a new builder starts with an empty cache, and how exporting the cache helps
   - Export and import cache with the registry, inline and local backends
@@ -99,13 +99,74 @@ $ docker build --progress=plain -t learn/cached:1 \
 #10 DONE 0.1s
 ```
 
-`RUN sleep 8` finished in 0.0s: BuildKit fetched its layer instead of running it. The cache image is not an image you can run. Its config is a BuildKit cache description, with the layers of each step:
+`RUN sleep 8` finished in 0.0s: BuildKit fetched its layer instead of running it.
+
+### The builder that has never built it
+
+This is what a registry cache is for, and the three-way comparison is the whole argument. One builder exports; a second builder, created seconds earlier and holding nothing, imports; a third builds the same context with no cache at all:
 
 ```console
-$ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
-    localhost:5000/v2/learn/cached/manifests/buildcache | jq -r .config.mediaType
-application/vnd.buildkit.cacheconfig.v0
+$ docker buildx du --builder cb2 | tail -1
+Total:		0B
 ```
+
+| Builder | Cache | Time | `CACHED` steps |
+| --- | --- | --- | --- |
+| `cb1`, new, `--cache-to` | writes it | 12s | 0 |
+| `cb2`, new, `--cache-from` | reads cb1's | **1s** | **5** |
+| `cb3`, new, nothing | - | 11s | 0 |
+
+`cb2` had an empty cache by every local measure and still skipped five steps, because the cache it used is in the registry. That is the answer to the previous lesson's finding that builders never share: they do not share a volume, and they do not need to. A CI runner that is destroyed after every job is `cb2` every time.
+
+The import shows in the log as its own step, before anything is built:
+
+```console
+#4 importing cache manifest from localhost:5000/learn/cached:bc
+#4 DONE 1.5s
+```
+
+1.5s to fetch the manifest, against the 8 seconds of the step it skipped. The trade is bandwidth for compute, and it is worth making only when the cached steps cost more than the download.
+
+### What the cache ref is
+
+The cache image is not an image you can run. Its config is a BuildKit cache description, with the layers of each step:
+
+```console
+$ crane manifest localhost:5000/learn/cached:bc | jq -c '{mediaType, blobs: (.layers|length), config: .config.mediaType}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","blobs":6,"config":"application/vnd.buildkit.cacheconfig.v0"}
+```
+
+A registry serves it like any other manifest, and `docker buildx imagetools inspect` reads it:
+
+```console
+$ docker buildx imagetools inspect localhost:5000/learn/cached:bc
+Name:      localhost:5000/learn/cached:bc
+MediaType: application/vnd.oci.image.manifest.v1+json
+Digest:    sha256:077d114efdb44a9ed41b85d483303fd2f5a526ff2a890e705fadf0e416a7eadc
+```
+
+But the Engine cannot unpack it, because the config does not describe a root filesystem:
+
+```console
+$ docker pull localhost:5000/learn/cached:bc
+4b0403f1e6de: Download complete
+failed to unpack image on snapshotter overlayfs: mismatched image rootfs and manifest layers
+$ echo $?
+1
+```
+
+The blobs download and then the unpack fails - so a `docker pull` of a cache ref costs you the bandwidth and gives you nothing. Keep cache refs in their own repository, or at least under a tag nobody will mistake for a release, because the error message does not say "this is a build cache".
+
+Advice written for older BuildKit tells you to add `image-manifest=true,oci-mediatypes=true`, for registries that reject a manifest **list** where they expect an image. Check before adding it, because on BuildKit v0.33 a plain export already is an image manifest:
+
+```console
+$ crane manifest localhost:5000/learn/cached:bc | jq -r .mediaType
+application/vnd.oci.image.manifest.v1+json
+$ crane manifest localhost:5000/learn/cached:im | jq -r .mediaType
+application/vnd.oci.image.manifest.v1+json
+```
+
+`:bc` was exported with neither option and `:im` with both, and they agree. The options are harmless and still needed against older builders, but the thing to measure is your registry's answer, not the flag.
 
 In CI, a build usually does both, reading the last run's cache and writing its own back to the same ref:
 
@@ -276,12 +337,20 @@ explain: A cache import that fails is logged and skipped, so the build succeeds,
 ## gha, s3 and azblob
 
 - **`gha`** stores cache in GitHub Actions' own cache service. In a workflow, with `docker/setup-buildx-action` and `docker/build-push-action`, it is `cache-from: type=gha` and `cache-to: type=gha,mode=max`. Buildx needs the runner's cache token and URL, which the actions provide. Outside Actions, `type=gha` is skipped without a word: no export step, no error. `scope=NAME` keeps the caches of several images apart. GitHub limits cache storage per repository and evicts old entries.
-- **`s3`** and **`azblob`** store cache in an Amazon S3 bucket or Azure Blob Storage, with `bucket`, `region` and `name`, or `account_url` and `name`, plus the cloud's credentials. The `docker` driver has neither:
+- **`s3`** and **`azblob`** store cache in an Amazon S3 bucket or Azure Blob Storage, with `bucket`, `region` and `name`, or `account_url` and `name`, plus the cloud's credentials. The `docker` driver has neither, and the error says so in a way worth learning to read. The same two `--cache-to` values, with no options, on each driver:
 
 ```console
-$ docker build --cache-to type=s3,region=us-east-1,bucket=learn -t learn/cached:1 .
+$ docker buildx build --builder cb1 --cache-to type=s3 -t app:x .
+ERROR: failed to build: failed to solve: failed to configure s3 cache exporter: bucket ($AWS_BUCKET) not set for s3 cache
+$ docker buildx build --builder cb1 --cache-to type=azblob -t app:x .
+ERROR: failed to build: failed to solve: failed to configure azblob cache exporter: failed to create azblob config: either ${BUILDKIT_AZURE_STORAGE_ACCOUNT_URL} or account_url attribute is required for azblob cache
+$ docker buildx build --cache-to type=s3 -t app:x .
 ERROR: failed to build: failed to solve: unknown cache exporter: "s3"
+$ docker buildx build --cache-to type=azblob -t app:x .
+ERROR: failed to build: failed to solve: unknown cache exporter: "azblob"
 ```
+
+**`unknown cache exporter` means the backend is not compiled into that BuildKit. "`bucket … not set`" means it is, and you have not configured it.** The first is a driver problem, the second a credentials problem, and reaching for the wrong fix wastes an afternoon. Note too that each error names the environment variable it would have read - `$AWS_BUCKET`, `${BUILDKIT_AZURE_STORAGE_ACCOUNT_URL}` - and those are read in the **builder's** environment, not the client's. A `docker-container` builder gets them with `--driver-opt env.AWS_BUCKET=…` at creation, which is also where its credentials go.
 
 Build with a `docker-container` builder, as the previous lesson showed. The `docker` driver supports registry, local and gha cache only with the containerd image store, which Engine 29 uses by default.
 
@@ -304,6 +373,10 @@ pattern: '^docker (buildx )?build --cache-to[ =]type=local,(dest=/tmp/cache,mode
 - **Letting a local cache directory grow for ever.** Export to a new directory and swap it in.
 - **Running `docker pull` on a cache image.** It is not an image: the pull fails with `mismatched image rootfs and manifest layers`.
 - **Using `type=gha` outside GitHub Actions**, where it does nothing.
+- **Believing a fresh CI runner cannot use cache.** An empty builder plus `--cache-from type=registry` skipped five steps in 1s where a cold build took 11s. The cache lives in the registry, not in the runner.
+- **Keeping cache refs in the release repository.** A `docker pull` of one downloads the blobs and then fails to unpack, and nothing in the error says it was a build cache. Use a separate repository.
+- **Reading `unknown cache exporter` as a credentials problem.** It means that BuildKit has no such backend; `bucket … not set` is the credentials one.
+- **Adding `image-manifest=true` because a blog said so.** On BuildKit v0.33 the default export is already an OCI image manifest; check your registry's answer first.
 ```
 
 ## Practice
