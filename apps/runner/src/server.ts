@@ -126,7 +126,13 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
         return
       }
       if (m.protocol !== PROTOCOL) {
-        send(ws, { t: "denied", reason: `This runner speaks protocol ${PROTOCOL}, the app speaks ${m.protocol}. Update both: git pull && bun install` })
+        // Which side is behind is knowable from the two numbers, so say that rather than telling
+        // everyone to update everything: a stale browser tab and an old runner need opposite fixes.
+        const fix =
+          m.protocol > PROTOCOL
+            ? 'Stop the runner and start it again with "bunx switchyard-runner@latest".'
+            : "Reload the page to get the app this runner expects."
+        send(ws, { t: "denied", reason: `This runner speaks protocol ${PROTOCOL}, the app speaks ${m.protocol}. ${fix}` })
         ws.close(4004, "protocol")
         return
       }

@@ -151,7 +151,11 @@ export class Sandbox extends EventEmitter {
 
   private async ensureNow(req: SandboxReq, replace: boolean): Promise<SandboxInfo> {
     const lp = this.profiles.get(req.profile)
-    if (!lp) throw new SandboxError(`This runner has no "${req.profile}" sandbox. Update the runner: git pull && bun install`, "unknown-profile")
+    if (!lp)
+      throw new SandboxError(
+        `This runner has no "${req.profile}" sandbox. Start it again with "bunx switchyard-runner@latest" to get the current profiles.`,
+        "unknown-profile",
+      )
     const p = lp.profile
     if (req.nodes > p.nodes.max) throw new SandboxError(`The ${p.title} sandbox has at most ${p.nodes.max} nodes; this needs ${req.nodes}.`, "too-many-nodes")
     const memory = Math.max(req.memory ?? 0, this.overrides.memory ?? p.resources.memory)

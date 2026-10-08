@@ -164,7 +164,11 @@ class RunnerClient {
       if (ev.code === 4004)
         this.set({
           status: "denied",
-          deniedReason: this.state.deniedReason ?? "The runner speaks another protocol version. Update it: git pull && bun install",
+          // only reached when the close arrived without the runner's own reason, which carries the
+          // two version numbers and so can name the side that is behind; this one cannot
+          deniedReason:
+            this.state.deniedReason ??
+            'The runner speaks another protocol version. Start it again with "bunx switchyard-runner@latest", or reload this page if the runner is the newer one.',
         })
       if (this.state.status === "denied") return
       this.set({ status: "offline" })
