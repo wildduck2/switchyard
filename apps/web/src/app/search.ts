@@ -2,7 +2,7 @@ import type { Course } from "@switchyard/kit/types"
 
 export type SearchKind = "page" | "course" | "module" | "lesson" | "exam"
 
-interface SearchEntry {
+export interface SearchEntry {
   kind: SearchKind
   title: string
   /** where it sits, shown under the title */
@@ -10,6 +10,8 @@ interface SearchEntry {
   /** more text that matches without being shown */
   text: string
   href: string
+  /** which lesson or exam this is, for entries that can be locked */
+  at?: { course: string; module: string; lesson?: string }
 }
 
 const plain = (s: string) => s.replace(/[`*_]/g, "")
@@ -30,9 +32,24 @@ export function searchIndex(courses: Course[]): SearchEntry[] {
       const where = `Module ${i + 1} · ${m.title}`
       out.push({ kind: "module", title: m.title, context: `${c.title} · Module ${i + 1}`, text: plain(m.outcome), href: `#/learn/${c.id}/${m.id}` })
       for (const l of m.lessons)
-        if (l.ready) out.push({ kind: "lesson", title: plain(l.title), context: where, text: plain(l.objective), href: `#/learn/${c.id}/${m.id}/${l.id}` })
+        if (l.ready)
+          out.push({
+            kind: "lesson",
+            title: plain(l.title),
+            context: where,
+            text: plain(l.objective),
+            href: `#/learn/${c.id}/${m.id}/${l.id}`,
+            at: { course: c.id, module: m.id, lesson: l.id },
+          })
       if (m.hasExam)
-        out.push({ kind: "exam", title: `Module ${i + 1} exam`, context: m.title, text: "exam test theory practical", href: `#/learn/${c.id}/${m.id}/exam` })
+        out.push({
+          kind: "exam",
+          title: `Module ${i + 1} exam`,
+          context: m.title,
+          text: "exam test theory practical",
+          href: `#/learn/${c.id}/${m.id}/exam`,
+          at: { course: c.id, module: m.id },
+        })
     })
   }
   return out
