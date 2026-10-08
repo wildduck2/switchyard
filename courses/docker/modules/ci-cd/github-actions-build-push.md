@@ -2,13 +2,14 @@
 id: github-actions-build-push
 title: Build and push with GitHub Actions
 summary: "Docker's actions replace the shell steps of a pipeline with three steps that take inputs: login-action signs in to a registry, setup-buildx-action creates a BuildKit builder, and build-push-action builds and pushes and returns the digest. Learn what each one does and which docker command it stands for, the Git context the build uses unless you give it a path, credentials for Docker Hub and GHCR, what the build action adds on its own, and why actions belong pinned to a commit; then run the real actions with act."
-minutes: 17
+minutes: 25
 objectives:
   - Sign in to Docker Hub, GHCR or another registry with login-action, with credentials from variables and secrets
   - Create a builder with setup-buildx-action, and know what it runs and removes
   - Build and push with build-push-action, and read its digest, imageid and metadata outputs
   - "Know when the build uses the Git context and when to give it `context: .`"
   - Pin actions to a full commit SHA, and keep them current
+  - "Run the build as a check only with `call: check`, which fails the job on a warning"
 sources:
   - title: Docker Build GitHub Actions
     url: https://docs.docker.com/build/ci/github-actions/
@@ -113,6 +114,17 @@ It has three outputs, read as `steps.build.outputs.<name>`:
 | `imageid` | the image ID |
 | `metadata` | the whole metadata file as JSON, as `--metadata-file` writes it |
 
+A step that echoes all three shows them being set and then read:
+
+```console
+[release/docker]     ::set-output:: digest=sha256:6fec31888f36d656a00511491294724736dec517bd0545a6119d465ad377e30a
+[release/docker]     ::set-output:: imageid=sha256:6fec31888f36d656a00511491294724736dec517bd0545a6119d465ad377e30a
+[release/docker]   | digest=sha256:6fec31888f36d656a00511491294724736dec517bd0545a6119d465ad377e30a
+[release/docker]   | imageid=sha256:6fec31888f36d656a00511491294724736dec517bd0545a6119d465ad377e30a
+```
+
+In that run the two are the same string, because the build pushed an index and both names refer to it. Do not build anything on them being equal — `digest` is the one to pass to a deploy or a signature, since that is what it is documented to be.
+
 ## What it builds from
 
 With no `context` input, build-push-action does not read the runner's files at all. It builds from the **Git context** of the commit, the URL `https://github.com/<owner>/<repo>.git#<sha>`, which BuildKit fetches itself. That is why the workflow above has no `actions/checkout` step. It also means a file that an earlier step creates or changes is not in the build.
@@ -175,7 +187,17 @@ Some of what the action does is not in its inputs:
 - **A build summary.** On GitHub, the job's page shows the build's Dockerfile, its duration, cache use and any error, and a build record archive that Docker Desktop's Builds view can import. `DOCKER_BUILD_SUMMARY: false` and `DOCKER_BUILD_RECORD_UPLOAD: false` in the step's `env` turn them off.
 - **Build check annotations.** Warnings from build checks show up as annotations on the run; `DOCKER_BUILD_CHECKS_ANNOTATIONS: false` turns them off.
 
-setup-buildx-action creates a `docker-container` builder, which runs BuildKit in a container of its own and pulls `moby/buildkit:buildx-stable-1` for it. Inputs change that: `driver-opts: image=moby/buildkit:v0.33.0` pins BuildKit, `version:` pins Buildx, `buildkitd-config-inline:` configures BuildKit, and `driver-opts: network=host` puts BuildKit on the runner's network, which a registry on the runner's `localhost` needs.
+setup-buildx-action creates a `docker-container` builder, which runs BuildKit in a container of its own and pulls `moby/buildkit:buildx-stable-1` for it. It prints the command, which is worth reading because it is not only what you asked for:
+
+```console
+[release/docker]     ::group::Creating a new builder instance
+[release/docker]   | [command]/usr/local/bin/docker buildx create --name builder-aaa3b45f-5bb3-409a-91db-80a55f760b23 --driver docker-container --driver-opt network=host --buildkitd-flags --allow-insecure-entitlement security.insecure --allow-insecure-entitlement network.host --use
+[release/docker]   | #1 creating container buildx_buildkit_builder-aaa3b45f-5bb3-409a-91db-80a55f760b230
+[release/docker]   | #1 creating container buildx_buildkit_builder-aaa3b45f-5bb3-409a-91db-80a55f760b230 0.4s done
+[release/docker]   | Driver:        docker-container
+```
+
+The name is a UUID, so two jobs on one runner do not collide. `--driver-opt network=host` is the `driver-opts` input. The two `--allow-insecure-entitlement` flags are the action's own doing: it grants the builder `security.insecure` and `network.host` so that a build asking for them with `allow:` can have them. Nothing uses them unless a build asks, but the builder is created able to say yes. Inputs change that: `driver-opts: image=moby/buildkit:v0.33.0` pins BuildKit, `version:` pins Buildx, `buildkitd-config-inline:` configures BuildKit, and `driver-opts: network=host` puts BuildKit on the runner's network, which a registry on the runner's `localhost` needs.
 
 ## Pinning actions
 
@@ -237,6 +259,47 @@ $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass
 [release/docker]   ✅  Success - Main docker/build-push-action@v7 [4.366350502s]
 [release/docker] 🏁  Job succeeded
 ```
+
+The list of steps is where the actions' tidying-up becomes visible. Every one of the three has a **post** step, and they run in reverse order after the job's own steps:
+
+```console
+$ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass 2>&1 | grep -E 'Run Main |Run Post |Job succeeded'
+[release/docker]  Run Main actions/checkout@v7
+[release/docker]  Run Main Log in to the registry
+[release/docker]  Run Main Set up Docker Buildx
+[release/docker]  Run Main Build and push
+[release/docker]  Run Main What the build returned
+[release/docker]  Run Post Build and push
+[release/docker]  Run Post Set up Docker Buildx
+[release/docker]  Run Post Log in to the registry
+[release/docker]   Job succeeded
+```
+
+That is where login-action signs out and setup-buildx-action removes the builder it made. The builder was a container, so it can be counted:
+
+```console
+$ docker container ls -a --filter name=buildx --format '{{.Names}}' | wc -l
+0
+$ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass >/dev/null 2>&1
+$ docker container ls -a --filter name=buildx --format '{{.Names}}' | wc -l
+0
+```
+
+None before, none after, and one in between — which matters on a self-hosted runner, where a builder left behind would hold its cache and its disk until something removed it.
+
+The `call` input turns the same step into a check that publishes nothing. With a Dockerfile that has `FROM alpine:3.22 as build` and `ENV GREETING hello` in it:
+
+```console
+$ act push -j lint
+[check/lint]   | Check complete, 2 warnings have been found!
+[check/lint]   | WARNING: FromAsCasing - https://docs.docker.com/go/dockerfile/rule/from-as-casing/
+[check/lint]   | WARNING: LegacyKeyValueFormat - https://docs.docker.com/go/dockerfile/rule/legacy-key-value-format/
+[check/lint]     ::error::Check complete, 2 warnings have been found!
+$ echo $?
+1
+```
+
+`call: check` fails the job on a warning, which `--call check` on the command line does not — there, `--check` is the flag that makes warnings fatal. The `::error::` is what puts the message on the run's summary page.
 
 ```command
 id: act-secret
