@@ -26,7 +26,6 @@ function useHighlighted(code: string, lang: string) {
   return html
 }
 
-/** a `console` block: lines starting with "$ " are commands, the rest is output */
 /**
  * One stretch of output, in a box that scrolls sideways on its own.
  *
@@ -50,6 +49,7 @@ function OutputRun({ lines }: { lines: string[] }) {
   )
 }
 
+/** a terminal session: a line under a prompt is a command, and everything else is what came back */
 function ConsoleBody({ code }: { code: string }) {
   const runs = useMemo(() => consoleRuns(code), [code])
   return (
