@@ -34,10 +34,10 @@ resources:
     url: https://docs.docker.com/extensions/extensions-sdk/architecture/security/
     kind: docs
     note: "What an installed extension can reach on your machine."
-  - title: docker/disk-usage-extension
-    url: https://github.com/docker/disk-usage-extension
-    kind: reference
-    note: "The source of the extension taken apart in this lesson."
+  - title: "Disk usage, the extension taken apart in this lesson"
+    url: https://hub.docker.com/extensions/docker/disk-usage-extension
+    kind: tool
+    note: "Its listing on Docker Hub. The source repository docker/disk-usage-extension is no longer published, so the lesson reads the extension out of its image instead."
 ---
 
 ## What an extension is

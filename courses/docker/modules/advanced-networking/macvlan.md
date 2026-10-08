@@ -34,7 +34,7 @@ resources:
     kind: article
     note: "macvlan's modes, and how ipvlan and VLAN links compare, with diagrams."
   - title: "radvd.conf(5)"
-    url: https://man7.org/linux/man-pages/man5/radvd.conf.5.html
+    url: https://manpages.debian.org/stable/radvd/radvd.conf.5.en.html
     kind: reference
     note: "The router advertisement daemon used for the SLAAC example."
 ---

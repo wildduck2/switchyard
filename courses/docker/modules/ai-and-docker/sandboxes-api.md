@@ -27,17 +27,13 @@ sources:
     url: https://docs.docker.com/ai/sandboxes-api/limits/
   - title: SDK cookbook
     url: https://docs.docker.com/ai/sandboxes-api/cookbook/
-  - title: Sandboxes API reference
+  - title: "Sandboxes API reference, the specification this lesson quotes as (from the spec)"
     url: https://docs.docker.com/reference/api/sandboxes/latest/
 resources:
   - title: "@docker/sandboxes on npm"
     url: https://www.npmjs.com/package/@docker/sandboxes
     kind: tool
     note: "The TypeScript SDK. The lesson runs version 0.51.0, and its README is quoted as \"(from the README)\"."
-  - title: "sandboxes-api OpenAPI specification"
-    url: https://github.com/docker/sandboxes-api/blob/main/openapi/sandboxes-v1.openapi.yaml
-    kind: reference
-    note: "Every operation, field and enum the REST API has. Quotes from it are marked \"(from the spec)\"."
   - title: "Community kit catalog"
     url: https://github.com/docker/sbx-kits-contrib
     kind: reference

@@ -26,7 +26,7 @@ resources:
     kind: reference
     note: "What each target and match in Docker's rules does."
   - title: "conntrack(8)"
-    url: https://man7.org/linux/man-pages/man8/conntrack.8.html
+    url: https://manpages.debian.org/stable/conntrack/conntrack.8.en.html
     kind: reference
     note: "Listing, watching and deleting entries in the connection tracking table, with every filter option."
   - title: "conntrack-tools user manual"
