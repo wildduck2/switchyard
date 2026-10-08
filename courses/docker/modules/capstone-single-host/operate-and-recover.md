@@ -2,7 +2,7 @@
 id: operate-and-recover
 title: Operate and recover
 summary: A stack is not done when it starts; it is done when someone else can keep it running. Learn to read the three typical failures of this stack from their symptoms, back up the Redis volume so it can really be restored, and roll back a bad release by digest in one line. The module ends where production begins.
-minutes: 15
+minutes: 26
 objectives:
   - Trace a symptom at the entrypoint to the failing service with `ps`, `logs` and `inspect`
   - Back up a volume consistently and prove the backup restores
@@ -202,7 +202,102 @@ sed -i "s#image: localhost:5000/capstone/api@sha256:[0-9a-f]*#image: localhost:5
 docker compose up -d --wait
 ```
 
-Change the **file**, not just the containers. Starting the old image by hand would work until the next `docker compose up`, which would faithfully redeploy the broken digest. The Compose file is the description of what should run; keep it in version control, and every deployment is a commit and every rollback a `git revert`.
+Here it is, run against the broken release. The deployment that put it there had already failed - `up -d --wait` exits 1 in two seconds, because `web` waits on `api` and `api` never becomes healthy:
+
+```console
+$ docker compose up -d --wait
+ Container capstone-api-1 Waiting
+ Container capstone-api-1 Error dependency api failed to start
+dependency failed to start: container capstone-api-1 is unhealthy
+$ echo $?
+1
+$ docker inspect -f '{{.State.ExitCode}} {{.RestartCount}}' capstone-api-1
+0 3
+$ curl -s -o /dev/null -w '%{http_code}\n' localhost:8100/hits
+502
+```
+
+Now the two lines of the rollback, and what Compose does with them:
+
+```console
+$ docker compose config --images | grep api
+localhost:5000/capstone/api@sha256:3b0e905c947184a804119bb55744dae7ddb0b19e4ddbecdf14024d81578721c0
+$ sed -i "s#image: localhost:5000/capstone/api@sha256:[0-9a-f]*#image: localhost:5000/capstone/api@$good#" compose.yaml
+$ docker compose config --images | grep api
+localhost:5000/capstone/api@sha256:b0a00bce4c100fc4f2697b02778c3e5803c081373bcea1e2409f738b69504581
+$ docker compose up -d --wait
+ Container capstone-web-1 Running
+ Container capstone-cache-1 Running
+ Container capstone-api-1 Recreate
+ Container capstone-api-1 Recreated
+ Container capstone-api-1 Started
+ Container capstone-api-1 Healthy
+ Container capstone-web-1 Healthy
+ Container capstone-cache-1 Healthy
+$ echo $?
+0
+```
+
+Three seconds, and read the first three lines again: **`Running`, `Running`, `Recreate`.** Compose compares each service against the file and touches only what differs, so `web` and `cache` are left exactly as they were - no restart, no dropped connections, no lost Redis data. The counter proves it:
+
+```console
+$ curl -s localhost:8100/hits
+{"hits": 42}
+```
+
+41 before the bad release went out, 42 after the rollback: the data was never in the service that failed. That is the payoff of the volume in Lesson 2 and the internal network in Lesson 3, arriving on the day it matters.
+
+Run the same command again with nothing changed and Compose does nothing at all, in 1.6 seconds, with no `Recreate` line anywhere - which is what makes `docker compose up -d --wait` safe to put in a deployment script that may run twice.
+
+### Why the file, and not the container
+
+Change the **file**, not just the containers. The reason is worth measuring, because there are two ways to hot-fix by hand and they go wrong differently.
+
+**Reusing the service's container name wedges the project.** Remove `capstone-api-1`, start the good digest under that same name, and users are served - by a container Compose did not create and does not recognise. Every deployment after that fails before it starts:
+
+```console
+$ docker compose up -d
+ Container capstone-api-1 Creating
+Error response from daemon: Conflict. The container name "/capstone-api-1" is already in use by container "198184faf2f6…"
+$ echo $?
+1
+```
+
+That is not a transient failure. It happens again on the next deployment, and on the one after the file has been corrected - the project cannot be managed at all until someone removes the container by hand, and whoever does that is probably not the person who made it.
+
+**Using a different name leaves the file lying.** Start the good digest as `api-hotfix` instead, and Compose simply does not see it:
+
+```console
+$ docker compose ps --format '{{.Service}} {{.Status}}'
+cache Up 2 minutes (healthy)
+web Up 2 minutes
+$ docker ps --format '{{.Names}}  {{.Status}}' | grep api
+api-hotfix  Up 2 minutes (healthy)
+```
+
+A stack whose own tooling reports two of its three services. Then the next routine deployment - a colleague adding an unrelated environment variable, a CI job on a schedule - reads the file and does what it says:
+
+```console
+$ docker compose up -d --wait
+ Container capstone-api-1 Started
+ Container capstone-api-1 Error dependency api failed to start
+dependency failed to start: container capstone-api-1 is unhealthy
+$ echo $?
+1
+```
+
+The broken digest is back, because that is what the file said all along. And now two containers answer to the alias `api` on that network, so the proxy's answers depend on which one DNS hands it:
+
+```console
+$ curl -s -o /dev/null -w '%{http_code}\n' localhost:8100/hits
+502
+$ docker compose logs --tail 40 web | grep -c upstream
+3
+```
+
+One more detail from that run, if you ever do need a container to stand in for a service: the hot fix has to join the same networks. Started on `capstone_back` alone it was healthy and unreachable, because `web` proxies to `api` from `capstone_front`, and `/hits` stayed at 502 throughout.
+
+The Compose file is the description of what should run; keep it in version control, and every deployment is a commit and every rollback a `git revert`.
 
 ```quiz
 id: file-is-truth
@@ -220,7 +315,9 @@ explain: Keep the file and the running state in agreement, and the file in versi
 - **Guessing instead of reading logs.** `ps` says which service, `logs` says why.
 - **Backups that were never restored**, discovered to be empty on the day they are needed.
 - **Archiving a live database's files** and trusting the result.
-- **Hot-fixing containers by hand**, so the next deployment undoes the fix or brings the bug back.
+- **Hot-fixing containers by hand**, so the next deployment undoes the fix or brings the bug back. Under the service's own name it is worse: every later `up` fails with `Conflict. The container name … is already in use`, until someone finds and removes it.
+- **Trusting `docker compose ps` to show the stack.** It shows the containers Compose owns. A hand-started replacement is invisible there and visible in `docker ps`.
+- **Assuming a redeployment restarts everything.** `up -d` recreates only the services that differ from the file, which is why a rollback of one service keeps the others' data and connections.
 - **Rolling back to a tag** that someone may already have moved.
 ```
 
