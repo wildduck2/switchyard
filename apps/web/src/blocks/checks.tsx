@@ -3,6 +3,7 @@ import { useState } from "react"
 
 import { clock, useNow } from "@/lib/time"
 import { cn } from "@/lib/utils"
+import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { type CheckOutcome, runCheck } from "@switchyard/kit/grading"
 import type { ItemPatch, ItemState } from "@/progress/store"
@@ -33,6 +34,19 @@ export async function runChecks(checks: Check[], update: (runs: Run[]) => void, 
   return runs.every((r) => r.ok)
 }
 
+/** what a failed check printed, in a box that scrolls and so has to be able to take focus */
+function CheckOutput({ text }: { text: string }) {
+  const scroll = useScrollable<HTMLPreElement>("Check output")
+  return (
+    <pre
+      {...scroll}
+      className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+    >
+      {text}
+    </pre>
+  )
+}
+
 export function CheckResults({ runs }: { runs: Run[] }) {
   if (!runs.length) return null
   return (
@@ -55,11 +69,7 @@ export function CheckResults({ runs }: { runs: Run[] }) {
           {r.state === "done" && !r.ok && (
             <div className="ms-6.5 flex flex-col gap-1 text-xs text-muted-foreground">
               {r.reason && <span>{r.reason}</span>}
-              {r.got && (
-                <pre className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-foreground/80">
-                  {r.got.slice(0, 1200)}
-                </pre>
-              )}
+              {r.got && <CheckOutput text={r.got.slice(0, 1200)} />}
             </div>
           )}
         </li>

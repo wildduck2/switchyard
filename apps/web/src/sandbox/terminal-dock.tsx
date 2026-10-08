@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
 import type { ProfileInfo } from "@switchyard/kit/protocol"
+import { useScrollable } from "@/lib/use-scrollable"
 import { ConnectSteps, CopyButton, StatusDot, useSandbox } from "./sandbox-status"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
@@ -124,6 +125,8 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const node = nodes.includes(tab) ? tab : 1
   const busy = sb.state.sandbox.phase === "resetting" || sb.state.sandbox.phase === "starting" || sb.state.sandbox.phase === "building"
   const failed = sb.state.sandbox.phase === "error"
+  // called whichever branch renders; the box only takes focus while it actually overflows
+  const guideLog = useScrollable<HTMLPreElement>("The runner's log")
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
   const pick = (n: number) => {
@@ -219,7 +222,10 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
             <p className="text-sm text-muted-foreground">{sb.detail}</p>
           </div>
           {sb.state.logs.length > 0 && sb.state.status === "connected" && (
-            <pre className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            <pre
+              {...guideLog}
+              className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+            >
               {sb.state.logs.slice(-12).join("\n")}
             </pre>
           )}

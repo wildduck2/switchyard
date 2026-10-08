@@ -2,6 +2,7 @@ import { PlayIcon } from "lucide-react"
 import { useContext, useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
+import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
 import { highlight } from "./highlight"
@@ -28,8 +29,12 @@ function useHighlighted(code: string, lang: string) {
 /** a `console` block: lines starting with "$ " are commands, the rest is output */
 function ConsoleBody({ code }: { code: string }) {
   const lines = code.split("\n")
+  const scroll = useScrollable<HTMLPreElement>("Terminal session")
   return (
-    <pre className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed">
+    <pre
+      {...scroll}
+      className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+    >
       {lines.map((l, i) => {
         const cmd = /^\$ ?(.*)$/.exec(l)
         return (
@@ -55,6 +60,9 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   // a page without a sandbox has nothing to run commands in
   const noSandbox = useContext(SandboxReqContext) === null
   const isConsole = lang === "console" || lang === "shellsession"
+  // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
+  const htmlBody = useScrollable<HTMLDivElement>("Code")
+  const plainBody = useScrollable<HTMLPreElement>("Code")
   const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole && !noSandbox
   const ready = sb.ready && runner.nodeReady(node ?? 1)
   const html = useHighlighted(code, isConsole ? "" : lang)
@@ -97,9 +105,18 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
       {isConsole ? (
         <ConsoleBody code={code} />
       ) : html ? (
-        <div className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed [&_pre]:!bg-transparent" dangerouslySetInnerHTML={{ __html: html }} />
+        <div
+          {...htmlBody}
+          className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed [&_pre]:!bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
       ) : (
-        <pre className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed">{code}</pre>
+        <pre
+          {...plainBody}
+          className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+        >
+          {code}
+        </pre>
       )}
     </figure>
   )

@@ -1,6 +1,7 @@
 import { ArrowRightIcon, DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
+import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { courses, examKey, lessonKey } from "@/content"
 import { bestAttempt, progress, useProgress } from "@/progress/store"
@@ -9,6 +10,7 @@ import { Confirm } from "@/blocks/confirm"
 import { ProgressRing, useCourseProgress } from "@/blocks/status"
 
 function CourseStats({ course }: { course: Course }) {
+  const scroll = useScrollable<HTMLDivElement>("Progress by module")
   const p = useCourseProgress(course)
   const rows = useProgress((s) =>
     course.modules
@@ -53,7 +55,10 @@ function CourseStats({ course }: { course: Course }) {
           </p>
         </div>
       </div>
-      <div className="overflow-x-auto rounded-lg border">
+      <div
+        {...scroll}
+        className="overflow-x-auto rounded-lg border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      >
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-start text-xs text-muted-foreground">
             <tr>
