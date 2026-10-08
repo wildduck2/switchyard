@@ -27,7 +27,7 @@ It needs Docker running and Bun 1.3 or newer. On start it removes nodes, caches,
 | --- | --- | --- |
 | `--port <n>` | `4839` | port on `127.0.0.1` |
 | `--origin <url>` | localhost only | also accept the app from this origin; repeatable |
-| `--app-url <url>` | `http://localhost:5173` | the app address used in the pairing link |
+| `--app-url <url>` | the `--origin`, if exactly one is given, else `http://localhost:5173` | the app address used in the pairing link |
 | `--memory <MiB>` | the profile's | memory per node |
 | `--cpus <n>` | the profile's | CPUs per node |
 | `--ports <list>` | the profile's | node 1 ports published on `127.0.0.1`, for example `8080-8089,9090` |

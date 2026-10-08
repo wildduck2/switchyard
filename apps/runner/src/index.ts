@@ -21,7 +21,9 @@ import { loadProfiles } from "./profiles"
 import { Sandbox } from "./sandbox"
 import { startServer } from "./server"
 
-const VERSION = "0.1.0"
+// from package.json, so the version the runner reports can never drift from the one that was
+// published; the bundler inlines it, so dist/runner.js carries no read at startup
+import { version as VERSION } from "../package.json"
 
 const HELP = `Switchyard sandbox runner ${VERSION}
 
@@ -31,7 +33,8 @@ Options:
   --port <n>          port on 127.0.0.1 (default ${DEFAULT_RUNNER_PORT})
   --origin <url>      also accept the app from this origin (repeatable), for example
                       https://switchyard.vercel.app. localhost is always accepted.
-  --app-url <url>     app address used in the pairing link (default http://localhost:5173)
+  --app-url <url>     app address used in the pairing link (default: the --origin, if
+                      exactly one is given, else http://localhost:5173)
   --memory <MiB>      memory per sandbox node (default: the profile's)
   --cpus <n>          CPUs per sandbox node (default: the profile's)
   --ports <list>      node 1 ports published on 127.0.0.1, e.g. 8080-8089,9090
@@ -76,7 +79,7 @@ async function main() {
     options: {
       port: { type: "string", default: String(DEFAULT_RUNNER_PORT) },
       origin: { type: "string", multiple: true, default: [] },
-      "app-url": { type: "string", default: "http://localhost:5173" },
+      "app-url": { type: "string" },
       memory: { type: "string" },
       cpus: { type: "string" },
       ports: { type: "string" },
@@ -135,7 +138,10 @@ async function main() {
     process.exit(1)
   }
 
-  const appUrl = values["app-url"].replace(/\/$/, "")
+  // A learner who passes --origin is using the app at that address, so that is where the pair
+  // link has to point; printing localhost:5173 at them hands them a dead link. An explicit
+  // --app-url still wins, for the case of several origins or a non-obvious one.
+  const appUrl = (values["app-url"] ?? (origins.length === 1 ? origins[0] : "http://localhost:5173")).replace(/\/$/, "")
   console.log(`
 ${c.bold("Switchyard sandbox runner")} ${c.dim(VERSION)}
   Docker        ${engine.Version} ${c.dim(`at ${docker.describe()}`)}
