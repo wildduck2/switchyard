@@ -2,7 +2,7 @@
 id: daemon-json
 title: Configuring the daemon with daemon.json
 summary: "Every host-wide setting of Docker Engine lives in one file, /etc/docker/daemon.json, or in flags on dockerd's command line. Learn how the two combine, how to check a file before the daemon reads it, which settings a reload applies while containers keep running, and how to bring back a daemon that a bad edit stopped from starting."
-minutes: 16
+minutes: 24
 objectives:
   - Write daemon.json keys from dockerd flags, and avoid setting one option in both places
   - Check a configuration with `dockerd --validate` before restarting
@@ -201,11 +201,74 @@ $ docker info -f '{{.Debug}} {{.Labels}}'
 true [env=lab]
 ```
 
-Three details a reload hides:
+Three details a reload hides. Each one is worth doing once, because none of them produces a complaint.
 
-- **Options outside the list are ignored without a word.** Change `log-opts` or `proxies` and reload, and the log still says `Reloaded configuration`; `docker info` shows the old values until a restart.
-- **Deleting a key keeps its current value.** Remove `"debug": true` and reload, and debug stays on, because a reload changes only what the file sets. Set the value you want, `"debug": false` or `"labels": []`, or restart.
-- **A broken file changes nothing.** The log says `Error reloading configuration` with the same message as `--validate`, and the daemon carries on with what it had. A restart with that file would not start at all.
+**Options outside the list are ignored without a word.** `log-opts` changed from `5m` to `77m`, then a reload:
+
+```console
+$ sandbox-dockerd reload
+$ sandbox-dockerd logs 3
+time="…" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
+time="…" level=info msg="Reloaded configuration" config="{\"labels\":[\"env=lab\"],\"pidfile\":…"
+$ docker run -d --name lt alpine:3.22 sleep 30 >/dev/null
+$ docker inspect -f '{{json .HostConfig.LogConfig}}' lt
+{"Type":"json-file","Config":{"max-size":"5m"}}
+```
+
+A container started *after* the reload still gets `5m`. Only a restart moves it:
+
+```console
+$ sandbox-dockerd restart
+$ docker run -d --name lt alpine:3.22 sleep 30 >/dev/null
+$ docker inspect -f '{{json .HostConfig.LogConfig}}' lt
+{"Type":"json-file","Config":{"max-size":"77m"}}
+```
+
+The one useful thing the log does give you is the whole merged configuration on the `Reloaded configuration` line, which is worth reading when you want to know what the daemon thinks it is running.
+
+**Deleting a key keeps its current value.** A file with no `debug` and no `labels` in it at all:
+
+```console
+$ grep -cE 'debug|labels' /etc/docker/daemon.json
+0
+$ sandbox-dockerd reload
+$ docker info -f '{{.Debug}} {{.Labels}}'
+true [env=lab]
+```
+
+Both are still set, from the file that no longer mentions them. A reload applies what the file says and does not undo what it stopped saying. Writing the values out works:
+
+```console
+$ sandbox-dockerd reload                       # with "debug": false, "labels": []
+$ docker info -f '{{.Debug}} {{.Labels}}'
+false []
+```
+
+So does a restart with the file that merely omits them - `false []` - which is the difference in one line: a restart starts from the file, a reload merges into what is running.
+
+**A broken file changes nothing, and says so only in the log.**
+
+```console
+$ sandbox-dockerd reload; echo $?
+0
+$ sandbox-dockerd logs
+time="…" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
+time="…" level=error msg="Error reloading configuration" error="unable to configure the Docker daemon with file /etc/docker/daemon.json: the following directives don't match any configuration option: debgu"
+$ sandbox-dockerd status
+running, pid 760057
+```
+
+**Exit 0.** The daemon kept its old configuration and carried on serving containers, which is the right behaviour and an easy thing to miss in a script that trusts the status of a reload. Check `docker info`, or run `dockerd --validate` first - the file is still broken, and the next *restart* will not come up.
+
+And the list is real: `registry-mirrors` is on it, so the same change through a reload takes effect at once.
+
+```console
+$ docker info -f '{{json .RegistryConfig.Mirrors}}'
+["http://mirror:5000/"]
+$ sandbox-dockerd reload                       # after adding a second mirror
+$ docker info -f '{{json .RegistryConfig.Mirrors}}'
+["http://mirror:5000/","http://127.0.0.1:5999/"]
+```
 
 ```quiz
 id: reload-what
@@ -239,7 +302,12 @@ $ sandbox-dockerd logs 1
 unable to configure the Docker daemon with file /etc/docker/daemon.json: the following directives don't match any configuration option: debgu
 ```
 
-While the daemon is down, every `docker` command fails with `Cannot connect to the Docker daemon`, and no container is running. Fix the file, run `dockerd --validate` until it says `configuration OK`, then start the daemon: `sandbox-dockerd start`, or `systemctl start docker` on a host. systemd may first need `systemctl reset-failed docker` if you tried too often.
+While the daemon is down, no container is running and every `docker` command fails on the socket that is no longer there:
+
+```console
+$ docker ps
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
+``` Fix the file, run `dockerd --validate` until it says `configuration OK`, then start the daemon: `sandbox-dockerd start`, or `systemctl start docker` on a host. systemd may first need `systemctl reset-failed docker` if you tried too often.
 
 ## Practice
 
