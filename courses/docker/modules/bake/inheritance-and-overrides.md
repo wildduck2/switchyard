@@ -2,7 +2,7 @@
 id: inheritance-and-overrides
 title: Inheritance and overrides
 summary: "Targets in one project share most of their settings. Learn how `inherits` copies settings from other targets and how maps and lists merge, how a later file or `--set` changes a target without editing the Bake file, and in which order all of it is applied."
-minutes: 13
+minutes: 22
 objectives:
   - Share settings between targets with `inherits`, and predict how maps and lists merge
   - Hide helper targets from `--list` with a leading `_`
@@ -112,7 +112,19 @@ $ docker buildx bake --list type=targets,format=json 2>/dev/null
 - In the JSON, a group is marked **`"group": true`**, and a plain target has no such key rather than `false`. A target with no description has no `description` key either, which is why `api` and `app` are a single key each.
 - `_common` is absent from both, as it is from the table.
 
-A `null` does **not** remove an inherited value. `args = { MODE = null }` in `app` still gives the inherited `MODE`, and `tags = null` keeps the inherited tags.
+A `null` does **not** remove an inherited value:
+
+```console
+$ cat null.hcl
+target "app" {
+  args = { MODE = null }
+  tags = null
+}
+$ docker buildx bake -f docker-bake.hcl -f null.hcl --print app | jq -c '.target.app | {args, tags}'
+{"args":{"MODE":"prod","MSG":"app"},"tags":["inh/app:1"]}
+```
+
+`MODE` is still `prod` and the tags are still there. A `null` is not "no value", it is "nothing to say about this key", which is what a merge of two maps does with it. To stop inheriting something, take it out of the shared target.
 
 ```quiz
 id: merge
@@ -152,7 +164,27 @@ $ docker buildx bake --print ab 2>/dev/null | jq -c '.target.ab | {args, tags}'
 {"args":{"A":"a","B":"b","X":"b"},"tags":["b:1"]}
 ```
 
-With `inherits = ["b", "a"]`, `X` is `"a"` and the tag is `a:1`. Inheritance chains too: a target that inherits `ab` gets everything `ab` got. A missing parent stops Bake with `ERROR: failed to find target nope`.
+Swap the order and the two contested keys swap with it, while the uncontested ones do not move:
+
+```console
+$ docker buildx bake -f multi.hcl --print ba | jq -c '.target.ba | {args, tags}'
+{"args":{"A":"a","B":"b","X":"a"},"tags":["a:1"]}
+```
+
+`A` and `B` are in both results because no one competes for them; `X` and `tags` follow whichever parent is last. Inheritance chains too — a target that inherits `ab` gets everything `ab` got, and can add to it:
+
+```console
+$ docker buildx bake -f multi.hcl --print chain | jq -c '.target.chain | {args, tags}'
+{"args":{"A":"a","B":"b","C":"c","X":"b"},"tags":["b:1"]}
+```
+
+A missing parent stops Bake before anything is built:
+
+```console
+$ docker buildx bake -f nope.hcl --print x
+#1 DONE 0.0s
+ERROR: failed to find target nope
+```
 
 `inherits` can hold a variable, so one setting picks a whole group of attributes:
 
@@ -175,7 +207,14 @@ target "app" {
 }
 ```
 
-`PROFILE=_dev docker buildx bake app` builds with `MODE=dev`.
+```console
+$ docker buildx bake -f prof.hcl --print app | jq -c '.target.app.args'
+{"MODE":"prod"}
+$ PROFILE=_dev docker buildx bake -f prof.hcl --print app | jq -c '.target.app.args'
+{"MODE":"dev"}
+```
+
+One variable, and a whole block of attributes changes with it. This is the readable alternative to a `MODE` variable threaded through every target that needs it.
 
 ## From the command line: `--set`
 
@@ -195,13 +234,62 @@ $ docker buildx bake --set app.args.MODE=debug --set app.tags=inh/app:dbg --prin
 | `*.platform=linux/arm64` | every target; `a*` every target whose name starts with `a` |
 | `app.no-cache=true`, `app.output=type=docker` | any other key, such as `pull`, `dockerfile`, `context`, `cache-to` |
 
-Three details:
+Each row of that table is one `--print` away from being a fact rather than a claim:
 
-- The key for platforms is **`platform`**, singular. `app.platforms=…` fails with `ERROR: unknown key: platforms`.
-- `+=` works on lists only. `app.args+=X=1` fails with `args requires name`; use `app.args.X=1`.
-- The pattern matches targets, not groups. `--set all.args.MODE=x` for a group `all` fails with `could not find any target matching 'all'`.
+```console
+$ docker buildx bake --set app.tags=x:1 --set app.tags=x:2 --print app | jq -c '.target.app.tags'
+["x:1","x:2"]
+$ docker buildx bake --set app.tags+=x:2 --print app | jq -c '.target.app.tags'
+["inh/app:1","x:2"]
+$ docker buildx bake --set app.no-cache=true --set app.output=type=docker --print app | jq -c '.target.app | {"no-cache": .["no-cache"], output}'
+{"no-cache":true,"output":[{"type":"docker"}]}
+```
 
-`--set` on a shared target reaches every target that inherits it, but not a key a target sets itself. `--set _common.args.MODE=x` changes `MODE` in `app` and `api`, while `--set _common.args.MSG=x` leaves `app`'s own `MSG = "app"`.
+Two `--set` for the same list add up; `+=` adds to what the file already had. The difference is which list you are adding to, and `--print` is how you tell them apart without a build.
+
+The patterns match on the name, as a glob and not a prefix rule:
+
+```console
+$ for pat in 'app*' 'api*' 'a*'; do docker buildx bake --set "$pat.args.MODE=hit" --print all | jq -c '[.target | to_entries[] | {(.key): .value.args.MODE}]'; done
+[{"api":"prod"},{"app":"hit"}]
+[{"api":"hit"},{"app":"prod"}]
+[{"api":"hit"},{"app":"hit"}]
+$ docker buildx bake --set '*.platform=linux/arm64' --print all | jq -c '[.target | to_entries[] | {(.key): .value.platforms}]'
+[{"api":["linux/arm64"]},{"app":["linux/arm64"]}]
+```
+
+The targets that do not match keep the file's value, `prod`, which is the proof that the pattern was applied and not simply ignored.
+
+Three details, each of which announces itself:
+
+```console
+$ docker buildx bake --set app.platforms=linux/arm64 --print app
+ERROR: unknown key: platforms
+$ docker buildx bake --set app.args+=X=1 --print app
+ERROR: invalid key app.args+, args requires name
+$ docker buildx bake --set all.args.MODE=x --print all
+ERROR: could not find any target matching 'all'
+```
+
+- The key for platforms is **`platform`**, singular, even though the value is a list and `--print` shows it back as `platforms`.
+- `+=` works on lists only; a map needs the key named, `app.args.X=1`.
+- The pattern matches targets, not groups — `all` here is a group. `*` reaches the same targets:
+
+```console
+$ docker buildx bake --set '*.args.MODE=x' --print all | jq -c '[.target | to_entries[] | {(.key): .value.args.MODE}]'
+[{"api":"x"},{"app":"x"}]
+```
+
+`--set` on a shared target reaches every target that inherits it, but not a key a target sets itself:
+
+```console
+$ docker buildx bake --set _common.args.MODE=fromset --print all | jq -c '[.target | to_entries[] | {(.key): .value.args}]'
+[{"api":{"MODE":"fromset","MSG":"common"}},{"app":{"MODE":"fromset","MSG":"app"}}]
+$ docker buildx bake --set _common.args.MSG=fromset --print all | jq -c '[.target | to_entries[] | {(.key): .value.args.MSG}]'
+[{"api":"fromset"},{"app":"app"}]
+```
+
+`MODE` reached both, because neither target sets it. `MSG` reached `api` and stopped at `app`, which has its own. The order in "The whole order" below is why: `--set` on `_common` is still only step 1 of four for `app`, and `app`'s own block is step 2.
 
 ```quiz
 id: set-platform
