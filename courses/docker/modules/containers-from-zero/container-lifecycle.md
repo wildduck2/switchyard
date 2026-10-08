@@ -2,11 +2,12 @@
 id: container-lifecycle
 title: Listing, stopping, starting, and removing
 summary: "Containers move through seven states. Make five of them on purpose, list and filter them, time docker stop against nginx, sleep, --init and a trap, read the signals in docker events, send SIGHUP, restart, wait for an exit code, and clean up with rm and prune."
-minutes: 32
+minutes: 37
 objectives:
   - List running containers and all containers, and filter the list
   - Stop a container gracefully, explain why some take 10 seconds and end with 137, and fix it with --init, --stop-signal or a handler
   - Start, restart, pause, kill and signal containers, and wait for an exit code
+  - Explain what checkpointing a container is, and the two things a daemon needs before it can
   - Remove one container, a running one, or every stopped one
 sources:
   - title: docker container ls
@@ -423,6 +424,62 @@ options:
   - The container restarts
 explain: "`docker kill` only delivers a signal. What happens next is up to the program: nginx treats SIGHUP as reload."
 ```
+
+## Checkpoint and restore, which this daemon will not do
+
+There is a fourth thing you can do to a running container besides stopping, killing and pausing it:
+write its memory to disk, and start it again later from exactly that moment. It is called
+checkpointing, and it is the one lifecycle operation this lab cannot perform - which is worth seeing,
+because the refusal tells you what it needs:
+
+```console
+$ docker checkpoint
+docker checkpoint is only supported on a Docker daemon with experimental features enabled
+$ docker info 2>/dev/null | grep -i '^ Experimental'
+ Experimental: false
+$ command -v criu || echo absent
+absent
+```
+
+Two separate requirements, and the node has neither. **`experimental`** must be true in the
+daemon's configuration ([[engine-administration]]); until it is, the CLI does not register the
+command family at all, which is why `docker start --help` on this node lists only `-a`, `-i` and
+`--detach-keys`, with no `--checkpoint`. And the daemon needs **CRIU** - Checkpoint/Restore In
+Userspace - which the docs require at "version 2.0 or later", installed separately from Docker.
+
+What it would do, from the CLI reference:
+
+| Command | Does |
+| --- | --- |
+| `docker checkpoint create [OPTIONS] CONTAINER CHECKPOINT` | "Create a checkpoint from a running container" |
+| `docker checkpoint ls CONTAINER` | "List checkpoints for a container" |
+| `docker checkpoint rm CONTAINER CHECKPOINT` | "Remove a checkpoint" |
+
+`create` takes two options: **`--leave-running`**, which keeps the container running after the
+checkpoint is written - without it, checkpointing stops the container, because the default
+assumption is that you are moving it rather than copying it - and **`--checkpoint-dir`**, "use a
+custom checkpoint storage directory", for putting the memory image somewhere other than under the
+container's own directory.
+
+Restoring is not its own command. It is an option on the `start` you already know:
+
+```sh
+docker start --checkpoint CHECKPOINT_ID CONTAINER
+```
+
+So a checkpoint is a *named saved state belonging to a container*, not a free-standing object: `ls`
+and `rm` both take the container first, and the container has to still exist to be restored into.
+That is the difference between this and `docker commit` ([[images-and-registries]]), which gives you
+an image and forgets the process entirely. A checkpoint keeps the running process - its memory,
+its open files, its place in the code - and keeps nothing you could push to a registry.
+
+Two limitations the docs name, both from CRIU rather than Docker: "seccomp is only supported by
+CRIU in very up-to-date kernels", and a container given a terminal with `-t` cannot be
+checkpointed at all - the attempt fails. Between those, the experimental flag, and the separate
+CRIU install, this is a feature to know the shape of rather than one to plan around. It has been
+experimental for its entire life, and the docs' standard warning applies: "Experimental features
+are intended for testing and feedback as their functionality or design may change between releases
+without warning or can be removed entirely in a future release."
 
 ## Removing containers
 
