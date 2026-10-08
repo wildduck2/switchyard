@@ -2,12 +2,13 @@
 id: concepts-map
 title: From Docker to Kubernetes concepts
 summary: "Kubernetes runs the same OCI images you build with Docker, but it describes everything as objects that controllers keep true. Learn how containers, Compose services, published ports, networks, volumes, environment and secrets map to Pods, Deployments, Services, PersistentVolumeClaims, ConfigMaps and Secrets, which parts of an image Kubernetes reads and which it ignores, and which Docker habits do not carry over."
-minutes: 14
+minutes: 21
 objectives:
   - Map containers, Compose services, ports, networks, volumes, configuration and secrets to their Kubernetes objects
   - Explain what a Pod is and why it is not a container
   - Know which parts of an image and a Compose file Kubernetes uses, overrides or ignores
   - Translate docker commands into kubectl commands
+  - Generate Services, ConfigMaps, Secrets and Jobs locally, with no cluster
 sources:
   - title: "Kubernetes: concepts overview"
     url: https://kubernetes.io/docs/concepts/overview/
@@ -168,6 +169,106 @@ explain: "To change only the arguments, set `args: [\"--port\", \"9090\"]`."
 | `docker service scale web=5` | `kubectl scale deploy/web --replicas=5` |
 | `docker service rollback web` | `kubectl rollout undo deploy/web` |
 | `docker events` | `kubectl get events --watch` |
+
+### The same map, written out
+
+`kubectl create` runs its generators locally. With `--dry-run=client -o yaml` it prints the object it would have sent and never contacts a cluster, which makes the table above something to check rather than memorise.
+
+A published port is a Service:
+
+```console
+$ kubectl create service clusterip web --tcp=80:8080 --dry-run=client -o yaml
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: web
+  name: web
+spec:
+  ports:
+  - name: 80-8080
+    port: 80
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: web
+  type: ClusterIP
+status:
+  loadBalancer: {}
+```
+
+- `port` and `targetPort` are the two halves of `-p 80:8080`, and they keep the same meaning: the port callers use, and the port the container listens on.
+- `selector: app: web` is the whole of how a Service finds Pods. It is a label query, not a list — nothing records which Pods belong to it, so Pods can come and go and the Service keeps working.
+- `type: ClusterIP` is reachable inside the cluster only, which makes it the equivalent of Compose's `expose:` rather than `ports:`. Publishing outside is `NodePort` or `LoadBalancer`.
+
+`environment:` becomes a ConfigMap:
+
+```console
+$ kubectl create configmap web-config --from-literal=GREETING=hello --from-literal=MODE=prod --dry-run=client -o yaml
+apiVersion: v1
+data:
+  GREETING: hello
+  MODE: prod
+kind: ConfigMap
+metadata:
+  name: web-config
+```
+
+A Docker secret becomes a Secret, and the difference from a ConfigMap is thinner than the name suggests:
+
+```console
+$ kubectl create secret generic db-auth --from-literal=password=labpass --dry-run=client -o yaml
+apiVersion: v1
+data:
+  password: bGFicGFzcw==
+kind: Secret
+metadata:
+  name: db-auth
+$ echo bGFicGFzcw== | base64 -d
+labpass
+```
+
+The value is base64, which is an encoding and not encryption — anyone who can read the object can read the password, exactly as with a ConfigMap. What a Secret buys is that it is a separate kind, so access to it can be refused separately, and that it is kept out of logs and `describe` output. Encryption at rest is a cluster setting, not something this object does.
+
+A one-off `docker run` that exits becomes a Job:
+
+```console
+$ kubectl create job migrate --image=lab/hello:1 --dry-run=client -o yaml -- /bin/sh -c "echo migrating"
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+spec:
+  template:
+    metadata: {}
+    spec:
+      containers:
+      - command:
+        - /bin/sh
+        - -c
+        - echo migrating
+        image: lab/hello:1
+        name: migrate
+        resources: {}
+      restartPolicy: Never
+status: {}
+```
+
+`restartPolicy: Never` is what makes it a task rather than a service: a Deployment's Pods are restarted forever, and this one is allowed to finish. Note where the arguments went — into `command:`, which *replaces* the image's entrypoint rather than adding to it. That is the second mistake in the list below, and the generator will not warn you about it.
+
+### Where the offline trick stops
+
+Two neighbouring commands look like they should work without a cluster and do not:
+
+```console
+$ kubectl run web --image=lab/hello:1 --port=8080 --dry-run=client -o yaml
+E1008 11:40:09.914478 2575264 memcache.go:265] "Unhandled Error" err="couldn't get current server API group list: Get \"http://localhost:8080/api?timeout=32s\": dial tcp [::1]:8080: connect: connection refused"
+The connection to the server localhost:8080 was refused - did you specify the right host or port?
+$ kubectl apply -f bad.yaml --dry-run=client
+error: error validating "bad.yaml": error validating data: failed to download openapi: Get "http://localhost:8080/openapi/v2?timeout=32s": dial tcp [::1]:8080: connect: connection refused; if you choose to ignore these errors, turn validation off with --validate=false
+```
+
+`kubectl run` asks the API server which version of Pod to generate, and `apply --dry-run=client` validates the file against the server's schema. Both need a cluster in spite of the word `client`, and the second says so: validation is the part that needs downloading. `kubectl create <kind> --dry-run=client` is the one that is genuinely local, which is why every example above uses it.
 
 ```command
 id: kubectl-logs
