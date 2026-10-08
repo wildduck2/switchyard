@@ -2,7 +2,7 @@
 id: emulation-vs-cross-compilation
 title: Emulation and cross-compilation
 summary: "A multi-platform build runs every `RUN` step once per platform, with that platform's programs. Learn how a builder runs code for a CPU it does not have, what emulation costs, and how cross-compiling keeps the slow steps on your own CPU, using the platform arguments BuildKit passes to every stage."
-minutes: 25
+minutes: 33
 objectives:
   - Explain how a builder runs `RUN` steps for another platform, and what emulation costs
   - Read `BUILDPLATFORM` and the `TARGET…` arguments for every platform of a build
@@ -48,12 +48,26 @@ Emulation needs no change to the Dockerfile. Docker Desktop sets it up in its VM
 docker run --privileged --rm tonistiigi/binfmt --install all
 ```
 
-`docker buildx inspect` lists the platforms a builder has found it can run:
+`docker buildx inspect` lists the platforms a builder has found it can run, and the two drivers do not agree:
 
 ```console
 $ docker buildx inspect | grep Platforms
 Platforms:        linux/arm64, linux/amd64, linux/amd64/v2, linux/riscv64, linux/ppc64le, linux/s390x, linux/386
+$ docker buildx inspect emu1 | grep Platforms
+Platforms:        linux/arm64, linux/amd64, linux/amd64/v2, linux/riscv64, linux/ppc64le, linux/s390x, linux/386, linux/arm/v7, linux/arm/v6
 ```
+
+`emu1` is a `docker-container` builder on the same machine, and it claims two platforms the default builder does not: `linux/arm/v7` and `linux/arm/v6`. The obvious conclusion is that the default builder cannot build 32-bit ARM, and it is wrong. The same `RUN uname -m` build, on the builder that does not list it:
+
+```console
+$ docker build -q -f Dockerfile.run --platform linux/arm/v7 -o out-v7 .
+$ cat out-v7/m
+armv7l
+$ echo $?
+0
+```
+
+It worked, and so did `linux/386` (`i686`) and `linux/s390x`. **The list is what the builder reports about itself, not a limit it enforces.** Each entry comes from the emulators BuildKit found registered when it started; the kernel's handlers are the thing that actually decides, they are shared by everything on the host, and a build for a platform missing from the list fails only if no handler takes it. So read the list as a hint about this builder's setup, and test the platform you need rather than trusting or distrusting the line.
 
 An emulated step sees the CPU it emulates. This build writes what `uname -m` says in each platform to a file, and `-o out` exports the files instead of an image, one folder per platform:
 
@@ -83,6 +97,22 @@ amd64, cross-compiling Dockerfile                4.9s
 ```
 
 Emulation costs a bit over five times here. Cross-compiling for amd64 costs **nothing** against building natively for arm64 — the compiler runs on the CPU it was built for, and only its output is foreign. Two things to keep in mind about the 5.3× before quoting it: the program is one `fmt.Printf`, so a good share of those 26 seconds is the emulated toolchain starting up rather than compiling, and the ratio grows with the amount of real work. The shape is the lesson, not the multiplier.
+
+### Which platform is slowest is not which is most foreign
+
+The first bullet above said an arm64 CPU with 32-bit support runs `arm/v7` code directly. Whether this CPU has that support is a question you can answer by timing it. A `RUN` step that only computes - a shell loop summing 300,000 integers, no I/O, no package manager - on one `docker-container` builder, with the cache pruned between runs:
+
+```console
+linux/arm64     3s
+linux/arm/v7   11s
+linux/amd64     3s
+```
+
+Each wrote the same `44999850000`, so all three did the same work. And the ordering is the opposite of what the architectures suggest: **`arm/v7`, the nearest relative of the host's own arm64, is the slowest of the three, while `amd64`, an entirely different instruction set, is as fast as native.**
+
+Both halves have the same explanation. This CPU has no AArch32 support - `/proc/cpuinfo` lists `fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics …` and nothing about 32-bit execution - so `arm/v7` goes through QEMU, instruction by instruction. `amd64` does not: on Apple silicon the Docker Desktop VM translates x86-64 with Rosetta, which translates ahead of time and caches the result, and lands near native speed. The lesson's first bullet is still correct about a CPU that has 32-bit support; this one does not, and newer arm64 server cores mostly do not either.
+
+The practical consequence: do not reason about emulation cost from how similar the architectures look. Time the step on the builder you will actually use. A table of multipliers for every platform is in this module's lesson on manifest lists, and the number that matters is the one your own build produces.
 
 ```quiz
 id: emulated-step
@@ -224,6 +254,31 @@ options:
     why: "It does the opposite: the builder pulls it for its own platform only."
 explain: "On the final stage, `--platform=$BUILDPLATFORM` would give every image the build machine's alpine."
 ```
+
+### Cross-compiling reaches platforms emulation cannot
+
+The distinction is sharpest at the edge of what the host can emulate. A build whose only `RUN` runs on the **build** platform asks nothing of the kernel's handlers, so it builds for anything:
+
+```console
+$ docker build -q -f Dockerfile.cross \
+    --platform linux/arm/v7,linux/386,linux/s390x,linux/mips64le -o xout .
+$ for d in xout/*/; do printf '%-16s %s\n' "$(basename "$d")" "$(cat "$d/args.txt")"; done
+linux_386        build=linux/arm64 target=linux/386 os=linux arch=386 variant=
+linux_arm_v7     build=linux/arm64 target=linux/arm/v7 os=linux arch=arm variant=v7
+linux_mips64le   build=linux/arm64 target=linux/mips64le os=linux arch=mips64le variant=
+linux_s390x      build=linux/arm64 target=linux/s390x os=linux arch=s390x variant=
+```
+
+`linux/mips64le` is in that list, and it is **not** a platform this host can emulate: a build with a `RUN` step that must execute mips64le code is refused outright, as this module's manifest-list lesson measures. Here every `RUN` ran as arm64, on the build platform, and only the output was foreign - so the unsupported platform cost nothing and worked.
+
+`build=` is the same on every line and `target=` differs, which is the whole mechanism in one table: one build machine, four targets, no emulator involved. The loaded image records the target faithfully:
+
+```console
+$ docker image inspect emu:v7 -f '{{.Os}}/{{.Architecture}}/{{.Variant}}'
+linux/arm/v7
+```
+
+Cross-compiling is therefore not only faster than emulation - it reaches further. If a platform must be supported and the build machine cannot emulate it, cross-compiling is the only option that does not need a machine of that architecture.
 
 ## Checking what you built
 
