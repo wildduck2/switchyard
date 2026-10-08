@@ -413,7 +413,7 @@ A service with three tasks of v1. The update replaces one task at a time with v2
 
 The tasks, current and replaced:
 
-```text
+```console
 $ docker service ps site --format '{{.Name}} {{.Image}} {{.Node}} {{.DesiredState}} {{.CurrentState}}'
 site.1 127.0.0.1:5000/site:2 node2 Running Running 5 seconds ago
 site.1 127.0.0.1:5000/site:1 node2 Shutdown Shutdown 5 seconds ago
@@ -428,7 +428,7 @@ site.3 127.0.0.1:5000/site:1 node3 Shutdown Shutdown 14 seconds ago
 
 The tasks' own timestamps show the order:
 
-```text
+```console
 $ docker inspect $(docker service ps -q site) | jq -r 'sort_by(.CreatedAt) | .[] | "slot \(.Slot) \(.Spec.ContainerSpec.Image | sub("@sha256:.*"; "")) created \(.CreatedAt[11:19]) \(.Status.State) since \(.Status.Timestamp[11:19])"'
 slot 1 127.0.0.1:5000/site:1 created 19:23:52 shutdown since 19:24:19
 slot 2 127.0.0.1:5000/site:1 created 19:23:52 shutdown since 19:24:01
@@ -443,7 +443,7 @@ slot 1 127.0.0.1:5000/site:2 created 19:24:16 running since 19:24:19
 
 The service itself:
 
-```text
+```console
 $ docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' site; docker service inspect -f '{{.PreviousSpec.TaskTemplate.ContainerSpec.Image}}' site; docker service inspect -f '{{.UpdateStatus.State}} | {{.UpdateStatus.Message}} | {{.UpdateStatus.StartedAt}} | {{.UpdateStatus.CompletedAt}}' site
 127.0.0.1:5000/site:2
 127.0.0.1:5000/site:1@sha256:c21714872f0004e32875ab6e4de347e1b44dab4125508ebe06834f702facd4ca
@@ -541,7 +541,7 @@ explain: The CLI's 5 second verify and the managers' monitoring period are separ
 
 Not every `docker service update` replaces tasks. The function `chk` below records the running task IDs, applies one change, and compares the IDs after it:
 
-```text
+```console
 $ chk() { b=$(docker service ps -q -f desired-state=running site | sort); docker service update -q "$@" site >/dev/null; a=$(docker service ps -q -f desired-state=running site | sort); if [ "$b" = "$a" ]; then echo "kept      $*"; else echo "replaced  $*"; fi; }; chk --update-parallelism 0; chk --update-delay 0s; chk --replicas 3; chk --label-add tier=web; chk --constraint-add node.platform.os==linux; chk --stop-grace-period 10s; chk --container-label-add tier=web; chk --env-add COLOR=blue; chk --publish-add 8083:8080; chk --publish-rm 8080; chk --force
 kept      --update-parallelism 0
 kept      --update-delay 0s
@@ -611,7 +611,7 @@ explain: Tasks are replaced when the task template or the endpoint spec changes.
 
 `--update-order` decides, inside each slot, whether the old task stops before the new one starts. Force a rollout with the default, `stop-first`, and compare the times at which each slot's old task stopped and its new one started:
 
-```text
+```console
 $ docker service update -q --update-parallelism 1 --update-order stop-first --force site >/dev/null; docker inspect $(docker service ps -q site) | jq -r 'group_by(.Slot)[] | sort_by(.CreatedAt) | .[-2:] | "slot \(.[0].Slot): old \(.[0].Status.State) at \(.[0].Status.Timestamp[11:23]), new \(.[1].Status.State) at \(.[1].Status.Timestamp[11:23])"'
 slot 1: old shutdown at 19:25:53.678, new running at 19:25:54.042
 slot 2: old shutdown at 19:25:49.957, new running at 19:25:50.288
@@ -625,7 +625,7 @@ slot 3: old shutdown at 19:25:57.431, new running at 19:25:57.806
 
 Now with `start-first`:
 
-```text
+```console
 $ docker service update -q --update-order start-first --force site >/dev/null; docker inspect $(docker service ps -q site) | jq -r 'group_by(.Slot)[] | sort_by(.CreatedAt) | .[-2:] | "slot \(.[0].Slot): old \(.[0].Status.State) at \(.[0].Status.Timestamp[11:23]), new \(.[1].Status.State) at \(.[1].Status.Timestamp[11:23])"'
 slot 1: old shutdown at 19:26:07.445, new running at 19:26:03.953
 slot 2: old shutdown at 19:26:06.991, new running at 19:26:03.483
@@ -696,7 +696,7 @@ Which to choose:
 
 The updater moves on when a new task is `RUNNING`. Without a healthcheck, `RUNNING` means the process started, not that it works. With a healthcheck, the node holds the task in `starting` until the first healthy result. Add one to the service, which also replaces its tasks, and look at them every 6 seconds:
 
-```text
+```console
 $ docker service update -d --update-order stop-first --health-cmd 'wget -qO /dev/null http://127.0.0.1/ || exit 1' --health-interval 5s site >/dev/null; for s in 6 12 18; do sleep 6; echo "after $s s:"; docker service ps -f desired-state=running site --format '  {{.Name}} {{.CurrentState}}'; done
 after 6 s:
 site.1 Running 11 seconds ago
@@ -719,7 +719,7 @@ site.3 Running 9 seconds ago
 
 After 12 more seconds the update is still in progress, and node2 shows the health state:
 
-```text
+```console
 $ sleep 12; docker service inspect -f '{{.UpdateStatus.State}}' site; ssh -n node2 "docker ps --filter label=com.docker.swarm.service.name=site --format '{{.Names}} {{.Status}}'"
 updating
 site.3.mo5mxga0j9p48vfohh9at6a0z Up 26 seconds (healthy)
@@ -767,7 +767,7 @@ So a healthcheck does two jobs at once: no traffic reaches a task before it is h
 
 v3's command is `false`. Update to it, with the policy as it is now: `FailureAction: pause`, `MaxFailureRatio: 0`:
 
-```text
+```console
 $ docker service update --image 127.0.0.1:5000/site:3 site | uniq
 site
 service update paused: update paused due to failure or early termination of task ownh167uwi5wrej0w9af52d32
@@ -782,7 +782,7 @@ overall progress: 0 out of 3 tasks
 
 What the service looks like:
 
-```text
+```console
 $ docker service ps site --format '{{.Name}} {{.Image}} {{.DesiredState}} {{.CurrentState}} {{.Error}}' | head -8; docker service ls --filter name=site; docker service inspect --pretty site | sed -n '/^UpdateStatus/,/^ Message/p'
 site.1 127.0.0.1:5000/site:2 Running Running 8 seconds ago
 site.1 127.0.0.1:5000/site:2 Shutdown Shutdown 13 seconds ago
@@ -852,7 +852,7 @@ The rule the managers applied (from the source, swarmkit `manager/orchestrator/u
 
 `docker service rollback` puts the previous spec back:
 
-```text
+```console
 $ docker service rollback site | uniq
 site
 rollback: manually requested rollback
@@ -875,7 +875,7 @@ verify: Service site converged
 
 The spec and its previous version afterwards:
 
-```text
+```console
 $ docker service inspect -f 'spec {{.Spec.TaskTemplate.ContainerSpec.Image}}' site; docker service inspect -f 'previous {{.PreviousSpec.TaskTemplate.ContainerSpec.Image}}' site; docker service inspect -f '{{.UpdateStatus.State}}: {{.UpdateStatus.Message}}' site
 spec 127.0.0.1:5000/site:2
 previous 127.0.0.1:5000/site:3
@@ -926,7 +926,7 @@ The two specs swapped places (from the source, swarmkit `manager/controlapi/serv
 
 So a second rollback does not go further back. It swaps again, **forward** to v3:
 
-```text
+```console
 $ docker service rollback -d site; sleep 12; docker service inspect -f 'spec {{.Spec.TaskTemplate.ContainerSpec.Image}}' site; docker service inspect -f '{{.UpdateStatus.State}}: {{.UpdateStatus.Message}}' site
 site
 spec 127.0.0.1:5000/site:3
@@ -938,7 +938,7 @@ rollback_paused: update paused due to failure or early termination of task h7jxg
 
 `docker service update` with a known good image always leaves a paused state, because it clears `UpdateStatus`:
 
-```text
+```console
 $ docker service update -q --image 127.0.0.1:5000/site:2 site; docker service inspect -f '{{.UpdateStatus.State}}' site; docker service update --rollback --update-delay 0s site
 site
 completed
@@ -980,7 +980,7 @@ Only `--detach` and `--quiet` may go with `--rollback`. To roll back with anothe
 
 A paused update stays paused until the service is updated again. Any update resumes it, even one that changes nothing. Pause one on purpose, then run `docker service update` with no flags:
 
-```text
+```console
 $ docker service update -d --image 127.0.0.1:5000/site:3 site >/dev/null; sleep 10; docker service inspect -f '{{.UpdateStatus.State}}' site; docker service update -d site; sleep 1; docker service inspect -f 'spec {{.Spec.TaskTemplate.ContainerSpec.Image}}' site; docker service inspect -f 'previous {{.PreviousSpec.TaskTemplate.ContainerSpec.Image}}' site; sleep 10; docker service inspect -f '{{.UpdateStatus.State}}: {{.UpdateStatus.Message}}' site
 paused
 site
@@ -1015,7 +1015,7 @@ explain: A manual rollback swaps `Spec` and `PreviousSpec`, so rolling back twic
 
 Set the failure action to `rollback`, with a 10 second monitor. Go back to v2 first:
 
-```text
+```console
 $ docker service update -q --image 127.0.0.1:5000/site:2 site; docker service update --update-failure-action rollback --update-monitor 10s site | uniq
 site
 site
@@ -1045,7 +1045,7 @@ verify: Service site converged
 
 Update to the broken v3:
 
-```text
+```console
 $ docker service update --image 127.0.0.1:5000/site:3 site | uniq
 site
 overall progress: 0 out of 3 tasks
@@ -1112,7 +1112,7 @@ rollback: rollback completed
 
 Afterwards:
 
-```text
+```console
 $ docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}} {{.Spec.UpdateConfig.FailureAction}}' site; docker service inspect -f '{{.UpdateStatus.State}}: {{.UpdateStatus.Message}}' site; docker service inspect -f '{{.PreviousSpec}}' site; docker service rollback site
 127.0.0.1:5000/site:2 rollback
 rollback_completed: rollback completed
@@ -1144,7 +1144,7 @@ An automatic rollback, unlike a manual one, drops the spec it rolled back from (
 
 Which failure action applies when you change the action and the image in the **same** command? Set it back to `pause`, then update with `--update-failure-action rollback --image …site:3` together:
 
-```text
+```console
 $ docker service update -q --update-failure-action pause site; docker service update -d --update-failure-action rollback --image 127.0.0.1:5000/site:3 site >/dev/null; sleep 20; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}} {{.Spec.UpdateConfig.FailureAction}}' site; docker service inspect -f '{{.UpdateStatus.State}}' site
 site
 127.0.0.1:5000/site:2 pause
@@ -1161,7 +1161,7 @@ So a failure action is part of the spec like everything else: set it in its own 
 
 `--update-max-failure-ratio` lets some tasks fail before the failure action applies. With 0.5 and three slots:
 
-```text
+```console
 $ docker service update -d --update-max-failure-ratio 0.5 --image 127.0.0.1:5000/site:3 site >/dev/null; sleep 15; docker service inspect -f '{{.UpdateStatus.State}}: {{.UpdateStatus.Message}}' site; docker service ps -f desired-state=running site --format '{{.Name}} {{.Image}} {{.CurrentState}}'
 paused: update paused due to failure or early termination of task peoclh45rqucens5zkeoslf8m
 site.1 127.0.0.1:5000/site:2 Running about a minute ago
@@ -1172,7 +1172,7 @@ site.1 127.0.0.1:5000/site:2 Running about a minute ago
 
 And `--update-failure-action continue`:
 
-```text
+```console
 $ docker service update -q --update-max-failure-ratio 0 --image 127.0.0.1:5000/site:2 site; docker service update -d --update-failure-action continue --image 127.0.0.1:5000/site:3 site >/dev/null; sleep 25; docker service inspect -f '{{.UpdateStatus.State}}: {{.UpdateStatus.Message}}' site; docker service ls --filter name=site
 site
 completed: update completed
@@ -1210,7 +1210,7 @@ With `continue`, the updater does not even watch for failures (from the source, 
 
 Roll back to v2 by hand (the update in the last step kept v2 as the previous spec), then give the rollback its own policy: all tasks at once, no delay, a 2 second monitor, start-first:
 
-```text
+```console
 $ docker service rollback -q site; docker service ls --filter name=site; docker service update -q --rollback-parallelism 0 --rollback-delay 0s --rollback-monitor 2s --rollback-order start-first site; docker service inspect -f '{{json .Spec.RollbackConfig}}' site
 site
 ID             NAME      MODE         REPLICAS   IMAGE                   PORTS
@@ -1227,7 +1227,7 @@ That JSON shows the sixth of the six at its default: `MaxFailureRatio` is `0`, a
 `--update-max-failure-ratio` in *Tolerating failures* above. On a separate service left with the
 default rollback policy, so that the two sides can be told apart:
 
-```text
+```console
 $ docker service update --rollback-max-failure-ratio 0.25 --rollback-parallelism 2 lim >/dev/null
 $ docker service inspect lim -f '{{json .Spec.RollbackConfig}}'
 {"Parallelism":2,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0.25,"Order":"stop-first"}
@@ -1238,7 +1238,7 @@ $ docker service inspect lim -f '{{json .Spec.UpdateConfig}}'
 Two policies that do not touch each other: the rollback's ratio is now 0.25 and the update's is
 still 0. A ratio is meant to sit between 0 and 1, and nothing checks that it does:
 
-```text
+```console
 $ docker service update --rollback-max-failure-ratio 2 lim >/dev/null; echo "exit=$?"
 exit=0
 $ docker service inspect lim -f '{{json .Spec.RollbackConfig}}' | grep -o '"MaxFailureRatio":[^,}]*'
@@ -1278,7 +1278,7 @@ Which policy does a rollback use? (from the source, swarmkit `manager/orchestrat
 
 Jobs (the services lesson) run to completion and are re-run, not rolled:
 
-```text
+```console
 $ docker service create -d -q --name once --mode replicated-job busybox true; docker service update -q --update-delay 5s once; docker service update -q --rollback-delay 5s once; docker service inspect -f '{{json .Spec.UpdateConfig}} {{json .Spec.RollbackConfig}}' once; docker service rm once
 3nkfrbhmsbs98hmcv5q714kux
 Error response from daemon: rpc error: code = InvalidArgument desc = Jobs may not have an update config
@@ -1324,7 +1324,7 @@ func validateJob(spec *api.ServiceSpec) error {
 
 The service runs `127.0.0.1:5000/site:2`, by tag, since the CLI did not pin it. Rebuild v2 with different content, `v2-rebuilt`, and push it **under the same tag**:
 
-```text
+```console
 $ cd /root/lab/site && mkdir -p v2b && printf "FROM nginx:alpine\nRUN echo v2-rebuilt > /usr/share/nginx/html/index.html\n" > v2b/Dockerfile && docker build -q -t 127.0.0.1:5000/site:2 v2b && docker push -q 127.0.0.1:5000/site:2
 sha256:8e87ce4b8ffe89874103762e7b10c3241e0998a7057c6f7e0517161117a07dff
 127.0.0.1:5000/site:2
@@ -1334,7 +1334,7 @@ sha256:8e87ce4b8ffe89874103762e7b10c3241e0998a7057c6f7e0517161117a07dff
 
 Nothing happens to the service: its spec did not change. Now kill the task on node2, as a crash would:
 
-```text
+```console
 $ docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' site; ssh -n node2 'docker kill $(docker ps -q --filter label=com.docker.swarm.service.name=site)'; sleep 18; for n in node1 node2 node3; do echo "$n: $(ssh -n $n "docker exec \$(docker ps -q --filter label=com.docker.swarm.service.name=site) cat /usr/share/nginx/html/index.html")"; done; docker service ps -f desired-state=running site --format '{{.Name}} {{.Image}} {{.Node}}'
 127.0.0.1:5000/site:2
 eb58fe3b7870
@@ -1384,7 +1384,7 @@ func (c *containerAdapter) pullImage(ctx context.Context) error {
 
 The fix is a digest. `RepoDigests` holds the one the push recorded; update the service to it:
 
-```text
+```console
 $ docker image inspect -f '{{json .RepoDigests}}' 127.0.0.1:5000/site:2; docker service update -q --image "$(docker image inspect -f '{{index .RepoDigests 0}}' 127.0.0.1:5000/site:2)" site; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' site; for n in node1 node2 node3; do echo "$n: $(ssh -n $n "docker exec \$(docker ps -q --filter label=com.docker.swarm.service.name=site) cat /usr/share/nginx/html/index.html")"; done
 ["127.0.0.1:5000/site@sha256:8e87ce4b8ffe89874103762e7b10c3241e0998a7057c6f7e0517161117a07dff"]
 site

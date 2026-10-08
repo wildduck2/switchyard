@@ -2476,7 +2476,7 @@ The sidecar's `ps` sees `ex-noshell`'s PID 1, the second httpd, and itself.
 
 In theory, `/proc/1/root` is the target's whole filesystem. In practice:
 
-```text
+```console
 $ docker run --rm --pid container:ex-noshell busybox:1.37 sh -c 'grep -E "^(Uid|Gid|CapPrm)" /proc/1/status'
 Uid:	65534	65534	65534	65534
 Gid:	0	0	0	0
@@ -2521,7 +2521,7 @@ The target's gid is 0 because the image has no `/etc/passwd`: `USER 65534` witho
 
 Capabilities count too. Both containers below are root, but the target has `NET_ADMIN`, which the sidecar lacks:
 
-```text
+```console
 $ docker run -d --name ex-netadm --cap-add NET_ADMIN alpine:3.22 sleep 1d
 56e8742e7672d6a68b3c40f6397bac27435c4c74ef7e1ec5634dfb1d4da5ed13
 $ docker run --rm --pid container:ex-netadm alpine:3.22 ls /proc/1/root/etc/alpine-release; echo rc=$?
@@ -2533,7 +2533,7 @@ $ docker run --rm --pid container:ex-netadm --cap-add NET_ADMIN alpine:3.22 cat 
 
 With `CAP_SYS_PTRACE`, more of the target opens up:
 
-```text
+```console
 $ docker run --rm --pid container:ex-noshell --cap-add SYS_PTRACE busybox:1.37 sh -c 'ls -l /proc/1/cwd /proc/1/exe; ls /proc/1/fd | wc -l'
 lrwxrwxrwx    1 nobody   root             0 Sep 30 16:58 /proc/1/cwd -> /www
 lrwxrwxrwx    1 nobody   root             0 Sep 30 16:58 /proc/1/exe -> /httpd
@@ -2544,7 +2544,7 @@ Its working folder, its program and its 4 open files. `SYS_PTRACE` also allows `
 
 The target must exist and run:
 
-```text
+```console
 $ docker run --rm --pid container:ex-nope busybox:1.37 true; echo rc=$?
 docker: Error response from daemon: No such container: ex-nope
 
@@ -2573,7 +2573,7 @@ explain: "The target's `/proc/1/status` showed `Gid: 0`. With `-u 65534:0` the s
 
 `--network container:NAME` shares the network: interfaces, ports and `localhost`:
 
-```text
+```console
 $ docker run --rm --network container:ex-noshell busybox:1.37 wget -qO- localhost:8080
 hello from a shell-less image
 $ docker run --rm --network container:ex-noshell busybox:1.37 sh -c 'hostname; cat /etc/hostname; netstat -tln'
@@ -2591,7 +2591,7 @@ tcp        0      0 :::80                   :::*                    LISTEN
 
 Which process owns a port needs both namespaces, and the ptrace check again:
 
-```text
+```console
 $ docker run --rm --network container:ex-noshell --pid container:ex-noshell busybox:1.37 netstat -tlnp
 Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name
@@ -2608,7 +2608,7 @@ Without `SYS_PTRACE` the program column is `-`: `netstat` finds owners by readin
 
 A container in another's network namespace can't have network settings of its own:
 
-```text
+```console
 $ docker run --rm --network container:ex-noshell -p 8099:8080 busybox:1.37 true; echo rc=$?
 docker: Error response from daemon: conflicting options: port publishing and the container type network mode
 
@@ -2641,7 +2641,7 @@ explain: The two containers share one network namespace, so one localhost.
 
 On the machine running the daemon, you can skip the sidecar. The container's main process has a host PID, and nsenter runs a program in some of its namespaces:
 
-```text
+```console
 $ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); echo $P; nsenter -t $P -n netstat -tln
 8125
 Active Internet connections (only servers)
@@ -2668,7 +2668,7 @@ Joining only the network namespace is the useful trick: your host's tools, the c
 
 When you can't log in to the host, a privileged container with `--pid host` reaches the same place:
 
-```text
+```console
 $ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); docker run --rm --privileged --pid host alpine:3.22 nsenter -t $P -n ip -4 -o addr
 1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
 11: eth0    inet 172.17.0.7/16 brd 172.17.255.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -2676,7 +2676,7 @@ $ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); docker run --rm --privileg
 
 `ex-noshell`'s addresses, from Alpine's `ip`. `--pid host` alone shows every process on the host, and lets a root container signal them:
 
-```text
+```console
 $ docker run --rm --pid host alpine:3.22 ps -o pid,args | grep -E 'dockerd|containerd --config' | grep -v grep
    21 docker-init -- dockerd
    60 dockerd

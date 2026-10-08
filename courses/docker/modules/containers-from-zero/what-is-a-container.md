@@ -87,7 +87,7 @@ You type into the client. The daemon does the work and pulls images from a regis
 
 ### docker version: both halves
 
-```text
+```console
 $ docker version
 Client:
  Version:           29.8.1
@@ -126,7 +126,7 @@ Two sections, from two programs:
 
 When the client can't reach a daemon:
 
-```text
+```console
 $ DOCKER_HOST=unix:///tmp/nothing.sock docker version; echo "exit $?"
 Client:
  Version:           29.8.1
@@ -144,7 +144,7 @@ exit 1
 
 ### The socket and the API
 
-```text
+```console
 $ ls -l /var/run/docker.sock
 srw-rw----    1 root     docker           0 Oct  5 02:14 /var/run/docker.sock
 ```
@@ -153,7 +153,7 @@ The default address is the Unix socket `/var/run/docker.sock`: the `s` at the st
 
 The client is only one way to call the API. `curl` can call it too:
 
-```text
+```console
 $ curl -s --unix-socket /var/run/docker.sock http://localhost/version | jq '{Version, ApiVersion, MinAPIVersion, Os, Arch, KernelVersion}'
 {
   "Version": "29.8.1",
@@ -169,7 +169,7 @@ $ curl -s --unix-socket /var/run/docker.sock http://localhost/version | jq '{Ver
 
 ### Asking for one value
 
-```text
+```console
 $ docker version --format 'client {{.Client.Version}}, server {{.Server.Version}}, API {{.Server.APIVersion}}'
 client 29.8.1, server 29.8.1, API 1.56
 ```
@@ -178,7 +178,7 @@ client 29.8.1, server 29.8.1, API 1.56
 
 ### docker info: the daemon in detail
 
-```text
+```console
 $ docker info
 Client:
  Version:    29.8.1
@@ -282,7 +282,7 @@ The **Server** part, line by line:
 - **`Live Restore Enabled: false`**: containers stop when the daemon stops ([[engine-administration]]).
 - **`Firewall Backend: iptables`**, `EnableUserlandProxy`, `UserlandProxyPath`: how published ports are wired (lesson 7, *Publishing a port*).
 
-```text
+```console
 $ docker info --format '{{.ServerVersion}} {{.Containers}} {{.Images}} {{.Driver}} {{.CgroupVersion}}'
 29.8.1 0 2 overlayfs 2
 ```
@@ -317,7 +317,7 @@ explain: The client sends HTTP requests to it. `curl --unix-socket /var/run/dock
 
 "Docker uses a technology called `namespaces` to provide the isolated workspace called the container. When you run a container, Docker creates a set of namespaces for that container" (from the docs, *Docker overview*). Start with the view from inside:
 
-```text
+```console
 $ docker run --name ps-demo alpine ps
 PID   USER     TIME  COMMAND
     1 root      0:00 ps
@@ -327,21 +327,21 @@ PID   USER     TIME  COMMAND
 
 ### The view from outside
 
-```text
+```console
 $ docker run -d --name visible alpine sleep 1000
 f5bb91fc9ce30ea550e507f1a9ecca1ed7ac9f4e5cd3c58fca9032967d3e1bb5
 ```
 
 `-d` runs the container in the background and prints its ID (lesson 6 covers it). Now the sandbox's own process list:
 
-```text
+```console
 $ ps -o pid,user,args | grep '[s]leep 1000'
 21729 root     sleep 1000
 ```
 
 The same `sleep 1000` is an ordinary process of the sandbox, PID 21729, owned by `root`. `grep '[s]leep 1000'` matches `sleep 1000` but not the `grep` command itself, whose arguments contain `[s]leep`.
 
-```text
+```console
 $ docker top visible
 UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
 root                21729               21703               0                   02:50               ?                   00:00:00            sleep 1000
@@ -349,7 +349,7 @@ root                21729               21703               0                   
 
 `docker top` lists a container's processes with their **host** PIDs: `21729`, and its parent `21703`, the `containerd-shim` process that watches the container.
 
-```text
+```console
 $ docker inspect -f '{{.State.Pid}}' visible; docker exec visible ps
 21729
 PID   USER     TIME  COMMAND
@@ -363,7 +363,7 @@ PID   USER     TIME  COMMAND
 
 Every process's namespaces are listed in `/proc/<pid>/ns`, each as a link whose target names the namespace by an inode number:
 
-```text
+```console
 $ P=$(docker inspect -f '{{.State.Pid}}' visible); for n in pid net mnt uts ipc cgroup user; do echo "$n sandbox=$(readlink /proc/self/ns/$n) container=$(readlink /proc/$P/ns/$n)"; done
 pid sandbox=pid:[4026533376] container=pid:[4026533513]
 net sandbox=net:[4026533378] container=net:[4026533580]
@@ -384,7 +384,7 @@ user sandbox=user:[4026531837] container=user:[4026531837]
 
 What each namespace changes:
 
-```text
+```console
 $ hostname; docker exec visible hostname
 node1
 f5bb91fc9ce3
@@ -392,7 +392,7 @@ f5bb91fc9ce3
 
 **uts**: the sandbox is `node1`; the container's host name is its short ID, `f5bb91fc9ce3`.
 
-```text
+```console
 $ ip -4 -o addr show | awk '{print $2, $4}'; echo --; docker exec visible ip -4 -o addr show | awk '{print $2, $4}'
 lo 127.0.0.1/8
 eth0 172.19.0.3/16
@@ -404,7 +404,7 @@ eth0 172.17.0.2/16
 
 **net**: the sandbox has `eth0` and `docker0`, the bridge Docker creates; the container has its own `lo` and its own `eth0`, `172.17.0.2`, on that bridge ([[networking]]).
 
-```text
+```console
 $ ls -d /var/lib/docker; docker exec visible ls -d /var/lib/docker
 /var/lib/docker
 ls: /var/lib/docker: No such file or directory
@@ -412,7 +412,7 @@ ls: /var/lib/docker: No such file or directory
 
 **mnt**: `/var/lib/docker` exists in the sandbox, not in the container. The container's `/` is the image's filesystem.
 
-```text
+```console
 $ uname -r; docker exec visible uname -r
 6.12.76-linuxkit
 6.12.76-linuxkit
@@ -424,7 +424,7 @@ And the one thing they share: the **kernel**. `uname -r` prints `6.12.76-linuxki
 
 Namespaces decide what a process can see. **Control groups** (cgroups) count and limit what it can use: CPU, memory, I/O, the number of processes.
 
-```text
+```console
 $ P=$(docker inspect -f '{{.State.Pid}}' visible); cat /proc/$P/cgroup; docker exec visible cat /proc/1/cgroup
 0::/docker/f5bb91fc9ce30ea550e507f1a9ecca1ed7ac9f4e5cd3c58fca9032967d3e1bb5
 0::/
@@ -432,7 +432,7 @@ $ P=$(docker inspect -f '{{.State.Pid}}' visible); cat /proc/$P/cgroup; docker e
 
 From the sandbox, the container's process is in the cgroup `/docker/f5bb91fc9ce3…`, named after the container's full ID. From inside, the same cgroup is `/`: the cgroup namespace (`cgroupns` in `docker info`) shows the container its own cgroup as the root.
 
-```text
+```console
 $ docker exec visible cat /sys/fs/cgroup/memory.max; docker run --rm --memory 64m alpine cat /sys/fs/cgroup/memory.max
 max
 67108864
@@ -442,7 +442,7 @@ max
 
 ### The host can signal it too
 
-```text
+```console
 $ P=$(docker inspect -f '{{.State.Pid}}' visible); kill $P; sleep 1; docker inspect -f '{{.State.Status}}' visible; kill -9 $P; sleep 1; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' visible
 running
 exited 137

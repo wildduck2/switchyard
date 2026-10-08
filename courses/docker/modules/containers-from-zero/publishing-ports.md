@@ -81,7 +81,7 @@ The container's own address, `172.17.0.2` on the default bridge, works from the 
 ```diagram port-publishing
 ```
 
-```text
+```console
 $ docker run -d --name web -p 8080:80 nginx:alpine; docker ps --format 'table {{.Names}}\t{{.Ports}}'
 de4b0e2fa5a39c07537ea72cff1583d41c0deb3682701f2d2e5d83a70c7e6145
 NAMES     PORTS
@@ -91,7 +91,7 @@ inside    80/tcp
 
 The `PORTS` column now reads `0.0.0.0:8080->80/tcp, [::]:8080->80/tcp`: host port 8080 on every IPv4 address (`0.0.0.0`) and every IPv6 address (`[::]`), forwarded to container port 80 over TCP. `inside` still shows its bare `80/tcp`. In this column, an arrow means published, and a bare port means only exposed.
 
-```text
+```console
 $ curl -s localhost:8080 | head -4
 <!DOCTYPE html>
 <html>
@@ -101,7 +101,7 @@ $ curl -s localhost:8080 | head -4
 
 ### Reading the mapping back
 
-```text
+```console
 $ docker port web; docker port web 80/tcp; docker port web 80/udp; echo "exit $?"
 80/tcp -> 0.0.0.0:8080
 80/tcp -> [::]:8080
@@ -115,7 +115,7 @@ exit 1
 - **`docker port web 80/tcp`**: just the host side for one port. `80` alone means `80/tcp`.
 - **`80/udp`**: `no public port '80/udp' published for web`, exit 1. (The docs' example shows an older message, `Error: No public port '7890/udp' published for test`.)
 
-```text
+```console
 $ docker inspect -f '{{json .HostConfig.PortBindings}}' web; docker inspect -f '{{json .NetworkSettings.Ports}}' web
 {"80/tcp":[{"HostIp":"","HostPort":"8080"}]}
 {"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"8080"},{"HostIp":"::","HostPort":"8080"}]}
@@ -146,7 +146,7 @@ explain: The format is `HOST_PORT:CONTAINER_PORT`.
 
 ### What does the forwarding
 
-```text
+```console
 $ ss -ltnp | grep ':8080 '
 LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("docker-proxy",pid=41452,fd=8))
 LISTEN 0      4096            [::]:8080          [::]:*    users:(("docker-proxy",pid=41458,fd=8))
@@ -154,7 +154,7 @@ LISTEN 0      4096            [::]:8080          [::]:*    users:(("docker-proxy
 
 Something on the host now listens on port 8080, twice: `docker-proxy`, one process for `0.0.0.0` and one for `[::]`.
 
-```text
+```console
 $ ps -o pid,args | grep '[d]ocker-proxy'
 41452 /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8080 -container-ip 172.17.0.3 -container-port 80 -use-listen-fd
 41458 /usr/local/bin/docker-proxy -proto tcp -host-ip :: -host-port 8080 -container-ip 172.17.0.3 -container-port 80 -use-listen-fd
@@ -179,14 +179,14 @@ const (
 
  Both proxies forward to the container's IPv4 address: "Ports on the host's IPv6 addresses will map to the container's IPv4 address if no host IP is given in a port mapping, the bridge network is IPv4-only, and `--userland-proxy=true` (default)" (from the docs).
 
-```text
+```console
 $ iptables -t nat -S DOCKER | grep 8080
 -A DOCKER ! -i docker0 -p tcp -m tcp --dport 8080 -j DNAT --to-destination 172.17.0.3:80
 ```
 
 And the firewall rule: in the `nat` table's `DOCKER` chain, a TCP packet for port 8080 that did **not** arrive from `docker0` (`! -i docker0`) gets its destination rewritten (`DNAT`) to `172.17.0.3:80`. Which packets reach the `DOCKER` chain:
 
-```text
+```console
 $ iptables -t nat -S PREROUTING | grep DOCKER; iptables -t nat -S OUTPUT | grep -- '-j DOCKER$'
 -A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER
 -A OUTPUT ! -d 127.0.0.0/8 -m addrtype --dst-type LOCAL -j DOCKER
@@ -197,7 +197,7 @@ $ iptables -t nat -S PREROUTING | grep DOCKER; iptables -t nat -S OUTPUT | grep 
 
 ### Numbers the wrong way round
 
-```text
+```console
 $ docker run -d --name backwards -p 8081:8080 nginx:alpine >/dev/null; curl -sS -m 3 localhost:8081; echo "exit $?"
 curl: (56) Recv failure: Connection reset by peer
 exit 56
@@ -211,7 +211,7 @@ exit 56
 
 To keep a port on the host, put the address first: `-p 127.0.0.1:9090:80`. The full form is `HOST_IP:HOST_PORT:CONTAINER_PORT`.
 
-```text
+```console
 $ docker run -d --name local-httpd -p 127.0.0.1:9090:80 httpd:alpine >/dev/null; docker port local-httpd; ss -ltn | grep ':9090 '
 80/tcp -> 127.0.0.1:9090
 LISTEN 0      4096       127.0.0.1:9090       0.0.0.0:*
@@ -219,7 +219,7 @@ LISTEN 0      4096       127.0.0.1:9090       0.0.0.0:*
 
 One mapping, `127.0.0.1:9090`, and one listening socket, on `127.0.0.1` only. No `[::]` line: naming an IPv4 address publishes on that address alone. For IPv6 loopback too, add a second flag, `-p '[::1]:9090:80'`, quoted because of the brackets.
 
-```text
+```console
 $ curl -s 127.0.0.1:9090; NODE=$(ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1); echo $NODE; curl -sS -m 3 $NODE:9090; echo "exit $?"
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
 <html>
@@ -268,7 +268,7 @@ explain: Putting 127.0.0.1 first binds the published port to the loopback interf
 
 ## Let Docker choose
 
-```text
+```console
 $ docker run -d --name random-port -p 80 nginx:alpine >/dev/null; docker port random-port; cat /proc/sys/net/ipv4/ip_local_port_range
 80/tcp -> 0.0.0.0:32768
 80/tcp -> [::]:32768
@@ -277,7 +277,7 @@ $ docker run -d --name random-port -p 80 nginx:alpine >/dev/null; docker port ra
 
 `-p 80`, with no host port, publishes container port 80 on a free host port that Docker picks: `32768`. It comes from the host's **ephemeral port range**, `/proc/sys/net/ipv4/ip_local_port_range`, here 32768 to 60999 (from the docs, `docker container run`).
 
-```text
+```console
 $ docker run -d --name all -P nginx:alpine >/dev/null; docker run -d --name extra --expose 9000 -P nginx:alpine >/dev/null; docker port all; echo ---; docker port extra
 80/tcp -> 0.0.0.0:32769
 80/tcp -> [::]:32769
@@ -290,7 +290,7 @@ $ docker run -d --name all -P nginx:alpine >/dev/null; docker run -d --name extr
 
 **`-P`** (`--publish-all`): "The `-P` flag only publishes port numbers that are explicitly flagged as exposed, either using the Dockerfile `EXPOSE` instruction or the `--expose` flag for the `docker run` command" (from the docs). `all` gets one port, 80 from the image's `EXPOSE`, on `32769`. `extra` adds `--expose 9000`, so it gets two: `32770` for 80 and `32771` for 9000. Each takes the next free port.
 
-```text
+```console
 $ docker ps -a --format 'table {{.Names}}\t{{.Ports}}' --filter name=extra --filter name=inside
 NAMES     PORTS
 extra     0.0.0.0:32770->80/tcp, [::]:32770->80/tcp, 0.0.0.0:32771->9000/tcp, [::]:32771->9000/tcp
@@ -301,7 +301,7 @@ inside    80/tcp
 
 ### Ranges
 
-```text
+```console
 $ docker run -d --name two -p 8082-8083:80-81 nginx:alpine >/dev/null; docker port two
 80/tcp -> 0.0.0.0:8082
 80/tcp -> [::]:8082
@@ -311,7 +311,7 @@ $ docker run -d --name two -p 8082-8083:80-81 nginx:alpine >/dev/null; docker po
 
 `-p 8082-8083:80-81` maps ranges of the same length, pair by pair: 80 to 8082, 81 to 8083. Nothing listens on port 81 in nginx; publishing never checks.
 
-```text
+```console
 $ docker run -d --name r1 -p 8085-8086:80 nginx:alpine >/dev/null; docker run -d --name r2 -p 8085-8086:80 nginx:alpine >/dev/null; docker port r1 80; docker port r2 80
 0.0.0.0:8085
 [::]:8085
@@ -323,7 +323,7 @@ A **host** range with one container port: Docker picks a free port in the range.
 
 ### UDP
 
-```text
+```console
 $ docker run -d --name udp -p 8084:9999/udp busybox nc -u -l -p 9999 >/dev/null; sleep 1; echo hello-udp | nc -u -w 1 127.0.0.1 8084; sleep 1; docker logs udp; docker port udp
 hello-udp
 9999/udp -> 0.0.0.0:8084
@@ -334,7 +334,7 @@ TCP is the default. `/udp` publishes a UDP port: `busybox nc -u -l -p 9999` list
 
 ## When the port is taken
 
-```text
+```console
 $ docker run -d --name web2 -p 8080:80 nginx:alpine; echo "exit $?"; docker ps -a --filter name=web2 --format '{{.Names}}: {{.Status}}'
 9e62211b8c0e8ab216ee512bd266250ee699eed746b8f7f0ca41f1dad8d204bc
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint web2 (4ec7842b280d35979bfa06c353f9c9f3734fb4cca66de62ead7fde9b6b9617bf): Bind for 0.0.0.0:8080 failed: port is already allocated
@@ -346,7 +346,7 @@ web2: Created
 
 Only one container can hold a given host port on a given address. The second one fails: `Bind for 0.0.0.0:8080 failed: port is already allocated`, exit code 125. The container ID was printed first, because the container is created before its networking is set up, and it is left behind as `Created`, still holding its name.
 
-```text
+```console
 $ ss -ltnp | grep ':8087 '; docker run -d --name taken -p 8087:80 nginx:alpine; echo "exit $?"
 LISTEN 0      1                  *:8087             *:*    users:(("nc",pid=42778,fd=3))
 9424bf3ad56f941082a5591b0f0fa16d1289b8b4983597b14014f4bffb66520b
@@ -383,7 +383,7 @@ pattern: '^docker (container )?port web 80(/tcp)?$'
 
 ## Finding containers by port
 
-```text
+```console
 $ docker ps --filter publish=8080 --format '{{.Names}}'; docker ps --filter publish=80 --format '{{.Names}}' | sort | tr '\n' ' '; echo
 web
 ```
@@ -392,7 +392,7 @@ web
 
 ## Ports and the container's life
 
-```text
+```console
 $ docker stop web >/dev/null; docker port web; echo "exit $?"; docker start web >/dev/null; docker port web 80/tcp
 exit 0
 0.0.0.0:8080
@@ -401,7 +401,7 @@ exit 0
 
 A stopped container publishes nothing: `docker port` prints nothing and exits 0. `docker start` publishes the same fixed port again, 8080.
 
-```text
+```console
 $ docker restart random-port >/dev/null; docker port random-port 80/tcp
 0.0.0.0:32772
 [::]:32772
@@ -409,7 +409,7 @@ $ docker restart random-port >/dev/null; docker port random-port 80/tcp
 
 A port Docker picked is picked **again** at every start: `random-port` had `32768`, and after a restart it has `32772`. Never hard-code a random port; read it with `docker port` each time.
 
-```text
+```console
 $ docker container update --help | grep -c -i -E 'publish|port'
 0
 ```

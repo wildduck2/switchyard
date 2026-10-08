@@ -385,7 +385,7 @@ The image spec has a page on turning an image config into a runtime `config.json
 
 An image that uses each of these fields:
 
-```text
+```console
 $ cat /root/lab/oci/conv/Dockerfile
 FROM alpine:3.22
 ENV GREETING=hello
@@ -401,7 +401,7 @@ VOLUME /data
 
 Its config, as `docker image inspect` reads it:
 
-```text
+```console
 $ docker image inspect conv | jq -c '.[0] | {Os, Architecture, Variant, Created: (.Created != null)}, (.Config | {User, Env, WorkingDir, Entrypoint, Cmd, StopSignal, Labels, ExposedPorts, Volumes})'
 {"Os":"linux","Architecture":"arm64","Variant":null,"Created":true}
 {"User":"guest","Env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","GREETING=hello"],"WorkingDir":"/srv","Entrypoint":["sleep"],"Cmd":["3000"],"StopSignal":"SIGINT","Labels":{"team":"lab"},"ExposedPorts":{"8080/tcp":{}},"Volumes":{"/data":{}}}
@@ -414,7 +414,7 @@ A container from it, and the `process` section of its `config.json`. A helper, `
 echo /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' "$1")/config.json
 ```
 
-```text
+```console
 $ docker run -d --name conv conv | cut -c1-12; jq -c '.process | {user, args, cwd, env}' $(cfg conv)
 c8d13d3530f9
 {"user":{"uid":405,"gid":100,"additionalGids":[100]},"args":["sleep","3000"],"cwd":"/srv","env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=c8d13d3530f9","GREETING=hello"]}
@@ -425,7 +425,7 @@ c8d13d3530f9
 - **`"env"`**: the image's `PATH` and `GREETING=hello`, verbatim, plus **`HOSTNAME=c8d13d3530f9`**, which Docker adds. The spec allows it: "The converter MAY add additional entries to `process.env` but it SHOULD NOT add entries that have variable names present in `Config.Env`" (from the spec).
 - **`"user":{"uid":405,"gid":100,"additionalGids":[100]}`**: `guest` resolved through the container's own files:
 
-```text
+```console
 $ docker exec conv grep -E '^guest:|:100:' /etc/passwd /etc/group; docker exec conv id
 /etc/passwd:guest:x:405:100:guest:/dev/null:/sbin/nologin
 /etc/group:users:x:100:games
@@ -434,7 +434,7 @@ uid=405(guest) gid=100(users) groups=100(users)
 
 `guest` is UID 405 with primary group 100, `users`. Docker read these from the image's `/etc/passwd` and `/etc/group`, not the node's. A name that is not there:
 
-```text
+```console
 $ docker run --rm -u nobody2 conv; echo "exit $?"
 docker: Error response from daemon: unable to find user nobody2: no matching entries in passwd file
 
@@ -446,7 +446,7 @@ exit 125
 
 The annotations, and the mount for `VOLUME /data`:
 
-```text
+```console
 $ jq -c '.annotations' $(cfg conv); jq -r '.mounts[] | select(.destination == "/data") | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $(cfg conv) | sed -E 's/[0-9a-f]{64}/<volume>/g'
 null
 /data  bind  /var/lib/docker/volumes/<volume>/_data  rbind
@@ -457,7 +457,7 @@ null
 
 Docker keeps the stop signal, the labels and the exposed ports in its own container record instead:
 
-```text
+```console
 $ docker inspect -f '{{.Config.StopSignal}} {{json .Config.Labels}} {{json .Config.ExposedPorts}}' conv
 SIGINT {"team":"lab"} {"8080/tcp":{}}
 ```
@@ -466,7 +466,7 @@ SIGINT {"team":"lab"} {"8080/tcp":{}}
 
 What you pass to `docker run` counts as an input the converter may apply: "Externally provided inputs are considered to be a modification of the `application/vnd.oci.image.config.v1+json` used as a source" (from the spec). `-u`, `-e` and `--entrypoint`:
 
-```text
+```console
 $ docker run -d --name conv2 -u 1000 -e GREETING=bye --entrypoint sh conv -c 'sleep 3000' | cut -c1-12; jq -c '.process | {user, args, cwd, env}' $(cfg conv2)
 15d8878f4f1d
 {"user":{"uid":1000,"gid":0,"additionalGids":[0]},"args":["sh","-c","sleep 3000"],"cwd":"/srv","env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=15d8878f4f1d","GREETING=bye"]}
@@ -479,7 +479,7 @@ $ docker run -d --name conv2 -u 1000 -e GREETING=bye --entrypoint sh conv -c 'sl
 
 A user with an explicit group:
 
-```text
+```console
 $ docker run -d --name conv3 -u guest:wheel conv | cut -c1-12; jq -c '.process.user' $(cfg conv3); docker exec conv3 id
 e12925cb7dc7
 {"uid":405,"gid":10,"additionalGids":[10]}
@@ -492,7 +492,7 @@ uid=405(guest) gid=10(wheel) groups=10(wheel)
 
 containerd's shim keeps one bundle per running container. For a container `plain` running `alpine:3.22 sleep 3000`, the bundle path was saved in `/root/lab/oci/b`:
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); ls -l $B | sed -E 's/[0-9a-f]{64}/<id>/g'
 total 40
 -rw-r--r--    1 root     root           134 Oct  5 16:48 bootstrap.json
@@ -510,7 +510,7 @@ lrwxrwxrwx    1 root     root           133 Oct  5 16:48 work -> /var/lib/docker
 
 The runtime spec needs only `config.json` and a root filesystem. The rest belongs to containerd and its shim:
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); for f in init.pid options.json runtime shim-binary-path; do echo "$f: $(cat $B/$f)"; done; echo "log.json: $(wc -c < $B/log.json) bytes"; ls -A $B/rootfs | wc -l
 init.pid: 12096
 options.json: {"binary_name":"runc","root":"/var/run/docker/runtime-runc"}
@@ -520,7 +520,7 @@ log.json: 0 bytes
 0
 ```
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); readlink $B/work | sed -E 's/[0-9a-f]{64}/<id>/g'; ls -l $B/log | cut -c1-10
 /var/lib/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>
 prwx------
@@ -539,7 +539,7 @@ prwx------
 
 The runtime spec defines every field of `config.json` (*Configuration* and *Linux Container Configuration*). Docker's, for `plain`:
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c 'keys' $B/config.json; jq -r .ociVersion $B/config.json; wc -c < $B/config.json
 ["hostname","linux","mounts","ociVersion","process","root"]
 1.3.0
@@ -550,7 +550,7 @@ Six top-level fields: `ociVersion`, `process`, `root`, `hostname`, `mounts` and 
 
 ### process
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq '.process | del(.capabilities)' $B/config.json
 {
   "user": {
@@ -592,12 +592,12 @@ $ B=$(cat /root/lab/oci/b); jq '.process | del(.capabilities)' $B/config.json
 
 The image's own config, and `id` in the same image:
 
-```text
+```console
 $ docker image inspect -f '{{json .Config.Cmd}} {{json .Config.Env}} {{json .Config.WorkingDir}} {{json .Config.User}}' alpine:3.22
 ["/bin/sh"] ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"] "/" ""
 ```
 
-```text
+```console
 $ docker run --rm alpine:3.22 id; docker info --format '{{json .SecurityOptions}}'; ls /sys/kernel/security/ 2>&1 | head -3; cat /sys/module/apparmor/parameters/enabled 2>&1
 uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 ["name=seccomp,profile=builtin","name=cgroupns"]
@@ -610,7 +610,7 @@ cat: can't open '/sys/module/apparmor/parameters/enabled': No such file or direc
 
 Capabilities, as counts and then the list:
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c '.process.capabilities | map_values(length)' $B/config.json; jq -r '.process.capabilities.bounding | join(" ")' $B/config.json
 {"bounding":14,"effective":14,"permitted":14}
 CAP_CHOWN CAP_DAC_OVERRIDE CAP_FSETID CAP_FOWNER CAP_MKNOD CAP_NET_RAW CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_SETPCAP CAP_NET_BIND_SERVICE CAP_SYS_CHROOT CAP_KILL CAP_AUDIT_WRITE
@@ -621,7 +621,7 @@ CAP_CHOWN CAP_DAC_OVERRIDE CAP_FSETID CAP_FOWNER CAP_MKNOD CAP_NET_RAW CAP_SETGI
 
 ### root, hostname, annotations
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c '{root, hostname, domainname, annotations}' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
 {"root":{"path":"/var/lib/docker/rootfs/overlayfs/<id>"},"hostname":"1c5be3d0478f","domainname":null,"annotations":null}
 ```
@@ -634,7 +634,7 @@ $ B=$(cat /root/lab/oci/b); jq -c '{root, hostname, domainname, annotations}' $B
 
 One line per mount: destination, type, source, options.
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -r '.mounts[] | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
 /proc  proc  proc  nosuid,noexec,nodev
 /dev  tmpfs  tmpfs  nosuid,strictatime,mode=755,size=65536k
@@ -658,7 +658,7 @@ $ B=$(cat /root/lab/oci/b); jq -r '.mounts[] | "\(.destination)  \(.type)  \(.so
 
 ### hooks and linux
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c '.hooks' $B/config.json; jq -c '.linux | keys' $B/config.json
 null
 ["cgroupsPath","maskedPaths","namespaces","readonlyPaths","resources","seccomp","sysctl"]
@@ -666,7 +666,7 @@ null
 
 **`null`**: Docker uses no hooks. The `linux` section has seven fields.
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c '.linux | {cgroupsPath, namespaces}' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
 {"cgroupsPath":"/docker/<id>","namespaces":[{"type":"mount"},{"type":"network"},{"type":"time"},{"type":"uts"},{"type":"pid"},{"type":"ipc"},{"type":"cgroup"}]}
 ```
@@ -704,7 +704,7 @@ How does the container get its network, with a new empty network namespace and n
 
 ### resources
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c '.linux.resources | keys' $B/config.json; jq -c '.linux.resources.devices[]' $B/config.json
 ["blockIO","devices"]
 {"allow":false,"access":"rwm"}
@@ -749,7 +749,7 @@ The list appears **twice**, the same eight rules. The source shows why (from the
 
 ### sysctl, masked and read-only paths
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c '.linux | {sysctl, maskedPaths, readonlyPaths}' $B/config.json
 {"sysctl":{"net.ipv4.ip_unprivileged_port_start":"0","net.ipv4.ping_group_range":"0 2147483647"},"maskedPaths":["/proc/acpi","/proc/asound","/proc/interrupts","/proc/kcore","/proc/keys","/proc/latency_stats","/proc/sched_debug","/proc/scsi","/proc/timer_list","/proc/timer_stats","/sys/devices/virtual/powercap","/sys/firmware"],"readonlyPaths":["/proc/bus","/proc/fs","/proc/irq","/proc/sys","/proc/sysrq-trigger"]}
 ```
@@ -777,7 +777,7 @@ $ B=$(cat /root/lab/oci/b); jq -c '.linux | {sysctl, maskedPaths, readonlyPaths}
 
 ### seccomp
 
-```text
+```console
 $ B=$(cat /root/lab/oci/b); jq -c '.linux.seccomp | {defaultAction, defaultErrnoRet, architectures, rules: (.syscalls | length)}' $B/config.json; jq -c '.linux.seccomp.syscalls[0] | {names: (.names | length), action}' $B/config.json; jq -c '.linux.seccomp.syscalls[] | select(.names | index("clone")) | {names, action, args}' $B/config.json
 {"defaultAction":"SCMP_ACT_ERRNO","defaultErrnoRet":1,"architectures":["SCMP_ARCH_AARCH64","SCMP_ARCH_ARM"],"rules":14}
 {"names":361,"action":"SCMP_ACT_ALLOW"}
@@ -793,12 +793,12 @@ $ B=$(cat /root/lab/oci/b); jq -c '.linux.seccomp | {defaultAction, defaultErrno
 
 Every `docker run` flag ends up in one of these fields. Process flags first:
 
-```text
+```console
 $ docker run -d --name flags --read-only -u 1000:1000 -w /tmp -e GREETING=hi --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges --ulimit nofile=512:1024 --oom-score-adj 100 --init --annotation org.example.team=lab alpine:3.22 sleep 3000 | cut -c1-12
 a49e3f384ac8
 ```
 
-```text
+```console
 $ jq '.process | del(.env)' $(cfg flags)
 {
   "user": {
@@ -846,7 +846,7 @@ $ jq '.process | del(.env)' $(cfg flags)
 - **`--security-opt no-new-privileges`** is **`noNewPrivileges: true`**: a setuid program cannot gain privileges.
 - **`--oom-score-adj 100`** is **`oomScoreAdj`**.
 
-```text
+```console
 $ jq -c '{root, annotations}' $(cfg flags) | sed -E 's/[0-9a-f]{64}/<id>/g'; jq -c '.process.env' $(cfg flags)
 {"root":{"path":"/var/lib/docker/rootfs/overlayfs/<id>","readonly":true},"annotations":{"org.example.team":"lab"}}
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=a49e3f384ac8","GREETING=hi"]
@@ -854,7 +854,7 @@ $ jq -c '{root, annotations}' $(cfg flags) | sed -E 's/[0-9a-f]{64}/<id>/g'; jq 
 
 **`--read-only`** is **`"readonly":true`** on `root`. **`--annotation org.example.team=lab`** is the one way to put something in `annotations`. **`-e GREETING=hi`** comes after `HOSTNAME`.
 
-```text
+```console
 $ jq -r '.mounts[] | select(.destination | test("init|shm")) | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $(cfg flags)
 /dev/shm  tmpfs  shm  nosuid,noexec,nodev,mode=1777,size=67108864
 /sbin/docker-init  bind  /usr/local/bin/docker-init  bind,ro
@@ -864,12 +864,12 @@ $ jq -r '.mounts[] | select(.destination | test("init|shm")) | "\(.destination) 
 
 Resource flags:
 
-```text
+```console
 $ docker run -d --name limits --memory 64m --memory-reservation 32m --cpus 0.5 --cpu-shares 512 --pids-limit 50 --shm-size 16m --tmpfs /run:size=8m --sysctl net.ipv4.tcp_syncookies=0 alpine:3.22 sleep 3000 | cut -c1-12
 cec5268eba03
 ```
 
-```text
+```console
 $ jq -c '.linux.resources | del(.devices)' $(cfg limits); jq -c '.linux.sysctl' $(cfg limits)
 {"memory":{"limit":67108864,"reservation":33554432,"swap":134217728},"cpu":{"shares":512,"quota":50000,"period":100000},"pids":{"limit":50},"blockIO":{}}
 {"net.ipv4.ip_unprivileged_port_start":"0","net.ipv4.ping_group_range":"0 2147483647","net.ipv4.tcp_syncookies":"0"}
@@ -881,7 +881,7 @@ $ jq -c '.linux.resources | del(.devices)' $(cfg limits); jq -c '.linux.sysctl' 
 - **`--pids-limit 50`**: **`pids.limit`**.
 - **`--sysctl net.ipv4.tcp_syncookies=0`**: added to the two defaults.
 
-```text
+```console
 $ jq -r '.mounts[] | select(.destination == "/run" or .destination == "/dev/shm") | "\(.destination)  \(.type)  \(.options | join(","))"' $(cfg limits)
 /dev/shm  tmpfs  nosuid,noexec,nodev,mode=1777,size=16777216
 /run  tmpfs  noexec,nosuid,nodev,rprivate,size=8m
@@ -891,14 +891,14 @@ $ jq -r '.mounts[] | select(.destination == "/run" or .destination == "/dev/shm"
 
 Namespace flags change the `namespaces` list:
 
-```text
+```console
 $ docker run -d --name hostnet --network host --pid host --ipc host --uts host alpine:3.22 sleep 3000 >/dev/null; docker run -d --name nonet --network none alpine:3.22 sleep 3000 >/dev/null; docker run -d --name joined --network container:nonet --pid container:nonet alpine:3.22 sleep 3000 >/dev/null; for c in hostnet nonet joined; do echo "$c: $(jq -c '[.linux.namespaces[] | if .path then "\(.type)=\(.path)" else .type end]' $(cfg $c))"; done
 hostnet: ["mount","time","cgroup"]
 nonet: ["mount","network","time","uts","pid","ipc","cgroup"]
 joined: ["mount","network=/proc/13563/ns/net","time","uts","pid=/proc/13563/ns/pid","ipc","cgroup"]
 ```
 
-```text
+```console
 $ docker inspect -f '{{.State.Pid}}' nonet
 13563
 ```
@@ -909,7 +909,7 @@ $ docker inspect -f '{{.State.Pid}}' nonet
 
 `--privileged`, against the container with flags:
 
-```text
+```console
 $ docker run -d --name priv --privileged alpine:3.22 sleep 3000 >/dev/null; for c in flags priv; do echo "$c: $(jq -c '{caps: (.process.capabilities.bounding | length), devices: (.linux.devices // [] | length), rules: (.linux.resources.devices | length), last: .linux.resources.devices[-1], masked: (.linux.maskedPaths // [] | length), readonly: (.linux.readonlyPaths // [] | length), seccomp: (.linux.seccomp != null), apparmor: .process.apparmorProfile}' $(cfg $c))"; done
 flags: {"caps":1,"devices":0,"rules":16,"last":{"allow":false,"type":"c","major":10,"minor":229,"access":"rwm"},"masked":12,"readonly":5,"seccomp":true,"apparmor":null}
 priv: {"caps":41,"devices":159,"rules":9,"last":{"allow":true,"access":"rwm"},"masked":0,"readonly":0,"seccomp":false,"apparmor":null}

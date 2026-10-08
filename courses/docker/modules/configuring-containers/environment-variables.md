@@ -341,7 +341,7 @@ A file written for `source` in a shell (`NAME="web app"`, `export X=1`, `$VAR`) 
 
 ### Errors
 
-```text
+```console
 $ docker run --rm --env-file /root/lab/m02/spaces.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /root/lab/m02/noname.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /root/lab/m02/nosuch.env alpine:3.22 true; echo "exit $?"
 docker: --env-file: invalid env file (/root/lab/m02/spaces.env): variable 'APP_PORT ' contains whitespaces
 
@@ -367,7 +367,7 @@ exit 125
 ```diagram env-precedence
 ```
 
-```text
+```console
 $ docker run --rm --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'; docker run --rm -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'
 warn blue
 warn green
@@ -378,21 +378,21 @@ warn green
 
 How that happens:
 
-```text
+```console
 $ docker run --name e2 -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 true; docker inspect -f '{{json .Config.Env}}' e2
 ["LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
 
 **`["LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green","PATH=…"]`**: the CLI sends every file's lines first, then the `-e` values, in that order, duplicates included. The image's `PATH` comes last, because no one set it.
 
-```text
+```console
 $ docker run -d --name dup -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sleep 1d > /dev/null; id=$(docker inspect -f '{{.Id}}' dup); jq -c .process.env /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=8ff1476d9977","LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green"]
 ```
 
 The OCI spec gets the same list, with `PATH` and `HOSTNAME` in front: still every duplicate.
 
-```text
+```console
 $ docker exec dup sh -c "tr '\\0' '\\n' < /proc/1/environ"
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=8ff1476d9977
@@ -405,7 +405,7 @@ HOME=/root
 
 ### Overriding an image's variable
 
-```text
+```console
 $ docker run --rm -e NGINX_VERSION=custom nginx:alpine sh -c 'printenv NGINX_VERSION; nginx -v'
 custom
 nginx version: nginx/1.31.6
@@ -430,7 +430,7 @@ explain: "The CLI sends `LOG_LEVEL=info` then `LOG_LEVEL=debug`; the daemon adds
 
 ## Looking at a container's environment
 
-```text
+```console
 $ docker run -d --name env-look -e APP_MODE=staging -e DB_PASSWORD=labpass alpine:3.22 sleep 1d > /dev/null; docker inspect -f '{{json .Config.Env}}' env-look; docker exec env-look printenv APP_MODE
 ["APP_MODE=staging","DB_PASSWORD=labpass","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 staging
@@ -439,7 +439,7 @@ staging
 - **`.Config.Env`**: what the container was created with, `DB_PASSWORD=labpass` included.
 - **`staging`**: `docker exec` runs a new process with the container's environment.
 
-```text
+```console
 $ docker exec -e APP_MODE=test env-look printenv APP_MODE; docker exec --env-file /root/lab/m02/b.env env-look printenv COLOR; docker exec env-look printenv APP_MODE COLOR; echo "exit $?"
 test
 blue
@@ -453,7 +453,7 @@ exit 1
 
 ### Fixed at creation
 
-```text
+```console
 $ docker restart -t 0 env-look > /dev/null; docker exec env-look printenv APP_MODE; docker update --env APP_MODE=prod env-look; echo "exit $?"
 staging
 unknown flag: --env
@@ -469,7 +469,7 @@ exit 125
 
 ### Who can read it
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' env-look); tr '\0' '\n' < /proc/$pid/environ
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=f51b6d8b81a7
@@ -480,7 +480,7 @@ HOME=/root
 
 From the node: anyone who can read `/proc/<pid>/environ` (or run `docker inspect`) sees **`DB_PASSWORD=labpass`** in plain text.
 
-```text
+```console
 $ docker exec env-look sh -c 'sh -c "printenv DB_PASSWORD"; env -u DB_PASSWORD printenv DB_PASSWORD; echo "exit $?"'
 labpass
 exit 1

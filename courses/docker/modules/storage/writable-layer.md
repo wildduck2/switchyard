@@ -62,14 +62,14 @@ Two containers from the same image share every image layer and differ only in th
 
 Start a container that writes one file and deletes one:
 
-```text
+```console
 $ docker run -d --name scratchpad alpine:3.22 sh -c 'echo note > /root/note.txt; rm /etc/motd; sleep 1d' | cut -c1-12
 ed804a3b4890
 ```
 
 `docker diff`, also spelled `docker container diff`, lists what changed compared with the image:
 
-```text
+```console
 $ docker diff scratchpad
 C /etc
 D /etc/motd
@@ -92,7 +92,7 @@ Every line is a letter and a path inside the container. The reference's table (f
 
 The command takes exactly one container and has no options. Zero or two names fail the same way, in the client, with exit status 1; a name the daemon doesn't know fails in the daemon:
 
-```text
+```console
 $ docker diff --help
 Usage:  docker diff CONTAINER
 
@@ -121,7 +121,7 @@ exit 1
 
 Behind it is one API call, `GET /containers/{id}/changes`, which answers with a JSON list:
 
-```text
+```console
 $ curl -s --unix-socket /var/run/docker.sock http://localhost/containers/scratchpad/changes | jq -c '.[]'
 {"Path":"/etc","Kind":0}
 {"Path":"/etc/motd","Kind":2}
@@ -161,7 +161,7 @@ So `0` is `C`, `1` is `A` and `2` is `D`. A script that reads the API directly g
 
 `docker ps -s` (long form `--size`) adds a SIZE column. The `--format` here keeps just the name and the size:
 
-```text
+```console
 $ docker ps -s --format 'table {{.Names}}\t{{.Size}}'
 NAMES        SIZE
 scratchpad   16.4kB (virtual 9.24MB)
@@ -169,7 +169,7 @@ scratchpad   16.4kB (virtual 9.24MB)
 
 The first number is the writable layer. The second, `virtual`, is the writable layer plus every read-only layer beneath it. `docker inspect -s` gives both as bytes, in `SizeRw` and `SizeRootFs`; without `-s`, the two fields are empty:
 
-```text
+```console
 $ docker inspect -s -f '{{.SizeRw}} {{.SizeRootFs}}' scratchpad
 16384 9240576
 $ docker inspect -f '{{.SizeRw}} {{.SizeRootFs}}' scratchpad
@@ -229,14 +229,14 @@ So 16384 bytes prints as `16.4kB` and 9240576 as `9.24MB`, with a k of 1000, not
 
 The container's root filesystem is an **overlay** mount: the kernel's overlay filesystem, which shows several folders stacked as one. Find it in the node's mount table by the container's full ID:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' scratchpad); grep $id /proc/mounts | cut -d' ' -f1-3
 overlay /var/lib/docker/rootfs/overlayfs/ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d overlay
 ```
 
 The three fields are the source (`overlay`, a placeholder for this filesystem type), the mount point, under `/var/lib/docker/rootfs/overlayfs/` and named after the container's ID, and the type. The fourth field holds the options, one per line here:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' scratchpad); grep $id /proc/mounts | cut -d' ' -f4 | tr ',' '\n'
 rw
 relatime
@@ -252,7 +252,7 @@ workdir=/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
 
 The numbers are folder names that containerd's `overlayfs` snapshotter chose. containerd calls each layer a **snapshot**, and its `ctr` tool lists them, in the `moby` namespace that Docker uses. The `cut` keeps the first 40 characters of each line and everything after the 64th, so the long IDs fit:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' scratchpad); ctr -n moby snapshots ls | grep -E "^KEY|$id" | cut -c1-40,65-
 KEY                                             PARENT                                                                  KIND
 ed804a3b48904c6d63a982a20028ac18a5b3c76e        ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d-init   Active
@@ -267,7 +267,7 @@ ed804a3b48904c6d63a982a20028ac18a5b3c76e-init   sha256:9fd9b3248f2fb670edfab1393
 
 List the upper folder:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' scratchpad); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); cd $upper && find . | sort
 .
 ./etc
@@ -361,7 +361,7 @@ func diskUsage(ctx context.Context, roots ...string) (Usage, error) {
 
 `ctr` shows the same number, in binary units, with the count of entries:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' scratchpad); ctr -n moby snapshots usage $id; ctr -n moby snapshots usage $id-init
 KEY                                                              SIZE     INODES
 ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d 16.0 KiB 5
@@ -373,7 +373,7 @@ ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d-init 20.0 KiB 1
 
 `docker inspect` has no paths for these folders in this store. `GraphDriver` is `null`, and `Driver` names the snapshotter:
 
-```text
+```console
 $ docker inspect -f '{{json .GraphDriver}} {{.Driver}}' scratchpad
 null overlayfs
 ```
@@ -384,7 +384,7 @@ The classic store, which this lesson compares with further down, fills in `Graph
 
 Between the image and the writable layer sits `<id>-init`. It is the first folder in `lowerdir`:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' scratchpad); init=$(grep $id /proc/mounts | grep -o 'lowerdir=[^:]*' | cut -d= -f2); cd $init && find . | sort
 .
 ./.dockerenv
@@ -458,7 +458,7 @@ For each path, the loop first unlinks every part of it, which removes a file the
 
 These files are **mount points**. The comment above the function says the layer holds "mountpoints suitable for bind-mounting things into the container". Inside the container, each is covered by something else:
 
-```text
+```console
 $ docker exec scratchpad sh -c 'ls -l /.dockerenv; grep -E " /etc/(hosts|hostname|resolv.conf) " /proc/mounts | cut -d" " -f2-3'
 -rwxr-xr-x    1 root     root             0 Sep 30 19:48 /.dockerenv
 /etc/hostname ext4
@@ -620,7 +620,7 @@ Five rules follow from these two functions:
 
 The last one is easy to see. Six runs of the same command, one line per run:
 
-```text
+```console
 $ for i in 1 2 3 4 5 6; do docker diff scratchpad | tr '\n' ' '; echo; done
 C /root A /root/note.txt C /etc D /etc/motd
 C /root A /root/note.txt C /etc D /etc/motd
@@ -646,7 +646,7 @@ docker run -d --name edits -v edits-data:/data --tmpfs /scratch alpine:3.22 slee
 
 Six commands run in it, then the sorted diff:
 
-```text
+```console
 $ docker exec edits sh -c 'mkdir -p /srv/a/b && echo x > /srv/a/b/f'
 $ docker exec edits mv /etc/issue /etc/issue.old
 $ docker exec edits rm -r /etc/apk
@@ -683,7 +683,7 @@ Line by line:
 
 Rule 1 has a gap: the contents are never compared. Change a file without changing its size, then put its modification time back:
 
-```text
+```console
 $ docker exec edits sh -c 't=$(stat -c %Y /etc/alpine-release); echo 9.99.9 > /etc/alpine-release; touch -d @$t /etc/alpine-release; cat /etc/alpine-release'
 9.99.9
 $ docker diff edits | grep -c alpine-release; docker ps -s --format '{{.Names}} {{.Size}}' -f name=edits
@@ -697,7 +697,7 @@ The file said `3.22.6` and now says `9.99.9`, both 7 bytes with the newline. Wit
 
 nginx changes a few files when it starts:
 
-```text
+```console
 $ docker run -d --name web nginx:alpine | cut -c1-12; sleep 2; docker diff web | sort -k2
 a24b6ecdfaa5
 C /etc
@@ -720,7 +720,7 @@ web 81.9kB (virtual 66.8MB)
 
 - **`C /etc/nginx/conf.d/default.conf`**: a script in the image's entrypoint edited it. A second `web`, started the same way, logged it, and its file has an IPv6 `listen` line on line 3 that the image's copy lacks; the `--rm` container ran `grep` instead of nginx:
 
-```text
+```console
 $ docker run -d --name web nginx:alpine | cut -c1-12; sleep 2; docker logs web 2>&1 | grep default.conf
 a67a0a2086de
 10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf
@@ -781,7 +781,7 @@ explain: "The same goes for `/etc/hostname` and `/etc/resolv.conf`, and for anyt
 
 Six containers from `alpine:3.22`, each started with `docker run -d --name <name> alpine:3.22 sleep 1d`, each do one thing to the 4.6 MB `/usr/lib/libcrypto.so.3` that came with the image:
 
-```text
+```console
 $ docker exec c-read sh -c 'cat /usr/lib/libcrypto.so.3 > /dev/null'
 $ docker exec c-open sh -c ': >> /usr/lib/libcrypto.so.3'
 $ docker exec c-chmod chmod 700 /usr/lib/libcrypto.so.3
@@ -817,7 +817,7 @@ The kernel's documentation describes exactly this (from the docs): "When a file 
 
 The copy keeps the original's metadata, which is why `c-open` has no diff line. The file in the container and the copy in the upper folder both still say `Aug 25 21:01`:
 
-```text
+```console
 $ docker exec c-read ls -l /usr/lib/libcrypto.so.3; docker exec c-open ls -l /usr/lib/libcrypto.so.3
 -rwxr-xr-x    1 root     root       4598680 Aug 25 21:01 /usr/lib/libcrypto.so.3
 -rwxr-xr-x    1 root     root       4598680 Aug 25 21:01 /usr/lib/libcrypto.so.3
@@ -833,7 +833,7 @@ The cost is paid once per file: after the copy, the file is in the upper folder,
 
 The overlay module has switches that change these rules. On this node, all three are off:
 
-```text
+```console
 $ cat /sys/module/overlay/parameters/redirect_dir /sys/module/overlay/parameters/metacopy /sys/module/overlay/parameters/index
 N
 N
@@ -854,7 +854,7 @@ The OverlayFS driver page warns about this case (from the docs):
 
 A small Python script tries it, and also three renames. It runs in `python:3.13-alpine`, whose `/etc/alpine-release` says `3.24.2`:
 
-```text
+```console
 $ cat /root/lab/ow.py
 # ow.py: two opens of one image file, then renames
 import os
@@ -886,7 +886,7 @@ rename /made-here ok
 
 The Docker docs give the same advice (from the docs): "Your application needs to be designed to handle `EXDEV` and fall back to a "copy and unlink" strategy." `mv` already does. It moved `/etc/ssl` by copying it, file by file, into the writable layer:
 
-```text
+```console
 $ docker exec mover du -sh /etc/ssl; docker exec mover mv /etc/ssl /etc/ssl2; docker diff mover | sort -k2
 232.0K	/etc/ssl
 C /etc
@@ -946,7 +946,7 @@ explain: "A folder the container created itself renames fine, and so does a sing
 
 A deleted file becomes a whiteout. A folder that is deleted and made again gets a different marker. This container removes `/etc/motd`, removes `/etc/apk` with its contents, then creates `/etc/apk` again with one file:
 
-```text
+```console
 $ docker exec opaque sh -c 'rm /etc/motd; rm -r /etc/apk; mkdir /etc/apk; echo mine > /etc/apk/world'
 $ docker diff opaque | sort -k2
 C /etc
@@ -961,7 +961,7 @@ D /etc/motd
 
 `/etc/apk` exists on both sides again, with the same mode and owner, so it gets `C` only for its contents (rule 2). The image's `arch`, `keys`, `protected_paths.d` and `repositories` are `D`, and `world`, which the image also has, is `C`: 74 bytes then, 5 now. On disk:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' opaque); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); cd $upper && find . | sort && stat -c '%n: %F, device %t,%T' etc/motd && getfattr -d -m - etc etc/apk
 .
 ./etc
@@ -987,7 +987,7 @@ world
 
 Character devices and `trusted.*` attributes don't travel. The two commands that take a container's files away turn them into something else. `docker export` writes the **merged** view as one tar, so deleted files are simply absent:
 
-```text
+```console
 $ docker export opaque | tar -t | grep -E '^etc/(motd|apk)'
 etc/apk/
 etc/apk/world
@@ -995,7 +995,7 @@ etc/apk/world
 
 `docker commit` turns the writable layer into a new image layer, 16.4 kB here, and `docker save` writes that layer out in the OCI format:
 
-```text
+```console
 $ docker commit opaque opaque-img >/dev/null; docker image history opaque-img --format '{{.Size}} {{.CreatedBy}}' | head -n 2
 16.4kB sleep 1d
 0B CMD ["/bin/sh"]
@@ -1030,7 +1030,7 @@ explain: "In a layer tar, the same deletion becomes an empty file named `etc/.wh
 
 The storage drivers page has an experiment: five containers from one image, then a five-byte file in three of them. Here it is on this node, with `alpine:3.22` in place of the docs' own image:
 
-```text
+```console
 $ for i in 1 2 3 4 5; do docker run -dit --name my_container_$i alpine:3.22 sh; done | cut -c1-12
 4a8273ea7ba0
 0c67620f6752
@@ -1066,7 +1066,7 @@ The same experiment on the classic store shows the docs' numbers. The node's `da
 }
 ```
 
-```text
+```console
 $ docker info -f '{{.Driver}}'; docker pull -q alpine:3.22
 overlay2
 docker.io/library/alpine:3.22
@@ -1103,7 +1103,7 @@ The node went back to the containerd store afterwards. That took more than remov
 
 Back on the containerd store. For `c-read`, the container that only read a file, `ctr` measured the three layers:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' c-read); p=$(ctr -n moby snapshots info $id-init | jq -r .Parent); ctr -n moby snapshots usage $id; ctr -n moby snapshots usage $id-init; ctr -n moby snapshots usage $p
 KEY                                                              SIZE    INODES
 ac431a499c57ab3337f48485e7e7d8b2ed71a69390e10df1676d32742903376e 4.0 KiB 1
@@ -1153,7 +1153,7 @@ func (i *ImageService) GetContainerLayerSize(ctx context.Context, containerID st
 
 The `TODO` says what's missing: the compressed copy of the image in containerd's content store. That is why `docker image ls` shows `alpine:3.22` bigger than any container's virtual size:
 
-```text
+```console
 $ docker image ls alpine:3.22
 IMAGE         ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22   5291449c3df7       13.4MB         4.21MB   U
@@ -1163,7 +1163,7 @@ alpine:3.22   5291449c3df7       13.4MB         4.21MB   U
 
 Two containers from the same image share that 9.2 MB. Their `lowerdir` lines differ only in the init layer (the long folder prefix is cut here):
 
-```text
+```console
 $ for i in 1 2; do id=$(docker inspect -f '{{.Id}}' my_container_$i); grep $id /proc/mounts | grep -o 'lowerdir=[^,]*' | sed 's|/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/||g'; done
 lowerdir=69/fs:1/fs
 lowerdir=71/fs:1/fs
@@ -1175,7 +1175,7 @@ Adding up the virtual sizes of five containers counts `1/fs` five times. The doc
 
 The docs list more places a container uses disk (from the docs): "Disk space used for log files stored by the logging-driver", "Volumes and bind mounts used by the container", "Disk space used for the container's configuration files, which are typically small", "Memory written to disk (if swapping is enabled)" and "Checkpoints". The configuration files are in the container's own folder:
 
-```text
+```console
 $ du -sh /var/lib/docker/containers/*
 36.0K	/var/lib/docker/containers/05d400b1ce44b5311bc46509036487c1d1d637fb5fe3cf9db4c2fa57b08722af
 36.0K	/var/lib/docker/containers/0c67620f675286cb65f7d258232063123d24d6885650fcf4c7595cb611e89758
@@ -1216,7 +1216,7 @@ func (container *Container) SecretMountPath() (string, error) {
 
 A container that prints a lot grows its log, not its layer:
 
-```text
+```console
 $ docker run -d --name chatty alpine:3.22 sh -c 'seq 1 200000; sleep 1d' | cut -c1-12
 19cc6a3410e3
 $ docker ps -s --format '{{.Names}} {{.Size}}' -f name=chatty; id=$(docker inspect -f '{{.Id}}' chatty); du -h /var/lib/docker/containers/$id/$id-json.log
@@ -1226,7 +1226,7 @@ chatty 4.1kB (virtual 9.23MB)
 
 200,000 short lines made a 14.6 MB log, and SIZE stayed at 4.1 kB. A container that writes to a volume grows the volume:
 
-```text
+```console
 $ docker run -d --name keeper -v keeper-data:/data alpine:3.22 sh -c 'head -c 10000000 /dev/urandom > /data/blob; sleep 1d' | cut -c1-12
 cb4ac2142317
 $ docker ps -s --format '{{.Names}} {{.Size}}' -f name=keeper; docker diff keeper
@@ -1236,7 +1236,7 @@ A /data
 
 `keeper` wrote 10 MB, and its layer is 8.19 kB: the empty layer plus the `/data` mount point that the runtime made, which is also its only diff line. `docker system df` counts the three kinds apart:
 
-```text
+```console
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          3         1         168.2MB   141.2MB (83%)
@@ -1288,7 +1288,7 @@ explain: "Every container's lowerdir ends in the same image snapshot. Only the i
 
 Stopping a container keeps its writable layer. The mount goes away, but the snapshot stays, and `docker diff` and `docker ps -s` still work:
 
-```text
+```console
 $ docker stop scratchpad >/dev/null; docker diff scratchpad; docker ps -a -s --format 'table {{.Names}}\t{{.Status}}\t{{.Size}}' -f name=scratchpad
 C /etc
 D /etc/motd
@@ -1304,7 +1304,7 @@ ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d 16.0 KiB 5
 
 `Exited (137)` is 128 + 9, SIGKILL: the shell running as PID 1 ignored the stop signal, so Docker killed it after the grace period, as [[production]] explains. `grep -c` counts 0 mounts, and the snapshot still has its 16 KiB. Starting and restarting mount the same layer again:
 
-```text
+```console
 $ docker start scratchpad >/dev/null; docker exec scratchpad cat /root/note.txt; docker exec scratchpad ls /etc/motd
 note
 ls: /etc/motd: No such file or directory
@@ -1314,7 +1314,7 @@ note
 
 Removing the container deletes its layers and its folder for good:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' scratchpad); docker rm -f scratchpad >/dev/null; docker diff scratchpad; ctr -n moby snapshots ls | grep -c $id; ls /var/lib/docker/containers | grep -c $id
 Error response from daemon: No such container: scratchpad
 0
@@ -1327,7 +1327,7 @@ No snapshot and no folder carry the ID any more, and a new container from the im
 
 A container that is only **created** already has both snapshots, but nothing is mounted until it starts:
 
-```text
+```console
 $ docker create --name made alpine:3.22 | cut -c1-12; docker diff made | wc -l; docker ps -a -s --format 'table {{.Names}}\t{{.Status}}\t{{.Size}}' -f name=made
 6937d1eae424
 0
@@ -1356,7 +1356,7 @@ explain: Stopped and killed containers keep their writable layer until they are 
 
 The writable layer is a folder on the node's disk, and the container sees that whole disk:
 
-```text
+```console
 $ docker run --rm alpine:3.22 df -h / | cut -c1-60
 Filesystem                Size      Used Available Use% Moun
 overlay                 223.6G     14.2G    198.0G   7% /
@@ -1366,7 +1366,7 @@ The 223.6G `overlay` is the node's disk, shared with every container, image and 
 
 `docker run --storage-opt size=` is the per-container limit, with conditions (from the reference): "This option is only available for the `btrfs`, `overlay2`, `windowsfilter`, and `zfs` storage drivers. For the `overlay2` storage driver, the size option is only available if the backing filesystem is `xfs` and mounted with the `pquota` mount option." On the containerd store's `overlayfs` snapshotter, it isn't on that list, and it is ignored without a word: a 10 MB limit, a 20 MB file, exit status 0:
 
-```text
+```console
 $ docker run --rm --storage-opt size=10M alpine:3.22 sh -c 'head -c 20000000 /dev/zero > /big && ls -l /big'; echo "exit $?"
 -rw-r--r--    1 root     root      20000000 Sep 30 19:50 /big
 exit 0
@@ -1445,7 +1445,7 @@ func (i *ImageService) createLayer(descriptor *ocispec.Descriptor, layerName str
 
 The classic `overlay2` driver, on this node's ext4, refuses it, with exit status 125:
 
-```text
+```console
 $ docker run --rm --storage-opt size=10M alpine:3.22 true; echo "exit $?"
 docker: Error response from daemon: --storage-opt is supported only for overlay over xfs with 'pquota' mount option
 
@@ -1455,7 +1455,7 @@ exit 125
 
 What does work everywhere is making the layer read-only. `--read-only` mounts the whole root filesystem read-only, so writes fail, and the runtime's mounts, such as `/dev/shm`, still take writes:
 
-```text
+```console
 $ docker run --rm --read-only alpine:3.22 touch /x; echo "exit $?"
 touch: /x: Read-only file system
 exit 1

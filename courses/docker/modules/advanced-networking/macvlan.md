@@ -97,7 +97,7 @@ const (
 
 The Engine's network plugins, and the kernel:
 
-```text
+```console
 $ uname -r
 6.12.76-linuxkit
 $ docker info --format '{{.Plugins.Network}}'
@@ -108,7 +108,7 @@ $ docker info --format '{{.Plugins.Network}}'
 
 Start with the two nodes: node1's address and MAC address, node2's MAC address, and whether node1's `eth0` is in promiscuous mode:
 
-```text
+```console
 $ ip -4 addr show eth0
 11: eth0@if151: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default  link-netnsid 0
     inet 172.19.0.3/16 brd 172.19.255.255 scope global eth0
@@ -131,7 +131,7 @@ RANGE=172.19.254.0/24
 
 A macvlan network uses the LAN's own subnet and gateway, with `--ip-range` limiting which addresses Docker hands out:
 
-```text
+```console
 $ eval "$(sandbox-lan)"; docker network create -d macvlan --subnet "$SUBNET" --gateway "$GATEWAY" --ip-range "$RANGE" -o parent=eth0 lan
 9adf6dec4102ae2beb64039fce0f043e3443882bf97565cd0bd5856d6d6cd1df
 $ docker network inspect lan
@@ -198,14 +198,14 @@ Docker's addresses and the LAN's DHCP server don't know about each other. Give D
 
 Creating the network doesn't touch the parent:
 
-```text
+```console
 $ ip -d link show eth0 | grep -o 'promiscuity [0-9]*'
 promiscuity 0
 ```
 
 Run a container and look at its interface and routes:
 
-```text
+```console
 $ docker run -d --name lanweb --network lan nginx:alpine
 934b2dda33d21617ca2423f98df9f78fdba58fcf036b820ba2ae1ec9261c1e46
 $ docker exec lanweb ip addr show eth0
@@ -226,7 +226,7 @@ default via 172.19.0.1 dev eth0
 
 Now look at node1's `eth0` again:
 
-```text
+```console
 $ ip -d link show eth0 | grep -o 'promiscuity [0-9]*'
 promiscuity 1
 $ ip -d link show eth0
@@ -283,7 +283,7 @@ The rest of the line: `veth` is the parent's own type, `minmtu 68 maxmtu 65535` 
 
 The container's link, seen with node1's own `ip` (iproute2) inside the container's network namespace:
 
-```text
+```console
 $ nsenter -t $(docker inspect -f '{{.State.Pid}}' lanweb) -n ip -d link show eth0
 36: eth0@if11: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default
     link/ether e6:da:0f:41:bd:53 brd ff:ff:ff:ff:ff:ff link-netnsid 0 promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
@@ -312,7 +312,7 @@ $ ip -d link show type macvlan
 
 The container's endpoint on the network:
 
-```text
+```console
 $ docker inspect -f '{{json .NetworkSettings.Networks.lan}}' lanweb | python3 -m json.tool
 {
     "IPAMConfig": null,
@@ -367,7 +367,7 @@ The MAC address came from the driver (from the source, `macvlan_endpoint.go`):
 
 node2 reaches lanweb at its own address, and its neighbour table ties that address to lanweb's own MAC address:
 
-```text
+```console
 $ ssh node2 curl -sI 172.19.254.0
 HTTP/1.1 200 OK
 Server: nginx/1.31.6
@@ -392,7 +392,7 @@ $ iptables -t nat -S | grep -c 172.19.254
 
 A second container gets the next address and another MAC address. The parent stays at `promiscuity 1`:
 
-```text
+```console
 $ docker run -d --name lanb --network lan alpine:3.22 sleep 1d
 Unable to find image 'alpine:3.22' locally
 3.22: Pulling from library/alpine
@@ -414,7 +414,7 @@ The image wasn't on node1 yet, so `docker run` pulled it first; the lines before
 
 Containers on the same macvlan network find each other by name through Docker's DNS server, like on any user-defined network, and reach the gateway and node2:
 
-```text
+```console
 $ docker exec lanb ping -c 2 lanweb
 PING lanweb (172.19.254.0): 56 data bytes
 64 bytes from 172.19.254.0: seq=0 ttl=64 time=0.098 ms
@@ -455,7 +455,7 @@ docker exec lanweb ping -c 1 -W 1 172.19.0.4 >/dev/null
 docker exec lanb ping -c 1 -W 1 172.19.0.4 >/dev/null
 ```
 
-```text
+```console
 $ ssh node2 cat /root/mvtd.txt
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
@@ -537,7 +537,7 @@ ip neigh flush dev eth0
 (timeout 4 tcpdump -eni eth0 -c 8 'icmp or arp' > /root/t2.txt 2>&1 &)
 ```
 
-```text
+```console
 $ ping -c 1 -W 1 172.19.254.0
 PING 172.19.254.0 (172.19.254.0): 56 data bytes
 64 bytes from 172.19.254.0: seq=0 ttl=64 time=0.308 ms
@@ -608,7 +608,7 @@ A link in bridge mode hands a frame to another bridge-mode link on the same pare
 
 To see the docs' case, build a small LAN on node1: a Linux bridge **hlan** as the switch, node1 plugged in through the veth pair **lanA**/**lanA-p** with `10.99.0.1`, and a second machine, the network namespace **other**, plugged in through **lanB**/**lanB-p** with `10.99.0.2`. lanA is the macvlan parent:
 
-```text
+```console
 $ ip link add hlan type bridge
 $ ip link set hlan up
 $ ip link add lanA type veth peer name lanA-p
@@ -625,7 +625,7 @@ $ ip -n other link set lanB up
 
 The network reserves `10.99.0.20` for later with `--aux-address`, and hweb gets a fixed address:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.99.0.0/24 --aux-address shim=10.99.0.20 -o parent=lanA hm
 ef0a5ac54d1ff031703d2da666e7142a69c32d1e3b7830fca6ba9854a9b0ac1d
 $ docker network inspect -f '{{json .IPAM.Config}} {{json .Status.IPAM}}' hm
@@ -639,7 +639,7 @@ $ docker run -d --name hweb --network hm --ip 10.99.0.10 nginx:alpine
 
 The other machine reaches hweb; node1 doesn't:
 
-```text
+```console
 $ ip netns exec other curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10
 200
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10; echo exit $?
@@ -670,7 +670,7 @@ hairpin off
 
 Turning hairpin on makes the lab bridge behave like the sandbox LAN:
 
-```text
+```console
 $ bridge link set dev lanA-p hairpin on
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10; echo exit $?
 200
@@ -685,7 +685,7 @@ On a real network, that is a setting on the switch port, called hairpin or refle
 
 The docs' second fix: "a macvlan interface on the host with the same parent interface". node1 gets a macvlan link of its own, **hshim**, with the reserved address and a route to hweb through it. First without a mode:
 
-```text
+```console
 $ ip link add hshim link lanA type macvlan
 $ ip -d link show hshim | grep -o 'macvlan mode [a-z]*'
 macvlan mode vepa
@@ -711,7 +711,7 @@ ip-link(8) says the same: "vepa … This is the default mode." Docker always pas
 
 With `mode bridge`, it works:
 
-```text
+```console
 $ ip link del hshim
 $ ip link add hshim link lanA type macvlan mode bridge
 $ ip addr add 10.99.0.20/32 dev hshim
@@ -737,7 +737,7 @@ $ docker exec hweb ip neigh
 
 This is why the network reserved `10.99.0.20` with `--aux-address`. Docker won't give it to a container:
 
-```text
+```console
 $ docker run --rm --network hm --ip 10.99.0.20 alpine:3.22 true
 docker: Error response from daemon: failed to set up container networking: Address already in use
 
@@ -751,7 +751,7 @@ The shim isn't Docker's: it disappears when the node reboots unless you add it t
 
 The docs' first fix: "connect the containers to a bridge network as well as the macvlan". node1 reaches containers on its own bridge networks directly:
 
-```text
+```console
 $ docker network create side
 575fd8582399b9ce0a74f9499a50ef5c4d75c36810bb5e023f313712e785fd48
 $ docker network connect side hweb
@@ -767,7 +767,7 @@ side
 
 node1 reaches hweb at its bridge address. But hweb now has **no default route**: neither `via 10.99.0.1`, since hm has no gateway, nor `via 172.18.0.1`, side's gateway. The gateways Docker knows for each network:
 
-```text
+```console
 $ docker network create side
 b46817adf5bfbe0e8ab7fff465f2cca548cf143f164f9e00901a26de38bc8323
 $ docker network connect side hweb
@@ -865,7 +865,7 @@ func (ep *Endpoint) Less(epj *Endpoint) bool {
 
 Connect with a higher priority and side's gateway becomes the default route:
 
-```text
+```console
 $ docker network disconnect side hweb
 $ docker network connect --gw-priority 1 side hweb
 $ docker exec hweb ip route
@@ -879,7 +879,7 @@ side
 
 A bridge network whose name sorts before the macvlan network's wins without a priority. Here hm and hweb were made again later, the same way, without a gateway:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.99.0.0/24 -o parent=lanA hm
 6b51902316415721a2f22eb299711bc8611c7d00bd186681ec93178b2ac9ba24
 $ docker run -d --name hweb --network hm --ip 10.99.0.10 nginx:alpine
@@ -970,7 +970,7 @@ placeholder: ip link add …
 
 hweb's endpoint on hm, the network created without `--gateway`:
 
-```text
+```console
 $ docker inspect -f '{{json .NetworkSettings.Networks.hm}}' hweb | python3 -m json.tool
 {
     "IPAMConfig": {
@@ -1013,7 +1013,7 @@ func (d *driver) GetSkipGwAlloc(options.Generic) (ipv4, ipv6 bool, _ error) {
 
 On a bridge network, Docker takes the subnet's first address as the gateway and gives it to the bridge. A macvlan network's gateway is a router on the LAN that Docker doesn't run, so Docker won't guess its address. Without `--gateway`, nothing reserves `.1`, and the first container takes it:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.51.0.0/24 -o parent=eth0 ng
 d1dbea936091aa4f46ed773e4a9f8d1f5a1a59d71c3f4eefc5c528b9aa54d5b2
 $ docker network inspect -f '{{json .IPAM.Config}} {{json .Status.IPAM}}' ng
@@ -1035,7 +1035,7 @@ Always give a macvlan network the LAN's real gateway, and a range that stays cle
 
 lan and ng both have `eth0` as their parent, and hm has lanA:
 
-```text
+```console
 $ docker network ls -f driver=macvlan --format '{{.Name}} {{.Driver}}'
 hm macvlan
 lan macvlan
@@ -1048,7 +1048,7 @@ hm lanA
 
 macvlan allows as many networks on one parent as you like, each with its own subnet, because every container is a link of its own with a MAC address of its own. (ipvlan allows one network per parent.) The exception is passthru mode, which takes the parent over:
 
-```text
+```console
 $ docker network create -d macvlan -o macvlan_mode=passthru --subnet 10.53.0.0/24 -o parent=eth0 pt
 Error response from daemon: cannot use mode passthru, macvlan network d1dbea936091aa4f46ed773e4a9f8d1f5a1a59d71c3f4eefc5c528b9aa54d5b2 is already using parent interface eth0
 $ docker network ls --no-trunc -f driver=macvlan --format '{{.ID}} {{.Name}}'
@@ -1095,7 +1095,7 @@ The check runs both ways: a passthru network refuses to share its parent, and an
 
 Eight bad options, and the check each one hits:
 
-```text
+```console
 $ docker network create -d macvlan -o macvlan_mode=source -o parent=eth0 bad1
 Error response from daemon: requested macvlan mode 'source' is not valid, 'bridge' mode is the macvlan driver default
 $ docker network create -d macvlan -o macvlan_mode=Bridge -o parent=eth0 bad2
@@ -1218,7 +1218,7 @@ func parseVlan(linkName string) (string, int, error) {
 
 Options the driver doesn't know are stored and ignored:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.54.0.0/24 -o parent=eth0 -o com.docker.network.driver.mtu=1400 -o foo=bar opts
 9ecaa7cb229232cf1277f9449ab9f2152958d2942f0f10d943157e2b32c98c2e
 $ docker network inspect -f '{{.Options}}' opts
@@ -1254,7 +1254,7 @@ A macvlan link takes its parent's MTU, 1500 here. A typo like `-o macvlan-mode=p
 
 ### Ports
 
-```text
+```console
 $ docker run -d --name pub --network lan -p 8080:80 --expose 9000 nginx:alpine
 7a91987311b0064a9089cfc42c2fa8ef060acee4367e0113cb740537fa3f52bd
 $ docker port pub; docker ps -f name=pub --format '{{.Ports}}'
@@ -1292,7 +1292,7 @@ Every port pub listens on is open at its own address; `-p` and `--expose` add no
 
 The random MAC address is new at every start. Docker removes a container's endpoints when it stops and creates them again when it starts, and `CreateEndpoint` generates a new address each time:
 
-```text
+```console
 $ docker exec lanb cat /sys/class/net/eth0/address
 5a:6b:4d:40:b2:fd
 $ docker restart lanb
@@ -1303,7 +1303,7 @@ $ docker exec lanb cat /sys/class/net/eth0/address
 
 Other machines keep the old address in their neighbour tables until it expires, a DHCP server would see a new client, and a switch port with a MAC limit counts one more address. Give a container that must keep its MAC address one with `--mac-address`:
 
-```text
+```console
 $ docker run -d --name fixed --network lan --mac-address 02:42:ac:13:fe:09 alpine:3.22 sleep 1d
 a84f198eea1db78f1957b1245b291892ee69f24003a2ba650ee087f8eec4bfa2
 $ docker exec fixed cat /sys/class/net/eth0/address
@@ -1325,7 +1325,7 @@ $ docker exec fixed cat /sys/class/net/eth0/address
 
 Without the `Config` key:
 
-```text
+```console
 $ docker run -d --name fixed --network lan --mac-address 02:42:ac:13:fe:09 alpine:3.22 sleep 1d
 8f22836cebacade8ed9c752b3bb7f5a8d3739baa645d928c5764b2363dd6cbcb
 $ docker inspect -f '{{.NetworkSettings.Networks.lan.MacAddress}} {{.NetworkSettings.Networks.lan.IPAddress}}' fixed
@@ -1345,7 +1345,7 @@ fixed
 
 A MAC address can be in use once per parent. A second container with the same one, or a container with the parent's own:
 
-```text
+```console
 $ docker run --rm --network lan --mac-address 02:42:ac:13:fe:09 alpine:3.22 true
 docker: Error response from daemon: failed to set up container networking: failed to add interface veth5a48f98 to sandbox: error setting interface "veth5a48f98" MAC to "02:42:ac:13:fe:09": address already in use
 
@@ -1404,7 +1404,7 @@ static bool macvlan_addr_busy(const struct macvlan_port *port,
 
 `--mac-address` applies to the first network only. `--network`'s long form sets it per network, which is also how you give a MAC address on the second network of a container:
 
-```text
+```console
 $ docker run --rm --network name=lan,mac-address=02:42:ac:13:fe:0a alpine:3.22 cat /sys/class/net/eth0/address
 02:42:ac:13:fe:0a
 ```
@@ -1452,7 +1452,7 @@ solution: |
 
 A macvlan network without `-o parent`:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.52.0.0/24 --gateway 10.52.0.1 iso
 7d0210a42fe7c7f044e48e7384bc38a19b67a85345882ff298b8c8290c14fcbd
 $ docker network inspect -f '{{.Internal}} {{.Options}}' iso
@@ -1544,7 +1544,7 @@ With a parent, `--internal` is a different thing. The network create reference d
 
 An internal network on the LAN, with its own range:
 
-```text
+```console
 $ eval "$(sandbox-lan)"; docker network create -d macvlan --internal --subnet "$SUBNET" --ip-range 172.19.253.0/24 -o parent=eth0 inl
 03e1227d1164b7786b6dff456acc159e53219e8945e446fd23ee8a575b4840c4
 $ docker run -d --name inweb --network inl --ip 172.19.253.10 nginx:alpine
@@ -1612,7 +1612,7 @@ ip-link(8) describes the four modes (from the docs: ip-link(8)):
 
 ### private
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.99.0.0/24 -o parent=lanA -o macvlan_mode=private hp
 7d68a83535d44fb4bb8a4122f6c1d41af3d2093c9b10ba31b5c2613ceefa53ba
 $ docker run -d --name p1 --network hp --ip 10.99.0.11 alpine:3.22 sleep 1d
@@ -1644,7 +1644,7 @@ round-trip min/avg/max = 0.135/0.135/0.135 ms
 
 p1 and p2 can't reach each other, and both reach the rest of the LAN. The name `p2` still resolved: Docker's DNS server answers inside each container, whatever the mode. Hairpin on doesn't help, as ip-link(8) promises:
 
-```text
+```console
 $ bridge link set dev lanA-p hairpin on
 $ docker exec p1 ping -c 1 -W 1 p2
 PING p2 (10.99.0.12): 56 data bytes
@@ -1703,7 +1703,7 @@ The reason is ARP. p1's broadcast "who has 10.99.0.12" goes out to the bridge an
 
 `src` is the macvlan link whose MAC address the broadcast came from. If it's neither vepa nor bridge (so private or passthru), the frame goes to that link alone. The unicast path below it looks up the link by destination MAC address, with no check of the source's mode. p2 never hears the question, and p1 never learns p2's MAC address. Give both containers each other's MAC address by hand, from node1:
 
-```text
+```console
 $ nsenter -t $(docker inspect -f '{{.State.Pid}}' p1) -n ip neigh replace 10.99.0.12 lladdr fa:10:9f:57:fa:1d dev eth0 nud permanent
 $ nsenter -t $(docker inspect -f '{{.State.Pid}}' p2) -n ip neigh replace 10.99.0.11 lladdr c6:ae:64:73:b4:da dev eth0 nud permanent
 $ docker exec p1 ping -c 1 -W 1 p2
@@ -1740,7 +1740,7 @@ vepa sends everything out through the parent, even to a link on the same parent,
 (timeout 4 tcpdump -eni lanA -c 8 'icmp or arp' > /root/t4.txt 2>&1 &)
 ```
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.99.0.0/24 -o parent=lanA -o macvlan_mode=vepa hv
 c3b926d2cb6a16d6954da3cd74f215c1fe65ac577dab0e24208ea6a5ca505023
 $ docker run -d --name v1 --network hv --ip 10.99.0.11 alpine:3.22 sleep 1d
@@ -1828,7 +1828,7 @@ vepa is for networks where the switch must see and filter all traffic, even betw
 
 Networks in different modes can share a parent, except passthru:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.99.0.0/24 -o parent=lanA -o macvlan_mode=bridge mb
 c95fa4dfb39b46b0b1318c42f16d3e5ff56482b5a839c6af9bd23292ed540ef1
 $ docker network create -d macvlan --subnet 10.98.0.0/24 -o parent=lanA -o macvlan_mode=private mp
@@ -1846,7 +1846,7 @@ Each link has its own mode. A bridge-mode link and a private one on the same par
 
 One container takes the parent over, including its MAC address:
 
-```text
+```console
 $ cat /sys/class/net/lanA/address; ip -d link show lanA | grep -o 'promiscuity [0-9]*'
 5a:b0:e4:96:52:87
 promiscuity 0
@@ -1919,7 +1919,7 @@ lanA's MAC address became pt1's, `be:82:88:8c:c9:0b`, lanA went into promiscuous
 
 What pt1 and node1 can reach:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.99.0.0/24 -o parent=lanA -o macvlan_mode=passthru hpt
 2fcfb5f7dae81f19f3e09ded0dc9e70488be6d90f5a781ca6da663405627c360
 $ docker run -d --name pt1 --network hpt --ip 10.99.0.11 alpine:3.22 sleep 1d
@@ -2021,7 +2021,7 @@ A parent can be a VLAN sub-interface: `eth0.30` is eth0 carrying 802.1Q VLAN 30.
 
 > If you specify a `parent` interface name with a dot included, such as `eth0.50`, Docker interprets that as a sub-interface of `eth0` and creates the sub-interface automatically.
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.30.0.0/24 --gateway 10.30.0.1 -o parent=eth0.30 vlan30
 4c444a25b5cffa91d70ff6c5924301308026ce16d13739b2b0e90f304af8fb94
 $ ip -d link show eth0.30
@@ -2037,7 +2037,7 @@ $ ip -d link show eth0.30
 
 Several networks can share one VLAN link, and the switch port must be a trunk that carries the VLAN:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.31.0.0/24 -o parent=eth0.30 vlan30b
 103196d0677d81375e203893041163909ceb1160bb40f1ac6d943024c744fed4
 $ docker network inspect -f '{{.Name}} {{.Options}}' vlan30 vlan30b
@@ -2049,7 +2049,7 @@ $ docker run -d --name tagged --network vlan30 --ip 10.30.0.10 nginx:alpine
 
 node2 joins VLAN 30 by hand, the same way Docker did on node1, and reaches tagged. The sandbox LAN carries tagged frames like a trunk:
 
-```text
+```console
 $ ssh node2 ip link add link eth0 name eth0.30 type vlan id 30
 $ ssh node2 ip addr add 10.30.0.99/24 dev eth0.30
 $ ssh node2 ip link set eth0.30 up
@@ -2064,7 +2064,7 @@ ssh node2 'rm -f /root/t5.txt; (timeout 5 tcpdump -eni eth0 -c 30 vlan > /root/t
 ssh node2 ping -c 1 -W 1 10.30.0.10 > /dev/null
 ```
 
-```text
+```console
 $ ssh node2 "grep 'ICMP echo' /root/t5.txt"
 21:05:28.959842 d2:9b:47:e7:4f:46 > e2:d9:cb:e8:85:2a, ethertype 802.1Q (0x8100), length 102: vlan 30, p 0, ethertype IPv4 (0x0800), 10.30.0.99 > 10.30.0.10: ICMP echo request, id 2947, seq 0, length 64
 21:05:28.959872 e2:d9:cb:e8:85:2a > d2:9b:47:e7:4f:46, ethertype 802.1Q (0x8100), length 102: vlan 30, p 0, ethertype IPv4 (0x0800), 10.30.0.10 > 10.30.0.99: ICMP echo reply, id 2947, seq 0, length 64
@@ -2083,7 +2083,7 @@ PING 172.19.0.4 (172.19.0.4): 56 data bytes
 
 The VLAN link belongs to the networks that use it. Removing one of them keeps it; removing the last one deletes it:
 
-```text
+```console
 $ docker rm -f -v tagged
 tagged
 $ docker network rm vlan30
@@ -2183,7 +2183,7 @@ solution: |
 
 Delete the VLAN link under a running container, and restart it:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.30.0.0/24 --gateway 10.30.0.1 -o parent=eth0.30 vlan30
 97b03460b3079f911a1b4d31dd18a11fb836b86c83ba73657e44d162a39854fb
 $ docker run -d --name tagged --network vlan30 --ip 10.30.0.10 nginx:alpine
@@ -2206,7 +2206,7 @@ Deleting eth0.30 deleted tagged's link with it, since a macvlan link can't outli
 
 and left tagged `exited` with an empty network list. A plain `docker start` now succeeds, with nothing to connect:
 
-```text
+```console
 $ docker start tagged
 tagged
 $ docker exec tagged ip -o link
@@ -2226,7 +2226,7 @@ Only `lo`, and the kernel's fallback tunnel devices: with the IPIP, GRE, VTI, SI
 
 To bring tagged back, the VLAN link must exist again. Restarting the daemon recreates it, because on start the driver restores each network from its store and runs `createNetwork`, which creates a missing VLAN link (lines 99 to 120 above). `sandbox-dockerd restart` is the sandbox's way of restarting the daemon (`systemctl restart docker` on a systemd host). Then reconnect tagged with its old address:
 
-```text
+```console
 $ docker stop tagged
 tagged
 $ sandbox-dockerd restart
@@ -2251,7 +2251,7 @@ Device "eth0.30" does not exist.
 
 A VLAN link you created, with any name, is used as it is and never deleted by Docker:
 
-```text
+```console
 $ ip link add link eth0 name foo type vlan id 40
 $ ip link set foo up
 $ docker network create -d macvlan --subnet 10.40.0.0/24 -o parent=foo mfoo
@@ -2322,7 +2322,7 @@ docker network create -d macvlan \
 
 Run exactly as written, on one line:
 
-```text
+```console
 $ docker network create -d macvlan --subnet=192.168.216.0/24 --subnet=192.168.218.0/24 --gateway=192.168.216.1 --gateway=192.168.218.1 --subnet=2001:db8:abc8::/64 --gateway=2001:db8:abc8::10 -o parent=eth0.218 -o macvlan_mode=bridge macvlan216
 2eb317a2bdbb9990f8c3f8e54e1eae6ada644e5b2ca25e81f66f1ecb960faf45
 $ docker network create -d macvlan --ipv6 --subnet=192.168.216.0/24 --subnet=192.168.218.0/24 --gateway=192.168.216.1 --gateway=192.168.218.1 --subnet=2001:db8:abc8::/64 --gateway=2001:db8:abc8::10 -o parent=eth0.218 -o macvlan_mode=bridge macvlan216
@@ -2333,7 +2333,7 @@ false [{"Subnet":"192.168.216.0/24","Gateway":"192.168.216.1"},{"Subnet":"192.16
 
 The first command succeeded, so the second, with `--ipv6`, failed on the name. The network has `EnableIPv6 false` and only the two IPv4 subnets: the IPv6 subnet and gateway were dropped without an error or a warning. "Configured the Docker daemon to allow IPv6" is out of date: what enables IPv6 on a network is `--ipv6` on that network. A container on it:
 
-```text
+```console
 $ docker run -d --name d1 --network macvlan216 alpine:3.22 sleep 1d
 0408f9f1eac73074c02658aab394494f4f2412b744768227743a0d67d58226db
 $ docker exec d1 ip addr show eth0
@@ -2385,7 +2385,7 @@ func getSubnetForIP(ip *net.IPNet, subnets []*ipSubnet) *ipSubnet {
 
 With `--ipv6`:
 
-```text
+```console
 $ docker network create -d macvlan --ipv6 --subnet=192.168.216.0/24 --subnet=192.168.218.0/24 --gateway=192.168.216.1 --gateway=192.168.218.1 --subnet=2001:db8:abc8::/64 --gateway=2001:db8:abc8::10 -o parent=eth0.218 -o macvlan_mode=bridge macvlan216
 06c3794f7a864cc954ee261cf363fd5c79dbcc87620df59011d5141d247f5e86
 $ docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' macvlan216
@@ -2435,7 +2435,7 @@ and (from the docs):
 
 First, an IPv4-only macvlan network on VLAN 35, and a container connected to it without the option:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.35.0.0/24 -o parent=eth0.35 mv35
 460c05abfae13fe1cfc66b2b93f8118b87939b4dd962acc18d118c20b3d299e6
 $ docker run -d --name my-container alpine:3.22 sleep 1d
@@ -2450,7 +2450,7 @@ my-container started on the default bridge (`eth0`), so the macvlan interface is
 
 node2 plays the router: it joins VLAN 35 and runs radvd, which advertises the prefix `2001:db8:35::/64`:
 
-```text
+```console
 $ ssh node2 apk add --no-cache radvd | tail -1
 OK: 465.1 MiB in 242 packages
 $ ssh node2 ip link add link eth0 name eth0.35 type vlan id 35
@@ -2479,7 +2479,7 @@ $ ssh node2 radvd -C /root/radvd.conf -p /root/radvd.pid -m logfile -l /root/rad
 
 Then the docs' command, with the network and container names from above:
 
-```text
+```console
 $ docker network connect --driver-opt="com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.disable_ipv6=0" mv35 my-container
 $ docker exec my-container ip -6 addr show eth1
 93: eth1@if90: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 state UP
@@ -2538,7 +2538,7 @@ fe80::d09b:47ff:fee7:4f46 lladdr d2:9b:47:e7:4f:46 router STALE
 
 The address is built from the MAC address, and the MAC address is random at every start:
 
-```text
+```console
 $ docker restart my-container
 my-container
 $ docker exec my-container cat /sys/class/net/eth1/address
@@ -2555,7 +2555,7 @@ my-container
 
 A new MAC address, so a new IPv6 address, while the old one stays in DNS records and firewall rules on the LAN. The sysctl was applied again (`disable_ipv6 = 0`) because `DriverOpts` is stored with the endpoint. A fixed MAC address alone isn't enough either, since then the option is missing:
 
-```text
+```console
 $ docker run -d --name slaacfix --network mv35 --mac-address 02:42:0a:23:00:05 alpine:3.22 sleep 1d
 c4ca347678883ccb0145f5d473721d2e713f20d8cbdc82eb99dbbb83a4fa4e84
 $ docker exec slaacfix ip -6 addr show eth0
@@ -2569,7 +2569,7 @@ net.ipv6.conf.all.forwarding = 0
 
 Both together, in `--network`'s long form, give a stable address:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.35.0.0/24 -o parent=eth0.35 mv35
 0a59dec812d42e601755076b05f9aecb1835f64ec066b151fb37e3ee039c59ee
 $ ssh node2 ip link add link eth0 name eth0.35 type vlan id 35
@@ -2631,7 +2631,7 @@ node1$ docker network create -d macvlan --scope swarm --config-from mv-config --
 
 On the sandbox LAN, both nodes share a subnet, so each gets half of `172.19.252.0/24` as its range. Otherwise both nodes would hand out the same addresses: each allocates on its own. First a swarm:
 
-```text
+```console
 $ docker swarm init --advertise-addr 172.19.0.3 >/dev/null; docker swarm join-token -q worker > /root/wtoken; echo ok
 ok
 $ ssh node2 docker swarm join --token $(cat /root/wtoken) 172.19.0.3:2377
@@ -2643,7 +2643,7 @@ node2 Ready
 
 The configuration networks, one per node, with the same name:
 
-```text
+```console
 $ docker network create --config-only --subnet 172.19.0.0/16 --gateway 172.19.0.1 --ip-range 172.19.252.0/25 -o parent=eth0 mv-config
 5352383c3e6f4a3cf2f7917af24a5423b1adefb726b95759070a51acc7c351f0
 $ ssh node2 docker network create --config-only --subnet 172.19.0.0/16 --gateway 172.19.0.1 --ip-range 172.19.252.128/25 -o parent=eth0 mv-config
@@ -2694,7 +2694,7 @@ Run 'docker run --help' for more information
 
 A driver given with `--config-only` is ignored in the same way:
 
-```text
+```console
 $ docker network create --config-only -d macvlan --subnet 10.70.0.0/24 bad-config
 127ca87ff9ff039802391f35703bff8cb7e7d9d1e8695a9bf2b07da902003a34
 $ docker network inspect -f '{{.Driver}} {{.ConfigOnly}}' bad-config
@@ -2705,7 +2705,7 @@ bad-config
 
 The swarm-scoped network, created once on the manager:
 
-```text
+```console
 $ docker network create -d macvlan --scope swarm --config-from mv-config --attachable swarm-network
 d6rrv9l2at6d1nr9zzibbkqvl
 $ docker network ls -f name=swarm-network
@@ -2724,7 +2724,7 @@ NETWORK ID   NAME      DRIVER    SCOPE
 
 A global service runs one task on every node:
 
-```text
+```console
 $ docker service create -d --name web --mode global --network swarm-network nginx:alpine
 okkyep2m32hm8j2ynz9ffegmd
 $ docker service ps web --format '{{.Node}} {{.CurrentState}}'
@@ -2753,7 +2753,7 @@ $ docker run --rm --network swarm-network alpine:3.22 ip -4 addr show eth0
 
 A configuration network can't be removed while a network uses it. Clean up in order:
 
-```text
+```console
 $ docker network rm mv-config
 Error response from daemon: error while removing network: configuration network "mv-config" is in use
 exit status 1
@@ -2841,7 +2841,7 @@ solution: |
 
 A macvlan network in Compose takes the same settings: `driver`, `driver_opts` for `parent` (and `macvlan_mode`), and `ipam` for the subnet, gateway and range. A service gets a fixed address and MAC address on it:
 
-```text
+```console
 $ cat compose.yaml
 services:
   web:

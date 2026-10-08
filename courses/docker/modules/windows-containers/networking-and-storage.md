@@ -281,7 +281,7 @@ C:\> reg delete HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip6\Para
 
 **DHCP on a host that is a VM.** "If the container host is virtualized, and you wish to use DHCP for IP assignment, you must enable MACAddressSpoofing on the virtual machine's network adapter. Otherwise, the Hyper-V host will block network traffic from the containers in the VM with multiple MAC addresses." On the Hyper-V host that runs the container host VM:
 
-```text
+```console
 PS C:\> Get-VMNetworkAdapter -VMName ContainerHostVM | Set-VMNetworkAdapter -MacAddressSpoofing On
 ```
 
@@ -291,7 +291,7 @@ On VMware, the page says to enable promiscuous mode instead.
 
 **A vSwitch Docker cannot see.** A switch created in Hyper-V Manager or PowerShell while the Engine was running is not visible to Docker, which then tries to make its own switch on the same adapter and fails. The page's three ways out: delete the out-of-band switch, bind the new network to another adapter with `interface`, or restart both services so Docker sees the switch:
 
-```text
+```console
 PS C:\> restart-service hns
 PS C:\> restart-service docker
 ```
@@ -394,7 +394,7 @@ The container ID that `docker create` printed is not shown. The root filesystem 
 
 "On Windows, you must specify the paths using Windows-style path semantics." The `docker run` reference's examples (from the docs):
 
-```text
+```console
 PS C:\> docker run -v c:\foo:c:\dest microsoft/nanoserver cmd /s /c type c:\dest\somefile.txt
 Contents of file
 

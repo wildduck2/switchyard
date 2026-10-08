@@ -69,7 +69,7 @@ A request to port 8081 on node3, which runs no task, is passed over the ingress 
 
 So you can point users, DNS or an external load balancer at any node, or all of them, and tasks moving around never breaks the address. The whole answer:
 
-```text
+```console
 $ wget -qO- http://node3:8081
 Hostname: bbd9b0eb8759
 IP: 127.0.0.1
@@ -107,7 +107,7 @@ explain: Every node listens on a port published through the mesh and forwards to
 
 The service's endpoint, what the managers allocated for it:
 
-```text
+```console
 $ docker service inspect -f '{{json .Endpoint}}' hello | jq
 {
   "Spec": {
@@ -142,7 +142,7 @@ $ docker service inspect -f '{{json .Endpoint}}' hello | jq
 - **`Ports`**: what was allocated, here the same.
 - **`VirtualIPs`**: one **virtual IP**, **`10.0.0.5`**, on the network **`rp595j1x…`**, which is `ingress`:
 
-```text
+```console
 $ docker network inspect ingress | jq '.[0] | {Name, Id, Scope, Driver, Ingress, IPAM: .IPAM.Config, Options, Peers}'; docker network inspect ingress | jq -r '.[0].Containers[] | .Name + " " + .IPv4Address'
 {
   "Name": "ingress",
@@ -195,7 +195,7 @@ ingress-endpoint 10.0.0.2/24
 
 On node3, port 8081:
 
-```text
+```console
 $ ssh -n node3 'ss -ltnp | grep 8081; iptables-save -t nat | grep 8081; iptables-save -t filter | grep 8081'
 LISTEN 0      4096         0.0.0.0:8081       0.0.0.0:*    users:(("docker-proxy",pid=10407,fd=8))
 LISTEN 0      4096            [::]:8081          [::]:*    users:(("docker-proxy",pid=10414,fd=8))
@@ -217,7 +217,7 @@ The docs say "On the swarm nodes themselves, port 8080 may not actually be bound
 
 `172.18.0.2` is in a network namespace of its own on each node, **`ingress_sbox`**, the ingress sandbox:
 
-```text
+```console
 $ ssh -n node3 'ns=/run/docker/netns/ingress_sbox; nsenter --net=$ns ip -br addr | grep UP; nsenter --net=$ns iptables -t mangle -S | grep MARK; nsenter --net=$ns iptables -t nat -S POSTROUTING | grep ipvs'
 eth0@if256       UP             10.0.0.4/24 10.0.0.5/32
 eth1@if259       UP             172.18.0.2/16
@@ -233,7 +233,7 @@ eth1@if259       UP             172.18.0.2/16
 
 The mark selects a service in **IPVS**, the kernel's load balancer:
 
-```text
+```console
 $ ssh -n node3 'nsenter --net=/run/docker/netns/ingress_sbox cat /proc/net/ip_vs'
 IP Virtual Server version 1.2.1 (size=4096)
 Prot LocalAddress:Port Scheduler Flags
@@ -251,7 +251,7 @@ FWM  0000010E rr
 
 The packet crosses `ingress` to the task's node, still to port 8081. The task's own namespace turns it into port 80:
 
-```text
+```console
 $ p=$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter name=hello.)); nsenter -n -t $p ip -br addr | grep UP; nsenter -n -t $p ip route; nsenter -n -t $p iptables -t nat -S PREROUTING | grep REDIRECT; nsenter -n -t $p iptables -S INPUT | grep -v '^-P'
 eth0@if342       UP             10.0.0.7/24
 eth1@if344       UP             172.18.0.3/16
@@ -286,7 +286,7 @@ The rules are written per published port (from the source, `service_linux.go`):
 
 `docker_gwbridge` is a plain bridge network that the swarm creates on every node:
 
-```text
+```console
 $ docker network inspect docker_gwbridge | jq '.[0] | {Name, Scope, Driver, IPAM: .IPAM.Config, Options}'
 {
   "Name": "docker_gwbridge",
@@ -321,7 +321,7 @@ The whole path of `wget http://node3:8081`:
 
 A published port belongs to one service on the whole swarm:
 
-```text
+```console
 $ docker service create --name clash -p 8081:80 traefik/whoami:v1.11
 Error response from daemon: rpc error: code = InvalidArgument desc = port '8081' is already in use by service 'hello' (gwk2qwtor1e7nmdnhu49gf392) as an ingress port
 ```
@@ -360,7 +360,7 @@ The check is made on the managers before anything is created (from the source, s
 
 Without `published`, the swarm picks the port:
 
-```text
+```console
 $ docker service create -d --name rand -p 80 traefik/whoami:v1.11; docker service inspect -f '{{json .Endpoint.Ports}}' rand
 6ia5b65t53xso4obxpxndwsxh
 [{"Protocol":"tcp","TargetPort":80,"PublishedPort":30000,"PublishMode":"ingress"}]
@@ -382,7 +382,7 @@ const (
 
 Ports can be changed on a running service, and the long form sets the protocol:
 
-```text
+```console
 $ docker service update -d --publish-add published=8053,target=53,protocol=udp --publish-add published=8082,target=80 --publish-rm 80 rand; sleep 2; docker service inspect -f '{{json .Endpoint.Ports}}' rand | jq -c '.[]'; docker service rm rand
 rand
 {"Protocol":"udp","TargetPort":53,"PublishedPort":8053,"PublishMode":"ingress"}
@@ -398,7 +398,7 @@ rand
 
 `mode=host` publishes a port only on the nodes that run a task, straight to that task, like `docker run -p`. It only exists in the long form:
 
-```text
+```console
 $ docker service create -d --name edge --mode global --publish mode=host,published=8085,target=80 traefik/whoami:v1.11; sleep 6; docker service ps edge --format '{{.Node}} {{.CurrentState}} {{.Ports}}'
 zb5y7aqos2ast3ul63o3q619p
 node3 Running 5 seconds ago *:8085->80/tcp,*:8085->80/tcp
@@ -409,7 +409,7 @@ node2 Running 5 seconds ago *:8085->80/tcp,*:8085->80/tcp
 - **`--mode global`**: one task per node, so one port per node.
 - **`*:8085->80/tcp`**, twice: IPv4 and IPv6. Each task owns its node's port 8085.
 
-```text
+```console
 $ ss -ltnp | grep 8085; iptables-save -t nat | grep 8085; getent hosts node3; ssh -n node3 wget -qO- http://node1:8085 | grep -E '^(Hostname|IP|RemoteAddr)'
 LISTEN 0      4096         0.0.0.0:8085       0.0.0.0:*    users:(("docker-proxy",pid=20196,fd=8))
 LISTEN 0      4096            [::]:8085          [::]:*    users:(("docker-proxy",pid=20202,fd=8))
@@ -432,7 +432,7 @@ Two reasons to use host mode:
 
 A host-mode port can be held by one task per node:
 
-```text
+```console
 $ docker service create -d --name edge2 --replicas 4 --publish mode=host,published=8086,target=80 traefik/whoami:v1.11; sleep 6; docker service ps edge2 --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} {{.Error}}'
 c4l7ktsqahefvlevlgg41rhxm
 edge2.1 node2 Running 5 seconds ago
@@ -445,7 +445,7 @@ edge2.4 node3 Running 5 seconds ago
 
 Without `published`, each task gets a port of its own:
 
-```text
+```console
 $ docker service create -d --name edge3 --replicas 4 --publish mode=host,target=80 traefik/whoami:v1.11; sleep 6; docker service ps edge3 --format '{{.Name}} {{.Node}} {{.Ports}}'; cat /proc/sys/net/ipv4/ip_local_port_range; docker service rm edge edge2 edge3
 kuh04hxswym8dsmmoo71l6eyv
 edge3.1 node3 *:32773->80/tcp,*:32773->80/tcp
@@ -466,7 +466,7 @@ The docs: "If you expect to run multiple service tasks on each node (such as whe
 
 Published ports are for traffic from outside. Services talk to each other over **overlay networks**: one network spanning every node, with traffic between nodes wrapped in **VXLAN** on UDP port 4789. Create one on a manager:
 
-```text
+```console
 $ docker network create -d overlay --attachable backend; docker network inspect backend | jq '.[0] | {Name, Scope, Driver, Attachable, Ingress, IPAM: .IPAM.Config, Options}'
 r6l8k21k0wv79dqwa8r7egj3j
 {
@@ -492,7 +492,7 @@ r6l8k21k0wv79dqwa8r7egj3j
   Joining one is not instant. A plain container's attachment has to be allocated by a manager, and
   on a busy node the request can run out of time before that finishes:
 
-```text
+```console
 $ docker run --rm --network backend busybox wget -qO- http://api
 docker: Error response from daemon: failed to set up container networking: attaching to network failed, make sure your network options are correct and check manager logs: context deadline exceeded
 ```
@@ -518,7 +518,7 @@ const (
 
 A service with no published ports on it:
 
-```text
+```console
 $ docker service create -d --name api --replicas 3 --network backend traefik/whoami:v1.11; sleep 6; docker service inspect -f '{{json .Endpoint.VirtualIPs}}' api; docker service ps api --format '{{.Name}} {{.Node}}'
 ktt253dgoj2qqft8os8jjtrjr
 [{"NetworkID":"r6l8k21k0wv79dqwa8r7egj3j","Addr":"10.0.1.2/24"}]
@@ -534,7 +534,7 @@ api.3 node3
 
 Every container on the network asks Docker's embedded DNS server, as on a user-defined bridge ([[networking]]):
 
-```text
+```console
 $ docker run -d --name client --network backend busybox sleep 3600; docker exec client nslookup api; docker exec client nslookup tasks.api
 875beee025ac5a846e060d9f7a0dd4ead774825fc49d27392babf15faded0f9f
 Server:		127.0.0.11
@@ -565,7 +565,7 @@ Non-authoritative answer:
 - **`tasks.api`**: every running task's own address, **`10.0.1.5`**, **`10.0.1.3`**, **`10.0.1.4`**. For clients that must reach each replica, such as members of a database cluster finding each other.
 - **`Non-authoritative answer:`** appears once per query: BusyBox `nslookup` asks for an IPv4 and an IPv6 address, and the IPv6 query has no answer.
 
-```text
+```console
 $ for i in 1 2 3; do docker exec client wget -qO- http://api | grep -E '^(Hostname|RemoteAddr)'; done; docker network inspect backend | jq -r '.[0].Containers[] | .Name + " " + .IPv4Address'
 Hostname: b06a9d200e71
 RemoteAddr: 10.0.1.8:60378
@@ -583,7 +583,7 @@ backend-endpoint 10.0.1.8/24
 
 `backend-endpoint` is node1's **load balancer** for `backend`, in a namespace of its own:
 
-```text
+```console
 $ ns=/run/docker/netns/lb_$(docker network inspect -f '{{.ID}}' backend | cut -c1-9); echo $ns; nsenter --net=$ns ip -br addr | grep UP; nsenter --net=$ns iptables -t mangle -S | grep MARK; nsenter --net=$ns iptables -t nat -S POSTROUTING | grep ipvs; nsenter --net=$ns cat /proc/net/ip_vs
 /run/docker/netns/lb_r6l8k21k0
 eth0@if350       UP             10.0.1.8/24 10.0.1.2/32
@@ -605,7 +605,7 @@ FWM  00000108 rr
 
 Each node has one per overlay network it uses, and connections are balanced by the node they start from.
 
-```text
+```console
 $ p=$(docker inspect -f '{{.State.Pid}}' client); nsenter -n -t $p ip -br addr | grep UP; nsenter -n -t $p ip route
 eth0@if359       UP             10.0.1.9/24
 eth1@if361       UP             172.18.0.5/16
@@ -628,7 +628,7 @@ placeholder: nslookup …
 
 `--endpoint-mode dnsrr` drops the virtual IP. The service name then returns the tasks' addresses directly, and the client picks one:
 
-```text
+```console
 $ docker service create -d --name db --endpoint-mode dnsrr --replicas 2 --network backend traefik/whoami:v1.11; sleep 6; docker service inspect -f '{{json .Spec.EndpointSpec}} {{json .Endpoint.VirtualIPs}}' db; docker exec client nslookup db | grep -A1 '^Name'
 pdnyq7oqgpv2u9n2s0grq0dwz
 {"Mode":"dnsrr"} null
@@ -643,7 +643,7 @@ Address: 10.0.1.11
 
 It fits clients that balance on their own, or a proxy such as HAProxy reading the list. Nothing balances connections for you, and clients that cache DNS answers keep talking to the same task.
 
-```text
+```console
 $ docker service create --name bad --endpoint-mode dnsrr -p 8090:80 traefik/whoami:v1.11; docker service create -d --name db2 --endpoint-mode dnsrr --publish mode=host,published=8090,target=80 traefik/whoami:v1.11; docker service rm db2
 Error response from daemon: rpc error: code = InvalidArgument desc = EndpointSpec: port published with ingress mode can't be used with dnsrr mode
 vhxacm7mqsx20u3pxegnxz99g
@@ -672,7 +672,7 @@ The managers' reasoning (from the source, `service.go`):
 
 By default, the load balancer rewrites the source address, and the replies come back through it. With **direct server return**, "IPVS routes packets by changing the destination MAC address. The source IP and destination virtual IP (VIP) remain unchanged" (from the docs):
 
-```text
+```console
 $ docker network create -d overlay --opt dsr --attachable dsrnet; docker service create -d --name dapi --replicas 2 --network dsrnet traefik/whoami:v1.11; docker run -d --name dclient --network dsrnet busybox sleep 600; sleep 6; for i in 1 2; do docker exec dclient wget -qO- http://dapi | grep -E '^(Hostname|RemoteAddr)'; done; docker network inspect dsrnet | jq -r '.[0].Containers[] | .Name + " " + .IPv4Address'
 ip3jznx06c2u46elcwrqsxx1t
 pr01xcj8he34u16apmsc8y4tq
@@ -689,7 +689,7 @@ dsrnet-endpoint 10.0.2.6/24
 - **`--opt dsr`** on the network.
 - **`RemoteAddr: 10.0.2.7`**: the client's own address, **`dclient`**. The tasks see who called.
 
-```text
+```console
 $ ns=/run/docker/netns/lb_$(docker network inspect -f '{{.ID}}' dsrnet | cut -c1-9); nsenter --net=$ns cat /proc/net/ip_vs; nsenter --net=$ns iptables -t nat -S POSTROUTING | grep -c ipvs; docker rm -f -v dclient; docker service rm dapi; sleep 3; docker network rm dsrnet
 IP Virtual Server version 1.2.1 (size=4096)
 Prot LocalAddress:Port Scheduler Flags
@@ -712,7 +712,7 @@ The docs: "DSR is supported only for traffic between services on Linux nodes. Th
 
 On each node, an overlay network is a namespace with a bridge and a VXLAN device:
 
-```text
+```console
 $ ns=/run/docker/netns/1-$(docker network inspect -f '{{.ID}}' backend | cut -c1-10); echo $ns; nsenter --net=$ns ip -br link | grep -v NONE; nsenter --net=$ns ip -d link show vxlan0 | grep -o 'vxlan id.*dstport [0-9]*'; nsenter --net=$ns bridge fdb show dev vxlan0 | grep dst
 /run/docker/netns/1-r6l8k21k0w
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP>
@@ -737,7 +737,7 @@ vxlan id 4097 srcport 0 0 dstport 4789
 
 A ping from `client` on node1 to the task on node2, caught on node1's own network:
 
-```text
+```console
 $ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.backend.IPAddress}}' \$(docker ps -q --filter label=com.docker.swarm.service.name=api)"); echo "api task on node2: $ip"; timeout 15 tcpdump -c 2 -nni eth0 udp port 4789 > /root/lab/vx.txt 2>/dev/null & sleep 1; docker exec client ping -c 1 $ip | sed -n 2p; wait; cat /root/lab/vx.txt
 api task on node2: 10.0.1.3
 64 bytes from 10.0.1.3: seq=0 ttl=64 time=0.291 ms
@@ -754,7 +754,7 @@ This is why the nodes need UDP 4789 open between them, and why the overlay is no
 
 ## Overlay networks on workers
 
-```text
+```console
 $ docker network create -d overlay lonely; ssh -n node3 'docker network ls --filter name=lonely -q | wc -l'; docker service create -d --name solo --network lonely --constraint node.hostname==node3 busybox sleep 600; sleep 5; ssh -n node3 "docker network ls --filter name=lonely --format '{{.Name}} {{.ID}} {{.Scope}}'"
 2r1pd4d7jfy8hoj3vm9rgbv0s
 0
@@ -765,7 +765,7 @@ lonely 2r1pd4d7jfy8 swarm
 - **`0`**: before any task uses it, node3 does not know `lonely`.
 - After `solo` started there: **`lonely 2r1pd4d7jfy8 swarm`**, with the same ID as on the manager.
 
-```text
+```console
 $ docker service rm solo; s=$(date +%s); for i in $(seq 120); do [ -z "$(ssh -n node3 docker network ls -q --filter name=lonely)" ] && break; sleep 1; done; echo "gone from node3 after $(( $(date +%s) - s )) s"; docker network ls --filter name=lonely --format '{{.Name}} {{.Scope}}'; docker network rm lonely
 solo
 gone from node3 after 14 s
@@ -801,7 +801,7 @@ func (c *containerAdapter) removeNetworks(ctx context.Context) error {
 
 The docs say "Overlay networks are automatically created on swarm worker nodes as needed, but aren't automatically removed"; in Docker 29.8.1, they are removed once unused. So `docker network ls` on a worker shows only the overlays its tasks use now.
 
-```text
+```console
 $ docker network rm backend
 Error response from daemon: rpc error: code = FailedPrecondition desc = network r6l8k21k0wv79dqwa8r7egj3j is in use by service ktt253dgoj2qqft8os8jjtrjr
 exit status 1
@@ -828,7 +828,7 @@ explain: Recreate the network with `--attachable`, or run the job as a service o
 
 The managers' traffic, on port 2377, is always encrypted. Application traffic over an overlay is not, unless the network asks for it:
 
-```text
+```console
 $ docker network create -d overlay --opt encrypted --attachable secure; docker service create -d --name sapi --network secure --constraint node.hostname==node2 traefik/whoami:v1.11; docker run -d --name sclient --network secure busybox sleep 600; sleep 6; docker network inspect secure -f '{{json .Options}}'
 d6n2bny4syh7zm1fl768k62g7
 k19t4dp0gvnottyhcojvx302a
@@ -838,7 +838,7 @@ k19t4dp0gvnottyhcojvx302a
 
 - **`"encrypted": ""`** among the options, and **`vxlanid_list: 4100`**.
 
-```text
+```console
 $ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.secure.IPAddress}}' \$(docker ps -q --filter label=com.docker.swarm.service.name=sapi)"); timeout 15 tcpdump -c 2 -nni eth0 'esp or udp port 4789' > /root/lab/esp.txt 2>/dev/null & sleep 1; docker exec sclient ping -c 1 $ip | sed -n 2p; wait; cat /root/lab/esp.txt
 64 bytes from 10.0.2.3: seq=0 ttl=64 time=0.443 ms
 19:10:52.152375 IP 172.19.0.3 > 172.19.0.4: ESP(spi=0xcb9c2232,seq=0x1), length 140
@@ -847,7 +847,7 @@ $ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.secure.IPAdd
 
 - **`ESP(spi=0xcb9c2232,seq=0x1)`**: the same ping, now IPsec ESP between node1 and node2. No VXLAN header, no inner addresses are visible.
 
-```text
+```console
 $ ip xfrm state | grep -E '^src|proto esp'; ip xfrm policy | sed -n 1,5p; iptables-save | grep 'dport 4789'
 src 172.19.0.4 dst 172.19.0.3
 	proto esp spi 0xfd1e270f reqid 13681891 mode transport
@@ -916,7 +916,7 @@ Encryption costs CPU; the docs: "This encryption imposes a non-negligible perfor
 
 The subnets come from the swarm's **default address pool**, `10.0.0.0/8` in `/24` blocks. Both are chosen at `docker swarm init`, with the VXLAN port:
 
-```text
+```console
 $ docker swarm init --default-addr-pool 10.20.0.0/16 --default-addr-pool-mask-length 26 --data-path-port 4790 >/dev/null; docker info 2>/dev/null | grep -A2 'Default Address Pool'; docker network inspect ingress -f '{{json .IPAM.Config}}'
   Default Address Pool: 10.20.0.0/16
   SubnetSize: 26
@@ -928,7 +928,7 @@ $ docker swarm init --default-addr-pool 10.20.0.0/16 --default-addr-pool-mask-le
 - **`--data-path-port 4790`**: VXLAN on UDP 4790 instead of 4789. **`Data Path Port: 4790`**.
 - **`ingress`** took the first block, **`10.20.0.0/26`**.
 
-```text
+```console
 $ docker network create -d overlay one >/dev/null; docker network create -d overlay two >/dev/null; docker network create -d overlay --subnet 10.30.0.0/24 three >/dev/null; docker network inspect one two three -f '{{.Name}} {{json .IPAM.Config}}'; docker swarm update --default-addr-pool 10.40.0.0/16
 one [{"Subnet":"10.20.0.64/26","Gateway":"10.20.0.65"}]
 two [{"Subnet":"10.20.0.128/26","Gateway":"10.20.0.129"}]
@@ -950,7 +950,7 @@ The docs recommend `/24` for overlays, about 256 addresses: for more tasks, use 
 
 When `10.0.0.0/24` clashes with a network you already use, or to change the MTU, or to encrypt the mesh, recreate `ingress`. It cannot go while a service publishes through it:
 
-```text
+```console
 $ docker service create -d --name pub -p 8081:80 traefik/whoami:v1.11; sleep 4; echo y | docker network rm ingress; echo
 llmr207wkyyqxtznv3d5xe3wi
 WARNING! Before removing the routing-mesh network, make sure all the nodes in your swarm run the same docker engine version. Otherwise, removal may not be effective and functionality of newly create ingress networks will be impaired.
@@ -977,7 +977,7 @@ func (s *Server) removeIngressNetwork(id string) error {
 	})
 ```
 
-```text
+```console
 $ docker service rm pub; s=$(date +%s); until [ -z "$(docker ps -aq)" ]; do sleep 1; done; echo "containers gone after $(( $(date +%s) - s )) s"; echo y | docker network rm ingress; echo; docker network create --driver overlay --ingress --subnet 10.11.0.0/16 --gateway 10.11.0.2 --opt com.docker.network.driver.mtu=1200 my-ingress; docker network create --driver overlay --ingress second
 pub
 containers gone after 6 s
@@ -992,7 +992,7 @@ Error response from daemon: rpc error: code = AlreadyExists desc = ingress netwo
 - **`--ingress`** makes the new network the swarm's routing mesh, with its own subnet, gateway and MTU.
 - **`ingress network (h8a1nur6…) is already present`**: there can be one at a time, whatever its name.
 
-```text
+```console
 $ docker network inspect my-ingress -f '{{.Ingress}} {{json .IPAM.Config}} {{json .Options}}'; docker service create -d --name pub -p 8081:80 traefik/whoami:v1.11; sleep 6; wget -qO- http://node1:8081 | grep -E '^(IP|RemoteAddr)'; docker service create --name nopub --network my-ingress traefik/whoami:v1.11
 true [{"Subnet":"10.11.0.0/16","Gateway":"10.11.0.2"}] {"com.docker.network.driver.mtu":"1200","com.docker.network.driver.overlay.vxlanid_list":"4100"}
 rys3qefxfzjpb9a2iixlx3obt

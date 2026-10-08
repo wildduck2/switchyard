@@ -270,7 +270,7 @@ Without live restore, the stopping daemon stops the containers and the starting 
 
 The `--restart` flag sets a container's restart policy, `no` by default:
 
-```text
+```console
 $ docker run --help | grep -A1 -- "--restart"
       --restart string                   Restart policy to apply when a
                                          container exits (default "no")
@@ -293,7 +293,7 @@ docker run -d --name onfail-nginx --restart on-failure nginx:alpine
 docker run -d --name onfail-stopped --restart on-failure $S
 ```
 
-```text
+```console
 $ docker inspect -f "{{.Name}} {{json .HostConfig.RestartPolicy}}" onfail-sleep always-sleep no-sleep
 /onfail-sleep {"Name":"on-failure","MaximumRetryCount":0}
 /always-sleep {"Name":"always","MaximumRetryCount":0}
@@ -302,7 +302,7 @@ $ docker inspect -f "{{.Name}} {{json .HostConfig.RestartPolicy}}" onfail-sleep 
 
 `MaximumRetryCount` 0 means no limit. Stop three by hand, one second each, and kill one:
 
-```text
+```console
 $ docker stop -t 1 always-stopped unless-stopped onfail-stopped
 always-stopped
 unless-stopped
@@ -324,7 +324,7 @@ no-sleep         Up 6 seconds
 
 Now restart the daemon, with live restore off:
 
-```text
+```console
 $ time sandbox-dockerd restart
 
 real	0m12.728s
@@ -374,7 +374,7 @@ case rm.policy.IsOnFailure():
 
 The restarts at daemon start do not count as restarts:
 
-```text
+```console
 $ docker inspect -f "{{.Name}} {{.RestartCount}} {{.State.StartedAt}}" onfail-sleep onfail-stopped always-stopped
 /onfail-sleep 0 2026-09-30T12:36:13.709468465Z
 /onfail-stopped 0 2026-09-30T12:36:13.69888109Z
@@ -425,14 +425,14 @@ const (
 
 A container that fails at once shows it. This one prints the node's uptime in seconds, from `/proc/uptime` (it is not per container, so every container reads the same clock), and exits 1:
 
-```text
+```console
 $ docker run -d --name loop --restart always alpine sh -c "read up idle < /proc/uptime; echo \$up; exit 1"
 dbf5dd8b7e4f4ac8c856e30b212696bb11c1b02644e8b8d7f10848ae34ca37b5
 ```
 
 14 seconds later:
 
-```text
+```console
 $ docker ps -a --filter name=loop --format "{{.Names}}  {{.Status}}"
 loop  Restarting (1) Less than a second ago
 $ docker inspect -f "{{.RestartCount}} {{.State.Status}} {{.State.ExitCode}} {{.State.Restarting}}" loop
@@ -452,14 +452,14 @@ $ docker logs loop | awk "NR > 1 { printf \"%.2f \", \$1 - p } { p = \$1 } END {
 
 The gaps between runs are the waits, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2 and 6.4 seconds, each plus the 60 to 150 ms the daemon needs to start a container. The next wait is 12.8 seconds, then 25.6, 51.2, and 60 from then on. Meanwhile the container is **Restarting**: its status shows the last exit code, `(1)`, and when it exited. `RestartCount` is 8 after 8 runs because the daemon counts a restart when it schedules it, at the exit, before the wait:
 
-```text
+```console
 $ grep "restarting container" /var/log/dockerd.log | tail -n 1
 time="2026-09-30T12:41:32.671435668Z" level=info msg="restarting container" container=dbf5dd8b7e4f4ac8c856e30b212696bb11c1b02644e8b8d7f10848ae34ca37b5 exitCode=1 exitedAt="2026-09-30 12:41:32.584581001 +0000 UTC" manualRestart=false restartCount=8 restartPolicy="{always 0}"
 ```
 
 `restartCount=8` for the restart still waiting, `restartPolicy="{always 0}"` (name and retry limit), and `manualRestart=false`. Each exit is also a `die` event with how long the process ran, in whole seconds:
 
-```text
+```console
 $ docker events --since 20s --until "$(date +%s)" --filter container=loop --filter event=die --format "{{.Action}} exitCode={{.Actor.Attributes.exitCode}} execDuration={{.Actor.Attributes.execDuration}}" | tail -n 2
 die exitCode=1 execDuration=0
 die exitCode=1 execDuration=0
@@ -483,7 +483,7 @@ To see it, build an image whose sixth run is long. The script counts its runs in
 mkdir -p /root/lab/flaky && cd /root/lab/flaky
 ```
 
-```text
+```console
 $ cat flaky.sh
 #!/bin/sh
 n=$(( $(cat /runs 2>/dev/null || echo 0) + 1 ))
@@ -504,7 +504,7 @@ sha256:ac7c8db59f5de6611f0b2d4cd66382b1357eee516a1442b2275645596160338d
 
 Run it twice, with a sixth run of 11 seconds and of 9:
 
-```text
+```console
 $ docker run -d --name long11 --restart always -e LONG=11 flaky
 354e833b60ee5b86c3bbe7f535101e8287a32e6aeebe0a5320c4491509267083
 $ docker run -d --name long9 --restart always -e LONG=9 flaky
@@ -513,7 +513,7 @@ $ docker run -d --name long9 --restart always -e LONG=9 flaky
 
 19 seconds later:
 
-```text
+```console
 $ docker logs long11 | head -n 16
 run 1 started at 1494.74
 run 1 exited  at 1494.74
@@ -553,7 +553,7 @@ Both waited 0.1, 0.2, 0.4, 0.8 and 1.6 seconds (plus start time) before runs 2 t
 - long11's run 6 lasted 11.01 seconds, so the wait went back to 100 ms: run 7 started 0.31 seconds after run 6 exited, and run 8 another 0.31 later (200 ms plus start time).
 - long9's run 6 lasted 9.01 seconds, so the doubling went on: 3.28 seconds, 3.2 plus start time, before run 7.
 
-```text
+```console
 $ docker events --since 25s --until "$(date +%s)" --filter container=long11 --filter container=long9 --filter event=die --format "{{.Actor.Attributes.name}} execDuration={{.Actor.Attributes.execDuration}}" | sort | uniq -c
       9 long11 execDuration=0
       1 long11 execDuration=11
@@ -565,7 +565,7 @@ The `execDuration` of the long runs, 11 and 9, is what the daemon compared with 
 
 A container that does not start at all never gets that far:
 
-```text
+```console
 $ docker run -d --name nocmd --restart always alpine nosuchcommand
 2e14ca2d84d626ff73e5f43c4c4c6538def4be1314e5ba8a4dd31201a6b30580
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "nosuchcommand": executable file not found in $PATH
@@ -582,7 +582,7 @@ The runtime could not execute the command, so the start failed with 127 and the 
 
 `docker stop` on a container that is waiting to restart returns at once:
 
-```text
+```console
 $ time docker stop loop
 loop
 
@@ -596,7 +596,7 @@ loop  Exited (1) Less than a second ago
 
 There was no process to signal. In the source's words (`daemon/kill.go`): "if the container is currently restarting we do not need to send the signal to the process. Telling the monitor that it should exit on its next event loop is enough". The pending restart was cancelled, and the container is `Exited (1)` with its count kept. This is the docs' rule "If you manually stop a container, the restart policy is ignored until the Docker daemon restarts or the container is manually restarted." A manual start resets both the count and the wait (from the source, `daemon/start.go`: `container.ResetRestartManager(true)` and `container.HasBeenManuallyStopped = false`):
 
-```text
+```console
 $ docker start loop; sleep 3; docker inspect -f "{{.RestartCount}}" loop
 loop
 5
@@ -606,7 +606,7 @@ $ docker logs loop | tail -n 7 | awk "NR > 1 { printf \"%.2f \", \$1 - p } { p =
 
 The count started again from 0 and reached 5 in three seconds; the gaps after the manual start (the 0.84) are 0.2, 0.3, 0.5 and 0.9 seconds again. Changing the policy of a restarting container takes effect from its next exit, not the restart already scheduled. A fresh loop, 8 seconds in, while it waits 6.4 seconds for run 8:
 
-```text
+```console
 $ docker run -d --name loop --restart always alpine sh -c "read up idle < /proc/uptime; echo \$up; exit 1"
 e92d9ee2a1bb416afd1a6ccd9fbb9bc29f5872d40e8467438310101f78f5a2ea
 $ docker logs loop | wc -l; docker inspect -f "{{.RestartCount}} {{.State.Status}}" loop
@@ -618,7 +618,7 @@ loop
 
 9 seconds later:
 
-```text
+```console
 $ docker logs loop | wc -l; docker inspect -f "{{.RestartCount}} {{.State.Status}} {{.HostConfig.RestartPolicy.Name}}" loop
 8
 7 exited no
@@ -630,7 +630,7 @@ An eighth line: the restart that was already waiting ran. When that run exited, 
 
 `on-failure:N` gives up after N restarts:
 
-```text
+```console
 $ docker run -d --name retry3 --restart on-failure:3 alpine sh -c "exit 3"
 36752f4401eff696ee7e92d0751d95e856d30b6a0ad8f36c3691a18272e03252
 $ docker ps -a --filter name=retry3 --format "{{.Names}}  {{.Status}}"; docker inspect -f "{{.RestartCount}} {{json .HostConfig.RestartPolicy}}" retry3
@@ -642,7 +642,7 @@ $ docker events --since 10s --until "$(date +%s)" --filter container=retry3 --fi
 
 Four starts: the first plus three restarts, then `Exited (3)` for good. A manual start resets the count, so it gets three more:
 
-```text
+```console
 $ docker start retry3; sleep 4; docker inspect -f "{{.RestartCount}} {{.State.Status}}" retry3
 retry3
 3 exited
@@ -650,7 +650,7 @@ retry3
 
 The limit only exists for `on-failure`. The CLI and the daemon refuse the other combinations:
 
-```text
+```console
 $ docker run --rm --restart always alpine true
 docker: conflicting options: cannot specify both --restart and --rm
 
@@ -671,7 +671,7 @@ The first is the CLI's own check: a container removed when it exits cannot also 
 
 `docker update` changes the policy of a container that exists, running or not, without recreating it:
 
-```text
+```console
 $ docker update --help | grep -A1 -- "--restart"
       --restart string             Restart policy to apply when a
                                    container exits
@@ -688,7 +688,7 @@ web
 
 The docs' example for every running container, which prints the short IDs it updated:
 
-```text
+```console
 $ docker run -d --name worker alpine sleep 1d
 239e31c3647146d2e08eebcdd9143ceb295c71ac0ccdca0a63c0576ddb122878
 $ docker update --restart unless-stopped $(docker ps -q)
@@ -698,7 +698,7 @@ $ docker update --restart unless-stopped $(docker ps -q)
 
 A container started with `--rm` cannot get a policy later:
 
-```text
+```console
 $ docker run -d --rm --name scratchpad alpine sleep 1d
 f2a2141af270497cc5d7bab668629f6b10736dc754a347fd435fc96ecb493083
 $ docker update --restart always scratchpad
@@ -723,7 +723,7 @@ The docs' example runs a container with a policy in the foreground. The script c
 mkdir -p /root/lab/ss && cd /root/lab/ss
 ```
 
-```text
+```console
 $ cat Dockerfile
 FROM busybox:latest
 COPY --chmod=755 <<"EOF" /start.sh
@@ -751,7 +751,7 @@ CLI exit status: 1
 
 The attached CLI ended with the first run and passed on its exit code, 1, while the daemon went on restarting the container:
 
-```text
+```console
 $ docker ps --format "table {{.Image}}\t{{.Command}}\t{{.Status}}\t{{.Names}}"
 IMAGE       COMMAND                  STATUS                                  NAMES
 startstop   "/bin/sh -c /start.sh"   Restarting (1) Less than a second ago   ss
@@ -759,7 +759,7 @@ startstop   "/bin/sh -c /start.sh"   Restarting (1) Less than a second ago   ss
 
 `docker ps` caught it inside its first 100 ms wait. The shell-form `ENTRYPOINT` became `/bin/sh -c /start.sh`. Two seconds later, attach to the run in progress:
 
-```text
+```console
 $ docker container attach ss; echo "attach exit status: $?"
 3
 4
@@ -793,7 +793,7 @@ explain: "The waits are 100 ms doubling up to one minute, and they start over af
 
 With live restore on, the stopping daemon leaves every container running, and the starting daemon reconnects to them. The docs' two ways to turn it on (from the docs): add `"live-restore": true` to daemon.json and "Restart the Docker daemon. On Linux, you can avoid a restart (and avoid any downtime for your containers) by reloading the Docker daemon", or start dockerd with `--live-restore`, which "isn't recommended because it doesn't set up the environment that `systemd` or another process manager would use". Use the file, and a reload. debug stays on to show the restore:
 
-```text
+```console
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -810,7 +810,7 @@ $ docker info 2>/dev/null | grep "Live Restore"
 
 Five containers test it: nginx with a published port, a plain `sleep`, a container that writes a 128-byte line to its output about 90 times a second (a 6-digit counter, the time in seconds, and zeros), one that exits 3 after 8 seconds with `on-failure`, and one that exits after 8 seconds with `--rm`:
 
-```text
+```console
 $ docker run -d --name lr-web -p 8080:80 nginx:alpine
 19d782c3d990f6782eccb16fedacd784d2c82dadfb914024f6067700b849a335
 $ docker run -d --name lr-sleep alpine sleep 1d
@@ -831,7 +831,7 @@ awk '/PPid/ { print $2 }' /proc/$(cat /root/chatty-pid)/status > /root/chatty-sh
 docker inspect -f "{{.NetworkSettings.Networks.bridge.IPAddress}}" lr-web > /root/lr-ip
 ```
 
-```text
+```console
 $ docker ps --format "table {{.ID}}\t{{.Names}}\t{{.Status}}"
 CONTAINER ID   NAMES       STATUS
 f7196d31b95f   lr-rm       Up 3 seconds
@@ -861,7 +861,7 @@ dockerd (11618) runs containerd (11666) and two `docker-proxy` processes, which 
 
 Where does the chatty container's output go? Each line is 128 bytes, and the container's standard output is a pipe:
 
-```text
+```console
 $ docker logs lr-chatty | tail -n 1 | wc -c
 128
 $ readlink /proc/$(cat /root/chatty-pid)/fd/1
@@ -870,7 +870,7 @@ pipe:[282063]
 
 All the standard streams of a fresh container (`sleep 1d`, started with `docker run -d --name pipes alpine sleep 1d`; its PID is in `/root/pipes-pid`) show the whole path. The container's own file descriptors (the first, empty line is `ls`'s `total` line with its fields cut away):
 
-```text
+```console
 $ ls -l /proc/$(cat /root/pipes-pid)/fd | awk "{ print \$9, \$10, \$11 }"
 
 0 -> /dev/null
@@ -880,7 +880,7 @@ $ ls -l /proc/$(cat /root/pipes-pid)/fd | awk "{ print \$9, \$10, \$11 }"
 
 Input is `/dev/null`, because it was run without `-i`; output (1) and error (2) are two pipes. Its shim, the container's parent process:
 
-```text
+```console
 $ ls -l /proc/$(awk "/PPid/ { print \$2 }" /proc/$(cat /root/pipes-pid)/status)/fd | grep -E "pipe|std" | awk "{ print \$9, \$10, \$11 }" | sed -E "s/([0-9a-f]{12})[0-9a-f]{52}/\1/g"
 12 -> /run/docker/containerd/63fde6689f5c/63fde6689f5c-stdout
 13 -> pipe:[430082]
@@ -901,7 +901,7 @@ short() { sed -E -e "s/^time=\"[^\"]*T([0-9:.]{12})[0-9]*Z\"/\1/" -e "s/([0-9a-f
 export -f short
 ```
 
-```text
+```console
 $ ls -l /proc/$(cat /root/chatty-shim)/fd | grep -E "pipe|stdout" | short | awk "{ print \$9, \$10, \$11 }"
 12 -> /run/docker/containerd/32f73835188f/32f73835188f-stdout
 13 -> pipe:[282064]
@@ -917,7 +917,7 @@ So a line the container writes goes into its pipe (282063), the shim copies it i
 
 Stop the daemon, and note the time:
 
-```text
+```console
 $ date +%s > /root/t-stop; time sandbox-dockerd stop
 
 real	0m1.505s
@@ -952,14 +952,14 @@ if cfg.LiveRestoreEnabled && daemon.containers != nil {
 
 With no running containers, it does the full shutdown instead. What does not work now:
 
-```text
+```console
 $ docker ps
 failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
 ```
 
 The error differs from the crash's `Cannot connect to the Docker daemon`: a daemon that stops cleanly removes its socket, so the CLI finds no file (`no such file or directory`); after SIGKILL the file stayed and nobody answered it. What still runs:
 
-```text
+```console
 $ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2|docker-proxy|nginx|sh|sleep"
   PID  PPID COMMAND
     7     1 sandbox-dockerd
@@ -979,7 +979,7 @@ $ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2
 
 Every container process, under its shim, and nothing of the daemon: no dockerd, no containerd, no docker-proxy. 12327 `sh` is lr-chatty; 12400 `sh` with its `sleep` 12423 is lr-exit, 12491 is lr-rm; 13415 `sleep` is the node supervisor's own. The network is half there:
 
-```text
+```console
 $ curl -s -o /dev/null -w "%{http_code}\n" -m 2 http://localhost:8080/
 000
 $ hostname -i
@@ -996,7 +996,7 @@ $ iptables -t nat -S DOCKER | grep 8080
 
 Logging stops next. After 18 more seconds, the chatty container's process is asleep in the kernel's `pipe_write`, waiting for room in a full pipe:
 
-```text
+```console
 $ cat /proc/$(cat /root/chatty-pid)/wchan; echo; grep State /proc/$(cat /root/chatty-pid)/status
 pipe_write
 State:	S (sleeping)
@@ -1004,7 +1004,7 @@ State:	S (sleeping)
 
 ### The daemon is back
 
-```text
+```console
 $ date +%s > /root/t-start; time sandbox-dockerd start
 
 real	0m1.405s
@@ -1024,7 +1024,7 @@ $ docker inspect -f "{{.Name}} pid={{.State.Pid}} started={{.State.StartedAt}}" 
 
 The same PIDs and start times: the three containers ran straight through. The two that exited while the daemon was down were handled at start, lr-rm removed and lr-exit restarted:
 
-```text
+```console
 $ docker inspect -f "{{.RestartCount}} {{.State.StartedAt}}" lr-exit
 0 2026-09-30T12:51:41.125021421Z
 $ curl -s -o /dev/null -w "%{http_code}\n" -m 2 http://localhost:8080/
@@ -1044,7 +1044,7 @@ $ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|docker-proxy"
 
 A new dockerd and containerd, new docker-proxy processes (localhost answers again), the three old shims, and one new shim, 16001, for lr-exit's new run. The restore, from the log (the first two lines are containerd starting again, caught by `starting container`):
 
-```text
+```console
 $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= NR; i++) print line[i] }" /var/log/dockerd.log | grep -E "Restoring containers|restoring container|cleaning up dead|setting stopped state|done restoring|starting container|Loading containers" | short
 12:51:40.180 level=debug msg="starting containerd binary" binary=/usr/local/bin/containerd
 12:51:40.192 level=info msg="starting containerd" revision=1294c24a7da8e5a793ed378161673abe94118892 version=v2.3.5
@@ -1079,7 +1079,7 @@ $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= 
 
 The docs (from the docs): "If the daemon is down for a long time, running containers may fill up the FIFO log the daemon normally reads. A full log blocks containers from logging more data. The default buffer size is 64K." Count the chatty container's lines per second, from two seconds before the stop:
 
-```text
+```console
 $ cat /root/t-stop /root/t-start
 1790772680
 1790772700
@@ -1108,14 +1108,14 @@ $ docker logs lr-chatty | awk "{ print \$2 }" | uniq -c | awk -v a=$(cat /root/t
 
 The daemon stopped at …680. The container went on writing about 88 lines a second as if nothing had happened, for 13 seconds. Then, at …693, its writes blocked, and no lines at all carry the times …694 to …699. The daemon started at …700 and read the FIFO again, the write returned, and the lines went on at the full rate. How much fitted:
 
-```text
+```console
 $ docker logs lr-chatty | awk -v a=$(cat /root/t-stop) -v b=$(cat /root/t-start) "\$2 >= a && \$2 < b" | wc -lc
      1164    148992
 ```
 
 1,164 lines, 148,992 bytes, more than twice 64K. The lines of …680 written before 12:51:20.539 were still read by the stopping daemon, and the rest waited in more than one buffer: the container's pipe into the shim and the FIFO out of it are each a kernel pipe buffer, and the shim holds what it has read from the first while it waits to write it into the second. A kernel pipe holds 16 pages by default:
 
-```text
+```console
 $ getconf PAGESIZE; cat /proc/sys/fs/pipe-max-size
 4096
 1048576
@@ -1127,7 +1127,7 @@ $ getconf PAGESIZE; cat /proc/sys/fs/pipe-max-size
 
 Take the keys out of daemon.json again and reload:
 
-```text
+```console
 $ cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd reload
 $ docker info --format "live-restore={{.LiveRestoreEnabled}} debug={{.Debug}}"
 live-restore=true debug=true
@@ -1135,7 +1135,7 @@ live-restore=true debug=true
 
 Both stay on. A reload changes only the keys the file sets (from the source: `if conf.IsValueSet("live-restore") { newCfg.LiveRestoreEnabled = conf.LiveRestoreEnabled }`), so a missing key keeps its current value. To turn it off with a reload, write `"live-restore": false`. Now the other trap: change the file and **restart** instead of reloading. With `false` in the file, while the running daemon still has it on:
 
-```text
+```console
 $ jq ". + {\"live-restore\": false, \"debug\": true}" /root/daemon.json.bak > /etc/docker/daemon.json && time sandbox-dockerd restart
 
 real	0m12.967s
@@ -1163,7 +1163,7 @@ $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= 
 
 The stopping daemon still had live restore on and left the containers running (`Clean shutdown succeeded` 18 ms after the signal). The starting one had it off, found them alive, and stopped them: `shutting down container considered alive by containerd` for each, then 11 seconds until `Loading containers: done.` (nginx exited 0 on SIGQUIT, the other two needed SIGKILL). The other direction, `true` in the file while the running daemon has it off:
 
-```text
+```console
 $ docker start lr-web lr-sleep lr-chatty
 lr-web
 lr-sleep
@@ -1205,7 +1205,7 @@ docker rm -f -v $(docker ps -aq)
 cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart
 ```
 
-```text
+```console
 $ docker info --format "live-restore={{.LiveRestoreEnabled}} debug={{.Debug}}"
 live-restore=false debug=false
 ```
@@ -1222,7 +1222,7 @@ jq '. + {"live-restore": true}' /root/daemon.json.bak > /etc/docker/daemon.json 
 
 With it on, and one container on the default bridge:
 
-```text
+```console
 $ docker info --format "{{.LiveRestoreEnabled}}"
 true
 $ docker run -d --name keep alpine sleep 1d
@@ -1235,7 +1235,7 @@ docker0 172.17.0.1/16
 
 Move the default bridge to 10.99.0.1/24 with `bip` and restart:
 
-```text
+```console
 $ jq ". + {\"live-restore\": true, \"bip\": \"10.99.0.1/24\"}" /root/daemon.json.bak > /etc/docker/daemon.json && time sandbox-dockerd restart
 
 real	0m2.670s
@@ -1260,7 +1260,7 @@ eth0 172.17.0.3/16
 
 The daemon started and keep runs on, but the new `bip` did nothing: `docker0`, the bridge network and a brand-new container are all still on 172.17.0.0/16. The daemon restored the network its live containers use, and the file says something else. Only a restart with nothing to restore applies it:
 
-```text
+```console
 $ docker rm -f keep && time sandbox-dockerd restart
 keep
 
@@ -1281,7 +1281,7 @@ Plan network and storage changes for a window when containers can stop. And remo
 cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart
 ```
 
-```text
+```console
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1295,7 +1295,7 @@ $ docker network inspect bridge -f "{{json .IPAM.Config}}"
 
 Without `bip`, the daemon kept the address `docker0` already had. Setting the old address explicitly moves it, and then the key can go:
 
-```text
+```console
 $ jq ". + {\"bip\": \"172.17.0.1/16\"}" /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
 docker0 172.17.0.1/16
 $ cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
@@ -1316,7 +1316,7 @@ The docs (from the docs): "The live restore option only pertains to standalone c
 jq '. + {"live-restore": true}' /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd reload
 ```
 
-```text
+```console
 $ docker swarm init --advertise-addr 127.0.0.1
 Error response from daemon: --live-restore daemon configuration is incompatible with swarm mode
 ```
@@ -1341,7 +1341,7 @@ export -f short
 ```
 
 
-```text
+```console
 $ docker swarm init --advertise-addr 127.0.0.1 | head -n 1 | short
 Swarm initialized: current node (tge3qtmk79ks) is now a manager.
 $ docker service create -d --name svc alpine sleep 1d | short
@@ -1352,7 +1352,7 @@ svc.1 Running 4 seconds ago
 
 `svc-name` holds the task container's name, from `docker ps --format "{{.Names}}" | grep '^svc' > /root/svc-name`:
 
-```text
+```console
 $ docker inspect -f "{{.Name}} pid={{.State.Pid}}" $(cat /root/svc-name) | short
 /svc.1.p3na8vw80nfn pid=29230
 $ jq ". + {\"live-restore\": true}" /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd reload
@@ -1362,7 +1362,7 @@ live-restore=true swarm=active
 
 The reload was accepted. The next restart is not:
 
-```text
+```console
 $ time sandbox-dockerd restart
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 
@@ -1378,7 +1378,7 @@ failed to start cluster component: --live-restore daemon configuration is incomp
 
 dockerd started, failed to start its Swarm component, and exited, three times, until the node's supervisor gave up (a systemd unit's start limit does the same). The stopping daemon had live restore on, so the service's task, 29230, is still running with no daemon at all (30216 is the supervisor's own `sleep`):
 
-```text
+```console
 $ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2|sleep"
   PID  PPID COMMAND
     7     1 sandbox-dockerd
@@ -1389,7 +1389,7 @@ $ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2
 
 Setting it back to `false` and restarting fixes the daemon. The starting daemon, now without live restore, stops the task it finds (SIGTERM, 10 seconds, SIGKILL: most of the 13.9 seconds), and the swarm replaces it:
 
-```text
+```console
 $ jq ". + {\"live-restore\": false}" /root/daemon.json.bak > /etc/docker/daemon.json && time sandbox-dockerd restart
 
 real	0m13.944s

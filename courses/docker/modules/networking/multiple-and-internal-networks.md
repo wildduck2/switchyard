@@ -692,11 +692,11 @@ explain: "The value is read as CSV. Wrap the whole option in double quotes, esca
 ```diagram multi-network
 ```
 
-```text
+```console
 $ docker network create --subnet 10.81.0.0/24 frontnet >/dev/null; docker network create --internal --subnet 10.82.0.0/24 backnet >/dev/null; docker run -d --name db --network backnet redis:alpine >/dev/null; docker run -d --name app --network frontnet alpine sleep 1d >/dev/null; docker network connect backnet app; docker run -d --name web --network frontnet nginx:alpine >/dev/null
 ```
 
-```text
+```console
 $ docker network inspect -f '{{.Name}}: {{range .Containers}}{{.Name}}={{.IPv4Address}} {{end}}' frontnet backnet
 frontnet: web=10.81.0.3/24 app=10.81.0.2/24
 backnet: db=10.82.0.2/24 app=10.82.0.3/24
@@ -704,7 +704,7 @@ backnet: db=10.82.0.2/24 app=10.82.0.3/24
 
 frontnet holds web and app, backnet holds db and app. app has an address on each: `10.81.0.2` and `10.82.0.3`.
 
-```text
+```console
 $ docker exec web nslookup -type=a app 2>&1 | tail -2; docker exec db nslookup -type=a app 2>&1 | tail -2
 Address: 10.81.0.2
 
@@ -713,7 +713,7 @@ Address: 10.82.0.3
 
 The name `app` resolves to a different address depending on who asks: web, on frontnet, gets app's frontnet address, and db gets its backnet address. The embedded DNS server answers each container with the address on a network they share.
 
-```text
+```console
 $ docker exec app ip route; docker exec app nc -z -v -w 2 db 6379; docker exec app nc -z -v -w 2 web 80
 default via 10.81.0.1 dev eth0
 10.81.0.0/24 dev eth0 scope link  src 10.81.0.2
@@ -724,13 +724,13 @@ web (10.81.0.3:80) open
 
 app's default route goes through frontnet, the only network with a gateway (an internal network doesn't give one; more on that below), and it reaches db on 6379 and web on 80 by name.
 
-```text
+```console
 $ docker exec web nc -z -v -w 2 db 6379; echo exit $?
 nc: bad address 'db'
 exit 1
 ```
 
-```text
+```console
 $ iptables -Z DOCKER-INTERNAL; docker exec web nc -z -v -w 2 10.82.0.2 6379; echo exit $?; iptables -L DOCKER-INTERNAL -v -n | grep 10.82
 nc: 10.82.0.2 (10.82.0.2:6379): Operation timed out
 exit 1
@@ -740,14 +740,14 @@ exit 1
 
 web can't even resolve `db`, which isn't on any of its networks. By address, the connection timed out, and the counters show where: the first rule of `DOCKER-INTERNAL` dropped two packets, the SYN and one retry, because they were headed into backnet's bridge from outside its subnet. If an attacker takes over web, the database is not one hop away; that is the most common reason to use more than one network.
 
-```text
+```console
 $ docker exec app wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo; docker exec db wget -qO- -T 2 http://172.19.0.2:5000/v2/; echo exit $?
 {}
 wget: can't connect to remote host (172.19.0.2): Network unreachable
 exit 1
 ```
 
-```text
+```console
 $ docker exec web wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo
 {}
 ```
@@ -790,14 +790,14 @@ docker run -d --name app --network name=frontnet,ip=10.81.0.10 --network name=ba
 docker run -d --name web --network name=frontnet,ip=10.81.0.2 --cap-add NET_ADMIN alpine sleep 1d
 ```
 
-```text
+```console
 $ docker exec web wget -qO- -T 2 http://db; docker exec web ip route
 wget: bad address 'db'
 default via 10.81.0.1 dev eth0
 10.81.0.0/24 dev eth0 scope link  src 10.81.0.2
 ```
 
-```text
+```console
 $ docker exec web wget -qO- -T 2 http://10.82.0.2; echo exit $?
 wget: download timed out
 exit 1
@@ -805,13 +805,13 @@ exit 1
 
 No name, and by address web sends to its default gateway on the node, where Docker's rules keep the networks apart (*Isolation from other networks* in the previous lesson).
 
-```text
+```console
 $ docker exec app sysctl net.ipv4.ip_forward net.ipv4.conf.all.forwarding
 net.ipv4.ip_forward = 1
 net.ipv4.conf.all.forwarding = 1
 ```
 
-```text
+```console
 $ docker exec web ip route add 10.82.0.0/24 via 10.81.0.10; docker exec db ip route add 10.81.0.0/24 via 10.82.0.10; docker exec web ip route; docker exec db ip route
 default via 10.81.0.1 dev eth0
 10.81.0.0/24 dev eth0 scope link  src 10.81.0.2
@@ -823,7 +823,7 @@ default via 10.82.0.1 dev eth0
 
 `all.forwarding` is the same switch as `ip_forward`. web now sends traffic for backnet to app's frontnet address, and db sends its answers for frontnet to app's backnet address.
 
-```text
+```console
 $ iptables -t raw -Z PREROUTING; docker exec web wget -qO- -T 2 http://10.82.0.2; echo exit $?; iptables -t raw -L PREROUTING -v -n | grep 10.82.0.2
 wget: download timed out
 exit 1
@@ -834,27 +834,27 @@ Still blocked, and the counter shows who did it: the raw table's rule for db's a
 
 Why does a firewall rule see a packet that only crosses a bridge, without being routed? Because of this:
 
-```text
+```console
 $ sysctl net.bridge.bridge-nf-call-iptables
 net.bridge.bridge-nf-call-iptables = 1
 ```
 
 `net.bridge.bridge-nf-call-iptables = 1` makes the kernel pass packets crossing a Linux bridge through iptables as well. On the node it is on, and this experiment turns it off for a moment:
 
-```text
+```console
 $ sysctl -w net.bridge.bridge-nf-call-iptables=0; docker exec web wget -qO- -T 2 http://10.82.0.2 | grep -o '<title>.*</title>'
 net.bridge.bridge-nf-call-iptables = 0
 <title>Welcome to nginx!</title>
 ```
 
-```text
+```console
 $ docker logs db 2>/dev/null | tail -1 | cut -d' ' -f1-7
 10.81.0.2 - - [01/Oct/2026:11:03:18 +0000] "GET /
 ```
 
 Now web got db's page, and nginx's log shows the client as `10.81.0.2`, web's own address: app forwarded the packets unchanged. (The sandbox node keeps this setting in its own network namespace, so the change affected only the node.) With forwarding switched off inside app, the same route fails again:
 
-```text
+```console
 $ docker rm -f app >/dev/null; docker run -d --name app --network name=frontnet,ip=10.81.0.10 --network name=backnet,ip=10.82.0.10 --sysctl net.ipv4.ip_forward=0 alpine sleep 1d >/dev/null; docker exec app sysctl net.ipv4.ip_forward; docker exec web wget -qO- -T 2 http://10.82.0.2; echo exit $?
 net.ipv4.ip_forward = 0
 wget: download timed out
@@ -863,7 +863,7 @@ exit 1
 
 `--sysctl net.ipv4.ip_forward=0` set the switch in app's namespace when the container started, and app dropped what it was asked to forward. The setting went back to 1 afterwards:
 
-```text
+```console
 $ sysctl -w net.bridge.bridge-nf-call-iptables=1
 net.bridge.bridge-nf-call-iptables = 1
 ```
@@ -890,12 +890,12 @@ explain: "With `bridge-nf-call-iptables` set to 0, the same route worked, and db
 
 From the `docker network create` reference: "Containers on an internal network may communicate between each other, but not with any other network, as no default route is configured and firewall rules are set up to drop all traffic to or from other networks. Communication with the gateway IP address (and thus appropriately configured host services) is possible, and the host may communicate with any container IP directly" (from the docs). Each part of that, in turn.
 
-```text
+```console
 $ docker network create --internal backend
 87914f7607e5f33e6b86a5e869ed69d86b6b339a142f44de9b98b972e021270e
 ```
 
-```text
+```console
 $ docker network inspect -f '{{.Internal}} {{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' backend; docker network ls -f name=backend --format '{{.Name}} {{.Internal}}'
 true 172.18.0.0/16 172.18.0.1
 backend true
@@ -903,7 +903,7 @@ backend true
 
 `--internal` is the only flag. `Internal` is `true` in `docker network inspect` and `docker network ls`, and the network still has a subnet and a **gateway** address.
 
-```text
+```console
 $ ip -4 -o addr show dev br-$(docker network inspect -f '{{.Id}}' backend | cut -c1-12) | awk '{print $2, $4}'; ip route | grep br-
 br-87914f7607e5 172.18.0.1/16
 172.18.0.0/16 dev br-87914f7607e5 proto kernel scope link src 172.18.0.1 linkdown
@@ -913,7 +913,7 @@ The bridge has the gateway address `172.18.0.1/16`, exactly like an ordinary net
 
 ### No default route
 
-```text
+```console
 $ docker run -d --name db --network backend nginx:alpine >/dev/null; docker run -d --name worker --network backend alpine sleep 1d >/dev/null; docker exec worker ip route
 172.18.0.0/16 dev eth0 scope link  src 172.18.0.3
 ```
@@ -931,18 +931,18 @@ worker's only route is to the network's own subnet. The bridge driver hands the 
 	}
 ```
 
-```text
+```console
 $ docker exec worker wget -qO- -T 2 http://db | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 ```
 
-```text
+```console
 $ docker exec worker wget -qO- -T 2 http://172.19.0.2:5000/v2/; echo exit $?
 wget: can't connect to remote host (172.19.0.2): Network unreachable
 exit 1
 ```
 
-```text
+```console
 $ docker exec worker sh -c 'ping -c 1 -W 2 172.19.0.2 2>&1'; echo exit $?
 PING 172.19.0.2 (172.19.0.2): 56 data bytes
 ping: sendto: Network unreachable
@@ -953,14 +953,14 @@ Containers on the network reach each other by name as usual. Anything else fails
 
 ### DNS
 
-```text
+```console
 $ docker exec worker cat /etc/resolv.conf | grep -E '^(nameserver|search|options)'; docker exec worker nslookup -type=a db 2>&1 | tail -2
 nameserver 127.0.0.11
 options ndots:0
 Address: 172.18.0.2
 ```
 
-```text
+```console
 $ docker exec worker nslookup -type=a mirror.switchyard-docker 2>&1; echo exit $?
 Server:		127.0.0.11
 Address:	127.0.0.11:53
@@ -976,20 +976,20 @@ The embedded DNS server still answers names on the network, but a name it has to
 
 The gateway address is the node's own address on this network, so services on the node are reachable. A small web server on the node, listening on every address (`0.0.0.0`) on port 7070:
 
-```text
+```console
 $ cat /root/lab/index.html; python3 -m http.server 7070 --directory /root/lab >/dev/null 2>&1 & sleep 1; ss -ltn | grep 7070
 hello-from-node
 LISTEN 0      5            0.0.0.0:7070       0.0.0.0:*
 ```
 
-```text
+```console
 $ docker exec worker wget -qO- -T 2 http://172.18.0.1:7070/
 hello-from-node
 ```
 
 worker reached it at `172.18.0.1`. Keep that in mind: a service on the host that listens on all addresses is reachable from an internal network. The isolated gateway mode below closes that door.
 
-```text
+```console
 $ curl -s -m 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.backend.IPAddress}}' db) | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 ```
@@ -998,7 +998,7 @@ And the node reaches the containers directly by address, through its route to th
 
 ### The firewall rules
 
-```text
+```console
 $ iptables -S DOCKER-FORWARD; iptables -S DOCKER-INTERNAL
 -N DOCKER-FORWARD
 -A DOCKER-FORWARD -j DOCKER-CT
@@ -1020,14 +1020,14 @@ $ iptables -S DOCKER-FORWARD; iptables -S DOCKER-INTERNAL
 
 The last rule of `DOCKER-FORWARD` accepts traffic between containers of the network (`-i` and `-o` the same bridge). The node's own traffic to and from the gateway address never passes through `FORWARD`, which is why both directions with the node work.
 
-```text
+```console
 $ iptables -t nat -S POSTROUTING | grep -E '172\.18|MASQ'
 -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
 ```
 
 No `MASQUERADE` rule for `172.18.0.0/16`: only the default bridge's subnet has one at this point. Nothing from the internal network is meant to leave, so there is nothing to rewrite.
 
-```text
+```console
 $ docker network create othernet >/dev/null; iptables -Z DOCKER-INTERNAL; docker run --rm --network othernet busybox wget -qO- -T 2 http://172.18.0.2; echo exit $?; iptables -L DOCKER-INTERNAL -v -n
 wget: download timed out
 exit 1
@@ -1041,14 +1041,14 @@ A container on othernet, by address: timed out, and the counter of the first rul
 
 ### Published ports
 
-```text
+```console
 $ docker run -d --name pub --network backend -p 8095:80 nginx:alpine; docker port pub; echo ports $(docker inspect -f '{{json .NetworkSettings.Ports}}' pub); curl -s -m 3 http://127.0.0.1:8095; echo exit $?
 a3053c410a0133540075e7a06f8f13d09e5248eb63bd7c120ef631cd00daa091
 ports {"80/tcp":null}
 exit 7
 ```
 
-```text
+```console
 $ iptables -t nat -S DOCKER | grep -c 8095; iptables -S DOCKER | grep -c 'dport 80 '; tail -n 4 /var/log/dockerd.log | cut -c1-200
 0
 0
@@ -1079,19 +1079,19 @@ Ports are published only through the endpoint that acts as the container's gatew
 
 `gw4Id` is the ID of the endpoint that gives the container its IPv4 default route. Only when that is this endpoint are the IPv4 bindings (`pbmReq.ipv4`) set up, and the IPv6 ones too when no other endpoint gives an IPv6 route, so that the proxy can carry IPv6 clients to the container's IPv4 address. (`routed` concerns networks in the routed gateway mode, covered in *How publishing works* in [[advanced-networking]].) An internal network gives no gateway, so the container has no gateway endpoint and no published ports. Connecting it to an ordinary network changes that:
 
-```text
+```console
 $ docker run -d --name pub --network backend -p 8095:80 nginx:alpine >/dev/null; docker port pub; echo none-yet
 none-yet
 ```
 
-```text
+```console
 $ docker network connect othernet pub; docker port pub; curl -s -m 3 http://127.0.0.1:8095 | grep -o '<title>.*</title>'
 80/tcp -> 0.0.0.0:8095
 80/tcp -> [::]:8095
 <title>Welcome to nginx!</title>
 ```
 
-```text
+```console
 $ docker network disconnect othernet pub; docker port pub; echo none-again
 none-again
 ```
@@ -1100,7 +1100,7 @@ The moment pub joined othernet, othernet's endpoint became its gateway and the p
 
 `gw-priority` can't make an internal network the gateway:
 
-```text
+```console
 $ docker run -d --name prio --network name=backend,gw-priority=5 --network othernet alpine sleep 1d >/dev/null; docker exec prio ip route; docker exec prio wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo exit $?
 default via 172.20.0.1 dev eth1
 172.18.0.0/16 dev eth0 scope link  src 172.18.0.3
@@ -1108,7 +1108,7 @@ default via 172.20.0.1 dev eth1
 {}exit 0
 ```
 
-```text
+```console
 $ grep -o 'sbJoin: gwep4[^"]*" eid=[0-9a-f]* ep=prio net=[a-z]*' /var/log/dockerd.log | tail -2
 sbJoin: gwep4 ''->'', gwep6 ''->''" eid=eaa3b97ed3bb ep=prio net=backend
 sbJoin: gwep4 ''->'ec7c9fc2a0b5', gwep6 ''->''" eid=ec7c9fc2a0b5 ep=prio net=othernet
@@ -1118,7 +1118,7 @@ prio asked for priority 5 on backend. The daemon log shows its two joins: on bac
 
 ### With an ordinary network as well
 
-```text
+```console
 $ docker network connect othernet worker; docker exec worker ip route; docker exec worker wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo; docker exec worker nslookup -type=a mirror.switchyard-docker 2>&1 | tail -2
 default via 172.20.0.1 dev eth1
 172.18.0.0/16 dev eth0 scope link  src 172.18.0.3
@@ -1127,7 +1127,7 @@ default via 172.20.0.1 dev eth1
 Address: 172.19.0.2
 ```
 
-```text
+```console
 $ docker exec worker wget -qO- -T 2 http://db | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 ```
@@ -1162,13 +1162,13 @@ explain: "The rules in `DOCKER-INTERNAL` are in the forwarding path. Traffic to 
 
 The gateway address lets containers on an internal network reach the node. The port publishing docs describe a mode without it: "Mode `isolated` can only be used when the network is also created with CLI flag `--internal`, or equivalent. An address is normally assigned to the bridge device in an `internal` network. So, processes on the Docker host can access the network, and containers in the network can access host services listening on that bridge address (including services listening on "any" host address, `0.0.0.0` or `::`). No address is assigned to the bridge when the network is created with gateway mode `isolated`" (from the docs).
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.gateway_mode_ipv4=isolated loose; echo exit $?
 Error response from daemon: gateway mode 'isolated' can only be used for an internal network
 exit 1
 ```
 
-```text
+```console
 $ docker network create --internal -o com.docker.network.bridge.gateway_mode_ipv4=isolated sealed
 f523f7d805db5fc6b3eb155fe4f792a4017fce141d1c75117654c49b2eafb26f
 ```
@@ -1181,7 +1181,7 @@ The mode is the driver option `com.docker.network.bridge.gateway_mode_ipv4` (`_i
 	}
 ```
 
-```text
+```console
 $ docker network inspect -f '{{.Internal}} {{json .Options}} {{json .IPAM.Config}}' sealed
 true {"com.docker.network.bridge.gateway_mode_ipv4":"isolated"} [{"Subnet":"172.18.0.0/16"}]
 ```
@@ -1207,7 +1207,7 @@ func (d *driver) GetSkipGwAlloc(opts options.Generic) (ipv4, ipv6 bool, _ error)
 
 `GetSkipGwAlloc` tells the address allocator to skip the gateway for an isolated network, and also for an internal network created with `inhibit_ipv4` (*Driver options* in the previous lesson), whose gateway nobody could use either.
 
-```text
+```console
 $ br=br-$(docker network inspect -f '{{.Id}}' sealed | cut -c1-12); ip -4 -o addr show dev $br | wc -l; ip route | grep -c $br; ip -o link show $br | grep -o 'state [A-Z]*'
 0
 0
@@ -1216,13 +1216,13 @@ state DOWN
 
 On the node: no IPv4 address on the bridge (`wc -l` counted 0 lines), no route to the subnet, and the bridge is `DOWN` while no container is plugged in.
 
-```text
+```console
 $ docker run -d --name s1 --network sealed nginx:alpine >/dev/null; docker run -d --name s2 --network sealed alpine sleep 1d >/dev/null; docker exec s2 ip route; docker exec s2 wget -qO- -T 2 http://s1 | grep -o '<title>.*</title>'
 172.18.0.0/16 dev eth0 scope link  src 172.18.0.2
 <title>Welcome to nginx!</title>
 ```
 
-```text
+```console
 $ docker inspect -f '{{.Name}} {{.NetworkSettings.Networks.sealed.IPAddress}} gateway={{.NetworkSettings.Networks.sealed.Gateway}}' s1 s2
 /s1 172.18.0.1 gateway=invalid IP
 /s2 172.18.0.2 gateway=invalid IP
@@ -1230,13 +1230,13 @@ $ docker inspect -f '{{.Name}} {{.NetworkSettings.Networks.sealed.IPAddress}} ga
 
 s2 reached s1 by name, as on any network. Their addresses show what the missing gateway means: s1 got `172.18.0.1`, the first address of the subnet, which is the gateway on every other network. `Gateway` prints `invalid IP`, Go's empty address.
 
-```text
+```console
 $ docker exec s2 wget -qO- -T 2 http://172.18.0.1:7070/; echo exit $?
 wget: can't connect to remote host (172.18.0.1): Connection refused
 exit 1
 ```
 
-```text
+```console
 $ curl -sS -m 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.sealed.IPAddress}}' s1); echo exit $?
 curl: (7) Failed to connect to 172.18.0.1:80 after 0 ms: Could not connect to server
 exit 7
@@ -1244,7 +1244,7 @@ exit 7
 
 So `172.18.0.1` is s1, and the connection to port 7070 was refused by s1 itself, where nothing listens on 7070. The node has no address on this network, so its web server has nothing to be reached at. The other way round, the node has no route to the subnet, and curl failed at once. For comparison, an ordinary internal network, with the node's server still running:
 
-```text
+```console
 $ docker network create --internal plainint >/dev/null; docker run --rm --network plainint busybox wget -qO- -T 2 http://$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' plainint):7070/
 hello-from-node
 ```
@@ -1277,7 +1277,7 @@ pattern: '^docker network create (--internal (-o|--opt)[ =]com\.docker\.network\
 
 "Setting `internal: true` on a network creates it without a connection to the host's network interfaces. It has no default gateway for external connectivity" (from the docs, *Networking in Compose*). The docs' example, with `alpine` standing in for their `myworker` image, in a folder called shop:
 
-```text
+```console
 $ cat compose.yaml
 services:
   cache:
@@ -1297,7 +1297,7 @@ networks:
   public: {}
 ```
 
-```text
+```console
 $ docker compose up -d --quiet-pull
  Network shop_isolated Creating
  Network shop_public Creating
@@ -1319,7 +1319,7 @@ $ docker compose up -d --quiet-pull
 
 `--quiet-pull` hides the download progress. Without a terminal, Compose's progress output lists each network and container as it is created and started; a few network lines appear twice.
 
-```text
+```console
 $ docker network ls -f label=com.docker.compose.project=shop --format '{{.Name}} {{.Internal}}'; docker network inspect -f '{{json .Labels}}' shop_isolated
 shop_isolated true
 shop_public false
@@ -1328,7 +1328,7 @@ shop_public false
 
 The networks are named `<project>_<network>`, and isolated is internal. Compose labels the network with the project, the network's name in the Compose file, the Compose version and a hash of the network's configuration.
 
-```text
+```console
 $ docker compose exec -T cache ip route; docker compose exec -T worker ip route
 172.18.0.0/16 dev eth0 scope link  src 172.18.0.2
 default via 172.20.0.1 dev eth1
@@ -1336,21 +1336,21 @@ default via 172.20.0.1 dev eth1
 172.20.0.0/16 dev eth1 scope link  src 172.20.0.2
 ```
 
-```text
+```console
 $ docker compose exec -T worker wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo; docker compose exec -T cache wget -qO- -T 2 http://172.19.0.2:5000/v2/; echo exit $?
 {}
 wget: can't connect to remote host (172.19.0.2): Network unreachable
 exit 1
 ```
 
-```text
+```console
 $ docker compose exec -T worker nc -z -v -w 2 cache 6379
 cache (172.18.0.2:6379) open
 ```
 
 cache, on isolated only, has no default route and can't reach the mirror. worker's default route goes through public, and it reaches the mirror and, over isolated, cache's Redis port. "Note that a service connected to both an internal and a non-internal network (like `worker` above) can still reach the internet via the non-internal network `public`" (from the docs).
 
-```text
+```console
 $ docker compose down
  Container shop-worker-1 Stopping
  Container shop-cache-1 Stopping

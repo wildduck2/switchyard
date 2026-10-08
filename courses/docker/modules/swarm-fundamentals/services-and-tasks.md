@@ -142,7 +142,7 @@ explain: The service definition is the desired state. The swarm compares it with
 
 ## Look inside
 
-```text
+```console
 $ docker service inspect --pretty web
 
 ID:		85yd81nj7fo7bwks1zxosz255
@@ -180,7 +180,7 @@ Ports:
 - **`Image: nginx:alpine@sha256:df22…`**: the tag you gave, **pinned to a digest**.
 - **`Endpoint Mode: vip`**, and the port: **`PublishedPort = 8080`**, **`TargetPort = 80`**, **`PublishMode = ingress`** (*The routing mesh and overlay networks*).
 
-```text
+```console
 $ docker service inspect web -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}'; docker service inspect web -f '{{range .Spec.TaskTemplate.Placement.Platforms}}{{.OS}}/{{.Architecture}} {{end}}'
 nginx:alpine@sha256:df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2
 linux/amd64 linux/ linux/arm64 linux/386 linux/ppc64le linux/riscv64 linux/s390x
@@ -220,7 +220,7 @@ A node whose platform matches no entry gets no task, which is how a mixed `amd64
 
 A task has its own ID and record, and `docker inspect` reads it:
 
-```text
+```console
 $ t=$(docker service ps -q web -f node=node2); docker inspect $t -f 'id={{.ID}} slot={{.Slot}} node={{.NodeID}}'; docker inspect $t -f 'desired={{.DesiredState}} state={{.Status.State}} message={{.Status.Message}}'; docker inspect $t -f '{{.Status.ContainerStatus.ContainerID}}' | cut -c1-12
 id=ojf6bfczhhz7g60ypcqyjdho1 slot=1 node=u296socn7sddz91hibdrswew8
 desired=running state=running message=started
@@ -233,7 +233,7 @@ desired=running state=running message=started
 
 On node2 that container is an ordinary one:
 
-```text
+```console
 $ ssh -n node2 "docker ps --format '{{.ID}} {{.Names}} {{.Image}}'"; ssh -n node2 "docker inspect -f '{{json .Config.Labels}}' \$(docker ps -q)" | jq -S 'with_entries(select(.key | startswith("com.docker.swarm")))'
 0f91ac17b112 web.1.ojf6bfczhhz7g60ypcqyjdho1 nginx:alpine
 {
@@ -253,7 +253,7 @@ $ ssh -n node2 "docker ps --format '{{.ID}} {{.Names}} {{.Image}}'"; ssh -n node
 
 `docker service logs` collects the output of every task, wherever it runs. Three requests to node1's port 8080 went to three different tasks:
 
-```text
+```console
 $ for i in 1 2 3; do wget -qO /dev/null http://node1:8080/; done; docker service logs --tail 1 web
 web.2.sgn2bdcu1vqe@node3    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
 web.3.t49t07aubkyq@node1    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
@@ -264,7 +264,7 @@ web.1.ojf6bfczhhz7@node2    | 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / H
 - Three requests, three tasks, one per node: the routing mesh balances them.
 - **`10.0.0.2`**: the client address nginx sees, an address on the `ingress` network, not node1's. *The routing mesh and overlay networks* explains why.
 
-```text
+```console
 $ docker service logs --tail 1 --raw web; docker service logs --tail 1 --no-task-ids --no-resolve web
 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
 10.0.0.2 - - [05/Oct/2026:18:40:49 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
@@ -283,7 +283,7 @@ It also takes `-f`, `--since`, `--until`, `--tail` and `-t` like `docker logs` (
 
 ## Scale
 
-```text
+```console
 $ docker service scale web=5 | uniq
 web scaled to 5
 overall progress: 0 out of 5 tasks
@@ -322,7 +322,7 @@ verify: Service web converged
 					Action: fmt.Sprintf("Waiting %d seconds to verify that tasks are stable...", wait/time.Second+1),
 ```
 
-```text
+```console
 $ docker service ps web --format '{{.Name}} {{.Node}} {{.CurrentState}}'
 web.1 node2 Running 11 seconds ago
 web.2 node3 Running 11 seconds ago
@@ -335,7 +335,7 @@ web.5 node3 Running 5 seconds ago
 
 Scaling down picks which tasks go:
 
-```text
+```console
 $ docker service scale -d web=2; sleep 3; docker service ps web --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}}'
 web scaled to 2
 web.1 node2 Running Running 14 seconds ago
@@ -375,7 +375,7 @@ The slot order is on purpose (from the source, swarmkit `slot.go`): "the master 
 
 `docker service update --replicas` does the same as `scale`, with every other `update` option beside it:
 
-```text
+```console
 $ docker service update -d --replicas 3 web; docker service inspect web -f '{{.Spec.Mode.Replicated.Replicas}}'; sleep 3; docker service ps web -f desired-state=running --format '{{.Name}} {{.Node}}'
 web
 3
@@ -401,7 +401,7 @@ placeholder: docker service …
 
 A **global** service runs exactly one task on every node, including nodes that join later. It fits agents every machine needs: log shippers, monitoring exporters, security scanners.
 
-```text
+```console
 $ docker service create -d --name agent --mode global busybox sleep 86400; sleep 4; docker service ls; docker service ps agent --format '{{.Name}} {{.Node}} {{.CurrentState}}'
 wmvd9i37jvckh62hrcmt98352
 ID             NAME      MODE         REPLICAS   IMAGE            PORTS
@@ -418,7 +418,7 @@ agent.yc35e8w3rbgmrvgz1rg59imdx node1 Running 3 seconds ago
 
 A global service has no replica count to set or scale:
 
-```text
+```console
 $ docker service create --name bad --mode global --replicas 2 busybox sleep 86400; docker service scale agent=2
 replicas can only be used with replicated or replicated-job mode
 agent: scale can only be used with replicated or replicated-job mode
@@ -445,7 +445,7 @@ Services run forever. A **job** runs to completion: a database migration, a batc
 
 **`replicated-job`** runs a number of tasks in total, `--replicas`, with at most `--max-concurrent` at a time:
 
-```text
+```console
 $ docker service create --name migrate --mode replicated-job --replicas 4 --max-concurrent 2 busybox sh -c 'sleep 2; echo migrated' | uniq
 do1wtmjp8j4oj9dql8g1ak91w
 active tasks: 0 out of 2 tasks
@@ -462,7 +462,7 @@ job complete
 - **`1/4:`** to **`4/4:`**: one line per completion.
 - **`job complete`**: all four exited 0. The CLI waits for that instead of a monitoring period.
 
-```text
+```console
 $ docker service ls --filter name=migrate; docker service ps migrate --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}}'
 ID             NAME      MODE             REPLICAS              IMAGE            PORTS
 do1wtmjp8j4o   migrate   replicated job   0/2 (4/4 completed)   busybox:latest
@@ -499,7 +499,7 @@ So four completions are slots 0 to 3, and they show as `migrate.<node ID>`, `mig
 
 **`global-job`** runs once on every node. `--hostname`, `--env` and `--mount` accept **templates**, filled in for each task:
 
-```text
+```console
 $ docker service create -d --name prep --mode global-job --hostname '{{.Node.Hostname}}-{{.Task.Slot}}' busybox hostname; sleep 6; docker service logs --raw prep | sort; docker service ls --filter name=prep
 vwm2l9xobfupu9t7yg2tm0pzs
 node1-yc35e8w3rbgmrvgz1rg59imdx
@@ -539,7 +539,7 @@ The tasks of the old iteration are removed, and a full set of new ones runs.
 
 A task whose container exits, for any reason, is replaced by a new task. Remove one of web's containers behind the swarm's back, on node2:
 
-```text
+```console
 $ ssh -n node2 'docker rm -f $(docker ps -q --filter name=web.)'; sleep 8; docker service ps web
 0f91ac17b112
 ID             NAME        IMAGE          NODE      DESIRED STATE   CURRENT STATE            ERROR                         PORTS
@@ -564,7 +564,7 @@ The **restart policy** says when and how fast:
 
 A command that always fails, with a short delay and at most two restarts:
 
-```text
+```console
 $ docker service create -d --name crash --restart-delay 2s --restart-max-attempts 2 busybox sh -c 'exit 3'; sleep 15; docker service ls --filter name=crash; docker service ps crash --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}} {{.Error}}'
 1uapq81ueywgkn0y5rf7ukezh
 ID             NAME      MODE         REPLICAS   IMAGE            PORTS
@@ -618,7 +618,7 @@ func (r *Supervisor) shouldRestart(ctx context.Context, t *api.Task, service *ap
 - **`none`** never restarts.
 - With **`MaxAttempts`** 0, there is no limit.
 
-```text
+```console
 $ docker service create -d --name once --restart-condition none busybox true; docker service create -d --name tidy --restart-condition on-failure busybox true; sleep 6; docker service ps once tidy --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}'; docker service ls --filter name=once --filter name=tidy
 m1909n0rgo2b61yyg6la58xuu
 1n1qqmr9am85tfyponhifl2fq
@@ -635,7 +635,7 @@ m1909n0rgo2b   once      replicated   0/1        busybox:latest
 
 The swarm also replaces tasks whose healthcheck fails ([[production]]): plain Docker only reports `unhealthy`, a swarm stops the container and starts a new task.
 
-```text
+```console
 $ docker service create -d --name sick --health-cmd false --health-interval 2s --health-retries 1 nginx:alpine; docker service create -d --name sick2 --health-cmd false --health-interval 2s --health-retries 1 --stop-grace-period 2s busybox sleep 86400; sleep 20; docker service ps --no-trunc sick sick2 --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}} {{.Error}}'
 yxsrre5o01x1g08fvvceg1s3r
 rc55mj7ipqo9iwjoczil9w78w
@@ -695,7 +695,7 @@ So a program that exits cleanly when stopped leaves no trace of why in `docker s
 
 The failed tasks stay listed, but not forever:
 
-```text
+```console
 $ docker service create -d --name flap --restart-delay 1s busybox sh -c 'sleep 1; exit 1'; sleep 30; docker service ps flap --format '{{.Name}} {{.DesiredState}}' | sort | uniq -c
 rb5wek6akxyfpq7zdxub2zac6
       1 flap.1 Ready
@@ -704,7 +704,7 @@ rb5wek6akxyfpq7zdxub2zac6
 
 - One task **`Ready`** to start, and **`4`** in **`Shutdown`**: five per slot, the **`Task History Retention Limit: 5`** of `docker info`, current task included.
 
-```text
+```console
 $ docker swarm update --task-history-limit 2; sleep 10; docker service ps flap --format '{{.Name}} {{.DesiredState}}' | sort | uniq -c
 Swarm updated.
       1 flap.1 Running
@@ -746,7 +746,7 @@ The task reaper deletes the oldest finished tasks of a slot, or, for global serv
 
 ## Remove
 
-```text
+```console
 $ docker service rm web agent migrate prep crash once tidy sick sick2 flap; docker service ls; s=$(date +%s); for n in node1 node2 node3; do until [ "$(ssh -n $n docker ps -aq | wc -l)" = 0 ]; do sleep 1; done; done; echo "no task containers left after $(( $(date +%s) - s )) s"
 web
 agent

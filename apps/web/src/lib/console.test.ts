@@ -4,7 +4,7 @@ import { consoleCommands, consoleRuns, parseConsole } from "./console"
 
 describe("parseConsole", () => {
   test("a prompt line is a command, without its prompt", () => {
-    expect(parseConsole("$ docker ps")).toEqual([{ kind: "command", text: "docker ps" }])
+    expect(parseConsole("$ docker ps")).toEqual([{ kind: "command", prompt: "$", text: "docker ps" }])
   })
 
   test("anything else is output", () => {
@@ -16,7 +16,7 @@ describe("parseConsole", () => {
   })
 
   test("a bare prompt is an empty command rather than output", () => {
-    expect(parseConsole("$")).toEqual([{ kind: "command", text: "" }])
+    expect(parseConsole("$")).toEqual([{ kind: "command", prompt: "$", text: "" }])
   })
 
   test("output beginning with a dollar sign is not a command", () => {
@@ -31,6 +31,23 @@ describe("parseConsole", () => {
 
   test("indented output keeps its indentation", () => {
     expect(parseConsole("  nested")).toEqual([{ kind: "output", text: "  nested" }])
+  })
+})
+
+describe("a PowerShell prompt", () => {
+  test("is a prompt, and is kept as the one it was typed at", () => {
+    expect(parseConsole("PS C:\\> docker run -it mcr.microsoft.com/windows/nanoserver cmd")).toEqual([
+      { kind: "command", prompt: "PS C:\\>", text: "docker run -it mcr.microsoft.com/windows/nanoserver cmd" },
+    ])
+  })
+
+  test("copies without the prompt, like any other command", () => {
+    expect(consoleCommands("PS C:\\> docker ps\nCONTAINER ID")).toBe("docker ps")
+  })
+
+  test("prose about PowerShell is not a prompt", () => {
+    // the regex needs a drive and a closing angle bracket, so a sentence cannot open a command
+    expect(parseConsole("PS is the PowerShell prompt")[0].kind).toBe("output")
   })
 })
 
@@ -57,7 +74,7 @@ describe("consoleCommands", () => {
 describe("consoleRuns", () => {
   test("output under a command is one block", () => {
     expect(consoleRuns("$ ls\nfoo\nbar")).toEqual([
-      { kind: "command", text: "ls" },
+      { kind: "command", prompt: "$", text: "ls" },
       { kind: "output", lines: ["foo", "bar"] },
     ])
   })
@@ -68,8 +85,8 @@ describe("consoleRuns", () => {
 
   test("consecutive commands stay separate, with no empty block between them", () => {
     expect(consoleRuns("$ ls\n$ pwd")).toEqual([
-      { kind: "command", text: "ls" },
-      { kind: "command", text: "pwd" },
+      { kind: "command", prompt: "$", text: "ls" },
+      { kind: "command", prompt: "$", text: "pwd" },
     ])
   })
 
@@ -81,7 +98,7 @@ describe("consoleRuns", () => {
 
   test("every line survives the grouping", () => {
     const code = "$ docker ps\nCONTAINER\n\nabc123\n$ docker images\nREPOSITORY"
-    const lines = consoleRuns(code).flatMap((r) => (r.kind === "command" ? [`$ ${r.text}`] : r.lines))
+    const lines = consoleRuns(code).flatMap((r) => (r.kind === "command" ? [`${r.prompt} ${r.text}`] : r.lines))
     expect(lines).toEqual(code.split("\n"))
   })
 })

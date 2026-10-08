@@ -533,11 +533,11 @@ explain: "An end time in the past makes the daemon send the stored events and cl
 
 One container, put through most of what the CLI can do to it:
 
-```text
+```console
 $ date +%s > /root/lab/t1; docker create --name life busybox sleep 1d >/dev/null; docker start life >/dev/null; docker pause life >/dev/null; docker unpause life >/dev/null; docker rename life life2; docker update --cpu-shares 512 life2 >/dev/null; docker top life2 >/dev/null; docker exec life2 sh -c 'exit 4'; docker cp life2:/etc/hostname - >/dev/null; docker cp /etc/hostname life2:/tmp/; docker export life2 >/dev/null; docker commit life2 lifeimg >/dev/null; sleep 1
 ```
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t1) --until 0s --filter container=life --format '{{.Action}}  {{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}'
 create  image=busybox name=life
 start  image=busybox name=life
@@ -587,7 +587,7 @@ The docs list `copy` for `docker cp`; Docker 29.8.1 records `archive-path` and `
 
 ### Stop, kill and die
 
-```text
+```console
 $ date +%s > /root/lab/t2; docker stop -t 2 life2 >/dev/null; docker start life2 >/dev/null; docker restart -t 1 life2 >/dev/null; docker kill -s HUP life2 >/dev/null; sleep 1; docker rm -f life2 >/dev/null; sleep 1; docker events --since $(cat /root/lab/t2) --until 0s --filter type=container --format '{{.Action}}  {{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}'
 kill  image=busybox name=life2 signal=15
 kill  image=busybox name=life2 signal=9
@@ -618,7 +618,7 @@ destroy  image=busybox name=life2
 
 The full lines of another stop, with their times:
 
-```text
+```console
 $ date +%s > /root/lab/t8; docker stop -t 1 bg >/dev/null; sleep 1; docker events --since $(cat /root/lab/t8) --until 0s --filter container=bg | sed 's/[0-9a-f]\{64\}/<id>/'
 2026-10-01T12:20:02.610934596Z container kill <id> (image=busybox, name=bg, signal=15)
 2026-10-01T12:20:03.624522513Z container kill <id> (image=busybox, name=bg, signal=9)
@@ -630,7 +630,7 @@ $ date +%s > /root/lab/t8; docker stop -t 1 bg >/dev/null; sleep 1; docker event
 
 ### Out of memory
 
-```text
+```console
 $ date +%s > /root/lab/t3; docker run --name hog --memory 16m --memory-swap 16m busybox tail /dev/zero; echo exit $?; docker inspect -f 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' hog; sleep 1; docker events --since $(cat /root/lab/t3) --until 0s --filter container=hog --format '{{.Action}}  {{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}'
 exit 137
 OOMKilled=true ExitCode=137
@@ -645,7 +645,7 @@ die  execDuration=0 exitCode=137 image=busybox name=hog
 
 ### Healthchecks
 
-```text
+```console
 $ date +%s > /root/lab/t4; docker run -d --name sick --health-cmd 'exit 1' --health-interval 1s --health-retries 2 busybox sleep 1d >/dev/null; sleep 4; docker events --since $(cat /root/lab/t4) --until 0s --filter container=sick --format '{{.Action}}  {{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}'
 create  image=busybox name=sick
 start  image=busybox name=sick
@@ -663,7 +663,7 @@ exec_die  execID=94ad8d8a5080386eb84a62c8e5fa5e0df8267fd2fd04fa052078252d548a910
 
 `--health-cmd 'exit 1'` runs as `/bin/sh -c exit 1` every second (*Healthchecks*). Each check is an exec: `exec_create`, `exec_start` and `exec_die` with `exitCode=1`, one `execID` per check. After the second failure (`--health-retries 2`) came `health_status: unhealthy`, and the checks went on. A check that passes:
 
-```text
+```console
 $ date +%s > /root/lab/t5; docker run -d --name ok --health-cmd 'echo fine' --health-interval 1s busybox sleep 1d >/dev/null; sleep 3; docker events --since $(cat /root/lab/t5) --until 0s --filter container=ok --format '{{.Action}}' | sort | uniq -c
       1 create
       2 exec_create: /bin/sh -c echo fine
@@ -696,7 +696,7 @@ Three events per check add up. A check every second fills the 256-event list in 
 
 ### Restart policies
 
-```text
+```console
 $ date +%s > /root/lab/t6; docker run -d --name flaky --restart on-failure:2 busybox sh -c 'exit 3' >/dev/null; sleep 6; docker events --since $(cat /root/lab/t6) --until 0s --filter container=flaky --format '{{.Action}}  {{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}'; docker inspect -f '{{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' flaky
 create  image=busybox name=flaky
 start  image=busybox name=flaky
@@ -712,7 +712,7 @@ die  execDuration=0 exitCode=3 image=busybox name=flaky
 
 ### `--rm` and attach
 
-```text
+```console
 $ docker rm -f sick ok flaky hog >/dev/null; sleep 1; date +%s > /root/lab/t7; docker run --rm --name brief busybox true; docker run -d --name bg busybox sleep 1d >/dev/null; docker attach --no-stdin --sig-proxy=false bg & sleep 1; kill %1; sleep 1; docker events --since $(cat /root/lab/t7) --until 0s --filter type=container --format '{{.Action}} {{.Actor.Attributes.name}}'
 create brief
 attach brief
@@ -755,7 +755,7 @@ else:
     drive(['docker', 'exec', '-it', 'dt', 'sh'], b'\x10\x11')
 ```
 
-```text
+```console
 $ date +%s > /root/lab/t1; python3 /root/lab/drive.py run; python3 /root/lab/drive.py exec; docker ps --filter name=dt --format '{{.Names}} {{.Status}}'; sleep 1; docker events --since $(cat /root/lab/t1) --until 0s --filter container=dt --format '{{.Action}}  {{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}' | sed 's/[0-9a-f]\{64\}/<id>/'
 docker run -it printed '/ #' exit 0
 docker exec -it printed '/ # read escape sequence' exit 1
@@ -844,7 +844,7 @@ else:
     hijack('/exec/%s/start' % ex['Id'], json.dumps({'Tty': True}).encode())
 ```
 
-```text
+```console
 $ docker run -d -it --name tt busybox sh >/dev/null; date +%s > /root/lab/t1; python3 /root/lab/raw.py attach; python3 /root/lab/raw.py exec; sleep 1; docker ps --filter name=tt --format '{{.Names}} {{.Status}}'; docker events --since $(cat /root/lab/t1) --until 0s --filter container=tt --format '{{.Action}}  {{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}' | sed 's/[0-9a-f]\{64\}/<id>/'
 HTTP/1.1 101 UPGRADED
 after keys: b''
@@ -929,7 +929,7 @@ docker pull -q busybox:1.36 >/dev/null; docker tag busybox:1.36 mybox:v1; docker
 
 ### Volumes
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=volume | sed 's/[0-9a-f]\{64\}/<id>/g'
 2026-10-01T12:20:19.903870673Z volume create dbdata (driver=local)
 2026-10-01T12:20:19.921475382Z volume mount dbdata (container=<id>, destination=/data, driver=local, propagation=, read/write=true)
@@ -941,7 +941,7 @@ $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=volume | se
 
 ### Networks
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=network --filter network=appnet | sed 's/[0-9a-f]\{64\}/<id>/g'
 2026-10-01T12:20:20.109081090Z network create <id> (name=appnet, type=bridge)
 2026-10-01T12:20:20.265932507Z network destroy <id> (name=appnet, type=bridge)
@@ -949,7 +949,7 @@ $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=network --f
 
 `appnet` was created and removed, but the `connect` and `disconnect` of `api` are missing: `api` had already exited. A stopped container is connected in its configuration only; the network endpoint, and the event, come when it starts. With a running container:
 
-```text
+```console
 $ docker network create appnet >/dev/null; docker network connect appnet svc; docker network disconnect appnet svc; docker network rm appnet >/dev/null; sleep 1; docker events --since $(cat /root/lab/t0) --until 0s --filter network=appnet --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}} container={{.Actor.Attributes.container}}' | sed 's/[0-9a-f]\{64\}/<id>/'
 network create appnet container=<no value>
 network connect appnet container=<id>
@@ -980,7 +980,7 @@ The docs list a `remove` action for networks; `docker network rm` recorded `dest
 
 ### Images
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=image | sed 's/sha256:[0-9a-f]\{64\}/sha256:<digest>/g'
 2026-10-01T12:20:22.694216175Z image pull busybox:1.36 (name=busybox)
 2026-10-01T12:20:22.718240341Z image tag sha256:<digest> (name=mybox:v1)
@@ -997,7 +997,7 @@ $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=image | sed
 
 Saving, loading and importing:
 
-```text
+```console
 $ date +%s > /root/lab/t2; docker save busybox -o /root/lab/bb.tar; docker load -i /root/lab/bb.tar >/dev/null; docker export a1 | docker import - imported:v1 >/dev/null; docker rmi imported:v1 >/dev/null; sleep 1; docker events --since $(cat /root/lab/t2) --until 0s --filter type=image | sed 's/sha256:[0-9a-f]\{64\}/sha256:<digest>/g'
 2026-10-05T00:40:31.054982005Z image save sha256:<digest> (name=sha256:<digest>)
 2026-10-05T00:40:31.122334005Z image load sha256:<digest> (name=sha256:<digest>)
@@ -1011,7 +1011,7 @@ $ date +%s > /root/lab/t2; docker save busybox -o /root/lab/bb.tar; docker load 
 
 ### Prune events
 
-```text
+```console
 $ date +%s > /root/lab/t3; docker commit a1 >/dev/null; docker container prune -f >/dev/null; docker image prune -f >/dev/null; docker network prune -f >/dev/null; docker volume prune -f >/dev/null; docker builder prune -f >/dev/null; sleep 1; docker events --since $(cat /root/lab/t3) --until 0s --filter event=prune; docker events --since $(cat /root/lab/t3) --until 0s --filter type=image --format '{{.Action}} {{.Actor.Attributes.name}}' | sed 's/sha256:[0-9a-f]\{64\}/sha256:<digest>/g'
 2026-10-05T00:40:32.397285756Z container prune  (reclaimed=16384)
 2026-10-05T00:40:32.411370964Z network prune  (reclaimed=0)
@@ -1037,14 +1037,14 @@ Each `prune` command recorded one event with `reclaimed`, the bytes it freed, ex
 
 ### The daemon
 
-```text
+```console
 $ kill -HUP $(pidof dockerd); sleep 1; docker events --since $(cat /root/lab/t0) --until 0s --filter type=daemon --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}} {{len .Actor.Attributes}} attributes'
 daemon reload node1 18 attributes
 ```
 
 `kill -HUP` makes `dockerd` reload its configuration file (*Configuring the daemon with daemon.json*), and the reload is an event of type `daemon`, action `reload`, with 18 attributes. Some of them:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=daemon --format '{{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}}{{println}}{{end}}' | grep -E '^(debug|labels|registry-mirrors|insecure-registries|live-restore|max-concurrent-downloads|default-runtime|name)='
 debug=false
 default-runtime=runc
@@ -1077,7 +1077,7 @@ func (daemon *Daemon) LogDaemonEventWithAttributes(action events.Action, attribu
 
 `service`, `node`, `secret` and `config` events exist only on swarm managers, with `scope=swarm` (*Build a swarm* sets one up). `plugin` events (`install`, `enable`, `disable`, `remove`) come from managed plugins (*Managed plugins*). This node is not in a swarm:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter scope=local --filter container=svc | wc -l; docker events --since $(cat /root/lab/t0) --until 0s --filter scope=swarm | wc -l
 2
 0
@@ -1200,7 +1200,7 @@ func (e *Events) SubscribeTopic(since, until time.Time, ef *Filter) ([]eventtype
 
 ### Prefixes
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=web --format '{{.Action}} {{.Actor.Attributes.name}}' | sort | uniq -c
       1 attach web
       1 attach webcache
@@ -1216,7 +1216,7 @@ $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=web --
 
 Two values of one key, and a second key:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=web --filter container=api --filter event=die --format '{{.Action}} {{.Actor.Attributes.name}}'
 die web
 die webcache
@@ -1227,20 +1227,20 @@ die api
 
 Prefixes on names apply to **every** event, whatever its type. No container's name begins with `br`:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=br --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}' | sort | uniq -c
       4 network connect bridge
       4 network disconnect bridge
 ```
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=container --filter container=br | wc -l
 0
 ```
 
 `container=br` returned eight **network** events: their actor is the network named `bridge`, and `bridge` begins with `br`. With `type=container` added, nothing is left. The prefix is also compared with the actor's **ID**:
 
-```text
+```console
 $ p=$(docker inspect -f '{{.Id}}' a1 | cut -c1-2); echo $p; docker events --since $(cat /root/lab/t0) --until 0s --filter type=container --filter container=$p --format '{{.Actor.ID}} {{.Actor.Attributes.name}}' | cut -c1-12,65- | sort -u
 6d
 6da14e306566 a1
@@ -1250,7 +1250,7 @@ $ p=$(docker inspect -f '{{.Id}}' a1 | cut -c1-2); echo $p; docker events --sinc
 
 `container=api`, without `type`, still left out `api`'s network events:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=api --format '{{.Type}} {{.Action}}'
 container create
 container attach
@@ -1262,7 +1262,7 @@ container die
 
 ### Images
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter image=busybox --filter event=start --format '{{.Actor.Attributes.name}} image={{.Actor.Attributes.image}}'
 web image=busybox
 webcache image=busybox
@@ -1272,7 +1272,7 @@ db image=busybox
 
 `--filter image=busybox` matched `api`, whose `image` attribute is `busybox:latest`: the filter also compares the name without its tag (`stripTag`). The other way round:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter image=busybox:latest --filter event=start --format '{{.Actor.Attributes.name}} image={{.Actor.Attributes.image}}'
 api image=busybox:latest
 ```
@@ -1281,7 +1281,7 @@ api image=busybox:latest
 
 ### Events
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter event=connect --filter event=disconnect --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}'
 network connect bridge
 network disconnect bridge
@@ -1295,7 +1295,7 @@ network disconnect bridge
 
 Two values of `event` are an OR: the eight `connect` and `disconnect` events of the four containers on `bridge`. `event` is compared with the whole action, except for three prefixes. A container with a failing healthcheck, counted with several values:
 
-```text
+```console
 $ for e in health_status 'health_status: unhealthy' health exec_start exec_die exec; do printf '%-26s %s\n' "event=$e" "$(docker events --since $(cat /root/lab/t0) --until 0s --filter container=sick --filter "event=$e" | wc -l)"; done
 event=health_status        1
 event=health_status: unhealthy 1
@@ -1316,7 +1316,7 @@ event=exec                 0
 
 ### Labels
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter label=team --filter event=start --format '{{.Actor.Attributes.name}} team={{index .Actor.Attributes "team"}}'; docker events --since $(cat /root/lab/t0) --until 0s --filter label=team=pay --filter event=start --format '{{.Actor.Attributes.name}}'
 web team=shop
 api team=pay
@@ -1325,14 +1325,14 @@ api
 
 `label=team` matched the containers that have a `team` label, whatever its value; `label=team=pay` only `api`. `{{index .Actor.Attributes "team"}}` read the label from the attributes (*Formats* below). Two label values:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter event=start --filter label=team=shop --filter label=tier=web --format '{{.Actor.Attributes.name}}'
 a1
 ```
 
 `a1` has `team=shop` and `tier=web`, `b1` has `team=shop` and `tier=db`, `c1` has `team=pay` and `tier=web`. Two `label` values returned only `a1`: unlike every other key, several `label` values must **all** match (`MatchKVList`). Two values of `container` are an OR:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter event=start --filter container=a1 --filter container=c1 --format '{{.Actor.Attributes.name}}'
 a1
 c1
@@ -1340,7 +1340,7 @@ c1
 
 The `label` filter looks at all the attributes, not just the labels:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter label=name=webcache --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}'
 container create webcache
 container attach webcache
@@ -1350,13 +1350,13 @@ container die webcache
 
 `webcache` has no labels at all, and `label=name=webcache` matched its events through the `name` attribute. And a label called `name` or `image` is lost:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter event=start --filter container=real --format '{{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}'; docker inspect -f '{{json .Config.Labels}}' real
 app=x image=busybox name=real
 {"app":"x","image":"other","name":"fake"}
 ```
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter label=name=fake | wc -l; docker events --since $(cat /root/lab/t0) --until 0s --filter label=name=real --filter event=start --format '{{.Actor.Attributes.name}}'
 0
 real
@@ -1366,7 +1366,7 @@ real
 
 ### Mistakes the daemon accepts
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s | wc -l; docker events --since $(cat /root/lab/t0) --until 0s --filter foo=bar | wc -l; docker events --since $(cat /root/lab/t0) --until 0s --filter foo=bar >/dev/null; echo exit $?; docker events --since $(cat /root/lab/t0) --until 0s --filter type=box | wc -l
 20
 20
@@ -1376,7 +1376,7 @@ exit 0
 
 Twenty events since `t0`. `--filter foo=bar`, a key that doesn't exist, returned the same twenty with status 0: the daemon ignores keys it doesn't know. `--filter type=box`, a type that doesn't exist, returned nothing, also with status 0. A typo in a filter gives you either everything or nothing, without an error. The CLI checks only the shape:
 
-```text
+```console
 $ docker events --filter foo; echo exit $?
 invalid argument "foo" for "-f, --filter" flag: bad format of filter (expected name=value)
 
@@ -1443,12 +1443,12 @@ pattern: '^docker (system )?events( (--filter|-f)[ =]type=container)? ((--filter
 
 ### JSON lines
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=svc --filter event=start --format '{{json .}}' | sed 's/[0-9a-f]\{64\}/<id>/'
 {"Type":"container","Action":"start","Actor":{"ID":"<id>","Attributes":{"image":"busybox","name":"svc","team":"shop"}},"scope":"local","time":1791159990,"timeNano":1791159990888601880}
 ```
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=svc --filter event=start --format json | jq .
 {
   "Type": "container",
@@ -1471,7 +1471,7 @@ $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=svc --
 
 ### Fields
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter container=svc --filter event=start --format '{{.Time}} {{.TimeNano}} {{.Scope}}'; docker events --since $(cat /root/lab/t0) --until 0s --filter container=svc --filter event=start --format '{{.ID}}'; echo exit $?
 1791159990 1791159990888601880 local
 Error parsing format: template: :1:2: executing "" at <.ID>: can't evaluate field ID in type *events.Message
@@ -1511,7 +1511,7 @@ func makeTemplate(format string) (*template.Template, error) {
 
 `makeTemplate` runs the template once on an empty `Message`. A field that doesn't exist fails there, and `runEvents` returns status 64 with `Error parsing format:`. The same with a made-up field:
 
-```text
+```console
 $ docker events --since 1m --format '{{.Bad}}'; echo exit $?
 Error parsing format: template: :1:2: executing "" at <.Bad>: can't evaluate field Bad in type *events.Message
 exit 64
@@ -1519,7 +1519,7 @@ exit 64
 
 The docs' own example uses fields that no longer exist:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter 'type=container' --format 'Type={{.Type}}  Status={{.Status}}  ID={{.ID}}'; echo exit $?
 Error parsing format: template: :1:25: executing "" at <.Status>: can't evaluate field Status in type *events.Message
 exit 64
@@ -1527,7 +1527,7 @@ exit 64
 
 `Status` and `ID` were fields of the old event format, and Docker 29.8.1's `Message` has neither (the API section shows where they went). The same output, with today's names:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter type=container --filter event=create --format 'Type={{.Type}}  Action={{.Action}}  ID={{.Actor.ID}}' | sed 's/[0-9a-f]\{64\}/<id>/'
 Type=container  Action=create  ID=<id>
 Type=container  Action=create  ID=<id>
@@ -1539,7 +1539,7 @@ Type=container  Action=create  ID=<id>
 
 `.Actor.Attributes` is a map. `{{.Actor.Attributes.exitCode}}` reads one key, and prints `<no value>` when the event doesn't have it. `range` walks all of them, in key order, as the commands above did with `{{range $k, $v := .Actor.Attributes}}{{$k}}={{$v}} {{end}}`. A key with characters a template name can't have, such as the `/` in `read/write` or the dots in a Compose label, needs `index`:
 
-```text
+```console
 $ docker events --since $(cat /root/lab/t0) --until 0s --filter event=mount --format '{{.Actor.Attributes.read/write}}'; echo exit $?; docker events --since $(cat /root/lab/t0) --until 0s --filter event=mount --format '{{.Actor.ID}} rw={{index .Actor.Attributes "read/write"}} dest={{.Actor.Attributes.destination}}'
 Error parsing format: template: :1: bad character U+002F '/'
 exit 64
@@ -1552,7 +1552,7 @@ dbdata rw=true dest=/data
 
 `docker events` is a client of one endpoint, `GET /events`, with `since`, `until` and `filters` as query parameters:
 
-```text
+```console
 $ curl -s --unix-socket /var/run/docker.sock -D - -G 'http://localhost/v1.56/events' --data-urlencode "since=$(cat /root/lab/t0)" --data-urlencode "until=$(date +%s)" --data-urlencode 'filters={"container":["svc"],"event":["start"]}' | grep -v -i -e '^date' -e '^api-version' -e '^docker-' -e '^ostype' -e '^server' | sed 's/[0-9a-f]\{64\}/<id>/g'
 HTTP/1.1 200 OK
 Content-Type: application/jsonl
@@ -1594,7 +1594,7 @@ The CLI asks for JSON Lines first (from the source, `client/system_events.go`):
 
 A client that asks for JSON text sequences gets them:
 
-```text
+```console
 $ curl -s --unix-socket /var/run/docker.sock -H 'Accept: application/json-seq' -D - -o /root/lab/seq.bin -G http://localhost/events --data-urlencode "since=$(cat /root/lab/t0)" --data-urlencode "until=$(date +%s)" --data-urlencode 'filters={"container":["a1"],"event":["start"]}' | grep -i content-type; od -An -c /root/lab/seq.bin | head -2
 Content-Type: application/json-seq
  036   {   "   T   y   p   e   "   :   "   c   o   n   t   a   i
@@ -1603,7 +1603,7 @@ Content-Type: application/json-seq
 
 `application/json-seq`: each object begins with the byte 036 in octal, 30, the ASCII record separator (`od -c` printed it as `036`). The middle choice:
 
-```text
+```console
 $ curl -s --unix-socket /var/run/docker.sock -H 'Accept: application/x-ndjson' -D - -o /root/lab/nd.bin -G http://localhost/events --data-urlencode "since=$(cat /root/lab/t0)" --data-urlencode "until=$(date +%s)" --data-urlencode 'filters={"container":["api"],"event":["start"]}' | grep -i content-type; od -An -c /root/lab/nd.bin | tail -2
 Content-Type: application/x-ndjson
    i   m   e   N   a   n   o   "   :   1   7   9   1   1   6   0
@@ -1614,7 +1614,7 @@ Content-Type: application/x-ndjson
 
 ### Old API versions
 
-```text
+```console
 $ curl -s --unix-socket /var/run/docker.sock -D - -G 'http://localhost/v1.51/events' --data-urlencode "since=$(cat /root/lab/t0)" --data-urlencode "until=$(date +%s)" --data-urlencode 'filters={"container":["svc"],"event":["start"]}' | grep -i -e content-type -e '^{' | sed 's/[0-9a-f]\{64\}/<id>/g'
 Content-Type: application/json
 {"Action":"start","Actor":{"Attributes":{"image":"busybox","name":"svc","team":"shop"},"ID":"<id>"},"Type":"container","from":"busybox","id":"<id>","scope":"local","status":"start","time":1791159990,"timeNano":1791159990888601900}
@@ -1650,7 +1650,7 @@ func backFillLegacy(ev *events.Message) any {
 
 ### Errors
 
-```text
+```console
 $ curl -s --unix-socket /var/run/docker.sock -w ' %{http_code}\n' 'http://localhost/v1.56/events?since=abc'; curl -s --unix-socket /var/run/docker.sock -w ' %{http_code}\n' 'http://localhost/v1.56/events?since=1&until=1&filters=%7B%22foo%22%3A%5B%22bar%22%5D%7D'
 {"message":"invalid value for 'since': invalid timestamp \"abc\": invalid seconds \"abc\": invalid syntax"}
  400

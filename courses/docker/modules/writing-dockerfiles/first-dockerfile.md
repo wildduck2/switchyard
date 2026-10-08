@@ -140,12 +140,12 @@ $ docker build --progress=plain -t hello-img:1.0 .
 ```diagram build-flow
 ```
 
-```text
+```console
 $ docker run --rm hello-img:1.0
 hello from my image
 ```
 
-```text
+```console
 $ docker image ls hello-img; docker image inspect hello-img:1.0 -f '{{json .Config.Cmd}} {{.Config.WorkingDir}} {{len .RootFS.Layers}} {{.Os}}/{{.Architecture}}'
 IMAGE           ID             DISK USAGE   CONTENT SIZE   EXTRA
 hello-img:1.0   6b5da94a4c71       13.4MB         4.13MB
@@ -157,7 +157,7 @@ hello-img:1.0   6b5da94a4c71       13.4MB         4.13MB
 - **`["sh","app.sh"]`**, **`/app`**: `CMD` and `WORKDIR`, kept in the config.
 - **`3`** layers, and **`linux/arm64`**: the platform of the machine that built it. *Platforms and image indexes* in [[multi-platform-and-cache]] builds for others.
 
-```text
+```console
 $ docker image history hello-img:1.0
 IMAGE          CREATED                  CREATED BY                                      SIZE      COMMENT
 6b5da94a4c71   Less than a second ago   CMD ["sh" "app.sh"]                             0B        buildkit.dockerfile.v0
@@ -191,7 +191,7 @@ explain: Docker sends the context to the builder. `COPY` can only copy files tha
 
 The same build, unchanged:
 
-```text
+```console
 $ docker image ls hello-img --format '{{.Tag}} {{.ID}}'; docker build --progress=plain -t hello-img:1.0 . 2>&1 | grep -E '^#[0-9]+ (\[|CACHED|DONE|exporting)'; docker image ls hello-img --format '{{.Tag}} {{.ID}}'
 1.0 6b5da94a4c71
 #1 [internal] load build definition from Dockerfile
@@ -224,7 +224,7 @@ $ docker image ls hello-img --format '{{.Tag}} {{.ID}}'; docker build --progress
 
 Without the attestation:
 
-```text
+```console
 $ docker build -q --provenance=false -t hello-img:np .; docker build -q --provenance=false -t hello-img:np .
 sha256:73e42a04e1ded29759473ece4fa66c85eff7ddef2c3bd8df7faf821c3cbc781f
 sha256:73e42a04e1ded29759473ece4fa66c85eff7ddef2c3bd8df7faf821c3cbc781f
@@ -234,7 +234,7 @@ sha256:73e42a04e1ded29759473ece4fa66c85eff7ddef2c3bd8df7faf821c3cbc781f
 
 Change `app.sh`, and build `hello-img:1.1`:
 
-```text
+```console
 $ docker build --progress=plain -t hello-img:1.1 . 2>&1 | grep -E '^#[0-9]+ (\[|CACHED|DONE)'; docker run --rm hello-img:1.1
 #1 [internal] load build definition from Dockerfile
 #1 DONE 0.0s
@@ -258,7 +258,7 @@ hello again
 
 ## Tags and mistakes
 
-```text
+```console
 $ docker build -t hello-img:1.0; echo "exit $?"
 ERROR: docker: 'docker buildx build' requires 1 argument
 
@@ -270,7 +270,7 @@ exit 1
 
 **`requires 1 argument`**, **`exit 1`**: the context is not optional. With nothing after `-t hello-img:1.0`, there is nothing to build from.
 
-```text
+```console
 $ docker build -q -t hello-img:1.2 -t hello-img:latest .; docker image ls hello-img --format '{{.Tag}} {{.ID}}'
 sha256:350b97f69a52c8d297740ba60555c1e2f054ace2d164842ae89aaa8a9ca58b0d
 np 73e42a04e1de
@@ -284,7 +284,7 @@ latest 350b97f69a52
 - **`np 73e42a04e1de`**: the build without an attestation; its ID is the manifest's digest.
 - **`1.0 5f3d4b160ad9`** and **`1.1 b6a958ccdb4b`**: the other builds, each under its own tag.
 
-```text
+```console
 $ docker build -q .; docker image ls --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}}'
 sha256:8c0b32de234e6e778af03e3bbfef7683a92d5e461a4c0372060004e4e51d0047
 <none>:<none> 8c0b32de234e
@@ -292,7 +292,7 @@ sha256:8c0b32de234e6e778af03e3bbfef7683a92d5e461a4c0372060004e4e51d0047
 
 Without `-t`, the image gets no name: **`<none>:<none>`**, a dangling image, found only by its ID, until `docker image prune` removes it.
 
-```text
+```console
 $ docker build -t Hello-img .; echo "exit $?"
 ERROR: failed to build: invalid tag "Hello-img": repository name must be lowercase
 exit 1
@@ -312,7 +312,7 @@ echo secret > secret.txt && echo hi > project/hi.txt
 printf 'FROM alpine:3.22\nCOPY ../secret.txt /\n' > project/Dockerfile
 ```
 
-```text
+```console
 $ cd project && docker build -q -t ctx:1 . 2>&1 | tail -4
    2 | >>> COPY ../secret.txt /
    3 |
@@ -324,7 +324,7 @@ ERROR: failed to build: failed to solve: failed to compute cache key: failed to 
 
 An absolute path is in the context too:
 
-```text
+```console
 $ cd project && docker build -q -t ctx:1 . 2>&1 | tail -3
    4 |
 --------------------
@@ -333,7 +333,7 @@ ERROR: failed to build: failed to solve: failed to compute cache key: failed to 
 
 **`"/etc/hosts": not found`**: `COPY /etc/hosts` doesn't mean the host's `/etc/hosts`, or the base image's. With an `etc/hosts` in the project:
 
-```text
+```console
 $ cd project && docker build -q -t ctx:1 . >/dev/null && docker run --rm ctx:1
 not the host file
 ```
@@ -356,7 +356,7 @@ explain: COPY sources are resolved inside the context, even when they start with
 
 "The default filename to use for a Dockerfile is `Dockerfile`, without a file extension" (from the docs). The project's Dockerfile, renamed `dev.Dockerfile` and moved to the parent folder:
 
-```text
+```console
 $ cd project && ls; docker build -q -t ctx:1 . 2>&1 | tail -1
 etc
 hi.txt
@@ -365,14 +365,14 @@ ERROR: failed to build: failed to solve: failed to read dockerfile: open Dockerf
 
 **`open Dockerfile: no such file or directory`**: no `Dockerfile` in the context, and no `-f`.
 
-```text
+```console
 $ cd project && docker build -q -f ../dev.Dockerfile -t ctx:2 . >/dev/null && docker run --rm ctx:2
 not the host file
 ```
 
 `-f ../dev.Dockerfile` names the file, outside the context, which stays `.`. "Some projects may need distinct Dockerfiles for specific purposes. A common convention is to name these `<something>.Dockerfile`" (from the docs).
 
-```text
+```console
 $ cd project && docker build -q -f nope.Dockerfile . 2>&1 | tail -2
 ERROR: failed to build: failed to solve: failed to read dockerfile: open nope.Dockerfile: no such file or directory
 ```
@@ -381,7 +381,7 @@ A name that doesn't exist: **`open nope.Dockerfile: no such file or directory`**
 
 `-` reads the Dockerfile from standard input. As the context, it means there is no context at all:
 
-```text
+```console
 $ printf 'FROM alpine:3.22\nCMD ["cat", "/etc/alpine-release"]\n' | docker build -q -t stdin:1 - && docker run --rm stdin:1
 sha256:ba60d034bb16480b77278901597309c74f31f18840dd151c89d32420b6b71333
 3.22.6
@@ -389,7 +389,7 @@ sha256:ba60d034bb16480b77278901597309c74f31f18840dd151c89d32420b6b71333
 
 **`3.22.6`**: built from a Dockerfile in a pipe, and run. Without a context, nothing can be copied:
 
-```text
+```console
 $ printf 'FROM alpine:3.22\nCOPY hi.txt /\n' | docker build -q -t stdin:2 - 2>&1 | tail -2
 --------------------
 ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref lkbcaf8myp7a0fbygjixvz7oq::p613fxlx21m659zs1mznc8q36: "/hi.txt": not found
@@ -397,14 +397,14 @@ ERROR: failed to build: failed to solve: failed to compute cache key: failed to 
 
 **`"/hi.txt": not found`**. `-f -` takes the Dockerfile from standard input and keeps a context folder:
 
-```text
+```console
 $ cd project && printf 'FROM alpine:3.22\nCOPY hi.txt /\nCMD ["cat", "/hi.txt"]\n' | docker build -q -t stdin:3 -f - . >/dev/null && docker run --rm stdin:3
 hi
 ```
 
 **`hi`**, from `project/hi.txt`.
 
-```text
+```console
 $ ls; docker build -q -t lower:1 . >/dev/null && docker run --rm lower:1
 dockerfile
 lowercase file
@@ -437,7 +437,7 @@ What the reference says about the file itself:
 
 All of them in one file:
 
-```text
+```console
 $ cat Dockerfile
 # a comment, removed before the build
 from alpine:3.22
@@ -452,7 +452,7 @@ RUN echo "\
 CMD cat /a.txt /b.txt /c.txt
 ```
 
-```text
+```console
 $ docker build -q -t fmt:1 . >/dev/null && docker run --rm fmt:1 | cat -e
 a # here is not a comment$
 hello world$
@@ -465,7 +465,7 @@ hello world$
 - **`hello world`**: a `\` at the end of a line continues the instruction on the next; the comment between the two halves was removed first.
 - **`     hello     world`**: inside the quotes, the spaces at the start of the continued lines are kept.
 
-```text
+```console
 $ docker build -q -t fmt:2 . 2>&1 | tail -3
    3 |
 --------------------
@@ -474,7 +474,7 @@ ERROR: failed to build: failed to solve: no build stage in current context
 
 A `WORKDIR` before any `FROM`: **`no build stage in current context`**.
 
-```text
+```console
 $ docker build -q -t fmt:3 . 2>&1 | tail -4
    2 | >>> COPPY a b
    3 |
@@ -499,7 +499,7 @@ def hello():
 
 and this Dockerfile, as written in the docs:
 
-```text
+```console
 $ cat Dockerfile
 # syntax=docker/dockerfile:1
 FROM ubuntu:22.04
@@ -528,7 +528,7 @@ CMD ["flask", "run", "--host", "0.0.0.0", "--port", "8000"]
 
 The build, its step lines only:
 
-```text
+```console
 $ grep -E '^#[0-9]+ (\[|resolve|docker-image|DONE|CACHED|ERROR|exporting|naming|unpacking)|^exit' /root/lab/flask-build.log | grep -v ' sha256:[0-9a-f]* [0-9.]*[kMG]*B / '
 #1 [internal] load build definition from Dockerfile
 #1 DONE 0.0s
@@ -574,12 +574,12 @@ exit 0
 
 pip warned about running as root:
 
-```text
+```console
 $ grep -E 'WARNING|Running pip as' /root/lab/flask-build.log | head -3
 #9 2.924 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
 ```
 
-```text
+```console
 $ docker image ls; docker image inspect test:latest -f '{{json .Config.Env}} {{json .Config.ExposedPorts}} {{json .Config.Cmd}}'
 IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22      5291449c3df7       13.4MB         4.21MB
@@ -592,7 +592,7 @@ test:latest      6c33358a15b8        732MB          206MB
 - **`732MB`** on disk, **`206MB`** compressed: Ubuntu, Python and Flask, for a 6-line app.
 - **`FLASK_APP=hello`** in `Env`, after the base's `PATH`; **`{"8000/tcp":{}}`** in `ExposedPorts`; the `CMD`.
 
-```text
+```console
 $ docker image history test:latest --format 'table {{.CreatedBy}}\t{{.Size}}' | cut -c1-90
 CREATED BY                                      SIZE
 CMD ["flask" "run" "--host" "0.0.0.0" "--por…   0B
@@ -612,7 +612,7 @@ RUN /bin/sh -c apt-get update && apt-get ins…   440MB
 - **`RUN /bin/sh -c …`**: a shell-form `RUN` runs through `/bin/sh -c`.
 - **`/bin/sh -c #(nop) …`**: Ubuntu's own rows, written by the builder its maintainers used: `#(nop)` marks a step that ran no command, even the `ADD` of its 79.5MB root filesystem.
 
-```text
+```console
 $ docker run -d --name hello -p 127.0.0.1:8000:8000 test:latest; for i in 1 2 3 4 5 6 7 8 9 10; do curl -s localhost:8000 && break; sleep 0.5; done; echo; docker logs hello 2>&1 | head -8
 370f9e0d7b56c1cdb6a11165354e3377f7398933dafeaab6e139bb7cf2ed8a1b
 Hello World!

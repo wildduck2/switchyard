@@ -97,7 +97,7 @@ One published port, two paths: DNAT for other machines, docker-proxy for the loo
 
 Netfilter is the packet filtering framework in the Linux kernel. Its rules are grouped in **tables** by purpose (`raw`, `nat`, `filter` and others) and, inside a table, in **chains**. The built-in chains are hooks at fixed points in a packet's path: `PREROUTING` as a packet arrives, `INPUT` for packets addressed to the machine itself, `FORWARD` for packets routed through it, `OUTPUT` for packets the machine sends, `POSTROUTING` as a packet leaves. Docker adds chains of its own and jumps to them from the built-in ones. `iptables -t nat -S` prints the `nat` table as the commands that would recreate it:
 
-```text
+```console
 $ iptables -t nat -S
 -P PREROUTING ACCEPT
 -P INPUT ACCEPT
@@ -225,7 +225,7 @@ After `PREROUTING` has rewritten the destination, the kernel routes the packet a
 
 `iptables -S` without `-t` prints the `filter` table, where packets are accepted or dropped:
 
-```text
+```console
 $ iptables -S
 -P INPUT ACCEPT
 -P FORWARD ACCEPT
@@ -317,7 +317,7 @@ func setDefaultForwardRule(ipVersion iptables.IPVersion, ifName string, unprotec
 
 "Inserted at the top" and "appended" are visible with two containers: a later container's `ACCEPT` rule comes first. `-P FORWARD ACCEPT` is the policy of `FORWARD`. On most hosts Docker sets it to `DROP`, but only when it had to turn IP forwarding on itself:
 
-```text
+```console
 $ sysctl net.ipv4.ip_forward net.bridge.bridge-nf-call-iptables
 net.ipv4.ip_forward = 1
 net.bridge.bridge-nf-call-iptables = 1
@@ -372,7 +372,7 @@ explain: "The DNAT rule in PREROUTING runs before the routing decision, so the p
 
 The third table Docker writes to is `raw`, which the kernel checks before anything else, before connection tracking and before `nat`:
 
-```text
+```console
 $ iptables -t raw -S
 -P PREROUTING ACCEPT
 -P OUTPUT ACCEPT
@@ -434,7 +434,7 @@ The comment lists the exceptions this lesson reaches later: internal networks, t
 
 `-L -v -n` lists a chain with two counters per rule, packets (`pkts`) and bytes, and `-n` prints addresses as numbers. After node2's one request:
 
-```text
+```console
 $ iptables -t nat -L DOCKER -v -n
 Chain DOCKER (2 references)
  pkts bytes target     prot opt in     out     source               destination
@@ -448,7 +448,7 @@ Chain DOCKER (1 references)
 
 One packet of 60 bytes in each: node2's TCP `SYN`, the first packet of the connection. The HTTP request, the response and the closing packets never reached these rules. Three more requests:
 
-```text
+```console
 $ for i in 1 2 3; do ssh node2 'curl -s -o /dev/null node1:8080'; done; iptables -t nat -L DOCKER -v -n; iptables -L DOCKER -v -n
 Chain DOCKER (2 references)
  pkts bytes target     prot opt in     out     source               destination
@@ -465,7 +465,7 @@ Chain DOCKER (1 references)
 
 The kernel remembers every connection in the **connection tracking** table (conntrack), including the address translation made for it. It applies the same rewrite to every later packet in the same direction, and the reverse to every reply. `conntrack -L` lists it; `-p tcp --dport 8080` keeps TCP connections to port 8080:
 
-```text
+```console
 $ conntrack -L -p tcp --dport 8080
 tcp      6 119 TIME_WAIT src=172.19.0.4 dst=172.19.0.3 sport=45658 dport=8080 src=172.17.0.2 dst=172.19.0.4 sport=80 dport=45658 [ASSURED] mark=0 use=1
 conntrack v1.4.9 (conntrack-tools): 4 flow entries have been shown.
@@ -488,7 +488,7 @@ Four entries, one per request, and a count line. The count line goes to standard
 
 The two tuples are not mirror images, and the difference is the translation. The reply tuple's source is the container, not node1: the kernel knows to rewrite the reply's source back to `172.19.0.3:8080` so that node2 recognises it. The reply's destination is node2's real address, so nothing hid node2 from the container. `--dport` is short for `--orig-port-dst`, the destination port of the original tuple:
 
-```text
+```console
 $ conntrack -L -p tcp --orig-port-dst 8080 2>&1 | tail -2
 tcp      6 119 TIME_WAIT src=172.19.0.4 dst=172.19.0.3 sport=45646 dport=8080 src=172.17.0.2 dst=172.19.0.4 sport=80 dport=45646 [ASSURED] mark=0 use=1
 tcp      6 119 TIME_WAIT src=172.19.0.4 dst=172.19.0.3 sport=45640 dport=8080 src=172.17.0.2 dst=172.19.0.4 sport=80 dport=45640 [ASSURED] mark=0 use=1
@@ -496,7 +496,7 @@ tcp      6 119 TIME_WAIT src=172.19.0.4 dst=172.19.0.3 sport=45640 dport=8080 sr
 
 `conntrack -E` prints events as the table changes instead of its contents. Run in the background around one request, with its output in a file:
 
-```text
+```console
 $ (conntrack -E -p tcp --dport 8080 > /tmp/ev.log 2>&1 &) ; sleep 1; ssh node2 'curl -s -o /dev/null node1:8080'; sleep 1; pkill -x conntrack; cat /tmp/ev.log
     [NEW] tcp      6 120 SYN_SENT src=172.19.0.4 dst=172.19.0.3 sport=45670 dport=8080 [UNREPLIED] src=172.17.0.2 dst=172.19.0.4 sport=80 dport=45670
  [UPDATE] tcp      6 60 SYN_RECV src=172.19.0.4 dst=172.19.0.3 sport=45670 dport=8080 src=172.17.0.2 dst=172.19.0.4 sport=80 dport=45670
@@ -523,7 +523,7 @@ placeholder: conntrack …
 
 The rules are half of it. Something also listens on port 8080 like an ordinary server:
 
-```text
+```console
 $ ps -o pid,args | grep '[d]ocker-proxy'
 60216 /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8080 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
 60223 /usr/local/bin/docker-proxy -proto tcp -host-ip :: -host-port 8080 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
@@ -535,7 +535,7 @@ LISTEN 0      4096            [::]:8080          [::]:*    users:(("docker-proxy
 
 Two docker-proxy processes, one per binding in `docker port`: one for `0.0.0.0`, one for `::`. `ss -ltnp` lists listening (`-l`) TCP (`-t`) sockets with numeric ports (`-n`) and the process that owns each (`-p`); both sockets belong to docker-proxy, at file descriptor 8. This is the **userland proxy**: a small program that accepts connections on the host port and, for each one, opens its own connection to the container and copies bytes both ways. Its options:
 
-```text
+```console
 $ /usr/local/bin/docker-proxy -v
 docker-proxy (commit 464cd50) version 29.8.1
 $ /usr/local/bin/docker-proxy -h
@@ -661,7 +661,7 @@ func (proxy *TCPProxy) Run() {
 
 `net.DialTCP` opens a new connection to the container, and two `broker` goroutines copy each side into the other with `io.Copy`. Hold a connection open to `127.0.0.1:8080` for three seconds and look at node1's TCP sockets:
 
-```text
+```console
 $ python3 -c "import socket,time; s=socket.create_connection(('127.0.0.1',8080)); time.sleep(3)" & sleep 1; ss -tnp | grep -E 'State|:8080 |:80 '; wait
 State Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
 ESTAB 0      0          127.0.0.1:46210    127.0.0.1:8080  users:(("python3",pid=62741,fd=3))
@@ -675,7 +675,7 @@ Three sockets for one client: the client's (`python3`, from `127.0.0.1:46210`), 
 
 Which path a request takes depends on where it comes from. These are all the same web container, publishing 8080, with the default settings. From node1 itself, to the loopback address:
 
-```text
+```console
 $ curl -sI localhost:8080 | head -1; docker logs web 2>/dev/null | grep HTTP | tail -1 | cut -d' ' -f1
 HTTP/1.1 200 OK
 172.17.0.1
@@ -683,7 +683,7 @@ HTTP/1.1 200 OK
 
 `200`, and nginx logged `172.17.0.1`: docker-proxy. A packet to `127.0.0.1` never passes `PREROUTING`, and the `OUTPUT` jump skips `127.0.0.0/8`, so no rule touched it. It reached the proxy's socket on `0.0.0.0:8080`. From node1 to its own LAN address:
 
-```text
+```console
 $ curl -sI 172.19.0.3:8080 | head -1; docker logs web 2>/dev/null | grep HTTP | tail -1 | cut -d' ' -f1
 HTTP/1.1 200 OK
 172.19.0.3
@@ -693,7 +693,7 @@ tcp      6 119 TIME_WAIT src=172.19.0.3 dst=172.19.0.3 sport=49022 dport=8080 sr
 
 nginx logged `172.19.0.3`, node1's own address, not the proxy's. This request was DNATed: `172.19.0.3` is a `LOCAL` address and not in `127.0.0.0/8`, so `OUTPUT` sent it to `DOCKER`, and the conntrack entry has the translation (reply from `172.17.0.2`). No masquerade applied, because the only `MASQUERADE` rule is for sources in `172.17.0.0/16`. From a container on the same bridge:
 
-```text
+```console
 $ docker run --rm alpine wget -qS -O /dev/null http://172.19.0.3:8080/ 2>&1 | head -1; docker logs web 2>/dev/null | grep HTTP | tail -1 | cut -d' ' -f1
   HTTP/1.1 200 OK
 172.17.0.1
@@ -704,7 +704,7 @@ tcp      6 119 TIME_WAIT src=172.17.0.3 dst=172.19.0.3 sport=48852 dport=8080 sr
 
 (`wget -qS` prints the response headers on standard error; `head -1` keeps the status line.) nginx logged `172.17.0.1` again, and the conntrack entry from `same` (`172.17.0.3`) has a reply tuple that is the mirror of the original: `src=172.19.0.3 ... sport=8080`. No translation: the packet came in through `docker0`, the DNAT rule says `! -i docker0`, so the packet went to node1's own socket, the proxy. From a container on another network:
 
-```text
+```console
 $ docker network create other; docker run --rm --network other alpine wget -qS -O /dev/null http://172.19.0.3:8080/ 2>&1 | head -1; docker logs web 2>/dev/null | grep HTTP | tail -1 | cut -d' ' -f1
 ff9f52df30bdced917823ce44d7358774e0160172f289fc3898a4f1d0de9026b
   HTTP/1.1 200 OK
@@ -717,7 +717,7 @@ tcp      6 119 TIME_WAIT src=172.18.0.2 dst=172.19.0.3 sport=37334 dport=8080 sr
 
 nginx logged `172.17.0.1` a third time, but for a different reason. The first command also created the network `other`; its subnet is `172.18.0.0/16`. The packet came in through `other`'s bridge, not `docker0`, so it was DNATed, and the reply tuple shows two rewrites: from `172.17.0.2` (DNAT) to `dst=172.17.0.1`. On its way out through `docker0` the packet matched `-s 172.18.0.0/16 ! -o br-…` in `POSTROUTING`, the `other` network's masquerade rule, and got docker0's address as its source. The container on `other` never learned the container's address. And from web to itself, through node1's address:
 
-```text
+```console
 $ docker exec web wget -qS -O /dev/null http://172.19.0.3:8080/ 2>&1 | head -1; docker logs web 2>/dev/null | grep HTTP | tail -1 | cut -d' ' -f1
   HTTP/1.1 200 OK
 172.17.0.1
@@ -753,7 +753,7 @@ explain: "The conntrack entry shows it: a reply tuple from 172.17.0.2 to 172.17.
 
 The proxy's listening socket is also a reservation: while it exists, nothing else can bind port 8080 on node1. A second container that asks for the same port:
 
-```text
+```console
 $ docker run -d --name web2 -p 8080:80 nginx:alpine; echo exit $?
 4e1ee7a94cec741f5538054bb6f5be4177e1d3bb1b700ca26a8e6f54f7f814aa
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint web2 (fd05cb6e1b30e2365026fcdcb8648209a15faf9a4ce2dac5611c7caeb7ebe216): Bind for 0.0.0.0:8080 failed: port is already allocated
@@ -768,7 +768,7 @@ web2
 
 The container was created (its ID was printed) and then failed to start, with status `125`, the status `docker run` uses for errors of the Engine. `docker ps -a` shows it left in state `Created`. The message comes from the Engine's port allocator, which keeps its own table of the ports it has handed out and refuses a taken one before asking the kernel (from the source, `portallocator/portallocator.go`, line 34: `"Bind for %s:%d failed: port is already allocated"`). When the port is taken by something that is not Docker:
 
-```text
+```console
 $ P=http.server; python3 -m $P 8090 >/dev/null 2>&1 & sleep 1; docker run -d --name held -p 8090:80 nginx:alpine; echo exit $?; ss -ltnp | grep 8090; kill %1
 2940f58f5f0beee89c2615782a5c808bd53e12e29fa29a20af6aac5ee9d4eae2
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint held (d3016473dbba2294d67da5295ec070d60a90d3bed068dca01c29a5d7228df035): failed to bind host port 0.0.0.0:8090/tcp: address already in use
@@ -826,7 +826,7 @@ Then it writes the rules, removes the filter and hands the socket to docker-prox
 
 Stopping the container undoes all of it, and starting it again makes new rules for whatever address it gets:
 
-```text
+```console
 $ docker stop web >/dev/null; ps -o pid,args | grep -c '[d]ocker-proxy'; iptables -t nat -S DOCKER; iptables -S DOCKER
 0
 -N DOCKER
@@ -845,7 +845,7 @@ No proxy left (`grep -c` counts `0`), no `DNAT` rule, and the filter `DOCKER` ch
 
 A binding without a host port, `-p 80`, gets one from the kernel's ephemeral port range:
 
-```text
+```console
 $ cat /proc/sys/net/ipv4/ip_local_port_range /proc/sys/net/ipv4/ip_local_reserved_ports
 32768	60999
 $ docker run -d --name rnd -p 80 nginx:alpine >/dev/null; docker port rnd
@@ -877,7 +877,7 @@ func getDynamicPortRange() (start int, end int, _ error) {
 
 A host port range, `-p 9000-9001:80`, means "any free port in this range":
 
-```text
+```console
 $ docker run -d --name rng -p 9000-9001:80 nginx:alpine >/dev/null; docker run -d --name rng2 -p 9000-9001:80 nginx:alpine >/dev/null; docker port rng; docker port rng2
 80/tcp -> 0.0.0.0:9000
 80/tcp -> [::]:9000
@@ -893,7 +893,7 @@ exit 125
 
 rng took 9000, rng2 took 9001, and the third container found the range full: "all ports are allocated" (from the source, `portallocator.go`, line 19). IPv4 and IPv6 got the same port each time, which the Engine does on purpose so that a client can use either address with one port number. Mistakes in the numbers are caught by the CLI before any request, with status 125 and no container created:
 
-```text
+```console
 $ docker run -d --name bad -p 70000:80 nginx:alpine; echo exit $?
 docker: invalid hostPort: 70000
 
@@ -913,7 +913,7 @@ exit 125
 
 A container range needs a host range of the same size, and then maps them pair by pair, with one `DNAT` rule each:
 
-```text
+```console
 $ docker run -d --name multi -p 9020-9021:80-81 nginx:alpine >/dev/null; docker port multi; iptables -t nat -S DOCKER | grep -E '902[01]'
 80/tcp -> 0.0.0.0:9020
 80/tcp -> [::]:9020
@@ -929,7 +929,7 @@ $ docker run -d --name multi -p 9020-9021:80-81 nginx:alpine >/dev/null; docker 
 
 A host address in `-p` narrows everything. Publish to `127.0.0.1` only:
 
-```text
+```console
 $ docker run -d --name lo -p 127.0.0.1:8082:80 nginx:alpine >/dev/null; docker port lo; iptables -t nat -S DOCKER | grep 8082; iptables -t raw -S PREROUTING
 80/tcp -> 127.0.0.1:8082
 -A DOCKER -d 127.0.0.1/32 ! -i docker0 -p tcp -m tcp --dport 8082 -j DNAT --to-destination 172.17.0.7:80
@@ -993,7 +993,7 @@ func filterPortMappedOnLoopback(ctx context.Context, b types.PortBinding, hostIP
 
 From node2, whose request goes to node1's LAN address, the port is closed:
 
-```text
+```console
 $ ssh node2 'curl -s -o /dev/null -w "%{http_code}\n" --max-time 3 node1:8082'; echo exit $?
 000
 exit 7
@@ -1001,7 +1001,7 @@ exit 7
 
 `000` is curl's status when no HTTP response came, and exit status 7 is curl's "failed to connect" (running out of `--max-time` would be 28): node1 refused the connection, because no rule rewrote the packet and no socket listens on `172.19.0.3:8082`. Publish to node1's LAN address instead, and the loopback is the one that fails:
 
-```text
+```console
 $ docker run -d --name one -p 172.19.0.3:8083:80 nginx:alpine >/dev/null; sleep 2; docker port one; iptables -t nat -S DOCKER | grep 8083; ss -ltn | grep 8083
 80/tcp -> 172.19.0.3:8083
 -A DOCKER -d 172.19.0.3/32 ! -i docker0 -p tcp -m tcp --dport 8083 -j DNAT --to-destination 172.17.0.3:80
@@ -1016,7 +1016,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' 172.19.0.3:8083; ssh node2 "curl -s -
 
 `-d 172.19.0.3/32` in the rule, the proxy on `172.19.0.3:8083`, nothing on `127.0.0.1:8083`. An address is not an interface, though. Give node1 a second address, `10.99.0.1`, publish to it, and have node2 route to that address through node1:
 
-```text
+```console
 $ ip addr add 10.99.0.1/24 dev eth0; docker run -d --name pinned -p 10.99.0.1:8088:80 nginx:alpine >/dev/null; sleep 2; docker port pinned; ssh node2 'ip route add 10.99.0.1/32 via 172.19.0.3; curl -s -o /dev/null -w "%{http_code}\n" --max-time 3 10.99.0.1:8088'
 80/tcp -> 10.99.0.1:8088
 200
@@ -1031,7 +1031,7 @@ node2 reached `10.99.0.1:8088` (200), because its packets arrived at node1 addre
 
 `/udp` after the container port publishes UDP, and TCP and UDP on the same number are two separate bindings:
 
-```text
+```console
 $ docker run -d --name both -p 8081:80/tcp -p 8081:80/udp nginx:alpine >/dev/null; docker port both; ps -o args | grep '[d]ocker-proxy.*8081'; ss -lntup | grep 8081
 80/tcp -> 0.0.0.0:8081
 80/tcp -> [::]:8081
@@ -1059,7 +1059,7 @@ $ iptables -t nat -S DOCKER; iptables -S DOCKER
 
 Four proxies, `-proto tcp` and `-proto udp` for each address family; `ss -lntup` shows UDP sockets as `UNCONN` because UDP has no connections to listen for. Each protocol has its own `DNAT` rule and its own `ACCEPT` rule. The `ACCEPT` rules appear newest first because they are inserted at the top of the chain, while the `DNAT` rules are appended in order. Removing the container removes its four proxies and its rules and leaves the other container's alone:
 
-```text
+```console
 $ docker rm -f -v both >/dev/null; ps -o args | grep -c '[d]ocker-proxy.*8081'; iptables -t nat -S DOCKER
 0
 -N DOCKER
@@ -1068,7 +1068,7 @@ $ docker rm -f -v both >/dev/null; ps -o args | grep -c '[d]ocker-proxy.*8081'; 
 
 A UDP service answering "pong" on port 53, published on 5353, asked from node2 and then from node1's loopback:
 
-```text
+```console
 $ docker run -d --name dns -p 5353:53/udp alpine sh -c 'while true; do nc -lu -p 53 -w 1 -e echo pong; done' >/dev/null; sleep 1; ssh node2 'echo ping | nc -u -w 1 node1 5353'
 pong
 $ conntrack -L -p udp --dport 5353 2>/dev/null
@@ -1087,7 +1087,7 @@ The UDP entries have no state, only a timeout. node2's request was DNATed (reply
 
 The daemon option `userland-proxy`, `true` by default, turns docker-proxy off. `jq '. + {...}'` merges the key into the existing file. The result goes to `/root/daemon.json` and is then copied back, because a shell redirection straight to `/etc/docker/daemon.json` would empty the file before jq read it. `sandbox-dockerd restart` restarts the Engine:
 
-```text
+```console
 $ jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -1109,7 +1109,7 @@ $ ps -o pid,args | grep -c '[d]ocker-proxy'; ss -ltn | grep -c 8080
 
 The container published only `0.0.0.0:8080`, no `[::]:8080`. No docker-proxy process, yet one socket is still listening on port 8080. It is the Engine's own:
 
-```text
+```console
 $ jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && : > /var/log/dockerd.log
 $ docker run -d --name web -p 8080:80 nginx:alpine >/dev/null; ss -ltnp | grep 8080
 LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("dockerd",pid=65226,fd=32))
@@ -1119,7 +1119,7 @@ OSError: [Errno 98] Address in use
 
 `dockerd` holds `0.0.0.0:8080`, and Python cannot bind the port: "Address in use". With the proxy off, `mapPorts` (quoted above) never reaches the part that starts a proxy and closes the socket, so the Engine keeps the socket, still with its drop-everything filter. It reserves the port and answers nothing; the packets are all rewritten before they could reach it. `: > /var/log/dockerd.log` in the first command empties the Engine's log for the next section. The rules:
 
-```text
+```console
 $ iptables -t nat -S
 -P PREROUTING ACCEPT
 -P INPUT ACCEPT
@@ -1153,7 +1153,7 @@ Four differences from the proxy version:
 
 The Engine calls this **hairpin mode**, and it is nothing more than `Hairpin: !config.EnableProxy` (from the source, `bridge_linux.go`, line 199). The `filter` and `raw` rules are the same as before:
 
-```text
+```console
 $ iptables -S DOCKER; iptables -t raw -S PREROUTING
 -N DOCKER
 -A DOCKER -d 172.17.0.2/32 ! -i docker0 -o docker0 -p tcp -m tcp --dport 80 -j ACCEPT
@@ -1164,7 +1164,7 @@ $ iptables -S DOCKER; iptables -t raw -S PREROUTING
 
 Two kernel settings change too. For the loopback, the kernel normally refuses to route a packet with a `127.x` address to another interface, so the Engine turns on `route_localnet` for `docker0` (and not for any other interface):
 
-```text
+```console
 $ grep -h . /proc/sys/net/ipv4/conf/docker0/route_localnet /proc/sys/net/ipv4/conf/eth0/route_localnet
 1
 0
@@ -1189,14 +1189,14 @@ func setupLoopbackAddressesRouting(config *networkConfiguration, i *bridgeInterf
 
 For a container that reaches itself, the packet has to go out of the bridge port it came in through, which a Linux bridge refuses unless the port is in **hairpin** mode. The Engine sets that on each container's veth (from the source, `bridge_linux.go`, lines 1185–1190), readable in sysfs:
 
-```text
+```console
 $ for v in /sys/class/net/veth*; do echo $v $(cat $v/brport/hairpin_mode); done
 /sys/class/net/veth5fbea0b 1
 ```
 
 `1` on web's veth. `bridge-nf-call-iptables`, seen earlier, makes bridged packets pass the `nat` rules at all; the Engine checks it whenever the proxy is off or `icc` is false (from the source, `bridge_linux.go`, line 853: `enableBrNfCallIptables := !config.EnableICC || !d.config.EnableProxy`). The six clients again:
 
-```text
+```console
 $ curl -s -o /dev/null -w '%{http_code}\n' localhost:8080; docker logs web 2>/dev/null | grep HTTP | tail -1 | cut -d' ' -f1; conntrack -L -p tcp --dport 8080 2>/dev/null | grep 'src=127'
 200
 172.17.0.1
@@ -1239,7 +1239,7 @@ Chain POSTROUTING (policy ACCEPT 0 packets, 0 bytes)
 
 The same-bridge container is the one real gain: it now appears under its own address, and its conntrack entry has the translation (reply from `172.17.0.2` to `172.17.0.3`). The hairpin `MASQUERADE` counted one packet, web's SYN to itself, and the `MASQ LOCAL HOST` rule counted two, node1's two requests. The IPv6 loopback lost its port. The Engine logs why only when the binding asks for IPv6 explicitly:
 
-```text
+```console
 $ docker run -d --name web6 -p '[::]:8081:80' nginx:alpine >/dev/null; docker port web6; echo exit $?; docker inspect -f '{{json .NetworkSettings.Ports}}' web6
 exit 0
 {"80/tcp":null}
@@ -1249,7 +1249,7 @@ level=info msg="Cannot map from IPv6 to an IPv4-only container because the userl
 
 `docker port` printed nothing and `Ports` is `null`: the only binding asked for was IPv6, and an IPv4-only container can only be reached from IPv6 through the proxy. The log line is at level `info` (from the source, `port_mapping_linux.go`, `sortAndNormPBs`). A `127.0.0.1` binding works without the proxy, through `route_localnet`, with the same `raw` drop:
 
-```text
+```console
 $ docker run -d --name lo -p 127.0.0.1:8082:80 nginx:alpine >/dev/null; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' 127.0.0.1:8082; iptables -t nat -S DOCKER | grep 8082; iptables -t raw -S PREROUTING | grep 8082
 200
 -A DOCKER -d 127.0.0.1/32 -p tcp -m tcp --dport 8082 -j DNAT --to-destination 172.17.0.4:80
@@ -1258,14 +1258,14 @@ $ docker run -d --name lo -p 127.0.0.1:8082:80 nginx:alpine >/dev/null; sleep 2;
 
 Stopping the container closes the Engine's socket:
 
-```text
+```console
 $ docker stop web >/dev/null; ss -ltn | grep -c 8080
 0
 ```
 
 And the original configuration brings the proxies back. `route_localnet` stays `1` on `docker0`: the Engine only ever turns it on:
 
-```text
+```console
 $ sandbox-dockerd config-reset; cat /etc/docker/daemon.json; docker start web >/dev/null; ps -o args | grep -c '[d]ocker-proxy'; grep -h . /proc/sys/net/ipv4/conf/docker0/route_localnet; iptables -t nat -S OUTPUT
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1326,7 +1326,7 @@ explain: "`ss` finds published ports either way, but the owner changes: docker-p
 
 Publishing is about incoming connections. The same `nat` table decides the source address of containers' outgoing ones, through the `MASQUERADE` rule every network gets. For the next steps node2 runs a small web server on port 8000 whose log shows each client's address. From a container on the default bridge:
 
-```text
+```console
 $ docker run --rm alpine wget -q -O /dev/null http://172.19.0.4:8000/ && echo fetched; ssh node2 'tail -1 /tmp/h.log'
 fetched
 172.19.0.3 - - [30/Sep/2026 23:33:09] "GET / HTTP/1.1" 200 -
@@ -1334,7 +1334,7 @@ fetched
 
 node2 saw `172.19.0.3`, node1's address: `MASQUERADE` rewrote the source to the address of the interface the packet left through, `eth0`. The network option `com.docker.network.bridge.enable_ip_masquerade=false` turns that off for one user-defined network:
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.enable_ip_masquerade=false --subnet 10.60.0.0/24 nomasq >/dev/null; docker network inspect -f '{{json .Options}}' nomasq; iptables -t nat -S POSTROUTING | grep -E '10.60|MASQ'
 {"com.docker.network.bridge.enable_ip_masquerade":"false"}
 -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
@@ -1345,7 +1345,7 @@ exit 1
 
 No rule for `10.60.0.0/24` (the `grep` found only the default bridge's), and the download timed out: node2 got a request from `10.60.0.2`, an address it has no route to, and its reply went to its default gateway instead. Give node2 a route to the network through node1 and try again:
 
-```text
+```console
 $ ssh node2 'ip route add 10.60.0.0/24 via 172.19.0.3'; docker run -d --name nm --network nomasq alpine sleep 600 >/dev/null; docker exec nm wget -q -T 3 -O /dev/null http://172.19.0.4:8000/; echo exit $?; iptables -t raw -L PREROUTING -v -n | grep 10.60
 wget: download timed out
 exit 1
@@ -1357,7 +1357,7 @@ tcp      6 116 SYN_SENT src=10.60.0.2 dst=172.19.0.4 sport=58706 dport=8000 [UNR
 
 Still a timeout, and node2's web server logged nothing because no connection completed. The conntrack entry is stuck in `SYN_SENT` and `[UNREPLIED]`: node2's answers did come back to node1, and `raw PREROUTING` dropped them, 4 packets, with the rule that drops packets addressed to a container from outside its bridge. That rule cannot tell a reply from a new connection: it runs before connection tracking. So in the default `nat` gateway mode, a network without masquerading can send but never hear back. The option works with the gateway modes that remove that rule, `nat-unprotected` and `routed`, both shown below:
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected -o com.docker.network.bridge.enable_ip_masquerade=false --subnet 10.75.0.0/24 unmasq >/dev/null; ssh node2 'ip route add 10.75.0.0/24 via 172.19.0.3'; docker run --rm --network unmasq alpine wget -q -T 3 -O /dev/null http://172.19.0.4:8000/ && echo fetched; ssh node2 'tail -1 /tmp/h.log'
 fetched
 10.75.0.2 - - [30/Sep/2026 23:34:24] "GET / HTTP/1.1" 200 -
@@ -1367,7 +1367,7 @@ With `nat-unprotected`, the same request completed and node2 logged the containe
 
 To choose the source address instead of letting `MASQUERADE` pick the outgoing interface's, set `com.docker.network.host_ipv4` (or `host_ipv6`). node1 gets a second address on its LAN, `172.19.0.50`, for this:
 
-```text
+```console
 $ ip addr add 172.19.0.50/16 dev eth0; docker network create -o com.docker.network.host_ipv4=172.19.0.50 --subnet 10.61.0.0/24 snat >/dev/null; iptables -t nat -S POSTROUTING | grep 10.61
 -A POSTROUTING -s 10.61.0.0/24 ! -o br-f92ca9795335 -j SNAT --to-source 172.19.0.50
 $ docker run --rm --network snat alpine wget -q -O /dev/null http://172.19.0.4:8000/ && echo fetched; ssh node2 'tail -1 /tmp/h.log'
@@ -1409,7 +1409,7 @@ The rule is `SNAT --to-source 172.19.0.50` in place of `MASQUERADE`, and node2 l
 	}
 ```
 
-```text
+```console
 $ docker network create -o com.docker.network.host_ipv4=172.19.0.50 -o com.docker.network.bridge.enable_ip_masquerade=false --subnet 10.62.0.0/24 both >/dev/null; iptables -t nat -S POSTROUTING | grep -c 10.62
 0
 ```
@@ -1431,7 +1431,7 @@ placeholder: docker network create …
 
 Machines on the LAN normally reach containers only through published ports on the host's addresses. Nothing stops them from sending packets to a container's own address, if they have a route through the host; the `raw` rule is what drops them. A user-defined network, `natnet`, with one published and one unpublished container, and node2 given a route to it:
 
-```text
+```console
 $ ssh node2 ip route
 default via 172.19.0.1 dev eth0
 172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1 linkdown
@@ -1447,7 +1447,7 @@ $ iptables -t raw -L PREROUTING -v -n | grep 10.77
 
 (node2's own `docker0` owns `172.17.0.0/16` there, which is why this uses a `10.77.0.0/24` network and not node1's default bridge.) Both container addresses timed out, each after 3 SYNs that `raw PREROUTING` dropped; the published port through node1's address worked. Containers on other networks of the same node are refused the same way, since their packets come in through another bridge:
 
-```text
+```console
 $ docker run --rm --network other alpine wget -q -T 3 -O /dev/null http://172.17.0.2/; echo exit $?
 wget: download timed out
 exit 1
@@ -1462,7 +1462,7 @@ Three ways to let direct packets in, from the widest to the narrowest.
 
 **`allow-direct-routing`**, a daemon option, removes the `raw` rules for every network:
 
-```text
+```console
 $ jq '. + {"allow-direct-routing": true}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && docker start web quiet >/dev/null && iptables -t raw -S PREROUTING
 -P PREROUTING ACCEPT
 $ ssh node2 'for a in 10.77.0.2 10.77.0.3; do curl -s -o /dev/null -w "%{http_code} $a\n" --max-time 3 $a; done'
@@ -1478,7 +1478,7 @@ exit 1
 
 **`com.docker.network.bridge.trusted_host_interfaces`**, a network option, lets direct packets in through the interfaces it names, separated by colons. The docs' example uses `vxlan.1:eth3`; node1's LAN is `eth0`:
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.trusted_host_interfaces=eth0:vxlan.1 --subnet 10.74.0.0/24 trusted >/dev/null; docker run -d --name tweb --network trusted -p 8093:80 nginx:alpine >/dev/null; docker run -d --name tquiet --network trusted nginx:alpine >/dev/null; iptables -t raw -S PREROUTING | grep 10.74
 -A PREROUTING -d 10.74.0.2/32 -i eth0 -j ACCEPT
 -A PREROUTING -d 10.74.0.2/32 -i vxlan.1 -j ACCEPT
@@ -1512,7 +1512,7 @@ The bridge driver options `com.docker.network.bridge.gateway_mode_ipv4` and `gat
 
 A mode the driver does not know, and `isolated` without `--internal`, are refused when the network is created:
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.gateway_mode_ipv4=bogus bog; echo exit $?
 Error response from daemon: failed to parse com.docker.network.bridge.gateway_mode_ipv4 value: bogus (unknown gateway mode bogus)
 exit 1
@@ -1523,7 +1523,7 @@ exit 1
 
 ### nat-unprotected
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected --subnet 10.71.0.0/24 unprot >/dev/null; docker run -d --name uweb --network unprot -p 8091:80 nginx:alpine >/dev/null; docker run -d --name uquiet --network unprot nginx:alpine >/dev/null; b=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' unprot); iptables -S | grep $b; iptables -t raw -S | grep -c 10.71; iptables -t nat -S | grep 10.71
 -A DOCKER ! -i br-66ba6543b1a2 -o br-66ba6543b1a2 -j ACCEPT
 -A DOCKER-BRIDGE -o br-66ba6543b1a2 -j DOCKER
@@ -1544,7 +1544,7 @@ No `raw` rules (`0`), the usual `MASQUERADE` and `DNAT`, and in `filter` the cha
 
 ### routed
 
-```text
+```console
 $ : > /var/log/dockerd.log; docker network create -o com.docker.network.bridge.gateway_mode_ipv4=routed --subnet 10.72.0.0/24 direct >/dev/null; docker run -d --name rweb --network direct -p 8092:80 nginx:alpine >/dev/null; docker run -d --name rquiet --network direct nginx:alpine >/dev/null; docker port rweb; docker inspect -f '{{json .NetworkSettings.Ports}}' rweb
 80/tcp -> 0.0.0.0:
 80/tcp -> [::]:8092
@@ -1594,7 +1594,7 @@ func (pm PortMapper) UnmapPorts(_ context.Context, _ []portmapperapi.PortBinding
 
 The IPv6 binding, `[::]:8092`, is not routed at all. The network has no IPv6, so its IPv6 gateway mode never applies, and like any IPv4-only container's IPv6 binding it is docker-proxy's:
 
-```text
+```console
 $ ss -ltnp | grep -E '809[25]'; curl -s -o /dev/null -w '%{http_code}\n' 'http://[::1]:8092/'
 LISTEN 0      4096            [::]:8092          [::]:*    users:(("docker-proxy",pid=70218,fd=8))
 200
@@ -1602,7 +1602,7 @@ LISTEN 0      4096            [::]:8092          [::]:*    users:(("docker-proxy
 
 The rules:
 
-```text
+```console
 $ b=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' direct); iptables -S | grep $b; iptables -t raw -S | grep -c 10.72; iptables -t nat -S | grep -c 10.72
 -A DOCKER -d 10.72.0.2/32 ! -i br-615d1ea5f716 -o br-615d1ea5f716 -p tcp -m tcp --dport 80 -j ACCEPT
 -A DOCKER -o br-615d1ea5f716 -p icmp -j ACCEPT
@@ -1616,7 +1616,7 @@ $ b=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' direct); iptables -S
 
 No `nat` rules for `10.72.0.0/24` and no `raw` rules (`0` and `0`). In `filter`: `ACCEPT` for rweb's published port 80, `ACCEPT` for ICMP to any container on the network, and the `DROP` for the rest. From node2, with a route:
 
-```text
+```console
 $ ssh node2 'ip route add 10.72.0.0/24 via 172.19.0.3; for a in 10.72.0.2 10.72.0.3 node1:8092; do curl -s -o /dev/null -w "%{http_code} $a\n" --max-time 3 $a; done; ping -c1 -W2 10.72.0.3 | grep from'
 200 10.72.0.2
 000 10.72.0.3
@@ -1628,7 +1628,7 @@ $ docker logs rweb 2>/dev/null | grep HTTP | cut -d' ' -f1
 
 rweb answered at its own address, rquiet (nothing published) did not, node1's port 8092 is closed over IPv4, and `ping` reached rquiet, thanks to the ICMP rule. rweb logged node2's own address. Outgoing traffic keeps the container's address too:
 
-```text
+```console
 $ docker exec rquiet wget -q -O /dev/null http://172.19.0.4:8000/ && echo fetched; ssh node2 'tail -1 /tmp/h.log'
 fetched
 10.72.0.3 - - [30/Sep/2026 23:34:20] "GET / HTTP/1.1" 200 -
@@ -1636,7 +1636,7 @@ fetched
 
 node2 logged `10.72.0.3`: no masquerading. That is the point of the mode, and also its requirement: every machine that talks to these containers needs a route back to `10.72.0.0/24` through the host. Containers on other networks of the same node reach published ports directly, and only those:
 
-```text
+```console
 $ docker run --rm --network other alpine sh -c 'wget -q -T 3 -O /dev/null http://10.72.0.2/ && echo fetched 10.72.0.2; wget -q -T 3 -O /dev/null http://10.72.0.3/; echo exit $?'
 fetched 10.72.0.2
 wget: download timed out
@@ -1645,7 +1645,7 @@ exit 1
 
 ### isolated
 
-```text
+```console
 $ docker network create --internal -o com.docker.network.bridge.gateway_mode_ipv4=isolated --subnet 10.73.0.0/24 iso >/dev/null; docker network create --internal --subnet 10.76.0.0/24 int >/dev/null; for n in iso int; do ip -4 addr show br-$(docker network inspect -f '{{printf "%.12s" .Id}}' $n) | grep -E 'br-|inet'; done
 739: br-4b76189d299f: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default
     inet 10.76.0.1/24 brd 10.76.0.255 scope global br-4b76189d299f
@@ -1765,7 +1765,7 @@ solution: |
 
 A `-p` without a host address uses the network's default binding address, `0.0.0.0` unless set otherwise. `com.docker.network.bridge.host_binding_ipv4` sets it per network:
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 --subnet 10.63.0.0/24 localonly >/dev/null; docker run -d --name lweb --network localonly -p 8085:80 nginx:alpine >/dev/null; docker port lweb; iptables -t nat -S DOCKER | grep 8085
 80/tcp -> 127.0.0.1:8085
 -A DOCKER -d 127.0.0.1/32 ! -i br-4bed37b797a0 -p tcp -m tcp --dport 8085 -j DNAT --to-destination 10.63.0.2:80
@@ -1773,7 +1773,7 @@ $ docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1
 
 `docker port` and the `DNAT` rule's `-d 127.0.0.1/32` show the port bound to the loopback, as if `-p 127.0.0.1:8085:80` had been typed. "Despite the option name, it is possible to specify an IPv6 address" (from the docs):
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.host_binding_ipv4=:: --subnet 10.64.0.0/24 v6bind >/dev/null; docker run -d --name v6web --network v6bind -p 8086:80 nginx:alpine >/dev/null; sleep 2; docker port v6web; curl -s -o /dev/null -w '%{http_code}\n' 127.0.0.1:8086; curl -s -o /dev/null -w '%{http_code}\n' 'http://[::1]:8086/'
 80/tcp -> [::]:8086
 000
@@ -1784,7 +1784,7 @@ $ docker run -d --name v6web2 --network v6bind -p 0.0.0.0:8087:80 nginx:alpine >
 
 With `::` the binding became IPv6 only, `[::]:8086`: IPv4's `127.0.0.1` was refused and IPv6's `[::1]` answered. That is the difference the docs point out: "Setting the default binding address to `::` means port bindings with no host address specified will work for any IPv6 address on the host. But, `0.0.0.0` means any IPv4 or IPv6 address" (from the docs). An explicit address in `-p` still wins (`0.0.0.0:8087`). For every new user-defined bridge network at once, put the option in the daemon's `default-network-opts`:
 
-```text
+```console
 $ jq 'del(."allow-direct-routing") + {"default-network-opts": {"bridge": {"com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"}}}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && cat /etc/docker/daemon.json
 {
   "hosts": [

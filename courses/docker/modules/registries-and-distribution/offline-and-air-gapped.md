@@ -678,7 +678,7 @@ The whole journey, with the digest checked at every step. node1 plays both sides
 From a registry to a layout to a single file, across the gap, and back into a registry on the other side.
 ```
 
-```text
+```console
 $ crane manifest --insecure localhost:5000/team/web:3 | jq -r '.manifests[] | [.digest[7:19], .platform.architecture, .annotations["vnd.docker.reference.type"] // "-"] | join(" ")'; crane digest --insecure localhost:5000/team/web:3
 e00b73e53cd9 arm64 -
 c2617929a808 amd64 -
@@ -689,7 +689,7 @@ sha256:91e88c99975027c3f52ad8a2db9adbec41411157496d3a42f3e5e9d65f8a90e2
 
 Two platforms and two attestation manifests in an index, `91e88c…`. Into a layout. skopeo creates the layout's directory but not its parent, so `mkdir -p` comes first:
 
-```text
+```console
 $ mkdir -p transfer && skopeo copy --multi-arch all --src-tls-verify=false docker://localhost:5000/team/web:3 oci:transfer/layout:team/web:3
 Getting image list signatures
 Copying 4 images generated from 4 images in list
@@ -723,7 +723,7 @@ Storing list signatures
 - Per image, its blobs and config. The attestations' config is the empty descriptor `44136fa…`.
 - **`Writing manifest list to image destination`** and **`Storing list signatures`**: the index goes last.
 
-```text
+```console
 $ jq -c '.manifests[]' transfer/layout/index.json; ls transfer/layout/blobs/sha256 | wc -l; du -sh transfer/layout
 {"mediaType":"application/vnd.oci.image.index.v1+json","digest":"sha256:91e88c99975027c3f52ad8a2db9adbec41411157496d3a42f3e5e9d65f8a90e2","size":1607,"annotations":{"org.opencontainers.image.ref.name":"team/web:3"}}
 14
@@ -732,7 +732,7 @@ $ jq -c '.manifests[]' transfer/layout/index.json; ls transfer/layout/blobs/sha2
 
 One entry, the index `91e88c…` under `team/web:3`. Fourteen blobs, 7.6 MB. Into one file, with its checksum:
 
-```text
+```console
 $ tar -C transfer/layout -cf transfer/bundle.tar . && cd transfer && sha256sum bundle.tar > bundle.tar.sha256 && cat bundle.tar.sha256 && ls -l | awk 'NR > 1 {print $5, $9}'
 0b06ac01e3a812869b4523b4165360e58ecf6afa926e9493997f541610e7c193  bundle.tar
 7940096 bundle.tar
@@ -742,7 +742,7 @@ $ tar -C transfer/layout -cf transfer/bundle.tar . && cd transfer && sha256sum b
 
 `bundle.tar`, 7940096 bytes, and `bundle.tar.sha256`. These two files cross the gap. On the other side, check, unpack and push:
 
-```text
+```console
 $ mkdir -p isolated && cp transfer/bundle.tar transfer/bundle.tar.sha256 isolated/ && cd isolated && sha256sum -c bundle.tar.sha256 && mkdir layout && tar -C layout -xf bundle.tar && skopeo copy -q --multi-arch all --dest-tls-verify=false oci:layout:team/web:3 docker://localhost:5004/team/web:3 && crane digest --insecure localhost:5004/team/web:3
 bundle.tar: OK
 sha256:91e88c99975027c3f52ad8a2db9adbec41411157496d3a42f3e5e9d65f8a90e2
@@ -754,7 +754,7 @@ sha256:91e88c99975027c3f52ad8a2db9adbec41411157496d3a42f3e5e9d65f8a90e2
 
 A damaged file is caught before anything is pushed:
 
-```text
+```console
 $ printf x >> isolated/bundle.tar; cd isolated && sha256sum -c bundle.tar.sha256; echo "exit $?"
 bundle.tar: FAILED
 sha256sum: WARNING: 1 of 1 computed checksums did NOT match
@@ -765,7 +765,7 @@ exit 1
 
 When the other side has a daemon and no registry, load an archive with a full name:
 
-```text
+```console
 $ skopeo copy -q --multi-arch all oci:transfer/layout:team/web:3 oci-archive:web.tar:registry.isolated/team/web:3 && docker load -i web.tar && docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}' registry.isolated/team/web; docker image inspect -f '{{.Id}}' registry.isolated/team/web:3
 Loaded image: registry.isolated/team/web:3
 registry.isolated/team/web:3 91e88c999750
@@ -775,7 +775,7 @@ sha256:91e88c99975027c3f52ad8a2db9adbec41411157496d3a42f3e5e9d65f8a90e2
 - **`Loaded image: registry.isolated/team/web:3`**, and the image is listed.
 - The ID is the index digest, `91e88c…`: with the containerd image store, the digest survives a load.
 
-```text
+```console
 $ docker run --rm registry.isolated/team/web:3 cat /multi; docker rmi registry.isolated/team/web:3 | tail -1
 multi
 Deleted: sha256:91e88c99975027c3f52ad8a2db9adbec41411157496d3a42f3e5e9d65f8a90e2
@@ -787,7 +787,7 @@ The arm64 image runs, and prints the file its build wrote.
 
 `skopeo sync` copies whole repositories. "Differently from other skopeo commands, skopeo sync requires both source and destination transports to be specified separately from _source_ and _destination_" (from the docs, *skopeo-sync(1)*). A repository into directories:
 
-```text
+```console
 $ skopeo sync --src docker --dest dir --src-tls-verify=false localhost:5000/team/api sync1; find sync1 | sort
 time="2026-10-05T04:59:19Z" level=info msg="Tag presence check" imagename="localhost:5000/team/api" tagged=false
 time="2026-10-05T04:59:19Z" level=info msg="Getting tags" image="localhost:5000/team/api"
@@ -821,7 +821,7 @@ sync1/api:sha256-2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44
 
 A list of images in a YAML file, into the inside registry, every platform with `-a`:
 
-```text
+```console
 $ printf 'localhost:5000:\n  tls-verify: false\n  images:\n    team/api:\n      - "1"\n    team/web:\n      - "3"\n    team/tools: []\n' > images.yaml; cat images.yaml; skopeo sync -a --src yaml --dest docker --dest-tls-verify=false images.yaml localhost:5004/mirror 2>&1 | grep -v -e '^Copying' -e '^Getting' -e '^Writing'; crane catalog --insecure localhost:5004
 localhost:5000:
   tls-verify: false
@@ -851,7 +851,7 @@ mirror/web
 - **`localhost:5004/mirror/api:1`**: again only the last part of the name, under the destination's prefix.
 - **`Storing list signatures`** for `team/web:3`, an index.
 
-```text
+```console
 $ for i in team/api:1 team/tools:2 team/web:3; do echo "$i $(crane digest --insecure localhost:5000/$i | cut -c8-19) $(crane digest --insecure localhost:5004/mirror/${i#team/} | cut -c8-19)"; done
 team/api:1 2e1a7aa4cbc4 2e1a7aa4cbc4
 team/tools:2 bd44eb136a95 bd44eb136a95
@@ -864,14 +864,14 @@ The same digests on both sides, for the single manifests and for the index.
 
 skopeo and crane copy the image, not what refers to it:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false --dest-tls-verify=false docker://localhost:5000/team/api:1 docker://localhost:5004/plain/api:1; oras discover --plain-http localhost:5004/plain/api:1
 localhost:5004/plain/api@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 ```
 
 `plain/api:1` has no referrers, though `team/api:1` has an SBOM. `oras cp -r` copies both into a layout:
 
-```text
+```console
 $ oras cp -r --from-plain-http localhost:5000/team/api:1 --to-oci-layout transfer/layout:api-1; oras discover --oci-layout transfer/layout:api-1
 Copying 44136fa355b3 application/vnd.oci.empty.v1+json
 Copying e09dd31eab4f application/vnd.oci.image.config.v1+json
@@ -900,7 +900,7 @@ transfer/layout@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178
 
 How the layout holds the referrer:
 
-```text
+```console
 $ jq -c '.manifests[] | {digest: .digest[7:19], name: .annotations["org.opencontainers.image.ref.name"], artifactType}' transfer/layout/index.json
 {"digest":"2e1a7aa4cbc4","name":"api-1","artifactType":null}
 {"digest":"0d22bb53ca38","name":null,"artifactType":"application/spdx+json"}
@@ -910,7 +910,7 @@ The image has the ref name `api-1`. The SBOM has none, only its `artifactType`: 
 
 oras splits a layout reference at its **last** colon, unlike skopeo, which splits at the first:
 
-```text
+```console
 $ oras cp --from-plain-http localhost:5000/team/api:1 --to-oci-layout transfer/x:team/api:1 | tail -1; ls transfer
 Digest: sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 layout
@@ -936,7 +936,7 @@ func Parse(reference string, defaultMetadata string) (filePath, metadata string,
 
 Name the image in an oras layout with a plain tag, such as `api-1`. On the other side:
 
-```text
+```console
 $ oras cp -r --from-oci-layout transfer/layout:api-1 --to-plain-http localhost:5004/team/api:1 | tail -1; oras discover --plain-http localhost:5004/team/api:1 | grep -v -e annotations -e created
 Digest: sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 localhost:5004/team/api@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f

@@ -436,7 +436,7 @@ A manifest request adds the `scope` it needs: `repository:ratelimitpreview/test:
 The client asks the token server for a token for a scope, then sends it to the registry. The manifest response carries the rate-limit headers.
 ```
 
-```text
+```console
 $ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull' > tok.json; jq '{expires_in, issued_at, token: (.token[0:12] + "…"), same_as_access_token: (.token == .access_token)}' tok.json
 {
   "expires_in": 300,
@@ -448,7 +448,7 @@ $ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=reposit
 
 The token server answers anyone, without a login: `expires_in` 300 seconds, `issued_at`, and the token itself (only its first 12 characters shown), sent twice, as `token` and as `access_token`. It is a **JWT**: three base64url parts joined by dots, a header, the claims, and a signature. A few lines of Python print the first two:
 
-```text
+```console
 $ cat jwt.py
 # Prints the header and claims of a JWT read on standard input.
 import base64, json, sys
@@ -466,7 +466,7 @@ else:
     print(json.dumps(payload, indent=2))
 ```
 
-```text
+```console
 $ jq -r .token tok.json | python3 jwt.py | grep -v '"jti"'
 {"alg": "RS256", "typ": "JWT", "x5c": "1 certificates"}
 {
@@ -499,7 +499,7 @@ $ jq -r .token tok.json | python3 jwt.py | grep -v '"jti"'
 - **`sub`** empty: anonymous.
 - **`iat`**, **`exp`**, **`nbf`**: issued at, expires at (`iat` + 300), and not valid before (`iat` − 300).
 
-```text
+```console
 $ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull,push' | jq -r .token | python3 jwt.py access
 [{"actions": ["pull"], "name": "library/alpine", "parameters": {"pull_limit": "100", "pull_limit_interval": "21600", "registry_region": "us-east-1"}, "type": "repository"}]
 ```
@@ -510,7 +510,7 @@ Ask anonymously for `pull,push` on `library/alpine`, and the token grants only `
 
 "These headers are returned on both GET and HEAD requests. Using GET emulates a real pull and counts towards the limit. Using HEAD won't" (from the docs).
 
-```text
+```console
 $ TOKEN=$(jq -r .token tok.json); for i in 1 2; do curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep -i -E '^(HTTP|content-type|ratelimit-)'; done
 HTTP/2 200
 content-type: application/vnd.docker.distribution.manifest.v2+json
@@ -533,7 +533,7 @@ The header says `w=3600`, one hour, while the docs and the token's own `pull_lim
 
 "Version checks do not count towards usage pricing. A pull for a normal image makes one pull for a single manifest. A pull for a multi-arch image will count as one pull for each different architecture" (from the docs). Measured, step by step, on `alpine:3.22`:
 
-```text
+```console
 $ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull' > atok.json; TOKEN=$(jq -r .token atok.json); curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i -E '^(HTTP|content-type|docker-content-digest|ratelimit-remaining)'
 HTTP/2 200
 content-type: application/vnd.oci.image.index.v1+json
@@ -543,7 +543,7 @@ ratelimit-remaining: 98;w=3600
 
 A HEAD for the tag: an **index** (`application/vnd.oci.image.index.v1+json`) with its digest. Still 98.
 
-```text
+```console
 $ TOKEN=$(jq -r .token atok.json); curl -s -D headers.txt -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.index.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/3.22 > index.json; grep -i -E '^(HTTP|ratelimit-remaining)' headers.txt; jq -r '.manifests[] | select(.platform.architecture=="amd64") | .digest' index.json
 HTTP/2 200
 ratelimit-remaining: 98;w=3600
@@ -552,14 +552,14 @@ sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
 
 A **GET** of the index, as `docker pull` makes first. Its own response says 98, and the amd64 manifest's digest comes from the index.
 
-```text
+```console
 $ TOKEN=$(jq -r .token atok.json); curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i -E '^ratelimit-remaining'
 ratelimit-remaining: 98;w=3600
 ```
 
 Still 98: fetching the index didn't count.
 
-```text
+```console
 $ TOKEN=$(jq -r .token atok.json); D=$(jq -r '.manifests[] | select(.platform.architecture=="amd64") | .digest' index.json); curl -s -D headers.txt -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.manifest.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/$D; grep -i -E '^(HTTP|content-type|ratelimit-remaining)' headers.txt
 HTTP/2 200
 content-type: application/vnd.oci.image.manifest.v1+json
@@ -568,7 +568,7 @@ ratelimit-remaining: 97;w=3600
 
 A GET of the **amd64 manifest**, by digest: 97. That one counted.
 
-```text
+```console
 $ TOKEN=$(jq -r .token atok.json); D=$(jq -r '.manifests[] | select(.platform.architecture=="arm64") | .digest' index.json); curl -s -D headers.txt -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.manifest.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/$D; grep -i -E '^(HTTP|ratelimit-remaining)' headers.txt
 HTTP/2 200
 ratelimit-remaining: 97;w=3600
@@ -576,7 +576,7 @@ ratelimit-remaining: 97;w=3600
 
 A GET of the **arm64 manifest**: its response still says 97.
 
-```text
+```console
 $ TOKEN=$(jq -r .token atok.json); curl -s -D headers.txt -o /dev/null -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/blobs/$(jq -r '.manifests[0].digest' index.json); grep -i -E '^(HTTP|ratelimit-remaining)' headers.txt
 HTTP/2 307
 ```
@@ -585,14 +585,14 @@ A request on the **blob** endpoint, which layers are downloaded from, with a dig
 
 A minute later, in a second capture, with a new token:
 
-```text
+```console
 $ curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull' > atok.json; TOKEN=$(jq -r .token atok.json); curl -s -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.index.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/3.22 > index.json; curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i '^ratelimit-remaining'
 ratelimit-remaining: 96;w=3600
 ```
 
 An index GET and a HEAD: **96**. One more pull was counted since the last check: the arm64 manifest late, or this index GET; the headers can't tell which.
 
-```text
+```console
 $ TOKEN=$(jq -r .token atok.json); D=$(jq -r '.manifests[] | select(.platform.architecture=="amd64") | .digest' index.json); curl -s -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.oci.image.manifest.v1+json' https://registry-1.docker.io/v2/library/alpine/manifests/$D; curl -sI -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/library/alpine/manifests/3.22 | grep -i '^ratelimit-remaining'
 ratelimit-remaining: 96;w=3600
 ```

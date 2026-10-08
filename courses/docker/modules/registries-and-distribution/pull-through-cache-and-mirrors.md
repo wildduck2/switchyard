@@ -48,7 +48,7 @@ The daemon asks the cache; the cache asks upstream only when it does not have th
 
 A cache in front of the real Docker Hub would spend real pulls each time you try something. So this lesson puts a stand-in in its place: **fakehub**, an ordinary `registry:3` on the network `hubnet`, holding `library/alpine:3.22`, the name Docker Hub gives the official `alpine` image. Because you control what it holds, you can also change it and watch what the cache does.
 
-```text
+```console
 $ curl -s localhost:5200/v2/_catalog; curl -s localhost:5200/v2/library/alpine/tags/list; docker image ls -q alpine | wc -l
 {"repositories":["library/alpine"]}
 {"name":"library/alpine","tags":["3.22"]}
@@ -57,7 +57,7 @@ $ curl -s localhost:5200/v2/_catalog; curl -s localhost:5200/v2/library/alpine/t
 
 The node has no `alpine` image (`0`). Now the cache. It is `registry:3` with one setting, `proxy.remoteurl`, the upstream it fetches from:
 
-```text
+```console
 $ docker run -d --name hubcache --restart unless-stopped --network hubnet -p 5100:5000 -v hubcache:/var/lib/registry -e REGISTRY_PROXY_REMOTEURL=http://fakehub:5000 -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; docker logs hubcache 2>&1 | grep -o 'msg="[^"]*"'
 msg="redis not configured"
 msg="using inmemory blob descriptor cache"
@@ -82,7 +82,7 @@ The log shows three lines a plain registry doesn't print:
 
 The cache contacts its upstream as it starts, and one that can't reach it doesn't start at all:
 
-```text
+```console
 $ docker run -d --name badcache -e REGISTRY_PROXY_REMOTEURL=http://127.0.0.1:5999 registry:3 >/dev/null; sleep 3; docker ps -a --filter name=badcache --format '{{.Status}}'; docker logs badcache 2>&1 | grep -A2 panic; docker rm -f badcache >/dev/null
 Exited (2) 3 seconds ago
 panic: Get "http://127.0.0.1:5999/v2/": dial tcp 127.0.0.1:5999: connect: connection refused
@@ -137,7 +137,7 @@ With `--restart unless-stopped`, a cache whose upstream is down at boot restarts
 
 The daemon setting is **`registry-mirrors`** in `daemon.json`, a list of URLs. Add the cache before the mirror the lab's nodes already use, and reload:
 
-```text
+```console
 $ jq '."registry-mirrors" = ["http://node1:5100"] + ."registry-mirrors"' /etc/docker/daemon.json > d.json && mv d.json /etc/docker/daemon.json; cat /etc/docker/daemon.json; sandbox-dockerd reload
 {
   "hosts": [
@@ -152,14 +152,14 @@ $ jq '."registry-mirrors" = ["http://node1:5100"] + ."registry-mirrors"' /etc/do
 
 `sandbox-dockerd reload` sends the daemon `SIGHUP`, like `systemctl reload docker`: *Configuring the daemon with daemon.json* in [[engine-administration]] lists `registry-mirrors` among the options a reload applies. A mirror with an `http://` address needs no `insecure-registries` entry.
 
-```text
+```console
 $ docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -c '.["docker.io"]'
 {"Name":"docker.io","Mirrors":["http://node1:5100/","http://mirror:5000/"],"Secure":true,"Official":true}
 ```
 
 The mirrors belong to **`docker.io`** only, which is why they sit under its entry in `IndexConfigs`. The daemon added a trailing `/` to each. `docker info` lists them too:
 
-```text
+```console
 $ docker info 2>/dev/null | sed -n '/Registry Mirrors/,/Live Restore/p'
  Registry Mirrors:
   http://node1:5100/
@@ -171,7 +171,7 @@ $ docker info 2>/dev/null | sed -n '/Registry Mirrors/,/Live Restore/p'
 
 The Distribution recipe says "The URL of a pull-through registry mirror must be the root of a domain. No path components other than an optional trailing slash (`/`) are allowed", with a table that refuses `https://mirror.company.example/foo`, `#bar` and `?baz=1`. Ask the daemon, with `dockerd --validate`, which checks a configuration file without starting anything:
 
-```text
+```console
 $ for m in http://node1:5100/cache 'http://node1:5100/?x=1' node1:5100 http://ci:pw@node1:5100; do echo "{\"registry-mirrors\": [\"$m\"]}" > m.json; dockerd --validate --config-file m.json 2>&1 | cut -c1-200; done
 configuration OK
 unable to configure the Docker daemon with file m.json: merged configuration validation from file and command line flags failed: invalid mirror: query or fragment at end of the URI "http://node1:5100/
@@ -209,14 +209,14 @@ func ValidateMirror(mirrorURL string) (string, error) {
 
 Nothing refuses a path. To see one work, give the cache a path of its own with `http.prefix`:
 
-```text
+```console
 $ docker run -d --name hubcache --network hubnet -p 5100:5000 -e REGISTRY_PROXY_REMOTEURL=http://fakehub:5000 -e REGISTRY_HTTP_PREFIX=/cache/ registry:3 >/dev/null; sleep 2; curl -s -o /dev/null -w '%{http_code} ' localhost:5100/v2/; curl -s -o /dev/null -w '%{http_code}\n' localhost:5100/cache/v2/
 404 200
 ```
 
 **`404`** at `/v2/`, **`200`** at `/cache/v2/`. Point the daemon at `http://node1:5100/cache`:
 
-```text
+```console
 $ jq '."registry-mirrors" = ["http://node1:5100/cache"] + ."registry-mirrors"' /etc/docker/daemon.json > d.json && mv d.json /etc/docker/daemon.json; sandbox-dockerd reload; docker info 2>/dev/null | sed -n '/Registry Mirrors/,/Live Restore/p'
  Registry Mirrors:
   http://node1:5100/cache/
@@ -224,7 +224,7 @@ $ jq '."registry-mirrors" = ["http://node1:5100/cache"] + ."registry-mirrors"' /
  Live Restore Enabled: false
 ```
 
-```text
+```console
 $ docker pull -q alpine:3.22; docker logs hubcache 2>/dev/null | cut -d'"' -f2 | cut -c1-100
 docker.io/library/alpine:3.22
 GET /v2/ HTTP/1.1
@@ -239,7 +239,7 @@ The daemon sent every request under **`/cache/v2/`**. The first two lines, `/v2/
 
 ### The first pull
 
-```text
+```console
 $ docker pull alpine:3.22
 3.22: Pulling from library/alpine
 16fc4f52163f: Pulling fs layer
@@ -252,7 +252,7 @@ docker.io/library/alpine:3.22
 
 An ordinary pull, of `docker.io/library/alpine:3.22`: the name still says Docker Hub. What reached the cache, from its access log on standard output:
 
-```text
+```console
 $ docker logs hubcache 2>/dev/null | cut -d'"' -f2,3 | cut -c1-110
 HEAD /v2/library/alpine/manifests/3.22?ns=docker.io HTTP/1.1" 200 0
 GET /v2/library/alpine/manifests/sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f?ns=do
@@ -267,7 +267,7 @@ GET /v2/library/alpine/blobs/sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af
 
 On its standard error, the cache logged what it did:
 
-```text
+```console
 $ docker logs hubcache 2>&1 >/dev/null | grep -o 'msg="[^"]*"' | grep -v 'response completed' | tail -n +10 | sort | uniq -c
       1 msg="Adding new scheduler entry for library/alpine@sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306 with ttl=167h59m59.999998s"
       1 msg="Adding new scheduler entry for library/alpine@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f with ttl=167h59m59.999997875s"
@@ -310,7 +310,7 @@ func (r *remoteAuthChallenger) tryEstablishChallenges(ctx context.Context) error
 
 The daemon tries the mirrors in order, then the registry itself. Stop the cache and pull something:
 
-```text
+```console
 $ docker stop hubcache >/dev/null; docker rmi busybox:1.36 >/dev/null 2>&1; docker pull -q busybox:1.36; echo "exit $?"; sandbox-dockerd logs 400 | grep 'node1:5100' | grep -o 'msg="[^"]*"' | tail -2 | cut -c1-220
 docker.io/library/busybox:1.36
 exit 0
@@ -322,7 +322,7 @@ The pull worked. In the daemon's log, the `Reloaded configuration` line is from 
 
 ## What the cache keeps
 
-```text
+```console
 $ curl -s localhost:5100/v2/_catalog; docker exec hubcache find /var/lib/registry/docker/registry/v2/blobs -name data | wc -l; sleep 6; docker exec hubcache ls /var/lib/registry
 {"repositories":["library/alpine"]}
 3
@@ -332,7 +332,7 @@ scheduler-state.json
 
 The **catalog** lists only what has been pulled through the cache. **Three blobs** on disk: the manifest, config and layer. And `scheduler-state.json`, which the scheduler writes every 5 seconds when something changed:
 
-```text
+```console
 $ docker exec hubcache cat /var/lib/registry/scheduler-state.json | jq .
 {
   "library/alpine@sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306": {
@@ -359,7 +359,7 @@ $ docker exec hubcache cat /var/lib/registry/scheduler-state.json | jq .
 
 Tag lists are not the cache's own. Push a second tag to the stand-in, and ask the cache:
 
-```text
+```console
 $ docker tag busybox localhost:5200/library/alpine:edge; docker push -q localhost:5200/library/alpine:edge >/dev/null 2>&1; curl -s localhost:5100/v2/library/alpine/tags/list; curl -s localhost:5100/v2/_catalog
 {"name":"library/alpine","tags":["3.22","edge"]}
 {"repositories":["library/alpine"]}
@@ -371,7 +371,7 @@ $ docker tag busybox localhost:5200/library/alpine:edge; docker push -q localhos
 
 Remove the image and pull it again, then read the cache's metrics:
 
-```text
+```console
 $ docker rmi alpine:3.22 >/dev/null; docker pull -q alpine:3.22; docker exec hubcache wget -qO- localhost:5001/metrics | grep -E '^registry_proxy_(hits|misses|requests)_total'
 docker.io/library/alpine:3.22
 registry_proxy_hits_total{type="blob"} 2
@@ -465,7 +465,7 @@ explain: "Hosts share the cache's single fetch, until the time to live runs out.
 
 The docs: "When a pull is attempted with a tag, the Registry checks the remote to ensure if it has the latest version of the requested content." Pull `alpine:3.22` through the cache, which then has it:
 
-```text
+```console
 $ docker pull -q alpine:3.22; docker image inspect -f '{{.Id}}' alpine:3.22
 docker.io/library/alpine:3.22
 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
@@ -473,14 +473,14 @@ sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 
 Change what the tag means upstream: a container that creates `/rebuilt`, committed and pushed to the stand-in under the same tag:
 
-```text
+```console
 $ docker run --name mod alpine:3.22 touch /rebuilt; docker commit mod localhost:5200/library/alpine:3.22 >/dev/null; docker rm mod >/dev/null; docker push -q localhost:5200/library/alpine:3.22; docker rmi localhost:5200/library/alpine:3.22 >/dev/null
 localhost:5200/library/alpine:3.22
 ```
 
 Pull again:
 
-```text
+```console
 $ docker pull alpine:3.22; docker image inspect -f '{{.Id}}' alpine:3.22; docker run --rm alpine:3.22 ls /rebuilt
 3.22: Pulling from library/alpine
 0354f51a1b9b: Pulling fs layer
@@ -495,7 +495,7 @@ sha256:c8533e7602afb83163e537f09896cdfdbc0a91ca4f0b7ff48bb25dacd464bcd4
 
 A new digest, **`c8533e76…`**, and the file is there: the cache asked upstream about the tag and fetched the new manifest. It kept the old one:
 
-```text
+```console
 $ docker exec hubcache find /var/lib/registry/docker/registry/v2/repositories/library/alpine/_manifests/revisions -name link | wc -l; docker exec hubcache cat /var/lib/registry/docker/registry/v2/repositories/library/alpine/_manifests/tags/3.22/current/link; echo
 2
 sha256:c8533e7602afb83163e537f09896cdfdbc0a91ca4f0b7ff48bb25dacd464bcd4
@@ -530,7 +530,7 @@ func (pt proxyTagService) Get(ctx context.Context, tag string) (v1.Descriptor, e
 
 So stop the upstream. A tag the cache has, and one it doesn't:
 
-```text
+```console
 $ docker pull -q localhost:5100/library/alpine:3.22; docker tag busybox localhost:5200/library/alpine:edge; docker push -q localhost:5200/library/alpine:edge; curl -s localhost:5100/v2/library/alpine/tags/list
 localhost:5100/library/alpine:3.22
 localhost:5200/library/alpine:edge
@@ -542,7 +542,7 @@ localhost:5200/library/alpine:edge
 
 `3.22` was pulled through the cache; `edge` is only upstream. The `Info` lines are the push's: the node has only its own platform of busybox, so the push sent that platform's manifest instead of the whole index, as *Tagging and pushing to a registry* in [[images-and-registries]] showed. Now stop **fakehub**:
 
-```text
+```console
 $ docker stop fakehub >/dev/null; sleep 2; T=$(date +%s); sleep 2; docker rmi localhost:5100/library/alpine:3.22 >/dev/null; docker pull -q localhost:5100/library/alpine:3.22; docker pull -q localhost:5100/library/alpine:edge; curl -s localhost:5100/v2/library/alpine/tags/list
 localhost:5100/library/alpine:3.22
 Error response from daemon: failed to resolve reference "localhost:5100/library/alpine:edge": localhost:5100/library/alpine:edge: not found
@@ -553,7 +553,7 @@ Error response from daemon: failed to resolve reference "localhost:5100/library/
 - **`edge`** is **`not found`**: the cache never had it.
 - The **tag list** falls back too, to the tags the cache has.
 
-```text
+```console
 $ docker start fakehub >/dev/null; sleep 2; curl -s localhost:5100/v2/library/alpine/tags/list
 {"name":"library/alpine","tags":["3.22","edge"]}
 ```
@@ -564,7 +564,7 @@ Back up, the tag list is upstream's again.
 
 `edge` on the stand-in is really busybox. Pull it by Docker Hub's name, through the daemon's mirror:
 
-```text
+```console
 $ docker pull -q alpine:edge; docker run --rm alpine:edge sh -c 'command -v apk || echo no apk'
 docker.io/library/alpine:edge
 no apk
@@ -590,7 +590,7 @@ no apk
 
 The docs add a warning: "For the scheduler to clean up old entries, `delete` must be enabled in the registry configuration." Test it with two caches that keep things for **20 seconds**, one with deletes turned off:
 
-```text
+```console
 $ docker run -d --name ttloff --network hubnet -p 5102:5000 -e REGISTRY_PROXY_REMOTEURL=http://fakehub:5000 -e REGISTRY_PROXY_TTL=20s -e REGISTRY_STORAGE_DELETE_ENABLED=false registry:3 >/dev/null; docker run -d --name ttlon --network hubnet -p 5103:5000 -e REGISTRY_PROXY_REMOTEURL=http://fakehub:5000 -e REGISTRY_PROXY_TTL=20s registry:3 >/dev/null; sleep 2; for p in 5102 5103; do docker pull -q localhost:$p/library/alpine:3.22 >/dev/null; docker rmi localhost:$p/library/alpine:3.22 >/dev/null; done; sleep 6; for c in ttloff ttlon; do echo "$c: $(docker exec $c find /var/lib/registry/docker/registry/v2/blobs -name data | wc -l) blobs, $(docker exec $c cat /var/lib/registry/scheduler-state.json | jq length) entries"; done
 ttloff: 3 blobs, 3 entries
 ttlon: 3 blobs, 3 entries
@@ -598,7 +598,7 @@ ttlon: 3 blobs, 3 entries
 
 Each holds **3 blobs**, with **3 scheduler entries**. Twenty seconds later:
 
-```text
+```console
 $ sleep 20; for c in ttloff ttlon; do echo "$c: $(docker exec $c find /var/lib/registry/docker/registry/v2/blobs -name data | wc -l) blobs, $(docker exec $c find /var/lib/registry/docker/registry/v2/repositories -path '*revisions*' -name link | wc -l) revisions"; docker logs $c 2>&1 | grep -e 'level=error' -e 'Deleting blob' | grep -o 'msg="[^"]*"' | cut -c1-150; done
 ttloff: 3 blobs, 1 revisions
 msg="Scheduler error returned from OnExpire(library/alpine@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f): operation unsuppo
@@ -646,7 +646,7 @@ msg="Deleting blob: /docker/registry/v2/blobs/sha256/16/16fc4f52163f03cd2189c3d6
 
 The tag links and the catalog entry stay:
 
-```text
+```console
 $ docker exec ttlon find /var/lib/registry/docker/registry/v2/repositories -name link | cut -d/ -f8-; curl -s localhost:5103/v2/_catalog
 repositories/library/alpine/_manifests/tags/3.22/current/link
 repositories/library/alpine/_manifests/tags/3.22/index/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f/link
@@ -655,7 +655,7 @@ repositories/library/alpine/_manifests/tags/3.22/index/sha256/2e1a7aa4cbc4e9e522
 
 The next pull fetches the expired objects again:
 
-```text
+```console
 $ docker pull -q localhost:5103/library/alpine:3.22; docker exec ttlon find /var/lib/registry/docker/registry/v2/blobs -name data | wc -l
 localhost:5103/library/alpine:3.22
 3
@@ -680,7 +680,7 @@ explain: "As the docs warn, the scheduler cleans up only with `storage.delete.en
 
 A cache only fetches:
 
-```text
+```console
 $ docker tag busybox localhost:5100/me/b:1; docker push localhost:5100/me/b:1; curl -s -X POST localhost:5100/v2/me/b/blobs/uploads/; echo
 The push refers to repository [localhost:5100/me/b]
 55d2dadd4bbc: Unavailable
@@ -691,7 +691,7 @@ unsupported
 
 The push stops with **`unsupported`**, the message of the `UNSUPPORTED` error that the `curl` gets for starting an upload. Deletes too:
 
-```text
+```console
 $ D=$(curl -sI -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5100/v2/library/alpine/manifests/3.22 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" {print $2}'); curl -s -w ' %{http_code}\n' -X DELETE localhost:5100/v2/library/alpine/manifests/$D
 {"errors":[{"code":"UNSUPPORTED","message":"The operation is unsupported."}]}
  405
@@ -716,14 +716,14 @@ Push your own images to a registry of your own, not to the cache.
 
 Without a login, Docker Hub limits pulls by address, and private repositories are out of reach. The cache can log in to its upstream, with `proxy.username` and `proxy.password`. Run a second stand-in, **privhub**, that requires a password, with `team/secret:1` pushed to it:
 
-```text
+```console
 $ curl -s -o /dev/null -w '%{http_code}\n' localhost:5300/v2/team/secret/tags/list
 401
 ```
 
 `401` without a password. A cache with no credentials:
 
-```text
+```console
 $ docker run -d --name nocreds --network hubnet -p 5104:5000 -e REGISTRY_PROXY_REMOTEURL=http://privhub:5000 registry:3 >/dev/null; sleep 2; docker pull localhost:5104/team/secret:1; curl -s localhost:5104/v2/team/secret/tags/list; echo
 Error response from daemon: failed to resolve reference "localhost:5104/team/secret:1": localhost:5104/team/secret:1: not found
 {"errors":[{"code":"NAME_UNKNOWN","message":"repository name not known to registry","detail":{"name":"team/secret"}}]}
@@ -731,7 +731,7 @@ Error response from daemon: failed to resolve reference "localhost:5104/team/sec
 
 **`not found`**, and the tag list gives **`NAME_UNKNOWN`**: upstream refused, and the cache has nothing. With credentials:
 
-```text
+```console
 $ docker run -d --name withcreds --network hubnet -p 5105:5000 -e REGISTRY_PROXY_REMOTEURL=http://privhub:5000 -e REGISTRY_PROXY_USERNAME=cacheuser -e REGISTRY_PROXY_PASSWORD=hub-pass-19 registry:3 >/dev/null; sleep 2; curl -s localhost:5105/v2/team/secret/tags/list; docker pull -q localhost:5105/team/secret:1
 {"name":"team/secret","tags":["1"]}
 localhost:5105/team/secret:1
@@ -743,7 +743,7 @@ The tag list and the pull work, and **the client sent no password**. That is the
 
 Put the cache behind TLS and htpasswd, as *TLS and authentication* did for a plain registry, or keep it on a network only your hosts reach.
 
-```text
+```console
 $ docker logs withcreds 2>&1 | grep -c 'Challenge established'; docker logs privhub 2>&1 | grep -o 'auth.user.name=[a-z]*' | sort | uniq -c
 1
      46 auth.user.name=cacheuser
@@ -755,7 +755,7 @@ $ docker logs withcreds 2>&1 | grep -c 'Challenge established'; docker logs priv
 
 `proxy.exec` runs a command for the credentials instead: "Run a custom exec-based Docker credential helper to retrieve the credentials to authenticate with the upstream registry" (from the docs). It speaks the protocol of the CLI's helpers, which *TLS and authentication* traced: the command is run with `get`, the host on standard input, and answers JSON:
 
-```text
+```console
 $ cat helper/creds.sh
 #!/bin/sh
 # creds.sh: a credential helper for the cache; answers get with a fixed login
@@ -764,7 +764,7 @@ echo "$1 $host" >> /tmp/calls.log
 printf '{"ServerURL":"%s","Username":"cacheuser","Secret":"hub-pass-19"}\n' "$host"
 ```
 
-```text
+```console
 $ docker run -d --name execcache --network hubnet -p 5106:5000 -v /root/lab/cache/helper:/helper:ro -e REGISTRY_PROXY_REMOTEURL=http://privhub:5000 -e REGISTRY_PROXY_EXEC_COMMAND=/helper/creds.sh -e REGISTRY_PROXY_EXEC_LIFETIME=1h registry:3 >/dev/null; sleep 2; docker pull -q localhost:5106/team/secret:1; curl -s localhost:5106/v2/team/secret/tags/list; docker exec execcache cat /tmp/calls.log
 localhost:5106/team/secret:1
 {"name":"team/secret","tags":["1"]}
@@ -820,7 +820,7 @@ To cache `ghcr.io`, run a second cache with `REGISTRY_PROXY_REMOTEURL=https://gh
 
 **BuildKit** in a builder of its own, such as the `docker-container` driver's, runs outside the daemon and reads its registry settings from `buildkitd.toml`, which can mirror **any** registry, under that registry's own name. Make a `docker-container` builder on `hubnet` that mirrors `docker.io` through the cache:
 
-```text
+```console
 $ cat bk.toml; docker buildx create --name mirrored --driver docker-container --driver-opt network=hubnet --buildkitd-config bk.toml --bootstrap >/dev/null 2>&1; docker buildx ls --format '{{.Name}} {{.DriverEndpoint}} {{.Status}}' | grep mirrored
 [registry."docker.io"]
   mirrors = ["hubcache:5000"]
@@ -834,7 +834,7 @@ mirrored0 unix:///var/run/docker.sock running
 - **`[registry."hubcache:5000"] http = true`**: the cache speaks plain HTTP.
 - **`--buildkitd-config bk.toml`** copies the file into the builder; **`--driver-opt network=hubnet`** puts its container on the network where `hubcache` resolves.
 
-```text
+```console
 $ printf 'FROM alpine:edge\nRUN command -v apk || echo no apk\n' | docker buildx build --builder mirrored --progress plain --no-cache - 2>&1 | grep -E '^#[0-9]+ (\[|resolve|no apk|DONE)' | head -8
 #1 [internal] load build definition from Dockerfile
 #1 DONE 0.0s
@@ -848,7 +848,7 @@ $ printf 'FROM alpine:edge\nRUN command -v apk || echo no apk\n' | docker buildx
 
 `docker.io/library/alpine:edge` resolved to **`sha256:365a051f…`**, busybox's manifest on the stand-in. The cache's access log names the client:
 
-```text
+```console
 $ docker logs hubcache 2>/dev/null | tail -n 3 | cut -d'"' -f2,6 | cut -c1-150
 GET /v2/library/alpine/manifests/sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83?ns=docker.io HTTP/1.1"buildkit/v0.33
 GET /v2/library/alpine/blobs/sha256:d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927?ns=docker.io HTTP/1.1"buildkit/v0.33
@@ -857,7 +857,7 @@ GET /v2/library/alpine/blobs/sha256:55d2dadd4bbc7132e31b89f47d8f7cc517cac0135633
 
 **`buildkit/v0.33`**, with `?ns=docker.io` like the daemon. The default builder, whose BuildKit runs inside the daemon, pulls with the daemon's settings, so it gets the same busybox:
 
-```text
+```console
 $ printf 'FROM alpine:edge\nRUN command -v apk || echo no apk\n' | docker build --progress plain --no-cache - 2>&1 | grep -E 'no apk|apk'
 #5 [2/2] RUN command -v apk || echo no apk
 #5 0.092 no apk

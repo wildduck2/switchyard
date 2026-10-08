@@ -120,7 +120,7 @@ explain: "The builder fetches what `COPY` and `ADD` ask for, and `COPY . .` asks
 
 "You can use a `.dockerignore` file to exclude files or directories from the build context" (from the docs). The file sits at the root of the context, holds one pattern per line, and the builder reads it first, in the step you saw as `load .dockerignore`:
 
-```text
+```console
 $ cat .dockerignore; docker build --progress=plain -t ctx-test . 2>&1 | grep 'transferring context'; docker run --rm ctx-test
 node_modules
 .git
@@ -151,7 +151,7 @@ logs/
 
 The last point is the rule that surprises everyone. A pattern is matched against the file's whole path from the root of the context, with Go's `filepath.Match`, where `*` matches "any sequence of non-Separator characters" (from the Go docs). `*.env` matches `.env` but not `config/prod.env`, because `*` stops at the `/`. "Beyond Go's `filepath.Match` rules, Docker also supports a special wildcard string `**` that matches any number of directories (including zero)" (from the docs):
 
-```text
+```console
 $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null && docker run --rm ctx-test | grep -c env
 node_modules
 .git
@@ -193,7 +193,7 @@ explain: A single `*` does not match across folders. Use `**/*.log` for every de
 
 Before matching, every line goes through a few steps. "The root of the context is considered to be both the working and the root directory", so "the patterns `/foo/bar` and `foo/bar` both exclude a file or directory named `bar` in the `foo` subdirectory" (from the docs). The four spellings of one folder:
 
-```text
+```console
 $ for p in /somedir/subdir/ /somedir/subdir somedir/subdir/ somedir/subdir; do echo "$p" > .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && printf '%-18s %s\n' "$p" "$(docker run --rm ctx-test | grep -c subdir)"; done
 /somedir/subdir/   0
 /somedir/subdir    0
@@ -244,7 +244,7 @@ In order, for each line:
 
 A file that uses every step:
 
-```text
+```console
 $ cat -e .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -cE 'README.md|node_modules|.git/'
 #/this/is/a/comment$
 /README.md$
@@ -265,7 +265,7 @@ $
 
 One pattern is a special case. "For historical reasons, the pattern `.` is ignored" (from the docs):
 
-```text
+```console
 $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | wc -l
 .
 17
@@ -277,7 +277,7 @@ $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run
 
 The docs explain matching with this file, and the project has a file for each line:
 
-```text
+```console
 $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -E 'temp'
 # comment
 */temp*
@@ -302,7 +302,7 @@ Of the five paths with `temp` in their name, only **`./temp`** is left:
 
 "You can prepend lines with a `!` (exclamation mark) to make exceptions to exclusions" (from the docs). The project has three Markdown files: `README.md` and `README-secret.md` at the root, and `docs/notes.md`.
 
-```text
+```console
 $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -E 'md$'
 *.md
 !README.md
@@ -317,7 +317,7 @@ node_modules
 
 The order of the lines matters: "the last line of the `.dockerignore` that matches a particular file determines whether it's included or excluded" (from the docs). The docs' two examples:
 
-```text
+```console
 $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -E 'md$'
 *.md
 !README*.md
@@ -329,7 +329,7 @@ node_modules
 
 For `README-secret.md`, three lines match, and the last one, `README-secret.md`, excludes it. `README.md` is matched last by `!README*.md`, and stays.
 
-```text
+```console
 $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -E 'md$'
 *.md
 README-secret.md
@@ -346,7 +346,7 @@ The same three lines in another order. For `README-secret.md` the last matching 
 
 "You can use the `.dockerignore` file to exclude the `Dockerfile` and `.dockerignore` files. These files are still sent to the builder as they're needed for running the build. But you can't copy the files into the image using `ADD`, `COPY`, or bind mounts" (from the docs):
 
-```text
+```console
 $ cat .dockerignore; docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -E 'Dockerfile|dockerignore' | wc -l
 node_modules
 Dockerfile
@@ -362,7 +362,7 @@ A project with several Dockerfiles often needs a different context for each: a t
 
 The project now has both. The root file excludes `README.md` and `node_modules`; the one next to `docker/build.Dockerfile` excludes `src`, `node_modules` and every `.env` file:
 
-```text
+```console
 $ cat .dockerignore; cat docker/build.Dockerfile.dockerignore; docker build -q -f docker/build.Dockerfile -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -E 'README.md|src/|env$'
 README.md
 node_modules
@@ -388,7 +388,7 @@ The reason is in BuildKit's Dockerfile frontend. Right after it reads the Docker
 
 Only when that read fails does the frontend run the step `[internal] load .dockerignore` and read the root file, which is why the specific file replaces the root one instead of adding to it.
 
-```text
+```console
 $ docker build -q -t ctx-test . >/dev/null 2>&1 && docker run --rm ctx-test | grep -E 'README.md|src/|env$'
 ./.env
 ./config/prod.env
@@ -413,7 +413,7 @@ pattern: '^\*\*/\*\.env$'
 
 `-` as the context reads standard input. A Dockerfile on stdin gives a build with no files at all, as *Your first Dockerfile* showed. A tar archive on stdin is a whole context: "When you pipe a tarball to the build command, the build uses the contents of the tarball as a filesystem context" (from the docs). `node_modules` and the ignore file are deleted first, and a `test.Dockerfile` is added that lists `/ctx`:
 
-```text
+```console
 $ tar czf /root/lab/m04/foo.tar.gz . && tar tzf /root/lab/m04/foo.tar.gz | head -4; docker build -q -t tarctx - < /root/lab/m04/foo.tar.gz >/dev/null && docker run --rm tarctx | head -3
 ./
 ./tempa
@@ -429,7 +429,7 @@ $ tar czf /root/lab/m04/foo.tar.gz . && tar tzf /root/lab/m04/foo.tar.gz | head 
 
 "You can use the `--file` flag to specify the name and location of the Dockerfile relative to the root of the tarball" (from the docs):
 
-```text
+```console
 $ docker build -q --file test.Dockerfile -t tarctx - < /root/lab/m04/foo.tar.gz >/dev/null && docker run --rm tarctx | tr '\n' ' '; echo
 .env .git Dockerfile README-secret.md README.md config docs keep.log logs somedir src temp tempa tempb test.Dockerfile
 ```
@@ -442,7 +442,7 @@ The image ran `test.Dockerfile`'s command, `ls -A /ctx`, which printed the conte
 
 To build from a repository without a Git hosting service, this run serves one with nginx on `127.0.0.1:8088`. The repository has three commits on two branches and a tag, and a folder `sub` with its own `Dockerfile`. Both Dockerfiles copy the context to `/ctx` and print the file `which`, which says what each commit holds:
 
-```text
+```console
 $ git log --oneline --all --decorate | cat; ls ../srv ../srv/app.git
 5eb6ed0 (dev) dev
 510d6eb (HEAD -> main) two
@@ -475,7 +475,7 @@ docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /root/lab/m04/git/srv:/usr/s
 
 The URL alone builds the default branch:
 
-```text
+```console
 $ docker build --progress=plain -t gitctx http://127.0.0.1:8088/app.git 2>&1 | grep -E '^#1 '; docker run --rm gitctx
 #1 [internal] load git source http://127.0.0.1:8088/app.git
 #1 0.004 ref: refs/heads/main	HEAD
@@ -505,7 +505,7 @@ Dockerfile sub which
 
 "URL fragments let you clone a specific branch, tag, and subdirectory of a repository" (from the docs). The format is `#ref:dir`, where "`ref` is the name of the branch, tag, or commit hash" and "`dir` is a subdirectory inside the repository" (from the docs). The folder is then the context, and the Dockerfile is read from it:
 
-```text
+```console
 $ for f in '#v1.0' '#dev' '#main:sub' '#:sub' '#v1.0:sub'; do printf '%-12s ' "$f"; docker build -q -t gitctx "http://127.0.0.1:8088/app.git$f" >/dev/null && docker run --rm gitctx | sed -n 1p; done
 #v1.0        root, commit 1
 #dev         root, dev branch
@@ -524,7 +524,7 @@ $ for f in '#v1.0' '#dev' '#main:sub' '#:sub' '#v1.0:sub'; do printf '%-12s ' "$
 
 A commit works as the ref too, but "use the full, 40-character string SHA-1 hash of the commit" (from the docs):
 
-```text
+```console
 $ git rev-parse HEAD; docker build -q -t gitctx http://127.0.0.1:8088/app.git#510d6eb3f986a88addce8bac10e36edbb86460ec >/dev/null && docker run --rm gitctx | sed -n 1p
 510d6eb3f986a88addce8bac10e36edbb86460ec
 root, commit 2
@@ -532,7 +532,7 @@ root, commit 2
 
 **`root, commit 2`**: the full hash of `main`'s newest commit built it.
 
-```text
+```console
 $ docker build -q -t gitctx http://127.0.0.1:8088/app.git#510d6eb 2>&1 | tail -1
 ERROR: failed to build: failed to stat policy file Dockerfile.rego: failed to load cache key: repository does not contain ref 510d6eb, output: ""
 ```
@@ -565,7 +565,7 @@ The same choices can be written as URL queries, which the docs list:
 | `subdir` | the folder to use as the context |
 | `checksum`, or its alias `commit` | the commit the ref must point to |
 
-```text
+```console
 $ docker build -q -t gitctx 'http://127.0.0.1:8088/app.git?tag=v1.0&subdir=sub' >/dev/null && docker run --rm gitctx | sed -n 1p
 sub, commit 1
 ```
@@ -574,14 +574,14 @@ sub, commit 1
 
 "A commit hash can be specified as a `checksum` (alias `commit`) query, along with `branch`, `tag`, or other query parameters to verify that the cloned source code matches the expected commit" (from the docs). Unlike a fragment, "Short commit hash is supported with `checksum` (alias `commit`) query" (from the docs):
 
-```text
+```console
 $ docker build -q -t gitctx 'http://127.0.0.1:8088/app.git?branch=main&checksum=510d6eb' >/dev/null && docker run --rm gitctx | sed -n 1p
 root, commit 2
 ```
 
 **`root, commit 2`**: `main` points to `510d6eb3…`, which starts with `510d6eb`, so the check passed. A check that fails stops the build:
 
-```text
+```console
 $ docker build --progress=plain -t gitctx 'http://127.0.0.1:8088/app.git?tag=v1.0&commit=deadbeef' 2>&1 | grep -E 'ERROR' | head -2
 #1 ERROR: expected checksum to match deadbeef, got 77518cb6f3d0d79f580fadb15a5ad089b330b211
 ERROR: failed to build: failed to stat policy file Dockerfile.rego: failed to load cache key: expected checksum to match deadbeef, got 77518cb6f3d0d79f580fadb15a5ad089b330b211
@@ -596,7 +596,7 @@ A private repository needs credentials for the clone. *Build secrets* in [[build
 
 "`-f-`" reads the Dockerfile from standard input while the context comes from elsewhere, and the docs show it with a Git URL. The repository's own Dockerfile is not used:
 
-```text
+```console
 $ printf 'FROM busybox\nCOPY which /\nCMD ["cat", "/which"]\n' | docker build -q -t gitctx -f- http://127.0.0.1:8088/app.git#dev >/dev/null && docker run --rm gitctx
 root, dev branch
 ```
@@ -607,7 +607,7 @@ root, dev branch
 
 Any other URL is downloaded. "If you pass the URL to a remote tarball, the URL itself is sent to the builder", and the "download operation will be performed on the host where the BuildKit daemon is running" (from the docs). With a remote builder, that is the builder's machine, which needs to reach the URL, not yours. The archive `context.tar.gz` is the project folder:
 
-```text
+```console
 $ docker build --progress=plain -t tarurl http://127.0.0.1:8088/context.tar.gz 2>&1 | grep -E '^#[12] '; docker run --rm tarurl | head -3
 #1 [internal] load remote build context
 #1 DONE 0.0s
@@ -625,7 +625,7 @@ $ docker build --progress=plain -t tarurl http://127.0.0.1:8088/context.tar.gz 2
 
 A file that is not an archive is taken as the Dockerfile: "If the remote tarball is a text file, the builder receives no filesystem context, and instead assumes that the remote file is a Dockerfile" (from the docs). `Dockerfile.txt` holds a two-line Dockerfile:
 
-```text
+```console
 $ docker build --progress=plain -t texturl http://127.0.0.1:8088/Dockerfile.txt 2>&1 | grep -E '^#1 '; docker run --rm texturl
 #1 copy /context /
 #1 DONE 0.0s
@@ -637,7 +637,7 @@ built from a Dockerfile at a URL
 
 nginx's log shows what all these builds asked for:
 
-```text
+```console
 $ docker logs gitweb 2>&1 | grep -E 'GET' | awk '{print $7, $9}' | sort | uniq -c | sort -rn | head -8
      25 /app.git/HEAD 200
      24 /app.git/info/refs?service=git-upload-pack 200
@@ -660,7 +660,7 @@ A build can have more than one context. "In addition to the default build contex
 
 ## Cleaning up
 
-```text
+```console
 $ docker image ls --format '{{.Repository}}:{{.Tag}}'
 nginx:alpine
 alpine:3.22

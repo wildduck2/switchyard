@@ -540,7 +540,7 @@ $ docker inspect -f '{{json .NetworkSettings.Networks}}' catalog | jq .
 
 Every container on a user-defined network uses Docker's embedded DNS server:
 
-```text
+```console
 $ docker exec client cat /etc/resolv.conf | grep -E '^(nameserver|search|options)'
 nameserver 127.0.0.11
 options ndots:0
@@ -550,14 +550,14 @@ options ndots:0
 
 So client reaches catalog by name:
 
-```text
+```console
 $ docker exec client wget -qO- -T 3 http://catalog | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 ```
 
 Or as `<name>.<network>`, the name qualified by a network that both are on:
 
-```text
+```console
 $ docker exec client ping -c 1 -W 2 catalog.appnet | head -2
 PING catalog.appnet (172.18.0.2): 56 data bytes
 64 bytes from 172.18.0.2: seq=0 ttl=64 time=0.186 ms
@@ -567,7 +567,7 @@ PING catalog.appnet (172.18.0.2): 56 data bytes
 
 The docs' walkthrough of user-defined networks warns: "Automatic service discovery only resolves custom container names, not default automatically generated names" (from the docs). On Docker 29.8.1 that no longer holds:
 
-```text
+```console
 $ docker run -d --network appnet alpine sleep 1d >/dev/null; anon=$(docker ps -l --format '{{.Names}}'); echo $anon; docker inspect -f '{{json .NetworkSettings.Networks.appnet.DNSNames}}' $anon; docker exec client nslookup -type=a $anon | tail -n +4
 gallant_gould
 ["gallant_gould","4281eb0f0d1d"]
@@ -594,7 +594,7 @@ explain: "Docker puts the container's name, whatever its origin, first in `DNSNa
 
 `--network-alias` (or `--net-alias`) adds names on this one network. Several containers may share one:
 
-```text
+```console
 $ docker run -d --name api --network appnet --network-alias backend --network-alias api.v1 nginx:alpine >/dev/null; docker run -d --name api2 --network appnet --network-alias backend nginx:alpine >/dev/null; docker inspect -f '{{.Name}} {{json .NetworkSettings.Networks.appnet.Aliases}} {{json .NetworkSettings.Networks.appnet.DNSNames}}' api api2
 /api ["backend","api.v1"] ["api","backend","api.v1","b051c9fd4705"]
 /api2 ["backend"] ["api2","backend","9289202fc16d"]
@@ -602,7 +602,7 @@ $ docker run -d --name api --network appnet --network-alias backend --network-al
 
 `Aliases` lists what you asked for, and `DNSNames` is the full list: the name first, then the aliases, then the short ID. A dot in an alias is fine, `api.v1`.
 
-```text
+```console
 $ docker run --rm --network appnet alpine nslookup -type=a backend | tail -n +4; docker run --rm --network appnet alpine wget -qO- -T 3 http://api.v1 | grep -o '<title>.*</title>'
 Non-authoritative answer:
 Name:	backend
@@ -631,7 +631,7 @@ explain: The DNS answer holds both addresses and the client connects to one. A s
 
 Addresses are given when a container starts and taken back when it stops, so a container can come back with a different one:
 
-```text
+```console
 $ docker stop catalog >/dev/null; docker run -d --name taker --network appnet alpine sleep 1d >/dev/null; docker start catalog >/dev/null; docker inspect -f '{{.Name}} {{.NetworkSettings.Networks.appnet.IPAddress}}' catalog taker; docker exec client wget -qO- -T 3 http://catalog | grep -o '<title>.*</title>'
 /catalog 172.18.0.6
 /taker 172.18.0.2
@@ -644,14 +644,14 @@ While catalog was stopped, taker started and got `172.18.0.2`, catalog's old add
 
 Containers on the same network reach **every** port of each other. catalog also gets a small TCP server on port 4444, which no image declares and nothing publishes:
 
-```text
+```console
 $ docker exec catalog sh -c 'nc -lk -p 4444 -e echo hello-from-catalog &'; docker exec client nc -w 2 catalog 4444
 hello-from-catalog
 ```
 
 `nc -lk -p 4444 -e echo hello-from-catalog` listens on port 4444 (`-l`), keeps listening after each client (`-k`), and runs `echo` for each connection (`-e`). client connected by name and got the greeting.
 
-```text
+```console
 $ docker exec client sh -c 'nc -zv -w 2 catalog 80; nc -zv -w 2 catalog 4444; nc -zv -w 2 catalog 5555'
 catalog (172.18.0.2:80) open
 catalog (172.18.0.2:4444) open
@@ -661,7 +661,7 @@ catalog (172.18.0.2:4444) open
 
 The node itself also reaches any container directly by address, because it has a route to the subnet (`172.18.0.0/16 dev br-...`):
 
-```text
+```console
 $ curl -s -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' catalog)
 200
 ```
@@ -672,7 +672,7 @@ So `-p` is for clients that are **not** on the network: other machines, and cont
 
 A container on another user-defined network, othernet, gets neither the name nor the address:
 
-```text
+```console
 $ docker network create othernet >/dev/null; docker run -d --name probe --network othernet alpine sleep 1d >/dev/null; docker exec probe wget -qO- -T 3 http://catalog; echo exit $?
 wget: bad address 'catalog'
 exit 1
@@ -680,7 +680,7 @@ exit 1
 
 `bad address 'catalog'`: probe's DNS server only knows the names on othernet, and the name doesn't exist anywhere else, so the lookup failed.
 
-```text
+```console
 $ iptables -t raw -Z PREROUTING; docker exec probe wget -qO- -T 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' catalog); echo exit $?; iptables -t raw -L PREROUTING -v -n
 wget: download timed out
 exit 1
@@ -696,7 +696,7 @@ By address the connection timed out. `iptables -t raw -Z PREROUTING` first set t
 
 A container on the default bridge fares the same:
 
-```text
+```console
 $ docker run -d --name outsider alpine sleep 1d >/dev/null; docker exec outsider wget -qO- -T 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' catalog); echo exit $?; iptables -t raw -L PREROUTING -v -n | grep 172.18
 wget: download timed out
 exit 1
@@ -707,7 +707,7 @@ exit 1
 
 The counter went from 3 to 6. Behind the raw table there is a second barrier in the filter table:
 
-```text
+```console
 $ iptables -S DOCKER | grep DROP
 -A DOCKER ! -i docker0 -o docker0 -j DROP
 -A DOCKER ! -i br-a329c2338f3b -o br-a329c2338f3b -j DROP
@@ -718,7 +718,7 @@ One rule per bridge in the `DOCKER` chain: "anything going **into** this bridge 
 
 To let probe in, connect it to appnet as well:
 
-```text
+```console
 $ docker network connect appnet probe; docker exec probe wget -qO- -T 3 http://catalog | grep -o '<title>.*</title>'; docker exec probe ip -4 -o addr show | grep eth
 <title>Welcome to nginx!</title>
 11: eth0    inet 172.20.0.2/16 brd 172.20.255.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -731,7 +731,7 @@ $ docker network connect appnet probe; docker exec probe wget -qO- -T 3 http://c
 
 `--ip` (and `--ip6` for IPv6) gives a container an address you choose. The `docker run` reference says: "To assign a static IP to containers, you must specify subnet block for the network" (from the docs). On Docker 29.8.1 it works on any user-defined network, even one whose subnet Docker picked:
 
-```text
+```console
 $ docker run -d --name s0 --network appnet --ip 172.18.0.50 alpine sleep 1d >/dev/null; echo exit $?; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' appnet; docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' s0
 exit 0
 172.18.0.0/16
@@ -752,14 +752,14 @@ appnet's subnet was chosen by Docker, and s0 got `172.18.0.50` all the same. The
 
 The comment above the `if` still talks about "networks with user-specified subnets", but the code tests `IsUserDefined()`, so only `bridge`, `host` and `none` refuse static addresses. There is still a good reason to pass `--subnet` when you plan addresses: if the network is ever removed and created again, Docker may pick another subnet, and every `--ip` in your scripts would point outside it. On the lab1 network from before (subnet `10.30.0.0/24`, range `.128/25`, gateway `.254`, auxiliary `.129`):
 
-```text
+```console
 $ docker run -d --name s1 --network lab1 --ip 10.30.0.10 alpine sleep 1d >/dev/null; docker inspect -f '{{json .NetworkSettings.Networks.lab1.IPAMConfig}} {{.NetworkSettings.Networks.lab1.IPAddress}}' s1
 {"IPv4Address":"10.30.0.10"} 10.30.0.10
 ```
 
 `IPAMConfig` records what you asked for, `{"IPv4Address":"10.30.0.10"}`, and `IPAddress` what it got. `.10` lies outside the range, so Docker will never hand it to another container on its own: the usual way to plan a network is a range for dynamic addresses and the rest of the subnet for fixed ones.
 
-```text
+```console
 $ docker run -d --name s2 --network lab1 --ip 10.30.0.10 alpine sleep 1d; echo exit $?; docker ps -a --filter name=s2 --format '{{.Names}} {{.Status}}'
 6e507cea8067c06c8bdc9a43f691dbcde527aa3118a33521be9cbc5d9c6a91fc
 docker: Error response from daemon: failed to set up container networking: Address already in use
@@ -771,7 +771,7 @@ s2 Created
 
 A second container asking for `.10` failed with `Address already in use`, and the status is 125, `docker run`'s code for "the daemon refused". The container was still **created**: its ID was printed before the error, and `docker ps -a` lists it as `Created`. The address is checked only when the container starts. Remove such leftovers, or the name stays taken.
 
-```text
+```console
 $ docker run -d --name s3 --network lab1 --ip 10.40.0.10 alpine sleep 1d; echo exit $?
 docker: Error response from daemon: invalid config for network lab1: invalid endpoint settings:
 no configured subnet contains IP address 10.40.0.10
@@ -782,7 +782,7 @@ exit 125
 
 An address outside every subnet of the network is refused earlier, while the request is checked (`invalid endpoint settings`), and no container is created: no ID was printed.
 
-```text
+```console
 $ docker run -d --name s4 --network lab1 --ip 10.30.0.129 alpine sleep 1d; echo exit $?; docker run -d --name s5 --network lab1 --ip 10.30.0.254 alpine sleep 1d; echo exit $?
 651b2cefd723e7ba24a08472d9f6fe973d90249bdecb8611d065cd50f526d449
 docker: Error response from daemon: failed to set up container networking: Address already in use
@@ -800,7 +800,7 @@ The auxiliary address `.129` and the gateway `.254` are taken as far as Docker i
 
 The docs warn: "If the IP address is no longer available, the container fails to start" (from the docs, `docker network connect` reference). Here is how that happens:
 
-```text
+```console
 $ docker rm -f s0 s2 s3 s4 s5 >/dev/null 2>&1; docker stop s1 >/dev/null; docker run -d --name s6 --network lab1 --ip 10.30.0.10 alpine sleep 1d >/dev/null; docker start s1; echo exit $?; docker ps -a --filter name=s1 --format '{{.Names}} {{.Status}}'
 Error response from daemon: failed to set up container networking: Address already in use
 failed to start containers: s1
@@ -810,7 +810,7 @@ s1 Exited (137) Less than a second ago
 
 s1 was stopped, which gave `10.30.0.10` back. s6 asked for the same address and got it. Starting s1 again failed with `Address already in use`, `docker start` added `failed to start containers: s1` and exited with 1, and s1 stayed `Exited`. The `137` is from the `docker stop` before: `sleep` as PID 1 ignores SIGTERM, so Docker killed it after 10 seconds (*PID 1, init, and graceful shutdown* in [[production]]). A fixed address is reserved only while its container runs. Once s6 is gone, s1 starts with its address again:
 
-```text
+```console
 $ docker rm -f s6 >/dev/null; docker start s1 >/dev/null; docker inspect -f '{{.NetworkSettings.Networks.lab1.IPAddress}}' s1
 10.30.0.10
 ```
@@ -846,7 +846,7 @@ explain: "A stopped container gives its address back. Choosing fixed addresses o
 
 Some of them have a daemon setting that does the same for the default bridge (`--icc`, `--ip-masq`, `--ip`, `--mtu`; see *The default bridge network*). On your own networks you set them per network, as you create it, and you can't change them afterwards:
 
-```text
+```console
 $ docker network update plain; echo exit $?
 docker: unknown command: docker network update
 
@@ -860,7 +860,7 @@ There is no `docker network update`. To change an option, remove the network and
 
 ### The bridge's name
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.name=shopbr0 shopnet >/dev/null; ip -br addr show shopbr0; docker network inspect -f '{{json .Options}}' shopnet
 shopbr0          DOWN           172.18.0.1/16
 {"com.docker.network.bridge.name":"shopbr0"}
@@ -868,13 +868,13 @@ shopbr0          DOWN           172.18.0.1/16
 
 The bridge is `shopbr0` instead of `br-<id>`, and the option is stored in `Options`. A name you choose makes firewall rules and captures easier to read. Two networks can't share a bridge, and Linux limits interface names to 15 characters:
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.name=shopbr0 shopnet2; echo exit $?
 Error response from daemon: cannot create network 7f8857823f3ba3c70776b071649477709486a5ee76582804dd5db4ffc976e710 (shopbr0): conflicts with network 76ad8efe6c30e22be6a559ca5df77634a2b8fe5418c3c3e8ec733dffbe900e06 (shopbr0): networks have same bridge name
 exit 1
 ```
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.name=a-very-long-bridge-name longbr; echo exit $?; docker network ls --filter name=longbr --format '{{.Name}}' | wc -l
 Error response from daemon: numerical result out of range
 exit 1
@@ -885,7 +885,7 @@ The second error is the kernel's: `numerical result out of range` is how Linux r
 
 If a bridge with that name already exists, Docker uses it instead of making one:
 
-```text
+```console
 $ ip link add mybr0 type bridge; ip link set mybr0 up; docker network create -o com.docker.network.bridge.name=mybr0 usernet >/dev/null; ip -br addr show mybr0; docker network rm usernet >/dev/null; ip -br addr show mybr0
 mybr0            UNKNOWN        172.20.0.1/16 fe80::948f:3fff:fe17:4983/64
 mybr0            UNKNOWN        172.20.0.1/16 fe80::948f:3fff:fe17:4983/64
@@ -895,7 +895,7 @@ mybr0            UNKNOWN        172.20.0.1/16 fe80::948f:3fff:fe17:4983/64
 
 ### enable_icc=false: no traffic between containers
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.enable_icc=false noicc >/dev/null; docker run -d --name n1 --network noicc nginx:alpine >/dev/null; docker run -d --name n2 --network noicc alpine sleep 1d >/dev/null; docker exec n2 nslookup -type=a n1 | grep Address: | tail -1; docker exec n2 wget -qO- -T 3 http://n1; echo exit $?
 Address: 172.20.0.2
 wget: download timed out
@@ -904,7 +904,7 @@ exit 1
 
 n2 could still **resolve** n1, because the DNS server answers from the daemon, but the connection to it timed out. The rule that does it:
 
-```text
+```console
 $ b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noicc); iptables -S | grep -- "-i $b -o $b"; curl -s -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.noicc.IPAddress}}' n1)
 -A DOCKER ! -i br-f66fab8d396a -o br-f66fab8d396a -j DROP
 -A DOCKER-FORWARD -i br-f66fab8d396a -o br-f66fab8d396a -j DROP
@@ -913,7 +913,7 @@ $ b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noicc); iptables -S | gr
 
 Next to the usual "nothing comes in from outside" rule in `DOCKER`, the network got a rule in `DOCKER-FORWARD`: anything entering the bridge (`-i`) and leaving through the same bridge (`-o`), that is, from one container to another, is dropped. The node is not a container, so its `curl` still got a `200`. And the containers still reach the world:
 
-```text
+```console
 $ docker exec n2 wget -qO- -T 3 http://172.19.0.2:5000/v2/ ; echo
 {}
 ```
@@ -934,7 +934,7 @@ explain: "The option adds one rule that drops traffic entering and leaving the s
 
 ### enable_ip_masquerade=false: no source NAT
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.enable_ip_masquerade=false nomasq >/dev/null; docker network create plain >/dev/null; iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.22.0.0/16 ! -o br-9d8ea351326c -j MASQUERADE
@@ -946,7 +946,7 @@ $ docker network create -o com.docker.network.bridge.enable_ip_masquerade=false 
 
 Every network gets one `MASQUERADE` rule in the nat table: "traffic from this subnet that leaves through any interface other than its own bridge gets the address of that interface as its source". nomasq's subnet, `172.21.0.0/16`, has none, while plain's `172.22.0.0/16` and the others do. The last rule, for `127.0.0.11`, is not this daemon's: the node is itself a container on a user-defined network, and the Docker that runs it set up its own embedded DNS server in the node's namespace.
 
-```text
+```console
 $ docker run --rm --network plain alpine wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo exit $?; docker run --rm --network nomasq alpine wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo exit $?
 {}exit 0
 wget: download timed out
@@ -955,7 +955,7 @@ exit 1
 
 From plain, the mirror answered `{}`. From nomasq, the request timed out. What left the node:
 
-```text
+```console
 $ (timeout 6 tcpdump -lni eth0 -c 2 'tcp port 5000 and tcp[tcpflags] & tcp-syn != 0' 2>/dev/null &) ; sleep 1; docker run --rm --network nomasq alpine wget -qO- -T 2 http://172.19.0.2:5000/v2/ >/dev/null 2>&1; sleep 3
 10:27:49.577843 IP 172.21.0.2.58840 > 172.19.0.2.5000: Flags [S], seq 3156338196, win 64240, options [mss 1460,sackOK,TS val 3983122612 ecr 0,nop,wscale 7], length 0
 10:27:50.629810 IP 172.21.0.2.58840 > 172.19.0.2.5000: Flags [S], seq 3156338196, win 64240, options [mss 1460,sackOK,TS val 3983123664 ecr 0,nop,wscale 7], length 0
@@ -965,7 +965,7 @@ A capture on the node's `eth0` (`-c 2` stops after two packets, the filter keeps
 
 ### mtu
 
-```text
+```console
 $ docker network create -o com.docker.network.driver.mtu=1400 mtu1400 >/dev/null; docker run --rm --network mtu1400 alpine ip link show eth0 | head -1; ip link show br-$(docker network inspect -f '{{slice .Id 0 12}}' mtu1400) | head -1
 11: eth0@if195: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1400 qdisc noqueue state UP
 194: br-20f97204a04e: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1400 qdisc noqueue state DOWN mode DEFAULT group default
@@ -973,7 +973,7 @@ $ docker network create -o com.docker.network.driver.mtu=1400 mtu1400 >/dev/null
 
 Both the container's `eth0` and the bridge have MTU 1400. Without the option, `Options` stays empty and the interface gets 1500:
 
-```text
+```console
 $ docker network create plain >/dev/null; docker run --rm --network plain alpine ip link show eth0 | head -1; docker network inspect -f '{{json .Options}}' plain
 11: eth0@if319: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
 {}
@@ -982,7 +982,7 @@ $ docker network create plain >/dev/null; docker run --rm --network plain alpine
 
 ### container_iface_prefix
 
-```text
+```console
 $ docker network create -o com.docker.network.container_iface_prefix=lan lannet >/dev/null; docker run -d --name pfx --network lannet alpine sleep 1d >/dev/null; docker network connect plain pfx; docker exec pfx ip -o link show | awk '{print $2}' | grep -E '^(lan|eth)'
 lan0@if198:
 eth0@if199:
@@ -992,7 +992,7 @@ eth0@if199:
 
 ### host_binding_ipv4
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 localpub >/dev/null; docker run -d --name lp --network localpub -p 8080:80 nginx:alpine >/dev/null; docker port lp; docker run -d --name lp2 --network localpub -p 0.0.0.0:8081:80 nginx:alpine >/dev/null; docker port lp2
 80/tcp -> 127.0.0.1:8080
 80/tcp -> 0.0.0.0:8081
@@ -1000,7 +1000,7 @@ $ docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1
 
 On localpub, `-p 8080:80` bound to `127.0.0.1` only, so only the node itself can reach the port. A mapping that names an address, `-p 0.0.0.0:8081:80`, still gets exactly that. The docs' example of this option uses `172.19.0.1`:
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.host_binding_ipv4=172.19.0.1 simple-network >/dev/null; docker run -d --name sn --network simple-network -p 8082:80 nginx:alpine; echo exit $?
 985624875ac5831e7a8bf42b8696169b7e42bb9d0d2c9b8beee4d5c664d697ed
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint sn (70ddc736c75e9c4ecc6574e9f159d2edd2c4b82fe4afa508a1f520cacc2ed08f): failed to bind host port 172.19.0.1:8082/tcp: cannot assign requested address
@@ -1013,7 +1013,7 @@ On this node, `172.19.0.1` is the address of the LAN's gateway, not one of the n
 
 ### inhibit_ipv4
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.inhibit_ipv4=true noaddr >/dev/null; b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noaddr); docker run -d --name na --network noaddr nginx:alpine >/dev/null; ip -4 addr show dev $b; ip route | grep $b; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' noaddr; docker exec na ip route
 172.27.0.0/16 172.27.0.1
 default via 172.27.0.1 dev eth0
@@ -1022,7 +1022,7 @@ default via 172.27.0.1 dev eth0
 
 `ip -4 addr show dev` printed nothing and there is no route for the bridge: the bridge has no IPv4 address. The network still records the gateway `172.27.0.1`, and the container still uses it as its default route. Nothing answers there, so the node can't reach the container:
 
-```text
+```console
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.noaddr.IPAddress}}' na); echo exit $?
 000
 exit 28
@@ -1030,14 +1030,14 @@ exit 28
 
 `curl` gave up after 3 seconds (`-m 3`) with status 28, a timeout. The option is for setups where something else provides the gateway, for example a physical interface you added to the bridge. Giving the bridge the address by hand makes it work:
 
-```text
+```console
 $ b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noaddr); ip addr add 172.27.0.1/16 dev $b; curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.noaddr.IPAddress}}' na)
 200
 ```
 
 ### Wrong values and unknown options
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.enable_icc=no badicc; echo exit $?; docker network create -o com.docker.network.driver.mtu=big badmtu; echo exit $?
 Error response from daemon: failed to parse com.docker.network.bridge.enable_icc value: no (strconv.ParseBool: parsing "no": invalid syntax)
 exit 1
@@ -1047,7 +1047,7 @@ exit 1
 
 The bridge driver parses each value: true/false options with Go's `strconv.ParseBool`, which takes `1`, `t`, `T`, `TRUE`, `true`, `True`, `0`, `f`, `F`, `FALSE`, `false` and `False`, and the MTU with `strconv.Atoi`, which wants a whole number. `no` and `big` are refused.
 
-```text
+```console
 $ docker network create -o com.docker.network.bridge.nosuch=1 -o foo=bar typo >/dev/null; echo exit $?; docker network inspect -f '{{json .Options}}' typo
 exit 0
 {"com.docker.network.bridge.nosuch":"1","foo":"bar"}
@@ -1086,7 +1086,7 @@ explain: The bridge driver only looks at the keys it knows and ignores the rest,
 
 `--label key=value` puts your own metadata on a network, as on containers, images and volumes. Four networks to search through: shop-prod and shop-dev (labels `team=shop` and `env=prod` or `env=dev`), blog (`team=blog`) and backend, an internal network with no labels.
 
-```text
+```console
 $ docker network ls --filter type=custom
 NETWORK ID     NAME        DRIVER    SCOPE
 20f0a729f445   backend     bridge    local
@@ -1097,7 +1097,7 @@ NETWORK ID     NAME        DRIVER    SCOPE
 
 `--filter` (or `-f`) takes `key=value`. `type=custom` keeps the networks you created, `type=builtin` the three predefined ones.
 
-```text
+```console
 $ docker network ls --filter name=shop; docker network ls --filter name=^shop-p --format '{{.Name}}'
 NETWORK ID     NAME        DRIVER    SCOPE
 463f092fb719   shop-dev    bridge    local
@@ -1131,18 +1131,18 @@ An exact match first, then every value is tried with `regexp.MatchString`, which
 
 How several filters combine depends on the key:
 
-```text
+```console
 $ docker network ls --filter label=team=shop --filter label=env=dev --format '{{.Name}}'
 shop-dev
 ```
 
-```text
+```console
 $ docker network ls --filter name=blog --filter name=backend --format '{{.Name}}'
 backend
 blog
 ```
 
-```text
+```console
 $ docker network ls --filter type=custom --filter driver=null --format '{{.Name}}'; echo ---; docker network ls --filter type=builtin --format '{{.Name}}'
 ---
 bridge
@@ -1162,7 +1162,7 @@ The label rule is in `MatchKVList` (from the source, `parse.go`): "returns true 
 
 The `docker network ls` reference says "Multiple filter flags are combined as an `OR` filter. For example, `-f type=custom -f type=builtin` returns both `custom` and `builtin` networks" (from the docs). Here are six runs of that command with the shop and blog networks present:
 
-```text
+```console
 $ for i in 1 2 3 4 5 6; do docker network ls -f type=custom -f type=builtin --format '{{.Name}}' | tr '\n' ' '; echo; done
 bridge host none
 blog bridge none
@@ -1204,14 +1204,14 @@ explain: "Label filters must all match. Two `name` values, by contrast, are comb
 
 ### id, dangling and errors
 
-```text
+```console
 $ docker network ls --filter id=$(docker network inspect -f '{{slice .Id 0 5}}' blog) --format '{{.ID}} {{.Name}}'
 41f9ba4bd23b blog
 ```
 
 The first five characters of blog's ID were enough. `--format '{{.ID}} {{.Name}}'` printed just those two fields.
 
-```text
+```console
 $ docker network ls --filter dangling=true --format '{{.Name}}'
 backend
 blog
@@ -1219,7 +1219,7 @@ shop-dev
 shop-prod
 ```
 
-```text
+```console
 $ docker network ls -f dangling=false --format '{{.Name}}' | tr '\n' ' '; echo; docker network ls -f dangling=true --format '{{.Name}}'
 bridge host none shop
 blog
@@ -1227,13 +1227,13 @@ blog
 
 `dangling=true` lists the networks you created that no running container uses: none of the four had a container at the time. In the second run, with a container `live` running on shop, `dangling=false` listed the predefined networks and shop, and `dangling=true` only blog. `dangling` is missing from the reference's list of filters, but the daemon accepts it: it is in the list of accepted keys at the top of `daemon/network/filter.go`.
 
-```text
+```console
 $ docker network ls --filter nosuch=1; echo exit $?
 Error response from daemon: invalid filter 'nosuch'
 exit 1
 ```
 
-```text
+```console
 $ docker network ls -f 'label!=team' --format '{{.Name}}' | tr '\n' ' '; echo
 Error response from daemon: invalid filter 'label!'
 ```
@@ -1242,7 +1242,7 @@ A key the daemon doesn't know is an error, and so is `label!`, which `docker net
 
 ### Output formats
 
-```text
+```console
 $ docker network ls --format 'table {{.Name}}\t{{.Internal}}\t{{.IPv4}}\t{{.IPv6}}\t{{.Label "team"}}\t{{.CreatedAt}}' --filter type=custom
 NAME        INTERNAL   IPV4      IPV6      team      CREATED AT
 backend     true       true      false               2026-10-01 10:28:22.393564756 +0000 UTC
@@ -1262,7 +1262,7 @@ shop-prod   false      true      false     shop      2026-10-01 10:28:22.2903622
 | `.Label "team"` | One label's value; empty when the network doesn't have it |
 | `.CreatedAt` | When the network was created |
 
-```text
+```console
 $ docker network ls --format json --filter name=blog | jq .
 {
   "CreatedAt": "2026-10-01 10:28:22.364215047 +0000 UTC",
@@ -1279,7 +1279,7 @@ $ docker network ls --format json --filter name=blog | jq .
 
 `--format json` prints a JSON object per network, with every field as a **string**: `"Internal": "false"`, not `false`. Compare with care in `jq` (`select(.Internal == "true")`).
 
-```text
+```console
 $ docker network ls -q --filter type=custom; docker network ls --no-trunc --filter name=blog
 20f0a729f445
 41f9ba4bd23b
@@ -1291,7 +1291,7 @@ NETWORK ID                                                         NAME      DRI
 
 `-q` prints only the short IDs, for use in other commands. `--no-trunc` shows the full 64-character IDs.
 
-```text
+```console
 $ docker network inspect -f '{{.Name}} {{json .Labels}}' shop-prod shop-dev; docker network inspect nosuch; echo exit $?
 shop-prod {"env":"prod","team":"shop"}
 shop-dev {"env":"dev","team":"shop"}
@@ -1306,7 +1306,7 @@ exit 1
 
 `docker network rm` (or `docker network remove`) refuses while a running container uses the network:
 
-```text
+```console
 $ docker run -d --name live --network shop-prod alpine sleep 1d >/dev/null; docker create --name idle --network shop-dev alpine >/dev/null; docker network rm shop-prod; echo exit $?; docker network rm shop-dev; echo exit $?
 Error response from daemon: error while removing network: network shop-prod has active endpoints (name:"live" id:"382e4f066a4a")
 exit status 1
@@ -1317,7 +1317,7 @@ exit 0
 
 The error names the container that is in the way: `live`, with its short ID. The CLI then prints `exit status 1` itself and exits with 1. shop-dev, though, was removed although the container `idle` was created on it. `docker create` attaches nothing yet: a container connects to its networks when it **starts**, and the network's endpoints are what `rm` checks. A stopped container doesn't count either.
 
-```text
+```console
 $ docker network rm blog nosuch backend; echo exit $?
 blog
 Error response from daemon: network nosuch not found
@@ -1328,7 +1328,7 @@ exit 1
 
 Several networks at once: each is tried in turn, the CLI goes on after a failure, prints the name of each network it removed, and exits with 1 if any failed. blog and backend are gone.
 
-```text
+```console
 $ docker network rm -f nosuch; echo exit $?; docker network rm bridge; echo exit $?
 exit 0
 Error response from daemon: bridge is a pre-defined network and cannot be removed
@@ -1354,7 +1354,7 @@ explain: "Only running containers have endpoints. Created and stopped containers
 
 Because stopped containers don't hold their networks, the network can go while the container still refers to it:
 
-```text
+```console
 $ docker network create jobs >/dev/null; docker run --name nightly --network jobs alpine echo done; docker ps -a --filter name=nightly --format '{{.Names}} {{.Status}}'; docker network inspect -f '{{len .Containers}}' jobs
 done
 nightly Exited (0) Less than a second ago
@@ -1363,7 +1363,7 @@ nightly Exited (0) Less than a second ago
 
 `len .Containers` is 0: nightly has exited, so the network has no endpoints.
 
-```text
+```console
 $ docker network prune -f; docker start -a nightly; echo exit $?
 Deleted Networks:
 jobs
@@ -1374,14 +1374,14 @@ exit 1
 
 `docker network prune` removed jobs, and nightly can't start any more: `network e6aa155d... not found`. The container stores the network's **ID**, not only its name:
 
-```text
+```console
 $ docker inspect -f '{{json .NetworkSettings.Networks}}' nightly | jq -c 'to_entries[] | {key, NetworkID: .value.NetworkID}'
 {"key":"jobs","NetworkID":"e6aa155d9e165a65d99f687ae9b5805da8388e0e0b1319525914f50527ffa349"}
 ```
 
 `jq -c 'to_entries[] | {key, NetworkID: .value.NetworkID}'` prints each entry of the map on one line, the network's name with its ID.
 
-```text
+```console
 $ docker network create jobs >/dev/null; docker start -a nightly; echo exit $?
 Error response from daemon: failed to set up container networking: network e6aa155d9e165a65d99f687ae9b5805da8388e0e0b1319525914f50527ffa349 not found
 exit 1
@@ -1389,7 +1389,7 @@ exit 1
 
 A new network called jobs has a new ID, so the container still fails. Disconnect and connect again:
 
-```text
+```console
 $ docker network disconnect jobs nightly; docker network connect jobs nightly; docker start -a nightly; echo exit $?
 done
 exit 0
@@ -1413,7 +1413,7 @@ explain: The container stores the old network's ID. Disconnecting removes that e
 
 `docker network prune` removes every network you created that no running container uses. It asks first; `-f` (`--force`) skips the question. Two filters narrow it:
 
-```text
+```console
 $ docker network create old1 >/dev/null; docker network create --label keep=yes old2 >/dev/null; sleep 3; docker network create fresh >/dev/null; docker network prune -f --filter until=2s
 Deleted Networks:
 old1
@@ -1422,7 +1422,7 @@ old2
 
 `until=2s` pruned only the networks created more than two seconds before: old1 and old2, made three seconds before the prune. fresh was too new. `until` also takes Go durations such as `24h` or `1h30m`, Unix timestamps, and dates such as `2026-10-01T10:00:00` (from the docs).
 
-```text
+```console
 $ docker network prune -f --filter label!=keep; docker network ls --filter type=custom --format '{{.Name}}'
 Deleted Networks:
 fresh
@@ -1432,14 +1432,14 @@ shop-prod
 
 `label!=keep` prunes the networks **without** the label `keep`. fresh went. shop-prod, which has no `keep` label either, stayed, because live is running on it.
 
-```text
+```console
 $ docker network prune -f --filter label=keep; docker network ls --filter type=custom --format '{{.Name}}'
 shop-prod
 ```
 
 `label=keep` would prune only labelled networks; old2 was the only one, and it was already gone, so nothing was printed.
 
-```text
+```console
 $ docker rm -f -v live idle >/dev/null; docker network prune -f; docker network ls --format '{{.Name}}'
 Deleted Networks:
 shop-prod
@@ -1455,7 +1455,7 @@ Once live was removed, a plain prune took shop-prod. The predefined networks are
 
 `docker network create` fails when the network exists, which stops scripts with `set -e` on their second run. Check first:
 
-```text
+```console
 $ docker network prune -f >/dev/null; cat > /root/up.sh <<'X'
 docker network inspect shopnet >/dev/null 2>&1 || docker network create shopnet
 X

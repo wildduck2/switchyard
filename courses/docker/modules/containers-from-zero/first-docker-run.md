@@ -74,7 +74,7 @@ The rest of this lesson watches each step happen.
 
 The `hello-world` image holds one small program that prints a message and exits.
 
-```text
+```console
 $ docker run hello-world
 Unable to find image 'hello-world:latest' locally
 latest: Pulling from library/hello-world
@@ -117,7 +117,7 @@ Read it top to bottom:
 
 Run it again:
 
-```text
+```console
 $ docker run hello-world | head -3
 
 Hello from Docker!
@@ -128,7 +128,7 @@ This message shows that your installation appears to be working correctly.
 
 ### What is left behind
 
-```text
+```console
 $ docker ps -a
 CONTAINER ID   IMAGE         COMMAND    CREATED                  STATUS                              PORTS     NAMES
 2d69100670b2   hello-world   "/hello"   Less than a second ago   Exited (0) Less than a second ago             pedantic_fermi
@@ -145,7 +145,7 @@ c996a9c804a5   hello-world   "/hello"   Less than a second ago   Exited (0) Less
 - **`PORTS`**: published ports, none here (lesson 7, *Publishing a port*).
 - **`NAMES`**: `pedantic_fermi` and `practical_leavitt`. You didn't choose names, so Docker made them up (lesson 5, *Names, interactive shells, and --rm*).
 
-```text
+```console
 $ docker inspect -f 'name={{.Name}} path={{.Path}} args={{.Args}} status={{.State.Status}} exit={{.State.ExitCode}} image={{.Config.Image}}' $(docker ps -aq | tail -1)
 name=/practical_leavitt path=/hello args=[] status=exited exit=0 image=hello-world
 ```
@@ -168,7 +168,7 @@ explain: A container stops when its main process ends, and Docker keeps it unles
 
 `docker events` reports what the daemon does, as it does it (*The events stream* in [[debugging]] covers it in depth). `--since` and `--until` ask for a past window:
 
-```text
+```console
 $ T=$(date +%s); docker run --name steps alpine:3.21 echo hi; docker events --since $T --until $(($(date +%s) + 1)) --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}'
 Unable to find image 'alpine:3.21' locally
 3.21: Pulling from library/alpine
@@ -198,14 +198,14 @@ The client's own output first: `alpine:3.21` isn't local, so it is pulled, and t
 - **`container start steps`**: step 5.
 - **`network disconnect bridge`** and **`container die steps`**: `echo` finished, the network is released, and the container is stopped. There is no `destroy`: step 6, it isn't removed.
 
-```text
+```console
 $ docker ps -a --filter name=steps --format '{{.Names}} {{.Status}}'
 steps Exited (0) Less than a second ago
 ```
 
 ### Step 3: a writable layer of its own
 
-```text
+```console
 $ docker run --name writer alpine sh -c 'echo hello > /hello.txt'; docker diff writer; docker run --rm alpine cat /hello.txt; echo "exit $?"
 A /hello.txt
 cat: can't open '/hello.txt': No such file or directory
@@ -216,7 +216,7 @@ The `writer` container writes `/hello.txt`. `docker diff` lists the changes in a
 
 ### Step 4: a network interface
 
-```text
+```console
 $ docker run --rm alpine sh -c 'ip -4 -o addr show eth0; ip route'
 11: eth0    inet 172.17.0.2/16 brd 172.17.255.255 scope global eth0\       valid_lft forever preferred_lft forever
 default via 172.17.0.1 dev eth0
@@ -255,14 +255,14 @@ explain: Without `-d`, `docker run` streams the container's output. Attaching fi
 
 Anything after the image name replaces the image's default command:
 
-```text
+```console
 $ docker run alpine echo "hello from alpine"
 hello from alpine
 ```
 
 With nothing after the image, the image's default runs:
 
-```text
+```console
 $ docker image inspect -f '{{.Config.Cmd}}' alpine; docker run alpine; echo "exit $?"; docker ps -a -l --format '{{.Command}} {{.Status}}'
 [/bin/sh]
 exit 0
@@ -273,7 +273,7 @@ exit 0
 
 ### An option after the image
 
-```text
+```console
 $ docker run alpine --name box; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "--name": executable file not found in $PATH
 
@@ -299,14 +299,14 @@ explain: Everything after the image is the command and its arguments. `-d` is on
 
 "The `docker container create` (or shorthand: `docker create`) command creates a new container from the specified image, without starting it. When creating a container, the Docker daemon creates a writeable container layer over the specified image and prepares it for running the specified command. The container ID is then printed to `STDOUT`" (from the docs).
 
-```text
+```console
 $ docker create --name two-step alpine echo "created then started"
 30f5960918227e856f5e4acd1d3d44a587582345638d1f36c3dc69642cb216c4
 ```
 
 The 64-hex-digit container ID. Nothing ran yet:
 
-```text
+```console
 $ docker inspect -f '{{.State.Status}}' two-step; docker start -a two-step; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' two-step
 created
 created then started
@@ -317,7 +317,7 @@ exited 0
 
 ### Starting it again
 
-```text
+```console
 $ docker start -a two-step; docker logs two-step
 created then started
 created then started
@@ -326,7 +326,7 @@ created then started
 
 `docker start` runs the **same** container again, with its original command: one more `created then started`. `docker logs` prints everything the container has written over all its runs: twice. A container is not a single run; it is a thing that can run many times.
 
-```text
+```console
 $ docker create --name counter alpine sh -c 'echo x >> /count; wc -l < /count' >/dev/null; docker start -a counter; docker start -a counter; docker start -a counter
 1
 2
@@ -368,7 +368,7 @@ explain: Starting a container again keeps its writable layer. Only a new contain
 
 "Exit code `125` indicates that the error is with Docker daemon itself" (from the docs).
 
-```text
+```console
 $ docker run --foo alpine; echo "exit $?"
 unknown flag: --foo
 
@@ -380,7 +380,7 @@ exit 125
 
 An unknown flag: the CLI refuses it before anything is sent, prints the usage and returns 125. (The docs' example shows an older message, `flag provided but not defined: --foo`.)
 
-```text
+```console
 $ docker run --name counter alpine true; echo "exit $?"
 docker: Error response from daemon: Conflict. The container name "/counter" is already in use by container "a4cce9125b2e9e336587cb0ae6c8b7e36af1f9ce4869648be13e7ab2827bcdf3". You have to remove (or rename) that container to be able to reuse that name.
 
@@ -390,7 +390,7 @@ exit 125
 
 A name that is taken: `counter` exists. The daemon answers `Conflict. The container name "/counter" is already in use by container "a4cc…". You have to remove (or rename) that container to be able to reuse that name.`, 125.
 
-```text
+```console
 $ docker run --pull never busybox:1.36 true; echo "exit $?"
 docker: Error response from daemon: No such image: busybox:1.36
 
@@ -410,7 +410,7 @@ exit 125
 
 "Exit code `126` indicates that the specified contained command can't be invoked" (from the docs).
 
-```text
+```console
 $ docker run alpine /etc; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/etc": is a directory: permission denied
 
@@ -424,7 +424,7 @@ exit 126
 
 "Exit code `127` indicates that the contained command can't be found" (from the docs).
 
-```text
+```console
 $ docker run alpine sleepp 1; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "sleepp": executable file not found in $PATH
 
@@ -436,7 +436,7 @@ A typo: `sleepp` is not in any directory on the container's `PATH`, so `executab
 
 ### Anything else: your command's own code
 
-```text
+```console
 $ docker run alpine sh -c 'exit 3'; echo "exit $?"; docker run alpine false; echo "exit $?"
 exit 3
 exit 1
@@ -446,7 +446,7 @@ exit 1
 
 ### What each failure leaves
 
-```text
+```console
 $ docker ps -a --format '{{.Names}}\t{{.Status}}'
 amazing_maxwell	Exited (1) Less than a second ago
 silly_blackburn	Exited (3) Less than a second ago

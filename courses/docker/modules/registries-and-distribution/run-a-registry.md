@@ -508,7 +508,7 @@ A tag is a file that holds a digest; each repository has link files for the mani
 
 The link files also decide what a repository may serve. Push `alpine:3.22` as `lab/a`, then ask both `lab/a` and `lab/b` for its layer:
 
-```text
+```console
 $ docker tag alpine:3.22 localhost:5000/lab/a:1; docker push -q localhost:5000/lab/a:1 >/dev/null 2>&1; L=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/lab/a/manifests/1 | jq -r '.layers[0].digest'); echo $L; curl -s -o /dev/null -w 'lab/a %{http_code}\n' -I localhost:5000/v2/lab/a/blobs/$L; curl -s -o /dev/null -w 'lab/b %{http_code}\n' -I localhost:5000/v2/lab/b/blobs/$L; curl -s localhost:5000/v2/lab/b/blobs/$L; echo
 sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
 lab/a 200
@@ -546,7 +546,7 @@ storage:
 
 With the `filesystem` driver, everything is plain files, so a copy of the directory is a complete backup. Stop the registry first so no upload is half-written, archive the volume with a throwaway container, and start it again:
 
-```text
+```console
 $ docker stop registry >/dev/null; docker run --rm -v registry-data:/data:ro -v $PWD:/backup busybox tar -C /data -czf /backup/registry.tgz .; docker start registry >/dev/null; ls -l registry.tgz | awk '{print $5, $9}'
 6030586 registry.tgz
 ```
@@ -557,7 +557,7 @@ $ docker stop registry >/dev/null; docker run --rm -v registry-data:/data:ro -v 
 
 To restore, unpack the archive into a new volume, and start a registry on it:
 
-```text
+```console
 $ docker volume create restored >/dev/null; docker run --rm -v restored:/data -v $PWD:/backup busybox tar -C /data -xzf /backup/registry.tgz; docker run -d --name restored -p 5003:5000 -v restored:/var/lib/registry registry:3 >/dev/null; sleep 2; curl -s localhost:5003/v2/_catalog; curl -s localhost:5003/v2/lab/b/tags/list
 {"repositories":["lab/a","lab/b","lab/copy"]}
 {"name":"lab/b","tags":["1","2"]}
@@ -569,7 +569,7 @@ All three repositories and both tags of `lab/b` are back. *The registry HTTP API
 
 The debug server listens on 5001 and is not published. Reach it from inside the container, with the `wget` the image includes:
 
-```text
+```console
 $ docker exec registry wget -qO- localhost:5001/debug/health; echo; docker exec registry wget -qO- localhost:5001/metrics | grep -c '^registry_'
 {}
 443
@@ -580,7 +580,7 @@ $ docker exec registry wget -qO- localhost:5001/debug/health; echo; docker exec 
 
 The request counter, by status code, handler and method:
 
-```text
+```console
 $ docker exec registry wget -qO- localhost:5001/metrics | grep '^registry_http_requests_total'
 registry_http_requests_total{code="200",handler="blob",method="head"} 3
 registry_http_requests_total{code="200",handler="manifest",method="get"} 1
@@ -608,7 +608,7 @@ Every number can be accounted for from this registry's life so far:
 
 The other metrics it describes:
 
-```text
+```console
 $ docker exec registry wget -qO- localhost:5001/metrics | grep '^# HELP registry_' | cut -d' ' -f3 | sort | tr '\n' ' '; echo
 registry_http_in_flight_requests registry_http_request_duration_seconds registry_http_request_size_bytes registry_http_requests_total registry_http_response_size_bytes registry_proxy_hits_total registry_proxy_misses_total registry_proxy_pulled_bytes_total registry_proxy_pushed_bytes_total registry_proxy_requests_total registry_storage_action_seconds registry_storage_cache_errors_total registry_storage_cache_hits_total registry_storage_cache_requests_total
 ```
@@ -623,7 +623,7 @@ The docs on the debug server: "Sensitive information may be available via the de
 
 The `health.file` check fails while a file exists: "You can use this mechanism to bring a registry out of rotation by creating a file" (from the docs). A configuration that turns it on:
 
-```text
+```console
 $ cat health.yml
 version: 0.1
 storage:
@@ -639,7 +639,7 @@ health:
       interval: 1s
 ```
 
-```text
+```console
 $ docker run -d --name drain -v $PWD/health.yml:/etc/distribution/config.yml:ro registry:3 >/dev/null; sleep 2; IP=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' drain); curl -s -w ' %{http_code}\n' http://$IP:5001/debug/health; docker exec drain touch /tmp/drain; sleep 2; curl -s -w ' %{http_code}\n' http://$IP:5001/debug/health; curl -s -o /dev/null -w '/v2/ %{http_code}\n' http://$IP:5000/v2/
 {} 200
 {"/tmp/drain":"file exists"} 503

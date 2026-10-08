@@ -336,7 +336,7 @@ A stock `nginx:alpine`, with `site:1` mounted over its web root, serves **`<h1>v
 
 The site and the server change separately: a new page is a new `site` image, with its own digest, through any registry, cache or signature check, and nginx stays the stock image.
 
-```text
+```console
 $ docker image rm site:1; docker image prune -af | tail -1; docker image ls site -q
 Error response from daemon: conflict: unable to delete site:1 (must be forced) - container 5c7a8cca9ebb is using its referenced image 9292b51c1d9c
 Total reclaimed space: 8.967MB
@@ -349,7 +349,7 @@ Total reclaimed space: 8.967MB
 
 `site/index.html` now says `v2`. Build it as `site:1` again, and restart `web`:
 
-```text
+```console
 $ docker build -q -t site:1 . | cut -c1-19; docker restart -t 0 web >/dev/null; sleep 1; wget -qO- localhost:8080; docker inspect web -f '{{range .Mounts}}{{.Name}}{{end}}'; docker image ls site
 sha256:1048f6d52f80
 <h1>v1</h1>
@@ -362,7 +362,7 @@ site:1   1048f6d52f80         11kB         2.77kB
 - **`<h1>v1</h1>`**: the restart mounted the same snapshot as before. The mount was resolved once, when `web` was created.
 - **`site:1`**: the name in `.Mounts` hasn't changed, though it names another image now.
 
-```text
+```console
 $ docker rm -f web >/dev/null; docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/usr/share/nginx/html nginx:alpine >/dev/null; sleep 1; wget -qO- localhost:8080; docker image ls site
 <h1>v2</h1>
 IMAGE    ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -392,7 +392,7 @@ explain: "Remove web and run it again, or better, tag the new build site:2 and r
 
 The same site, from the start, and the two ways to remove an image:
 
-```text
+```console
 $ docker image ls site; docker ps --format '{{.Names}} {{.Image}}'; docker image rm site:1
 IMAGE    ID             DISK USAGE   CONTENT SIZE   EXTRA
 site:1   b7da3713d2ff         11kB         2.77kB
@@ -403,7 +403,7 @@ Error response from daemon: conflict: unable to delete site:1 (must be forced) -
 - **`web nginx:alpine`**: the container's own image is `nginx:alpine`; `site:1` is only mounted.
 - **`conflict: … container b1567c5bf023 is using its referenced image b7da3713d2ff`**: `image rm` refuses.
 
-```text
+```console
 $ docker image prune -af | grep -vE 'alpine|busybox' | cut -c1-90; docker image ls site -q | wc -l
 Deleted Images:
 deleted: sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
@@ -478,7 +478,7 @@ Why the two disagree. `image rm` checks every container's mounts (from the sourc
 
 What the running container makes of it:
 
-```text
+```console
 $ docker restart -t 0 web >/dev/null; for i in 1 2 3 4; do wget -qO- localhost:8080 2>/dev/null && break; sleep 0.5; done; docker inspect web -f '{{range .Mounts}}{{.Name}}{{end}}'
 <h1>v1</h1>
 site:1
@@ -487,7 +487,7 @@ site:1
 - **`<h1>v1</h1>`** after a restart: the mount's snapshot and the layers under it are still there.
 - **`site:1`**: `.Mounts` still names it.
 
-```text
+```console
 $ docker rm -f web >/dev/null; docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/usr/share/nginx/html nginx:alpine; echo "exit $?"
 Unable to find image 'nginx:alpine' locally
 alpine: Pulling from library/nginx
@@ -510,14 +510,14 @@ exit 125
 
 `traefik/whoami` is a single Go program on an empty base, with no shell. An image mount brings one in:
 
-```text
+```console
 $ docker run -d --name who --mount type=image,source=busybox:1.37-musl,target=/tools traefik/whoami:v1.11 >/dev/null; docker exec who sh
 OCI runtime exec failed: exec failed: unable to start container process: exec: "sh": executable file not found in $PATH
 ```
 
 - **`exec: "sh": executable file not found in $PATH`**: there is no `sh` in `whoami`'s image.
 
-```text
+```console
 $ docker exec -e PATH=/tools/bin who sh -c 'ls /; ps -o pid,comm | head -3'
 dev
 etc
@@ -537,7 +537,7 @@ PID   COMMAND
 
 `busybox:1.37-musl` works because its BusyBox is linked statically: it needs nothing from the container. The `glibc` variant:
 
-```text
+```console
 $ docker run -d --name who2 --mount type=image,source=busybox:1.37-glibc,target=/tools traefik/whoami:v1.11 >/dev/null; docker exec who2 /tools/bin/sh; echo "exit $?"
 exec /tools/bin/sh: no such file or directory
 exit 255
@@ -545,7 +545,7 @@ exit 255
 
 - **`exec /tools/bin/sh: no such file or directory`**, **`exit 255`**: the file is there, as the next command shows; what is missing is something it needs.
 
-```text
+```console
 $ S=$(docker inspect -f '{{range .Mounts}}{{.Source}}{{end}}' who2); ls -l $S/bin/sh | sed "s|$S|<mount>|"; ls $S/lib | head -3; docker run --rm --mount type=image,source=busybox:1.37-glibc,target=/g busybox:latest sh -c 'strings /g/bin/sh | grep -m1 ld-'; docker exec -e PATH=/tools/bin who ls /lib
 -rwxr-xr-x  406 root     root       1119808 Sep 26  2024 <mount>/bin/sh
 ld-linux-aarch64.so.1
@@ -566,7 +566,7 @@ ls: /lib: No such file or directory
 
 The long syntax of `volumes:`, with `type: image`, and `image.subpath` for a folder:
 
-```text
+```console
 $ docker compose version; cat compose.yaml; docker image ls busybox:1.37-musl -q | wc -l; docker compose --progress quiet up -d; echo "exit $?"; docker image ls busybox:1.37-musl -q | wc -l; docker exec app-app-1 /tools/echo from the image
 Docker Compose version v5.5.1
 services:
@@ -589,7 +589,7 @@ from the image
 - **`0`**, then **`1`**: `busybox:1.37-musl` was not on the node; `docker compose up` pulled it, as it pulls the services' images. `docker run` doesn't.
 - **`exit 0`**, and **`from the image`**: `/tools/echo` is BusyBox's `bin/echo`.
 
-```text
+```console
 $ docker compose config | sed -n '/volumes:/,/networks:/p'
     volumes:
       - type: image

@@ -513,7 +513,7 @@ The collector marks what tags reach. Deleting a tag's index leaves its children,
 
 Deleting an index removed the index and nothing it lists. Its children are manifests of their own, still in the repository, and a plain collection marks every manifest it finds. `--delete-untagged` marks only manifests that a tag reaches, directly or through an index. A dry run, with the `marking` lines filtered out:
 
-```text
+```console
 $ docker exec registry registry garbage-collect --dry-run --delete-untagged /etc/distribution/config.yml 2>/dev/null | grep -v marking
 lab/c
 lab/d
@@ -572,7 +572,7 @@ func unmarkReferencedManifest(manifestArr []ManifestDel, markSet map[digest.Dige
 
 A manifest whose digest ended up in the mark set, from anywhere in the registry, is not deleted. Now for real:
 
-```text
+```console
 $ docker stop registry >/dev/null; docker run --rm --volumes-from registry registry:3 garbage-collect --delete-untagged /etc/distribution/config.yml 2>/dev/null | grep -e 'marked'; docker start registry >/dev/null; sleep 1; docker exec registry du -sh /var/lib/registry; curl -s -o /dev/null -w 'old lab/d %{http_code}\n' -I $(cat accept.txt) localhost:5000/v2/lab/d/manifests/$(cat old.txt); docker pull -q localhost:5000/team/app:1; docker rmi -f localhost:5000/team/app:1 >/dev/null
 13 blobs marked, 10 blobs and 4 manifests eligible for deletion
 6.5M	/var/lib/registry
@@ -588,7 +588,7 @@ localhost:5000/team/app:1
 
 `lab/d`'s old manifest survived because the mark set holds **digests, for the whole registry**: `lab/e` and `lab/f` tag the same busybox manifest. Its layer links in `lab/d` were removed, because they are checked per repository, when that repository is walked. The same thing in a smaller registry, with `lab/d`, `lab/e` and `lab/g`:
 
-```text
+```console
 $ curl -s localhost:5000/v2/lab/d/tags/list; cat old.txt; crane digest --insecure localhost:5000/lab/e:1
 {"name":"lab/d","tags":["1"]}
 sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83
@@ -597,7 +597,7 @@ sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83
 
 `lab/d:1` is now alpine, and the old digest **`365a051f…`** is the digest of `lab/e:1`. Collect with `--delete-untagged`, filtering the blob lines and the repository names:
 
-```text
+```console
 $ docker stop registry >/dev/null; docker run --rm --volumes-from registry registry:3 garbage-collect --delete-untagged /etc/distribution/config.yml 2>/dev/null | grep -v -e 'marking blob' -e '^lab/[a-z]$'; docker start registry >/dev/null
 lab/d: marking manifest sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 lab/e: marking manifest sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83
@@ -613,7 +613,7 @@ lab/d: layer link eligible for deletion: sha256:d2482869a6b838d3b4c9cad0c8085c06
 3. **`lab/e`** and **`lab/g`** mark `365a051f…`, which is tagged there.
 4. **`0 manifests eligible`**: `365a051f…` is in the mark set now, so it is kept in `lab/d`. The two links in `lab/d` are deleted anyway.
 
-```text
+```console
 $ O=$(cat old.txt); sleep 1; curl -s -o /dev/null -w 'manifest %{http_code}\n' -I -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/lab/d/manifests/$O; for b in $(crane manifest --insecure localhost:5000/lab/e:1 | jq -r '.config.digest, .layers[].digest'); do curl -s -o /dev/null -w "$b %{http_code}\n" -I localhost:5000/v2/lab/d/blobs/$b; done; crane pull --insecure localhost:5000/lab/d@$O d.tar 2>&1 | cut -c1-200
 manifest 200
 sha256:d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927 404
@@ -646,19 +646,19 @@ explain: "Deleting an index deletes only the index. Run the collector again with
 
 Tools delete with the same request. `lab/e` and `lab/f` each have tags `1` and `2` on one manifest:
 
-```text
+```console
 $ crane delete --insecure localhost:5000/lab/e:1; curl -s localhost:5000/v2/lab/e/tags/list
 {"name":"lab/e","tags":["2"]}
 ```
 
-```text
+```console
 $ skopeo delete --tls-verify=false docker://localhost:5000/lab/f:1; curl -s localhost:5000/v2/lab/f/tags/list
 {"name":"lab/f","tags":[]}
 ```
 
 `crane delete` of `lab/e:1` left tag `2`. `skopeo delete` of `lab/f:1` left nothing. The registry's access log shows why:
 
-```text
+```console
 $ docker logs registry 2>&1 | grep -E '^[0-9.]+ - - .*"(DELETE|GET /v2/lab/f/manifests)'
 172.17.0.1 - - [05/Oct/2026:04:33:28 +0000] "DELETE /v2/lab/e/manifests/1 HTTP/1.1" 202 0 "" "crane/(devel) go-containerregistry/(devel)"
 172.17.0.1 - - [05/Oct/2026:04:33:28 +0000] "GET /v2/lab/f/manifests/1 HTTP/1.1" 200 610 "" "skopeo/1.20.1"
@@ -679,7 +679,7 @@ Stopping the registry stops pulls too. The other way is **read-only** mode (from
 
 The setting is a map, `storage.maintenance.readonly.enabled`. As a variable, the whole map is given as JSON:
 
-```text
+```console
 $ docker rm -f registry >/dev/null; docker run -d --name registry -p 5000:5000 -v gcdata:/var/lib/registry -e 'REGISTRY_STORAGE_MAINTENANCE_READONLY={"enabled": true}' registry:3 >/dev/null; sleep 2; curl -si -X POST localhost:5000/v2/lab/x/blobs/uploads/ | tr -d '\r'; curl -s -o /dev/null -w 'DELETE %{http_code}\n' -X DELETE localhost:5000/v2/team/app/manifests/1; curl -s -o /dev/null -w 'GET %{http_code}\n' $(cat accept.txt) localhost:5000/v2/team/app/manifests/1
 HTTP/1.1 405 Method Not Allowed
 Allow: GET, HEAD
@@ -713,7 +713,7 @@ The manifest route adds `PUT` and `DELETE` only when the registry is writable (f
 
 What `docker push` prints:
 
-```text
+```console
 $ docker tag busybox localhost:5000/lab/ro:1; docker push localhost:5000/lab/ro:1; echo "exit $?"; docker rmi localhost:5000/lab/ro:1 >/dev/null
 The push refers to repository [localhost:5000/lab/ro]
 55d2dadd4bbc: Unavailable
@@ -726,7 +726,7 @@ exit 1
 
 The variable that names the key directly does not work:
 
-```text
+```console
 $ docker rm -f registry >/dev/null; docker run -d --name registry -p 5000:5000 -v gcdata:/var/lib/registry -e REGISTRY_STORAGE_MAINTENANCE_READONLY_ENABLED=true registry:3 >/dev/null; sleep 2; docker ps -a --filter name=^registry$ --format '{{.Status}}'; docker logs registry 2>&1 | grep -m1 panic
 Exited (2) 2 seconds ago
 panic: readonly config key must contain additional keys
@@ -762,7 +762,7 @@ panic: readonly config key must contain additional keys
 
 Uploads that never finish leave files in the repository's `_uploads` directory. The registry removes them itself, with **upload purging** (from the docs): "a background process that periodically removes orphaned files from the upload directories of the registry. Upload purging is enabled by default." It has four settings, `enabled`, `age`, `interval` and `dryrun`, and the docs mark all four required. Give only some:
 
-```text
+```console
 $ docker rm -f registry >/dev/null; docker run -d --name registry -p 5000:5000 -v gcdata:/var/lib/registry -e 'REGISTRY_STORAGE_MAINTENANCE_UPLOADPURGING={"enabled": true, "age": "1h"}' registry:3 >/dev/null; sleep 2; docker ps -a --filter name=^registry$ --format '{{.Status}}'; docker logs registry 2>&1 | grep -m1 panic
 Exited (2) 2 seconds ago
 panic: Unable to parse upload purge configuration: interval missing
@@ -788,7 +788,7 @@ Uploads older than 168 hours, a week, are removed every 24 hours. The first run 
 		log.Infof("Starting upload purge in %s", jitter)
 ```
 
-```text
+```console
 $ docker rm -f registry >/dev/null; docker run -d --name registry -p 5000:5000 -v gcdata:/var/lib/registry registry:3 >/dev/null; sleep 2; docker logs registry 2>&1 | grep -o 'msg="Starting upload purge in [^"]*"'; curl -s -o /dev/null -X POST localhost:5000/v2/lab/c/blobs/uploads/; docker exec registry find /var/lib/registry/docker/registry/v2/repositories/lab/c/_uploads -type f
 msg="Starting upload purge in 42m0s"
 /var/lib/registry/docker/registry/v2/repositories/lab/c/_uploads/01a10a54-92ae-7b4d-9f19-cc82d5582e26/hashstates/sha256/0
