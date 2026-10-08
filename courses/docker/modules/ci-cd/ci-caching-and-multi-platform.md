@@ -2,7 +2,7 @@
 id: ci-caching-and-multi-platform
 title: Caching and multi-platform builds in CI
 summary: "A CI job starts on a fresh machine with an empty builder, so without help it rebuilds every layer on every run. Learn where a workflow can keep BuildKit's cache between runs, the GitHub Actions cache and a registry, and what each costs; why pull requests from forks cannot write cache; and three ways to build for several platforms in Actions, emulation, cross-compilation and one native runner per platform, including Docker's reusable workflow that does the last for you."
-minutes: 28
+minutes: 30
 objectives:
   - Keep build cache between CI runs with the gha and registry backends, and choose mode, scope and when to export
   - Know what cache mounts and the gha backend's limits mean for CI
@@ -156,6 +156,21 @@ like the fix for the other.
 
 When that matters, the `buildkit-cache-dance` action copies such directories into the Actions cache after a build and back into the builder before the next one. Otherwise, arrange the Dockerfile so that dependencies are a layer of their own, which the backends do cache.
 
+```quiz
+id: ci-mount-vs-layers
+question: "On a fresh builder reading `cache-max`, one build reports `CACHED steps: 1` and, in the same build, `sees 0 file(s) in the cache mount`. Which part failed?"
+options:
+  - text: "Neither: the layer cache worked and a cache mount is simply not part of it, since `mode=max` exports layers and a mount is not a layer"
+    correct: true
+  - text: "The cache backend partly failed - `mode=max` should have exported the mount and did not"
+    why: "`mode=max` exports every stage's layers. A mount has no layer to export, so there is nothing for it to have missed."
+  - text: "The mount was exported but its files were evicted by the registry's garbage collection"
+    why: "The files were never anywhere else: back on the original builder the mount still had everything it accumulated."
+  - text: "The fresh builder restored the mount but the `ARG` change invalidated it"
+    why: "An `ARG` change re-runs the `RUN`; it does not empty a cache mount, as the original builder's run shows."
+explain: "That is the practical sting: in a CI log, \"the cache mount was empty\" and \"the cache did not work\" look identical, and the fixes have nothing in common. For the mount, either use `buildkit-cache-dance` to carry the directory through the Actions cache, or restructure the Dockerfile so dependencies are a layer of their own - because layers *are* cached."
+```
+
 ## Several platforms
 
 The multi-platform module built for several platforms on one machine. In Actions, there are three ways to do it:
@@ -175,6 +190,21 @@ With cross-compilation, the workflow is the one you have, with a `platforms` inp
           platforms: linux/amd64,linux/arm64
           push: true
           tags: acme/web:latest
+```
+
+```quiz
+id: ci-multiplatform-ways
+question: "A Node.js project needs `linux/amd64` and `linux/arm64` images from GitHub Actions, and build time matters. Which of the three ways fits?"
+options:
+  - text: "Native runners, one job per platform merged at the end: it is the fast option for *any* language, at the price of more jobs to write"
+    correct: true
+  - text: "Cross-compilation from `FROM --platform=$BUILDPLATFORM`, the fast and simple choice"
+    why: "It is fast, but it needs a toolchain that cross-compiles - Go's or Rust's. A Node install builds native modules for the target."
+  - text: "Emulation with `setup-qemu-action` and both platforms in one `platforms` input, since it is one job"
+    why: "It is the simplest to write and the slowest to run: every arm64 `RUN` goes through QEMU, often ten times slower."
+  - text: "Emulation, because cross-compilation and native runners cannot produce a single multi-platform tag"
+    why: "Both can; native runners merge per-platform digests into one index at the end."
+explain: "The axis to notice is what each one costs. Emulation costs run time and nothing else. Cross-compilation costs nothing at run time but demands a language that can do it. Native runners cost workflow complexity - a job per platform plus a merge - and buy speed regardless of language."
 ```
 
 ## One runner per platform
