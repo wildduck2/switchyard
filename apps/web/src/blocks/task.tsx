@@ -73,8 +73,13 @@ export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) 
             </Button>
           </Confirm>
         )}
-        {!exam && !state?.ok && !state?.skipped && !ready && (
-          <Button variant="ghost" className="ms-auto gap-1.5 text-muted-foreground" onClick={() => onResult({ ok: false, skipped: true })}>
+        {!exam && !state?.ok && !state?.skipped && (!ready || (state?.tries ?? 0) > 0) && (
+          <Button
+            variant="ghost"
+            className="ms-auto gap-1.5 text-muted-foreground"
+            title={ready ? "Moves on without passing, and the lesson stops waiting for it" : "The sandbox is not running, so this cannot be checked yet"}
+            onClick={() => onResult({ ok: false, skipped: true })}
+          >
             <SkipForwardIcon className="size-4" />
             Skip for now
           </Button>
