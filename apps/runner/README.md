@@ -27,7 +27,7 @@ always accepted, so no `--origin` is needed.
 | --- | --- |
 | `--port <n>` | port on `127.0.0.1` (default 4839) |
 | `--origin <url>` | also accept the app from this origin, repeatable |
-| `--app-url <url>` | app address used in the pairing link (default `http://localhost:5173`) |
+| `--app-url <url>` | app address used in the pairing link (default: the `--origin`, if exactly one is given, else `http://localhost:5173`) |
 | `--memory <MiB>` | memory per sandbox node (default: the profile's) |
 | `--cpus <n>` | CPUs per sandbox node (default: the profile's) |
 | `--ports <list>` | node 1 ports published on `127.0.0.1`, e.g. `8080-8089,9090` |
