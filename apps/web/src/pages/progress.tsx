@@ -10,7 +10,6 @@ import { Confirm } from "@/blocks/confirm"
 import { ProgressRing, useCourseProgress } from "@/blocks/status"
 
 function CourseStats({ course }: { course: Course }) {
-  const scroll = useScrollable<HTMLDivElement>("Progress by module")
   const p = useCourseProgress(course)
   const rows = useProgress((s) =>
     course.modules
@@ -42,6 +41,7 @@ function CourseStats({ course }: { course: Course }) {
         }
       }),
   )
+  const scroll = useScrollable<HTMLDivElement>("Progress by module", rows)
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-5">
       <div className="flex items-center gap-4">

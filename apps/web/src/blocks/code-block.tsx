@@ -35,7 +35,7 @@ function useHighlighted(code: string, lang: string) {
  * on screen instead of at the width of the widest row of some table further down.
  */
 function OutputRun({ lines }: { lines: string[] }) {
-  const scroll = useScrollable<HTMLDivElement>("Output")
+  const scroll = useScrollable<HTMLDivElement>("Output", lines)
   return (
     <div
       {...scroll}
@@ -76,12 +76,12 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   // a page without a sandbox has nothing to run commands in
   const noSandbox = useContext(SandboxReqContext) === null
   const isConsole = lang === "console" || lang === "shellsession"
-  // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
-  const htmlBody = useScrollable<HTMLDivElement>("Code")
-  const plainBody = useScrollable<HTMLPreElement>("Code")
   const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole && !noSandbox
   const ready = sb.ready && runner.nodeReady(node ?? 1)
   const html = useHighlighted(code, isConsole ? "" : lang)
+  // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
+  const htmlBody = useScrollable<HTMLDivElement>("Code", html)
+  const plainBody = useScrollable<HTMLPreElement>("Code", code)
   const commands = isConsole ? consoleCommands(code) : code
   const label = title ?? (isConsole ? "Terminal" : canRun ? "Shell" : lang || "Code")
 

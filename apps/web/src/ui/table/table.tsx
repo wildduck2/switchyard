@@ -11,7 +11,7 @@ const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableE
   const direction = useDirection(dir as IDirection.Kind)
   // the wrapper is what scrolls when a table is wider than its column, and a table's cells are not
   // focusable, so without this the columns past the edge cannot be reached with a keyboard
-  const scroll = useScrollable<HTMLDivElement>("Table")
+  const scroll = useScrollable<HTMLDivElement>("Table", props.children)
   return (
     <div
       {...scroll}
