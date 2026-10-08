@@ -10,7 +10,7 @@ import net from "node:net"
 
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
-import { type Docker, DockerError, demux, type RawStream, tarFiles } from "./docker"
+import { type Docker, DockerError, demux, type RawStream, streamDemux, tarFiles } from "./docker"
 import type { LoadedProfile } from "./profiles"
 
 export const LABEL = "dev.switchyard"
@@ -194,6 +194,23 @@ export class Sandbox extends EventEmitter {
     }
   }
 
+  /**
+   * Stream a running container's output into the log, a line at a time.
+   *
+   * Preparing the image installs every tool a profile needs and can run for many minutes on a
+   * first start. Without this the app shows one line for the whole of it and nothing to say
+   * whether it is working or stuck, so the lines go to the app as they arrive.
+   */
+  private async follow(id: string) {
+    const res = await this.docker.request("GET", `/containers/${id}/logs?stdout=1&stderr=1&follow=1`, { timeoutMs: 3_600_000 })
+    if (!res.body) return
+    const stream = streamDemux()
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      for (const line of stream.push(chunk)) this.log(line)
+    }
+    for (const line of stream.rest()) this.log(line)
+  }
+
   private async prepareImage(lp: LoadedProfile) {
     const p = lp.profile
     const tag = `switchyard-sandbox-${p.name}:${lp.hash}`
@@ -221,8 +238,10 @@ export class Sandbox extends EventEmitter {
         await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
+      const following = this.follow(tmp.Id).catch(() => {})
       // a first build downloads every tool the profile installs, which takes a long time on a slow link
       const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 3_600_000 })
+      await following
       if (wait.StatusCode !== 0) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${tmp.Id}/logs?stdout=1&stderr=1&tail=20`))
         const tail = (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n")

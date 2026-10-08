@@ -1,5 +1,5 @@
 import { EraserIcon, ExternalLinkIcon, RotateCcwIcon, TerminalIcon, Trash2Icon, XIcon } from "lucide-react"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
@@ -21,6 +21,42 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/**
+ * The runner's log while a sandbox is being prepared.
+ *
+ * There is no terminal to show yet, and pulling the base image and building the nodes is the
+ * slowest thing the runner does, so the output is the only thing that says what is taking the
+ * time. It follows the tail unless the reader has scrolled up to look at something.
+ */
+function LogStream({ lines, message }: { lines: string[]; message?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  useEffect(() => {
+    const el = box.current
+    if (el && stick.current && lines.length) el.scrollTop = el.scrollHeight
+  }, [lines])
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+        <StatusDot tone="busy" />
+        <span className="truncate">{message || "Preparing the sandbox"}</span>
+      </div>
+      <div
+        ref={box}
+        onScroll={() => {
+          const el = box.current
+          if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+        }}
+        className="min-h-0 flex-1 overflow-auto p-3"
+      >
+        <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
+          {lines.length ? lines.join("\n") : "Waiting for the runner's first line…"}
+        </pre>
+      </div>
+    </div>
   )
 }
 
@@ -155,21 +191,14 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           )}
         </div>
       </header>
-      {sb.ready || (sb.state.status === "connected" && busy) ? (
+      {sb.ready ? (
         <div className="relative min-h-0 flex-1">
           <Suspense fallback={<div className="h-full bg-card" />}>
             <Terminal key={`${node}:${epoch}`} node={node} />
           </Suspense>
-          {busy && (
-            <div className="absolute inset-0 flex items-center justify-center bg-card/80 text-sm backdrop-blur-[1px]">
-              {/* the words are the page's job where the page has a status panel; here, only the dot */}
-              <span className="inline-flex items-center gap-2 text-muted-foreground">
-                <StatusDot tone="busy" />
-                {guide && (sb.state.sandbox.message ?? sb.label)}
-              </span>
-            </div>
-          )}
         </div>
+      ) : sb.state.status === "connected" && busy ? (
+        <LogStream lines={sb.state.logs} message={sb.state.sandbox.message} />
       ) : guide ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
           <div>
