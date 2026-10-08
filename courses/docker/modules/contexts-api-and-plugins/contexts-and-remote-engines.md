@@ -2,7 +2,7 @@
 id: contexts-and-remote-engines
 title: Contexts and remote engines
 summary: "The docker command can drive any engine it can reach, not only the one on your machine. Learn to point it at another host over SSH, to save those endpoints as contexts you switch between, and exactly which setting wins when a flag, an environment variable and the current context disagree."
-minutes: 19
+minutes: 28
 objectives:
   - Run commands against another host's engine over SSH with `-H` or `DOCKER_HOST`
   - Create, switch, inspect and remove contexts
@@ -51,6 +51,15 @@ Host node2
   ControlPersist yes
 ```
 
+Ten `docker --context node2 info` calls, before and after adding that:
+
+```text
+ten commands, one SSH connection each:   1.5s
+ten commands, with ControlMaster:        0.7s
+```
+
+About 80ms a command on a connection to a container on the same machine. Across a real network, where the handshake is the slow part, the gap is wider - and it is the reason a script that runs twenty remote `docker` commands feels slow when nothing is actually slow.
+
 ## Contexts
 
 Typing `-H ssh://…` every time gets old, and a TLS endpoint needs three certificate paths too. A **context** saves an endpoint under a name:
@@ -82,7 +91,38 @@ The `*` marks the current context. `docker context use` writes `currentContext` 
 | `docker context rm node2` | remove it; refused while it is current, unless `-f` |
 | `docker context export node2` / `import` | move a context, TLS files included, to another machine |
 
-Contexts live in `~/.docker/contexts/meta/<sha256 of the name>/meta.json`, and their certificates in `~/.docker/contexts/tls/`.
+Contexts live in `~/.docker/contexts/meta/<sha256 of the name>/meta.json`, and their certificates in `~/.docker/contexts/tls/`. There is not much to a context:
+
+```console
+$ docker context inspect node2 | jq -c '.[0] | {Name, Metadata, Endpoints, TLSMaterial: (.TLSMaterial|keys), Storage}'
+{"Name":"node2","Metadata":{"Description":"the second node"},"Endpoints":{"docker":{"Host":"ssh://root@node2","SkipTLSVerify":false}},"TLSMaterial":[],"Storage":{"MetadataPath":"/root/.docker/contexts/meta/15b18a72…","TLSPath":"/root/.docker/contexts/tls/15b18a72…"}}
+$ cat $(docker context inspect node2 -f '{{.Storage.MetadataPath}}')/meta.json
+{"Name":"node2","Metadata":{"Description":"the second node"},"Endpoints":{"docker":{"Host":"ssh://root@node2","SkipTLSVerify":false}}}
+```
+
+An `ssh://` context is that one line of JSON - no secret in it, because the secret is your SSH key, which stays where it is. `TLSMaterial` is empty, and the `TLSPath` directory is not created until something puts certificates there. That is why the next section's TLS export is a different matter entirely.
+
+The two commands in that table that have something to say for themselves:
+
+```console
+$ docker context rm staging
+context "staging" is in use, set -f flag to force remove
+$ docker context rm -f staging
+staging
+$ docker context show
+default
+```
+
+Forcing the removal of the *current* context leaves you on `default`, rather than on nothing. And `--from` copies an endpoint without retyping it:
+
+```console
+$ docker context create node2b --from node2 --description "a copy"
+node2b
+$ docker context ls --format '{{.Name}}	{{.Description}}	{{.DockerEndpoint}}'
+default  Current DOCKER_HOST based configuration  unix:///var/run/docker.sock
+node2    node two, over ssh                       ssh://root@node2
+node2b   a copy                                   ssh://root@node2
+```
 
 "TLS files included" is the row worth proving, because it decides whether an exported context is
 something you can email or something you have to treat as a secret. Exporting a mutual-TLS
@@ -137,6 +177,45 @@ When several settings are present, the first one found wins:
 The client takes the engine from the first setting it finds, from the command line down to the local socket.
 ```
 
+Every row of that table, measured against three engines - the current context set to `staging`, which points at node3, a context `node2`, and node1's own socket:
+
+```console
+$ docker info -f '{{.Name}}'
+node3
+$ DOCKER_CONTEXT=node2 docker info -f '{{.Name}}'
+node2
+$ DOCKER_HOST=unix:///var/run/docker.sock DOCKER_CONTEXT=node2 docker info -f '{{.Name}}'
+node1
+$ DOCKER_HOST=unix:///var/run/docker.sock DOCKER_CONTEXT=node2 docker --context node2 info -f '{{.Name}}'
+node2
+$ DOCKER_HOST=unix:///var/run/docker.sock docker -H ssh://root@node2 info -f '{{.Name}}'
+node2
+```
+
+Three different engines from the same command, decided entirely by what was set. The third line is the one to remember: a `DOCKER_HOST` in a profile beat a `DOCKER_CONTEXT` set deliberately on the command line.
+
+`--context` and `-H` are the two that cannot be combined, and the client refuses rather than choosing:
+
+```console
+$ docker --context node2 -H ssh://root@node2 ps
+conflicting options: cannot specify both --host and --context
+```
+
+`docker context show` follows the same rules, which makes it the quickest way to see what is in effect:
+
+```text
+plain                   staging
+DOCKER_CONTEXT=node2    node2
+DOCKER_HOST set         default
+```
+
+With `DOCKER_HOST` set it prints `default`, not `staging` - the context is not being used, so the client reports the one that reads `DOCKER_HOST`. And a `DOCKER_CONTEXT` naming something that does not exist fails every command, with the hashed path it looked in:
+
+```console
+$ DOCKER_CONTEXT=nosuch docker info
+Failed to initialize: unable to resolve docker endpoint: context "nosuch": context not found: open /root/.docker/contexts/meta/9e62f93e…/meta.json: no such file or directory
+```
+
 `DOCKER_HOST` beats the current context, and the client says so when you switch:
 
 ```console
@@ -173,6 +252,33 @@ placeholder: docker context create …
 ## Compose, buildx and the rest
 
 Every tool built on the client follows the context: `docker --context node2 compose up -d` creates the project on node2 from a compose file on your machine, and `docker buildx build` sends the build context to node2's builder. Keep in mind what runs where. Image names, volumes and **bind-mount paths are node2's**: `./data:/data` in a compose file mounts a directory on node2, not the one beside your compose file.
+
+That one is worth seeing, because nothing about it looks wrong. A project on node1 with a `./data` directory that has a file in it, brought up through a context pointing at node2:
+
+```console
+$ ls ./data
+from-node1.txt
+$ docker --context node2 compose up -d
+ Container ctxdemo-web-1 Started
+$ docker --context node2 compose logs web        # the container ran `ls /data`
+$ ssh node2 ls -a /root/lab/ctx/proj/data
+.  ..
+$ ssh node2 docker ps --format '{{.Names}}'
+ctxdemo-web-1
+$ docker ps --format '{{.Names}}'
+```
+
+The container's `ls /data` printed nothing, because node2's daemon created `/root/lab/ctx/proj/data` as an empty directory at that same path on node2 and mounted that. The compose file was read on node1; the path in it was resolved on node1 into an absolute path, and then used on node2. Nothing failed, nothing warned, and the file the service was supposed to read is still sitting on the other machine.
+
+Relative paths are the trap because they look local. A named volume, or a path you have deliberately created on the remote host, is what works.
+
+```mistakes
+- **A relative bind mount through a remote context.** The path is resolved locally and used remotely, so the daemon creates an empty directory on the other host and mounts that - no warning, and the file you meant to mount stays on your machine.
+- **A `DOCKER_HOST` left in a shell profile.** It beats both `DOCKER_CONTEXT` and the current context, so every command goes to one engine whatever you select. `env | grep DOCKER_` first.
+- **Reading `docker context ls` as what is in effect.** The `*` marks the stored current context; a variable can override it. `docker context show` follows the real rules.
+- **Emailing an exported TLS context.** The archive carries the client private key and no passphrase. An `ssh://` context is one line of JSON and safe to share; a TLS one is a credential for root on that daemon.
+- **Expecting `docker context rm` to work on the current context.** It refuses without `-f`, and forcing it leaves you on `default`.
+```
 
 ## Practice
 

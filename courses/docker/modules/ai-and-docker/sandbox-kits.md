@@ -4772,7 +4772,7 @@ $ kit-tck inspect --format json localhost:5000/lab/labtool:1.2.0 | jq -c ".resul
 ["labtool@1.2.0"]
 ```
 
- `paths(scalars)` lists the path to every leaf value, and `map(tostring) | join(".")` writes each as a dotted string, a quick map of any JSON document.
+`paths(scalars)` lists the path to every leaf value, and `map(tostring) | join(".")` writes each as a dotted string, a quick map of any JSON document.
 
 ### A layout on disk
 

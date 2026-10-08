@@ -2,7 +2,7 @@
 id: signing-and-verification
 title: Signing and verification
 summary: "A digest says what an image is; a signature says who stands behind it. Sign images and attestations with cosign and a key pair, verify them before anything runs, and run exactly the digest you verified. Then verify an image signed keylessly by a CI workflow, sign and verify with Notation and a trust policy, and copy an image without leaving its signatures behind."
-minutes: 20
+minutes: 32
 objectives:
   - Sign an image by digest with cosign and a key pair, and verify it before running it
   - Sign an attestation, such as a VEX document, and verify it
@@ -59,10 +59,79 @@ digest=$(crane digest localhost:5000/lab/web:1)
 cosign sign --yes --key cosign.key --signing-config offline.json -a stage=release localhost:5000/lab/web@$digest
 ```
 
-- **Sign the digest.** Given a tag, cosign warns that it may sign a different image than you meant, and that support for tags will be removed. It signs the digest the tag points to at that moment, either way.
+- **Sign the digest.** Given a tag, cosign says so at length, and signs the digest the tag points to at that moment anyway:
+
+  ```console
+  $ cosign sign --yes --key cosign.key --signing-config offline.json localhost:5000/lab/web:1
+  WARNING: Image reference localhost:5000/lab/web:1 uses a tag, not a digest, to identify the image to sign.
+      This can lead you to sign a different image than the intended one. Please use a
+      digest (example.com/ubuntu@sha256:abc123...) rather than tag
+      (example.com/ubuntu:latest) for the input to cosign. The ability to refer to
+      images by tag will be removed in a future release.
+  ```
+
 - **`-a key=value`** adds annotations to the signed payload, such as the stage or the build number, which a verifier can require.
 
-The signature is a manifest of its own, with the image as its `subject`: a referrer, as [[registries-and-distribution]] showed with oras. Its one layer is a Sigstore bundle, `application/vnd.dev.sigstore.bundle.v0.3+json`, holding the signature and what verifying it needs. `registry:3` has no referrers API, so cosign lists it under the fallback tag `sha256-<digest>`. Signatures from cosign 2, or from cosign 3 with `--new-bundle-format=false`, use a tag of their own instead, `sha256-<digest>.sig`. `cosign tree IMAGE` lists what is attached.
+Signing the digest prints two words, `Signing artifact...`, and pushes the result.
+
+### What a signature is, in the registry
+
+The signature is a manifest of its own, with the image as its `subject`: a referrer, as [[registries-and-distribution]] showed with oras. `cosign tree` is the quickest look at it:
+
+```console
+$ cosign tree localhost:5000/lab/web:1
+📦 Supply Chain Security Related artifacts for an image: localhost:5000/lab/web:1
+└── 🔗 https://sigstore.dev/cosign/sign/v1 artifacts via OCI referrer: localhost:5000/lab/web@sha256:013599de…
+   └── 🍒 sha256:767a0f30…
+```
+
+`registry:3` serves referrers through the fallback tag `sha256-<digest>`, and the thing under that tag is an **index** listing them, not a signature:
+
+```console
+$ crane ls localhost:5000/lab/web
+1
+sha256-119c1352c91d782f4517622458e07c0d76fb78abd51d659345a8db119a16af34
+$ crane manifest localhost:5000/lab/web:sha256-119c1352… | jq -c '{mediaType, manifests: [.manifests[] | {mediaType, artifactType, size}]}'
+{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","artifactType":"application/vnd.oci.empty.v1+json","size":877}]}
+```
+
+One level down is the signature itself, and this is where the Sigstore media type appears:
+
+```console
+$ crane manifest localhost:5000/lab/web@sha256:013599de… | jq -c '{artifactType, config: .config.mediaType, subject: .subject.digest, layers: [.layers[] | {mediaType, size}]}'
+{"artifactType":"application/vnd.dev.sigstore.bundle.v0.3+json","config":"application/vnd.oci.empty.v1+json","subject":"sha256:119c1352c91d782f4517622458e07c0d76fb78abd51d659345a8db119a16af34","layers":[{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","size":683}]}
+$ crane manifest localhost:5000/lab/web@sha256:013599de… | jq -c .annotations
+{"dev.sigstore.bundle.content":"dsse-envelope","dev.sigstore.bundle.predicateType":"https://sigstore.dev/cosign/sign/v1","org.opencontainers.image.created":"2026-10-08T14:01:09Z"}
+```
+
+`subject` is the image's digest, the config is the empty descriptor every artifact-style manifest uses, and the one layer is a 683-byte Sigstore bundle. The image it is about has layers of 4123084 and 113 bytes, so signing costs the registry well under a thousandth of what the image does.
+
+Reading that bundle shows what a cosign 3 signature actually is:
+
+```console
+$ crane blob localhost:5000/lab/web@sha256:767a0f30… | jq -r 'keys[]'
+dsseEnvelope
+mediaType
+verificationMaterial
+$ crane blob localhost:5000/lab/web@sha256:767a0f30… | jq -r .dsseEnvelope.payload | base64 -d | jq -c .
+{"_type":"https://in-toto.io/Statement/v1","subject":[{"digest":{"sha256":"119c1352c91d…"},"annotations":{"stage":"release"}}],"predicateType":"https://sigstore.dev/cosign/sign/v1","predicate":{}}
+```
+
+A signature is an in-toto statement with an **empty predicate** - the same envelope an attestation uses, saying nothing about the image beyond "I signed this digest". The `-a stage=release` is in there as an annotation on the subject, which is why a verifier can require it. The next section on attestations is the same machinery with the predicate filled in.
+
+One trap: `cosign triangulate` still exists, is deprecated, and names a tag that is not there.
+
+```console
+$ cosign triangulate localhost:5000/lab/web:1
+Command "triangulate" is deprecated, instead you can use:
+  - "oras discover" will show referring artifacts that exist
+  - "cosign tree" will show referring artifacts and old image references
+localhost:5000/lab/web:sha256-119c1352….sig
+$ crane manifest localhost:5000/lab/web:sha256-119c1352….sig
+Error: fetching manifest …: MANIFEST_UNKNOWN: manifest unknown; unknown tag=sha256-119c1352….sig
+```
+
+The `.sig` suffix is cosign 2's layout. A script built on `triangulate` therefore reports a missing signature for an image that is signed - use `cosign tree` or `oras discover`.
 
 ## Verifying
 
@@ -72,6 +141,7 @@ WARNING: Skipping tlog verification is an insecure practice that lacks transpare
 
 Verification for localhost:5000/lab/web:1 --
 The following checks were performed on each of these signatures:
+  - The specified annotations were verified.
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
   - The signatures were verified against the specified public key
@@ -80,12 +150,32 @@ The following checks were performed on each of these signatures:
 
 The checks go to standard error and the signed payloads, as JSON, to standard output. `--insecure-ignore-tlog=true` accepts signatures that no log recorded (the list claims a log was checked offline; none was). Without it, cosign 3 wants a log entry and fails with `not enough verified log entries from transparency log: 0 < 1`. The other failures:
 
-| Situation | cosign verify says |
-| --- | --- |
-| no signature at all | `no signatures found` |
-| signed with another key | `accepted signatures do not match threshold, Found: 0, Expected 1` |
-| signed, but without the required annotation | `missing or incorrect annotation` |
-| the tag was moved to another image after signing | `no signatures found` |
+| Situation | cosign verify says | exit |
+| --- | --- | --- |
+| verified | the checks above | 0 |
+| no signature at all | `Error: no signatures found` | 10 |
+| signed with another key | `Error: no matching attestations: failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1` | 1 |
+| signed, but without the required annotation | `Error: no matching attestations: missing or incorrect annotation` | 1 |
+| no log entry, without `--insecure-ignore-tlog` | `Error: no matching attestations: failed to verify log inclusion: not enough verified log entries from transparency log: 0 < 1` | 1 |
+| the image is not in the registry | a registry error | 11 |
+| the tag was moved to another image after signing | `Error: no signatures found` | 10 |
+
+The exit codes are worth reading: cosign distinguishes "nothing is signed here" (10) and "no such image" (11) from "a signature was found and rejected" (1). A deploy gate that only checks for non-zero treats an unsigned image and a tampered one the same, which is usually fine - but a build that reports them differently tells you whether to go and sign something or go and worry.
+
+The moved tag is worth seeing, because it is the failure the next paragraph is about:
+
+```console
+$ crane tag localhost:5000/lab/web:other 1          # someone moves the tag
+$ crane digest localhost:5000/lab/web:1
+sha256:fdfba3374d76c1d0eaeca983d63838abf5ecdddead25f4466aa276d6a3099b3b
+$ cosign verify --key cosign.pub --insecure-ignore-tlog=true localhost:5000/lab/web:1; echo $?
+Error: no signatures found
+10
+$ cosign verify --key cosign.pub --insecure-ignore-tlog=true localhost:5000/lab/web@sha256:a5a8fdb3…; echo $?
+0
+```
+
+The signature did not break; the tag stopped naming the image it was made for. The digest still verifies, and always will.
 
 A verified tag is only safe if the tag still points to the same digest when the image is pulled, and a tag can move between the two commands. Resolve the digest once, verify that, and run that:
 
@@ -116,7 +206,26 @@ cosign attest --yes --key cosign.key --signing-config offline.json --type openve
 cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type openvex localhost:5000/lab/web@$digest | jq -r .payload | base64 -d | jq .predicate
 ```
 
-`attest` wraps the document in an in-toto statement whose subject is the digest, signs it, and pushes it as another referrer. `--type` names the predicate: `openvex`, `spdxjson`, `cyclonedx`, `slsaprovenance`, `vuln`, or a URL of your own. `verify-attestation` checks the signature and prints the signed envelope, whose `payload` is base64. Asked for a type that is not there, it lists what it found:
+`attest` wraps the document in an in-toto statement whose subject is the digest, signs it, and pushes it as another referrer. `--type` names the predicate: `openvex`, `spdxjson`, `cyclonedx`, `slsaprovenance`, `vuln`, or a URL of your own. `verify-attestation` checks the signature and prints the signed envelope, whose `payload` is base64:
+
+```console
+$ cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type openvex localhost:5000/lab/web@$digest 2>/dev/null | jq -r .payload | base64 -d | jq -c '{_type, predicateType, subjectName: .subject[0].name, subjectDigest: .subject[0].digest.sha256[0:19]}'
+{"_type":"https://in-toto.io/Statement/v0.1","predicateType":"https://openvex.dev/ns","subjectName":"localhost:5000/lab/web","subjectDigest":"a5a8fdb3f1227caed73"}
+$ … | jq -c .predicate.statements[0]
+{"justification":"vulnerable_code_not_in_execute_path","products":[{"@id":"pkg:oci/web"}],"status":"not_affected","vulnerability":{"name":"CVE-2024-0000"}}
+```
+
+The VEX document came back out of the envelope unchanged, with the image's name and digest attached to it and a signature over the whole thing. Both referrers are now on the image, and `oras discover` shows them side by side:
+
+```console
+$ oras discover --plain-http --format tree localhost:5000/lab/web@$digest
+localhost:5000/lab/web@sha256:de2b36ab7b8bf9f878c272bc3e39d7d8aa7c1907dbc2b9c98cfbee3f9bf339bc
+└── application/vnd.oci.empty.v1+json
+    ├── sha256:896abdeea9449c436419c2a36a004b5bca9fbb248349154e4d47b0879f928f90
+    └── sha256:f153b82da94760aaae311f3e5a4ffe545dc3a1444e96cd67c5dcf6b87b98d62f
+```
+
+Neither the tree nor the index says which is the signature and which is the VEX statement - the `artifactType` at that level is the empty descriptor for both, and the predicate type is an annotation one manifest deeper. `cosign tree` labels them, and both of its entries read `https://sigstore.dev/cosign/sign/v1`, so the way to tell them apart is to ask `verify-attestation` for a type. Asked for a type that is not there, it lists what it found:
 
 ```text
 none of the attestations matched the predicate type: spdxjson, found: https://sigstore.dev/cosign/sign/v1,https://openvex.dev/ns
@@ -233,6 +342,8 @@ pattern: '^cosign verify(?=.* --key(=| )release\.pub( |$))(?=.* (-a|--annotation
 ```
 
 ```mistakes
+- **Finding a signature with `cosign triangulate`.** It is deprecated and names the cosign 2 tag `sha256-<digest>.sig`, which a cosign 3 signature does not create, so the lookup fails on an image that is signed. Use `cosign tree` or `oras discover`.
+- **Treating every non-zero `cosign verify` the same.** 10 is nothing signed, 11 is no such image, 1 is a signature that was found and rejected.
 - **Verifying a tag and running it later.** Verify the digest and run the same digest.
 - **Signing a tag.** cosign signs whatever the tag points to right then; pass the digest you built.
 - **A private key in the repository.** Use a secret store or a KMS key, or sign keylessly in CI.

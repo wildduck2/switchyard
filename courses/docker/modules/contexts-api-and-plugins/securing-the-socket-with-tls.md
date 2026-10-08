@@ -2,7 +2,7 @@
 id: securing-the-socket-with-tls
 title: Protecting a remote daemon with TLS
 summary: "Some tools cannot use SSH and need the daemon on a TCP port. Unprotected, that port gives root on the host to anyone who reaches it. Learn to make a small certificate authority, give the daemon a server certificate and each client its own, and connect with flags, variables or a context, reading the errors that each missing piece produces."
-minutes: 28
+minutes: 34
 objectives:
   - Explain what an unprotected TCP socket exposes, and when SSH is the simpler choice
   - Create a CA, a server certificate and a client certificate with openssl
@@ -112,6 +112,43 @@ openssl x509 -req -days 365 -sha256 -in client.csr -CA ca.pem -CAkey ca-key.pem 
   -CAcreateserial -out cert.pem -extfile client.cnf
 chmod 0400 ca-key.pem server-key.pem key.pem
 ```
+
+That leaves six files, three of them keys that nothing else may read:
+
+```console
+$ ls -l *.pem
+-r--------   3272   ca-key.pem
+-rw-r--r--   1822   ca.pem
+-rw-r--r--   1801   cert.pem
+-r--------   3272   key.pem
+-rw-r--r--   1826   server-cert.pem
+-r--------   3272   server-key.pem
+```
+
+The three certificates differ only in their extensions, and those extensions are the whole design. Read them back rather than trusting the recipe:
+
+```console
+$ for f in ca server-cert cert; do openssl x509 -in $f.pem -noout -subject -issuer \
+    -ext keyUsage,extendedKeyUsage,subjectAltName,basicConstraints; done
+subject=CN=lab CA
+issuer=CN=lab CA
+X509v3 Basic Constraints: critical
+    CA:TRUE
+X509v3 Key Usage: critical
+    Certificate Sign, CRL Sign
+subject=CN=node2
+issuer=CN=lab CA
+X509v3 Subject Alternative Name:
+    DNS:node2
+X509v3 Extended Key Usage:
+    TLS Web Server Authentication
+subject=CN=node1
+issuer=CN=lab CA
+X509v3 Extended Key Usage:
+    TLS Web Client Authentication
+```
+
+The CA is its own issuer - that is what self-signed means - and it is the only one of the three with `CA:TRUE`. The other two share an issuer, `CN=lab CA`, and differ in one line: `TLS Web Server Authentication` against `TLS Web Client Authentication`. Only node2's carries a `subjectAltName`.
 
 Three details decide whether this works later:
 
@@ -238,6 +275,20 @@ node2
 node2
 ```
 
+```console
+$ docker context ls --format '{{.Name}}  {{.DockerEndpoint}}'
+default  unix:///var/run/docker.sock
+node2-tls  tcp://node2:2376
+$ docker context inspect node2-tls -f '{{json .Endpoints.docker}}'
+{"Host":"tcp://node2:2376","SkipTLSVerify":false}
+$ find ~/.docker/contexts/tls -type f
+~/.docker/contexts/tls/9b90b955ae84.../docker/ca.pem
+~/.docker/contexts/tls/9b90b955ae84.../docker/key.pem
+~/.docker/contexts/tls/9b90b955ae84.../docker/cert.pem
+```
+
+The three files were **copied** there, not referenced - `md5sum` of the original `ca.pem` and the stored one gives one hash for both - so `/root/lab/tls` can be moved or deleted and the context keeps working. The directory is named for a hash of the context's name, and `docker context rm node2-tls` takes the copies with it. Since those copies include a key that is root on node2, `~/.docker` deserves the same care as the lab directory.
+
 `Name=node2` is the whole point: this is node1's CLI reporting node2's daemon, over a socket that
 is open to the network and still refuses everyone without a certificate from the right CA. The
 three forms are interchangeable - the context is only a stored copy of the same four values, which
@@ -251,6 +302,17 @@ Each missing piece has its own error, measured on your nodes:
 | No client certificate, or one from another CA | `remote error: tls: certificate required` |
 | A name not in the server's certificate | `x509: cannot validate certificate for 172.21.0.3 because it doesn't contain any IP SANs` |
 | The wrong CA certificate on the client | `x509: certificate signed by unknown authority` |
+
+The last two are worth seeing whole, because the first half of each line is the same and the diagnosis is in the tail:
+
+```console
+$ docker -H tcp://172.19.0.4:2376 --tlsverify --tlscacert ca.pem --tlscert cert.pem --tlskey key.pem info
+error during connect: Get "https://172.19.0.4:2376/v1.56/info": tls: failed to verify certificate: x509: cannot validate certificate for 172.19.0.4 because it doesn't contain any IP SANs
+$ docker -H tcp://node2:2376 --tlsverify --tlscacert other/ca.pem --tlscert cert.pem --tlskey key.pem info
+error during connect: Get "https://node2:2376/v1.56/info": tls: failed to verify certificate: x509: certificate signed by unknown authority
+```
+
+Both say `tls: failed to verify certificate`, and both are the *client* refusing - no `remote error:` prefix, so node2 never got a say. The first is the `subjectAltName` bullet from earlier, reached by connecting to the same daemon by address instead of by name: `DNS:node2` does not cover `172.19.0.4`, and the phrase to recognise is `doesn't contain any IP SANs`. The second is a client holding the wrong CA certificate, which is the mirror image of the `tls: certificate required` case above - there the daemon could not place the client's certificate, here the client cannot place the daemon's.
 
 ```quiz
 id: tls-files

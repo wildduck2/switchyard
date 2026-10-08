@@ -940,7 +940,9 @@ Where AppArmor is supported, Docker sets the profile `docker-default`, and `unco
 			} else {
 				appArmorProfile = defaultAppArmorProfile
 			}
-``` A privileged container keeps its namespaces, and nothing else separates it from the node ([[security]]).
+```
+
+A privileged container keeps its namespaces, and nothing else separates it from the node ([[security]]).
 
 `-it`:
 

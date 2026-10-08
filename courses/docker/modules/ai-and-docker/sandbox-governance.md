@@ -452,7 +452,7 @@ $ sbx create --deny-network ads.example.com claude .
 $ sbx run --deny-network ads.example.com claude
 ```
 
- `--deny-network` is repeatable (it arrived in v0.38.0), and "Safe under centralized governance because a local deny can only narrow, never widen, egress" (from the help). `--profile` picks a **governance profile**, a set of organization policies the admin attaches to a named profile. `sbx policy profile ls` lists them:
+`--deny-network` is repeatable (it arrived in v0.38.0), and "Safe under centralized governance because a local deny can only narrow, never widen, egress" (from the help). `--profile` picks a **governance profile**, a set of organization policies the admin attaches to a named profile. `sbx policy profile ls` lists them:
 
 ```console
 $ sbx policy profile ls --help

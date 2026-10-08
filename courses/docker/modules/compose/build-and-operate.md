@@ -2,12 +2,13 @@
 id: build-and-operate
 title: Building and operating services
 summary: Compose is also where images get built during development, and where you run the stack day to day. Learn the `build` section, when Compose rebuilds and when it does not, scaling services, one-off commands with `run`, and the operations commands that replace a dozen `docker` invocations.
-minutes: 20
+minutes: 32
 objectives:
   - Build service images with `build`, including context, target and build arguments
   - Know when `up` rebuilds, and force it with `--build`
   - Scale services with `--scale` and with `scale` in the file
   - Operate a stack with `exec`, `run --rm`, `logs`, `restart`, `stop`, `start`, `top` and `ls`
+  - "Explain why `stop` and `restart` take ten seconds, and the two ways to fix it"
 sources:
   - title: "Compose file reference: build"
     url: https://docs.docker.com/reference/compose-file/build/
@@ -75,6 +76,40 @@ $ docker compose up -d --build && curl -s localhost:8113/
 rebuilt
 ```
 
+The lines Compose prints say which it did. A plain `up -d` with nothing to do reports the containers as `Running` and touches neither:
+
+```console
+$ docker compose up -d
+ Container builddemo-worker-1  Running
+ Container builddemo-api-1  Running
+$ docker compose up -d --build
+ Image builddemo-api:dev  Built
+ Container builddemo-worker-1  Running
+ Container builddemo-api-1  Recreate
+ Container builddemo-api-1  Recreated
+ Container builddemo-api-1  Starting
+ Container builddemo-api-1  Started
+```
+
+`Built`, then `Recreate` for the one service whose image changed and `Running` for the one it did not - Compose recreates a container when its image is new, so `--build` and the restart come together.
+
+Without `image:`, the built image is named `<project>-<service>` with the tag `latest`, and that is the one case where `down` can clean up after itself:
+
+```console
+$ docker compose -p noimage up -d
+ Image noimage-api  Built
+ Container noimage-api-1  Creating
+$ docker image ls --format '{{.Repository}}:{{.Tag}}' | grep noimage
+noimage-api:latest
+$ docker compose -p noimage down --rmi local
+ Network noimage_default  Removing
+ Image noimage-api:latest  Removed
+ Dangling images  Removed
+ Network noimage_default  Removed
+```
+
+`--rmi local` removes only images with no `image:` name of their own, which is why `builddemo-api:dev` survives a `down --rmi local` in the first project and `noimage-api:latest` does not.
+
 ```quiz
 id: when-build
 question: You edit the source of a service that has `build:` and run `docker compose up -d`. What happens?
@@ -98,10 +133,47 @@ builddemo-worker-2
 builddemo-worker-3
 ```
 
-Two things to know:
+Two things to know, and both are visible.
 
-- `--scale` is not remembered. The next plain `docker compose up -d` goes back to the number in the file (one) and removes the extra containers. Put `scale: 3` in the service to make it stick.
-- A scaled service cannot publish a fixed host port: three containers cannot all own port 8080. Publish a range, or put a proxy in front.
+**`--scale` is not remembered.** The next plain `docker compose up -d` goes back to the number in the file and says so:
+
+```console
+$ docker compose up -d
+ Container builddemo-worker-3  Removed
+ Container builddemo-worker-2  Stopped
+ Container builddemo-worker-2  Removing
+ Container builddemo-worker-2  Removed
+$ docker compose ps --format '{{.Name}}' | sort
+builddemo-api-1
+builddemo-worker-1
+```
+
+No flag, no warning, two containers gone. `scale: 3` on the service makes it stick, and then a plain `up -d` brings up three.
+
+**A scaled service cannot publish a fixed host port.** `scale: 2` on the `api` service, which publishes `8113:8000`:
+
+```console
+$ docker compose -f c4.yaml up -d
+ Container builddemo-api-2  Starting
+Error response from daemon: failed to set up container networking: driver failed programming
+external connectivity on endpoint builddemo-api-2 (0a9fba488a2e…): Bind for 0.0.0.0:8113 failed:
+port is already allocated
+$ echo $?
+1
+$ docker compose -f c4.yaml ps --format '{{.Name}}  {{.State}}'
+builddemo-api-1  running
+builddemo-worker-1  running
+```
+
+The first replica took the port and the second could not, so `up` exits 1 with a partially started project - the failure is per container, not a refusal up front. A published **range** is the fix, and note which replica gets which port:
+
+```console
+$ docker compose -f c5.yaml up -d && docker compose -f c5.yaml ps --format '{{.Name}}  {{.Ports}}'
+builddemo-api-1  0.0.0.0:8114->8000/tcp, [::]:8114->8000/tcp
+builddemo-api-2  0.0.0.0:8113->8000/tcp, [::]:8113->8000/tcp
+```
+
+`ports: ["8113-8114:8000"]` gives each replica one port from the range, assigned in no particular order - `api-1` got 8114 here. Nothing outside can predict which, which is why the usual answer is a proxy in front rather than a range.
 
 ## Day-to-day commands
 
@@ -117,9 +189,73 @@ Two things to know:
 | `docker compose ls` | all running projects on this host |
 | `docker compose down --rmi local` | also remove images the project built without an `image:` name |
 
-`exec` needs the service running; `run` starts a fresh container, named like `builddemo-api-run-3f2a...`, which is exactly right for migrations, tests and admin shells. Add `--rm` or those containers pile up.
+Run against a project with one `api` and three `worker` replicas, that table looks like this:
 
-A `restart:` key per service works like `docker run --restart`, and `restart: unless-stopped` or `always` is the usual production choice.
+```console
+$ docker compose exec api sh -c 'pwd; ls'
+/srv
+index.html
+$ docker compose ps worker --format '{{.Name}}  {{.ID}}'
+builddemo-worker-1  1bcbc565ea13
+builddemo-worker-2  a963003b28fc
+builddemo-worker-3  dfbcda0f2979
+$ docker compose exec worker hostname
+1bcbc565ea13
+$ docker compose exec --index 2 worker hostname
+a963003b28fc
+$ docker compose exec --index 9 worker hostname
+service "worker" is not running container #9
+$ docker compose logs --tail 2 worker
+worker-3  | working
+worker-1  | working
+worker-1  | working
+worker-2  | working
+$ docker compose top api
+SERVICE  #   UID   PID      PPID     C   STIME  TTY  TIME      CMD
+api      1   root  2680985  2680961  0   13:35  ?    00:00:00  python -m http.server 8000
+$ docker compose ls
+NAME                STATUS              CONFIG FILES
+builddemo           running(4)          /root/lab/compose/bo/compose.yaml
+```
+
+A container's hostname is its own ID, so `hostname` is how you prove which replica answered: with no `--index` it is replica **1**, and an index that does not exist is refused by number. `logs` prefixes each line with `<service>-<index>` and interleaves the replicas in the order lines arrive, not by replica. `top` is a table per service with the host's PIDs - `docker compose top` with no service does every container in the project. And `compose ls` carries a `CONFIG FILES` column, which is how you find the file a project you did not start was built from.
+
+`exec` needs the service running, and says so with an exit code a script can use:
+
+```console
+$ docker compose stop api
+$ docker compose exec api true
+service "api" is not running
+$ echo $?
+1
+```
+
+`run` starts a fresh container, named like `builddemo-api-run-86644e92bc13`, which is exactly right for migrations, tests and admin shells - and it passes the container's exit status back:
+
+```console
+$ docker compose run --rm api python -c 'import sys; sys.exit(3)'
+$ echo $?
+3
+```
+
+That is what makes `compose run` usable as a test step in CI. Two things about it to keep in mind: without `--rm` the containers pile up under names you did not choose, and a `run` container **does not publish the service's ports** - `ps` shows `8000/tcp` with no host side, because `run` is for one-off work rather than for joining the stack. Pass `--service-ports` when you do want them.
+
+### Why `restart` takes ten seconds
+
+```console
+$ docker compose restart worker
+restart worker   10.4s
+$ docker compose restart api
+restart api      10.3s
+$ docker compose restart -t 1 api
+   with -t 1      1.3s
+```
+
+Neither service is slow to start; both are slow to **stop**. `docker stop`, and so `restart` and `down`, sends `SIGTERM`, waits ten seconds, then sends `SIGKILL`. A process running as PID 1 does not die from a signal whose disposition is the kernel default - that protection exists so an init process cannot be killed by accident - so a `sh -c 'while true; ...'` loop and `python -m http.server`, neither of which installs a handler, both sit there until the ten seconds are up.
+
+Two fixes, and they are the ones [[production]] and the capstone use: handle `SIGTERM` in the application, which is what `signal.signal(signal.SIGTERM, …)` in the capstone's API is for, or shorten the wait with `-t`/`--timeout` or `stop_grace_period:` in the file. Ten seconds per container is nothing in development and a long outage in a rolling deployment.
+
+A `restart:` key per service works like `docker run --restart`, and `restart: unless-stopped` or `always` is the usual production choice. It is unrelated to the `restart` command above, which is one of Compose's less fortunate name collisions.
 
 ### `-T`, and a help text that disagrees with itself
 
@@ -197,7 +333,9 @@ pattern: '^docker compose up (?=.*(-d|--detach)( |$))(?=.*--build( |$))(?=.*--sc
 - **Editing code and running `up -d`** without `--build`, then debugging the old image.
 - **Relying on `--scale`** surviving the next `up`. Put `scale:` in the file.
 - **`docker compose run` without `--rm`**, collecting one-off containers.
-- **Publishing a fixed port on a scaled service.**
+- **Publishing a fixed port on a scaled service**, which starts the first replica and then fails with `port is already allocated`, leaving the project half up.
+- **Expecting `compose run` to publish ports.** It does not, unless you pass `--service-ports`.
+- **Living with ten-second stops** because nothing in the container handles `SIGTERM`.
 ```
 
 ## Practice

@@ -2,7 +2,7 @@
 id: compose-the-stack
 title: Compose the stack
 summary: Write the compose.yaml that turns the plan into a running system. Two networks with the back one internal, a named volume for Redis, the token as a secret, and health-gated startup so each service starts only when the one it needs is ready. Then verify the design itself, not just the happy path.
-minutes: 15
+minutes: 30
 objectives:
   - Wire three services with per-service networks and an internal back network
   - Deliver a secret file and a read-only config file to the right containers
@@ -225,6 +225,161 @@ $ docker compose exec api cat /run/secrets/api_token | wc -c
 
 Zero occurrences of the token in the environment, and the same 41 bytes readable at `/run/secrets/api_token` — in the filesystem, where only this container's user can read it, rather than in a variable that `docker inspect` prints to anyone and every child process inherits. Each line here maps back to a requirement of the brief.
 
+### Read-only means two different things
+
+The brief asked for the config mounted read-only and the secret not writable. Both refuse a write, and they refuse it for different reasons - which is worth seeing, because the error you get tells you which one you are looking at:
+
+```console
+$ docker compose exec web sh -c 'echo x >> /etc/nginx/conf.d/default.conf'
+sh: can't create /etc/nginx/conf.d/default.conf: Read-only file system
+$ echo $?
+1
+$ docker compose exec api sh -c 'echo x >> /run/secrets/api_token'
+sh: can't create /run/secrets/api_token: Permission denied
+$ echo $?
+1
+```
+
+`Read-only file system` is **EROFS**, from the mount: the `:ro` on the bind mount, which the kernel enforces whoever you are. `Permission denied` is **EACCES**, from the file's own mode:
+
+```console
+$ docker compose exec api id
+uid=10001(app) gid=10001(app) groups=10001(app)
+$ docker compose exec api ls -ln /run/secrets/api_token
+-r--------    1 10001    0               41 Oct  8 15:36 /run/secrets/api_token
+$ docker compose exec api sh -c "awk '\$5 ~ /api_token/ {print \$6}' /proc/self/mountinfo"
+ro,relatime
+$ docker compose exec web sh -c "awk '\$5 ~ /default.conf/ {print \$4, \$6}' /proc/self/mountinfo"
+/root/lab/m12/proxy/default.conf ro,relatime
+```
+
+The secret has **both**: mode `r--------` owned by the container's own user, *and* `ro` on the mount. The owner is uid 10001, the user the API image runs as, so the process that needs the token can read it and nothing else can - and even root inside the container could not write it through that mount. The config has the `ro` mount only, which is enough, since nothing in the container owns it.
+
+For contrast, somewhere the container *can* write:
+
+```console
+$ docker compose exec web sh -c 'echo x > /tmp/writable && cat /tmp/writable'
+x
+```
+
+`/tmp` is the container's own writable layer. Nothing in the brief asked for a read-only **root** filesystem - that is the next lesson's job - so everything outside the two mounts is still writable.
+
+### Persistence, measured
+
+The brief wanted the counter to survive a restart, and `--appendonly yes` is the line that does it. Three progressively harder tests, and the configuration earns its place on the third.
+
+First, where the data actually is:
+
+```console
+$ curl -s localhost:8100/hits; curl -s localhost:8100/hits; curl -s localhost:8100/hits
+{"hits": 2}
+{"hits": 3}
+{"hits": 4}
+$ docker compose exec cache redis-cli GET hits
+4
+$ docker compose exec cache ls -R /data
+/data:
+appendonlydir
+
+/data/appendonlydir:
+appendonly.aof.1.base.rdb
+appendonly.aof.1.incr.aof
+appendonly.aof.manifest
+$ docker compose exec cache sh -c 'cat /data/appendonlydir/*.incr.aof' | tr '\r' ' '
+*2 $6 SELECT $1 0 *2 $4 INCR $4 hits *2 $4 INCR $4 hits *2 $4 INCR $4 hits *2 $4 INCR $4 hits
+```
+
+That last file is the whole mechanism in plain text: every write the API made, in Redis's own wire protocol, appended as it happened. Four `INCR hits`, one per request. On start, Redis replays them.
+
+**A restart of the container** keeps it, which is the easy case - the volume is not touched:
+
+```console
+$ docker compose restart cache
+$ docker compose exec cache redis-cli GET hits
+4
+$ curl -s localhost:8100/hits
+{"hits": 5}
+```
+
+**`down` then `up`** replaces the container entirely and still keeps it:
+
+```console
+$ docker compose down
+$ docker compose up -d --wait
+$ docker inspect -f '{{.Id}}' capstone-cache-1 | cut -c1-12
+5669d3f089a4                                    # was f1efaced8e6f
+$ docker volume inspect capstone_cache-data -f '{{.CreatedAt}}'
+2026-10-08T15:35:36Z                            # unchanged
+$ docker compose exec cache redis-cli GET hits
+5
+```
+
+A new container, the same volume - which is the entire point of putting the data in a named volume instead of the container's layer. `down -v` is the command that does take it:
+
+```console
+$ docker compose down -v
+$ docker volume ls -q | grep -c capstone_cache-data
+0
+$ docker compose up -d --wait
+$ docker compose exec cache redis-cli GET hits
+$ curl -s localhost:8100/hits
+{"hits": 1}
+```
+
+Empty, and the counter starts over. Which is exactly what you want between test runs and never what you want in production, and the difference between the two commands is two characters.
+
+**A crash** is the test `--appendonly yes` is actually for. `docker kill -s KILL` gives the process no chance to save anything, which is what a power cut or an OOM kill looks like:
+
+```console
+$ docker compose exec cache redis-cli GET hits
+5
+$ docker kill -s KILL capstone-cache-1
+$ docker compose up -d --wait
+$ docker compose exec cache redis-cli GET hits
+5
+```
+
+Nothing lost. Now the same stack with `--appendonly no`, which is Redis's default:
+
+```console
+$ docker compose -f noaof.yaml exec cache redis-cli CONFIG GET appendonly
+appendonly
+no
+$ docker compose -f noaof.yaml exec cache redis-cli CONFIG GET save
+save
+3600 1 300 100 60 10000
+$ docker compose -f noaof.yaml exec cache ls /data
+$ docker compose -f noaof.yaml exec cache redis-cli GET hits
+5
+$ docker kill -s KILL capstone-cache-1
+$ docker compose -f noaof.yaml up -d --wait
+$ docker compose -f noaof.yaml exec cache redis-cli GET hits
+
+$ curl -s localhost:8100/hits
+{"hits": 1}
+```
+
+Five writes gone, and `/data` was **empty** before the kill - nothing had been written to the volume at all. `save 3600 1 300 100 60 10000` says why: a snapshot after 3600s if 1 key changed, after 300s if 100 changed, after 60s if 10000 changed. Five increments in a few seconds meet none of those, so there was nothing on disk to come back to. A named volume does not make a service durable; it gives the service somewhere to be durable *if it writes*.
+
+The same stack, same configuration, stopped politely instead:
+
+```console
+$ docker compose -f noaof.yaml exec cache redis-cli GET hits
+4
+$ docker compose -f noaof.yaml stop cache
+$ docker compose -f noaof.yaml logs cache | tail -3
+cache-1  | 1:M 08 Oct 2026 15:37:06.725 * BGSAVE done, 1 keys saved, 0 keys skipped, 102 bytes written.
+cache-1  | 1:M 08 Oct 2026 15:37:06.727 * DB saved on disk
+cache-1  | 1:M 08 Oct 2026 15:37:06.727 # Redis is now ready to exit, bye bye...
+$ docker compose -f noaof.yaml start cache
+$ docker compose -f noaof.yaml exec cache redis-cli GET hits
+4
+$ docker compose -f noaof.yaml exec cache ls /data
+dump.rdb
+```
+
+`stop` sends SIGTERM, Redis saves on the way out, and the count survives. So **without** the append-only file this stack passes a restart test and fails a crash test, and the only way to tell the two apart is to kill it rather than stop it. Test the failure you are afraid of, not the one that is convenient.
+
 ```quiz
 id: service-healthy
 question: 'What would change if `web` used `depends_on: [api]` instead of `condition: service_healthy`?'
@@ -255,6 +410,10 @@ explain: Without it, Redis only saves periodic snapshots, and a crash loses the 
 - **"Temporarily" publishing the cache port** to debug, then forgetting it. Use `docker compose exec` instead.
 - **Mounting configuration read-write** when the container never needs to change it.
 - **Testing only the happy path.** Isolation and secrets are requirements too; check them.
+- **Proving persistence with `restart` or `stop`.** Both let Redis save on the way out, so a stack with no append-only file passes. `docker kill -s KILL` is the test that distinguishes them.
+- **Expecting a named volume to make a service durable.** It gives the service somewhere to be durable; whether it writes is the service's configuration. With `--appendonly no` and Redis's default save points, `/data` stayed empty through five writes.
+- **Typing `down -v` out of habit.** `down` keeps the volume and `down -v` deletes it; two characters between a redeploy and an empty database.
+- **Reading `Permission denied` and `Read-only file system` as the same thing.** The first is the file's mode (EACCES), the second the mount's `:ro` (EROFS). The secret here has both; the config has only the mount.
 ```
 
 ## Practice

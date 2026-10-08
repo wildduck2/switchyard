@@ -2,7 +2,7 @@
 id: apparmor-and-selinux
 title: AppArmor and SELinux
 summary: "Seccomp decides which system calls a container may make. AppArmor and SELinux, the security modules most Linux distributions ship, decide which files, sockets and mounts those calls may reach, and Docker confines every container with one of them when the host runs it. Learn Docker's AppArmor profile and how to change it, SELinux types, levels and relabeled mounts, and why the sandbox accepts every one of these options and enforces none."
-minutes: 14
+minutes: 19
 objectives:
   - Tell which security module a host runs, and what Docker does with it by default
   - Run a container with an AppArmor profile of your own, and change `docker-default` for every container
@@ -196,7 +196,51 @@ $ docker inspect -f 'apparmor=[{{.AppArmorProfile}}] process=[{{.ProcessLabel}}]
 apparmor=[] process=[]
 ```
 
-Only the CLI's own syntax check fails, as `invalid --security-opt: "apparmor"` for an option with no value. `"selinux-enabled": true` does not stop the daemon either; it logs `Docker could not enable SELinux on the host system` and runs without labels. A profile or a label tested on a Mac, in CI, or here proves nothing: test it on a host that runs the same module as production, and look for the profile in `docker inspect` and the denials in the kernel log.
+Only the CLI's own syntax check fails, as `invalid --security-opt: "apparmor"` for an option with no value.
+
+Two fields tell you what happened, and they are not the same field. `HostConfig.SecurityOpt` is what was **asked for**; `.AppArmorProfile` and `.ProcessLabel` are what the container **got**:
+
+```console
+$ docker run -d --name aa2 --security-opt apparmor=docker-nginx alpine:3.22 sleep 300
+$ docker inspect -f '{{json .HostConfig.SecurityOpt}} AppArmorProfile=[{{.AppArmorProfile}}]' aa2
+["apparmor=docker-nginx"] AppArmorProfile=[]
+```
+
+The request is recorded, the result is empty. That pair is the check worth putting in a pipeline: an audit that greps `SecurityOpt` proves someone wrote the option, and only `AppArmorProfile` proves the kernel applied it. On an Ubuntu host the same command would refuse to start until the profile is loaded, and then both fields would say `docker-nginx`.
+
+It also settles what `--privileged` does to labelling, which is otherwise a claim about a host nobody has handy:
+
+```console
+$ docker run -d --name aa4 --privileged alpine:3.22 sleep 300
+$ docker inspect -f 'Privileged={{.HostConfig.Privileged}} SecurityOpt={{json .HostConfig.SecurityOpt}}' aa4
+Privileged=true SecurityOpt=["label=disable"]
+```
+
+Nobody wrote `label=disable`; the daemon added it. A policy that looks for `label=disable` therefore catches privileged containers too, which is usually what you want.
+
+From inside a container, the file that names the profile is the quickest way to tell which kind of host you are on:
+
+```console
+$ docker exec aa1 cat /proc/self/attr/current
+cat: read error: Invalid argument
+```
+
+On a host with AppArmor that prints `docker-default (enforce)`, and under SELinux a label such as `system_u:system_r:container_t:s0:c123,c456`. An `Invalid argument` means no module is answering - the file exists because `procfs` always provides it, and reading it fails because nothing is behind it.
+
+`"selinux-enabled": true` does not stop the daemon either. It starts, logs one warning, and `SecurityOptions` is unchanged:
+
+```console
+$ sandbox-dockerd status
+running, pid 755322
+$ sandbox-dockerd logs | grep -i selinux
+level=warning msg="Docker could not enable SELinux on the host system"
+$ docker info -f '{{json .SecurityOptions}}'
+["name=seccomp,profile=builtin","name=cgroupns"]
+$ docker inspect -f 'ProcessLabel=[{{.ProcessLabel}}] MountLabel=[{{.MountLabel}}]' sel
+ProcessLabel=[] MountLabel=[]
+```
+
+Worth comparing with the two `apparmor-profile` failures above, which **do** stop the daemon: a missing or unparsable template is a configuration error the daemon refuses to start with, while asking for an LSM the kernel does not have is a warning it carries on past. A profile or a label tested on a Mac, in CI, or here proves nothing: test it on a host that runs the same module as production, and look for the profile in `docker inspect` and the denials in the kernel log.
 
 ```quiz
 id: sandbox-accepts
@@ -223,6 +267,7 @@ pattern: '^docker (container )?run (--rm --security-opt[= ]label[=:]disable|--se
 
 ```mistakes
 - **Testing a profile where the module is not running.** The sandbox, a Mac and most CI runners accept every AppArmor and SELinux option and apply none.
+- **Auditing `HostConfig.SecurityOpt` and calling it done.** That field is the request; `.AppArmorProfile` and `.ProcessLabel` are the result, and on a host without the module they stay empty.
 - **Loading an AppArmor profile on one host.** Every host that runs the container needs it, or the container does not start there.
 - **Copying Docker's AppArmor template from `main`.** Use the moby/profiles commit your Engine's `go.mod` names.
 - **`:Z` on a home folder or a system folder.** It relabels the host's files for one container; mount a folder made for the container instead.

@@ -2,7 +2,7 @@
 id: cli-config-and-credentials
 title: The client's configuration and credentials
 summary: "The docker command has a configuration of its own, separate from the daemon's: output formats, detach keys, proxies, contexts and, above all, your registry logins. Learn what ~/.docker/config.json holds, why a login stored there is not protected, and how credential helpers keep passwords in a real secret store instead."
-minutes: 14
+minutes: 30
 objectives:
   - Find and change the client's configuration, including output formats and detach keys
   - Explain where `docker login` keeps credentials, and why the default is unsafe
@@ -41,14 +41,62 @@ Everything so far configured the daemon. The `docker` command, the client, reads
 $ cat ~/.docker/config.json
 {
   "psFormat": "table {{.Names}}\t{{.Image}}\t{{.Status}}",
-  "detachKeys": "ctrl-x,x"
+  "nosuchkey": "hello"
 }
 $ docker ps
 NAMES     IMAGE          STATUS
-web       nginx:alpine   Up 2 minutes
+web       nginx:alpine   Up 1 second
+$ docker ps --format '{{.Names}}'
+web
 ```
 
-`DOCKER_CONFIG=/some/dir` or `docker --config /some/dir` points one command at another directory, which CI jobs use to keep each job's logins apart. Two things fail quietly: a key the client does not know is ignored, and a file that is not valid JSON gets a `WARNING: Error parsing config file` and is ignored entirely, so the client falls back to its defaults.
+A default, not a lock: an explicit `--format` on the command line still wins. The three format keys work the same way, on the three commands whose output is widest:
+
+```console
+$ cat ~/.docker/config.json
+{"imagesFormat": "table {{.Repository}}\t{{.Size}}", "statsFormat": "table {{.Name}}\t{{.MemUsage}}"}
+$ docker images
+REPOSITORY   SIZE
+nginx        93.9MB
+$ docker stats --no-stream
+NAME      MEM USAGE / LIMIT
+web       4.773MiB / 1.926GiB
+```
+
+Note what the first example does **not** print. `nosuchkey` is not a key of this file, and there is no warning, no error and no exit status to say so - a misspelled `psFormat` or `credsStore` simply does nothing, for ever. Check a key against the reference rather than against the client's silence.
+
+A file that is not valid JSON is the other way round - it says so, on every command, and carries on:
+
+```console
+$ cat ~/.docker/config.json
+{ "psFormat":
+$ docker ps
+WARNING: Error parsing config file (/root/.docker/config.json): unexpected EOF
+CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS         PORTS     NAMES
+94453db29b11   nginx:alpine   "/docker-entrypoint.…"   3 seconds ago   Up 2 seconds   80/tcp    web
+$ echo $?
+0
+$ docker version -f '{{.Client.Version}}'
+WARNING: Error parsing config file (/root/.docker/config.json): unexpected EOF
+29.8.1
+```
+
+Exit `0`, the whole file ignored, defaults used, and the warning on **stderr** - so a command whose output you are capturing works and a command that needed `credsStore` or `proxies` from that file does not, with one line of explanation that a pipeline throws away. A broken `config.json` is a configuration that has silently reverted, not a failure.
+
+`DOCKER_CONFIG=/some/dir` or `docker --config /some/dir` points one command at another **directory** - the file inside it is always `config.json` - which CI jobs use to keep each job's logins apart:
+
+```console
+$ docker ps | head -1                              # ~/.docker/config.json: psFormat {{.Names}}
+NAMES
+$ DOCKER_CONFIG=/root/lab/alt docker ps | head -1   # alt/config.json: {{.ID}}\t{{.Names}}
+CONTAINER ID   NAMES
+$ docker --config /root/lab/alt ps | head -1
+CONTAINER ID   NAMES
+$ DOCKER_CONFIG=/root/lab/empty docker ps | head -1
+CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS         PORTS     NAMES
+```
+
+A directory with no `config.json` in it is not an error either: the client uses its defaults, which is what makes `DOCKER_CONFIG=$(mktemp -d)` a clean way to run one command as if nothing had ever been configured.
 
 ## Headers on every request
 
@@ -135,8 +183,27 @@ User-Agent: Docker-Client/29.8.1 (linux)
 
 `docker login` checks a user name and password with the registry and stores them for later pushes and pulls. Pass the password on standard input, so it stays out of your shell history:
 
+Here is the whole of it against a registry that actually requires a login - `registry:3` with `REGISTRY_AUTH=htpasswd`. Before logging in, it refuses, and the refusal is worth recognising:
+
 ```console
-$ cat password.txt | docker login localhost:5000 -u ada --password-stdin
+$ curl -si http://127.0.0.1:5100/v2/ | head -4
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json
+Docker-Distribution-Api-Version: registry/2.0
+Www-Authenticate: Basic realm="lab realm"
+$ docker push 127.0.0.1:5100/lab/n:1
+d766d06974fa: Unavailable
+push access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials
+$ echo $?
+1
+```
+
+"Repository does not exist **or** may require authorization" is one message for two causes, because the registry answers `401` either way - it will not tell an anonymous client whether a repository exists. A push that fails like this is far more often a missing login than a missing repository.
+
+Then the login, with the password on standard input so it stays out of your shell history:
+
+```console
+$ cat password.txt | docker login 127.0.0.1:5100 -u ada --password-stdin
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
 Configure a credential helper to remove this warning. See
@@ -144,12 +211,40 @@ https://docs.docker.com/go/credential-store/
 
 Login Succeeded
 $ jq -c .auths ~/.docker/config.json
-{"localhost:5000":{"auth":"YWRhOnMzY3JldA=="}}
-$ echo YWRhOnMzY3JldA== | base64 -d
-ada:s3cret
+{"127.0.0.1:5100":{"auth":"YWRhOmxhYnBhc3M="}}
+$ echo YWRhOmxhYnBhc3M= | base64 -d
+ada:labpass
+$ docker push 127.0.0.1:5100/lab/n:1
+1: digest: sha256:84dd96a0337a… size: 1778
+$ echo $?
+0
 ```
 
-The warning means it. `auth` is base64, which anyone who can read the file decodes in one command, and config.json files get copied into images, backed up and pasted into bug reports. `docker logout localhost:5000` removes the entry. For Docker Hub, `docker login` without `-u` uses a device code instead: it prints a URL and a code to confirm in a browser, and no password is typed at all.
+The warning means it. `auth` is base64, which anyone who can read the file decodes in one command, and config.json files get copied into images, backed up and pasted into bug reports.
+
+Two details of the storage are worth knowing before you script around it. A **failed** login does not disturb a stored one:
+
+```console
+$ echo wrongpass | docker login 127.0.0.1:5100 -u ada --password-stdin
+Error response from daemon: login attempt to http://127.0.0.1:5100/v2/ failed with status: 401 Unauthorized
+$ echo $?
+1
+$ jq -r '.auths | keys | join(",")' ~/.docker/config.json
+127.0.0.1:5100
+```
+
+The entry from the successful login is still there, so a typo in a CI secret fails the login step and leaves the job pushing with the previous credentials - green where you would want red. And `logout` really does remove it, which you can see in the push that follows:
+
+```console
+$ docker logout 127.0.0.1:5100
+Removing login credentials for 127.0.0.1:5100
+$ jq -c .auths ~/.docker/config.json
+{}
+$ docker push 127.0.0.1:5100/lab/n:1
+push access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials
+```
+
+For Docker Hub, `docker login` without `-u` uses a device code instead: it prints a URL and a code to confirm in a browser, and no password is typed at all.
 
 ```command
 id: login-stdin
@@ -201,7 +296,92 @@ case "$1" in
 esac
 ```
 
-`docker login` calls `store`, and every push or pull to that registry calls `get`.
+`docker login` calls `store`, and every push or pull to that registry calls `get`. With `"credsStore": "file"` in place, the same login writes its secret somewhere else entirely:
+
+```console
+$ cat password.txt | docker login 127.0.0.1:5100 -u ada --password-stdin
+Login Succeeded
+$ cat ~/.docker/config.json
+{
+	"auths": {
+		"127.0.0.1:5100": {}
+	},
+	"credsStore": "file"
+}
+$ cat ~/.docker/file-creds.json
+{
+  "127.0.0.1:5100": {
+    "ServerURL": "127.0.0.1:5100",
+    "Username": "ada",
+    "Secret": "labpass"
+  }
+}
+```
+
+There is the empty entry the text above promised: `"127.0.0.1:5100": {}` with no `auth` key. That entry is not decoration - it is how the client knows which registries you have logged in to, since it cannot ask a helper to enumerate them during a pull. And no warning was printed this time, because there is nothing unencrypted in `config.json` to warn about.
+
+Watching the helper's own arguments shows the protocol at work. Adding one line to the script - `echo "$(date +%T) called with: $1" >> /root/.docker/helper.log` - and then logging in, pushing, and logging out:
+
+```console
+$ docker push 127.0.0.1:5100/lab/n:1
+1: digest: sha256:84dd96a0337a… size: 1778
+$ docker logout 127.0.0.1:5100
+Removing login credentials for 127.0.0.1:5100
+$ cat ~/.docker/helper.log
+15:30:47 called with: store
+15:30:47 called with: get
+15:30:47 called with: erase
+$ cat ~/.docker/file-creds.json
+{}
+```
+
+`store` from the login, `get` from the push, `erase` from the logout - one call each, and the file is empty again. `list` is the one the client almost never uses; `docker login` and `docker logout` are the only commands that write.
+
+### The mode this helper claims, and the mode it has
+
+That script's first line says "keeps credentials in a file only root can read", and it is wrong after the first store. Check it twice:
+
+```console
+$ ls -l ~/.docker/file-creds.json          # just created, before anything is stored
+-rw-------  /root/.docker/file-creds.json
+$ echo '{"ServerURL":"127.0.0.1:5100","Username":"ada","Secret":"labpass"}' | docker-credential-file store
+$ ls -l ~/.docker/file-creds.json
+-rw-r--r--  /root/.docker/file-creds.json
+```
+
+`600` became `644`, and nothing in the script changed a mode. The cause is the line that stores: `jq … "$f" > "$f.new" && mv "$f.new" "$f"`. The redirect creates `$f.new` fresh, with the shell's umask - `0022` here, so `666 & ~022` = `644` - and `mv` replaces the old inode with that new file, mode and all. The `chmod 600` ran once, on a file that no longer exists. Every password this helper has ever stored is world-readable.
+
+It is the same mechanism as the single-file bind mount in [[compose-in-depth]]: write-to-temp-and-rename gives you a **new inode**, and anything attached to the old one - a mode, a mount, an open file handle - is attached to nothing. The fix is to set the mode on the file that survives:
+
+```sh
+umask 077                                                   # new files are 600
+[ -f "$f" ] || echo '{}' > "$f"
+store) jq --argjson c "$(cat)" '.[$c.ServerURL] = $c' "$f" > "$f.new" \
+         && mv "$f.new" "$f" && chmod 600 "$f" ;;
+```
+
+```console
+$ echo '{"ServerURL":"x","Username":"u","Secret":"s"}' | docker-credential-file2 store
+$ ls -l ~/.docker/f2.json
+-rw-------  /root/.docker/f2.json
+```
+
+Which is the real lesson of writing your own helper: the protocol is four verbs and an afternoon, and the security is entirely in the part the protocol says nothing about.
+
+### Which helper answers
+
+`credHelpers` before `credsStore` is easy to assert and easy to prove. Two helpers that record their own name, `credsStore: one` with `credHelpers: {"127.0.0.1:5100": "two"}`:
+
+```console
+$ docker push 127.0.0.1:5100/lab/n:1          # the registry credHelpers names
+$ cat ~/.docker/which.log
+15:30:47 helper-two ran: get
+$ docker pull 127.0.0.1:5000/nothing:1        # a registry it does not name
+$ cat ~/.docker/which.log
+15:30:47 helper-one ran: get
+```
+
+One entry each, and the right one every time. Note the second case: `credsStore` is consulted for a registry that has **no** stored credentials at all, because the client cannot know that until it asks. Which is why the next section's failure happens on a public pull.
 
 ### A helper that is not there
 
@@ -210,9 +390,16 @@ A config.json copied from a laptop with Docker Desktop brings `"credsStore": "de
 ```console
 $ docker pull busybox
 error getting credentials - err: exec: "docker-credential-desktop": executable file not found in $PATH, out: ``
+$ echo $?
+1
 ```
 
-Remove the key, or install the helper it names.
+Remove the key, or install the helper it names. `docker logout` keeps working while it is missing - it has nothing to ask the helper for - so you can clean up a config you cannot pull with:
+
+```console
+$ docker logout 127.0.0.1:5100
+Removing login credentials for 127.0.0.1:5100
+```
 
 ```quiz
 id: store-or-helpers
@@ -329,4 +516,9 @@ solution: |
 - **`docker login -p` in scripts.** The password lands in shell history and process lists; use `--password-stdin`.
 - **Copying config.json between machines.** It brings `credsStore` values for helpers the other machine may not have, and every pull fails.
 - **Baking config.json into an image.** Anyone who pulls the image reads your registry password; use build secrets, as [[buildkit-builds]] shows.
+- **Misspelling a key.** An unknown key is ignored in silence - no warning, no exit status - so a typo in `credsStore` or `psFormat` never announces itself.
+- **Ignoring `WARNING: Error parsing config file`.** The whole file is discarded and the command succeeds with defaults, on stderr, where a pipeline loses it.
+- **Treating a failed `docker login` as a cleared one.** The previous credentials stay in `auths`, so a CI job with a bad secret keeps pushing with the old one.
+- **Writing a credential helper with `> tmp && mv`.** The rename installs a new inode with your umask's mode, so the `chmod 600` you ran at creation applies to a file that no longer exists. Set `umask 077` and `chmod` after the `mv`.
+- **Reading "push access denied, repository does not exist or may require authorization" as a missing repository.** The registry returns `401` for both cases on purpose; check whether you are logged in first.
 ```

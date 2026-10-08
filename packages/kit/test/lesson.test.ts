@@ -117,6 +117,18 @@ describe("course format v2 blocks", () => {
     expect(() => lesson("```checklist\nid: c1\ntitle: T\n```")).toThrow(/at least one item/)
   })
 
+  it("rejects a nested fence that would end a callout or item early", () => {
+    // A ```console inside a ```mistakes does not close it; the block ends at the next bare fence
+    // and everything after is swallowed, which once dropped a whole task from a lesson.
+    const nested = ["```mistakes", "- **A claim.** Proof:", "```console", "$ echo hi", "```", "", "prose", "```"].join("\n")
+    expect(() => lesson(nested)).toThrow(/nested ``` fence, which ends the block early/)
+    expect(() => lesson(["```quiz", "id: q", "question: Q?", "```sh", "x", "```", "```"].join("\n"))).toThrow(/ends the block early/)
+    // a longer outer fence is the way to nest one, and must still compile
+    const escaped = lesson(["````mistakes", "- **A claim.** Proof:", "```console", "$ echo hi", "```", "````"].join("\n"))
+    expect(escaped.blocks[0]).toMatchObject({ kind: "callout", tone: "mistakes" })
+    expect(escaped.blocks[0]).toHaveProperty("md", expect.stringContaining("```console"))
+  })
+
   it("bounds node on tasks, checks and sh fences by the effective requirement", () => {
     const task = (extra: string) => `\`\`\`task\nid: t\ntitle: T\ngoal: G\n${extra}checks:\n  - name: c\n    run: "true"\n    node: 2\n\`\`\``
     expect(compileLesson(`---\nid: x\ntitle: X\n---\n${task("node: 3\n")}`, "x.md", { sandbox: three }).blocks[0]).toMatchObject({

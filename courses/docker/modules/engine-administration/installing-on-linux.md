@@ -2,7 +2,7 @@
 id: installing-on-linux
 title: Installing Docker Engine on Linux
 summary: "A server has no Docker Desktop: you install Docker Engine from packages and then decide who may use it. Learn the four ways to install it, the one option that makes the convenience script fit a server after all, the steps after installing, and why putting someone in the docker group gives them root on the host."
-minutes: 20
+minutes: 34
 objectives:
   - Install Docker Engine from Docker's apt or dnf repository, and know when the convenience script or static binaries fit
   - Name the packages an installation consists of and what each one provides
@@ -85,10 +85,194 @@ Five packages make an installation:
 
 On Debian and Ubuntu the daemon starts as soon as it is installed, and at every boot. On Fedora and RHEL nothing starts until you run `systemctl enable --now docker`, which is why that line is there.
 
-Two more packages sit in the same repository and are not installed by that command:
-**`docker-ce-rootless-extras`**, which brings the rootless setup scripts (*Rootless mode* in
-[[engine-hardening]]), and **`docker-model-plugin`** for `docker model` ([[ai-and-docker]]). Add
-them to the `apt install` line when you want them; nothing else changes.
+### The same procedure, run
+
+Every step above is worth seeing once, because each one has a detail that only shows up when you run it. This is a `debian:12` container, which is a Debian with no init system - near enough to a fresh server for everything except the last step.
+
+**The key.** The documentation says to download it; it does not say how to check it. `gpg --show-keys` reads an armoured key without importing it:
+
+```console
+$ curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+$ wc -c < /etc/apt/keyrings/docker.asc
+3817
+$ gpg --show-keys --with-fingerprint /etc/apt/keyrings/docker.asc
+pub   rsa4096 2017-02-22 [SCEA]
+      9DC8 5822 9FC7 DD38 854A  E2D8 8D81 803C 0EBF CD88
+uid                      Docker Release (CE deb) <docker@docker.com>
+sub   rsa4096 2017-02-22 [S]
+```
+
+`9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88` is the fingerprint for the **deb** packages, separate from the RPM one above. Check it against Docker's documentation before trusting the repository, because a signing key fetched over HTTPS from a host you have not verified is a key, not a guarantee.
+
+**The repository file**, with the two command substitutions resolved:
+
+```text title="/etc/apt/sources.list.d/docker.sources"
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: bookworm
+Components: stable
+Architectures: arm64
+Signed-By: /etc/apt/keyrings/docker.asc
+```
+
+`Signed-By` on the entry is what limits that key to this repository: a key in `/etc/apt/keyrings` signs nothing else, where a key added to the old global keyring could sign a package claiming to be any package on the system.
+
+```console
+$ apt-get update
+Get:1 https://download.docker.com/linux/debian bookworm InRelease [46.6 kB]
+Get:4 https://download.docker.com/linux/debian bookworm/stable arm64 Packages [82.3 kB]
+```
+
+**What the repository holds**, which is more than the newest release:
+
+```console
+$ apt-cache policy docker-ce
+docker-ce:
+  Installed: (none)
+  Candidate: 5:29.8.2-1~debian.12~bookworm
+  Version table:
+     5:29.8.2-1~debian.12~bookworm 500
+        500 https://download.docker.com/linux/debian bookworm/stable arm64 Packages
+     5:29.8.1-1~debian.12~bookworm 500
+        500 https://download.docker.com/linux/debian bookworm/stable arm64 Packages
+$ apt-cache madison docker-ce | head -4
+ docker-ce | 5:29.8.2-1~debian.12~bookworm | …/debian bookworm/stable arm64 Packages
+ docker-ce | 5:29.8.1-1~debian.12~bookworm | …/debian bookworm/stable arm64 Packages
+ docker-ce | 5:29.8.0-1~debian.12~bookworm | …/debian bookworm/stable arm64 Packages
+ docker-ce | 5:29.7.2-1~debian.12~bookworm | …/debian bookworm/stable arm64 Packages
+```
+
+Read a version string from the right: `bookworm` is the suite, `debian.12` the distribution it was built for, `-1` the Debian revision, `29.8.2` the Engine, and `5:` is the **epoch** - a number that makes any `5:` version newer than any version without one, which is how Docker made its packages take precedence over the distribution's `docker.io` once and for all. It also means you cannot compare these strings by eye with `docker version`'s output.
+
+Every version in that list can be installed by name, which is how you pin a fleet to one release:
+
+```console
+$ apt-get install -s docker-ce=5:29.8.1-1~debian.12~bookworm docker-ce-cli=5:29.8.1-1~debian.12~bookworm | grep ^Inst
+Inst docker-ce-cli [5:29.8.2-1~debian.12~bookworm] (5:29.8.1-1~debian.12~bookworm Docker CE:bookworm [arm64])
+Inst docker-ce [5:29.8.2-1~debian.12~bookworm] (5:29.8.1-1~debian.12~bookworm Docker CE:bookworm [arm64])
+```
+
+Pin both, since `docker-ce` depends on `docker-ce-cli` without a version and apt would otherwise keep the newer client.
+
+**The install** is 118 MB, and most of it is not Docker:
+
+```console
+$ apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+Need to get 118 MB of archives.
+…
+invoke-rc.d: could not determine current runlevel
+invoke-rc.d: policy-rc.d denied execution of start.
+Setting up docker-ce (5:29.8.2-1~debian.12~bookworm) ...
+invoke-rc.d: could not determine current runlevel
+invoke-rc.d: policy-rc.d denied execution of start.
+```
+
+Those two lines are the claim above being measured: the package's post-install script **does** try to start the daemon, through `invoke-rc.d`, and the only reason it did not here is the `policy-rc.d` that Debian container images ship to forbid exactly that. On a real Debian or Ubuntu server, that is where the daemon starts.
+
+The 118 MB comes from the recommended packages:
+
+```console
+$ apt-cache show docker-ce | grep -E '^(Depends|Recommends|Conflicts):'
+Depends: containerd.io (>= 2.1.5), docker-ce-cli, iptables, nftables, libc6 (>= 2.34), libsystemd0
+Recommends: apparmor, ca-certificates, docker-ce-rootless-extras, git, pigz, procps, xz-utils
+Conflicts: docker.io
+$ apt-cache show git | grep ^Recommends
+Recommends: ca-certificates, patch, less, ssh-client
+$ apt-cache show openssh-client | grep ^Recommends
+Recommends: xauth
+```
+
+`docker-ce` recommends `git`, which recommends `ssh-client`, which recommends `xauth`, which needs the X11 client libraries - and so a server with no graphical anything acquires `libx11-6`, `libxcb1`, `libxext6` and `libxmuu1` because it installed a container engine. `--no-install-recommends` leaves all of it out, and leaves out `apparmor` and `pigz` too, which you may actually want. Decide deliberately rather than by default.
+
+That `Recommends` line also **corrects something this lesson used to say**: `docker-ce-rootless-extras` is recommended, not separate, so a plain `apt install` of the five packages brings the rootless scripts (*Rootless mode* in [[engine-hardening]]) whether you asked or not. `docker-model-plugin` for `docker model` ([[ai-and-docker]]) genuinely is separate - it is in the same repository on its own version scheme, `1.2.6-1~debian.12~bookworm`, and nothing pulls it in.
+
+**What landed**, which is the five-package table as files:
+
+```console
+$ dpkg -L docker-ce | grep -E 'systemd|/usr/bin'
+/lib/systemd/system/docker.service
+/lib/systemd/system/docker.socket
+/usr/bin/docker-proxy
+/usr/bin/dockerd
+$ dpkg -L containerd.io | grep /usr/bin
+/usr/bin/containerd
+/usr/bin/containerd-shim-runc-v2
+/usr/bin/ctr
+/usr/bin/runc
+$ ls /usr/libexec/docker/cli-plugins/
+docker-buildx
+docker-compose
+$ ls -a /etc/docker/
+.  ..
+$ dpkg -l docker-ce containerd.io docker-buildx-plugin docker-compose-plugin | tail -4
+ii  containerd.io         2.3.6-1~debian.12~bookworm
+ii  docker-buildx-plugin  0.38.0-1~debian.12~bookworm
+ii  docker-ce             5:29.8.2-1~debian.12~bookworm
+ii  docker-compose-plugin 5.6.0-1~debian.12~bookworm
+```
+
+Four separate version numbers for one installation, and `/etc/docker` is **empty**: there is no `daemon.json` until you write one, and every default in *Configuring the daemon* is a default in the binary, not in a file you can read.
+
+**The client works before the daemon does**, which is the quiz above, measured:
+
+```console
+$ docker version --format '{{.Client.Version}}'
+29.8.2
+$ docker version | tail -2
+ Context:           default
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
+$ docker buildx version
+github.com/docker/buildx v0.38.0 0dbe87f36ed472fe36b6796c3f70b4210a731fc5
+$ docker compose version
+Docker Compose version v5.6.0
+```
+
+**The units**, which answer questions this lesson raises twice more:
+
+```ini title="/lib/systemd/system/docker.service, the lines that matter"
+After=network-online.target nss-lookup.target docker.socket firewalld.service containerd.service time-set.target
+Requires=docker.socket
+Type=notify
+ExecStart=/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=2
+TimeoutStartSec=0
+StartLimitBurst=3
+StartLimitIntervalSec=60
+Delegate=yes
+OOMScoreAdjust=-500
+```
+
+- **`-H fd://`** is why the service `Requires=docker.socket` and why stopping only `docker.service` does not stop Docker: the socket unit holds the listening socket, and the next client connection starts the service again.
+- **`ExecReload=/bin/kill -s HUP`** is `systemctl reload docker`, the reload of *Configuring the daemon* - and the reason `--containerd=` and `-H` cannot be changed that way is that they are on this line, which only a restart re-reads.
+- **`Delegate=yes`** gives the daemon its own cgroup subtree to manage, and `OOMScoreAdjust=-500` makes the kernel kill almost anything else before it.
+- **`StartLimitBurst=3` in 60 seconds** with `Restart=always`: a daemon that cannot start - a bad `daemon.json`, say - gives up after three attempts, and `systemctl status docker` then reads `start request repeated too quickly`.
+
+```ini title="/lib/systemd/system/docker.socket"
+ListenStream=/run/docker.sock
+SocketMode=0660
+SocketGroup=docker
+```
+
+```console
+$ getent group docker
+docker:x:996:
+```
+
+The socket is `0660` owned by `root:docker`, and the group was created **empty** by the package. That is the whole of the permission model discussed below, in four lines of configuration.
+
+**The conflict** the first command in this section was about:
+
+```console
+$ apt-get install -s docker.io
+The following packages will be REMOVED:
+  containerd.io docker-ce docker-ce-cli docker-ce-rootless-extras
+$ apt-cache show docker.io | grep ^Conflicts
+Conflicts: docker-ce, docker-ce-cli, docker-ce-rootless-extras
+```
+
+apt will do it, without being asked twice, because `docker.io` declares the conflict and apt resolves conflicts by removing things. An unrelated package that happens to depend on `docker.io` - some distribution tool, a CI helper - can therefore uninstall your Engine as a side effect of being installed. That is the reason the documented first step removes the distribution's packages instead of leaving them to coexist.
 
 ```quiz
 id: fedora-no-daemon
@@ -310,4 +494,9 @@ items:
 - **Expecting the daemon to run on Fedora or RHEL after installing.** Enable and start it with `systemctl enable --now docker`.
 - **Adding a user to the docker group and testing in the same shell.** The group applies to new logins; log in again or use `newgrp docker`.
 - **Treating the docker group as a limited permission.** It is root on the host.
+- **Pinning only `docker-ce`.** It depends on `docker-ce-cli` without a version, so apt keeps upgrading the client. Pin both.
+- **Comparing package versions with `docker version`.** The epoch and the suite suffix - `5:29.8.2-1~debian.12~bookworm` against `29.8.2` - are not comparable by eye.
+- **Installing the five packages with recommends on a server.** 118 MB, because `docker-ce` recommends `git`, which pulls in `ssh-client`, `xauth` and the X11 client libraries. `--no-install-recommends` also drops `apparmor` and `pigz`, so choose rather than default.
+- **Assuming `/etc/docker/daemon.json` exists after installing.** `/etc/docker` ships empty; every default is in the binary.
+- **Letting a package that depends on `docker.io` be installed.** `docker.io` conflicts with `docker-ce`, `docker-ce-cli` and `docker-ce-rootless-extras`, and apt resolves the conflict by removing your Engine.
 ```

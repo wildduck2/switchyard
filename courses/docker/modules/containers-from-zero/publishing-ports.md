@@ -177,7 +177,7 @@ const (
 )
 ```
 
- Both proxies forward to the container's IPv4 address: "Ports on the host's IPv6 addresses will map to the container's IPv4 address if no host IP is given in a port mapping, the bridge network is IPv4-only, and `--userland-proxy=true` (default)" (from the docs).
+Both proxies forward to the container's IPv4 address: "Ports on the host's IPv6 addresses will map to the container's IPv4 address if no host IP is given in a port mapping, the bridge network is IPv4-only, and `--userland-proxy=true` (default)" (from the docs).
 
 ```console
 $ iptables -t nat -S DOCKER | grep 8080
