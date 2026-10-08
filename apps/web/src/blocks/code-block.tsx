@@ -38,7 +38,7 @@ function OutputRun({ lines }: { lines: string[] }) {
   return (
     <div
       {...scroll}
-      className="overflow-x-auto text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      className="overflow-x-auto rounded-md border bg-background px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
     >
       {lines.map((l, i) => (
         <div key={i} className="min-h-[1.2em] whitespace-pre">
@@ -49,23 +49,52 @@ function OutputRun({ lines }: { lines: string[] }) {
   )
 }
 
-/** a terminal session: a line under a prompt is a command, and everything else is what came back */
-function ConsoleBody({ code }: { code: string }) {
-  const runs = useMemo(() => consoleRuns(code), [code])
+/** a command in a slot of its own, with the prompt kept as it was typed */
+function CommandSlot({ prompt, text }: { prompt: string; text: string }) {
   return (
-    <div className="px-4 py-3 font-mono text-[13px] leading-relaxed">
-      {runs.map((r, i) =>
-        r.kind === "output" ? (
-          <OutputRun key={i} lines={r.lines} />
-        ) : (
-          // the hanging indent puts a wrapped command's later lines under its first word rather
-          // than under the prompt, so the `$` still marks one command and not two
-          <div key={i} className="min-h-[1.2em] ps-[1.25em] text-foreground not-first:mt-2.5 [text-indent:-1.25em]">
-            <span className="select-none text-success">{r.prompt} </span>
-            <span className="font-medium break-words whitespace-pre-wrap">{r.text}</span>
-          </div>
-        ),
-      )}
+    // the hanging indent puts a wrapped command's later lines under its first word rather than
+    // under the prompt, so the `$` still marks one command and not two
+    <div className="rounded-md border bg-muted/40 px-3 py-2 ps-[calc(0.75rem+1.25em)] [text-indent:-1.25em]">
+      <span className="select-none text-success">{prompt} </span>
+      <span className="font-medium break-words whitespace-pre-wrap">{text}</span>
+    </div>
+  )
+}
+
+/**
+ * A terminal session as a run of steps: a line under a prompt is a command, everything after it is
+ * what came back.
+ *
+ * Each command sits in a slot of its own and its output hangs directly beneath it in a separate
+ * box, so a session of several commands reads as a sequence of pairs rather than one wall of lines
+ * where it is unclear which output belongs to which command.
+ */
+function ConsoleBody({ code }: { code: string }) {
+  const steps = useMemo(() => {
+    const out: { prompt?: string; text?: string; lines?: string[] }[] = []
+    for (const r of consoleRuns(code)) {
+      if (r.kind === "command") out.push({ prompt: r.prompt, text: r.text })
+      else {
+        // trailing blank lines would otherwise show as empty space inside the box
+        const lines = [...r.lines]
+        while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+        if (!lines.length) continue
+        const last = out[out.length - 1]
+        if (last && last.prompt !== undefined && last.lines === undefined) last.lines = lines
+        else out.push({ lines })
+      }
+    }
+    return out
+  }, [code])
+
+  return (
+    <div className="space-y-2.5 p-3 font-mono text-[13px] leading-relaxed text-foreground">
+      {steps.map((s, i) => (
+        <div key={i} className="space-y-1">
+          {s.prompt !== undefined && <CommandSlot prompt={s.prompt} text={s.text ?? ""} />}
+          {s.lines && <OutputRun lines={s.lines} />}
+        </div>
+      ))}
     </div>
   )
 }
@@ -89,7 +118,7 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
 
   return (
     <figure className="group/code not-prose my-5 overflow-hidden rounded-lg border bg-card">
-      <figcaption className="flex h-9 items-center gap-2 border-b bg-muted/40 ps-3 pe-1 text-xs text-muted-foreground">
+      <figcaption className="flex h-9 items-center gap-2 border-b bg-muted/40 ps-3 pe-1 text-xs text-foreground">
         <span className="font-medium">{label}</span>
         {node && <span className="font-mono">node{node}</span>}
         <span className="ms-auto flex items-center gap-0.5">
