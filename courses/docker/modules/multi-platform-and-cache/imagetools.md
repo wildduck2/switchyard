@@ -9,6 +9,7 @@ objectives:
   - Add and filter platforms, and annotate an index
   - Copy an image between repositories and registries without changing its digest
   - Build a list up platform by platform with `manifest create --amend`, and know what `manifest push --purge` removes and what it leaves in the registry
+  - Fill in a missing platform field with `manifest annotate`, and see why it cannot be trusted to correct one
 sources:
   - title: docker buildx imagetools create
     url: https://docs.docker.com/reference/cli/docker/buildx/imagetools/create/
@@ -261,10 +262,135 @@ publish you only do once - the local list is state that stops mattering the mome
 and a list left lying around is a list that can be pushed again later with contents you have
 forgotten.
 
+#### The one thing this command does that `imagetools` cannot
+
+While a list is still local, `annotate` edits the platform block of one entry in it:
+
+```console
+$ docker manifest annotate --help
+Usage:  docker manifest annotate [OPTIONS] MANIFEST_LIST MANIFEST
+
+Add additional information to a local image manifest
+
+Options:
+      --arch string           Set architecture
+      --os string             Set operating system
+      --os-features strings   Set operating system feature
+      --os-version string     Set operating system version
+      --variant string        Set architecture variant
+```
+
+Two references, the list first and then the entry inside it. A freshly created list carries only
+what the source manifests declared, which is an architecture and an OS:
+
+```console
+$ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A5 '"platform"'
+         "platform": {
+            "architecture": "amd64",
+            "os": "linux"
+         }
+      },
+```
+
+`--variant` fills in the field `arm64` images often leave out:
+
+```console
+$ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:arm64 \
+    --os linux --arch arm64 --variant v8
+$ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A6 '"platform"'
+         "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+         }
+```
+
+Nothing is printed on success, and no `--insecure` is needed — the list it edits is on disk, so
+this command talks to no registry at all. The other two fields land under names that are not quite
+the flags that set them:
+
+```console
+$ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:amd64 \
+    --os linux --arch amd64 --os-version 5.15 --os-features labfeature
+$ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A8 '"architecture": "amd64"'
+            "architecture": "amd64",
+            "os": "linux",
+            "os.version": "5.15",
+            "os.features": [
+               "labfeature"
+            ]
+         }
+```
+
+`--os-version` writes `os.version` and `--os-features` writes `os.features`, with dots, because
+those are the spec's names for them. `os-features` is a list, so it takes a comma-separated value
+and repeats.
+
+Both references have to be right, and there is only one message for getting either of them wrong:
+
+```console
+$ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:nosuch --arch s390x
+manifest for image localhost:5000/lab/ann:nosuch does not exist in localhost:5000/lab/ann:multi
+$ echo $?
+1
+$ docker manifest annotate localhost:5000/lab/nolist:multi localhost:5000/lab/ann:amd64 --arch amd64
+manifest for image localhost:5000/lab/ann:amd64 does not exist in localhost:5000/lab/nolist:multi
+$ echo $?
+1
+```
+
+The second list does not exist at all, and the error still blames the entry. So an `annotate` that
+fails this way is telling you one of the two references is wrong, not which — check the list name
+first, since a typo there is the one that produces this while looking fine.
+
+#### It will write a platform that is not true
+
+This is the part to be careful with. Nothing checks the annotation against the image:
+
+```console
+$ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:amd64 --os linux --arch s390x
+$ echo $?
+0
+$ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep '"architecture"'
+            "architecture": "s390x",
+            "architecture": "arm64",
+```
+
+An `amd64` image is now listed as `s390x`, at exit 0 and with no warning. The annotation is
+metadata in the index, not anything read out of the image, and `push` sends it as given:
+
+```console
+$ docker manifest push --insecure localhost:5000/lab/ann:multi
+sha256:9531d152df1a0d9a27f5baa5d17c84c749189f17abb519a91aab16aec0a38b26
+$ docker buildx imagetools inspect localhost:5000/lab/ann:multi
+Name:      localhost:5000/lab/ann:multi
+  Name:       localhost:5000/lab/ann:multi@sha256:cab6bbd83517d080ac26fa31cdd02682535d1346b6bf29d7d1ce650a742679fb
+  Platform:   linux/s390x
+  Name:       localhost:5000/lab/ann:multi@sha256:bef69a77b981ca893d7fd6508b8c2bd71162dade8d3f299c2961f251cfb8713e
+  Platform:   linux/arm64/v8
+```
+
+A machine on `s390x` pulling this tag now gets an `amd64` image and fails to run it, with nothing
+in the registry to say why — the index is internally consistent and the manifest it points at is
+real. The failure surfaces on someone else's machine, long after the push.
+
+The edit lives in the local file until then, which is where to look if you are unsure what a list
+is about to carry:
+
+```console
+$ grep -o '"architecture":"[a-z0-9]*"' /root/.docker/manifests/localhost-5000_lab_ann-two/localhost-5000_lab_ann-amd64
+"architecture":"s390x"
+```
+
+So the honest use for `annotate` is filling in what a source manifest left blank — a `variant`, an
+`os.version` for a Windows image whose build number matters — and not correcting what it declared.
+If an entry's architecture looks wrong, the image is the thing to fix.
+
 So `docker manifest inspect` is a fine way to look at an index from a shell that has no Buildx,
-and that is most of what it is still used for. For anything that writes, prefer
-`imagetools create`: one step, no local state, and the platform data comes from the images
-themselves.
+and `annotate` is the one writing command with no `imagetools` equivalent, since `imagetools
+create` takes every platform field from the images themselves and gives you no way to say
+otherwise. For everything else that writes, prefer `imagetools create`: one step, no local state,
+and platform data that cannot disagree with the image it describes.
 
 ## Merging images into one tag
 

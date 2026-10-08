@@ -15,10 +15,10 @@ The runner prints a pairing link. Open it, or paste the pairing code on the Sand
 
 In the app, `⌘K` (or `Ctrl K`, or `/`) searches every lesson, `N` and `P` move between lessons, `T` toggles the terminal and `?` lists the rest.
 
-To use a deployed copy of the app, run only the runner and allow that origin:
+To use a deployed copy of the app, all you need is the runner. It is published on npm, so there is nothing to clone and nothing to install:
 
 ```sh
-bun run runner --origin https://your-app.vercel.app
+bunx switchyard-runner --origin https://your-app.vercel.app
 ```
 
 ## Commands

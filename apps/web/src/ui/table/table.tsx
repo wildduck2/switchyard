@@ -5,10 +5,19 @@ import type { IDirection } from "@gentleduck/primitives/direction"
 import { useDirection } from "@gentleduck/primitives/direction"
 import * as React from "react"
 
+import { useScrollable } from "@/lib/use-scrollable"
+
 const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(({ className, dir, ...props }, ref) => {
   const direction = useDirection(dir as IDirection.Kind)
+  // the wrapper is what scrolls when a table is wider than its column, and a table's cells are not
+  // focusable, so without this the columns past the edge cannot be reached with a keyboard
+  const scroll = useScrollable<HTMLDivElement>("Table")
   return (
-    <div className="relative w-full overflow-auto" dir={direction}>
+    <div
+      {...scroll}
+      className="relative w-full overflow-auto focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      dir={direction}
+    >
       <table className={cn("w-full caption-bottom text-sm", className)} data-slot="table" ref={ref} {...props} />
     </div>
   )

@@ -61,7 +61,7 @@ resources:
 
 `docker pull` downloads an image from a registry into the daemon's local image store.
 
-```text
+```console
 $ docker pull alpine:3.22
 3.22: Pulling from library/alpine
 16fc4f52163f: Pulling fs layer
@@ -83,7 +83,7 @@ Line by line:
 - **`Status: Downloaded newer image for alpine:3.22`**: done.
 - **`docker.io/library/alpine:3.22`**: the full name of what you now have, printed alone on the last line.
 
-```text
+```console
 $ docker pull busybox
 Using default tag: latest
 latest: Pulling from library/busybox
@@ -98,7 +98,7 @@ docker.io/library/busybox:latest
 
 No tag: `Using default tag: latest`. `busybox` became `busybox:latest`, and the last line shows it fully: `docker.io/library/busybox:latest`.
 
-```text
+```console
 $ docker pull busybox
 Using default tag: latest
 latest: Pulling from library/busybox
@@ -109,7 +109,7 @@ docker.io/library/busybox:latest
 
 Pull it again: no layer lines, the same digest, and `Status: Image is up to date for busybox:latest`. Docker asked the registry what the tag points to now, saw a digest it already has, and downloaded nothing.
 
-```text
+```console
 $ docker pull docker.io/library/busybox:latest
 latest: Pulling from library/busybox
 Digest: sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
@@ -121,7 +121,7 @@ The full name `docker.io/library/busybox:latest` is the same image: same digest,
 
 ### When the image isn't there
 
-```text
+```console
 $ docker pull alpine:no-such-tag; echo "exit $?"
 Error response from daemon: failed to resolve reference "docker.io/library/alpine:no-such-tag": docker.io/library/alpine:no-such-tag: not found
 exit 1
@@ -129,7 +129,7 @@ exit 1
 
 A tag that doesn't exist: `failed to resolve reference "docker.io/library/alpine:no-such-tag": ... not found`, exit code 1. The daemon couldn't **resolve** the name: ask the registry for that tag and get a digest back.
 
-```text
+```console
 $ docker pull no-such-namespace-zq7/no-such-image; echo "exit $?"
 Using default tag: latest
 Error response from daemon: failed to resolve reference "docker.io/no-such-namespace-zq7/no-such-image:latest": docker.io/no-such-namespace-zq7/no-such-image:latest: not found
@@ -177,7 +177,7 @@ explain: No registry means docker.io, no namespace means library, no tag means l
 
 ## Listing images
 
-```text
+```console
 $ docker image ls
 IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22      5291449c3df7       13.4MB         4.21MB
@@ -233,7 +233,7 @@ var chipInUse = imageChip{
 
 `U`, "In Use", is the only letter so far. You'll see it below.
 
-```text
+```console
 $ docker images --digests
 REPOSITORY   TAG       DIGEST                                                                    IMAGE ID       CREATED        SIZE
 alpine       3.22      sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8   5291449c3df7   2 weeks ago    13.4MB
@@ -243,7 +243,7 @@ busybox      latest    sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77a
 
 `docker images` is the older name of the same command. `--digests` adds a column, and prints the classic table: **`REPOSITORY`** and **`TAG`** apart, **`DIGEST`**, **`IMAGE ID`**, **`CREATED`** (when the image was built: 2 weeks ago, 4 months ago, not when you pulled it), and **`SIZE`**, the same number as `DISK USAGE`.
 
-```text
+```console
 $ docker image ls -q alpine:3.22; docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}'
 5291449c3df7
 alpine:3.22 5291449c3df7
@@ -255,7 +255,7 @@ Scripts don't read tables. `-q` prints only IDs (and a name as argument filters 
 
 ## Inspecting an image
 
-```text
+```console
 $ docker image inspect -f 'Id={{.Id}}
 RepoTags={{.RepoTags}}
 RepoDigests={{.RepoDigests}}
@@ -289,7 +289,7 @@ Size=13328448
 
 A bigger image has more layers:
 
-```text
+```console
 $ docker pull nginx:alpine
 alpine: Pulling from library/nginx
 1efec2485f45: Pulling fs layer
@@ -322,7 +322,7 @@ docker.io/library/nginx:alpine
 
 `nginx:alpine` has **seven** layer lines (`Pulling fs layer` through `Pull complete`) and two that stop at `Download complete` (its attestations). Remember the seven.
 
-```text
+```console
 $ docker image history nginx:alpine
 IMAGE          CREATED       CREATED BY                                      SIZE      COMMENT
 df221db836e1   12 days ago   RUN /bin/sh -c set -x     && apkArch="$(cat …   51.4MB    buildkit.dockerfile.v0
@@ -357,7 +357,7 @@ df221db836e1   12 days ago   RUN /bin/sh -c set -x     && apkArch="$(cat …   5
 
 Read it from the bottom: `ADD alpine-minirootfs-3.24.2-aarch64.tar.gz` (Alpine, 9.31MB) and `CMD ["/bin/sh"]` are the base image; everything above is nginx adding to it. That is principle 2 at work: "you can start from the Python image and add additional layers" (from the docs).
 
-```text
+```console
 $ docker image inspect -f '{{len .RootFS.Layers}} layers' nginx:alpine; docker image history -q nginx:alpine | wc -l
 8 layers
 20
@@ -365,7 +365,7 @@ $ docker image inspect -f '{{len .RootFS.Layers}} layers' nginx:alpine; docker i
 
 20 history rows, but 8 layers: only steps that change files make a layer. And the pull downloaded 7. The eighth:
 
-```text
+```console
 $ docker image inspect -f '{{index .RootFS.Layers 0}}' alpine:latest nginx:alpine
 sha256:1b349a3334531b575b01d409540dd8aca14ef29abddacd50f36643d7c949db4b
 sha256:1b349a3334531b575b01d409540dd8aca14ef29abddacd50f36643d7c949db4b
@@ -395,7 +395,7 @@ Many containers can run from one image. The image itself is never modified by th
 
 Three containers from one image, each writing a different `/mine`:
 
-```text
+```console
 $ for i in 1 2 3; do docker run -d --name c$i alpine:3.22 sh -c "echo $i > /mine; sleep 600"; done
 8c211422bd240f3ca96093121177e4d8434a4772cbe420a02e799685c8756aa5
 f0a0c4d3abba6b3ceb60321ebc9f4ccca1cded8fcaba8f761b3ca48cfbcce6d8
@@ -404,7 +404,7 @@ f0a0c4d3abba6b3ceb60321ebc9f4ccca1cded8fcaba8f761b3ca48cfbcce6d8
 
 Each `docker run -d` prints the new container's ID.
 
-```text
+```console
 $ docker ps --filter ancestor=alpine:3.22 --format '{{.Names}} {{.Image}} {{.Status}}'
 c3 alpine:3.22 Up Less than a second
 c2 alpine:3.22 Up Less than a second
@@ -413,7 +413,7 @@ c1 alpine:3.22 Up Less than a second
 
 `--filter ancestor=alpine:3.22` lists the containers created from that image: all three are `Up`.
 
-```text
+```console
 $ for c in c1 c2 c3; do echo "$c: $(docker exec $c cat /mine)"; done; docker diff c1
 c1: 1
 c2: 2
@@ -423,7 +423,7 @@ A /mine
 
 Each container has its own `/mine`, with its own number. `docker diff c1` shows the file as `A`, added, in `c1`'s writable layer.
 
-```text
+```console
 $ docker run --rm alpine:3.22 ls /mine; docker image ls alpine:3.22
 ls: /mine: No such file or directory
 IMAGE         ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -450,7 +450,7 @@ explain: Images are immutable and layered. Containers add their own thin writabl
 
 `docker rmi` (or `docker image rm`) removes an image; `docker rm` removes a container.
 
-```text
+```console
 $ docker rmi alpine:3.22; echo "exit $?"
 Error response from daemon: conflict: unable to delete alpine:3.22 (must be forced) - container 8c211422bd24 is using its referenced image 5291449c3df7
 exit 1
@@ -458,7 +458,7 @@ exit 1
 
 `conflict: unable to delete alpine:3.22 (must be forced) - container 8c211422bd24 is using its referenced image 5291449c3df7`, exit 1. Docker won't remove an image while a container uses it. (`-f` doesn't help a running container either; *Saving, loading, and removing images* in [[images-and-registries]] has every case.)
 
-```text
+```console
 $ docker rm -f c1 c2 c3; docker rmi alpine:3.22
 c1
 c2
@@ -473,7 +473,7 @@ Remove the containers first: `docker rm -f` prints each name. Then `docker rmi` 
 
 A tag is a label that can move: the publisher points `3.22` at a new build whenever Alpine ships a fix. A digest names one exact image, forever. This one is an older `alpine:3.22`:
 
-```text
+```console
 $ docker pull alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
 docker.io/library/alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1: Pulling from library/alpine
 6e174226ea69: Pulling fs layer
@@ -488,7 +488,7 @@ docker.io/library/alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea404
 
 `docker.io/library/alpine@sha256:4bcff639…: Pulling from library/alpine`: a different layer (`6e174226ea69`), and a status that names the digest, not a tag.
 
-```text
+```console
 $ docker image ls alpine
 IMAGE                                                                            ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:latest                                                                    294b683cb724       13.6MB         4.28MB
@@ -518,14 +518,14 @@ explain: A digest is computed from the content itself, so it cannot point anywhe
 
 This lab has a registry of its own: `mirror:5000`, a cache in front of Docker Hub that every pull above went through (the `Registry Mirrors` line of `docker info`). A registry is an HTTP server, so `curl` can ask it what it holds:
 
-```text
+```console
 $ curl -s http://mirror:5000/v2/_catalog | jq -c .
 {"repositories":["docker/buildkit-syft-scanner","docker/dockerfile","library/alpine","library/busybox","library/debian","library/docker","library/hello-world","library/nginx","library/postgres","library/python","library/registry","library/ubuntu"]}
 ```
 
 `/v2/_catalog` lists its **repositories**: `library/alpine`, `library/busybox`, `library/nginx` and the others the course has pulled, plus `docker/dockerfile` and `docker/buildkit-syft-scanner` from the `docker` namespace. Registry, then repositories, then (inside each) tags.
 
-```text
+```console
 $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' -D /root/h.txt http://mirror:5000/v2/library/busybox/manifests/latest | sha256sum; grep -i -E '^(content-type|docker-content-digest)' /root/h.txt; docker image inspect -f '{{index .RepoDigests 0}}' busybox
 fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e  -
 Content-Type: application/vnd.oci.image.index.v1+json

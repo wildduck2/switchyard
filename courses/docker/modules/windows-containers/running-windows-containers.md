@@ -204,7 +204,7 @@ Searching the strings of `dockerd.exe` also finds the default pipe `//./pipe/doc
 
 Docker's steps, in an elevated PowerShell (from the docs):
 
-```text
+```console
 PS C:\> Expand-Archive /path/to/<FILE>.zip -DestinationPath $Env:ProgramFiles
 PS C:\> &$Env:ProgramFiles\Docker\dockerd --register-service
 PS C:\> Start-Service docker

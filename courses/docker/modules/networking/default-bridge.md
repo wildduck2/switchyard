@@ -55,7 +55,7 @@ Every example below ran in the sandbox's node, Docker 29.8.1 on Alpine. The node
 
 ## Three networks from the start
 
-```text
+```console
 $ docker network ls
 NETWORK ID     NAME      DRIVER    SCOPE
 a3f584055ac1   bridge    bridge    local
@@ -72,7 +72,7 @@ b1895735c369   none      null      local
 
 These three are **predefined**. You can't remove them, and you can't make another network called `bridge`:
 
-```text
+```console
 $ docker network rm bridge
 Error response from daemon: bridge is a pre-defined network and cannot be removed
 exit status 1
@@ -112,7 +112,7 @@ Every container you start without `--network` joins `bridge`. The docs don't hid
 
 ## What the network is
 
-```text
+```console
 $ docker network inspect bridge
 [
     {
@@ -216,7 +216,7 @@ So the default bridge is configured in `daemon.json`, not with `docker network c
 
 The network's bridge is a real Linux device on the node:
 
-```text
+```console
 $ ip addr show docker0; ip route
 12: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default
     link/ether 12:29:e1:d3:1b:bc brd ff:ff:ff:ff:ff:ff
@@ -238,7 +238,7 @@ default via 172.19.0.1 dev eth0
 
 Start nginx, without publishing anything:
 
-```text
+```console
 $ docker run -d --name db-a nginx:alpine
 c342fe4a50d0c2337791752ec2cc9334d9f937df832bf9da6f35b474ed4b0250
 $ ip -br addr show docker0; ip route | grep docker0
@@ -248,7 +248,7 @@ docker0          UP             172.17.0.1/16 fe80::1029:e1ff:fed3:1bbc/64
 
 The bridge is `UP` now, and the route has lost `linkdown`. What plugged into it is one end of a **veth pair**, a virtual cable with two ends:
 
-```text
+```console
 $ ip -br link show master docker0
 veth83d94b5@if11 UP             0a:24:05:bb:5a:34 <BROADCAST,MULTICAST,UP,LOWER_UP>
 $ bridge link show
@@ -259,7 +259,7 @@ $ bridge link show
 
 The other end is the container's `eth0`:
 
-```text
+```console
 $ docker exec db-a ip addr show eth0
 11: eth0@if15: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
     link/ether 62:72:56:d7:63:ba brd ff:ff:ff:ff:ff:ff
@@ -281,7 +281,7 @@ $ docker exec db-a cat /sys/class/net/eth0/iflink; ip -o link show master docker
 
 Docker's own record of the connection is the container's **endpoint** on the network:
 
-```text
+```console
 $ docker inspect db-a -f '{{json .NetworkSettings.Networks}}' | jq .
 {
   "bridge": {
@@ -318,7 +318,7 @@ $ docker inspect db-a -f '{{json .NetworkSettings.Networks}}' | jq .
 
 The network sees the same endpoint from its side:
 
-```text
+```console
 $ docker network inspect bridge -f '{{json .Containers}}' | jq .
 {
   "c342fe4a50d0c2337791752ec2cc9334d9f937df832bf9da6f35b474ed4b0250": {
@@ -335,7 +335,7 @@ $ docker network inspect bridge -f '{{json .Containers}}' | jq .
 
 `db-a` publishes nothing. The node itself can still load its page by address:
 
-```text
+```console
 $ docker port db-a; curl -s http://172.17.0.2/ | grep '<title>'
 <title>Welcome to nginx!</title>
 ```
@@ -344,7 +344,7 @@ $ docker port db-a; curl -s http://172.17.0.2/ | grep '<title>'
 
 Another container on the same bridge reaches it the same way:
 
-```text
+```console
 $ docker run -d --name db-b alpine:3.22 sleep 1d
 29188d708e18db234fc55ed83d5993d27c72a627463eff5cbd779ab6e5baad4d
 $ docker exec db-b wget -qO- http://172.17.0.2/ | grep '<title>'
@@ -365,7 +365,7 @@ Every port, and ping too: with the default `icc` setting, containers on the defa
 
 What containers on the default bridge don't have is **names**. Look at what `db-b` could use to find `db-a`:
 
-```text
+```console
 $ docker exec db-b cat /etc/hosts
 127.0.0.1	localhost
 ::1	localhost ip6-localhost ip6-loopback
@@ -425,7 +425,7 @@ explain: "On the default bridge, names only come from legacy links, which write 
 
 A container's packets for other networks go to docker0, and the node forwards them. The mirror is on the node's network:
 
-```text
+```console
 $ getent hosts mirror; ip -br addr show eth0
 172.19.0.2        mirror  mirror
 eth0@if101       UP             172.19.0.3/16
@@ -441,7 +441,7 @@ The registry answered `{}`. The first rule in the NAT table's `POSTROUTING` chai
 
 The kernel's connection tracking shows the rewrite:
 
-```text
+```console
 $ conntrack -L -p tcp --dport 5000 2>/dev/null | grep 'src=172.17'
 tcp      6 119 TIME_WAIT src=172.17.0.3 dst=172.19.0.2 sport=46010 dport=5000 src=172.19.0.2 dst=172.19.0.3 sport=5000 dport=46010 [ASSURED] mark=0 use=1
 ```
@@ -450,7 +450,7 @@ tcp      6 119 TIME_WAIT src=172.17.0.3 dst=172.19.0.2 sport=46010 dport=5000 sr
 
 Traffic to the node's **own** address isn't rewritten. With a Python web server listening on the node's `172.19.0.3:8899` and logging to `/root/lab/db/http.log` (started with `python3 -m http.server 8899 --bind 172.19.0.3 > /root/lab/db/http.log 2>&1 &`):
 
-```text
+```console
 $ docker exec db-b wget -qO- http://172.19.0.3:8899/ > /dev/null; tail -n 1 /root/lab/db/http.log
 172.17.0.3 - - [30/Sep/2026 18:39:50] "GET / HTTP/1.1" 200 -
 $ iptables -t nat -L POSTROUTING -v -n
@@ -464,7 +464,7 @@ The server logged the container's own address, `172.17.0.3`. A packet for one of
 
 ## Addresses come and go
 
-```text
+```console
 $ docker run -d --name db-c alpine:3.22 sleep 1d
 27198cdc305a69a9b0548b90fd3ac0b92e1b8846714132375b9c1287fe867619
 $ docker inspect -f '{{.Name}} {{.NetworkSettings.Networks.bridge.IPAddress}} {{.NetworkSettings.Networks.bridge.MacAddress}}' db-a db-b db-c
@@ -484,7 +484,7 @@ db-a 172.17.0.2/16
 
 Now start a new container, then db-b again:
 
-```text
+```console
 $ docker run -d --name db-d alpine:3.22 sleep 1d > /dev/null; docker start db-b > /dev/null; docker inspect -f '{{.Name}} {{.NetworkSettings.Networks.bridge.IPAddress}} {{.NetworkSettings.Networks.bridge.MacAddress}}' db-a db-b db-c db-d
 /db-a 172.17.0.2 62:72:56:d7:63:ba
 /db-b 172.17.0.5 26:be:45:17:1f:33
@@ -499,7 +499,7 @@ $ docker restart -t 0 db-c > /dev/null; docker inspect -f '{{.Name}} {{.NetworkS
 
 Nothing ties an address to a container. Anything that stores one, a config file, an environment variable, a firewall rule, breaks the next time containers start in a different order. On the default bridge you can't even pin one:
 
-```text
+```console
 $ docker run --rm --ip 172.17.0.50 alpine:3.22 true
 docker: Error response from daemon: invalid config for network bridge: invalid endpoint settings:
 user-specified IP address is supported on user-defined networks only
@@ -545,7 +545,7 @@ explain: "The endpoint's IPAddress is empty while a container is stopped."
 
 The docs say: "To remove a container from the default bridge network, you need to stop the container and recreate it with different network options" (from the docs). Docker 29.8.1 doesn't need that. Starting again from a clean node (`docker rm -f -v db-a db-b db-c db-d`):
 
-```text
+```console
 $ docker run -d --name db-a -e DB_PASSWORD=labsecret nginx:alpine > /dev/null; docker run -d --name db-c alpine:3.22 sleep 1d > /dev/null; docker exec db-c ip -o -4 addr show
 1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
 11: eth0    inet 172.17.0.3/16 brd 172.17.255.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -562,7 +562,7 @@ $ docker network connect bridge db-c; docker exec db-c ip -o -4 addr show
 
 A running container can also move to a network of your own and off the default bridge, which is what the docs' "stop and recreate" is meant to achieve:
 
-```text
+```console
 $ docker network create lab-net
 e01dfc38f8e656553460be5f4a4f5242d2b5276779cd9975c4ee25d41fb8ac1a
 $ docker network connect lab-net db-c; docker network disconnect bridge db-c; docker exec db-c ip -o -4 addr show; docker inspect db-c -f '{{.HostConfig.NetworkMode}} [{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}]'
@@ -578,7 +578,7 @@ The container kept running through both steps and ended up on `lab-net` only. It
 
 ### Two names for the default
 
-```text
+```console
 $ docker run --rm --network default alpine:3.22 ip -o -4 addr show
 1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
 11: eth0    inet 172.17.0.3/16 brd 172.17.255.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -610,7 +610,7 @@ Before user-defined networks, the only way to give one container a name for anot
 
 db-a from the last section runs nginx with `-e DB_PASSWORD=labsecret`. Link a new container to it under the alias `db`:
 
-```text
+```console
 $ docker run -d --name web --link db-a:db alpine:3.22 sleep 1d
 WARNING: Links on the default bridge network are deprecated and will be removed in a future release. Use a custom network instead.
 4893528d6cf098a14eecdcb4e871783b96d28da9cde7b9935c37938442e56f27
@@ -630,7 +630,7 @@ The warning comes from the daemon's create call, for any container on the defaul
 
 ### The hosts entry
 
-```text
+```console
 $ docker exec web cat /etc/hosts
 127.0.0.1	localhost
 ::1	localhost ip6-localhost ip6-loopback
@@ -671,7 +671,7 @@ The link is a line in the recipient's `/etc/hosts`, above its own line: db-a's a
 
 The name is left out when you link without an alias, since the alias is then the name already. Links go one way only:
 
-```text
+```console
 $ docker exec db-a tail -n 1 /etc/hosts
 172.17.0.2	7b1d4deaed4e
 $ docker inspect -f '{{json .NetworkSettings.Networks.bridge.Links}}' web
@@ -684,7 +684,7 @@ db-a has no line for web; for that, db-a would need its own link, which is why t
 
 A link follows its target's address. These examples come from a second run of the same setup, so db-a's hostname is `dcff3ddf6495` this time. Stop db-a, let another container take its address, and start db-a again:
 
-```text
+```console
 $ docker exec web tail -n 2 /etc/hosts
 172.17.0.2	db dcff3ddf6495 db-a
 172.17.0.3	72d25578345d
@@ -716,7 +716,7 @@ This is the one thing the docs promise about links that holds without conditions
 
 Several links from one container:
 
-```text
+```console
 $ docker run --rm --link db-a:db --link db-a:db2 alpine:3.22 tail -n 3 /etc/hosts
 WARNING: Links on the default bridge network are deprecated and will be removed in a future release. Use a custom network instead.
 172.17.0.4	db dcff3ddf6495 db-a
@@ -735,7 +735,7 @@ Two aliases for one target give two lines. Two targets under one alias give only
 
 A link to a stopped container is an error wherever the daemon checks links:
 
-```text
+```console
 $ docker stop -t 0 db-a > /dev/null; docker run --rm --link db-a:db alpine:3.22 true; echo rc=$?
 WARNING: Links on the default bridge network are deprecated and will be removed in a future release. Use a custom network instead.
 docker: Error response from daemon: Cannot link to a non running container: /db-a AS /stupefied_banzai/db
@@ -804,7 +804,7 @@ func (daemon *Daemon) setupLinkedContainers(ctr *container.Container) ([]string,
 
 Other errors:
 
-```text
+```console
 $ docker run --rm --link nosuch:db alpine:3.22 true
 docker: Error response from daemon: could not get container for nosuch: No such container: nosuch
 
@@ -815,7 +815,7 @@ Run 'docker run --help' for more information
 
 `docker rm --link` removes a link and leaves both containers alone:
 
-```text
+```console
 $ docker rm --link /web/db; docker inspect -f '{{.HostConfig.Links}}' web; docker exec web tail -n 1 /etc/hosts
 /web/db
 []
@@ -826,7 +826,7 @@ Error response from daemon: No such container: web/db
 
 It prints the link's name, and `HostConfig.Links` is empty. A second try finds nothing: the message says "container" because link names live in the same registry as container names. The hosts line goes at once, as the second run shows:
 
-```text
+```console
 $ docker start db-a web > /dev/null; docker rm --link /web/db; docker exec web tail -n 2 /etc/hosts; docker exec web wget -qO- http://db/ | grep '<title>'
 /web/db
 ff02::2	ip6-allrouters
@@ -843,7 +843,7 @@ The `db` line is gone from the running container's file (the two last lines are 
 
 `--link` also works on user-defined networks, where it isn't deprecated: "Links on non-default networks remain supported" (from the docs). There it's just another name in the embedded DNS server:
 
-```text
+```console
 $ docker network create lab-net > /dev/null; docker run -d --name u1 --network lab-net nginx:alpine > /dev/null; docker run --rm --network lab-net --link u1:olddb alpine:3.22 sh -c 'tail -n 1 /etc/hosts; nslookup olddb 127.0.0.11'
 172.18.0.3	3fff398ac503
 Server:		127.0.0.11
@@ -869,7 +869,7 @@ Non-authoritative answer:
 
 The other way round is refused. From the default bridge to u1 on lab-net:
 
-```text
+```console
 $ docker run --rm --link u1:x alpine:3.22 true
 WARNING: Links on the default bridge network are deprecated and will be removed in a future release. Use a custom network instead.
 docker: Error response from daemon: container 5b351178ffcf6769c8d06eb744959da07d3ba687febaa9a4e417d9444793a837 not attached to default bridge network
@@ -890,7 +890,7 @@ sandbox-dockerd stop
 DOCKER_TLS_CERTDIR= DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1 dockerd-entrypoint.sh dockerd >> /var/log/dockerd.log 2>&1 &
 ```
 
-```text
+```console
 $ tr '\0' '\n' < /proc/$(cat /var/run/docker.pid)/environ | grep LEGACY
 DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1
 $ docker run -d --name db-e -e DB_PASSWORD=labsecret --expose 8000-8002 --expose 53/udp nginx:alpine > /dev/null; docker inspect db-e -f '{{json .Config.ExposedPorts}}'
@@ -1014,7 +1014,7 @@ Reading the list with the code:
 
 The variables aren't stored in the recipient. The daemon works them out each time a process starts in it:
 
-```text
+```console
 $ docker run -d --name web2 --link db-e:db alpine:3.22 sleep 1d > /dev/null 2>&1; docker exec web2 env | grep -c '^DB_'; docker inspect web2 -f '{{json .Config.Env}}'
 33
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
@@ -1022,7 +1022,7 @@ $ docker run -d --name web2 --link db-e:db alpine:3.22 sleep 1d > /dev/null 2>&1
 
 `docker exec` sees all 33, but `Config.Env` holds only `PATH`: `setupLinkedContainers` runs for exec too. That makes two of the docs' statements only half right. "IP addresses stored in the environment variables are not automatically updated if the source container is restarted" and "These environment variables are only set for the first process in the container" (from the docs):
 
-```text
+```console
 $ docker exec web2 printenv DB_PORT; docker exec web2 cat /proc/1/environ | tr '\0' '\n' | grep ^DB_PORT=
 tcp://172.17.0.2:80
 DB_PORT=tcp://172.17.0.2:80
@@ -1034,14 +1034,14 @@ DB_PORT=tcp://172.17.0.2:80
 
 After db-e moved from `.2` to `.4`, a new exec got the new address, while PID 1, started before the move, kept the old one: a process's environment is fixed when it starts. So the variables are set for **every** process the daemon starts, each with the values of its moment. Restarting the recipient gives PID 1 the new value too:
 
-```text
+```console
 $ docker restart -t 0 web2 > /dev/null; docker exec web2 sh -c 'echo $DB_PORT'
 tcp://172.17.0.4:80
 ```
 
 An alias with a dash:
 
-```text
+```console
 $ docker run --rm --link db-e:my-db alpine:3.22 env | grep -E '^MY_DB_(NAME|PORT)='
 WARNING: Links on the default bridge network are deprecated and will be removed in a future release. Use a custom network instead.
 MY_DB_PORT=tcp://172.17.0.4:80
@@ -1050,7 +1050,7 @@ MY_DB_NAME=/sharp_wescoff/my-db
 
 Afterwards the daemon was restarted the normal way, and the variable was gone again:
 
-```text
+```console
 $ sandbox-dockerd status; tr '\0' '\n' < /proc/$(cat /var/run/docker.pid)/environ | grep -c LEGACY
 running, pid 8779
 0
@@ -1100,7 +1100,7 @@ pattern: '^docker (container )?rm (--link|-l) /web/db$'
 
 The default bridge is rebuilt each time the daemon starts, and gets a new ID:
 
-```text
+```console
 $ network_id_before=$(docker network ls -q -f name=^bridge$); sandbox-dockerd restart; echo $network_id_before $(docker network ls -q -f name=^bridge$)
 8b740183f6e1 19473791cef9
 ```
@@ -1148,7 +1148,7 @@ Refer to the default bridge by its name, `bridge`, never by ID. Note what `n.Del
 
 `dockerd --help` describes them (the help wraps descriptions over lines; `-A1` prints the line after each match):
 
-```text
+```console
 $ dockerd --help | grep -E -A1 -- '--(bridge|bip|fixed-cidr|default-gateway|icc|ip|ip-masq|mtu) '
       --bip string                            IPv4 address for the
                                               default bridge
@@ -1210,7 +1210,7 @@ type commonBridgeConfig struct {
 
 `"icc": false` in daemon.json, then a restart:
 
-```text
+```console
 $ cat /etc/docker/daemon.json; docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
 {
   "hosts": [
@@ -1239,7 +1239,7 @@ $ docker exec db-b wget -qO- http://172.19.0.2:5000/v2/; echo
 
 Container to container is cut: wget times out after 3 seconds (`-T 3`) and ping loses every packet. The node still reaches the container, and the container still reaches other networks. The filter rules that mention docker0:
 
-```text
+```console
 $ iptables -S | grep docker0
 -A DOCKER ! -i docker0 -o docker0 -j DROP
 -A DOCKER-BRIDGE -o docker0 -j DOCKER
@@ -1260,7 +1260,7 @@ The node's own traffic to a container goes through `OUTPUT`, not `FORWARD`, so n
 
 A link opens a hole. The recipient gets exactly the target's exposed ports:
 
-```text
+```console
 $ docker run -d --name web --link db-a:db alpine:3.22 sleep 1d > /dev/null 2>&1; docker exec web wget -T 3 -qO- http://db/ | grep '<title>'
 <title>Welcome to nginx!</title>
 $ docker exec web ping -c 1 -W 2 db; echo rc=$?
@@ -1278,7 +1278,7 @@ web (`.4`) reaches db-a's port 80, the one nginx's image exposes, but not ping. 
 
 `icc` doesn't close published ports. A container can still reach another through the node's address and a published port:
 
-```text
+```console
 $ docker run -d --name db-p -p 8080:80 nginx:alpine > /dev/null; docker exec db-b wget -T 3 -qO- http://172.19.0.3:8080/ | grep '<title>'
 <title>Welcome to nginx!</title>
 ```
@@ -1289,7 +1289,7 @@ $ docker run -d --name db-p -p 8080:80 nginx:alpine > /dev/null; docker exec db-
 
 Three keys at once, then a restart:
 
-```text
+```console
 $ cat /etc/docker/daemon.json; docker network inspect bridge -f '{{json .Options}}' | jq .
 {
   "hosts": [
@@ -1316,7 +1316,7 @@ The options changed with them: `enable_ip_masquerade` false, `host_binding_ipv4`
 
 **`ip`** changes where `-p` binds by default. For comparison, with the default configuration:
 
-```text
+```console
 $ docker run -d --name p0 -p 8080:80 nginx:alpine > /dev/null; docker port p0; docker rm -f -v p0 > /dev/null
 80/tcp -> 0.0.0.0:8080
 80/tcp -> [::]:8080
@@ -1324,7 +1324,7 @@ $ docker run -d --name p0 -p 8080:80 nginx:alpine > /dev/null; docker port p0; d
 
 `-p 8080:80` binds every IPv4 and IPv6 address. With `"ip": "127.0.0.1"`:
 
-```text
+```console
 $ docker run -d --name p1 -p 8080:80 nginx:alpine > /dev/null; docker port p1
 80/tcp -> 127.0.0.1:8080
 $ curl -s -m 3 http://127.0.0.1:8080/ | grep '<title>'; curl -s -m 3 http://172.19.0.3:8080/; echo rc=$?
@@ -1344,7 +1344,7 @@ $ docker network create lab-net > /dev/null; docker run -d --name p2 --network l
 
 **`mtu`**:
 
-```text
+```console
 $ ip link show docker0 | head -n 1; docker exec p1 ip link show eth0 | head -n 1; docker exec p2 ip link show eth0 | head -n 1
 12: docker0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1400 qdisc noqueue state UP mode DEFAULT group default
 11: eth0@if125: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1400 qdisc noqueue state UP
@@ -1355,7 +1355,7 @@ docker0 and p1 on the default bridge are at 1400, p2 on lab-net at 1500. Lower t
 
 **`ip-masq: false`**:
 
-```text
+```console
 $ iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.18.0.0/16 ! -o br-b31386c96268 -j MASQUERADE
@@ -1380,7 +1380,7 @@ Turn masquerading off only when the network outside knows a route to the bridge'
 
 The docs configure the default bridge with this example, with the explanation "The bridge's address is "192.168.1.1/24" (from `bip`). The bridge network's subnet is "192.168.1.0/24" (from `bip`). Container addresses will be allocated from "192.168.1.0/25" (from `fixed-cidr`)" (from the docs):
 
-```text
+```console
 $ cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -1402,7 +1402,7 @@ $ cat /etc/docker/daemon.json
 
 A reload isn't enough:
 
-```text
+```console
 $ sandbox-dockerd reload; sleep 1; tail -n 1 /var/log/dockerd.log | cut -c1-110; ip -4 addr show docker0 | grep inet
 time="2026-09-30T18:43:17.738195708Z" level=info msg="Reloaded configuration" config="{\"pidfile\":\"/var/run/
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
@@ -1410,7 +1410,7 @@ time="2026-09-30T18:43:17.738195708Z" level=info msg="Reloaded configuration" co
 
 The daemon logs `Reloaded configuration`, and docker0 keeps `172.17.0.1/16`: none of these keys can be reloaded. A restart applies them:
 
-```text
+```console
 $ sandbox-dockerd restart; ip -4 addr show docker0 | grep inet; ip route | grep docker0
     inet 192.168.1.1/24 brd 192.168.1.255 scope global docker0
 192.168.1.0/24 dev docker0 proto kernel scope link src 192.168.1.1 linkdown
@@ -1435,7 +1435,7 @@ $ docker network inspect bridge -f '{{json .IPAM}}' | jq .
 - `IPRange` `192.168.1.0/25` is `fixed-cidr`: containers get addresses from the lower half of the subnet.
 - `AuxiliaryAddresses` holds `DefaultGatewayIPv4` `192.168.1.254`, from `default-gateway`: an address reserved in the subnet and handed to containers as their gateway.
 
-```text
+```console
 $ docker run -d --name g1 alpine:3.22 sleep 1d > /dev/null; docker exec g1 ip -o -4 addr show eth0; docker exec g1 ip route
 11: eth0    inet 192.168.1.2/24 brd 192.168.1.255 scope global eth0\       valid_lft forever preferred_lft forever
 default via 192.168.1.254 dev eth0
@@ -1451,7 +1451,7 @@ rc=1
 
 The container got `192.168.1.2`, the DNS servers from `dns`, and a default route via `192.168.1.254`. And it can't reach anything outside its subnet:
 
-```text
+```console
 $ docker exec g1 ping -c 1 -W 2 192.168.1.1 | tail -n 2
 1 packets transmitted, 1 packets received, 0% packet loss
 round-trip min/avg/max = 0.229/0.229/0.229 ms
@@ -1464,7 +1464,7 @@ $ docker inspect g1 -f '{{.NetworkSettings.Networks.bridge.Gateway}}'
 
 docker0 answers at `.1`. `ip neigh` is the container's ARP table: `.1` is `REACHABLE` with docker0's MAC, `.254` is `FAILED` after 6 probes. Nothing on the bridge has that address. `default-gateway` doesn't create a router; it tells containers to use one that already exists on the bridge's subnet, which only makes sense when the bridge is connected to such a network, typically a bridge you manage yourself. Taken as-is, the docs' example cuts every container off. Without that key:
 
-```text
+```console
 $ sandbox-dockerd restart; docker run --rm alpine:3.22 sh -c 'ip route; wget -T 3 -qO- http://172.19.0.2:5000/v2/'; echo
 default via 192.168.1.1 dev eth0
 192.168.1.0/24 dev eth0 scope link  src 192.168.1.2
@@ -1492,7 +1492,7 @@ explain: "Leave default-gateway out unless a real router answers at that address
 
 Take `bip` and everything else back out of daemon.json and restart:
 
-```text
+```console
 $ cat /etc/docker/daemon.json; sandbox-dockerd restart; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
 {
   "hosts": [
@@ -1510,7 +1510,7 @@ $ docker run --rm alpine:3.22 ip -o -4 addr show eth0
 
 The default bridge stays on `192.168.1.0/24`. Even deleting the device doesn't help:
 
-```text
+```console
 $ sandbox-dockerd stop; ip link delete docker0; sandbox-dockerd start; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
     inet 192.168.1.1/24 brd 192.168.1.255 scope global docker0
 [{"Subnet":"192.168.1.0/24","Gateway":"192.168.1.1"}]
@@ -1537,7 +1537,7 @@ and `selectBIP` reads whatever address docker0 has. docker0 kept `192.168.1.1/24
 
 The dependable way back is to say what you want, restart, and then remove the key:
 
-```text
+```console
 $ cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; ls -l /var/lib/docker/network/files/
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1557,7 +1557,7 @@ After `config-reset` (the sandbox's way of writing the default daemon.json back 
 
 The stored network is in `/var/lib/docker/network/files/local-kv.db`, listed above. Deleting it is the other way out, and a worse one. With docker0 on `192.168.1.1/24` again and a network `lab-net` created:
 
-```text
+```console
 $ cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; docker network create lab-net > /dev/null; docker network ls --format '{{.Name}}'
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1577,7 +1577,7 @@ none
 
 The file holds **every** network the daemon knows, so `lab-net` is gone. And docker0 came up as `172.18.0.1/16`, not 172.17:
 
-```text
+```console
 $ ip -o -4 addr show type bridge | cut -c1-80; ip route | grep -v eth0
 1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft f
 11: eth0    inet 172.19.0.3/16 brd 172.19.255.255 scope global eth0\       valid
@@ -1593,7 +1593,7 @@ none
 
 `br-5003e77b20b6` is a user network's bridge (`br-` and the first 12 characters of a network ID) that no network owns any more. It must have been lab-net's: lab-net was the only user network, created while docker0 was on 192.168.1.1, so the first free pool, `172.17.0.0/16`, was open to it. Its record went with the file, and its device stayed. With 172.17 taken, the new docker0 moved on to the next pool. Delete the orphan, and point docker0 back with `bip`:
 
-```text
+```console
 $ ip link delete br-5003e77b20b6; ip -o link show type bridge | cut -d: -f2
  docker0
 ```
@@ -1620,7 +1620,7 @@ explain: "Set bip to the address you want, restart, then remove it."
 
 `"bridge": "br-lab"` tells the daemon to use a Linux bridge you created, with the address you gave it, instead of docker0:
 
-```text
+```console
 $ ip link add br-lab type bridge && ip addr add 10.99.0.1/24 dev br-lab && ip link set br-lab up && ip -4 addr show br-lab | grep inet
     inet 10.99.0.1/24 scope global br-lab
 $ jq '. + {"bridge": "br-lab"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}} {{index .Options "com.docker.network.bridge.name"}}'
@@ -1655,7 +1655,7 @@ func getDefaultBridgeName(cfg config.BridgeConfig) (bridgeName string, userManag
 
 So `bip` and `bridge` can't be combined, but `dockerd --validate` doesn't know that:
 
-```text
+```console
 $ jq '. + {"bip": "10.99.0.1/24"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && dockerd --validate; echo rc=$?
 configuration OK
 rc=0
@@ -1694,7 +1694,7 @@ The daemon refuses to start. Each attempt logs the message twice, once as the er
 
 `"bridge": "none"`:
 
-```text
+```console
 $ jq '. + {"bridge": "none"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network ls; ip link show docker0
 NETWORK ID     NAME      DRIVER    SCOPE
 e3a1328b11fc   host      host      local
@@ -1731,7 +1731,7 @@ On a node where every container gets an explicit network, `bridge: none` makes a
 
 `dockerd --validate` loads the configuration and runs the checks that come with loading it, such as unknown keys, conflicts with flags and invalid log levels (*Daemon logs and debugging* covers it). The bridge's own checks run later, when the daemon starts and builds the network, so bridge settings that parse but can't work pass:
 
-```text
+```console
 $ echo '{"bip": "192.168.1.1"}' > /root/lab/db/a.json; dockerd --validate --config-file /root/lab/db/a.json; echo rc=$?
 configuration OK
 rc=0
@@ -1745,7 +1745,7 @@ rc=0
 
 All three say `configuration OK`. Each added to the real daemon.json:
 
-```text
+```console
 $ jq '. + {"bip": "192.168.1.1"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 failed to start daemon: Error initializing network controller: parse bip failed: invalid CIDR address: 192.168.1.1
@@ -1759,7 +1759,7 @@ failed to start daemon: You specified --iptables=false with --icc=false. ICC=fal
 
 The third starts, and fails later:
 
-```text
+```console
 $ jq '. + {"bip": "192.168.1.1/24", "fixed-cidr": "10.0.0.0/24"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}}'
 [{"Subnet":"192.168.1.0/24","IPRange":"10.0.0.0/24","Gateway":"192.168.1.1"}]
 $ docker run --rm alpine:3.22 sh -c 'ip -o -4 addr show eth0; ip route'; echo rc=$?
@@ -1775,7 +1775,7 @@ The network was created with a range, `10.0.0.0/24`, outside its subnet, `192.16
 
 To finish, the node was put back:
 
-```text
+```console
 $ jq '. + {"bip": "172.17.0.1/16"} | del(.["fixed-cidr"])' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
 $ sandbox-dockerd config-reset; cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
@@ -1807,7 +1807,7 @@ explain: "--validate checks the file's syntax and types. The bridge settings are
 - "Due to limitations set by the Linux kernel, bridge networks become unstable and inter-container communications may break when 1000 containers or more connect to a single network" (from the docs). That's any bridge network, and the default one collects every container started without `--network`.
 - The status counts: with two containers running, three addresses plus two are in use:
 
-```text
+```console
 $ docker network inspect bridge -f '{{json .Status}}'
 {"IPAM":{"Subnets":{"172.17.0.0/16":{"IPsInUse":5,"DynamicIPsAvailable":65531}}}}
 ```

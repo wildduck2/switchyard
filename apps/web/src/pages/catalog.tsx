@@ -2,31 +2,42 @@ import { ArrowRightIcon, BookOpenTextIcon, FileCheck2Icon, PlayIcon, TerminalSqu
 import { profiles } from "virtual:courses"
 
 import { Button } from "@/ui/button"
-import { courses, flatLessons, getCourse } from "@/content"
+import { courses, type FlatLesson, flatLessons, getCourse } from "@/content"
+import { lessonLocked } from "@/progress/gating"
 import { useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
 import { useSandbox } from "@/sandbox/sandbox-status"
 import { lessonCount, ProgressBar, useCourseProgress } from "@/blocks/status"
 
-/** the lesson to continue with: the last visited one if unfinished, else the first unfinished */
+/**
+ * The lesson to continue with: the last visited one if it is unfinished and open, else the first
+ * unfinished one.
+ *
+ * The lock is why "and open" is in there. Progress saved before lessons opened in order can have
+ * last visited a lesson far ahead of the first unfinished one, and this is the card's main button —
+ * sending it to a page that says "locked" would be the app's own suggestion failing.
+ */
 export function useContinue(course: Course) {
   return useProgress((s) => {
     const all = flatLessons(course)
-    const last = all.find((l) => l.key === s.last && !s.lessons[l.key]?.completed)
-    const next = last ?? all.find((l) => !s.lessons[l.key]?.completed)
+    const open = (l: FlatLesson) => !s.lessons[l.key]?.completed && !lessonLocked(course, l.module.id, l.lesson.id, s)
+    const last = all.find((l) => l.key === s.last && open(l))
+    const next = last ?? all.find(open)
     return next ? { href: `#/learn/${course.id}/${next.module.id}/${next.lesson.id}`, title: next.lesson.title, started: !!s.lessons[next.key] } : null
   })
 }
 
-/** the last lesson visited in any course, while it is still there */
+/** the last lesson visited in any course, while it is still there and still open */
 function useLastLesson() {
   return useProgress((s) => {
     if (!s.last) return null
     const course = getCourse(s.last.split("/")[0])
     const l = course && flatLessons(course).find((x) => x.key === s.last)
-    return l
-      ? { href: `#/learn/${l.course.id}/${l.module.id}/${l.lesson.id}`, course: l.course.title, title: l.lesson.title, done: !!s.lessons[l.key]?.completed }
-      : null
+    if (!l || !course) return null
+    // the same reason as above: a lesson visited before the course opened in order can be shut now,
+    // and this card is the first thing on the page
+    if (lessonLocked(course, l.module.id, l.lesson.id, s)) return null
+    return { href: `#/learn/${l.course.id}/${l.module.id}/${l.lesson.id}`, course: l.course.title, title: l.lesson.title, done: !!s.lessons[l.key]?.completed }
   })
 }
 

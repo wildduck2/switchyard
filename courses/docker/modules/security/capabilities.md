@@ -77,7 +77,7 @@ Each process (each thread, in fact) has five sets of capabilities (from the man 
 
 The kernel shows all five in `/proc/PID/status`, as hexadecimal bitmasks: bit 0 is `CHOWN`, bit 1 `DAC_OVERRIDE`, and so on. A small Python script, kept on the node at `/root/caps.py`, turns them into names:
 
-```text
+```console
 $ cat /root/caps.py
 import sys
 NAMES = ("CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER FSETID KILL SETGID SETUID SETPCAP "
@@ -102,7 +102,7 @@ for line in sys.stdin:
 
 ## The default set: fourteen
 
-```text
+```console
 $ docker run --rm busybox grep Cap /proc/1/status
 CapInh:	0000000000000000
 CapPrm:	00000000a80425fb
@@ -113,7 +113,7 @@ CapAmb:	0000000000000000
 
 PID 1 in a default container, root, from the `busybox` image. `CapInh` and `CapAmb` are empty; `CapPrm`, `CapEff` and `CapBnd` are the same mask, `a80425fb`:
 
-```text
+```console
 $ docker run --rm busybox grep Cap /proc/1/status | python3 /root/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 00000000a80425fb 14 CHOWN,DAC_OVERRIDE,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,NET_BIND_SERVICE,NET_RAW,SYS_CHROOT,MKNOD,AUDIT_WRITE,SETFCAP
@@ -124,7 +124,7 @@ CapAmb: 0000000000000000  0 -
 
 Fourteen names. Root in the container has all fourteen in effect, and the bounding set holds exactly the same fourteen, so nothing it runs can ever gain a fifteenth.
 
-```text
+```console
 $ cat /proc/sys/kernel/cap_last_cap
 40
 ```
@@ -180,7 +180,7 @@ The next section takes them one at a time: each test runs once with the default 
 
 ### CHOWN: giving files away
 
-```text
+```console
 $ docker run --rm busybox sh -c 'touch /tmp/f; chown 1000 /tmp/f && ls -ln /tmp/f'; docker run --rm --cap-drop CHOWN busybox sh -c 'touch /tmp/f; chown 1000 /tmp/f'
 -rw-r--r--    1 1000     0                0 Oct  5 01:14 /tmp/f
 chown: /tmp/f: Operation not permitted
@@ -192,7 +192,7 @@ As root with the defaults, `chown 1000 /tmp/f` worked: `ls -ln` shows the owner 
 
 DAC means "discretionary access control": the owner, group and other bits of a file.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'echo secret > /tmp/f; chmod 000 /tmp/f; cat /tmp/f'; docker run --rm --cap-drop DAC_OVERRIDE busybox sh -c 'echo secret > /tmp/f; chmod 000 /tmp/f; cat /tmp/f'
 secret
 cat: can't open '/tmp/f': Permission denied
@@ -200,7 +200,7 @@ cat: can't open '/tmp/f': Permission denied
 
 The file has mode `000`: no one may read it. Root read it anyway with the defaults (`secret`), because `DAC_OVERRIDE` skips the permission bits. Without it, `Permission denied`, as for any user.
 
-```text
+```console
 $ docker run --rm --cap-drop DAC_OVERRIDE busybox sh -c 'ls -ld /root /etc/shadow; ls /root; cat /etc/shadow | head -1'
 -rw-------    1 root     root           136 May 13 02:21 /etc/shadow
 drwx------    2 root     root          4096 May 13 02:21 /root
@@ -211,7 +211,7 @@ Without `DAC_OVERRIDE`, root still read `/etc/shadow` (mode `rw-------`) and lis
 
 ### FOWNER: acting as the owner
 
-```text
+```console
 $ docker run --rm busybox sh -c 'touch /tmp/f; chown 1000 /tmp/f; chmod 600 /tmp/f && ls -ln /tmp/f'; docker run --rm --cap-drop FOWNER busybox sh -c 'touch /tmp/f; chown 1000 /tmp/f; chmod 600 /tmp/f'
 -rw-------    1 1000     0                0 Oct  5 01:14 /tmp/f
 chmod: /tmp/f: Operation not permitted
@@ -221,7 +221,7 @@ chmod: /tmp/f: Operation not permitted
 
 ### FSETID: keeping set-user-ID bits
 
-```text
+```console
 $ docker run --rm busybox sh -c 'touch /tmp/s; chmod 6755 /tmp/s; echo x >> /tmp/s; ls -l /tmp/s'; docker run --rm --cap-drop FSETID busybox sh -c 'touch /tmp/s; chmod 6755 /tmp/s; echo x >> /tmp/s; ls -l /tmp/s'
 -rwsr-sr-x    1 root     root             2 Oct  5 01:14 /tmp/s
 -rwxr-xr-x    1 root     root             2 Oct  5 01:14 /tmp/s
@@ -231,7 +231,7 @@ $ docker run --rm busybox sh -c 'touch /tmp/s; chmod 6755 /tmp/s; echo x >> /tmp
 
 ### KILL: signalling other users' processes
 
-```text
+```console
 $ docker run --rm busybox sh -c 'setuidgid nobody sleep 30 & sleep 0.3; kill $! && echo killed'; docker run --rm --cap-drop KILL busybox sh -c 'setuidgid nobody sleep 30 & sleep 0.3; kill $!'
 killed
 sh: can't kill pid 8: Operation not permitted
@@ -241,7 +241,7 @@ sh: can't kill pid 8: Operation not permitted
 
 ### MKNOD: making device files
 
-```text
+```console
 $ docker run --rm busybox mknod /tmp/null c 1 3 && echo made; docker run --rm --cap-drop MKNOD busybox mknod /tmp/null c 1 3
 made
 mknod: /tmp/null: Operation not permitted
@@ -249,7 +249,7 @@ mknod: /tmp/null: Operation not permitted
 
 `mknod /tmp/null c 1 3` creates a character device file (`c`) with major number 1 and minor 3, which is `/dev/null`'s number. It worked with the defaults (`made`) and failed without `MKNOD`.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'mknod /tmp/zero c 1 5 && head -c 1 /tmp/zero | od -c'
 0000000  \0
 0000001
@@ -259,7 +259,7 @@ A device file made with `MKNOD` works only if the device cgroup allows its numbe
 
 ### NET_RAW: raw and packet sockets
 
-```text
+```console
 $ docker run --rm busybox arping -c 1 -w 2 -I eth0 172.17.0.1 | tail -2; docker run --rm --cap-drop NET_RAW busybox arping -c 1 -w 2 -I eth0 172.17.0.1
 Sent 1 probe(s) (0 broadcast(s))
 Received 1 response(s) (0 request(s), 0 broadcast(s))
@@ -294,7 +294,7 @@ arping: socket: Operation not permitted
 
 `net.ipv4.ping_group_range = "0 2147483647"` lets every group ID open an ICMP **datagram** socket, a ping-only socket that can't forge packets, without `NET_RAW`. `net.ipv4.ip_unprivileged_port_start = "0"` makes every port unprivileged (the next section). Both are skipped with `--network host` or when the container joins another one's namespace (`IsPrivate()`), and the ping one also in a user namespace.
 
-```text
+```console
 $ docker run --rm --cap-drop NET_RAW busybox ping -c 1 -W 2 172.17.0.1 | tail -2; docker run --rm --cap-drop NET_RAW busybox cat /proc/sys/net/ipv4/ping_group_range
 ping: permission denied (are you root?)
 PING 172.17.0.1 (172.17.0.1): 56 data bytes
@@ -303,7 +303,7 @@ PING 172.17.0.1 (172.17.0.1): 56 data bytes
 
 The sysctl is set (`0	2147483647`), but the `busybox` image's `ping` still failed without `NET_RAW`: this `ping` doesn't use the datagram socket. (The second line of output came first: stderr goes straight to the terminal while stdout went through `tail`.)
 
-```text
+```console
 $ docker run --rm --cap-drop NET_RAW busybox sh -c 'ping -c 1 -W 2 172.17.0.1 2>&1; echo exit=$?'
 PING 172.17.0.1 (172.17.0.1): 56 data bytes
 ping: permission denied (are you root?)
@@ -312,7 +312,7 @@ exit=1
 
 Run alone with `2>&1`, it prints the header, then `permission denied (are you root?)`, and exits with 1.
 
-```text
+```console
 $ docker run --rm --cap-drop ALL --user 1000 alpine:3.22 sh -c 'ping -c 1 -W 2 172.17.0.1 | head -2; cat /proc/sys/net/ipv4/ping_group_range'
 PING 172.17.0.1 (172.17.0.1): 56 data bytes
 64 bytes from 172.17.0.1: seq=0 ttl=42 time=0.058 ms
@@ -321,7 +321,7 @@ PING 172.17.0.1 (172.17.0.1): 56 data bytes
 
 Alpine's `ping` worked with **no** capabilities at all, as user 1000: it uses the datagram socket that `ping_group_range` allows.
 
-```text
+```console
 $ docker run --rm --cap-drop ALL --user 1000 --sysctl net.ipv4.ping_group_range='1 0' alpine:3.22 sh -c 'ping -c 1 -W 2 172.17.0.1 2>&1; echo exit=$?'
 PING 172.17.0.1 (172.17.0.1): 56 data bytes
 ping: permission denied (are you root?)
@@ -330,19 +330,19 @@ exit=1
 
 Set the range to `1 0` (an empty range: the kernel's own default) and the same command fails. The datagram socket is reachable directly from Python, too:
 
-```text
+```console
 $ docker run --rm --user app --cap-drop ALL capdemo:1 python3 -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP); print("ICMP datagram socket: ok")'
 ICMP datagram socket: ok
 ```
 
-```text
+```console
 $ docker run --rm --user app --cap-drop ALL --sysctl net.ipv4.ping_group_range='1 0' capdemo:1 python3 -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP)' 2>&1 | tail -1
 PermissionError: [Errno 13] Permission denied
 ```
 
 `socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP)` is the ping socket. It opens with the default sysctl and no capabilities, and fails with `Permission denied` with the range emptied.
 
-```text
+```console
 $ docker run --rm --cap-drop ALL --cap-add NET_RAW busybox sh -c 'ping -c 1 -W 2 172.17.0.1 | head -2'
 PING 172.17.0.1 (172.17.0.1): 56 data bytes
 64 bytes from 172.17.0.1: seq=0 ttl=64 time=0.038 ms
@@ -352,14 +352,14 @@ The `busybox` image's `ping` with only `NET_RAW` added back: it works. Which one
 
 ### NET_BIND_SERVICE: ports below 1024
 
-```text
+```console
 $ docker run --rm busybox sh -c 'nc -l -p 80 & sleep 0.5; netstat -ltn | grep :80'
 tcp        0      0 :::80                   :::*                    LISTEN
 ```
 
 Root in a default container listening on port 80: `netstat -ltn` lists it. (`nc -l -p 80` listens; `&` puts it in the background; `sleep 0.5` gives it time to start.)
 
-```text
+```console
 $ docker run --rm --user 1000 --cap-drop ALL busybox sh -c 'cat /proc/sys/net/ipv4/ip_unprivileged_port_start; nc -l -p 80 & sleep 0.5; netstat -ltn | grep :80'
 0
 tcp        0      0 :::80                   :::*                    LISTEN
@@ -367,12 +367,12 @@ tcp        0      0 :::80                   :::*                    LISTEN
 
 User 1000 with **every** capability dropped did the same: `ip_unprivileged_port_start` is `0`, so no port is privileged in the container's namespace and `NET_BIND_SERVICE` checks nothing. Restore the kernel's usual 1024 with `--sysctl`:
 
-```text
+```console
 $ docker run --rm --sysctl net.ipv4.ip_unprivileged_port_start=1024 busybox sh -c 'nc -l -p 80 & sleep 0.5; netstat -ltn | grep :80'
 tcp        0      0 :::80                   :::*                    LISTEN
 ```
 
-```text
+```console
 $ docker run --rm --sysctl net.ipv4.ip_unprivileged_port_start=1024 --cap-drop NET_BIND_SERVICE busybox sh -c 'nc -l -p 80; echo nc=$?'
 nc=1
 nc: bind: Permission denied
@@ -380,7 +380,7 @@ nc: bind: Permission denied
 
 With the threshold at 1024, root still bound port 80, because it has `NET_BIND_SERVICE`. Without it: `nc: bind: Permission denied`. (The two lines are in the "wrong" order again: Docker sends stdout and stderr as two separate streams, so their order isn't kept.)
 
-```text
+```console
 $ docker run --rm --network host busybox cat /proc/sys/net/ipv4/ip_unprivileged_port_start /proc/sys/net/ipv4/ping_group_range
 0
 0	2147483647
@@ -390,7 +390,7 @@ With `--network host` the container uses the node's network namespace, and Docke
 
 ### SETUID and SETGID: changing identity
 
-```text
+```console
 $ docker run --rm busybox setuidgid nobody id; docker run --rm --cap-drop SETUID busybox setuidgid nobody id; docker run --rm --cap-drop SETGID busybox setuidgid nobody id
 uid=65534(nobody) gid=65534(nobody) groups=65534(nobody)
 setuidgid: setuid: Operation not permitted
@@ -401,7 +401,7 @@ setuidgid: setgroups: Operation not permitted
 
 ### SYS_CHROOT: changing the root directory
 
-```text
+```console
 $ docker run --rm busybox chroot / true && echo chrooted; docker run --rm --cap-drop SYS_CHROOT busybox chroot / true
 chrooted
 chroot: can't change root directory to '/': Operation not permitted
@@ -413,7 +413,7 @@ chroot: can't change root directory to '/': Operation not permitted
 
 The `capdemo:1` image, built on the node for this lesson, has `setcap` (from `libcap-utils`):
 
-```text
+```console
 $ docker run --rm capdemo:1 sh -c 'cp /bin/busybox /tmp/b && setcap cap_net_raw+ep /tmp/b && getcap /tmp/b'; docker run --rm --cap-drop SETFCAP capdemo:1 sh -c 'cp /bin/busybox /tmp/b && setcap cap_net_raw+ep /tmp/b'
 /tmp/b cap_net_raw=ep
 unable to set CAP_SETFCAP effective capability: Operation not permitted
@@ -425,7 +425,7 @@ unable to set CAP_SETFCAP effective capability: Operation not permitted
 
 `SETPCAP` lets a process remove capabilities from its bounding set and add to its inheritable set beyond its permitted set. Python can call the kernel's `prctl(PR_CAPBSET_DROP, ...)` directly: `PR_CAPBSET_DROP` is 24, and `CAP_NET_RAW` is 13.
 
-```text
+```console
 $ docker run --rm capdemo:1 python3 -c 'import ctypes; print(ctypes.CDLL(None).prctl(24, 13, 0, 0, 0)); print(open("/proc/self/status").read().split("CapBnd:")[1].split()[0])'
 0
 00000000a80405fb
@@ -433,7 +433,7 @@ $ docker run --rm capdemo:1 python3 -c 'import ctypes; print(ctypes.CDLL(None).p
 
 `prctl` returned `0` (success), and the bounding set is now `a80405fb` instead of `a80425fb`: bit 13, `NET_RAW`, is gone, for this process and everything it starts.
 
-```text
+```console
 $ docker run --rm capdemo:1 python3 -c 'import ctypes; l = ctypes.CDLL(None, use_errno=True); r = l.prctl(24, 13, 0, 0, 0); print(r, ctypes.get_errno())'; docker run --rm --cap-drop SETPCAP capdemo:1 python3 -c 'import ctypes, os; l = ctypes.CDLL(None, use_errno=True); r = l.prctl(24, 13, 0, 0, 0); print(r, os.strerror(ctypes.get_errno()))'
 0 0
 -1 Operation not permitted
@@ -447,7 +447,7 @@ The first run printed `0 0`: success, no error. Without `SETPCAP`: `-1` and `Ope
 
 ## A non-root user has none
 
-```text
+```console
 $ docker run --rm --user 1000 busybox grep Cap /proc/1/status | python3 /root/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000000000  0 -
@@ -464,7 +464,7 @@ With `--user 1000`, `CapPrm` and `CapEff` are empty: zero capabilities. Only the
 
 `P` is the process before, `P'` after, `F` the program file's capabilities. For a non-root user running a normal program, `F` is empty and so are `P(inheritable)` and `P(ambient)` (Docker sets neither), so `P'(permitted)` is empty. "if a process with nonzero user IDs performs an execve(2) then any capabilities that are present in its permitted and effective sets will be cleared" (from the man page). Root is the exception: when the real or effective UID is 0, the file's sets "are notionally considered to be all ones", so root gets everything in its bounding set.
 
-```text
+```console
 $ docker run --rm --user 1000 --cap-add NET_ADMIN busybox grep Cap /proc/1/status | python3 /root/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000000000  0 -
@@ -475,7 +475,7 @@ CapAmb: 0000000000000000  0 -
 
 `--cap-add NET_ADMIN` with `--user 1000`: the bounding set grew to fifteen, but the effective set is still empty.
 
-```text
+```console
 $ docker run --rm --user 1000 --cap-add NET_ADMIN busybox ip link add dummy0 type dummy; echo "exit $?"
 ip: RTNETLINK answers: Operation not permitted
 exit 2
@@ -483,7 +483,7 @@ exit 2
 
 So the user can't use it: `RTNETLINK answers: Operation not permitted`. **`--cap-add` gives capabilities to root; a non-root user gets them only through a program file that has them.**
 
-```text
+```console
 $ docker run --rm --user 1000 --cap-add ALL busybox grep -E 'Cap(Eff|Bnd)' /proc/1/status
 CapEff:	0000000000000000
 CapBnd:	000001ffffffffff
@@ -495,7 +495,7 @@ Even `--cap-add ALL` leaves user 1000 with `CapEff` empty; only the bounding set
 
 A program file can carry capabilities in an extended attribute, `security.capability`, set with `setcap` (and `SETFCAP`). `capdemo:1` has one such file:
 
-```text
+```console
 $ cat /root/capimg/Dockerfile
 FROM alpine:3.22
 RUN apk add --no-cache libcap-utils sudo python3 \
@@ -508,7 +508,7 @@ RUN apk add --no-cache libcap-utils sudo python3 \
 
 `libcap-utils` brings `setcap` and `getcap`; `sudo` comes with a sudoers rule letting user `app` (UID 1000) run anything as root without a password, used further down; `/opt/raw/busybox` is a copy of busybox with `NET_RAW` and `NET_BIND_SERVICE`, permitted and effective (`+ep`).
 
-```text
+```console
 $ docker run --rm --user app capdemo:1 sh -c 'getcap /opt/raw/busybox; ls -l /usr/bin/sudo; grep Cap /proc/self/status'
 /opt/raw/busybox cap_net_bind_service,cap_net_raw=ep
 -rwsr-xr-x    1 root     root        203640 Jul 26  2025 /usr/bin/sudo
@@ -521,7 +521,7 @@ CapAmb:	0000000000000000
 
 As `app`, the shell has no capabilities (`CapPrm` and `CapEff` zero). `getcap` shows the file's two, and `sudo` is set-user-ID root (`rws`).
 
-```text
+```console
 $ docker run --rm --user app capdemo:1 arping -c 1 -w 2 -I eth0 172.17.0.1 | tail -1; docker run --rm --user app capdemo:1 /opt/raw/busybox arping -c 1 -w 2 -I eth0 172.17.0.1 | tail -1
 arping: socket(AF_PACKET,2,0): Operation not permitted
 Received 2 response(s) (0 request(s), 0 broadcast(s))
@@ -529,7 +529,7 @@ Received 2 response(s) (0 request(s), 0 broadcast(s))
 
 The image's normal `arping`, run as `app`: `socket(AF_PACKET,2,0): Operation not permitted`. The same applet from the file with capabilities: it worked (two answers this time). The capabilities came from the file:
 
-```text
+```console
 $ docker run --rm --user app capdemo:1 /opt/raw/busybox grep Cap /proc/self/status | python3 /root/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000002400  2 NET_BIND_SERVICE,NET_RAW
@@ -542,7 +542,7 @@ The busybox copy ran `grep`, so the process reading `/proc/self/status` is that 
 
 A file's capabilities are limited by the bounding set, and the kernel checks it:
 
-```text
+```console
 $ docker run --rm --user app --cap-drop NET_RAW capdemo:1 /opt/raw/busybox true; echo "exit $?"
 exec /opt/raw/busybox: operation not permitted
 exit 255
@@ -550,7 +550,7 @@ exit 255
 
 With `NET_RAW` dropped from the bounding set, the file asks for a capability the process can't get. The kernel refused to start it at all: `exec /opt/raw/busybox: operation not permitted`, exit 255. "If the process did not obtain the full set of file permitted capabilities, then execve(2) fails with the error EPERM" (from the man page, on files with the effective bit set: "capability-dumb" binaries that don't check their own capabilities). Docker couldn't start the container's command, so the code is 255.
 
-```text
+```console
 $ docker run --rm --user app --cap-drop NET_RAW capdemo:1 sh -c '/opt/raw/busybox true; echo "exit $?"'
 exit 126
 sh: /opt/raw/busybox: Operation not permitted
@@ -560,7 +560,7 @@ Started from a shell, the same failure is the shell's: `Operation not permitted`
 
 ### Ports below 1024 for a non-root user
 
-```text
+```console
 $ docker run --rm --user app --sysctl net.ipv4.ip_unprivileged_port_start=1024 capdemo:1 sh -c 'nc -l -p 80; echo nc=$?'
 nc: bind: Permission denied
 nc=1
@@ -568,7 +568,7 @@ nc=1
 
 With the usual threshold of 1024, user `app` can't bind port 80: `bind: Permission denied`.
 
-```text
+```console
 $ docker run --rm --user app --sysctl net.ipv4.ip_unprivileged_port_start=1024 --cap-add NET_BIND_SERVICE capdemo:1 sh -c 'nc -l -p 80; echo nc=$?'
 nc: bind: Permission denied
 nc=1
@@ -576,7 +576,7 @@ nc=1
 
 `--cap-add NET_BIND_SERVICE` doesn't help: it only reaches the bounding set, as above.
 
-```text
+```console
 $ docker run --rm --user app --sysctl net.ipv4.ip_unprivileged_port_start=1024 capdemo:1 sh -c '/opt/raw/busybox nc -l -p 80 & sleep 0.5; netstat -ltn | grep :80'
 tcp        0      0 :::80                   :::*                    LISTEN
 ```
@@ -585,7 +585,7 @@ The file with `NET_BIND_SERVICE` did it: `/opt/raw/busybox nc` listens on `:::80
 
 ## --cap-add and --cap-drop
 
-```text
+```console
 $ docker run --rm --cap-drop ALL busybox grep Cap /proc/1/status | python3 /root/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000000000  0 -
@@ -596,21 +596,21 @@ CapAmb: 0000000000000000  0 -
 
 `--cap-drop ALL` empties all five sets, bounding included: nothing run in this container can ever gain a capability, not even through `sudo` or file capabilities.
 
-```text
+```console
 $ docker run --rm --cap-drop ALL --cap-add CHOWN --cap-add net_bind_service busybox grep CapEff /proc/1/status | python3 /root/caps.py
 CapEff: 0000000000000401  2 CHOWN,NET_BIND_SERVICE
 ```
 
 `--cap-drop ALL --cap-add CHOWN --cap-add net_bind_service`: exactly those two, `401` (bits 0 and 10). The name was written in lower case and without `CAP_`; both are accepted.
 
-```text
+```console
 $ docker run --rm --cap-add ALL --cap-drop MKNOD busybox grep CapEff /proc/1/status | python3 /root/caps.py
 CapEff: 000001fff7ffffff 40 CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,LINUX_IMMUTABLE,NET_BIND_SERVICE,NET_BROADCAST,NET_ADMIN,NET_RAW,IPC_LOCK,IPC_OWNER,SYS_MODULE,SYS_RAWIO,SYS_CHROOT,SYS_PTRACE,SYS_PACCT,SYS_ADMIN,SYS_BOOT,SYS_NICE,SYS_RESOURCE,SYS_TIME,SYS_TTY_CONFIG,LEASE,AUDIT_WRITE,AUDIT_CONTROL,SETFCAP,MAC_OVERRIDE,MAC_ADMIN,SYSLOG,WAKE_ALARM,BLOCK_SUSPEND,AUDIT_READ,PERFMON,BPF,CHECKPOINT_RESTORE
 ```
 
 The docs' example: "to allow a container to use all capabilities except for `MKNOD`" (from the docs), `--cap-add=ALL --cap-drop=MKNOD`. Forty, everything but `MKNOD`.
 
-```text
+```console
 $ docker run --rm --cap-drop CAP_NET_RAW --cap-drop chown busybox grep CapEff /proc/1/status | python3 /root/caps.py
 CapEff: 00000000a80405fa 12 DAC_OVERRIDE,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,NET_BIND_SERVICE,SYS_CHROOT,MKNOD,AUDIT_WRITE,SETFCAP
 ```
@@ -696,7 +696,7 @@ The order of the checks is the whole behaviour:
 
 Where the flags appear on the command line doesn't matter:
 
-```text
+```console
 $ docker run --rm --cap-add CHOWN --cap-drop ALL busybox grep CapEff /proc/1/status | python3 /root/caps.py
 CapEff: 0000000000000001  1 CHOWN
 ```
@@ -731,7 +731,7 @@ func NormalizeLegacyCapabilities(caps []string) ([]string, error) {
 
 Every name is checked against the kernel's list:
 
-```text
+```console
 $ docker run --rm --cap-add FOO busybox true; echo "exit $?"
 docker: Error response from daemon: invalid CapAdd: unknown capability: "CAP_FOO"
 
@@ -741,7 +741,7 @@ exit 125
 
 `FOO` became `CAP_FOO`, and the daemon refused it: `invalid CapAdd: unknown capability: "CAP_FOO"`, status 125, and no container. The other error, `capability not supported by your kernel or not available in the current environment`, is for a name Docker knows but this kernel doesn't have.
 
-```text
+```console
 $ docker run --rm --cap-add SYS_FOO --cap-drop ALL busybox true; echo "exit $?"
 docker: Error response from daemon: invalid CapAdd: unknown capability: "CAP_SYS_FOO"
 
@@ -753,7 +753,7 @@ Checked even with `--cap-drop ALL`: the names in `--cap-add` are validated befor
 
 ### What the container records
 
-```text
+```console
 $ docker run -d --name capped --cap-drop ALL --cap-add cap_chown --cap-add Kill busybox sleep 1d >/dev/null; docker inspect -f 'add={{json .HostConfig.CapAdd}} drop={{json .HostConfig.CapDrop}}' capped; docker inspect -f 'add={{json .HostConfig.CapAdd}} drop={{json .HostConfig.CapDrop}} priv={{.HostConfig.Privileged}}' $(docker run -d busybox sleep 1d)
 add=["CAP_CHOWN","CAP_KILL"] drop=["ALL"]
 add=null drop=null priv=false
@@ -761,7 +761,7 @@ add=null drop=null priv=false
 
 `HostConfig.CapAdd` keeps the names **normalized**, `CAP_CHOWN` and `CAP_KILL`, from `cap_chown` and `Kill`; `CapDrop` keeps `ALL`. A container started without the flags has `null` in both: the default set isn't written into the container, it's computed by the daemon at every start.
 
-```text
+```console
 $ docker exec capped grep CapEff /proc/self/status | python3 /root/caps.py; docker exec --privileged capped grep CapEff /proc/self/status | python3 /root/caps.py
 CapEff: 0000000000000021  2 CHOWN,KILL
 CapEff: 000001ffffffffff 41 CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,LINUX_IMMUTABLE,NET_BIND_SERVICE,NET_BROADCAST,NET_ADMIN,NET_RAW,IPC_LOCK,IPC_OWNER,SYS_MODULE,SYS_RAWIO,SYS_CHROOT,SYS_PTRACE,SYS_PACCT,SYS_ADMIN,SYS_BOOT,SYS_NICE,SYS_RESOURCE,SYS_TIME,SYS_TTY_CONFIG,MKNOD,LEASE,AUDIT_WRITE,AUDIT_CONTROL,SETFCAP,MAC_OVERRIDE,MAC_ADMIN,SYSLOG,WAKE_ALARM,BLOCK_SUSPEND,AUDIT_READ,PERFMON,BPF,CHECKPOINT_RESTORE
@@ -769,7 +769,7 @@ CapEff: 000001ffffffffff 41 CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,FSETID,KIL
 
 `docker exec` starts a new process with the container's capabilities (`CHOWN` and `KILL`). `docker exec --privileged` gives that one process all 41, whatever the container was started with. Anyone allowed to run `docker exec` can do that.
 
-```text
+```console
 $ docker update --cap-add NET_ADMIN capped; echo "exit $?"
 unknown flag: --cap-add
 
@@ -821,7 +821,7 @@ Some only reach things the container owns: its network namespace, its own proces
 
 "For interacting with the network stack, instead of using `--privileged` they should use `--cap-add=NET_ADMIN` to modify the network interfaces" (from the docs). The docs' example, with `busybox` for `ubuntu:24.04`:
 
-```text
+```console
 $ docker run --rm busybox ip link add dummy0 type dummy; docker run --rm --cap-add=NET_ADMIN busybox sh -c 'ip link add dummy0 type dummy && ip -br link show dummy0'
 ip: RTNETLINK answers: Operation not permitted
 BusyBox v1.38.0 (2026-05-13 02:21:49 UTC) multi-call binary.
@@ -843,7 +843,7 @@ ip rule [list] | add|del SELECTOR ACTION
 
 Without it: `RTNETLINK answers: Operation not permitted`. With it, the second command printed BusyBox's `ip` usage: this `ip` doesn't know `show dummy0` after `-br`. The interface was made, though:
 
-```text
+```console
 $ docker run --rm --cap-add=NET_ADMIN busybox sh -c 'ip link add dummy0 type dummy && ip link show dummy0'
 12: dummy0: <BROADCAST,NOARP> mtu 1500 qdisc noop qlen 1000
     link/ether 6e:2b:e2:83:c6:66 brd ff:ff:ff:ff:ff:ff
@@ -855,7 +855,7 @@ $ docker run --rm --cap-add=NET_ADMIN busybox sh -c 'ip link add dummy0 type dum
 
 The docs' example of `--privileged`: "by default, Docker drops most potentially dangerous kernel capabilities, including `CAP_SYS_ADMIN` (which is required to mount filesystems)" (from the docs).
 
-```text
+```console
 $ docker run --rm busybox sh -c 'mkdir -p /mnt; mount -t tmpfs none /mnt'; echo "exit $?"
 mount: permission denied (are you root?)
 exit 1
@@ -863,7 +863,7 @@ exit 1
 
 The default container: `mount: permission denied (are you root?)`. (`mkdir -p /mnt` first, because the `busybox` image has no `/mnt`.)
 
-```text
+```console
 $ docker run --rm --privileged busybox sh -c 'mkdir -p /mnt; mount -t tmpfs none /mnt && df -h /mnt'
 Filesystem                Size      Used Available Use% Mounted on
 none                    986.3M         0    986.3M   0% /mnt
@@ -871,7 +871,7 @@ none                    986.3M         0    986.3M   0% /mnt
 
 With `--privileged`, the docs' result: a tmpfs of 986.3M, half the node's memory (`MemTotal: 2019912 kB`), the default size of a tmpfs.
 
-```text
+```console
 $ docker run --rm --cap-add SYS_ADMIN busybox sh -c 'mkdir -p /mnt; mount -t tmpfs none /mnt && df -h /mnt'
 Filesystem                Size      Used Available Use% Mounted on
 none                    986.3M         0    986.3M   0% /mnt
@@ -883,7 +883,7 @@ The docs' FUSE example needs a device as well: `--cap-add SYS_ADMIN` alone gives
 
 ### SYS_NICE
 
-```text
+```console
 $ docker run --rm busybox nice -n -5 true; docker run --rm --cap-add SYS_NICE busybox sh -c 'nice -n -5 cat /proc/self/stat | cut -d" " -f19'
 nice: setpriority(-5): Permission denied
 -5
@@ -893,7 +893,7 @@ nice: setpriority(-5): Permission denied
 
 ### SYS_TIME: a capability that reaches the host
 
-```text
+```console
 $ docker run --rm busybox date -s '2001-01-01 00:00'; echo "exit $?"
 date: can't set date: Operation not permitted
 exit 1
@@ -901,14 +901,14 @@ exit 1
 
 `date -s` failed: no `SYS_TIME`. Don't add it to try: the wall clock isn't in a namespace, so a container with `SYS_TIME` sets the **host's** clock, for every container and the host itself. Linux does have time namespaces, but they don't cover it: "Time namespaces virtualize the values of two system clocks: CLOCK_MONOTONIC... [and] CLOCK_BOOTTIME" (from the man page, *time_namespaces(7)*), both "nonsettable"; `date -s` sets `CLOCK_REALTIME`, which has one value for the whole machine.
 
-```text
+```console
 $ docker run -d --name tns alpine:3.22 sleep 1d >/dev/null; ID=$(docker inspect -f '{{.Id}}' tns); jq -c '.linux.namespaces' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$ID/config.json
 [{"type":"mount"},{"type":"network"},{"type":"time"},{"type":"uts"},{"type":"pid"},{"type":"ipc"},{"type":"cgroup"}]
 ```
 
 Docker 29.8.1 does put each container in a time namespace of its own: `time` is in the namespace list it gives runc.
 
-```text
+```console
 $ docker exec tns cat /proc/1/timens_offsets; docker exec tns ls -l /proc/1/ns/time | awk '{print $NF}'; ls -l /proc/self/ns/time | awk '{print $NF}'
 monotonic           0         0
 boottime            0         0
@@ -924,7 +924,7 @@ Its offsets are 0 for both clocks, and its ID differs from the node's. The conta
 
 "by default a container is not allowed to access any devices, but a "privileged" container is given access to all devices" (from the docs).
 
-```text
+```console
 $ docker run --rm busybox ls -l /dev
 total 0
 lrwxrwxrwx    1 root     root            11 Oct  5 01:23 core -> /proc/kcore
@@ -1015,7 +1015,7 @@ Two things limit devices. The files in `/dev`: only those Docker creates are the
 
 First `Allow: false` for everything (`rwm`: read, write, mknod), then `Allow: true` for `c 1:5` (zero), `1:3` (null), `1:9` (urandom), `1:8` (random), `5:0` (tty) and `5:1` (console), then `Allow: false` for `c 10:229`, `/dev/fuse`. The comment says the devices list "implicitly contains" "null, zero, full, random, urandom, tty, console, and ptmx": the OCI runtime spec's default devices, which the runtime creates and allows on its own.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'echo x > /dev/full; ls -l /dev/full /dev/zero /dev/null'
 sh: write error: No space left on device
 crw-rw-rw-    1 root     root        1,   7 Oct  5 01:19 /dev/full
@@ -1025,7 +1025,7 @@ crw-rw-rw-    1 root     root        1,   5 Oct  5 01:19 /dev/zero
 
 `/dev/full` (1:7) isn't in Docker's list but is a default device of the runtime: writing to it gives `No space left on device`, its whole purpose, so it opened.
 
-```text
+```console
 $ docker run --rm busybox cat /sys/fs/cgroup/devices.list 2>&1 | head -2; docker run --rm busybox ls /sys/fs/cgroup | grep -c .
 cat: can't open '/sys/fs/cgroup/devices.list': No such file or directory
 85
@@ -1033,7 +1033,7 @@ cat: can't open '/sys/fs/cgroup/devices.list': No such file or directory
 
 On cgroup v2 there's no `devices.list` file to read the rules from: the rules can't be listed from inside the container.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'mknod /tmp/mem c 1 1 && echo made; head -c 1 /tmp/mem'
 made
 head: /tmp/mem: Operation not permitted
@@ -1041,21 +1041,21 @@ head: /tmp/mem: Operation not permitted
 
 `c 1 1` is `/dev/mem`, the machine's physical memory. Root made the file (`made`) but couldn't open it: `Operation not permitted`.
 
-```text
+```console
 $ docker run --rm --device-cgroup-rule 'c 1:1 r' busybox sh -c 'mknod /tmp/mem c 1 1; head -c 1 /tmp/mem >/dev/null && echo read /dev/mem'
 head: /tmp/mem: Operation not permitted
 ```
 
 With a device cgroup rule allowing `c 1:1 r`, still `Operation not permitted`: `/dev/mem` has a second lock. The kernel opens it only for a process with `SYS_RAWIO`:
 
-```text
+```console
 $ docker run --rm --device-cgroup-rule 'c 1:1 r' --cap-add SYS_RAWIO busybox sh -c 'mknod /tmp/mem c 1 1; head -c 1 /tmp/mem'
 head: /tmp/mem: Input/output error
 ```
 
 With the rule **and** `SYS_RAWIO`: `Input/output error`. The open worked this time; the kernel's `/dev/mem` driver then refused the read itself.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'ls /dev/fuse; mknod /tmp/fuse c 10 229 && exec 3<>/tmp/fuse && echo opened /tmp/fuse'
 ls: /dev/fuse: No such file or directory
 sh: line 0: can't create /tmp/fuse: Operation not permitted
@@ -1063,7 +1063,7 @@ sh: line 0: can't create /tmp/fuse: Operation not permitted
 
 `/dev/fuse` doesn't exist, and a node made with `mknod` doesn't open: `can't create /tmp/fuse: Operation not permitted`. (`exec 3<>FILE` opens a file for reading and writing; the message says "create" because that's the shell's word for any failed `>` open.) The explicit `Allow: false` for 10:229.
 
-```text
+```console
 $ docker run --rm --device-cgroup-rule 'c 10:229 rwm' busybox sh -c 'mknod /tmp/fuse c 10 229 && exec 3<>/tmp/fuse && echo opened /tmp/fuse'
 opened /tmp/fuse
 ```
@@ -1074,14 +1074,14 @@ opened /tmp/fuse
 
 "If you want to limit access to a specific device or devices you can use the `--device` flag" (from the docs). `--device HOST[:CONTAINER[:PERMISSIONS]]` creates the device file in the container **and** adds a device cgroup rule for its number.
 
-```text
+```console
 $ docker run --rm --device /dev/fuse busybox ls -l /dev/fuse
 crw-rw-rw-    1 root     root       10, 229 Oct  5 01:19 /dev/fuse
 ```
 
 `--device /dev/fuse`: the file is there, with its number, 10, 229.
 
-```text
+```console
 $ docker run --rm --device /dev/fuse busybox sh -c 'exec 3<>/dev/fuse && echo opened /dev/fuse'
 opened /dev/fuse
 ```
@@ -1090,14 +1090,14 @@ And it opens. That, with `SYS_ADMIN`, is what the FUSE example needs.
 
 "By default, the container will be able to `read`, `write`, and `mknod` these devices. This can be overridden using a third `:rwm` set of options to each `--device` flag" (from the docs). The node has a hardware random number generator, `/dev/hwrng`:
 
-```text
+```console
 $ ls -l /dev/hwrng
 crw-rw-rw-    1 root     root       10, 183 Oct  5 01:09 /dev/hwrng
 ```
 
 Character device 10, 183.
 
-```text
+```console
 $ docker run --rm --device /dev/hwrng:/dev/rng:r busybox sh -c 'ls -l /dev/rng; head -c 4 /dev/rng | od -An -tx1; echo x > /dev/rng'
 crw-rw-rw-    1 root     root       10, 183 Oct  5 01:17 /dev/rng
  16 78 cf 0d
@@ -1106,7 +1106,7 @@ sh: line 0: can't create /dev/rng: Operation not permitted
 
 `--device /dev/hwrng:/dev/rng:r`: the device appears in the container as `/dev/rng` and can be read (four random bytes) but not written: `can't create /dev/rng: Operation not permitted`.
 
-```text
+```console
 $ docker run --rm --device /dev/hwrng:/dev/rng:w busybox sh -c 'head -c 4 /dev/rng | od -An -tx1; echo x > /dev/rng'
 head: /dev/rng: Operation not permitted
 sh: line 0: can't create /dev/rng: Invalid argument
@@ -1114,7 +1114,7 @@ sh: line 0: can't create /dev/rng: Invalid argument
 
 With `:w`, reading is refused, and writing gets past the cgroup to the driver, which answers `Invalid argument`: this device can't be written.
 
-```text
+```console
 $ docker run --rm --device /dev/hwrng:/dev/rng:m busybox sh -c 'head -c 4 /dev/rng; mknod /tmp/rng2 c 10 183 && echo made; head -c 4 /tmp/rng2'
 head: /dev/rng: Operation not permitted
 made
@@ -1123,7 +1123,7 @@ head: /tmp/rng2: Operation not permitted
 
 With `:m` only: the file is there but doesn't open, and `mknod` of the same number works (`made`) but doesn't open either. `m` allows creating the node; `r` and `w` allow using it.
 
-```text
+```console
 $ docker run --rm --device /dev/hwrng:/dev/rng:rw busybox sh -c 'head -c 4 /dev/rng | od -An -tx1; echo x > /dev/rng'
  4c 94 be 3a
 sh: line 0: can't create /dev/rng: Invalid argument
@@ -1131,7 +1131,7 @@ sh: line 0: can't create /dev/rng: Invalid argument
 
 `:rw`: both pass the cgroup.
 
-```text
+```console
 $ docker run --rm --device /dev/hwrng busybox sh -c 'ls -l /dev/hwrng; head -c 4 /dev/hwrng | od -An -tx1'
 crw-rw-rw-    1 root     root       10, 183 Oct  5 01:17 /dev/hwrng
  58 b8 0e d9
@@ -1139,14 +1139,14 @@ crw-rw-rw-    1 root     root       10, 183 Oct  5 01:17 /dev/hwrng
 
 `--device /dev/hwrng` alone: same path inside, `rwm`.
 
-```text
+```console
 $ docker run --rm --device /dev/hwrng:/dev/rng:r busybox sh -c 'mknod /tmp/rng2 c 10 183; head -c 4 /tmp/rng2 | od -An -tx1'
  fa 06 d2 84
 ```
 
 The rule is for the **number**, not the path. With `:r` on `/dev/rng`, a new node made with `mknod /tmp/rng2 c 10 183` reads just as well.
 
-```text
+```console
 $ docker run --rm --device /dev/zero:/dev/z:r busybox sh -c 'head -c 2 /dev/z | od -c; echo x > /dev/z; ls -l /dev/z'
 0000000  \0  \0
 0000002
@@ -1155,7 +1155,7 @@ crw-rw-rw-    1 root     root        1,   5 Oct  5 01:16 /dev/z
 
 So `:r` on `/dev/zero` (1:5) changes nothing: the write to `/dev/z` worked, because 1:5 is already allowed `rwm` by the default rules. Permissions add rules; they can't take away a default.
 
-```text
+```console
 $ docker run --rm --device /dev/hwrng:/dev/rng:x busybox true; echo "exit $?"
 docker: bad mode specified: x
 
@@ -1165,7 +1165,7 @@ exit 125
 
 A letter other than `r`, `w` and `m`: the CLI refuses, `bad mode specified: x`.
 
-```text
+```console
 $ docker run --rm --device /dev/nosuch busybox true; echo "exit $?"
 docker: Error response from daemon: error gathering device information while adding custom device "/dev/nosuch": no such file or directory
 
@@ -1179,7 +1179,7 @@ A device that doesn't exist on the host: `error gathering device information whi
 
 `--device-cgroup-rule 'TYPE MAJOR:MINOR PERMISSIONS'` adds a rule without creating any file. It's for devices that appear later, or that the container creates itself.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'mknod /tmp/rng c 10 183; head -c 4 /tmp/rng'; docker run --rm --device-cgroup-rule 'c 10:183 r' busybox sh -c 'mknod /tmp/rng c 10 183; head -c 4 /tmp/rng | od -An -tx1'
 head: /tmp/rng: Operation not permitted
  85 63 06 44
@@ -1187,14 +1187,14 @@ head: /tmp/rng: Operation not permitted
 
 The default container can't open a `mknod`'d 10:183. With `--device-cgroup-rule 'c 10:183 r'`, it can.
 
-```text
+```console
 $ docker run --rm --device-cgroup-rule 'c *:* r' busybox sh -c 'mknod /tmp/rng c 10 183; head -c 4 /tmp/rng | od -An -tx1'
  78 78 36 8f
 ```
 
 `*` matches any number: `c *:* r` allows reading every character device.
 
-```text
+```console
 $ docker run --rm --device-cgroup-rule 'c 10:183' busybox true; echo "exit $?"
 invalid argument "c 10:183" for "--device-cgroup-rule" flag: invalid device cgroup format 'c 10:183'
 
@@ -1206,7 +1206,7 @@ exit 125
 
 A rule without permissions is refused by the CLI: `invalid device cgroup format 'c 10:183'`.
 
-```text
+```console
 $ docker run -d --name dev1 --device /dev/hwrng:/dev/rng:r --device-cgroup-rule 'c 10:183 r' busybox sleep 1d >/dev/null; docker inspect -f '{{json .HostConfig.Devices}} {{json .HostConfig.DeviceCgroupRules}}' dev1
 [{"PathOnHost":"/dev/hwrng","PathInContainer":"/dev/rng","CgroupPermissions":"r"}] ["c 10:183 r"]
 ```
@@ -1227,14 +1227,14 @@ $ docker run -d --name dev1 --device /dev/hwrng:/dev/rng:r --device-cgroup-rule 
 
 "In other words, the container can then do almost everything that the host can do. This flag exists to allow special use-cases, like running Docker within Docker" (from the docs). Each point, measured:
 
-```text
+```console
 $ docker run --rm --privileged busybox grep CapEff /proc/1/status | python3 /root/caps.py
 CapEff: 000001ffffffffff 41 CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,LINUX_IMMUTABLE,NET_BIND_SERVICE,NET_BROADCAST,NET_ADMIN,NET_RAW,IPC_LOCK,IPC_OWNER,SYS_MODULE,SYS_RAWIO,SYS_CHROOT,SYS_PTRACE,SYS_PACCT,SYS_ADMIN,SYS_BOOT,SYS_NICE,SYS_RESOURCE,SYS_TIME,SYS_TTY_CONFIG,MKNOD,LEASE,AUDIT_WRITE,AUDIT_CONTROL,SETFCAP,MAC_OVERRIDE,MAC_ADMIN,SYSLOG,WAKE_ALARM,BLOCK_SUSPEND,AUDIT_READ,PERFMON,BPF,CHECKPOINT_RESTORE
 ```
 
 All 41 capabilities, `1ffffffffff`.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'grep -E "^(Seccomp|NoNewPrivs):" /proc/1/status; grep -E " /sys | /sys/fs/cgroup " /proc/mounts; ls /dev | wc -l'
 NoNewPrivs:	0
 Seccomp:	2
@@ -1243,7 +1243,7 @@ cgroup /sys/fs/cgroup cgroup2 ro,nosuid,nodev,noexec,relatime 0 0
 15
 ```
 
-```text
+```console
 $ docker run --rm --privileged busybox sh -c 'grep -E "^(Seccomp|NoNewPrivs):" /proc/1/status; grep -E " /sys | /sys/fs/cgroup " /proc/mounts; ls /dev | wc -l'
 NoNewPrivs:	0
 Seccomp:	0
@@ -1254,7 +1254,7 @@ cgroup /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec,relatime 0 0
 
 The default container: `Seccomp: 2` (filter mode: the default profile is on), `/sys` and `/sys/fs/cgroup` mounted `ro`, 15 entries in `/dev`. Privileged: `Seccomp: 0` (no filter), both mounts `rw`, and **167** entries in `/dev`: every device of the node.
 
-```text
+```console
 $ docker run --rm --privileged busybox sh -c 'ls /dev | grep -E "^(vd|sd|nvme|loop)" | head -5'
 loop-control
 loop0
@@ -1317,7 +1317,7 @@ Among them the node's loop devices (`loop-control`, `loop0`...): block devices a
 
 `coci.HostDevices()` lists every device of the host, and `devPermissions` is replaced by one rule, `Allow: true, Access: "rwm"`, with no type or number: all of them. `--device` options are still processed, but their permissions are ignored with a warning in the daemon's log, and a device at the same path is skipped. The `else` branch is the normal container: each `--device` adds its device and its rule (`DevicesFromPath`), then the `--device-cgroup-rule` rules are appended.
 
-```text
+```console
 $ docker run --rm --privileged busybox sh -c 'ls -l /dev/hwrng; head -c 4 /dev/hwrng | od -An -tx1'
 crw-rw-rw-    1 root     root       10, 183 Oct  5 01:17 /dev/hwrng
  6f 47 ac 7c
@@ -1325,14 +1325,14 @@ crw-rw-rw-    1 root     root       10, 183 Oct  5 01:17 /dev/hwrng
 
 So `/dev/hwrng` is there and reads, with no `--device`.
 
-```text
+```console
 $ docker run --rm --privileged busybox sh -c 'mknod /tmp/mem c 1 1; head -c 1 /tmp/mem >/dev/null && echo read /dev/mem'
 head: /tmp/mem: Input/output error
 ```
 
 `/dev/mem` opens too (all capabilities include `SYS_RAWIO`), and only the kernel's own read check stops it, as in *Devices*.
 
-```text
+```console
 $ docker run --rm --privileged --cap-drop ALL busybox grep CapEff /proc/1/status; docker run --rm --privileged --security-opt no-new-privileges busybox grep NoNewPrivs /proc/1/status
 CapEff:	000001ffffffffff
 NoNewPrivs:	1
@@ -1363,7 +1363,7 @@ A process can gain privileges in two ways at `execve`: a **set-user-ID** (or set
 
 ### Without it
 
-```text
+```console
 $ docker run --rm --user app capdemo:1 sh -c 'sudo id; sudo grep CapEff /proc/self/status'
 uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 CapEff:	00000000a80425fb
@@ -1371,7 +1371,7 @@ CapEff:	00000000a80425fb
 
 User `app` ran `sudo id`: `uid=0(root)`, with the full default set in effect, `a80425fb`. `sudo` is set-user-ID root, so it runs as root and gets the bounding set, as the man page says for root. A non-root user in a default container is one setuid program away from the fourteen capabilities.
 
-```text
+```console
 $ docker run --rm --user app --cap-drop ALL capdemo:1 sudo id; echo "exit $?"
 sudo: unable to change to root gid: Operation not permitted
 sudo: error initializing audit plugin sudoers_audit
@@ -1382,7 +1382,7 @@ exit 1
 
 ### With it
 
-```text
+```console
 $ docker run --rm --user app --security-opt no-new-privileges capdemo:1 sh -c 'grep NoNewPrivs /proc/self/status; sudo id; echo sudo=$?; /opt/raw/busybox arping -c 1 -w 2 -I eth0 172.17.0.1; echo arping=$?'
 NoNewPrivs:	1
 sudo: The "no new privileges" flag is set, which prevents sudo from running as root.
@@ -1394,7 +1394,7 @@ arping=1
 
 `NoNewPrivs: 1`. `sudo` says it plainly: `The "no new privileges" flag is set, which prevents sudo from running as root.` And the file capabilities of `/opt/raw/busybox` were ignored: `arping` fails, though the same command worked without the flag in *File capabilities*. The program still runs; it just gets nothing.
 
-```text
+```console
 $ docker run --rm --security-opt no-new-privileges capdemo:1 sh -c 'grep -E "NoNewPrivs|CapEff" /proc/self/status; id'
 CapEff:	00000000a80425fb
 NoNewPrivs:	1
@@ -1407,7 +1407,7 @@ The docs add that it "also causes any seccomp filters to be applied later, after
 
 ### Writing the option
 
-```text
+```console
 $ docker run --rm --security-opt no-new-privileges=true busybox grep NoNewPrivs /proc/1/status; docker run --rm --security-opt no-new-privileges=false busybox grep NoNewPrivs /proc/1/status; docker run --rm --security-opt no-new-privileges=maybe busybox true
 NoNewPrivs:	1
 NoNewPrivs:	0
@@ -1418,7 +1418,7 @@ Run 'docker run --help' for more information
 
 `no-new-privileges=true` sets it, `=false` leaves it off, and anything else is refused: `invalid --security-opt 2: "no-new-privileges=maybe"`.
 
-```text
+```console
 $ docker run --rm --security-opt no-new-privileges:true busybox grep NoNewPrivs /proc/1/status
 NoNewPrivs:	1
 ```
@@ -1429,14 +1429,14 @@ The old colon form, `no-new-privileges:true`, works too, but the daemon logs a d
 
 The daemon can set the flag on every container. The option goes in `/etc/docker/daemon.json`:
 
-```text
+```console
 $ docker info -f '{{json .SecurityOptions}}'
 ["name=seccomp,profile=builtin","name=cgroupns"]
 ```
 
 Before: the daemon's security options are the built-in seccomp profile and cgroup namespaces.
 
-```text
+```console
 $ jq '. + {"no-new-privileges": true}' /root/daemon.json.bak > /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -1451,14 +1451,14 @@ $ jq '. + {"no-new-privileges": true}' /root/daemon.json.bak > /etc/docker/daemo
 
 `jq '. + {...}'` adds the key to a copy of the original file. Then the daemon is restarted (on the node: `sandbox-dockerd restart`; on a systemd host: `sudo systemctl restart docker`).
 
-```text
+```console
 $ docker info -f '{{json .SecurityOptions}}'
 ["name=seccomp,profile=builtin","name=cgroupns","name=no-new-privileges"]
 ```
 
 `docker info` lists `name=no-new-privileges`.
 
-```text
+```console
 $ docker run --rm busybox grep NoNewPrivs /proc/1/status; docker run --rm --security-opt no-new-privileges=false busybox grep NoNewPrivs /proc/1/status
 NoNewPrivs:	1
 NoNewPrivs:	0
@@ -1466,7 +1466,7 @@ NoNewPrivs:	0
 
 A container started without any option has `NoNewPrivs: 1`. The option is only a default: `--security-opt no-new-privileges=false` turns it off for one container.
 
-```text
+```console
 $ docker run -d --name nnp busybox sleep 1d >/dev/null; docker inspect -f '{{json .HostConfig.SecurityOpt}}' nnp
 null
 {
@@ -1477,7 +1477,7 @@ null
 
 `HostConfig.SecurityOpt` is `null`: the flag came from the daemon's configuration, not from the container's options, so `docker inspect` doesn't show it. `/proc/PID/status` does.
 
-```text
+```console
 $ docker run --rm busybox grep NoNewPrivs /proc/1/status
 NoNewPrivs:	0
 ```
@@ -1486,7 +1486,7 @@ Back on the original `daemon.json` (restored with `sandbox-dockerd config-reset`
 
 ## Compose
 
-```text
+```console
 $ cd /root/capcompose && cat compose.yaml && docker compose up -d 2>&1 | grep -v -i pull
 services:
   app:
@@ -1517,7 +1517,7 @@ services:
 
 `cap_drop` and `cap_add` take lists, as in `[ALL]`; `security_opt` takes the same strings as `--security-opt`; `privileged: true` is `--privileged`. `user: "1000"` is quoted so YAML keeps it a string.
 
-```text
+```console
 $ cd /root/capcompose && docker compose config | sed -n '/^services:/,/^networks:/p'
 services:
   app:
@@ -1547,7 +1547,7 @@ networks:
 
 `docker compose config` prints the model with each list in block form.
 
-```text
+```console
 $ cd /root/capcompose && docker compose exec app grep -E '^(CapBnd|NoNewPrivs)' /proc/1/status; docker compose exec tools grep CapEff /proc/1/status; docker inspect -f '{{.Name}} add={{json .HostConfig.CapAdd}} drop={{json .HostConfig.CapDrop}} opt={{json .HostConfig.SecurityOpt}} priv={{.HostConfig.Privileged}}' $(docker compose ps -q)
 CapBnd:	0000000000000400
 NoNewPrivs:	1
@@ -1558,7 +1558,7 @@ CapEff:	000001ffffffffff
 
 `app`: the bounding set is `400`, `NET_BIND_SERVICE` only, and `NoNewPrivs: 1`; `CapEff` would be empty, since `app` runs as user 1000. `tools`: all 41. In `docker inspect`, `app` has `CAP_NET_BIND_SERVICE` (normalized), `ALL` and the security option as written; `tools` is privileged with the daemon's `label=disable`.
 
-```text
+```console
 $ cd /root/capcompose && docker compose down 2>&1 | tail -1
  Network capcompose_default Removed
 ```

@@ -58,7 +58,7 @@ Every image you run is someone else's code: a distribution's packages, a languag
 
 Everything else is someone's own account: read its Dockerfile, or build from an official base yourself. *Docker Hub in depth* in [[registries-and-distribution]] shows how to search for each kind.
 
-```text
+```console
 $ docker pull alpine:3.22
 3.22: Pulling from library/alpine
 Digest: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -70,7 +70,7 @@ A name with no registry and no namespace is a Docker Official Image: `alpine:3.2
 
 ## What's in an image
 
-```text
+```console
 $ docker run --rm alpine:3.22 apk list --installed 2>/dev/null
 alpine-baselayout-3.7.0-r0 aarch64 {alpine-baselayout} (GPL-2.0-only) [installed]
 alpine-baselayout-data-3.7.0-r0 aarch64 {alpine-baselayout} (GPL-2.0-only) [installed]
@@ -94,7 +94,7 @@ zlib-1.3.2-r0 aarch64 {zlib} (Zlib) [installed]
 
 ## Tags move, digests don't
 
-```text
+```console
 $ docker images --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}' alpine:3.22; docker image inspect -f '{{json .RepoDigests}} {{.Id}}' alpine:3.22
 alpine:3.22 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 ["alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8"] sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -102,7 +102,7 @@ alpine:3.22 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8
 
 A **tag** is a name that a publisher can point at different content at any time. A **digest** names content: the SHA-256 of the image index, so it can't change. `docker images --digests` shows the digest the tag pointed to when it was pulled; with the containerd image store, the image's ID is that same digest, and `RepoDigests` records it as `alpine@sha256:...`.
 
-```text
+```console
 $ docker pull -q alpine:3.22.0; docker images --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}' alpine | sort; for t in 3.22 3.22.0; do docker run --rm alpine:$t cat /etc/alpine-release; done
 docker.io/library/alpine:3.22.0
 alpine:3.22 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -113,7 +113,7 @@ alpine:3.22.0 sha256:8a1f59ffb675680d47db6337b49d22281a139e9d709335b492be023728e
 
 `alpine:3.22` and `alpine:3.22.0` were once the same image. Since then `3.22` has moved through every patch release: today it's `3.22.6`, a different digest. `3.22.0` stays where it was.
 
-```text
+```console
 $ docker run --rm alpine:3.22.0 apk list --installed 2>/dev/null | grep -E '^(libcrypto3|libssl3|musl|busybox)-[0-9]'
 busybox-1.37.0-r18 aarch64 {busybox} (GPL-2.0-only) [installed]
 libcrypto3-3.5.0-r0 aarch64 {openssl} (Apache-2.0) [installed]
@@ -125,7 +125,7 @@ And so do its packages: `busybox` `-r18` instead of `-r20`, `libcrypto3` and `li
 
 ### Pinning a digest
 
-```text
+```console
 $ cd /root/lab/pv/pin && cat Dockerfile && docker build -q -t pinned . >/dev/null && docker run --rm pinned
 FROM alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 CMD ["cat", "/etc/alpine-release"]
@@ -134,7 +134,7 @@ CMD ["cat", "/etc/alpine-release"]
 
 `FROM alpine:3.22@sha256:...` uses exactly that content, on every build and every machine, until someone edits the line.
 
-```text
+```console
 $ cd /root/lab/pv/pin && cat Dockerfile.wrongtag && docker build -q -f Dockerfile.wrongtag -t wrongtag . >/dev/null && docker run --rm wrongtag
 FROM alpine:3.21@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 CMD ["cat", "/etc/alpine-release"]
@@ -143,7 +143,7 @@ CMD ["cat", "/etc/alpine-release"]
 
 When the reference has both, **the digest wins**: the tag says `3.21`, the digest is `3.22.6`'s, and the build used `3.22.6` without a warning. Keep the tag only as a note for humans, and keep it honest.
 
-```text
+```console
 $ cd /root/lab/pv/pin && docker build --progress plain --no-cache . 2>&1 | grep -E 'load metadata|FROM docker'
 #2 [internal] load metadata for docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 #4 [1/1] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -151,7 +151,7 @@ $ cd /root/lab/pv/pin && docker build --progress plain --no-cache . 2>&1 | grep 
 
 The build log shows the pinned reference used as it is.
 
-```text
+```console
 $ cd /root/lab/pv/pin && printf 'FROM alpine:3.22\n' > Dockerfile.tag && docker build --progress plain --no-cache -f Dockerfile.tag . 2>&1 | grep -E 'load metadata|FROM docker'
 #2 [internal] load metadata for docker.io/library/alpine:3.22
 #4 [1/1] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -172,7 +172,7 @@ The price of a pin: **a pinned image gets no fixes.** The `3.22.0` above is exac
 
 ### Written next to a local export
 
-```text
+```console
 $ cd /root/lab/pv/inv && cat Dockerfile && docker build -q --sbom=true --provenance=mode=max --build-arg GREETING=hi --output type=local,dest=out . && ls out | grep -v -x -E 'bin|dev|etc|home|lib|media|mnt|opt|proc|root|run|sbin|srv|sys|tmp|usr|var'
 FROM alpine:3.22.0
 ARG GREETING=hello
@@ -188,7 +188,7 @@ A Dockerfile with three kinds of content: Alpine packages (the base and `jq`), a
 
 ### The SBOM
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq -r '._type, .predicateType, .subject[0].name, .predicate.creationInfo.creators[]' out/sbom.spdx.json
 https://in-toto.io/Statement/v1
 https://spdx.dev/Document
@@ -199,7 +199,7 @@ Tool: syft-v1.51.0
 
 The file is an **in-toto statement**: `_type` names the format, `predicateType` what kind of claim it holds (an SPDX document, the SBOM standard), `subject` what the claim is about. A local export has no image to name, so the subject is a file of the result. `creators` says who made the SBOM: Syft v1.51.0, by Anchore. BuildKit runs it from the scanner image `docker/buildkit-syft-scanner` over the finished file system.
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq -r '.predicate.packages[] | .sourceInfo // "(none)"' out/sbom.spdx.json | sed 's/: .*//' | sort | uniq -c
       1 (none)
      18 acquired package info from APK DB
@@ -208,7 +208,7 @@ $ cd /root/lab/pv/inv && jq -r '.predicate.packages[] | .sourceInfo // "(none)"'
 
 123 packages, from two sources: 18 from the APK database, and 104 from "go module information": Syft reads the module list that the Go compiler embeds in every binary, here `/usr/local/bin/registry`. One entry has no source: a package named `sbom`, with the ID `SPDXRef-DocumentRoot-Directory-sbom`, which the document says it `DESCRIBES`: the scanned folder itself.
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq -r '.predicate.packages[] | select(.sourceInfo // "" | test("APK")) | "\(.name) \(.versionInfo) \(.licenseDeclared)"' out/sbom.spdx.json
 alpine-baselayout 3.7.0-r0 GPL-2.0-only
 alpine-baselayout-data 3.7.0-r0 GPL-2.0-only
@@ -232,7 +232,7 @@ zlib 1.3.1-r2 Zlib
 
 The 18 Alpine packages with their versions and licenses: the base's sixteen, plus `jq` and its library `oniguruma`.
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq '.predicate.packages[] | select(.name == "libcrypto3") | {name, versionInfo, sourceInfo, purl: (.externalRefs[] | select(.referenceType == "purl") | .referenceLocator)}' out/sbom.spdx.json
 {
   "name": "libcrypto3",
@@ -244,7 +244,7 @@ $ cd /root/lab/pv/inv && jq '.predicate.packages[] | select(.name == "libcrypto3
 
 One package in full. The **purl** (package URL) is what scanners match on: type `apk`, namespace `alpine`, name, version, and qualifiers: architecture, distribution `alpine-3.22.0`, and `upstream=openssl`, the source package. Alpine publishes its security fixes per source package, so `upstream` is the key to them.
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq -r '.predicate.packages[] | select(.sourceInfo // "" | test("go module")) | .name' out/sbom.spdx.json | head -3; jq -r '.predicate.files[]? | .fileName' out/sbom.spdx.json | grep -c -x -E '/usr/local/bin/(tool|registry)'; jq -r '.predicate.packages[] | .name' out/sbom.spdx.json | grep -c -i -x -E 'tool|busybox'
 cel.dev/expr
 cloud.google.com/go
@@ -255,7 +255,7 @@ cloud.google.com/go/auth
 
 The Go modules are named by their import paths, `cel.dev/expr` and so on. The SBOM has no list of files (`files` gives 0 for both paths), and of `tool` and `busybox`, only one name appears as a package: the APK `busybox` from the base.
 
-```text
+```console
 $ cd /root/lab/pv/inv && docker build -q --sbom=true --output type=local,dest=out . >/dev/null 2>&1; for f in /usr/local/bin/tool /usr/local/bin/registry; do echo "$f $(grep -c $f out/sbom.spdx.json)"; done
 /usr/local/bin/tool 0
 /usr/local/bin/registry 104
@@ -265,7 +265,7 @@ And what the SBOM doesn't see: `/usr/local/bin/tool` is mentioned **0** times, `
 
 ### The provenance
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq -r '.predicateType' out/provenance.json; jq -r '.predicate.buildDefinition.resolvedDependencies[] | "\(.uri) sha256:\(.digest.sha256[0:12])"' out/provenance.json
 https://slsa.dev/provenance/v1
 pkg:docker/docker/buildkit-syft-scanner@stable-1?platform=linux%2Farm64 sha256:ae4f3b554449
@@ -276,7 +276,7 @@ pkg:docker/registry@3?platform=linux%2Farm64 sha256:ddf754342cfc
 
 `https://slsa.dev/provenance/v1`: SLSA, "Supply-chain Levels for Software Artifacts", version 1. (The docs' examples still show `v0.2`, with `materials` and `invocation`; BuildKit v0.33.0 writes v1, with `buildDefinition` and `runDetails`.) `resolvedDependencies` lists every image the build used, with the digest it resolved: the SBOM scanner, `alpine@3.22.0`, `busybox@latest`, `registry@3`. The digest of `alpine@3.22.0`, `8a1f59ffb675`, is the one `docker images --digests` showed above: provenance records exactly which base was used, even when the Dockerfile only names a tag.
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq '.predicate.buildDefinition.externalParameters' out/provenance.json
 {
   "configSource": {
@@ -312,7 +312,7 @@ $ cd /root/lab/pv/inv && jq '.predicate.buildDefinition.externalParameters' out/
 
 `externalParameters` is what the build was asked to do: the Dockerfile's path, the frontend (`dockerfile.v0`, the Dockerfile frontend built into BuildKit), the build argument `GREETING=hi`, and the two local inputs, `context` and `dockerfile`.
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq -r '.predicate.runDetails.metadata | .invocationId, .startedOn, .finishedOn, (.buildkit_completeness | tostring)' out/provenance.json; jq -r '.predicate.runDetails.builder.id // "(no builder id)"' out/provenance.json
 qa4w0qr650qciv1wuoq315nwp
 2026-10-05T01:51:12.640816843Z
@@ -322,7 +322,7 @@ qa4w0qr650qciv1wuoq315nwp
 
 `runDetails.metadata`: an ID for this build, when it started and finished, and `buildkit_completeness`, BuildKit's own claim about whether the lists are complete. `request: true`, all parameters are recorded; `resolvedDependencies: false`, the dependency list may miss something (anything downloaded during a `RUN`, such as the `apk add`, isn't in it). `builder.id` is empty: nothing identifies the machine that built it.
 
-```text
+```console
 $ cd /root/lab/pv/inv && jq -r '.predicate.buildDefinition.internalParameters.buildConfig.llbDefinition | length' out/provenance.json; jq -r '.predicate.runDetails.metadata.buildkit_metadata.source.infos[0] | .filename, .language, (.data | @base64d | split("\n")[0])' out/provenance.json
 7
 Dockerfile
@@ -332,7 +332,7 @@ FROM alpine:3.22.0
 
 `mode=max` adds more: the build's whole LLB definition (7 steps here) and the Dockerfile itself, embedded in the metadata, its first line `FROM alpine:3.22.0`.
 
-```text
+```console
 $ cd /root/lab/pv/inv && rm -rf min && docker build -q --provenance=mode=min --build-arg GREETING=hi --output type=local,dest=min . >/dev/null 2>&1; ls min | grep json; jq -c '.predicate.buildDefinition.externalParameters.request.args, (.predicate.buildDefinition.internalParameters // {} | keys), (.predicate.runDetails.metadata | keys)' min/provenance.json; wc -c < out/provenance.json; wc -c < min/provenance.json
 provenance.json
 null
@@ -348,14 +348,14 @@ null
 
 "Attestations attach to images as a manifest in the image index. The data records of the attestations are stored as JSON blobs. Because attestations attach to images as a manifest, it means that you can inspect the attestations for any image in a registry without having to pull the whole image" (from the docs).
 
-```text
+```console
 $ cd /root/lab/pv/inv && docker build -q --sbom=true --provenance=mode=max -t localhost:5000/learn/inv:1 --push . 2>&1 | tail -1
 sha256:0a8128fbe56f984002d8fe1338e1a8d2406d582465f4e1400f3f8e639dfa341b
 ```
 
 The same build pushed to a `registry:3` on the node. The digest printed is the index's.
 
-```text
+```console
 $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/learn/inv/manifests/1 | jq '.manifests[] | {digest: .digest[0:19], platform: "\(.platform.os)/\(.platform.architecture)", annotations}'
 {
   "digest": "sha256:203b7d7ad8f7",
@@ -374,7 +374,7 @@ $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2
 
 The index holds two manifests: the image for `linux/arm64`, and one with the platform `unknown/unknown` and two annotations: `vnd.docker.reference.type: attestation-manifest`, and `vnd.docker.reference.digest`, the digest of the image it describes. `unknown/unknown` is a platform no machine has, so it isn't an image anyone would run.
 
-```text
+```console
 $ docker buildx imagetools inspect localhost:5000/learn/inv:1
 Name:      localhost:5000/learn/inv:1
 MediaType: application/vnd.oci.image.index.v1+json
@@ -395,7 +395,7 @@ Manifests:
 
 `docker buildx imagetools inspect` shows the same index, without pulling anything.
 
-```text
+```console
 $ docker buildx imagetools inspect localhost:5000/learn/inv:1 --format '{{json .SBOM.SPDX.packages}}' | jq length; docker buildx imagetools inspect localhost:5000/learn/inv:1 --format '{{json .Provenance.SLSA.buildDefinition.resolvedDependencies}}' | jq -r '.[].uri'
 123
 pkg:docker/docker/buildkit-syft-scanner@stable-1?platform=linux%2Farm64
@@ -406,7 +406,7 @@ pkg:docker/registry@3?platform=linux%2Farm64
 
 With `--format`, it decodes the attestations: `.SBOM.SPDX` is the SPDX document (123 packages, as in the local file), `.Provenance.SLSA` the provenance.
 
-```text
+```console
 $ A=$(curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/learn/inv/manifests/1 | jq -r '.manifests[1].digest'); curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/inv/manifests/$A | jq '{config: .config.mediaType, layers: [.layers[] | {mediaType, size, predicate: .annotations["in-toto.io/predicate-type"]}]}'
 {
   "config": "application/vnd.oci.empty.v1+json",
@@ -429,7 +429,7 @@ Inside the attestation manifest: an empty config, and one layer per attestation,
 
 ### Default provenance
 
-```text
+```console
 $ cd /root/lab/pv/inv && printf 'FROM alpine:3.22\n' > Dockerfile.plain && docker build -q -f Dockerfile.plain -t localhost:5000/learn/plain:1 --push . >/dev/null 2>&1; docker build -q -f Dockerfile.plain --provenance=false -t localhost:5000/learn/plain:2 --push . >/dev/null 2>&1; for t in 1 2; do echo "plain:$t $(curl -s -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/plain/manifests/$t | jq -r '.mediaType, ([.manifests[]?.annotations["vnd.docker.reference.type"] // empty] | join(","))' | paste -sd ' ')"; done
 plain:1 application/vnd.oci.image.index.v1+json attestation-manifest
 plain:2 application/vnd.oci.image.manifest.v1+json
@@ -437,7 +437,7 @@ plain:2 application/vnd.oci.image.manifest.v1+json
 
 A plain `docker build --push` with no flags pushed an **index with an attestation manifest**: the default `mode=min` provenance. With `--provenance=false`, the registry got a single image manifest, no index. The attestations need an index: "The classic image store doesn't support image indices, so it can't hold an image with attestations" (from the docs); the containerd image store that Docker Engine 29 uses can.
 
-```text
+```console
 $ docker buildx imagetools inspect localhost:5000/learn/plain:1 --format '{{json .Provenance.SLSA.buildDefinition.externalParameters.request}}' | jq -c '{frontend, args}'
 {"frontend":"dockerfile.v0","args":null}
 ```
@@ -452,7 +452,7 @@ A vulnerability scanner does one thing: for each package in an image, look up th
 
 Alpine publishes, for each release and repository, which package versions fixed which vulnerabilities: the security database, `secdb`.
 
-```text
+```console
 $ cd /root/lab/pv/scan && curl -s -o main.json https://secdb.alpinelinux.org/v3.22/main.json && ls -l main.json | awk '{print $5, $9}' && jq -c 'del(.packages), (.packages | length)' main.json
 90032 main.json
 {"apkurl":"{{urlprefix}}/{{distroversion}}/{{reponame}}/{{arch}}/{{pkg.name}}-{{pkg.ver}}.apk","archs":["aarch64","armhf","armv7","loongarch64","ppc64le","riscv64","s390x","x86","x86_64"],"reponame":"main","urlprefix":"https://dl-cdn.alpinelinux.org/alpine","distroversion":"v3.22"}
@@ -461,7 +461,7 @@ $ cd /root/lab/pv/scan && curl -s -o main.json https://secdb.alpinelinux.org/v3.
 
 `v3.22/main.json`: 90 KB for the `main` repository of Alpine 3.22, covering 275 source packages. The header fields describe where packages are downloaded (`apkurl`, `urlprefix`); `packages` holds the data.
 
-```text
+```console
 $ cd /root/lab/pv/scan && jq '.packages[] | select(.pkg.name == "musl")' main.json
 {
   "pkg": {
@@ -492,7 +492,7 @@ $ cd /root/lab/pv/scan && jq '.packages[] | select(.pkg.name == "musl")' main.js
 
 One entry: `musl`, and under `secfixes`, the version that fixed each vulnerability. `1.2.5-r10` fixed CVE-2025-26519, `-r11` fixed CVE-2026-6042, `-r12` fixed CVE-2026-40200. So `musl` `1.2.5-r10`, the version in `alpine:3.22.0`, has the first fix but not the other two.
 
-```text
+```console
 $ cd /root/lab/pv/scan && jq -c '.packages[] | select(.pkg.name == "openssl") | .pkg.secfixes | to_entries[-3:][] | {(.key): .value}' main.json
 {"3.5.6-r0":["CVE-2026-2673","CVE-2026-28387","CVE-2026-28388","CVE-2026-28389","CVE-2026-28390","CVE-2026-31789","CVE-2026-31790"]}
 {"3.5.7-r0":["CVE-2026-34180","CVE-2026-34181","CVE-2026-34182","CVE-2026-34183","CVE-2026-42764","CVE-2026-42766","CVE-2026-42767","CVE-2026-42768","CVE-2026-42769","CVE-2026-42770","CVE-2026-45445","CVE-2026-45446","CVE-2026-45447","CVE-2026-7383","CVE-2026-9076"]}
@@ -503,7 +503,7 @@ $ cd /root/lab/pv/scan && jq -c '.packages[] | select(.pkg.name == "openssl") | 
 
 ### Comparing versions
 
-```text
+```console
 $ docker run --rm alpine:3.22 sh -c 'apk version -t 1.2.5-r10 1.2.5-r11; apk version -t 3.5.8-r0 3.5.8-r0; apk version -t 1.37.0-r18 0; apk version -t 1.2.2_pre2-r0 1.2.2-r0'
 <
 =
@@ -515,7 +515,7 @@ Versions can't be compared as text: `1.2.2_pre2-r0` is older than `1.2.2-r0`, be
 
 ### The scanner
 
-```text
+```console
 $ cd /root/lab/pv/scan && for v in 3.22.0 3.22; do docker build -q --sbom=true --provenance=false --output type=local,dest=sbom-$v img-$v >/dev/null 2>&1; done; ls sbom-3.22.0/*.json sbom-3.22/*.json
 sbom-3.22.0/sbom.spdx.json
 sbom-3.22/sbom.spdx.json
@@ -523,7 +523,7 @@ sbom-3.22/sbom.spdx.json
 
 Two SBOMs, one for `alpine:3.22.0` and one for the current `alpine:3.22`, each from a one-line Dockerfile, `--provenance=false` because only the SBOM is wanted.
 
-```text
+```console
 $ cd /root/lab/pv/scan && cat scan.sh
 #!/bin/sh
 # usage: scan.sh SBOM SECDB
@@ -547,7 +547,7 @@ while read -r purl; do
 3. The second `jq` prints each fix version of that source package, with its vulnerability IDs.
 4. `apk version -t` compares the installed version with each fix version. Installed **older** than the fix (`<`) means the vulnerability is there.
 
-```text
+```console
 $ cd /root/lab/pv/scan && docker run --rm -v /root/lab/pv/scan:/s -w /s alpine:3.22 sh -c 'apk add -q --no-cache jq && sh scan.sh sbom-3.22.0/sbom.spdx.json main.json' > report-3.22.0.txt; wc -l < report-3.22.0.txt; cut -d' ' -f1-4 report-3.22.0.txt | sort -u
 20
 busybox 1.37.0-r18 < 1.37.0-r20:
@@ -574,7 +574,7 @@ zlib 1.3.1-r2 < 1.3.2-r0:
 
 The scan runs in an `alpine:3.22` container, where `apk` is available and `jq` is added. Against `alpine:3.22.0`: 20 findings, one line per package and fix version. `busybox`, `busybox-binsh` and `ssl_client` all come from BusyBox's source and share its fix; `libcrypto3` and `libssl3` share `openssl`'s six; `musl` and `musl-utils` the two `musl` fixes found above; and `zlib` one.
 
-```text
+```console
 $ cd /root/lab/pv/scan && grep -E '^(musl|busybox) ' report-3.22.0.txt; grep -o 'CVE-[0-9-]*' report-3.22.0.txt | sort -u | wc -l
 busybox 1.37.0-r18 < 1.37.0-r20: CVE-2025-46394 CVE-2024-58251
 musl 1.2.5-r10 < 1.2.5-r11: CVE-2026-6042
@@ -584,7 +584,7 @@ musl 1.2.5-r10 < 1.2.5-r12: CVE-2026-40200
 
 The full lines for `musl` and `busybox`, with their IDs, and 54 distinct CVEs in all. Each line also says what to do: the version that fixes it.
 
-```text
+```console
 $ cd /root/lab/pv/scan && docker run --rm -v /root/lab/pv/scan:/s -w /s alpine:3.22 sh -c 'apk add -q --no-cache jq && sh scan.sh sbom-3.22/sbom.spdx.json main.json' | wc -l
 0
 ```

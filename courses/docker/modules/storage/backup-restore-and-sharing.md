@@ -46,7 +46,7 @@ Docker has no command to export a volume. "Volumes are useful for backups, resto
 
 The docs create a container with an anonymous volume at `/dbdata`, using `ubuntu`:
 
-```text
+```console
 $ docker run -v /dbdata --name dbstore ubuntu:24.04 /bin/bash; docker ps -a --format '{{.Names}} {{.Status}}'; docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{end}}' dbstore
 dbstore Exited (0) Less than a second ago
 25eed0964d1ebb2556a54dd5a29cb868d1cb77dcf8d32a80f5ccbe0053cd0c50 /dbdata
@@ -57,13 +57,13 @@ dbstore Exited (0) Less than a second ago
 
 Some data, written through `--volumes-from`, with one file owned by uid 1000 and mode `640`:
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore ubuntu:24.04 bash -c 'echo hello > /dbdata/a.txt; mkdir /dbdata/sub; echo deep > /dbdata/sub/b.txt; chown 1000:1000 /dbdata/a.txt; chmod 640 /dbdata/a.txt'
 ```
 
 The backup, as the docs write it:
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore -v $(pwd):/backup ubuntu:24.04 tar cvf /backup/backup.tar /dbdata
 tar: Removing leading `/' from member names
 /dbdata/
@@ -78,7 +78,7 @@ tar: Removing leading `/' from member names
 - **Removing leading `/` from member names**: GNU tar stores `dbdata/a.txt`, not `/dbdata/a.txt`, so extracting never writes to an absolute path.
 - **`--rm`**: the helper is gone when `tar` exits.
 
-```text
+```console
 $ ls -l backup.tar; tar tvf backup.tar
 -rw-r--r--    1 root     root         10240 Oct  5 14:05 backup.tar
 drwxr-xr-x root/root         0 2026-10-05 14:05:58 dbdata/
@@ -95,7 +95,7 @@ drwxr-xr-x root/root         0 2026-10-05 14:05:58 dbdata/sub/
 
 The docs restore into a second container's anonymous volume:
 
-```text
+```console
 $ docker run -v /dbdata --name dbstore2 ubuntu:24.04 /bin/bash; docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu:24.04 bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip 1"
 dbdata/a.txt
 dbdata/sub/
@@ -105,7 +105,7 @@ dbdata/sub/b.txt
 - **`cd /dbdata && tar xvf /backup/backup.tar --strip 1`**: `x` extracts. **`--strip 1`** (short for `--strip-components=1`) drops the first part of each name, `dbdata/`, so `dbdata/a.txt` becomes `a.txt` in `/dbdata`.
 - `dbdata/` itself isn't listed: with its first part removed, nothing is left of the name.
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore2 ubuntu:24.04 ls -lnR /dbdata
 /dbdata:
 total 8
@@ -119,7 +119,7 @@ total 4
 
 Owner `1000 1000` and mode `-rw-r-----` came back: tar running as root restores the stored owners. Without `--strip 1`:
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu:24.04 bash -c "cd /dbdata && tar xf /backup/backup.tar"; docker run --rm --volumes-from dbstore2 ubuntu:24.04 find /dbdata
 /dbdata
 /dbdata/a.txt
@@ -133,7 +133,7 @@ $ docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu:24.04 bash -c
 
 **`/dbdata/dbdata`**: the archive's paths start with `dbdata/`, extracted inside `/dbdata`.
 
-```text
+```console
 $ docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' dbstore dbstore2
 25eed0964d1ebb2556a54dd5a29cb868d1cb77dcf8d32a80f5ccbe0053cd0c50
 a04ea83445c47f81d71d529975bdbc25d614725bd6d1b60db98bf0380c5bb46d
@@ -148,7 +148,7 @@ Two containers, two anonymous volumes: the data now lives in both.
 
 With a named volume, mount it directly and archive **from inside** it with `-C`, so the names start with `./`:
 
-```text
+```console
 $ docker run --rm -v appdata:/data:ro -v $(pwd):/backup alpine:3.22 tar czf /backup/appdata.tgz -C /data .; ls -l appdata.tgz; tar tzvf appdata.tgz
 -rw-r--r--    1 root     root        200406 Oct  5 14:07 appdata.tgz
 drwxr-xr-x root/root         0 2026-10-05 14:07:18 ./
@@ -164,7 +164,7 @@ drwxr-xr-x 1000/1000         0 2026-10-05 14:07:18 ./img/
 - **`1000/1000`**: BusyBox's `tar` in `alpine` stores the numbers; there are no names for uid 1000 in `alpine`.
 - **`./link -> msg.txt`**: a symbolic link is stored as a link.
 
-```text
+```console
 $ docker volume create appdata-restore >/dev/null; docker run --rm -v appdata-restore:/data -v $(pwd):/backup:ro alpine:3.22 tar xzf /backup/appdata.tgz -C /data; for v in appdata appdata-restore; do docker run --rm -v $v:/data:ro alpine:3.22 sh -c 'cd /data && find . -type f | sort | xargs sha256sum | sha256sum'; done
 066a4a02064d3503758dd333ff726c387b23c6b3e9ae9a2e6bfb1280e189bde8  -
 066a4a02064d3503758dd333ff726c387b23c6b3e9ae9a2e6bfb1280e189bde8  -
@@ -172,7 +172,7 @@ $ docker volume create appdata-restore >/dev/null; docker run --rm -v appdata-re
 
 Restored into a new volume, then compared: a checksum over every file's checksum, the same for both volumes. A backup you have never restored is a hope; this is the cheapest test there is.
 
-```text
+```console
 $ docker run --rm -v appdata-restore:/data:ro alpine:3.22 ls -ln /data /data/img
 /data:
 total 8
@@ -206,7 +206,7 @@ explain: "With /data, the archive holds data/msg.txt, which needs --strip 1, or 
 
 `tar` can write to standard output and read from standard input, and `docker run -i` connects them:
 
-```text
+```console
 $ docker run --rm -v appdata:/data:ro alpine:3.22 tar cz -C /data . | docker run --rm -i -v appcopy:/data alpine:3.22 tar xz -C /data; docker run --rm -v appcopy:/data:ro alpine:3.22 cat /data/msg.txt
 hello
 ```
@@ -220,7 +220,7 @@ To **migrate** to another machine, put `ssh` in the middle of the same pipe: `â€
 
 `docker cp` reads and writes the volumes of a container, even a container that never ran:
 
-```text
+```console
 $ docker create --name holder -v appdata:/data alpine:3.22 >/dev/null; docker cp holder:/data/msg.txt -; echo; docker cp holder:/data - | tar t | head -4
 msg.txt0000644000000000000000000000000615260727426010602 0ustar0000000000000000hello
 
@@ -234,7 +234,7 @@ data/link
 - **`docker cp holder:/data/msg.txt -`**: with `-` as the destination, the output is a **tar archive** on stdout, even for one file: the header (`msg.txt`, mode `0000644`, owner `0`, `ustar`) and then `hello`. The header's NUL bytes don't print.
 - **`docker cp holder:/data - | tar t`**: the whole volume, named `data/â€¦`.
 
-```text
+```console
 $ echo 'from the host' > note.txt; docker cp note.txt holder:/data/; docker run --rm -v appdata:/data:ro alpine:3.22 cat /data/note.txt; docker rm holder >/dev/null
 from the host
 ```
@@ -251,7 +251,7 @@ docker run -d --name db -e POSTGRES_PASSWORD=labpass -v pgdata:/var/lib/postgres
 
 The application's own tool makes a consistent export while it runs:
 
-```text
+```console
 $ docker exec db psql -U postgres -qc 'CREATE TABLE t (n int); INSERT INTO t SELECT generate_series(1,1000);'; docker exec db pg_dump -U postgres -t t postgres > t.sql; grep -c . t.sql; grep -m1 'COPY' t.sql
 1035
 COPY public.t (n) FROM stdin;
@@ -261,21 +261,21 @@ COPY public.t (n) FROM stdin;
 
 Or stop the container, copy the files, and start it again:
 
-```text
+```console
 $ docker stop db >/dev/null; docker run --rm -v pgdata:/data:ro -v $(pwd):/backup alpine:3.22 tar czf /backup/pgdata.tgz -C /data .; docker start db >/dev/null; ls -l pgdata.tgz
 -rw-r--r--    1 root     root       4529227 Oct  5 14:07 pgdata.tgz
 ```
 
 4.5 MB, compressed. The test that matters, a second server on the restored volume:
 
-```text
+```console
 $ docker volume create pgrestore >/dev/null; docker run --rm -v pgrestore:/data -v $(pwd):/backup:ro alpine:3.22 tar xzf /backup/pgdata.tgz -C /data; docker run -d --name db2 -v pgrestore:/var/lib/postgresql/data postgres:17-alpine >/dev/null; for i in $(seq 1 30); do docker exec db2 pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done; docker exec db2 psql -U postgres -tAc 'SELECT count(*) FROM t'
 1000
 ```
 
 **1000** rows. `docker pause` is in between:
 
-```text
+```console
 $ docker pause db >/dev/null; docker inspect -f '{{.State.Status}}' db; docker run --rm -v pgdata:/data:ro alpine:3.22 du -sh /data; docker unpause db >/dev/null
 paused
 38.4M	/data
@@ -307,7 +307,7 @@ docker run -d --name writer --mount src=shared,dst=/data alpine:3.22 \
 docker run -d --name reader --mount src=shared,dst=/data,ro alpine:3.22 sleep 1d
 ```
 
-```text
+```console
 $ docker exec reader tail -n 2 /data/ticks; docker exec reader sh -c 'echo x >> /data/ticks'
 1791209257
 1791209258
@@ -316,7 +316,7 @@ sh: can't create /data/ticks: Read-only file system
 
 The reader sees the writer's last lines and can't write: **`Read-only file system`**.
 
-```text
+```console
 $ docker inspect -f '{{.Name}} {{range .Mounts}}{{.Name}} RW={{.RW}}{{end}}' writer reader
 /writer shared RW=true
 /reader shared RW=false
@@ -332,7 +332,7 @@ The same volume, `RW=true` in one container and `RW=false` in the other: read-on
 docker run -d --name binder -v /root/lab/c:/host-c:ro -v appdata:/app alpine:3.22 sleep 1d
 ```
 
-```text
+```console
 $ docker run --rm --volumes-from binder --volumes-from reader alpine:3.22 sh -c 'ls /host-c | head -2; ls /app | head -1; tail -n 1 /data/ticks'
 appdata.tgz
 note.txt
@@ -342,7 +342,7 @@ img
 
 From `binder`, the bind mount `/host-c` and the volume `/app`; from `reader`, `/data`. **All** mounts are copied, bind mounts included, at the same paths.
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore:ro ubuntu:24.04 touch /dbdata/x; docker run --rm --volumes-from dbstore --volumes-from dbstore2 ubuntu:24.04 true
 touch: cannot touch '/dbdata/x': Read-only file system
 ```
@@ -350,7 +350,7 @@ touch: cannot touch '/dbdata/x': Read-only file system
 - **`--volumes-from dbstore:ro`**: read-only, `Read-only file system`.
 - **`dbstore` and `dbstore2`**, both with a volume at `/dbdata`: no error.
 
-```text
+```console
 $ docker create --name vf --volumes-from binder:rw alpine:3.22 >/dev/null; docker inspect -f '{{range .Mounts}}{{.Type}} {{.Destination}} RW={{.RW}}{{println}}{{end}}' vf
 volume /app RW=true
 bind /host-c RW=false
@@ -401,7 +401,7 @@ bind /host-c RW=false
 - **`CopyData: false`**: the copy rule of *Named volumes* doesn't run again.
 - **`mountPoints[cp.Destination] = cp`**: one entry per destination, so a later container's mount replaces an earlier one at the same path:
 
-```text
+```console
 $ docker create --name xb --volumes-from xa --volumes-from reader alpine:3.22 >/dev/null; docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{end}}' xb; docker create --name xc --volumes-from reader --volumes-from xa alpine:3.22 >/dev/null; docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{end}}' xc
 shared /data
 appdata /data
@@ -409,7 +409,7 @@ appdata /data
 
 `xa` has `appdata` at `/data`, `reader` has `shared` there. The **last** `--volumes-from` wins. Bind mounts and `-v` come after, in step 3 of the same function:
 
-```text
+```console
 $ docker run --rm --volumes-from reader -v appdata:/data alpine:3.22 ls /data | head -2
 img
 link

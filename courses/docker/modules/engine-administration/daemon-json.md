@@ -89,6 +89,87 @@ pattern: '^(sudo )?dockerd --validate( --config-file[ =]/etc/docker/daemon\.json
 placeholder: dockerd …
 ```
 
+## What the check knows
+
+`--validate` does not compare the file against a schema. It compares each key against the daemon's **flag** names, and that one fact explains every surprise it has.
+
+Keys whose spelling differs from the flag by a letter are the sharp edge. Two settings for containerd sit beside each other in the documentation, and only one of them tolerates the obvious spelling:
+
+```console
+$ cd /root/djv
+$ dockerd --validate --config-file /root/djv/plugin-singular.json
+unable to configure the Docker daemon with file /root/djv/plugin-singular.json: the following directives don't match any configuration option: containerd-plugin-namespace
+$ dockerd --validate --config-file /root/djv/plugin-plural.json
+configuration OK
+$ dockerd --validate --config-file /root/djv/ns.json
+configuration OK
+```
+
+`plugin-singular.json` held `{"containerd-plugin-namespace":"labns"}` and `plugin-plural.json` held `{"containerd-plugins-namespace":"labns"}`. The plural is the real key, because the flag is `--containerd-plugins-namespace`: it names the namespace containerd **plugins** run in. Its sibling `containerd-namespace`, in `ns.json`, is singular, because that flag is singular too. There is no rule to remember here; there is a check to run.
+
+Some keys answer to both spellings, because the flag was registered as a named option with an alias:
+
+```console
+$ dockerd --validate --config-file /root/djv/labels.json
+configuration OK
+$ dockerd --validate --config-file /root/djv/label-singular.json
+configuration OK
+$ dockerd --validate --config-file /root/djv/ngr.json
+configuration OK
+$ dockerd --validate --config-file /root/djv/ngr-singular.json
+configuration OK
+```
+
+`labels` and `label` both pass, and so do `node-generic-resources` and `node-generic-resource`. Writing the singular is not a mistake for these two, which is exactly why the singular feels safe for `containerd-plugins-namespace`, where it is.
+
+And some keys are never checked at all, because no flag corresponds to them:
+
+```console
+$ dockerd --validate --config-file /root/djv/features.json
+configuration OK
+$ dockerd --validate --config-file /root/djv/minapi.json
+configuration OK
+$ dockerd --validate --config-file /root/djv/builder.json
+configuration OK
+```
+
+`features`, `min-api-version` and `builder` are file-only settings, so the check skips them. It skips what is **inside** them too: a misspelling under `features` or `builder` passes `--validate` and is then ignored by the daemon, silently. If you turn something on through `features` and the daemon behaves as though you had not, suspect the spelling, because nothing else will tell you.
+
+A key the daemon has stopped using is still a key it recognises:
+
+```console
+$ dockerd --validate --config-file /root/djv/nondist.json
+configuration OK
+```
+
+`allow-nondistributable-artifacts` has been a no-op since Engine 28, and `--validate` passes it without a word. "Valid" means "spelled like a flag", not "will do something".
+
+What it does catch, it catches completely, listing every offender rather than stopping at the first:
+
+```console
+$ dockerd --validate --config-file /root/djv/nosuch.json
+unable to configure the Docker daemon with file /root/djv/nosuch.json: the following directives don't match any configuration option: nosuchkey
+$ dockerd --validate --config-file /root/djv/two.json
+unable to configure the Docker daemon with file /root/djv/two.json: the following directives don't match any configuration option: nosuchkey, alsowrong
+```
+
+So the check earns its place for the mistake it was built for, a key that does not exist, and it is worth running every time. Just do not read `configuration OK` as "this file does what I meant". It means the daemon will start.
+
+```quiz
+id: validate-limits
+question: "`dockerd --validate` prints `configuration OK` for a file containing `\"features\": {\"containerd-snapshotterr\": true}`. Why?"
+options:
+  - text: "`features` has no flag behind it, so neither the key nor anything inside it is checked"
+    correct: true
+  - text: "`containerd-snapshotterr` is a valid alias for `containerd-snapshotter`"
+    why: "It is a misspelling. The daemon will ignore it and keep the snapshotter it had."
+  - text: "Boolean values are not validated, only strings"
+    why: "The value's type is not what is skipped here; the whole key is."
+  - text: "The check only reads the first key in the file"
+    why: "It lists every unknown key it finds, not the first."
+explain: "`--validate` matches keys against flag names. `features`, `min-api-version` and `builder` are file-only, so they are skipped, and a typo inside them is silent at every stage."
+```
+
 ## Reload or restart
 
 A restart applies everything but stops every container first, unless live restore is on. A **reload** sends dockerd `SIGHUP`: it rereads the file and applies a fixed set of options while containers keep running.

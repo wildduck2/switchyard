@@ -58,7 +58,7 @@ A container that won't start, stops at once, or restarts forever is the most com
 
 "The exit code from `docker run` gives information about why the container failed to run or why it exited" (from the docs). The docs' four examples:
 
-```text
+```console
 $ docker run --foo busybox; echo "exit $?"
 unknown flag: --foo
 
@@ -70,7 +70,7 @@ exit 125
 
 "Exit code `125` indicates that the error is with Docker daemon itself" (from the docs). Here the CLI refused `--foo` before asking the daemon anything: no container was created. The docs print `flag provided but not defined: --foo`; Docker 29.8.1 says `unknown flag: --foo`.
 
-```text
+```console
 $ docker run busybox /etc; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/etc": is a directory: permission denied
 
@@ -80,7 +80,7 @@ exit 126
 
 "Exit code `126` indicates that the specified contained command can't be invoked" (from the docs): `/etc` is a directory.
 
-```text
+```console
 $ docker run busybox foo; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "foo": executable file not found in $PATH
 
@@ -90,14 +90,14 @@ exit 127
 
 "Exit code `127` indicates that the contained command can't be found" (from the docs). The docs show short messages, `Container command '/etc' could not be invoked.` and `Container command 'foo' not found or does not exist.`; the real ones are the whole chain of errors, from the daemon through containerd to runc: `failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "foo": executable file not found in $PATH`. The end of it is the part that matters.
 
-```text
+```console
 $ docker run busybox /bin/sh -c 'exit 3'; echo "exit $?"
 exit 3
 ```
 
 "Any exit code other than `125`, `126`, and `127` represent the exit code of the provided container command" (from the docs). And an exit code is one byte:
 
-```text
+```console
 $ docker run busybox sh -c 'exit 300'; echo "exit $?"
 exit 44
 ```
@@ -233,7 +233,7 @@ The two lists are close, not equal, as the bind mount below shows.
 
 ### What a failed start leaves behind
 
-```text
+```console
 $ docker run --name failed busybox foo >/dev/null 2>&1; docker run --name failed busybox echo hi; echo "exit $?"
 docker: Error response from daemon: Conflict. The container name "/failed" is already in use by container "e9cc19596c4da8a5a670c3acf1fab97fb54896e283bc0349ef3f8513cbb5581b". You have to remove (or rename) that container to be able to reuse that name.
 
@@ -243,7 +243,7 @@ exit 125
 
 The first `docker run --name failed busybox foo` failed with 127, and the second, with a correct command, failed on the name: `The container name "/failed" is already in use`, status 125. The failed run had left a container:
 
-```text
+```console
 $ docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.State}}'
 NAMES                     STATUS                               STATE
 failed                    Created                              created
@@ -255,7 +255,7 @@ naughty_mahavira          Created                              created
 
 `failed` is there, and the containers of the docs' examples: the two that failed with 126 and 127 are `Created`, with generated names, and the two that ran are `Exited (3)` and `Exited (44)`. The `--foo` run created nothing. `Created` with no exit code in the status column is how a start failure looks in `docker ps -a`; the code is in the state:
 
-```text
+```console
 $ docker inspect -f '{{json .State}}' failed | jq .
 {
   "Status": "created",
@@ -280,7 +280,7 @@ $ docker inspect -f '{{json .State}}' failed | jq .
 | `Error` | the whole message of the failed start |
 | `StartedAt`, `FinishedAt` | `0001-01-01T00:00:00Z`, Go's zero time: never started, never finished |
 
-```text
+```console
 $ docker logs failed; echo "logs: $?"; docker start failed; echo "start: $?"; docker start -a failed; echo "start -a: $?"
 logs: 0
 Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "foo": executable file not found in $PATH
@@ -292,7 +292,7 @@ start -a: 1
 
 `docker logs` printed nothing, status 0: nothing ran, so nothing was written. `docker start` tried again, failed the same way, and returned **1**, not 127: only `docker run` maps errors to 125, 126 and 127. `docker start -a` too.
 
-```text
+```console
 $ docker run -d --name failed-d busybox foo; echo "exit $?"; docker ps -a --filter name=failed-d --format '{{.Names}} {{.Status}}'
 addbcf065fe9f4ea324719375fa804f0d72f602888977d8b303c497878ea6c42
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "foo": executable file not found in $PATH
@@ -304,7 +304,7 @@ failed-d Created
 
 With `-d`, `docker run` printed the new container's ID, then the error, and returned 127: in Docker 29.8.1 the start is part of `docker run` even in the background, so a start failure is reported at once. The container stayed `Created`.
 
-```text
+```console
 $ docker run --rm --name gone busybox foo; echo "exit $?"; docker ps -a --filter name=gone --format '{{.Names}}' | wc -l
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "foo": executable file not found in $PATH
 
@@ -347,7 +347,7 @@ With `--rm`, the failed container was removed: `wc -l` counted 0. The daemon doe
 
 ### 126: found but can't be run
 
-```text
+```console
 $ printf 'echo hi\n' > /root/lab/noexec.sh; docker run --rm -v /root/lab/noexec.sh:/noexec.sh busybox /noexec.sh; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/noexec.sh": permission denied
 
@@ -357,7 +357,7 @@ exit 126
 
 `noexec.sh` has no execute permission: `permission denied`, 126.
 
-```text
+```console
 $ docker run --rm busybox /etc/passwd; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/etc/passwd": permission denied
 
@@ -369,7 +369,7 @@ exit 126
 
 ### 127: a path that doesn't exist
 
-```text
+```console
 $ docker run --rm busybox ./sh; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "./sh": stat ./sh: no such file or directory
 
@@ -379,7 +379,7 @@ exit 127
 
 `./sh` is relative to the working directory, `/` by default, where there's no `sh`: `stat ./sh: no such file or directory`, 127.
 
-```text
+```console
 $ docker run --rm -w /bin busybox ./sh -c 'echo found ./sh in /bin'; echo "exit $?"
 found ./sh in /bin
 exit 0
@@ -389,7 +389,7 @@ With `-w /bin`, `./sh` is `/bin/sh`. A command without `/` is looked up in `PATH
 
 ### 125: everything else
 
-```text
+```console
 $ docker run --rm nosuch/image:1; echo "exit $?"
 Unable to find image 'nosuch/image:1' locally
 docker: Error response from daemon: failed to resolve reference "docker.io/nosuch/image:1": docker.io/nosuch/image:1: not found
@@ -400,7 +400,7 @@ exit 125
 
 An image that doesn't exist: `Unable to find image … locally`, then the registry's `not found`. No container is created.
 
-```text
+```console
 $ docker run --rm -m 1k busybox true; echo "exit $?"
 docker: Error response from daemon: Minimum memory limit allowed is 6MB
 
@@ -410,7 +410,7 @@ exit 125
 
 A value the daemon refuses: `Minimum memory limit allowed is 6MB`. No container.
 
-```text
+```console
 $ docker run --rm --mount type=bind,src=/nonexistent,dst=/data busybox true; echo "exit $?"
 docker: Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /nonexistent
 
@@ -420,7 +420,7 @@ exit 125
 
 A bind mount whose source doesn't exist, with `--mount`: refused, `bind source path does not exist`.
 
-```text
+```console
 $ docker run --rm -v /nonexistent2:/data busybox ls -ld /data; echo "exit $?"; ls -ld /nonexistent2; rmdir /nonexistent2
 drwxr-xr-x    2 root     root          4096 Oct  5 00:59 /data
 exit 0
@@ -429,7 +429,7 @@ drwxr-xr-x    2 root     root          4096 Oct  5 00:59 /nonexistent2
 
 The same with `-v`: no error. `-v` **creates** the missing folder on the host, empty and owned by root, and mounts it. A typo in a `-v` path gives an empty folder in the container, not an error.
 
-```text
+```console
 $ docker run --rm -v /etc/hostname:/etc busybox true; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error mounting "/etc/hostname" to rootfs at "/etc": mount src=/etc/hostname, dst=/etc, dstFd=/proc/thread-self/fd/14, flags=MS_BIND|MS_REC: not a directory: Are you trying to mount a directory onto a file (or vice-versa)? Check if the specified host path exists and is the expected type
 
@@ -439,7 +439,7 @@ exit 125
 
 A file mounted onto a folder: `not a directory`, with the daemon's hint `Are you trying to mount a directory onto a file (or vice-versa)?`. The CLI returned 125, because its list has no `not a directory`; the daemon's has (`ENOTDIR`), and recorded 127:
 
-```text
+```console
 $ docker run --name mnt -v /etc/hostname:/etc busybox true 2>/dev/null; echo "exit $?"; docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}}' mnt
 exit 125
 created exit=127
@@ -447,7 +447,7 @@ created exit=127
 
 ### A port that's taken, and a container that loses its port
 
-```text
+```console
 $ docker run -d --name holder -p 8131:80 busybox httpd -f -p 80 >/dev/null; docker run -d --name taker -p 8131:80 busybox httpd -f -p 80; echo "exit $?"
 e587d41fc50e7792aa8ca203185ca644da612f04c251110afd5b3fd00d6874ad
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint taker (37fce5636137d6a5f29352ec2dbda95106f5eb90aaf3bf035a946a6a1891933c): Bind for 0.0.0.0:8131 failed: port is already allocated
@@ -458,14 +458,14 @@ exit 125
 
 `holder` had port 8131, so `taker` failed: `Bind for 0.0.0.0:8131 failed: port is already allocated`, status 125. Its state:
 
-```text
+```console
 $ docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' taker
 created exit=128 error=failed to set up container networking: driver failed programming external connectivity on endpoint taker (37fce5636137d6a5f29352ec2dbda95106f5eb90aaf3bf035a946a6a1891933c): Bind for 0.0.0.0:8131 failed: port is already allocated
 ```
 
 `created`, exit code **128**: a start error that isn't about the command gets the daemon's `exitUnknown`. Free the port and start `taker`:
 
-```text
+```console
 $ docker rm -f holder >/dev/null; docker start taker && docker ps --filter name=taker --format '{{.Names}} {{.Status}} {{.Ports}}'
 taker
 taker Up Less than a second
@@ -473,7 +473,7 @@ taker Up Less than a second
 
 `taker` started, `Up`, and the `PORTS` column is **empty**. A closer look, with a `taker` that serves a file:
 
-```text
+```console
 $ docker rm -f holder >/dev/null; docker start taker; sleep 1; curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8131/i.html; echo "curl $?"; docker port taker; echo "port $?"
 taker
 000
@@ -481,7 +481,7 @@ curl 7
 port 0
 ```
 
-```text
+```console
 $ iptables -t nat -S DOCKER | grep 8131; echo "grep $?"; ss -ltn | grep 8131; echo "ss $?"
 grep 1
 ss 1
@@ -489,24 +489,24 @@ ss 1
 
 `curl` failed to connect (`000`, curl's exit 7), `docker port` printed nothing, there's no DNAT rule for 8131 and nothing listens on it. The port is still in the container's configuration, but not in its network settings:
 
-```text
+```console
 $ docker inspect -f '{{json .NetworkSettings.Ports}} {{json .HostConfig.PortBindings}}' taker
 {} {"80/tcp":[{"HostIp":"","HostPort":"8131"}]}
 ```
 
 `HostConfig.PortBindings` still asks for 8131; `NetworkSettings.Ports` is empty. Restarting doesn't help:
 
-```text
+```console
 $ docker restart taker >/dev/null; sleep 1; docker port taker; curl -s -m 3 http://127.0.0.1:8131/i.html
 ```
 
-```text
+```console
 $ docker stop taker >/dev/null; docker start taker >/dev/null; sleep 1; docker port taker
 ```
 
 After `docker restart`, and after a stop and a start, still no port. A new container gets it:
 
-```text
+```console
 $ docker rm -f taker >/dev/null; docker run -d --name taker2 -p 8131:80 busybox httpd -f -p 80 >/dev/null; docker ps --filter name=taker2 --format '{{.Names}} [{{.Ports}}]'
 taker2 [0.0.0.0:8131->80/tcp, [::]:8131->80/tcp]
 ```
@@ -517,7 +517,7 @@ Here, a container whose first start failed on a taken port never published it ag
 
 When the command ran, the exit code is the program's:
 
-```text
+```console
 $ docker run --rm busybox sh -c 'echo to stdout; echo to stderr >&2; exit 2'; echo "exit $?"
 to stdout
 to stderr
@@ -526,7 +526,7 @@ exit 2
 
 In the foreground, `docker run` attached both streams, printed them, and returned the program's code, 2.
 
-```text
+```console
 $ docker run -d --name bg busybox sh -c 'echo started; exit 2'; echo "run -d: $?"; sleep 1; docker ps -a --filter name=bg --format '{{.Names}} {{.Status}}'
 c087e6559331618aab9c35761be0cfa1b2a01f9bb10aa911ed84f806a354e3a8
 run -d: 0
@@ -535,7 +535,7 @@ bg Exited (2) 1 second ago
 
 With `-d`, `docker run` returned 0 as soon as the container started: the program's failure came later. `docker ps -a` shows it in the status, `Exited (2)`, and the events in their `die` event:
 
-```text
+```console
 $ c=$(docker inspect -f '{{.Created}}' bg); docker events --since "$c" --until 0s --filter container=bg --format '{{.Action}} {{index .Actor.Attributes "exitCode"}}'
 create
 start
@@ -546,7 +546,7 @@ die 2
 
 A process killed by a signal has no exit code of its own; the runtime reports 128 plus the signal's number, as shells do:
 
-```text
+```console
 $ docker run -d --name killed busybox sleep 1d >/dev/null; docker kill killed >/dev/null; docker run -d --name stopped busybox sleep 1d >/dev/null; docker stop -t 1 stopped >/dev/null; docker run -d --init --name termed busybox sleep 1d >/dev/null; docker stop termed >/dev/null; docker inspect -f '{{.Name}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' oom1 killed stopped termed
 /oom1 exit=137 oom=true
 /killed exit=137 oom=false
@@ -567,7 +567,7 @@ $ docker run -d --name killed busybox sleep 1d >/dev/null; docker kill killed >/
 
 "Block until one or more containers stop, then print their exit codes" (from the docs):
 
-```text
+```console
 $ docker run -d --name job busybox sh -c 'sleep 2; exit 5' >/dev/null; docker wait job; echo "wait: $?"
 5
 wait: 0
@@ -575,7 +575,7 @@ wait: 0
 
 `docker wait job` blocked for two seconds, printed `job`'s exit code, 5, and returned 0 itself: the code is printed, not returned.
 
-```text
+```console
 $ docker wait job oom1 killed; docker wait nosuch; echo "wait: $?"
 5
 137
@@ -605,7 +605,7 @@ func runWait(ctx context.Context, dockerCLI command.Cli, opts *waitOptions) erro
 }
 ```
 
-```text
+```console
 $ docker run -d --name long busybox sleep 1d >/dev/null; (sleep 2; docker rm -f long >/dev/null) & docker wait long; echo "wait: $?"
 137
 wait: 0
@@ -615,7 +615,7 @@ A container removed with `rm -f` while waited for: `docker wait` printed 137, th
 
 The docs' example: "In another terminal, stop the first container. The `docker wait` command above returns the exit code" and "it now exits, returning `0`" (from the docs):
 
-```text
+```console
 $ docker run -dit --name=my_container ubuntu bash >/dev/null 2>&1; (sleep 1; docker stop my_container >/dev/null) & s=$(date +%s); docker wait my_container; echo "waited $(($(date +%s)-s))s"
 137
 waited 11s
@@ -627,12 +627,12 @@ It returned **137**, after 11 seconds, not 0. `bash`, as PID 1 of the container,
 
 "If your containers attempt to use more memory than the system has available, you may experience an Out of Memory (OOM) exception, and a container, or the Docker daemon, might be stopped by the kernel OOM killer" (from the docs). With a memory limit, the limit is what "available" means:
 
-```text
+```console
 $ docker run --name oom1 -m 32m --memory-swap 32m busybox tail /dev/zero; echo "exit $?"
 exit 137
 ```
 
-```text
+```console
 $ docker inspect -f 'exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' oom1
 exit=137 oom=true error=
 ```
@@ -641,7 +641,7 @@ exit=137 oom=true error=
 
 ### When it isn't PID 1
 
-```text
+```console
 $ docker run -d --name oom2 -m 32m --memory-swap 32m busybox sh -c 'tail /dev/zero; echo "tail ended: $?"; sleep 1d' >/dev/null; sleep 3; docker ps --filter name=oom2 --format '{{.Names}} {{.Status}}'; docker inspect -f 'running={{.State.Running}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' oom2; docker logs oom2
 oom2 Up 3 seconds
 running=true oom=true exit=0
@@ -671,7 +671,7 @@ Killed
 		return nil
 ```
 
-```text
+```console
 $ c=$(docker inspect -f '{{.Created}}' oom2); docker events --since "$c" --until 0s --filter container=oom2 --format '{{.Action}}'
 create
 start
@@ -680,7 +680,7 @@ oom
 
 The `oom` event. The kernel counts the kills in the container's cgroup:
 
-```text
+```console
 $ docker exec oom2 cat /sys/fs/cgroup/memory.events
 low 0
 high 0
@@ -699,7 +699,7 @@ oom_group_kill 0
 
 A running container with `OOMKilled` true lost a process to memory and lives on, maybe without the part that did the work.
 
-```text
+```console
 $ docker stop -t 1 oom2 >/dev/null; docker inspect -f 'exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' oom2; docker start oom2 >/dev/null; sleep 3; docker inspect -f 'running={{.State.Running}} oom={{.State.OOMKilled}}' oom2
 exit=137 oom=true
 running=true oom=true
@@ -736,7 +736,7 @@ func (s *State) setRunning(ctr libcontainerdtypes.Container, tsk libcontainerdty
 
 ## Restart loops
 
-```text
+```console
 $ docker run -d --name flappy --restart on-failure:4 busybox sh -c 'echo "start $(date +%T)"; echo "config missing" >&2; exit 1' >/dev/null; sleep 6; docker ps -a --filter name=flappy --format '{{.Names}} {{.Status}}'; docker inspect -f 'restarts={{.RestartCount}} exit={{.State.ExitCode}}' flappy
 flappy Exited (1) 4 seconds ago
 restarts=4 exit=1
@@ -744,7 +744,7 @@ restarts=4 exit=1
 
 `--restart on-failure:4`: the container failed, and Docker started it again four times, then gave up: `Exited (1)`, `RestartCount` 4.
 
-```text
+```console
 $ docker logs flappy 2>&1 | wc -l; docker logs -n 4 flappy
 10
 start 01:01:47
@@ -755,7 +755,7 @@ start 01:01:48
 
 The logs keep every attempt: five runs, two lines each. `-n 4` shows the last ones. The order of `config missing` and `start …` between two runs comes from two streams written at the same moment.
 
-```text
+```console
 $ c=$(docker inspect -f '{{.Created}}' flappy); docker events --since "$c" --until 0s --filter container=flappy --filter event=start --filter event=die --format '{{.TimeNano}} {{.Action}}' | awk '{ if ($2=="start" && d) printf "start after %4.0f ms\n", ($1-d)/1e6; else if ($2=="start") print "start"; if ($2=="die") { d=$1; print "die" } }'
 start
 die
@@ -818,7 +818,7 @@ func (rm *RestartManager) ShouldRestart(exitCode uint32, hasBeenManuallyStopped 
 
 The wait starts at 100 ms, doubles each time up to one minute, and goes back to 100 ms when the container ran for 10 seconds or more (*Restart policies*).
 
-```text
+```console
 $ docker run -d --name loop --restart always busybox sh -c 'echo failing; exit 1' >/dev/null; sleep 8; for i in 1 2 3 4 5; do docker ps -a --filter name=loop --format '{{.Status}}'; sleep 0.5; done
 Restarting (1) 1 second ago
 Restarting (1) 1 second ago
@@ -829,7 +829,7 @@ Restarting (1) 3 seconds ago
 
 With `--restart always`, a container that always fails shows `Restarting (1) N seconds ago` while Docker waits: `(1)` is the last exit code.
 
-```text
+```console
 $ docker exec loop true; echo "exec $?"
 Error response from daemon: Container 76e113e01a24dac7b4f5aa5696ee45253b109a78671c6397a76e058ee6b80c93 is restarting, wait until the container is running
 exec 1
@@ -837,14 +837,14 @@ exec 1
 
 `docker exec` refuses a restarting container. Its state:
 
-```text
+```console
 $ docker inspect -f 'restarting={{.State.Restarting}} running={{.State.Running}} restarts={{.RestartCount}}' loop
 restarting=true running=true restarts=7
 ```
 
 `Restarting` **and** `Running` are both true during the wait, and 7 restarts in 8 seconds.
 
-```text
+```console
 $ docker update --restart no loop; sleep 5; docker ps -a --filter name=loop --format '{{.Names}} {{.Status}}'
 loop
 loop Exited (1) 2 seconds ago
@@ -852,7 +852,7 @@ loop Exited (1) 2 seconds ago
 
 `docker update --restart no` stopped the loop and kept the container, its logs and its state to investigate.
 
-```text
+```console
 $ docker run -d --name loop2 --restart always busybox sh -c 'exit 1' >/dev/null; sleep 3; docker stop loop2; docker ps -a --filter name=loop2 --format '{{.Names}} {{.Status}}'; docker inspect -f 'policy={{.HostConfig.RestartPolicy.Name}}' loop2
 loop2
 loop2 Exited (1) 1 second ago
@@ -865,7 +865,7 @@ policy=always
 
 An image whose script needs a file nobody mounted:
 
-```text
+```console
 $ cat /root/lab/app/Dockerfile /root/lab/app/start.sh
 FROM busybox
 COPY start.sh /app/start.sh
@@ -878,7 +878,7 @@ cat /app/config.yml || exit 1
 exec httpd -f -p "$2"
 ```
 
-```text
+```console
 $ docker run -d --name app app:1; sleep 1; docker ps -a --filter name=app --format '{{.Names}} {{.Status}}'; docker logs app
 3734ab53cf2f697692627ffdb903d6aa84ec83417c7f649ee6d82bdbb635313e
 app Exited (1) 1 second ago
@@ -888,7 +888,7 @@ cat: can't open '/app/config.yml': No such file or directory
 
 The logs say it: `cat: can't open '/app/config.yml'`. Without such a clear line, look inside. `docker exec` needs a running container:
 
-```text
+```console
 $ docker exec app sh; echo "exec $?"
 Error response from daemon: container 3734ab53cf2f697692627ffdb903d6aa84ec83417c7f649ee6d82bdbb635313e is not running
 exec 1
@@ -896,20 +896,20 @@ exec 1
 
 A stopped container still has its files: `docker diff`, `docker cp` and `docker export` work on it (*Exec, cp, and debug sidecars*):
 
-```text
+```console
 $ docker diff app
 C /tmp
 A /tmp/started
 ```
 
-```text
+```console
 $ docker cp app:/tmp/started - | tar -xO; docker cp app:/app/start.sh /root/lab/app/from-container.sh && head -2 /root/lab/app/from-container.sh
 Mon Oct  5 01:02:22 UTC 2026
 #!/bin/sh
 echo "starting on port $2"
 ```
 
-```text
+```console
 $ docker export app | tar -t | grep -E '^(app|tmp)/'
 app/
 app/start.sh
@@ -921,14 +921,14 @@ tmp/started
 
 `docker commit` turns the stopped container into an image, to start a shell in it with those files:
 
-```text
+```console
 $ docker commit app app-debug:1 >/dev/null; docker run --rm --entrypoint sh app-debug:1 -c 'cat /tmp/started; ls -l /app'
 Mon Oct  5 01:02:40 UTC 2026
 total 4
 -rwxr-xr-x    1 root     root           109 Oct  5 01:02 start.sh
 ```
 
-```text
+```console
 $ docker inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' app-debug:1
 ["/app/start.sh"] ["--port","8080"]
 ```
@@ -937,7 +937,7 @@ The new image keeps the entrypoint and the command, so `--entrypoint sh` is stil
 
 ### --entrypoint and the command
 
-```text
+```console
 $ docker create --name probe1 --entrypoint sh app:1 >/dev/null; docker create --name probe2 app:1 >/dev/null; docker inspect -f '{{.Name}} path={{.Path}} args={{json .Args}}' probe1 probe2
 /probe1 path=sh args=[]
 /probe2 path=/app/start.sh args=["--port","8080"]
@@ -945,7 +945,7 @@ $ docker create --name probe1 --entrypoint sh app:1 >/dev/null; docker create --
 
 `--entrypoint sh` replaced `/app/start.sh` **and** dropped the image's `CMD`: `args=[]`. The image's `CMD` is only used with the image's entrypoint (*Override the command and entrypoint*). Interactively that's `docker run --rm -it --entrypoint sh app:1`; here the commands come through stdin with `-i`:
 
-```text
+```console
 $ printf 'ls /app\nsh -x /app/start.sh --port 8080\necho "exit $?"\n' | docker run --rm -i --entrypoint sh app:1
 start.sh
 starting on port 8080
@@ -959,7 +959,7 @@ exit 1
 
 `sh -x` ran the script with each line printed before it runs, on stderr: the trace stops at `cat /app/config.yml` and `exit 1`. The fix is the missing file:
 
-```text
+```console
 $ printf 'port: 8080\n' > /root/lab/app/config.yml; docker run -d --name fixed -v /root/lab/app/config.yml:/app/config.yml:ro app:1 >/dev/null; sleep 1; docker ps --filter name=fixed --format '{{.Names}} {{.Status}}'; docker logs fixed
 fixed Up 1 second
 starting on port 8080
@@ -968,7 +968,7 @@ port: 8080
 
 ## Scripts that can't be executed
 
-```text
+```console
 $ od -c /root/lab/app/crlf.sh | head -2
 0000000   #   !   /   b   i   n   /   s   h  \r  \n   e   c   h   o
 0000020   h   e   l   l   o  \r  \n
@@ -976,7 +976,7 @@ $ od -c /root/lab/app/crlf.sh | head -2
 
 `od -c` shows `\r \n` at the end of each line: the script was saved with Windows line endings. Its first line asks for the interpreter `/bin/sh\r`.
 
-```text
+```console
 $ docker run --rm scripts:1 /app/crlf.sh; echo "exit $?"
 exec /app/crlf.sh: no such file or directory
 exit 255
@@ -984,7 +984,7 @@ exit 255
 
 The container **started**, and the kernel couldn't find `/bin/sh\r`: `exec /app/crlf.sh: no such file or directory`. The file named in the message exists; the missing file is its interpreter. The code is **255**, not 127: the start succeeded, so neither the CLI nor the daemon mapped anything, and 255 is the exit code of the failed exec inside the container.
 
-```text
+```console
 $ docker run --rm scripts:1 /app/noshebang.sh; echo "exit $?"
 exec /app/noshebang.sh: exec format error
 exit 255
@@ -992,7 +992,7 @@ exit 255
 
 A script without a `#!` line: `exec format error`, 255. The kernel doesn't know how to run the file.
 
-```text
+```console
 $ docker run --rm scripts:1 sh /app/noshebang.sh; echo "exit $?"; docker run --rm scripts:1 sh -c "sed 's/\\r$//' /app/crlf.sh | sh"
 no shebang
 exit 0
@@ -1005,7 +1005,7 @@ hello
 
 `exec format error` is also what a binary for another CPU gives on a machine that can't run it:
 
-```text
+```console
 $ docker run --rm --platform linux/amd64 busybox echo hi; echo "exit $?"
 Unable to find image 'busybox:latest' locally
 latest: Pulling from library/busybox
@@ -1019,7 +1019,7 @@ hi
 exit 0
 ```
 
-```text
+```console
 $ docker run --rm --platform linux/amd64 busybox uname -m; docker run --rm busybox uname -m
 Unable to find image 'busybox:latest' locally
 latest: Pulling from library/busybox
@@ -1032,7 +1032,7 @@ aarch64
 
 Here the amd64 `busybox` ran: `uname -m` printed `x86_64` from it and `aarch64` from the native one. This machine emulates amd64; a server without emulation fails the same command with `exec format error` (*Emulation and cross-compilation*). The amd64 variant took disk space next to the native one:
 
-```text
+```console
 $ docker image ls --tree busybox
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 busybox:latest          fd7dc98638c8         13MB         4.15MB
@@ -1047,7 +1047,7 @@ busybox:latest          fd7dc98638c8         13MB         4.15MB
 └─ linux/s390x          2f72105a3224           0B             0B
 ```
 
-```text
+```console
 $ docker image rm --platform linux/amd64 busybox; docker image ls --tree busybox
 Error response from daemon: Content will be removed from all images referencing this variant. Use —-force to force delete.
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -1063,7 +1063,7 @@ busybox:latest          fd7dc98638c8         13MB         4.15MB
 └─ linux/s390x          2f72105a3224           0B             0B
 ```
 
-```text
+```console
 $ docker image rm --platform linux/amd64 --force busybox; docker image ls --tree busybox | head -4
 Deleted: sha256:f97baa533a26513c453a362be331a43eb60214302f449c16571b23cea141dce4
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -1078,7 +1078,7 @@ busybox:latest          fd7dc98638c8       6.23MB         1.92MB
 
 ### It exits at once with code 0
 
-```text
+```console
 $ docker run -d --name quiet busybox sh >/dev/null; docker run -d -i --name kept busybox sh >/dev/null; sleep 1; docker ps -a --filter name=quiet --filter name=kept --format '{{.Names}} {{.Status}}'
 kept Up 1 second
 quiet Exited (0) 1 second ago
@@ -1086,7 +1086,7 @@ quiet Exited (0) 1 second ago
 
 `busybox`'s command is `sh`. With `-d` and no `-i`, its stdin is empty: `sh` read the end of input and exited with 0. `-i` keeps stdin open, and `sh` waits on it.
 
-```text
+```console
 $ docker run -d --name ngx nginx:alpine nginx >/dev/null; sleep 2; docker ps -a --filter name=ngx --format '{{.Names}} {{.Status}}'; docker logs ngx 2>&1 | tail -3; docker inspect -f '{{json .Config.Cmd}}' nginx:alpine
 Unable to find image 'nginx:alpine' locally
 alpine: Pulling from library/nginx
@@ -1129,7 +1129,7 @@ ngx Exited (0) 2 seconds ago
 
 ### Permission denied on a mounted folder
 
-```text
+```console
 $ mkdir -p /root/lab/data; ls -ld /root/lab/data; docker run --rm --user 1000 -v /root/lab/data:/data busybox touch /data/x; echo "exit $?"
 drwxr-xr-x    2 root     root          4096 Oct  5 01:02 /root/lab/data
 touch: /data/x: Permission denied
@@ -1138,7 +1138,7 @@ exit 1
 
 User 1000 can't write to a folder owned by root with mode `755`: `Permission denied`, 1.
 
-```text
+```console
 $ chown 1000 /root/lab/data; docker run --rm --user 1000 -v /root/lab/data:/data busybox touch /data/x; echo "exit $?"; ls -ln /root/lab/data
 exit 0
 total 0
@@ -1149,7 +1149,7 @@ total 0
 
 ### A required variable is missing
 
-```text
+```console
 $ docker run -d --name broken -e POSTGRES_USER=app postgres:16-alpine >/dev/null 2>&1; sleep 3; docker ps -a --filter name=broken --format '{{.Names}} {{.Status}}'; docker logs broken
 broken Exited (1) 3 seconds ago
 Error: Database is uninitialized and superuser password is not specified.
@@ -1183,13 +1183,13 @@ The `postgres` image refuses to start without a password, and says so in the log
 
 "Cannot connect to the Docker daemon. Is 'docker daemon' running on this host?" (from the docs). "This error may indicate: The Docker daemon isn't running on your system. … Your Docker client is attempting to connect to a Docker daemon on a different host, and that host is unreachable" (from the docs).
 
-```text
+```console
 $ DOCKER_HOST=unix:///nonexistent.sock docker ps; echo "exit $?"
 failed to connect to the docker API at unix:///nonexistent.sock; check if the path is correct and if the daemon is running: dial unix /nonexistent.sock: connect: no such file or directory
 exit 1
 ```
 
-```text
+```console
 $ DOCKER_HOST=tcp://127.0.0.1:1 docker version --format '{{.Client.Version}} {{.Server.Version}}'; echo "exit $?"
 29.8.1
 Cannot connect to the Docker daemon at tcp://127.0.0.1:1. Is the docker daemon running?
@@ -1200,7 +1200,7 @@ A socket that doesn't exist: `failed to connect to the docker API at unix:///non
 
 "To see which host your client is connecting to, check the value of the `DOCKER_HOST` variable in your environment" (from the docs):
 
-```text
+```console
 $ env | grep DOCKER_HOST; echo "grep $?"; docker context ls
 grep 1
 NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
@@ -1209,7 +1209,7 @@ default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.soc
 
 No `DOCKER_HOST`, and the `default` context points at `unix:///var/run/docker.sock` (*Contexts and remote engines*). "The operating-system independent way to check whether Docker is running is to ask Docker, using the `docker info` command" (from the docs), or to look for the process:
 
-```text
+```console
 $ pgrep -l dockerd; docker info >/dev/null && echo running
 7 sandbox-dockerd
 65 dockerd
@@ -1222,7 +1222,7 @@ running
 
 "Docker can't run correctly if your kernel is older than version 3.10, or if it's missing kernel modules. To check kernel compatibility, you can download and run the `check-config.sh` script" (from the docs). This node's kernel, with the script from Moby's repository:
 
-```text
+```console
 $ bash /root/cc.sh /proc/config.gz 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
 info: reading kernel config from /proc/config.gz ...
 
@@ -1361,7 +1361,7 @@ The script reads the kernel's configuration, here `/proc/config.gz`, and checks 
 
 "On Ubuntu or Debian hosts, you may see messages similar to the following when working with an image. `WARNING: Your kernel does not support swap limit capabilities. Limitation discarded.`" (from the docs). The docs' fix adds `cgroup_enable=memory swapaccount=1` to the kernel's command line in GRUB and reboots. `docker info` says whether it's needed:
 
-```text
+```console
 $ docker info --format '{{.ServerVersion}} {{.KernelVersion}} {{.CgroupVersion}} swap={{.SwapLimit}} memory={{.MemoryLimit}} oomkill={{.OomKillDisable}}'; docker info 2>&1 | grep -i warning; echo "grep $?"
 29.8.1 6.12.76-linuxkit 2 swap=true memory=true oomkill=false
 grep 1
@@ -1373,7 +1373,7 @@ grep 1
 
 "Some container-based utilities, such as Google cAdvisor, mount Docker system directories, such as `/var/lib/docker/`, into a container" (from the docs), and removing other containers "may fail with an error like the following: `Error: Unable to remove filesystem for …: remove /var/lib/docker/containers/…/shm: Device or resource busy`" (from the docs). The docs' advice is `lsof` on the path in the error, to find the process that holds it. On this kernel:
 
-```text
+```console
 $ docker run -d --name cadv -v /var/lib/docker:/var/lib/docker:ro busybox sleep 1d >/dev/null; docker run -d --name victim busybox sleep 1d >/dev/null; docker exec cadv sh -c 'ls /var/lib/docker/containers | wc -l'; docker rm -f victim; echo "rm $?"
 3
 victim

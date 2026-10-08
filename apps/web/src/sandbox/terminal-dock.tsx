@@ -1,5 +1,5 @@
 import { EraserIcon, ExternalLinkIcon, RotateCcwIcon, TerminalIcon, Trash2Icon, XIcon } from "lucide-react"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
@@ -7,7 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
 import type { ProfileInfo } from "@switchyard/kit/protocol"
-import { ConnectSteps, StatusDot, useSandbox } from "./sandbox-status"
+import { useScrollable } from "@/lib/use-scrollable"
+import { ConnectSteps, CopyButton, StatusDot, useSandbox } from "./sandbox-status"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -21,6 +22,54 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/**
+ * The runner's log while a sandbox is being prepared, or after it failed to be.
+ *
+ * There is no terminal to show yet, and pulling the base image and building the nodes is the
+ * slowest thing the runner does, so the output is the only thing that says what is taking the
+ * time. It follows the tail unless the reader has scrolled up to look at something. On a failure
+ * it stays, because that is when the output matters most and is worth sending to someone.
+ */
+function LogStream({ lines, message, failed = false }: { lines: string[]; message?: string; failed?: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  useEffect(() => {
+    const el = box.current
+    if (el && stick.current && lines.length) el.scrollTop = el.scrollHeight
+  }, [lines])
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-2 border-b ps-3 pe-1.5 py-1 text-xs text-muted-foreground">
+        <StatusDot tone={failed ? "bad" : "busy"} />
+        <span className="truncate">{message || (failed ? "The sandbox failed to start" : "Preparing the sandbox")}</span>
+        {lines.length > 0 && <CopyButton text={lines.join("\n")} label="Copy the log" className="ms-auto" />}
+      </div>
+      {/*
+       * role="log" is the one made for this: it carries aria-live="polite" implicitly, so arriving
+       * lines are announced without interrupting, and it marks the region as a running record
+       * rather than a block of text. tabIndex makes it scrollable from the keyboard, which a
+       * scrolling box holding no focusable element otherwise is not.
+       */}
+      <div
+        ref={box}
+        role="log"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls and holds nothing focusable is unreachable by keyboard without it
+        tabIndex={0}
+        aria-label="The runner's output"
+        onScroll={() => {
+          const el = box.current
+          if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+        }}
+        className="min-h-0 flex-1 overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
+          {lines.length ? lines.join("\n") : "Waiting for the runner's first line…"}
+        </pre>
+      </div>
+    </div>
   )
 }
 
@@ -75,6 +124,9 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const nodes = sb.state.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
   const busy = sb.state.sandbox.phase === "resetting" || sb.state.sandbox.phase === "starting" || sb.state.sandbox.phase === "building"
+  const failed = sb.state.sandbox.phase === "error"
+  // called whichever branch renders; the box only takes focus while it actually overflows
+  const guideLog = useScrollable<HTMLPreElement>("The runner's log")
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
   const pick = (n: number) => {
@@ -117,9 +169,10 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
             ))}
           </div>
         ) : null}
+        {/* the sandbox page states the label beside the dock, so there the dot alone carries it */}
         <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <StatusDot tone={sb.tone} />
-          <span className="truncate">{sb.label}</span>
+          {guide && <span className="truncate">{sb.label}</span>}
         </span>
         <div className="ms-auto flex items-center">
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
@@ -154,20 +207,14 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           )}
         </div>
       </header>
-      {sb.ready || (sb.state.status === "connected" && busy) ? (
+      {sb.ready ? (
         <div className="relative min-h-0 flex-1">
           <Suspense fallback={<div className="h-full bg-card" />}>
             <Terminal key={`${node}:${epoch}`} node={node} />
           </Suspense>
-          {busy && (
-            <div className="absolute inset-0 flex items-center justify-center bg-card/80 text-sm backdrop-blur-[1px]">
-              <span className="inline-flex items-center gap-2">
-                <StatusDot tone="busy" />
-                {sb.state.sandbox.message ?? sb.label}
-              </span>
-            </div>
-          )}
         </div>
+      ) : sb.state.status === "connected" && (busy || failed) ? (
+        <LogStream lines={sb.state.logs} message={failed ? sb.detail : sb.state.sandbox.message} failed={failed} />
       ) : guide ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
           <div>
@@ -175,7 +222,10 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
             <p className="text-sm text-muted-foreground">{sb.detail}</p>
           </div>
           {sb.state.logs.length > 0 && sb.state.status === "connected" && (
-            <pre className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            <pre
+              {...guideLog}
+              className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+            >
               {sb.state.logs.slice(-12).join("\n")}
             </pre>
           )}

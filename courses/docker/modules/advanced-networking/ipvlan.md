@@ -71,7 +71,7 @@ The driver takes three options with `-o` (from the docs):
 
 The driver is built in, and the docs ask for kernel 4.2 or later:
 
-```text
+```console
 $ uname -r
 6.12.76-linuxkit
 $ docker info --format '{{.Plugins.Network}}'
@@ -96,7 +96,7 @@ The daemon checks the version itself when you create a network (from the source,
 
 Start with the two nodes: node1's address and MAC address, then node2's MAC address.
 
-```text
+```console
 $ ip -4 addr show eth0
 11: eth0@if130: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default  link-netnsid 0
     inet 172.19.0.3/16 brd 172.19.255.255 scope global eth0
@@ -116,7 +116,7 @@ RANGE=172.19.254.0/24
 
 An L2 network uses the LAN's own subnet and gateway, with `--ip-range` limiting which addresses Docker hands out:
 
-```text
+```console
 $ eval "$(sandbox-lan)"; docker network create -d ipvlan --subnet "$SUBNET" --gateway "$GATEWAY" --ip-range "$RANGE" -o parent=eth0 ipl2
 d2771b43777d5e9347995d3f17e02c1a1a94d362694d53d2e2a11210a82aff10
 $ docker network inspect ipl2
@@ -176,7 +176,7 @@ $ docker network inspect ipl2
 
 Run a container and look at its interface:
 
-```text
+```console
 $ docker run -d --name l2web --network ipl2 nginx:alpine
 d1f59bde45c145edaa7d962168717a16477db0eb8f101b6fda579e8272dba4f1
 $ docker exec l2web ip addr show eth0
@@ -200,7 +200,7 @@ ee:d2:5f:b0:82:9e
 
 On node1 itself, the parent looks the same as before, and no ipvlan link is left behind:
 
-```text
+```console
 $ ip -o link show eth0
 11: eth0@if130: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default \    link/ether ee:d2:5f:b0:82:9e brd ff:ff:ff:ff:ff:ff link-netnsid 0
 $ nsenter -t $(docker inspect -f '{{.State.Pid}}' l2web) -n ip -d link show eth0
@@ -231,7 +231,7 @@ $ ip -d link show type ipvlan
 
 The container's endpoint on the network:
 
-```text
+```console
 $ docker inspect -f '{{json .NetworkSettings.Networks.ipl2}}' l2web | python3 -m json.tool
 {
     "IPAMConfig": null,
@@ -266,7 +266,7 @@ $ docker inspect -f '{{json .NetworkSettings.Networks.ipl2}}' l2web | python3 -m
 
 node2 reaches the container at its own address, and its neighbour table ties both that address and node1's to the same MAC address:
 
-```text
+```console
 $ ssh node2 curl -sI 172.19.254.0
 HTTP/1.1 200 OK
 Server: nginx/1.31.6
@@ -284,7 +284,7 @@ $ ssh node2 ip neigh show dev eth0
 
 node1 and the LAN reach it too, and it reaches them:
 
-```text
+```console
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 172.19.254.0; echo exit $?
 200
 exit 0
@@ -322,7 +322,7 @@ The container's own neighbour table lists node2 (`e2:33:9d:98:b3:89`), the gatew
 
 A second container gets the same MAC address, and containers find each other by name through Docker's DNS server, as on any user-defined network:
 
-```text
+```console
 $ docker run -d --name l2b --network ipl2 alpine:3.22 sleep 1d
 f9761c2a1c02d3a720c27bce793aa58e6cf664a752ec0f9cc96ed1492009f4ef
 $ docker exec l2b cat /sys/class/net/eth0/address
@@ -350,7 +350,7 @@ docker exec l2web ping -c 1 -W 1 172.19.0.4 >/dev/null
 docker exec l2b ping -c 1 -W 1 172.19.0.4 >/dev/null
 ```
 
-```text
+```console
 $ ssh node2 cat /root/ivtd.txt
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
@@ -409,7 +409,7 @@ ip neigh flush dev eth0
 tcpdump -eni eth0 -c 8 'icmp or arp' > /root/t2.txt 2>&1 &
 ```
 
-```text
+```console
 $ ping -c 1 -W 1 172.19.254.0
 PING 172.19.254.0 (172.19.254.0): 56 data bytes
 64 bytes from 172.19.254.0: seq=0 ttl=64 time=0.278 ms
@@ -438,7 +438,7 @@ Every frame node1 sent appears twice: once going out, and once coming back in fr
 
 To see that, build a small LAN inside node1: a Linux bridge `hlan` as the switch, a veth pair whose `lanA` end plays node1's network card and whose `lanA-p` end is plugged into the switch, and a second machine, the network namespace `other`, at `10.99.0.2` on `lanB`:
 
-```text
+```console
 $ ip link add hlan type bridge
 $ ip link set hlan up
 $ ip link add lanA type veth peer name lanA-p
@@ -458,7 +458,7 @@ $ bridge link show
 
 `bridge link show` lists the switch's two ports, both `forwarding`. `lanB-p@if161` shows a number instead of a name because its peer moved to another namespace. Now an ipvlan network on `lanA` and a web server on it:
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.99.0.0/24 -o parent=lanA hl
 0335ec8d0b086cdc3598351a7d869da44e4ae8b36afc2668482d0d5c70170943
 $ docker run -d --name hweb --network hl --ip 10.99.0.10 nginx:alpine
@@ -484,7 +484,7 @@ round-trip min/avg/max = 0.104/0.104/0.104 ms
 
 The other machine gets the page. node1 gets `000` and curl's exit status 28, its timeout. hweb can't ping node1's `10.99.0.1` either, but reaches `10.99.0.2`. This is the docs' warning. The switch port's **hairpin** setting decides it:
 
-```text
+```console
 $ bridge -d link show dev lanA-p | grep -o 'hairpin [a-z]*'
 hairpin off
 $ bridge link set dev lanA-p hairpin on
@@ -500,7 +500,7 @@ With hairpin on, the bridge sends frames back out of the port they came in on, l
 
 The fix that doesn't depend on the LAN is a **shim**: an ipvlan link of node1's own on the same parent, with an address of its own and a route to the container through it. ipvlan switches between its own links without the LAN.
 
-```text
+```console
 $ ip neigh flush dev lanA
 $ ip link add hshim link lanA type ipvlan mode l2
 $ ip addr add 10.99.0.20/32 dev hshim
@@ -527,7 +527,7 @@ $ docker exec hweb ip neigh
 
 `mode l2` in the shim's command is not optional. Without a mode, `ip link add … type ipvlan` makes an **L3** link, and the mode is shared by every link on the parent:
 
-```text
+```console
 $ ip link del hshim
 $ ip link add hshim link lanA type ipvlan
 $ ip -d link show hshim | grep -o 'ipvlan  mode [a-z0-9]* [a-z]*'
@@ -602,7 +602,7 @@ static int ipvlan_set_port_mode(struct ipvl_port *port, u16 nval,
 
 Restarting hweb makes Docker create its link again, in L2 mode, which switches the port back:
 
-```text
+```console
 $ docker restart hweb
 hweb
 $ docker exec hweb ip link show eth0
@@ -671,7 +671,7 @@ solution: |
 
 Leave out `--subnet` and `--gateway`, and use a parent that doesn't exist yet:
 
-```text
+```console
 $ docker network create -d ipvlan -o parent=eth0.50 v50
 1b364732d696d5a4d41f5aef53c4b8be000873dd5be91ff2950a85fb5edffcf0
 $ docker network inspect -f '{{json .IPAM.Config}}' v50
@@ -694,7 +694,7 @@ The docs say otherwise (from the docs):
 
 Not in Docker 29.8.1, with or without a subnet:
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.51.0.0/24 -o parent=eth0.51 v51
 e37a929169849f550ee4dd1065489c7169d8d75836aa8cba52e919372bedb8cf
 $ docker network inspect -f '{{json .IPAM.Config}}' v51
@@ -746,7 +746,7 @@ func (d *driver) GetSkipGwAlloc(opts options.Generic) (ipv4, ipv6 bool, _ error)
 
 So an L2 network whose containers must reach other networks needs `--gateway` set to the LAN's router. Removing the networks removes the VLAN sub-interfaces Docker created:
 
-```text
+```console
 $ docker network rm v50 v51
 v50
 v51
@@ -771,7 +771,7 @@ explain: "Give L2 networks `--gateway` set to the LAN's router whenever containe
 
 ### No parent: a dummy link
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.52.0.0/24 --gateway 10.52.0.1 iso
 508b033572dda6894f18273504636825828a5d8bb02aac698dc5b325a13fdd69
 $ docker network inspect -f '{{.Internal}} {{.Options}}' iso
@@ -821,7 +821,7 @@ func getDummyName(netID string) string {
 
 ipl2 still uses eth0. A second ipvlan network on it:
 
-```text
+```console
 $ docker network create -d ipvlan -o parent=eth0 second
 Error response from daemon: network di-d2771b43777d is already using parent interface eth0
 $ docker network ls --no-trunc -f name=ipl2 --format '{{.ID}} {{.Name}}'
@@ -841,7 +841,7 @@ The error names the network already using eth0 by `di-` and its first 12 ID char
 
 For more networks on one card, use VLAN sub-interfaces (`eth0.30`, `eth0.40`), or put several subnets on one network. macvlan on the same parent is accepted at creation and fails when a container starts, because the kernel lets only one of the two drivers attach to a device:
 
-```text
+```console
 $ docker network create -d macvlan --subnet 10.55.0.0/24 -o parent=eth0 mv
 63dbb969d2958c6d54c71adde10fc689067239fab254f690d43f1c1a26d550d9
 $ docker run --rm --network mv alpine:3.22 true
@@ -873,7 +873,7 @@ The same rule from ipvlan's side of the kernel (from the source, Linux `ipvlan_m
 
 ### Options that fail, and options that are ignored
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.56.0.0/24 -o parent=lo lonet
 Error response from daemon: loopback interface is not a valid ipvlan parent link
 $ docker network create -d ipvlan --subnet 10.56.0.0/24 -o parent=eth0.60 -o ipvlan_mode=l4 badmode
@@ -1008,7 +1008,7 @@ func parseVlan(linkName string) (string, int, error) {
 
 Unknown options and the MTU option are accepted and have no effect:
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.53.0.0/24 -o parent=eth0.53 -o com.docker.network.driver.mtu=1400 -o colour=blue v53
 6fbccfe9a0496b78cb8a8a83688148ecfedbe9cd072e78cf09e0d162aae44093
 $ docker network inspect -f '{{.Options}}' v53
@@ -1045,7 +1045,7 @@ func newConfigFromLabels(labels map[string]string) *configuration {
 
 Two `docker run` options don't fit ipvlan either. A MAC address is refused, and published ports are dropped with only a warning in the daemon's log:
 
-```text
+```console
 $ docker run --rm --network ipl2 --mac-address 02:42:ac:13:fe:09 alpine:3.22 true
 docker: Error response from daemon: failed to set up container networking: failed to create endpoint sharp_heyrovsky on network ipl2: ipvlan interfaces do not support custom mac address assignment
 
@@ -1098,7 +1098,7 @@ The docs describe the two as identical (from the docs):
 
 With a parent, `--internal` keeps the parent. First remove ipl2, since eth0 can carry only one ipvlan network:
 
-```text
+```console
 $ docker rm -f -v l2web l2b
 l2web
 l2b
@@ -1161,7 +1161,7 @@ explain: "Only an empty parent makes the dummy. `--internal` removes the default
 
 In L3 mode the containers are not on the LAN. They get a subnet of their own, which node1 routes. One network can hold several subnets:
 
-```text
+```console
 $ docker network create -d ipvlan -o parent=eth0 -o ipvlan_mode=l3 --subnet 10.60.0.0/24 --subnet 10.61.0.0/24 ipl3
 8f7fbc3bbebe9c7d470bd74ee584f512416ecc3b4b26bedea2b407b21dc05bd6
 $ docker network inspect -f '{{json .IPAM.Config}} {{.Options}}' ipl3
@@ -1191,7 +1191,7 @@ default dev eth0 scope link
 
 The subnets reach each other, and names work (from the docs: "Unlike IPvlan l2 modes, different subnets/networks can ping one another as long as they share the same parent interface"):
 
-```text
+```console
 $ docker exec l3b ping -c 2 10.60.0.10
 PING 10.60.0.10 (10.60.0.10): 56 data bytes
 64 bytes from 10.60.0.10: seq=0 ttl=64 time=0.084 ms
@@ -1231,7 +1231,7 @@ Join adds the gateway-less default routes for L3 and L3S (from the source, `ipvl
 
 ### Other machines need a route
 
-```text
+```console
 $ ssh node2 "curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.60.0.10; echo exit \$?"
 000
 exit 28
@@ -1252,7 +1252,7 @@ $ docker exec l3web ip neigh
 
 Replies need the route too, so only the routed subnet can reach node2, and nothing leaves the LAN: Docker adds no masquerading for ipvlan, and the gateway has no route back.
 
-```text
+```console
 $ docker exec l3web ping -c 1 -W 1 172.19.0.4
 PING 172.19.0.4 (172.19.0.4): 56 data bytes
 64 bytes from 172.19.0.4: seq=0 ttl=64 time=0.079 ms
@@ -1276,7 +1276,7 @@ PING 172.19.0.1 (172.19.0.1): 56 data bytes
 
 node1 can't reach its own L3 containers: its routing table sends `10.60.0.10` to the LAN's gateway as well.
 
-```text
+```console
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.60.0.10; echo exit $?
 000
 exit 28
@@ -1287,7 +1287,7 @@ $ ip route get 10.60.0.10
 
 A shim in L3 mode fixes it, the same way as in L2 (captured on a fresh ipl3 with only l3web):
 
-```text
+```console
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.60.0.10; echo exit $?
 000
 exit 28
@@ -1305,7 +1305,7 @@ $ ip link del l3shim
 
 A gateway on an L3 network is stored and ignored, as the docs say ("The field is ignored if one is specified `l3` mode"):
 
-```text
+```console
 $ docker network create -d ipvlan -o parent=eth0.70 -o ipvlan_mode=l3 --subnet 10.70.0.0/24 --gateway 10.70.0.1 l3gw
 91873aca0eb1eda240e82800defeb0e5d227ff9458a94901e42fe2df4995026f
 $ docker network inspect -f '{{json .IPAM.Config}}' l3gw
@@ -1319,7 +1319,7 @@ l3gw
 
 In L2 mode, several subnets on one network don't reach each other: a container sends to another subnet through its gateway, and here that gateway doesn't exist. The docs say the same ("That requires a router to proxy-arp the requests with a secondary subnet"):
 
-```text
+```console
 $ docker network create -d ipvlan -o parent=eth0.80 --subnet 10.80.0.0/24 --subnet 10.81.0.0/24 --gateway 10.80.0.1 --gateway 10.81.0.1 two2
 30901cfab0733386950c120181478e16be764d1822e6b1ffebaadaf8f4517655
 $ docker run -d --name a80 --network two2 --ip 10.80.0.10 alpine:3.22 sleep 1d
@@ -1346,7 +1346,7 @@ two2
 
 The docs' own L3 example leaves out the parent, which makes the network internal: no default route, so its two subnets can't reach each other. Within one subnet it works:
 
-```text
+```console
 $ docker network create -d ipvlan --subnet=192.168.214.0/24 --subnet=10.1.214.0/24 -o ipvlan_mode=l3 ipnet210
 f0b6a6deebbe278c78370b09e6c3415ae4ec84828f044baa33c03163ffeeef1a
 $ docker run -d --name t10 --net=ipnet210 --ip=10.1.214.10 alpine:3.22 sleep 1d
@@ -1420,7 +1420,7 @@ placeholder: ip route …
 
 Docker writes no firewall rules for ipvlan networks: no NAT, no filtering.
 
-```text
+```console
 $ iptables -S | grep -c 10.60; iptables -t nat -S | grep -c 10.60
 0
 0
@@ -1428,7 +1428,7 @@ $ iptables -S | grep -c 10.60; iptables -t nat -S | grep -c 10.60
 
 Your own rules on node1 don't see L3 traffic either. A rule in node1's `INPUT` chain that drops port 80 of l3web:
 
-```text
+```console
 $ iptables -I INPUT -d 10.60.0.10 -p tcp --dport 80 -j DROP
 $ ssh node2 curl -sI 10.60.0.10 | head -1
 HTTP/1.1 200 OK
@@ -1443,7 +1443,7 @@ $ iptables -D INPUT -d 10.60.0.10 -p tcp --dport 80 -j DROP
 
 node2 still gets the page, the rule counted 0 packets, and connection tracking has no entry. L2 behaves the same (captured on a fresh ipl2 with l2web at `172.19.254.0`):
 
-```text
+```console
 $ iptables -I INPUT -d 172.19.254.0 -p tcp --dport 80 -j DROP
 $ ssh node2 curl -sI 172.19.254.0 | head -1
 HTTP/1.1 200 OK
@@ -1460,7 +1460,7 @@ $ iptables -D INPUT -d 172.19.254.0 -p tcp --dport 80 -j DROP
 
 > This is very similar to the L3 mode except that iptables (conn-tracking) works in this mode and hence it is L3-symmetric (L3s). This will have slightly less performance but that shouldn't matter since you are choosing this mode over plain-L3 mode to make conn-tracking work.
 
-```text
+```console
 $ docker rm -f -v l3web l3b
 l3web
 l3b
@@ -1492,7 +1492,7 @@ node2's route from the L3 section still applies. This time the connection is tra
 
 The same `INPUT` rule now works:
 
-```text
+```console
 $ iptables -I INPUT -d 10.60.0.10 -p tcp --dport 80 -j DROP
 $ ssh node2 "curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.60.0.10; echo exit \$?"
 000
@@ -1506,7 +1506,7 @@ $ iptables -D INPUT -d 10.60.0.10 -p tcp --dport 80 -j DROP
 
 3 packets, 180 bytes: curl's first SYN and two retransmissions in its 3 seconds, 60 bytes each. An L3S container's link looks like L3's, `NOARP` with `default dev eth0` (captured with a throwaway container):
 
-```text
+```console
 $ docker run --rm --network ipl3s alpine:3.22 sh -c 'ip link show eth0; ip route'
 226: eth0@if11: <BROADCAST,MULTICAST,NOARP,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UNKNOWN
     link/ether ee:d2:5f:b0:82:9e brd ff:ff:ff:ff:ff:ff
@@ -1516,7 +1516,7 @@ default dev eth0 scope link
 
 node1 needs a shim to reach its L3S containers, and it must be L3S too, or it would switch the port:
 
-```text
+```console
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.60.0.10; echo exit $?
 000
 exit 28
@@ -1650,7 +1650,7 @@ static int ipvlan_xmit_mode_l2(struct sk_buff *skb, struct net_device *dev)
 
 On the lab LAN from earlier, with hweb and hl removed:
 
-```text
+```console
 $ docker rm -f -v hweb
 hweb
 $ docker network rm hl
@@ -1698,7 +1698,7 @@ hp
 
 `private`: p1 resolves p2's name but can't reach it, even with hairpin on: frames between two links of one port have the same source and destination MAC, and on a private port the kernel drops them. Both still talk to other machines, and other machines to them.
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.99.0.0/24 -o parent=lanA -o ipvlan_flag=vepa hv
 efc646f3bcbec9d2709f6f09a8163cd96d103bf5e3bf765e3e79433a0735b357
 $ docker run -d --name v1 --network hv --ip 10.99.0.11 alpine:3.22 sleep 1d
@@ -1727,7 +1727,7 @@ round-trip min/avg/max = 0.100/0.100/0.100 ms
 tcpdump -eni lanA -c 6 icmp > /root/t5.txt 2>&1 &
 ```
 
-```text
+```console
 $ cat /root/t5.txt
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on lanA, link-type EN10MB (Ethernet), snapshot length 262144 bytes
@@ -1743,7 +1743,7 @@ listening on lanA, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 
 Every frame has lanA's MAC address as both source and destination, the limitation the HOWTO warns about, and each appears twice: once out to the switch and once back. Clean up the lab:
 
-```text
+```console
 $ bridge link set dev lanA-p hairpin off
 $ docker rm -f -v v1 v2
 v1
@@ -1774,7 +1774,7 @@ explain: "private drops traffic between links on the same port in the kernel, wh
 
 A parent named `eth0.30` is VLAN 30 on `eth0`. Docker creates it if it doesn't exist:
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.30.0.0/24 --gateway 10.30.0.1 -o parent=eth0.30 ipv30
 cae0e60978661ffc08238bca8d534a41913efab2a04296fc6e4f6da24fc17170
 $ docker network inspect -f '{{.Options}}' ipv30
@@ -1789,7 +1789,7 @@ a56add0c10516c54aa677ef96224563b5f18d9f186cb1060f24a52aadf881c34
 
 node2 joins VLAN 30 by hand, with the command the docs give as the equivalent of what Docker does:
 
-```text
+```console
 $ ssh node2 ip link add link eth0 name eth0.30 type vlan id 30
 $ ssh node2 ip addr add 10.30.0.2/24 dev eth0.30
 $ ssh node2 ip link set eth0.30 up
@@ -1805,7 +1805,7 @@ tcpdump -eni eth0 -c 30 vlan > /root/t6.txt 2>&1 &
 ping -c 1 -W 1 10.30.0.10 > /dev/null
 ```
 
-```text
+```console
 $ ssh node2 "grep 'ICMP echo' /root/t6.txt"
 20:28:32.851942 e2:33:9d:98:b3:89 > ee:d2:5f:b0:82:9e, ethertype 802.1Q (0x8100), length 102: vlan 30, p 0, ethertype IPv4 (0x0800), 10.30.0.2 > 10.30.0.10: ICMP echo request, id 1363, seq 0, length 64
 20:28:32.852070 ee:d2:5f:b0:82:9e > e2:33:9d:98:b3:89, ethertype 802.1Q (0x8100), length 102: vlan 30, p 0, ethertype IPv4 (0x0800), 10.30.0.10 > 10.30.0.2: ICMP echo reply, id 1363, seq 0, length 64
@@ -1817,7 +1817,7 @@ $ ssh node2 "grep 'ICMP echo' /root/t6.txt"
 
 A VLAN link Docker created can be deleted under a running container, by hand or by a network script:
 
-```text
+```console
 $ ip link del eth0.30
 $ docker restart v30web
 Error response from daemon: Cannot restart container v30web: failed to set up container networking: the requested parent interface eth0.30 was not found on the Docker host
@@ -1874,7 +1874,7 @@ func (daemon *Daemon) allocateNetwork(ctx context.Context, cfg *config.Config, c
 
 Restarting the daemon recreates the VLAN link, since the driver restores its networks at start with the same code that created them. The container stays unconnected until you connect it again, with its old address:
 
-```text
+```console
 $ docker stop v30web
 v30web
 $ sandbox-dockerd restart
@@ -1928,7 +1928,7 @@ HTTP/1.1 200 OK
 
 Removing a network deletes the VLAN link only if Docker created it:
 
-```text
+```console
 $ docker rm -f -v v30web
 v30web
 $ docker network rm ipv30
@@ -1948,7 +1948,7 @@ $ ip link del eth0.40
 
 A pre-made VLAN link can have any name, as the docs note ("Links, when manually created, can be named anything as long as they exist when the network is created"):
 
-```text
+```console
 $ ip link add link eth0 name foo type vlan id 40
 $ ip link set foo up
 $ docker network create -d ipvlan --subnet 10.40.0.0/24 -o parent=foo ipfoo
@@ -2046,7 +2046,7 @@ solution: |
 
 `--ipv6` with a subnet and gateway, on VLAN 31:
 
-```text
+```console
 $ docker network create -d ipvlan --ipv6 --subnet fd00:31::/64 --gateway fd00:31::1 -o parent=eth0.31 v6net
 f5ece066fa2d98d5a5a9236541c8389daf6491bc851e485692e1fb541670e65f
 $ docker network inspect -f '{{.EnableIPv4}} {{.EnableIPv6}} {{json .IPAM.Config}}' v6net
@@ -2133,7 +2133,7 @@ The two link-local addresses differ, although both links have the same MAC addre
 
 With MAC `ee:d2:5f:b0:82:9e`, the base is `ee d2 5f ff fe b0 82 9e`. The first link gets `dev_id` 1, so bytes 3 and 4 become `00 01`: `eed2:5f00:01b0:829e`. The second gets 2. The usual flip of the first byte, `ee` to `ec`, is skipped when there is a `dev_id`. The mechanism was written for mainframe network cards shared by several systems; ipvlan reuses it, and keeps `ff fe`, the `0xFFFE` in its comment, for the parent.
 
-```text
+```console
 $ docker exec s2 ping -6 -c 2 s1
 PING s1 (fd00:31::2): 56 data bytes
 64 bytes from fd00:31::2: seq=0 ttl=64 time=0.220 ms
@@ -2159,7 +2159,7 @@ fd00:31::2 lladdr ee:d2:5f:b0:82:9e REACHABLE
 
 Containers find each other by name over IPv6, and node2 on VLAN 31 reaches s1 at node1's MAC address. The docs mention a possible bug when a fixed IPv6 address is reused; it doesn't happen here:
 
-```text
+```console
 $ docker run --rm --network v6net --ip6 fd00:31::50 alpine:3.22 ip -6 addr show eth0 scope global
 203: eth0@if200: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 state UNKNOWN
     inet6 fd00:31::50/64 scope global flags 02
@@ -2172,7 +2172,7 @@ $ docker run --rm --network v6net --ip6 fd00:31::50 alpine:3.22 ip -6 addr show 
 
 L3 mode, IPv6 with no subnet, and IPv6 only:
 
-```text
+```console
 $ docker network create -d ipvlan -o ipvlan_mode=l3 --ipv6 --subnet 10.32.0.0/24 --subnet fd00:32::/64 -o parent=eth0.32 v6l3
 ada6ec25bd4bd6cc9c3f6086dd468b8f82fdc8a76c4bacfc0adbdf3280fdeeb5
 $ docker run --rm --network v6l3 alpine:3.22 sh -c 'ip addr show eth0; ip -6 route'
@@ -2214,7 +2214,7 @@ only6
 
 On an IPv4-only ipvlan network, the container's interface has IPv6 turned off entirely:
 
-```text
+```console
 $ docker network create -d ipvlan --subnet 10.35.0.0/24 -o parent=eth0.35 v4only
 f1fe958d3979769ffc17f9abde6f5f9a0f0c20f9697b3e73208f46d96982ba9d
 $ docker run --rm --network v4only alpine:3.22 sh -c 'sysctl net.ipv6.conf.eth0.disable_ipv6; ip -6 addr show eth0'
@@ -2227,7 +2227,7 @@ The docs show how to let a router on the LAN assign IPv6 addresses instead, with
 
 node2 plays the router: it joins VLAN 35 and runs radvd, which advertises the prefix `2001:db8:35::/64` every few seconds:
 
-```text
+```console
 $ ssh node2 apk add --no-cache radvd | tail -1
 OK: 465.1 MiB in 242 packages
 $ ssh node2 ip link add link eth0 name eth0.35 type vlan id 35
@@ -2254,7 +2254,7 @@ $ ssh node2 radvd -C /root/radvd.conf -p /root/radvd.pid -m logfile -l /root/rad
 
 Then the docs' command. `IFNAME` is replaced with the container's interface name on this network:
 
-```text
+```console
 $ docker run -d --name slaac1 alpine:3.22 sleep 1d
 444f2e34ea763523272816471bff81321c3c1d2bfb7fcb47330cf754b66301d4
 $ docker network connect --driver-opt=com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.disable_ipv6=0 v4only slaac1
@@ -2290,7 +2290,7 @@ To set two sysctls, the reference says to quote the whole value (from the refere
 
 The quotes must reach Docker. Quotes the shell removes don't count:
 
-```text
+```console
 $ docker run -d --name slaac3 alpine:3.22 sleep 1d
 5a5ea4942356056b77f790f589730185c30a43f2123eac3b99d8a0e025f61747
 $ docker network connect --driver-opt="com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.addr_gen_mode=3,net.ipv6.conf.IFNAME.disable_ipv6=0" v4only slaac3
@@ -2309,7 +2309,7 @@ slaac1 10.35.0.1/24 [invalid Prefix] slaac3 10.35.0.3/24 [invalid Prefix] slaac2
 
 With the quotes escaped, as the reference shows, the shell passes them on and the CSV parser keeps the value whole:
 
-```text
+```console
 $ docker network disconnect v4only slaac3
 $ docker network connect --driver-opt=\"com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.addr_gen_mode=3,net.ipv6.conf.IFNAME.disable_ipv6=0\" v4only slaac3
 $ docker inspect -f '{{json .NetworkSettings.Networks.v4only.DriverOpts}}' slaac3
@@ -2346,7 +2346,7 @@ net.ipv6.conf.eth1.disable_ipv6 = 0
 
 From node2, the router:
 
-```text
+```console
 $ ssh node2 ping -c 2 2001:db8:35:0:eed2:5f00:1b0:829e
 PING 2001:db8:35:0:eed2:5f00:1b0:829e (2001:db8:35:0:eed2:5f00:1b0:829e): 56 data bytes
 64 bytes from 2001:db8:35:0:eed2:5f00:1b0:829e: seq=0 ttl=64 time=0.134 ms
@@ -2366,7 +2366,7 @@ fe80::eed2:5f00:1b0:829e lladdr ee:d2:5f:b0:82:9e REACHABLE
 
 Every container address, and the address of node1's own `eth0.35`, `fe80::ecd2:5fff:feb0:829e` (the usual form, with `ff:fe` and `ee` flipped to `ec`), sits at node1's MAC. The `router` line is node2's own address: the sandbox's LAN returned node2's advertisements to it, as it returned node1's frames earlier. Clean up:
 
-```text
+```console
 $ docker rm -f -v s1 s2 slaac1 slaac2 slaac3
 s1
 s2
@@ -2424,7 +2424,7 @@ placeholder: docker network connect …
 
 The network's `driver`, `driver_opts` and `ipam` keys map to the same options. In a folder called `shop`:
 
-```text
+```console
 $ cat compose.yaml
 services:
   web:

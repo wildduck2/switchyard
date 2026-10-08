@@ -42,7 +42,7 @@ resources:
 
 "Volumes are persistent data stores for containers, created and managed by Docker" (from the docs, *Volumes*). A container's writable layer goes when the container goes, as *The container writable layer* showed. A volume is a directory on the daemon's host that Docker mounts into containers, and it stays until you remove it.
 
-```text
+```console
 $ docker volume create appdata; docker volume ls
 appdata
 DRIVER    VOLUME NAME
@@ -52,7 +52,7 @@ local     appdata
 - **`docker volume create appdata`** prints the name it created.
 - **`docker volume ls`** lists volumes with their **`DRIVER`**: **`local`**, the built-in driver, which keeps volumes as directories on the daemon's host. *Volume drivers and options* covers its options and other drivers.
 
-```text
+```console
 $ docker volume inspect appdata
 [
     {
@@ -79,7 +79,7 @@ $ docker volume inspect appdata
 
 The daemon runs on node1, so the volume is in node1's filesystem:
 
-```text
+```console
 $ ls -l /var/lib/docker/volumes; stat -c '%a %U:%G %n' /var/lib/docker/volumes /var/lib/docker/volumes/appdata /var/lib/docker/volumes/appdata/_data
 total 36
 drwx-----x    3 root     root          4096 Oct  5 05:07 appdata
@@ -111,7 +111,7 @@ The two modes are set when the volume is created (from the source, `daemon/volum
 
 A container writes, and the same file is on the host:
 
-```text
+```console
 $ docker run --rm -v appdata:/data alpine:3.22 sh -c 'echo persisted > /data/msg.txt; grep " /data " /proc/self/mountinfo | cut -d" " -f4-'
 /docker/volumes/c9b58c5356084d3e769de822f224dcc0bd88236573ad508155abe09b6cac662c/_data/volumes/appdata/_data /data rw,relatime master:22 - ext4 /dev/vda1 rw,discard
 ```
@@ -124,7 +124,7 @@ The line from `/proc/self/mountinfo`, from its fourth field:
 - **`master:22`**: its propagation, explained below.
 - **`- ext4 /dev/vda1`**: the filesystem type and device: the host's disk. A volume is a directory on the host's filesystem, bind-mounted, not a filesystem of its own.
 
-```text
+```console
 $ ls -ln /var/lib/docker/volumes/appdata/_data; cat /var/lib/docker/volumes/appdata/_data/msg.txt
 total 4
 -rw-r--r--    1 0        0               10 Oct  5 05:11 msg.txt
@@ -135,7 +135,7 @@ The file is a plain file on node1, owned by uid 0, root in the container. You ca
 
 Any container can mount the volume, from any image, at any path:
 
-```text
+```console
 $ docker run --rm -v appdata:/data busybox:latest cat /data/msg.txt; docker run --rm -v appdata:/data alpine:3.22 sh -c 'echo second >> /data/msg.txt'; docker run --rm -v appdata:/srv busybox:latest cat /srv/msg.txt
 persisted
 persisted
@@ -164,7 +164,7 @@ The docs' driver examples also use **`volume-driver`**, the driver for a volume 
 
 Read-only with `--mount`:
 
-```text
+```console
 $ docker run --rm --mount type=volume,src=appdata,dst=/data,ro alpine:3.22 sh -c 'cat /data/msg.txt; echo again >> /data/msg.txt'; echo "exit $?"
 persisted
 sh: can't create /data/msg.txt: Read-only file system
@@ -177,7 +177,7 @@ The read works. The write fails with **`Read-only file system`**, and the shell 
 
 Two containers on the same volume, one with `-v`, one with `--mount` and `ro`:
 
-```text
+```console
 $ docker inspect -f '{{json .Mounts}}' withv | jq; docker inspect -f '{{json .Mounts}}' withmount | jq -c '.[]'
 [
   {
@@ -219,7 +219,7 @@ func setBindModeIfNull(bind *volumemounts.MountPoint) {
 
 The container's configuration keeps the flags as given:
 
-```text
+```console
 $ docker inspect -f 'Binds={{json .HostConfig.Binds}} Mounts={{json .HostConfig.Mounts}}' withv withmount
 Binds=["appdata:/data"] Mounts=null
 Binds=null Mounts=[{"Type":"volume","Source":"appdata","Target":"/data","ReadOnly":true}]
@@ -232,7 +232,7 @@ Binds=null Mounts=[{"Type":"volume","Source":"appdata","Target":"/data","ReadOnl
 
 If the volume doesn't exist, `docker run` creates it. The volume events of one run, read back with `docker events`:
 
-```text
+```console
 $ docker run --rm -v newvol:/data alpine:3.22 true; docker volume rm newvol; sleep 1; docker events --since $(cat /root/lab/vol/t0) --until $(date +%s) --filter type=volume --format '{{.Action}} {{.Actor.ID}} {{json .Actor.Attributes}}'
 newvol
 create newvol {"driver":"local"}
@@ -248,7 +248,7 @@ destroy newvol {"driver":"local"}
 
 Creating on first use has a cost. A typo:
 
-```text
+```console
 $ docker run --rm -v apdata:/data alpine:3.22 cat /data/msg.txt; echo "exit $?"; docker volume ls
 cat: can't open '/data/msg.txt': No such file or directory
 exit 1
@@ -324,7 +324,7 @@ func (p *linuxParser) ParseMountRaw(raw, volumeDriver string) (*MountPoint, erro
 
 The modes it knows, at most one of each kind: **`rw`** or **`ro`**; **`z`** or **`Z`** (SELinux); a propagation, such as **`rshared`**; **`nocopy`**; and **`consistent`**, **`cached`** or **`delegated`**, kept for old Docker Desktop for Mac files and ignored. Mistakes:
 
-```text
+```console
 $ docker run --rm -v appdata:data alpine:3.22 true; docker run --rm -v appdata:/data:volume-nocopy alpine:3.22 true; docker run --rm -v appdata:/data:ro,rw alpine:3.22 true; docker run --rm -v /data:ro alpine:3.22 true
 docker: Error response from daemon: invalid volume specification: 'appdata:data': invalid mount config for type "volume": invalid mount path: 'data' mount path must be absolute
 
@@ -353,7 +353,7 @@ var copyModes = map[string]bool{
 - **`ro,rw`**: two read-write modes.
 - **`/data:ro`**: two fields where the second is a mode, so there is no destination.
 
-```text
+```console
 $ docker run --rm -v appdata:/data:nocopy,ro,z,cached alpine:3.22 cat /data/msg.txt; docker run --rm -v appdata:/data:rshared alpine:3.22 true
 persisted
 docker: Error response from daemon: invalid volume specification: 'appdata:/data:rshared': invalid mount config for type "volume": field BindOptions must not be specified
@@ -366,7 +366,7 @@ Run 'docker run --help' for more information
 
 Volume names:
 
-```text
+```console
 $ docker volume create x; docker volume create 'my@vol'; docker run --rm -v 'my vol:/data' alpine:3.22 true
 Error response from daemon: create x: volume name is too short, names should be at least two alphanumeric characters
 Error response from daemon: create my@vol: "my@vol" includes invalid characters for a local volume name, only "[a-zA-Z0-9][a-zA-Z0-9_.-]" are allowed. If you intended to pass a host directory, use absolute path
@@ -393,7 +393,7 @@ The hint "If you intended to pass a host directory, use absolute path" is for `-
 
 `--mount` mistakes:
 
-```text
+```console
 $ docker run --rm --mount src=appdata alpine:3.22 true; docker run --rm --mount src=appdata,dst=/data,colour=red alpine:3.22 true; docker run --rm --mount src=appdata,dst=/ alpine:3.22 true; docker run --rm -v appdata:/data --mount src=other,dst=/data alpine:3.22 true
 docker: Error response from daemon: invalid mount config for type "volume": field Target must not be empty
 
@@ -425,7 +425,7 @@ What happens when a volume is mounted on a directory the image has files in? Fro
 
 An image with files in `/app`, owned by uid 1000, `/app` itself mode 750:
 
-```text
+```console
 $ cat Dockerfile; docker run --rm lab/app:1 stat -c '%a %u:%g %n' /app /app/conf /app/conf/app.conf /app/VERSION
 FROM alpine:3.22
 RUN mkdir -p /app/conf && echo 'port=8080' > /app/conf/app.conf && echo v1 > /app/VERSION && chown -R 1000:1000 /app && chmod 750 /app && chmod 640 /app/conf/app.conf
@@ -437,7 +437,7 @@ RUN mkdir -p /app/conf && echo 'port=8080' > /app/conf/app.conf && echo v1 > /ap
 
 `docker create` only, no start:
 
-```text
+```console
 $ docker create --name c1 -v fresh:/app lab/app:1 >/dev/null; ls -ln /var/lib/docker/volumes/fresh/_data; stat -c '%a %u:%g' /var/lib/docker/volumes/fresh/_data; docker inspect -f '{{.State.Status}}' c1
 total 8
 -rw-r--r--    1 1000     1000             3 Oct  5 05:09 VERSION
@@ -494,7 +494,7 @@ func copyExistingContents(source, destination string) error {
 
 The volume `fresh` now holds v1's files. A new version of the image:
 
-```text
+```console
 $ docker run --rm -v fresh:/app lab/app:2 cat /app/VERSION; docker run --rm lab/app:2 cat /app/VERSION
 v1
 v2
@@ -504,7 +504,7 @@ The container with the volume sees **`v1`**: the volume hides the image's `/app`
 
 Any entry makes a volume non-empty, a hidden file too:
 
-```text
+```console
 $ docker run --rm -v dotfile:/d alpine:3.22 touch /d/.keep; docker run --rm -v dotfile:/app lab/app:1 ls -A /app
 .keep
 ```
@@ -527,7 +527,7 @@ explain: Only empty volumes are filled from the image.
 
 **`nocopy`** for `-v`, **`volume-nocopy`** for `--mount`:
 
-```text
+```console
 $ docker run --rm -v blank:/app:nocopy lab/app:1 ls -la /app; docker run --rm --mount src=blank2,dst=/app,volume-nocopy lab/app:1 ls -A /app; echo "$(ls -A /var/lib/docker/volumes/blank2/_data | wc -l) entries"
 total 8
 drwxr-xr-x    2 root     root          4096 Oct  5 05:09 .
@@ -537,7 +537,7 @@ drwxr-xr-x    1 root     root          4096 Oct  5 05:09 ..
 
 Both volumes stay empty, and the first shows its root: **755, owned by root**, as created. That root matters to a process that isn't root:
 
-```text
+```console
 $ docker volume rm -f logs nocopyv >/dev/null; docker run --rm -u 1000 -v nocopyv:/app:nocopy lab/app:1 sh -c 'touch /app/x'; docker run --rm -u 1000 -v copied:/app lab/app:1 sh -c 'touch /app/x && ls /app'
 touch: /app/x: Permission denied
 VERSION
@@ -550,7 +550,7 @@ x
 
 The ownership comes along even when the image's directory is empty:
 
-```text
+```console
 $ docker run --rm lab/writer:1 ls -ldn /data; docker run --rm -v results:/data lab/writer:1 sh -c 'date > /data/out.txt && echo written'; stat -c '%a %u:%g' /var/lib/docker/volumes/results/_data
 drwxr-xr-x    2 1000     1000          4096 Oct  5 05:12 /data
 written
@@ -563,7 +563,7 @@ written
 
 A read-only mount is filled too:
 
-```text
+```console
 $ docker run --rm --mount src=rocopy,dst=/app,ro lab/app:1 cat /app/VERSION; ls /var/lib/docker/volumes/rocopy/_data
 v1
 VERSION
@@ -574,7 +574,7 @@ The daemon copies into the volume's directory on the host when it creates the co
 
 A volume is a directory, and it can't be mounted on a file:
 
-```text
+```console
 $ docker run --rm -v filevol:/app/VERSION lab/app:1 true
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error mounting "/var/lib/docker/volumes/filevol/_data" to rootfs at "/app/VERSION": mount src=/var/lib/docker/volumes/filevol/_data, dst=/app/VERSION, dstFd=/proc/thread-self/fd/14, flags=MS_BIND|MS_REC: not a directory: Are you trying to mount a directory onto a file (or vice-versa)? Check if the specified host path exists and is the expected type
 
@@ -600,7 +600,7 @@ explain: "Drop nocopy, or chown the volume's root from a root container, such as
 
 The docs say volumes "use `rprivate` (recursive private) bind propagation". `Propagation` was empty in `docker inspect`. What the runtime is told, from the container's OCI configuration on node1:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' prop); jq -c '{rootfsPropagation: .linux.rootfsPropagation, mount: (.mounts[] | select(.destination == "/data"))}' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 {"rootfsPropagation":null,"mount":{"destination":"/data","type":"bind","source":"/var/lib/docker/volumes/propvol/_data","options":["rbind"]}}
 ```
@@ -623,7 +623,7 @@ func prepareRoot(config *configs.Config) error {
 
 So the volume is a slave mount, `master:22` in `mountinfo`. A mount made on the host inside the volume's directory, with a container running:
 
-```text
+```console
 $ mkdir /var/lib/docker/volumes/propvol/_data/sub && mount -t tmpfs -o size=1m hostside /var/lib/docker/volumes/propvol/_data/sub && docker exec prop grep -E ' /data(/sub)? ' /proc/self/mountinfo | cut -d' ' -f5-; umount /var/lib/docker/volumes/propvol/_data/sub
 /data rw,relatime master:22 - ext4 /dev/vda1 rw,discard
 /data/sub rw,relatime master:29 - tmpfs hostside rw,size=1024k
@@ -631,7 +631,7 @@ $ mkdir /var/lib/docker/volumes/propvol/_data/sub && mount -t tmpfs -o size=1m h
 
 **`/data/sub`** appears in the container, a tmpfs with the source name `hostside`: mounts propagate from the host into the container. Nothing goes the other way: a slave never sends mounts back, and the container can't mount anything anyway, without `CAP_SYS_ADMIN`:
 
-```text
+```console
 $ docker exec prop sh -c 'mkdir -p /data/inner && mount -t tmpfs t /data/inner'; echo "exit $?"
 mount: permission denied (are you root?)
 exit 1
@@ -643,7 +643,7 @@ In practice, the container sees host mounts made under a volume's directory, and
 
 `volume-subpath` mounts a subdirectory. "The subdirectory that you specify must exist in the volume before you attempt to mount it into a container; if it doesn't exist, the mount fails" (from the docs). The docs' example, one log directory per container:
 
-```text
+```console
 $ docker run --rm --mount src=logs,dst=/logs alpine:3.22 mkdir -p /logs/app1 /logs/app2; docker run -d --name app1 --mount src=logs,dst=/var/log/app1,volume-subpath=app1 alpine:3.22 sh -c 'echo started > /var/log/app1/app.log; sleep 1d'; docker exec app1 ls -A /var/log/app1
 dc644e39cebbfd485246d212eaf889e9668556608987b1788cebbaec14c5691c
 app.log
@@ -651,7 +651,7 @@ app.log
 
 `app1` sees only its own directory, with the log it wrote.
 
-```text
+```console
 $ docker inspect -f '{{json .HostConfig.Mounts}}' app1; docker inspect -f '{{json .Mounts}}' app1; docker exec app1 grep ' /var/log/app1 ' /proc/self/mountinfo | cut -d' ' -f4,5
 [{"Type":"volume","Source":"logs","Target":"/var/log/app1","VolumeOptions":{"Subpath":"app1"}}]
 [{"Type":"volume","Name":"logs","Source":"/var/lib/docker/volumes/logs/_data","Destination":"/var/log/app1","Driver":"local","Mode":"z","RW":true,"Propagation":""}]
@@ -664,7 +664,7 @@ $ docker inspect -f '{{json .HostConfig.Mounts}}' app1; docker inspect -f '{{jso
 
 The errors:
 
-```text
+```console
 $ docker run --rm --mount src=logs,dst=/x,volume-subpath=app3 alpine:3.22 true; docker run --rm --mount src=logs,dst=/x,volume-subpath=../app1 alpine:3.22 true; docker run --rm --mount dst=/x,volume-subpath=app1 alpine:3.22 true
 docker: Error response from daemon: cannot access path /var/lib/docker/volumes/logs/_data/app3: lstat /var/lib/docker/volumes/logs/_data/app3: no such file or directory
 
@@ -683,14 +683,14 @@ Run 'docker run --help' for more information
 
 A subpath can name a file, mounted on a file:
 
-```text
+```console
 $ docker run --rm --mount src=logs,dst=/etc/app.log,volume-subpath=app1/app.log alpine:3.22 cat /etc/app.log
 started
 ```
 
 The copy rule applies to a subdirectory too: an empty `app2`, mounted on the image's `/app`:
 
-```text
+```console
 $ docker run --rm --mount src=logs,dst=/logs alpine:3.22 mkdir -p /logs/app1 /logs/app2; docker run --rm --mount src=logs,dst=/app,volume-subpath=app2 lab/app:1 ls /app; ls -R /var/lib/docker/volumes/logs/_data
 VERSION
 conf
@@ -724,7 +724,7 @@ pattern: '^docker (container )?run (-d --name web-logs|--name web-logs -d) --mou
 
 `docker volume create` with a name that exists returns the existing volume. "If you specify a volume name already in use on the current driver, Docker assumes you want to reuse the existing volume and doesn't return an error" (from the docs, *docker volume create*). Even when the labels and options differ:
 
-```text
+```console
 $ docker volume create --label team=a shared; docker volume create --label team=b -o type=tmpfs -o device=tmpfs shared; docker volume inspect -f '{{json .Labels}} {{json .Options}}' shared
 shared
 shared
@@ -745,7 +745,7 @@ The second `create` printed `shared` and changed nothing: the label is still `te
 
 To change a volume's options, remove it and create it again. Labels at creation, then the list:
 
-```text
+```console
 $ docker volume create --label team=a --label tier=db pgdata; docker volume create --label team=b --label tier=db mydata; docker volume create --label team=b cache; docker volume ls
 pgdata
 mydata
@@ -766,7 +766,7 @@ local     shared
 
 The filters, `-f` or `--filter`:
 
-```text
+```console
 $ docker volume ls -f label=team; docker volume ls -f label=team=b; docker volume ls -f label=team=b -f label=tier=db
 DRIVER    VOLUME NAME
 local     cache
@@ -784,7 +784,7 @@ local     mydata
 - **`label=team=b`**: the label has that value.
 - **Two `label` filters**: **both** must match, only `mydata`.
 
-```text
+```console
 $ docker volume ls -f name=data; docker volume ls -f name=pgdata -f name=cache; docker volume ls -f dangling=true -q | wc -l; docker volume ls -f driver=local -q | wc -l
 DRIVER    VOLUME NAME
 local     mydata
@@ -803,7 +803,7 @@ local     pgdata
 
 With a container on `pgdata`, and the output formats:
 
-```text
+```console
 $ docker volume ls -f dangling=false; docker volume ls --format 'table {{.Name}}\t{{.Label "team"}}\t{{.Labels}}' -f label=tier; docker volume ls --format json -f name=pgdata
 DRIVER    VOLUME NAME
 local     pgdata
@@ -819,7 +819,7 @@ pgdata        a         team=a,tier=db
 
 `docker volume inspect` takes several names and a template:
 
-```text
+```console
 $ docker volume inspect -f '{{.Name}} {{.Mountpoint}} {{.Labels.team}}' pgdata cache; docker volume inspect nosuch; echo "exit $?"
 pgdata /var/lib/docker/volumes/pgdata/_data a
 cache /var/lib/docker/volumes/cache/_data b
@@ -831,7 +831,7 @@ exit 1
 - **`{{.Labels.team}}`**: one label.
 - **An unknown name**: **`[]`**, the error, and exit 1.
 
-```text
+```console
 $ docker volume inspect --format json pgdata | jq -c '.'
 [{"CreatedAt":"2026-10-05T05:09:29Z","Driver":"local","Labels":{"team":"a","tier":"db"},"Mountpoint":"/var/lib/docker/volumes/pgdata/_data","Name":"pgdata","Options":null,"Scope":"local"}]
 ```
@@ -842,7 +842,7 @@ $ docker volume inspect --format json pgdata | jq -c '.'
 
 `docker volume rm` removes a volume and its data. "You cannot remove a volume that is in use by a container" (from the docs), and stopped containers count:
 
-```text
+```console
 $ docker stop -t 0 app1 >/dev/null; docker volume rm logs; echo "exit $?"; docker volume rm -f logs; echo "exit $?"
 Error response from daemon: remove logs: volume is in use - [dc644e39cebbfd485246d212eaf889e9668556608987b1788cebbaec14c5691c]
 exit 1
@@ -853,7 +853,7 @@ exit 1
 - **`volume is in use - [dc644e…]`**: the container `app1`, stopped, still has the volume.
 - **`-f` doesn't help**: "Force the removal of one or more volumes" (from the docs) only means no error for a missing one:
 
-```text
+```console
 $ docker volume rm nosuch; echo "exit $?"; docker volume rm -f nosuch; echo "exit $?"; docker volume rm blank nosuch logs; echo "exit $?"
 Error response from daemon: get nosuch: no such volume
 exit 1
@@ -875,7 +875,7 @@ Remove the container first, or with `docker rm -v` for its anonymous volumes onl
 
 A Compose file declares volumes under the top-level `volumes:` key, the subject of [[compose-in-depth]]. A service with three:
 
-```text
+```console
 $ cat compose.yaml; docker compose up -d; echo "exit $?"
 services:
   db:
@@ -901,7 +901,7 @@ exit 1
 
 With `shared` created:
 
-```text
+```console
 $ docker compose --progress quiet up -d; docker volume ls; docker compose --progress quiet down; docker volume ls -q
 DRIVER    VOLUME NAME
 local     shared
@@ -916,7 +916,7 @@ shop_data
 - **`shop-logs`**: the `name` as given.
 - **`docker compose down`** removes the containers and the network, and keeps the volumes.
 
-```text
+```console
 $ docker volume inspect -f '{{.Name}} {{json .Labels}}' shop_data shop-logs shared
 shop_data {"com.docker.compose.config-hash":"4e9994dd3f18d2005754ebe423d777f4baca4d40768dce9f0f672cc616414856","com.docker.compose.project":"shop","com.docker.compose.version":"5.5.1","com.docker.compose.volume":"data"}
 shop-logs {"com.docker.compose.config-hash":"99a920397b1aac74bfce37eb7947b0fb3e6933c79076af66714030dda86b6932","com.docker.compose.project":"shop","com.docker.compose.version":"5.5.1","com.docker.compose.volume":"logs"}
@@ -925,7 +925,7 @@ shared null
 
 Compose labels the volumes it creates: **`com.docker.compose.project`**, **`com.docker.compose.volume`**, the Compose **`version`**, and a **`config-hash`** of the volume's definition. The external volume has none.
 
-```text
+```console
 $ docker compose --progress quiet down -v; docker volume ls -q
 shared
 ```
@@ -934,7 +934,7 @@ shared
 
 A volume with the project's name that Compose didn't create:
 
-```text
+```console
 $ docker compose --progress quiet up -d; echo "exit $?"; docker volume inspect -f '{{json .Labels}}' shop_data
 time="2026-10-05T05:10:57Z" level=warning msg="volume \"shop_data\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
 exit 0
@@ -943,7 +943,7 @@ null
 
 **`already exists but was not created by Docker Compose. Use external: true to use an existing volume`**: a warning, exit 0, and the volume is used as it is, without labels.
 
-```text
+```console
 $ docker compose --progress quiet down -v; docker volume ls -q
 shared
 ```

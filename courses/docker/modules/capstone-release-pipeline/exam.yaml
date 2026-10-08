@@ -285,6 +285,86 @@ questions:
     pattern: '^docker node promote (node2 node3|node3 node2)$'
     explain: "`docker node update --role manager` does the same for one node at a time."
 
+  - id: e-cosign-password
+    question: "`cosign generate-key-pair` is run with `COSIGN_PASSWORD=lab-pass` set. What does the variable do, and what happens without it?"
+    options:
+      - "It seeds the key material, so the same password always makes the same key pair"
+      - text: "It is the password `cosign.key` is encrypted with; without it cosign asks for a password twice"
+        correct: true
+      - "It is the annotation written into every signature made with the key"
+      - "It unlocks the registry; the key itself is never encrypted"
+    explain: "`cosign.pub` is the public half, which anyone verifying gets - here the gate. In a real pipeline the private key lives in a secret store or a KMS and `COSIGN_PASSWORD` comes from a CI secret."
+
+  - id: e-offline-signing-config
+    question: "The team signs with `--signing-config offline.json`, built with `--no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc`. What is the point of a file whose two remaining objects are empty?"
+    options:
+      - "The empty objects are a bug in cosign 3; the flags alone do the work"
+      - "It makes signing faster by skipping network calls that would succeed anyway"
+      - text: "`rekorTlogConfig` and `tsaConfig` hold how many logs and timestamp authorities a signature needs, so with no services listed there is nothing to satisfy"
+        correct: true
+      - "It tells the registry not to accept signatures from public services"
+    explain: "Each `--no-default-...` removes one public service: Fulcio, Rekor, a timestamp authority, and the OIDC issuer. A release in a private registry should not be published to a public log, and the gate then verifies with `--insecure-ignore-tlog=true`."
+
+  - id: e-sig-manifest-shape
+    question: "The signature's own manifest has a config of `application/vnd.oci.empty.v1+json`, 2 bytes long, with an `artifactType`. Why is the config empty?"
+    options:
+      - "The config is filled in later, when the signature is first verified"
+      - text: "There is no image to configure: the signature is the single layer, and `artifactType` says the manifest holds a Sigstore bundle"
+        correct: true
+      - "Its content moved to the annotations, which carry the signature instead"
+      - "An empty config is what marks the manifest as unsigned"
+    explain: "The bundle is a layer of `application/vnd.dev.sigstore.bundle.v0.3+json`. A registry with no referrers API keeps this manifest under the fallback tag instead of linking it to the subject."
+
+  - id: e-stop-grace
+    question: "stack.yaml sets `stop_grace_period: 10s`, which is also the default. Why write it down?"
+    options:
+      - "Without it the swarm would use the image's `STOPSIGNAL` timeout instead"
+      - "It is required whenever `stop_signal` is not set"
+      - text: "It records the decision next to the handler it depends on: the service gives requests in flight 5 seconds, so 10 leaves room to spare"
+        correct: true
+      - "Writing it makes the swarm send SIGTERM rather than SIGKILL"
+    explain: "`stop_grace_period` is the time between SIGTERM and SIGKILL. A value that merely matches the default still says that someone checked it against the code."
+
+  - id: e-image-healthcheck
+    question: "The stack file has no `healthcheck:` key, yet a new task stays in `starting` until it is healthy. Where does the check come from?"
+    options:
+      - "The swarm's default check, a TCP connection to the published port"
+      - "`docker stack deploy` adds one when `update_config` sets `monitor`"
+      - text: "The image's own `HEALTHCHECK`, which is where the check belongs - next to the binary it checks"
+        correct: true
+      - "The gate writes it into the stack file after Trivy passes"
+    explain: "A task runs only once it is healthy, and with `order: start-first` the old task is stopped only then. That is what keeps a release which never becomes healthy from ever replacing anything."
+
+  - id: e-restart-any-reason
+    question: "`restart_policy` has `condition` at its default. A task's container exits 0, on purpose. What does the swarm do?"
+    options:
+      - "Nothing: a clean exit is treated as the task finishing"
+      - text: "Restarts it 2 seconds later, because the policy restarts a container that stops for any reason, with `max_attempts` unlimited by default"
+        correct: true
+      - "Restarts it only if the health check was failing when it exited"
+      - "Marks the service `complete` and stops scheduling it"
+    explain: "The swarm starts the replacement on whichever node the scheduler picks, which is why a service can drift off the node it started on."
+
+  - id: e-scheduler-order
+    question: "A new task has to be placed. Among the nodes that can run it, how does the scheduler choose?"
+    options:
+      - "The node with the most free memory, then the most free CPU"
+      - "Round-robin over the nodes, in the order they joined"
+      - text: "Fewest tasks of this service first; among those, fewest tasks in all. A node with five or more failures of the service in the last five minutes goes last whatever its counts"
+        correct: true
+      - "The manager that is the leader, unless a constraint forbids it"
+    explain: "Eligible means ready, active, meeting the constraints and having the resources the task reserves. node1 always carries one task more in all here, the registry."
+
+  - id: e-start-first-counting
+    question: "An update with `order: start-first` leaves the tasks unevenly spread, with one node empty. Why can the scheduler not see that coming?"
+    options:
+      - "It places all the new tasks at once, before any counts change"
+      - "It ignores tasks of the service being updated"
+      - text: "A task counts on its node until its desired state passes `Running`, so the slot being replaced still counts on its old node and every node looks as busy as before"
+        correct: true
+      - "Counts are only refreshed every 30 seconds, so the update outruns them"
+    explain: "By the time slot 2's old task stopped, node1 had none left - but the decision had already been made. `--update-order stop-first` frees the slot first, which is why it spreads where `--force` with start-first may not."
+
 practical:
   intro: Starting resets the sandbox and brings back the swarm, the registry, the keys, the Dockerfile, the Bake file and release 1, built and signed. That takes a minute or two. Work in /root/lab/release.
   setup: |
@@ -386,6 +466,7 @@ practical:
                 delay: 2s
         EOF
         if ! docker service inspect status_status >/dev/null 2>&1; then
+          @include shared/vxlan-sweep.sh
           DIGEST=$(crane digest 127.0.0.1:5000/status:1) docker stack deploy -d=false -c stack.yaml status >/dev/null 2>&1
         fi
       checks:

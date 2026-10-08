@@ -48,7 +48,7 @@ resources:
 
 "The default user within a container is root (uid = 0). You can set a default user to run the first process with the Dockerfile USER instruction. When starting a container, you can override the USER instruction by passing the -u option" (from the docs, *Running containers*).
 
-```text
+```console
 $ docker run --rm alpine:3.22 id; docker image inspect -f '{{.RepoTags}} User={{json .Config.User}} WorkingDir={{json .Config.WorkingDir}}' alpine:3.22 nginx:alpine busybox
 uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 [alpine:3.22] User="" WorkingDir="/"
@@ -62,7 +62,7 @@ uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(
 
 The names come from the image's own files, not the node's:
 
-```text
+```console
 $ docker run --rm alpine:3.22 grep -E '^(root|daemon|nobody):' /etc/passwd; docker run --rm alpine:3.22 grep -E '^(root|bin|daemon|wheel|audio|nogroup|nobody):' /etc/group
 root:x:0:0:root:/root:/bin/sh
 daemon:x:2:2:daemon:/sbin:/sbin/nologin
@@ -84,7 +84,7 @@ nobody:x:65534:
 
 "`--user=[ user | user:group | uid | uid:gid | user:gid | uid:group ]`" (from the docs). Each one, on the same image:
 
-```text
+```console
 $ for u in root 0 root:root nobody 1000 1000:1000 nobody:1000 1000:audio; do printf '%-12s ' $u; docker run --rm -u $u alpine:3.22 id; done
 root         uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 0            uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
@@ -195,7 +195,7 @@ and the group lookup only runs for an explicit group or a matched name:
 
 ### When the user does not exist
 
-```text
+```console
 $ docker run --name nouser -u appuser alpine:3.22 id; echo "exit $?"; docker ps -a --filter name=nouser --format '{{.Names}}: {{.Status}}'; docker run --rm -u 1000:appgroup alpine:3.22 id; docker run --rm -u 2147483648 alpine:3.22 id; docker run --rm -u 2147483647 alpine:3.22 id
 docker: Error response from daemon: unable to find user appuser: no matching entries in passwd file
 
@@ -253,7 +253,7 @@ func parseNumeric(val string) (int, bool, error) {
 
 ### HOME follows the user
 
-```text
+```console
 $ for u in root daemon nobody 1000; do docker run --rm -u $u alpine:3.22 sh -c 'echo "$(id -u) HOME=$HOME"'; done
 0 HOME=/root
 2 HOME=/sbin
@@ -268,7 +268,7 @@ $ for u in root daemon nobody 1000; do docker run --rm -u $u alpine:3.22 sh -c '
 
 `--group-add` adds supplementary groups, by name or number:
 
-```text
+```console
 $ docker run --rm -u 1000 --group-add 10 --group-add audio alpine:3.22 id; docker run --rm --group-add nosuch alpine:3.22 id
 uid=1000 gid=0(root) groups=0(root),10(wheel),18(audio)
 docker: Error response from daemon: unable to find group nosuch: no matching entries in group file
@@ -281,7 +281,7 @@ Run 'docker run --help' for more information
 
 ### What a non-root process can write
 
-```text
+```console
 $ docker run --rm -u 1000 alpine:3.22 sh -c 'ls -ld / /tmp; touch /x; touch /tmp/x && ls -ln /tmp/x'
 drwxr-xr-x    1 root     root          4096 Oct  5 18:06 /
 drwxrwxrwt    2 root     root          4096 Sep 17 17:35 /tmp
@@ -320,7 +320,7 @@ is `644` while the directory beside it is `755`.
 
 `--umask` sets it for the container:
 
-```text
+```console
 $ docker run --rm -u 1000 alpine:3.22 sh -c 'echo "umask=$(umask)"; touch /tmp/x; ls -ln /tmp/x'
 umask=0022
 -rw-r--r--    1 1000     0                0 Oct  8 02:17 /tmp/x
@@ -331,7 +331,7 @@ umask=0077
 
 Directories follow the same subtraction, from `777`, and a `0000` umask takes nothing away:
 
-```text
+```console
 $ docker run --rm --umask 0077 alpine:3.22 sh -c 'touch /tmp/f; mkdir /tmp/d; ls -ld /tmp/f /tmp/d'
 drwx------    2 root     root          4096 Oct  8 02:13 /tmp/d
 -rw-------    1 root     root             0 Oct  8 02:13 /tmp/f
@@ -345,7 +345,7 @@ world-writable, which is not something to ship.
 
 It belongs to the container, not to its first process, so `docker exec` runs with it too:
 
-```text
+```console
 $ docker run -d --name umd --umask 0077 alpine:3.22 sleep 60
 $ docker exec umd sh -c 'echo "exec umask=$(umask)"; touch /tmp/e; ls -l /tmp/e'
 exec umask=0077
@@ -355,7 +355,7 @@ exec umask=0077
 The value is read as octal and only as octal, and `inspect` reports the parsed number in decimal -
 `0027` octal is 23, so the field reads nothing like what was typed:
 
-```text
+```console
 $ docker run --rm --umask 0o77 alpine:3.22 true
 invalid argument "0o77" for "--umask" flag: strconv.ParseUint: parsing "0o77": invalid syntax
 $ docker create --name um --umask 0027 alpine:3.22 true >/dev/null && docker inspect um | grep -i umask
@@ -368,7 +368,7 @@ Convert before comparing: a `644` file came from `0022`, which `inspect` stores 
 
 "The default working directory for running binaries within a container is the root directory (/). The default working directory of an image is set using the Dockerfile WORKDIR command. You can override the default working directory for an image using the -w (or --workdir) flag" (from the docs).
 
-```text
+```console
 $ docker run --rm -w /work alpine:3.22 pwd; docker run --rm -u 1000 -w /work alpine:3.22 sh -c 'pwd; ls -ld /work; touch x'
 /work
 /work
@@ -420,7 +420,7 @@ func (container *Container) SetupWorkingDirectory(uid int, gid int) error {
 
 `RootPair()` is root, or the remapped root with user namespaces (*User namespace remapping*, [[engine-hardening]]). `WithOnlyNew` changes the owner only of directories it creates.
 
-```text
+```console
 $ docker run --rm -w work alpine:3.22 pwd; docker run --rm -w /etc/passwd alpine:3.22 pwd; docker run --rm -w /srv/../tmp/ alpine:3.22 pwd
 docker: Error response from daemon: the working directory 'work' is invalid, it needs to be an absolute path
 
@@ -452,7 +452,7 @@ func translateWorkingDir(config *containertypes.Config) error {
 - **`Cannot mkdir: /etc/passwd is not a directory`**: the path exists as a file; the error from `SetupWorkingDirectory` above.
 - **`/tmp`**: `/srv/../tmp/` is cleaned by `filepath.Clean` to `/tmp`.
 
-```text
+```console
 $ docker run -d --name wd -w /srv/app alpine:3.22 sleep 1d > /dev/null; docker inspect -f '{{.Config.WorkingDir}}' wd; docker diff wd; docker exec wd pwd; docker exec -w /tmp wd pwd; docker exec -w /nowhere wd pwd; echo "exit $?"
 /srv/app
 C /srv
@@ -468,7 +468,7 @@ exit 127
 - **`docker exec wd pwd`** starts in `/srv/app` too: an exec inherits the container's working directory. `-w /tmp` overrides it for one exec.
 - **`chdir to cwd ("/nowhere") set in config.json failed`**, exit 127: `docker exec -w` does **not** create a missing directory. Only the container's working directory is created, at start.
 
-```text
+```console
 $ docker exec -u 1000 wd id; docker exec -u appuser wd id; echo "exit $?"; docker exec -u nobody wd sh -c 'touch /srv/app/f'
 uid=1000 gid=0(root) groups=0(root)
 Error response from daemon: unable to find user appuser: no matching entries in passwd file
@@ -501,7 +501,7 @@ explain: "Docker creates a missing working directory as root, mode 755. A non-ro
 
 The hostname belongs to the container's UTS namespace ([[under-the-hood]], *Namespaces by hand*). By default it is the short ID:
 
-```text
+```console
 $ docker run -d --name named alpine:3.22 sleep 1d > /dev/null; docker inspect -f '{{.Id}}' named | cut -c1-12; docker exec named sh -c 'hostname; cat /etc/hostname; echo $HOSTNAME; uname -n'
 f09a599e9cb4
 f09a599e9cb4
@@ -528,7 +528,7 @@ f09a599e9cb4
 
 (from the source, `daemon/container.go`). With `--network host`, the default is the host's hostname instead.
 
-```text
+```console
 $ docker exec named sh -c 'grep -E " /etc/(hostname|hosts|resolv.conf) " /proc/1/mountinfo' | cut -d' ' -f5; docker inspect -f '{{.HostnamePath}}' named | sed 's/[0-9a-f]\{64\}/<id>/'; docker exec named hostname other
 /etc/hostname
 /etc/hosts
@@ -543,7 +543,7 @@ hostname: sethostname: Operation not permitted
 
 `--hostname` (`-h`) and `--domainname` set them at creation:
 
-```text
+```console
 $ docker run --rm --hostname api-1 --domainname example.test alpine:3.22 sh -c 'hostname; cat /proc/sys/kernel/domainname; echo $HOSTNAME; grep api-1 /etc/hosts'
 api-1
 example.test
@@ -559,7 +559,7 @@ The hostname is the container's view of itself. How **other** containers find it
 
 ### Sharing the host's
 
-```text
+```console
 $ docker run --rm --network host alpine:3.22 hostname; docker run --rm --network host --hostname box alpine:3.22 hostname; docker run --rm --uts host --hostname box alpine:3.22 hostname
 node1
 box
@@ -590,7 +590,7 @@ func validateNetMode(c *container.Config, hc *container.HostConfig) error {
 
 ### What Docker checks
 
-```text
+```console
 $ docker run --rm --hostname 'bad_name!' alpine:3.22 hostname; for n in 64 65; do docker run --rm --hostname $(printf 'h%.0s' $(seq 1 $n)) alpine:3.22 sh -c 'hostname | wc -c'; done
 bad_name!
 65
@@ -635,7 +635,7 @@ explain: "Docker's embedded DNS answers container names and aliases, covered in 
 
 "Labels are a mechanism for applying metadata to Docker objects", on images, containers, local daemons, volumes, networks, Swarm nodes and services (from the docs, *Docker object labels*). Docker itself does nothing with them; they let you and your tools find and group things.
 
-```text
+```console
 $ docker run -d --name meta-demo -l my-label --label tier=backend --label tier=frontend --label owner=learner alpine:3.22 sleep 1d > /dev/null; docker inspect -f '{{json .Config.Labels}}' meta-demo; docker exec meta-demo env | grep -c -i tier
 {"my-label":"","owner":"learner","tier":"frontend"}
 0
@@ -649,7 +649,7 @@ $ docker run -d --name meta-demo -l my-label --label tier=backend --label tier=f
 
 The docs' own example of a label file:
 
-```text
+```console
 $ printf '%s\n' 'com.example.label1="a label"' '' '# this is a comment' 'com.example.label2=another\ label' 'com.example.label3' > /root/lab/labels; cat /root/lab/labels; docker run --name lf --label-file /root/lab/labels alpine:3.22 true; docker inspect -f '{{json .Config.Labels}}' lf
 com.example.label1="a label"
 
@@ -717,7 +717,7 @@ and with no lookup, a line without `=` adds nothing (from the source, `pkg/kvfil
 
 ### Inherited from the image
 
-```text
+```console
 $ docker image inspect -f '{{json .Config.Labels}}' nginx:alpine; docker run -d --name web -l maintainer=me -l role=web nginx:alpine > /dev/null; docker inspect -f '{{json .Config.Labels}}' web
 {"maintainer":"NGINX Docker Maintainers <docker-maint@nginx.com>"}
 {"maintainer":"me","role":"web"}
@@ -728,7 +728,7 @@ $ docker image inspect -f '{{json .Config.Labels}}' nginx:alpine; docker run -d 
 
 ### Filters and formats
 
-```text
+```console
 $ docker ps --filter label=tier --format '{{.Names}}'; docker ps --filter label=tier=frontend --format '{{.Names}}'; docker ps --filter label=tier=backend --format '{{.Names}}' | wc -l; docker ps --filter label=my-label= --format '{{.Names}}'; docker ps --filter label=role --filter label=tier --format '{{.Names}}' | wc -l
 meta-demo
 meta-demo
@@ -742,7 +742,7 @@ meta-demo
 - **`label=my-label=`**: matches the empty value.
 - **`0`** for `label=role` with `label=tier`: two label filters must **both** match, and no running container has both.
 
-```text
+```console
 $ docker ps -a --format '{{.Names}}|{{.Label "owner"}}|{{.Labels}}'; docker ps --filter 'label!=tier'
 web||maintainer=me,role=web
 lf||com.example.label1="a label",com.example.label2=another\ label
@@ -758,7 +758,7 @@ Error response from daemon: invalid filter 'label!'
 
 ### What cannot be done with labels
 
-```text
+```console
 $ docker update --label x=y meta-demo; docker run --rm -l '=x' alpine:3.22 true; docker run --rm -l 'Bad Key!=x' alpine:3.22 true; docker run -d --name oddkey -l 'BadKey!=x' -l 'com.docker.mine=y' alpine:3.22 true > /dev/null; docker inspect -f '{{json .Config.Labels}}' oddkey
 unknown flag: --label
 
@@ -801,7 +801,7 @@ func ValidateLabel(value string) (string, error) {
 
 Prune does have negative filters:
 
-```text
+```console
 $ docker run --name job1 -l env=staging alpine:3.22 true; docker run --name job2 -l env=prod alpine:3.22 true; docker ps -a --format '{{.Names}}' | sort | tr '\n' ' '; echo; docker container prune -f --filter 'label!=env=prod' > /dev/null; docker ps -a --format '{{.Names}}' | sort | tr '\n' ' '; echo
 job1 job2 lf meta-demo named nouser oddkey wd web
 job2 meta-demo named wd web
@@ -812,7 +812,7 @@ job2 meta-demo named wd web
 
 ### Other objects
 
-```text
+```console
 $ docker volume create --label com.example.purpose=database labvol > /dev/null; docker volume ls --filter label=com.example.purpose --format '{{.Name}} {{.Labels}}'; docker network create --label com.example.purpose=frontend labnet > /dev/null; docker network ls --filter label=com.example.purpose --format '{{.Name}} {{.Labels}}'; docker info -f '{{json .Labels}}'
 labvol com.example.purpose=database
 labnet com.example.purpose=frontend
@@ -824,7 +824,7 @@ labnet com.example.purpose=frontend
 
 Clean up:
 
-```text
+```console
 $ docker rm -f -v $(docker ps -aq) > /dev/null; docker volume rm labvol; docker network rm labnet
 labvol
 labnet

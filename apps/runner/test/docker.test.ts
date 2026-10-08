@@ -1,74 +1,63 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, test } from "bun:test"
 
-import { demux, errorMessage, parseUpgradeHead, responseBody, tarFiles } from "../src/docker"
+import { demux, streamDemux } from "../src/docker"
 
-const enc = (s: string) => new TextEncoder().encode(s)
+/** one of Docker's stream frames: 1 byte stream type, 3 zero, 4 bytes big-endian length */
+function frame(type: 1 | 2, text: string): Buffer {
+  const payload = Buffer.from(text)
+  const head = Buffer.alloc(8)
+  head[0] = type
+  head.writeUInt32BE(payload.length, 4)
+  return Buffer.concat([head, payload])
+}
 
-describe("parseUpgradeHead", () => {
-  it("waits for the full head", () => {
-    expect(parseUpgradeHead(enc("HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\n"))).toBeNull()
+describe("streamDemux", () => {
+  test("gives complete lines and holds the last partial one back", () => {
+    const s = streamDemux()
+    expect(s.push(frame(1, "fetching index\nunpacking"))).toEqual(["fetching index"])
+    expect(s.push(frame(1, " busybox\ndone\n"))).toEqual(["unpacking busybox", "done"])
+    expect(s.rest()).toEqual([])
   })
-  it("finds the end of the head and keeps TTY bytes that follow in the same chunk", () => {
-    const buf = enc("HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n/ # ")
-    const h = parseUpgradeHead(buf)
-    expect(h?.status).toBe(101)
-    expect(new TextDecoder().decode(buf.subarray(h?.headerEnd))).toBe("/ # ")
-  })
-  it("finds a head split across chunks once they are joined", () => {
-    const a = enc("HTTP/1.1 101 UPGRADED\r\nUpgrade: tcp\r")
-    expect(parseUpgradeHead(a)).toBeNull()
-    const joined = new Uint8Array([...a, ...enc("\n\r\nhi")])
-    expect(parseUpgradeHead(joined)?.headerEnd).toBe(joined.length - 2)
-  })
-  it("reads an error status", () => {
-    expect(parseUpgradeHead(enc('HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\n\r\n{"message":"No such exec instance"}'))?.status).toBe(404)
-  })
-})
 
-describe("errorMessage", () => {
-  it("prefers Docker's message", () => {
-    expect(errorMessage(409, '{"message":"container is not running"}\n')).toBe("container is not running")
-    expect(errorMessage(500, "plain text\n")).toBe("plain text")
-    expect(errorMessage(502, "")).toBe("Docker answered 502")
+  test("reassembles a frame split across chunks, header included", () => {
+    const s = streamDemux()
+    const f = frame(1, "installing\n")
+    // a split inside the 8-byte header is the case a whole-buffer demux cannot survive
+    expect(s.push(f.subarray(0, 3))).toEqual([])
+    expect(s.push(f.subarray(3, 9))).toEqual([])
+    expect(s.push(f.subarray(9))).toEqual(["installing"])
   })
-})
 
-describe("demux", () => {
-  it("splits stdout and stderr frames", () => {
-    const frame = (t: number, s: string) => Buffer.concat([Buffer.from([t, 0, 0, 0, 0, 0, 0, s.length]), Buffer.from(s)])
-    expect(demux(Buffer.concat([frame(1, "out"), frame(2, "err"), frame(1, "!")]))).toEqual({ stdout: "out!", stderr: "err" })
+  test("keeps stderr as well as stdout, in arrival order", () => {
+    const s = streamDemux()
+    expect(s.push(Buffer.concat([frame(1, "out\n"), frame(2, "warning: slow\n")]))).toEqual(["out", "warning: slow"])
   })
-})
 
-describe("tarFiles", () => {
-  it("writes ustar headers with mode and a valid checksum, padded to 512", () => {
-    const t = tarFiles([
-      { name: "etc/a.sh", content: enc("hi\n"), mode: 0o755 },
-      { name: "b", content: enc("") },
-    ])
-    expect(t.length % 512).toBe(0)
-    expect(t.subarray(0, 8).toString()).toBe("etc/a.sh")
-    expect(t.subarray(100, 107).toString()).toBe("0000755")
-    const sum = [...t.subarray(0, 512)].reduce((a, b, i) => a + (i >= 148 && i < 156 ? 32 : b), 0)
-    expect(Number.parseInt(t.subarray(148, 154).toString(), 8)).toBe(sum)
-    // second entry starts after one header block and one padded data block
-    expect(t.subarray(1024, 1025).toString()).toBe("b")
+  test("strips carriage returns and drops blank lines", () => {
+    const s = streamDemux()
+    expect(s.push(frame(1, "step 1\r\n\r\nstep 2\r\n"))).toEqual(["step 1", "step 2"])
   })
-  it("rejects names that do not fit the header", () => {
-    expect(() => tarFiles([{ name: "x".repeat(101), content: enc("") }])).toThrow(/too long/)
-  })
-})
 
-describe("responseBody", () => {
-  it("waits for a complete chunked body and decodes it", () => {
-    const head = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked"
-    expect(responseBody(head, enc(""))).toBeNull()
-    expect(responseBody(head, enc('2a\r\n{"message":"No such exec instance: nope"}\n'))).toBeNull()
-    expect(responseBody(head, enc('2a\r\n{"message":"No such exec instance: nope"}\n\r\n0\r\n\r\n'))).toBe('{"message":"No such exec instance: nope"}\n')
+  test("rest() flushes a line the container never terminated", () => {
+    const s = streamDemux()
+    expect(s.push(frame(1, "no trailing newline"))).toEqual([])
+    expect(s.rest()).toEqual(["no trailing newline"])
+    expect(s.rest()).toEqual([])
   })
-  it("uses Content-Length when there is one", () => {
-    const head = "HTTP/1.1 409 Conflict\r\nContent-Length: 5"
-    expect(responseBody(head, enc("abc"))).toBeNull()
-    expect(responseBody(head, enc("abcde"))).toBe("abcde")
+
+  test("hands over a line that never ends, so a \\r progress bar cannot grow forever", () => {
+    const s = streamDemux()
+    // 5000 characters and not one newline: what a progress bar writing only \r looks like
+    const out = s.push(frame(1, "x".repeat(5000)))
+    expect(out).toHaveLength(1)
+    expect(out[0].length).toBeGreaterThan(4096)
+    expect(s.rest()).toEqual([])
+  })
+
+  test("agrees with demux over the same whole buffer", () => {
+    const buf = Buffer.concat([frame(1, "a\nb\n"), frame(2, "c\n")])
+    const whole = demux(buf)
+    const streamed = streamDemux()
+    expect(streamed.push(buf)).toEqual([...whole.stdout.trim().split("\n"), ...whole.stderr.trim().split("\n")].filter(Boolean))
   })
 })

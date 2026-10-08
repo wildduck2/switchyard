@@ -45,7 +45,7 @@ resources:
 
 "When you start a container, the container runs in the foreground by default. If you want to run the container in the background instead, you can use the `--detach` (or `-d`) flag. This starts the container without occupying your terminal window" (from the docs, *Running containers*).
 
-```text
+```console
 $ docker run -d --name once busybox echo hi; sleep 1; docker ps --filter name=once -q | wc -l; docker ps -a --filter name=once --format '{{.Names}} {{.Status}}'; docker logs once
 073439c266b14cebd0c62ecde070a93180fc77f533e598cb65041ad2d9954de9
 0
@@ -57,7 +57,7 @@ hi
 
 `-d` doesn't keep anything alive. A container runs exactly as long as its main process:
 
-```text
+```console
 $ docker run -d alpine; sleep 1; docker ps -a -l --format '{{.Command}} {{.Status}}'
 3514eecf0a5ab87868e11e58516959aab7e1272a160365a3c61795512a926957
 "/bin/sh" Exited (0) 1 second ago
@@ -65,7 +65,7 @@ $ docker run -d alpine; sleep 1; docker ps -a -l --format '{{.Command}} {{.Statu
 
 `alpine`'s default command is `/bin/sh`. Detached, a shell has no input, reads end-of-file and exits: `Exited (0)` a second later. A background container needs a main process that keeps running, such as a server or a loop:
 
-```text
+```console
 $ docker run -d --name ticker busybox sh -c 'i=0; while true; do i=$((i+1)); echo "tick $i"; sleep 1; done'
 cd5d9991825454680e8a5e93fbbcd0276f3742ebed10cc1946936b393ac6a5b6
 ```
@@ -93,7 +93,7 @@ Whatever the main process writes to its **standard output** and **standard error
 ```diagram logs-and-exec
 ```
 
-```text
+```console
 $ sleep 4; docker logs ticker
 tick 1
 tick 2
@@ -106,7 +106,7 @@ Four seconds in: five ticks. `docker logs` prints the whole log, from the start.
 
 ### Trimming and time
 
-```text
+```console
 $ docker logs -n 2 ticker; docker logs -t -n 2 ticker
 tick 4
 tick 5
@@ -117,7 +117,7 @@ tick 5
 - **`-n 2`** (`--tail`): "Number of lines to show from the end of the logs" (from the docs); the default is `all`.
 - **`-t`** (`--timestamps`): each line with the time the daemon received it, in UTC, to the nanosecond: `tick 4` and `tick 5` arrived about one second apart.
 
-```text
+```console
 $ docker logs --since 2s ticker; echo ---; docker logs --until 3s ticker | tail -1
 tick 3
 tick 4
@@ -131,7 +131,7 @@ tick 1
 
 ### Following
 
-```text
+```console
 $ timeout 3 docker logs -f -n 1 ticker; echo "exit $?"; docker inspect -f '{{.State.Status}}' ticker
 tick 5
 tick 6
@@ -145,7 +145,7 @@ running
 
 ### Two streams
 
-```text
+```console
 $ docker run -d --name streams alpine sh -c 'echo to-stdout; echo to-stderr >&2'; sleep 1; docker logs streams 2>/dev/null; echo ---; docker logs streams 2>&1 >/dev/null
 6b4e42681c527ceee3d4cda21394433e2295ace5c051eaae6e0e297d0162ac70
 to-stdout
@@ -157,7 +157,7 @@ The container wrote one line to standard output and one to standard error, and `
 
 ### Where the log lives
 
-```text
+```console
 $ docker info -f '{{.LoggingDriver}}'; docker inspect -f '{{.HostConfig.LogConfig.Type}} {{.LogPath}}' streams
 json-file
 json-file /var/lib/docker/containers/6b4e42681c527ceee3d4cda21394433e2295ace5c051eaae6e0e297d0162ac70/6b4e42681c527ceee3d4cda21394433e2295ace5c051eaae6e0e297d0162ac70-json.log
@@ -165,7 +165,7 @@ json-file /var/lib/docker/containers/6b4e42681c527ceee3d4cda21394433e2295ace5c05
 
 The logging driver here is **`json-file`**, the default, and `LogPath` is its file on the host: `/var/lib/docker/containers/<id>/<id>-json.log`.
 
-```text
+```console
 $ cat $(docker inspect -f '{{.LogPath}}' streams)
 {"log":"to-stdout\n","stream":"stdout","time":"2026-10-05T03:21:14.129637676Z"}
 {"log":"to-stderr\n","stream":"stderr","time":"2026-10-05T03:21:14.129641218Z"}
@@ -177,7 +177,7 @@ One JSON object per line: **`log`**, the text with its newline; **`stream`**, `s
 
 nginx writes its access log and error log to files. Its official image makes them reach `docker logs` anyway:
 
-```text
+```console
 $ docker run -d --name web nginx:alpine >/dev/null; docker exec web ls -l /var/log/nginx/
 total 0
 lrwxrwxrwx    1 root     root            11 Sep 22 21:18 access.log -> /dev/stdout
@@ -186,7 +186,7 @@ lrwxrwxrwx    1 root     root            11 Sep 22 21:18 error.log -> /dev/stder
 
 `access.log` is a symbolic link to `/dev/stdout`, and `error.log` to `/dev/stderr`. nginx writes to "files" that are the container's own output streams.
 
-```text
+```console
 $ docker exec web wget -q -O /dev/null http://localhost/; docker logs -n 1 web
 ::1 - - [05/Oct/2026:03:21:15 +0000] "GET / HTTP/1.1" 200 896 "-" "Wget" "-"
 ```
@@ -232,7 +232,7 @@ explain: "`-n` (`--tail`) counts lines from the end, and `-t` adds timestamps. `
 
 "The `docker exec` command runs a new command in a running container. The command you specify with `docker exec` only runs while the container's primary process (`PID 1`) is running, and it isn't restarted if the container is restarted" (from the docs).
 
-```text
+```console
 $ docker exec ticker ps
 PID   USER     TIME  COMMAND
     1 root      0:00 sh -c i=0; while true; do i=$((i+1)); echo "tick $i"; sleep 1; done
@@ -242,7 +242,7 @@ PID   USER     TIME  COMMAND
 
 `ps` runs **inside** `ticker`, in its namespaces: it sees PID 1, the loop, the `sleep 1` the loop is waiting on, and itself.
 
-```text
+```console
 $ docker exec ticker sh -c 'echo my pid is $$; echo pid 1 is $(cat /proc/1/cmdline | tr "\\0" " ")'
 my pid is 22
 pid 1 is sh -c i=0; while true; do i=$((i+1)); echo "tick $i"; sleep 1; done
@@ -252,7 +252,7 @@ An exec'd process is a sibling of PID 1, not its child: here `sh`, PID 22. `/pro
 
 ### Options
 
-```text
+```console
 $ docker exec -w /tmp ticker pwd; docker exec -e GREETING=hello ticker sh -c 'echo $GREETING'; docker exec -u nobody ticker id
 /tmp
 hello
@@ -265,7 +265,7 @@ uid=65534(nobody) gid=65534(nobody) groups=65534(nobody)
 
 ### Exit codes and errors
 
-```text
+```console
 $ docker exec ticker sh -c 'exit 3'; echo "exit $?"; docker exec ticker nope; echo "exit $?"
 exit 3
 OCI runtime exec failed: exec failed: unable to start container process: exec: "nope": executable file not found in $PATH
@@ -274,7 +274,7 @@ exit 127
 
 `docker exec` returns the command's exit code: `3`. A command that doesn't exist: `OCI runtime exec failed: exec failed: unable to start container process: exec: "nope": executable file not found in $PATH`, exit 127, as with `docker run`.
 
-```text
+```console
 $ docker exec nginx:alpine sh; echo "exit $?"
 Error response from daemon: No such container: nginx:alpine
 exit 1
@@ -286,7 +286,7 @@ An image isn't a container: `No such container: nginx:alpine`. "You can't run `d
 
 ### A shell inside
 
-```text
+```console
 $ docker exec -it ticker sh
 / # ps
 PID   USER     TIME  COMMAND
@@ -303,7 +303,7 @@ running
 
 ### In the background, and in the events
 
-```text
+```console
 $ docker exec -d ticker sleep 1000; docker top ticker -o pid,args
 PID                 COMMAND
 40109               sh -c i=0; while true; do i=$((i+1)); echo "tick $i"; sleep 1; done
@@ -313,7 +313,7 @@ PID                 COMMAND
 
 `exec -d` (`--detach`) starts `sleep 1000` and returns at once. `docker top` lists it with the container's other processes, by host PID: `-o pid,args` picks the columns, like `ps -o`.
 
-```text
+```console
 $ T=$(date +%s); docker exec ticker true; docker events --since $T --until $(($(date +%s) + 1)) --filter container=ticker --format '{{.Action}}'
 exec_die
 exec_create: sleep 1000
@@ -367,7 +367,7 @@ explain: The container lives as long as its PID 1. An exec'd process is an extra
 
 `docker attach` connects your terminal to the **main** process's streams, not a new process. It shows only output from now on:
 
-```text
+```console
 $ docker attach --sig-proxy=false ticker
 tick 14
 tick 15
@@ -425,7 +425,7 @@ So `Ctrl-C` goes to the container's main process as `SIGINT`, which stops it onl
 
 ## When the main process stops
 
-```text
+```console
 $ docker stop -t 1 ticker >/dev/null; docker logs -n 1 ticker; docker exec ticker true; echo "exit $?"
 tick 19
 Error response from daemon: container cd5d9991825454680e8a5e93fbbcd0276f3742ebed10cc1946936b393ac6a5b6 is not running

@@ -4,7 +4,9 @@ import { Skeleton } from "@/ui/skeleton"
 import { examKey, getCourse, moduleNumber, useExam } from "@/content"
 import { bestAttempt, useProgress } from "@/progress/store"
 import type { Course, Exam, Module } from "@switchyard/kit/types"
+import { Locked } from "@/blocks/locked"
 import { Markdown } from "@/blocks/markdown"
+import { useLessonsLeft } from "@/progress/gating"
 import { SandboxGate } from "@/sandbox/sandbox-gate"
 import { Practical, practicalIds } from "./exam-practical"
 import { Theory } from "./exam-theory"
@@ -47,7 +49,16 @@ export function ExamPage({ courseId, moduleId }: { courseId: string; moduleId: s
   const course = getCourse(courseId)
   const module = course?.modules.find((m) => m.id === moduleId)
   const state = useExam(examKey(courseId, moduleId))
+  const left = useLessonsLeft(course, module)
   if (!course || !module) return <NotFound />
+  if (left > 0)
+    return (
+      <Locked
+        course={course}
+        title={`${module.title} exam`}
+        reason={`This exam asks about the whole module, so it opens once the module's lessons are done. ${left} ${left === 1 ? "lesson is" : "lessons are"} left.`}
+      />
+    )
   if (state.status === "loading")
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-10 md:px-8">

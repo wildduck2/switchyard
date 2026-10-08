@@ -1357,7 +1357,7 @@ This node's virtual machine does not offer it, so Kata cannot run here. On a hos
 
 A Wasm container holds a `.wasm` module instead of a Linux program, and a Wasm runtime runs it. The docs' example uses the Wasmtime shim from the runwasi project, `containerd-shim-wasmtime-v1`, and they list three steps: turn on the containerd image store, restart, and put the shim on `PATH`. Then (from the docs):
 
-```text
+```console
 $ docker run --rm \
  --runtime io.containerd.wasmtime.v1 \
  --platform wasi/wasm32 \

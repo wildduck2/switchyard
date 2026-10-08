@@ -52,7 +52,7 @@ Three facts from the docs frame everything below:
 
 The daemon options this lesson uses, as `dockerd --help` prints them:
 
-```text
+```console
 $ dockerd --help | awk '/^      --/{p=0} /--(allow-direct-routing|bridge-accept-fwmark|firewall-backend|ip-forward|ip-forward-no-drop|ip6tables|iptables) /{p=1} p'
       --allow-direct-routing                  Allow remote access to
                                               published ports on
@@ -97,7 +97,7 @@ docker run -d --name app --network appnet alpine sleep 600
 
 `iptables -S` prints the `filter` table (the default when no `-t` is given) as the commands that would rebuild it:
 
-```text
+```console
 $ iptables -S
 -P INPUT ACCEPT
 -P FORWARD ACCEPT
@@ -241,7 +241,7 @@ func removeIPChains(ctx context.Context, version iptables.IPVersion) {
 
 That list also explains a name the docs still give. The docs list `DOCKER-INGRESS`, "Rules related to Swarm networking", among Docker's chains (from the docs). On Engine 29.8.1 it is one of the "Obsolete chains from previous docker versions" that `removeIPChains` deletes. With a Swarm service publishing port 8081, nothing in either table mentions it:
 
-```text
+```console
 $ docker swarm init --advertise-addr 172.19.0.3 >/dev/null; docker service create -d --name websvc -p 8081:80 nginx:alpine >/dev/null; sleep 5; iptables -S | grep -E 'INGRESS|^-A FORWARD'; iptables -t nat -S | grep INGRESS
 -A FORWARD -j DOCKER-USER
 -A FORWARD -j DOCKER-FORWARD
@@ -256,7 +256,7 @@ The service answered node2, and `DOCKER-INGRESS` does not exist. The routing mes
 
 The docs warn that "Rules appended to the `FORWARD` chain will be processed after Docker's rules" (from the docs). Measured, with a rule that drops TCP to port 80, the port web's packets have after DNAT:
 
-```text
+```console
 $ iptables -A FORWARD -p tcp --dport 80 -j DROP; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; iptables -L FORWARD -v -n
 200
 Chain FORWARD (policy ACCEPT 0 packets, 0 bytes)
@@ -268,7 +268,7 @@ Chain FORWARD (policy ACCEPT 0 packets, 0 bytes)
 
 node2 still got `200`, and the `DROP` rule counted 0 packets. The 12 packets of the connection were all accepted inside `DOCKER-FORWARD`, and an `ACCEPT` there ends the packet's trip through the `filter` table's `FORWARD` hook. Nothing after it runs. Inserted at the top instead, the same rule works:
 
-```text
+```console
 $ iptables -D FORWARD -p tcp --dport 80 -j DROP; iptables -I FORWARD -p tcp --dport 80 -j DROP; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; iptables -S FORWARD
 000
 -P FORWARD ACCEPT
@@ -279,7 +279,7 @@ $ iptables -D FORWARD -p tcp --dport 80 -j DROP; iptables -I FORWARD -p tcp --dp
 
 `000` means curl got no HTTP answer at all: the rule dropped node2's packets before `DOCKER-USER` ran. Then restart the Engine:
 
-```text
+```console
 $ sandbox-dockerd restart; iptables -S FORWARD
 -P FORWARD ACCEPT
 -A FORWARD -j DOCKER-USER
@@ -293,7 +293,7 @@ $ sandbox-dockerd restart; iptables -S FORWARD
 
 `ip6tables` has the same chains for IPv6, with the same two jumps:
 
-```text
+```console
 $ ip6tables -S | grep -E '^-(N|A FORWARD)'
 -N DOCKER
 -N DOCKER-BRIDGE
@@ -311,7 +311,7 @@ Docker writes them because `ip6tables` is on by default (`--ip6tables`, "default
 
 Zero all counters (`-Z`), make one request from node2, and read every chain with its counters (`-L` lists, `-v` adds counters, `-n` prints numbers instead of names):
 
-```text
+```console
 $ iptables -Z; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; iptables -L FORWARD -v -n; iptables -L DOCKER-FORWARD -v -n; iptables -L DOCKER-CT -v -n; iptables -L DOCKER-BRIDGE -v -n; iptables -L DOCKER -v -n
 200
 Chain FORWARD (policy ACCEPT 0 packets, 0 bytes)
@@ -352,7 +352,7 @@ The connection was 12 packets, and the counters show where each was decided:
 
 Only a connection's first packet is checked against the published port. Everything after it rides on the conntrack entry, which you met in the last lesson:
 
-```text
+```console
 $ conntrack -L -p tcp --orig-port-dst 8080 2>/dev/null
 tcp      6 119 TIME_WAIT src=172.19.0.4 dst=172.19.0.3 sport=35570 dport=8080 src=172.17.0.2 dst=172.19.0.4 sport=80 dport=35570 [ASSURED] mark=0 use=1
 ```
@@ -363,7 +363,7 @@ The first tuple is the connection as node2 opened it: from `172.19.0.4` to `172.
 
 `DOCKER-INTERNAL` is empty until there is an `--internal` network:
 
-```text
+```console
 $ docker network create --internal intnet >/dev/null; iptables -S DOCKER-INTERNAL
 -N DOCKER-INTERNAL
 -A DOCKER-INTERNAL ! -s 172.20.0.0/16 -o br-24311d3d36e7 -j DROP
@@ -409,7 +409,7 @@ func setupInternalNetworkRules(ctx context.Context, bridgeIface string, prefix n
 
 The docs add that "For bridge and other network types, iptables rules for DNS are also created in the container's network namespace" (from the docs). `nsenter -t <pid> -n` runs a command in the network namespace of a process, here the container's first process:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' app); nsenter -t $pid -n iptables -t nat -S
 -P PREROUTING ACCEPT
 -P INPUT ACCEPT
@@ -436,7 +436,7 @@ $ pid=$(docker inspect -f '{{.State.Pid}}' web); nsenter -t $pid -n iptables -t 
 
 One more rule is in the `raw` table, whose `PREROUTING` chain runs before connection tracking, before DNAT and before any `filter` rule:
 
-```text
+```console
 $ iptables -t raw -S PREROUTING
 -P PREROUTING ACCEPT
 -A PREROUTING -d 172.17.0.2/32 ! -i docker0 -j DROP
@@ -493,7 +493,7 @@ func (n *network) filterDirectAccess(ctx context.Context, ipv iptables.IPVersion
 
 So a machine on the LAN that routes a packet straight to `172.17.0.2`, skipping the published port, is dropped here, unless the network is internal, uses the `nat-unprotected` or `routed` gateway mode, the daemon has `allow-direct-routing`, or the packet arrives on one of the network's trusted host interfaces (all in *How publishing works*). It has a second effect that is easy to miss: a container on another network is "not on web's bridge" either. Send a request from web (on `docker0`) to the container `app` on `appnet` (`172.18.0.2`, this time running nginx):
 
-```text
+```console
 $ iptables -t raw -Z; docker exec web wget -q -T 3 -O /dev/null http://172.18.0.2/; echo exit $?; iptables -t raw -L PREROUTING -v -n
 wget: download timed out
 exit 1
@@ -505,7 +505,7 @@ Chain PREROUTING (policy ACCEPT 0 packets, 0 bytes)
 
 `-Z` on the `raw` table zeroed its counters first. The request timed out, and the `raw` rule for `172.18.0.2` counted the 3 attempts, all from the wrong bridge. Containers on different networks are kept apart in the `raw` table before the `filter` table sees anything, so nothing in `DOCKER-USER` can let them talk. Here is the attempt, with an `ACCEPT` for exactly that traffic:
 
-```text
+```console
 $ iptables -F DOCKER-USER; ip=$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' app); echo $ip; docker exec web wget -q -T 3 -O /dev/null http://$ip/; echo exit $?
 172.18.0.2
 wget: download timed out
@@ -539,7 +539,7 @@ explain: "The raw table runs before conntrack, NAT and filtering. Docker's per-c
 
 `DOCKER-USER` starts empty, with one reference (the jump from `FORWARD`):
 
-```text
+```console
 $ iptables -L DOCKER-USER -v -n
 Chain DOCKER-USER (1 references)
  pkts bytes target     prot opt in     out     source               destination
@@ -547,7 +547,7 @@ Chain DOCKER-USER (1 references)
 
 Docker never adds rules to it and never removes yours. To test rules you need a machine that is not node2. The `outside` network namespace is one: a namespace of its own wired to node1 by a veth pair (two virtual interfaces joined like a cable), with `out0` on node1 at `192.168.77.1` and `out1` inside at `192.168.77.2`, and node1 as its default gateway:
 
-```text
+```console
 $ ip netns add outside; ip link add out0 type veth peer name out1; ip link set out1 netns outside; ip addr add 192.168.77.1/24 dev out0; ip link set out0 up; ip -n outside addr add 192.168.77.2/24 dev out1; ip -n outside link set out1 up; ip -n outside route add default via 192.168.77.1; ip netns exec outside ip route
 default via 192.168.77.1 dev out1
 192.168.77.0/24 dev out1 proto kernel scope link src 192.168.77.2
@@ -555,7 +555,7 @@ default via 192.168.77.1 dev out1
 
 Both machines reach web's published port:
 
-```text
+```console
 $ ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"
 200
 200
@@ -565,7 +565,7 @@ $ ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 19
 
 The obvious rule drops TCP to port 8080:
 
-```text
+```console
 $ iptables -I DOCKER-USER -p tcp --dport 8080 -j DROP; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; iptables -L DOCKER-USER -v -n
 200
 Chain DOCKER-USER (1 references)
@@ -577,7 +577,7 @@ outside still got `200`, and the rule counted 0 packets. DNAT ran in `nat PREROU
 
 The docs suggest combining a source with `-d` to make "rules specific to" one of the host's addresses (from the docs). The same thing happens:
 
-```text
+```console
 $ iptables -I DOCKER-USER -d 192.168.77.1 -j DROP; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; iptables -L DOCKER-USER -v -n
 200
 Chain DOCKER-USER (1 references)
@@ -589,7 +589,7 @@ Chain DOCKER-USER (1 references)
 
 What still has the original port and address is the conntrack entry, read above. The `conntrack` match reads it: `--ctorigsrc` is the source of the original direction (the client), `--ctorigdst` and `--ctorigdstport` its destination (the address and port the client asked for). Allow node2 and drop everyone else, on port 8080 only:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 ! --ctorigsrc 172.19.0.4 -j DROP; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; iptables -L DOCKER-USER -v -n
 000
 200
@@ -600,7 +600,7 @@ Chain DOCKER-USER (1 references)
 
 outside got `000` and node2 `200`. The counter says 3 packets of 60 bytes: outside's SYN and two retransmissions before `--max-time 3` gave up. `iptables -S` prints the rule in its own order:
 
-```text
+```console
 $ iptables -S DOCKER-USER
 -N DOCKER-USER
 -A DOCKER-USER -p tcp -m conntrack ! --ctorigsrc 172.19.0.4 --ctorigdstport 8080 -j DROP
@@ -608,7 +608,7 @@ $ iptables -S DOCKER-USER
 
 `-m conntrack` loads the match module, and every option after it belongs to it. A rule limited to the published port leaves the containers' own traffic alone. `172.19.0.2` is the sandbox's registry mirror, a machine on the LAN that is neither node:
 
-```text
+```console
 $ docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached
 reached
 ```
@@ -617,7 +617,7 @@ reached
 
 Both directions of a connection cross `FORWARD`. The obvious way to name the client is `-s`, the packet's source:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 ! -s 172.19.0.4 -j DROP; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; iptables -L DOCKER-USER -v -n
 000
 Chain DOCKER-USER (1 references)
@@ -631,7 +631,7 @@ node2 is dropped too. Its own packets pass (their source is `172.19.0.4`), but w
 
 Two more mistakes, in one command. The first `iptables` puts `! --ctorigsrc` before `-m conntrack`, so `iptables` does not know the option yet. The second gets the order right but leaves out the port:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER ! --ctorigsrc 172.19.0.4 -m conntrack -j DROP 2>&1 | head -2; iptables -I DOCKER-USER -m conntrack ! --ctorigsrc 172.19.0.4 -j DROP; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?; iptables -L DOCKER-USER -v -n
 iptables v1.8.13 (nf_tables): unknown option "--ctorigsrc"
 Try `iptables -h' or 'iptables --help' for more information.
@@ -648,7 +648,7 @@ The rule without a port drops every connection whose original source is not node
 
 The docs restrict external connections with a rule on the external interface: `iptables -I DOCKER-USER -i ext_if ! -s 192.0.2.2 -j DROP` (from the docs). On node1 the external interface is `eth0` and the allowed client is node2:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -i eth0 ! -s 172.19.0.4 -j DROP; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?
 200
 200
@@ -664,7 +664,7 @@ exit 1
 
 The docs see this coming: "You may need to allow responses from servers outside the permitted external address ranges" (from the docs), and give the rule for it, which must be above the `DROP`. `-I` with no number inserts at the top:
 
-```text
+```console
 $ iptables -I DOCKER-USER -m state --state RELATED,ESTABLISHED -j ACCEPT; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached; iptables -L DOCKER-USER -v -n
 reached
 Chain DOCKER-USER (1 references)
@@ -677,7 +677,7 @@ The `ACCEPT` counted 10 packets: every packet of app's connection after the firs
 
 `--src-range` takes a range instead of one address or a subnet, with `-m iprange` loaded first (from the docs). outside's `192.168.77.2` is not in `.3`–`.9`:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -m iprange -i out0 ! --src-range 192.168.77.3-192.168.77.9 -j DROP; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; iptables -S DOCKER-USER
 000
 -N DOCKER-USER
@@ -686,7 +686,7 @@ $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -m iprange -i out0 ! --src-ra
 
 And the docs' `--ctorigdst` form, which picks out one of the host's addresses. outside reaches node1 at two addresses: `192.168.77.1` on `out0`, and `172.19.0.3` (node1's `eth0` address, through its default route):
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdst 192.168.77.1 --ctorigdstport 8080 -j DROP; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 172.19.0.3:8080
 000
 200
@@ -698,7 +698,7 @@ The same published port, closed on one address and open on the other. The docs a
 
 `DOCKER-USER` keeps its rules across Engine restarts, and keeps its place:
 
-```text
+```console
 $ sandbox-dockerd restart; iptables -S DOCKER-USER; iptables -S FORWARD
 -N DOCKER-USER
 -A DOCKER-USER -p tcp -m conntrack --ctorigdst 192.168.77.1 --ctorigdstport 8080 -j DROP
@@ -715,7 +715,7 @@ $ iptables -F DOCKER-USER; iptables -S DOCKER-USER
 
 In iptables, `ACCEPT` ends the packet's trip through the current table's built-in chain. An `ACCEPT` in `DOCKER-USER` therefore overrides Docker's `DROP` rules, for packets the `raw` table let through. A network with outside's interface trusted shows it. `trusted_host_interfaces` lets packets addressed straight to a container in through the `raw` table when they arrive on the named interface:
 
-```text
+```console
 $ docker network create --subnet 10.62.0.0/24 -o com.docker.network.bridge.trusted_host_interfaces=out0 metrics >/dev/null; docker run -d --name app --network metrics nginx:alpine >/dev/null; sleep 1; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 10.62.0.2:80; iptables -t raw -S PREROUTING
 000
 -P PREROUTING ACCEPT
@@ -725,7 +725,7 @@ $ docker network create --subnet 10.62.0.0/24 -o com.docker.network.bridge.trust
 
 The `raw` table now has an `ACCEPT` for `10.62.0.2` arriving on `out0`, above the usual `DROP`. Yet outside's request to the container's unpublished port 80 failed:
 
-```text
+```console
 $ br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); iptables -S DOCKER | grep $br; iptables -L DOCKER -v -n | grep -E 'pkts|DROP'
 -A DOCKER ! -i br-d388965b9bf9 -o br-d388965b9bf9 -j DROP
  pkts bytes target     prot opt in     out     source               destination
@@ -735,7 +735,7 @@ $ br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); iptables 
 
 The `DROP` in `DOCKER` for this bridge counted 3 packets: past the `raw` table, an unpublished port is still closed. An `ACCEPT` in `DOCKER-USER` opens it, for outside's interface and port 80 only:
 
-```text
+```console
 $ br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); iptables -I DOCKER-USER -i out0 -o $br -p tcp --dport 80 -j ACCEPT; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 10.62.0.2:80; iptables -L DOCKER-USER -v -n
 200
 Chain DOCKER-USER (1 references)
@@ -837,7 +837,7 @@ ip -n lan2 route add default via 10.88.0.1
 
 `sysctl` reads a kernel setting. In the sandbox, forwarding was already on when node1's Engine started:
 
-```text
+```console
 $ sysctl net.ipv4.ip_forward; iptables -S FORWARD | head -1
 net.ipv4.ip_forward = 1
 -P FORWARD ACCEPT
@@ -845,7 +845,7 @@ net.ipv4.ip_forward = 1
 
 So Docker changed nothing, and the policy is still `ACCEPT`. node1 routes between its two LANs:
 
-```text
+```console
 $ ip netns exec outside ping -c1 -W1 10.88.0.2 | grep -E 'packets|bytes from'
 64 bytes from 10.88.0.2: seq=0 ttl=63 time=0.090 ms
 1 packets transmitted, 1 packets received, 0% packet loss
@@ -930,7 +930,7 @@ func (ipt *Iptabler) FilterForwardDrop(ctx context.Context, ipv firewaller.IPVer
 
 Turn forwarding off and restart the Engine. Network settings like this one belong to a network namespace, and node1 is a container with a namespace of its own, so this changes nothing for the machine that runs the sandbox. On a real host, it is the host's setting:
 
-```text
+```console
 $ sysctl -w net.ipv4.ip_forward=0; sandbox-dockerd restart; sysctl net.ipv4.ip_forward; iptables -S FORWARD
 net.ipv4.ip_forward = 0
 net.ipv4.ip_forward = 1
@@ -941,7 +941,7 @@ net.ipv4.ip_forward = 1
 
 `sysctl -w` writes the setting. The first line is the write (`0`), the second the value after the restart: Docker turned it back on, and this time it also set `-P FORWARD DROP`. node1 has stopped routing between the LANs:
 
-```text
+```console
 $ ip netns exec outside ping -c1 -W1 10.88.0.2 | grep -E 'packets|bytes from'; iptables -L FORWARD -v -n | head -3
 1 packets transmitted, 0 packets received, 100% packet loss
 Chain FORWARD (policy DROP 1 packets, 84 bytes)
@@ -955,7 +955,7 @@ The policy line counts the packet it dropped: 1 packet of 84 bytes, the ping (a 
 
 The docs' answer: "If Docker has set the default policy of the `FORWARD` chain in the `filter` table to `DROP`, a rule in `DOCKER-USER` can be used to allow forwarding between host interfaces", with the example `iptables -I DOCKER-USER -i src_if -o dst_if -j ACCEPT` (from the docs):
 
-```text
+```console
 $ iptables -I DOCKER-USER -i out0 -o lan0 -j ACCEPT; ip netns exec outside ping -c1 -W1 10.88.0.2 | grep -E 'packets|bytes from'; iptables -L DOCKER-USER -v -n; iptables -L FORWARD -v -n | head -1
 1 packets transmitted, 0 packets received, 100% packet loss
 Chain DOCKER-USER (1 references)
@@ -966,7 +966,7 @@ Chain FORWARD (policy DROP 2 packets, 168 bytes)
 
 Still `100% packet loss`. The `ACCEPT` counted 1 packet, the request, which reached lan2. The reply comes back the other way, from `lan0` to `out0`, and nothing accepts that direction: the policy counter went from 1 to 2. Docker's `DOCKER-CT` would not help, because it only accepts established connections going into a Docker bridge. The docs' rule is one direction; a conversation needs both:
 
-```text
+```console
 $ iptables -I DOCKER-USER -i lan0 -o out0 -j ACCEPT; ip netns exec outside ping -c1 -W1 10.88.0.2 | grep -E 'packets|bytes from'; iptables -L DOCKER-USER -v -n
 64 bytes from 10.88.0.2: seq=0 ttl=63 time=0.057 ms
 1 packets transmitted, 1 packets received, 0% packet loss
@@ -982,7 +982,7 @@ Now both rules count packets, and the ping works. Instead of the second rule you
 
 Docker never sets the policy back. Flush your rules, restore the default `daemon.json` and restart:
 
-```text
+```console
 $ iptables -F DOCKER-USER; sandbox-dockerd config-reset; sandbox-dockerd restart; iptables -S FORWARD | head -1
 -P FORWARD DROP
 ```
@@ -993,7 +993,7 @@ Still `DROP`. Only a reboot (the kernel starts with `ACCEPT`) or `iptables -P FO
 
 "To stop Docker from setting the forwarding policy to "drop", include `"ip-forward-no-drop": true` in `/etc/docker/daemon.json`" (from the docs). Put the policy back by hand, turn forwarding off again, and start with the option:
 
-```text
+```console
 $ iptables -P FORWARD ACCEPT; sysctl -w net.ipv4.ip_forward=0; jq '. + {"ip-forward-no-drop": true}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; sysctl net.ipv4.ip_forward; iptables -S FORWARD | head -1; docker info -f '{{json .FirewallBackend}}'
 net.ipv4.ip_forward = 0
 net.ipv4.ip_forward = 1
@@ -1003,7 +1003,7 @@ net.ipv4.ip_forward = 1
 
 `jq '. + {...}'` adds a key to the JSON object. It writes to `/root/daemon.json` first because a shell redirect into the file `jq` is reading would empty it before `jq` read it; `cp` then copies the result over the original. Docker turned forwarding on (`0`, then `1`) and left the policy at `ACCEPT`. The last line is the Engine's firewall section of `docker info`: the backend (`iptables`), and two facts about it, that the userland proxy is on and where its binary is.
 
-```text
+```console
 $ ip netns exec outside ping -c1 -W1 10.88.0.2 | grep -E 'packets|bytes from'
 64 bytes from 10.88.0.2: seq=0 ttl=63 time=0.048 ms
 1 packets transmitted, 1 packets received, 0% packet loss
@@ -1015,7 +1015,7 @@ node1 routes between the LANs again with no rule at all. The docs call `DROP` "t
 
 `"ip-forward": false` tells Docker not to touch the setting at all. With forwarding off:
 
-```text
+```console
 $ sysctl -w net.ipv4.ip_forward=0; jq 'del(."ip-forward-no-drop") + {"ip-forward": false}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; cat /etc/docker/daemon.json; sandbox-dockerd restart; sysctl net.ipv4.ip_forward; iptables -S FORWARD | head -1
 net.ipv4.ip_forward = 0
 {
@@ -1048,7 +1048,7 @@ The policy stayed `ACCEPT` and forwarding stayed `0`. `docker run` printed a war
 
 The counters show where node2's packets stopped:
 
-```text
+```console
 $ iptables -L FORWARD -v -n | head -1; iptables -t nat -L DOCKER -v -n
 Chain FORWARD (policy ACCEPT 17 packets, 2195 bytes)
 Chain DOCKER (2 references)
@@ -1058,7 +1058,7 @@ Chain DOCKER (2 references)
 
 The `DNAT` rule counted 3 packets: node2's SYN and two retransmissions were rewritten. Forwarding off means the kernel's routing step refuses a packet that is not for the host itself, so they never reached `FORWARD`. The policy counter on the first line is from earlier experiments in this namespace; counters only start again from 0 with `-Z`. Turn forwarding on, and the same container works for everyone:
 
-```text
+```console
 $ sysctl -w net.ipv4.ip_forward=1; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; docker exec web wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached
 net.ipv4.ip_forward = 1
 200
@@ -1067,7 +1067,7 @@ reached
 
 `docker info` keeps warning while forwarding is off:
 
-```text
+```console
 $ docker info 2>&1 | grep -i -A1 warning
 WARNING: IPv4 forwarding is disabled
 ```
@@ -1152,7 +1152,7 @@ The docs describe the switch, and advise against it:
 
 and what it breaks: "with Docker's firewalling disabled and no replacement rules, containers in bridge networks will not be able to access internet hosts by masquerading, but all of their ports will be accessible to hosts on the local network" (from the docs). Restart with `"iptables": false` and look at the masquerading rules before and after:
 
-```text
+```console
 $ sandbox-dockerd config-reset; iptables -t nat -S POSTROUTING; jq '. + {"iptables": false}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
@@ -1166,7 +1166,7 @@ $ sandbox-dockerd config-reset; iptables -t nat -S POSTROUTING; jq '. + {"iptabl
 
 The same rules, before and after. With `iptables` off, the bridge driver still creates its iptables firewaller, but with IPv4 and IPv6 both off (`IPv4: config.EnableIPTables`), so `NewIptabler` skips `removeIPChains` and `setupIPChains`. Nothing removes the rules of the previous run, and they stay exactly as they were. They do not grow, either. Start web, a network `lan` on `10.61.0.0/24` and a container `app` (nginx) on it, then read all three tables:
 
-```text
+```console
 $ docker run -d --name web -p 8080:80 nginx:alpine >/dev/null; docker network create --subnet 10.61.0.0/24 lan >/dev/null; docker run -d --name app --network lan nginx:alpine >/dev/null; iptables -S; iptables -t nat -S; iptables -t raw -S
 -P INPUT ACCEPT
 -P FORWARD ACCEPT
@@ -1210,7 +1210,7 @@ Compare with the start of the lesson: there is no `ACCEPT` for web's port in `DO
 
 Each of the docs' claims, tested:
 
-```text
+```console
 $ ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; ps -o args | grep '^/usr/local/bin/[d]ocker-proxy'
 200
 /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8080 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
@@ -1219,7 +1219,7 @@ $ ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; 
 
 The published port still answers node2, because docker-proxy listens on `0.0.0.0:8080` and `[::]:8080` whatever the firewall does: the request reaches node1 itself, and the proxy opens its own connection to the container. As the last lesson showed, the container then sees the proxy's address, not node2's.
 
-```text
+```console
 $ docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?
 wget: download timed out
 exit 1
@@ -1227,7 +1227,7 @@ exit 1
 
 No masquerading for the new network: app's packets leave node1 with their source `10.61.0.2`, and the mirror has no route back to that address.
 
-```text
+```console
 $ ssh node2 'ip route add 10.61.0.0/24 via 172.19.0.3 && curl -s -o /dev/null -w "%{http_code}\n" --max-time 3 10.61.0.2:80; ip route del 10.61.0.0/24 via 172.19.0.3'
 200
 ```
@@ -1236,7 +1236,7 @@ $ ssh node2 'ip route add 10.61.0.0/24 via 172.19.0.3 && curl -s -o /dev/null -w
 
 Leftover rules keep doing their job, which hides the effect for older networks:
 
-```text
+```console
 $ docker run -d --name web -p 8080:80 nginx:alpine >/dev/null; docker network create --subnet 10.61.0.0/24 lan >/dev/null; docker run -d --name app --network lan nginx:alpine >/dev/null; sleep 1; docker exec web wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?
 reached
 wget: download timed out
@@ -1245,7 +1245,7 @@ exit 1
 
 web, on the default bridge, still reaches the mirror, through the `MASQUERADE` rule left from the previous run. app, on the new network, does not. Delete the leftover and web is cut off too:
 
-```text
+```console
 $ iptables -t nat -D POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE; docker exec web wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?
 wget: download timed out
 exit 1
@@ -1253,7 +1253,7 @@ exit 1
 
 Masquerading is now yours to write. The rule Docker would have written for `lan`:
 
-```text
+```console
 $ iptables -t nat -I POSTROUTING -s 10.61.0.0/24 ! -o br-$(docker network inspect -f '{{printf "%.12s" .Id}}' lan) -j MASQUERADE; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached; iptables -t nat -S POSTROUTING
 reached
 -P POSTROUTING ACCEPT
@@ -1264,7 +1264,7 @@ reached
 
 `br-` plus the first 12 characters of the network ID is the bridge's name. app reaches the mirror again. Not everything stops, either. The embedded DNS server still answers on the user network:
 
-```text
+```console
 $ docker exec app nslookup app | grep -E '^(Server|Name|Address)'
 Server:		127.0.0.11
 Address:	127.0.0.11:53
@@ -1274,7 +1274,7 @@ Address: 10.61.0.2
 
 because the rules that send `127.0.0.11:53` to it, inside the container's namespace, are still written. Start a container on the default bridge (no DNS rules), then connect it to a user network:
 
-```text
+```console
 $ jq '. + {"iptables": false}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; docker run -d --name app nginx:alpine >/dev/null; pid=$(docker inspect -f '{{.State.Pid}}' app); nsenter -t $pid -n iptables -t nat -S
 -P PREROUTING ACCEPT
 -P INPUT ACCEPT
@@ -1297,7 +1297,7 @@ $ docker network create lan >/dev/null; docker network connect lan app; nsenter 
 
 The DNS rules arrived with the user network, `iptables: false` or not. This is the docs' "It is not possible to completely prevent Docker from creating firewall rules" (from the docs). Restore the default `daemon.json`:
 
-```text
+```console
 $ sandbox-dockerd config-reset; iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
@@ -1333,7 +1333,7 @@ nftables is the newer packet filter in the Linux kernel, the successor to iptabl
 
 The option takes exactly two values:
 
-```text
+```console
 $ jq '. + {"firewall-backend": "nft"}' /etc/docker/daemon.json > /root/bad.json; dockerd --validate --config-file /root/bad.json; echo exit $?
 unable to configure the Docker daemon with file /root/bad.json: merged configuration validation from file and command line flags failed: invalid firewall-backend: allowed values are "iptables" and "nftables"
 exit 1
@@ -1341,7 +1341,7 @@ exit 1
 
 `dockerd --validate` checks a configuration file without starting anything (the *Daemon logs* lesson covers it). Before switching, remove app and the `metrics` network from *An ACCEPT is final*, and put the port-8080 rule back in `DOCKER-USER`, to see what happens to it. Then switch:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 ! --ctorigsrc 172.19.0.4 -j DROP; docker rm -f -v app >/dev/null; docker network rm metrics >/dev/null; jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; docker info -f '{{json .FirewallBackend}}'
 {"Driver":"nftables","Info":[["EnableUserlandProxy","true"],["UserlandProxyPath","/usr/local/bin/docker-proxy"]]}
 ```
@@ -1369,7 +1369,7 @@ func (c *Controller) selectFirewallBackend() error {
 
 ### What happened to the iptables rules
 
-```text
+```console
 $ iptables -S; iptables -t nat -S | grep -v DOCKER_; iptables -t raw -S
 -P INPUT ACCEPT
 -P FORWARD ACCEPT
@@ -1428,7 +1428,7 @@ func (c *Controller) setupUserChains() {
 
 `nft list tables` lists every table in the namespace, with its family (`ip` for IPv4, `ip6` for IPv6, `inet` for both):
 
-```text
+```console
 $ nft list tables
 table ip nat
 table ip filter
@@ -1448,7 +1448,7 @@ Two warnings from the docs before reading them: "Do not modify Docker's tables d
 
 The same two containers as at the start of the lesson, web publishing 8080 on the default bridge and app on `appnet`, and the whole IPv4 table:
 
-```text
+```console
 $ docker run -d --name web -p 8080:80 nginx:alpine >/dev/null; docker network create appnet >/dev/null; docker run -d --name app --network appnet alpine sleep 600 >/dev/null; sleep 1; nft list table ip docker-bridges
 table ip docker-bridges {
 	map filter-forward-in-jumps {
@@ -1699,7 +1699,7 @@ placeholder: nft list …
 
 An `--internal` network gets `INTERNAL NETWORK INGRESS` and `INTERNAL NETWORK EGRESS` drops instead of the published-port rules, in its own two chains: the work `DOCKER-INTERNAL` does with iptables. The `ip6` table has the same base chains, with empty maps because no network has IPv6:
 
-```text
+```console
 $ nft list table ip6 docker-bridges | head -20
 table ip6 docker-bridges {
 	map filter-forward-in-jumps {
@@ -1725,7 +1725,7 @@ table ip6 docker-bridges {
 
 "For bridge and other network types, nftables rules for DNS are also created in the container's network namespace" (from the docs). In app, on `appnet`, they are in a table of their own, and the container's iptables `nat` table is empty:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' app); nsenter -t $pid -n nft list ruleset; nsenter -t $pid -n iptables -t nat -S
 table ip docker-dns {
 	chain dns-dnat {
@@ -1756,7 +1756,7 @@ With nftables, every base chain on a hook runs in priority order. A drop anywher
 
 The rule left in `DOCKER-USER` drops port 8080 for everyone but node2. web is running again, so test it:
 
-```text
+```console
 $ ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; iptables -L DOCKER-USER -v -n
 000
 200
@@ -1767,7 +1767,7 @@ Chain DOCKER-USER (1 references)
 
 outside is dropped, node2 is not, and the counter moved. The kernel still runs the iptables `FORWARD` chain (it is the `ip filter` table in the list above), and the chain still jumps to `DOCKER-USER`. The docs: "rules created in `DOCKER-USER` will continue to run until the jump is removed or the host is rebooted", and "When starting with nftables, the daemon will not add the jump. So, unless there is an existing jump, rules in `DOCKER-USER` will be ignored" (from the docs). Drop rules like this one keep working while the jump is there; `ACCEPT` rules meant to override Docker's drops do not (see *Overriding Docker's drop with a mark*). Move them to nftables (next section), then remove the jump and the chain:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -D FORWARD -j DOCKER-USER; iptables -X DOCKER-USER; iptables -S; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080
 -P INPUT ACCEPT
 -P FORWARD ACCEPT
@@ -1781,13 +1781,13 @@ $ iptables -F DOCKER-USER; iptables -D FORWARD -j DOCKER-USER; iptables -X DOCKE
 
 The docs' advice for nftables: "rules can be added in separate tables, with base chains that have the same types and hook points as Docker's base chains", and "If your rules need to run before Docker's rules, give the base chains a lower `priority` number than Docker's chain" (from the docs). Docker's `filter-FORWARD` is at priority `filter`, which is 0, so `filter - 1` runs first:
 
-```text
+```console
 $ nft add table ip lab; nft add chain ip lab forward '{ type filter hook forward priority filter - 1; policy accept; }'; nft add rule ip lab forward ct original ip saddr != 172.19.0.4 ct original proto-dst 8080 counter drop
 ```
 
 Three commands and no output: a table `lab` in the `ip` family, a base chain `forward` on the forward hook at priority `filter - 1` with policy `accept` (a packet that no rule drops goes on), and one rule. `ct original ip saddr` and `ct original proto-dst` are the nftables forms of `--ctorigsrc` and `--ctorigdstport`: the original direction's source address and destination port. `nft` accepted `proto-dst` without a protocol; a stricter version names TCP first with `meta l4proto tcp`:
 
-```text
+```console
 $ nft add rule ip lab forward meta l4proto tcp ct original ip saddr != 172.19.0.4 ct original proto-dst 8080 counter drop; nft list table ip lab
 table ip lab {
 	chain forward {
@@ -1800,7 +1800,7 @@ table ip lab {
 
 Both rules are now in the chain. Test it:
 
-```text
+```console
 $ ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached; nft list chain ip lab forward
 000
 200
@@ -1820,7 +1820,7 @@ outside is dropped, node2 gets through, app still reaches the mirror. The first 
 
 The docs' nftables example drops everything on the external interface that does not come from one address: `iifname "ext_if" ip saddr != 192.0.2.2 counter drop` (from the docs). With `eth0` and node2:
 
-```text
+```console
 $ nft delete table ip lab; nft add table ip my-table; nft add chain ip my-table my-filter-forward '{ type filter hook forward priority filter; policy accept; }'; nft add rule ip my-table my-filter-forward iifname eth0 ip saddr != 172.19.0.4 counter drop; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 192.168.77.1:8080; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?
 200
 200
@@ -1830,7 +1830,7 @@ exit 1
 
 The same result as its iptables twin earlier: node2 passes, outside passes (it is not on `eth0`), and app's request to the mirror times out, because the mirror's answer comes in on `eth0` from an address that is not node2's. Unlike the iptables page, the nftables page does not add the rule that fixes it. It is one line, inserted at the top:
 
-```text
+```console
 $ nft insert rule ip my-table my-filter-forward ct state established,related accept; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached; nft list table ip my-table
 reached
 table ip my-table {
@@ -1850,7 +1850,7 @@ The docs give two variations (not run here): `ip saddr != 192.0.2.0/24` accepts 
 
 "An iptables chain with `FORWARD` policy `DROP` will drop packets that have been accepted by Docker's nftables rules, because the packet will be processed by the iptables chains as well as Docker's nftables chains" (from the docs):
 
-```text
+```console
 $ nft delete table ip my-table; iptables -P FORWARD DROP; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; iptables -L FORWARD -v -n | head -1; iptables -P FORWARD ACCEPT; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"
 000
 Chain FORWARD (policy DROP 4 packets, 240 bytes)
@@ -1863,7 +1863,7 @@ With the iptables policy at `DROP`, node2 gets `000` and the policy counter show
 
 With iptables, an `ACCEPT` in `DOCKER-USER` let outside reach an unpublished port on a network that trusts `out0`. Try the same with nftables. Swarm is out, as the docs said:
 
-```text
+```console
 $ cat /etc/docker/daemon.json; docker info -f '{{.FirewallBackend.Driver}}'
 {
   "hosts": [
@@ -1882,7 +1882,7 @@ exit 1
 
 Now the network that trusts `out0` (`metrics`), and a second one that does not (`plain`), each with an nginx container:
 
-```text
+```console
 $ docker network create --subnet 10.62.0.0/24 -o com.docker.network.bridge.trusted_host_interfaces=out0 metrics >/dev/null; docker network create --subnet 10.63.0.0/24 plain >/dev/null; docker run -d --name app --network metrics nginx:alpine >/dev/null; docker run -d --name app2 --network plain nginx:alpine >/dev/null; sleep 1; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 10.62.0.2:80; nft list chain ip docker-bridges raw-PREROUTING
 000
 table ip docker-bridges {
@@ -1896,7 +1896,7 @@ table ip docker-bridges {
 
 outside gets `000`. `raw-PREROUTING` shows the trusted interface differently from iptables: one rule, with a set of the two interfaces that may send to `10.62.0.2`, `out0` and the network's own bridge. The `plain` container's rule names only its bridge. Accept the traffic in a table of your own, at `filter - 1`, before Docker:
 
-```text
+```console
 $ nft add table ip lab; nft add chain ip lab forward '{ type filter hook forward priority filter - 1; policy accept; }'; nft add rule ip lab forward iifname out0 ip daddr 10.62.0.2 tcp dport 80 counter accept; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 10.62.0.2:80; nft list chain ip lab forward; br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); nft list chain ip docker-bridges filter-forward-in__$br
 000
 table ip lab {
@@ -1918,7 +1918,7 @@ Still `000`. Your `accept` counted 3 packets, and then Docker's `UNPUBLISHED POR
 
 "To override Docker's `drop` rule, you must use a firewall mark" (from the docs). A firewall mark is a number the kernel attaches to a packet while it is on the host; any rule can set it and any later rule can read it. Tell the Engine which mark to accept with `bridge-accept-fwmark`, and restart:
 
-```text
+```console
 $ jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; docker start app app2 >/dev/null; br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); nft list chain ip docker-bridges filter-forward-in__$br
 table ip docker-bridges {
 	chain filter-forward-in__br-82369162bff2 {
@@ -1932,7 +1932,7 @@ table ip docker-bridges {
 
 `docker start` brings the two containers back: they have no restart policy, so the Engine's restart left them stopped. Docker wrote its table again at the restart, so the counters are back to 0, and each bridge's `in` chain now has a new second rule: `meta mark 0x00000001 ... accept comment "ALLOW FW MARK"`, before the `UNPUBLISHED PORT DROP`. Instead of accepting in your table, set the mark:
 
-```text
+```console
 $ nft flush chain ip lab forward; nft add rule ip lab forward iifname out0 tcp dport 80 counter meta mark set 1; sleep 1; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 10.62.0.2:80; ip netns exec outside curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 10.63.0.2:80; nft list chain ip lab forward
 200
 000
@@ -1946,7 +1946,7 @@ table ip lab {
 
 `meta mark set 1` sets the mark and gives no verdict, so the packet goes on to Docker's chain, which now accepts it: `200`. `nft flush chain` emptied the chain first, removing the `accept` rule. The new rule names no address, so it would mark port 80 traffic to both containers, yet `plain`'s answered `000`; and its 7 packets are all from the one connection to metrics (the handshake, the request, the acknowledgements and the close). None of the packets to `plain` reached it:
 
-```text
+```console
 $ nft list chain ip docker-bridges raw-PREROUTING
 table ip docker-bridges {
 	chain raw-PREROUTING {
@@ -2002,14 +2002,14 @@ func nftFwMark(val string) (string, error) {
 
 `strconv.ParseUint(markStr, 0, 32)` accepts decimal, `0x` hexadecimal and other Go number forms, up to 32 bits. A value with a `/` is a mark and a mask: only the bits in the mask are compared. The docs' example, `0x1/0x3`:
 
-```text
+```console
 $ jq '. + {"bridge-accept-fwmark": "0x1/0x3"}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; docker start app app2 >/dev/null; br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); nft list chain ip docker-bridges filter-forward-in__$br | grep MARK
 		meta mark & 0x00000003 == 0x00000001 counter packets 0 bytes 0 accept comment "ALLOW FW MARK"
 ```
 
 `meta mark & 0x00000003 == 0x00000001`: of the two lowest bits, the first must be set and the second clear; other bits are ignored. That lets the mark share the packet with other software that uses the higher bits. A value that is not a number is refused when the configuration is read, before anything starts:
 
-```text
+```console
 $ jq '. + {"bridge-accept-fwmark": "blue"}' /etc/docker/daemon.json > /root/bad.json; dockerd --validate --config-file /root/bad.json; echo exit $?
 unable to configure the Docker daemon with file /root/bad.json: merged configuration validation from file and command line flags failed: invalid bridge-accept-fwmark: invalid firewall mark "blue": strconv.ParseUint: parsing "blue": invalid syntax
 exit 1
@@ -2017,7 +2017,7 @@ exit 1
 
 The option is not only for nftables, though the docs only describe it there. With iptables, it becomes the first rule of `DOCKER-FORWARD`:
 
-```text
+```console
 $ jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; iptables -S DOCKER-FORWARD
 -N DOCKER-FORWARD
 -A DOCKER-FORWARD -m mark --mark 0x1 -j ACCEPT
@@ -2075,7 +2075,7 @@ explain: "A drop in raw-PREROUTING is final and comes first. A mark opens what D
 
 "With its nftables firewall backend enabled, Docker will not enable IP forwarding itself. It will report an error if forwarding is needed, but not already enabled" (from the docs). With forwarding off:
 
-```text
+```console
 $ jq 'del(."bridge-accept-fwmark")' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sysctl -w net.ipv4.ip_forward=0; sandbox-dockerd restart; echo exit $?; grep -m1 'failed to start daemon' <(tail -n 60 /var/log/dockerd.log)
 net.ipv4.ip_forward = 0
 dockerd exited as it started, three times. See: sandbox-dockerd logs
@@ -2102,7 +2102,7 @@ func checkIPv4Forwarding() error {
 
 It fails while creating the default `bridge` network, which is why the Engine cannot start at all. `ip-forward: false` turns the check off:
 
-```text
+```console
 $ jq '. + {"ip-forward": false}' /etc/docker/daemon.json > /root/daemon.json && cp /root/daemon.json /etc/docker/daemon.json; sandbox-dockerd restart; echo exit $?; sysctl net.ipv4.ip_forward; docker info 2>&1 | grep WARNING
 exit 0
 net.ipv4.ip_forward = 0
@@ -2126,7 +2126,7 @@ The docs also warn of a trap when migrating: "If you stop Docker to migrate to n
 
 Turn forwarding on and restore the default `daemon.json`:
 
-```text
+```console
 $ sysctl -w net.ipv4.ip_forward=1; sandbox-dockerd config-reset; docker info -f '{{.FirewallBackend.Driver}}'; nft list tables; grep -E 'nftables IPv[46] rules' /var/log/dockerd.log | tail -n 2
 net.ipv4.ip_forward = 1
 iptables

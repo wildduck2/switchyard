@@ -43,7 +43,7 @@ Node2's daemon checks the registry's certificate against the CA in certs.d, then
 
 You need a **CA**, and a certificate for the registry signed by it. In production the CA is your company's, or a public one such as Let's Encrypt, and the registry side is the same. In the lab, make one with `openssl`. First the CA:
 
-```text
+```console
 $ openssl req -quiet -x509 -newkey rsa:2048 -nodes -days 30 -keyout ca.key -out ca.crt -subj '/CN=Lab Registry CA'
 -----
 ```
@@ -53,7 +53,7 @@ $ openssl req -quiet -x509 -newkey rsa:2048 -nodes -days 30 -keyout ca.key -out 
 - **`-keyout ca.key -out ca.crt`**: the key, which signs certificates and must stay private, and the certificate, which you hand out.
 - **`-subj '/CN=Lab Registry CA'`** gives the name without asking. **`-quiet`** hides the progress dots; the `-----` line is all that's left of them.
 
-```text
+```console
 $ openssl x509 -in ca.crt -noout -subject -issuer -ext basicConstraints,keyUsage
 subject=CN=Lab Registry CA
 issuer=CN=Lab Registry CA
@@ -63,14 +63,14 @@ X509v3 Basic Constraints: critical
 
 Subject and issuer are the same, as for every root CA, and **`CA:TRUE`** under Basic Constraints marks it as one. There is no Key Usage extension, so `-ext keyUsage` printed nothing. Now the registry's key and a **certificate signing request** for it:
 
-```text
+```console
 $ openssl req -quiet -newkey rsa:2048 -nodes -keyout registry.key -out registry.csr -subj '/CN=node1'
 -----
 ```
 
 The CA signs the request. The certificate must name the host that clients use, in its **subject alternative names**: clients check the SAN, not the common name.
 
-```text
+```console
 $ printf 'subjectAltName=DNS:node1,DNS:localhost\n' > san.ext; openssl x509 -req -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out registry.crt -extfile san.ext
 Certificate request self-signature ok
 subject=CN=node1
@@ -82,7 +82,7 @@ subject=CN=node1
 
 `Certificate request self-signature ok` means the request was signed by the key it carries, so whoever made it holds the key. Check the result:
 
-```text
+```console
 $ openssl x509 -in registry.crt -noout -subject -issuer -ext subjectAltName; openssl verify -CAfile ca.crt registry.crt; ls
 subject=CN=node1
 issuer=CN=Lab Registry CA
@@ -100,7 +100,7 @@ san.ext
 
 `DNS:node1, DNS:localhost`, issued by the lab CA, and `openssl verify` accepts it. The name `node1` is the node's address on the lab network:
 
-```text
+```console
 $ getent hosts node1
 172.19.0.3        node1  node1
 ```
@@ -109,7 +109,7 @@ $ getent hosts node1
 
 Two variables turn TLS on: `http.tls.certificate` and `http.tls.key`. The registry still listens on 5000 inside the container; publish it on 5443:
 
-```text
+```console
 $ docker run -d --name secure -p 5443:5000 -v /root/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; docker logs secure 2>&1 | grep -o 'msg="[^"]*"'
 msg="No HTTP secret provided - generated random secret. This may cause problems with uploads if multiple registries are behind a load-balancer. To provide a shared secret, fill in http.secret in the configuration file or set the REGISTRY_HTTP_SECRET environment variable."
 msg="redis not configured"
@@ -130,7 +130,7 @@ Three new lines:
 
 A client that doesn't know the CA refuses the connection:
 
-```text
+```console
 $ curl -sS https://node1:5443/v2/; echo "exit $?"
 curl: (60) SSL certificate OpenSSL verify result: unable to get local issuer certificate (20)
 More details here: https://curl.se/docs/sslcerts.html
@@ -143,14 +143,14 @@ exit 60
 
 **`curl: (60)`** with `unable to get local issuer certificate`: the certificate is signed by a CA curl doesn't trust. Give it the CA:
 
-```text
+```console
 $ curl -s --cacert ca.crt https://node1:5443/v2/; echo
 {}
 ```
 
 The name has to match too. The same registry by its IP address:
 
-```text
+```console
 $ IP=$(getent hosts node1 | cut -d' ' -f1); curl -sS --cacert ca.crt https://$IP:5443/v2/; echo "exit $?"
 curl: (60) SSL: no alternative certificate subject name matches target IPv4 address '172.19.0.3'
 More details here: https://curl.se/docs/sslcerts.html
@@ -163,14 +163,14 @@ exit 60
 
 **`no alternative certificate subject name matches target IPv4 address`**: the SAN lists names, not `172.19.0.3`. A certificate for an address needs an `IP:` entry in its SAN. Plain HTTP to the TLS port:
 
-```text
+```console
 $ curl -s http://node1:5443/v2/; echo
 Client sent an HTTP request to an HTTPS server.
 ```
 
 Go's HTTP server, which the registry uses, answers plain HTTP on a TLS port with that sentence. The handshake, from `curl -v`:
 
-```text
+```console
 $ curl -sv --cacert ca.crt https://node1:5443/v2/ 2>&1 | grep -E '^\* (SSL connection|ALPN|Server certificate| +subject| +issuer| +subjectAltName|SSL certificate verify)'
 * ALPN: curl offers h2,http/1.1
 * SSL connection using TLSv1.3 / TLS_AES_128_GCM_SHA256 / X25519MLKEM768 / RSASSA-PSS
@@ -191,7 +191,7 @@ Why a port at all? A registry's name in an image reference must contain a `.` or
 
 The daemon, not the CLI, connects to registries, so it's the daemon that must trust the CA. `node1` is not a loopback address, so the daemon checks the certificate:
 
-```text
+```console
 $ docker tag busybox node1:5443/team/base:1; docker push node1:5443/team/base:1
 The push refers to repository [node1:5443/team/base]
 55d2dadd4bbc: Unavailable
@@ -204,14 +204,14 @@ failed to do request: Head "https://node1:5443/v2/team/base/blobs/sha256:d248286
 
 On Linux, the certificate root is `/etc/docker/certs.d/`. Rootless Docker uses `~/.config/docker/certs.d`, and Docker Desktop takes client certificates from `~/.docker/certs.d` on your computer and copies them into its VM. Name the directory after the host alone:
 
-```text
+```console
 $ mkdir -p /etc/docker/certs.d/node1; cp ca.crt /etc/docker/certs.d/node1/; docker push -q node1:5443/team/base:1
 failed to do request: Head "https://node1:5443/v2/team/base/blobs/sha256:d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927": tls: failed to verify certificate: x509: certificate signed by unknown authority
 ```
 
 The same error. The registry's name is `node1:5443`, port included, so the directory must be too:
 
-```text
+```console
 $ mv /etc/docker/certs.d/node1 /etc/docker/certs.d/node1:5443; ls /etc/docker/certs.d/node1:5443; docker push -q node1:5443/team/base:1
 ca.crt
 node1:5443/team/base:1
@@ -222,7 +222,7 @@ node1:5443/team/base:1
 
 That push worked, with no reload and no restart: the daemon reads the directory when it connects. Any name ending in `.crt` counts:
 
-```text
+```console
 $ mv /etc/docker/certs.d/node1:5443/ca.crt /etc/docker/certs.d/node1:5443/lab-ca.crt; docker push -q node1:5443/team/base:1
 node1:5443/team/base:1
 
@@ -232,7 +232,7 @@ node1:5443/team/base:1
 
 A CA named `.cert` doesn't:
 
-```text
+```console
 $ mv /etc/docker/certs.d/node1:5443/lab-ca.crt /etc/docker/certs.d/node1:5443/ca.cert; docker push -q node1:5443/team/base:1
 failed to load X509 key pair: tls: found a certificate rather than a key in the PEM for the private key
 ```
@@ -245,7 +245,7 @@ The CA in `certs.d` is trusted for this registry only, not for every site the no
 
 The registry can also ask the client for a certificate, so that only machines holding one signed by your CA can connect at all. Issue one for the daemon, with **`extendedKeyUsage=clientAuth`**, the purpose a client certificate needs:
 
-```text
+```console
 $ openssl req -quiet -newkey rsa:2048 -nodes -keyout client.key -out client.csr -subj '/CN=node1-daemon'; printf 'extendedKeyUsage=clientAuth\n' > client.ext; openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out client.cert -extfile client.ext; openssl x509 -in client.cert -noout -subject -ext extendedKeyUsage
 -----
 Certificate request self-signature ok
@@ -257,7 +257,7 @@ X509v3 Extended Key Usage:
 
 The setting is `http.tls.clientcas`, a list of CA files. The docs' rule for lists is to put the index in the variable name, as in `REGISTRY_HTTP_TLS_LETSENCRYPT_HOSTS_0`:
 
-```text
+```console
 $ docker run -d --name mtls0 -v /root/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_HTTP_TLS_CLIENTCAS_0=/certs/ca.crt registry:3 >/dev/null; sleep 2; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' mtls0; docker logs mtls0 2>&1 | tail -1 | grep -o 'level=.*msg="[^"]*"'
 exited 1
 level=fatal msg="open : no such file or directory"
@@ -289,7 +289,7 @@ The registry **exited with 1**: `open : no such file or directory`, an empty pat
 
 For a list of plain strings there is no rest of the path: `path[1:]` is empty, and nothing in `overwriteFields` handles a string with an empty path, so the new element stays `""`. A whole list as a YAML value works, because the parser unmarshals the value into the field:
 
-```text
+```console
 $ docker rm -f secure >/dev/null; docker run -d --name secure -p 5443:5000 -v /root/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e 'REGISTRY_HTTP_TLS_CLIENTCAS=[/certs/ca.crt]' -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; curl -sS --cacert ca.crt https://node1:5443/v2/; echo "exit $?"; curl -s --cacert ca.crt --cert client.cert --key client.key https://node1:5443/v2/; echo
 curl: (55) OpenSSL SSL_read: OpenSSL/3.5.8: error:0A00045C:SSL routines::tlsv13 alert certificate required, errno 0
 exit 55
@@ -298,14 +298,14 @@ exit 55
 
 `'REGISTRY_HTTP_TLS_CLIENTCAS=[/certs/ca.crt]'` started the registry. `curl` without a certificate gets **`tlsv13 alert certificate required`** (exit 55); with `--cert client.cert --key client.key` it gets `{}`. The daemon needs the pair too:
 
-```text
+```console
 $ mv /etc/docker/certs.d/node1:5443/ca.cert /etc/docker/certs.d/node1:5443/ca.crt; docker push -q node1:5443/team/base:1
 failed to do request: Head "https://node1:5443/v2/team/base/blobs/sha256:55d2dadd4bbc7132e31b89f47d8f7cc517cac013563328b707c933d42c4a2c07": remote error: tls: certificate required
 ```
 
 **`remote error: tls: certificate required`**. Put the client pair in the registry's `certs.d` directory, as `client.cert` and `client.key`:
 
-```text
+```console
 $ cp client.cert client.key /etc/docker/certs.d/node1:5443/; ls /etc/docker/certs.d/node1:5443; docker push -q node1:5443/team/base:1
 ca.crt
 client.cert
@@ -324,7 +324,7 @@ The directory now holds the three files the docs' layout shows:
 
 The registry logged each refused handshake:
 
-```text
+```console
 $ docker logs secure 2>&1 | grep -c 'tls: '; docker logs secure 2>&1 | grep -o 'http: TLS handshake error from [0-9.]*:[0-9]*: .*' | sed 's/:[0-9]*: /: /' | sort | uniq -c
 3
       3 http: TLS handshake error from 172.19.0.3: tls: client didn't provide a certificate
@@ -362,7 +362,7 @@ explain: "For a list of strings, give the whole list as a YAML value. An index a
 
 The simplest authentication is a file of users and password hashes, as Apache's `htpasswd` makes them. "The only supported password format is `bcrypt`. Entries with other hash types are ignored" (from the docs), so always pass `-B`:
 
-```text
+```console
 $ htpasswd -Bbn ci ship-it-19 | tee auth/htpasswd
 ci:$2y$05$HbHTpBGF9MOVYNyIXUXN3uLbp5gon6IS3IY7JONgNp0GixwT77ogu
 ```
@@ -372,7 +372,7 @@ ci:$2y$05$HbHTpBGF9MOVYNyIXUXN3uLbp5gon6IS3IY7JONgNp0GixwT77ogu
 
 Three more variables name the method, the **realm** the client is told about, and the file. Mount the directory, read-only:
 
-```text
+```console
 $ docker run -d --name secure --restart unless-stopped -p 5443:5000 -v /root/lab/reg/tls:/certs:ro -v /root/lab/reg/auth:/auth:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; curl -si --cacert tls/ca.crt https://node1:5443/v2/ | tr -d '\r'; echo
 HTTP/2 401
 content-type: application/json
@@ -386,7 +386,7 @@ date: Mon, 05 Oct 2026 03:55:08 GMT
 
 **`HTTP/2 401`**, with **`www-authenticate: Basic realm="lab"`**: the challenge that tells a client to send a user and password with HTTP Basic authentication. The body is the registry's error, `UNAUTHORIZED`. The docs warn: "Only use the `htpasswd` authentication scheme with TLS configured, since basic authentication sends passwords as part of the HTTP header."
 
-```text
+```console
 $ curl -s --cacert tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/; echo; for u in ci:wrong nobody:x; do curl -s -o /dev/null -w "$u %{http_code}\n" --cacert tls/ca.crt -u $u https://node1:5443/v2/; done
 {}
 ci:wrong 401
@@ -395,7 +395,7 @@ nobody:x 401
 
 The right password gets `{}`; a wrong password and an unknown user both get `401`. The log tells them apart:
 
-```text
+```console
 $ docker logs secure 2>&1 | grep -v '^172\.' | grep -v 'msg="\(response completed\|redis not\|using \|providing\|debug server\|Starting\|listening\|restricting\|No HTTP\)' | cut -c1-400
 time="2026-10-05T03:55:08.097539257Z" level=warning msg="error authorizing context: basic authentication challenge for realm \"lab\": invalid authorization credential" environment=development go.version=go1.26.8 http.request.host="node1:5443" http.request.id=01a10a33-79bf-783b-af18-4af1eeac181f http.request.method=GET http.request.remoteaddr="172.19.0.3:35690" http.request.uri=/v2/ http.request.us
 time="2026-10-05T03:55:08.117092007Z" level=info msg="authorized request" auth.user.name=ci environment=development go.version=go1.26.8 http.request.host="node1:5443" http.request.id=01a10a33-79d1-786e-bdf4-d950841ccbd9 http.request.method=GET http.request.remoteaddr="172.19.0.3:35700" http.request.uri=/v2/ http.request.useragent=curl/8.22.0 instance.id=01a10a33-71eb-723a-87c0-eddcb7659ff4 service
@@ -441,7 +441,7 @@ An unknown user is still compared against a dummy hash, so a wrong user takes as
 
 The daemon sends a password only if the CLI gives it one:
 
-```text
+```console
 $ docker push node1:5443/team/base:1
 The push refers to repository [node1:5443/team/base]
 55d2dadd4bbc: Unavailable
@@ -450,7 +450,7 @@ push access denied, repository does not exist or may require authorization: auth
 
 **`no basic auth credentials`**: the CLI had no login for `node1:5443`. A wrong password is refused at login, before anything is stored:
 
-```text
+```console
 $ echo wrong | docker login node1:5443 -u ci --password-stdin; echo "exit $?"
 Error response from daemon: login attempt to https://node1:5443/v2/ failed with status: 401 Unauthorized
 exit 1
@@ -458,7 +458,7 @@ exit 1
 
 The right one:
 
-```text
+```console
 $ echo ship-it-19 | docker login node1:5443 -u ci --password-stdin
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
@@ -470,7 +470,7 @@ Login Succeeded
 
 Logged in, with a warning that the password is stored unencrypted:
 
-```text
+```console
 $ cat ~/.docker/config.json; echo; jq -r '.auths["node1:5443"].auth' ~/.docker/config.json | base64 -d; echo
 {
 	"auths": {
@@ -484,7 +484,7 @@ ci:ship-it-19
 
 `auth` is base64 of `ci:ship-it-19`, readable by anyone who can read the file. *Credential helpers* below removes it. The push now works:
 
-```text
+```console
 $ docker push -q node1:5443/team/base:1
 node1:5443/team/base:1
 
@@ -496,7 +496,7 @@ node1:5443/team/base:1
 
 The docs say "The `htpasswd` file is loaded once, at startup". Add two users to the running registry, one with an MD5 hash (`-m`) and one with bcrypt, and watch the file's inode:
 
-```text
+```console
 $ docker inspect -f '{{.RestartCount}} {{.State.StartedAt}}' secure; ls -i auth/htpasswd; htpasswd -bm auth/htpasswd old md5-pass-19; htpasswd -Bb auth/htpasswd reader read-only-19; ls -i auth/htpasswd; cut -c1-12 auth/htpasswd
 0 2026-10-05T03:55:05.950332381Z
   14489 auth/htpasswd
@@ -511,7 +511,7 @@ reader:$2y$0
 
 `RestartCount` 0, and the same inode `14489` before and after: `htpasswd` wrote into the file instead of replacing it. Now try all three users:
 
-```text
+```console
 $ for u in old:md5-pass-19 reader:read-only-19 ci:ship-it-19; do curl -s -o /dev/null -w "${u%%:*} %{http_code}\n" --cacert tls/ca.crt -u $u https://node1:5443/v2/; done; docker inspect -f '{{.RestartCount}} {{.State.StartedAt}}' secure
 old 401
 reader 200
@@ -551,7 +551,7 @@ ci 200
 
 So the docs' "loaded once, at startup" is out of date for 3.1.2. Mount the directory rather than the file: a tool that replaces the file with a new one, instead of writing into it, would leave a single-file bind mount showing the old one. The MD5 user's failure is an `error` in the log:
 
-```text
+```console
 $ docker logs secure 2>&1 | grep 'username=old' | grep -o 'level=[a-z]* msg="[^"]*"\|error="[^"]*"'
 level=error msg="error authenticating user"
 error="crypto/bcrypt: hashedSecret too short to be a bcrypted password"
@@ -563,7 +563,7 @@ error="crypto/bcrypt: hashedSecret too short to be a bcrypted password"
 
 htpasswd knows who you are, not what you may do:
 
-```text
+```console
 $ echo read-only-19 | docker login node1:5443 -u reader --password-stdin >/dev/null; docker tag busybox node1:5443/reader/was-here:1; docker push -q node1:5443/reader/was-here:1 >/dev/null && echo pushed; curl -s --cacert tls/ca.crt -u reader:read-only-19 https://node1:5443/v2/_catalog; echo
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
@@ -580,7 +580,7 @@ pushed
 
 The docs: "If the file is invalid, the registry will display an error and will not start." Break the file while the registry runs:
 
-```text
+```console
 $ printf 'not a valid line\n' > auth/htpasswd; docker inspect -f '{{.State.Status}}' secure; curl -s -w ' %{http_code}\n' --cacert tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/
 running
  400
@@ -588,7 +588,7 @@ running
 
 Still `running`, and the request gets an empty **`400`**. Restart it with the broken file:
 
-```text
+```console
 $ docker restart secure >/dev/null; sleep 2; docker inspect -f '{{.State.Status}}' secure; curl -s -w ' %{http_code}\n' --cacert tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/; docker logs secure 2>&1 | grep 'level=error' | tail -1 | grep -o 'msg="[^"]*"\|err.message="[^"]*"\|error="[^"]*"'
 running
  400
@@ -603,14 +603,14 @@ It starts anyway, and the error appears in the log only when a request comes in:
 
 Fix the file and it works again, still without a restart:
 
-```text
+```console
 $ htpasswd -Bbn ci ship-it-19 > auth/htpasswd; curl -s -w ' %{http_code}\n' --cacert tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/
 {} 200
 ```
 
 A **missing** file is different: "the file will be created and provisioned with a default user and automatically generated password" (from the docs):
 
-```text
+```console
 $ mkdir prov; docker run -d --name prov -v /root/lab/reg/prov:/auth -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null; sleep 2; docker logs prov 2>&1 | grep 'htpasswd is missing' | sed 's/password=[^ ]*/password=<random>/' | grep -o 'level=.*user=docker'; cut -c1-11 prov/htpasswd; echo
 level=warning msg="htpasswd is missing, provisioning with default user" environment=development go.version=go1.26.8 instance.id=01a10a33-84cd-702c-a771-c25efd463489 password=<random> service=registry user=docker
 docker:$2a$
@@ -648,7 +648,7 @@ explain: "The docs' 'loaded once, at startup' is out of date."
 
 Logging out removes the login from `config.json`:
 
-```text
+```console
 $ docker logout node1:5443; cat ~/.docker/config.json; echo
 Removing login credentials for node1:5443
 {
@@ -658,7 +658,7 @@ Removing login credentials for node1:5443
 
 A **credential helper** keeps the secret somewhere else. *The client's configuration and credentials* in [[contexts-api-and-plugins]] lists the protocol: a program called `docker-credential-<name>`, run with one argument (`store`, `get`, `erase` or `list`) and talking JSON on standard input and output. To see when the CLI calls one, this helper logs each call to `helper.log` and keeps the logins in `creds.json`:
 
-```text
+```console
 $ cat /usr/local/bin/docker-credential-lab
 #!/usr/bin/env python3
 # docker-credential-lab: keeps logins in a JSON file, and logs every call
@@ -691,7 +691,7 @@ with open(STORE, 'w') as f:
 
 Name it in `credsStore`, and log in:
 
-```text
+```console
 $ echo '{"credsStore": "lab"}' > ~/.docker/config.json; echo ship-it-19 | docker login node1:5443 -u ci --password-stdin; cat ~/.docker/config.json; echo
 Login Succeeded
 {
@@ -704,7 +704,7 @@ Login Succeeded
 
 No warning this time, and `config.json` keeps only an empty entry for `node1:5443`, so the CLI knows there is a login, plus `"credsStore": "lab"`. The call and the stored login:
 
-```text
+```console
 $ cat helper.log; cat creds.json; echo
 store node1:5443
 {"node1:5443": {"Username": "ci", "Secret": "ship-it-19"}}
@@ -712,14 +712,14 @@ store node1:5443
 
 One `store`, with the server, user and secret on standard input. A push:
 
-```text
+```console
 $ : > helper.log; docker push -q node1:5443/team/base:1 >/dev/null; cat helper.log
 get node1:5443
 ```
 
 One `get`: the CLI asked the helper for the password and passed it to the daemon. A pull and a build that pulls:
 
-```text
+```console
 $ docker rmi node1:5443/team/base:1 >/dev/null; : > helper.log; docker pull -q node1:5443/team/base:1; printf 'FROM node1:5443/team/base:1\nRUN true\n' | docker build -q --pull -t lab/from-secure - >/dev/null; cat helper.log
 node1:5443/team/base:1
 get node1:5443
@@ -728,7 +728,7 @@ get node1:5443
 
 A `get` for each. The helper also answers by hand:
 
-```text
+```console
 $ docker-credential-lab list; echo; echo node1:5443 | docker-credential-lab get; echo nowhere:1 | docker-credential-lab get; echo "exit $?"
 {"node1:5443": "ci"}
 
@@ -759,7 +759,7 @@ func Get(program ProgramFunc, serverURL string) (*credentials.Credentials, error
 
 Log out:
 
-```text
+```console
 $ : > helper.log; docker logout node1:5443; cat helper.log; cat ~/.docker/config.json; echo; cat creds.json; echo
 Removing login credentials for node1:5443
 erase node1:5443
@@ -790,7 +790,7 @@ erase https://node1:5443
 
 `config.json` keeps `credsStore`, and `creds.json` is empty. **`credHelpers`** chooses a helper per registry instead of one for all:
 
-```text
+```console
 $ echo '{"credHelpers": {"node1:5443": "lab"}}' > ~/.docker/config.json; echo ship-it-19 | docker login node1:5443 -u ci --password-stdin; cat ~/.docker/config.json; echo
 Login Succeeded
 {
@@ -854,7 +854,7 @@ func DetectDefaultStore(customStore string) string {
 
 So the CLI looks for the program **`pass`**, and then needs **`docker-credential-pass`** on the `PATH` as well; without `pass` it wants `docker-credential-secretservice`. The node has none of them, so a login with no `config.json` falls back to the file:
 
-```text
+```console
 $ docker logout node1:5443 >/dev/null; rm ~/.docker/config.json; command -v pass docker-credential-pass docker-credential-secretservice; echo ship-it-19 | docker login node1:5443 -u ci --password-stdin 2>&1 | head -2; jq -c . ~/.docker/config.json; docker logout node1:5443 >/dev/null; rm ~/.docker/config.json
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
@@ -863,7 +863,7 @@ WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
 
 `command -v` printed nothing, and the login wrote `auth` into `config.json`. Install `pass` and the helper from the `docker-credential-helpers` releases ("You can download the helpers from the `docker-credential-helpers` releases page", from the docs):
 
-```text
+```console
 $ apk add -q --no-cache pass; A=$(docker version -f '{{.Server.Arch}}'); curl -fsSL -o /usr/local/bin/docker-credential-pass https://github.com/docker/docker-credential-helpers/releases/download/v0.9.9/docker-credential-pass-v0.9.9.linux-$A; chmod +x /usr/local/bin/docker-credential-pass; docker-credential-pass version; command -v pass
 docker-credential-pass (github.com/docker/docker-credential-helpers) v0.9.9
 /usr/bin/pass
@@ -871,7 +871,7 @@ docker-credential-pass (github.com/docker/docker-credential-helpers) v0.9.9
 
 `docker version -f '{{.Server.Arch}}'` gives `arm64` here and `amd64` on most PCs, the same words the release file names use. `pass` keeps each secret in a file encrypted with **GPG**, so it needs a GPG key and a store initialized for it:
 
-```text
+```console
 $ gpg --batch --passphrase '' --quick-gen-key lab-user default default never 2>&1; pass init lab-user
 gpg: directory '/root/.gnupg' created
 gpg: /root/.gnupg/trustdb.gpg: trustdb created
@@ -886,7 +886,7 @@ Password store initialized for lab-user
 
 Log in with no `config.json` at all:
 
-```text
+```console
 $ echo ship-it-19 | docker login node1:5443 -u ci --password-stdin; cat ~/.docker/config.json; echo
 Login Succeeded
 {
@@ -907,7 +907,7 @@ No warning, and the CLI wrote **`"credsStore": "pass"`** by itself. The detectio
 
 Where the secret went:
 
-```text
+```console
 $ find ~/.password-store -name '*.gpg'; echo bm9kZTE6NTQ0Mw== | base64 -d; echo
 /root/.password-store/docker-credential-helpers/bm9kZTE6NTQ0Mw==/ci.gpg
 node1:5443
@@ -915,7 +915,7 @@ node1:5443
 
 `docker-credential-helpers/<server in base64>/<user>.gpg`: `bm9kZTE6NTQ0Mw==` is `node1:5443`.
 
-```text
+```console
 $ pass show docker-credential-helpers/bm9kZTE6NTQ0Mw==/ci; echo; docker-credential-pass list; echo
 ship-it-19
 {"node1:5443":"ci"}
@@ -923,14 +923,14 @@ ship-it-19
 
 `pass show` decrypts it with the GPG key, and `docker-credential-pass list` answers like any helper. The password is encrypted on disk, but anyone who can use the GPG key, here root with no passphrase, can read it. Pushes work as before:
 
-```text
+```console
 $ docker push -q node1:5443/team/base:1
 node1:5443/team/base:1
 ```
 
 Logging out removes the file from the store:
 
-```text
+```console
 $ docker logout node1:5443; find ~/.password-store -name '*.gpg' | wc -l
 Removing login credentials for node1:5443
 0
@@ -966,7 +966,7 @@ In CI, writing a login to disk at all is often unwanted. The CLI also reads logi
 	return envStore
 ```
 
-```text
+```console
 $ rm ~/.docker/config.json; A=$(printf ci:ship-it-19 | base64); C=$(jq -nc --arg a $A '{auths: {"node1:5443": {auth: $a}}}'); echo $C; DOCKER_AUTH_CONFIG=$C docker push -q node1:5443/team/base:1; DOCKER_AUTH_CONFIG=$C docker logout node1:5443; ls ~/.docker
 {"auths":{"node1:5443":{"auth":"Y2k6c2hpcC1pdC0xOQ=="}}}
 node1:5443/team/base:1

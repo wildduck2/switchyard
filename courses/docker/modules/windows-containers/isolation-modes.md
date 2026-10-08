@@ -205,7 +205,7 @@ There is no `Error response from daemon` here: the CLI knows which OS each flag 
 
 The `docker run` reference shows how a 2 GB limit looks from inside each mode. With process isolation, "Windows reports the full memory of the host system, not the limit to applications running inside the container" (from the docs, cut to the first line):
 
-```text
+```console
 PS C:\> docker run -it -m 2GB --isolation=process microsoft/nanoserver powershell Get-ComputerInfo *memory*
 
 CsTotalPhysicalMemory      : 17064509440
@@ -214,7 +214,7 @@ CsTotalPhysicalMemory      : 17064509440
 
 With Hyper-V isolation, "Windows creates a utility VM that is big enough to hold the memory limit, plus the minimal OS needed to host the container. That size is reported as "Total Physical Memory."":
 
-```text
+```console
 PS C:\> docker run -it -m 2GB --isolation=hyperv microsoft/nanoserver powershell Get-ComputerInfo *memory*
 
 CsTotalPhysicalMemory      : 2683355136
@@ -227,7 +227,7 @@ About 17 GB, the host's memory, against about 2.7 GB, the VM's. An app that size
 
 `--device` takes a device interface class on Windows, `class/` and a GUID. The reference's example makes all COM ports visible:
 
-```text
+```console
 PS C:\> docker run --device=class/86E0D1E0-8089-11D0-9CE4-08003E301F73 mcr.microsoft.com/windows/servercore:ltsc2019
 ```
 

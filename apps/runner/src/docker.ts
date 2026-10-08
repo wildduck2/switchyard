@@ -279,6 +279,50 @@ export function demux(buf: Buffer) {
   return { stdout: Buffer.concat(out).toString(), stderr: Buffer.concat(err).toString() }
 }
 
+/**
+ * Demultiplexes Docker's stream framing a chunk at a time, for a followed log.
+ *
+ * `demux` needs the whole buffer at once. A followed stream arrives in pieces that can split a
+ * frame header, its payload or a line, so this holds the remainder back until the rest turns up
+ * and hands out only the lines that are complete.
+ */
+export function streamDemux() {
+  const MAX_LINE = 4096
+  let buf = Buffer.alloc(0)
+  let partial = ""
+  const lines = (text: string) => text.split("\n").map((l) => l.replace(/\r/g, "").trimEnd())
+  return {
+    push(chunk: Uint8Array): string[] {
+      buf = Buffer.concat([buf, Buffer.from(chunk)])
+      let i = 0
+      let text = ""
+      while (i + 8 <= buf.length) {
+        const size = buf.readUInt32BE(i + 4)
+        if (i + 8 + size > buf.length) break
+        text += buf.subarray(i + 8, i + 8 + size).toString()
+        i += 8 + size
+      }
+      buf = buf.subarray(i)
+      if (!text) return []
+      const parts = lines(partial + text)
+      partial = parts.pop() ?? ""
+      // A writer that advances with \r alone, as a progress bar does, sends no newline at all, so
+      // the pending line would grow for as long as it runs. Hand it over at a sane width instead.
+      if (partial.length > MAX_LINE) {
+        parts.push(partial)
+        partial = ""
+      }
+      return parts.filter(Boolean)
+    },
+    /** whatever is left when the stream ends */
+    rest(): string[] {
+      const last = partial.replace(/\r/g, "").trimEnd()
+      partial = ""
+      return last ? [last] : []
+    },
+  }
+}
+
 export interface TarEntry {
   /** relative path inside the archive, with "/" separators */
   name: string

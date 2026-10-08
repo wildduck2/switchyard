@@ -3,8 +3,27 @@ import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 
 import { cn } from "@/lib/utils"
+import { useScrollable } from "@/lib/use-scrollable"
 import { CodeBlock } from "./code-block"
 import { ModuleLinksContext, remarkModuleLinks } from "./module-links"
+
+/**
+ * A markdown table, in a wrapper that scrolls when the table is wider than the column it sits in.
+ *
+ * A named component rather than an inline renderer because it holds a hook. Cells are not
+ * focusable, so without the wrapper taking focus the columns past the edge cannot be reached.
+ */
+function MdTable({ children }: { children?: ReactNode }) {
+  const scroll = useScrollable<HTMLDivElement>("Table")
+  return (
+    <div
+      {...scroll}
+      className="my-5 overflow-x-auto rounded-lg border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+    >
+      <table className="w-full border-collapse text-sm">{children}</table>
+    </div>
+  )
+}
 
 const slug = (children: ReactNode) =>
   String(Array.isArray(children) ? children.join("") : children)
@@ -43,11 +62,7 @@ const components: Components = {
   },
   blockquote: ({ children }) => <blockquote className="my-4 border-s-2 ps-4 text-muted-foreground">{children}</blockquote>,
   hr: () => <hr className="my-8" />,
-  table: ({ children }) => (
-    <div className="my-5 overflow-x-auto rounded-lg border">
-      <table className="w-full border-collapse text-sm">{children}</table>
-    </div>
-  ),
+  table: MdTable,
   thead: ({ children }) => <thead className="bg-muted/50">{children}</thead>,
   th: ({ children }) => <th className="border-b px-3 py-2 text-start font-semibold whitespace-nowrap">{children}</th>,
   td: ({ children }) => <td className="border-b px-3 py-2 align-top [tr:last-child_&]:border-0">{children}</td>,

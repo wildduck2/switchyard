@@ -57,7 +57,7 @@ Every flag in this lesson becomes a value in the container's cgroup ([[under-the
 
 ### What this kernel supports
 
-```text
+```console
 $ docker info --format 'NCPU={{.NCPU}} MemTotal={{.MemTotal}} Cgroup v{{.CgroupVersion}}'; docker info --format '{{json .}}' | jq -c '{MemoryLimit, SwapLimit, OomKillDisable, CpuCfsPeriod, CpuCfsQuota, CPUShares, CPUSet, PidsLimit}'
 NCPU=4 MemTotal=2068389888 Cgroup v2
 {"MemoryLimit":true,"SwapLimit":true,"OomKillDisable":false,"CpuCfsPeriod":true,"CpuCfsQuota":true,"CPUShares":true,"CPUSet":true,"PidsLimit":true}
@@ -73,7 +73,7 @@ NCPU=4 MemTotal=2068389888 Cgroup v2
 
 ### -m sets a hard limit
 
-```text
+```console
 $ docker run -d --name limited -m 64m nginx:alpine > /dev/null; sleep 1; docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.PIDs}}' limited
 NAME      MEM USAGE / LIMIT   MEM %     PIDS
 limited   4.723MiB / 64MiB    7.38%     5
@@ -82,7 +82,7 @@ limited   4.723MiB / 64MiB    7.38%     5
 - **`4.723MiB / 64MiB`**: usage against the limit. **`7.38%`** of the limit, not of the host.
 - **`5`** processes: nginx's master and its workers.
 
-```text
+```console
 $ docker run --rm -m 64m alpine:3.22 sh -c 'free -m | head -3; cat /sys/fs/cgroup/memory.max'
               total        used        free      shared  buff/cache   available
 Mem:           1973         660         181          32        1132        1193
@@ -93,7 +93,7 @@ Swap:          1024         209         815
 - **`free`** shows the **host's** memory and swap, not 64 MiB: "Inside the container, tools like free report the host's available swap, not what's available inside the container" (from the docs). The same holds for memory.
 - **`67108864`**: the container's own `memory.max`, 64 × 1024 × 1024, is the real limit. Programs that size themselves from `/proc/meminfo` instead of the cgroup guess wrong.
 
-```text
+```console
 $ docker run --rm -m 4m alpine:3.22 true; docker run --rm -m 64 alpine:3.22 true; docker run --rm -m 64x alpine:3.22 true
 docker: Error response from daemon: Minimum memory limit allowed is 6MB
 
@@ -114,7 +114,7 @@ Run 'docker run --help' for more information
 
 ### The OOM killer
 
-```text
+```console
 $ docker run --name oom -m 32m --memory-swap 32m alpine:3.22 tail /dev/zero; echo "exit $?"; docker inspect -f '{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}}' oom
 exit 137
 exited true 137
@@ -123,7 +123,7 @@ exited true 137
 - **`exit 137`**: 128 + 9, SIGKILL.
 - **`exited true 137`**: `.State.OOMKilled` says why.
 
-```text
+```console
 $ sleep 1; since=$(date +%s); docker run --name oom2 -m 32m --memory-swap 32m alpine:3.22 tail /dev/zero; id=$(docker inspect -f '{{.Id}}' oom2); sleep 1; docker events --since $since --until $(date +%s) --filter container=$id --format '{{.Action}} {{index .Actor.Attributes "exitCode"}}'
 create
 attach
@@ -134,7 +134,7 @@ die 137
 
 The events: **`create`**, **`attach`**, **`start`**, then **`oom`**, then **`die 137`**.
 
-```text
+```console
 $ docker run --rm -m 32m --memory-swap 32m alpine:3.22 sh -c 'tail /dev/zero; echo "tail ended with $?"; cat /sys/fs/cgroup/memory.events'
 Killed
 tail ended with 137
@@ -152,7 +152,7 @@ The kernel kills one process in the cgroup, not necessarily the container:
 - **`tail ended with 137`**: the shell, PID 1, survived and went on.
 - **`max 37`**: the number of times usage hit `memory.max`. **`oom 1`**, **`oom_kill 1`**: one OOM, one process killed.
 
-```text
+```console
 $ docker run --name surv -m 32m --memory-swap 32m alpine:3.22 sh -c 'tail /dev/zero; echo "tail ended with $?"'; echo "exit $?"; docker inspect -f '{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}}' surv
 Killed
 tail ended with 137
@@ -190,7 +190,7 @@ explain: "137 is 128 + 9, a SIGKILL. With `OOMKilled` true, the kernel's OOM kil
 
 Each case, in the files the kernel uses:
 
-```text
+```console
 $ for sw in 64m 128m -1 0 none; do if [ $sw = none ]; then o=''; else o="--memory-swap $sw"; fi; docker run --rm -m 64m $o alpine:3.22 sh -c "printf '%-22s max=%-9s swap.max=%s\n' '-m 64m $o' \$(cat /sys/fs/cgroup/memory.max) \$(cat /sys/fs/cgroup/memory.swap.max)"; done
 -m 64m --memory-swap 64m max=67108864  swap.max=0
 -m 64m --memory-swap 128m max=67108864  swap.max=67108864
@@ -204,7 +204,7 @@ $ for sw in 64m 128m -1 0 none; do if [ $sw = none ]; then o=''; else o="--memor
 - **`swap.max=max`** for `-1`.
 - **`swap.max=67108864`** for `0` and for no flag at all: as much swap as memory, **the default**.
 
-```text
+```console
 $ docker run --rm --memory-swap 128m alpine:3.22 true; docker run --rm -m 64m --memory-swap 32m alpine:3.22 true
 docker: Error response from daemon: You should always set the Memory limit when using Memoryswap limit, see usage
 
@@ -218,7 +218,7 @@ The two refusals: `--memory-swap` without `-m`, and a total smaller than the mem
 
 What the default means for an application:
 
-```text
+```console
 $ docker run --rm -m 32m alpine:3.22 sh -c 'x=$(yes | head -c 20000000); echo survived ${#x}; grep -H . /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.swap.peak'; docker run --rm -m 32m --memory-swap 32m alpine:3.22 sh -c 'x=$(yes | head -c 20000000); echo survived ${#x}'; echo "exit $?"
 survived 19999999
 /sys/fs/cgroup/memory.peak:33554432
@@ -250,7 +250,7 @@ explain: "With `--memory-swap` unset, the container may swap as much as its memo
 
 The reservation "Allows you to specify a soft limit smaller than --memory which is activated when Docker detects contention or low memory on the host machine" (from the docs).
 
-```text
+```console
 $ docker run --rm -m 64m --memory-reservation 32m alpine:3.22 cat /sys/fs/cgroup/memory.low; docker run --rm -m 64m --memory-reservation 128m alpine:3.22 true
 33554432
 docker: Error response from daemon: Minimum memory limit can not be less than memory reservation limit, see usage
@@ -263,7 +263,7 @@ Run 'docker run --help' for more information
 
 ### Flags cgroup v2 drops
 
-```text
+```console
 $ docker run --rm --memory-swappiness 0 alpine:3.22 true; docker run --rm -m 64m --oom-kill-disable alpine:3.22 true; docker run --rm --kernel-memory 64m alpine:3.22 true
 WARNING: Your kernel does not support memory swappiness capabilities or the cgroup is not mounted. Memory swappiness discarded.
 WARNING: Your kernel does not support OomKillDisable. OomKillDisable discarded.
@@ -280,7 +280,7 @@ All three still start the container. Read the warnings.
 
 When the **host** runs out of memory, the kernel picks a victim by score; `oom_score_adj`, from −1000 to 1000, moves a process up or down that list.
 
-```text
+```console
 $ docker run --rm alpine:3.22 cat /proc/1/oom_score_adj; docker run --rm --oom-score-adj 500 alpine:3.22 cat /proc/1/oom_score_adj; docker run --rm --oom-score-adj 1001 alpine:3.22 true
 0
 500
@@ -293,7 +293,7 @@ Run 'docker run --help' for more information
 - **`500`** with `--oom-score-adj 500`: a preferred victim.
 - **`range for oom score adj is [-1000, 1000]`**.
 
-```text
+```console
 $ docker run -d --name web --oom-score-adj 300 nginx:alpine > /dev/null; sleep 1; for p in $(pidof dockerd containerd containerd-shim-runc-v2) $(docker inspect -f '{{.State.Pid}}' web); do printf '%-24s %s\n' "$(cat /proc/$p/comm)" "$(cat /proc/$p/oom_score_adj)"; done
 dockerd                  0
 containerd               0
@@ -305,7 +305,7 @@ nginx                    300
 - **`containerd-shim 1`**: one above containerd.
 - **`nginx 300`**: the value from `--oom-score-adj`.
 
-```text
+```console
 $ docker exec web sh -c 'cat /proc/1/oom_score_adj; echo -500 > /proc/1/oom_score_adj'; echo "exit $?"
 sh: write error: Permission denied
 300
@@ -324,7 +324,7 @@ The docs warn: "You shouldn't try to circumvent these safeguards by manually set
 
 `--cpus` "is the equivalent of setting --cpu-period="100000" and --cpu-quota="150000"" for 1.5 (from the docs): a quota of CPU time per 100 ms period.
 
-```text
+```console
 $ docker run -d --name busy --cpus 0.5 alpine:3.22 sh -c 'while :; do :; done' > /dev/null; sleep 5; docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}' busy; d=/sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' busy); cat $d/cpu.max; grep -E 'nr_periods|nr_throttled' $d/cpu.stat
 NAME      CPU %
 busy      49.88%
@@ -337,7 +337,7 @@ nr_throttled 60
 - **`50000 100000`**: `cpu.max`, 50 ms of every 100 ms.
 - **`nr_throttled 60`** of **`nr_periods 61`**: in almost every period the loop used its 50 ms and was stopped until the next.
 
-```text
+```console
 $ docker run --rm --cpus 100 alpine:3.22 true; docker run --rm --cpus 0.5 --cpu-quota 50000 alpine:3.22 true; docker run --rm --cpu-period 50000 --cpu-quota 25000 alpine:3.22 cat /sys/fs/cgroup/cpu.max
 docker: Error response from daemon: range of CPUs is from 0.01 to 4.00, as there are only 4 CPUs available
 
@@ -354,7 +354,7 @@ Run 'docker run --help' for more information
 
 ### --cpuset-cpus: which CPUs
 
-```text
+```console
 $ docker run --rm alpine:3.22 nproc; docker run --rm --cpuset-cpus 1,3 alpine:3.22 sh -c 'nproc; cat /sys/fs/cgroup/cpuset.cpus.effective'; docker run --rm --cpus 1 alpine:3.22 nproc; docker run --rm --cpuset-cpus 99 alpine:3.22 true
 4
 2
@@ -374,7 +374,7 @@ Run 'docker run --help' for more information
 
 `--cpu-shares` sets a weight relative to the default 1024. "This is only enforced when CPU cycles are constrained. When plenty of CPU cycles are available, all containers use as much CPU as they need" (from the docs). Two busy loops pinned to the same CPU:
 
-```text
+```console
 $ docker rm -f -v busy > /dev/null; docker run -d --name heavy --cpuset-cpus 3 --cpu-shares 2048 alpine:3.22 sh -c 'while :; do :; done' > /dev/null; docker run -d --name light --cpuset-cpus 3 --cpu-shares 1024 alpine:3.22 sh -c 'while :; do :; done' > /dev/null; sleep 6; docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}' heavy light; docker rm -f -v heavy light > /dev/null
 NAME      CPU %
 heavy     63.67%
@@ -400,7 +400,7 @@ explain: "Shares only matter under contention. With four idle CPUs, each thread 
 
 ### Real-time and block I/O weight
 
-```text
+```console
 $ docker run --rm --cpu-rt-runtime 950000 alpine:3.22 true; docker run --rm --blkio-weight 300 alpine:3.22 true 2>&1 | sed 's/.*error setting cgroup config/error setting cgroup config/; s/docker\/[0-9a-f]\{64\}/docker\/<id>/'
 docker: Error response from daemon: kernel does not support CPU real-time scheduler
 
@@ -417,7 +417,7 @@ Run 'docker run --help' for more information
 
 `--pids-limit` caps the number of processes and threads, which stops a fork bomb from taking the host down with it.
 
-```text
+```console
 $ docker run -d --name forky --pids-limit 10 alpine:3.22 sleep 1d > /dev/null; docker exec forky sh -c 'for i in $(seq 1 12); do sleep 300 & done; sleep 1; echo started'; d=/sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' forky); grep -H . $d/pids.max $d/pids.current $d/pids.events
 sh: can't fork: Resource temporarily unavailable
 /sys/fs/cgroup/docker/dd41c9080de42b95d06f0965d07550924b784234d1bfb29ca6f18a52f38f0566/pids.max:10
@@ -429,7 +429,7 @@ sh: can't fork: Resource temporarily unavailable
 - **`pids.max:10`**, **`pids.current:9`**: the `sleep 1d` and the eight `sleep 300` that started before the limit.
 - **`pids.events:max 1`**: the limit was hit once.
 
-```text
+```console
 $ docker exec forky true; echo "exit $?"; docker update --pids-limit 20 forky > /dev/null; docker exec forky true; echo "exit $?"; docker exec forky pkill sleep; docker exec forky ps -o pid,stat,args; cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' forky)/pids.current
 OCI runtime exec failed: exec failed: unable to start container process: error executing setns process: exit status 1; runc init error(s): nsexec-0[69127]: unable to spawn stage-1: Resource temporarily unavailable
 exit 128
@@ -452,7 +452,7 @@ PID   STAT COMMAND
 - **`exit 0`** after `docker update --pids-limit 20`: the limit changes live.
 - **`Z [sleep]`** after `pkill sleep`: the eight sleeps died, but their parent, PID 1 `sleep 1d`, never calls `wait()`. They stay zombies, and **`9`**: zombies still count against `pids.max`.
 
-```text
+```console
 $ docker run -d --name reaped --init alpine:3.22 sleep 1d > /dev/null; docker exec reaped sh -c 'for i in 1 2 3; do sleep 300 & done'; docker exec reaped pkill -f 'sleep 300'; docker exec reaped ps -o pid,stat,args
 PID   STAT COMMAND
     1 S    /sbin/docker-init -- sleep 1d
@@ -464,7 +464,7 @@ With `--init`, PID 1 is **`/sbin/docker-init`**, which reaps orphans: after the 
 
 ## Watching and changing limits
 
-```text
+```console
 $ docker update --cpus 1 --pids-limit 100 -m 128m --memory-swap 128m limited; docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}' limited; docker stats --no-stream --format '{{.MemUsage}}' limited
 limited
 134217728 134217728 1000000000 100
@@ -475,14 +475,14 @@ limited
 - **`134217728 134217728 1000000000 100`**: memory and swap 128 MiB, `NanoCpus` 1 CPU (10⁹ nano-CPUs), 100 PIDs.
 - **`4.723MiB / 128MiB`**: `docker stats` sees the new limit at once.
 
-```text
+```console
 $ docker update --help | grep -oE -- '--[a-z-]+' | sort -u | tr '\n' ' '; echo
 --blkio-weight --cpu-period --cpu-quota --cpu-rt-period --cpu-rt-runtime --cpu-shares --cpus --cpuset-cpus --cpuset-mems --memory --memory-reservation --memory-swap --pids-limit --restart
 ```
 
 Everything `docker update` can change: CPU, memory, PIDs, block I/O weight, and the restart policy (*Restart policies*). Not environment, ports, mounts or devices.
 
-```text
+```console
 $ docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}\t{{.BlockIO}}\t{{.PIDs}}' limited forky
 NAME      CPU %     MEM USAGE / LIMIT   NET I/O         BLOCK I/O     PIDS
 limited   0.00%     4.723MiB / 128MiB   2.46kB / 126B   0B / 12.3kB   5

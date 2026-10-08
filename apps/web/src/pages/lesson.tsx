@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, CheckCircle2Icon, ClockIcon, FileCheck2Icon, RotateCcwIcon, TargetIcon } from "lucide-react"
+import { ArrowLeftIcon, ArrowRightIcon, CheckCircle2Icon, ClockIcon, FileCheck2Icon, LockIcon, RotateCcwIcon, TargetIcon } from "lucide-react"
 import { useEffect, useMemo } from "react"
 
 import { cn } from "@/lib/utils"
@@ -6,6 +6,8 @@ import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { Skeleton } from "@/ui/skeleton"
 import { flatLessons, getCourse, isGradable, lessonKey, moduleNumber, useLesson } from "@/content"
+import { Locked } from "@/blocks/locked"
+import { useLessonLocked } from "@/progress/gating"
 import { progress, useProgress } from "@/progress/store"
 import type { Course, Gradable, Lesson, LessonRef, Module } from "@switchyard/kit/types"
 import { Blocks } from "@/blocks/blocks"
@@ -63,22 +65,37 @@ function Outcome({ lessonKey: key, items, next, exam }: { lessonKey: string; ite
             Mark as complete
           </Button>
         )}
-        {next && (
-          <Button asChild variant={complete ? "default" : "outline"}>
-            <a href={next.href}>
+        {next &&
+          (complete ? (
+            <Button asChild>
+              <a href={next.href}>
+                {next.title}
+                <ArrowRightIcon />
+              </a>
+            </Button>
+          ) : (
+            // the next lesson is shut until this one is finished, so the button that goes there says
+            // so rather than leading to a locked page
+            <Button variant="outline" disabled title="Finish this lesson to open the next one">
+              <LockIcon />
               {next.title}
-              <ArrowRightIcon />
-            </a>
-          </Button>
-        )}
-        {!next && exam && (
-          <Button asChild variant={complete ? "default" : "outline"}>
-            <a href={exam}>
-              <FileCheck2Icon />
+            </Button>
+          ))}
+        {!next &&
+          exam &&
+          (complete ? (
+            <Button asChild>
+              <a href={exam}>
+                <FileCheck2Icon />
+                Take the module exam
+              </a>
+            </Button>
+          ) : (
+            <Button variant="outline" disabled title="Finish this lesson to open the exam">
+              <LockIcon />
               Take the module exam
-            </a>
-          </Button>
-        )}
+            </Button>
+          ))}
         {(s?.completed || Object.keys(s?.items ?? {}).length > 0) && (
           <Confirm
             title="Start this lesson over?"
@@ -116,6 +133,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
   useEffect(() => progress.visit(key), [key])
   const links = useMemo(() => ({ course: course.id, modules: course.modules.map((m) => m.id) }), [course])
 
+  const nextOpen = useLessonLocked(course, next?.module.id ?? "", next?.lesson.id ?? "") === false && !!next
   const nextLink =
     next && next.module.id === module.id
       ? { href: `#/learn/${course.id}/${next.module.id}/${next.lesson.id}`, title: `Next: ${next.lesson.title}` }
@@ -198,18 +216,29 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
             ) : (
               <span />
             )}
-            {next && (
-              <a
-                href={`#/learn/${course.id}/${next.module.id}/${next.lesson.id}`}
-                rel="next"
-                className="flex flex-col items-end gap-0.5 rounded-lg border px-4 py-3 text-end transition-colors hover:bg-accent/50"
-              >
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  Next <ArrowRightIcon className="size-3" />
+            {next &&
+              (nextOpen ? (
+                <a
+                  href={`#/learn/${course.id}/${next.module.id}/${next.lesson.id}`}
+                  rel="next"
+                  className="flex flex-col items-end gap-0.5 rounded-lg border px-4 py-3 text-end transition-colors hover:bg-accent/50"
+                >
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                    Next <ArrowRightIcon className="size-3" />
+                  </span>
+                  <span className="max-w-full truncate font-medium">{next.lesson.title}</span>
+                </a>
+              ) : (
+                <span
+                  className="flex flex-col items-end gap-0.5 rounded-lg border border-dashed px-4 py-3 text-end text-muted-foreground"
+                  title="Finish this lesson to open the next one"
+                >
+                  <span className="inline-flex items-center gap-1 text-xs">
+                    Next <LockIcon className="size-3" />
+                  </span>
+                  <span className="max-w-full truncate font-medium">{next.lesson.title}</span>
                 </span>
-                <span className="max-w-full truncate font-medium">{next.lesson.title}</span>
-              </a>
-            )}
+              ))}
           </nav>
         </SandboxGate>
       </ModuleLinksContext>
@@ -222,7 +251,16 @@ export function LessonPage({ courseId, moduleId, lessonId }: { courseId: string;
   const module = course?.modules.find((m) => m.id === moduleId)
   const ref = module?.lessons.find((l) => l.id === lessonId)
   const state = useLesson(lessonKey(courseId, moduleId, lessonId))
+  const locked = useLessonLocked(course, moduleId, lessonId)
   if (!course || !module || !ref) return <NotFound />
+  if (locked)
+    return (
+      <Locked
+        course={course}
+        title={ref.title}
+        reason="Lessons open one at a time, so that each one can rely on the one before it. Finish the lesson you are on and this will open."
+      />
+    )
   if (!ref.ready)
     return (
       <NotFound

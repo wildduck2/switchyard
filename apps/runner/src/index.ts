@@ -21,7 +21,9 @@ import { loadProfiles } from "./profiles"
 import { Sandbox } from "./sandbox"
 import { startServer } from "./server"
 
-const VERSION = "0.1.0"
+// from package.json, so the version the runner reports can never drift from the one that was
+// published; the bundler inlines it, so dist/runner.js carries no read at startup
+import { version as VERSION } from "../package.json"
 
 const HELP = `Switchyard sandbox runner ${VERSION}
 
@@ -31,13 +33,15 @@ Options:
   --port <n>          port on 127.0.0.1 (default ${DEFAULT_RUNNER_PORT})
   --origin <url>      also accept the app from this origin (repeatable), for example
                       https://switchyard.vercel.app. localhost is always accepted.
-  --app-url <url>     app address used in the pairing link (default http://localhost:5173)
+  --app-url <url>     app address used in the pairing link (default: the --origin, if
+                      exactly one is given, else http://localhost:5173)
   --memory <MiB>      memory per sandbox node (default: the profile's)
   --cpus <n>          CPUs per sandbox node (default: the profile's)
   --ports <list>      node 1 ports published on 127.0.0.1, e.g. 8080-8089,9090
                       (default: the profile's)
   --idle <minutes>    remove the sandbox after this long with no app connected (default 60, 0 = never)
   --new-token         forget the saved pairing code and make a new one
+  -v, --version       print the version and exit
   -h, --help          show this help
 
 Environment:
@@ -72,21 +76,38 @@ function loadToken(fresh: boolean) {
 }
 
 async function main() {
-  const { values } = parseArgs({
-    options: {
-      port: { type: "string", default: String(DEFAULT_RUNNER_PORT) },
-      origin: { type: "string", multiple: true, default: [] },
-      "app-url": { type: "string", default: "http://localhost:5173" },
-      memory: { type: "string" },
-      cpus: { type: "string" },
-      ports: { type: "string" },
-      idle: { type: "string", default: "60" },
-      "new-token": { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-  })
+  // parseArgs throws on an option it does not know, and the stack trace it comes with points at a
+  // line in the bundle, which tells the reader nothing and buries the one useful part: the name
+  // they typed. So the message is kept and the trace is not.
+  const { values } = (() => {
+    try {
+      return parseArgs({
+        options: {
+          port: { type: "string", default: String(DEFAULT_RUNNER_PORT) },
+          origin: { type: "string", multiple: true, default: [] },
+          "app-url": { type: "string" },
+          memory: { type: "string" },
+          cpus: { type: "string" },
+          ports: { type: "string" },
+          idle: { type: "string", default: "60" },
+          "new-token": { type: "boolean", default: false },
+          version: { type: "boolean", short: "v", default: false },
+          help: { type: "boolean", short: "h", default: false },
+        },
+      })
+    } catch (e) {
+      console.error(c.red((e as Error).message))
+      console.error(`Run ${c.bold("bunx switchyard-runner --help")} to see the options.`)
+      process.exit(1)
+    }
+  })()
   if (values.help) {
     process.stdout.write(HELP)
+    return
+  }
+  // on its own line and nothing else, so `bunx switchyard-runner --version` can be read by a script
+  if (values.version) {
+    process.stdout.write(`${VERSION}\n`)
     return
   }
 
@@ -135,7 +156,10 @@ async function main() {
     process.exit(1)
   }
 
-  const appUrl = values["app-url"].replace(/\/$/, "")
+  // A learner who passes --origin is using the app at that address, so that is where the pair
+  // link has to point; printing localhost:5173 at them hands them a dead link. An explicit
+  // --app-url still wins, for the case of several origins or a non-obvious one.
+  const appUrl = (values["app-url"] ?? (origins.length === 1 ? origins[0] : "http://localhost:5173")).replace(/\/$/, "")
   console.log(`
 ${c.bold("Switchyard sandbox runner")} ${c.dim(VERSION)}
   Docker        ${engine.Version} ${c.dim(`at ${docker.describe()}`)}

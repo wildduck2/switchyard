@@ -23,6 +23,7 @@ services:
         delay: 2s
 EOF
 if ! docker service inspect status_status >/dev/null 2>&1; then
+  @include vxlan-sweep.sh
   d1=$(docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Manifest}}' | jq -r .digest)
   DIGEST=$d1 docker stack deploy -d=false -c stack.yaml status >/dev/null 2>&1
 fi

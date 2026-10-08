@@ -43,6 +43,19 @@ export function originOk(origin: string | null, allowed: string[]): boolean {
   return !origin || LOCAL_ORIGIN.test(origin) || allowed.includes(origin.replace(/\/$/, ""))
 }
 
+/**
+ * What to tell someone whose app and runner disagree about the protocol.
+ *
+ * The two numbers say which side is behind, so the message names that side instead of telling
+ * everyone to update everything: an old runner has to be restarted, and an app older than the
+ * runner is a stale browser tab, which are opposite fixes and only one of them works.
+ */
+export function protocolAdvice(appProtocol: number): string {
+  const fix =
+    appProtocol > PROTOCOL ? 'Stop the runner and start it again with "bunx switchyard-runner@latest".' : "Reload the page to get the app this runner expects."
+  return `This runner speaks protocol ${PROTOCOL}, the app speaks ${appProtocol}. ${fix}`
+}
+
 function sameToken(a: string, b: string) {
   const x = Buffer.from(a)
   const y = Buffer.from(b)
@@ -51,6 +64,10 @@ function sameToken(a: string, b: string) {
 
 export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: string) => void): Server<Session> {
   const clients = new Set<ServerWebSocket<Session>>()
+  // Enough to cover a whole image prepare, because that output is now the thing a page shows
+  // while it waits, and a browser that opens or reloads mid-build should see what has happened
+  // rather than the last handful of lines.
+  const RECENT_LOGS = 400
   const recentLogs: string[] = []
   let idleTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -75,7 +92,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
   const logLine = (line: string) => {
     log(line)
     recentLogs.push(line)
-    if (recentLogs.length > 50) recentLogs.shift()
+    if (recentLogs.length > RECENT_LOGS) recentLogs.shift()
     broadcast({ t: "log", line })
   }
 
@@ -122,7 +139,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
         return
       }
       if (m.protocol !== PROTOCOL) {
-        send(ws, { t: "denied", reason: `This runner speaks protocol ${PROTOCOL}, the app speaks ${m.protocol}. Update both: git pull && bun install` })
+        send(ws, { t: "denied", reason: protocolAdvice(m.protocol) })
         ws.close(4004, "protocol")
         return
       }
@@ -132,7 +149,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       clearTimeout(idleTimer)
       log(`App connected (${s.origin ?? "no origin"})`)
       send(ws, { t: "welcome", protocol: PROTOCOL, version: opts.version, profiles: sandbox.profilesInfo(), sandbox: sandbox.info })
-      for (const line of recentLogs.slice(-10)) send(ws, { t: "log", line })
+      for (const line of recentLogs) send(ws, { t: "log", line })
       return
     }
 

@@ -116,7 +116,8 @@ class RunnerClient {
     for (const l of this.listeners) l()
   }
   private log(line: string) {
-    this.set({ logs: [...this.state.logs.slice(-199), line] })
+    // matches what the runner replays on connect, so a page that opens mid-build keeps all of it
+    this.set({ logs: [...this.state.logs.slice(-399), line] })
   }
 
   /* ---------- pairing ---------- */
@@ -163,7 +164,11 @@ class RunnerClient {
       if (ev.code === 4004)
         this.set({
           status: "denied",
-          deniedReason: this.state.deniedReason ?? "The runner speaks another protocol version. Update it: git pull && bun install",
+          // only reached when the close arrived without the runner's own reason, which carries the
+          // two version numbers and so can name the side that is behind; this one cannot
+          deniedReason:
+            this.state.deniedReason ??
+            'The runner speaks another protocol version. Start it again with "bunx switchyard-runner@latest", or reload this page if the runner is the newer one.',
         })
       if (this.state.status === "denied") return
       this.set({ status: "offline" })
@@ -272,7 +277,13 @@ class RunnerClient {
     return this.request<void>((id) => ({ t: "write", id, path, content, mode, node }), 15_000)
   }
   reset(mode: "soft" | "hard") {
-    return this.request<void>((id) => ({ t: "reset", id, mode }), 180_000)
+    // A soft reset that fails leaves no trace of itself anywhere else: the runner puts the phase
+    // back the way it was in a finally, so nothing is published, and every caller of this drops
+    // the rejection. Without this line the sandbox is simply not reset and nothing says so.
+    return this.request<void>((id) => ({ t: "reset", id, mode }), 180_000).catch((e: Error) => {
+      this.log(`${mode === "hard" ? "Recreating" : "Resetting"} the sandbox failed: ${e.message}`)
+      throw e
+    })
   }
 
   /* ---------- terminals, one per node ---------- */

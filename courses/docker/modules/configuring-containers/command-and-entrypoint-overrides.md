@@ -44,7 +44,7 @@ resources:
 - **`Entrypoint`**: the program that always runs.
 - **`Cmd`**: the default arguments, or the whole command when there is no entrypoint.
 
-```text
+```console
 $ for i in nginx:alpine alpine:3.22 busybox; do docker image inspect -f "$i {{json .Config.Entrypoint}} {{json .Config.Cmd}}" $i; done
 nginx:alpine ["/docker-entrypoint.sh"] ["nginx","-g","daemon off;"]
 alpine:3.22 null ["/bin/sh"]
@@ -62,7 +62,7 @@ What you type decides which part of the argument list you replace.
 
 ### What the entrypoint script does with its arguments
 
-```text
+```console
 $ docker run --rm --entrypoint grep nginx:alpine -n -E '^if \[|^exec|QUIET_LOGS' /docker-entrypoint.sh
 7:    if [ -z "${NGINX_ENTRYPOINT_QUIET_LOGS:-}" ]; then
 12:if [ "$1" = "nginx" ] || [ "$1" = "nginx-debug" ]; then
@@ -77,7 +77,7 @@ $ docker run --rm --entrypoint grep nginx:alpine -n -E '^if \[|^exec|QUIET_LOGS'
 
 Anything after the image name replaces `Cmd`. The entrypoint stays: "When you run a container, you can override that CMD instruction just by specifying a new COMMAND" (from the docs).
 
-```text
+```console
 $ docker run --name d1 nginx:alpine nginx -v; echo "exit $?"; docker inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' d1; docker inspect -f '{{.Path}} {{json .Args}}' d1
 /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
 /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
@@ -99,7 +99,7 @@ exit 0
 - **`["/docker-entrypoint.sh"] ["nginx","-v"]`**: the container's `Config` keeps the image's entrypoint, with the new `Cmd`.
 - **`/docker-entrypoint.sh ["nginx","-v"]`**: `.Path` and `.Args` are the final argument list, as Docker started it.
 
-```text
+```console
 $ docker run --rm -e NGINX_ENTRYPOINT_QUIET_LOGS=1 nginx:alpine nginx -v; docker run --rm nginx:alpine cat /etc/alpine-release; docker run --rm nginx:alpine ps
 nginx version: nginx/1.31.6
 3.24.2
@@ -111,7 +111,7 @@ PID   USER     TIME  COMMAND
 - **`3.24.2`**: `cat` is not `nginx`, so the script skipped the setup and went straight to `exec cat /etc/alpine-release`.
 - **`1 root … ps`**: `ps` is PID 1. `exec` replaced the script, so no shell stays in between.
 
-```text
+```console
 $ docker run --rm nginx:alpine sh -c 'echo "PID $$: $0"'
 PID 1: sh
 ```
@@ -141,7 +141,7 @@ explain: "Arguments after the image name replace `Cmd` completely and are passed
 
 "The --entrypoint flag expects a string value, representing the name or path of the binary that you want to invoke when the container starts" (from the docs). The arguments still go after the image name:
 
-```text
+```console
 $ docker run --name d2 --entrypoint nginx nginx:alpine -v; docker inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{.Path}} {{json .Args}}' d2
 nginx version: nginx/1.31.6
 ["nginx"] ["-v"] nginx ["-v"]
@@ -154,7 +154,7 @@ nginx version: nginx/1.31.6
 
 "Passing --entrypoint clears out any default command set on the image. That is, any CMD instruction in the Dockerfile used to build it" (from the docs):
 
-```text
+```console
 $ docker run --name d3 --entrypoint echo nginx:alpine; docker inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' d3; docker run --rm --entrypoint echo nginx:alpine one two
 
 ["echo"] null
@@ -167,7 +167,7 @@ one two
 
 ### It is one program, not a command line
 
-```text
+```console
 $ docker run --rm --entrypoint 'sh -c' nginx:alpine 'echo hi'; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "sh -c": executable file not found in $PATH
 
@@ -177,7 +177,7 @@ exit 127
 
 **`exec: "sh -c": executable file not found in $PATH`**, exit **127**: runc looked for a program whose name is `sh -c`, space included.
 
-```text
+```console
 $ docker run --rm --entrypoint '["sh","-c"]' nginx:alpine 'echo hi'; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "[\"sh\",\"-c\"]": executable file not found in $PATH
 
@@ -187,7 +187,7 @@ exit 127
 
 The same for JSON: **`exec: "[\"sh\",\"-c\"]"`**. The CLI flag is one string, taken literally, unlike the Dockerfile's exec form.
 
-```text
+```console
 $ docker run --rm --entrypoint sh nginx:alpine -c 'echo hi from $0, PID $$'
 hi from sh, PID 1
 ```
@@ -196,7 +196,7 @@ hi from sh, PID 1
 
 ### An empty entrypoint
 
-```text
+```console
 $ docker run --rm --entrypoint '' nginx:alpine id; docker run --rm --entrypoint '' nginx:alpine; echo "exit $?"; docker run --rm --entrypoint '' alpine:3.22; echo "exit $?"
 uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 docker: Error response from daemon: no command specified
@@ -215,7 +215,7 @@ exit 125
 
 ### Programs are found through the container's PATH
 
-```text
+```console
 $ docker run --rm -e PATH=/nowhere alpine:3.22 ls; echo "exit $?"; docker run --rm -e PATH=/nowhere --entrypoint /bin/ls alpine:3.22 -d /; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "ls": executable file not found in $PATH
 
@@ -260,7 +260,7 @@ explain: "`--entrypoint` names a single executable. Its arguments, `-c 'echo hi'
 
 ## docker exec uses neither
 
-```text
+```console
 $ docker run -d --name web nginx:alpine > /dev/null; sleep 1; docker exec web nginx -v; docker exec web ps -o pid,args; docker inspect -f '{{.Path}} {{json .Args}}' web
 nginx version: nginx/1.31.6
 PID   COMMAND
@@ -288,7 +288,7 @@ PID   COMMAND
 
 The docs' example messages (`Container command '/etc' could not be invoked`) are older than what Docker 29 prints:
 
-```text
+```console
 $ docker run busybox sh -c 'exit 3'; echo "exit $?"; docker run --name c126 busybox /etc; echo "exit $?"; docker run --name c127 busybox sleepp 1; echo "exit $?"; docker run --name c126b busybox /etc/passwd; echo "exit $?"
 exit 3
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/etc": is a directory: permission denied
@@ -312,7 +312,7 @@ exit 126
 
 The errors come from runc's container init, through containerd's shim (*The Engine's moving parts*), which is why each starts with `failed to create task for container`.
 
-```text
+```console
 $ docker ps -a --filter name=c12 --format '{{.Names}}: {{.Status}}'; for c in c126 c126b c127; do docker inspect -f "$c {{.State.Status}} {{.State.ExitCode}} {{.State.Error}}" $c | sed 's/runc create failed: //'; done
 c126b: Created
 c127: Created
@@ -325,7 +325,7 @@ c127 created 127 failed to create task for container: failed to create shim task
 - **`Created`** for all three: the container exists, but its process never started.
 - **`created 126 …`**, **`created 127 …`**: `.State.ExitCode` and `.State.Error` keep the code and the message.
 
-```text
+```console
 $ docker run --rm busybox nosuch; echo "exit $?"; docker ps -aq --filter ancestor=busybox --filter status=created | wc -l
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "nosuch": executable file not found in $PATH
 
@@ -336,7 +336,7 @@ exit 127
 
 **`exit 127`**, and **`3`** created containers: the three named ones above. With `--rm`, the failed container was removed too.
 
-```text
+```console
 $ docker run -d --name three busybox sh -c 'exit 3'; echo "exit $?"; docker wait three; docker start -a three; echo "exit $?"
 7045e4130ace87f054627ca331bc80f9762be5ec02d633804ea9806a74b70a3c
 exit 0
@@ -348,7 +348,7 @@ exit 3
 - **`3`**: `docker wait` prints it.
 - **`exit 3`**: `docker start -a` runs it again, attached, and returns the code.
 
-```text
+```console
 $ docker run --rm busybox sh -c 'kill -TERM $$; echo still here'; echo "exit $?"; docker run --rm busybox sh -c 'sleep 30 & kill -TERM $!; wait $!; echo "sleep ended with $?"'; docker run --rm busybox sh -c 'exit 300'; echo "exit $?"
 still here
 exit 0

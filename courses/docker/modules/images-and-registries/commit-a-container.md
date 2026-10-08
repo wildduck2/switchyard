@@ -39,7 +39,7 @@ A Dockerfile is the normal way to make an image. But every container already has
 
 ## What changed: `docker diff`
 
-```text
+```console
 $ docker run -d --name snap -v snapdata:/data alpine:3.22 sleep 1d >/dev/null; docker exec snap sh -c 'apk add -q --no-cache curl; echo note > /root/note.txt; rm /etc/motd; echo kept > /data/kept.txt; echo scratch > /tmp/s.txt'; docker diff snap | head -20; docker diff snap | wc -l
 C /root
 A /root/note.txt
@@ -72,7 +72,7 @@ A container with a volume at `/data`, then five changes made with `docker exec`:
 
 40 lines in all; the first 20 are shown. Most come from `apk add`.
 
-```text
+```console
 $ docker diff snap | grep -E '^(A|C|D) /(root|etc/motd|tmp|data)'
 C /tmp
 A /tmp/s.txt
@@ -89,7 +89,7 @@ Just the paths that matter here:
 
 ## Committing
 
-```text
+```console
 $ docker commit -m 'add curl and a note' -a 'Lab <lab@example.com>' snap learn/snap:1
 sha256:bb0e3d0352a6b99d5b614240a5d1be9a814b065bda506e60c75c06b3aa8da07d
 ```
@@ -103,7 +103,7 @@ sha256:bb0e3d0352a6b99d5b614240a5d1be9a814b065bda506e60c75c06b3aa8da07d
 
 (The four descriptions are from the docs.) The container keeps running.
 
-```text
+```console
 $ docker history --format '{{.CreatedBy}} | {{.Size}} | {{.Comment}}' learn/snap:1 | head -3; docker image inspect -f '{{.Author}} | {{json .Config.Cmd}}' learn/snap:1
 sleep 1d | 5.47MB | add curl and a note
 CMD ["/bin/sh"] | 0B | buildkit.dockerfile.v0
@@ -116,7 +116,7 @@ Lab <lab@example.com> | ["sleep","1d"]
 - **`Author`**: the `-a` value.
 - **`Config.Cmd`**: `["sleep","1d"]`. **A commit keeps the container's configuration**: its command, environment and working directory become the image's defaults, unless `--change` says otherwise.
 
-```text
+```console
 $ docker run --rm learn/snap:1 sh -c 'cat /root/note.txt; curl --version | head -1; ls /etc/motd; ls /data /tmp'
 note
 curl 8.14.1 (aarch64-alpine-linux-musl) libcurl/8.14.1 OpenSSL/3.5.8 zlib/1.3.2 brotli/1.1.0 zstd/1.5.7 c-ares/1.34.8 libidn2/2.3.7 libpsl/0.21.5 nghttp2/1.69.0
@@ -135,7 +135,7 @@ A new container from the image:
 - **`/data:` is empty**: "Commits do not include any data contained in mounted volumes" (from the docs). The folder is there, `kept.txt` isn't.
 - **`/tmp:` has `s.txt`**: everything in the writable layer is committed, including scratch files and caches. That's how commits grow.
 
-```text
+```console
 $ docker image inspect -f '{{len .RootFS.Layers}} layers' alpine:3.22 learn/snap:1; docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E '^(alpine:3.22|learn/snap:1) '
 1 layers
 2 layers
@@ -149,7 +149,7 @@ alpine:3.22 13.6MB
 
 "The `--change` option will apply `Dockerfile` instructions to the image that's created. Supported `Dockerfile` instructions: `CMD`|`ENTRYPOINT`|`ENV`|`EXPOSE`|`LABEL`|`ONBUILD`|`USER`|`VOLUME`|`WORKDIR`" (from the docs).
 
-```text
+```console
 $ docker commit -c 'CMD ["curl", "--version"]' -c 'ENV MODE=lab' -c 'WORKDIR /root' -c 'EXPOSE 8080' -c 'LABEL stage=lab' -c 'USER nobody' snap learn/snap:2 >/dev/null && docker image inspect -f '{{json .Config}}' learn/snap:2 | jq -c '{Cmd, Env, WorkingDir, ExposedPorts, Labels, User}'
 {"Cmd":["curl","--version"],"Env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","MODE=lab"],"WorkingDir":"/root","ExposedPorts":{"8080/tcp":{}},"Labels":{"stage":"lab"},"User":"nobody"}
 ```
@@ -162,7 +162,7 @@ Six `-c` flags, one instruction each:
 - **`EXPOSE 8080`**: `ExposedPorts` `{"8080/tcp":{}}`, the protocol defaults to tcp.
 - **`LABEL stage=lab`**: in `Labels`.
 
-```text
+```console
 $ docker run --rm learn/snap:2 | head -1
 curl 8.14.1 (aarch64-alpine-linux-musl) libcurl/8.14.1 OpenSSL/3.5.8 zlib/1.3.2 brotli/1.1.0 zstd/1.5.7 c-ares/1.34.8 libidn2/2.3.7 libpsl/0.21.5 nghttp2/1.69.0
 write /dev/stdout: broken pipe
@@ -170,7 +170,7 @@ write /dev/stdout: broken pipe
 
 The new default command runs: curl's version. `head -1` closed the pipe after one line, so the CLI's next write failed: `write /dev/stdout: broken pipe`, harmless.
 
-```text
+```console
 $ docker commit -c 'HEALTHCHECK --interval=5s CMD true' -c 'ONBUILD RUN echo child' -c 'ENTRYPOINT ["/bin/sh", "-c"]' -c 'VOLUME /cache' snap learn/snap:4 >/dev/null && docker image inspect -f '{{json .Config.Healthcheck}} {{json .Config.OnBuild}} {{json .Config.Entrypoint}} {{json .Config.Volumes}}' learn/snap:4
 {"Test":["CMD-SHELL","true"],"Interval":5000000000} ["RUN echo child"] ["/bin/sh","-c"] {"/cache":{}}
 ```
@@ -183,7 +183,7 @@ The other four from the docs' list, plus one that isn't on it:
 
 ### What `--change` refuses
 
-```text
+```console
 $ docker commit -c 'RUN echo hi' snap learn/snap:3; docker commit -c 'COPY a b' snap learn/snap:3; docker commit -c 'HEALTHCHECK CMD true' snap learn/snap:3
 Error response from daemon: RUN is not a valid change command
 Error response from daemon: COPY is not a valid change command
@@ -192,7 +192,7 @@ sha256:37f960092f1c266be0c1badd8526e3fb898cdee4f2fc7d5da8543b05bfc2bc4a
 
 `RUN` and `COPY` are refused: `is not a valid change command`. A commit can only change configuration, never run a command or add files. The third, `HEALTHCHECK CMD true`, printed an image ID: accepted.
 
-```text
+```console
 $ docker commit -c 'STOPSIGNAL SIGINT' -c 'ARG X=1' -c 'SHELL ["/bin/bash"]' snap learn/snap:5 2>&1; docker commit -c 'MAINTAINER lab' snap learn/snap:5 2>&1 | cut -c1-19
 Error response from daemon: ARG is not a valid change command
 Error response from
@@ -200,7 +200,7 @@ Error response from
 
 `STOPSIGNAL SIGINT` was accepted, then `ARG X=1` refused the whole commit. `-c` instructions are checked in order, and one bad one fails the commit.
 
-```text
+```console
 $ docker commit -c 'STOPSIGNAL SIGINT' snap learn/snap:5 >/dev/null && docker image inspect -f '{{.Config.StopSignal}}' learn/snap:5; docker commit -c 'MAINTAINER lab' snap learn/snap:5; docker commit -c 'SHELL ["/bin/bash"]' snap learn/snap:5
 SIGINT
 Error response from daemon: MAINTAINER is not a valid change command
@@ -217,7 +217,7 @@ On their own: `STOPSIGNAL` works (`Config.StopSignal` is `SIGINT`), `MAINTAINER`
 
 "By default, the container being committed and its processes will be paused while the image is committed. This reduces the likelihood of encountering data corruption during the process of creating the commit. If this behavior is undesired, set the `--pause` option to false" (from the docs).
 
-```text
+```console
 $ echo default:; cat /root/ev_default.txt; echo no-pause:; cat /root/ev_no-pause.txt
 default:
 pause
@@ -229,7 +229,7 @@ commit
 
 `docker events` recorded each commit: by default **`pause`, `commit`, `unpause`**: every process in the container is frozen while its writable layer is read, then thawed. With `--no-pause`, only `commit`: the processes keep running, and a file being written during the commit can be captured half-written.
 
-```text
+```console
 $ docker commit --pause=false snap learn/snap:3 >/dev/null && echo committed; docker commit --no-pause snap learn/snap:3 >/dev/null && echo committed
 committed
 committed
@@ -237,7 +237,7 @@ committed
 
 The docs say `--pause` "option to false", the help lists `--no-pause`. Both work.
 
-```text
+```console
 $ docker container commit --help | sed -n '/^Options/,$p'
 Options:
   -a, --author string    Author (e.g., "John Hannibal Smith
@@ -249,7 +249,7 @@ Options:
 
 `--help` lists only `--no-pause`: `--pause=false` is still accepted, but hidden.
 
-```text
+```console
 $ docker commit snap learn/snap:7 >/dev/null; docker image inspect -f '{{.Container}} {{.Comment}} {{.Author}}' learn/snap:7; docker inspect -f '{{.Id}}' snap
 
 template parsing error: template: :1:2: executing "" at <.Container>: map has no entry for key "Container"
@@ -262,7 +262,7 @@ The image doesn't record which container it came from: with the containerd image
 
 `docker export` writes a container's whole filesystem as one tar: every layer merged. `docker import` makes an image from such a tar. "The `docker export` command doesn't export the contents of volumes associated with the container. If a volume is mounted on top of an existing directory in the container, `docker export` exports the contents of the underlying directory, not the contents of the volume" (from the docs, *docker container export*).
 
-```text
+```console
 $ docker export snap | tar -t | grep -c ''; docker export snap | docker import -c 'CMD ["sh"]' -m 'flattened' - learn/flat:1 | cut -c1-19; docker image inspect -f '{{len .RootFS.Layers}} layers {{json .Config.Cmd}} {{json .Config.Env}}' learn/flat:1; docker history --format '{{.CreatedBy}} | {{.Comment}}' learn/flat:1
 548
 sha256:983bb62adce1
@@ -283,7 +283,7 @@ sha256:983bb62adce1
 | History | Kept, plus one row | One row |
 | Base layers shared with other images | Yes | No |
 
-```text
+```console
 $ docker rm -f -v snap >/dev/null; docker volume rm snapdata >/dev/null; docker rmi learn/snap:1 learn/snap:2 learn/snap:3 learn/flat:1 | grep -c Untagged
 4
 ```

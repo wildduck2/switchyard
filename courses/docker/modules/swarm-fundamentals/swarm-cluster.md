@@ -106,7 +106,7 @@ This lesson's sandbox has three nodes, `node1`, `node2` and `node3`, each a sepa
 
 Before anything, node1 is a plain Engine:
 
-```text
+```console
 $ docker info -f '{{.Swarm.LocalNodeState}}'; docker network ls --format '{{.Name}} {{.Driver}} {{.Scope}}'
 inactive
 bridge bridge local
@@ -121,7 +121,7 @@ none null local
 
 The other nodes must reach a manager at an address it **advertises**. `docker swarm init` picks one by itself only when there is exactly one candidate:
 
-```text
+```console
 $ ip -4 -o addr show eth0 | awk "{print \$2, \$4}"; ip addr add 10.99.0.1/24 dev eth0; docker swarm init; ip addr del 10.99.0.1/24 dev eth0
 eth0 172.19.0.3/16
 Error response from daemon: could not choose an IP address to advertise since this system has multiple addresses on interface eth0 (172.19.0.3 and 10.99.0.1) - specify one with --advertise-addr
@@ -169,7 +169,7 @@ On a real server with two network cards, a VPN or a second address, you always p
 `--advertise-addr` is the address the *other* nodes are told to use. `--listen-addr` is the one the
 manager actually binds. They are separate flags with separate defaults:
 
-```text
+```console
 $ docker swarm init --help | grep -A2 -- '--listen-addr'
       --listen-addr node-addr                  Listen address (format:
                                                "<ip|interface>[:port]")
@@ -178,7 +178,7 @@ $ docker swarm init --help | grep -A2 -- '--listen-addr'
 
 Left alone it binds every address on port 2377:
 
-```text
+```console
 $ docker swarm init --advertise-addr 172.19.0.3
 $ netstat -ltn | grep 2377
 tcp        0      0 :::2377                 :::*                    LISTEN
@@ -189,7 +189,7 @@ $ docker node inspect self -f '{{.ManagerStatus.Addr}}'
 Narrow it and the two part company. This manager binds loopback only, and goes on advertising the
 address other nodes are told to reach:
 
-```text
+```console
 $ docker swarm init --advertise-addr 172.19.0.3 --listen-addr 127.0.0.1:2377
 $ netstat -ltn | grep 2377
 tcp        0      0 127.0.0.1:2377          0.0.0.0:*               LISTEN
@@ -201,7 +201,7 @@ Nothing complains. A one-node swarm works perfectly, and every join from another
 `172.19.0.3:2377` is where they knock, `127.0.0.1:2377` is where the manager listens. The ports can
 disagree in the same quiet way:
 
-```text
+```console
 $ docker swarm init --advertise-addr 172.19.0.3:2377 --listen-addr 172.19.0.3:7777
 $ netstat -ltn | grep -E '2377|7777'
 tcp        0      0 172.19.0.3:7777         0.0.0.0:*               LISTEN
@@ -211,7 +211,7 @@ $ docker node inspect self -f '{{.ManagerStatus.Addr}}'
 
 An interface name works here too, and resolves to that interface's address:
 
-```text
+```console
 $ docker swarm init --advertise-addr 172.19.0.3 --listen-addr eth0
 $ netstat -ltn | grep 2377
 tcp        0      0 172.19.0.3:2377         0.0.0.0:*               LISTEN
@@ -226,7 +226,7 @@ even though the manager was listening on `7777`.
 
 The refusals split the CLI from the daemon, as they do elsewhere:
 
-```text
+```console
 $ docker swarm init --advertise-addr 172.19.0.3 --listen-addr 1.2.3.4:2377; echo "exit=$?"
 Error response from daemon: manager stopped: failed to listen on remote API address: listen tcp 1.2.3.4:2377: bind: cannot assign requested address
 exit=1
@@ -247,7 +247,7 @@ leaves the CLI: exit **125**.
 `docker swarm join` takes `--listen-addr` as well, and on a worker it does nothing whatsoever -
 until the day that worker becomes a manager:
 
-```text
+```console
 $ docker swarm join --advertise-addr 172.19.0.4 --listen-addr 172.19.0.4:7777 --token <worker-token> 172.19.0.3:2377
 This node joined a swarm as a worker.
 $ netstat -ltn | grep -E '2377|7777'
@@ -266,7 +266,7 @@ from the other side.
 
 ### docker swarm init
 
-```text
+```console
 $ docker swarm init
 Swarm initialized: current node (wdzd095w2d6vgogcelf412www) is now a manager.
 
@@ -284,14 +284,14 @@ To add a manager to this swarm, run 'docker swarm join-token manager' and follow
 
 Running it again changes nothing:
 
-```text
+```console
 $ docker swarm init
 Error response from daemon: This node is already part of a swarm. Use "docker swarm leave" to leave this swarm and join another one.
 ```
 
 ### What the node is now
 
-```text
+```console
 $ docker info 2>/dev/null | sed -n '/^ Swarm:/,/^ Runtimes:/p' | sed '$d'
  Swarm: active
   NodeID: wdzd095w2d6vgogcelf412www
@@ -334,7 +334,7 @@ Most of these are flags of `docker swarm init` and can change later with `docker
 
 The init also created two networks and opened three ports:
 
-```text
+```console
 $ docker network ls --format '{{.Name}} {{.Driver}} {{.Scope}}'; docker network inspect ingress -f '{{json .IPAM.Config}} ingress={{.Ingress}}'; docker network inspect docker_gwbridge -f '{{json .IPAM.Config}} {{json .Options}}'
 bridge bridge local
 docker_gwbridge bridge local
@@ -349,7 +349,7 @@ none null local
 - **`docker_gwbridge bridge local`**: a bridge on each node, **`172.18.0.0/16`**, that connects containers on overlay networks to the outside world. **`enable_icc":"false"`**: containers on it cannot talk to each other through it, only out.
 - **`swarm`** scope: the managers own the network and its subnet, and each node gets it when it runs a task attached to it. Every node gets `ingress`.
 
-```text
+```console
 $ ss -ltnu | awk 'NR==1 || /:2377 |:7946 |:4789 /'
 Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port
 udp   UNCONN 0      0            0.0.0.0:4789       0.0.0.0:*
@@ -368,7 +368,7 @@ On real machines, open these four between the nodes, and nowhere else.
 
 Everything swarm mode keeps lives under `/var/lib/docker/swarm`:
 
-```text
+```console
 $ cd /var/lib/docker/swarm; ls -F . certificates raft; cat state.json; echo; cat docker-state.json; echo
 .:
 certificates/
@@ -399,7 +399,7 @@ wal-v3-encrypted/
 
 Every node talks to the managers over mutual TLS, with certificates from a **certificate authority the swarm runs itself**:
 
-```text
+```console
 $ cd /var/lib/docker/swarm/certificates; openssl x509 -in swarm-node.crt -noout -subject -issuer -dates -ext extendedKeyUsage,subjectAltName; openssl x509 -in swarm-root-ca.crt -noout -subject -dates; date -u
 subject=O=ze5kdobmukpu6he42k4ndcmpq, OU=swarm-manager, CN=wdzd095w2d6vgogcelf412www
 issuer=CN=swarm-ca
@@ -452,7 +452,7 @@ The numbers come from SwarmKit (from the source, swarmkit `ca/certificates.go`):
 
 A manager prints a join command again at any time:
 
-```text
+```console
 $ docker swarm join-token worker
 To add a worker to this swarm, run the following command:
 
@@ -461,7 +461,7 @@ To add a worker to this swarm, run the following command:
 
 `-q` prints only the token, for scripts. Look at its parts:
 
-```text
+```console
 $ docker swarm join-token -q worker | awk -F- "{print \$1, \$2, length(\$3), length(\$4)}"; docker swarm join-token -q manager | awk -F- "{print \$1, \$2, length(\$3), length(\$4)}"; [ "$(docker swarm join-token -q worker | cut -d- -f3)" = "$(docker swarm join-token -q manager | cut -d- -f3)" ] && echo third part is the same
 SWMTKN 1 50 25
 SWMTKN 1 50 25
@@ -501,7 +501,7 @@ func GenerateJoinToken(rootCA *RootCA, fips bool) string {
 
 Decode the third part back to hexadecimal, and compare it with the CA certificate's digest:
 
-```text
+```console
 $ t=$(docker swarm join-token -q worker); python3 -c "import sys; print(\"%064x\" % int(sys.argv[1].split(\"-\")[2], 36))" "$t"; sha256sum /var/lib/docker/swarm/certificates/swarm-root-ca.crt | cut -d" " -f1
 5ed12057b972b1d47b1d864210964ace590472bea01fd5b76d1332cfc85ddbd8
 5ed12057b972b1d47b1d864210964ace590472bea01fd5b76d1332cfc85ddbd8
@@ -513,7 +513,7 @@ The two lines are the same. This is what makes a token safe to use over a networ
 
 So the joining node knows it talks to the right swarm, and the swarm knows the node may join. A bad token is refused at either step:
 
-```text
+```console
 $ ssh -n node2 docker swarm join --token SWMTKN-1-not-a-token node1:2377; t=$(docker swarm join-token -q worker); ssh -n node2 docker swarm join --token ${t%-*}-0000000000000000000000000 node1:2377
 Error response from daemon: invalid join token
 Error response from daemon: rpc error: code = InvalidArgument desc = A valid join token is necessary to join this cluster
@@ -532,14 +532,14 @@ docker swarm join --token <worker token> node1:2377
 
 `node1:2377` works as the address, as does `172.19.0.3:2377`. With ssh, from node1, the token never needs copying:
 
-```text
+```console
 $ ssh node2 docker swarm join --token $(docker swarm join-token -q worker) node1:2377
 This node joined a swarm as a worker.
 ```
 
 The `$(…)` runs on node1, so node2 receives the token itself. In a loop or a script, add `-n`: without it, ssh reads your terminal's input and swallows the commands meant to run after it:
 
-```text
+```console
 $ for n in node3; do ssh -n $n docker swarm join --token $(docker swarm join-token -q worker) node1:2377; done; docker node ls
 This node joined a swarm as a worker.
 ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
@@ -557,7 +557,7 @@ kpri12mtgjamp8inwegqtov88     node2      Ready     Active                       
 
 Node and service commands work only on a manager:
 
-```text
+```console
 $ ssh -n node2 docker node ls
 Error response from daemon: This node is not a swarm manager. Worker nodes can't be used to view or modify cluster state. Please run this command on a manager node or promote the current node to a manager.
 ```
@@ -571,7 +571,7 @@ Error response from daemon: This node is not a swarm manager. Worker nodes can't
 
 A worker knows much less:
 
-```text
+```console
 $ ssh -n node2 "docker info 2>/dev/null | sed -n '/^ Swarm:/,/^ Runtimes:/p' | sed '\$d'; ls -F /var/lib/docker/swarm; openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject"
  Swarm: active
   NodeID: kpri12mtgjamp8inwegqtov88
@@ -616,7 +616,7 @@ explain: Run node and service commands on a manager, or point your CLI at one wi
 
 ## Inspect a node
 
-```text
+```console
 $ docker node inspect --pretty node2
 ID:			kpri12mtgjamp8inwegqtov88
 Hostname:              	node2
@@ -661,7 +661,7 @@ PQQDAgNHADBEAiBBzguyALHLxvW4IqQT31k4Ir0h1HlpwAuXiXwUop9FQQIgIgkX
 
 `-f` reads single fields:
 
-```text
+```console
 $ docker node inspect node2 -f '{{.Spec.Role}} {{.Spec.Availability}} {{.Status.State}} {{.Status.Addr}}'; docker node inspect self -f '{{.ManagerStatus.Leader}} {{.ManagerStatus.Reachability}} {{.ManagerStatus.Addr}}'
 worker active ready 172.19.0.4
 true reachable 172.19.0.3:2377
@@ -674,7 +674,7 @@ true reachable 172.19.0.3:2377
 
 A token is needed only to join; nodes that joined do not use it again. If one leaks, rotate it:
 
-```text
+```console
 $ old=$(docker swarm join-token -q worker); docker swarm join-token --rotate worker; ssh -n node3 docker swarm leave; ssh -n node3 docker swarm join --token $old node1:2377; ssh -n node3 docker swarm join --token $(docker swarm join-token -q worker) node1:2377
 Successfully rotated worker join token.
 
@@ -698,7 +698,7 @@ This node joined a swarm as a worker.
 
 node3 left and joined again. The swarm now has a problem:
 
-```text
+```console
 $ s=$(date +%s); until docker node ls --format '{{.Status}}' | grep -q Down; do sleep 1; done; echo Down after $(( $(date +%s) - s )) s; docker node ls; docker node inspect $(docker node ls -q -f name=node3) -f '{{.ID}} {{.Status.State}} {{.Status.Message}}'
 Down after 4 s
 ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
@@ -726,7 +726,7 @@ The heartbeat settings (from the source, swarmkit `manager/dispatcher/dispatcher
 
 The managers keep a node that left in the list until you remove it (from the docs): "The node will still appear in the node list, and marked as `down`. It no longer affects swarm operation, but a long list of `down` nodes can clutter the node list."
 
-```text
+```console
 $ docker node rm node3; for id in $(docker node ls -q -f name=node3); do docker node rm $id; done; docker node ls --format "{{.Hostname}} {{.Status}}"
 Error response from daemon: node node3 is ambiguous (2 matches found)
 4nvcgrj5mtdqdbmaomzwuw0pf
@@ -762,7 +762,7 @@ The rule (from the source, swarmkit `manager/controlapi/node.go`):
 
 A manager is protected more:
 
-```text
+```console
 $ docker swarm leave
 Error response from daemon: You are attempting to leave the swarm on a node that is participating as a manager. Removing the last manager erases all current state of the swarm. Use `--force` to ignore this message.
 ```
@@ -789,7 +789,7 @@ With other managers, the message says how many would be left and whether the quo
 
 `--force` leaves anyway. On the last manager, that deletes the swarm:
 
-```text
+```console
 $ ssh -n node2 docker swarm leave; ssh -n node3 docker swarm leave; docker swarm leave --force; docker info -f "{{.Swarm.LocalNodeState}}"; docker network ls --format "{{.Name}}" | tr "\n" " "; echo; ls /var/lib/docker/swarm
 Node left the swarm.
 Node left the swarm.

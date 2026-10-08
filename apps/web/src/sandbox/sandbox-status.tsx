@@ -74,7 +74,7 @@ export function CopyButton({ text, className, label = "Copy" }: { text: string; 
   )
 }
 
-/** "git clone … && bun run runner" and the pairing code field */
+/** the one-line runner command and the pairing code field */
 export function ConnectSteps({ compact = false }: { compact?: boolean }) {
   const s = useRunner((x) => x)
   const [code, setCode] = useState("")
@@ -126,9 +126,9 @@ function Step({ n }: { n: number }) {
 
 function CommandLine({ text }: { text: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-md border bg-muted/50 py-1 ps-3 pe-1 font-mono text-[13px]">
+    <div className="flex items-start gap-2 rounded-md border bg-muted/50 py-1.5 ps-3 pe-1 font-mono text-[13px]">
       <span className="select-none text-muted-foreground">$</span>
-      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <span className="min-w-0 flex-1 break-all">{text}</span>
       <CopyButton text={text} />
     </div>
   )

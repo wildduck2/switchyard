@@ -43,12 +43,23 @@ const FACTS = [
 export function SandboxPage() {
   const sb = useSandbox()
   const s = sb.state
+  // a reset that fails is otherwise silent: the sandbox is not reset and the button looks like it
+  // worked, so the message goes next to the button that was pressed
+  const [resetError, setResetError] = useState<string | null>(null)
+  const doReset = (mode: "soft" | "hard") =>
+    runner.reset(mode).then(
+      () => setResetError(null),
+      (e: Error) => setResetError(e.message),
+    )
   const { nodes } = s.sandbox
   // The terminal panel appears only once there is a terminal in it — the same condition the
   // dock itself uses. Before that the page is one column: an empty second box beside the
   // connect steps said nothing the steps did not.
   const busy = s.sandbox.phase === "resetting" || s.sandbox.phase === "starting" || s.sandbox.phase === "building"
-  const showTerminal = sb.ready || (s.status === "connected" && busy)
+  // a failed sandbox keeps the panel too: the runner's output is what says why it failed
+  const showTerminal = sb.ready || (s.status === "connected" && (busy || s.sandbox.phase === "error"))
+  // while the dock is streaming the runner's log, the card's copy of it is the same lines twice
+  const streaming = showTerminal && !sb.ready
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-3">
@@ -60,7 +71,7 @@ export function SandboxPage() {
       </header>
 
       <section className={cn("grid gap-4", showTerminal && "lg:grid-cols-[1fr_1.1fr]")}>
-        <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5">
+        <div className="flex min-w-0 flex-col gap-4 self-start rounded-xl border bg-card p-5">
           <div className="flex items-center gap-2">
             <StatusDot tone={sb.tone} />
             <h2 className="font-semibold">{sb.label}</h2>
@@ -116,7 +127,7 @@ export function SandboxPage() {
                 title="Reset the sandbox?"
                 description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
                 action="Reset"
-                onConfirm={() => runner.reset("soft").catch(() => {})}
+                onConfirm={() => doReset("soft")}
               >
                 <Button variant="outline" disabled={!sb.ready}>
                   <RotateCcwIcon />
@@ -128,7 +139,7 @@ export function SandboxPage() {
                 description="Deletes every node with everything in it and starts fresh ones."
                 action="Recreate"
                 destructive
-                onConfirm={() => runner.reset("hard").catch(() => {})}
+                onConfirm={() => doReset("hard")}
               >
                 <Button variant="outline" disabled={s.sandbox.phase === "stopped"}>
                   <Trash2Icon />
@@ -151,12 +162,22 @@ export function SandboxPage() {
               )}
             </>
           )}
-          {s.logs.length > 0 && (
+          {resetError && s.status === "connected" && (
+            <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>
+          )}
+          {s.logs.length > 0 && !streaming && (
             <details className="text-sm">
               <summary className="cursor-pointer text-muted-foreground">Runner log</summary>
-              <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
-                {s.logs.join("\n")}
-              </pre>
+              {/* the scroll lives on the section, not the pre: without something focusable there
+                  is no way to read past the visible 48 lines with a keyboard */}
+              <section
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: see above — this is the scroll container
+                tabIndex={0}
+                aria-label="The runner's log"
+                className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <pre className="p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{s.logs.join("\n")}</pre>
+              </section>
             </details>
           )}
         </div>
@@ -197,7 +218,8 @@ export function SandboxPage() {
         <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="leading-6 text-muted-foreground">
           Each profile says what its sandbox can do on your machine, and nodes are capped at the profile's CPUs and memory (change with{" "}
-          <code className="font-mono">--cpus</code> and <code className="font-mono">--memory</code>). Only run the runner from a copy of this project you trust.
+          <code className="font-mono">--cpus</code> and <code className="font-mono">--memory</code>). The runner is the{" "}
+          <code className="font-mono">switchyard-runner</code> package on npm and works through your own Docker, so only run a copy you trust.
         </p>
       </section>
     </div>
