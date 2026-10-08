@@ -153,11 +153,31 @@ signing at all produces exactly the same pair. A tag list cannot tell you whethe
 followed; only `cosign verify` can.
 
 The second is `cosign copy`, which exists for precisely this job and, measured here, did not do
-it - `verify exit: 10` against `prod3/web:1.0`. The signature in this run uses cosign v3's new
-bundle format, which is required when signing offline from a `--signing-config` and which stores
-the signature at `sha256-<digest>` with no `.sig` suffix. Whatever the reason, the lesson is the
-same one: **verify after promoting, in the target repository**. A promotion that silently drops a
-signature looks exactly like a promotion that kept it until something checks.
+it - `verify exit: 10` against `prod3/web:1.0`. The reason is visible once you look at where it
+writes. `cosign copy` copies **each manifest in the index** to a destination tag named
+`sha256-<that manifest's digest>`, including the index's own digest - and `sha256-<index digest>`
+is exactly the fallback tag the signature lives under. So the signature is not dropped; it is
+**overwritten** by the image index, at the one name a verifier would look for. The capstone's
+signing lesson sets the two registries' fallback tags side by side: one entry, the signature, at
+the source, against four, the image's manifests, at the destination.
+
+`cosign copy` also prints a deprecation notice recommending `oras copy -r`, and exits `0`
+regardless. Two signals pointing the same way, both easy to scroll past in a pipeline log.
+
+`crane copy` is recoverable, because it changed nothing - it simply copied no referrers. Copying
+the fallback tag by name afterwards completes the promotion:
+
+```sh
+crane copy localhost:5000/lab/app:sha256-${D#sha256:} localhost:5000/prod/web:sha256-${D#sha256:}
+cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/prod/web:1.0
+```
+
+That is two commands where `oras cp -r` is one, and it only works if you know every referrer's
+tag. Use it to repair a promotion already made with `crane`, not as the way to make one.
+
+Either way the lesson is the same: **verify after promoting, in the target repository**. A
+promotion that silently drops a signature looks exactly like a promotion that kept it until
+something checks.
 
 `docker pull`, `docker tag` and `docker push` is not a promotion: it takes only the host's platform, and with the classic image store it pushes a new manifest under a new digest.
 
@@ -313,6 +333,7 @@ Because every environment runs a digest, rolling back is a promotion of an older
 - **Copying a signed image without its referrers.** Use `oras cp -r`, or sign again.
 - **`${{ inputs.… }}` inside `run:`.** Pass inputs through `env` and validate them.
 - **Deploying the environment tag.** Resolve it to its digest and deploy that.
+- **Using `cosign copy` to promote.** It is deprecated, exits `0`, and overwrites the signature's fallback tag with the image index. `oras cp -r` is the one that works.
 ```
 
 ## Practice
