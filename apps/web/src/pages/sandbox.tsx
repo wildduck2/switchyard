@@ -157,9 +157,16 @@ export function SandboxPage() {
           {s.logs.length > 0 && !streaming && (
             <details className="text-sm">
               <summary className="cursor-pointer text-muted-foreground">Runner log</summary>
-              <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
-                {s.logs.join("\n")}
-              </pre>
+              {/* the scroll lives on the section, not the pre: without something focusable there
+                  is no way to read past the visible 48 lines with a keyboard */}
+              <section
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: see above — this is the scroll container
+                tabIndex={0}
+                aria-label="The runner's log"
+                className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <pre className="p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{s.logs.join("\n")}</pre>
+              </section>
             </details>
           )}
         </div>

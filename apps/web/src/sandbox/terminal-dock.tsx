@@ -46,13 +46,23 @@ function LogStream({ lines, message, failed = false }: { lines: string[]; messag
         <span className="truncate">{message || (failed ? "The sandbox failed to start" : "Preparing the sandbox")}</span>
         {lines.length > 0 && <CopyButton text={lines.join("\n")} label="Copy the log" className="ms-auto" />}
       </div>
+      {/*
+       * role="log" is the one made for this: it carries aria-live="polite" implicitly, so arriving
+       * lines are announced without interrupting, and it marks the region as a running record
+       * rather than a block of text. tabIndex makes it scrollable from the keyboard, which a
+       * scrolling box holding no focusable element otherwise is not.
+       */}
       <div
         ref={box}
+        role="log"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls and holds nothing focusable is unreachable by keyboard without it
+        tabIndex={0}
+        aria-label="The runner's output"
         onScroll={() => {
           const el = box.current
           if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
         }}
-        className="min-h-0 flex-1 overflow-auto p-3"
+        className="min-h-0 flex-1 overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
           {lines.length ? lines.join("\n") : "Waiting for the runner's first line…"}
