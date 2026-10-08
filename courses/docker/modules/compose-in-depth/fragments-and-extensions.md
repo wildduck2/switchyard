@@ -193,7 +193,9 @@ problem, `<<` was:
 ```console
 $ docker compose config --format json | jq -c '.services | map_values(.restart)'
 {"api":"unless-stopped","web":"unless-stopped"}
-``` The cross-file case reads even less like its cause:
+```
+
+The cross-file case reads even less like its cause:
 
 ```console
 $ docker compose config
@@ -277,7 +279,7 @@ validating /root/lab/cid/frag/compose.yaml:  additional properties 'my-top' not 
 Both are validation errors rather than parser ones, so they name the path: `services.web` for the
 first, and for the second an empty path, which is why that line has two spaces in it. An empty path
 means the document root.
- Compose Bridge, at the end of this module, is one tool that reads a Compose file's model; its templates can use such fields.
+Compose Bridge, at the end of this module, is one tool that reads a Compose file's model; its templates can use such fields.
 
 ```command
 id: config-json

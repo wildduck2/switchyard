@@ -978,7 +978,7 @@ $ docker network create plain >/dev/null; docker run --rm --network plain alpine
 11: eth0@if319: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
 {}
 ```
- Lower the MTU when the node's own link carries less than 1500 bytes per packet, for example over some VPNs or tunnels; otherwise large packets are dropped and connections hang after the handshake.
+Lower the MTU when the node's own link carries less than 1500 bytes per packet, for example over some VPNs or tunnels; otherwise large packets are dropped and connections hang after the handshake.
 
 ### container_iface_prefix
 

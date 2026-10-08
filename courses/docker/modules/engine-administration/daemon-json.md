@@ -307,7 +307,9 @@ While the daemon is down, no container is running and every `docker` command fai
 ```console
 $ docker ps
 failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
-``` Fix the file, run `dockerd --validate` until it says `configuration OK`, then start the daemon: `sandbox-dockerd start`, or `systemctl start docker` on a host. systemd may first need `systemctl reset-failed docker` if you tried too often.
+```
+
+Fix the file, run `dockerd --validate` until it says `configuration OK`, then start the daemon: `sandbox-dockerd start`, or `systemctl start docker` on a host. systemd may first need `systemctl reset-failed docker` if you tried too often.
 
 ## Practice
 
