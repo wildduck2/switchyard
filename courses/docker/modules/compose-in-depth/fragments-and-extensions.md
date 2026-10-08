@@ -2,12 +2,13 @@
 id: fragments-and-extensions
 title: YAML anchors and extension fields
 summary: "Ten services with the same logging, restart policy and environment make a long file where one copy is always out of date. Define the shared parts once with YAML anchors, merge them into services with `<<`, keep them in `x-` extension fields that Compose ignores, and learn the one limit that catches everyone: the merge is shallow."
-minutes: 18
+minutes: 26
 objectives:
   - Define a fragment once with an anchor and reuse it with an alias
   - Merge a fragment into a mapping with `<<` and override single keys
   - Keep fragments and your own metadata in `x-` extension fields
   - Predict what a shallow merge keeps and loses
+  - "Merge several fragments into one mapping, and say which of them wins a contested key"
 sources:
   - title: "Compose file reference: fragments"
     url: https://docs.docker.com/reference/compose-file/fragments/
@@ -47,7 +48,14 @@ services:
     logging: *logging
 ```
 
-Both services get the same logging mapping, and changing it in one place changes both.
+Both services get the same logging mapping, and changing it in one place changes both:
+
+```console
+$ docker compose config --format json | jq -c '.services | map_values(.logging)'
+{"api":{"driver":"json-file","options":{"max-file":"3","max-size":"10m"}},"web":{"driver":"json-file","options":{"max-file":"3","max-size":"10m"}}}
+```
+
+Two identical mappings, and no `x-logging` anywhere in the result — the anchor was a place to keep the value, and the expansion happened before Compose saw the file.
 
 ## Merging with <<
 
@@ -109,13 +117,52 @@ x-logging: &logging
   options: *log-options
 
 services:
-  api:
+  nested:
     logging:
       <<: *logging
       options:
         <<: *log-options
         max-size: 1m
 ```
+
+```console
+$ docker compose config --format json | jq -c .services.nested.logging
+{"driver":"json-file","options":{"max-file":"3","max-size":"1m"}}
+```
+
+`max-file` survives and `max-size` is the local one. Two anchors for one setting looks like a lot of ceremony for a single key, and it is the only thing that works: each level of nesting you want to override needs its own anchor at that level.
+
+## Several fragments at once
+
+`<<` also takes a **list** of aliases, which the parser's own error message gives away — "map merge requires map **or sequence of maps**". Two fragments that disagree:
+
+```yaml
+x-base: &base
+  restart: unless-stopped
+  init: true
+x-obs: &obs
+  restart: always
+  logging:
+    driver: json-file
+
+services:
+  both:
+    <<: [*base, *obs]
+  reversed:
+    <<: [*obs, *base]
+  localwins:
+    <<: [*base, *obs]
+    restart: "no"
+```
+
+```console
+$ docker compose config --format json | jq -c '.services | map_values({restart, init, logging})'
+{"both":{"restart":"unless-stopped","init":true,"logging":{"driver":"json-file"}},"localwins":{"restart":"no","init":true,"logging":{"driver":"json-file"}},"reversed":{"restart":"always","init":true,"logging":{"driver":"json-file"}}}
+```
+
+Read `restart` across the three. `both` gets `unless-stopped`, from `*base`; `reversed` gets `always`, from `*obs`. **The earlier fragment in the list wins**, which is the opposite of what a reader who has met Bake's `inherits` will expect — there a later parent overrides an earlier one. The YAML merge-key spec puts it as "keys in the earlier mapping take precedence", and the mental model that makes it stick is that `<<` fills in keys that are not set yet rather than overwriting keys that are. The uncontested keys, `init` and `logging`, come through from whichever fragment has them either way.
+
+`localwins` settles the remaining question: a key written next to `<<` beats every fragment in the list, exactly as it beats a single one.
 
 Two more limits:
 
@@ -131,7 +178,22 @@ failed to parse /root/lab/cid/frag/compose.yaml: yaml: construct errors: line 1:
 ```
 
 That is `<<: *ports` where `ports` anchors a list. "map merge requires map or sequence of maps" is
-the whole rule, phrased from the parser's side. The cross-file case reads even less like its cause:
+the whole rule, phrased from the parser's side — and as the section above showed, the "sequence of
+maps" half is a feature rather than a consolation. A scalar fails the same way:
+
+```console
+$ docker compose config
+failed to parse /root/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L1.C12: map merge requires map or sequence of maps as the value
+```
+
+That one is `<<: *restart` where `restart` anchors the string `unless-stopped`. The same anchor
+used the way it was meant to be is fine, which is the useful contrast — the anchor was never the
+problem, `<<` was:
+
+```console
+$ docker compose config --format json | jq -c '.services | map_values(.restart)'
+{"api":"unless-stopped","web":"unless-stopped"}
+``` The cross-file case reads even less like its cause:
 
 ```console
 $ docker compose config
@@ -162,6 +224,15 @@ options:
 explain: "Here every value is a scalar, so the shallow merge does exactly what you expect. It only surprises you when a local key holds a nested mapping."
 ```
 
+Run that one if the answer was not obvious:
+
+```console
+$ docker compose config --format json | jq -c .services.web.healthcheck
+{"test":["CMD","true"],"timeout":"3s","interval":"10s","retries":2}
+```
+
+Four keys: two from the fragment untouched, one replaced, one added.
+
 ## Extension fields for your own data
 
 `x-` fields are allowed inside services, networks and volumes as well as at the top level. Compose carries them in the model and ignores them, so tools that read Compose files can keep their settings there:
@@ -174,21 +245,24 @@ services:
     x-alert-channel: "#web-oncall"
 ```
 
-```sh
-docker compose config | grep 'x-'
-```
-
-The JSON form of `config` leaves service-level extension fields out, so read them from the YAML output. Both halves of that are worth seeing, because the
-same file answers differently depending on which form you ask for:
+They are also allowed inside a nested block such as `deploy`, which the reference does not spell
+out. One file with an `x-` field at five different depths, read both ways:
 
 ```console
 $ docker compose config | grep 'x-'
-    x-alert-channel: '#web-oncall'
+      x-why: sized for the nightly job
     x-owner: team-web
     x-note: kept here too
-$ docker compose config --format json | jq -c '{svc: .services.web["x-owner"], net: .networks.default["x-note"]}'
-{"svc":null,"net":null}
+    x-backup: nightly
+x-top: a top-level note
+$ docker compose config --format json | jq -c '{top: .["x-top"], svc: .services.web["x-owner"], deploy: .services.web.deploy["x-why"], vol: .volumes.data["x-backup"], net: .networks.default["x-note"]}'
+{"top":"a top-level note","svc":null,"deploy":null,"vol":null,"net":null}
 ```
+
+The YAML form keeps all five. The JSON form keeps **only the top-level one** and drops the other
+four — service, `deploy`, volume and network alike. That is worth knowing before you write a tool
+around `--format json`: the form that is easier to parse is the one that throws your metadata away.
+Read `x-` fields from the YAML output, or keep them at the top level where both forms carry them.
 
 The `x-` prefix is what buys that tolerance, and it is the prefix rather than the shape of the
 value. Drop it and the identical key is rejected by validation:
@@ -196,7 +270,13 @@ value. Drop it and the identical key is rejected by validation:
 ```console
 $ docker compose config
 validating /root/lab/cid/frag/compose.yaml: services.web additional properties 'my-tool' not allowed
+$ docker compose config   # the same key at the top level
+validating /root/lab/cid/frag/compose.yaml:  additional properties 'my-top' not allowed
 ```
+
+Both are validation errors rather than parser ones, so they name the path: `services.web` for the
+first, and for the second an empty path, which is why that line has two spaces in it. An empty path
+means the document root.
  Compose Bridge, at the end of this module, is one tool that reads a Compose file's model; its templates can use such fields.
 
 ```command
@@ -319,7 +399,9 @@ solution: |
 
 ```mistakes Common mistakes
 - **Overriding one nested key and losing its siblings.** `<<` is shallow: a local `options:` replaces the fragment's whole `options`.
-- **Trying to merge lists with `<<`.** It only merges mappings; repeat whole lists with an alias.
+- **Trying to merge lists with `<<`.** It merges a mapping, or a list *of* mappings; repeat whole lists with a plain alias.
+- **Expecting the last fragment in `<<: [*a, *b]` to win.** The first one does. Bake's `inherits` works the other way round.
+- **Reading `x-` fields from `--format json`.** It keeps only the top-level ones; the YAML output keeps them all.
 - **Aliasing an anchor from another file.** Anchors do not cross files, not even with `include` or `-f`.
 - **Top-level keys without `x-`.** Compose rejects unknown top-level keys; extension fields must start with `x-`.
 ```
