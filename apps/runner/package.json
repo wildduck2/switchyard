@@ -14,12 +14,14 @@
     "url": "git+https://github.com/wildduck2/switchyard.git",
     "directory": "apps/runner"
   },
+  "license": "MIT",
   "bin": {
     "switchyard-runner": "dist/runner.js"
   },
   "files": [
     "dist",
-    "sandboxes"
+    "sandboxes",
+    "LICENSE"
   ],
   "engines": {
     "bun": ">=1.3.0"

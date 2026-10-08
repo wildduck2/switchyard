@@ -32,6 +32,8 @@ if (!out.success) {
 
 fs.chmodSync(path.join(dist, "runner.js"), 0o755)
 fs.cpSync(path.join(repo, "sandboxes"), profiles, { recursive: true })
+// npm only packs from the package folder, and the licence lives at the repo root
+fs.copyFileSync(path.join(repo, "LICENSE"), path.join(here, "LICENSE"))
 
 const bytes = fs.statSync(path.join(dist, "runner.js")).size
 const count = fs.readdirSync(profiles, { recursive: true }).length
