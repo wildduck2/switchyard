@@ -315,11 +315,29 @@ lint:
 setup: |
   mkdir -p /root/lab/policy/app && cd /root/lab/policy/app
   [ -f approved.json ] || printf '{"images": ["docker.io/library/alpine", "docker.io/library/golang"]}\n' > approved.json
-  [ -f Dockerfile ] || printf 'FROM alpine:3.22@%s\nCMD ["echo", "approved"]\n' "$(crane digest alpine:3.22)" > Dockerfile
+  d=""; n=0
+  while [ -z "$d" ] && [ "$n" -lt 5 ]; do
+    d=$(crane digest alpine:3.22 2>/dev/null) || d=""
+    n=$((n + 1))
+    if [ -z "$d" ]; then sleep 2; fi
+  done
+  case "$d" in
+    sha256:*) printf 'FROM alpine:3.22@%s\nCMD ["echo", "approved"]\n' "$d" > Dockerfile ;;
+    *) echo "alpine:3.22 did not resolve after 5 tries; is the registry reachable?" >&2; exit 1 ;;
+  esac
 before: |
   mkdir -p /root/lab/policy/app && cd /root/lab/policy/app
   [ -f approved.json ] || printf '{"images": ["docker.io/library/alpine", "docker.io/library/golang"]}\n' > approved.json
-  [ -f Dockerfile ] || printf 'FROM alpine:3.22@%s\nCMD ["echo", "approved"]\n' "$(crane digest alpine:3.22)" > Dockerfile
+  d=""; n=0
+  while [ -z "$d" ] && [ "$n" -lt 5 ]; do
+    d=$(crane digest alpine:3.22 2>/dev/null) || d=""
+    n=$((n + 1))
+    if [ -z "$d" ]; then sleep 2; fi
+  done
+  case "$d" in
+    sha256:*) printf 'FROM alpine:3.22@%s\nCMD ["echo", "approved"]\n' "$d" > Dockerfile ;;
+    *) echo "alpine:3.22 did not resolve after 5 tries; is the registry reachable?" >&2; exit 1 ;;
+  esac
 checks:
   - name: alpine pinned by digest is allowed
     run: 'cd /root/lab/policy/app && docker buildx policy eval "docker-image://alpine@$(crane digest alpine:3.22)" >/dev/null 2>&1 && echo allowed || echo refused'
@@ -398,10 +416,28 @@ hints:
   - "`input.http.url` names the file, and `input.http.checksum` its content."
 setup: |
   mkdir -p /root/lab/policy/fetch && cd /root/lab/policy/fetch
-  [ -f Dockerfile ] || printf '# syntax=docker/dockerfile:1\nFROM alpine:3.22@%s\nADD https://github.com/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum /runc.sha256sum\n' "$(crane digest alpine:3.22)" > Dockerfile
+  d=""; n=0
+  while [ -z "$d" ] && [ "$n" -lt 5 ]; do
+    d=$(crane digest alpine:3.22 2>/dev/null) || d=""
+    n=$((n + 1))
+    if [ -z "$d" ]; then sleep 2; fi
+  done
+  case "$d" in
+    sha256:*) printf '# syntax=docker/dockerfile:1\nFROM alpine:3.22@%s\nADD https://github.com/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum /runc.sha256sum\n' "$d" > Dockerfile ;;
+    *) echo "alpine:3.22 did not resolve after 5 tries; is the registry reachable?" >&2; exit 1 ;;
+  esac
 before: |
   mkdir -p /root/lab/policy/fetch && cd /root/lab/policy/fetch
-  [ -f Dockerfile ] || printf '# syntax=docker/dockerfile:1\nFROM alpine:3.22@%s\nADD https://github.com/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum /runc.sha256sum\n' "$(crane digest alpine:3.22)" > Dockerfile
+  d=""; n=0
+  while [ -z "$d" ] && [ "$n" -lt 5 ]; do
+    d=$(crane digest alpine:3.22 2>/dev/null) || d=""
+    n=$((n + 1))
+    if [ -z "$d" ]; then sleep 2; fi
+  done
+  case "$d" in
+    sha256:*) printf '# syntax=docker/dockerfile:1\nFROM alpine:3.22@%s\nADD https://github.com/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum /runc.sha256sum\n' "$d" > Dockerfile ;;
+    *) echo "alpine:3.22 did not resolve after 5 tries; is the registry reachable?" >&2; exit 1 ;;
+  esac
 checks:
   - name: The build runs
     run: 'cd /root/lab/policy/fetch && docker build -q -t lab/fetch . >/dev/null 2>&1 && echo built || echo "build refused"'

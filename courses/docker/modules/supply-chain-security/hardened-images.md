@@ -450,7 +450,7 @@ hints:
   - "`jq -r '.statements[] | select(.status == \"under_investigation\") | .vulnerability.name'`"
 checks:
   - name: dhi.pub is Docker's DHI key
-    run: curl -fsSL https://registry.scout.docker.com/keyring/dhi/latest.pub | cmp -s - /root/lab/dhi/dhi.pub && echo docker
+    run: curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors https://registry.scout.docker.com/keyring/dhi/latest.pub | cmp -s - /root/lab/dhi/dhi.pub && echo docker
     expect: docker
   - name: The document verifies with it
     run: cosign verify-blob --key /root/lab/dhi/dhi.pub --bundle /root/lab/dhi/dhi-static.vex.json.sig /root/lab/dhi/dhi-static.vex.json >/dev/null 2>&1 && echo verified
@@ -460,10 +460,10 @@ checks:
     expect: matches
 solution: |
   cd /root/lab/dhi
-  curl -fsSL -o dhi.pub https://registry.scout.docker.com/keyring/dhi/latest.pub
+  curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o dhi.pub https://registry.scout.docker.com/keyring/dhi/latest.pub
   B=https://raw.githubusercontent.com/docker-hardened-images/advisories/main/pkg/oci/dhi.io/static
-  curl -fsSLO $B/dhi-static.vex.json
-  curl -fsSLO $B/dhi-static.vex.json.sig
+  curl -fsSLO --retry 5 --retry-delay 2 --retry-all-errors $B/dhi-static.vex.json
+  curl -fsSLO --retry 5 --retry-delay 2 --retry-all-errors $B/dhi-static.vex.json.sig
   cosign verify-blob --key dhi.pub --bundle dhi-static.vex.json.sig dhi-static.vex.json
   jq -r '.statements[] | select(.status == "under_investigation") | .vulnerability.name' dhi-static.vex.json | sort -u > investigating.txt
   cat investigating.txt
