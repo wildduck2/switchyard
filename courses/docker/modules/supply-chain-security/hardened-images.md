@@ -472,26 +472,64 @@ solution: |
 
 ```task
 id: dhi-first-pull
-title: A real hardened image
-optional: true
+title: An image with no shell to start
 goal: |
-  You need a Docker account for this one.
+  `dhi.io` needs an account, so the subject is `lab/static`, the stand-in for `dhi.io/static`
+  that the exercise above builds. In `/root/lab/dhi`:
 
-  - log in to `dhi.io` in the sandbox, with a personal access token
-  - pull `dhi.io/python:3.13`, and see that `docker run --rm --entrypoint sh dhi.io/python:3.13` has no shell to start
-  - write the user the image runs as, from `docker image inspect`, to `/root/lab/dhi/user.txt`
+  - write the user the image runs as, from `docker image inspect`, to `user.txt`
+  - try to start a shell in it **two ways**, as the bare name `sh` and as the absolute path
+    `/bin/sh`, and save both failures to `noshell.txt`
 
-  `docker logout dhi.io` removes the token again when you are done.
+  The two messages differ, and the difference is worth seeing: one is a `$PATH` lookup that found
+  nothing, the other is a path that does not exist. Both are the image having no shell, reported
+  by whichever step looked first.
+
+  With a Docker account the same probes work on the real thing: `docker login dhi.io`, pull
+  `dhi.io/python:3.13`, and `docker run --rm --entrypoint sh dhi.io/python:3.13` has no shell to
+  start either.
 setup: |
-  mkdir -p /root/lab/dhi
+  mkdir -p /root/lab/dhi/static && cd /root/lab/dhi/static
+  cat > Dockerfile <<'DF'
+  # a stand-in for dhi.io/static: CA certificates, time zones and a nonroot user, nothing else
+  FROM alpine:3.22 AS files
+  RUN apk add --no-cache ca-certificates tzdata && \
+      mkdir -p /out/etc/ssl/certs /out/usr/share /out/home/nonroot /out/tmp && \
+      cp /etc/ssl/certs/ca-certificates.crt /out/etc/ssl/certs/ && \
+      cp -r /usr/share/zoneinfo /out/usr/share/ && \
+      printf 'root:x:0:0:root:/root:/sbin/nologin\nnonroot:x:65532:65532:nonroot:/home/nonroot:/sbin/nologin\n' > /out/etc/passwd && \
+      printf 'root:x:0:\nnonroot:x:65532:\n' > /out/etc/group && \
+      chown 65532:65532 /out/home/nonroot && chmod 1777 /out/tmp
+  FROM scratch
+  COPY --from=files /out/ /
+  ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+  USER 65532:65532
+  DF
+  docker image inspect lab/static >/dev/null 2>&1 || docker build -q -t lab/static . >/dev/null
+  docker image inspect -f 'lab/static runs as {{.Config.User}}' lab/static
 hints:
-  - "`docker login dhi.io -u YOUR_USERNAME --password-stdin`, then paste the token and press Ctrl-D."
-  - "`docker image inspect -f '{{.Config.User}}' dhi.io/python:3.13`"
+  - "`docker image inspect -f '{{.Config.User}}' lab/static`"
+  - "`docker run --rm --entrypoint sh lab/static` and `docker run --rm lab/static /bin/sh`, keeping stderr."
 checks:
-  - name: dhi.io/python:3.13 was pulled from dhi.io
-    run: docker image inspect -f '{{index .RepoDigests 0}}' dhi.io/python:3.13 2>/dev/null | cut -d@ -f1
-    expect: dhi.io/python
-  - name: user.txt names the image's user
-    run: u=$(docker image inspect -f '{{.Config.User}}' dhi.io/python:3.13 2>/dev/null) && [ -n "$u" ] && [ "$(cat /root/lab/dhi/user.txt)" = "$u" ] && echo matches
+  - name: user.txt names the user the image declares
+    run: u=$(docker image inspect -f '{{.Config.User}}' lab/static 2>/dev/null) && [ -n "$u" ] && [ "$(cat /root/lab/dhi/user.txt)" = "$u" ] && echo matches
     expect: matches
+  - name: noshell.txt records the PATH lookup that found nothing
+    run: grep -qF 'executable file not found in $PATH' /root/lab/dhi/noshell.txt && echo found
+    expect: found
+  - name: noshell.txt records the absolute path that does not exist
+    run: "grep -qE 'stat /bin/sh: no such file or directory' /root/lab/dhi/noshell.txt && echo found"
+    expect: found
+  - name: the image really has no shell
+    run: docker run --rm --entrypoint sh lab/static -c true >/dev/null 2>&1; [ $? -eq 127 ] && echo noshell
+    expect: noshell
+solution: |
+  cd /root/lab/dhi
+  docker image inspect -f '{{.Config.User}}' lab/static > user.txt
+  cat user.txt
+  : > noshell.txt
+  docker run --rm --entrypoint sh lab/static -c 'echo hi' >> noshell.txt 2>&1 || true
+  docker run --rm lab/static /bin/sh -c 'echo hi' >> noshell.txt 2>&1 || true
+  cat noshell.txt
+  cd /root
 ```
