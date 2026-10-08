@@ -60,7 +60,7 @@ function ConsoleBody({ code }: { code: string }) {
         ) : (
           // the hanging indent puts a wrapped command's later lines under its first word rather
           // than under the prompt, so the `$` still marks one command and not two
-          <div key={i} className="min-h-[1.2em] ps-[1.25em] text-foreground [text-indent:-1.25em]">
+          <div key={i} className="min-h-[1.2em] ps-[1.25em] text-foreground not-first:mt-2.5 [text-indent:-1.25em]">
             <span className="select-none text-success">{r.prompt} </span>
             <span className="font-medium break-words whitespace-pre-wrap">{r.text}</span>
           </div>
@@ -110,7 +110,7 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
               Run
             </Button>
           )}
-          {commands && <CopyButton text={commands} label={isConsole ? "Copy the commands" : "Copy"} />}
+          {commands && <CopyButton text={commands} label={isConsole ? (commands.includes("\n") ? "Copy the commands" : "Copy the command") : "Copy"} />}
         </span>
       </figcaption>
       {isConsole ? (
