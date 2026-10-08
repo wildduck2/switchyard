@@ -267,6 +267,166 @@ questions:
       - Compose removes foreign containers
     explain: Keep the file in version control, and every rollback is a commit.
 
+  - id: e-two-errors
+    question: "Hardened with the defaults, nginx exits with `mkdir() \"/var/cache/nginx/client_temp\" failed (30: Read-only file system)`. You add the two tmpfs mounts, and it exits again with `chown(...) failed (1: Operation not permitted)`. What does the second error mean?"
+    options:
+      - "The tmpfs mounts were the wrong fix, and `read_only: true` has to come off"
+      - text: "The first fix worked and a second, unrelated restriction has surfaced: the directory can now be created but not given away, which needs capabilities `cap_drop: [ALL]` removed"
+        correct: true
+      - "The tmpfs is mounted read-only, so it needs the `rw` option"
+      - "nginx needs `privileged: true` to manage its own cache directories"
+    explain: "Two errors, two fixes, each named by the message itself - which is the reason to read them one at a time rather than reaching for `privileged: true`. nginx's master process starts as root, creates the temporary directories, chowns them to UID 101, then starts workers as that user: CHOWN, SETUID and SETGID."
+
+  - id: e-low-port-no-cap
+    question: "`web` publishes `8100:80` and binds port 80 inside the container. Which capability does that need?"
+    options:
+      - "NET_BIND_SERVICE, which is why it must be in `cap_add`"
+      - text: "None. Docker lets unprivileged processes bind low ports inside a container's own network namespace, which is why it is not on `web`'s capability list"
+        correct: true
+      - "NET_ADMIN, since publishing a port programs the host's firewall"
+      - "SETUID, because binding below 1024 is a privileged operation"
+    explain: "A common wrong guess, and the capability list in this lesson is the proof: `web` keeps exactly CHOWN, SETGID and SETUID, all three for the user switch, and none for the port. The low-port restriction is per network namespace, and a container has its own."
+
+  - id: e-restart-unless-stopped
+    question: "Why does the hardening block use `restart: unless-stopped` rather than `always`?"
+    options:
+      - "`always` is deprecated in the Compose specification"
+      - text: "Both come back after a crash or a host reboot, but `unless-stopped` stays down after you deliberately stop a container - so a stop you meant is not undone by the next reboot"
+        correct: true
+      - "`always` restarts the container on a failed healthcheck, which would mask the problem"
+      - "`unless-stopped` applies the restart backoff and `always` retries immediately"
+    explain: "The distinction only shows up at reboot: a container you stopped by hand comes back with `always` and stays down with `unless-stopped`. For a service you operate, the second is almost always what you meant."
+
+  - id: e-logging-local-maxsize
+    question: "The hardening block sets `logging: driver: local` with `max-size: \"10m\"`. What is the `max-size` for?"
+    options:
+      - "A hard limit on each log line, after which it is truncated"
+      - text: "Rotation: the log file cannot grow past that size, so container logs cannot fill the host's disk"
+        correct: true
+      - "The buffer the driver keeps in memory before writing to disk"
+      - "The amount of log Compose keeps when the container is removed"
+    explain: "An unbounded log on a long-lived service is a slow disk-full outage. The `local` driver is also more compact than `json-file`, so the same cap holds more history."
+
+  - id: e-x-prefix
+    question: "The hardening defaults live under a top-level `x-hardening:` key. What makes that legal?"
+    options:
+      - "`x-` keys are a Compose extension that must be declared under `extensions:` first"
+      - text: "A top-level key starting with `x-` is an extension field, which Compose ignores - so it can hold a YAML anchor for services to merge without being interpreted as configuration"
+        correct: true
+      - "Nothing special; any unknown top-level key is ignored"
+      - "`x-` keys are read by Docker but not by Compose, which is how the defaults reach the Engine"
+    explain: "An unknown top-level key without the `x-` prefix is an error, not a comment. The `x-` prefix is the contract that makes a place to put reusable YAML, and the anchor does the actual work: `<<: *hardening` copies the keys into each service."
+
+  - id: e-config-after-merge
+    question: "You want to review what the hardened stack will actually run, after `<<: *hardening` and every per-service override. Which command shows that?"
+    options:
+      - "`docker compose ps --format json`, which reports the effective settings"
+      - text: "`docker compose config`, which prints the merged, resolved configuration - the version worth reviewing"
+        correct: true
+      - "`docker inspect` on each container, since merging happens at create time"
+      - "`docker compose convert --no-interpolate`, the only command that resolves anchors"
+    explain: "It matters precisely because the merge is shallow: a service that sets its own `security_opt` replaces the anchored list rather than adding to it, and `config` is where you see which one won."
+
+  - id: e-limits-purpose
+    question: "`api` carries `mem_limit: 128m`, `cpus: 0.5` and `pids_limit: 50`. What are those three defending against?"
+    options:
+      - "An attacker who gets into the container, by capping what they can run"
+      - text: "One runaway container starving the host - a memory leak, a busy loop or a fork storm taking the whole machine down with it"
+        correct: true
+      - "The Compose scheduler, which would otherwise over-commit the host"
+      - "Image bloat, since a limit also caps the writable layer"
+    explain: "They are availability controls rather than security controls: a single-host stack has no other service to fail over to, so the goal is that one sick container cannot take its neighbours with it. The hardening keys above them - `read_only`, `cap_drop`, `no-new-privileges` - are the security half."
+
+  - id: e-502-vs-504
+    question: "With `api` crash-looping, repeated calls to `/hits` return sometimes 502 and sometimes 504. What distinguishes them?"
+    options:
+      - "502 is nginx's own failure and 504 comes from the API, which answered too slowly"
+      - text: "Both are \"no answer from the upstream\": 502 is `connect() failed (111: Connection refused)` when the container is up but nothing listens, and 504 is `upstream timed out` when the container is between restarts and nginx waits out `proxy_connect_timeout` first"
+        correct: true
+      - "502 means the API returned an invalid response and 504 means it returned none"
+      - "504 appears only once the restart backoff exceeds nginx's timeout, so it indicates a worse failure"
+    explain: "Two codes, one cause, and neither is worth debugging in nginx. The distinction is only whether the container's address answers at that instant, which is why the code flips between calls while nothing about the problem changes."
+
+  - id: e-restartcount
+    question: "`docker compose ps` run twice disagrees with itself about `api` - `Restarting (1)`, then `Up Less than a second`. Which number settles it?"
+    options:
+      - "`.State.Health.FailingStreak`, since the restarts follow the healthcheck"
+      - text: "`.RestartCount` from `docker inspect`: ten restarts means a crash loop however the row happens to read at the moment you ask"
+        correct: true
+      - "The uptime in `ps`, which resets to zero on a genuine crash loop"
+      - "`docker compose ps -a`, which reports the true state while `ps` caches"
+    explain: "Most of the time the container is not running at all - it is waiting out a backoff that grows after each failure, which is why the \"N seconds ago\" climbs. The brief `Up Less than a second (health: starting)` is the next attempt, and it never reaches `healthy` because the process dies before the first probe."
+
+  - id: e-stopped-no-resolve
+    question: "The cache is stopped, and the API reports `cache unavailable: [Errno -5] Name has no usable address`. Why that error rather than a refused connection?"
+    options:
+      - "Compose removes the service from the network when it stops, breaking the route"
+      - text: "A stopped container's name no longer resolves, so the lookup of `cache` fails before any connection is attempted - and the same absence is why `cache` is missing from `docker compose ps`"
+        correct: true
+      - "Redis unregisters its DNS name on a clean shutdown"
+      - "The embedded DNS server caches a negative answer for the name, which outlives the container"
+    explain: "`docker compose ps -a` lists it as `Exited`. Meanwhile the API stays `healthy` by design, because its healthcheck covers the API rather than its dependency - which is what makes the 503-with-a-healthy-200 pair diagnostic."
+
+  - id: e-depends-fails-up
+    question: "`api` is unhealthy, and `docker compose up -d` - with no `--wait` anywhere - exits 1 reporting `dependency failed to start`. What produced that?"
+    options:
+      - "`up -d` always waits for healthchecks; `--wait` only adds a timeout"
+      - text: "`web`'s `depends_on: api: condition: service_healthy`, which makes `up` wait for that one dependency whether or not you asked, and fail when it never becomes healthy"
+        correct: true
+      - "The restart policy, which reports a non-zero exit once the backoff exceeds the start period"
+      - "Compose's default behaviour of validating every healthcheck before creating containers"
+    explain: "This is what makes a deployment script honest: `up -d --wait && ./smoke.sh` stops instead of marching on to declare success. `--wait` extends the same guarantee to every service rather than only the ones something depends on."
+
+  - id: e-nginx-resolves-once
+    question: "`docker compose rm api`, then restart `web`, and nginx refuses to start with `host not found in upstream \"api\"`. What is the underlying behaviour?"
+    options:
+      - "Compose removes the service's DNS alias permanently once the container is removed"
+      - text: "nginx resolves `api` once, at startup, and treats a name it cannot resolve then as a configuration error - so `web` cannot start at all, and `unless-stopped` keeps retrying"
+        correct: true
+      - "nginx caches the old address and fails when it stops answering"
+      - "`api` must be in the same network as `web` and removing it dropped `web` from `front`"
+    explain: "The fix is ordering rather than configuration: `docker compose up -d --wait` starts `api` first because of `depends_on`, and `web` then resolves it and recovers. It is also a different failure shape from the 502/504 pair - there, `web` is running and the upstream is not."
+
+  - id: e-tag-push-accepted
+    question: "Someone pushes `redis:alpine` under the existing tag `localhost:5000/capstone/api:1.0.0`. How does the registry respond?"
+    options:
+      - "It rejects the push, because the tag already resolves to a manifest"
+      - text: "It accepts it without a word, and `1.0.0` now means a Redis - while the original manifest is still there and still reachable by its digest"
+        correct: true
+      - "It accepts it but keeps both, so the tag resolves to an index of the two"
+      - "It accepts it and garbage-collects the old manifest immediately"
+    explain: "\"A tag should never move\" is a convention, and conventions get broken by a tired person with push access. That is the whole argument for pinning the digest in the deployed file and leaving the tag as a human-readable label pointing at it."
+
+  - id: e-bad-digest-fails
+    question: "A deployment names a digest the registry does not have. What happens?"
+    options:
+      - "The daemon falls back to the tag in the same reference, if one is present"
+      - text: "The pull fails before anything runs - `failed to resolve reference … not found` - so a bad release fails loudly instead of silently running the wrong thing"
+        correct: true
+      - "The container is created and fails on start, which the healthcheck then reports"
+      - "Compose warns and continues with the locally cached image of that repository"
+    explain: "That is the other half of the digest guarantee. Asking for a digest either returns those exact bytes or fails; there is no third answer where it returns something else. On the server, `docker compose pull` is its own step, which is where the failure surfaces."
+
+  - id: e-registry-api-debug
+    question: "While debugging a release you need to know which repositories the lab registry holds and which tags one of them has, without pulling anything. What answers that?"
+    options:
+      - "`docker search localhost:5000/capstone`"
+      - text: "`curl -s localhost:5000/v2/_catalog` and `curl -s localhost:5000/v2/capstone/api/tags/list`"
+        correct: true
+      - "`docker images localhost:5000/*`, which lists the registry's contents"
+      - "`docker buildx imagetools inspect localhost:5000`, with no repository"
+    explain: "Both are plain registry API v2 endpoints, so they cost one HTTP request and move no blobs. They answer the two questions a human actually asks - what is here, and which versions of it."
+
+  - id: e-down-v-never-deploy
+    question: "Where does `docker compose down -v` belong?"
+    options:
+      - "In the deployment script, so each release starts from a known state"
+      - text: "In cleanup scripts for throwaway environments only - never in a deployment, because `-v` deletes the project's named volumes and with them the data"
+        correct: true
+      - "Nowhere; it is an alias for `down` kept for compatibility"
+      - "Before every backup, so the archive is taken from a quiet volume"
+    explain: "Plain `down` removes containers and networks and keeps named volumes, which is why the stack comes back from its digest with the hit count where it was. The `-v` is the one keystroke between those two outcomes."
+
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/m12/exam; each task's button prepares what it needs.
   tasks:
