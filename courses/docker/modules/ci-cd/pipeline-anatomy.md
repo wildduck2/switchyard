@@ -2,7 +2,7 @@
 id: pipeline-anatomy
 title: Anatomy of an image pipeline
 summary: "A pipeline turns a commit into a running image in stages that fail as early and as cheaply as they can. Learn the six stages of an image pipeline and why the image you test must be the image you ship, how a GitHub Actions workflow lays them out as jobs and steps, how the digest travels from the build job to the deploy job, and how to check a workflow with actionlint and run it on your own machine with act."
-minutes: 16
+minutes: 22
 objectives:
   - Put lint, build, test, scan, push and deploy in order, and say what each one stops
   - Build one image, and deploy the digest you tested instead of a tag or a rebuild
@@ -171,6 +171,10 @@ The three options each do one job, and `curl --help all` describes them in one l
 | `--retry <num>` | "Retry request if transient problems occur" |
 | `--retry-connrefused` | "Retry on connection refused (with --retry)" |
 | `--retry-all-errors` | "Retry all errors (with --retry)" |
+| `--retry-delay <seconds>` | "Wait time between retries" |
+| `--retry-max-time <seconds>` | "Retry only within this period" |
+
+The last two bound the waiting. Without `--retry-max-time` a retry loop in a pipeline can wait far longer than the test it is guarding, which turns a fast failure into a slow one.
 
 `--retry` on its own treats timeouts and some 5xx replies as transient, and a reset is neither.
 `--retry-connrefused` adds exactly one more condition, a refused connection - which is the error
@@ -190,7 +194,33 @@ Each job starts on a fresh runner, so the deploy job cannot see the build job's 
 2. The build job lists it under `outputs`, which makes it a job output.
 3. The deploy job reads it as `needs.build.outputs.digest`, which only works for jobs it `needs`.
 
-In Docker 29's containerd image store, an image's ID is the digest of its index, and `docker push` keeps it. So `docker image inspect --format '{{.Id}}'` after the push gives the digest the registry now has, and the deploy job runs `localhost:5000/lab/web@sha256:…`, the same bytes the test step ran.
+In Docker 29's containerd image store, an image's ID is the digest of its index, and `docker push` keeps it. So `docker image inspect --format '{{.Id}}'` after the push gives the digest the registry now has. That is the hinge the whole pipeline turns on, so it is worth checking rather than believing:
+
+```console
+$ docker info -f '{{.DriverStatus}}'
+[[driver-type io.containerd.snapshotter.v1]]
+$ docker push -q localhost:5000/lab/anat:1
+localhost:5000/lab/anat:1
+$ docker image inspect --format '{{.Id}}' localhost:5000/lab/anat:1
+sha256:3292559b9059f105e7cd5a58eb61b88b470b23608741fb25ed09f7dcc827e577
+$ curl -sI -u ci:ci-pass -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/lab/anat/manifests/1 | tr -d '\r' | grep -i docker-content-digest
+docker-content-digest: sha256:3292559b9059f105e7cd5a58eb61b88b470b23608741fb25ed09f7dcc827e577
+```
+
+The same string on both sides. The first command is the precondition: `io.containerd.snapshotter.v1` is the containerd store, and this identity is a property of it. On the old graph driver an image ID was the digest of its *config*, which is not what the registry addresses, so the same `inspect` there gives you a digest the registry has never heard of.
+
+The deploy job then runs `localhost:5000/lab/web@sha256:…`, the same bytes the test step ran. Through a three-job workflow it looks like this:
+
+```console
+$ act push
+[ci/build]     ::set-output:: digest=sha256:c1a58909b1af65a8ac2662cebf1cacc1539b68798c64da478ff41879f9e6f536
+[ci/build]   Job succeeded
+[ci/deploy]   | deploying sha256:c1a58909b1af65a8ac2662cebf1cacc1539b68798c64da478ff41879f9e6f536
+[ci/deploy]   | anat
+[ci/deploy]   Job succeeded
+```
+
+One digest, set in one job and read in the next, with the container's own output under it.
 
 ```quiz
 id: outputs-chain
@@ -203,6 +233,24 @@ options:
   - "An `env:` entry for the digest on the workflow"
 explain: "A step output needs a step `id`, and a job output needs an `outputs:` entry in the job. An expression that names something missing is empty, not an error, which is one reason to run actionlint."
 ```
+
+Worth seeing what "empty, not an error" costs. Take the workflow above and delete one line, the push step's `id: push`:
+
+```console
+$ actionlint
+.github/workflows/ci.yml:11:19: property "push" is not defined in object type {} [expression]
+   |
+11 |       digest: ${{ steps.push.outputs.digest }}
+   |                   ^~~~~~~~~~~~~~~~~~~~~~~~~
+$ echo $?
+1
+$ act push
+[ci/deploy]   | deploying
+[ci/deploy]   | docker: invalid reference format
+[ci/deploy]   Job failed
+```
+
+`deploying` with nothing after it, and the deploy failing on `invalid reference format` rather than on anything that mentions outputs. The build job succeeded and pushed, so the registry has a new image that nothing deployed. This one happens to break loudly because an empty digest is not a valid reference; an empty value used as a tag, an environment variable or a `--filter` would not, and the job would go green having done the wrong thing.
 
 ## Checking a workflow with actionlint
 
