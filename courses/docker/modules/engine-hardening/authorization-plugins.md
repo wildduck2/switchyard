@@ -2,12 +2,13 @@
 id: authorization-plugins
 title: Authorization plugins
 summary: "Whoever can reach the Docker socket can do anything the daemon can. An authorization plugin sees every API request before the daemon handles it and can refuse it. Learn what the daemon sends and what a plugin answers, run a small plugin in Python, write a policy that covers the ways around it, and keep a failing plugin from locking you out."
-minutes: 16
+minutes: 26
 objectives:
   - Explain when the daemon asks an authorization plugin, what it sends and what the plugin answers
   - Run a plugin, turn it on in `daemon.json`, and read its refusals
   - Write a policy that also covers `exec` and bind mounts, and know why real policies list what is allowed
   - Know what happens when a plugin stops answering, and keep a way in that does not need it
+  - Read the requests before writing the policy, and know that `dockerd --validate` does not check them
 sources:
   - title: Access authorization plugin
     url: https://docs.docker.com/engine/extend/plugins_authorization/
@@ -101,6 +102,69 @@ options:
 explain: "The daemon asks each plugin in order and stops at the first refusal, so any one of them can refuse."
 ```
 
+## What the plugin is actually shown
+
+Before writing a policy it is worth seeing the requests, rather than reasoning about them. Swap `policy.py` for one that allows everything and writes down what it was given:
+
+```python
+import json
+FIELDS = ("Privileged", "Binds", "Mounts", "CapAdd", "PidMode", "NetworkMode", "Devices")
+
+def decide(method, path, body):
+    host = body.get("HostConfig") or {}
+    with open("/root/lab/authz/seen.jsonl", "a") as f:
+        f.write(json.dumps({
+            "m": method, "p": path,
+            "top": {k: body[k] for k in ("Privileged",) if body.get(k)},
+            "host": {k: host[k] for k in FIELDS if host.get(k)},
+        }) + "\n")
+    return None
+```
+
+Then run one command for each way to the host — an ordinary container, `exec --privileged`, `--privileged`, `-v /:/host`, `--mount`, `--cap-add`, `--pid host`, `--network host` — and read the file:
+
+```console
+$ jq -c 'select(.host != {} or .top != {})' seen.jsonl
+{"m":"POST","p":"/containers/create","top":{},"host":{"NetworkMode":"default"}}
+{"m":"POST","p":"/containers/app/exec","top":{"Privileged":true},"host":{}}
+{"m":"POST","p":"/containers/create","top":{},"host":{"Privileged":true,"NetworkMode":"default"}}
+{"m":"POST","p":"/containers/create","top":{},"host":{"Binds":["/:/host"],"NetworkMode":"default"}}
+{"m":"POST","p":"/containers/create","top":{},"host":{"Mounts":[{"Type":"bind","Source":"/","Target":"/host"}],"NetworkMode":"default"}}
+{"m":"POST","p":"/containers/create","top":{},"host":{"CapAdd":["CAP_SYS_ADMIN"],"NetworkMode":"default"}}
+{"m":"POST","p":"/containers/create","top":{},"host":{"PidMode":"host","NetworkMode":"default"}}
+{"m":"POST","p":"/containers/create","top":{},"host":{"NetworkMode":"host"}}
+```
+
+Five things in there will decide how a policy has to be written:
+
+- **`exec` carries `Privileged` at the top level**, not under `HostConfig`, and it is a different request. A policy that reads `HostConfig.Privileged` sees nothing on that line.
+- **The path holds whatever the client wrote.** It is `/containers/app/exec` here because the command said `app`; with an id it would be the id. A policy that matches paths has to accept both.
+- **`-v` and `--mount` arrive in different fields and different shapes** — `Binds` is a list of strings, `Mounts` a list of objects. Both have to be checked.
+- **`--cap-add SYS_ADMIN` arrives as `CAP_SYS_ADMIN`.** The daemon normalizes the name, so a policy comparing against what people type will miss it.
+- **`NetworkMode` is always set**, to `default` when nothing asked for anything. "Is this field present" is not a usable test; the value has to be read.
+
+The `exec` command also makes three requests, only the first of which carries the flag:
+
+```console
+$ jq -c 'select(.p | test("exec"))' seen.jsonl
+{"m":"POST","p":"/containers/app/exec","top":{"Privileged":true},"host":{}}
+{"m":"POST","p":"/exec/34a4bf4accb143026c6522af02a73a9b324cee7498b062fc64db3c48580287fc/start","top":{},"host":{}}
+{"m":"GET","p":"/exec/34a4bf4accb143026c6522af02a73a9b324cee7498b062fc64db3c48580287fc/json","top":{},"host":{}}
+```
+
+Refusing `/exec/<id>/start` is too late to be a policy and too early to be useful: the exec has already been created with the flag in it.
+
+And a build shows the plugin almost nothing:
+
+```console
+$ docker build -q -t authz/b b
+$ jq -r '.m + " " + .p' seen.jsonl | sort -u | grep -vE '_ping|version'
+POST /grpc
+POST /session
+```
+
+Two requests, no bodies, nothing about what is being built or what its `RUN` steps do. Whatever a build does, a plugin at this layer cannot see it.
+
 ## Every way around it
 
 The policy above checks one request: creating a privileged container. The API has other doors to the same power:
@@ -112,6 +176,57 @@ The policy above checks one request: creating a privileged container. The API ha
 - **Builds.** BuildKit talks to the daemon through `/session` and `/grpc` requests without a JSON body, so a plugin cannot see what a build runs.
 
 A policy that lists what is forbidden has to know every one of these, and every one a later Engine adds. Real policies list what is allowed and refuse the rest, and Open Policy Agent's plugin writes them as rules over the same fields.
+
+Written against the fields above, one policy covers all of them, and says which field refused each request:
+
+```python
+"""Refuse anything that hands the host over, whichever request carries it."""
+HOST_FIELDS = {
+    "Privileged": "HostConfig.Privileged",
+    "Binds": "HostConfig.Binds",
+    "CapAdd": "HostConfig.CapAdd",
+    "Devices": "HostConfig.Devices",
+}
+
+def decide(method, path, body):
+    host = body.get("HostConfig") or {}
+    for key, name in HOST_FIELDS.items():
+        if host.get(key):
+            return f"{name} is set: {host[key]!r}"
+    binds = [m for m in (host.get("Mounts") or []) if m.get("Type") == "bind"]
+    if binds:
+        return f"HostConfig.Mounts has a bind: {[m.get('Source') for m in binds]!r}"
+    if host.get("PidMode"):
+        return f"HostConfig.PidMode is set: {host['PidMode']!r}"
+    if host.get("NetworkMode") == "host":
+        return "HostConfig.NetworkMode is host"
+    if body.get("Privileged"):
+        return "the request asks for Privileged"
+    return None
+```
+
+```console
+$ docker run --rm --privileged alpine:3.22 true
+authorization denied by plugin no-privileged: HostConfig.Privileged is set: True
+$ docker run --rm -v /:/host alpine:3.22 true
+authorization denied by plugin no-privileged: HostConfig.Binds is set: ['/:/host']
+$ docker run --rm --cap-add SYS_ADMIN alpine:3.22 true
+authorization denied by plugin no-privileged: HostConfig.CapAdd is set: ['CAP_SYS_ADMIN']
+$ docker run --rm --pid host alpine:3.22 true
+authorization denied by plugin no-privileged: HostConfig.PidMode is set: 'host'
+$ docker run --rm --network host alpine:3.22 true
+authorization denied by plugin no-privileged: HostConfig.NetworkMode is host
+$ docker run --rm --mount type=bind,source=/,target=/host alpine:3.22 true
+authorization denied by plugin no-privileged: HostConfig.Mounts has a bind: ['/']
+$ docker exec --privileged app true
+authorization denied by plugin no-privileged: the request asks for Privileged
+$ docker run --rm alpine:3.22 echo ok
+ok
+```
+
+Seven refusals and one container that still runs. Putting the field name in the message is worth the effort: when a policy refuses something a colleague expected to work, that line is the whole conversation.
+
+It is still a deny-list, and `--security-opt`, `--userns`, `--ipc host` and the next Engine's additions are not in it. The point of the exercise is the shape: one function, reading the request, naming its reason.
 
 ```quiz
 id: exec-gap
@@ -129,9 +244,45 @@ explain: "Compose creates containers through the same request as `docker run`. `
 
 The daemon cannot check a request without the plugin, so it refuses it:
 
-- **A running daemon** retries the plugin with a growing backoff, up to the 30-second timeout (`defaultTimeOut` in `pkg/plugins`), then fails the request: `plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: connection refused`. A plugin that dies leaves its socket behind, so the dial is refused; if the socket is gone too, the message ends `no such file or directory` instead.
-- **A starting daemon** does not start: `failed to validate authorization plugin: legacy plugin: Post "http://plugin.moby.localhost/Plugin.Activate": ... connect: connection refused`.
-- **A plugin that crashes on a request** gives `... AuthZPlugin.AuthZReq": EOF`. `plugin.py` catches its errors and refuses instead, so a typo in `policy.py` shows up at once as `policy error: SyntaxError(...)`.
+**A running daemon** retries the plugin with a growing backoff, up to the 30-second timeout (`defaultTimeOut` in `pkg/plugins`), then fails the request. A plugin that dies leaves its socket behind, so the dial is refused:
+
+```console
+$ ls -l /run/docker/plugins/
+total 0
+srwxr-xr-x    1 root     root             0 Oct  8 12:07 no-privileged.sock
+$ docker run --rm alpine:3.22 true
+Error response from daemon: plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: connection refused
+```
+
+The socket is still there — `s` in the mode, so a socket, with nothing listening on the other end. Remove it too and only the last few words change:
+
+```console
+$ docker run --rm alpine:3.22 true
+Error response from daemon: plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: no such file or directory
+```
+
+Nothing runs. That is the right behaviour — a check that cannot be made is not a check — but it means every container on the host depends on this plugin being up.
+
+**A starting daemon** does not start at all, and `--validate` will not warn you first:
+
+```console
+$ dockerd --config-file /etc/docker/daemon.json --validate
+configuration OK
+$ dockerd --config-file /etc/docker/daemon.json
+time="2026-10-08T12:08:43.794605095Z" level=info msg="Daemon shutdown complete" error="failed to validate authorization plugin: plugin \"no-privileged\" not found"
+failed to validate authorization plugin: plugin "no-privileged" not found
+```
+
+`--validate` reads the file and checks its syntax and types; it does not go looking for the plugins the file names. So a configuration that is `configuration OK` can still be one the daemon refuses to start with, and the only test that covers this is starting it. The message here is `not found` because the socket was gone; with a socket present but nothing answering, the daemon gets as far as `Plugin.Activate` and the error says `connect: connection refused` instead.
+
+**A plugin that crashes on a request** gives `... AuthZPlugin.AuthZReq": EOF`. `plugin.py` catches its own errors and refuses instead, so a mistake in `policy.py` — here a missing colon on the `def` line — shows up at once, on the next command, as a refusal rather than a crash:
+
+```console
+$ docker run --rm alpine:3.22 true
+authorization denied by plugin no-privileged: policy error: SyntaxError("expected ':'", ('<string>', 1, 31, 'def decide(method, path, body)\n', 1, 32))
+```
+
+Fail-closed, and the exception in the message, which is as much as a plugin can usefully do with an error it cannot interpret.
 
 On a real host the plugin starts before Docker, in a systemd unit with `Before=docker.service` and `Restart=always`, and someone keeps a way in that does not go through the API, a console or SSH as root, to take the plugin out of `daemon.json` when it breaks. In the sandbox, the terminal is that way in.
 
@@ -158,6 +309,7 @@ pattern: '^docker (system )?info (-f|--format)[= ]?(''\{\{ ?json \.Plugins\.Auth
 - **Comparing paths as written.** Normalize them, and prefer named volumes to bind mounts where you can.
 - **Expecting a plugin to tell users apart on the Unix socket.** `User` is filled in only with TLS client certificates.
 - **No way in without the API.** Keep console or SSH access to take a broken plugin out of `daemon.json`.
+- **Trusting `dockerd --validate` before a restart.** It says `configuration OK` for a file naming a plugin that is not there. Only starting the daemon tests that.
 ```
 
 ## Practice
