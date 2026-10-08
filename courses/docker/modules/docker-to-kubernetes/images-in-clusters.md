@@ -2,7 +2,7 @@
 id: images-in-clusters
 title: Images in a cluster
 summary: "Every node of a cluster pulls images on its own, with the kubelet deciding when. Learn how imagePullPolicy and its defaults decide whether a node pulls, why a digest is the only reference that means the same image on every node, how imagePullSecrets and service accounts give nodes a private registry's credentials, which images a Pod without credentials may still use from a node's cache, how to get a local build into kind without a registry, and image volumes."
-minutes: 15
+minutes: 26
 objectives:
   - Choose an imagePullPolicy and know the default each reference gets
   - Pin images by digest and read which digest a Pod runs
@@ -250,7 +250,126 @@ command terminated with exit code 1
 
 ## Platforms
 
-Each node pulls the platform it runs. A multi-platform index lets one manifest serve a cluster of amd64 and arm64 nodes; an image with one platform fails on the others with `exec format error`, or is never pulled if the index has no matching entry. Build and push both platforms, or keep the Deployment on matching nodes with a `nodeSelector` on `kubernetes.io/arch`.
+Each node pulls the platform it runs, and says which that is:
+
+```console
+$ kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}'
+arm64
+$ kubectl get nodes -o jsonpath='{.items[0].metadata.labels.kubernetes\.io/arch}'
+arm64
+```
+
+A multi-platform index serves a mixed cluster from one reference. Push one with both platforms and the Pod runs, and what it records is the **index's** digest, not the manifest it selected:
+
+```console
+$ docker buildx build --platform linux/amd64,linux/arm64 --push -t localhost:5001/lab/both:1 .
+$ kubectl get pod -l app=both -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'
+localhost:5001/lab/both@sha256:1fb7d29f5e83326476036098a7449556d33b20abd6630594eaa46143de270b99
+```
+
+```text
+index    sha256:1fb7d29f5e83326476036098a7449556d33b20abd6630594eaa46143de270b99
+amd64    sha256:d0a6c29e08df8d4aa932a2b99d434a7d86b81103f45cec9bf0af266724bf1661
+arm64    sha256:3ba02892531e3d9f65726d718f5045e7d5bff32f5b49001e6b0429cddfcbc13c
+```
+
+So pinning an index's digest in a manifest is still one reference for a mixed cluster: every node resolves it to its own entry, and `imageID` on each of them reads back the index you pinned.
+
+### No matching entry is a pull failure, not a scheduling failure
+
+Push an index that has amd64 and s390x and nothing for this node:
+
+```console
+$ docker buildx build --platform linux/amd64,linux/s390x --push -t localhost:5001/lab/noarm:1 .
+$ kubectl get pod noarm
+NAME    READY   STATUS         RESTARTS   AGE
+noarm   0/1     ErrImagePull   0          1s
+$ kubectl describe pod noarm | sed -n '/Events:/,$p'
+Events:
+  Type     Reason     Age   From               Message
+  ----     ------     ----  ----               -------
+  Normal   Scheduled  2s    default-scheduler  Successfully assigned default/noarm to lab-control-plane
+  Normal   Pulling    1s    kubelet            Pulling image "localhost:5001/lab/noarm:1"
+  Warning  Failed     1s    kubelet            Failed to pull image "localhost:5001/lab/noarm:1": rpc error: …
+  Warning  Failed     1s    kubelet            Error: ErrImagePull
+```
+
+The Pod was **scheduled first**. The scheduler does not look inside images, so a node that cannot possibly run this one still gets it, and the failure arrives as an `ErrImagePull` from the kubelet rather than as a `Pending` Pod. The reason is only readable in full from the container's status:
+
+```console
+$ kubectl get pod noarm -o jsonpath='{.status.containerStatuses[0].state.waiting.message}'
+rpc error: code = NotFound desc = failed to pull and unpack image "localhost:5001/lab/noarm:1": no match for platform in manifest: not found
+```
+
+`code = NotFound` is containerd's answer, and `no match for platform in manifest` is the part that matters. Docker says the same thing about the same index in its own words, which name the platform it wanted:
+
+```console
+$ docker pull localhost:5001/lab/noarm:1
+Error response from daemon: no matching manifest for linux/arm64/v8 in the manifest list entries: no match for platform in manifest: not found
+```
+
+### A wrong-platform image that runs anyway
+
+The claim that a single-platform image fails elsewhere with `exec format error` has a condition on it worth knowing. Build an amd64-only image, copy it past the registry with `kind load`, and run it on the arm64 node:
+
+```console
+$ docker image inspect lab/amd64only:1 -f '{{.Os}}/{{.Architecture}}'
+linux/amd64
+$ kind load docker-image lab/amd64only:1 --name lab
+$ kubectl get pods -l app=wrongarch
+NAME                         READY   STATUS    RESTARTS   AGE
+wrongarch-55c598d898-qp6qm   1/1     Running   0          43s
+$ kubectl logs -l app=wrongarch
+running
+$ kubectl get events --field-selector involvedObject.kind=Pod | grep Pulled
+42s   Normal   Pulled   pod/wrongarch-…   Container image "lab/amd64only:1" already present on machine and can be accessed by the pod
+```
+
+Running, with nothing in the events to suggest anything unusual. The kernel is why:
+
+```console
+$ docker exec lab-control-plane ls /proc/sys/fs/binfmt_misc
+arm  i386  mips64  mips64le  ppc64le  register  riscv64  s390x  status  x86_64
+$ docker exec lab-control-plane cat /proc/sys/fs/binfmt_misc/x86_64
+enabled
+interpreter /usr/bin/qemu-x86_64
+flags: POCF
+offset 0
+magic 7f454c4602010100000000000000000002003e00
+mask fffffffffffefe00fffffffffffffffffeffffff
+```
+
+`binfmt_misc` is **one table per kernel**: a registration says "a file whose header matches this magic is executed by that interpreter". Docker Desktop registers qemu for the platforms it can emulate, so every container on that kernel inherits the arrangement, inside a kind node as much as outside it. The entry list is also the answer to a question you may have had about building multi-platform images without a builder per architecture.
+
+What the emulation costs is the part Kubernetes will not tell you. The same counting loop, built twice:
+
+```console
+$ docker run --rm lab/native:1     # linux/arm64
+0.8s
+$ docker run --rm lab/foreign:1    # linux/amd64
+7.9s
+```
+
+Ten times slower, silently. So the failure mode is not what the single sentence suggests. On a developer's machine the wrong-platform Pod starts, passes its tests slowly, and looks fine; on a production node with no qemu registered the same Pod dies with `exec format error` in its logs and `CrashLoopBackOff` in its status. `docker run` at least warns - `WARNING: The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8)` - and nothing in the Pod's events or status says it at all.
+
+### Keeping a Pod on nodes that fit
+
+```yaml
+spec:
+  nodeSelector:
+    kubernetes.io/arch: amd64
+```
+
+```console
+$ kubectl get pod amd64pod
+NAME       READY   STATUS    RESTARTS   AGE
+amd64pod   0/1     Pending   0          6s
+$ kubectl get events --field-selector involvedObject.name=amd64pod
+LAST SEEN   TYPE      REASON             OBJECT         MESSAGE
+6s          Warning   FailedScheduling   pod/amd64pod   0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector.
+```
+
+This is the failure you want: `Pending` with a scheduler message naming the selector, rather than a container that starts and misbehaves. Build and push an index with every node's platform where you can; where you cannot, say so in the spec and let the scheduler refuse.
 
 ```mistakes
 - **Tags in manifests.** Nodes resolve them separately; pin digests.
@@ -258,6 +377,9 @@ Each node pulls the platform it runs. A multi-platform index lets one manifest s
 - **A Secret in the wrong namespace.** imagePullSecrets only see their own namespace.
 - **A dockerconfigjson made from a file that uses a credential store.** It has no passwords in it.
 - **One platform for a mixed cluster.** Push an index with every node's platform.
+- **Expecting a platform mismatch to be loud.** With qemu registered in the kernel, which is the normal state on a developer's machine, the Pod runs about ten times slower and reports nothing. The `exec format error` happens on the server that has no handler.
+- **Reading a missing platform as a scheduling problem.** The Pod is scheduled first; the failure is `ErrImagePull`, and `no match for platform in manifest` is only in the container status's `waiting.message`.
+- **Pinning a per-architecture digest for a mixed cluster.** Pin the index's digest: each node resolves its own entry, and `imageID` reads back the index.
 ```
 
 ## Practice
