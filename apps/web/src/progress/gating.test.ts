@@ -75,6 +75,14 @@ describe("lessonLocked", () => {
     expect(lessonLocked(course, "m1", "a", all)).toBe(false)
   })
 
+  test("a lesson finished out of order is not taken back", () => {
+    // progress saved before lessons opened in order can hold any set; b is finished and a is not,
+    // and b must stay open even though the lesson before it is still outstanding
+    expect(lessonLocked(course, "m1", "b", done("c/m1/b"))).toBe(false)
+    // its successor is still shut, which is the frontier's job, not this exception's
+    expect(lessonLocked(course, "m2", "c", done("c/m1/b"))).toBe(true)
+  })
+
   test("a lesson that is not ready is not part of the sequence", () => {
     // it is shown as "soon" rather than locked, and must not be reported as locked on top of that
     expect(lessonLocked(course, "m2", "e", done())).toBe(false)

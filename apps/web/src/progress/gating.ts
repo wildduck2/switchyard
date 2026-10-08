@@ -20,10 +20,15 @@ export function frontier(course: Course, s: State): number {
 
 /** whether a lesson is still shut, by the rule above */
 export function lessonLocked(course: Course, moduleId: string, lessonId: string, s: State): boolean {
+  const key = lessonKey(course.id, moduleId, lessonId)
   const flat = flatLessons(course)
-  const i = flat.findIndex((f) => f.key === lessonKey(course.id, moduleId, lessonId))
+  const i = flat.findIndex((f) => f.key === key)
   // a lesson that is not ready is not part of the sequence, and is already shown as planned
   if (i === -1) return false
+  // A lesson already finished stays open even when something before it is not. Progress saved
+  // before lessons opened in order can hold any set of finished lessons, and taking one back from
+  // someone who has done it would be the lock reaching backwards, which is not what it is for.
+  if (s.lessons[key]?.completed) return false
   return i > frontier(course, s)
 }
 
