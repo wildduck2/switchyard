@@ -2,13 +2,14 @@
 id: placement
 title: Placement
 summary: Left alone, the scheduler puts each task on the node running the fewest copies of its service. Real clusters need more say, such as keeping a database on the machines with fast disks, or spreading copies over zones so that one power failure cannot take them all. Read the filters every node must pass and the reason a task stays `Pending`; label nodes and write constraints, with their syntax errors, case rules and silent typos; watch a label added schedule a waiting task and a label removed reject a running one; use engine labels; spread over zones and racks, with unlabelled nodes as a group of their own; cap tasks per node; reserve memory and CPU (and see a removed service hold its reservation while it stops); collide on a host-mode port and an unsupported platform; advertise and claim generic resources; and write all of it in a stack.
-minutes: 35
+minutes: 39
 objectives:
   - Explain how the scheduler filters nodes, orders them, and words the reason a task is `Pending`
   - Label nodes and constrain services with every key, operator and value the parser accepts
   - Predict what a label change does to waiting and running tasks
   - Spread tasks over zones and racks with placement preferences, and cap tasks per node
   - Reserve memory, CPU and generic resources, and tell reservations from limits
+  - Set `--limit-cpu`, `--limit-memory` and `--limit-pids`, follow each down to the cgroup that enforces it, and recognise a `--limit-pids` value that is accepted but applies no limit
   - Write placement and resources in a stack file
 sources:
   - title: "Deploy services: control service placement"
@@ -786,6 +787,68 @@ Reserving well, from the docs:
 > If `--reserve-memory` is greater than or equal to `--limit-memory`, Docker won't schedule a service on a host that doesn't have enough memory. `--limit-memory` will limit the service's memory to stay within that limit, so if every service has a memory-reservation and limit set, Docker services will be less likely to saturate the host. Other non-service containers or applications running directly on the Docker host could still exhaust memory.
 
 The docs call reserving and limiting the same amount **conservative**, and reserving the normal need while limiting at the peak **flexible**.
+
+### The two limits with no reservation twin
+
+`--limit-memory` has `--reserve-memory` beside it and `--limit-cpu` has `--reserve-cpu`, but
+`--limit-pids` stands alone: there is no reserving a number of processes. All three limits on one
+service, followed all the way down to the cgroup that enforces them:
+
+```console
+$ docker service create --name lim --replicas 1 --limit-cpu 0.5 --limit-pids 100 --limit-memory 64M busybox:1.36 sleep 600
+$ docker service inspect lim -f '{{json .Spec.TaskTemplate.Resources.Limits}}'
+{"NanoCPUs":500000000,"MemoryBytes":67108864,"Pids":100}
+$ docker inspect $(docker ps -q --filter label=com.docker.swarm.service.name=lim) -f 'NanoCpus={{.HostConfig.NanoCpus}} PidsLimit={{.HostConfig.PidsLimit}} Memory={{.HostConfig.Memory}}'
+NanoCpus=500000000 PidsLimit=100 Memory=67108864
+$ docker exec $(docker ps -q --filter label=com.docker.swarm.service.name=lim) sh -c 'cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/pids.max'
+50000 100000
+100
+```
+
+Three representations of the same three numbers:
+
+- **`--limit-cpu 0.5`** is stored as **`"NanoCPUs":500000000`**, half of a billion nanoCPUs, and
+  reaches the kernel as **`cpu.max` = `50000 100000`**: 50 ms of CPU in every 100 ms period.
+- **`--limit-pids 100`** becomes **`"Pids":100`** and **`pids.max` = `100`**. The help calls it
+  "Limit maximum number of processes (default 0 = unlimited)".
+- **`--limit-memory 64M`** is **67108864** bytes, `M` read as 1024² as it is above.
+
+The task scheduled and ran, because all three are upper bounds rather than needs - the same rule
+`--limit-memory 64G` demonstrated on 2 GB nodes.
+
+`--limit-pids` has one sharp edge. Zero means unlimited, as documented, and it drops the key
+rather than storing a zero. A **negative** value is accepted too, stored as given, and quietly
+produces no limit at all:
+
+```console
+$ docker service update --limit-pids 0 lim >/dev/null; docker service inspect lim -f '{{json .Spec.TaskTemplate.Resources.Limits}}'
+{}
+$ docker service update --limit-pids -5 lim >/dev/null; echo "exit=$?"
+exit=0
+$ docker service inspect lim -f '{{json .Spec.TaskTemplate.Resources.Limits}}'
+{"Pids":-5}
+$ docker service ls --filter name=lim --format '{{.Replicas}}'
+1/1
+$ docker inspect $(docker ps -q --filter label=com.docker.swarm.service.name=lim) -f '{{.HostConfig.PidsLimit}}'
+<nil>
+$ docker exec $(docker ps -q --filter label=com.docker.swarm.service.name=lim) sh -c 'cat /sys/fs/cgroup/pids.max'
+max
+```
+
+`{"Pids":-5}` is in the spec, the service converges to `1/1`, no task reports an error, and the
+container's limit is `<nil>` with a cgroup reading `max`. Nothing rejected it and nothing applied
+it. A value typed wrong this way asks for a limit, reports success, and leaves the task
+unlimited - worth knowing before a `--limit-pids` is trusted to be holding anything.
+
+Only a value the CLI cannot parse is refused, and that happens before the daemon is involved:
+
+```console
+$ docker service update --limit-cpu abc lim; echo "exit=$?"
+invalid argument "abc" for "--limit-cpu" flag: failed to parse abc as a rational number
+exit=125
+```
+
+Exit **125** is the CLI rejecting its own arguments, as against the daemon's exit 1.
 
 ## Host ports and platforms
 
