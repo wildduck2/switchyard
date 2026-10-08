@@ -2,9 +2,11 @@
 id: managed-plugins
 title: Managed plugins
 summary: "CLI plugins extend the docker command; engine plugins extend the daemon, with new volume drivers, network drivers, log drivers and authorization. Learn how the daemon installs and runs them from a registry, the privileges they ask for, their settings, and how to change or remove one that volumes still use."
-minutes: 14
+minutes: 30
 objectives:
   - Install a managed plugin, reading and granting the privileges it asks for
+  - "Build a plugin from a root filesystem and a config.json, with no registry involved"
+  - "Read the calls a volume plugin answers, and what the daemon asks for most"
   - Create a volume with a plugin's driver and use it from containers
   - Change a plugin's settings, disable, enable and remove it
 sources:
@@ -118,7 +120,198 @@ $ curl -s --unix-socket /run/docker/plugins/$id/sshfs.sock -X POST -d '{}' http:
 The daemon runs the plugin as a container with the privileges it was granted, and calls it over its socket; the plugin mounts the remote directory, and the mount reaches the container that uses the volume.
 ```
 
-A driver name the daemon does not know fails at once: `error looking up volume plugin nothere: plugin "nothere" not found`.
+A driver name the daemon does not know fails at once:
+
+```console
+$ docker volume create -d nothere x
+Error response from daemon: create x: error looking up volume plugin nothere: plugin "nothere" not found
+```
+
+## Building one, with no registry at all
+
+`docker plugin create` makes a plugin from two things on disk: a **root filesystem** and a **config.json**. Nothing is pulled, nothing is pushed, and the result behaves exactly like an installed one - which makes it the clearest way to see what a plugin is.
+
+The root filesystem is any image's filesystem, so `docker export` produces it:
+
+```sh
+mkdir -p build/rootfs
+printf 'FROM python:3.12-alpine\nCOPY plugin.py /plugin.py\n' > build/Dockerfile
+docker build -t labvol-rootfs build
+c=$(docker create labvol-rootfs)
+docker export "$c" | tar -x -C build/rootfs
+docker rm -f "$c"
+```
+
+`plugin.py` is an HTTP server on a Unix socket that answers the `VolumeDriver` calls by making one directory per volume under `/mnt/volumes`. The whole driver:
+
+```python
+import http.server, json, os, socket, socketserver
+
+ROOT = "/mnt/volumes"
+DEBUG = os.environ.get("DEBUG", "0") != "0"
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    address_family = socket.AF_UNIX          # the daemon speaks HTTP over a Unix socket
+
+    def server_bind(self):
+        os.makedirs(os.path.dirname(self.server_address), exist_ok=True)
+        if os.path.exists(self.server_address):
+            os.unlink(self.server_address)
+        socketserver.TCPServer.server_bind(self)
+
+    def get_request(self):
+        return self.socket.accept()[0], ("local", 0)
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def reply(self, body):
+        raw = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/vnd.docker.plugins.v1.2+json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        call, name = self.path.lstrip("/"), req.get("Name", "")
+        path = os.path.join(ROOT, name)
+        if DEBUG:
+            print("%s %s" % (call, req), flush=True)
+
+        if call == "Plugin.Activate":
+            return self.reply({"Implements": ["VolumeDriver"]})
+        if call == "VolumeDriver.Create":
+            os.makedirs(path, exist_ok=True)
+            return self.reply({"Err": ""})
+        if call == "VolumeDriver.Remove":
+            for f in os.listdir(path) if os.path.isdir(path) else []:
+                os.unlink(os.path.join(path, f))
+            if os.path.isdir(path):
+                os.rmdir(path)
+            return self.reply({"Err": ""})
+        if call in ("VolumeDriver.Mount", "VolumeDriver.Path"):
+            return self.reply({"Mountpoint": path, "Err": ""})
+        if call == "VolumeDriver.Unmount":
+            return self.reply({"Err": ""})
+        if call == "VolumeDriver.Get":
+            if not os.path.isdir(path):
+                return self.reply({"Err": "no such volume: %s" % name})
+            return self.reply({"Volume": {"Name": name, "Mountpoint": path}, "Err": ""})
+        if call == "VolumeDriver.List":
+            names = sorted(os.listdir(ROOT)) if os.path.isdir(ROOT) else []
+            return self.reply({"Volumes": [{"Name": v, "Mountpoint": os.path.join(ROOT, v)}
+                                           for v in names], "Err": ""})
+        if call == "VolumeDriver.Capabilities":
+            return self.reply({"Capabilities": {"Scope": "local"}})
+        return self.reply({"Err": "unknown call: %s" % call})
+
+    def log_message(self, *a):
+        pass
+
+
+os.makedirs(ROOT, exist_ok=True)
+print("labvol listening", flush=True)
+Server("/run/docker/plugins/labvol.sock", Handler).serve_forever()
+```
+
+Nine calls, each one a POST with a JSON body and a JSON reply, and `Err` carrying any refusal. `Mount` and `Path` return the same path because this driver has nothing to mount - a real one would mount the remote filesystem in `Mount` and tear it down in `Unmount`, which is why sshfs needs `CAP_SYS_ADMIN` and `/dev/fuse` and this does not.
+
+The config declares what it is:
+
+```json
+{
+  "description": "a directory-backed volume driver, for the lesson",
+  "entrypoint": ["/usr/local/bin/python3", "/plugin.py"],
+  "interface": {"types": ["docker.volumedriver/1.0"], "socket": "labvol.sock"},
+  "env": [{"name": "DEBUG", "value": "0", "settable": ["value"]}],
+  "propagatedMount": "/mnt/volumes",
+  "linux": {"capabilities": []}
+}
+```
+
+`interface.types` is what the daemon routes to it, `interface.socket` is the name it will listen on, `propagatedMount` is the directory whose mounts must escape the plugin's own mount namespace so containers can use them, and `settable` on an environment variable is what `docker plugin set` will later be allowed to change. The capabilities list is **empty** - this plugin needs none, unlike sshfs.
+
+```console
+$ docker plugin create labvol ./build
+labvol
+$ docker plugin ls
+ID             NAME            DESCRIPTION                                     ENABLED
+05c8bf126ba3   labvol:latest   a directory-backed volume driver, for the le…   false
+```
+
+Created, and **not** enabled - a new plugin is not running, and the error says so precisely enough to be useful:
+
+```console
+$ docker volume create -d labvol v1
+Error response from daemon: create v1: error looking up volume plugin labvol: plugin labvol found but disabled
+```
+
+Enable it and it is a volume driver like any other:
+
+```console
+$ docker plugin enable labvol
+labvol
+$ docker volume create -d labvol v1
+v1
+$ docker volume inspect v1 | jq -c '.[0] | {Driver, Mountpoint, Scope}'
+{"Driver":"labvol:latest","Mountpoint":"/mnt/volumes/v1","Scope":"local"}
+$ docker run --rm -v v1:/data alpine:3.22 sh -c 'echo written by a container > /data/f; cat /data/f'
+written by a container
+$ docker run --rm -v v1:/data alpine:3.22 ls -l /data
+-rw-r--r--    1 root     root            23 Oct  8 14:16 f
+```
+
+The `Mountpoint` is a path inside the **plugin's** filesystem. On the node it lives under the plugin's propagated mount, which is how to find the bytes when something goes wrong:
+
+```console
+$ ls /var/lib/docker/plugins/$id/propagated-mount/
+v1
+$ cat /var/lib/docker/plugins/$id/propagated-mount/v1/f
+written by a container
+```
+
+### Three files, and only one of them is a socket
+
+```console
+$ ls -l /run/docker/plugins/$id/
+prwx------ …-stderr
+prwx------ …-stdout
+srwxr-xr-x labvol.sock
+```
+
+`labvol.sock` is the socket the daemon posts to (`s`). The other two are **named pipes** (`p`): the plugin's standard output and error, which the daemon reads and folds into its own log. That is the whole of a plugin's logging - write to stdout, and it appears in `docker logs`' big sibling with a `plugin=<id>` field.
+
+The socket answers the same calls by hand:
+
+```console
+$ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST http://localhost/Plugin.Activate
+{"Implements": ["VolumeDriver"]}
+$ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST -d '{}' http://localhost/VolumeDriver.List
+{"Volumes": [{"Name": "v1", "Mountpoint": "/mnt/volumes/v1"}], "Err": ""}
+$ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST -d '{"Name":"nope"}' http://localhost/VolumeDriver.Get
+{"Err": "no such volume: nope"}
+```
+
+An `Err` that is not empty is how a plugin refuses; the daemon puts that string into the error you saw earlier after `VolumeDriver.Mount:`.
+
+### What the daemon actually asks
+
+With `DEBUG=1`, the plugin logs every call. Creating a volume, using it from one container and removing it:
+
+```text
+"VolumeDriver.Capabilities {}"
+"VolumeDriver.Get {'Name': 'v3'}"
+"VolumeDriver.Capabilities {}"
+"VolumeDriver.Unmount {'Name': 'v3', 'ID': '214f302916e9…'}"
+"VolumeDriver.Capabilities {}"
+"VolumeDriver.Get {'Name': 'v3'}"
+"VolumeDriver.Capabilities {}"
+"VolumeDriver.Remove {'Name': 'v3'}"
+```
+
+`Capabilities` is asked before almost everything, and `Get` several times for one volume - the daemon does not cache much. A plugin that does real work on `Get` or `Capabilities`, such as a network round trip, makes every volume command slow for reasons that look like the daemon's fault.
 
 ## Settings and the plugin's lifecycle
 
@@ -132,6 +325,35 @@ Error response from daemon: cannot set on an active plugin, disable plugin befor
 $ docker plugin disable sshfs
 Error response from daemon: plugin sshfs:latest is in use
 ```
+
+The order that works, on the plugin from the section above, where each step is the thing the previous error was asking for:
+
+```console
+$ docker plugin disable labvol                       # a container has the volume mounted
+Error response from daemon: plugin labvol:latest is in use
+$ docker rm -f holder && docker plugin disable labvol # the volume still exists
+Error response from daemon: plugin labvol:latest is in use
+$ docker volume rm v1 && docker plugin disable labvol
+labvol
+$ docker plugin set labvol DEBUG=1
+$ docker plugin inspect labvol -f '{{json .Settings.Env}}'
+["DEBUG=1"]
+$ docker plugin set labvol NOPE=1
+Error response from daemon: setting "NOPE" not found in the plugin configuration
+```
+
+Removing the container was not enough: **the volume counts as a use even with nothing mounting it**, which is the step people miss. And `rm` distinguishes the two states, which is worth knowing because the messages are one word apart:
+
+```console
+$ docker plugin rm labvol      # a volume uses it
+Error response from daemon: plugin labvol:latest is in use
+$ docker volume rm v2 && docker plugin rm labvol
+Error response from daemon: plugin labvol:latest is enabled
+$ docker plugin disable labvol && docker plugin rm labvol
+labvol
+```
+
+`is in use` means something holds its volumes; `is enabled` means nothing does and it is merely still running.
 
 A plugin runs with the settings it started with, so a change needs it disabled, and the daemon will not disable a plugin that volumes still use. Remove what uses it first, the containers and then the volumes, and create them again afterwards; for sshfs, removing a volume only forgets it, and the files stay on the other host. `docker plugin disable -f` stops a plugin in use anyway, and is a last resort: containers keep mounts that no longer work, and the plugin may still count the volume as mounted. With sshfs, the volume can then be neither mounted nor removed (`VolumeDriver.Remove: volume shared is currently used by a container`) until the plugin is reinstalled.
 
@@ -237,6 +459,9 @@ solution: |
 ```
 
 ```mistakes Common mistakes
+- **Removing the containers and expecting `disable` to work.** The volumes count as a use on their own; remove them too.
+- **Reading `is enabled` as `is in use`.** They are different refusals: the first means nothing holds its volumes and it only needs disabling.
+- **Doing real work in `VolumeDriver.Capabilities` or `Get`.** The daemon calls them constantly, so every volume command inherits the cost.
 - **Granting privileges without reading them.** A plugin with `CAP_SYS_ADMIN` and host mounts is as powerful as root on the host.
 - **Forcing a plugin in use off with `disable -f`.** Mounts through it die, and its volumes can get stuck; remove the containers and volumes first.
 - **Installing a plugin on one engine and deploying to another.** Every engine needs the plugin, under the same name.
