@@ -12,17 +12,44 @@ import type { Course, Module } from "@switchyard/kit/types"
  * Returns the index into `flatLessons`, which is every ready lesson of the course in order. A
  * course with nothing done yet returns 0, its first lesson.
  */
+/**
+ * Keyed on the saved progress itself, which is replaced wholesale on every change rather than
+ * edited, so a hit can never be stale. Without it the frontier — one number, the same for every row
+ * on the page — was scanned out of the lesson list again for each of the 240 rows that asked.
+ */
+const frontierCache = new WeakMap<State, Map<string, number>>()
+
 export function frontier(course: Course, s: State): number {
+  let per = frontierCache.get(s)
+  if (!per) {
+    per = new Map()
+    frontierCache.set(s, per)
+  }
+  const hit = per.get(course.id)
+  if (hit !== undefined) return hit
   const flat = flatLessons(course)
   const next = flat.findIndex((f) => !s.lessons[f.key]?.completed)
-  return next === -1 ? Math.max(0, flat.length - 1) : next
+  const at = next === -1 ? Math.max(0, flat.length - 1) : next
+  per.set(course.id, at)
+  return at
+}
+
+/** where a lesson falls in the course's order, or -1 if it is not in it */
+const positions = new WeakMap<Course, Map<string, number>>()
+
+function positionOf(course: Course, key: string): number {
+  let m = positions.get(course)
+  if (!m) {
+    m = new Map(flatLessons(course).map((f) => [f.key, f.index]))
+    positions.set(course, m)
+  }
+  return m.get(key) ?? -1
 }
 
 /** whether a lesson is still shut, by the rule above */
 export function lessonLocked(course: Course, moduleId: string, lessonId: string, s: State): boolean {
   const key = lessonKey(course.id, moduleId, lessonId)
-  const flat = flatLessons(course)
-  const i = flat.findIndex((f) => f.key === key)
+  const i = positionOf(course, key)
   // a lesson that is not ready is not part of the sequence, and is already shown as planned
   if (i === -1) return false
   // A lesson already finished stays open even when something before it is not. Progress saved

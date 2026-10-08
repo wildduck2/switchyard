@@ -55,6 +55,26 @@ describe("frontier", () => {
   })
 })
 
+describe("the cached frontier", () => {
+  test("a new state is a new answer, since progress is replaced and never edited", () => {
+    // the frontier is memoised on the state object; two states must not share one answer
+    const before = done("c/m1/a")
+    const after = done("c/m1/a", "c/m1/b")
+    expect(frontier(course, before)).toBe(1)
+    expect(frontier(course, after)).toBe(2)
+    // asking again in the other order gets the same two answers, not whichever was computed last
+    expect(frontier(course, before)).toBe(1)
+    expect(frontier(course, after)).toBe(2)
+  })
+
+  test("the same state asked twice agrees with itself", () => {
+    const s = done("c/m1/a")
+    expect(frontier(course, s)).toBe(frontier(course, s))
+    expect(lessonLocked(course, "m1", "b", s)).toBe(false)
+    expect(lessonLocked(course, "m2", "c", s)).toBe(true)
+  })
+})
+
 describe("lessonLocked", () => {
   test("the first lesson is never locked", () => {
     expect(lessonLocked(course, "m1", "a", done())).toBe(false)
