@@ -126,7 +126,7 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const busy = sb.state.sandbox.phase === "resetting" || sb.state.sandbox.phase === "starting" || sb.state.sandbox.phase === "building"
   const failed = sb.state.sandbox.phase === "error"
   // called whichever branch renders; the box only takes focus while it actually overflows
-  const guideLog = useScrollable<HTMLPreElement>("The runner's log")
+  const guideLog = useScrollable<HTMLPreElement>("The runner's log", true)
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
   const pick = (n: number) => {

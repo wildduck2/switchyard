@@ -31,7 +31,16 @@ export function overflows(m: Extent) {
   return m.scrollWidth - m.clientWidth > 1 || m.scrollHeight - m.clientHeight > 1
 }
 
-export function useScrollable<T extends HTMLElement>(label: string) {
+/**
+ * @param live content that changes while the box is on screen — a streaming log, a check's output
+ *   as it arrives. A box with a fixed maximum height never changes size, and text growing inside it
+ *   is not a size change of any element, so neither reaches a ResizeObserver: those boxes need
+ *   their content watched as well. Content fixed for the life of the mount, which is every code
+ *   block in a lesson, needs only its own box watched, and there are a few hundred of those on a
+ *   page — an observer each for their lines and a MutationObserver each would be most of the work
+ *   this hook does, for nothing that can happen.
+ */
+export function useScrollable<T extends HTMLElement>(label: string, live = false) {
   const ref = useRef<T>(null)
   const [scrollable, setScrollable] = useState(false)
   useEffect(() => {
@@ -41,17 +50,15 @@ export function useScrollable<T extends HTMLElement>(label: string) {
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
+    if (!live) return () => ro.disconnect()
     for (const child of Array.from(el.children)) ro.observe(child)
-    // A box with a fixed maximum height never changes size, and text growing inside it is not a
-    // size change of any element, so neither of those reaches a ResizeObserver. A streaming log is
-    // exactly that shape, and it is the case this hook exists for, so watch the content too.
     const mo = new MutationObserver(measure)
     mo.observe(el, { childList: true, subtree: true, characterData: true })
     return () => {
       ro.disconnect()
       mo.disconnect()
     }
-  }, [])
+  }, [live])
   return scrollable
     ? ({ ref, tabIndex: 0, role: "region", "aria-label": label } as const)
     : ({ ref, tabIndex: undefined, role: undefined, "aria-label": undefined } as const)

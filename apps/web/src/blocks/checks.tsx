@@ -36,7 +36,7 @@ export async function runChecks(checks: Check[], update: (runs: Run[]) => void, 
 
 /** what a failed check printed, in a box that scrolls and so has to be able to take focus */
 function CheckOutput({ text }: { text: string }) {
-  const scroll = useScrollable<HTMLPreElement>("Check output")
+  const scroll = useScrollable<HTMLPreElement>("Check output", true)
   return (
     <pre
       {...scroll}
