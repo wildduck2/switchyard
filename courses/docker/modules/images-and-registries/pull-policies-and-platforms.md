@@ -2,13 +2,14 @@
 id: pull-policies-and-platforms
 title: Pull policies and platforms
 summary: "Decide when an image is pulled and which platform runs: every value of `--pull` for `docker run` and `docker create` with real errors and exit codes, every Compose `pull_policy` (including two the docs don't list, and a documented `latest` rule that didn't happen), the daemon's platform and its two names, pulling, inspecting and running other platforms under emulation, `DOCKER_DEFAULT_PLATFORM`, and removing one platform's content."
-minutes: 30
+minutes: 34
 objectives:
   - Choose between the `missing`, `always` and `never` pull policies, and predict the error and exit code of each failure
   - Use Compose's `pull_policy` values, including `daily`, `every_<duration>` and `--pull` on `docker compose up`
   - Find the daemon's platform and tell Go's architecture names from the kernel's
   - Pull, inspect and run a chosen platform with `--platform` or `DOCKER_DEFAULT_PLATFORM`
   - See which platforms of an index have content locally, and remove one with `docker image rm --platform`
+  - Explain why `docker image rm --no-prune` has nothing to do on the containerd store, where no untagged parent is left behind
 sources:
   - title: "docker container run: set the pull policy"
     url: https://docs.docker.com/reference/cli/docker/container/run/#pull
@@ -462,6 +463,51 @@ alpine:3.22             5291449c3df7       13.6MB         4.38MB
 ```
 
 With `--force`: `Deleted:` with the manifest's digest, and the tree shows `0B` for amd64 and s390x again. The tag and the index are still here; only those platforms' content is gone. "You can pass multiple platforms either by passing the `--platform` flag multiple times, or by passing a comma-separated list of platforms to remove" (from the docs).
+
+### The removal flag with nothing left to do
+
+`docker image rm` also takes `--no-prune`, described in its help as "Do not delete untagged
+parents". It is from the graph-driver era, when an image recorded a parent image and removing one
+could cascade into the untagged parents it had been built on. Build a parent and a child and the
+containerd store answers differently:
+
+```text
+$ printf 'FROM alpine:3.22\nRUN echo from-parent > /1\n' > Dockerfile.par
+$ printf 'FROM par:1\nRUN echo from-child > /2\n' > Dockerfile.chi
+$ docker build -q -t par:1 -f Dockerfile.par . >/dev/null && docker build -q -t chi:1 -f Dockerfile.chi . >/dev/null
+$ docker image rm par:1
+Untagged: par:1
+Deleted: sha256:1873c949c80ebfb062cf68fafc5cceafe4ca2abbf55a803b4cd3bff2b651d6f9
+$ docker images -f dangling=true -q | wc -l
+0
+$ docker run --rm chi:1 sh -c 'cat /1 /2'
+from-parent
+from-child
+```
+
+The parent's image record is **gone**, not kept around untagged - `dangling=true` matches nothing -
+and the child still runs, including the file that came from the parent's own layer. Removing the
+child next, with the flag and without it, is the same both ways:
+
+```text
+$ docker image rm chi:1; docker images -f dangling=true -q | wc -l
+Untagged: chi:1
+Deleted: sha256:c23ed50aa2d517189731e92c6944fcadc3ec7d491557452b66618b959151475f
+0
+$ docker image rm --no-prune chi:1; docker images -f dangling=true -q | wc -l
+Untagged: chi:1
+Deleted: sha256:6505d5519b5c38988ad6cb4b9c0688adba9936e00f170904a82c5672e9eb7273
+0
+```
+
+(The digests differ because the pair was rebuilt between the two removals; an image's config
+carries a creation timestamp, so a rebuild of the same `Dockerfile` is a new image ID.)
+
+Nothing is orphaned for `--no-prune` to protect. Layers here are content addressed by digest and
+held by every image whose manifest lists them, so the child's layers outlived their parent's
+deletion on their own account, with no parent chain in between - [[under-the-hood]] takes that
+store apart with `ctr`. The flag is accepted, changes nothing on this Engine, and is worth
+recognising as a graph-driver leftover rather than a knob to reach for.
 
 ```text
 $ cd /root/lab/pp && sed -i 's/pull_policy: missing/pull_policy: refresh/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
