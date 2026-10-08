@@ -287,6 +287,7 @@ export function demux(buf: Buffer) {
  * and hands out only the lines that are complete.
  */
 export function streamDemux() {
+  const MAX_LINE = 4096
   let buf = Buffer.alloc(0)
   let partial = ""
   const lines = (text: string) => text.split("\n").map((l) => l.replace(/\r/g, "").trimEnd())
@@ -305,6 +306,12 @@ export function streamDemux() {
       if (!text) return []
       const parts = lines(partial + text)
       partial = parts.pop() ?? ""
+      // A writer that advances with \r alone, as a progress bar does, sends no newline at all, so
+      // the pending line would grow for as long as it runs. Hand it over at a sane width instead.
+      if (partial.length > MAX_LINE) {
+        parts.push(partial)
+        partial = ""
+      }
       return parts.filter(Boolean)
     },
     /** whatever is left when the stream ends */

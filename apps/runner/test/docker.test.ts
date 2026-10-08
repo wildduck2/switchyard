@@ -45,6 +45,15 @@ describe("streamDemux", () => {
     expect(s.rest()).toEqual([])
   })
 
+  test("hands over a line that never ends, so a \\r progress bar cannot grow forever", () => {
+    const s = streamDemux()
+    // 5000 characters and not one newline: what a progress bar writing only \r looks like
+    const out = s.push(frame(1, "x".repeat(5000)))
+    expect(out).toHaveLength(1)
+    expect(out[0].length).toBeGreaterThan(4096)
+    expect(s.rest()).toEqual([])
+  })
+
   test("agrees with demux over the same whole buffer", () => {
     const buf = Buffer.concat([frame(1, "a\nb\n"), frame(2, "c\n")])
     const whole = demux(buf)
