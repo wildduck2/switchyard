@@ -857,6 +857,74 @@ options:
 explain: "The push is made by BuildKit, from inside its container. Create the builder with `--driver-opt network=host`, or push from the `default` builder."
 ```
 
+## Talking to a builder directly
+
+Every command so far asked Buildx to build something. `dial-stdio` asks it for the connection instead, and hands that connection to you:
+
+```console
+$ docker buildx dial-stdio --help
+
+Usage:  docker buildx dial-stdio
+
+Proxy current stdio streams to builder instance
+
+Options:
+      --builder string    Override the configured builder instance
+  -D, --debug             Enable debug logging
+      --platform string   Target platform: this is used for node selection
+      --progress string   Set type of progress output ("auto", "plain",
+                          "rawjson", "tty"). Use plain to show container
+                          output (default "none")
+```
+
+It resolves the builder, dials it however that driver requires — a container, a Kubernetes pod, a remote address — and then copies bytes between that connection and its own standard input and output. What comes back is BuildKit's gRPC API, raw:
+
+```console
+$ docker buildx dial-stdio < /dev/null | od -c | head -4
+0000000  \0  \0   $ 004  \0  \0  \0  \0  \0  \0 005  \0 020  \0  \0  \0
+0000020 003  \0  \0  \0 372  \0 006  \0 020 001   @  \0 001  \0  \0 020
+0000040  \0  \0 004  \0 020  \0  \0  \0  \t  \0  \0  \0 001
+0000055
+```
+
+Forty-five bytes, and they are not noise. gRPC is HTTP/2, and an HTTP/2 connection opens with a SETTINGS frame: nine bytes of header, then the payload. `\0 \0 $` is the length, `0x24`, thirty-six; `004` is the frame type, SETTINGS; then four bytes of flags and stream id, all zero. Thirty-six bytes is six settings of six bytes each. Closing stdin ended it, so this is the whole of what a client gets before it says anything — which is also why `dial-stdio` is useless from a terminal and exactly right as the transport under a program.
+
+`--progress plain` puts the dialling itself on stderr, where it does not corrupt the stream:
+
+```console
+$ docker buildx dial-stdio --progress plain < /dev/null > /dev/null
+#0 builder: default
+
+#1 Proxying to builder
+#1 Dialing builder done
+#1 DONE 0.0s
+```
+
+The default is `none` for the obvious reason: anything on stdout that is not the connection would break whatever is reading it.
+
+`--platform` picks among a builder's nodes rather than demanding a platform:
+
+```console
+$ docker buildx dial-stdio --platform linux/s390x < /dev/null > /dev/null
+$ echo $?
+0
+```
+
+That succeeds here, and it is worth knowing why it is not evidence of much: `docker buildx ls` lists `linux/s390x` among the default builder's platforms, through emulation. The flag selects a node from the ones the builder has; with one node, it always selects that node.
+
+A builder that does not exist is the one failure it reports plainly:
+
+```console
+$ docker buildx dial-stdio --builder nosuchbuilder < /dev/null > /dev/null
+ERROR: no builder "nosuchbuilder" found
+$ echo $?
+1
+```
+
+Nothing on stdout, the message on stderr, and a non-zero status — the three things a program wrapping this needs. Measure that status without a pipe, incidentally: `dial-stdio … | head` reports `head`'s success and tells you nothing about the dial.
+
+You would use this to drive BuildKit from your own code with the Go client, or to put a builder at the far end of a transport Buildx does not know about, such as a tunnel you have already opened. `docker system dial-stdio`, in the plugins module, is the same idea aimed at the Engine API rather than at BuildKit.
+
 ## Stopping and removing builders
 
 `docker buildx stop` stops the container and keeps everything. The next build starts it again:

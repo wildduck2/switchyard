@@ -412,11 +412,110 @@ accept:
 pattern: '^docker compose exec web wget -qO ?- http://api$'
 ```
 
+## What a network entry can say
+
+Everything so far named networks and left their shape to Compose. A network entry takes the same settings `docker network create` does, and `docker compose config` is the fastest way to see what Compose made of them:
+
+```yaml
+services:
+  web:
+    image: busybox:1.37
+    command: ["sleep", "300"]
+    networks: [back]
+
+networks:
+  back:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: cnet-back
+      com.docker.network.bridge.enable_icc: "false"
+    attachable: true
+    labels:
+      lab.owner: compose
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.77.0.0/24
+          gateway: 10.77.0.254
+          ip_range: 10.77.0.128/25
+          aux_addresses:
+            router: 10.77.0.1
+```
+
+```console
+$ docker compose -p cnet config | sed -n '/^networks:/,$p'
+networks:
+  back:
+    name: cnet_back
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+      com.docker.network.bridge.name: cnet-back
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.77.0.0/24
+          gateway: 10.77.0.254
+          ip_range: 10.77.0.128/25
+          aux_addresses:
+            router: 10.77.0.1
+    attachable: true
+    labels:
+      lab.owner: compose
+```
+
+`name: cnet_back` is the only line Compose added: the project name in front, as always. Everything else it passed through.
+
+- **`ipam`** is addressing. `config` is a list, one entry per subnet, and each entry takes four keys: `subnet`, `gateway`, `ip_range` and `aux_addresses`.
+- **`driver_opts`** are the bridge driver's own options, the ones `docker network create -o` takes. They are strings, so `"false"` needs its quotes; `false` is a boolean and Compose will refuse it.
+- **`attachable`** lets a container that is not part of the project join the network with `docker network connect`.
+- **`labels`** are yours, and sit beside the four Compose writes itself.
+
+Bring it up and the daemon's copy of the IPAM block shows which of those keys it kept:
+
+```console
+$ docker network inspect cnet_back --format '{{json .IPAM}}'
+{"Driver":"default","Options":null,"Config":[{"Subnet":"10.77.0.0/24","IPRange":"10.77.0.128/25","Gateway":"10.77.0.254","AuxiliaryAddresses":{"router":"10.77.0.1"}}]}
+$ docker network inspect cnet_back --format 'Driver={{.Driver}} Attachable={{.Attachable}} EnableIPv6={{.EnableIPv6}} Internal={{.Internal}}'
+Driver=bridge Attachable=true EnableIPv6=false Internal=false
+$ docker network inspect cnet_back --format '{{json .Options}}'
+{"com.docker.network.bridge.enable_icc":"false","com.docker.network.bridge.name":"cnet-back"}
+```
+
+All four IPAM keys survived, renamed to the API's spelling. `Options` is `driver_opts` under its API name.
+
+`com.docker.network.bridge.name` is worth proving, because it is the one option whose effect you can see from outside Docker:
+
+```console
+$ ip -o link show cnet-back
+10659: cnet-back: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default \    link
+$ ip -o -4 addr show cnet-back
+10659: cnet-back    inet 10.77.0.254/24 brd 10.77.0.255 scope global cnet-back
+```
+
+Without that option the host interface would be `br-` and twelve characters of the network's ID. With it, the bridge is named, and the gateway address on it is `10.77.0.254` — the `gateway` asked for, not the `.1` the driver would have taken.
+
+Which leaves the two keys that decide where containers land:
+
+```console
+$ docker compose -p cnet exec web ip -o -4 addr show eth0
+11: eth0    inet 10.77.0.128/24 brd 10.77.0.255 scope global eth0
+$ docker run -d --rm --network cnet_back --name cn1 busybox:1.37 sleep 60 >/dev/null
+$ docker inspect cn1 --format '{{.Name}} {{(index .NetworkSettings.Networks "cnet_back").IPAddress}}'
+/cn1 10.77.0.129
+```
+
+The service got `10.77.0.128`, and the containers after it `.129`, `.130`, `.131`. Not `.1`, which is where a bridge network normally starts, and not `.2`: `ip_range: 10.77.0.128/25` restricts allocation to the upper half of the subnet, so the first address handed out is the first in the range. The subnet stays `/24`, because that is what the containers' netmask says — the range narrows who gets an address, not what the network is.
+
+`aux_addresses` is the other half of that. `router: 10.77.0.1` tells the IPAM driver that `.1` belongs to something outside Docker, so it is never allocated; here it sits below the range anyway, which is the arrangement that makes it useful — a real gateway appliance at `.1`, Docker's own gateway at `.254`, and containers confined to `.128` and above.
+
 ```mistakes
 - **Hard-coding container IPs or container names** instead of service names.
 - **Listing networks for a service** and forgetting it left the default network.
 - **Publishing a database port** so another service can reach it. They share a network already.
 - **Expecting `down` to clean up an external network.**
+- **An unquoted boolean in `driver_opts`.** They are strings; `enable_icc: false` is refused, `"false"` is not.
+- **Reading `ip_range` as the subnet.** Containers still get the subnet's netmask; the range only limits which addresses are handed out.
 ```
 
 ## Practice

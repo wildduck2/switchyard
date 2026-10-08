@@ -91,9 +91,147 @@ A target's attributes are the options of `docker build`:
 | `secret`, `ssh`, `labels`, `no-cache`, `pull` | the options of the same name |
 | `dockerfile-inline` | a whole Dockerfile, written in the Bake file |
 | `description` | none: a line for `--list` |
+| `annotations` | `--annotation`, a list |
+| `no-cache-filter` | `--no-cache-filter`, a list of stage names |
+| `shm-size` | `--shm-size` |
+| `ulimits` | `--ulimit`, a list |
+| `extra-hosts` | `--add-host`, a map |
+| `entitlements` | `--allow`, a list |
+| `resources` | none: `memory`, `memory-swap`, `cpu-quota`, `cpu-period`, `cpu-shares`, `cpuset-cpus`, `cpuset-mems` |
+| `policy` | none: extra Rego files for the build policy |
 
 ```diagram bake-files
 ```
+
+The lower half of that table is worth seeing resolved, because the shapes differ and `--print` is the only thing that will tell you whether you guessed right:
+
+```console
+$ docker buildx bake --print app
+#1 [internal] load local bake definitions
+#1 reading docker-bake.hcl 342B / 342B done
+#1 DONE 0.0s
+{
+  "group": {
+    "default": {
+      "targets": [
+        "app"
+      ]
+    }
+  },
+  "target": {
+    "app": {
+      "annotations": [
+        "org.opencontainers.image.authors=lab"
+      ],
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "tags": [
+        "lab/bkf:1"
+      ],
+      "no-cache-filter": [
+        "base"
+      ],
+      "shm-size": "128m",
+      "ulimits": [
+        "nofile=1024:2048"
+      ],
+      "resources": {
+        "memory": "512m",
+        "cpu-quota": 50000
+      },
+      "extra-hosts": {
+        "my_hostname": "10.0.0.9"
+      }
+    }
+  }
+}
+```
+
+Three of those repay a closer look.
+
+- **`extra-hosts` is a map**, `{"my_hostname": "10.0.0.9"}`, where the flag is `--add-host my_hostname:10.0.0.9`. The colon becomes the `=` of HCL.
+- **`ulimits` is a list of strings**, in the flag's own `name=soft:hard` spelling. The hard limit is optional, and a value with no colon stays as written: `ulimits = ["nofile=1024"]` prints back as `"nofile=1024"`, and the daemon reads it as both limits.
+- **`resources` is a block of its own**, with no single flag behind it. `cpu-quota` is in microseconds per period, so `50000` against the default period of 100000 is half a CPU.
+
+`entitlements` is the Bake file's `--allow`, and the one field here that loosens what a build may do:
+
+```console
+$ docker buildx bake -f e.hcl --print app
+{
+  "group": {
+    "default": {
+      "targets": [
+        "app"
+      ]
+    }
+  },
+  "target": {
+    "app": {
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "entitlements": [
+        "security.insecure"
+      ]
+    }
+  }
+}
+```
+
+Writing it in the file does not grant it. The builder must also have been created with `--allow security.insecure`, and a file-granted entitlement that reaches outside the project still prompts, which is the behaviour the `--allow=fs.read` error later in this module shows.
+
+`policy` is expanded rather than passed through, which is the clearest sign that `--print` resolves rather than echoes:
+
+```console
+$ docker buildx bake -f p.hcl --print app
+      "policy": [
+        {
+          "Files": [
+            {
+              "Filename": "extra.rego",
+              "Data": null
+            }
+          ],
+          "Reset": false,
+          "Disabled": false,
+          "Strict": null,
+          "LogLevel": null
+        }
+      ]
+```
+
+`extra.rego` does not exist here, and `--print` neither read it nor complained: `Data` is `null` because nothing has been loaded yet. The three nulls are "not set", distinct from `false` — `Reset` and `Disabled` were defaulted, `Strict` and `LogLevel` were not.
+
+### An attribute Bake does not know is dropped
+
+This is the one to carry away, because nothing announces it:
+
+```console
+$ cat bad.hcl
+target "app" {
+  context     = "."
+  nosuchfield = "x"
+}
+$ docker buildx bake -f bad.hcl --print app
+{
+  "group": {
+    "default": {
+      "targets": [
+        "app"
+      ]
+    }
+  },
+  "target": {
+    "app": {
+      "context": ".",
+      "dockerfile": "Dockerfile"
+    }
+  }
+}
+$ echo $?
+0
+```
+
+`nosuchfield` is gone and the exit status is `0`. There is no warning, on either stream. So a misspelled attribute — `annotation` for `annotations`, `extra-host` for `extra-hosts`, `ulimit` for `ulimits` — is not an error that stops you; it is a setting that silently does nothing, and the build succeeds while ignoring what you asked for. `--print` is how you find out, and it is worth running after any edit to a target: if the attribute you just wrote is not in the output, Bake did not take it.
 
 ## Running Bake
 

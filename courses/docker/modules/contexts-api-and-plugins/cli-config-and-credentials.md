@@ -35,6 +35,7 @@ Everything so far configured the daemon. The `docker` command, the client, reads
 | `currentContext` | the engine commands go to, from the next lesson |
 | `proxies` | proxy variables for new containers and builds, from [[engine-administration]] |
 | `cliPluginsExtraDirs` | more directories to look for CLI plugins in, from this module's CLI plugins lesson |
+| `HttpHeaders` | extra headers on every request the client sends to the engine |
 
 ```console
 $ cat ~/.docker/config.json
@@ -48,6 +49,87 @@ web       nginx:alpine   Up 2 minutes
 ```
 
 `DOCKER_CONFIG=/some/dir` or `docker --config /some/dir` points one command at another directory, which CI jobs use to keep each job's logins apart. Two things fail quietly: a key the client does not know is ignored, and a file that is not valid JSON gets a `WARNING: Error parsing config file` and is ignored entirely, so the client falls back to its defaults.
+
+## Headers on every request
+
+`HttpHeaders` is the one key in that table whose effect you can read off the wire. It adds headers to every request the client makes, which is what a proxy in front of the engine needs if it authenticates or routes on one:
+
+```json
+{
+  "HttpHeaders": {
+    "X-From-Config": "yes"
+  }
+}
+```
+
+With a listener standing in for the daemon, `docker version` shows both of its requests carrying it:
+
+```console
+$ DOCKER_HOST=tcp://127.0.0.1:PORT docker version
+HEAD /_ping HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: Docker-Client/29.8.1 (linux)
+X-From-Config: yes
+
+GET /v1.56/version HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: Docker-Client/29.8.1 (linux)
+X-From-Config: yes
+Accept-Encoding: gzip
+```
+
+Two requests, because the client pings before it asks anything: `HEAD /_ping` is how it learns the API version to use, and `/v1.56/version` is that version in the path. Without the header, those requests carry only `Host` and `User-Agent` — and `Accept-Encoding` on the one with a body to come back.
+
+**`DOCKER_CUSTOM_HEADERS`** is the same thing without a file, as `name=value` pairs separated by commas:
+
+```console
+$ DOCKER_CUSTOM_HEADERS="X-Lab=1,X-Two=two" docker version
+HEAD /_ping HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: Docker-Client/29.8.1 (linux)
+X-Lab: 1
+X-Two: two
+```
+
+A pair with no `=` stops the client before it connects to anything:
+
+```console
+$ DOCKER_CUSTOM_HEADERS="justaname" docker version
+Failed to initialize: failed to set custom headers from DOCKER_CUSTOM_HEADERS environment variable: missing "=" in key=value pair: 'justaname'
+$ echo $?
+1
+```
+
+### The variable replaces the file, it does not add to it
+
+This is the part worth knowing, because the opposite is the natural guess. With `X-From-Config` in `config.json` and a different header in the variable, only the variable's survives:
+
+```console
+$ DOCKER_CUSTOM_HEADERS="X-From-Env=yes" docker version
+HEAD /_ping HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: Docker-Client/29.8.1 (linux)
+X-From-Env: yes
+```
+
+`X-From-Config` is gone, though nothing asked for it to be. The variable is not merged with the file key per header name; it stands in for it. So a shell that exports `DOCKER_CUSTOM_HEADERS` for one purpose silently drops whatever `HttpHeaders` was there for — and if that was how a proxy authenticated, the symptom is a rejected request with nothing in it to say why.
+
+### Headers the client will not let you set
+
+Two of them it writes itself, and asking for them changes nothing:
+
+```console
+$ DOCKER_CUSTOM_HEADERS="User-Agent=lab/1.0" docker version
+HEAD /_ping HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: Docker-Client/29.8.1 (linux)
+$ DOCKER_CUSTOM_HEADERS="Host=elsewhere.test" docker version
+HEAD /_ping HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: Docker-Client/29.8.1 (linux)
+```
+
+`User-Agent` stays the client's own, and `Host` stays the address actually dialled — it has to, since that is what the connection was made to. Neither is an error; both are ignored. If a proxy needs to see a particular `Host`, that is a job for the proxy's own configuration, not for this.
 
 ## Where a login goes
 
