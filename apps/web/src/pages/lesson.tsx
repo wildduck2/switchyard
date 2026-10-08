@@ -6,6 +6,8 @@ import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { Skeleton } from "@/ui/skeleton"
 import { flatLessons, getCourse, isGradable, lessonKey, moduleNumber, useLesson } from "@/content"
+import { Locked } from "@/blocks/locked"
+import { useLessonLocked } from "@/progress/gating"
 import { progress, useProgress } from "@/progress/store"
 import type { Course, Gradable, Lesson, LessonRef, Module } from "@switchyard/kit/types"
 import { Blocks } from "@/blocks/blocks"
@@ -222,7 +224,16 @@ export function LessonPage({ courseId, moduleId, lessonId }: { courseId: string;
   const module = course?.modules.find((m) => m.id === moduleId)
   const ref = module?.lessons.find((l) => l.id === lessonId)
   const state = useLesson(lessonKey(courseId, moduleId, lessonId))
+  const locked = useLessonLocked(course, moduleId, lessonId)
   if (!course || !module || !ref) return <NotFound />
+  if (locked)
+    return (
+      <Locked
+        course={course}
+        title={ref.title}
+        reason="Lessons open one at a time, so that each one can rely on the one before it. Finish the lesson you are on and this will open."
+      />
+    )
   if (!ref.ready)
     return (
       <NotFound

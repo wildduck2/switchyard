@@ -1,4 +1,4 @@
-import { ArrowRightIcon, BoxIcon, FileCheck2Icon, LibraryBigIcon } from "lucide-react"
+import { ArrowRightIcon, BoxIcon, FileCheck2Icon, LibraryBigIcon, LockIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
@@ -7,14 +7,16 @@ import { getCourse, lessonKey, modulesByPart } from "@/content"
 import type { Course, Module } from "@switchyard/kit/types"
 import { InlineMarkdown, Markdown } from "@/blocks/markdown"
 import { lessonCount, ProgressBar, ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
+import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 import { useContinue } from "./catalog"
 import { NotFound } from "./not-found"
 
 function LessonRow({ course, module, lesson, n }: { course: Course; module: Module; lesson: Module["lessons"][number]; n: number }) {
   const status = useLessonStatus(lessonKey(course.id, module.id, lesson.id), lesson.ready)
+  const locked = useLessonLocked(course, module.id, lesson.id)
   const body = (
     <>
-      <StatusIcon status={status} className="mt-0.5" />
+      {locked && lesson.ready ? <LockIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground/60" /> : <StatusIcon status={status} className="mt-0.5" />}
       <span className="min-w-0 flex-1">
         <span className={cn("block text-sm font-medium", !lesson.ready && "text-muted-foreground")}>
           <span className="me-1.5 text-muted-foreground tabular-nums">{n}.</span>
@@ -31,12 +33,42 @@ function LessonRow({ course, module, lesson, n }: { course: Course; module: Modu
       )}
     </>
   )
-  return lesson.ready ? (
+  return lesson.ready && !locked ? (
     <a href={`#/learn/${course.id}/${module.id}/${lesson.id}`} className="flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent/60">
       {body}
     </a>
   ) : (
-    <div className="flex items-start gap-3 px-3 py-2.5">{body}</div>
+    <div className="flex items-start gap-3 px-3 py-2.5" title={locked && lesson.ready ? "Finish the lesson before this one to open it" : undefined}>
+      {body}
+    </div>
+  )
+}
+
+/** the module exam, which opens once the module's own lessons are done */
+function ExamRow({ course, module, passed, score }: { course: Course; module: Module; passed: boolean; score: number | null }) {
+  const left = useLessonsLeft(course, module)
+  const body = (
+    <>
+      {left > 0 ? (
+        <LockIcon className="size-4 text-muted-foreground/60" />
+      ) : (
+        <FileCheck2Icon className={cn("size-4", passed ? "text-success" : "text-muted-foreground")} />
+      )}
+      <span className="flex-1">Module exam</span>
+      <span className="text-xs text-muted-foreground">
+        {left > 0 ? `${left} ${left === 1 ? "lesson" : "lessons"} left` : score !== null ? `best ${Math.round(score)}%` : "theory and practical"}
+      </span>
+    </>
+  )
+  return left > 0 ? (
+    <div className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-muted-foreground">{body}</div>
+  ) : (
+    <a
+      href={`#/learn/${course.id}/${module.id}/exam`}
+      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/60"
+    >
+      {body}
+    </a>
   )
 }
 
@@ -95,16 +127,7 @@ export function ModuleCard({
           {module.lessons.map((l, i) => (
             <LessonRow key={l.id} course={course} module={module} lesson={l} n={i + 1} />
           ))}
-          {module.hasExam && (
-            <a
-              href={`#/learn/${course.id}/${module.id}/exam`}
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/60"
-            >
-              <FileCheck2Icon className={cn("size-4", p.examPassed ? "text-success" : "text-muted-foreground")} />
-              <span className="flex-1">Module exam</span>
-              <span className="text-xs text-muted-foreground">{p.examScore !== null ? `best ${Math.round(p.examScore)}%` : "theory and practical"}</span>
-            </a>
-          )}
+          {module.hasExam && <ExamRow course={course} module={module} passed={p.examPassed} score={p.examScore} />}
         </div>
       )}
     </section>

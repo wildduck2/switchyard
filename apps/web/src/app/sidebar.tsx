@@ -1,4 +1,4 @@
-import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, LayoutGridIcon, LibraryBigIcon, RotateCcwIcon, TerminalSquareIcon } from "lucide-react"
+import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, LayoutGridIcon, LibraryBigIcon, LockIcon, RotateCcwIcon, TerminalSquareIcon } from "lucide-react"
 import { Fragment, useEffect, useState } from "react"
 
 import { Logo } from "@/app/logo"
@@ -25,9 +25,24 @@ import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { StatusIcon, useLessonStatus, useModuleProgress } from "@/blocks/status"
+import { lessonsLeftInModule, useLessonLocked } from "@/progress/gating"
 
 function LessonLink({ course, module, lesson, active }: { course: Course; module: Module; lesson: Module["lessons"][number]; active: boolean }) {
   const status = useLessonStatus(lessonKey(course.id, module.id, lesson.id), lesson.ready)
+  const locked = useLessonLocked(course, module.id, lesson.id)
+  if (lesson.ready && locked)
+    return (
+      <SidebarMenuSubItem>
+        <SidebarMenuSubButton
+          aria-disabled
+          className="cursor-default text-muted-foreground/70 hover:bg-transparent"
+          title={`${lesson.title} — finish the lesson before this one first`}
+        >
+          <LockIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
+          <span>{lesson.title}</span>
+        </SidebarMenuSubButton>
+      </SidebarMenuSubItem>
+    )
   if (!lesson.ready)
     return (
       <SidebarMenuSubItem>
@@ -54,6 +69,20 @@ function ExamLink({ course, module, active }: { course: Course; module: Module; 
     const e = s.exams[examKey(course.id, module.id)]
     return e ? examPassed(e, true) : false
   })
+  const left = useProgress((s) => lessonsLeftInModule(course, module, s))
+  if (left > 0)
+    return (
+      <SidebarMenuSubItem>
+        <SidebarMenuSubButton
+          aria-disabled
+          className="cursor-default text-muted-foreground/70 hover:bg-transparent"
+          title={`The exam opens when this module's lessons are done — ${left} left`}
+        >
+          <LockIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
+          <span>Module exam</span>
+        </SidebarMenuSubButton>
+      </SidebarMenuSubItem>
+    )
   return (
     <SidebarMenuSubItem>
       <SidebarMenuSubButton asChild isActive={active}>
