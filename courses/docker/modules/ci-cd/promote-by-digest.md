@@ -2,7 +2,7 @@
 id: promote-by-digest
 title: Promote by digest
 summary: "The image that passed staging is the one that should reach production, byte for byte. Learn to promote a digest from one environment to the next by moving a tag or copying between registries without rebuilding, which tools keep attestations and signatures on the way, how a workflow_dispatch workflow with a production environment asks for approval and takes the digest as an input without letting it inject shell, and how rolling back is promoting an older digest."
-minutes: 30
+minutes: 32
 objectives:
   - Promote an image by moving an environment tag or copying it to another registry, with its digest unchanged
   - Know which copy tools keep attestations and which also keep signatures and other referrers
@@ -203,6 +203,36 @@ options:
   - "Signatures only work on Docker Hub"
   - "The production registry strips attestations"
 explain: "The digest is unchanged, but the referrers stayed in the source registry. Copy with -r, or sign again in the target."
+```
+
+```quiz
+id: promote-four-manifests
+question: "The two-platform index turns out to hold four manifests: `linux/amd64`, `linux/arm64`, and two with the platform `unknown/unknown`. What are the extra two, and what follows?"
+options:
+  - text: "BuildKit's provenance and SBOM attestations, which travel *inside* the index - so every tool that copies the index keeps them by construction, with nothing extra to ask for"
+    correct: true
+  - text: "Placeholder entries for platforms not built yet, which a later build fills in"
+    why: "There is no such mechanism; the entries are real manifests with content."
+  - text: "The cosign signature and its certificate, carried along with the image"
+    why: "A cosign signature is a separate artifact that refers to the image from outside. These two are in the index."
+  - text: "Duplicates of the two platform manifests, kept so a registry can serve either media type"
+    why: "They have their own digests and their own contents; the platform `unknown/unknown` is the convention that marks an attestation."
+explain: "That is the sharp distinction in this lesson. Provenance and SBOM are *in* the image, so they cannot be lost by a copy. Signatures **refer** to it from outside - the measurement shows one arriving as a second tag, `sha256-1712b0bb…`, named after the digest it covers - and nothing in the image points back at it, so only a copy that deliberately follows referrers brings it along. `oras cp -r` does; `cosign copy` is built for it, though it did not move a signature in cosign v3's new bundle format here."
+```
+
+```quiz
+id: promote-tag-moves-nothing
+question: "`crane tag localhost:5000/lab/app@$D prod` prints one line, and afterwards `cmp` finds the `staging` and `prod` manifests byte-identical. How much data was transferred?"
+options:
+  - text: "None: a tag is just a name pointing at a digest, so no blob moved and no manifest was even written - the tag list simply went from `staging` to `prod,staging`"
+    correct: true
+  - text: "The manifest was re-uploaded under the new tag, which is why the two are identical"
+    why: "Identical bytes are the evidence that it is the *same* manifest, reached by two names."
+  - text: "Every layer was re-pushed, but deduplicated on arrival, so the digest held"
+    why: "Nothing was pushed; the registry already had all of it under the other tag."
+  - text: "Only the index, since the platform manifests were already present"
+    why: "Not even the index. Tagging writes a reference, not content."
+explain: "`docker buildx imagetools create` landed on the same digest `sha256:0eca386c…`, so it copied the index rather than rebuilding one - the difference being that `imagetools` works across registries while a tag cannot. Either way the digest is the thing being promoted, and a digest that changes means something was rebuilt, not promoted."
 ```
 
 ## A promotion workflow
