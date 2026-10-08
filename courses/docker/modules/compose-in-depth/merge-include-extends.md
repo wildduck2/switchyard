@@ -72,7 +72,7 @@ EOF
 docker compose -f compose.yaml -f compose.prod.yaml config
 ```
 
-```console
+```yaml
 services:
   web:
     command:
