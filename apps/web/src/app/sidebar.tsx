@@ -25,7 +25,7 @@ import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
 import { StatusIcon, useLessonStatus, useModuleProgress } from "@/blocks/status"
-import { lessonsLeftInModule, useLessonLocked } from "@/progress/gating"
+import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 
 function LessonLink({ course, module, lesson, active }: { course: Course; module: Module; lesson: Module["lessons"][number]; active: boolean }) {
   const status = useLessonStatus(lessonKey(course.id, module.id, lesson.id), lesson.ready)
@@ -69,7 +69,7 @@ function ExamLink({ course, module, active }: { course: Course; module: Module; 
     const e = s.exams[examKey(course.id, module.id)]
     return e ? examPassed(e, true) : false
   })
-  const left = useProgress((s) => lessonsLeftInModule(course, module, s))
+  const left = useLessonsLeft(course, module)
   if (left > 0)
     return (
       <SidebarMenuSubItem>

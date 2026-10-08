@@ -3,6 +3,13 @@ import { type State, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 
 /**
+ * Keyed on the saved progress itself, which is replaced wholesale on every change rather than
+ * edited, so a hit can never be stale. Without it the frontier — one number, the same for every row
+ * on the page — was scanned out of the lesson list again for each of the 240 rows that asked.
+ */
+const frontierCache = new WeakMap<State, Map<string, number>>()
+
+/**
  * How far into a course the learner has been let.
  *
  * Lessons open one at a time: the furthest one that can be opened is the first that is not
@@ -12,13 +19,6 @@ import type { Course, Module } from "@switchyard/kit/types"
  * Returns the index into `flatLessons`, which is every ready lesson of the course in order. A
  * course with nothing done yet returns 0, its first lesson.
  */
-/**
- * Keyed on the saved progress itself, which is replaced wholesale on every change rather than
- * edited, so a hit can never be stale. Without it the frontier — one number, the same for every row
- * on the page — was scanned out of the lesson list again for each of the 240 rows that asked.
- */
-const frontierCache = new WeakMap<State, Map<string, number>>()
-
 export function frontier(course: Course, s: State): number {
   let per = frontierCache.get(s)
   if (!per) {
@@ -66,7 +66,7 @@ export function lessonLocked(course: Course, moduleId: string, lessonId: string,
  * finished — before that it could only be guessed at, which teaches nothing and spends an attempt.
  */
 export function examLocked(course: Course, m: Module, s: State): boolean {
-  return m.lessons.some((l) => l.ready && !s.lessons[lessonKey(course.id, m.id, l.id)]?.completed)
+  return lessonsLeftInModule(course, m, s) > 0
 }
 
 /** how many of a module's ready lessons are left before its exam opens */
@@ -83,8 +83,6 @@ export function nextOpenLesson(course: Course, s: State) {
 // when they do, so these take the undefined and lock nothing in that case
 export const useLessonLocked = (course: Course | undefined, moduleId: string, lessonId: string) =>
   useProgress((s) => (course ? lessonLocked(course, moduleId, lessonId, s) : false))
-
-export const useExamLocked = (course: Course | undefined, m: Module | undefined) => useProgress((s) => (course && m ? examLocked(course, m, s) : false))
 
 export const useLessonsLeft = (course: Course | undefined, m: Module | undefined) => useProgress((s) => (course && m ? lessonsLeftInModule(course, m, s) : 0))
 
