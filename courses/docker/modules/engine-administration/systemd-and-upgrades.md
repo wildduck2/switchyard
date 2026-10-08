@@ -2,12 +2,13 @@
 id: systemd-and-upgrades
 title: systemd and upgrades
 summary: "On a Linux server, systemd starts Docker, restarts it when it dies, and hands it its socket. Learn the units an installation brings, how to change them without editing files a package upgrade overwrites, and how to upgrade Docker Engine on purpose instead of by surprise."
-minutes: 12
+minutes: 18
 sandbox: none
 objectives:
   - Manage dockerd with systemctl, and explain what socket activation changes
   - Override the service with a drop-in instead of editing the packaged unit
   - Pin, hold and upgrade Docker Engine's packages, and plan the restart an upgrade causes
+  - Read every directive in the packaged unit, from Delegate and OOMScoreAdjust to the socket's own mode and group
 sources:
   - title: Start the daemon
     url: https://docs.docker.com/engine/daemon/start/
@@ -40,11 +41,13 @@ An installation from packages brings three systemd units:
 | `docker.socket` | holds `/run/docker.sock`, owned by root and the `docker` group, mode 0660 |
 | `docker.service` | runs dockerd, which takes the socket from systemd |
 
-The heart of `docker.service`:
+`docker.service` in full, as the packages build it from moby's own copy, comments included:
 
 ```ini
 [Unit]
-After=network-online.target docker.socket firewalld.service containerd.service
+Description=Docker Application Container Engine
+Documentation=https://docs.docker.com
+After=network-online.target nss-lookup.target docker.socket firewalld.service containerd.service time-set.target
 Wants=network-online.target containerd.service
 Requires=docker.socket
 StartLimitBurst=3
@@ -52,18 +55,87 @@ StartLimitIntervalSec=60
 
 [Service]
 Type=notify
+# the default is not to use systemd for cgroups because the delegate issues still
+# exists and systemd currently does not support the cgroup feature set required
+# for containers run by docker
 ExecStart=/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock
 ExecReload=/bin/kill -s HUP $MAINPID
-Restart=always
+TimeoutStartSec=0
 RestartSec=2
-KillMode=process
+Restart=always
+
+# Having non-zero Limit*s causes performance problems due to accounting overhead
+# in the kernel. We recommend using cgroups to do container-local accounting.
+LimitNPROC=infinity
+LimitCORE=infinity
+
+# Comment TasksMax if your systemd version does not support it.
+# Only systemd 226 and above support this option.
+TasksMax=infinity
+
+# set delegate yes so that systemd does not reset the cgroups of docker containers
 Delegate=yes
+
+# kill only the docker process, not all processes in the cgroup
+KillMode=process
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target
 ```
 
+Every line of that file is a decision worth knowing, because each one is a thing that goes wrong
+when it is missing.
+
+**Starting and stopping:**
+
 - `-H fd://` means: take the listening socket systemd passes in, from `docker.socket`.
+- `Type=notify` means systemd does not consider the service started when the process appears, but
+  when dockerd *says* it is ready over its notify socket. Anything ordered `After=docker.service`
+  therefore starts after the API answers, not merely after the binary launched.
+- `TimeoutStartSec=0` removes systemd's start timeout entirely. A daemon with a large
+  `/var/lib/docker` can take minutes to come up - it reads every image and container record - and
+  the default 90 seconds would kill it mid-scan and then retry, forever.
 - `ExecReload` is why `systemctl reload docker` sends SIGHUP.
-- `Restart=always` restarts a crashed dockerd, but three failures within 60 seconds stop the retries: the start limit you met in this module's daemon.json lesson.
-- `KillMode=process` stops only dockerd itself when the service stops, never the containers' processes; what happens to them is dockerd's decision.
+- `Restart=always` restarts a crashed dockerd, but three failures within 60 seconds stop the
+  retries: the start limit you met in this module's daemon.json lesson. `RestartSec=2` is the pause
+  between tries, so the three tries take about four seconds, not three minutes.
+
+**What it refuses to limit:**
+
+- `LimitNPROC=infinity` and `LimitCORE=infinity` lift the process and core-dump ulimits, with the
+  reason in moby's own comment: non-zero `Limit*`s cost kernel accounting overhead, and the right
+  place to cap a *container* is its cgroup, not the daemon's inherited rlimits.
+- `TasksMax=infinity` lifts the cgroup `pids.max` on the service's own slice. Without it, every
+  thread in every container counts against one systemd default, and a busy host stops being able
+  to start processes at all. The comment dates it: systemd 226 and later.
+- `OOMScoreAdjust=-500` makes the kernel's OOM killer prefer almost anything else to dockerd.
+  Under memory pressure you want the container that asked for too much to die, not the daemon that
+  would have reported its death.
+
+**Who owns the cgroups:**
+
+- `Delegate=yes` hands dockerd its own cgroup subtree to manage, and moby's comment says exactly
+  why: "set delegate yes so that systemd does not reset the cgroups of docker containers".
+  Without it, systemd considers every cgroup under the service its property and rewrites it on a
+  `daemon-reload`, erasing the limits `--memory` and `--cpus` just set.
+- `KillMode=process` stops only dockerd itself when the service stops, never the containers'
+  processes; what happens to them is dockerd's decision.
+
+**Ordering:** the three dependency directives are often read as one thing, and are not.
+`After=` is ordering only - it says *when*, never *whether*. `Wants=containerd.service` pulls
+containerd in but tolerates its failure. `Requires=docker.socket` is the hard one: if the socket
+unit fails, docker.service does not start, which is the point, since `-H fd://` has nothing to
+listen on without it.
+
+The paragraph commented out above `ExecStart` is a fossil, and reading it as current advice is a
+mistake. It says systemd "does not support the cgroup feature set required for containers", which
+was true of cgroup **v1**, when the comment was written. On a cgroup v2 host Docker does use the
+systemd driver - *Rootless mode* in [[engine-hardening]] shows `docker info` reporting
+`Cgroup Driver: systemd` there. The
+comment survives because nobody deletes a line in a unit file that still parses. Two things to take
+from it: the cgroup driver is a daemon.json decision (`exec-opts`), never a unit one, and a comment
+in a packaged file carries no promise of being true today.
 
 ```sh
 sudo systemctl status docker          # running? since when? the last log lines
@@ -75,7 +147,33 @@ sudo systemctl cat docker             # the unit and every override
 
 ## Socket activation
 
-systemd owns the socket, and starts `docker.service` when the first client connects. So stopping the service alone does not keep Docker down:
+The socket unit is four lines of configuration, and they are where the socket's permissions come
+from:
+
+```ini
+[Unit]
+Description=Docker Socket for the API
+
+[Socket]
+# If /var/run is not implemented as a symlink to /run, you may need to
+# specify ListenStream=/var/run/docker.sock instead.
+ListenStream=/run/docker.sock
+SocketMode=0660
+SocketUser=root
+SocketGroup=docker
+
+[Install]
+WantedBy=sockets.target
+```
+
+`SocketMode=0660` with `SocketUser=root` and `SocketGroup=docker` is the whole of "add yourself to
+the `docker` group to use Docker" - the group is not special to dockerd, it is the group systemd
+chowns this socket to. Changing `SocketGroup` here, not in daemon.json, is how you hand the API to
+a different group. The commented note matters on older distributions where `/var/run` is a real
+directory rather than a symlink to `/run`.
+
+systemd owns the socket, and starts `docker.service` when the first client connects. So stopping
+the service alone does not keep Docker down:
 
 ```console
 $ sudo systemctl stop docker
@@ -85,7 +183,10 @@ $ docker ps
 CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
 ```
 
-That `docker ps` started the daemon again. For maintenance that needs Docker stopped, such as moving the data root, stop both: `sudo systemctl stop docker.socket docker.service`.
+That `docker ps` started the daemon again. For maintenance that needs Docker stopped, such as moving the data root, stop both: `sudo systemctl stop docker.socket docker.service`. To keep it down across a reboot, or against anything that
+might start it, `sudo systemctl mask docker.socket docker.service` points both units at
+`/dev/null` so even an explicit `start` refuses; `unmask` puts them back. `disable` is the weaker
+form: it only removes the boot-time symlink, and a socket connection still activates the service.
 
 ```quiz
 id: stays-down
