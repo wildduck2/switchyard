@@ -2,7 +2,7 @@
 id: named-build-contexts
 title: Named build contexts
 summary: "A build can read from more than one context. Learn to give extra directories, images, Git repositories and OCI layouts a name with `--build-context`, use them from `FROM`, `COPY --from` and `RUN --mount`, and swap a base image or a stage without editing the Dockerfile, on the command line and in Compose."
-minutes: 12
+minutes: 22
 objectives:
   - Add named contexts to a build and use them from `FROM`, `COPY --from` and `RUN --mount=from`
   - Name a directory, an image, a Git repository or an OCI layout as a context
@@ -56,8 +56,40 @@ manual.md
 ```
 
 - `COPY --from=docs` copies from the named context, as it would from a stage. `RUN --mount=from=scripts` mounts it for one step only, so the scripts never land in a layer.
-- Each local context is sent separately and reads **its own** `.dockerignore`: a `docs/.dockerignore` listing `manual.md` leaves `/usr/share/doc/app` empty.
+- Each local context is sent separately and reads **its own** `.dockerignore`.
 - The progress shows each one as `[context docs] load from client`.
+
+The progress output is where all three of those become visible at once:
+
+```console
+$ docker build --progress=plain --no-cache --build-context docs=./docs --build-context scripts=./scripts -t ctx:1 app
+#1 [internal] load build definition from Dockerfile
+#2 [context scripts] load .dockerignore
+#3 [context docs] load .dockerignore
+#4 [internal] load metadata for docker.io/library/alpine:3.22
+#5 [internal] load .dockerignore
+#6 [context scripts] load from client
+#7 [context docs] load from client
+```
+
+Three `load .dockerignore` steps for three contexts: `#5` is the main one, labelled `[internal]`, and `#2` and `#3` are the named ones, each labelled with its own name. That is the rule as the builder sees it. With a `docs/.dockerignore` holding `manual.md`, and `docs/` holding two files:
+
+```console
+$ docker run --rm ctx:ign ls -1 /usr/share/doc/app
+reference.md
+```
+
+And the same line in the **main** context's `.dockerignore` instead — `app/.dockerignore` — filters nothing from `docs`:
+
+```console
+$ cat app/.dockerignore
+manual.md
+$ docker run --rm ctx:ign3 ls -1 /usr/share/doc/app
+manual.md
+reference.md
+```
+
+Both files arrive. An exclusion belongs in the directory it applies to, and a project that keeps one `.dockerignore` at its root is quietly not filtering any of its named contexts.
 
 Without the flags, BuildKit takes `docs` for an image name and looks for it on Docker Hub:
 
@@ -96,6 +128,40 @@ COPY --from=src /reference/buildx.md /buildx.md
 EOF
 ```
 
+```console
+$ docker run --rm ctx:git head -1 /buildx.md
+# buildx
+```
+
+Nothing was cloned on the client — no `.git` anywhere near the build — and the fetch took about nine seconds for the tag and subdirectory named. The `#v0.33.0:docs` suffix is two things joined: a ref before the colon, a subdirectory after it.
+
+An **OCI layout** is the other source worth seeing, because it is how a build consumes an artifact that never went to a registry. Export one, then use it:
+
+```console
+$ docker build -q -o type=oci,dest=layout,tar=false -t lay:1 other
+$ ls -1 layout
+blobs
+index.json
+ingest
+oci-layout
+$ jq -c '.manifests[] | {mediaType, annotations}' layout/index.json
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":{"io.containerd.image.name":"docker.io/library/lay:1","org.opencontainers.image.created":"2026-10-08T13:14:36Z","org.opencontainers.image.ref.name":"1"}}
+```
+
+A directory of blobs and an `index.json` naming what is in it. A Dockerfile of `FROM lay` then builds against it:
+
+```console
+$ D=$(jq -r '.manifests[0].digest' layout/index.json)
+$ docker build -q --build-context "lay=oci-layout:///root/lab/mp/nbc/layout@$D" -t ctx:oci . && docker run --rm ctx:oci
+from the named context
+$ docker build -q --build-context lay=oci-layout:///root/lab/mp/nbc/layout -t ctx:oci2 . && docker run --rm ctx:oci2
+from the named context
+```
+
+The reference documents the `@sha256:…` form, and on this BuildKit the digest is **optional**: without it the layout's single `org.opencontainers.image.ref.name` annotation is enough to resolve. Pass the digest anyway in anything that matters — a layout can hold more than one image, and then there is nothing for it to guess.
+
+The path must be absolute, as `oci-layout://` has no notion of the working directory.
+
 With the `docker` driver, `docker-image://` also finds images that exist only in `docker images`. A `docker-container` builder has no access to that store and tries to pull them:
 
 ```console
@@ -123,7 +189,34 @@ $ docker build --progress=plain --build-context docs=./docs --build-context scri
 #8 [context alpine:3.22] alpine:3.21
 ```
 
-The same works for a stage: with `--build-context base=docker-image://other:1`, a `FROM base` uses `other:1`, even though the Dockerfile has a stage called `base`. The named context wins over the stage.
+The same works for a stage, and the named context **wins over a stage of the same name**. This Dockerfile has a real `base` stage:
+
+```dockerfile
+FROM alpine:3.22 AS base
+RUN echo "from the stage" > /who
+
+FROM alpine:3.22
+COPY --from=base /who /who
+CMD ["cat","/who"]
+```
+
+```console
+$ docker build -q -t ctx:stage stage && docker run --rm ctx:stage
+from the stage
+$ docker build -q -t ctx:stage2 --build-context base=docker-image://other:1 stage && docker run --rm ctx:stage2
+from the named context
+```
+
+Same Dockerfile, same stage still written in it, and the stage was not built at all. Worth knowing in both directions: it is how you skip a slow stage, and it is a confusing afternoon if a context name happens to collide with a stage name.
+
+`other:1` in that example was built locally and never pushed anywhere:
+
+```console
+$ docker image ls other:1 --format '{{.Repository}}:{{.Tag}} {{.Size}}'
+other:1 13.3MB
+```
+
+which is the `docker` driver reading the Engine's own image store, as described above.
 
 Useful for:
 
@@ -180,14 +273,27 @@ services:
     image: ctx:compose
 ```
 
-With `service:base`, Compose builds `base` first and hands its image to `app`'s build, so a shared base image is always fresh.
+With `service:base`, Compose builds `base` first and hands its image to `app`'s build, so a shared base image is always fresh. The order shows in the output, and `app`'s `base` stage is again overridden by the context:
+
+```console
+$ docker compose build
+ Image ctx:compose Built
+ Image ctx:base Built
+$ docker run --rm ctx:compose
+built as a service
+$ docker compose config --format json | jq -c '.services.app.build.additional_contexts'
+{"base":"service:base"}
+```
+
+`built as a service` is the `base` service's image talking, through the same `COPY --from=base` that said `from the stage` earlier. Note that `additional_contexts` survives into the resolved model as the literal string `service:base` — Compose resolves it when it builds, not when it reads the file, so `config` is no help in checking that the reference is valid.
 
 ```mistakes
 - **A typo in a context name.** The Dockerfile's name then means an image on Docker Hub, and the error says `not found` about an image you never meant.
 - **Expecting the main `.dockerignore` to filter a named context.** Each local context reads its own.
 - **Replacing an image with a local directory** and expecting a shell in it.
 - **Pointing `docker-image://` at a local-only image with a `docker-container` builder.** It can only pull.
-- **Forgetting that a named context overrides a stage of the same name.**
+- **Forgetting that a named context overrides a stage of the same name.** The stage is then never built, and nothing says so.
+- **Keeping one `.dockerignore` at the project root.** It filters the main context only; each named context needs its own.
 ```
 
 ## Practice

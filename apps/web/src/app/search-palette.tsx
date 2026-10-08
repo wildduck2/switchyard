@@ -1,12 +1,23 @@
-import { BookOpenTextIcon, CompassIcon, CornerDownLeftIcon, FileCheck2Icon, GraduationCapIcon, LayersIcon, type LucideIcon, SearchIcon } from "lucide-react"
+import {
+  BookOpenTextIcon,
+  CompassIcon,
+  CornerDownLeftIcon,
+  FileCheck2Icon,
+  GraduationCapIcon,
+  LayersIcon,
+  LockIcon,
+  type LucideIcon,
+  SearchIcon,
+} from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/ui/dialog"
-import { courses } from "@/content"
+import { courses, getCourse } from "@/content"
 import { useProgress } from "@/progress/store"
-import { type SearchKind, search, searchIndex } from "./search"
+import { examLocked, lessonLocked } from "@/progress/gating"
+import { type SearchEntry, type SearchKind, search, searchIndex } from "./search"
 import { mac } from "./shortcuts"
 
 const ICONS: Record<SearchKind, LucideIcon> = {
@@ -18,6 +29,26 @@ const ICONS: Record<SearchKind, LucideIcon> = {
 }
 
 const index = searchIndex(courses)
+
+/**
+ * Whether an entry points at something the course has not opened yet.
+ *
+ * Locked lessons stay in the index — being able to find out whether the course covers overlay
+ * networks should not depend on having got there — but a result that opens a page saying "locked"
+ * should say so before it is chosen, not after.
+ */
+function useIsLocked() {
+  const s = useProgress((st) => st)
+  return (e: SearchEntry) => {
+    const at = e.at
+    if (!at) return false
+    const course = getCourse(at.course)
+    if (!course) return false
+    if (at.lesson) return lessonLocked(course, at.module, at.lesson, s)
+    const m = course.modules.find((x) => x.id === at.module)
+    return m ? examLocked(course, m, s) : false
+  }
+}
 
 export function SearchButton({ onClick }: { onClick: () => void }) {
   return (
@@ -33,12 +64,16 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)
   const last = useProgress((s) => s.last)
+  const isLocked = useIsLocked()
+  // with nothing typed, the lesson you were on comes first — unless the course has since shut it,
+  // in which case offering it as "Continue" would be an invitation to a page that refuses
+  const visited = query.trim() ? undefined : index.find((e) => e.kind === "lesson" && e.href === `#/learn/${last}`)
+  const canResume = !!visited && !isLocked(visited)
   const results = useMemo(() => {
     const found = search(index, query)
-    // with nothing typed, the lesson you were on comes first
-    const resume = !query.trim() && index.find((e) => e.kind === "lesson" && e.href === `#/learn/${last}`)
+    const resume = canResume ? visited : undefined
     return resume ? [{ ...resume, context: `Continue · ${resume.context}` }, ...found.filter((e) => e.href !== resume.href)] : found
-  }, [query, last])
+  }, [query, visited, canResume])
   const list = useRef<HTMLDivElement>(null)
 
   // keep the highlighted row in view while moving with the arrow keys
@@ -96,7 +131,8 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
         {results.length ? (
           <div ref={list} id="search-results" role="listbox" aria-label="Results" className="overflow-y-auto overscroll-contain p-2">
             {results.map((r, i) => {
-              const Icon = ICONS[r.kind]
+              const locked = isLocked(r)
+              const Icon = locked ? LockIcon : ICONS[r.kind]
               return (
                 // biome-ignore lint/a11y/useKeyWithClickEvents: the combobox input handles the keys
                 <div
@@ -112,8 +148,8 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
                 >
                   <Icon className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{r.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{r.context}</span>
+                    <span className={cn("block truncate text-sm", locked && "text-muted-foreground")}>{r.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{locked ? `${r.context} · not open yet` : r.context}</span>
                   </span>
                   {i === active && <CornerDownLeftIcon className="size-3.5 shrink-0 text-muted-foreground" />}
                 </div>

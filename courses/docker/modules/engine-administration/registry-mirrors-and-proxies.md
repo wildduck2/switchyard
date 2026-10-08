@@ -2,9 +2,11 @@
 id: registry-mirrors-and-proxies
 title: Registry mirrors, insecure registries and proxies
 summary: "Pulls do not always go straight to Docker Hub over the internet: a company caches Hub's images on a mirror, runs registries of its own, and sends outgoing traffic through a proxy. Learn the daemon settings for each, which ones a reload applies, and why a proxy for the daemon and a proxy for containers are set in different places."
-minutes: 14
+minutes: 20
 objectives:
   - Pull Docker Hub images through a mirror with `registry-mirrors`, and know which pulls it covers
+  - Run a pull-through cache from the `registry` image, and watch it fill
+  - Check a daemon.json with `dockerd --validate` before anything reads it
   - Use a registry without a trusted certificate through `insecure-registries`, and know the risk
   - Set a proxy for the daemon's pulls in daemon.json, and for containers and builds in the client's config.json
 sources:
@@ -36,6 +38,17 @@ $ docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -c '.["docker.io"]
 ["http://mirror:5000/"]
 ```
 
+`docker info` prints the same thing in a form you can read at a glance, next to the other registry settings:
+
+```console
+$ docker info | grep -A4 'Insecure Registries:'
+ Insecure Registries:
+  ::1/128
+  127.0.0.0/8
+ Registry Mirrors:
+  http://mirror:5000/
+```
+
 ```diagram registry-mirror-flow
 The daemon tries each mirror in turn for Docker Hub images, then Hub itself; other registries are always contacted directly.
 ```
@@ -45,7 +58,57 @@ The daemon tries each mirror in turn for Docker Hub images, then Hub itself; oth
 - **It falls back.** When no mirror answers, the daemon pulls from Hub, so a broken mirror slows pulls down instead of stopping them.
 - **A reload applies it.** `registry-mirrors` is on the reload list.
 
-Any registry can be a mirror: the `registry` image runs as one with `REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io`.
+### Running one
+
+Any registry can be a mirror. The `registry` image becomes one when `REGISTRY_PROXY_REMOTEURL` is set — `https://registry-1.docker.io` to cache Docker Hub, or any other registry's URL. Two of them, one in front of the other, show what the caching actually is. The upstream holds an image; the cache in front of it holds nothing:
+
+```console
+$ docker run -d --name up-reg --network regdemo -p 127.0.0.1:5000:5000 registry:3
+$ docker run -d --name cache-reg --network regdemo -p 127.0.0.1:5001:5000 \
+    -e REGISTRY_PROXY_REMOTEURL=http://up-reg:5000 registry:3
+$ docker push 127.0.0.1:5000/demo/busybox:1
+ Info -> Not all multiplatform-content is present and only the available single-platform image was pushed
+         sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e -> sha256:d82c2ab94640ded77cf76514ce6a84870761105058a4a9e51b05a8a79be97a6c
+$ curl -s http://127.0.0.1:5000/v2/_catalog
+{"repositories":["demo/busybox"]}
+$ curl -s http://127.0.0.1:5001/v2/_catalog
+{"repositories":[]}
+```
+
+Pull from the cache and it fetches from the upstream, hands over the image, and keeps a copy:
+
+```console
+$ docker pull 127.0.0.1:5001/demo/busybox:1
+1: Pulling from demo/busybox
+af820adcc158: Pulling fs layer
+af820adcc158: Download complete
+af820adcc158: Pull complete
+Digest: sha256:d82c2ab94640ded77cf76514ce6a84870761105058a4a9e51b05a8a79be97a6c
+Status: Downloaded newer image for 127.0.0.1:5001/demo/busybox:1
+127.0.0.1:5001/demo/busybox:1
+$ curl -s http://127.0.0.1:5001/v2/_catalog
+{"repositories":["demo/busybox"]}
+$ curl -s http://127.0.0.1:5001/v2/demo/busybox/tags/list
+{"name":"demo/busybox","tags":["1"]}
+```
+
+Both ports are on `127.0.0.1`, which is why plain HTTP works without any `insecure-registries` entry — see the next section. The cache's tag list holds only the tag it has been asked for, not everything the upstream has: it is a cache, not a copy.
+
+A proxy cache is read-only, and says so rather than quietly accepting writes:
+
+```console
+$ docker push 127.0.0.1:5001/demo/other:1
+error from registry: unsupported
+$ curl -s -X DELETE -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5001/v2/demo/busybox/manifests/1
+405
+```
+
+Which is the concrete reason behind "only pulls" above. If you need somewhere to push, that is a second registry, not this one. Its own log says what it is:
+
+```console
+$ docker logs cache-reg | head -1
+level=info msg="Registry configured as a proxy cache to http://up-reg:5000"
+```
 
 ```quiz
 id: mirror-scope
@@ -64,7 +127,14 @@ explain: "A short name like redis:7 means docker.io/library/redis:7, so it is a 
 
 ## Insecure registries
 
-The daemon talks to every registry over HTTPS and checks its certificate, with one exception: addresses in `127.0.0.0/8` and `::1`. A registry on `localhost:5000` works over plain HTTP; the same registry by another name does not:
+The daemon talks to every registry over HTTPS and checks its certificate, with one exception, which it will tell you about:
+
+```console
+$ docker info -f '{{json .RegistryConfig.InsecureRegistryCIDRs}}'
+["::1/128","127.0.0.0/8"]
+```
+
+Those two ranges are compiled in, not configured — nothing in `daemon.json` put them there. So a registry on `localhost:5000` works over plain HTTP; the same registry by another name does not:
 
 ```console
 $ docker push node1:5000/tools/alpine:1
@@ -82,6 +152,37 @@ $ docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -c '.["node1:5000"
 ```
 
 Anyone on the network path to an insecure registry can read what you push and swap what you pull. Keep it to labs and to registries on a network you control.
+
+### Check the file before the daemon reads it
+
+Both settings in this lesson are edits to `daemon.json`, and a daemon that fails to start because of a typo in one is a bad way to find out. `dockerd --validate` reads a file, says whether the daemon could use it, and starts nothing. Write the candidate somewhere harmless first:
+
+```json
+{
+  "registry-mirrors": ["http://mirror:5000"],
+  "insecure-registries": ["node1:5000", "10.0.0.0/8"]
+}
+```
+
+```console
+$ dockerd --validate --config-file /root/cfgtest/daemon.json
+configuration OK
+```
+
+It checks types, not just whether the JSON parses. Here the same setting is given one mirror instead of a list of them — valid JSON, and still not a config the daemon can take:
+
+```json
+{
+  "registry-mirrors": "http://mirror:5000"
+}
+```
+
+```console
+$ dockerd --validate --config-file /root/cfgtest/bad.json
+unable to configure the Docker daemon with file /root/cfgtest/bad.json: invalid JSON: json: cannot unmarshal string into Go struct field Config.CommonConfig.ServiceOptions.registry-mirrors of type []string
+```
+
+`of type []string` is the whole answer: the field wants a list. That is more than a failed daemon start will tell you, and it costs nothing to ask before replacing the real file.
 
 ```quiz
 id: insecure-risk

@@ -1,4 +1,4 @@
-import { LibraryBigIcon, SearchIcon, XIcon } from "lucide-react"
+import { LibraryBigIcon, LockIcon, SearchIcon, XIcon } from "lucide-react"
 import { useDeferredValue, useMemo, useState } from "react"
 
 import { setQuery } from "@/app/router"
@@ -10,6 +10,7 @@ import { Skeleton } from "@/ui/skeleton"
 import { getCourse, moduleNumber, useResources } from "@/content"
 import { RESOURCE_KINDS, type Course, type Resource, type ResourceIndex, type ResourceKind } from "@switchyard/kit/types"
 import { domain, KINDS, ResourceRow } from "@/blocks/resources"
+import { useLessonLocked } from "@/progress/gating"
 import { NotFound } from "./not-found"
 
 type Entry = Resource & { source?: boolean }
@@ -182,9 +183,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
             const docs = g.entries.filter((e) => e.source)
             return (
               <div key={g.lesson} className="flex flex-col gap-2">
-                <a href={`#/learn/${course.id}/${g.module}/${g.lesson}`} className="w-fit text-sm font-semibold underline-offset-4 hover:underline">
-                  {g.title}
-                </a>
+                <LessonHeading course={course} module={g.module} lesson={g.lesson} title={g.title} />
                 {further.length > 0 && (
                   <div className="grid gap-2 lg:grid-cols-2">
                     {further.map((r) => (
@@ -246,6 +245,29 @@ function CourseLibrary({ course, query }: { course: Course; query: URLSearchPara
     )
   if (state.status !== "ready") return <p className="text-sm text-muted-foreground">Could not load the resources.</p>
   return <Library course={course} index={state.data} query={query} />
+}
+
+/**
+ * The lesson a group of links came from.
+ *
+ * The links themselves are external and always usable — that is the point of this page — but the
+ * heading goes to a lesson that may still be shut, so it stops being a link when it is. The reading
+ * stays available either way, which is why the group is still shown.
+ */
+function LessonHeading({ course, module, lesson, title }: { course: Course; module: string; lesson: string; title: string }) {
+  const locked = useLessonLocked(course, module, lesson)
+  if (locked)
+    return (
+      <span className="flex w-fit items-center gap-1.5 text-sm font-semibold text-muted-foreground" title="This lesson is not open yet">
+        <LockIcon className="size-3.5" />
+        {title}
+      </span>
+    )
+  return (
+    <a href={`#/learn/${course.id}/${module}/${lesson}`} className="w-fit text-sm font-semibold underline-offset-4 hover:underline">
+      {title}
+    </a>
+  )
 }
 
 export function ResourcesPage({ courseId, query }: { courseId: string; query: URLSearchParams }) {

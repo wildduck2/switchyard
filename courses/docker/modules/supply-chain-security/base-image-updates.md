@@ -2,7 +2,7 @@
 id: base-image-updates
 title: Keeping base images current
 summary: "A tag moves and a digest does not, so a Dockerfile pinned by digest builds the same image every time, and never gets another fix. Pin every image by digest, let Renovate or Dependabot move the pins in pull requests your CI checks, and make them wait a few days before proposing a release: that wait is what would have kept the hijacked Trivy images of March 2026 out."
-minutes: 18
+minutes: 26
 objectives:
   - Pin every image a build and a Compose file use to the digest of its index
   - Configure Renovate to pin digests, wait before proposing releases and automerge digest updates, and dry-run it locally
@@ -56,22 +56,90 @@ $ crane digest alpine:3.22
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 ```
 
-Two things about a pin are never checked, and both fail silently:
+Two things about a pin are never checked, and both fail silently. Both are worth doing once, because neither produces anything you would notice in a log.
 
-- **The tag.** With a digest present, pull, run and build ignore the tag. `FROM alpine:3.21@sha256:77726e…`, whose digest is Alpine 3.20.0's, builds on 3.20.0 without a warning. Only the tools that write pins keep the two in step.
-- **The platform.** `crane digest --platform linux/arm64 alpine:3.22` prints one platform's manifest, and pinned, that manifest is the only image there is: `docker pull --platform linux/amd64` of an arm64 manifest's digest pulls the arm64 image and reports success. Pin the index, and each platform still gets its own image.
+**The tag.** With a digest present, pull, run and build ignore it. Take the index digests of two Alpine tags:
+
+```console
+$ docker pull -q alpine:3.20 && docker image inspect --format '{{.Id}}' alpine:3.20
+sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+$ docker run --rm alpine:3.20 cat /etc/alpine-release
+3.20.10
+$ docker run --rm alpine:3.22 cat /etc/alpine-release
+3.22.6
+```
+
+Now write one tag against the other's digest and build it:
+
+```dockerfile
+FROM alpine:3.22@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+RUN cat /etc/alpine-release > /built-on
+CMD ["cat", "/built-on"]
+```
+
+```console
+$ docker build -t pin/wrong:1 .
+$ echo $?
+0
+$ docker run --rm pin/wrong:1
+3.20.10
+```
+
+A clean build, status 0, no warning, and an image built on 3.20 by a Dockerfile that says 3.22. The tag is not consulted, so it cannot disagree — it is a comment that happens to sit in a position where it looks like an instruction. It does not even have to exist:
+
+```console
+$ docker run --rm alpine:nonesuch@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc cat /etc/alpine-release
+3.20.10
+```
+
+Only the tools that write pins keep the two in step, which is the real argument for letting Renovate or Dependabot edit them rather than doing it by hand. When you need to know what an image was actually built on, the layer history still has it:
+
+```console
+$ docker history --no-trunc --format '{{.CreatedBy}}' pin/wrong:1 | tail -1
+ADD alpine-minirootfs-3.20.10-aarch64.tar.gz / # buildkit
+```
+
+**The platform.** A tag points at an index, and the index lists one manifest per platform:
+
+```console
+$ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' http://mirror:5000/v2/library/alpine/manifests/3.22 | jq -r '.manifests[] | select(.platform.os=="linux") | "\(.platform.architecture)\(.platform.variant // "") \(.digest)"'
+amd64 sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+armv6 sha256:450c744b1ef46c709ee72b733c54813f149999273fffb17f2097f79160aba27a
+armv7 sha256:947bab19f99aef448855af6d1886613d95d311a1b8bf9d32e7b329eb76ab4e44
+arm64v8 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
+386 sha256:1136d3a024321ad150667cedbb3828db613d57391e471fd87af096a88e2adce5
+ppc64le sha256:d3f9354d41e5bc6cd8b4e7127860553fa3c3a76369c4bedca0b01d8922b29627
+riscv64 sha256:ddd567990d0fe41158fd851e03e23f1a65c60cb9dd152afe318c9476ecb85e7f
+s390x sha256:5fd1c1a839a5c24fe563cb20862fca94368fa229800ad960bdc22fe166b06d6c
+```
+
+Pin one of those instead of the index, and that manifest is the only image there is. On this node, which is `aarch64`, asking for arm64 by the amd64 manifest's digest succeeds:
+
+```console
+$ docker pull --platform linux/arm64 alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+Digest: sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+Status: Downloaded newer image for alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+$ docker image inspect --format '{{.Architecture}} {{.Os}}' alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
+amd64 linux
+$ docker image inspect --format '{{.Architecture}}' alpine:3.22
+arm64
+```
+
+`--platform linux/arm64` was ignored and an amd64 image was pulled onto an arm64 machine, with a success message. A digest names content, and content has one architecture — there is nothing left for `--platform` to choose between, so the flag quietly does nothing. The last command is the comparison: pinned to the **index**, each platform still resolves to its own image.
+
+That is why a pin written by hand from `crane digest --platform …` is a trap, and why the two commands shown earlier print the index's digest.
 
 A pin has a cost. The image never changes, so it never gets another fix either: the scan from Scanning and triage, earlier in this module, finds the same vulnerabilities in it next year, and the ones found since. Pins have to be moved on purpose, in a commit your CI builds, tests and scans. Renovate and Dependabot write those commits.
 
 ```quiz
 id: tag-and-digest
-question: "A Dockerfile says `FROM alpine:3.21@sha256:77726e…`, and that digest is Alpine 3.20.0's index. What does `docker build` do?"
+question: "A Dockerfile says `FROM alpine:3.21@sha256:d9e853e8…`, and that digest is the index of Alpine 3.20.10. What does `docker build` do?"
 options:
   - "Fails: the digest does not belong to the tag"
   - "Builds on Alpine 3.21, the tag, and warns about the digest"
-  - text: "Builds on Alpine 3.20.0, without a warning: with a digest present the tag is ignored"
+  - text: "Builds on Alpine 3.20.10, without a warning: with a digest present the tag is ignored"
     correct: true
-  - "Builds on Alpine 3.21 if it is in the cache, otherwise on 3.20.0"
+  - "Builds on Alpine 3.21 if it is in the cache, otherwise on 3.20.10"
 explain: "The digest decides what is pulled; the tag beside it is only read by people and by update tools. Renovate and Dependabot change both together, which is why a pin should be moved by one of them rather than by hand."
 ```
 

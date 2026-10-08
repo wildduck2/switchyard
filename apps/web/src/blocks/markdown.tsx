@@ -14,7 +14,7 @@ import { ModuleLinksContext, remarkModuleLinks } from "./module-links"
  * focusable, so without the wrapper taking focus the columns past the edge cannot be reached.
  */
 function MdTable({ children }: { children?: ReactNode }) {
-  const scroll = useScrollable<HTMLDivElement>("Table")
+  const scroll = useScrollable<HTMLDivElement>("Table", children)
   return (
     <div
       {...scroll}

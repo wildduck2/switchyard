@@ -1,7 +1,7 @@
 import { PlayIcon } from "lucide-react"
 import { useContext, useEffect, useMemo, useState } from "react"
 
-import { consoleCommands, consoleRuns } from "@/lib/console"
+import { consoleCommandList, consoleRuns } from "@/lib/console"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
@@ -26,7 +26,6 @@ function useHighlighted(code: string, lang: string) {
   return html
 }
 
-/** a `console` block: lines starting with "$ " are commands, the rest is output */
 /**
  * One stretch of output, in a box that scrolls sideways on its own.
  *
@@ -35,7 +34,7 @@ function useHighlighted(code: string, lang: string) {
  * on screen instead of at the width of the widest row of some table further down.
  */
 function OutputRun({ lines }: { lines: string[] }) {
-  const scroll = useScrollable<HTMLDivElement>("Output")
+  const scroll = useScrollable<HTMLDivElement>("Output", lines)
   return (
     <div
       {...scroll}
@@ -50,6 +49,7 @@ function OutputRun({ lines }: { lines: string[] }) {
   )
 }
 
+/** a terminal session: a line under a prompt is a command, and everything else is what came back */
 function ConsoleBody({ code }: { code: string }) {
   const runs = useMemo(() => consoleRuns(code), [code])
   return (
@@ -76,13 +76,15 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   // a page without a sandbox has nothing to run commands in
   const noSandbox = useContext(SandboxReqContext) === null
   const isConsole = lang === "console" || lang === "shellsession"
-  // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
-  const htmlBody = useScrollable<HTMLDivElement>("Code")
-  const plainBody = useScrollable<HTMLPreElement>("Code")
   const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole && !noSandbox
   const ready = sb.ready && runner.nodeReady(node ?? 1)
   const html = useHighlighted(code, isConsole ? "" : lang)
-  const commands = isConsole ? consoleCommands(code) : code
+  // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
+  const htmlBody = useScrollable<HTMLDivElement>("Code", html)
+  const plainBody = useScrollable<HTMLPreElement>("Code", code)
+  // one entry per command, so the button can say whether it is handing over one or several
+  const cmds = useMemo(() => (isConsole ? consoleCommandList(code) : null), [isConsole, code])
+  const commands = cmds ? cmds.join("\n") : code
   const label = title ?? (isConsole ? "Terminal" : canRun ? "Shell" : lang || "Code")
 
   return (
@@ -110,7 +112,7 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
               Run
             </Button>
           )}
-          {commands && <CopyButton text={commands} label={isConsole ? (commands.includes("\n") ? "Copy the commands" : "Copy the command") : "Copy"} />}
+          {commands && <CopyButton text={commands} label={cmds ? (cmds.length > 1 ? "Copy the commands" : "Copy the command") : "Copy"} />}
         </span>
       </figcaption>
       {isConsole ? (

@@ -1,4 +1,4 @@
-import { ArrowRightIcon, BoxIcon, FileCheck2Icon, LibraryBigIcon, LockIcon } from "lucide-react"
+import { ArrowRightIcon, BoxIcon, CheckCircle2Icon, FileCheck2Icon, LibraryBigIcon, LockIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
@@ -142,6 +142,9 @@ export function CoursePage({ courseId }: { courseId: string }) {
 function CourseView({ course }: { course: Course }) {
   const p = useCourseProgress(course)
   const next = useContinue(course)
+  // asked of the counts rather than of the missing next lesson, which a course still being written
+  // also has
+  const complete = p.ready > 0 && p.done >= p.ready
   const minutes = course.modules.flatMap((m) => m.lessons).reduce((a, l) => a + (l.minutes ?? 0), 0)
   const firstPlanned = course.modules.findIndex((m) => !m.lessons.some((l) => l.ready))
 
@@ -157,14 +160,30 @@ function CourseView({ course }: { course: Course }) {
           <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
           <p className="text-xs text-muted-foreground tabular-nums">{p.done ? `${p.done} of ${p.ready} lessons done` : "Not started yet"}</p>
         </div>
+        {/* Said once, here, so the locks further down the outline are a rule the reader already
+            knows rather than something they work out by clicking one — and not said at all once
+            everything is done, since by then it describes nothing on the page. */}
+        {!complete && (
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <LockIcon className="mt-0.5 size-3.5 shrink-0" />
+            <span>Lessons open one at a time, each building on the one before it. A module's exam opens once its lessons are done.</span>
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
-          {next && (
+          {next ? (
             <Button asChild>
               <a href={next.href}>
                 {next.started ? "Continue" : p.done ? "Next lesson" : "Start with lesson 1"}
                 <ArrowRightIcon />
               </a>
             </Button>
+          ) : (
+            complete && (
+              <span className="flex items-center gap-1.5 text-sm font-medium text-success">
+                <CheckCircle2Icon className="size-4" />
+                Every lesson done
+              </span>
+            )
           )}
           <Button variant="ghost" asChild>
             <a href={`#/learn/${course.id}/resources`}>

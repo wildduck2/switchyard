@@ -2,7 +2,7 @@
 id: ci-caching-and-multi-platform
 title: Caching and multi-platform builds in CI
 summary: "A CI job starts on a fresh machine with an empty builder, so without help it rebuilds every layer on every run. Learn where a workflow can keep BuildKit's cache between runs, the GitHub Actions cache and a registry, and what each costs; why pull requests from forks cannot write cache; and three ways to build for several platforms in Actions, emulation, cross-compilation and one native runner per platform, including Docker's reusable workflow that does the last for you."
-minutes: 30
+minutes: 40
 objectives:
   - Keep build cache between CI runs with the gha and registry backends, and choose mode, scope and when to export
   - Know what cache mounts and the gha backend's limits mean for CI
@@ -43,7 +43,31 @@ The multi-platform module covered the cache backends. In a workflow, two of them
 | `type=gha` | GitHub Actions' cache service, next to the runners | builds on GitHub; nothing to log in to |
 | `type=registry` | an image in a registry, such as `acme/web:buildcache` | any CI system, runners in other networks, caches shared between repositories |
 
-`type=inline` stores only the final stage's cache inside the image itself, so it cannot keep a multi-stage build's earlier stages. `type=local` with `actions/cache` works, but the directory grows until you swap it for a new one each run; the gha backend replaced it.
+`type=local` with `actions/cache` works, but the directory grows until you swap it for a new one each run; the gha backend replaced it.
+
+`type=inline` stores the cache inside the image itself, which sounds like it should be enough and is not quite. The difference is sharper than "it only keeps the final stage". Take a two-stage build — a builder stage with two fat `RUN` steps, then a final image that copies one small file out of it — exported both ways, and build it on a **fresh** builder reading each:
+
+```console
+$ # the default target, the image itself
+inline   default target:  CACHED 4
+cmax     default target:  CACHED 4
+$ # the same build, asked for the builder stage
+inline   --target builder: CACHED 0 of 4
+cmax     --target builder: CACHED 3 of 4
+```
+
+The image comes back fully cached from an inline cache: every step feeding its layers is in the chain, builder steps included. Ask for the builder stage as an output and the inline cache gives nothing at all, while `mode=max` gives three of four steps. So inline keeps what is needed to *reproduce the final image*, and not what is needed to *stop at an earlier stage* — which is exactly the difference that matters when a second job builds a test or lint target from the same Dockerfile.
+
+What is on the registry side of each says why:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:inline | jq -c '{mediaType, config: (.config.mediaType // "-"), layers: ((.layers // []) | length)}'
+{"mediaType":"application/vnd.oci.image.index.v1+json","config":"-","layers":0}
+$ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:cmax | jq -c '{mediaType, config: .config.mediaType, layers: (.layers | length)}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","config":"application/vnd.buildkit.cacheconfig.v0","layers":5}
+```
+
+The inline tag is just the image — its cache metadata rides in the image config, with no cache blobs of its own. The `mode=max` tag is a separate document holding five.
 
 ## The GitHub Actions cache
 
@@ -106,7 +130,16 @@ The layer counts are `mode=max` in one number: **2 against 4**. The two extra ar
 stage's, which never appear in the final image, so `mode=min` has no reason to keep them and
 `mode=max` does.
 
-Some registries reject the index BuildKit uses for cache by default; `image-manifest=true,oci-mediatypes=true` stores it as an ordinary OCI image manifest instead.
+`image-manifest=true,oci-mediatypes=true` exists because some registries reject the index BuildKit once used for cache by default. On the sandbox's BuildKit 0.33 there is nothing left to fix — the same build exported both ways gives the same document:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:c-default  | jq -r .mediaType
+application/vnd.oci.image.manifest.v1+json
+$ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:c-manifest | jq -r .mediaType
+application/vnd.oci.image.manifest.v1+json
+```
+
+An image manifest either way. Keep the option in mind for an older BuildKit or a registry that complains, and do not expect it to change anything on a current one.
 
 ```quiz
 id: fork-cache
@@ -181,6 +214,16 @@ The multi-platform module built for several platforms on one machine. In Actions
 | Cross-compilation | a build stage `FROM --platform=$BUILDPLATFORM`, compiling for `$TARGETOS` and `$TARGETARCH` | fast; needs a toolchain that cross-compiles, like Go's or Rust's |
 | Native runners | one job per platform on a runner of that platform, merged at the end | fast for any language; more jobs to write |
 
+The cost column is the whole table, so it is worth a number. The same Go program, built three ways on one aarch64 machine with both toolchain images already pulled, so nothing but the build is being timed:
+
+```console
+arm64, native toolchain                        5.7s
+amd64, toolchain under QEMU                   26.2s
+amd64, cross-compiled from arm64               5.5s
+```
+
+Cross-compiling to amd64 costs nothing against building natively for arm64 — the compiler runs on the hardware it was built for, and only its *output* is foreign. Emulating costs four and a half times, on a program whose source is one `fmt.Println`. That ratio is mostly fixed overhead here, and it grows with the amount of compiling: this is where the "ten times" in the table comes from, with a real dependency tree to compile rather than a hello world. The shape is what to take from these numbers, not the multiplier.
+
 With cross-compilation, the workflow is the one you have, with a `platforms` input:
 
 ```yaml
@@ -209,7 +252,58 @@ explain: "The axis to notice is what each one costs. Emulation costs run time an
 
 ## One runner per platform
 
-GitHub has arm64 runners, `ubuntu-24.04-arm`, beside the amd64 ones. Each job builds its own platform and pushes it **by digest**, with no tag, so that no job's push replaces another's. It hands the digest on as an artifact, and a last job merges the digests under the tags:
+GitHub has arm64 runners, `ubuntu-24.04-arm`, beside the amd64 ones. Each job builds its own platform and pushes it **by digest**, with no tag, so that no job's push replaces another's. It hands the digest on as an artifact, and a last job merges the digests under the tags.
+
+The failure this avoids takes two commands to see. One job pushes the tag, then the other does:
+
+```console
+$ docker buildx build --platform linux/arm64 -t localhost:5000/lab/multi:1 --push .
+$ docker buildx imagetools inspect localhost:5000/lab/multi:1
+Name:      localhost:5000/lab/multi:1
+  Platform:    linux/arm64
+  Platform:    unknown/unknown
+$ docker buildx build --platform linux/amd64 -t localhost:5000/lab/multi:1 --push .
+$ docker buildx imagetools inspect localhost:5000/lab/multi:1
+Name:      localhost:5000/lab/multi:1
+  Platform:    linux/amd64
+  Platform:    unknown/unknown
+```
+
+One platform, then the other platform. Not both: a tag is one pointer, and the second push moved it. Nothing failed and nothing warned — the arm64 image is still in the registry, just unreferenced, which in a repository with garbage collection means it is on its way out.
+
+Pushed by digest, neither job writes a tag at all:
+
+```console
+$ docker buildx build --platform linux/arm64 --output type=image,name=localhost:5000/lab/pbd,push-by-digest=true,name-canonical=true,push=true .
+arm64  job pushed sha256:0b08778169c0c214c762d3be985a7c4befff88adb7bef5bd2d9cc1294ad18a4b
+amd64  job pushed sha256:63e0f4f87b11522d3c5c45318ed2c20f4bf02ad7ff4027c03e5062c63832745c
+$ curl -s http://localhost:5000/v2/lab/pbd/tags/list | jq -c .tags
+null
+```
+
+`null`, not an empty list: the repository has manifests and no tags whatsoever. Then one command makes the index the tag will point at:
+
+```console
+$ docker buildx imagetools create -t localhost:5000/lab/pbd:1 localhost:5000/lab/pbd@$ARM64 localhost:5000/lab/pbd@$AMD64
+#1 0.006 pushing sha256:161b48f69ea10795d6b7d4fc4d34a938099e3f89be38e4ad3913b6279cbd78e0 to localhost:5000/lab/pbd:1
+#1 DONE 0.0s
+$ docker buildx imagetools inspect --raw localhost:5000/lab/pbd:1 | jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.mediaType)"'
+linux/arm64 application/vnd.oci.image.manifest.v1+json
+unknown/unknown application/vnd.oci.image.manifest.v1+json
+linux/amd64 application/vnd.oci.image.manifest.v1+json
+unknown/unknown application/vnd.oci.image.manifest.v1+json
+```
+
+`DONE 0.0s`, because nothing was uploaded but the index itself: both platforms' layers were already there, put in by the jobs that built them. The two `unknown/unknown` entries are each platform's provenance attestation, carried along with its image.
+
+One thing to know before writing this workflow: the technique needs a builder that is not the default one.
+
+```console
+$ docker buildx build --platform linux/arm64 --output type=image,name=localhost:5000/lab/pbd,push-by-digest=true,name-canonical=true,push=true .
+ERROR: failed to build: push-by-digest is currently not implemented for docker driver, please create a new builder instance
+```
+
+In Actions that is already handled, because `setup-buildx-action` creates a `docker-container` builder; locally it is a `docker buildx create` away, and the error says so plainly enough to be worth recognising rather than debugging.
 
 ```diagram imagetools-merge
 Each runner pushes its platform by digest; the merge job creates the index that the tags point to.
@@ -341,7 +435,9 @@ explain: "A tag points at one manifest. The merge job creates the index that lis
 - **Sharing one gha scope between images.** Each run overwrites the other's cache. Give each image a `scope`.
 - **Expecting cache mounts in CI.** They are not exported; make dependencies a layer, or use buildkit-cache-dance.
 - **Emulating a compiler.** A QEMU build of a Go or Rust program can take ten times longer. Cross-compile, or use native runners.
-- **Pushing a tag from each platform's job.** The last one wins. Push by digest and merge.
+- **Pushing a tag from each platform's job.** The last one wins, silently, and the other platform's image is left unreferenced. Push by digest and merge.
+- **Expecting `push-by-digest` on the default builder.** The `docker` driver refuses it; use a `docker-container` builder.
+- **Expecting an inline cache to serve `--target`.** It reproduces the final image and nothing earlier; `mode=max` for that.
 ```
 
 ## Practice

@@ -2,7 +2,7 @@
 id: build-policies
 title: Build policies
 summary: "A build pulls in more than its context: base images, the Dockerfile frontend, downloads and Git repositories. A build policy is a Rego file next to the Dockerfile, and Buildx checks every one of those inputs against it before a step runs. Allow only approved base images pinned by digest, pin a download's content, see what a policy sees with policy eval, test it with policy test, and apply one from CI that a repository cannot switch off."
-minutes: 18
+minutes: 28
 objectives:
   - Write a Dockerfile.rego that allows only approved inputs, with messages that say why
   - Read what a policy sees for an input with docker buildx policy eval
@@ -96,15 +96,28 @@ deny_msg contains msg if {
 decision := {"allow": allow, "deny_msg": deny_msg}
 ```
 
-The build now prints `Policy: docker.io/library/busybox is not an approved base image` above the error, and `--progress=plain` shows every input's decision:
+The message now comes first, above the error and the Dockerfile line it is about:
 
-```text
-0.000 checking policy for source local://dockerfile
-0.001 policy decision for source local://dockerfile: ALLOW
-0.003 checking policy for source docker-image://docker.io/library/busybox:1.37 (linux/arm64)
-0.005 policy decision for source docker-image://docker.io/library/busybox:1.37 (linux/arm64): DENY
-0.005  - docker.io/library/busybox is not an approved base image
+```console
+$ docker build -q .
+Policy: docker.io/library/busybox is not an approved base image
+Dockerfile:1
+--------------------
+   1 | >>> FROM busybox:1.37
 ```
+
+and `--progress=plain` shows every input's decision, in the order they were checked:
+
+```console
+$ docker build --progress=plain . 2>&1 | grep -iE 'checking policy|policy decision|approved'
+#1 0.000 checking policy for source local://dockerfile
+#1 0.003 policy decision for source local://dockerfile: ALLOW
+#1 0.008 checking policy for source docker-image://docker.io/library/busybox:1.37 (linux/arm64)
+#1 0.011 policy decision for source docker-image://docker.io/library/busybox:1.37 (linux/arm64): DENY
+#1 0.011  - docker.io/library/busybox is not an approved base image
+```
+
+The Dockerfile is checked first, and allowed by the `input.local` rule; the base image is checked next, in milliseconds, and refused. Nothing was pulled and no step ran.
 
 ## What a policy sees
 
@@ -127,7 +140,16 @@ INFO: unresolved fields: image.checksum, image.env, image.hasProvenance, image.l
 }
 ```
 
-Compare repositories with `fullRepo`. `repo` drops `docker.io/library/` for Docker Hub's official images but keeps the host for everything else: `localhost:5000/lab/base` has `repo` and `fullRepo` both `localhost:5000/lab/base`.
+Compare repositories with `fullRepo`. `repo` drops `docker.io/library/` for Docker Hub's official images but keeps the host for everything else:
+
+```console
+$ docker buildx policy eval --print docker-image://alpine:3.22 | jq -c '.image | {ref, host, repo, fullRepo}'
+{"ref":"docker.io/library/alpine:3.22","host":"docker.io","repo":"alpine","fullRepo":"docker.io/library/alpine"}
+$ docker buildx policy eval --print docker-image://localhost:5000/lab/base:1 | jq -c '.image | {ref, host, repo, fullRepo}'
+{"ref":"localhost:5000/lab/base:1","host":"localhost:5000","repo":"localhost:5000/lab/base","fullRepo":"localhost:5000/lab/base"}
+```
+
+For `alpine` the two differ; for anything else they are the same string. A rule written against `repo` therefore means something different depending on where the image came from, which is why every rule on this page uses `fullRepo`.
 
 The fields a reference cannot tell are **unresolved**, and cost nothing until a rule needs one. Buildx evaluates the policy with what it has; when the decision depends on a missing field, it fetches it, the manifest for `checksum` or the attestations for `hasProvenance`, and evaluates again. `--fields` fetches them for `--print`:
 
@@ -157,6 +179,20 @@ approved := load_json("approved.json")
 allow if input.image.fullRepo in approved.images
 ```
 
+```console
+$ cat approved.json
+{"images": ["docker.io/library/alpine", "localhost:5000/lab/base"]}
+$ docker buildx policy eval docker-image://localhost:5000/lab/base:1
+$ echo $?
+0
+$ docker buildx policy eval docker-image://busybox:1.37
+ERROR: policy denied: docker.io/library/busybox is not in approved.json
+$ echo $?
+1
+```
+
+Nothing printed and exit 0 for the allowed one: `policy eval` is quiet on success, which is what makes it usable in a script. The list is now a file a security team can own, reviewed on its own, while the policy that reads it stays unchanged.
+
 **Downloads by content.** `input.http` has `url`, `schema`, `host` and `path`, and `checksum`: the SHA-256 of the file, which Buildx **downloads to find out** (the debug output says `resolve missing fields [http.checksum]`). So `input.http.checksum != ""` holds for every download, with or without `--checksum` in the Dockerfile. To pin a download, compare it with a value:
 
 ```rego
@@ -166,9 +202,77 @@ allow if {
 }
 ```
 
-If the file at that URL changes, the build stops, with no `--checksum` in the Dockerfile.
+Both halves of that are worth watching happen. First, what `checksum` is — the file's real hash, which Buildx went and fetched:
 
-**The frontend.** `# syntax=docker/dockerfile:1` makes BuildKit pull `docker/dockerfile:1` to read the Dockerfile, and that pull is checked like any other. A policy that allows only base images stops such a build before the Dockerfile is even parsed: `failed to resolve source metadata for docker.io/docker/dockerfile:1: could not resolve image due to policy`. Allow `docker.io/docker/dockerfile` by name, or pin it by digest.
+```console
+$ sha256sum srv/app.txt
+4f7ea4f0aaa876f49229356554eb4e7b1cf1ebe4acd98f4dccd4dbaf46572af1  srv/app.txt
+$ docker buildx policy eval --print --fields http.checksum http://127.0.0.1:8291/app.txt
+{
+  "http": {
+    "url": "http://127.0.0.1:8291/app.txt",
+    "schema": "http",
+    "host": "127.0.0.1:8291",
+    "path": "/app.txt",
+    "checksum": "sha256:4f7ea4f0aaa876f49229356554eb4e7b1cf1ebe4acd98f4dccd4dbaf46572af1"
+  }
+}
+```
+
+So the rule `input.http.checksum != ""` is satisfied by every reachable URL. Change the file behind it and nothing changes:
+
+```console
+$ docker buildx policy eval http://127.0.0.1:8291/app.txt
+$ echo $?
+0
+$ sha256sum srv/app.txt
+40e6be3b9916d704a855155c8ee5bcdd6833089e78db336c1bcc32278af6e269  srv/app.txt
+$ docker buildx policy eval http://127.0.0.1:8291/app.txt
+$ echo $?
+0
+```
+
+Different content, same verdict. A rule that only asks whether a checksum exists has checked that the URL answers, nothing more.
+
+Compared with a value, the same field does the job:
+
+```console
+$ docker buildx policy eval http://127.0.0.1:8291/app.txt
+$ echo $?
+0
+$ printf 'release-3-changed-again\n' > srv/app.txt
+$ docker buildx policy eval http://127.0.0.1:8291/app.txt
+ERROR: policy denied
+$ echo $?
+1
+```
+
+The second run refuses, with no `--checksum` in the Dockerfile and nothing changed but the bytes at the URL. `ERROR: policy denied` carries no explanation because this policy has no `deny_msg` — worth adding one before anybody else meets it.
+
+**The frontend.** `# syntax=docker/dockerfile:1` makes BuildKit pull `docker/dockerfile:1` to read the Dockerfile, and that pull is checked like any other. A policy that allows only base images stops such a build before the Dockerfile is even parsed:
+
+```console
+$ head -2 Dockerfile
+# syntax=docker/dockerfile:1
+FROM alpine:3.22
+$ docker build -q .
+Policy: docker.io/docker/dockerfile is not an approved base image
+Dockerfile:1
+--------------------
+```
+
+`alpine` is allowed and never got looked at. Add one line to the policy and the same build runs:
+
+```rego
+allow if input.image.fullRepo == "docker.io/docker/dockerfile"
+```
+
+```console
+$ docker build -q .
+sha256:0cb888ec3a3a9fda5752a7ba4e6ea2d715e88a159bc0f7ab5019af19101cd554
+```
+
+Allow it by name, or pin it by digest — and note that pinning the frontend by digest means updating the policy whenever the frontend is updated, which is the trade every pin makes.
 
 **Provenance and signatures.** `input.image.hasProvenance` is true for Docker Official Images such as `alpine`, which carry attestations. `input.image.signatures` lists the signatures on an image's attestations, the kind Docker's GitHub Actions builder and Docker Hardened Images add, with an `isDHI` field. Images signed the older cosign way, with `sha256-….sig` tags, show neither: `cgr.dev/chainguard/static` has no `hasProvenance` and no `signatures` here.
 
@@ -221,7 +325,44 @@ test_pinned_alpine: PASS (allow=true)
 test_tag_only: PASS (allow=false)
 ```
 
-A failing test prints the input, the decision and the fields the policy read that the input lacks, and the command exits 1; `--run pinned` runs only tests whose names contain `pinned`. The test input is only what you write in it, so give it every field the rules read: a rule that checks `isCanonical` fails on an input without it.
+A failing test prints the input, the decision and the fields the policy read that the input lacks, and the command exits 1. Here a third test was added that forgot `isCanonical`:
+
+```console
+$ docker buildx policy test .
+test_forgot_isCanonical: FAIL (allow=false)
+input:
+{
+  "image": {
+    "ref": "docker.io/library/alpine",
+    "host": "docker.io",
+    "repo": "alpine",
+    "fullRepo": "docker.io/library/alpine",
+    "platform": "linux/arm64",
+    "os": "linux",
+    "arch": "arm64"
+  }
+}
+decision:
+{
+  "allow": false
+}
+missing_input: input.image.isCanonical, input.local
+$ echo $?
+1
+test_pinned_alpine: PASS (allow=true)
+test_tag_only: PASS (allow=false)
+```
+
+`missing_input` is the line to read: the policy asked for `input.image.isCanonical` and the test did not say. Note what the printed input holds, though — that test wrote only `{"image": {"fullRepo": "docker.io/library/alpine"}}`, and `ref`, `host`, `repo`, `platform`, `os` and `arch` are all there. Buildx fills in whatever it can derive from a reference, so a test input is not *only* what you write in it; it is what you write plus what follows from it. Anything that does not follow from a reference — `isCanonical`, `checksum`, `hasProvenance` — has to be written, and `missing_input` names each one the rules tried to read.
+
+`--run pinned` runs only tests whose names contain `pinned`, which is how you work on one rule without reading three screens of output:
+
+```console
+$ docker buildx policy test --run pinned .
+test_pinned_alpine: PASS (allow=true)
+$ echo $?
+0
+```
 
 ## Applying a policy in CI
 
@@ -236,6 +377,46 @@ docker buildx build --policy reset=true,filename=.policy/release.rego .
 - `reset=true` ignores the repository's `Dockerfile.rego` and uses only the files named with `filename=`. Without it, both have to allow each input.
 - `filename=` is relative to the **build context** and cannot leave it: `/etc/policy.rego` or `../policy.rego` fails with `invalid argument`. Copy the file into the context first.
 - `strict=true` fails the build only when the builder cannot evaluate policies at all. A build with no policy file anywhere still succeeds with it.
+
+Each of those is one command. With a `Dockerfile.rego` in the repository that refuses everything, and a release policy that allows this build:
+
+```console
+$ docker build --policy filename=.policy/release.rego -q .
+Policy: the repository policy refuses everything
+ERROR: failed to build: failed to solve: failed to read dockerfile: failed to load LLB: error evaluating the source policy: source "local://dockerfile" not allowed by policy: action DENY
+$ docker build --policy reset=true,filename=.policy/release.rego -q .
+sha256:9a35a475963c90d30369858cac746e156eff31f0542f7349297f9e976a9867d0
+```
+
+Without `reset=true` the repository's file got a veto, and used it on the Dockerfile itself. With it, only the release policy was consulted — and it is still a policy, not a waiver:
+
+```console
+$ sed -i 's/alpine:3.22/busybox:1.37/' Dockerfile
+$ docker build --policy reset=true,filename=.policy/release.rego -q .
+ERROR: failed to build: failed to solve: busybox:1.37: failed to resolve source metadata for docker.io/library/busybox:1.37: could not resolve image due to policy: source "docker-image://docker.io/library/busybox:1.37" not allowed by policy: action DENY
+```
+
+The path restriction is a flat refusal rather than a security message, and it reads oddly the first time:
+
+```console
+$ docker build --policy reset=true,filename=../outside/release.rego -q .
+ERROR: failed to build: failed to stat policy file ../outside/release.rego: stat ../outside/release.rego: invalid argument
+```
+
+An absolute path gives the same `invalid argument`. `stat` is BuildKit stating a path inside the context, where `..` and `/` are not valid, so the message is about the context's filesystem and not about policy at all.
+
+And the two ways a policy stops applying, both of which a repository can do to itself:
+
+```console
+$ docker build --policy disabled=true -q .
+sha256:1a4745e22431e4ecdca9819b2b75b55a34685e88b4de4b74c75a8135c7e0d18f
+$ ls nopol
+Dockerfile
+$ docker build --policy strict=true -q nopol
+sha256:5ddaf093c67675b0e7a83891b6cb70ea2dfbbd49844e5913671c4eef784842a0
+```
+
+`disabled=true` built the `busybox` Dockerfile the policy had just refused. `strict=true` built a context with no policy file in it at all, which is the point worth remembering: `strict` is about the builder being *able* to evaluate policies, not about there being one to evaluate. Neither flag is something a pipeline should let a repository supply.
 
 Bake takes the same keys per target, as objects:
 

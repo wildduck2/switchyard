@@ -2,11 +2,12 @@
 id: sbom-attestations
 title: SBOM attestations
 summary: "A software bill of materials lists every package in an image, with its version and licence. BuildKit writes one while it builds, with Syft, and stores it in the image index next to the image it describes, so the list travels with the image to every registry. Attach one, read it back with imagetools, include build stages and the build context in it, and know what it cannot see."
-minutes: 15
+minutes: 26
 objectives:
   - Attach an SBOM attestation to an image at build time, and find it in the image index
   - Read the packages, versions and licences it lists
   - Include earlier build stages and the build context in it, and know what it misses
+  - "Tell a package database entry from a recognized binary, and say which of the two an advisory can match"
 sources:
   - title: SBOM attestations
     url: https://docs.docker.com/build/metadata/attestations/sbom/
@@ -54,7 +55,31 @@ docker buildx build --sbom=true -t localhost:5000/app:1 --push .
 
 Engine 29 uses the containerd image store by default, and the sandbox does. On a host with the classic store, build with a `docker-container` builder and `--push`.
 
-A push without `--sbom` gets no SBOM. It still gets an attestation manifest, holding provenance only, which the next lesson reads.
+A push without `--sbom` gets no SBOM. It still gets an attestation manifest, and that manifest holds provenance only — which is visible as one layer against two:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/sb/nosbom:1 | jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.annotations["vnd.docker.reference.type"] // "-")"'
+linux/arm64 -
+unknown/unknown attestation-manifest
+$ docker buildx imagetools inspect localhost:5000/sb/nosbom:1 --format '{{json .SBOM}}'
+{}
+```
+
+The attestation manifest is there, and `.SBOM` is an empty object rather than an error. Asking the registry what that manifest carries says what is missing:
+
+```console
+$ D=$(docker buildx imagetools inspect --raw localhost:5000/sb/nosbom:1 | jq -r '.manifests[] | select(.annotations["vnd.docker.reference.type"]=="attestation-manifest") | .digest')
+$ echo "$D"
+sha256:e7816c14a14135c552c968cbca7b516318eee39cadf66b138c6c10c78db0f1e8
+$ curl -s "http://localhost:5000/v2/sb/nosbom/manifests/$D" | jq -r '.layers[] | "\(.annotations["in-toto.io/predicate-type"]) \(.size)"'
+https://slsa.dev/provenance/v1 1104
+$ # and the same two commands against the image built with --sbom=true:
+$ curl -s "http://localhost:5000/v2/sb/keep/manifests/$D2" | jq -r '.layers[] | "\(.annotations["in-toto.io/predicate-type"]) \(.size)"'
+https://spdx.dev/Document 118838
+https://slsa.dev/provenance/v1 1272
+```
+
+One predicate without `--sbom`, two with it. The SPDX document is 118 KB against provenance's 1 KB, which is the usual proportion: an inventory of every package is simply bigger than a record of one build.
 
 ## Where it goes
 
@@ -152,11 +177,18 @@ $ jq -r '[.packages[] | select(.name != "sbom") | .licenseDeclared] | group_by(.
 2 curl
 ```
 
-A multi-platform image has one SBOM per platform, and `.SBOM` is keyed by platform. `.SBOM.SPDX` prints `null` there; name the platform:
+A multi-platform image has one SBOM per platform, and `.SBOM` is keyed by platform, so the path that worked a moment ago silently stops working:
 
-```sh
-docker buildx imagetools inspect localhost:5000/multi:1 --format '{{json (index .SBOM "linux/amd64").SPDX}}'
+```console
+$ docker buildx imagetools inspect localhost:5000/sb/multi:1 --format '{{json .SBOM.SPDX}}'
+null
+$ docker buildx imagetools inspect localhost:5000/sb/multi:1 --format '{{json .SBOM}}' | jq -r 'keys | join(",")'
+linux/amd64,linux/arm64
+$ docker buildx imagetools inspect localhost:5000/sb/multi:1 --format '{{json (index .SBOM "linux/amd64").SPDX}}' | jq -r '.packages | length'
+26
 ```
+
+`null`, not an error and not an empty list — a template reaching for a key that is not there. A script that checks "does this image list OpenSSL" and reads `.SBOM.SPDX` will answer "no" for every multi-platform image it is ever given. Name the platform.
 
 ## Build stages and the build context
 
@@ -171,7 +203,22 @@ COPY --from=tools /usr/bin/jq /usr/bin/jq
 COPY --from=tools /usr/lib/libjq.so.1 /usr/lib/libonig.so.5 /usr/lib/
 ```
 
-The final image's SBOM lists `jq 1.8.2` as `pkg:generic/jq@1.8.2`, which Syft recognized from the binary itself, and nothing about oniguruma. `ARG BUILDKIT_SBOM_SCAN_STAGE=true` inside a stage asks for that stage to be scanned too:
+The final image's SBOM finds the binary and misses the library beside it:
+
+```console
+$ docker buildx imagetools inspect localhost:5000/sb/ms:1 --format '{{json .SBOM.SPDX}}' | jq -r '.packages[] | select(.name | test("jq|onig")) | "\(.name) \(.versionInfo) \((.externalRefs // [] | map(select(.referenceType=="purl")) | .[0].referenceLocator) // "-")"'
+jq 1.8.2 pkg:generic/jq@1.8.2
+```
+
+One line. `pkg:generic/` is the giveaway: an apk package would be `pkg:apk/alpine/jq@1.8.2-r0`, so this came from reading the binary, not from any package database — which is why the version is `1.8.2` and not Alpine's `1.8.2-r0`. Oniguruma is not in the list at all, and it is certainly in the image:
+
+```console
+$ docker run --rm localhost:5000/sb/ms:1 sh -c 'ls -1 /usr/lib/libonig.so.5 && jq --version'
+/usr/lib/libonig.so.5
+jq-1.8.2
+```
+
+The whole document is 17 packages — the base image's apk list, plus `jq` recognized from its binary, and nothing for the two libraries copied beside it. `ARG BUILDKIT_SBOM_SCAN_STAGE=true` inside a stage asks for that stage to be scanned too:
 
 ```dockerfile
 FROM alpine:3.22 AS tools
@@ -190,7 +237,21 @@ sbom-tools
 
 Put the `ARG` in the stage itself. With BuildKit 0.33, neither `--build-arg BUILDKIT_SBOM_SCAN_STAGE=true` nor `ARG BUILDKIT_SBOM_SCAN_STAGE=tools` in the final stage scanned anything more. Only stages the build needs are built, and so scanned. A stage's document lists everything in the stage, apk-tools and all, so it says what the build used, not what shipped.
 
-`ARG BUILDKIT_SBOM_SCAN_CONTEXT=true` in the final stage adds the build context, as `sbom-context`. The scanner looks for installed packages there too, not declared ones: a `package.json` gives its own name and version, while the dependencies in `package-lock.json` or a `requirements.txt` list nothing until they are installed.
+`ARG BUILDKIT_SBOM_SCAN_CONTEXT=true` in the final stage adds the build context, as `sbom-context`. The scanner looks for installed packages there too, not declared ones. With a `package.json` naming `express` as a dependency and a `requirements.txt` naming `flask` and `requests`:
+
+```console
+$ docker buildx imagetools inspect localhost:5000/sb/ctx:1 --format '{{json .SBOM}}' | jq -r '.AdditionalSPDXs[].name'
+sbom-context
+$ docker buildx imagetools inspect localhost:5000/sb/ctx:1 --format '{{json .SBOM}}' | jq -r '.AdditionalSPDXs[] | select(.name == "sbom-context") | .packages[] | "\(.name) \(.versionInfo)"'
+lab-frontend 2.1.0
+sbom-context null
+$ docker buildx imagetools inspect localhost:5000/sb/ctx:1 --format '{{json .SBOM.SPDX}}' | jq -r '[.packages[] | select(.name | test("express|flask|requests"))] | length'
+0
+```
+
+One real package, and it is the project itself: `lab-frontend 2.1.0`, which is what `package.json`'s own `name` and `version` say. Not `express`, which the same file declares, and nothing at all from `requirements.txt`. A declaration is a plan; Syft inventories what is installed. The `sbom-context null` entry is the document's own self-describing package, the same thing the `select(.name != "sbom")` filter drops elsewhere in this lesson.
+
+So a context scan is worth having for an image that ships a `node_modules` or a populated virtualenv, and tells you almost nothing about one that installs its dependencies during the build.
 
 ```quiz
 id: scan-stage-where
@@ -208,17 +269,54 @@ explain: "The stage that should be scanned declares the argument. Its document a
 
 Syft reads package databases, such as apk's `/lib/apk/db/installed`, and recognizes some binaries. The SBOM is only as good as what the image says about itself:
 
-- **Deleted package databases.** `RUN apk add --no-cache curl && rm -rf /lib/apk/db` installs the same files, and the SBOM shrinks from 25 packages to two, `busybox 1.37.0` and `curl 8.14.1`, both recognized from their binaries. libcurl, OpenSSL and zlib are still in the image, and gone from the SBOM and from every scan that reads it.
-- **Files that are not packages.** A script you copy in, or a binary you download with `curl`, is in the image and not in the SBOM, unless Syft recognizes it. Go binaries are the exception: they carry their build information, and Syft lists their modules and Go version, such as `github.com/mikefarah/yq/v4` and `stdlib go1.22.3`.
+- **Deleted package databases.** `RUN apk add --no-cache curl && rm -rf /lib/apk/db` installs the same files and loses the list of them.
+- **Files that are not packages.** A script you copy in, or a binary you download with `curl`, is in the image and not in the SBOM, unless Syft recognizes it. Go binaries are the exception, below.
 - **Vulnerabilities.** An SBOM is a list, not a verdict. Scanning and triage, later in this module, compares it with advisories.
 
-The first point, in one loop over two images whose SBOMs are in the registry; `hide:1` deleted its package database and still has `/usr/lib/libcrypto.so.3`:
+The first point costs two builds, identical but for the `rm`:
 
 ```console
-$ for t in app:1 hide:1; do echo "$t $(docker buildx imagetools inspect localhost:5000/$t --format '{{json .SBOM.SPDX}}' | jq -r '[.packages[] | select(.name == "libcrypto3") | .versionInfo][0] // "none"')"; done
-app:1 3.5.8-r0
-hide:1 none
+$ for t in keep hide; do printf '%-6s packages: %s\n' "$t" "$(docker buildx imagetools inspect localhost:5000/sb/$t:1 --format '{{json .SBOM.SPDX}}' | jq '[.packages[] | select(.name != "sbom")] | length')"; done
+keep   packages: 25
+hide   packages: 2
+$ docker buildx imagetools inspect localhost:5000/sb/hide:1 --format '{{json .SBOM.SPDX}}' | jq -r '.packages[] | select(.name != "sbom") | "\(.name) \(.versionInfo)"'
+busybox 1.37.0
+curl 8.14.1
 ```
+
+Twenty-five packages down to two, and both survivors are binaries Syft recognized by sight rather than database entries. The twenty-three that disappeared did not leave the image:
+
+```console
+$ docker run --rm localhost:5000/sb/hide:1 sh -c 'ls -1 /usr/lib/libcurl.so.4 /usr/lib/libcrypto.so.3 /usr/lib/libz.so.1'
+/usr/lib/libcrypto.so.3
+/usr/lib/libcurl.so.4
+/usr/lib/libz.so.1
+```
+
+Those three files are what `keep:1` reports as four packages with versions an advisory can be matched against:
+
+```console
+$ docker buildx imagetools inspect localhost:5000/sb/keep:1 --format '{{json .SBOM.SPDX}}' | jq -r '[.packages[] | select(.name | test("^(libcurl|libcrypto3|libssl3|zlib)$")) | "\(.name) \(.versionInfo)"] | .[]'
+libcrypto3 3.5.8-r0
+libcurl 8.14.1-r3
+libssl3 3.5.8-r0
+zlib 1.3.2-r0
+```
+
+`hide:1` has the same OpenSSL on disk and reports nothing about it. An advisory against `libcrypto3 3.5.8-r0` will never match this image, and the next scanner to look at it will call it clean. Saving a few hundred kilobytes bought a permanent blind spot.
+
+The exception is a Go binary, which carries its own inventory. This image is `FROM scratch` with one file copied in:
+
+```console
+$ docker buildx imagetools inspect localhost:5000/sb/go:1 --format '{{json .SBOM.SPDX}}' | jq -r '.packages[] | select(.name != "sbom") | "\(.name) \(.versionInfo)"'
+example.com/labapp UNKNOWN
+github.com/google/uuid v1.6.0
+stdlib go1.24.13
+$ docker buildx imagetools inspect localhost:5000/sb/go:1 --format '{{json .SBOM.SPDX}}' | jq -r '[.files[]?.fileName] | length'
+1
+```
+
+An image with no package manager, no shell and one file, and the SBOM still names the dependency and the toolchain version — because the Go linker writes that table into the binary and Syft reads it. The module's own version is `UNKNOWN`, since a `go build` of local source has no version to report; `-ldflags` or a VCS-stamped build is what fills that in.
 
 ```quiz
 id: deleted-db
@@ -234,9 +332,74 @@ explain: "The scanner reads the final filesystem. Without apk's database it cann
 
 ## Without a registry
 
-- **The local exporter** writes `sbom.spdx.json` next to the files. It is the whole in-toto statement, so the SPDX document is under `.predicate`: `jq -r '.predicate.packages[].name' out/sbom.spdx.json`.
-- **`--load`** keeps the attestation in the containerd image store. `docker image ls --tree` shows only the platform, and the Engine API's `GET /images/app:local/json?manifests=1` lists it, with `Kind` `attestation`. `docker push` sends it along.
-- **An image built without one**, such as a base image, gets an SBOM from Trivy, which the sandbox has: `trivy image --format spdx-json -o sbom.spdx.json alpine:3.22` writes SPDX, and `--format cyclonedx` writes CycloneDX, the other common format. It needs no vulnerability database for this and takes a second.
+**The local exporter** writes the file in among the image's own filesystem:
+
+```console
+$ ls -1 out | tail -8
+run
+sbin
+sbom.spdx.json
+srv
+sys
+tmp
+usr
+var
+$ ls -l out/sbom.spdx.json
+-rw-------    1 root     root        168586 Oct  8 12:53 out/sbom.spdx.json
+```
+
+Root-owned and mode 600, sitting beside `usr` and `var` as though it were part of the root filesystem. Nothing writes `provenance.json` next to it — the local exporter takes the attestation you asked for and no more.
+
+It is the whole in-toto statement, not the SPDX document, which is the thing that trips up a first read:
+
+```console
+$ jq -c '{_type, predicateType, predicate_keys: (.predicate | keys | length)}' out/sbom.spdx.json
+{"_type":"https://in-toto.io/Statement/v1","predicateType":"https://spdx.dev/Document","predicate_keys":9}
+$ jq -r '.predicate.name, .predicate.spdxVersion' out/sbom.spdx.json
+sbom
+SPDX-2.3
+$ jq -r '[.predicate.packages[].name] | length' out/sbom.spdx.json
+26
+$ jq -r '.packages[].name' out/sbom.spdx.json
+jq: error (at out/sbom.spdx.json:4620): Cannot iterate over null (null)
+```
+
+The last one is the mistake worth making once here rather than in a pipeline: the path every example uses on a registry SBOM, `.packages[]`, is one level too shallow for this file. Everything is under `.predicate`.
+
+**`--load`** keeps the attestation in the containerd image store, where the ordinary listing does not mention it:
+
+```console
+$ docker image ls --tree sb/local:1
+IMAGE                ID             DISK USAGE   CONTENT SIZE   EXTRA
+sb/local:1           7edb556ff952       21.3MB         6.66MB
+└─ linux/arm64       5ca6584e51de       21.2MB         6.54MB
+```
+
+One platform, no second row. The Engine API is where it shows up:
+
+```console
+$ curl -s --unix-socket /var/run/docker.sock 'http://x/images/sb/local:1/json?manifests=1' | jq -r '.Manifests[] | "\(.Kind) \(.Descriptor.mediaType) \(.Descriptor.size)"'
+image application/vnd.oci.image.manifest.v1+json 672
+attestation application/vnd.oci.image.manifest.v1+json 1109
+```
+
+`Kind` `attestation`, in the store, ready for a later `docker push` to send along. `--tree` not showing it is a display decision, not a sign it was dropped.
+
+**An image built without one**, such as a base image, gets an SBOM from Trivy, which the sandbox has:
+
+```console
+spdx-json      2.6s exit=0
+cyclonedx      1.4s exit=0
+$ jq -r '.spdxVersion, (.packages | length | tostring)' t.spdx.json
+SPDX-2.3
+18
+$ jq -r '.bomFormat, .specVersion, (.components | length | tostring)' t.cdx.json
+CycloneDX
+1.7
+17
+```
+
+A second or two each, with no vulnerability database involved — this is inventory, not scanning. Same SPDX version BuildKit produced, and CycloneDX 1.7 as the alternative. The counts differ by one because the formats disagree about whether the document's own subject is a component.
 
 ```command
 id: push-with-sbom
@@ -255,7 +418,17 @@ pattern: '^docker (buildx )?build(?=.* (--sbom(=| )true|--attest(=| )type=sbom)(
 - **Deleting the package database to save space.** The packages stay, and the SBOM and every scanner stop seeing them.
 - **Setting `BUILDKIT_SBOM_SCAN_STAGE` anywhere but in the stage.** A build argument or a stage name in the final stage scans nothing.
 - **Reading an SBOM as a scan.** It lists packages; it says nothing about which are vulnerable.
-- **Looking for BuildKit's attestations with `oras discover`.** They are in the image index, not referrers.
+- **Looking for BuildKit's attestations with `oras discover`.** They are entries in the image index, not referrers, so a referrer query finds nothing:
+
+```console
+$ oras discover localhost:5000/sb/keep:1 --plain-http
+localhost:5000/sb/keep@sha256:ce095d0da31110c377964c71939aad960dc9799f03693487329739f7798a3bfb
+$ docker buildx imagetools inspect --raw localhost:5000/sb/keep:1 | jq -r '.manifests[] | "\(.annotations["vnd.docker.reference.type"] // "image") \(.mediaType)"'
+image application/vnd.oci.image.manifest.v1+json
+attestation-manifest application/vnd.oci.image.manifest.v1+json
+```
+
+`oras discover` prints the digest it was asked about and lists nothing under it. The attestation is right there in the index, one line below the image, marked by the `vnd.docker.reference.type` annotation. Two different mechanisms for attaching things to an image, and the tooling for one does not see the other.
 ```
 
 ## Practice

@@ -2,12 +2,13 @@
 id: matrices
 title: Matrix targets
 summary: "Building the same image for several versions, modes or bases means near-identical targets. Learn how one target with a `matrix` becomes one target per combination, how to name them, how lists of objects carry several values at once, and how to build, list and override the targets a matrix makes."
-minutes: 11
+minutes: 17
 objectives:
   - Write a target with a `matrix` and a `name` template
   - Predict the targets a matrix of several keys makes, and the group it leaves behind
   - Use lists of objects to vary several attributes together
   - Build, print and override one variant or all of them
+  - Drive a matrix from a variable, and know what an empty one does
 sources:
   - title: Matrix targets
     url: https://docs.docker.com/build/bake/matrices/
@@ -50,31 +51,69 @@ $ docker buildx bake --print app 2>/dev/null | jq -c '.group.app, (.target | key
 ["app-dev","app-prod"]
 ```
 
-The block's own name, `app`, becomes a **group** of the generated targets. `docker buildx bake app` builds both in parallel, and `docker buildx bake app-prod` builds one:
+The block's own name, `app`, becomes a **group** of the generated targets. `docker buildx bake app` builds both in parallel, and `docker buildx bake app-prod` builds one. Each generated target tags its own image:
 
 ```console
-$ docker buildx bake app --progress=plain 2>&1 | grep -E '^#[0-9]+ \[app'
-#2 [app-prod internal] load build definition from Dockerfile
-#4 [app-dev internal] load .dockerignore
-…
+$ docker buildx bake app --progress=plain 2>&1 | grep 'naming to'
+#8 naming to docker.io/mx/app:prod done
+#9 naming to docker.io/mx/app:dev done
 $ docker run --rm mx/app:dev
 dev on 3.22
 $ docker run --rm mx/app:prod
 prod on 3.22
 ```
 
-`--list targets` shows the group, with its targets as the description, and each generated target. A `description` can use the matrix values too, such as `"app built in ${mode} mode"`.
+`--list targets` is the quickest way to see what a matrix produced, without building anything. Add `description` to the block and it can use the matrix values too — here `description = "app built in ${mode} mode"`:
+
+```console
+$ docker buildx bake --list targets
+TARGET		DESCRIPTION
+app		app-dev, app-prod
+app-dev		app built in dev mode
+app-prod	app built in prod mode
+```
+
+Three rows for one written target. The group's description is the list of what it will build, and each variant gets its own line with the description rendered for that value.
 
 ## Names
 
-Every generated target needs a different name, made only of letters, digits, `_` and `-`:
+Every generated target needs a different name, made only of letters, digits, `_` and `-`. Both ways of getting that wrong are caught before anything is built.
 
-| Mistake | Error |
-| --- | --- |
-| no `name`, so every variant is called `app` | `Invalid name; duplicate name "app"` |
-| a `.` from a value, as in `"app-${alpine}"` with `3.22` | `Invalid name; only "[a-zA-Z0-9_-]+" are allowed` |
+Leave `name` out, and every variant is called `app`:
 
-`replace` fixes the second: `name = "app-${replace(alpine, ".", "-")}"` gives `app-3-22`. Tags may keep the dot, so the image can still be `mx/app:3.22`.
+```console
+$ docker buildx bake -f bad1.hcl --print app
+ERROR: bad1.hcl:1,8-13: Invalid name; duplicate name "app"
+```
+
+Put a value containing a dot into the name, as `"app-${alpine}"` does with `3.21`:
+
+```console
+$ docker buildx bake -f bad2.hcl --print app
+ERROR: bad2.hcl:1,8-13: Invalid name; only "[a-zA-Z0-9_-]+" are allowed
+```
+
+Both errors point at line 1 columns 8-13 — the `"app"` in `target "app"`, the block that generated the clash, rather than the line the matrix is on.
+
+`replace` fixes the second. Only the target name is restricted, so the tag can keep the dot:
+
+```hcl
+target "app" {
+  name = "app-${replace(alpine, ".", "-")}"
+  matrix = {
+    alpine = ["3.21", "3.22"]
+  }
+  context = "app"
+  tags = ["mx/app:${alpine}"]
+}
+```
+
+```console
+$ docker buildx bake -f ok2.hcl --print app 2>/dev/null | jq -c '.target | to_entries | map([.key, .value.tags[0]])'
+[["app-3-21","mx/app:3.21"],["app-3-22","mx/app:3.22"]]
+```
+
+The name is sanitised and the tag is left as the version really is — which is what you want, since the name is only ever typed on the command line while the tag is what ships.
 
 ## Several keys
 
@@ -146,7 +185,68 @@ $ docker buildx bake --print app 2>/dev/null | jq -c '.target[] | [.args.ALPINE,
 ["3.21","legacy","mx/app:old"]
 ```
 
-A matrix list can also come from a variable with `type = list(string)`, so `MODES=dev,prod,test docker buildx bake app` builds three variants without editing the file. An empty list makes no targets at all, and `docker buildx bake app` then fails with `failed to find target app`.
+## Overriding what a matrix made
+
+Generated targets are ordinary targets by the time `--set` is applied, so one of them can be overridden by its generated name:
+
+```console
+$ docker buildx bake --print app --set app-prod.tags=mx/app:released 2>/dev/null | jq -c '.target | to_entries | map([.key, .value.tags])'
+[["app-dev",["mx/app:dev"]],["app-prod",["mx/app:released"]]]
+```
+
+`app-dev` is untouched. A wildcard reaches all of them at once, which is how you change every variant without naming any:
+
+```console
+$ docker buildx bake --print app --set 'app-*.args.MODE=audit' 2>/dev/null | jq -c '[.target[].args.MODE]'
+["audit","audit"]
+```
+
+## A matrix from a variable
+
+The list does not have to be written in the file. A variable with `type = list(string)` can be the matrix:
+
+```hcl
+variable "MODES" {
+  type    = list(string)
+  default = ["dev", "prod"]
+}
+
+target "app" {
+  name = "app-${mode}"
+  matrix = {
+    mode = MODES
+  }
+  context = "app"
+  tags = ["mx/app:${mode}"]
+}
+```
+
+The default gives the two targets, and the environment can add a third without the file changing:
+
+```console
+$ docker buildx bake -f var.hcl --print app 2>/dev/null | jq -c '.group.app.targets'
+["app-dev","app-prod"]
+$ MODES=dev,prod,audit docker buildx bake -f var.hcl --print app 2>/dev/null | jq -c '.group.app.targets'
+["app-dev","app-prod","app-audit"]
+```
+
+The value is read as CSV, which is worth knowing because the two ways of making it empty fail differently. An empty list in the file — the same file with `default = []` — makes no targets, so there is nothing called `app` to build:
+
+```console
+$ docker buildx bake -f empty.hcl app
+ERROR: failed to find target app
+$ docker buildx bake -f empty.hcl --list targets
+TARGET	DESCRIPTION
+```
+
+An empty *environment variable* is not an empty list — it is a string that cannot be parsed as one:
+
+```console
+$ MODES= docker buildx bake -f var.hcl app
+ERROR: var.hcl:1,18-18: Invalid value; failed to convert variable MODES from CSV: failed to parse  as CSV: EOF
+```
+
+So a wrapper script that sets `MODES` from something that can come back empty fails with a parse error rather than building nothing, which is the better of the two but not the one most people expect.
 
 Any attribute can depend on the matrix value, not only tags and arguments. `output = mode == "prod" ? ["type=docker"] : ["type=cacheonly"]` loads only the `prod` image and just builds the other.
 

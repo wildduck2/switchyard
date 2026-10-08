@@ -71,6 +71,45 @@ describe("consoleCommands", () => {
   })
 })
 
+describe("a command continued over several lines", () => {
+  test("the continuation is part of the command, not output", () => {
+    const r = parseConsole("$ docker run \\\n    --rm alpine")
+    expect(r).toHaveLength(1)
+    expect(r[0]).toEqual({ kind: "command", prompt: "$", text: "docker run \\\n    --rm alpine" })
+  })
+
+  test("the copied text keeps the backslash and the newline, so a shell accepts it", () => {
+    expect(consoleCommands("$ docker run \\\n    --rm alpine")).toBe("docker run \\\n    --rm alpine")
+  })
+
+  test("it absorbs as many lines as keep ending in a backslash", () => {
+    expect(parseConsole("$ a \\\n  b \\\n  c\nout")).toEqual([
+      { kind: "command", prompt: "$", text: "a \\\n  b \\\n  c" },
+      { kind: "output", text: "out" },
+    ])
+  })
+
+  test("a trailing backslash on the last line of a block does not hang", () => {
+    expect(parseConsole("$ docker run \\")).toEqual([{ kind: "command", prompt: "$", text: "docker run \\" }])
+  })
+
+  test("it does not swallow the next command, however the capture was written", () => {
+    // a transcript where a continued line is followed by a prompt is malformed, and eating the
+    // prompt would merge two commands into one piece of clipboard
+    expect(parseConsole("$ a \\\n$ b")).toEqual([
+      { kind: "command", prompt: "$", text: "a \\" },
+      { kind: "command", prompt: "$", text: "b" },
+    ])
+  })
+
+  test("output ending in a backslash is left alone", () => {
+    expect(parseConsole("C:\\path\\\nnext line")).toEqual([
+      { kind: "output", text: "C:\\path\\" },
+      { kind: "output", text: "next line" },
+    ])
+  })
+})
+
 describe("consoleRuns", () => {
   test("output under a command is one block", () => {
     expect(consoleRuns("$ ls\nfoo\nbar")).toEqual([
@@ -94,6 +133,13 @@ describe("consoleRuns", () => {
     const r = consoleRuns("a\nb\nc")
     expect(r).toHaveLength(1)
     expect(r[0]).toEqual({ kind: "output", lines: ["a", "b", "c"] })
+  })
+
+  test("a continued command stays one block, with its continuation inside it", () => {
+    expect(consoleRuns("$ docker run -d \\\n    -e A=1 nginx\nabc123")).toEqual([
+      { kind: "command", prompt: "$", text: "docker run -d \\\n    -e A=1 nginx" },
+      { kind: "output", lines: ["abc123"] },
+    ])
   })
 
   test("every line survives the grouping", () => {

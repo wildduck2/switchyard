@@ -2,12 +2,13 @@
 id: compose-bridge
 title: From Compose to Kubernetes with Compose Bridge
 summary: "A Compose file already describes services, ports, volumes and networks, which is most of what a Kubernetes deployment needs. Compose Bridge turns the file into Kubernetes manifests or a Helm chart with one command. Learn what it generates and what it maps each part of the file to, where its defaults fall short, and how to change its output with your own templates."
-minutes: 16
+minutes: 26
 objectives:
   - Convert a Compose application to Kubernetes manifests with `docker compose bridge convert`
   - Map each part of a Compose file to the Kubernetes object it becomes, and explain what the Kustomize overlay changes
   - Generate a Helm chart instead
   - Customize the output with templates, either from a directory or as your own transformation image
+  - Find what the defaults got wrong by reading the output, including the two failures that do not look like failures
 sources:
   - title: Compose Bridge
     url: https://docs.docker.com/compose/bridge/
@@ -49,7 +50,16 @@ volumes:
 $ docker compose bridge convert
 Kubernetes resource api-deployment.yaml created
 Kubernetes resource web-deployment.yaml created
-…
+Kubernetes resource api-expose.yaml created
+Kubernetes resource web-expose.yaml created
+Kubernetes resource 0-shop-namespace.yaml created
+Kubernetes resource default-network-policy.yaml created
+Kubernetes resource api-data-persistentVolumeClaim.yaml created
+Kubernetes resource web-service.yaml created
+Kubernetes resource kustomization.yaml created
+Kubernetes resource api-data-persistentVolumeClaim.yaml created
+Kubernetes resource web-service.yaml created
+Kubernetes resource kustomization.yaml created
 $ find out -type f | sort
 out/base/0-shop-namespace.yaml
 out/base/api-data-persistentVolumeClaim.yaml
@@ -64,6 +74,8 @@ out/overlays/desktop/api-data-persistentVolumeClaim.yaml
 out/overlays/desktop/kustomization.yaml
 out/overlays/desktop/web-service.yaml
 ```
+
+Twelve lines, and nine files in `out/base` — the last three names appear twice because the overlay writes files of the same name, which is how a Kustomize patch refers to the object it patches.
 
 `-o` picks another output directory, and `-y` overwrites it without asking, which scripts need. The conversion itself runs in a container: a **transformation** image, `docker/compose-bridge-kubernetes` by default, gets the project's model and writes the files. Compose pulls it, and the services' images too, to read the ports they expose.
 
@@ -112,7 +124,66 @@ spec:
                     claimName: api-data
 ```
 
-The overlay in `out/overlays/desktop` patches the base for Docker Desktop's single-node Kubernetes: it makes the `-published` Services `LoadBalancer`s and adjusts the volume claims. With a cluster at hand you apply one or the other:
+The claim and the rollout are worth reading, because both are decisions made for you:
+
+```console
+$ grep -E 'storage:|accessModes' -A2 out/base/api-data-persistentVolumeClaim.yaml
+    accessModes:
+        # TODO would need to check which services use this volume
+        - ReadWriteOnce
+    volumeMode: Filesystem
+--
+            storage: 100Mi
+$ grep -E 'strategy|type:|replicas' out/base/api-deployment.yaml
+    replicas: 1
+    strategy:
+        type: Recreate
+$ grep -c resources out/base/api-deployment.yaml
+0
+```
+
+The `# TODO` is in the generated file, not something added here: the template knows that `ReadWriteOnce` is wrong for a volume two services share and says so in the output. Take that as the tone of the whole thing — it is a first draft that tells you where it guessed.
+
+The overlay in `out/overlays/desktop` patches the base for Docker Desktop's single-node Kubernetes. A patch holds only what changes, which makes the two files a short list of what Desktop needs:
+
+```console
+$ cat out/overlays/desktop/web-service.yaml
+# check if there is at least one published port
+
+#! web-service.yaml
+# Generated code, do not edit
+apiVersion: v1
+kind: Service
+metadata:
+    name: web-published
+    namespace: shop
+spec:
+    type: LoadBalancer
+$ cat out/overlays/desktop/api-data-persistentVolumeClaim.yaml
+#! api-data-persistentVolumeClaim.yaml
+# Generated code, do not edit
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    name: api-data
+    namespace: shop
+spec:
+    storageClassName: "hostpath" # see docker/desktop-storage-provisioner
+$ cat out/overlays/desktop/kustomization.yaml
+#! kustomization.yaml
+# Generated code, do not edit
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+    - ../../base
+patches:
+    - path: api-data-persistentVolumeClaim.yaml
+    - path: web-service.yaml
+```
+
+Two fields: a Service type and a storage class. Everything else comes from `../../base`. The `#!` line at the top of each file is the templates' own output marker, which the last section of this lesson explains — and the stray `# check if there is at least one published port` above it is a template comment that ended up in the file, which is a fair reminder that this output is generated text and not a hand-written manifest.
+
+With a cluster at hand you apply one or the other:
 
 ```sh
 kubectl apply -k out/overlays/desktop    # Docker Desktop
@@ -123,12 +194,87 @@ kubectl apply -k out/base                # a cluster where you add your own over
 
 The output is a starting point, not a production deployment. Before you apply it anywhere real, check at least:
 
-- **Replicas.** The default templates take the count from `scale:`; `deploy.replicas` is ignored, so a service with `deploy: {replicas: 3}` becomes a Deployment with 1.
-- **Images.** A service with only `build:` becomes image `<project>-<service>`, which no cluster can pull. Build, push to a registry, and set `image:`.
-- **Secrets.** A secret's value is written into its Secret manifest, base64-encoded, which is not encryption. Keep the output out of version control, or replace those manifests with your cluster's way of handling secrets. Secrets and configs also need the long form with a `target`; the short form stops the conversion with `invalid value; expected string`.
-- **Resources.** `deploy.resources.limits` is not carried over; the Deployments have no limits.
-- **Health and order.** A `healthcheck` becomes a liveness probe, which restarts a failing container, but no readiness probe, which keeps traffic away until it is ready. `depends_on` has no equivalent: pods start in any order, so clients must retry their connections.
-- **Storage and rollouts.** Every claim asks for 100 Mi with `ReadWriteOnce`, and the rollout strategy is `Recreate`, which stops the old pods before starting new ones.
+**Replicas.** The default templates take the count from `scale:`; `deploy.replicas` is ignored. The same service written both ways:
+
+```console
+$ grep -E 'replicas|resources' out/base/web-deployment.yaml      # from deploy: {replicas: 3}
+    replicas: 1
+$ grep replicas out/base/web-deployment.yaml                     # from scale: 3
+    replicas: 3
+```
+
+That first file also had `deploy.resources.limits` set, and `resources` does not appear in the output at all — so **the Deployments have no limits**, whatever the Compose file asked for.
+
+**Images.** A service with only `build:` becomes `<project>-<service>`, which no cluster can pull:
+
+```console
+$ grep image: out/base/tool-deployment.yaml
+                  image: bld-tool
+```
+
+Build it, push it to a registry, and set `image:`.
+
+**Health and order.** A `healthcheck` becomes a liveness probe, which restarts a failing container, and no readiness probe, which is the one that keeps traffic away until a pod is ready:
+
+```console
+$ grep -E 'Probe|periodSeconds|failureThreshold' -A2 out/base/web-deployment.yaml
+                  livenessProbe:
+                    exec:
+                        command: ['wget -qO- http://localhost/']
+                    periodSeconds: 10
+                    failureThreshold: 3
+$ grep -c readinessProbe out/base/web-deployment.yaml
+0
+```
+
+Look at that `command`. The Compose healthcheck was `["CMD", "wget", "-qO-", "http://localhost/"]`, four strings, and the template joined them into one. Kubernetes does not send `exec.command` through a shell, so it will look for a program whose name is the whole string `wget -qO- http://localhost/` and never find it. Any healthcheck with arguments needs fixing by hand, or rewriting as an `httpGet` probe, which is the better answer for an HTTP check anyway.
+
+`depends_on` has no equivalent at all: pods start in any order, so clients must retry their connections.
+
+**Secrets.** A secret's value is written into its Secret manifest, base64-encoded, which is an encoding and not encryption:
+
+```console
+$ cat out/base/token-secret.yaml
+#! token-secret.yaml
+# Generated code, do not edit
+apiVersion: v1
+kind: Secret
+metadata:
+    name: token
+    namespace: sec
+    labels:
+        com.docker.compose.project: sec
+        com.docker.compose.secret: token
+data:
+    token: bGFicGFzcwo=
+type: Opaque
+```
+
+Anyone who can read the file can read the secret. Keep the output out of version control, or replace these manifests with whatever your cluster uses for secrets.
+
+**Configs in short form.** A `configs:` entry written as a bare name, rather than the long form with a `target`, breaks the deployment template — and this is the one to watch, because it does not look like a failure:
+
+```console
+$ docker compose bridge convert -y
+cannot execute template /templates/base/deployment.tmpl: template: deployment.tmpl:154:40: executing "deployment.tmpl" at <safe>: invalid value; expected string
+Kubernetes resource cfg2-configs.yaml created
+$ echo $?
+0
+$ find out -type f | sort
+out/base/cfg2-configs.yaml
+```
+
+The error is printed, one file is written, the Deployment is not, and the exit status is 0. A script that runs `docker compose bridge convert -y && kubectl apply -k out/base` carries straight on and applies a ConfigMap with nothing to use it. Write configs in the long form:
+
+```yaml
+    configs:
+      - source: app
+        target: /etc/app.conf
+```
+
+Then all the files appear, the ConfigMap holds every config as a key, and the container mounts one of them with `subPath`. Secrets do not have this problem — a bare `- token` converts fine and mounts at `/run/secrets/token`, which is where Compose would have put it.
+
+**Storage and rollouts.** Every claim asks for 100 Mi with `ReadWriteOnce`, and the rollout strategy is `Recreate`, which stops the old pods before starting the new ones. Both are in the output above.
 
 ```quiz
 id: bridge-replicas
@@ -148,16 +294,71 @@ explain: "Use scale: 3 in the Compose file, or change the template."
 `-t` picks another transformation. Docker publishes one that writes a Helm chart:
 
 ```console
-$ docker compose bridge convert -t docker/compose-bridge-helm -o helm
+$ docker compose bridge convert -t docker/compose-bridge-helm -o helm -y
 $ find helm -type f | sort
 helm/Chart.yaml
 helm/templates/0-shop-namespace.yaml
+helm/templates/api-data-persistentVolumeClaim.yaml
 helm/templates/api-deployment.yaml
-…
+helm/templates/api-expose.yaml
+helm/templates/default-network-policy.yaml
+helm/templates/web-deployment.yaml
+helm/templates/web-expose.yaml
+helm/templates/web-service.yaml
 helm/values.yaml
 ```
 
-`values.yaml` holds what an operator changes per install, such as each service's image, the Service type and default resource limits, and the templates read them as `{{ .Values.api.image }}`.
+The same objects, as templates, plus `values.yaml` — which holds what an operator changes per install:
+
+```console
+$ cat helm/values.yaml
+#! values.yaml
+# Project Name
+projectName: shop
+# Namespace
+namespace: shop
+# Default deployment settings
+deployment:
+    strategy: Recreate
+    defaultReplicas: 1
+# Default resource limits
+resources:
+    defaultCpuLimit: "100m"
+    defaultMemoryLimit: "512Mi"
+# Service settings
+service:
+    type: LoadBalancer
+# Storage settings
+storage:
+    defaultStorageClass: "hostpath"
+    defaultSize: "100Mi"
+    defaultAccessMode: "ReadWriteOnce"
+# Services variables
+api:
+    image: traefik/whoami
+    imagePullPolicy: IfNotPresent
+web:
+    image: nginx:alpine
+    imagePullPolicy: IfNotPresent
+
+# You can apply the same logic to loop on networks, volumes, secrets and configs...
+```
+
+Every default this lesson listed as a shortcoming is a line in that file, which is the real argument for the Helm transformation: the Kubernetes one bakes its guesses into the manifests, and this one puts them where they can be changed. It even gives the resource limits the other transformation leaves out — `100m` and `512Mi`, not from the Compose file but at least present.
+
+The templates read those values the usual way:
+
+```console
+$ grep -nE '\.Values' helm/templates/api-deployment.yaml | head -6
+7:    namespace: {{ .Values.namespace }}
+13:    replicas: {{ .Values.deployment.defaultReplicas }}
+19:        type: {{ .Values.deployment.strategy }}
+29:                  image: {{ .Values.api.image }}
+30:                  imagePullPolicy: {{ .Values.api.imagePullPolicy }}
+36:                        cpu: {{ .Values.resources.defaultCpuLimit }}
+```
+
+Note the last line of `values.yaml`: the generated chart tells you itself that it stopped at services and did not loop over networks, volumes, secrets and configs. The replicas are still per-chart rather than per-service too, so a chart with two services cannot scale them differently without editing it.
 
 ## Your own templates
 
@@ -182,7 +383,16 @@ docker compose bridge transformations create --from docker/compose-bridge-kubern
 That writes `transform/Dockerfile` (`FROM docker/compose-bridge-transformer` and `COPY templates /templates`) and `transform/templates/`, with a template per kind of object. Change the templates, then either:
 
 - **use the directory directly** while you work on it: `docker compose bridge convert --templates transform/templates`;
-- **build it as an image** to share it: `docker build -t lab/bridge transform`, then `docker compose bridge convert -t lab/bridge`. `docker compose bridge transformations list` shows the transformation images on the machine.
+- **build it as an image** to share it: `docker build -t lab/bridge transform`, then `docker compose bridge convert -t lab/bridge`. `docker compose bridge transformations list` shows the transformation images on the machine:
+
+```console
+$ docker compose bridge transformations list
+IMAGE ID            REPO                               TAGS                SIZE
+c0bcc41282ad        docker/compose-bridge-helm         latest              7.71MB
+8520c84287a5        docker/compose-bridge-kubernetes   latest              7.74MB
+```
+
+Under 8 MB each, because a transformation is templates and a tiny binary to run them over the model.
 
 Since templates see extension fields, the file can carry what Kubernetes needs and Compose does not, such as an owning team, and a template turns it into labels or annotations. That is what the extension fields lesson earlier in this module meant by tools reading the model.
 
@@ -308,4 +518,6 @@ solution: |
 - **Services with only `build:`.** Their image names are local; push the images and set `image:` first.
 - **Editing the generated files.** The next conversion overwrites them. Change the Compose file, or the templates.
 - **Expecting `depends_on` to order pods.** Kubernetes starts them in any order; clients must retry.
+- **Trusting the exit status.** A `configs:` entry in short form fails the deployment template, prints the error and still exits 0, leaving a partial `out/base`. Check that the files you expected are there, not just that the command returned.
+- **Applying a generated `exec` liveness probe unchanged.** A healthcheck with arguments comes out as one joined string, which is not a program Kubernetes can find. Rewrite it as `httpGet`, or fix the array.
 ```
