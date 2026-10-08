@@ -2,7 +2,7 @@
 id: local-clusters
 title: A local cluster with kind
 summary: "kind runs a whole Kubernetes cluster as Docker containers, one per node. Create a cluster, read everything it made: the node container, the kubeconfig context, the control plane Pods and the containers the node's containerd runs; publish a NodePort to the host with a config file, add worker nodes, copy a local image into the cluster, and know what Docker Desktop's own Kubernetes, with its kubeadm and kind provisioners, does differently."
-minutes: 20
+minutes: 23
 objectives:
   - Create, list and delete kind clusters, and read the node container, the context and the Pods that kind creates
   - Write a kind configuration with port mappings and worker nodes
@@ -287,6 +287,21 @@ server = "https://registry-1.docker.io"
 
 `server` is the registry itself, and each `host` is a mirror tried first. The mirror is written by its address, because the name `mirror` does not resolve inside kind's nodes.
 
+```quiz
+id: kind-load-vs-pull
+question: "You build `lab/hello:1` on the node and a Pod that uses it starts without ever contacting a registry. What made that work?"
+options:
+  - text: "`kind load docker-image` saved it from Docker and imported it into every node's containerd, and a tag other than `latest` gets the pull policy `IfNotPresent`, so the node used its copy"
+    correct: true
+  - text: "The node's containerd and the node's Docker share one image store, so a build is immediately visible to Kubernetes"
+    why: "They are separate stores on the same node, which is exactly why the image has to be loaded."
+  - text: "kind mounts the Docker image store into each node read-only"
+    why: "Nothing is mounted; `kind load` copies the image in, reporting it as \"not yet present on node\"."
+  - text: "The Pod pulled it from the sandbox mirror, which kind configures to serve local builds"
+    why: "The mirror serves Docker Hub pulls. It has no knowledge of an image you built locally."
+explain: "Images that do come from a registry are pulled by the node's own containerd. In the sandbox that goes through a `hosts.toml` under `/etc/containerd/certs.d/docker.io/`, read at each pull, where the mirror has to be written as an address because the name `mirror` does not resolve inside kind's nodes."
+```
+
 ## A first Deployment
 
 ```console
@@ -323,6 +338,21 @@ Docker Desktop can run a cluster for you. In the Dashboard, the **Kubernetes** v
 - The cluster is not upgraded when Desktop is; **Reset cluster** recreates it at the current version, and it is also the fix for a cluster in a bad state.
 - Its own images come from Docker Hub unless an administrator sets `KubernetesImagesRepository`; `docker desktop kubernetes images list` lists them.
 
+```quiz
+id: desktop-k8s-provisioners
+question: "Docker Desktop's Create cluster offers kubeadm and kind. You need three nodes, a specific Kubernetes version, and Enhanced Container Isolation. Which one, and why?"
+options:
+  - text: "kind: it is the only one of the two that does multiple nodes, lets you choose the version, and supports ECI, because its nodes run as unprivileged containers"
+    correct: true
+  - text: "kubeadm, which is the production-shaped option and therefore the more capable one"
+    why: "In Desktop it is the more constrained one: a single node, a version fixed by Desktop, and no ECI support."
+  - text: "Either, since the provisioning method only affects how long the cluster takes to start"
+    why: "Start time differs - about 30 seconds against about a minute - but so do nodes, version choice, ECI and the image store."
+  - text: "kubeadm, because kind requires the classic image store which ECI does not allow"
+    why: "Reversed: kind requires the *containerd* image store, and it is the one that supports ECI."
+explain: "Either way the context is `docker-desktop`. Two things to know afterwards: **Stop** removes the cluster's containers and the kubectl Desktop installed at `/usr/local/bin/kubectl`, and the cluster is not upgraded when Desktop is - **Reset cluster** recreates it at the current version, which is also the fix for a cluster in a bad state."
+```
+
 ## Costs and side effects
 
 - **Memory.** The sandbox's node used about 1 GiB with a single-node cluster running, and about 150 MB more with a worker.
@@ -345,6 +375,21 @@ No kind clusters found.
 - **`docker ps` to debug Pods.** The Pods are inside the node; use kubectl, or `docker exec <node> crictl ps`.
 - **Expecting built images to be in the cluster.** Load them with `kind load docker-image`, or push them to a registry the nodes can reach.
 - **Mixing node images and kind versions.** Use the images, by digest, that your kind release lists.
+```
+
+```quiz
+id: kind-kernel-panic-persists
+question: "`kind delete cluster` has removed the node containers, yet `sysctl kernel.panic` still reads 10 instead of 0. Is something left over?"
+options:
+  - text: "Yes, permanently: every node's kubelet sets a few kernel settings on the machine it runs on, and nothing restores them on the way down"
+    correct: true
+  - text: "No - that reading comes from the node container's own namespace, which is gone with it"
+    why: "The command is run on the machine, and a setting the kubelet made on the shared kernel is not namespaced away."
+  - text: "Yes, but only until the next reboot of the node container"
+    why: "There is no node container any more. The value sits on the VM's kernel."
+  - text: "No: kind restores every setting it changed when the cluster is deleted"
+    why: "The measurement says otherwise, and this is the one cost the lesson flags as not given back."
+explain: "`kernel.panic` going from 0 to 10 makes the VM reboot ten seconds after a kernel panic rather than hanging, which is harmless and arguably better - but it illustrates the boundary. A node container's own settings go with the container; a setting made on the shared kernel does not. Docker Desktop's own Kubernetes does the same."
 ```
 
 ## Practice

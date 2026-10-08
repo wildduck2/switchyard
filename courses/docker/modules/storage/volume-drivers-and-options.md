@@ -2,7 +2,7 @@
 id: volume-drivers-and-options
 title: Volume drivers and options
 summary: "A volume is not always a directory on the host. Give the local driver a type, a device and mount options, and it becomes an NFS export, a piece of memory shared by several containers, or a host directory under a volume's name. See what create checks and what it doesn't, when the daemon mounts and unmounts, what a hard NFS mount does when the server goes away, how passwords and addresses are handled, why changing options means recreating the volume, and where volume plugins take over."
-minutes: 30
+minutes: 32
 objectives:
   - Create volumes with the local driver's type, device and o options, from the CLI, --mount and Compose, and know what create checks
   - Predict when the daemon mounts and unmounts a volume with options, and what that means for a tmpfs volume and the copy rule
@@ -93,6 +93,21 @@ var (
 		"o":      {"device", "type"},
 	}
 )
+```
+
+```quiz
+id: local-opts-checked
+question: "`docker volume create -o size=10m sized` fails with `quota size requested but no quota support`, and `docker volume ls -q` is empty. What is the daemon checking at create time?"
+options:
+  - text: "Only that the option names are among `type`, `o`, `device` and `size`, and that each one's companions are present - plus, for `size`, that the data root can enforce a quota"
+    correct: true
+  - text: "Everything: the device exists, the server answers and the quota fits"
+    why: "The next sections show a nonexistent directory and an unreachable NFS server both accepted at create time and failing at first use."
+  - text: "Nothing. Volume options are passed through and only the kernel validates them"
+    why: "`-o foo=bar` is refused with `invalid option: \"foo\"`, so names are checked."
+  - text: "That the filesystem type in `type` is one the kernel has, which is why `size` failed"
+    why: "`size` is not a mount option at all - it is a quota - and the failure names quota support, not a filesystem type."
+explain: "The source lists four valid options and the companions each requires: `device` needs `type`, `type` needs `device`, and `o` needs both. A quota needs Docker's data root on XFS mounted with project quotas, and node1's is ext4. The useful consequence is that a successful `docker volume create` tells you almost nothing about whether the volume will mount."
 ```
 
 ## When the mount happens
@@ -256,6 +271,21 @@ index.html
 
 Removing the volume removes the name. The files stay in the host directory.
 
+```quiz
+id: bind-as-volume
+question: "A volume created with `type=none`, `o=bind` and `device=/root/lab/d/site` is mounted into `nginx:alpine`, and the host directory afterwards contains nginx's `index.html` and `50x.html`. Why, when a bind mount of the same directory would have left it empty?"
+options:
+  - text: "Because it is a volume: the copy rule fills an empty volume from the image at first use, and a bind mount is never populated that way"
+    correct: true
+  - text: "Because `o=bind` copies the image's files into the device before mounting it"
+    why: "The option is passed to the `mount` syscall; it copies nothing. The population is the daemon's copy rule, after the mount."
+  - text: "Because nginx writes those files itself at startup"
+    why: "They are in the image, which is what the copy rule copies from."
+  - text: "Because the directory existed; an existing device would not be populated"
+    why: "The opposite - the directory had to exist for the mount to succeed at all, and it was empty, which is the condition the copy rule looks for."
+explain: "So this form gives a named, inspectable, `docker volume ls`-able handle on a host directory, with volume semantics. `docker volume rm` then removes the name and leaves the files, because the data was never in `/var/lib/docker/volumes` - the first failed run showed the mount being attempted onto that path with `flags: 0x1000`, which is `MS_BIND`."
+```
+
 ## Passwords in options
 
 SMB shares use `type=cifs`, with the user name and password in `o`:
@@ -290,6 +320,21 @@ func (v *localVolume) mount() error {
 ```
 
 Anyone who can run `docker` commands can read it, and access to the daemon is root access on the host anyway (*The security model*, in [[security]]).
+
+```quiz
+id: cifs-password-masking
+question: "A `type=cifs` volume holds `password=labpass` in its options. The failed mount's error reads `password=********`. Is the password protected?"
+options:
+  - text: "No. The masking is only in that error string; `docker volume inspect` prints the option as stored, to anyone who can run docker"
+    correct: true
+  - text: "Yes: the daemon stores it encrypted and only decrypts it to call mount"
+    why: "`docker volume inspect -f '{{json .Options}}'` shows it in clear. Nothing is encrypted."
+  - text: "Yes, since only root can read the daemon's volume metadata"
+    why: "The CLI reads it through the API, so anyone who can reach the socket can read it."
+  - text: "No, but only because this mount failed; a successful mount discards the option"
+    why: "The options are the volume's definition and are kept for every later mount."
+explain: "The daemon masks the password in the error specifically - a string replacement in its `mount` function - so a failure does not paste a credential into logs. The stored value is a different matter, and access to the daemon is root access on the host anyway, so a share whose credentials matter wants a secret store rather than volume options."
+```
 
 ## NFS through the local driver
 

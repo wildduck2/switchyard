@@ -2,7 +2,7 @@
 id: packaging-models
 title: Packaging and sharing models
 summary: "A model is an OCI artifact, so it can be built from a file, given a license and a default context, pushed to any registry and pulled back like an image. Package a GGUF file and read the artifact layer by layer, make a variant that changes only the configuration, compare Docker's format with CNCF ModelPack, find out which side of a push talks to the registry and why localhost is not where you think, and ship a model through a registry and back."
-minutes: 24
+minutes: 27
 objectives:
   - Package a GGUF file, with a license, a chat template and a context size, into a model artifact
   - Read a model artifact's manifest, layers, annotations and configuration in a registry
@@ -70,6 +70,21 @@ chat template path must be absolute.
 ```
 
 For a sharded GGUF model, point `--gguf` at the first shard; the others "must reside in the same directory" and "follow an indexed naming convention (e.g. model-00001-of-00015.gguf)", and are found automatically. A Safetensors directory is walked "including nested subdirectories", and "Each file is packaged as a separate OCI layer" (from the reference).
+
+```quiz
+id: package-absolute
+question: "`docker model package --gguf smollm2.gguf lab/smollm2:rel`, run in the directory holding that file, answers `GGUF path must be absolute.` Why would a command refuse a path it could resolve itself?"
+options:
+  - text: "The reference specifies an absolute path for every file flag, and the command checks rather than resolving against a working directory that is not where the packaging happens"
+    correct: true
+  - text: "The file is not readable, and the message is misleading"
+    why: "A permission problem reports a permission problem. This check runs on the string before anything is opened."
+  - text: "GGUF files must live under /root to be packaged"
+    why: "Any absolute path works; the lesson uses /root/dm only because that is where the file was put."
+  - text: "Only `--gguf` requires it; the other file flags accept relative paths"
+    why: "`--chat-template chat.jinja` fails the same way: `chat template path must be absolute.`"
+explain: "Each file flag is checked separately, so the second message names the second flag. For a sharded model, point `--gguf` at the first shard: the rest \"must reside in the same directory\" and \"follow an indexed naming convention (e.g. model-00001-of-00015.gguf)\" (from the reference), and are found for you."
+```
 
 ## Packaging a GGUF file
 
@@ -204,6 +219,21 @@ $ crane config --insecure 172.17.0.2:5000/lab/smollm2:tmpl | jq 'del(.config.ggu
 
 `descriptor.created` is the timestamp that makes each packaging unique. The GGUF blob, `bf6f20a6…`, is the same digest as Docker Hub's: a registry that already has it stores it once, and a runner that already has it does not download it again.
 
+```quiz
+id: package-blob-shared
+question: "A model packaged from SmolLM2's own GGUF file shows the layer digest `bf6f20a6…`, which is also the digest Docker Hub serves for `ai/smollm2`. What follows from that?"
+options:
+  - text: "The bytes are identical, so a registry that already has that blob stores it once and a runner that already has it downloads nothing"
+    correct: true
+  - text: "Nothing: the digest covers only the layer's metadata, which is bound to be the same for the same file name"
+    why: "A layer digest is over the content. Equal digests mean equal bytes."
+  - text: "The package is a reference to Docker Hub's copy and breaks if that tag is deleted"
+    why: "The blob is uploaded to whichever registry you push to. Nothing points back at Hub."
+  - text: "The two artifacts are interchangeable, so their manifests have the same digest too"
+    why: "The manifests differ: this one lists extra layers and a different config."
+explain: "Each file becomes its own layer with its own media type - `application/vnd.docker.ai.gguf.v3`, `…ai.license`, `…ai.chat.template.jinja` - and carries its file name in the `org.cncf.model.filepath` annotation. The config lists all of them in `rootfs.diff_ids`, exactly as an image config lists its layers."
+```
+
 ## Variants with --from
 
 `--from` repackages a model already in the store, changing only what you pass:
@@ -263,6 +293,36 @@ $ docker model ls --json | jq -r '.[].tags[]' | grep -c same; jq -c . ~/.docker/
 ```
 
 (Fourteen log lines cut.) The runner has no `lab/smollm2:same` and the CLI's own store is empty. `--from … --context-size N --push registry/name` printed the same success and left the registry without the tag (`MANIFEST_UNKNOWN`). Check a variant with `docker model ls` or in the registry before relying on it.
+
+```quiz
+id: package-not-reproducible
+question: "You package the same GGUF file, license and template twice, with identical flags. Do you get the same artifact?"
+options:
+  - text: "No. The layers are the same blobs, but the config carries a `descriptor.created` timestamp, so the config and the manifest get new digests"
+    correct: true
+  - text: "Yes: identical inputs give an identical artifact, which is what content addressing means"
+    why: "Content addressing makes equal bytes equal digests - and the timestamp means the config's bytes are not equal."
+  - text: "No, because each packaging re-quantizes the weights"
+    why: "Packaging copies the file as it is. The quantization in the config is read from the GGUF's metadata."
+  - text: "Yes, as long as both runs use the same --context-size"
+    why: "The context size is in the config too, but it is not the field that changes between runs."
+explain: "So two packagings of one model are distinguishable, and a tag moved between them changes what the tag means even though the weights never changed. The large blob is still uploaded only once, since the registry already has it."
+```
+
+```quiz
+id: package-from-variant
+question: "`docker model package --from ai/smollm2:360M-Q4_K_M --context-size 1024 lab/smollm2:1k` prints `Creating lightweight model variant...`. What is lightweight about it?"
+options:
+  - text: "It reuses the model already in the store rather than reading a file from disk, so only the configuration changes - here `context_size` becomes 1024"
+    correct: true
+  - text: "It stores a smaller quantization of the weights, which is where the saving comes from"
+    why: "`inspect` reports the same `IQ2_XXS/Q4_K_M` and the same 256.35 MiB. Nothing is requantized."
+  - text: "It stores a reference to the source tag, so removing that tag breaks the variant"
+    why: "It is its own artifact with its own id; the shared part is blobs, which are reference-counted."
+  - text: "It drops the license and chat template layers to save space"
+    why: "`--from` changes only what you pass. Layers you do not replace are carried over."
+explain: "`Reading model from daemon` is the first line: the source is the runner's store, not the filesystem, which is also why no absolute path is involved. The new artifact gets its own id and tag while the weights stay one copy on disk."
+```
 
 ## Who talks to the registry
 

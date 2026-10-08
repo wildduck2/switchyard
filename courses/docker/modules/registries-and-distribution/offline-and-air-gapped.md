@@ -2,7 +2,7 @@
 id: offline-and-air-gapped
 title: Offline and air-gapped transfers
 summary: "Some networks never reach the internet, and images get there as files. Read skopeo's transports and inspect output, write OCI layouts and archives with skopeo and crane and read them file by file, and see which formats keep the digest (layouts) and which rebuild the manifest (docker-archive, docker-daemon, recompression). Load archives under names Docker can see (a short ref name is stored where Docker never looks), choose one platform or all, carry a bundle across the gap with a checksum, sync lists of images, and bring the referrers along with oras."
-minutes: 40
+minutes: 43
 objectives:
   - Copy images between registries, OCI layouts and archives with skopeo and crane, and read a layout file by file
   - Predict which transports and options keep the manifest digest, and copy every platform of an index when needed
@@ -251,6 +251,21 @@ $ crane copy --insecure localhost:5000/team/api:1 localhost:5000/team/copied:1
 
 **`mounted blob`**: within one registry, crane mounts the blobs from `team/api` instead of uploading them, the cross-repository mount of *The registry HTTP API*.
 
+```quiz
+id: layout-manifest-blob
+question: "An OCI layout for a one-layer image has three files under `blobs/sha256/`, sized 4123084, 1025 and 627. Which is the manifest, and how do you know?"
+options:
+  - text: "The 1025-byte one: `index.json` names it by digest, and `sha256sum` of that file reproduces the digest exactly"
+    correct: true
+  - text: "None of them. The manifest is `index.json`, which is why there are three blobs for a layer, a config and nothing else"
+    why: "`index.json` is an image index that points at the manifest by digest. The manifest is itself a blob."
+  - text: "The 627-byte one, since the manifest is the smallest document in an image"
+    why: "627 bytes is the config here. Sizes are not a reliable way to tell them apart - the digest in index.json is."
+  - text: "It cannot be told from the directory; you need `skopeo inspect` to fetch it"
+    why: "`skopeo inspect` prints the digest, and that digest is the blob's file name."
+explain: "A layout is content-addressed throughout: \"The content of `blobs/<alg>/<encoded>` MUST match the digest `<alg>:<encoded>`\" (from the spec). The other two required pieces are `oci-layout`, 30 bytes of `{\"imageLayoutVersion\":\"1.0.0\"}`, and `index.json`, which carries the tag in the `org.opencontainers.image.ref.name` annotation."
+```
+
 ## Archives and other formats
 
 **`oci-archive:`** is the layout as one tar file:
@@ -323,6 +338,36 @@ Directory Transport Version: 1.1
 ```
 
 The first, blank line is `ls`'s `total` line, which has no fifth or ninth field. Then the layer and the config by digest, `manifest.json` with the manifest's exact bytes, and `version`, the format's version.
+
+```quiz
+id: oci-archive-overwrites
+question: "You copy `team/api:1` into `oci-archive:bundle.tar:team/api:1`, then copy `team/web:3` into `oci-archive:bundle.tar:team/web:3` to carry both across. What is in the file?"
+options:
+  - text: "Only `team/web:3`: \"a write to an oci-archive: destination completely overwrites path, replacing it with the single provided image\""
+    correct: true
+  - text: "Both images, since a layout holds an index and an index can list many manifests"
+    why: "A layout *directory* holds many. The archive form is overwritten whole by each write."
+  - text: "Both, with the second image's blobs deduplicated against the first"
+    why: "There is nothing to deduplicate against: the previous contents are gone."
+  - text: "An error, because the destination already exists"
+    why: "It does not refuse; it replaces. That is what makes the mistake quiet."
+explain: "For several images, copy into an `oci:` layout directory and carry the directory, or tar it yourself afterwards. One archive, one image."
+```
+
+```quiz
+id: docker-archive-shape
+question: "The same image copied to `docker-archive:` has a layer entry of 9.6 MB where the `oci-archive:` layer blob was 4123084 bytes, and no manifest file at all. Why?"
+options:
+  - text: "`docker save`'s format stores the layer uncompressed, named by its diff ID, and does not store the manifest - it is rebuilt when the archive is read"
+    correct: true
+  - text: "The archive holds two copies of the layer, one per format, for compatibility"
+    why: "There is one layer file. The size difference is compression, not duplication."
+  - text: "The layer was recompressed with a weaker setting, and the manifest is inside manifest.json"
+    why: "`manifest.json` is the format's own index of `Config`, `RepoTags` and `Layers`, not an OCI manifest."
+  - text: "docker-archive stores the layer twice because older daemons need the f97fe06…/layer.tar path"
+    why: "Those older entries are present but are part of the same single layer's representation."
+explain: "The diff ID is the digest of the *uncompressed* layer, the one the image config lists in `rootfs.diff_ids`, which is why the file is named differently from the compressed blob in a layout. `manifest.json`'s `RepoTags` also shows the name rule at work: `team/api` has a slash but no host, so it is written `docker.io/team/api:1`."
+```
 
 ## Loading into a daemon
 
@@ -609,6 +654,21 @@ exit 1
 ```
 
 **`Unsupported manifest type, need a Docker schema 2 manifest`**, exit 1: `docker-archive:` needs a Docker manifest, and converting it would change the digest. Without `--preserve-digests`, skopeo converted it silently, as above.
+
+```quiz
+id: preserve-digests-quiet
+question: "`skopeo copy --preserve-digests --dest-compress-format zstd` finishes with exit 0, and the copy's layer is still `tar+gzip` with the original manifest digest. What happened to the compression request?"
+options:
+  - text: "It was dropped silently: recompressing would change the digest, and `--preserve-digests` is the stronger instruction, so skopeo kept the bytes and said nothing"
+    correct: true
+  - text: "zstd was applied, and the digest was preserved because it covers only the manifest's fields"
+    why: "`skopeo inspect` reports the layer's MIME type as `tar+gzip` and the same `2e1a…` digest. Nothing was recompressed."
+  - text: "The flags conflict, so skopeo ignored both and copied with the destination's default"
+    why: "The result is the source's gzip and the source's digest, which is `--preserve-digests` winning rather than both being ignored."
+  - text: "`--dest-compress-format` only affects `dir:` destinations"
+    why: "That restriction belongs to `--dest-compress`, which warns about it. `--dest-compress-format` applies more widely."
+explain: "The same combination is not always quiet: `--preserve-digests` to a `docker-archive:` destination fails with `Unsupported manifest type, need a Docker schema 2 manifest` and exit 1, because converting the manifest would change the digest. Without the flag, skopeo converts it without comment. Recompressing without the flag gave a new manifest digest, `74decf…`, and 4181858 bytes."
+```
 
 ## Across the gap
 

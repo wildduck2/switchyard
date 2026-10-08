@@ -6,3 +6,7 @@ dist-ssr
 .DS_Store
 *.tsbuildinfo
 .turbo
+.env*
+apps/runner/dist
+apps/runner/sandboxes
+apps/runner/LICENSE

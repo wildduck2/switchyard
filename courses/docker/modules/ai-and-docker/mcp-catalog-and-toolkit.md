@@ -2,7 +2,7 @@
 id: mcp-catalog-and-toolkit
 title: The MCP Catalog and Toolkit
 summary: "MCP is how an AI application calls tools, and Docker runs each tool server in a container. Speak the protocol to a server by hand, pull the Docker MCP Catalog and read a server's entry, build profiles from catalog, image and file references, configure a server and limit its tools, share profiles and custom catalogs through a registry, and connect clients to a profile."
-minutes: 32
+minutes: 35
 objectives:
   - Explain what MCP clients, servers and tools are, and exchange JSON-RPC messages with a server over stdio
   - Pull the Docker MCP Catalog and read a server's entry, from its pinned image to its tools and metadata
@@ -198,6 +198,36 @@ you sit at, which is why a remote or headless host cannot complete one.
 
 `docker pass` is the secret store's own CLI plugin, which Desktop installs. Without it, a gateway reads secrets from a file instead, as the next lesson shows. The docs also note that "MCP Gateway as part of Docker AI Governance is an invite-only feature" (from the docs); the gateway in this module is the open one in the plugin.
 
+```quiz
+id: mcp-three-concepts
+question: "Docker's MCP story is \"three concepts: catalogs, profiles, and clients\". Which one does a client actually talk to, and what starts the server?"
+options:
+  - text: "A client connects to a profile through the MCP Gateway, and the gateway starts each server in a container"
+    correct: true
+  - text: "A client connects to the catalog, which runs the servers it lists"
+    why: "A catalog is a list of servers you *can* use - Docker's has more than 300. It runs nothing."
+  - text: "A client connects straight to each server's container, with the profile supplying the addresses"
+    why: "The gateway is the single endpoint; that is what removes per-client configuration."
+  - text: "A client connects to the gateway, which reads the catalog directly; profiles are only a Desktop convenience"
+    why: "A profile is the chosen set of servers with their settings, and it is what the gateway serves - `--profile` is a real flag on `gateway run`."
+explain: "The problem being solved, in the docs' words: \"Each server requires separate installation and configuration for every application you use. You run untrusted code directly on your machine, manage updates manually, and troubleshoot dependency conflicts yourself.\" Set the servers up once, point every client at one gateway."
+```
+
+```quiz
+id: mcp-desktop-only
+question: "On a host without Docker Desktop, `docker mcp secret ls` answers `docker pass has not been installed` and `docker mcp oauth ls` cannot find `/root/.docker/desktop/tools.sock`. What do these two have in common?"
+options:
+  - text: "Both are Desktop-side: secrets live in the store Desktop installs, and OAuth goes through Desktop's socket - so a gateway here reads its secrets from a file instead"
+    correct: true
+  - text: "Both need the `profiles` feature enabled first"
+    why: "That feature gates `docker mcp profile` and the `--profile` flag, not secrets or OAuth."
+  - text: "Both need a signed-in Docker account, which the sandbox lacks"
+    why: "The errors name a missing plugin and a missing socket, not authentication."
+  - text: "Both are invite-only parts of Docker AI Governance"
+    why: "That note is about MCP Gateway as part of AI Governance. The gateway used here is the open one in the plugin."
+explain: "`docker pass` is the secret store's own CLI plugin, which Desktop installs. OAuth is Desktop-side for a more fundamental reason: `oauth authorize <app>` has `--open-browser` and `--scopes`, and the browser step happens on the machine you sit at, so a remote or headless host cannot finish one."
+```
+
 ### Features behind a flag
 
 Some parts are switched on one by one:
@@ -239,6 +269,21 @@ This also enables the --profile flag for the docker mcp gateway run command.
 - **`mcp-oauth-dcr`** lets the toolkit register itself as an OAuth client with a remote server; **`oauth-interceptor`** catches GitHub's sign-in flow.
 - **`use-embeddings`** searches the catalog by meaning rather than words, and needs an OpenAI key.
 - **`profiles`** is off on a new install. Turn it on first; the message says it also gates `--profile` on `gateway run`.
+
+```quiz
+id: mcp-feature-flags
+question: "`docker mcp profile ls` is not available on a fresh install. What turns it on, and what else does that change?"
+options:
+  - text: "`docker mcp feature enable profiles`, which also enables the `--profile` flag on `docker mcp gateway run`"
+    correct: true
+  - text: "Nothing: profiles are Desktop-only and the CLI never has them"
+    why: "The feature message describes exactly the CLI commands it adds."
+  - text: "Enabling `dynamic-tools`, which brings the management commands with it"
+    why: "`dynamic-tools` is already on by default and adds in-conversation tools - mcp-find, mcp-add, mcp-remove - not the profile commands."
+  - text: "Signing in, since profiles are stored in your Docker account"
+    why: "The gate is a local experimental feature flag."
+explain: "`docker mcp feature ls` lists the switches with their state. One of them is a good example of documentation drifting from a build: `tool-name-prefix`'s own message promises \"'search' becomes 'github:search'\", while v0.44.1 actually joins them with two underscores, as `shout__shout` and `time__get_current_time`."
+```
 
 ## The Docker MCP Catalog
 

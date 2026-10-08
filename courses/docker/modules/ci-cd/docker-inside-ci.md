@@ -2,7 +2,7 @@
 id: docker-inside-ci
 title: Docker inside CI
 summary: "Many CI systems run each job in a container, and a container has no Docker daemon. Learn the three ways such a job builds images: Docker-in-Docker as a service with TLS, the host's socket mounted into the job, and rootless BuildKit that builds and pushes with no daemon and no privileges; what each costs in security, cache and speed; and why a path in a bind mount means the host's path, not the job's."
-minutes: 24
+minutes: 26
 objectives:
   - Run Docker-in-Docker as a CI service with TLS, and connect a client container to it
   - Know what mounting the host's Docker socket into a job gives away, and why its containers are siblings
@@ -132,6 +132,36 @@ $ docker exec dind docker buildx du | tail -1
 Total:		0B
 $ docker images -q | wc -l
 9
+```
+
+```quiz
+id: dind-certdir
+question: "`docker:dind` starts with the default `DOCKER_TLS_CERTDIR=/certs` and creates three certificate directories. Which does the job get, and what is listening?"
+options:
+  - text: "Only `/certs/client`, and the daemon listens on 2376 with TLS and nothing on 2375 - so there is no plaintext port to find"
+    correct: true
+  - text: "All of `/certs`, since the job needs the CA key to verify the server"
+    why: "Verifying needs the CA *certificate*, which is in `/certs/client/ca.pem`. The CA key stays in the container."
+  - text: "Only `/certs/server`, which holds the credentials a client presents"
+    why: "`/certs/server` is what the daemon listens with. The job presents `/certs/client`."
+  - text: "`/certs/client`, with 2375 also open for clients that cannot do TLS"
+    why: "`netstat -ltn` shows 2376 only. A client sent at 2375 gets `Is the docker daemon running?`"
+explain: "The daemon generates its own CA at start and signs both ends with it: `/certs/ca` signs, `/certs/server` is the listener's, `/certs/client` is the job's. Setting `DOCKER_TLS_CERTDIR` to an empty string turns TLS off and moves the daemon to 2375, where anything that reaches it controls a privileged daemon - which is why a client arriving at 2376 without certificates gets `Client sent an HTTP request to an HTTPS server.` rather than a way in."
+```
+
+```quiz
+id: dind-empty-store
+question: "Inside the dind container, `docker images -q | wc -l` is 0 and `docker buildx du` totals 0B, while the node running it has nine images. Why, and what does it cost?"
+options:
+  - text: "The daemon in the container has its own `/var/lib/docker`, which starts empty - so every job pulls its base images again and caches nothing unless a cache backend brings it in"
+    correct: true
+  - text: "The images are there but hidden, because the container's daemon lists only images it built itself"
+    why: "There is nothing to hide: it is a separate store that begins empty."
+  - text: "`docker images` inside a privileged container queries the host daemon, which filters by namespace"
+    why: "It queries the daemon in the container, reachable on its own socket. No filtering is involved."
+  - text: "Only the build cache starts empty; pulled images are shared with the node through the privileged mount"
+    why: "Both are empty, and nothing is shared - that is the point of a daemon that disappears with the job."
+explain: "That isolation is the feature and the bill: a daemon of its own that vanishes with the job, at the price of a cold store every time. The other cost is the `--privileged` it needs - the daemon mounts filesystems and makes namespaces and cgroups - and a privileged container is as strong as the host's kernel, which is why shared runners rarely allow it."
 ```
 
 ## The host's socket

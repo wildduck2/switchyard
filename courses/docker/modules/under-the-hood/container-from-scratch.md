@@ -2,7 +2,7 @@
 id: container-from-scratch
 title: A container from scratch
 summary: "Put the last four lessons together: an exported root filesystem, new namespaces, pivot_root and a cgroup make a container with no Docker in sight. See what chroot leaves shared, why pivot_root says Resource busy, what an empty /dev does, and why memory.max alone does not kill. Then hand the same job to runc and read what its default bundle adds, and find Docker's containers in runc's own list."
-minutes: 40
+minutes: 42
 objectives:
   - "Export a root filesystem from an image, and explain the files Docker's -init layer leaves in it"
   - "Show what chroot changes and what it leaves shared with the node"
@@ -411,6 +411,21 @@ shm /dev/shm tmpfs
 
 The runtime spec lists the devices every container must get (*The OCI specs, by hand*), and the runtime builds them. runc does, below.
 
+```quiz
+id: scratch-empty-dev
+question: "In the hand-built container, `echo hi > /dev/null` succeeds and `cat /dev/null` prints `hi`. What actually happened, and why does it matter?"
+options:
+  - text: "With an empty `/dev` there is no device node, so the shell created an ordinary 3-byte file - inside the image's own directory on the node - and anything that discards output into `/dev/null` would slowly fill the root filesystem"
+    correct: true
+  - text: "The kernel supplies `/dev/null` to every mount namespace, and the data was read from a kernel buffer"
+    why: "`ls -l` shows a regular file of 3 bytes, and the same file is visible at `rootfs/dev/null` on the node afterwards."
+  - text: "The write was silently discarded and `cat` read a cached copy"
+    why: "Nothing was discarded: the file persisted outside the container."
+  - text: "`/dev/null` was inherited from the parent shell through the fork"
+    why: "A path is resolved in the namespace's own filesystem, not inherited."
+explain: "This is why the runtime spec lists the devices every container must get, and why Docker's `/dev` is a fresh `tmpfs` rather than the image's directory - with `null`, `zero`, `full`, `random`, `urandom`, `tty`, `ptmx` and the `fd`/`stdin`/`stdout`/`stderr` links created in it, plus `devpts` on `/dev/pts`, `mqueue` and a tmpfs on `/dev/shm`. A runtime builds all of that; a hand-made rootfs has none of it."
+```
+
 ## Add a cgroup
 
 A process can be moved into a cgroup before `unshare` runs, and everything it starts is born inside. `sh -c 'echo $$ > …/cgroup.procs; exec unshare …'` writes the shell's own PID, then replaces the shell with `unshare`, which keeps that PID:
@@ -651,6 +666,21 @@ state.json
 - **`29593  1  sleep 3600`**: the parent is PID 1. runc itself has exited, so the container was handed to the node's init. Under Docker, a containerd shim is the parent instead (below).
 - **`0::/tiny`** and **`29593`** in `/sys/fs/cgroup/tiny/cgroup.procs`: runc made a cgroup named after the container.
 - **`state.json`** in **`/run/runc/tiny`**: runc's own record, in its default root directory.
+
+```quiz
+id: scratch-runc-parent
+question: "`runc state tiny` reports PID 29593, and `ps` shows that process's parent is PID 1. Where did runc go, and how does Docker differ?"
+options:
+  - text: "runc exits once the container is running, so the container is reparented to the node's init; under Docker a containerd shim is the parent instead, which is what keeps the container attached to something that can reap it and hold its streams"
+    correct: true
+  - text: "runc is still running as PID 1 inside the container, which is what `ps` is showing"
+    why: "The PID shown is the node's view - 29593 - and the command is `sleep 3600`. runc is gone from the process table."
+  - text: "runc daemonizes and the `1` is runc's own PID after it detached"
+    why: "runc is not a daemon; `/run/runc/tiny/state.json` is its only remaining trace."
+  - text: "The parent is 1 because `--detach` reparents to init deliberately, and Docker does exactly the same"
+    why: "The reparenting is a consequence of runc exiting, and Docker specifically does not leave it that way."
+explain: "One other thing that run showed: with `\"terminal\": true` a detached `runc run -d` refuses outright - `cannot allocate tty if runc will detach without setting console socket` - because the terminal's master side has to be handed to someone over `--console-socket`. It exits 1 and `runc list` stays empty, so nothing is left half-created."
+```
 
 ### runc exec
 

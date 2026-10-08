@@ -702,17 +702,54 @@ solution: |
 
 ```task
 id: hub-token-login
-title: Log in with an access token
-optional: true
+title: What a login actually stores
 goal: |
-  You need a Docker Hub account for this one. Create a **personal access token** with **Read** access and an expiration date, then log in to Docker Hub in the sandbox with it, passing it on standard input. Once the check passes, `docker logout` removes it again.
+  Logging in to Docker Hub needs an account, so this is the same mechanics against a stand-in on
+  `localhost:5100` that really demands a password. In `/root/lab/hublogin`:
+
+  - log in as `labuser` with the password `labpass`, passing it on **standard input**
+  - decode what the client stored for that registry, and write the decoded line to `decoded.txt`
+  - try once more with a wrong password, and save what the daemon answers to `refused.txt`
+  - `docker logout localhost:5100` when you are done
+
+  With a Docker Hub account the command is the same shape - `docker login -u YOUR_USERNAME
+  --password-stdin` with a personal access token on standard input - and the entry lands under
+  `https://index.docker.io/v1/` rather than a host and port.
+setup: |
+  mkdir -p /root/lab/hublogin
+  printf '%s\n' 'labuser:$2y$05$jNgPA8ynDtWGnswPvW3DU.mZenZRiNhgj4jp0Ere.QLoh5cjCtuz.' > /root/lab/hublogin/htpasswd
+  docker rm -f -v hublogin-reg >/dev/null 2>&1
+  docker run -d --name hublogin-reg -p 5100:5000 -v /root/lab/hublogin:/auth \
+    -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab \
+    -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null
+  i=0
+  while [ $i -lt 30 ]; do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5100/v2/ 2>/dev/null)" = "401" ] && break
+    i=$((i+1)); sleep 1
+  done
+  curl -s -o /dev/null -w 'the stand-in answers /v2/ with %{http_code}\n' http://localhost:5100/v2/
 hints:
-  - "Account settings, then Personal access tokens, then Generate new token."
-  - "`docker login -u YOUR_USERNAME --password-stdin`, then paste the token and press Ctrl-D."
+  - "`echo labpass | docker login localhost:5100 -u labuser --password-stdin`"
+  - "`jq -r '.auths[\"localhost:5100\"].auth' ~/.docker/config.json | base64 -d`"
 checks:
-  - name: The client has a Docker Hub credential
-    run: jq -r '.auths | has("https://index.docker.io/v1/")' ~/.docker/config.json
-    expect: "true"
+  - name: decoded.txt holds the credential in the clear
+    run: grep -qxF 'labuser:labpass' /root/lab/hublogin/decoded.txt && echo clear
+    expect: clear
+  - name: refused.txt records the registry turning a wrong password away
+    run: grep -qE '401 Unauthorized' /root/lab/hublogin/refused.txt && echo refused
+    expect: refused
+  - name: logout removed the entry
+    run: '[ "$(jq -r ''.auths | has("localhost:5100")'' /root/.docker/config.json 2>/dev/null)" != "true" ] && echo gone'
+    expect: gone
+solution: |
+  cd /root/lab/hublogin
+  echo labpass | docker login localhost:5100 -u labuser --password-stdin
+  printf '%s\n' "$(jq -r '.auths["localhost:5100"].auth' /root/.docker/config.json | base64 -d)" > decoded.txt
+  cat decoded.txt
+  echo wrongpass | docker login localhost:5100 -u labuser --password-stdin > refused.txt 2>&1 || true
+  cat refused.txt
+  docker logout localhost:5100
+  cd /root
 ```
 
 ```mistakes Common mistakes

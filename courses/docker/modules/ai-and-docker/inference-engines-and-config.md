@@ -2,7 +2,7 @@
 id: inference-engines-and-config
 title: Inference engines and configuration
 summary: "Model Runner can run a model with llama.cpp, vLLM or Diffusers, and passes each model a configuration: a context size, flags for the engine, how long to stay loaded. Compare the engines and their formats, read what quantization trades, set a model's context and sampling and watch the runner reload it with new arguments, see what the runner refuses, keep a model loaded or let it go, measure throughput with bench, and manage the runner itself: its lifecycle, contexts for a runner elsewhere, and the gateway this build lacks."
-minutes: 28
+minutes: 31
 objectives:
   - Choose between llama.cpp, vLLM and Diffusers by hardware, model format and workload
   - Read quantization levels and pick a variant by memory and quality
@@ -59,6 +59,21 @@ An inference engine loads a model's weights and computes its output. Model Runne
 
 This node has llama.cpp only, on its two CPUs, which is also the only engine that runs without a GPU. `docker model status` in the first lesson listed the rest as `Not Installed`: `vllm` with `binary not found`, `diffusers`, and two engines the docs do not describe, `mlx` (Apple Silicon only) and `sglang`. vLLM and Diffusers appear here as the docs show them.
 
+```quiz
+id: engines-table-incomplete
+question: "`docker model status` on this node lists `mlx` and `sglang` among the engines, neither of which appears in the docs' comparison of llama.cpp, vLLM and Diffusers. What should you conclude?"
+options:
+  - text: "The plugin knows more engines than that table describes, so the table is a comparison of the three main ones rather than the full list"
+    correct: true
+  - text: "The node is running a patched plugin build"
+    why: "This is the released v1.2.6; the extra backends ship with it."
+  - text: "`mlx` and `sglang` are aliases for llama.cpp on different platforms"
+    why: "They are separate engines. MLX is Apple Silicon only, and SGLang is its own serving runtime."
+  - text: "They are engines Docker has removed, still listed for compatibility"
+    why: "Nothing says they are removed; they are simply not described in that comparison."
+explain: "Read `docker model status` for what a given build actually has, and the table for how the three documented engines differ. On this node every engine but llama.cpp reports `Not Installed`, vLLM with the reason `binary not found`."
+```
+
 ## llama.cpp and quantization
 
 llama.cpp is the default and needs no setup. Its GPU support per platform, from the docs: Metal on Apple Silicon, CUDA on Windows x64 (drivers 576.57 or later), OpenCL on Windows ARM64 with Adreno 6xx or later, NVIDIA, AMD or Vulkan on Linux x64, and the CPU on any x64 or ARM64 Linux.
@@ -89,6 +104,21 @@ Run 'docker model run --help' for more information
 ```
 
 The engine follows from the model's format; in the API, the engine can be named in the path, `/engines/llama.cpp/v1/…`.
+
+```quiz
+id: quant-mixed
+question: "SmolLM2 has 362 million parameters, and Q4_K_M is about 4.5 bits per weight, which predicts roughly 200 MB. The file is larger than that, and `docker model ls` reports its quantization as `IQ2_XXS/Q4_K_M`. Why?"
+options:
+  - text: "A quantization is a mix: some tensors are kept at higher precision, so the real file exceeds the single-rate estimate"
+    correct: true
+  - text: "The file also holds the tokenizer, chat template and metadata, which is the whole difference"
+    why: "GGUF does hold those, but they are small; the precision mix is what moves the number."
+  - text: "The estimate should use 8 bits, because files are byte-aligned"
+    why: "Q4_K_M really is about 4.5 bits per weight on average; alignment does not double the size."
+  - text: "`ls` reports the sparse maximum rather than the bytes used"
+    why: "That is how Docker Desktop's Docker.raw disk image behaves, not a model file."
+explain: "Treat parameters × bits ÷ 8 as a floor for planning memory, not an exact size. It is still the arithmetic that decides whether a model fits: an 8-billion-parameter model is about 4.5 GB at Q4_K_M and about 16 GB at F16."
+```
 
 ## vLLM
 
@@ -123,6 +153,21 @@ The docs' common settings: `max_model_len` (the maximum context), `gpu_memory_ut
 | Production deployment | vLLM (if hardware supports it) |
 
 When vLLM will not start, their checklist is `nvidia-smi` on the host, then `docker run --rm --gpus all nvidia/cuda:12.0-base nvidia-smi` to see the GPU from a container, then the platform.
+
+```quiz
+id: vllm-oom
+question: "vLLM starts, then fails with an out-of-memory error from CUDA. Which setting do the docs reach for, and in which direction?"
+options:
+  - text: "Lower `gpu_memory_utilization`, the fraction of GPU memory vLLM claims, which their example sets to 0.9"
+    correct: true
+  - text: "Raise `gpu_memory_utilization`, so vLLM reserves its memory before anything else can"
+    why: "It is a fraction of the card; raising it asks for more of a card that is already full."
+  - text: "Raise `max_model_len`, so the batch is spread over more tokens"
+    why: "`max_model_len` is the maximum context. Raising it needs more memory, not less."
+  - text: "Set `tensor_parallel_size` to 1, since parallelism is what exhausted the card"
+    why: "`tensor_parallel_size` splits a model across several GPUs, which relieves one card rather than exhausting it."
+explain: "These go through `docker model configure --hf_overrides '{\"max_model_len\": 8192}'` as a JSON object of Hugging Face settings, with `--gpu-memory-utilization` as its own flag. When vLLM will not start at all, the docs' checklist is `nvidia-smi` on the host, then the same inside a container, then the platform."
+```
 
 ## Diffusers
 
@@ -289,6 +334,21 @@ The docs list the llama.cpp flags you are most likely to pass after `--`:
 | `--reasoning-budget` | Token budget for reasoning models | 0 |
 
 Some are set by the runner already: `--threads 2` (the node's CPUs), `-ngl 999` (all layers to the GPU), `--metrics` and `--jinja` appear in every command line above. The docs' presets for Compose combine them: `--temp 0.1 --top-k 1 --batch-size 1024` with a 4,096 context for code completion, `--temp 0.7 --top-p 0.9 --repeat-penalty 1.1` with 8,192 for a chat assistant, and `--threads 4` with 2,048 on a machine short of memory.
+
+```quiz
+id: runner-set-flags
+question: "Every `backend args` line in this lesson's logs contains `-ngl 999`, `--threads 2`, `--metrics` and `--jinja`, whether or not anything was configured. Where do they come from?"
+options:
+  - text: "The runner adds them itself when it starts the engine; `--threads 2` matches this node's two CPUs"
+    correct: true
+  - text: "They are llama.cpp's compiled-in defaults, printed for completeness"
+    why: "The log shows the command line the runner built. Defaults are what llama.cpp uses when a flag is absent."
+  - text: "They were left behind by an earlier `docker model configure`"
+    why: "`configure show` would list them, and they appear before anything is configured."
+  - text: "They come from the model's GGUF metadata, which can request engine flags"
+    why: "Metadata supplies values such as the context length, not the engine's command line."
+explain: "So your flags after `--` are added to a command line that already has some. `-ngl 999` offers all layers to a GPU, harmlessly on a CPU-only node, and `--jinja` enables the chat template from the model's metadata."
+```
 
 ## Keep-alive
 
@@ -502,6 +562,21 @@ gateway is not available in this build; rebuild with 'make build-cli'
 ```
 
 So the gateway exists in the source and the reference, but not in v1.2.6's binary. For a key in front of Model Runner today, put another proxy in front of it, or build the plugin as the message says.
+
+```quiz
+id: gateway-missing
+question: "You need an API key in front of Model Runner today, and `docker model gateway` answers `gateway is not available in this build`. What is the situation?"
+options:
+  - text: "The gateway is in the source and the reference but not in this binary, so a key means another proxy in front of the runner, or building the plugin yourself"
+    correct: true
+  - text: "The gateway needs a Business subscription, which the message is reporting obliquely"
+    why: "It names a build, not a licence: `rebuild with 'make build-cli'`."
+  - text: "Set `master_key` in the configuration and the command becomes available"
+    why: "The command never runs, so its configuration is never read."
+  - text: "Use `--tls` on the runner instead, which adds the key"
+    why: "TLS encrypts and authenticates the server, not the client. It adds no API key."
+explain: "This matters because the runner's own API has no authentication at all: one reachable over a network answers anyone who can reach it. Put it behind TLS and a firewall, or behind a proxy that checks a key."
+```
 
 ```task
 id: deterministic-coder

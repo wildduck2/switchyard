@@ -297,6 +297,76 @@ questions:
       - Only the first target exports a cache
     explain: Give each target its own ref, in the file with a variable for the registry, or with one `--set` per target.
 
+  - id: e-file-search
+    question: "A directory holds `compose.yaml`, `docker-bake.hcl` and `docker-bake.override.hcl`. What does a plain `docker buildx bake` read?"
+    options:
+      - "Only `docker-bake.hcl`; a compose file needs `-f`"
+      - "Only `docker-bake.override.hcl`, which replaces the others"
+      - text: "All three, merged in that order: the compose file first, then `docker-bake.hcl`, then the override"
+        correct: true
+      - "It fails, because three files could define the same target"
+    explain: "Bake reads every file it finds from that list and merges them per attribute. `-f` replaces the search instead: only the named files are read, in the order given, which is how a CI job adds its own with `-f docker-bake.hcl -f ci.hcl`."
+
+  - id: e-dockerfile-inline
+    question: "What does a target's `dockerfile-inline` attribute hold?"
+    options:
+      - "A path to a Dockerfile outside the context"
+      - "A single extra instruction appended to the Dockerfile"
+      - text: "A whole Dockerfile, written in the Bake file itself"
+        correct: true
+      - "The name of a build stage to start from"
+    explain: "`dockerfile` is the `-f` path, relative to the context. `dockerfile-inline` replaces the file altogether, which suits a small image defined beside the targets that use it."
+
+  - id: e-description-list
+    question: "Every target attribute maps to an option of `docker build` except one. Which, and what is it for?"
+    options:
+      - "`tags`, which Bake applies after the build with `docker tag`"
+      - "`contexts`, which Bake resolves itself instead of passing it on"
+      - text: "`description`, which has no build option: it is the line `--list` prints for the target"
+        correct: true
+      - "`output`, which only Bake understands"
+    explain: "`contexts` is `--build-context` and `output` is `-o`. `description` exists so that someone reading `--list` can tell the targets apart."
+
+  - id: e-builtin-trimprefix
+    question: "A Bake file must turn the Git tag `v1.4.2` into the image tag `1.4.2`. Which built-in does it?"
+    options:
+      - text: '`trimprefix("v1.4.2", "v")`'
+        correct: true
+      - '`lower("v1.4.2")`'
+      - '`split("v", "1.4.2")`'
+      - '`slice("v1.4.2", 1)`'
+    explain: "`lower` only changes case, `split` cuts a string into a list on a separator, and `slice` takes a range from a list rather than a string. `regex` would also do it, but it errors when the pattern does not match."
+
+  - id: e-cache-containerd
+    question: 'A job on the default `docker` driver sets `cache-to = ["type=registry,ref=..."]`, the build succeeds, and nothing is ever written to the cache ref. What is missing?'
+    options:
+      - "A `cache-from` with the same ref; the two must be set together"
+      - text: "The containerd image store: the `docker` driver exports registry cache only with it enabled"
+        correct: true
+      - "`mode=max`, without which nothing is exported"
+      - "A `docker-container` builder; the cache cannot be a registry"
+    explain: "On GitHub Actions the `gha` backend does the same job, with a `scope` per target. Whichever backend is used, each target still needs its own ref or scope."
+
+  - id: e-matrix-inherit-variant
+    question: "A matrix target `app` expands into `app-dev` and `app-prod`. Another target wants to build on the dev variant. What does it inherit?"
+    options:
+      - '`inherits = ["app"]`, which picks the first variant'
+      - text: '`inherits = ["app-dev"]`, the generated name; `inherits = ["app"]` fails with `failed to find target app`'
+        correct: true
+      - '`inherits = ["app.dev"]`'
+      - "A matrix variant cannot be inherited from"
+    explain: "After expansion `app` is a group rather than a target, which is also why `--set app.tags=...` fails with `could not find any target matching 'app'`. A pattern such as `app-*` is how one `--set` reaches every variant."
+
+  - id: e-meta-placeholder-default
+    question: "A project inherits `docker-metadata-action` for its CI tags, and also wants a tag for local builds. Where does the local default belong?"
+    options:
+      - "On the real target, which the metadata file then overrides in CI"
+      - "In a variable both targets read"
+      - text: 'In the placeholder: `target "docker-metadata-action" { tags = ["app:dev"] }`, which the action''s file replaces in CI'
+        correct: true
+      - "Nowhere; a local build has to pass `--set`"
+    explain: "A `tags` line on the real target wins over inherited ones, so the metadata tags would be silently ignored while its labels still arrived. Putting the default in the placeholder keeps the real target free of tags."
+
 practical:
   intro: Four tasks, each in its own directory under `/root/lab/bake/exam`. Build with the default builder.
   tasks:

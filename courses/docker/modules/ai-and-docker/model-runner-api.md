@@ -2,7 +2,7 @@
 id: model-runner-api
 title: Calling models through the API
 summary: "Model Runner answers in the OpenAI, Anthropic and Ollama dialects on one port. Call each with curl and read every field of the answers, stream tokens, constrain output to a JSON schema, let a model call a tool, make embeddings with a model built for them, reach the API from containers on the default bridge and on your own networks, and point SDKs and coding tools at it."
-minutes: 25
+minutes: 28
 objectives:
   - Choose the base URL for host processes, containers and Compose services on Docker Desktop and Docker Engine
   - Call chat and text completions through the OpenAI-compatible API, and read the response, usage and timings
@@ -62,6 +62,21 @@ On Desktop, `model-runner.docker.internal` is a name Desktop resolves inside eve
 ```console
 curl --unix-socket $HOME/.docker/run/docker.sock \
     localhost/exp/vDD4.40/engines/v1/chat/completions …
+```
+
+```quiz
+id: api-base-url-by-place
+question: "An application in a container must reach Model Runner. What base URL, on Docker Desktop and on Docker Engine?"
+options:
+  - text: "`http://model-runner.docker.internal` on Desktop, which resolves inside every container on port 80; `http://172.17.0.1:12434` on an Engine, the default bridge's gateway where the runner publishes its port"
+    correct: true
+  - text: "`http://localhost:12434` on both, since the runner is on the host either way"
+    why: "`localhost` inside a container is the container. That URL is the one for a client on the host."
+  - text: "`http://model-runner.docker.internal:12434` on both, with Desktop and Engine resolving the name differently"
+    why: "The name is Desktop's and is served on port 80; an Engine does not resolve it at all."
+  - text: "`http://host.docker.internal:12434` on Desktop and the same on an Engine with an extra host entry"
+    why: "That name reaches the host. The documented container URL on Desktop is `model-runner.docker.internal`."
+explain: "A program on a Desktop host can also skip TCP entirely and go through Docker's own socket, with the path prefixed by `/exp/vDD4.40` - `curl --unix-socket $HOME/.docker/run/docker.sock localhost/exp/vDD4.40/engines/v1/chat/completions`. Four dialects share the port: OpenAI under `/engines/v1/`, Anthropic under `/anthropic/v1/messages`, Ollama under `/api/`, and the native model-management endpoints under `/models/`."
 ```
 
 ## A chat completion
@@ -328,6 +343,21 @@ $ curl -s http://localhost:12434/api/version
 
 `/api/tags` lists models, `/api/show` describes one, `/api/ps` shows what is loaded and when it expires (five minutes after the last request, as `docker model ps` said), and `/api/version` answers the version check Ollama clients make. The docs also list `/api/embeddings`, but this runner, v1.2.8, answered `404 page not found` for it and for `/api/embed`: make embeddings through `/engines/v1/embeddings`.
 
+```quiz
+id: api-ollama-embeddings
+question: "A tool built for Ollama calls `/api/embeddings` against Model Runner and gets `404 page not found`. What is going on?"
+options:
+  - text: "The docs list it, but this runner does not implement it - nor `/api/embed` - so embeddings have to go through `/engines/v1/embeddings`"
+    correct: true
+  - text: "Embeddings need the `options` object, and a missing one returns 404"
+    why: "A bad request would not be a 404 on the path, and the same call to the OpenAI path works."
+  - text: "The model is a completion model, so the embeddings route is hidden for it"
+    why: "The route is absent regardless of model; the lesson's embeddings work on the other path."
+  - text: "`/api/embeddings` needs `\"stream\": false`, since Ollama streams by default"
+    why: "That default is real and matters for `/api/chat`, but it does not produce a 404."
+explain: "Two other Ollama-shaped details that do work: options go in an `options` object under Ollama's own names - `num_predict` where OpenAI says `max_tokens` - and `\"stream\": false` is needed for a single JSON object because Ollama streams by default. `/api/tags`, `/api/show`, `/api/ps` and `/api/version` are all answered, the last specifically for the version check Ollama clients make."
+```
+
 ## The native endpoints
 
 The CLI itself talks to these, and so can you (the docs list `POST /models/create`, `GET /models`, and `GET` and `DELETE /models/{namespace}/{name}`):
@@ -346,6 +376,21 @@ $ curl -s http://localhost:12434/engines/status
 ```
 
 `POST /models/create` with `{"from": "ai/smollm2:360M-Q4_K_M"}` pulls, streaming progress messages such as `Using cached model: 256.35 MiB`. Anything that can reach the port can call these too, including `DELETE`: the API has no authentication.
+
+```quiz
+id: api-no-auth-delete
+question: "`curl -X DELETE http://localhost:12434/models/lab/doomed:1` returns 200 and untags the model. What does that tell you about exposing port 12434?"
+options:
+  - text: "That the API has no authentication at all: anything that can reach the port can manage models, not just ask questions"
+    correct: true
+  - text: "Nothing - DELETE is allowed only from localhost, which is why it worked"
+    why: "There is no such restriction. The port is reachable from containers over the bridge address too."
+  - text: "That management calls need the CLI's credentials, which curl inherited from the Docker config"
+    why: "No credentials were sent. The CLI simply calls the same unauthenticated endpoints."
+  - text: "That DELETE only removes a tag, so the exposure is harmless"
+    why: "Untagging is the mild case. `POST /models/create` pulls, and reaching the port is enough for all of it."
+explain: "So a runner reachable over a network answers anyone who can reach it. Put it behind TLS and a firewall, or behind a proxy that checks a key - and remember `/engines/status` will also tell a caller exactly which engines the machine has."
+```
 
 ## From containers
 

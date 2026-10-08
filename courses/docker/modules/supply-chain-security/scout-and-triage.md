@@ -456,31 +456,45 @@ solution: |
 
 ```task
 id: scout-report
-title: The same image through Docker Scout
-optional: true
+title: The same triage as a SARIF report
 goal: |
-  You need a Docker account for this one. The button below installs the Docker Scout plugin from Docker's `docker/scout-cli` image.
+  Docker Scout needs an account, so the report comes from Trivy, which this sandbox has. In
+  `/root/lab/scan`:
 
-  - log in with `docker login` in the sandbox, with a personal access token
-  - run `docker scout quickview alpine:3.19.0` and `docker scout cves alpine:3.19.0`, and compare them with Trivy's report
-  - save Scout's report of the fixable HIGH and CRITICAL vulnerabilities in `alpine:3.19.0` as SARIF, in `/root/lab/scan/scout.sarif.json`
+  - write a SARIF report of the **fixable** HIGH and CRITICAL vulnerabilities in `alpine:3.19.0`
+    to `fixable.sarif.json`
+  - write the distinct rule IDs that report raises, one per line, to `rules.txt`
 
-  `docker logout` removes the token again when you are done.
-hints:
-  - "`docker scout cves --only-fixed --only-severity critical,high --format sarif --output FILE IMAGE`."
+  SARIF is the format a code-scanning dashboard reads, which is why both scanners emit it: the
+  rules carry the vulnerability, the results carry where it was found.
+
+  With a Docker account the same report is `docker scout cves --only-fixed --only-severity
+  critical,high --format sarif --output FILE IMAGE`, and `docker scout quickview IMAGE` is the
+  summary worth comparing against Trivy's.
 setup: |
-  mkdir -p /root/lab/scan /root/.docker/cli-plugins
-  if ! docker scout version >/dev/null 2>&1; then
-    docker create --name scout-src docker/scout-cli:1.24.0 >/dev/null &&
-      docker cp -q scout-src:/docker-scout /root/.docker/cli-plugins/docker-scout
-    docker rm -f -v scout-src >/dev/null 2>&1; docker rmi docker/scout-cli:1.24.0 >/dev/null 2>&1
-  fi
-  docker scout version | grep '^version:'
+  mkdir -p /root/lab/scan
+  docker pull -q alpine:3.19.0 >/dev/null
+  trivy image -q --download-db-only
+hints:
+  - "`--format sarif --output FILE`, with `--ignore-unfixed` for the fixable ones only."
+  - "`--skip-db-update` keeps the scan to a second or two."
+  - "`jq -r '.runs[0].results[].ruleId' fixable.sarif.json | sort -u`"
 checks:
-  - name: Scout answers for your account
-    run: timeout 25 docker scout quickview alpine:3.19.0 >/dev/null 2>&1 && echo answers
-    expect: answers
-  - name: scout.sarif.json is a SARIF report with results
-    run: jq -r '"\(.version) \(.runs[0].results | length > 0)"' /root/lab/scan/scout.sarif.json
+  - name: fixable.sarif.json is SARIF 2.1.0 with results
+    run: jq -r '"\(.version) \(.runs[0].results | length > 0)"' /root/lab/scan/fixable.sarif.json
     expect: 2.1.0 true
+  - name: every result names a CVE
+    run: jq -r '[.runs[0].results[].ruleId | test("^CVE-")] | all' /root/lab/scan/fixable.sarif.json
+    expect: "true"
+  - name: rules.txt lists exactly the report's distinct rule IDs
+    run: cd /root/lab/scan && [ -f rules.txt ] && [ "$(sort -u rules.txt)" = "$(jq -r '.runs[0].results[].ruleId' fixable.sarif.json | sort -u)" ] && echo matches
+    expect: matches
+solution: |
+  cd /root/lab/scan
+  trivy image -q --skip-db-update --severity HIGH,CRITICAL --ignore-unfixed \
+    --format sarif --output fixable.sarif.json alpine:3.19.0
+  jq -r '"version=\(.version) results=\(.runs[0].results|length) rules=\(.runs[0].tool.driver.rules|length)"' fixable.sarif.json
+  jq -r '.runs[0].results[].ruleId' fixable.sarif.json | sort -u > rules.txt
+  cat rules.txt
+  cd /root
 ```

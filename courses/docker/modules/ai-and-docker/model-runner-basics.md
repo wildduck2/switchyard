@@ -2,7 +2,7 @@
 id: model-runner-basics
 title: Model Runner basics
 summary: "Docker Model Runner pulls AI models from registries like images and serves them on a local API. Install it on an Engine, read the container it runs, find and pull a small language model, look inside the store it keeps, ask the model questions three ways, and tag, remove and unload models as you would images."
-minutes: 25
+minutes: 28
 objectives:
   - Explain what Model Runner is, where it runs on Docker Desktop and on Docker Engine, and what each platform needs
   - Install the runner on an Engine and read its container, port, volume and health check
@@ -104,6 +104,21 @@ What each platform supports, from the docs:
 This sandbox is a Linux node with Docker Engine: the plugin is installed, and the model runs on the node's CPUs.
 
 > If `docker model` answers `docker: 'model' is not a docker command`, Docker cannot find the plugin. The docs' fix on a Mac is a symlink from Desktop's copy into your own plugin folder: `ln -s /Applications/Docker.app/Contents/Resources/cli-plugins/docker-model ~/.docker/cli-plugins/docker-model`.
+
+```quiz
+id: runner-where-engines-live
+question: "Where do the inference engines actually run on Docker Desktop for Mac, and where on Docker Engine for Linux?"
+options:
+  - text: "Host processes on macOS - so they can reach the GPU, sandboxed with seatbelt - and inside the `docker-model-runner` container on an Engine, which the docs call the isolation boundary"
+    correct: true
+  - text: "In a container on both, since the CLI is the same"
+    why: "The CLI is identical; what sits under it is not. On macOS and Windows the engines are host processes."
+  - text: "Host processes on both, because an engine needs direct device access either way"
+    why: "On an Engine the plugin creates a container and the engines run in it."
+  - text: "In Desktop's VM on macOS and as a systemd service on Linux"
+    why: "Neither: the point of a host process on macOS is reaching the GPU, which the VM could not do."
+explain: "The reason is hardware access, and the price is a weaker boundary - hence seatbelt (`sandbox-exec`) on macOS and Job Objects on Windows. Note also that Model Runner is off by default on Desktop, and **Enable host-side TCP support** is separate: without it the API is still reachable through Docker's socket and from containers, just not on a TCP port on the host."
+```
 
 ## The runner container
 
@@ -424,6 +439,36 @@ $ jq . /var/lib/docker/volumes/docker-model-runner-models/_data/manifests/sha256
 - **The license layer**, `application/vnd.docker.ai.license`: here the Apache License 2.0, as text.
 
 `models.json` maps each model's ID to its tags and blobs. `bundles` appears the first time the model loads: it is what the engine reads, a `config.json` and `model/model.gguf`. That file is a hard link to the GGUF blob (`ls -l` shows a link count of 2), so the bundle costs no space. The files belong to UID 994, the runner's `modelrunner` user.
+
+```quiz
+id: runner-bundle-hardlink
+question: "A model's weights appear twice in the store: as a blob under `blobs/sha256/` and as `model/model.gguf` in its bundle. Does a loaded model cost twice the disk?"
+options:
+  - text: "No: `ls -l` shows a link count of 2, so the bundle's file is a hard link to the blob and costs no extra space"
+    correct: true
+  - text: "Yes - the bundle is a decompressed copy the engine can mmap, which the blob is not"
+    why: "A GGUF layer is not compressed, and the bundle file is the same inode as the blob."
+  - text: "No, because the bundle is a symlink into the blobs directory"
+    why: "Close, but it is a hard link - which is why the link count rather than a target is what shows it."
+  - text: "Yes, until the next `docker model prune` removes the duplicate"
+    why: "There is no duplicate to remove."
+explain: "`bundles` appears the first time a model loads, and it is what the engine reads: a `config.json` and `model/model.gguf`. The files belong to UID 994, the runner's `modelrunner` user, which is why they are not yours to edit from the node."
+```
+
+```quiz
+id: runner-model-manifest
+question: "`jq` on a model's manifest shows `application/vnd.oci.image.manifest.v1+json` with a config and two layers. What follows from that?"
+options:
+  - text: "A model is an ordinary OCI artifact - only the media types are Docker's own - so any OCI registry can store and serve one"
+    correct: true
+  - text: "The model is packaged inside a runnable container image, which the runner starts"
+    why: "The layers are weights and a licence, not a filesystem. Nothing in there is runnable."
+  - text: "It is an OCI manifest in name only, since the Docker AI media types make it unreadable to a normal registry"
+    why: "A registry stores blobs by digest and does not interpret media types; that is exactly why this works."
+  - text: "The manifest is converted to a container image on pull"
+    why: "No conversion happens - it is already an OCI manifest."
+explain: "The three parts: a 375-byte config of type `application/vnd.docker.ai.model.config.v0.1+json`, holding the `format`, `quantization`, `parameters`, `architecture` and `size` that `ls` and `inspect` print; an `application/vnd.docker.ai.gguf.v3` layer of 270,590,624 bytes whose first four bytes are the letters `GGUF`; and an `application/vnd.docker.ai.license` layer, here the Apache License 2.0 as text."
+```
 
 ## Running a model
 

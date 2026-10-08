@@ -44,6 +44,11 @@ export function SandboxPage() {
   const sb = useSandbox()
   const s = sb.state
   const { nodes } = s.sandbox
+  // The terminal panel appears only once there is a terminal in it — the same condition the
+  // dock itself uses. Before that the page is one column: an empty second box beside the
+  // connect steps said nothing the steps did not.
+  const busy = s.sandbox.phase === "resetting" || s.sandbox.phase === "starting" || s.sandbox.phase === "building"
+  const showTerminal = sb.ready || (s.status === "connected" && busy)
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-3">
@@ -54,7 +59,7 @@ export function SandboxPage() {
         </p>
       </header>
 
-      <section className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+      <section className={cn("grid gap-4", showTerminal && "lg:grid-cols-[1fr_1.1fr]")}>
         <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5">
           <div className="flex items-center gap-2">
             <StatusDot tone={sb.tone} />
@@ -155,9 +160,11 @@ export function SandboxPage() {
             </details>
           )}
         </div>
-        <div className="h-[460px] overflow-hidden rounded-xl border">
-          <TerminalDock />
-        </div>
+        {showTerminal && (
+          <div className="h-[460px] overflow-hidden rounded-xl border">
+            <TerminalDock guide={false} />
+          </div>
+        )}
       </section>
 
       {s.status === "connected" && s.profiles.length > 0 && (

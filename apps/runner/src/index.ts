@@ -13,7 +13,7 @@ import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
-import { findRoot } from "@switchyard/kit/fs"
+import { findProfileRoot } from "@switchyard/kit/fs"
 import { parsePorts } from "@switchyard/kit/profile"
 import { DEFAULT_RUNNER_PORT } from "@switchyard/kit/protocol"
 import { Docker } from "./docker"
@@ -25,7 +25,7 @@ const VERSION = "0.1.0"
 
 const HELP = `Switchyard sandbox runner ${VERSION}
 
-Usage: bun run runner [options]
+Usage: bunx switchyard-runner [options]        (or "bun run runner" in a checkout)
 
 Options:
   --port <n>          port on 127.0.0.1 (default ${DEFAULT_RUNNER_PORT})
@@ -93,13 +93,13 @@ async function main() {
   const log = (s: string) => console.log(`${c.dim(new Date().toLocaleTimeString())} ${s}`)
   let profiles: ReturnType<typeof loadProfiles>
   try {
-    profiles = loadProfiles(findRoot(import.meta.dir))
+    profiles = loadProfiles(findProfileRoot(import.meta.dir))
   } catch (e) {
     console.error(c.red(`Cannot read the sandbox profiles: ${(e as Error).message}`))
     process.exit(1)
   }
   if (!profiles.size) {
-    console.error(c.red("No sandbox profiles found in sandboxes/. Run the runner from a Switchyard checkout."))
+    console.error(c.red("No sandbox profiles found in sandboxes/."))
     process.exit(1)
   }
   const overrides = {

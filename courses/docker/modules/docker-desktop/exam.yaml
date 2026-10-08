@@ -1,7 +1,7 @@
 id: docker-desktop-exam
 title: "[[docker-desktop]] exam: Docker Desktop"
 intro: |
-  The written part draws 15 questions from a pool of 28, on how Docker Desktop works, its settings and disk, file sharing, networking, built-in features, extensions, troubleshooting and backups, and you have 20 minutes. The practical part is a checklist you do on your own machine, with Docker Desktop.
+  The written part draws 15 questions from a pool of 38, on how Docker Desktop works, its licensing, installers and settings, its disk, file sharing, networking, built-in features, extensions, troubleshooting and backups, and you have 20 minutes. The practical part is a checklist you do on your own machine, with Docker Desktop.
 passPercent: 80
 minutes: 20
 draw: 15
@@ -285,6 +285,106 @@ questions:
       - docker desktop logs -S -1h -u com.docker.backend.apiproxy
     pattern: '^docker desktop logs(?=.*(-u|--unit)[ =]com\.docker\.backend\.apiproxy)(?=.*(-S|--since)[ =])( ((-u|--unit)[ =]com\.docker\.backend\.apiproxy|(-S|--since)[ =]("-1h"|''-1h''|-1h))){2}$'
     placeholder: docker desktop logs …
+
+  - id: e-free-use
+    question: "A company with 180 employees and $14 million in annual revenue wants Docker Desktop on its developers' machines. Is the free tier enough?"
+    options:
+      - "Yes: under 250 employees qualifies as a small business"
+      - text: "No. The small-business terms need fewer than 250 employees **and** less than $10 million in annual revenue, so this company needs Pro, Team or Business"
+        correct: true
+      - "Yes, as long as nobody signs in to a Docker account"
+      - "No, and Docker Engine on Linux would need the same subscription"
+    explain: "Both conditions must hold. Free use otherwise covers personal use, education and non-commercial open source. Docker Engine installed on its own carries no such terms, which is one reason servers run the Engine rather than Desktop."
+
+  - id: e-install-user-flag
+    question: "A Mac is installed from the terminal with `sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --user=alex`. What does that flag buy, and what does it cost?"
+    options:
+      - "It installs into that user's home directory instead of `/Applications`, and costs nothing"
+      - text: "It makes the privileged changes during the install so `alex` is not asked for a password on first start, but only `alex` can then run Docker Desktop on that machine"
+        correct: true
+      - "It signs `alex` in to Docker Hub automatically, and costs a seat"
+      - "It grants `alex` membership in a docker group, with no restriction on other users"
+    explain: "The privileged work it does up front is removing an old `com.docker.vmnetd`, creating the links and checking that `localhost` resolves to `127.0.0.1`. `--accept-license` similarly skips the agreement prompt, and `--admin-settings` writes an `admin-settings.json` that locks settings but requires `--allowed-org`."
+
+  - id: e-windows-install-scope
+    question: "`\"Docker Desktop Installer.exe\" install --user` versus the same command without `--user`, run as an administrator. What differs?"
+    options:
+      - "Only the Start-menu entry; both install to `C:\\Program Files\\Docker\\Docker`"
+      - text: "`--user` installs for the current user into `%LOCALAPPDATA%\\Programs\\DockerDesktop` without administrator rights; without it, an administrator installs for all users into `C:\\Program Files\\Docker\\Docker`"
+        correct: true
+      - "`--user` installs the WSL 2 backend and the other installs Hyper-V"
+      - "`--user` is a dry run that reports what an all-users install would change"
+    explain: "In an all-users install, a user who is not the installing administrator must be in the `docker-users` group to use Hyper-V or Windows containers, added with `net localgroup docker-users <user> /add`. That membership is as powerful as administrator rights. Linux containers on WSL 2 need no such group."
+
+  - id: e-linux-user-service
+    question: "On Ubuntu, which command starts Docker Desktop?"
+    options:
+      - "`sudo systemctl start docker-desktop`, since it manages a VM"
+      - text: "`systemctl --user start docker-desktop`: it runs as a systemd user service, so starting, enabling at login and stopping need no `sudo`"
+        correct: true
+      - "`sudo service docker-desktop start`, as Desktop predates systemd on Linux"
+      - "`docker desktop start`, which is the only supported way on Linux"
+    explain: "The machine needs KVM, QEMU 5.2 or later, systemd, 4 GB of RAM and GNOME, KDE or MATE; nested virtualization is not supported. Credentials on Linux are kept by `pass`, so `docker login` cannot store a password until `gpg --generate-key` and `pass init <key id>` have run."
+
+  - id: e-tcc-not-permitted
+    question: "`ls ~/Library/Group\\ Containers/group.com.docker/` on a Mac answers `Operation not permitted`. What is wrong?"
+    options:
+      - "The folder belongs to root, so the command needs `sudo`"
+      - text: "macOS privacy protection is refusing the process; the folder's own permissions would allow it, and the terminal needs Full Disk Access"
+        correct: true
+      - "Docker Desktop is running and holds an exclusive lock on the folder"
+      - "The path is wrong: settings live in `~/.docker` on a Mac"
+    explain: "`Operation not permitted` rather than `Permission denied` is the giveaway. With Full Disk Access granted in System Settings > Privacy & Security, the same command lists `settings-store.json` beside Docker Desktop's own bookkeeping, which is not meant to be edited by hand."
+
+  - id: e-two-settings-files
+    question: "You need to add a registry mirror for Docker Desktop's Engine. Which file, and why not the other one?"
+    options:
+      - "`settings-store.json`, which holds every Docker Desktop setting including the Engine's"
+      - text: "`~/.docker/daemon.json`, what Settings > Docker Engine edits and Desktop passes to `dockerd`; `settings-store.json` holds the dashboard's own settings, not Engine configuration"
+        correct: true
+      - "Either: Docker Desktop merges the two at start"
+      - "`admin-settings.json`, the only file a mirror can be set in"
+    explain: "The split runs both ways: VM settings such as memory are not in `daemon.json`, and Engine settings such as `registry-mirrors` are not in `settings-store.json`. Any key from the `dockerd` reference works in `daemon.json`, and **Apply & restart** reloads the Engine. An organization can lock both through Settings Management."
+
+  - id: e-autopause-timeout
+    question: "Resource Saver's idle timeout must be 45 seconds, which the Settings dropdown does not offer. How do you set it?"
+    options:
+      - "It cannot be done: the dropdown's values are the only ones supported"
+      - text: "Put `autoPauseTimeoutSeconds` in `settings-store.json`; any value longer than 30 seconds works, and it takes effect without a restart"
+        correct: true
+      - "Pass `--auto-pause-timeout 45` to `docker desktop start`"
+      - "Set it in `daemon.json`, which owns every timing value"
+    explain: "The default is 5 minutes, and stopping the idle VM saves 2 GB or more of host memory. The cost is on the next command that needs the VM: `docker run` wakes it and takes about 3 to 10 seconds longer, after which commands run at normal speed. Commands that run no containers, such as `docker image ls`, may be answered without waking it at all."
+
+  - id: e-wsl-resources-absent
+    question: "On Windows with the WSL 2 backend, Settings > Resources > Advanced has no CPU or memory limit. Where are those limits set?"
+    options:
+      - "In `settings-store.json`, under a `resources` object"
+      - text: "In `.wslconfig`, because the VM belongs to WSL and is shared by every distribution rather than owned by Docker Desktop"
+        correct: true
+      - "Nowhere: the WSL 2 backend always takes the whole machine"
+      - "In the `docker-desktop` distribution's own `/etc/wsl.conf`"
+    explain: "The same ownership explains Resource Saver there: it only pauses the Engine inside the `docker-desktop` distribution, saving CPU but no memory, and WSL's `autoMemoryReclaim` is what reclaims memory instead."
+
+  - id: e-update-keeps-raw
+    question: "An update to Docker Desktop is applied. What happens to your images and volumes?"
+    options:
+      - "They are exported and re-imported, so large stores make updates slow"
+      - text: "They stay: an update replaces the app and the VM image `desktop.img`, but keeps the data disk `Docker.raw`"
+        correct: true
+      - "They are deleted, which is why the docs ask you to back up before updating"
+      - "They survive only if Resource Saver is off during the update"
+    explain: "Uninstalling is the destructive operation: it removes every container, image and volume on the machine. Removing `~/.docker` afterwards also removes the CLI's `config.json`, so a CLI you keep may still name Desktop's credential helper in `credsStore` or its context in `currentContext`."
+
+  - id: e-signout-window
+    question: "How long does a Docker Desktop sign-in last?"
+    options:
+      - "Until you sign out, or the subscription lapses"
+      - text: "90 days, or 30 days of inactivity, whichever comes first"
+        correct: true
+      - "30 days, renewed on every `docker pull`"
+      - "One year, matching the personal access token's maximum lifetime"
+    explain: "Signing in unlocks subscription features such as Enhanced Container Isolation and synchronized file shares, and raises Docker Hub's pull limits - so an automatic sign-out can look like a rate-limit or feature regression rather than an expired session."
 
 practical:
   intro: Do these on your own machine, with Docker Desktop running. None of them resets or deletes your data; remove what you create.

@@ -2,7 +2,7 @@
 id: secrets-and-configs
 title: Secrets and configs
 summary: "Environment variables are the usual way to hand a password to a container, and the worst: `docker inspect` shows them, child processes inherit them, and crash reports print them. Compose can deliver secrets and configuration as files instead. Learn where they come from, where they land, which options apply to which kind, and the `_FILE` convention that lets images read them."
-minutes: 24
+minutes: 27
 objectives:
   - Explain why secrets in environment variables leak, and deliver them as files instead
   - Define secrets and configs from files, environment variables and inline content
@@ -82,6 +82,19 @@ Neither value is in the configuration. The two files differ, though, because Com
 
 ```diagram compose-secret-delivery
 A file secret is bind mounted as it is; an environment secret or inline config is copied in with the owner and mode you set.
+```
+
+```quiz
+id: secret-perms
+question: "`db_password.txt` on the host is mode 600, owned by root. The service runs as user 999 and lists the secret from `file: ./db_password.txt` with `mode: 0444`. What happens when it reads /run/secrets/db_password?"
+options:
+  - text: "Permission denied: a file secret is bind mounted with the host file's owner and mode, and `mode` is ignored"
+    correct: true
+  - text: "It reads it, because mode 0444 makes it readable by everyone"
+    why: Compose only applies mode to secrets it copies in, from environment variables; a file secret is the host file itself.
+  - text: "Compose refuses to start the service"
+    why: Compose starts it; the error only appears when the process opens the file.
+explain: "Make the host file readable to the container's user, or use an environment-sourced secret, whose owner and mode Compose sets."
 ```
 
 ### Measured: `uid` and `mode` on a file secret
@@ -173,6 +186,21 @@ is what copies the new value in.
 environment-sourced secret is the bytes of the variable and nothing more, so a bare `cat` leaves the
 next prompt on the same line.)
 
+```quiz
+id: secret-value-not-compared
+question: "You change `API_TOKEN` in your shell and run `docker compose up -d`. Compose prints `Container sec-app-1 Running` and the container still serves the old value. Is Compose wrong?"
+options:
+  - text: "No. It compares the service's configuration - image, command, ports, which secrets the service names - and none of that changed; the value was copied in when the container was created"
+    correct: true
+  - text: "Yes: an environment-sourced secret is read at every start, so Running means it failed to re-read it"
+    why: "It is copied at creation, not read at start. Nothing re-reads it while the container exists."
+  - text: "No, because secrets are bind mounted and the mount still points at the old value"
+    why: "That is how a `file:` secret behaves. An `environment:` secret is a copy Compose writes."
+  - text: "Yes, and `docker compose restart` would pick the new value up"
+    why: "A restart keeps the same container, and the copy lives in it. The container has to be replaced."
+explain: "`docker compose up -d --force-recreate app` skips the comparison, and `Recreate / Recreated / Starting / Started` is the container being replaced - which is what copies the new value in. The same holds for a copied config."
+```
+
 ## The _FILE convention
 
 An application must read the file. Many official images accept any of their password variables with `_FILE` appended, holding a path instead of a value:
@@ -192,16 +220,18 @@ secrets:
 The variable is harmless to print; the password is only in the file. For your own images, read the file at startup the same way, or support both forms as the official images do.
 
 ```quiz
-id: secret-perms
-question: "`db_password.txt` on the host is mode 600, owned by root. The service runs as user 999 and lists the secret from `file: ./db_password.txt` with `mode: 0444`. What happens when it reads /run/secrets/db_password?"
+id: file-convention-safe
+question: "Why is `POSTGRES_PASSWORD_FILE: /run/secrets/db_password` safe to leave in a Compose file that goes into Git, when `POSTGRES_PASSWORD` would not be?"
 options:
-  - text: "Permission denied: a file secret is bind mounted with the host file's owner and mode, and `mode` is ignored"
+  - text: "It holds a path, not a password; the value stays in the file the secret delivers, so the variable is harmless to print or commit"
     correct: true
-  - text: "It reads it, because mode 0444 makes it readable by everyone"
-    why: Compose only applies mode to secrets it copies in, from environment variables; a file secret is the host file itself.
-  - text: "Compose refuses to start the service"
-    why: Compose starts it; the error only appears when the process opens the file.
-explain: "Make the host file readable to the container's user, or use an environment-sourced secret, whose owner and mode Compose sets."
+  - text: "Because Compose encrypts any variable whose name ends in _FILE"
+    why: "Compose does nothing special with the name. The image is what looks for it."
+  - text: "Because the image refuses to echo a variable ending in _FILE"
+    why: "Nothing refuses to print it, and there is nothing worth hiding in a path."
+  - text: "It is not safer; the convention exists only for images that cannot read environment variables"
+    why: "Keeping the value out of the container's configuration, where `docker inspect` would show it, is the entire point."
+explain: "Many official images accept any of their password variables with `_FILE` appended. For your own images, read the file at startup the same way - or support both forms, as the official images do."
 ```
 
 ## Configs
@@ -334,6 +364,21 @@ than a single file when the file will be rewritten that way, or recreate the con
 change.
 
 Top-level `secrets` and `configs` can also be `external: true`, which in Swarm names objects created with `docker secret create`; the swarm modules use those.
+
+```quiz
+id: config-dollar-and-mode
+question: "An nginx config delivered through `content` needs the literal nginx variable `$host`, and the file arrives as `-r--r--r--` owned by root. What do you write, and can the container fix the mode?"
+options:
+  - text: "Write `$$host`, because `content` is interpolated like the rest of the file; and 0444 root-owned is the deliberate default for a copied config, since a config is not somewhere to keep state"
+    correct: true
+  - text: "Write `$host` and quote the line; the mode comes from the image's umask"
+    why: "An unescaped `$host` is interpolated away by Compose before nginx ever sees it, and the mode is Compose's default, not the image's."
+  - text: "Write `\\$host`; the mode can be changed with `chmod` inside the container"
+    why: "The escape in Compose interpolation is a doubled dollar, and a read-only copy is not yours to chmod at will."
+  - text: "Write `$${host}`, since only braced references are interpolated"
+    why: "Both forms are interpolated. Doubling the dollar is what escapes either."
+explain: "A config with no `target` lands at `/<name>` - `plain` arrived as `/plain`. And `content` and `environment` are copied in, so `mode` works on them, while a `file:` config is bind mounted as it is, exactly like a file secret."
+```
 
 ```command
 id: recreate-one
