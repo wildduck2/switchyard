@@ -337,6 +337,116 @@ questions:
       - "Virtual desktops cannot reach Docker Hub"
     explain: "The CLI and Dashboard run on the virtual desktop; the Engine does not."
 
+  - id: e-off-cloud-load
+    question: "A Build Cloud build finishes successfully, but `docker run` on your machine reports that the image is not found. Why?"
+    options:
+      - text: "The build ran on the cloud builder and its result stays there unless you ask for it with `--load` or `--push`"
+        correct: true
+      - "Build Cloud images can only run on Build Cloud"
+      - "The image was built for the wrong architecture, so the Engine hides it"
+      - "Build Cloud deletes images when the build ends"
+    explain: "Build Cloud moves the build only; containers still run on your Engine, so the image has to come back to it with `--load`, or go to a registry with `--push`."
+
+  - id: e-off-host-size
+    question: "What are the resources of an Offload cloud host, and how do you get a different size?"
+    options:
+      - "They match the CPUs and memory your Docker Desktop VM is set to"
+      - text: "4 vCPUs and 8 GiB of memory; other sizes go through Docker's sales team"
+        correct: true
+      - "8 vCPUs and 16 GiB, fixed, with no other option"
+      - "You choose per session with `docker offload start --cpus` and `--memory`"
+    explain: "`docker offload start --gpu` requests an engine with a GPU, but a host's CPU and memory are not set from the CLI."
+
+  - id: e-off-prompts
+    question: "When does the Dashboard ask an Offload user whether they are still there?"
+    options:
+      - "Only once, 5 minutes after the session starts"
+      - "Every 30 minutes, whatever the activity"
+      - text: "After 3 minutes with no activity, every 3 hours in a long session, and every hour after 8 cumulative hours in a day"
+        correct: true
+      - "Never: sessions end without a prompt"
+    explain: "The 8-hour counter resets each day. At a prompt you can choose **Ask me again later** or **Idle now**, and doing nothing lets the session go idle by itself."
+
+  - id: e-off-mounts-work
+    question: "A container runs in Docker Offload with `-v ./src:/app` and `-p 8080:80`. What happens?"
+    options:
+      - "Neither works: bind mounts and published ports need a local Engine"
+      - "The mount works, but the port is only reachable from inside the cloud environment"
+      - text: "Both work — the mount serves your local folder and `localhost:8080` answers — but every file the container reads from the mount crosses the network"
+        correct: true
+      - "The port works, and the mount silently gives an empty folder"
+    explain: "Offload keeps bind mounts and port forwarding working so the tools behave as they do locally. The cost is that the files are on your machine and the container is not, so keep mounts small and test the loop before relying on it."
+
+  - id: e-off-fair-use
+    question: "What is Docker Offload's fair use limit?"
+    options:
+      - "8 sessions per user per day, of any length"
+      - "One hour per session, with no daily total"
+      - text: "8 compute hours per named user per day, across all their sessions, after which Docker may apply session management at its discretion"
+        correct: true
+      - "There is no limit on a Business subscription"
+    explain: "It is a separate rule from idling: a session also goes idle after 3 minutes without activity, and is terminated 5 minutes after that."
+
+  - id: e-off-requirements
+    question: "What does a developer need before `docker offload start` will work?"
+    options:
+      - "Any Docker Desktop version and a personal Pro subscription"
+      - text: "Docker Desktop 4.68 or later and signed in, with a Docker Business subscription and a Docker Offload subscription for the organization"
+        correct: true
+      - "Docker Engine on Linux, with no Desktop needed"
+      - "Only an internet connection: Offload is included with Docker Desktop"
+    explain: "A developer checks for the **Docker Offload** toggle in the Dashboard's header. If it is missing, **Settings** > **Docker Offload** > **Enable Docker Offload** may be off, or an administrator has to grant access."
+
+  - id: e-off-fetch-in-build
+    question: "Why does Docker's advice for a remote Engine say to fetch large files during the build, with `ADD` or `RUN curl`, rather than copying them from your project?"
+    options:
+      - "`ADD` is cached and `COPY` is not"
+      - "Files copied from the project are deleted when the session ends"
+      - text: "A file fetched during the build travels from the internet to the cloud host directly, instead of being uploaded through your connection"
+        correct: true
+      - "`RUN curl` runs in parallel and `COPY` does not"
+    explain: "The same reasoning drives the rest of the advice: a `.dockerignore` close to your `.gitignore`, slim base images, multi-stage builds, and parallel build tools such as `make --jobs=4`."
+
+  - id: e-off-status-fields
+    question: "`docker offload status --format json` prints both `status` and `engineStatus`. What is the difference?"
+    options:
+      - "`status` is the local Engine's state and `engineStatus` the cloud one's"
+      - text: "`status` is the session's state and `engineStatus` is the cloud engine's"
+        correct: true
+      - "They are the same value under two names, kept for compatibility"
+      - "`status` is the subscription's state and `engineStatus` the session's"
+    explain: "`--format json` also works where the pretty format cannot: run with no terminal, the pretty format fails with `could not open a new TTY: open /dev/tty: device not configured` and exit status 1."
+
+  - id: e-init-templates
+    question: "Which templates does `docker init` offer, and how does it use the folder it runs in?"
+    options:
+      - "One per language it finds installed on the machine"
+      - "Three: Node, Python and Other"
+      - text: "Eight — ASP.NET Core, Go, Java, Node, PHP with Apache, Python, Rust and Other — with the platform it detects put at the top, marked `(detected)`"
+        correct: true
+      - "None: it reads the project and writes its files without asking"
+    explain: "**Other** is a general-purpose starting point, and the Java template packages the application with Maven as an uber jar."
+
+  - id: e-lr-three-ways
+    question: "What are the three ways to see a source edit in a running container?"
+    options:
+      - "Rebuild, `docker cp`, or restart the container"
+      - "Compose watch, `docker exec`, or a named volume"
+      - text: "Rebuild the image, bind-mount the source under a server that reloads itself, or use Compose watch"
+        correct: true
+      - "Only a bind mount: the other two always need a restart"
+    explain: "Compose watch copies changed files into the container, or rebuilds, per rule — so nothing is mounted, and nothing the image installed is hidden."
+
+  - id: e-lr-watch-ignore
+    question: "A Compose watch sync rule copies the project into `/app`. Why does a real Node project put `node_modules` in that rule's `ignore`?"
+    options:
+      - "Because watch cannot copy folders, only files"
+      - "Because `node_modules` is in `.dockerignore` already, so copying it would fail"
+      - text: "So the host's `node_modules` is not copied over the modules the image installed"
+        correct: true
+      - "To keep the rebuild rule from firing on every install"
+    explain: "The `rebuild` rule watches `package.json` instead, so a dependency change rebuilds the image rather than syncing files into it."
+
   - id: e-cmd-watch
     question: "The project in the current folder is already up. Start Compose watch for it without starting the services again."
     accept:
