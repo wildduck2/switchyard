@@ -43,6 +43,19 @@ export function originOk(origin: string | null, allowed: string[]): boolean {
   return !origin || LOCAL_ORIGIN.test(origin) || allowed.includes(origin.replace(/\/$/, ""))
 }
 
+/**
+ * What to tell someone whose app and runner disagree about the protocol.
+ *
+ * The two numbers say which side is behind, so the message names that side instead of telling
+ * everyone to update everything: an old runner has to be restarted, and an app older than the
+ * runner is a stale browser tab, which are opposite fixes and only one of them works.
+ */
+export function protocolAdvice(appProtocol: number): string {
+  const fix =
+    appProtocol > PROTOCOL ? 'Stop the runner and start it again with "bunx switchyard-runner@latest".' : "Reload the page to get the app this runner expects."
+  return `This runner speaks protocol ${PROTOCOL}, the app speaks ${appProtocol}. ${fix}`
+}
+
 function sameToken(a: string, b: string) {
   const x = Buffer.from(a)
   const y = Buffer.from(b)
@@ -126,13 +139,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
         return
       }
       if (m.protocol !== PROTOCOL) {
-        // Which side is behind is knowable from the two numbers, so say that rather than telling
-        // everyone to update everything: a stale browser tab and an old runner need opposite fixes.
-        const fix =
-          m.protocol > PROTOCOL
-            ? 'Stop the runner and start it again with "bunx switchyard-runner@latest".'
-            : "Reload the page to get the app this runner expects."
-        send(ws, { t: "denied", reason: `This runner speaks protocol ${PROTOCOL}, the app speaks ${m.protocol}. ${fix}` })
+        send(ws, { t: "denied", reason: protocolAdvice(m.protocol) })
         ws.close(4004, "protocol")
         return
       }
