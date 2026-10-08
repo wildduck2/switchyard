@@ -116,7 +116,8 @@ class RunnerClient {
     for (const l of this.listeners) l()
   }
   private log(line: string) {
-    this.set({ logs: [...this.state.logs.slice(-199), line] })
+    // matches what the runner replays on connect, so a page that opens mid-build keeps all of it
+    this.set({ logs: [...this.state.logs.slice(-399), line] })
   }
 
   /* ---------- pairing ---------- */
