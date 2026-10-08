@@ -2,10 +2,13 @@
 id: compose-application-model
 title: The Compose application model
 summary: Typing a `docker run` line per container stops scaling at the second container. Compose describes the whole application, its services, networks and volumes, in one `compose.yaml`, and brings it up or tears it down with one command. Learn the file, the project it becomes, and the lifecycle commands you will use every day.
-minutes: 16
+minutes: 24
 objectives:
   - Write a `compose.yaml` with services, images and published ports
+  - Read `docker compose config` to see what Compose understood
   - Explain projects, and how Compose names containers, networks and volumes
+  - Know which of `-p`, the environment, `name:` and the folder wins, and why
+  - Find a project's objects through the labels Compose writes on them
   - Run the lifecycle with `up -d`, `ps`, `logs`, `config` and `down`
   - Translate `docker run` commands into Compose services
 sources:
@@ -67,9 +70,57 @@ hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       2 seconds ago 
 - `docker compose` looks for `compose.yaml` in the current folder, then in each parent folder (older names such as `docker-compose.yml` still work).
 - `up -d` creates whatever is missing and starts everything in the background. Run it again after editing the file and Compose changes only what changed.
 
+### What Compose understood
+
+`docker compose config` prints the file back after defaults, variables and short forms have been worked out. It starts nothing, so it is the first thing to run when a file does not do what you expected:
+
+```console
+$ docker compose config
+name: hello
+services:
+  web:
+    image: nginx:alpine
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 80
+        published: "8110"
+        protocol: tcp
+networks:
+  default:
+    name: hello_default
+```
+
+The file had five lines in it. Two things appeared that nobody wrote:
+
+- **A network.** Compose adds `default` to every service that does not name one, and the `networks:` block at the bottom says it will be called `hello_default`. This is why services can reach each other by name without a `docker network create`.
+- **The port, in full.** `"8110:80"` became four fields. `target` is the port inside the container, `published` the one on the host, and `mode: ingress` is how a published port behaves in Swarm — meaningless here, but part of the same shared schema.
+
+### up is not a start button
+
+`up -d` creates what is missing, changes what has changed, and leaves the rest alone. Running it a second time on an unchanged file does almost nothing, and says so:
+
+```console
+$ docker compose up -d
+ Container hello-web-1 Running
+```
+
+Add `environment: {GREETING: hello}` to the service and run the same command. A container's environment cannot be changed after it is created, so this one cannot be reused:
+
+```console
+$ docker compose up -d
+ Container hello-web-1 Recreate
+ Container hello-web-1 Recreated
+ Container hello-web-1 Starting
+ Container hello-web-1 Started
+```
+
+`Running`, `Recreated`, `Started` — the verb in that output is Compose telling you how much it had to do. Watching it is the quickest way to notice that an edit you thought was harmless replaces a container.
+
 ## Projects and names
 
-Everything Compose creates belongs to a **project**. The project name comes from `-p` or `COMPOSE_PROJECT_NAME` if you set one, else from the `name:` key, else from the folder name. It prefixes everything:
+Everything Compose creates belongs to a **project**. The project name prefixes everything:
 
 | Object | Name |
 | --- | --- |
@@ -80,13 +131,82 @@ Everything Compose creates belongs to a **project**. The project name comes from
 ```diagram compose-model
 ```
 
-Every container also carries labels such as `com.docker.compose.project=hello` and `com.docker.compose.service=web`. Compose finds its own objects through them, and so can you:
+### Where the name comes from
 
-```sh
-docker ps --filter label=com.docker.compose.project=hello
+Four places can set it, and they are tried in this order: the `-p` flag, then `COMPOSE_PROJECT_NAME`, then the `name:` key in the file, then the name of the folder. The same service, started four ways:
+
+```console
+$ docker compose up -d
+ Container shop-web-1 Started
+$ docker compose ps --format '{{.Name}}'
+shop-web-1
 ```
 
-Setting `name:` in the file makes the names predictable, whichever folder the file lives in.
+No `name:` key, so the folder `/root/lab/m08/shop` named it. Set the environment variable and the folder stops mattering:
+
+```console
+$ COMPOSE_PROJECT_NAME=fromenv docker compose up -d
+ Container fromenv-web-1 Started
+$ COMPOSE_PROJECT_NAME=fromenv docker compose ps --format '{{.Name}}'
+fromenv-web-1
+```
+
+Now add `name: fromfile` to the file and keep the variable set. The variable still wins:
+
+```console
+$ COMPOSE_PROJECT_NAME=fromenv docker compose up -d
+ Container fromenv-web-1 Started
+```
+
+Which is worth knowing, because it is the opposite of the usual rule that the file is the truth. A `name:` key makes the project predictable wherever the file is checked out, but it does not defend against an exported variable. `-p` beats both:
+
+```console
+$ COMPOSE_PROJECT_NAME=fromenv docker compose -p fromflag up -d
+ Container fromflag-web-1 Started
+```
+
+Note also that every command after `up` needs the same answer. `docker compose ps` with the variable unset would look in the project named after the folder and report nothing running — the containers are fine, you are asking about a different project.
+
+The name is not free-form, since it becomes part of container, network and volume names:
+
+```console
+$ docker compose -p Shop_Front up -d
+invalid project name "Shop_Front": must consist only of lowercase alphanumeric characters, hyphens, and underscores as well as start with a letter or number
+```
+
+### The labels that make it a project
+
+A project is not a thing the daemon knows about. It is a set of labels Compose writes on everything it creates, and reads back to work out what belongs to what:
+
+```console
+$ docker inspect -f '{{range $k, $v := .Config.Labels}}{{$k}}={{$v}}{{println}}{{end}}' hello-web-1
+com.docker.compose.config-hash=13b7714de09f02e1d362de36afa25487b3b209f63533b12fb0063696e1a44fbe
+com.docker.compose.container-number=1
+com.docker.compose.depends_on=
+com.docker.compose.image=sha256:84dd96a0337ae0f15be81afa8c6bd99d06a514a2ab71a1503aba91ce4392ecc2
+com.docker.compose.oneoff=False
+com.docker.compose.project.config_files=/root/lab/m08/hello/compose.yaml
+com.docker.compose.project.working_dir=/root/lab/m08/hello
+com.docker.compose.project=hello
+com.docker.compose.replace=web-1
+com.docker.compose.service=web
+com.docker.compose.version=5.5.1
+maintainer=NGINX Docker Maintainers <docker-maint@nginx.com>
+```
+
+- `project`, `service` and `container-number` are the three parts of the container's name, kept separately so Compose does not have to parse the name back apart.
+- `config-hash` is a fingerprint of this service's resolved declaration. This is what `up` compares to decide between `Running` and `Recreated` above.
+- `project.config_files` and `project.working_dir` record which file this came from and where it was run, which is what `docker compose ls` reports without being told.
+- `oneoff=False` distinguishes a service container from one started by `docker compose run`, so `up` and `down` leave those alone.
+- `maintainer` is not Compose's. It came from the image, and is a reminder that these labels share one namespace with whatever the image author set.
+
+Anything you can filter on, you can find:
+
+```console
+$ docker ps --filter label=com.docker.compose.project=shop --format '{{.Names}}\t{{.Image}}'
+shop-cache-1	redis:alpine
+shop-web-1	nginx:alpine
+```
 
 ```quiz
 id: project-name
@@ -98,6 +218,39 @@ options:
   - "`compose-db-1`"
   - "`db_shop_1`"
 explain: Without `name:`, the folder name becomes the project name.
+```
+
+```quiz
+id: project-name-order
+question: 'A file contains `name: web-app`, and `COMPOSE_PROJECT_NAME=staging` is exported. What is the project called?'
+options:
+  - text: "`staging` — the environment variable is checked before the file's `name:` key"
+    correct: true
+  - "`web-app` — the file is always the source of truth"
+  - "`web-app-staging` — the two are combined"
+  - Compose refuses to start, because the two disagree
+explain: The order is `-p`, then `COMPOSE_PROJECT_NAME`, then `name:`, then the folder name. An exported variable quietly overrides the file, which is the one case where the file is not the answer.
+```
+
+### Finding the file
+
+`docker compose` looks for `compose.yaml` in the current folder, then in each parent folder, which is why it works from anywhere inside a project:
+
+```console
+$ pwd
+/root/lab/m08/hello/src/deep
+$ docker compose ps
+NAME          IMAGE          COMMAND                  SERVICE   CREATED        STATUS                  PORTS
+hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       1 second ago   Up Less than a second   0.0.0.0:8110->80/tcp, [::]:8110->80/tcp
+```
+
+The older name `docker-compose.yml` still works. If both are present, Compose says which one it took rather than guessing silently:
+
+```console
+$ docker compose config
+time="2026-10-08T11:24:45Z" level=warning msg="Found multiple config files with supported names: /root/lab/m08/both/compose.yaml, /root/lab/m08/both/docker-compose.yml"
+time="2026-10-08T11:24:45Z" level=warning msg="Using /root/lab/m08/both/compose.yaml"
+name: fromcomposeyaml
 ```
 
 ## The daily commands
@@ -113,7 +266,38 @@ explain: Without `name:`, the folder name becomes the project name.
 
 `down` leaves **named volumes and images** in place, so data survives. Lesson 4 shows how to remove them on purpose.
 
-`docker compose config` is the best debugging tool Compose has. It shows exactly what Compose understood, including the default network it added and every port in long form.
+`docker compose ls` is the one command that does not need to be run inside a project, because the labels already say where each one came from:
+
+```console
+$ docker compose ls
+NAME                STATUS              CONFIG FILES
+hello               running(1)          /root/lab/m08/hello/compose.yaml
+shop                running(2)          /root/lab/m08/shop/compose.yaml
+```
+
+`running(2)` is the number of containers, not services — a scaled service counts once per replica. Stopped projects are hidden unless asked for, which is how a project you forgot about goes unnoticed:
+
+```console
+$ docker compose stop
+$ docker compose ls --all
+NAME                STATUS              CONFIG FILES
+hello               running(1)          /root/lab/m08/hello/compose.yaml
+shop                exited(2)           /root/lab/m08/shop/compose.yaml
+```
+
+`logs` prefixes every line with the service it came from, so one command can follow a whole application:
+
+```console
+$ docker compose logs web
+web-1  | 2026/10/08 11:24:42 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1048576:1048576
+web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker processes
+web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker process 30
+web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker process 31
+web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker process 32
+web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker process 33
+```
+
+The prefix is `web-1`, the service and replica number, not the container's full name — the same shortening Compose uses in its own progress output.
 
 ```quiz
 id: down-keeps
@@ -165,6 +349,7 @@ pattern: '^docker compose logs ((-f|--follow) api|api (-f|--follow))$'
 - **Forgetting the top-level `volumes:` entry** for a named volume.
 - **Deleting containers by hand** instead of `docker compose down`, leaving the network behind.
 - **Relying on the folder name** as project name, then renaming the folder and getting a second copy of everything.
+- **An exported `COMPOSE_PROJECT_NAME`** left over from another shell, which overrides the `name:` key and quietly puts everything in the wrong project.
 ```
 
 ## Practice
