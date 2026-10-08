@@ -1,7 +1,7 @@
 ---
 id: scout-and-triage
 title: Scanning and triage
-summary: "A scanner matches the packages in an image against advisories and reports the ones known to be vulnerable. Scan with Trivy, read a report for what matters, whether a fix exists and whether the code can be reached, and fail a pipeline on what you can fix. Then record your decisions: in an ignore file with an expiry date, or as a VEX statement that other people's scanners read too. And learn when a clean report means that nothing was scanned."
+summary: "A scanner matches the packages in an image against advisories and reports the ones known to be vulnerable. Scan with Trivy, read a report for what matters, whether a fix exists and whether the code can be reached, and fail a pipeline on what you can fix. Then record your decisions: in an ignore file with an expiry date, or as a VEX statement that other people's scanners read too. Learn when a clean report means that nothing was scanned. Then take the measure of `docker scout`, whose other half is not a scanner at all."
 minutes: 25
 objectives:
   - Scan an image with Trivy and read a finding's package, severity, status and fixed version

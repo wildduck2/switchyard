@@ -1,7 +1,7 @@
 ---
 id: installing-on-linux
 title: Installing Docker Engine on Linux
-summary: "A server has no Docker Desktop: you install Docker Engine from packages and then decide who may use it. Learn the four ways to install it and which one a server should use, the steps after installing, and why putting someone in the docker group gives them root on the host."
+summary: "A server has no Docker Desktop: you install Docker Engine from packages and then decide who may use it. Learn the four ways to install it, the one option that makes the convenience script fit a server after all, the steps after installing, and why putting someone in the docker group gives them root on the host."
 minutes: 20
 objectives:
   - Install Docker Engine from Docker's apt or dnf repository, and know when the convenience script or static binaries fit

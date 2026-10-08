@@ -1,7 +1,7 @@
 ---
 id: container-lifecycle
 title: Listing, stopping, starting, and removing
-summary: "Containers move through seven states. Make five of them on purpose, list and filter them, time docker stop against nginx, sleep, --init and a trap, read the signals in docker events, send SIGHUP, restart, wait for an exit code, and clean up with rm and prune."
+summary: "Containers move through seven states. Make five of them on purpose, list and filter them, time docker stop against nginx, sleep, --init and a trap, read the signals in docker events, send SIGHUP, restart, wait for an exit code, meet the one lifecycle operation this daemon refuses, and clean up with rm and prune."
 minutes: 37
 objectives:
   - List running containers and all containers, and filter the list
