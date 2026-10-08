@@ -1,4 +1,4 @@
-import { ArrowRightIcon, BookOpenTextIcon, FileCheck2Icon, PlayIcon, TerminalSquareIcon } from "lucide-react"
+import { ArrowRightIcon, BookOpenTextIcon, CheckCircle2Icon, FileCheck2Icon, PlayIcon, TerminalSquareIcon } from "lucide-react"
 import { profiles } from "virtual:courses"
 
 import { Button } from "@/ui/button"
@@ -84,14 +84,26 @@ function CourseCard({ course }: { course: Course }) {
           {next && p.done ? ` · next: ${next.title}` : ""}
         </p>
       </div>
-      <div className="mt-auto flex flex-wrap gap-2">
-        {next && (
+      <div className="mt-auto flex flex-wrap items-center gap-2">
+        {next ? (
           <Button asChild>
             <a href={next.href}>
               {next.started ? "Continue" : p.done ? "Next lesson" : "Start the course"}
               <ArrowRightIcon />
             </a>
           </Button>
+        ) : (
+          // Nothing left to continue with. The button is where the eye goes, and leaving a gap
+          // there reads as the card having failed — but "nothing open" is also what a course whose
+          // lessons are all still being written looks like, and that one has not been finished by
+          // anybody, so it is asked of the counts rather than inferred from the missing lesson.
+          p.ready > 0 &&
+          p.done >= p.ready && (
+            <span className="flex items-center gap-1.5 text-sm font-medium text-success">
+              <CheckCircle2Icon className="size-4" />
+              Course complete
+            </span>
+          )
         )}
         <Button variant="ghost" asChild>
           <a href={`#/learn/${course.id}`}>Outline</a>
