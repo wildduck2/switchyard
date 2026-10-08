@@ -2,12 +2,13 @@
 id: brief-and-scaffold
 title: Brief and scaffold
 summary: The capstone starts the way real work does, with a short brief. Turn each requirement into a Docker decision, plan the services, networks, storage, secrets and ports before writing any YAML, then lay out the project and write the parts that are not Docker at all, the API code, the proxy configuration and the token.
-minutes: 14
+minutes: 23
 objectives:
   - Turn each requirement of a brief into a concrete Docker decision
   - Plan services, networks, volumes, secrets and published ports before writing YAML
   - Lay out a project so that secrets can never end up in a build context
   - Create a secret file that exactly one container user can read
+  - "Check an isolation claim rather than trusting it: name resolution, routing tables, context listings"
 sources:
   - title: The Compose application model
     url: https://docs.docker.com/compose/intro/compose-application-model/
@@ -81,7 +82,47 @@ Decide the shape before writing YAML. Three services:
 | `api` | `capstone/api`, built here | front, back | none | none | `api_token` | `GET /healthz` |
 | `cache` | `redis:alpine` | back | none | volume `cache-data` | none | `redis-cli ping` |
 
-The two networks are the security design. `web` and `api` share `front`; `api` and `cache` share `back`. A container can only reach names on its own networks, so `web` cannot even look up `cache`: if the proxy is ever compromised, the database is not one hop away. Making `back` internal removes its route to the outside world as well.
+The two networks are the security design. `web` and `api` share `front`; `api` and `cache` share `back`. A container can only reach names on its own networks, so `web` cannot even look up `cache`: if the proxy is ever compromised, the database is not one hop away.
+
+That is a claim worth checking on the finished stack rather than taking on trust:
+
+```console
+$ docker compose ps --format '{{.Service}} {{.Networks}}'
+api capstone_front,capstone_back
+cache capstone_back
+web capstone_front
+$ docker compose exec api python3 -c 'import socket; print(socket.gethostbyname("cache"))'
+172.20.0.2
+$ docker compose exec web getent hosts cache
+$ echo $?
+2
+$ docker compose exec web getent hosts api
+172.18.0.2        api  api
+```
+
+From `api` the name resolves; from `web` it does not resolve at all — nothing printed, exit 2, which is `getent` for "no such host". There is no address to connect to, so there is nothing for a firewall rule to allow or deny later. The daemon's own view of the two networks says the same thing from the other side:
+
+```console
+$ docker network inspect capstone_back -f '{{range .Containers}}{{.Name}} {{end}}'
+capstone-cache-1 capstone-api-1
+$ docker network inspect capstone_front -f '{{range .Containers}}{{.Name}} {{end}}'
+capstone-web-1 capstone-api-1
+```
+
+Making `back` internal removes its route to the outside world as well, which is visible as an absence in the routing table:
+
+```console
+$ docker network inspect capstone_back -f 'internal={{.Internal}}'
+internal=true
+$ docker compose exec cache ip route
+172.20.0.0/16 dev eth0 scope link  src 172.20.0.2
+$ docker compose exec api ip route
+default via 172.18.0.1 dev eth1
+172.18.0.0/16 dev eth1 scope link  src 172.18.0.2
+172.20.0.0/16 dev eth0 scope link  src 172.20.0.3
+```
+
+`cache` has one route, to its own subnet, and no `default` line: nothing to send a packet to an address off that network. `api` has a default route, on `eth1`, the `front` interface — so `api` reaches the internet and `cache` cannot, without a single firewall rule being written.
 
 ```quiz
 id: why-two-networks
@@ -110,7 +151,19 @@ explain: Networks are the firewall between services. `api` joins both because it
     └── api_token.txt     outside api/, so never in a build context
 ```
 
-The build context is `api/`, not the project root. Whatever sits in `secrets/` can never be sent to the builder, copied by a careless `COPY . .`, or baked into a layer.
+The build context is `api/`, not the project root. Whatever sits in `secrets/` can never be sent to the builder, copied by a careless `COPY . .`, or baked into a layer. Three files are all a build of `api/` is offered:
+
+```console
+$ docker build -f /tmp/ctx.Dockerfile --no-cache --progress=plain -t ctxprobe api
+#7 [3/3] RUN find /ctx -type f | sort
+#7 0.141 /ctx/.dockerignore
+#7 0.141 /ctx/Dockerfile
+#7 0.141 /ctx/app.py
+$ docker run --rm ctxprobe ls /ctx/../secrets
+ls: /ctx/../secrets: No such file or directory
+```
+
+That Dockerfile was `COPY . /ctx` followed by `RUN find /ctx -type f`, which is as greedy as a Dockerfile gets. The context is a boundary, not a filter: there is no `..` out of it, so the token is not hidden from the build, it is absent from it. `.dockerignore` is a second layer for things that *are* in the context and should not be sent, such as `__pycache__`; it is not what protects the token.
 
 ## The API
 
@@ -176,6 +229,43 @@ HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 - The `SIGTERM` handler makes `docker stop` finish in milliseconds ([[production]]).
 - The Redis host comes from `REDIS_HOST`, defaulting to the service name `cache`.
 
+Stop `cache` on the finished stack and all of that is one screen:
+
+```console
+$ docker compose stop cache
+$ docker compose ps --format '{{.Service}} {{.Status}}'
+api Up 14 seconds (healthy)
+web Up 2 minutes
+$ curl -s -w ' HTTP %{http_code}\n' localhost:8100/hits
+{"error": "cache unavailable: [Errno -5] Name has no usable address"} HTTP 503
+```
+
+The API did not crash, did not retry forever, and did not go unhealthy: it reported the dependency's state in the response that needed it, with a status code a proxy and a monitor both understand. `Name has no usable address` is the error worth recognising — with `cache` stopped there is no container on `capstone_back` for the embedded DNS to answer with, so the failure arrives as a name lookup rather than a refused connection.
+
+The `SIGTERM` handler is worth timing, because the alternative is not subtle:
+
+```console
+$ docker compose exec api sh -c 'cat /proc/1/comm'
+python
+$ docker compose stop api
+docker compose stop api: 0.23s
+$ docker inspect -f '{{.State.ExitCode}}' capstone-api-1
+0
+$ docker compose logs api --tail 1
+api-1  | SIGTERM received, shutting down
+```
+
+Against a container whose process ignores the signal:
+
+```console
+$ docker run -d --name deaf alpine:3.22 sh -c 'trap "" TERM; while true; do sleep 1; done'
+$ docker stop deaf
+docker stop deaf: 10.18s
+$ docker inspect -f '{{.State.ExitCode}}' deaf
+137
+```
+
+Ten seconds and exit 137 — the default grace period elapsed and `SIGKILL` finished the job. `0.23s` and exit `0` is what a handler buys, and it only works because `app.py` is PID 1: `/proc/1/comm` says `python`, not `sh`, so the signal reaches the program rather than a shell that will not pass it on.
 ```quiz
 id: healthz-scope
 question: Why does `/healthz` ignore whether Redis is reachable?
@@ -281,7 +371,25 @@ $ TOKEN=$(cat secrets/api_token.txt) docker compose run --rm probe
 
 A different inode — a new file — owned `999:999` with mode `444`, exactly as asked. That is the tell for which kind of secret you have. This capstone keeps `file:`, because requirement 4 says the token must never pass through an environment variable, and `environment:` would put it in the shell that runs Compose. So the host's `chown` and `chmod` are the only things that decide who can read it.
 
-So the API will run as user `10001` (Lesson 2), and the token has to be readable by that UID on the host. A token left owned by root with mode `600` would be present at `/run/secrets/api_token` and unreadable to the API — a failure that looks fine in `ls` on the host and only shows up as a `secret_loaded: false` at runtime. Owned by `10001` with mode `400`, only the API's user and root can read it.
+So the API will run as user `10001` (Lesson 2), and the token has to be readable by that UID on the host. A token left owned by root with mode `600` is present at `/run/secrets/api_token` and unreadable to the API. Worth doing once, because of how little there is to see:
+
+```console
+$ chown 0:0 secrets/api_token.txt && chmod 600 secrets/api_token.txt
+$ ls -l secrets/api_token.txt
+-rw-------    1 root     root            41 Oct  8 12:29 secrets/api_token.txt
+$ docker compose up -d --force-recreate api
+$ docker inspect -f '{{.State.Health.Status}}' capstone-api-1
+healthy
+$ curl -s localhost:8100/healthz
+{"status": "ok", "secret_loaded": false}
+$ docker compose exec api sh -c 'ls -l /run/secrets/api_token; cat /run/secrets/api_token'
+-rw-------    1 root     root            41 Oct  8 12:29 /run/secrets/api_token
+cat: can't open '/run/secrets/api_token': Permission denied
+```
+
+`-rw------- root root` is what a careful person's `ls` looks like, and the container is **healthy**: Docker is checking that the process answers, which it does. The file is there, the right size, the right mode, and the API cannot open it. The only thing anywhere that says so is the `secret_loaded: false` the application chose to report — which is the argument for a health endpoint that names its own preconditions rather than returning a bare `ok`.
+
+Owned by `10001` with mode `400`, only the API's user and root can read it, and the same request answers `"secret_loaded": true`.
 
 ```command
 id: chown-token
@@ -322,7 +430,8 @@ explain: "The same inode appears on both sides, so there is one file, not a copy
 - **One flat network**, so the proxy can reach the database directly.
 - **Tokens in `environment:`**, where `docker inspect` and every child process can read them.
 - **Secrets inside the build context**, one `COPY . .` away from an image layer.
-- **A secret file the container user cannot read**, which looks fine on the host and fails only at runtime.
+- **A secret file the container user cannot read**, which looks fine on the host, leaves the container `healthy`, and
+  fails only as whatever the application chooses to report.
 ```
 
 ## Practice
