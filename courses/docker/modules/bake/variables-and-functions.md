@@ -2,7 +2,7 @@
 id: variables-and-functions
 title: Variables and functions
 summary: "A Bake file with fixed tags builds one version. Learn how `variable` blocks take their value from a default, a later file, the environment or `--var`, how types and `validation` blocks catch bad values before a build starts, and how built-in and your own functions turn one version number into every tag you push."
-minutes: 14
+minutes: 24
 objectives:
   - Declare variables with defaults, and use them in tags, arguments and labels
   - Set a variable from `--var`, the environment or an override file, and know which one wins
@@ -71,7 +71,18 @@ VARIABLE  TYPE  VALUE  DESCRIPTION
 TAG             dev    Image tag
 ```
 
-With a `type`, the TYPE column says `bool`, `number` or `list of string`.
+With a `type`, the TYPE column fills in:
+
+```console
+$ docker buildx bake --list variables
+VARIABLE     TYPE            VALUE             DESCRIPTION
+PLATFORMS    list of string  ["linux/amd64"]   Platforms to build
+PUSH_LATEST  bool            false             Also tag latest
+RETRIES      number          3                 How many times to retry
+TAG                          dev               Image tag
+```
+
+Sorted by name, with the value as it stands for this invocation rather than the default — so running it with `TAG=1.2.0` in the environment shows `1.2.0`. `TAG` has an empty TYPE because its block has no `type`; the type is inferred from the default and not reported.
 
 ## Which value wins
 
@@ -86,21 +97,54 @@ A variable takes the first of these that sets it:
 
 The override file can set a variable with a bare `TAG = "mine"` line, or with a second `variable "TAG"` block. Either way the environment still beats it, and `--var` beats both:
 
-```console
-$ TAG=env docker buildx bake --var TAG=flag --print app 2>/dev/null | jq -c .target.app.tags
-["app:flag"]
-```
-
 ```diagram bake-variables
 ```
 
-Three things about the environment catch people out:
+```console
+$ cat docker-bake.override.hcl
+TAG = "mine"
+$ docker buildx bake --print app | jq -c .target.app.tags
+["app:mine"]
+$ TAG=env docker buildx bake --print app | jq -c .target.app.tags
+["app:env"]
+$ TAG=env docker buildx bake --var TAG=flag --print app | jq -c .target.app.tags
+["app:flag"]
+```
 
-- **Names match exactly.** `tag=9` does not set `TAG`.
-- **Empty counts as set.** `TAG=` gives `["app:"]`, not the default.
-- **Every name is looked up.** A variable called `HOME`, `USER` or `PATH` takes the shell's value, `/root` for `HOME` in the sandbox. Give your variables names no shell uses.
+The file beats the default, the environment beats the file, the flag beats the environment. Three things about the environment catch people out, and each is one line:
 
-`--var` with a name no variable has is ignored without a word, so a typo there builds with the default.
+```console
+$ tag=9 docker buildx bake --print app | jq -c .target.app.tags
+["app:dev"]
+$ TAG= docker buildx bake --print app | jq -c .target.app.tags
+["app:"]
+$ docker buildx bake --var NOPE=x --print app | jq -c .target.app.tags
+["app:dev"]
+```
+
+- **Names match exactly.** `tag=9` left the default alone.
+- **Empty counts as set.** `TAG=` produced `app:` — a tag with no tag — rather than falling back to `dev`. In CI, `TAG=$(git describe)` on a repository with no tags does exactly this.
+- **`--var` with a name no variable has is ignored**, with no warning and exit 0, so a typo in a flag builds with the default and nothing tells you.
+
+And the one that is hardest to debug, because the file looks right: **every name is looked up in the environment**, including names the shell already uses.
+
+```console
+$ cat home.hcl
+variable "HOME" {
+  default = "unset"
+}
+
+target "app" {
+  context = "app"
+  args    = { WHERE = HOME }
+}
+$ docker buildx bake -f home.hcl --print app | jq -c .target.app.args
+{"WHERE":"/root"}
+$ echo "$HOME"
+/root
+```
+
+The default `unset` never appears. Give variables names no shell uses — a prefix is enough.
 
 ```quiz
 id: which-wins
@@ -137,11 +181,19 @@ target "app" {
 ```
 
 ```console
+$ PUSH_LATEST=1 docker buildx bake --print app | jq -c .target.app.tags
+["app:latest"]
 $ PUSH_LATEST=yes docker buildx bake --print app
-ERROR: docker-bake.hcl:1,24-24: Invalid value; failed to parse PUSH_LATEST as bool: strconv.ParseBool: parsing "yes": invalid syntax
-$ PLATFORMS=linux/amd64,linux/arm64 docker buildx bake --print app 2>/dev/null | jq -c .target.app.platforms
+ERROR: docker-bake.hcl:6,24-24: Invalid value; failed to parse PUSH_LATEST as bool: strconv.ParseBool: parsing "yes": invalid syntax
+$ RETRIES=many docker buildx bake --print app
+ERROR: docker-bake.hcl:12,20-20: Invalid value; failed to parse RETRIES as number: strconv.ParseFloat: parsing "many": invalid syntax
+$ PLATFORMS=linux/amd64,linux/arm64 docker buildx bake --print app | jq -c .target.app.platforms
 ["linux/amd64","linux/arm64"]
+$ PLATFORMS='["linux/amd64"]' docker buildx bake --print app
+ERROR: docker-bake.hcl:18,22-22: Invalid value; failed to convert variable PLATFORMS from CSV: failed to parse ["linux/amd64"] as CSV: parse error on line 1, column 2: bare " in non-quoted-field
 ```
+
+`1` is accepted as `true` and `yes` is not, because Bake hands the string to Go's `strconv.ParseBool`, whose vocabulary is `1 t T TRUE true True 0 f F FALSE false False` and nothing else. The error names the function, which is the quickest way to know what a type will accept: `ParseBool` and `ParseFloat` are documented in Go, not in Bake. And a list is **CSV**, in so many words — `["a"]` fails in the CSV parser at column 2, on the quote.
 
 | `type` | From the environment |
 | --- | --- |
@@ -150,7 +202,16 @@ $ PLATFORMS=linux/amd64,linux/arm64 docker buildx bake --print app 2>/dev/null |
 | `number` | a number, or `failed to parse … as number` |
 | `list(string)` | comma-separated: `a,b`, not JSON |
 
-A list default **needs** `type = list(string)` before the environment can set it. Without one Bake stops with `unsupported type tuple for variable PLATFORMS`.
+A list default **needs** `type = list(string)` before the environment can set it:
+
+```console
+$ PLATFORMS=linux/amd64,linux/arm64 docker buildx bake -f notype.hcl --print app
+ERROR: notype.hcl:1,22-22: Invalid value; unsupported type tuple for variable PLATFORMS
+$ docker buildx bake -f notype.hcl --print app | jq -c .target.app.platforms
+["linux/amd64"]
+```
+
+The same file is fine until the environment touches it, which is the worst version of this bug: it works on your machine and stops in CI, where `PLATFORMS` is set.
 
 ```quiz
 id: list-type
@@ -185,7 +246,24 @@ $ TAG=1.2.3 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
 ["app:1.2.3"]
 ```
 
-`can(…)` is true when the expression inside has no error, so `can(regex(…))` asks "does it match". A variable can have several `validation` blocks, and Bake reports every one that fails.
+`can(…)` is true when the expression inside has no error, so `can(regex(…))` asks "does it match".
+
+A variable can have several `validation` blocks. Bake reports the **first** that fails and counts the others rather than listing them — three blocks checking that a tag is non-empty, lowercase and free of spaces:
+
+```console
+$ TAG="Big Tag" docker buildx bake -f val.hcl --print app
+ERROR: val.hcl:8,21-38: Validation failed; TAG must be lowercase., and 1 other diagnostic(s)
+$ TAG="Big" docker buildx bake -f val.hcl --print app
+ERROR: val.hcl:8,21-38: Validation failed; TAG must be lowercase.
+$ TAG= docker buildx bake -f val.hcl --print app
+ERROR: val.hcl:4,21-30: Validation failed; TAG must not be empty.
+$ TAG=ok docker buildx bake -f val.hcl --print app | jq -c .target.app.tags
+["app:ok"]
+```
+
+`Big Tag` breaks two rules and the message mentions one, with `and 1 other diagnostic(s)` standing in for the rest. So after fixing what a validation error names, expect the next one — and write each `error_message` so that it is useful on its own, since it may be the only one shown.
+
+A condition can only use functions Bake has. `strcontains`, which Terraform's HCL provides, is not among them: `Call to unknown function; There is no function named "strcontains".` `replace(TAG, " ", "")` compared against `TAG` does the same job with what is available.
 
 ## Expressions
 
@@ -223,7 +301,19 @@ $ VERSION=2.0.1 docker buildx bake --print app 2>/dev/null | jq -c .target.app.t
 ["app:2.0.1","app:2"]
 ```
 
-An argument whose value is `null` is left out, so `EXTRA = null` passes no `EXTRA` at all and the Dockerfile's own default applies. A name that is not a variable stops Bake: `Unknown variable; There is no variable named "NOPE".`
+An argument whose value is `null` is left out, so `EXTRA = null` passes no `EXTRA` at all and the Dockerfile's own default applies:
+
+```console
+$ docker buildx bake -f nul.hcl --print app | jq -c .target.app.args
+{"MSG":"set"}
+```
+
+`EXTRA` is not in the result — not an empty string, not `null`, absent. A name that is not a variable stops Bake instead:
+
+```console
+$ docker buildx bake -f nope.hcl --print app
+ERROR: nope.hcl:3,21-25: Unknown variable; There is no variable named "NOPE"., and 1 other diagnostic(s)
+```
 
 ## Built-in functions
 
@@ -239,6 +329,34 @@ Bake has dozens of built-in functions. These cover most tag and label work:
 | `equal`, `notequal` | `notequal("", REGISTRY)` | `true` when a registry is set |
 | `timestamp`, `formatdate` | `formatdate("YYYY-MM-DD", timestamp())` | `"2026-09-28"` |
 | `sha256`, `substr` | `substr(sha256("x"), 0, 8)` | `"2d711642"` |
+
+Every row of that table, as one target's build arguments, so none of it has to be taken on trust:
+
+```console
+$ docker buildx bake -f fn.hcl --print app | jq -r '.target.app.args | to_entries[] | "\(.key) = \(.value)"'
+CONCAT = a,b
+DATE = 2026-10-08
+EQUAL = true
+JOIN = 1.4
+LENGTH = 3
+LOWER = abc
+NOTEQUAL = false
+REGEX = 1,4
+REPLACE = a_b_c
+SHA = 2d711642
+SLICE = a,b
+TRIMPREFIX = 1.4.2
+UPPER = ABC
+```
+
+Two notes on reading that. `NOTEQUAL` is `false` because `REGISTRY` defaults to `""`, which is the idiom's whole point — `notequal("", REGISTRY)` is a "has a registry been set" test, and it flips when one is:
+
+```console
+$ REGISTRY=localhost:5000 docker buildx bake -f fn.hcl --print app | jq -r .target.app.args.NOTEQUAL
+true
+```
+
+And `DATE` comes from `timestamp()`, which is evaluated when Bake runs, so it is the build's date and it changes every day. A tag built from it is never cache-stable; that is usually what a date label is for and never what a cache key wants.
 
 ## Your own functions
 
@@ -279,7 +397,31 @@ ERROR: docker-bake.hcl:17,13-18: Error in function call; Call to function "tags"
 - **`and 2 other diagnostic(s)`** is Bake saying it stopped reporting: `tags` calls `semver` three times, so the same failure happened three times, and only the first is spelled out.
 
 
-`variadic_params = rest` collects any further arguments into a list, so `tagall("app", "1", "latest")` can take as many tags as it is given. A function can use variables and other functions. It cannot read a target: `target.app.context` inside one fails with `ERROR: docker-bake.hcl:3,12-30: Invalid expression; variable "target" does not exist: undefined`. Functions are evaluated before targets exist, so a function takes what it needs as a parameter.
+`variadic_params = rest` collects any further arguments into a list, so one function takes as many tags as it is given:
+
+```hcl
+function "tagall" {
+  params          = [name]
+  variadic_params = rest
+  result          = [for t in rest : "${name}:${t}"]
+}
+```
+
+```console
+$ docker buildx bake -f var.hcl --print one many none | jq -c '[.target | to_entries[] | {(.key): .value.tags}]'
+[{"many":["app:1","app:1.4","app:1.4.2","app:latest"]},{"none":null},{"one":["app:1"]}]
+```
+
+One, four, or none: `tagall("app")` with nothing variadic gives `null` rather than `[]`, and a target with `tags: null` builds an untagged image rather than failing. Worth a `length(rest) > 0` check if the call is generated.
+
+A function can use variables and other functions. It cannot read a target:
+
+```console
+$ docker buildx bake -f ft.hcl --print app
+ERROR: ft.hcl:3,12-30: Invalid expression; variable "target" does not exist: undefined
+```
+
+Functions are evaluated before targets exist — `target` is not a thing yet, which is why the message calls it an undefined variable rather than an unknown target. A function takes what it needs as a parameter.
 
 Bake also sets two variables of its own:
 
