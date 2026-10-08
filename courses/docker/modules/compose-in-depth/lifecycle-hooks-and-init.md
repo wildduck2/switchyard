@@ -2,7 +2,7 @@
 id: lifecycle-hooks-and-init
 title: Lifecycle hooks and init services
 summary: "Some work belongs just before or just after a service runs: create a schema, fill a volume, tell a load balancer a container is leaving. Compose has two tools for it. An init service is a container that runs to completion before others start; lifecycle hooks run commands inside a service's container right after it starts and right before Compose stops it. Learn both, and what happens when either fails."
-minutes: 26
+minutes: 29
 objectives:
   - Run a one-shot init service before others with `service_completed_successfully`
   - Run commands in a container after it starts and before it stops with `post_start` and `pre_stop`
@@ -159,6 +159,36 @@ waited on it unstarted, while a failing `post_start` leaves the service up and t
 unrun. Work the application cannot start without belongs in an init service; a hook's script still
 has to handle its own errors, because nothing retries it.
 
+```quiz
+id: hook-stdout-nowhere
+question: "A `post_start` hook fails and you want to see what it printed. `docker compose logs` is empty. Where is the output?"
+options:
+  - text: "On Compose's own line, after the status: `app hook exited with status 4: on the hook stdout` - and only there, because the container's log stream never sees it"
+    correct: true
+  - text: "In the container's log, but only with `--no-log-prefix`"
+    why: "The prefix is cosmetic. The hook's output is not in the log stream at all."
+  - text: "In `docker inspect`, under the hook's execution record"
+    why: "There is no such record; hooks belong to Compose and leave nothing in the container's inspect output."
+  - text: "Discarded: hook output is never shown anywhere"
+    why: "It is shown once, inline, as part of the failure message - which is easy to scroll past."
+explain: "So a hook's diagnostics have to be captured where you will find them later: write to a file in a volume, or to a service the hook can reach. The one line Compose prints is the only copy."
+```
+
+```quiz
+id: hook-failure-leaves-running
+question: "A service has three `post_start` hooks and the first exits 4. What is the state afterwards?"
+options:
+  - text: "The service is running, `up` returned 1, and the second and third hooks never ran"
+    correct: true
+  - text: "The service is stopped, since a failed hook aborts the container"
+    why: "`docker compose ps` reports it `running`. A failing hook fails the command, not the container."
+  - text: "The service is running, `up` returned 0, and the remaining hooks ran anyway"
+    why: "Three runs returned 1 every time, and the same file with `exit 0` returned 0 - so the status is the hook's."
+  - text: "The service is running and the remaining hooks ran, because hooks are independent"
+    why: "A breadcrumb file showed only the first hook ran; a failure stops the ones after it."
+explain: "That is the real difference from an init service. A failing init service leaves everything that waited on it unstarted; a failing `post_start` leaves the service up with the rest of its hooks unrun. Work the application cannot start without belongs in an init service, and a hook's script has to handle its own errors, because nothing retries it."
+```
+
 ### The table, run
 
 Each row below is one command against a service whose `post_start` and `pre_stop` each append a line
@@ -261,6 +291,21 @@ options:
   - text: "In a `pre_stop` hook of the previous container"
     why: pre_stop does not run when a container crashes or is stopped with docker stop, and it does not run at all on the first start.
 explain: "Work the main process depends on at startup goes in an init service. Hooks are for work that needs the container running."
+```
+
+```quiz
+id: restart-policy-no-hooks
+question: "You want to check whether the Engine's `restart: always` runs a service's hooks, so you `docker kill` the container. Nothing restarts. What went wrong with the test?"
+options:
+  - text: "The Engine does not restart a container the user stopped or killed, so the policy never fired; the process has to exit on its own for the test to mean anything"
+    correct: true
+  - text: "`restart: always` is a Compose-only key that the Engine ignores"
+    why: "It is a real Engine restart policy - `RestartCount` reaches 3 once the process exits by itself."
+  - text: "The kill succeeded, so the policy correctly treated the container as healthy"
+    why: "Health has no part in it. The distinction is who stopped the container."
+  - text: "Nothing: no restart is the right answer, and it proves the policy runs no hooks"
+    why: "It proves nothing about hooks, because no restart happened at all."
+explain: "With a command that sleeps and then exits 7, `RestartCount` reaches 3 and the log shows `main-process started` each time with no `post_start ran` beside it: an Engine restart runs no hooks. The same holds for `docker stop` and `docker kill`, which printed nothing - hooks belong to Compose, so never make a hook the only thing that keeps data safe."
 ```
 
 ## Practice
