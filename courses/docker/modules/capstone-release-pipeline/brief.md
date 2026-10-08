@@ -2,7 +2,7 @@
 id: brief
 title: Brief
 summary: "The second capstone ships a small Go service to a three-node swarm the way a team does it every week: one Bake command builds it for two platforms with an SBOM and provenance, a registry on the swarm stores it, cosign signs it, a gate refuses anything unsigned or vulnerable, and the stack runs the digest with updates that drop no request. Read the brief, map each requirement to the module that taught it, plan the registry and the keys, and scaffold the project."
-minutes: 16
+minutes: 24
 objectives:
   - Turn each requirement of a release brief into a Docker decision
   - Plan where the registry runs and where its data lives on a swarm
@@ -76,7 +76,34 @@ A service's task can start on any node, and a named volume belongs to the node i
 
 ### Why 127.0.0.1:5000 works on every node
 
-`--publish 5000:5000` puts the registry on the **routing mesh**: every node of the swarm listens on port 5000 and forwards to the registry's task, wherever it runs. So `127.0.0.1:5000` is the registry from node1, node2 and node3 alike, and each Engine pulls from it when a task of `status` starts there. Docker also treats registries on `127.0.0.0/8` as local and talks plain HTTP to them, so no certificate is needed. That same exception is why the name is `127.0.0.1:5000` and not `node1:5000`: an Engine would refuse `node1:5000` over HTTP unless every node listed it in `insecure-registries`.
+`--publish 5000:5000` puts the registry on the **routing mesh**: every node of the swarm listens on port 5000 and forwards to the registry's task, wherever it runs. The service says which mode it is published in:
+
+```console
+$ docker service inspect registry --format '{{json .Endpoint.Ports}}' | jq -c '.[]'
+{"Protocol":"tcp","TargetPort":5000,"PublishedPort":5000,"PublishMode":"ingress"}
+```
+
+`ingress` is the routing mesh. So `127.0.0.1:5000` is the registry from node1, node2 and node3 alike, and each Engine pulls from it when a task of `status` starts there.
+
+Docker also treats registries on `127.0.0.0/8` as local and talks plain HTTP to them, so no certificate is needed. Every Engine carries that exception, and will say so:
+
+```console
+$ docker info -f '{{json .RegistryConfig.InsecureRegistryCIDRs}}'
+["::1/128","127.0.0.0/8"]
+```
+
+That exception is why the name is `127.0.0.1:5000` and not `node1:5000`. Both reach the same registry through the same mesh; only one of them is allowed to do it over HTTP:
+
+```console
+$ docker pull -q node1:5000/does-not-exist
+Error response from daemon: failed to resolve reference "node1:5000/does-not-exist:latest": failed to do request: Head "https://node1:5000/v2/does-not-exist/manifests/latest": http: server gave HTTP response to HTTPS client
+$ docker pull -q 127.0.0.1:5000/does-not-exist
+Error response from daemon: failed to resolve reference "127.0.0.1:5000/does-not-exist:latest": 127.0.0.1:5000/does-not-exist:latest: not found
+```
+
+Read the two errors against each other. Under the host name the Engine never got as far as asking a question: it dialled `https://`, got an HTTP answer, and stopped. Under `127.0.0.1` it spoke HTTP, asked, and was told the image is not there — `not found` is the registry answering. The same pair from node2 gives the same pair of messages, so this is not something about node1: it is every Engine applying the same rule to the name it was given.
+
+Either name would work with `insecure-registries` in each node's `daemon.json`, which is three files to keep in step for no gain. `127.0.0.1:5000` needs nothing.
 
 ```quiz
 id: registry-constraint
@@ -108,7 +135,32 @@ explain: "A named volume is local to its node. Storage every node can reach, suc
 └── watch.sh              Lesson 6
 ```
 
-The Bake file names `app/` as the context, so the builder never receives the private key, the stack file or anything else in `/root/lab/release`: they are not in the context, so no `COPY` can put them in an image.
+The Bake file names `app/` as the context, so the builder never receives the private key, the stack file or anything else in `/root/lab/release`: they are not in the context, so no `COPY` can put them in an image. That is worth proving rather than believing, with the greediest Dockerfile there is:
+
+```dockerfile
+FROM alpine:3.22
+COPY . /everything
+RUN ls -1R /everything
+```
+
+```console
+$ ls -1 /root/lab/release
+app
+cosign.key
+cosign.pub
+offline.json
+$ docker build -f /tmp/greedy.Dockerfile --no-cache -t greedy app
+#7 [3/3] RUN ls -1R /everything
+#7 0.091 /everything:
+#7 0.091 go.mod
+#7 0.091 main.go
+$ docker run --rm greedy ls /everything/cosign.key
+ls: /everything/cosign.key: No such file or directory
+```
+
+`COPY . /everything` took everything it was offered, and what it was offered was two files. The key is one directory up, which is one directory too far: a context is a boundary the Dockerfile cannot reach past, and `..` in a `COPY` path is an error rather than a way out. This is the reason the keys live beside `app/` and not inside it — not a convention, a mechanism.
+
+(The build above passes `-f` because `app/Dockerfile` is the next lesson's work. Keeping the Dockerfile in the context is the normal arrangement; BuildKit sends it separately either way.)
 
 ## The service
 
@@ -266,7 +318,16 @@ overall progress: 1 out of 1 tasks
 verify: Service g507hxx1g5tj3nufid6v2tz1n converged
 ```
 
-The first line is the service's ID; `registry` is the name you will use instead. Then `docker service create` follows the task until the service **converges**, which is not the same as "started": after the task reports `running`, Docker watches it for five more seconds to be sure it stays that way, counting down through `verify: Waiting 5 seconds to verify that tasks are stable...`. A task that crashes in that window is restarted and the count begins again, so a command that returns `converged` has told you something a bare `started` would not. Add `-d` and it returns as soon as the request is accepted, printing the ID alone — which is what a script wants, as long as the script checks afterwards.
+The first line is the service's ID; `registry` is the name you will use instead. Then `docker service create` follows the task until the service **converges**, which is not the same as "started": after the task reports `running`, Docker watches it for five more seconds to be sure it stays that way, counting down through `verify: Waiting 5 seconds to verify that tasks are stable...`. A task that crashes in that window is restarted and the count begins again, so a command that returns `converged` has told you something a bare `started` would not. Add `-d` and it returns as soon as the request is accepted, printing the ID alone:
+
+```console
+$ docker service create -d --name probe --constraint node.hostname==node1 alpine:3.22 sleep 600
+v6tb3yo6tha64bv5qrseu8axf
+$ docker service ls --filter name=probe --format '{{.Name}} {{.Replicas}}'
+probe 0/1
+```
+
+One line, and `0/1` the moment after: the service exists, the task has not started. That is what a script wants, as long as the script then waits for something — `docker service ps` reaching `Running`, or the health check the service publishes. A script that takes `-d` as "deployed" is a script that reports success before anything is serving.
 
 - **`docker volume create registry`** on node1 creates the volume where the registry will run. `--mount type=volume` would also create it on first use; creating it first makes the plan visible.
 - **`--constraint node.hostname==node1`** lets the scheduler place the task only on the node whose host name is `node1`.
@@ -290,6 +351,7 @@ node3 200
 - **The private key inside the build context**, one `COPY . .` away from an image.
 - **Signing with the default configuration in a private network**, which tries to publish every signature to a public log.
 - **A service that ignores SIGTERM.** It is killed after its grace period, and its requests in flight fail with it.
+- **Reading `-d`'s output as "deployed".** It means the request was accepted; `docker service ls` says `0/1` straight after.
 ```
 
 ## Practice
