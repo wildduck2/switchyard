@@ -2,7 +2,7 @@
 id: harden-and-limit
 title: Harden and limit
 summary: Apply everything from [[security]] and [[production]] to all three services at once. A shared block of defaults makes every container read-only, capability-free, unable to gain privileges, limited, log-rotated and restarted on failure. Then work through the two exceptions that real images force on you, nginx's master process and Redis's entrypoint, and fix each one the narrowest possible way.
-minutes: 16
+minutes: 25
 objectives:
   - Share hardening defaults between services with an extension field and a YAML merge
   - Give each service only the capabilities and writable paths it really needs
@@ -61,7 +61,58 @@ services:
     ...
 ```
 
-`<<: *hardening` copies the anchored keys into the service. The merge is shallow: a service that sets its own `security_opt` **replaces** the whole list rather than adding to it. `docker compose config` shows the result after merging, which is the version to review.
+`<<: *hardening` copies the anchored keys into the service. `docker compose config` resolves the anchor and shows each service with the keys written out, which is the version to review:
+
+```console
+$ docker compose config | head -20
+name: capstone
+services:
+  api:
+    build:
+      context: /root/lab/m12/api
+      dockerfile: Dockerfile
+    cap_drop:
+      - ALL
+    cpus: 0.5
+    depends_on:
+      cache:
+        condition: service_healthy
+        required: true
+    environment:
+      REDIS_HOST: cache
+    image: capstone/api:1.0.0
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+```
+
+`mem_limit: 128m` comes out as `mem_limit: "134217728"`, and `depends_on` grows a `required: true` — resolving is also normalizing. The `x-hardening` block is still in the output, further down:
+
+```console
+$ docker compose config | grep -n x-hardening
+120:x-hardening:
+```
+
+Compose does not act on `x-` keys, but it does not drop them either: they come back in the resolved file for whatever else reads it. So `config` is not a way to check that an anchor was used — the keys appearing inside each service is.
+
+The merge is shallow, and this is the part that catches people. Give `web` its own `security_opt` as well as the merged one:
+
+```yaml
+  web:
+    <<: *hardening
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt:
+      - apparmor:unconfined
+```
+
+```console
+$ docker compose config --format json | jq -c '.services.web.security_opt, .services.api.security_opt'
+["apparmor:unconfined"]
+["no-new-privileges:true"]
+```
+
+One list, not two. `web` lost `no-new-privileges:true` by writing a line that looks like it adds to the defaults, and nothing warned about it — the stack comes up, one service quietly less hardened than the rest. A merge key replaces whole values, so any key a service sets itself has to repeat whatever it still wants from the block.
 
 | Setting | Why | Module |
 | --- | --- | --- |
@@ -119,7 +170,28 @@ $ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:tr
 nginx: [emerg] chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
 ```
 
-The directory can be created now, but not given away. nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users — and `cap_drop: [ALL]` took all three. Note what is *not* on the list: port 80 needs nothing, because Docker lets unprivileged processes bind low ports inside a container's own network namespace.
+The directory can be created now, but not given away. nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users — and `cap_drop: [ALL]` took all three. Note what is *not* on the list: port 80 needs nothing. A server with no capabilities at all, not running as root, binds it:
+
+```console
+$ docker run -d --name lowport --cap-drop ALL --user 10001 -p 8112:80 python:3.13-alpine python -m http.server 80
+$ docker exec lowport sh -c 'grep -E "^Cap(Eff|Prm)" /proc/self/status; id -u'
+CapPrm:	0000000000000000
+CapEff:	0000000000000000
+10001
+$ docker exec lowport netstat -ltn | grep ':80'
+tcp        0      0 0.0.0.0:80              0.0.0.0:*               LISTEN
+$ curl -s -o /dev/null -w '%{http_code}\n' localhost:8112/
+200
+```
+
+Both capability sets are empty, the process is UID 10001, and it is listening on 80. The reason is one kernel setting, which Docker lowers inside every container's network namespace:
+
+```console
+$ docker run --rm --cap-drop ALL alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start
+0
+```
+
+Zero, so no port is privileged in there. On the host that setting is 1024, which is why the same program needs `NET_BIND_SERVICE` outside a container and nothing inside one. Adding `NET_BIND_SERVICE` to a `cap_add` list is a common and harmless mistake; it is simply never the reason a container cannot listen.
 
 Two errors, two fixes, both named by the message itself:
 
@@ -147,11 +219,35 @@ Two errors, two fixes, both named by the message itself:
 
 With the defaults alone, `cache` starts and then stops:
 
-```text
-1:M 27 Sep 2026 17:54:11.722 # Can't open or create append-only dir appendonlydir: Permission denied
+```console
+$ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  -v cache-data:/data redis:alpine redis-server --appendonly yes
+1:M 08 Oct 2026 12:18:21.777 * Server initialized
+1:M 08 Oct 2026 12:18:21.777 # Can't open or create append-only dir appendonlydir: Permission denied
+$ echo $?
+1
 ```
 
-The `redis` image's entrypoint starts as root, fixes the ownership of `/data`, then switches to the `redis` user, but only when it has the `SETUID` and `SETGID` capabilities. Without them it carries on as root, and root without capabilities has no `DAC_OVERRIDE`: it cannot write into `/data`, which belongs to `redis`.
+Exit 1, not a crash and not a hang: Redis says what it could not do and gives up. On a volume where a previous run already made that directory the same cause reports differently — `# Opening the temp file for AOF rewrite in rewriteAppendOnlyFile(): Permission denied` — so the message depends on how far it got, and both mean the same thing.
+
+The `redis` image's entrypoint starts as root, fixes the ownership of `/data`, then switches to the `redis` user, but only when it has the `SETUID` and `SETGID` capabilities. Without them it carries on as root, and root without capabilities has no `DAC_OVERRIDE`: it cannot write into `/data`, which belongs to `redis`. Both halves of that are visible from inside:
+
+```console
+$ docker run --rm --read-only --cap-drop ALL -v cache-data:/data --entrypoint sh redis:alpine -c 'id; ls -ld /data'
+uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
+drwxr-xr-x    3 redis    redis         4096 Oct  8 12:16 /data
+```
+
+Running as `uid=0(root)`, which is the switch not happening, against a directory owned by `redis` with no write bit for anyone else. Root is the one user for whom that would normally not matter, and `cap_drop: [ALL]` is what makes it matter.
+
+With `user: redis` there is no switch to make, and the same command writes:
+
+```console
+$ docker run --rm --read-only --cap-drop ALL --user redis -v cache-data:/data --entrypoint sh redis:alpine \
+  -c 'id; touch /data/probe && echo wrote && rm -f /data/probe'
+uid=999(redis) gid=1000(redis) groups=1000(redis),1000(redis)
+wrote
+```
 
 Adding capabilities back would work. Better: start Redis as `redis` in the first place, so there is nothing to switch and nothing to give back:
 
@@ -227,6 +323,19 @@ capstone-api-1     8.383MiB / 128MiB   1
 capstone-cache-1   3.609MiB / 256MiB   6
 ```
 
+`read_only: true` is in force on all three, and the three writable paths the stack declares are the only ones that take a write:
+
+```console
+$ docker compose exec api sh -c 'touch /tmp-probe'
+touch: /tmp-probe: Read-only file system
+$ docker compose exec cache sh -c 'touch /data/probe && echo wrote && rm -f /data/probe'
+wrote
+$ docker compose exec web sh -c 'touch /var/cache/nginx/probe && echo wrote && rm -f /var/cache/nginx/probe'
+wrote
+```
+
+The root filesystem refuses, the named volume accepts, the tmpfs accepts. That is the whole shape of `read_only`: it covers the image's layers, not the mounts you declared on top of them, which is why the setting is compatible with services that have data.
+
 The only root process left in the stack is nginx's master, holding three capabilities; everything that handles requests runs as a normal user. `nginx.conf` ships `worker_processes auto;`, so the number of `nginx: worker process` rows — and `web`'s `PIDS` in `docker stats` — follows the host's CPU count and will differ from this capture on your machine.
 
 The count carried on from `{"hits": 2}` to `{"hits": 3}` across the recreation, which is the other thing worth noticing: `up -d --wait` replaced all three containers because their configuration changed, and said so (`Container capstone-web-1 Recreate`, `Recreated`, `Started`), but `capstone_cache-data` is a named volume and was never in the containers' writable layers. Hardening changed how the processes run; it did not touch the data.
@@ -242,7 +351,10 @@ pattern: '^docker compose top$'
 ```mistakes
 - **Adding capabilities until it works**, instead of reading the error and adding back the one it names.
 - **`privileged: true`** "to make it start". It undoes every setting on this page.
-- **Assuming merges combine lists.** Check the merged result with `docker compose config`.
+- **Assuming merges combine lists.** Check the merged result with `docker compose config`: a service that writes its own
+  `security_opt` loses the block's, and the stack still comes up.
+- **Adding `NET_BIND_SERVICE` for a low port.** `ip_unprivileged_port_start` is 0 inside a container, so no port in
+  there needs a capability.
 - **Forgetting tmpfs paths** on read-only services, then turning `read_only` off again.
 - **Limits so tight** that the service is killed under normal load. Measure with `docker stats` first.
 ```
