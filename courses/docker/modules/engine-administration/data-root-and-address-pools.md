@@ -2,11 +2,12 @@
 id: data-root-and-address-pools
 title: The data root and address pools
 summary: "Two host-wide settings are best chosen before a server fills up: where Docker keeps its data, and which subnets it takes for its networks. Learn what lives in the data root and how to move it to another disk without losing anything, and how to keep Docker's networks away from the addresses of your office, VPN or cloud."
-minutes: 15
+minutes: 32
 objectives:
   - Say what the data root holds, and what it does not hold with the containerd image store
   - Move the data root to another disk, keeping images, containers and volumes
   - Set `default-address-pools` so networks avoid subnets in use, and know what happens to existing networks
+  - Recognise a data-root copy that reported success and moved no layers
 sources:
   - title: "Configure the daemon: daemon data directory"
     url: https://docs.docker.com/engine/daemon/#daemon-data-directory
@@ -105,6 +106,65 @@ $ docker info -f '{{.DockerRootDir}} {{.Images}} images'
 
 Nothing is lost. It is all still in `/var/lib/docker`, which this daemon no longer reads, so stop it and copy after all.
 
+### The copy is the part that goes wrong
+
+Run it with one image, one volume holding a file, and one running container, and watch each step:
+
+```console
+$ docker info -f '{{.DockerRootDir}} / {{.Images}} images / {{.Containers}} containers'
+/var/lib/docker / 1 images / 1 containers
+$ docker run --rm -v notes:/n alpine:3.22 cat /n/f
+kept
+$ du -sh /var/lib/docker
+25.6M	/var/lib/docker
+$ sandbox-dockerd stop
+$ docker inspect -f '{{.State.Status}}' ledger
+failed to connect to the docker API at unix:///var/run/docker.sock; …
+```
+
+The daemon being down is the point: copying a data root while the daemon is writing to it gives you a copy of a half-written database. Now the copy, with its exit status read rather than piped into something:
+
+```console
+$ rsync -aHAX /var/lib/docker/ /mnt/docker-data/ > /tmp/r.log 2>&1; echo $?
+23
+$ head -1 /tmp/r.log
+rsync: [generator] mknod "/mnt/docker-data/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/771/work/work/#74900" failed: Operation not permitted (1)
+```
+
+**23 is not success.** rsync's 23 is "some files or attributes were not transferred", and the file it could not transfer is a whiteout device node in one of overlayfs's `work/` directories - the markers overlayfs uses to record a deleted file in an upper layer. Creating a device node needs both the privilege and a filesystem that allows them, which is why this copy must run as root, to a real filesystem, with `-aHAX` to keep the hard links and the extended attributes. A copy that reports 23 is a copy you have to look at.
+
+### Excluding the snapshots is not the fix
+
+The failing path is under the snapshotter, and the snapshotter sounds like a cache, so the tempting move is to leave it out:
+
+```console
+$ rsync -aHAX --exclude 'containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots' /var/lib/docker/ /mnt/docker-data/; echo $?
+0
+```
+
+Exit 0, the daemon starts, and everything looks right:
+
+```console
+$ docker info -f '{{.DockerRootDir}} / {{.Images}} images'
+/mnt/docker-data / 1 images
+$ docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}'
+alpine:3.22 13.4MB
+$ docker image inspect alpine:3.22 -f '{{.Size}} bytes, {{len .RootFS.Layers}} layer(s)'
+13328448 bytes, 1 layer(s)
+```
+
+Then nothing runs:
+
+```console
+$ docker run --rm alpine:3.22 echo ok
+docker: Error response from daemon: failed to stat parent: stat /mnt/docker-data/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/778/fs: no such file or directory
+$ du -sh /var/lib/docker /mnt/docker-data
+16.7M	/var/lib/docker
+9.8M	/mnt/docker-data
+```
+
+The snapshots directory is not a cache. It is where the layers are. What survived the exclude is the metadata - the image's name, its digest, its size, its layer list - which is exactly enough to make `docker image ls` and `docker image inspect` answer as if the image were there. Seven megabytes missing, and the only command that notices is the one that tries to use it. Verify a moved root by running something from it, not by reading `docker info`.
+
 ```quiz
 id: containerd-root
 question: "On an Ubuntu server installed from Docker's repository, you set `data-root` to `/data/docker`, copied `/var/lib/docker` there and restarted. The root disk is still nearly full. Why?"
@@ -147,6 +207,84 @@ $ docker network inspect old -f '{{(index .IPAM.Config 0).Subnet}}'
 Each new network takes the next free block of the pool.
 ```
 
+### A pool that runs out
+
+Make one deliberately small - `{ "base": "10.201.0.0/24", "size": 26 }` is four /26 blocks - and count the networks it can carry:
+
+```console
+$ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
+10.201.0.0/26
+$ for n in n1 n2 n3 n4; do docker network create $n; done
+10.201.0.64/26
+10.201.0.128/26
+10.201.0.192/26
+Error response from daemon: all predefined address pools have been fully subnetted
+```
+
+Three, because the default bridge took the first. The error names the cause plainly, and it is the error a busy CI host throws after enough Compose projects, where the pool is not four blocks but the default fifteen /16s plus `192.168.0.0/16` in /20s.
+
+Two pools are used in order, the second taking over when the first is gone:
+
+```json
+"default-address-pools": [
+  { "base": "10.203.0.0/28", "size": 30 },
+  { "base": "10.204.0.0/16", "size": 24 }
+]
+```
+
+```console
+$ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
+10.203.0.0/30
+$ for n in m1 m2 m3 m4 m5; do docker network create $n >/dev/null; docker network inspect $n -f '{{(index .IPAM.Config 0).Subnet}}'; done
+10.203.0.4/30
+10.203.0.8/30
+10.203.0.12/30
+10.204.0.0/24
+10.204.1.0/24
+```
+
+A /30 is worth dwelling on, because `size` is easy to set too small. Four addresses: the network, the gateway, one container, and the broadcast.
+
+```console
+$ docker network create --subnet 10.210.0.0/30 tiny
+$ docker network inspect tiny -f '{{(index .IPAM.Config 0).Gateway}}'
+10.210.0.1
+$ docker run -d --name t1 --network tiny alpine:3.22 sleep 60   # gets 10.210.0.2
+$ docker run -d --name t2 --network tiny alpine:3.22 sleep 60
+docker: Error response from daemon: failed to set up container networking: no available IPv4 addresses on this network's address pools: tiny
+```
+
+One container per network. That error, with `bridge` in place of `tiny`, is what a host whose default bridge has been renumbered into a /30 says to everything.
+
+### `--validate` does not catch a bad pool
+
+`size` has to be at least as long as the base's prefix - you cannot cut /8 blocks out of a /16. Get it backwards and the configuration checker is happy:
+
+```console
+$ dockerd --validate --config-file /etc/docker/daemon.json
+configuration OK
+$ sandbox-dockerd restart; sandbox-dockerd status
+failed: dockerd exited as it started. See: sandbox-dockerd logs
+```
+
+The reason is only in the log:
+
+```text
+failed to start daemon: Error initializing network controller: error obtaining controller instance:
+could not construct local address space: network at index 0 (&{10.202.0.0/16 8}) has a smaller
+prefix (/16) than the target size of that pool (/8)
+```
+
+`--validate` parses the file; it does not build the address space. Treat it as a syntax check, and keep a second terminal on the log when you restart a daemon after editing pools.
+
+A subnet asked for by hand is not held to the pools at all, but it is held to not colliding:
+
+```console
+$ docker network create --subnet 10.77.0.0/24 outside     # nowhere near the pool
+$ docker network create --subnet 10.77.0.0/24 outside2
+Error response from daemon: invalid pool request: Pool overlaps with other one on this address space
+```
+
 - **The default bridge** moves to the pool's first subnet. `"bip": "10.200.0.1/24"` sets its address and subnet explicitly instead.
 - **New networks**, including Compose's, take the next free blocks.
 - **Existing networks keep their subnets.** Remove and recreate them to move them, which means disconnecting their containers first.
@@ -163,7 +301,29 @@ $ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
 10.201.0.0/24
 ```
 
-No pool in the configuration, and the bridge still has a subnet from one. `default-address-pools` only decides what a network gets **when it is created**; `bridge` was re-created under the pool and now keeps that subnet like any other existing network. So trying out a pool on a machine is not a reversible experiment: undoing the configuration leaves the default bridge where the pool put it, and anything that assumed `172.17.0.0/16` - a firewall rule, a route, a hard-coded address in a script - stays broken after the setting is gone. Moving it back means recreating the network, which on the default bridge means a daemon that has no containers attached to it.
+No pool in the configuration, and the bridge still has a subnet from one. `default-address-pools` only decides what a network gets **when it is created**, and `bridge` is now an existing network like any other. Trying a pool out on a machine is therefore not a reversible experiment: anything that assumed `172.17.0.0/16` - a firewall rule, a route, an address hard-coded in a script - stays broken after the setting is gone.
+
+Putting it back takes more than it looks. The network cannot be removed:
+
+```console
+$ docker network rm bridge
+Error response from daemon: bridge is a pre-defined network and cannot be removed
+```
+
+Deleting the interface is not enough either. Stop the daemon, `ip link del docker0`, start it again, and the bridge comes back on the pool's subnet - because the subnet is recorded in the daemon's own network store, and the daemon rebuilds `docker0` from it. Nor is clearing the store enough on its own: with `docker0` still present, a daemon starting on an empty store adopts the address it finds on the interface and writes it back. The two have to go together:
+
+```console
+$ sandbox-dockerd stop
+$ ip link del docker0
+$ mv /var/lib/docker/network/files/local-kv.db /root/kv-pool.db
+$ sandbox-dockerd start
+$ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
+172.17.0.0/16
+$ ip -4 addr show docker0 | grep -o 'inet [0-9./]*'
+inet 172.17.0.1/16
+```
+
+That store holds every network, so this takes the user-defined ones with it - `docker network ls` comes back with `bridge`, `host` and `none` and nothing else, and every Compose project has to be brought up again to recreate its network. Which is the honest summary of the setting: choose the pools when you install a host, not after it has been running for a year.
 
 Swarm's overlay networks have separate pools, chosen when the swarm is created with `docker swarm init --default-addr-pool`.
 
@@ -305,4 +465,9 @@ solution: |
 - **`cp -r` instead of `rsync -aHAX`.** It drops owners, hard links and the extended attributes overlayfs needs.
 - **Forgetting `/var/lib/containerd`.** With the containerd image store on a normal installation, images live there, not in the data root.
 - **Expecting existing networks to follow new pools.** Only the default bridge and new networks do; recreate the rest.
+- **Trusting rsync's output over its exit status.** 23 means some files were not transferred, and it is the whiteout device nodes in overlayfs's `work/` directories that fail first. Piping the copy into `tail` hides it completely.
+- **Excluding the snapshotter to make the copy succeed.** The snapshots are the layers. `docker image ls` and `docker image inspect` still answer from the metadata, and the first `docker run` says `failed to stat parent`.
+- **Verifying a moved data root with `docker info`.** It reports counts from the metadata. Run something from it instead.
+- **Treating `dockerd --validate` as a check on the values.** It accepted a pool whose `size` was shorter than its base's prefix, and the daemon then exited at startup.
+- **Trying a pool out on a running host.** Undoing the setting does not move the default bridge back; that needs the daemon stopped, `docker0` deleted and the network store cleared, which removes every other network too.
 ```
