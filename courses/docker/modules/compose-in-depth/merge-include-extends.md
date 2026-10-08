@@ -2,7 +2,7 @@
 id: merge-include-extends
 title: Merging, include and extends
 summary: "A large application outgrows one Compose file. Learn the four rules Compose uses to merge files, so you can predict the result instead of guessing, then split a project two ways: `include` pulls in another team's whole file with its own relative paths, and `extends` reuses one service definition as the start of another."
-minutes: 27
+minutes: 34
 objectives:
   - Predict how Compose merges scalars, mappings, sequences and unique resources across files
   - Split a project into files with `include`, each resolving its own relative paths and `.env`
@@ -102,7 +102,71 @@ services:
 - **`ports` gained an entry.** Sequences are appended: `expose`, `dns` and `extra_hosts` work the same way. An entry already present is not added twice.
 - **`volumes` were merged by target.** The second file's `./dist` replaced `./html` because both mount at `/usr/share/nginx/html`; `logs` stayed. `secrets` and `configs` also merge by target, and `ports` by their address, published port, target port and protocol.
 
-When a rule gives the wrong answer, the tags from the [[compose]] module change it: `!override` replaces the whole attribute, `!reset` removes it. `docker compose config` is the way to check: it prints exactly what `up` would run.
+Each of those four claims is one `config` away from being checked, and the details are where the surprises are.
+
+**A sequence does not gain a duplicate.** Merging a file with *itself* changes nothing at all:
+
+```console
+$ docker compose -f a.yaml -f a.yaml config --format json | jq -c '{ports: [.services.web.ports[].published], expose: .services.web.expose, dns: .services.web.dns, extra_hosts: .services.web.extra_hosts}'
+{"ports":["8080"],"expose":["9000"],"dns":["1.1.1.1"],"extra_hosts":["lab=10.0.0.9"]}
+```
+
+One of each. So "appended" means appended if different, and `extra_hosts` is normalised to `=` on the way through, whichever way you wrote it.
+
+**What counts as the same port** is the whole address, not the number. One file publishing `8080:80`, merged with a file publishing `8080:80/udp`, `9090:80` and `127.0.0.1:8080:80`, gives four entries, not two:
+
+```console
+$ docker compose -f p1.yaml -f p2.yaml config --format json | jq -c '[.services.web.ports[] | {host_ip, published, target, protocol}]'
+[{"host_ip":null,"published":"8080","target":80,"protocol":"tcp"},
+ {"host_ip":null,"published":"8080","target":80,"protocol":"udp"},
+ {"host_ip":null,"published":"9090","target":80,"protocol":"tcp"},
+ {"host_ip":"127.0.0.1","published":"8080","target":80,"protocol":"tcp"}]
+```
+
+Only the first entry matched and merged. A different protocol is a different port, and so is the same port bound to an interface - which is how you end up publishing 8080 twice and finding out at `up`.
+
+**Mappings merge however deep they go, except the three replaced attributes.** `healthcheck` and `deploy` in one file, two keys each changed in another:
+
+```console
+$ docker compose -f h1.yaml -f h2.yaml config --format json | jq -c '.services.web | {healthcheck, deploy}'
+{"healthcheck":{"test":["CMD","true"],"timeout":"3s","interval":"10s","retries":2},
+ "deploy":{"replicas":2,"resources":{"limits":{"cpus":0.5,"memory":"268435456"},"placement":{}}}}
+```
+
+`interval` and `timeout` came from the first file, `retries` from the second, and `test` was **replaced** rather than merged - the one attribute inside a mapping that follows the scalar rule. `deploy` merged two levels down: `replicas` from the first file, `cpus` added by the second, `memory` kept and normalised to bytes.
+
+**A list and a mapping are the same thing to Compose.** `environment` and `labels` written as lists in one file and mappings in the other still merge by key:
+
+```console
+$ docker compose -f e1.yaml -f e2.yaml config --format json | jq -c '.services.web | {environment, labels}'
+{"environment":{"DEBUG":"1","MODE":"prod"},"labels":{"owner":"platform","tier":"front"}}
+```
+
+**`secrets` and `configs` merge by their target path**, like volumes:
+
+```console
+$ docker compose -f x1.yaml -f x2.yaml config --format json | jq -c '.services.web | {secrets, configs}'
+{"secrets":[{"source":"b","target":"/run/secrets/token"}],
+ "configs":[{"source":"ca","target":"/etc/app.conf"},{"source":"cb","target":"/etc/other.conf"}]}
+```
+
+Two secrets written, one survives: both wanted `/run/secrets/token`, so the later source replaced the earlier. The two configs went to different paths and both stayed. Worth knowing before wondering which secret a container is actually holding.
+
+When a rule gives the wrong answer, the tags from the [[compose]] module change it: `!override` replaces the whole attribute, `!reset` removes it.
+
+```console
+$ docker compose -f a.yaml -f o2.yaml config --format json | jq -c '.services.web | {ports: [.ports[].published], environment, dns}'
+{"ports":["80"],"environment":null,"dns":null}
+```
+
+One thing those tags do **not** do is reach inside a mapping. `DEBUG: !reset null` in the overriding file, next to `MODE: prod`:
+
+```console
+$ docker compose -f e1.yaml -f o3.yaml config --format json | jq -c '.services.web.environment'
+{"DEBUG":"1","MODE":"prod"}
+```
+
+`MODE` changed and `DEBUG` is still there. The tag applies to attributes, so to be rid of one variable either `!reset` the whole `environment` and write out what you want, or set the key to an empty value and let the container see it empty. `docker compose config` is the way to check: it prints exactly what `up` would run.
 
 ```quiz
 id: merge-predict
@@ -116,7 +180,7 @@ options:
     why: environment is right, but ports is a sequence, so the second file's entry is added to the first.
   - text: "Ports 8080 and 80; MODE=prod only"
     why: ports is right, but environment is a mapping, so DEBUG survives.
-explain: "Sequences append and mappings merge by key. Only command, entrypoint and healthcheck.test are replaced whole."
+explain: "Sequences append and mappings merge by key. Only command, entrypoint and healthcheck.test are replaced whole. Measured, the result is ports 8080 and 80 with MODE=prod and DEBUG=1."
 ```
 
 ## include: another team's file, whole
