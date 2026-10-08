@@ -2,7 +2,7 @@
 id: tags-and-labels-with-metadata
 title: Tags and labels with metadata-action
 summary: "A release gets several tags, a branch build gets others, and a pull request gets none that anyone deploys. metadata-action works them out from the event that started the workflow, and adds the OCI labels and annotations that say where an image came from. Learn its tag types and their order, semver tags and when latest is added, labels and annotations and the level an annotation lands on, how to pass all of it to build-push-action or Bake, and how to run a workflow for a tag or a pull request with act."
-minutes: 32
+minutes: 40
 objectives:
   - Turn branch pushes, tag pushes, pull requests and schedules into image tags with metadata-action's tag types
   - Make semver tags from a Git tag, and know when latest is added and when it is not
@@ -102,6 +102,56 @@ Each line of `tags` is a **type** and its attributes, separated by commas. A typ
 
 With no `tags` input, it uses `type=schedule`, `type=ref,event=branch`, `type=ref,event=tag` and `type=ref,event=pr`. The tags come out sorted by **priority**, and the first one is the image's **version**: the `version` output and the `org.opencontainers.image.version` label. `priority=` on a line changes the order.
 
+The action logs what it made of your input, with every attribute filled in, which is the fastest way to check a `tags` block you are unsure about:
+
+```console
+::group::Context info
+eventName: push
+sha: bd230626fa60efeb2e407c16ed5fd47838f5f212
+ref: refs/tags/v1.4.2
+::endgroup::
+::group::Processing tags input
+type=semver,pattern={{version}},value=,match=,enable=true,priority=900
+type=semver,pattern={{major}}.{{minor}},value=,match=,enable=true,priority=900
+type=semver,pattern={{major}},value=,match=,enable=true,priority=900
+type=edge,branch=,enable=true,priority=700
+type=ref,event=pr,prefix=pr-,enable=true,priority=600
+type=sha,prefix=sha-,format=short,enable=true,priority=100
+::endgroup::
+::group::Processing flavor input
+latest=auto
+prefix=
+prefixLatest=false
+suffix=
+suffixLatest=false
+::endgroup::
+```
+
+Two things to read there. The defaults are explicit - `priority=900` on the semver lines, `prefix=sha-` and `format=short` on the sha line - so a priority you did not set is visible before it surprises you. And this block is **identical for every event**: the same six types are processed on a branch push, a tag push and a pull request. What changes is how many of them produce anything.
+
+The same workflow, run three times on the same commit, from the three event files - each one's `Docker image version` and `Docker tags` groups:
+
+```console
+# act push                      # act push -e tag.json       # act pull_request -e pr.json
+edge                            1.4.2                        pr-7
+localhost:5000/lab/tags:edge    …/lab/tags:1.4.2             …/lab/tags:pr-7
+…/lab/tags:sha-bd23062          …/lab/tags:1.4               …/lab/tags:sha-bd23062
+                                …/lab/tags:1
+                                …/lab/tags:sha-bd23062
+                                …/lab/tags:latest
+```
+
+Six types, two tags from a branch push, five from the tag, two from the pull request, and the version is the first of each. Note where `latest` is: **after** `sha-bd23062`, the lowest-priority tag. `latest` is appended by `flavor` once the sorted list exists rather than taking part in the sort, so it never becomes the version no matter what priorities you set.
+
+After the three runs, the registry holds the union:
+
+```console
+$ curl -s localhost:5000/v2/lab/tags/tags/list | jq -c '.tags | sort'
+["1","1.4","1.4.2","edge","latest","sha-bd23062"]
+```
+
+Five of those point at the same digest, because the three runs built the same commit. `sha-bd23062` appearing once rather than three times is the useful part: the sha tag is the one that is stable across events, which is why deployments reference it and `latest` is for people.
+
 Every type also takes `prefix=`, `suffix=` and `enable=`. `enable` takes an expression, either GitHub's or one of the action's own, such as `{{is_default_branch}}`, `{{branch}}`, `{{tag}}`, `{{sha}}` and `{{date 'YYYYMMDD'}}`:
 
 ```yaml
@@ -177,6 +227,23 @@ The `labels` output holds the OCI labels, filled from the repository and the run
 
 The action asks the GitHub API for the repository's name, description, page and licence. A `labels` input adds labels or replaces these, one `key=value` per line.
 
+The `Docker labels` group from the tag run above:
+
+```console
+::group::Docker labels
+org.opencontainers.image.created=2026-10-08T13:42:20.349Z
+org.opencontainers.image.description=
+org.opencontainers.image.licenses=
+org.opencontainers.image.revision=bd230626fa60efeb2e407c16ed5fd47838f5f212
+org.opencontainers.image.source=https://github.com/lab/tags
+org.opencontainers.image.title=tags
+org.opencontainers.image.url=https://github.com/lab/tags
+org.opencontainers.image.version=1.4.2
+::endgroup::
+```
+
+`description` and `licenses` are **present and empty**, because this repository has neither set. That is worth knowing before writing a check: the keys always exist, so `jq -r '.["org.opencontainers.image.licenses"]'` gives an empty string rather than `null`, and an image whose licence label is empty is one where nobody filled in the GitHub field. `title` is the repository's name alone, not `owner/name`. `version` is `1.4.2` here and `edge` or `pr-7` for the other two events - the first tag, as promised.
+
 `created` is the time of the run, so two builds of the same commit get different labels and different digests. For builds that should be reproducible, set it from the commit instead:
 
 ```yaml
@@ -205,6 +272,56 @@ The level is `manifest` by default. An image for several platforms is an index o
         with:
           images: acme/web
 ```
+
+With that variable the output has each key twice, once per level:
+
+```console
+index:org.opencontainers.image.created=2026-10-08T13:43:04.948Z
+index:org.opencontainers.image.revision=bd230626fa60efeb2e407c16ed5fd47838f5f212
+index:org.opencontainers.image.title=tags
+index:org.opencontainers.image.version=1.4.2
+manifest:org.opencontainers.image.created=2026-10-08T13:43:04.948Z
+manifest:org.opencontainers.image.revision=bd230626fa60efeb2e407c16ed5fd47838f5f212
+manifest:org.opencontainers.image.title=tags
+manifest:org.opencontainers.image.version=1.4.2
+```
+
+### The step that is easy to forget
+
+Setting the levels changes the **output** and nothing else. `build-push-action` has a separate
+`annotations` input, and most workflows - including the one in this lesson's exercise - pass
+`tags` and `labels` and stop there. Then the annotations are computed, logged, and thrown away:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/tags:1.4.2 | jq -c '{mediaType, annotations}'
+{"mediaType":"application/vnd.oci.image.index.v1+json","annotations":null}
+```
+
+An index, no annotations, and nothing anywhere said so. Add the one line:
+
+```yaml
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+```
+
+and the same build writes them to both documents:
+
+```console
+$ docker buildx imagetools inspect --raw localhost:5000/lab/tags:1.4.2 | jq -c '.annotations'
+{"org.opencontainers.image.created":"2026-10-08T13:43:37.126Z","org.opencontainers.image.description":"","org.opencontainers.image.licenses":"","org.opencontainers.image.revision":"bd230626fa60efeb2e407c16ed5fd47838f5f212","org.opencontainers.image.source":"https://github.com/lab/tags","org.opencontainers.image.title":"tags","org.opencontainers.image.url":"https://github.com/lab/tags","org.opencontainers.image.version":"1.4.2"}
+$ docker buildx imagetools inspect --raw localhost:5000/lab/tags@sha256:… | jq -c '{mediaType, annotations: (.annotations | keys | length)}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":8}
+```
+
+Eight keys on the index from the `index:` lines, the same eight on the image manifest from the
+`manifest:` lines, and the same eight again as labels in the config from the `labels` input. Three
+copies of the same facts in three places, which is what lets a registry page, a `docker inspect`
+and an admission controller each read them without the others.
 
 ### Which document holds which
 
@@ -383,6 +500,8 @@ pattern: '^act (push (-e|--eventpath) tag\.json|(-e|--eventpath) tag\.json push)
 - **Tagging `{{major}}` for `0.x` releases.** Disable it for major version zero.
 - **Leaving `created` as the run's time when you check that builds are reproducible.** Use `{{commit_date …}}`.
 - **Annotating only manifests of a multi-platform image.** Add `index` to `DOCKER_METADATA_ANNOTATIONS_LEVELS`.
+- **Setting the annotation levels and not passing the output.** Without `annotations: ${{ steps.meta.outputs.annotations }}` on the build step, the annotations are computed, logged and discarded - the index comes out with `annotations: null`.
+- **Expecting a priority to move `latest`.** It is appended after the sort, so it is never the version.
 ```
 
 ## Practice
