@@ -277,7 +277,13 @@ class RunnerClient {
     return this.request<void>((id) => ({ t: "write", id, path, content, mode, node }), 15_000)
   }
   reset(mode: "soft" | "hard") {
-    return this.request<void>((id) => ({ t: "reset", id, mode }), 180_000)
+    // A soft reset that fails leaves no trace of itself anywhere else: the runner puts the phase
+    // back the way it was in a finally, so nothing is published, and every caller of this drops
+    // the rejection. Without this line the sandbox is simply not reset and nothing says so.
+    return this.request<void>((id) => ({ t: "reset", id, mode }), 180_000).catch((e: Error) => {
+      this.log(`${mode === "hard" ? "Recreating" : "Resetting"} the sandbox failed: ${e.message}`)
+      throw e
+    })
   }
 
   /* ---------- terminals, one per node ---------- */

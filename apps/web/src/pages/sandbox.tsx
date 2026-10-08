@@ -43,6 +43,14 @@ const FACTS = [
 export function SandboxPage() {
   const sb = useSandbox()
   const s = sb.state
+  // a reset that fails is otherwise silent: the sandbox is not reset and the button looks like it
+  // worked, so the message goes next to the button that was pressed
+  const [resetError, setResetError] = useState<string | null>(null)
+  const doReset = (mode: "soft" | "hard") =>
+    runner.reset(mode).then(
+      () => setResetError(null),
+      (e: Error) => setResetError(e.message),
+    )
   const { nodes } = s.sandbox
   // The terminal panel appears only once there is a terminal in it — the same condition the
   // dock itself uses. Before that the page is one column: an empty second box beside the
@@ -119,7 +127,7 @@ export function SandboxPage() {
                 title="Reset the sandbox?"
                 description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
                 action="Reset"
-                onConfirm={() => runner.reset("soft").catch(() => {})}
+                onConfirm={() => doReset("soft")}
               >
                 <Button variant="outline" disabled={!sb.ready}>
                   <RotateCcwIcon />
@@ -131,7 +139,7 @@ export function SandboxPage() {
                 description="Deletes every node with everything in it and starts fresh ones."
                 action="Recreate"
                 destructive
-                onConfirm={() => runner.reset("hard").catch(() => {})}
+                onConfirm={() => doReset("hard")}
               >
                 <Button variant="outline" disabled={s.sandbox.phase === "stopped"}>
                   <Trash2Icon />
@@ -153,6 +161,9 @@ export function SandboxPage() {
                 </Button>
               )}
             </>
+          )}
+          {resetError && s.status === "connected" && (
+            <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>
           )}
           {s.logs.length > 0 && !streaming && (
             <details className="text-sm">
