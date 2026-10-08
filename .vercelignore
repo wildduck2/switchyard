@@ -1,0 +1,10 @@
+# Vercel runs `bun install` and `bunx turbo run build --filter=@switchyard/web` itself
+# (see vercel.json), so the upload only needs sources. Without this file the CLI tries to
+# send the local caches too, and .turbo alone is several hundred megabytes.
+node_modules
+.turbo
+.git
+.vercel
+dist
+dist-ssr
+*.log
