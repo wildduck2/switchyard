@@ -1392,7 +1392,21 @@ checks:
     run: docker run --rm -v /root/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml 2>&1 && echo valid
     expect: valid
   - name: A command's metrics reach the Prometheus exporter
-    run: docker rm -f -v ex-otel >/dev/null 2>&1; docker run -d --name ex-otel -p 4317:4317 -p 8889:8889 -v /root/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 >/dev/null && sleep 3 && DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker version --format '{{.Client.Version}}' >/dev/null && sleep 1 && curl -s localhost:8889/metrics | grep -o '^command_time_milliseconds_total{command_name="version"' | head -1
+    run: |
+      docker rm -f -v ex-otel >/dev/null 2>&1
+      docker run -d --name ex-otel -p 4317:4317 -p 8889:8889 -v /root/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 >/dev/null 2>&1 ||
+        { echo "the collector did not start"; docker logs ex-otel 2>&1 | tail -3; exit 0; }
+      # wait for the exporter to answer: a fixed sleep is a bet on how loaded the node is
+      for i in $(seq 1 16); do curl -s -o /dev/null -m 1 localhost:8889/metrics && break; sleep 0.5; done
+      DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker version --format '{{.Client.Version}}' >/dev/null
+      # the CLI flushes its metrics as it exits, and the exporter publishes them a moment later
+      for i in $(seq 1 16); do
+        m=$(curl -s -m 2 localhost:8889/metrics | grep -o '^command_time_milliseconds_total{command_name="version"' | head -1)
+        [ -n "$m" ] && { echo "$m"; exit 0; }
+        sleep 0.5
+      done
+      # say what was seen, so a failure in a full run does not need a second run to explain it
+      echo "no version metric after 8s: collector $(docker inspect -f '{{.State.Status}}' ex-otel 2>/dev/null), 8889 answered $(curl -s -o /dev/null -w '%{http_code}' -m 2 localhost:8889/metrics), command_ series $(curl -s -m 2 localhost:8889/metrics | grep -c '^command_')"
     expect: command_time_milliseconds_total{command_name="version"
 solution: |
   # Receive signals over gRPC and HTTP

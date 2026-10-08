@@ -2,7 +2,7 @@
 id: rolling-updates
 title: Registries, rolling updates and rollbacks
 summary: A new release on a swarm means every node needs the new image, and the old tasks must give way without the service going down. Run a registry inside the swarm and see what happens without one; read the update and rollback policies and which changes replace tasks; follow an update task by task, stop-first and start-first, gated by healthchecks; pause, roll back by hand and automatically, and avoid the traps of resuming and rolling back twice; and keep every node on one image with digests.
-minutes: 45
+minutes: 47
 objectives:
   - Run a registry as a service, and explain why every node must pull the image and what the swarm does when one cannot
   - Read and set a service's update and rollback policies, and predict which changes replace tasks
@@ -1221,6 +1221,37 @@ site
 
 - **`3/3 … site:2`**: the rollback worked.
 - **`{"Parallelism":0,…,"Monitor":2000000000,…,"Order":"start-first"}`**: the rollback policy. `Delay` is missing from the JSON because it is 0.
+
+That JSON shows the sixth of the six at its default: `MaxFailureRatio` is `0`, and
+`--rollback-max-failure-ratio` is the flag that moves it - the rollback twin of the
+`--update-max-failure-ratio` in *Tolerating failures* above. On a separate service left with the
+default rollback policy, so that the two sides can be told apart:
+
+```text
+$ docker service update --rollback-max-failure-ratio 0.25 --rollback-parallelism 2 lim >/dev/null
+$ docker service inspect lim -f '{{json .Spec.RollbackConfig}}'
+{"Parallelism":2,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0.25,"Order":"stop-first"}
+$ docker service inspect lim -f '{{json .Spec.UpdateConfig}}'
+{"Parallelism":1,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0,"Order":"stop-first"}
+```
+
+Two policies that do not touch each other: the rollback's ratio is now 0.25 and the update's is
+still 0. A ratio is meant to sit between 0 and 1, and nothing checks that it does:
+
+```text
+$ docker service update --rollback-max-failure-ratio 2 lim >/dev/null; echo "exit=$?"
+exit=0
+$ docker service inspect lim -f '{{json .Spec.RollbackConfig}}' | grep -o '"MaxFailureRatio":[^,}]*'
+"MaxFailureRatio":2
+$ docker service update --rollback-max-failure-ratio -1 lim >/dev/null; echo "exit=$?"
+exit=0
+$ docker service inspect lim -f '{{json .Spec.RollbackConfig}}' | grep -o '"MaxFailureRatio":[^,}]*'
+"MaxFailureRatio":-1
+```
+
+Both are taken and stored as handed over. The spec is a record of what was asked for, not a
+promise that it means anything - the same lesson `--limit-pids` teaches with a negative value in
+[[swarm-operations]].
 
 Which policy does a rollback use? (from the source, swarmkit `manager/orchestrator/update/updater.go`):
 

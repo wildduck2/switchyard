@@ -426,7 +426,20 @@ GC Policy rule#0:
 
 Compare it with `default`:
 
-- **BuildKit version: v0.32.2**, not the Engine's v0.33.0. It is whatever `moby/buildkit:buildx-stable-1` held when it was pulled.
+- **BuildKit version: v0.32.2**, not the Engine's v0.33.0. It is whatever `moby/buildkit:buildx-stable-1` held when it was pulled - and `buildx-stable-1` is a **moving tag**, so this number is the one reading in this lesson that will not match yours. The capture above is from an earlier pull of it; the image on the node now answers differently:
+
+  ```console
+  $ docker run --rm --entrypoint buildkitd moby/buildkit:buildx-stable-1 --version
+  buildkitd github.com/moby/buildkit v0.33.1 8c91502cf280bd70a0c50912ce251c46a8881d9f
+  $ docker image inspect moby/buildkit:buildx-stable-1 -f '{{.Created}}'
+  2026-09-30T11:59:04.151945586Z
+  ```
+
+  Check your own with that command rather than trusting a captured digit. What does not move is the
+  point: a `docker-container` builder runs BuildKit from an **image**, on its own release schedule,
+  while the `docker` driver runs the one compiled into the Engine. The two versions are unrelated,
+  and after `docker pull moby/buildkit:buildx-stable-1` the container one can get ahead of the
+  Engine's - as it has here, v0.33.1 against v0.33.0.
 - **Platforms** adds `linux/arm/v7` and `linux/arm/v6`. The `moby/buildkit` image carries its own QEMU emulators.
 - **Labels**: `executor: oci` means BuildKit runs `RUN` steps with runc itself, inside its container, and `oci.process-mode: sandbox` that each step gets its own process namespace. `hostname` is the container's ID. There is no containerd namespace: this BuildKit has its own store, not the Engine's.
 - **GC Policy**: other numbers, because a standalone BuildKit works out its own defaults (from the source, `cmd/buildkitd/config`): 512 MB (488.3 MiB) for rule 0; a reserved space of 10% of the disk but at most 10 GB (9.313 GiB); a maximum of 80% of the disk but at most 100 GB (93.13 GiB); and 20% of the disk kept free (41.91 GiB here).
@@ -473,6 +486,65 @@ ERROR: additional instances of driver "docker" cannot be created
 - Without `--name`, Buildx makes up a name, like a container's.
 - A name already in use is refused. `--append` adds a node to an existing builder instead, which [[multi-platform-and-cache]] uses.
 - You cannot create a `docker` builder. The one per context is all there is (from the docs): "You can't manually create new `docker` builders".
+
+### Taking a node back out
+
+`--leave` is the inverse of `--append`: it removes one node from a builder and leaves the builder
+and its other nodes alone. It needs both names, and refuses every ambiguous case:
+
+```console
+$ docker buildx create --name lv --leave
+ERROR: leave requires node name
+$ docker buildx create --node lv-a --leave
+ERROR: leave requires instance name
+$ docker buildx create --name lv --node nope --leave
+ERROR: node "nope" not found for lv
+$ docker buildx create --name nosuch --node n --leave
+ERROR: failed to find instance "nosuch" for leave
+```
+
+Each of those exits **1**. Watching it succeed needs a builder with two nodes, and two nodes cannot
+share an endpoint, so below two BuildKit daemons listen on different ports and the `remote` driver
+joins them into one builder:
+
+```console
+$ docker run -d --name bk1 --privileged -p 127.0.0.1:1234:1234 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1234
+$ docker run -d --name bk2 --privileged -p 127.0.0.1:1235:1235 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1235
+$ docker buildx create --name lv --driver remote --node lv-a tcp://127.0.0.1:1234
+lv
+$ docker buildx create --name lv --append --driver remote --node lv-b tcp://127.0.0.1:1235
+lv
+$ docker buildx ls | grep -E 'NAME|lv'
+NAME/NODE     DRIVER/ENDPOINT            STATUS    BUILDKIT   PLATFORMS
+lv            remote
+ \_ lv-a       \_ tcp://127.0.0.1:1234   running   v0.33.1    linux/amd64 (+2), linux/arm64, linux/arm (+2), linux/ppc64le, (3 more)
+ \_ lv-b       \_ tcp://127.0.0.1:1235   running   v0.33.1    linux/amd64 (+2), linux/arm64, linux/arm (+2), linux/ppc64le, (3 more)
+```
+
+`--append` prints the builder's name again rather than the node's, and both nodes come up
+`running`. Now take one out:
+
+```console
+$ docker buildx create --name lv --node lv-b --leave
+$ echo $?
+0
+$ docker buildx ls | grep -E 'NAME|lv'
+NAME/NODE     DRIVER/ENDPOINT            STATUS    BUILDKIT   PLATFORMS
+lv            remote
+ \_ lv-a       \_ tcp://127.0.0.1:1234   running   v0.33.1    linux/amd64 (+2), linux/arm64, linux/arm (+2), linux/ppc64le, (3 more)
+```
+
+A successful `--leave` prints **nothing** and the node is gone from the list. The builder survives
+on one node, and `bk2` is still running: `--leave` forgets a node, it does not stop what the node
+was. Removing the last node is refused, and the error names the command to use instead:
+
+```console
+$ docker buildx create --name lv --node lv-a --leave
+ERROR: can not leave last node, do you want to rm instance instead?
+```
+
+A builder always has at least one node. `--leave` thins a multi-node builder; `docker buildx rm`
+is what removes the builder itself.
 
 ## Where Buildx keeps builders
 

@@ -2,10 +2,11 @@
 id: build-tool-variables
 title: Configuring Buildx with environment variables
 summary: "Twenty-three `BUILDKIT_*` and `BUILDX_*` environment variables change how `docker build` and `docker buildx bake` behave. Each is tried here with a real build: the progress display and its colors, how many log lines the TTY shows, which builder is used and where its state lives, the Git labels and provenance, the metadata file, loading and attestations, and how Bake finds files and signs in to Git. Where the docs and the tools disagree, the source shows why."
-minutes: 36
+minutes: 40
 objectives:
   - Choose the progress output with `BUILDKIT_PROGRESS`, and know where it behaves differently from `--progress`
   - Recolor or remove the colors of the TTY display, and predict how many log lines it shows
+  - Cap a step's log with `BUILDKIT_STEP_LOG_MAX_SIZE` on the daemon, and tell a daemon variable from the client ones around it
   - Pick the builder with `BUILDX_BUILDER` and `BUILDKIT_HOST`, and move Buildx's state with `BUILDX_CONFIG`
   - Add Git labels and dirty markers, and control the provenance and warnings in the metadata file
   - Turn off default loading, default attestations and OCI artifact attestations, and see the difference in a registry
@@ -458,6 +459,78 @@ options:
 explain: "BuildKit resizes each step's log to max(6, N − 7) rows, where N is the value you set. 8 gives 6; you need 15 to see 8."
 ```
 
+### BUILDKIT_STEP_LOG_MAX_SIZE
+
+Both variables above change what the display shows. This one changes what the **daemon keeps**, and
+it is the one variable in this lesson the client does not read at all. Setting it in front of
+`docker build` does nothing - the same 400-line step, twice:
+
+```console
+$ docker build --no-cache --progress=plain -t slog:a . 2>&1 | grep -c '^#5 '
+402
+$ BUILDKIT_STEP_LOG_MAX_SIZE=1024 docker build --no-cache --progress=plain -t slog:b . 2>&1 | grep -c '^#5 '
+402
+```
+
+No clip, no warning, no sign the variable was read, because it belongs to BuildKit and not to
+Buildx. To see it work it has to be in the environment of a **buildkitd**, which the `remote`
+driver makes easy - one daemon with the cap, one without:
+
+```console
+$ docker run -d --name bk1 --privileged -e BUILDKIT_STEP_LOG_MAX_SIZE=1024 \
+    -p 127.0.0.1:1251:1251 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1251
+$ docker run -d --name bk2 --privileged \
+    -p 127.0.0.1:1252:1252 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1252
+$ docker buildx create --name r1 --driver remote tcp://127.0.0.1:1251
+$ docker buildx create --name r2 --driver remote tcp://127.0.0.1:1252
+```
+
+The capped daemon prints the step and then stops printing it:
+
+```console
+$ docker buildx --builder r1 build --no-cache --progress=plain -t slog:c .
+#5 [2/2] RUN for i in $(seq 1 400); do echo "line $i padded out to make this log big enough to clip"; done
+#5 0.034 line 1 padded out to make this log big enough to clip
+#5 0.034 line 2 padded out to make this log big enough to clip
+...
+#5 0.034 line 18 padded out to make this log big enough to clip
+#5 0.034 line 19 padded out to make this log big eno
+#5 0.034 [output clipped, log limit 1KiB reached]
+#5 DONE 0.0s
+```
+
+Three things in that tail are worth naming:
+
+- **The cut is mid-word.** Line 19 stops at `big eno`. The value is a **byte** budget for the
+  step's log, not a line count, so it falls wherever 1,024 bytes fall - 18 whole lines and part of
+  a nineteenth here.
+- **The message reports the limit, in KiB.** `[output clipped, log limit 1KiB reached]`. Raised to
+  20480 the same build says `[output clipped, log limit 20KiB reached]`, so the message is a
+  reliable way to find out what a builder you did not configure is set to.
+- **`DONE 0.0s`, not an error.** The step succeeded; only its log was dropped. A clipped build is a
+  passing build.
+
+The uncapped daemon, given the identical Dockerfile, prints all 400:
+
+```console
+$ docker buildx --builder r2 build --no-cache --progress=plain -t slog:d . 2>&1 | grep -c '^#5 '
+402
+```
+
+And this is not a display filter. The log is never stored, so it is missing from the build record
+too, with the clip message sitting in it exactly as the build printed it:
+
+```console
+$ docker buildx --builder r1 history logs ^0 | tail -2
+#5 0.034 [output clipped, log limit 1KiB reached]
+#5 DONE 0.0s
+```
+
+Which is the reason to care: a step whose log went past the limit cannot be read afterwards from
+`history logs`, `history export` or Desktop's Builds view either. The default is generous enough
+that it is only ever met by a genuinely chatty step - a test suite, a verbose compiler - and then
+raising it on the daemon is the fix, not re-running the build with a flag.
+
 ## Which builder
 
 ### BUILDKIT_HOST
@@ -489,7 +562,7 @@ Status:           running
 BuildKit version: v0.32.2
 ```
 
-`create` prints the builder's name. `inspect --bootstrap` connects to it: the builder `remote` has one node, `remote0`, at the address from the variable. `BuildKit version: v0.32.2` is the daemon in the container, not the Engine's embedded v0.33.0.
+`create` prints the builder's name. `inspect --bootstrap` connects to it: the builder `remote` has one node, `remote0`, at the address from the variable. `BuildKit version: v0.32.2` is the daemon in the container, not the Engine's embedded v0.33.0. The number is the reading from the day this was captured: `buildx-stable-1` is a moving tag, and *Buildx, BuildKit, and builders* shows how to read what it holds now. What does not move is that the two BuildKits are unrelated, and the container's can be ahead of the Engine's.
 
 "If you specify both the `BUILDKIT_HOST` environment variable and a positional argument, the argument takes priority" (from the docs). Here the variable points at port 9, where nothing listens, and the argument at the real daemon:
 

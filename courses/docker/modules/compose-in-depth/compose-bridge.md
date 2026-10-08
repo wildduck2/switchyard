@@ -17,7 +17,7 @@ sources:
     url: https://docs.docker.com/compose/bridge/customize/
 resources:
   - title: "Kustomize: bases and overlays"
-    url: https://kubectl.docs.kubernetes.io/references/kustomize/glossary/#overlay
+    url: https://github.com/kubernetes-sigs/kustomize/blob/master/site/content/en/docs/Reference/glossary.md
     kind: reference
     note: "The layout Compose Bridge writes: a base, and an overlay that patches it for Docker Desktop."
   - title: "Go text/template"

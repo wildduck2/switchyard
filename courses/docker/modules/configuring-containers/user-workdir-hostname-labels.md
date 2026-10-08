@@ -1,11 +1,12 @@
 ---
 id: user-workdir-hostname-labels
 title: User, working directory, hostname, and labels
-summary: A container also has an identity. Choose which user its process runs as (and see why a bare `-u 1000` lands in root's group), where it starts and who owns a directory Docker creates, what it calls itself and what Docker checks, and attach labels to find, filter and prune containers by what they are rather than by name.
-minutes: 30
+summary: A container also has an identity. Choose which user its process runs as (and see why a bare `-u 1000` lands in root's group) and the umask its new files are created with, where it starts and who owns a directory Docker creates, what it calls itself and what Docker checks, and attach labels to find, filter and prune containers by what they are rather than by name.
+minutes: 33
 objectives:
   - Run a container's process as another user with every form of `-u`, read the resulting UID, GID and groups, and add groups with `--group-add`
   - Explain how the daemon resolves users from the image's own `/etc/passwd` and `/etc/group`, and the errors for missing names and out-of-range IDs
+  - Set the umask a container creates files and directories with, and convert the decimal value `inspect` reports back to the octal that was typed
   - Set the working directory with `-w`, and know who owns a directory Docker creates and what `docker exec -w` does differently
   - Set the hostname and domain name, see where they live, and know what `--network host` and `--uts host` change
   - Attach labels on the command line and from a file, inherit and override image labels, and filter, format and prune by label
@@ -308,6 +309,60 @@ options:
     why: "An environment variable does not change the process's user."
 explain: "Numbers need no passwd or group entry. Without the `:1000`, the process keeps GID 0."
 ```
+
+### The umask those permissions come from
+
+The file created in `/tmp` above came out `-rw-r--r--`, and that is not the image's choice. A new
+file starts from mode `666` and a new directory from `777`; the **umask** is the set of bits taken
+away from that. The default is `0022`, which clears write for group and other, so `666` becomes
+`644` and `777` becomes `755`. A file never gains the execute bit this way, which is why the file
+is `644` while the directory beside it is `755`.
+
+`--umask` sets it for the container:
+
+```text
+$ docker run --rm -u 1000 alpine:3.22 sh -c 'echo "umask=$(umask)"; touch /tmp/x; ls -ln /tmp/x'
+umask=0022
+-rw-r--r--    1 1000     0                0 Oct  8 02:17 /tmp/x
+$ docker run --rm -u 1000 --umask 0077 alpine:3.22 sh -c 'echo "umask=$(umask)"; touch /tmp/x; ls -ln /tmp/x'
+umask=0077
+-rw-------    1 1000     0                0 Oct  8 02:17 /tmp/x
+```
+
+Directories follow the same subtraction, from `777`, and a `0000` umask takes nothing away:
+
+```text
+$ docker run --rm --umask 0077 alpine:3.22 sh -c 'touch /tmp/f; mkdir /tmp/d; ls -ld /tmp/f /tmp/d'
+drwx------    2 root     root          4096 Oct  8 02:13 /tmp/d
+-rw-------    1 root     root             0 Oct  8 02:13 /tmp/f
+$ docker run --rm --umask 0000 alpine:3.22 sh -c 'touch /tmp/f; ls -l /tmp/f'
+-rw-rw-rw-    1 root     root             0 Oct  8 02:13 /tmp/f
+```
+
+`0077` is the value to reach for when a container writes into a volume that other containers also
+mount: nothing it creates is readable outside its own user. `0000` makes every new file
+world-writable, which is not something to ship.
+
+It belongs to the container, not to its first process, so `docker exec` runs with it too:
+
+```text
+$ docker run -d --name umd --umask 0077 alpine:3.22 sleep 60
+$ docker exec umd sh -c 'echo "exec umask=$(umask)"; touch /tmp/e; ls -l /tmp/e'
+exec umask=0077
+-rw-------    1 root     root             0 Oct  8 02:17 /tmp/e
+```
+
+The value is read as octal and only as octal, and `inspect` reports the parsed number in decimal -
+`0027` octal is 23, so the field reads nothing like what was typed:
+
+```text
+$ docker run --rm --umask 0o77 alpine:3.22 true
+invalid argument "0o77" for "--umask" flag: strconv.ParseUint: parsing "0o77": invalid syntax
+$ docker create --name um --umask 0027 alpine:3.22 true >/dev/null && docker inspect um | grep -i umask
+            "Umask": 23,
+```
+
+Convert before comparing: a `644` file came from `0022`, which `inspect` stores as 18.
 
 ## Where the process starts
 

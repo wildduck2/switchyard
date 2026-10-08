@@ -1,12 +1,13 @@
 ---
 id: installing-on-linux
 title: Installing Docker Engine on Linux
-summary: "A server has no Docker Desktop: you install Docker Engine from packages and then decide who may use it. Learn the four ways to install it and which one a server should use, the steps after installing, and why putting someone in the docker group gives them root on the host."
-minutes: 14
+summary: "A server has no Docker Desktop: you install Docker Engine from packages and then decide who may use it. Learn the four ways to install it, the one option that makes the convenience script fit a server after all, the steps after installing, and why putting someone in the docker group gives them root on the host."
+minutes: 20
 objectives:
   - Install Docker Engine from Docker's apt or dnf repository, and know when the convenience script or static binaries fit
   - Name the packages an installation consists of and what each one provides
   - Do the post-install steps, and explain what membership in the `docker` group grants
+  - Use the convenience script's options, including setting up only the repository, and install from static binaries
 sources:
   - title: Install Docker Engine on Ubuntu
     url: https://docs.docker.com/engine/install/ubuntu/
@@ -84,6 +85,11 @@ Five packages make an installation:
 
 On Debian and Ubuntu the daemon starts as soon as it is installed, and at every boot. On Fedora and RHEL nothing starts until you run `systemctl enable --now docker`, which is why that line is there.
 
+Two more packages sit in the same repository and are not installed by that command:
+**`docker-ce-rootless-extras`**, which brings the rootless setup scripts (*Rootless mode* in
+[[engine-hardening]]), and **`docker-model-plugin`** for `docker model` ([[ai-and-docker]]). Add
+them to the `apt install` line when you want them; nothing else changes.
+
 ```quiz
 id: fedora-no-daemon
 question: "On a fresh Fedora server you installed the five packages from Docker's repository. `docker version` shows the client, then `Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?` Why?"
@@ -106,6 +112,75 @@ sudo sh get-docker.sh
 ```
 
 It detects the distribution, sets up the same repository and installs the latest release, all without asking. `--dry-run` prints what it would do. It is handy for a VM you will throw away and wrong for a server: it installs whatever is newest, pulls in packages without confirmation, and is not designed to upgrade an existing installation.
+
+### Its seven options, and the one that changes the verdict
+
+The script is not the blunt instrument its reputation suggests. `--help` prints the whole surface:
+
+```console
+$ sh get-docker.sh --help
+
+USAGE:
+    get-docker.sh [--channel <stable|test>] [--mirror <Aliyun|AzureChinaCloud>] [--version <VERSION>] [--setup-repo] [--no-autostart] [--dry-run] [--help]
+```
+
+- **`--channel test`** installs from the channel that "includes pre-releases (alpha, beta, rc)"
+  (from the script's own comments). The script at `https://test.docker.com` uses that channel by
+  default, which is the only difference between the two URLs.
+- **`--version 23.0`** pins a version, and accepts an incomplete one. Note it does not combine with
+  a dry run: the script prints `# WARNING: VERSION pinning is not supported in DRY_RUN` and carries
+  on without it.
+- **`--mirror Aliyun`** or **`--mirror AzureChinaCloud`** download from
+  `https://mirrors.aliyun.com/docker-ce` and `https://mirror.azure.cn/docker-ce` instead of
+  `download.docker.com`.
+- **`--no-autostart`** leaves the service alone. By default, the script's comments say, it "starts
+  the Docker daemon and enables the docker service after installation if systemd is used as init" -
+  so on a systemd host the script decides that for you unless you say otherwise.
+- **`--setup-repo`** is the one worth remembering. It "configure[s] Docker's package repositories
+  without installing Docker packages", then exits 0. The keyring, the sources file and the
+  `apt-get update` all happen; nothing is installed.
+
+That last flag answers the objection to using the script on a server. The part of the manual
+procedure that is tedious and easy to get wrong is the keyring and repository setup, and the part
+you want control over is which versions get installed. `--setup-repo` splits exactly there:
+
+```sh
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh --setup-repo
+sudo apt install docker-ce=$VERSION docker-ce-cli=$VERSION containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+One detail that bites if you use both methods on one host: the manual steps above write
+`/etc/apt/sources.list.d/docker.sources` in deb822 format, while the script writes
+`/etc/apt/sources.list.d/docker.list` in the older one-line format. Nothing removes the other, so
+the repository ends up configured twice and `apt update` starts reporting it as a duplicate. Pick
+one and delete the other file.
+
+The script also reads one environment variable that has no flag: `SBX=1` installs the `docker-sbx`
+package beside the engine, for `docker sandbox` ([[ai-and-docker]]).
+
+## Static binaries
+
+The row in the table with no commands yet. Docker publishes tarballs per architecture under
+`https://download.docker.com/linux/static/stable/`, and installing them is copying files:
+
+```sh
+tar xzvf docker-<VERSION>.tgz
+sudo cp docker/* /usr/bin/
+sudo dockerd &
+```
+
+There is no package, so there is no unit, no group, no `/etc/docker`, and nothing that upgrades.
+The docs are blunt about it - binaries are "mostly suitable for testing purposes" and "we do not
+recommend installing Docker using binaries in production environments as they don't have automatic
+security updates" - and they add the limitation that is easy to miss: "static binaries may not
+include all functionalities provided by the dynamic packages".
+
+The prerequisites are the ones a package would have declared for you: a 64-bit system, kernel 3.10
+or later, `iptables` 1.4 or later, `git` 1.7 or later, `ps` from `procps`, XZ Utils 4.9 or later,
+and a properly mounted `cgroupfs` hierarchy. On a host missing one of those, a package install
+fails at install time with a dependency error; a tarball install fails later, at runtime, in
+whichever feature needed it.
 
 ## After installing
 

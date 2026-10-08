@@ -2,13 +2,14 @@
 id: handling-secrets
 title: Handling secrets
 summary: "Passwords and keys end up in the strangest places: the container's configuration, /proc, child processes, committed images, the host's process table, logs, the event stream, image layers and build history. Find a secret in each, then hand secrets over as files: read-only bind mounts, Compose secrets from files and environment variables (with their owner and mode traps), and the _FILE convention, traced through the PostgreSQL entrypoint and added to your own code."
-minutes: 35
+minutes: 41
 objectives:
   - Find a secret passed with -e in docker inspect, /proc, child processes, exec sessions, committed images and the host's process table
   - Find secrets leaked through logs, events, COPY, deleted files, build arguments and ENV, and keep them out with .dockerignore and secret mounts
   - Give running services secrets as files, with bind mounts and Compose secrets, and explain how file and environment sources differ
   - Make a secret readable by a non-root service, knowing when uid, gid and mode apply
   - Use the _FILE convention of official images, and add it to your own programs
+  - Keep a secret in the OS keychain with `docker pass` and reference it as `se://`, and say precisely which exposures that removes and which it leaves
 sources:
   - title: Secrets in Compose
     url: https://docs.docker.com/compose/how-tos/use-secrets/
@@ -575,6 +576,121 @@ API_KEY in my environment: True
 ```
 
 With the file: the key is loaded, and not in the environment. With `-e API_KEY=...`, the same code still works, for development, with the key in the environment. `api_key.txt` is mode `644` here because the image runs as root; a non-root program needs the file readable by its user (above).
+
+## Keeping the value off the command line: `docker pass`
+
+Everything above assumes the secret reaches Docker somehow - typed after `-e`, written in a file,
+named in a Compose file. Docker ships a CLI plugin whose whole job is to be that somewhere:
+
+```console
+$ docker pass --help
+Docker Pass CLI - Manage your local secrets.
+
+Usage: docker pass set|get|ls|rm|run
+
+Available Commands:
+  get         Get a secret from a keystore.
+  ls          List all secrets from local keychain.
+  plugins     Manage secrets engine plugins.
+  rm          Remove secrets from local keychain.
+  run         Run a command with `se://` environment references resolved.
+  set         Set a secret
+```
+
+It stores secrets in the **local keychain** - the operating system's, not Docker's - and resolves
+them at the moment a container starts. It is a Docker Desktop plugin on the machine you sit at,
+not something installed in the lab nodes, and a secret it holds is the real contents of your own
+keychain. So this section is read from the plugin's help rather than run, and the examples below
+are its own.
+
+Storing one, inline or from standard input so that it never reaches your shell history:
+
+```console
+$ docker pass set GH_TOKEN=123456789
+$ echo "my_val" | docker pass set GH_TOKEN
+```
+
+`set` takes `-f, --force` to overwrite an existing secret - without it, a second `set` of the same
+name is refused rather than silently replacing something - and `--metadata key=value`, repeatable,
+for **non-sensitive** labels kept beside the value. `get NAME` prints one, `ls` lists them, and
+`rm name1 name2 ...` removes them, with `--all` to clear the keychain.
+
+Then the part that matters here. An `-e` with **nothing after the equals sign** is resolved from
+the keychain by name:
+
+```console
+$ docker run -e GH_TOKEN= -dt --name demo busybox
+$ docker exec demo sh -c 'echo $GH_TOKEN'
+123456789
+```
+
+and an `se://` URL resolves a differently-named secret into whichever variable you want:
+
+```console
+$ docker run -e GITHUB_TOKEN=se://GH_TOKEN -dt --name demo busybox
+```
+
+Compose reads the same references, which is where the namespaced names earn their keep:
+
+```console
+$ docker pass set myapp/anthropic/api-key=sk-ant-...
+$ docker pass set myapp/postgres/password=s3cr3t
+```
+
+```yaml
+services:
+  api:
+    image: service1
+    environment:
+      - ANTHROPIC_API_KEY=se://myapp/anthropic/api-key
+      - POSTGRES_PASSWORD=se://myapp/postgres/password
+
+  worker:
+    image: service2
+    command: worker
+    environment:
+      - ANTHROPIC_API_KEY=se://myapp/anthropic/api-key
+
+  db:
+    image: postgres:17
+    environment:
+      - POSTGRES_PASSWORD=se://myapp/postgres/password
+```
+
+Two services share one secret by naming it twice, and the Compose file is safe to commit: it
+carries references, not values. Compare that with the `environment:` blocks earlier in this lesson,
+which carry the value itself.
+
+`pass run` extends the same resolution to commands that are not Docker at all:
+
+```console
+$ SE_TOKEN=se://gh-token docker pass run -- gh repo list
+```
+
+It takes `--env-file`, repeatable, where "later files override earlier files and the process
+environment" - the opposite of the usual precedence, so the last file wins outright.
+
+And the keychain is not the only possible store. `docker pass plugins` has `ls`, `enable`,
+`disable` and a built-in `1password`, so a team's existing secret manager can be the source these
+references resolve against instead of each person's own keychain.
+
+### What it does and does not fix
+
+Be exact about the boundary, because it is easy to over-read. `se://` keeps a secret out of:
+
+- the command line, so out of `ps` on the host and out of your shell history
+- the Compose file and therefore out of version control
+- any `.env` file sitting beside the project
+
+What it does **not** change is what the container gets. The reference resolves to an ordinary
+environment variable before the process starts, which is exactly the shape *Environment variables*
+at the top of this lesson took apart: `docker inspect` on the container, `/proc/1/environ`, a child
+process's environment, an `exec` session, and a `docker commit` of the running container all still
+see it. A secret that must survive none of those still belongs in a file, as *Secrets as files* and
+*The _FILE convention* show.
+
+So `docker pass` solves the half of the problem that lives on your machine, and leaves the half
+that lives inside the container exactly as it was.
 
 ## Root and the docker group
 

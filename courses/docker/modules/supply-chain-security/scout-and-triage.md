@@ -1,13 +1,14 @@
 ---
 id: scout-and-triage
 title: Scanning and triage
-summary: "A scanner matches the packages in an image against advisories and reports the ones known to be vulnerable. Scan with Trivy, read a report for what matters, whether a fix exists and whether the code can be reached, and fail a pipeline on what you can fix. Then record your decisions: in an ignore file with an expiry date, or as a VEX statement that other people's scanners read too. And learn when a clean report means that nothing was scanned."
-minutes: 16
+summary: "A scanner matches the packages in an image against advisories and reports the ones known to be vulnerable. Scan with Trivy, read a report for what matters, whether a fix exists and whether the code can be reached, and fail a pipeline on what you can fix. Then record your decisions: in an ignore file with an expiry date, or as a VEX statement that other people's scanners read too. Learn when a clean report means that nothing was scanned. Then take the measure of `docker scout`, whose other half is not a scanner at all."
+minutes: 25
 objectives:
   - Scan an image with Trivy and read a finding's package, severity, status and fixed version
   - Fail a pipeline on HIGH and CRITICAL findings that have a fix
   - Record a triage decision in an ignore file with an expiry date, or as an OpenVEX statement
   - Tell a clean report from a scan that saw nothing
+  - Find your way around `docker scout` beyond scanning, from what runs with no account to local Rego policies and the `enroll`, `repo`, `push`, `watch` and `environment` loop
 sources:
   - title: "Trivy: vulnerability scanning"
     url: https://trivy.dev/docs/v0.74/guide/scanner/vulnerability/
@@ -207,6 +208,130 @@ The same tool looks for more than vulnerabilities:
 Docker's own scanner is a CLI plugin, `docker scout`, which analyzes the image locally and asks Docker's service about the packages it finds; most commands need a Docker account. `quickview` summarizes, `cves` lists, `compare` diffs two images, and `recommendations` suggests base images with fewer vulnerabilities. Its filters match Trivy's: `--only-severity critical,high`, `--only-fixed`, and `--exit-code`, which exits with 2 when anything is left. `--ignore-base` hides what came from the base image, to show what your own layers added.
 
 Scout reads VEX too, with a catch: `--vex-location DIR` loads statements, and `--vex-author` decides whose count. By default only authors matching `<.*@docker.com>` do, so your own statements need `--vex-author '<.*@example.com>'`.
+
+### The two halves of the CLI
+
+`quickview` and `cves` are the ones you reach for, and they make Scout look like Trivy with an
+account attached. The plugin is bigger than that, and splits in two:
+
+- **Analysis**, run against an artifact you have: `quickview`, `cves`, `sbom`, `compare`,
+  `recommendations`, `policy`.
+- **A fleet**, run against an organization: `enroll`, `repo`, `watch`, `push`, `environment`,
+  `integration`, `config`, `attestation`, `cache`.
+
+The second half is the part worth knowing exists, because it is the difference between scanning an
+image and having a continuous picture of what is deployed. Those commands need a Docker
+organization, so what follows is read from the plugin's help except where output is shown.
+
+### What runs with no account at all
+
+Three commands touch nothing but your own machine. The version, which also prints a large ASCII
+logo above the line that matters:
+
+```console
+$ docker scout version | grep version:
+version: v1.23.1 (go1.26.3 - darwin/arm64)
+```
+
+`cache df` names two separate stores and the variable that moves one of them:
+
+```console
+$ docker scout cache df
+Docker Scout temporary directory to generate SBOMs is located at:
+   <tmp>/docker-scout
+  this path can be configured using the  DOCKER_SCOUT_CACHE_DIR  environment variable
+
+You currently don't have any temporary data.
+
+Docker Scout cached SBOMs are located at:
+   ~/.docker/scout/sbom
+
+You currently don't have any cached SBOMs.
+```
+
+A scratch directory for generating SBOMs, and a cache of finished ones under `~/.docker`.
+`docker scout cache prune` empties them, and `cache df` is how you find out whether that is worth
+doing. `DOCKER_SCOUT_CACHE_DIR` is named by the output rather than by any `--help`, which is the
+only place it turns up.
+
+`config` keeps two keys, and says so when it holds neither:
+
+```console
+$ docker scout config
+Configuration empty. See docker scout config --help for details.
+```
+
+From its help, the keys are **`organization`** - "Namespace of the Docker organization to be used
+by default if it cannot be inferred from the image reference" - and **`epss`**, which adds EPSS
+scores to the CVE list. `docker scout config organization my-org-namespace` sets one and
+`docker scout config organization` prints it, so it is the usual three-shape get/set/list.
+
+One thing every invocation above printed first:
+
+```console
+    i New version 1.26.0 available (installed version is 1.23.1) at https://github.com/docker/scout-cli
+```
+
+A version check on each run, in the output rather than beside it. Anything parsing Scout's output
+has to tolerate that line.
+
+### `policy`: the analysis command that needs no service
+
+`docker scout policy` is the exception in the analysis half - "evaluates Rego policies against an
+image **entirely locally** and displays the policy evaluation results". Policies come from a
+built-in default set, from OCI bundles, or from your own files:
+
+```text
+  -e, --exit-code                   Return exit code '2' if policies are not met, '0' otherwise
+      --only-policy strings         Comma separated list of policies to evaluate
+      --policy-bundle stringArray   OCI reference of a policy bundle to evaluate (repeatable)
+      --policy-config string        Path or http(s) URL to a JSON file configuring policy enablement and inputs
+      --policy-dir stringArray      Path to a directory of local .rego policy files (repeatable)
+      --policy-file stringArray     Path or http(s) URL to a .rego policy file (repeatable)
+      --result-file string          Write the full Rego evaluation result (pass, violations, query bindings and OPA metrics) of each evaluated policy to a JSON file (useful when iterating on local --policy-file policies)
+```
+
+Note `--exit-code` returns **2**, the same value `cves --exit-code` uses, so one gate can treat
+"findings left" and "policy not met" alike. `--result-file` is for writing policies rather than
+running them: it dumps every violation and OPA metric, which is how you debug a `.rego` that is
+quietly passing. And `policy publish` packages local `.rego` files into an OCI bundle and pushes it
+to a registry - a policy set distributed exactly like an image, which is what `--policy-bundle`
+then consumes.
+
+### The fleet half
+
+- **`sbom`** generates or displays an SBOM, and takes more than an image: "Images, OCI layout
+  directories, Tarball archives, as created by `docker save`, Local directory or file". It also has
+  a convenience the others share - "If no image is specified, the most recently built image is
+  used."
+- **`push IMAGE`** uploads an image's analysis: `--sbom` to create and upload SBOMs, `--secrets` to
+  scan for secrets, `--author` and `--timestamp` to record provenance, `--dry-run` to do everything
+  except send it.
+- **`watch`** is `push` on a loop over a registry: `--registry` and `--repository` to choose what,
+  `--tag` taking a *regular expression*, `--interval` seconds between checks (default 60),
+  `--workers` concurrent uploads (default 3), `--sbom` on by default, `--all-images` to take
+  everything rather than only what appeared while it ran, and `--refresh-registry` to re-list
+  repositories each pass. Its own example watches two registries at once:
+
+  ```console
+  $ docker scout watch --org my-org --repository registry-1.example.com/repo-1 --repository registry-2.example.com/repo-2
+  ```
+
+- **`environment`** (alias `env`) records which image is in which named environment, and then
+  `compare --to-env prod` diffs against whatever is there. `compare`'s targets are worth seeing
+  together: `--to` an image, directory or archive, `--to-env` an environment, `--to-latest` the
+  most recently processed image, `--to-ref` to pick one reference out of a multi-reference tarball.
+- **`repo`** has `enable`, `disable` and `list` - Scout is turned on per repository, not per
+  account.
+- **`enroll ORG`** is the one-time step that makes an organization a Scout organization at all.
+- **`integration`** has `list`, `configure` and `delete`, for the outside systems Scout reports
+  into.
+- **`attestation`** has `get` and `list`, for reading the attestations Scout attaches to an image.
+
+The shape to take away: `enroll` once, `repo enable` per repository, then `push` or `watch` keeps
+the data current, `environment` records what is where, and `compare --to-env` answers the question
+a one-off scan cannot - what changed between what is deployed and what is about to be.
+
 
 ```command
 id: fixable-gate

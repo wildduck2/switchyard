@@ -2,7 +2,7 @@
 id: devices-gpus-and-ulimits
 title: Devices, GPUs, and ulimits
 summary: "A FUSE filesystem needs /dev/fuse, a model needs a GPU, a database needs more open files than the default allows. Read a container's device rules in its OCI spec, give it exactly the device it needs instead of `--privileged`, describe devices with a CDI spec and see how `--gpus` turns into CDI names, set per-process limits and the daemon's defaults, throttle disk I/O, and learn which settings `docker update` can change on a running container."
-minutes: 35
+minutes: 39
 objectives:
   - Read a container's device cgroup rules in its OCI spec, and explain why a bind-mounted or `mknod`-created node is refused
   - Give a container one host device or a directory of devices with `--device` and the permissions it needs, or a `--device-cgroup-rule` for devices that come later, instead of `--privileged`
@@ -1071,7 +1071,7 @@ explain: "--pids-limit counts per container, which is what you want."
 
 ## Disk I/O
 
-`--device-read-bps`, `--device-write-bps` and their `-iops` twins throttle a container's reads and writes on one block device, the disk that holds the data. On this node it is `/dev/vda`; `df` shows yours.
+`--device-read-bps` and `--device-write-bps` throttle bytes per second; `--device-read-iops` and `--device-write-iops` throttle operations per second. All four take one block device, the disk that holds the data. On this node it is `/dev/vda`; `df` shows yours.
 
 ```text
 $ docker run --rm alpine:3.22 dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=direct; docker run --rm --device-write-bps /dev/vda:2mb alpine:3.22 sh -c 'cat /sys/fs/cgroup/io.max; dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=direct'
@@ -1107,7 +1107,53 @@ Run 'docker run --help' for more information
 - **`wiops=50`**: 200 writes of 4 KiB took **`3.894193 seconds`**, about 50 per second.
 - **`stat /dev/nope`** from the daemon, and **`invalid rate for device`** from the CLI, with the format it wants.
 
-`--blkio-weight` shares the disk by weight instead, but only where the kernel provides `io.weight`; *Resource limits* showed it failing on this node.
+The read twin throttles the same way, on `riops`. The file is written first and `sync`ed, then read
+back with `iflag=direct` so the reads really reach the disk:
+
+```text
+$ docker run --rm alpine:3.22 sh -c 'dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=direct 2>/dev/null; sync; dd if=/tmp/f of=/dev/null bs=4k count=200 iflag=direct'
+200+0 records in
+200+0 records out
+819200 bytes (800.0KB) copied, 0.006697 seconds, 116.7MB/s
+$ docker run --rm --device-read-iops /dev/vda:50 alpine:3.22 sh -c 'cat /sys/fs/cgroup/io.max; dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=direct 2>/dev/null; sync; dd if=/tmp/f of=/dev/null bs=4k count=200 iflag=direct'
+254:0 rbps=max wbps=max riops=50 wiops=max
+200+0 records in
+200+0 records out
+819200 bytes (800.0KB) copied, 3.845632 seconds, 208.0KB/s
+```
+
+`riops=50` in the same `io.max` line, and 200 reads of 4 KiB take **3.845632 seconds** instead of
+0.006697 - from 116.7MB/s to 208.0KB/s. Each field of `io.max` is set on its own, so a device can
+have a byte limit, an operation limit, both, or neither.
+
+`--blkio-weight` shares the disk by weight instead, but only where the kernel provides `io.weight`;
+*Resource limits* showed it failing on this node. Its per-device form, `--blkio-weight-device`,
+fails *differently*, and the difference matters more than either flag:
+
+```text
+$ docker run --rm --blkio-weight 500 alpine:3.22 true; echo "exit=$?"
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error setting cgroup config for procHooks process: openat2 /sys/fs/cgroup/docker/<id>/io.weight: no such file or directory
+exit=127
+$ docker run --rm --blkio-weight-device /dev/vda:500 alpine:3.22 sh -c 'echo "io.max: [$(cat /sys/fs/cgroup/io.max 2>&1)]"; echo "io.weight: [$(cat /sys/fs/cgroup/io.weight 2>&1)]"'; echo "exit=$?"
+io.max: []
+io.weight: [cat: can't open '/sys/fs/cgroup/io.weight': No such file or directory]
+exit=0
+```
+
+The global weight refuses to start the container, exit **127**. The per-device weight starts it,
+exit **0**, and writes nothing at all: `io.max` is empty and there is no `io.weight` to write. A
+limit you asked for, did not get, and were not told about - harder to find than the one that fails
+loudly. The CLI still checks the value's shape before the daemon sees it:
+
+```text
+$ docker run --rm --blkio-weight-device /dev/vda:9999 alpine:3.22 true
+invalid argument "/dev/vda:9999" for "--blkio-weight-device" flag: invalid weight for device: /dev/vda:9999
+$ docker run --rm --blkio-weight-device /dev/nope:500 alpine:3.22 true
+docker: Error response from daemon: stat /dev/nope: no such file or directory
+```
+
+The range check is the CLI's, the missing device is the daemon's - the same split as
+`--device-write-bps` above.
 
 ## What docker update changes
 

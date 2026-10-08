@@ -2,10 +2,11 @@
 id: compose-commands
 title: The rest of the Compose CLI
 summary: "`docker compose --help` lists more than thirty commands, and the earlier lessons used about half of them. This lesson runs the rest against one small project, with real output: `version`; `pull`, `push` and `images` and the services each one skips; `create` and `start` without `up`; `pause`, `unpause`, `kill`, `rm` and `wait` and their exit statuses; `port`, `volumes`, `stats`, `top` and `events`; `cp`, `commit` and `export` and which replica each one picks; `scale` and the anonymous volumes it leaves behind; `attach` and its signals; one-off containers, which most of these commands ignore; and the experimental `alpha viz` and `alpha generate`."
-minutes: 40
+minutes: 46
 objectives:
   - Pull, push and list a project's images, and predict which services `pull` and `push` skip
   - Create, start, pause, kill, remove and wait for service containers without `up`, and read each command's exit status
+  - Select containers by state with `ps --status`, and give a one-off the service's ports and network names with `--service-ports` and `--use-aliases`
   - Read a running project's ports, volumes, resource use, processes and events
   - Copy files in and out of service containers, and snapshot or export one, knowing which replica each command picks
   - Scale a service, attach to it, and generate a graph or a Compose file with the `alpha` commands
@@ -44,8 +45,8 @@ sources:
     url: https://docs.docker.com/reference/cli/docker/compose/scale/
   - title: docker compose attach
     url: https://docs.docker.com/reference/cli/docker/compose/attach/
-  - title: docker compose alpha
-    url: https://docs.docker.com/reference/cli/docker/compose/alpha/
+  - title: "Experimental features, which docker compose alpha prints a link to"
+    url: https://docs.docker.com/go/experimental/
 resources:
   - title: Compose source
     url: https://github.com/docker/compose/tree/main/pkg/compose
@@ -804,6 +805,49 @@ options:
 explain: "`wait` waits for every container it was given and exits with the status of the last one to stop, so a failure that happens first is hidden. Wait for each job on its own when every status matters."
 ```
 
+### Asking `ps` for one state
+
+Every state this chapter produced can be selected rather than picked out by eye. `--status` takes a
+container state and may be repeated. A project with `web` running and `side` long since exited:
+
+```console
+$ docker compose ps -a --format '{{.Name}} {{.State}}'
+cmdf-side-1 exited
+cmdf-web-1 running
+$ docker compose ps -a --status running --format '{{.Name}} {{.State}}'
+cmdf-web-1 running
+$ docker compose ps -a --status exited --format '{{.Name}} {{.State}}'
+cmdf-side-1 exited
+$ docker compose ps -a --status running --status exited --format '{{.Name}} {{.State}}'
+cmdf-side-1 exited
+cmdf-web-1 running
+```
+
+Repeating it is an OR, not an AND. The help names every value it takes:
+
+```console
+$ docker compose ps --help | grep -A3 'status stringArray'
+      --status stringArray   Filter services by status. Values: [paused |
+                             restarting | removing | running | dead |
+                             created | exited]
+```
+
+A value outside that list is not an error. It matches nothing, and the command still succeeds:
+
+```console
+$ docker compose ps -a --status nosuchstate --format '{{.Name}} {{.State}}'; echo "exit=$?"
+exit=0
+$ docker compose ps -a --status nosuchstate; echo "exit=$?"
+NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS
+exit=0
+```
+
+Exit 0 with nothing listed, and with the default format only the header row. Worth remembering in a
+script: `--status` cannot tell you that you typed the state wrong, so a condition built on an empty
+result reads a typo as "nothing is in that state". Note also that `--status` needs `-a` to see a
+stopped container at all - the `-a` rule from this chapter applies first, and the filter runs on
+what is left.
+
 ## Looking at a running project
 
 ### port
@@ -1106,7 +1150,8 @@ exit status 1
 
 Copying between two services (`web:/a worker:/b`) is refused with `copying between services is not supported` (from the source). Copy to the host, then on.
 
-`-L` follows a symbolic link in the source instead of copying the link:
+`-L`, spelled `--follow-link` in full, follows a symbolic link in the source instead of copying
+the link itself:
 
 ```console
 $ docker compose exec web ln -s /etc/hostname /tmp/link; docker compose cp web:/tmp/link ./link1; ls -l link1; docker compose cp -L web:/tmp/link ./link2; ls -l link2
@@ -1120,7 +1165,7 @@ lrwxrwxrwx    1 root     root            13 Sep 30 02:50 link1 -> /etc/hostname
 
 `link1` is a link to `/etc/hostname`, which on the host is the host's file, not the container's. `link2` is a copy of the container's file, 13 bytes: 12 hex digits and a newline.
 
-`-a` (archive) keeps the file's user and group IDs. Without it, files copied into a container belong to root. Here both give `0 0`, because the file on the host belongs to root too:
+`-a`, or `--archive`, keeps the file's user and group IDs. Without it, files copied into a container belong to root. Here both give `0 0`, because the file on the host belongs to root too:
 
 ```console
 $ docker compose cp -a index.html web:/tmp/a.html; docker compose exec web ls -ln /tmp/a.html
@@ -1805,6 +1850,94 @@ What each command of this lesson does with them, from the captures and, where ma
 | `events` | skipped (source) |
 
 Run one-off commands with `--rm` and the question goes away.
+
+### Two things a one-off is not given
+
+A one-off is not the service, and two of the differences catch people out. Each has a flag that
+closes the gap, and both flags describe a **replacement** for the service rather than an addition
+to it.
+
+**Its ports are not published.** The Compose file's `ports` are ignored for a `run` container, so
+nothing of it is reachable from outside the network. `--service-ports` applies them. With the
+service stopped so that 8081 is free:
+
+```console
+$ docker compose run -d --name c-no --no-deps web sleep 300
+$ docker port c-no
+$ docker compose run -d --name c-sp --service-ports --no-deps web sleep 300
+$ docker port c-sp
+80/tcp -> 0.0.0.0:8081
+80/tcp -> [::]:8081
+```
+
+Nothing at all for the first, the service's own mapping for the second. The default is the way it
+is because a published port belongs to one container at a time, which the next command shows by
+asking for a mapping the running service already holds:
+
+```console
+$ docker compose up -d web >/dev/null
+$ docker compose run -d --name c-clash --service-ports --no-deps web sleep 300; echo "exit=$?"
+ Container c-clash Creating 
+ Container c-clash Created 
+Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint c-clash (<id>): Bind for 0.0.0.0:8081 failed: port is already allocated
+failed to start containers: <id>
+exit=1
+```
+
+Exit 1, and the two progress lines before the error are not decoration - the container was created
+and only then failed to start, so it is still there afterwards:
+
+```console
+$ docker inspect c-clash -f '{{.State.Status}}'
+created
+$ docker compose ps -a --format '{{.Name}} {{.State}}'
+c-clash created
+cmdg-web-1 running
+```
+
+A one-off left in `created` is the one case where a failed `run` leaves something for `--rm` to
+have cleaned up and it did not, because `--rm` removes a container that *ran*. To publish a port
+beside the live service rather than instead of it, give `run` its own `-p` on a free port.
+
+**It does not answer to the service's names.** A one-off joins the project network with only its
+own container name as an alias, so the service's name and each `networks.aliases` entry stay
+unresolvable through it. `--use-aliases` hands it all of them:
+
+```console
+$ docker inspect c-na -f '{{range .NetworkSettings.Networks}}{{.Aliases}}{{end}}'
+[c-na]
+$ docker inspect c-ua -f '{{range .NetworkSettings.Networks}}{{.Aliases}}{{end}}'
+[c-ua web web-alias second-alias]
+```
+
+`c-na` answers to one name, `c-ua` to four. What that means from elsewhere on the network, read
+from a plain container attached to it - first with only the ordinary one-off running:
+
+```console
+$ for n in web web-alias second-alias; do printf '%s ' "$n"; nslookup $n 2>&1 | grep -A1 "^Name:" | grep "^Address:" || echo "no record"; done
+web no record
+web-alias no record
+second-alias no record
+```
+
+then with that one stopped and the `--use-aliases` one started in its place:
+
+```console
+$ for n in web web-alias second-alias; do printf '%s ' "$n"; nslookup $n 2>&1 | grep -A1 "^Name:" | grep "^Address:" || echo "no record"; done
+web Address: 172.20.0.3
+web-alias Address: 172.20.0.3
+second-alias Address: 172.20.0.3
+```
+
+All three now resolve, and to the one-off. That makes `--use-aliases` the flag for a one-off other
+containers must reach by the service's name: a stand-in while the real service is down, or a `run`
+that something else connects back to.
+
+The probe deserves a word. busybox `nslookup` exits **0 even for a name that does not exist**, so
+`nslookup x && echo resolves` reports success for everything. That is why the loop greps for an
+`Address:` line underneath `Name:` instead of trusting the exit status - and why the first reading
+says `no record` rather than printing an error.
+
 
 ## alpha: experimental commands
 

@@ -2,7 +2,7 @@
 id: troubleshooting-services
 title: Troubleshooting services
 summary: A service that shows `0/2` could be waiting for a node, failing to pull, crashing on start, failing its health check, or running fine on the wrong port. Work through a fixed order of commands that tells these apart, read every task state and the code behind its error, read the logs with every option, and fix five broken services in place.
-minutes: 35
+minutes: 40
 objectives:
   - Follow a fixed order of commands from `docker service ls` to a task's container
   - Read `Pending` errors, and say which scheduler filter produced each
@@ -10,6 +10,7 @@ objectives:
   - Read `docker service logs` with its options, and make `--details` show something
   - Explain why an unhealthy task can end `Complete` with no error
   - Control restarts with the restart policy, and fix a service in place with `docker service update`
+  - Know what each `service update --*-rm` option matches on, and that a removal which matches nothing still exits 0
 sources:
   - title: "Swarm task states"
     url: https://docs.docker.com/engine/swarm/how-swarm-mode-works/swarm-task-states/
@@ -887,6 +888,64 @@ $ docker service update -d -q --publish-rm 8080 --publish-add 8090:80 shopfront 
 | the image | `--image nginx:alpine` |
 | the restart policy | `--restart-condition`, `--restart-max-attempts`, `--restart-delay`, `--restart-window` |
 | nothing, just new tasks | `--force` |
+
+### What each `-rm` matches on
+
+`--publish-rm` taking the **target** port rather than the published one is not a quirk of ports.
+Every `-rm` option keys on something, and that something is not always what the matching `-add`
+took. Each row below was measured the same way: add two values, remove one, read the spec back.
+
+| Options | `-add` takes | `-rm` matches on |
+| --- | --- | --- |
+| `--host-add`, `--host-rm` | `host:ip` | `host:ip` or `host` alone - both work |
+| `--sysctl-add`, `--sysctl-rm` | `key=value` | `key=value` or `key` alone - both work |
+| `--ulimit-add`, `--ulimit-rm` | `name=soft:hard` | `name=soft:hard` or `name` alone - both work |
+| `--dns-option-add`, `--dns-option-rm` | `option:value` | `option:value` only; the option alone removes nothing |
+| `--container-label-add`, `--container-label-rm` | `key=value` | `key` only; `key=value` removes nothing |
+| `--label-add`, `--label-rm` | `key=value` | `key` only; `key=value` removes nothing |
+| `--generic-resource-add`, `--generic-resource-rm` | `kind=value` | `kind` only; `kind=value` is an error at exit 1 |
+| `--dns-add`, `--dns-rm` | one nameserver | that address |
+| `--dns-search-add`, `--dns-search-rm` | one search domain | that domain |
+| `--group-add`, `--group-rm` | one supplementary group | that group |
+| `--network-add`, `--network-rm` | a network name | the name or the full network ID |
+| `--publish-add`, `--publish-rm` | `published:target` | the **target** port |
+
+The label rows are the ones that bite, because `key=value` is the obvious guess - it mirrors the
+`-add` - and it fails without saying anything:
+
+```text
+$ docker service update -d --container-label-add cl1=one --container-label-add cl2=two arm >/dev/null; docker service inspect arm -f '{{json .Spec.TaskTemplate.ContainerSpec.Labels}}'
+{"cl1":"one","cl2":"two"}
+$ docker service update -d --container-label-rm 'cl1=one' arm >/dev/null; echo "exit=$?"; docker service inspect arm -f '{{json .Spec.TaskTemplate.ContainerSpec.Labels}}'
+exit=0
+{"cl1":"one","cl2":"two"}
+$ docker service update -d --container-label-rm 'cl1' arm >/dev/null; echo "exit=$?"; docker service inspect arm -f '{{json .Spec.TaskTemplate.ContainerSpec.Labels}}'
+exit=0
+{"cl2":"two"}
+```
+
+Exit 0 both times. The first did nothing, the second worked, and nothing in the output separates
+them. That is the general rule worth carrying away: **a `-rm` that matches nothing is a silent
+success**, even for a value that was never there:
+
+```text
+$ docker service update -d --host-rm nosuch.test arm; echo "exit=$?"
+arm
+exit=0
+```
+
+`--network-rm` is the one exception, because it has to resolve the network before it can look for
+it in the spec:
+
+```text
+$ docker service update -d --network-rm nosuchnet arm; echo "exit=$?"
+Error response from daemon: network nosuchnet not found
+exit=1
+```
+
+So an exit status will not tell you that a removal missed. Read the spec back after any `-rm` -
+which is what every example in this section does, and why.
+
 
 ## The swarm's events
 

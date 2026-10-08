@@ -1726,6 +1726,11 @@ goal: |
   `/root/lab/cid/task/compose.yaml` is project `stack`, with an `env_file`. Publish it to **`localhost:5443/lab/stack:1.0`** so that consumers get the env file and images pinned to digests. Then, from another folder, start the project from the registry, not from the local file.
 setup: |
   @include shared/ocireg.sh
+  # This task runs busybox:1.37 but never asked for it, so it inherited whatever an earlier
+  # lesson left in the image store. A run where that image's config blob was missing failed every
+  # task here with `failed to read config content: NotFound`. A pull is a no-op when it is intact
+  # and repairs it when it is not.
+  docker pull -q busybox:1.37 >/dev/null 2>&1
   docker compose -p stack down -v >/dev/null 2>&1
   rm -rf /root/lab/cid/task /root/lab/cid/task-run && mkdir -p /root/lab/cid/task /root/lab/cid/task-run
   printf 'name: stack\nservices:\n  web:\n    image: busybox:1.37\n    command: sleep infinity\n    env_file: web.env\n' > /root/lab/cid/task/compose.yaml

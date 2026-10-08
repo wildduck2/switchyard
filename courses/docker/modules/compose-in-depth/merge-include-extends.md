@@ -19,7 +19,7 @@ sources:
     url: https://docs.docker.com/reference/compose-file/include/
 resources:
   - title: "Compose file reference: extends"
-    url: https://docs.docker.com/reference/compose-file/extends/
+    url: https://docs.docker.com/reference/compose-file/services/#extends
     kind: reference
     note: "What extends copies, how it resolves paths, and the long form with file and service."
   - title: "docker compose config"

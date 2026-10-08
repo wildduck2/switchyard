@@ -34,10 +34,10 @@ resources:
     url: https://docs.docker.com/extensions/extensions-sdk/architecture/security/
     kind: docs
     note: "What an installed extension can reach on your machine."
-  - title: docker/disk-usage-extension
-    url: https://github.com/docker/disk-usage-extension
-    kind: reference
-    note: "The source of the extension taken apart in this lesson."
+  - title: "Disk usage, the extension taken apart in this lesson"
+    url: https://hub.docker.com/extensions/docker/disk-usage-extension
+    kind: tool
+    note: "Its listing on Docker Hub. The source repository docker/disk-usage-extension is no longer published, so the lesson reads the extension out of its image instead."
 ---
 
 ## What an extension is
@@ -106,6 +106,7 @@ Run 'docker extension COMMAND --help' for more information on a command.
 - **`install IMAGE[:TAG]`** installs an extension from its image; `-f` or `--force` skips the confirmation.
 - **`update`** removes and reinstalls it. For an extension installed from the CLI, give the new tag: after `docker extension install john/my-extension:0.0.1`, run `docker extension update john/my-extension:0.0.2`. `-f` skips the confirmation.
 - **`rm EXTENSION`** removes it; `uninstall` and `remove` are aliases.
+- **`share IMAGE:[TAG]`** prints nothing to a registry: it "generate[s] a URL to distribute an extension. Clicking on this link will display the extension in Docker Desktop, allowing an easy install" (from the help). The extension still has to be pushed somewhere Desktop can pull it from; `share` only produces the link that opens Desktop at it.
 - **`ls`** lists installed extensions. The docs show its columns:
 
 ```console

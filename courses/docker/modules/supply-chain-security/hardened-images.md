@@ -2,12 +2,13 @@
 id: hardened-images
 title: Docker Hardened Images
 summary: "Docker Hardened Images are minimal base images that Docker builds, signs and keeps patched, with an SBOM, SLSA provenance and VEX statements for every image. Read what one contains from its public definition, pick a runtime or dev variant, move a Dockerfile onto a runtime with no shell that runs as nonroot, verify Docker's signed VEX with its public key, and scan images built on a hardened base so that its VEX applies."
-minutes: 16
+minutes: 21
 objectives:
   - Tell runtime, dev and other DHI variants apart, and read what an image contains from its definition
   - Move a Dockerfile onto a runtime image with no shell that runs as nonroot
   - Verify Docker's signed attestations and VEX documents with its public key
   - Build and scan images on a hardened base so that the base's VEX applies
+  - Find your way around the `docker dhi` plugin, from the catalog's `--fips` and `--stig` filters to mirroring with `--dependencies`
 sources:
   - title: Docker Hardened Images
     url: https://docs.docker.com/dhi/
@@ -193,6 +194,99 @@ accept:
   - cosign verify-blob --bundle dhi-static.vex.json.sig --key dhi.pub dhi-static.vex.json
 pattern: '^cosign verify-blob(?=.* --key(=| )dhi\.pub( |$))(?=.* --bundle(=| )dhi-static\.vex\.json\.sig( |$))( (--key(=| )dhi\.pub|--bundle(=| )dhi-static\.vex\.json\.sig))+ dhi-static\.vex\.json$'
 ```
+
+## The `dhi` CLI
+
+Everything above works on a DHI the way it works on any image: `docker pull`, a `FROM` line,
+`cosign`. Administering the images themselves - browsing the catalog, mirroring them into an
+organization, customizing them - is a separate CLI plugin, `docker dhi`, which Docker Desktop
+installs:
+
+```console
+$ docker dhi --version
+dhi version v0.0.5
+$ docker dhi --help
+Usage:  docker dhi [OPTIONS] COMMAND
+
+command-line interface for administering Docker Hardened Images.
+It provides commands to browse the DHI catalog, mirror images into your organisations and manage customizations.
+
+Options:
+  -v, --version   version for dhi
+
+Management Commands:
+  attestation   View attestations for Docker Hardened Images
+  auth          Authenticate with Docker Hub
+  catalog       Browse the Docker Hardened Images catalog
+  customization Manage Docker Hardened Images customizations
+  mirror        Mirror Docker Hardened Images to your organization
+```
+
+Every one of those needs an organization with a DHI subscription, so what follows is read from the
+plugin's own help rather than run - but the shape of the tool is worth knowing, because it explains
+where the images in the sections above come from in a company that uses them.
+
+- **`catalog`** has `get` and `list`. Its `list` is the one with filters worth remembering:
+
+  ```console
+  $ docker dhi catalog list --help
+  Usage:  docker dhi catalog list
+
+  List all available Docker Hardened Images and Helm charts in the catalog
+
+  Options:
+    -f, --filter string   Filter by name (case-insensitive substring match)
+        --fips            Filter to FIPS compliant images (use --fips=false
+                          to exclude)
+        --json            Output in JSON format
+        --org string      Docker Hub organization (overrides config)
+        --stig            Filter to STIG certified images (use --stig=false
+                          to exclude)
+        --type string     Filter by type (image, helm, chart, or helm-chart)
+  ```
+
+  `--fips` and `--stig` are the two compliance filters - FIPS 140 validated cryptography and a
+  STIG-hardened configuration - and each takes `=false` to invert, so one flag covers "only these"
+  and "none of these". `--type` is a reminder that the catalog carries Helm charts as well as
+  images.
+
+- **`mirror`** has `list`, `start` and `stop`, and `start` is where an image enters an
+  organization's own registry. Its help spells out the mapping syntax and one flag:
+
+  ```console
+  $ docker dhi mirror start --help
+  Repository mappings are specified as arguments. The following formats are supported:
+
+    source                  Only the source repository; destination is auto-generated as
+                            <org>/dhi-<source-name>
+    source,destination      Source and destination; the destination namespace is filled from config if omitted
+    ns/source,ns/dest       Fully qualified source and destination
+
+  The source namespace defaults to "dhi" when not specified.
+  The destination namespace defaults to the configured organization (--org or config).
+
+  Options:
+    -d, --dependencies   Mirrors any existing dependencies
+        --json           Output in JSON format
+  ```
+
+  `-d, --dependencies` matters for the `-dev` variants: a runtime image mirrored on its own is of
+  little use to anyone building on it if the matching `-dev` image was left behind.
+
+- **`customization`** has `prepare`, `create`, `edit`, `get`, `list` and `delete`, in that working
+  order - `prepare` writes a YAML file from a DHI base tag, `create` turns it into a customization.
+  This is the supported way to add a package to a hardened image rather than installing one in a
+  `RUN` layer, which the mistakes below warn against.
+- **`attestation`** has `get`, `list` and `sbom`, where `sbom` prints the SPDX document. The
+  `cosign` work above is the same evidence reached without the plugin.
+- **`auth`** has only `apk` and `deb`: credentials for DHI's own Alpine and Debian package
+  repositories, which is what lets a `-dev` stage install packages from Docker's mirrors.
+
+Two details to carry away from the help itself. `--org` appears on 22 of the plugin's 26 commands,
+always as "Docker Hub organization (overrides config)", so the organization is normally configured
+once and named per command only to override it. And the examples in `mirror start --help` are
+written as `dhictl mirror start --org myorg ...` - the plugin's standalone binary name showing
+through, the same way `docker buildx`'s help refers to `buildx`.
 
 ```mistakes
 - **Installing packages in the runtime stage.** Install in a `-dev` stage and copy what the app needs.

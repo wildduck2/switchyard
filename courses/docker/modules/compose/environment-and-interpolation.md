@@ -2,7 +2,7 @@
 id: environment-and-interpolation
 title: Environment and interpolation
 summary: "Compose has two separate mechanisms that both involve environment variables, and mixing them up causes most Compose confusion. Interpolation fills `${VAR}` placeholders in the Compose file itself, from your shell, `.env` and `--env-file`. The container environment is what the application sees, set with `environment`, `env_file`, `run -e` and the image's `ENV`. This lesson runs both with real output: the six interpolation forms with set, empty and unset variables, nesting, what is not supported, `$$`, keys, quotes and per-file interpolation; every `.env` syntax rule; `environment` in list and map form and the bare name that removes an image's variable; `env_file` with lists, `required: false`, `format: raw` and missing files; `run -e`, `--env-from-file` and `exec -e`; and all fifteen rows of the docs' precedence table, plus the rows where the docs are wrong."
-minutes: 45
+minutes: 49
 objectives:
   - Interpolate with `${VAR}`, `${VAR:-default}`, `${VAR-default}`, `${VAR:?error}`, `${VAR?error}`, `${VAR:+alt}` and `${VAR+alt}`, and predict each for a set, empty and unset variable
   - Escape `$` with `$$`, and know where Compose does not interpolate (keys, invalid names) and where it does although the docs say otherwise (single-quoted YAML)
@@ -177,6 +177,168 @@ options:
   - An error at startup
 explain: 'To pass it on, write `environment: { API_KEY: "${API_KEY}" }`, or put it in a file named by `env_file`.'
 ```
+
+### The other `no-` flags, and `--variables`
+
+`config` has four more flags that each switch one processing step off, and one that reports on
+interpolation instead of performing it. This file exercises all of them - a variable, an
+`env_file`, a relative bind mount and a short-form port:
+
+```console
+$ cat compose.yaml
+name: cfgf
+services:
+  web:
+    image: ${WEB_IMAGE:-busybox:1.36}
+    command: sleep 100
+    env_file: ./web.env
+    environment:
+      INLINE: set
+    ports:
+      - "8080:80"
+    volumes:
+      - ./data:/data
+$ docker compose config
+name: cfgf
+services:
+  web:
+    command:
+      - sleep
+      - "100"
+    environment:
+      FROM_ENV_FILE: 'yes'
+      INLINE: set
+    image: busybox:1.36
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 80
+        published: "8080"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /root/lab/cfgf/data
+        target: /data
+        bind: {}
+networks:
+  default:
+    name: cfgf_default
+```
+
+Plain `config` resolved all four: the variable, the `env_file` into `environment`, `./data` into an
+absolute path, and the short port into its long form. Each flag below is a diff against that
+output, captured with the baseline in `/tmp/base.yml` and the flag's output in `/tmp/var.yml`.
+
+**`--no-normalize`** leaves out what Compose adds but the file never wrote - the implicit default
+network, both on the service and at the top level:
+
+```console
+$ docker compose config > /tmp/base.yml
+$ docker compose config --no-normalize > /tmp/var.yml; diff /tmp/base.yml /tmp/var.yml
+--- /tmp/base.yml
++++ /tmp/var.yml
+@@ -8,8 +8,6 @@
+       FROM_ENV_FILE: 'yes'
+       INLINE: set
+     image: busybox:1.36
+-    networks:
+-      default: null
+     ports:
+       - mode: ingress
+         target: 80
+@@ -20,6 +18,3 @@
+         source: /root/lab/cfgf/data
+         target: /data
+         bind: {}
+-networks:
+-  default:
+-    name: cfgf_default
+```
+
+**`--no-path-resolution`** leaves relative paths relative instead of resolving them against the
+project directory:
+
+```console
+$ docker compose config --no-path-resolution > /tmp/var.yml; diff /tmp/base.yml /tmp/var.yml
+--- /tmp/base.yml
++++ /tmp/var.yml
+@@ -17,7 +17,7 @@
+         protocol: tcp
+     volumes:
+       - type: bind
+-        source: /root/lab/cfgf/data
++        source: ./data
+         target: /data
+         bind: {}
+ networks:
+```
+
+That matters when the output is meant to be read elsewhere: a resolved path names *this* machine,
+an unresolved one still names the project.
+
+**`--no-env-resolution`** stops `env_file` being read and folded into `environment`, keeping the
+`env_file` key instead:
+
+```console
+$ docker compose config --no-env-resolution > /tmp/var.yml; diff /tmp/base.yml /tmp/var.yml
+--- /tmp/base.yml
++++ /tmp/var.yml
+@@ -5,8 +5,9 @@
+       - sleep
+       - "100"
+     environment:
+-      FROM_ENV_FILE: 'yes'
+       INLINE: set
++    env_file:
++      - path: /root/lab/cfgf/web.env
+     image: busybox:1.36
+     networks:
+       default: null
+```
+
+The `env_file` path in that output is still absolute. Path resolution and env resolution are
+separate steps, and this flag turns off only the second.
+
+**`--no-consistency`** skips validation, and it is the one of the four with a visible exit status.
+A file whose `depends_on` names a service that does not exist:
+
+```console
+$ docker compose -f bad.yaml config; echo "exit=$?"
+service "web" depends on undefined service "nosuchservice": invalid compose project
+exit=1
+$ docker compose -f bad.yaml config --no-consistency; echo "exit=$?"
+name: cfgbad
+services:
+  web:
+    depends_on:
+      nosuchservice:
+        condition: service_started
+        required: true
+    image: busybox:1.36
+    networks:
+      default: null
+networks:
+  default:
+    name: cfgbad_default
+exit=0
+```
+
+The dangling `depends_on` is printed in full, expanded to its long form with the defaults filled
+in. The flag is for reading a file you cannot run yet, not for running it.
+
+**`--variables`** answers a different question: not what the file means, but what it needs.
+
+```console
+$ docker compose config --variables
+NAME                REQUIRED            DEFAULT VALUE       ALTERNATE VALUE
+WEB_IMAGE           false               busybox:1.36
+```
+
+One row per placeholder. `REQUIRED` is the `:?` form, `DEFAULT VALUE` the `:-` fallback and
+`ALTERNATE VALUE` the `:+` form, all covered below. It reads a file's interpolation contract
+without needing a single one of those variables to be set - which is why it works on a checkout
+you have not configured yet.
 
 ## Interpolation
 

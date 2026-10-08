@@ -1334,7 +1334,7 @@ exit 1
 
 - `--builder labbuilder`: `docker compose build`'s flag, passed on to `buildx bake --builder`.
 - `BUILDX_BUILDER=labbuilder`: Buildx's variable, which Bake reads because Compose runs it with your environment.
-- `BuildKit version: v0.32.2`: the `moby/buildkit:buildx-stable-1` image the builder runs, not the Engine's BuildKit.
+- `BuildKit version: v0.32.2`: the `moby/buildkit:buildx-stable-1` image the builder runs, not the Engine's BuildKit. That tag moves, so your own reading will be a later version; the point that holds is which BuildKit is which ([[buildkit-builds]]).
 
 With the `docker-container` driver, the image is still loaded into the Engine's image store afterwards, as `priv-app`.
 

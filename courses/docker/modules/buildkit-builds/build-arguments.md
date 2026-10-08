@@ -1009,7 +1009,7 @@ $ docker build --no-cache --build-arg BUILDKIT_SYNTAX=docker/dockerfile:1 .
 
 The argument wins over the broken line, and the build uses `docker/dockerfile:1`.
 
-The reference says `dockerfile.v0` selects "the built-in frontend instead". With BuildKit v0.33.0 in the Engine, and v0.32.2 in a `docker-container` builder, it does **not**:
+The reference says `dockerfile.v0` selects "the built-in frontend instead". With BuildKit v0.33.0 in the Engine, and whatever `moby/buildkit:buildx-stable-1` currently holds in a `docker-container` builder, it does **not**:
 
 ```console
 $ docker build --no-cache --build-arg BUILDKIT_SYNTAX=dockerfile.v0 .
@@ -1197,6 +1197,18 @@ lint:
     match: '^ARG BUILD_NUMBER=0$'
   - name: Still installs jq
     match: 'apk add --no-cache jq'
+before: |
+  cd /root/lab/m05/buildno
+  # Both checks below build this Dockerfile, and its `apk add` fetches from the Alpine CDN. A
+  # check gets 30 seconds, and a cold fetch has run past that and timed out both of them. Warm
+  # the layer here instead, where the budget is five minutes: BuildKit keys a RUN by its command
+  # and its parent, not by the file it came from, so this separate Dockerfile fills the same
+  # cache record and every later build of that step is a hit.
+  printf 'FROM alpine:3.22\nRUN apk add --no-cache jq && echo installed > /deps\n' > Dockerfile.warm
+  docker build -q -f Dockerfile.warm -t buildno:warm . >/dev/null 2>&1
+  docker image rm -f buildno:warm buildno:a buildno:b buildno:2 >/dev/null 2>&1
+  rm -f Dockerfile.warm
+  true
 checks:
   - name: A new build number reuses the apk step
     run: cd /root/lab/m05/buildno && n=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') && docker build -q --build-arg BUILD_NUMBER=$n -t buildno:a . >/dev/null && BUILDKIT_PROGRESS=plain docker build --build-arg BUILD_NUMBER=$((n+1)) -t buildno:b . 2>&1 | grep -A1 'apk add' | grep -c CACHED

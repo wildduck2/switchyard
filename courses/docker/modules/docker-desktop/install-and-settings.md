@@ -26,8 +26,8 @@ sources:
     url: https://docs.docker.com/desktop/use-desktop/resource-saver/
   - title: FAQs for Docker Desktop for Mac
     url: https://docs.docker.com/desktop/troubleshoot-and-support/faqs/macfaqs/
-  - title: Sign in to Docker Desktop
-    url: https://docs.docker.com/desktop/setup/sign-in/
+  - title: Docker accounts and signing in
+    url: https://docs.docker.com/accounts/
   - title: FAQs on Docker Desktop releases
     url: https://docs.docker.com/desktop/troubleshoot-and-support/faqs/releases/
   - title: Uninstall Docker Desktop
