@@ -38,7 +38,7 @@ resources:
 
 A service's tasks run on whichever nodes the scheduler picks, and each of those nodes starts its container from its **own** image store. Build an image on node1, the manager:
 
-```text
+```console
 $ mkdir -p /root/lab/site/v1 && cd /root/lab/site && printf "FROM nginx:alpine\nRUN echo v1 > /usr/share/nginx/html/index.html\n" > v1/Dockerfile && cat v1/Dockerfile && docker build -q -t 127.0.0.1:5000/site:1 v1
 FROM nginx:alpine
 RUN echo v1 > /usr/share/nginx/html/index.html
@@ -48,7 +48,7 @@ sha256:c21714872f0004e32875ab6e4de347e1b44dab4125508ebe06834f702facd4ca
 - **`127.0.0.1:5000/site:1`**: the name says where the image will be pushed later, a registry on port 5000 of the local machine. Nothing is pushed yet: `docker build` stores the image only on node1.
 - **`sha256:c2171487…`**: what `-q` prints instead of the build output, the image ID.
 
-```text
+```console
 $ docker image ls 127.0.0.1:5000/site; ssh -n node2 docker image ls 127.0.0.1:5000/site
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 127.0.0.1:5000/site:1   c21714872f00         93MB         26.3MB
@@ -57,7 +57,7 @@ IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
 
 node1 has it; node2's list is empty. Now create a service from it, with three replicas:
 
-```text
+```console
 $ docker service create -d --name early --replicas 3 127.0.0.1:5000/site:1; sleep 15; docker service ls; docker service ps early --format '{{.Name}} {{.Node}} {{.CurrentState}} {{.Error}}' | head -8
 image 127.0.0.1:5000/site:1 could not be accessed on a registry to record
 its digest. Each node will access 127.0.0.1:5000/site:1 independently,
@@ -126,7 +126,7 @@ So node1 logs the failed pull and starts the container from its own copy; node2 
 
 The fix is a **registry** every node can pull from. Run one in the swarm itself, from `registry:3`:
 
-```text
+```console
 $ docker service create --name registry --publish 5000:5000 registry:3 | uniq; wget -qO- http://127.0.0.1:5000/v2/; echo; ssh -n node3 wget -qO- http://127.0.0.1:5000/v2/; echo
 0vnvx41l24ol2zmk7cn1gpics
 overall progress: 0 out of 1 tasks
@@ -148,7 +148,7 @@ verify: Service 0vnvx41l24ol2zmk7cn1gpics converged
 
 And `127.0.0.1` is the address every node uses. *Registry TLS and authentication* in [[registries-and-distribution]] showed why that matters: the Engine talks plain HTTP only to registries in `127.0.0.0/8` and `::1`, and HTTPS to every other one. The same registry by name fails:
 
-```text
+```console
 $ ssh -n node2 docker pull node1:5000/site:1
 Error response from daemon: failed to resolve reference "node1:5000/site:1": failed to do request: Head "https://node1:5000/v2/site/manifests/1": http: server gave HTTP response to HTTPS client
 ```
@@ -158,7 +158,7 @@ Error response from daemon: failed to resolve reference "node1:5000/site:1": fai
 
 With a registry on `127.0.0.1:5000`, the image name already points at it, so push:
 
-```text
+```console
 $ docker push 127.0.0.1:5000/site:1
 The push refers to repository [127.0.0.1:5000/site]
 44136fa355b3: Pushed
@@ -180,7 +180,7 @@ e86222d9729a: Pushed
 
 The `early` service fixes itself: the managers keep replacing rejected tasks, and the next pulls on node2 and node3 now work. Twelve seconds later:
 
-```text
+```console
 $ sleep 12; docker service ps early -f desired-state=running --format '{{.Name}} {{.Node}} {{.CurrentState}}'; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' early; docker service rm early
 early.1 node1 Running 33 seconds ago
 early.2 node1 Running 8 seconds ago
@@ -227,7 +227,7 @@ So a service that failed for a while can stay piled on one node after the cause 
 
 Now two more versions: v2 serves `v2`, and v3 is broken on purpose, its command `false` exits at once with code 1:
 
-```text
+```console
 $ cd /root/lab/site && mkdir -p v2 v3 && printf "FROM nginx:alpine\nRUN echo v2 > /usr/share/nginx/html/index.html\n" > v2/Dockerfile && printf "FROM nginx:alpine\nCMD [\"false\"]\n" > v3/Dockerfile && cat v3/Dockerfile && docker build -q -t 127.0.0.1:5000/site:2 v2 && docker push -q 127.0.0.1:5000/site:2 && docker build -q -t 127.0.0.1:5000/site:3 v3 && docker push -q 127.0.0.1:5000/site:3 && wget -qO- http://127.0.0.1:5000/v2/site/tags/list
 FROM nginx:alpine
 CMD ["false"]
@@ -261,7 +261,7 @@ explain: Each node pulls the image itself. Without a registry, only the node tha
 
 Create the service for the rest of this lesson, now that the registry is there:
 
-```text
+```console
 $ docker service create --name site --replicas 3 --publish 8082:80 127.0.0.1:5000/site:1 | uniq; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' site; docker service inspect -f '{{range .Spec.TaskTemplate.Placement.Platforms}}{{.OS}}/{{.Architecture}} {{end}}' site
 j9vax8m3q7yfenzhn2zdxp5t9
 overall progress: 0 out of 3 tasks
@@ -315,7 +315,7 @@ A pinned digest means every node runs the same bytes, whatever happens to the ta
 
 Every service carries two policies, one for updates and one for rollbacks:
 
-```text
+```console
 $ docker service inspect -f '{{json .Spec.UpdateConfig}}' site; docker service inspect -f '{{json .Spec.RollbackConfig}}' site; docker service inspect --pretty site | sed -n '/^UpdateConfig/,/^ContainerSpec/p'
 {"Parallelism":1,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0,"Order":"stop-first"}
 {"Parallelism":1,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0,"Order":"stop-first"}
@@ -370,7 +370,7 @@ Each value has a flag on `docker service create` and `docker service update`: `-
 
 Update `site` to v2, one task at a time with 5 seconds between tasks. While it runs, ask node3 for the page every 0.2 seconds in the background, 110 times, through the routing mesh:
 
-```text
+```console
 $ (for i in $(seq 1 110); do r=$(wget -qO- -T 1 http://node3:8082/ 2>/dev/null || echo ERR); echo "$r"; sleep 0.2; done > /root/lab/poll.txt) & docker service update --update-delay 5s --image 127.0.0.1:5000/site:2 site | uniq; wait
 site
 overall progress: 0 out of 3 tasks
@@ -395,7 +395,7 @@ verify: Service site converged
 
 What the 110 requests saw:
 
-```text
+```console
 $ uniq -c /root/lab/poll.txt | awk '{printf "%s×%s ", $1, $2} END {print ""}'; grep -c ERR /root/lab/poll.txt
 20×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 19×v2
 0

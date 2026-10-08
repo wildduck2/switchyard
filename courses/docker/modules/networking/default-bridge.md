@@ -55,7 +55,7 @@ Every example below ran in the sandbox's node, Docker 29.8.1 on Alpine. The node
 
 ## Three networks from the start
 
-```text
+```console
 $ docker network ls
 NETWORK ID     NAME      DRIVER    SCOPE
 a3f584055ac1   bridge    bridge    local
@@ -72,7 +72,7 @@ b1895735c369   none      null      local
 
 These three are **predefined**. You can't remove them, and you can't make another network called `bridge`:
 
-```text
+```console
 $ docker network rm bridge
 Error response from daemon: bridge is a pre-defined network and cannot be removed
 exit status 1

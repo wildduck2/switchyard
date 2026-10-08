@@ -43,14 +43,14 @@ resources:
 
 ## A container to work with
 
-```text
+```console
 $ docker run -d --name web nginx:alpine
 4bb6bcaec9e103155a2a1309fce0ab68360aa9ef597ed886a77e2c57f28262e2
 ```
 
 `-d` runs the container in the background and prints its ID (lesson 6 covers it).
 
-```text
+```console
 $ docker ps
 CONTAINER ID   IMAGE          COMMAND                  CREATED                  STATUS                  PORTS     NAMES
 4bb6bcaec9e1   nginx:alpine   "/docker-entrypoint.…"   Less than a second ago   Up Less than a second   80/tcp    web
@@ -62,7 +62,7 @@ CONTAINER ID   IMAGE          COMMAND                  CREATED                  
 - **`STATUS`**: `Up` and for how long. `Up` means running.
 - **`PORTS`**: `80/tcp`, a port the image declares. It isn't published: nothing outside can reach it yet (lesson 7, *Publishing a port*).
 
-```text
+```console
 $ docker ps --no-trunc --format '{{.ID}} {{.Command}}'
 4bb6bcaec9e103155a2a1309fce0ab68360aa9ef597ed886a77e2c57f28262e2 "/docker-entrypoint.sh nginx -g 'daemon off;'"
 ```
@@ -73,7 +73,7 @@ $ docker ps --no-trunc --format '{{.ID}} {{.Command}}'
 
 Every container command takes a container as its full ID, its short ID, its name, or any start of the ID that is unique ("You can reference a container by its ID, ID-prefix, or name", from the docs, *docker container kill*):
 
-```text
+```console
 $ ID=$(docker ps -q --filter name=web); echo $ID; docker inspect -f '{{.Name}} {{.State.Status}}' ${ID:0:3}
 4bb6bcaec9e1
 /web running
@@ -81,7 +81,7 @@ $ ID=$(docker ps -q --filter name=web); echo $ID; docker inspect -f '{{.Name}} {
 
 `${ID:0:3}` is the first three characters, `4bb`: enough for Docker to find `/web`. An image name is **not** a container name:
 
-```text
+```console
 $ docker stop nginx:alpine; echo "exit $?"
 Error response from daemon: No such container: nginx:alpine
 exit 1

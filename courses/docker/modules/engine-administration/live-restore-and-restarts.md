@@ -41,7 +41,7 @@ Everything in this lesson ran on your node, where `sandbox-dockerd` stands in fo
 
 Two daemon options decide what happens to containers when dockerd stops. Both are off or at their defaults on your node:
 
-```text
+```console
 $ docker info --format "{{.LiveRestoreEnabled}}"
 false
 $ dockerd --help | grep -E -A1 -- "--(live-restore|shutdown-timeout)"
@@ -54,7 +54,7 @@ $ dockerd --help | grep -E -A1 -- "--(live-restore|shutdown-timeout)"
 
 `--live-restore` (the help's line is cut by `-A1`; it goes on "…are still running") is the second half of this lesson. First, what happens without it. Start one container that ignores its stop signal and one that handles it, and check that nginx is fully up, its master process and four workers:
 
-```text
+```console
 $ docker run -d --name sleeper alpine sleep 1d
 e82886437f9c32bb11a5342e8ac7a079a0b73f0e82897148fd0bd4479a87f347
 $ docker run -d --name web nginx:alpine
@@ -70,7 +70,7 @@ PID                 COMMAND
 
 Empty the daemon's log so only this restart is in it, and time the restart:
 
-```text
+```console
 $ : > /var/log/dockerd.log
 $ time sandbox-dockerd restart
 
@@ -81,7 +81,7 @@ sys	0m0.084s
 
 12.6 seconds, for a daemon that starts in about one. Neither container came back, and they stopped ten seconds apart:
 
-```text
+```console
 $ docker ps -a --format "{{.Names}}  {{.Status}}"
 web  Exited (0) 12 seconds ago
 sleeper  Exited (137) 2 seconds ago
@@ -92,7 +92,7 @@ $ docker inspect -f "{{.Name}} {{.State.ExitCode}} {{.State.FinishedAt}}" sleepe
 
 The daemon's log has the whole sequence (`cut` trims each line to 190 characters):
 
-```text
+```console
 $ grep -E "Processing signal|failed to exit|Daemon shutdown complete|Starting up|Restoring containers|Loading containers|Docker daemon|API listen" /var/log/dockerd.log | cut -c1-190
 time="2026-09-30T12:34:21.347578677Z" level=info msg="Processing signal 'terminated'"
 time="2026-09-30T12:34:31.362431375Z" level=info msg="Container failed to exit within 10s of signal 15 - using the force" container=e82886437f9c32bb11a5342e8ac7a079a0b73f0e82897148fd0bd4479a
@@ -115,14 +115,14 @@ Line by line:
 
 The nginx image sets its own stop signal:
 
-```text
+```console
 $ docker image inspect -f "{{.Config.StopSignal}}" nginx:alpine
 SIGQUIT
 ```
 
 SIGQUIT is nginx's graceful shutdown: the master lets its workers finish their requests and exits, as the end of web's log shows:
 
-```text
+```console
 $ docker logs web 2>&1 | tail -3
 2026/09/30 12:34:21 [notice] 1#1: worker process 31 exited with code 0
 2026/09/30 12:34:21 [notice] 1#1: worker process 32 exited with code 0
@@ -131,7 +131,7 @@ $ docker logs web 2>&1 | tail -3
 
 So a restart takes as long as the slowest container's stop. nginx normally stops at once, but not always. Stopped right after it starts, the stop signal can arrive while the image's entrypoint script is still PID 1 (it runs its setup scripts before it replaces itself with nginx), and that shell ignores it:
 
-```text
+```console
 $ for i in 1 2 3; do docker run -d --name early nginx:alpine >/dev/null; /usr/bin/time -f "%e s" docker stop early; docker rm early >/dev/null; done
 early
 0.16 s
@@ -179,7 +179,7 @@ To see the computation, turn debug logging on and lower the minimum to 3 seconds
 cp /etc/docker/daemon.json /root/daemon.json.bak
 ```
 
-```text
+```console
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -193,7 +193,7 @@ true
 
 The reload line prints the new configuration as JSON inside a quoted log field, hence the `\"`. Now two nginx containers, one with a 30-second stop timeout:
 
-```text
+```console
 $ docker run -d --name web nginx:alpine
 2052c10723c9ac283100df43d386d240661fcc6fd3bf78864db599d46abcf616
 $ docker run -d --name db --stop-timeout 30 nginx:alpine
@@ -220,7 +220,7 @@ The minimum was 3 seconds, but db's 30 plus 5 made it **35**. Both containers ex
 
 A crash is different: nothing stops the containers. Kill dockerd with SIGKILL. The node's supervisor restarts a dead dockerd by itself, so the `touch` first tells it to leave it stopped (the file is what `sandbox-dockerd stop` creates):
 
-```text
+```console
 $ docker run -d --name crash-no alpine sleep 1d
 cad068c1a292d10c2ebbfbd707dec99d50afd72cf5ad6e2d48d5f98546aa576f
 $ docker run -d --name crash-always --restart always alpine sleep 1d
@@ -239,7 +239,7 @@ $ ps -o pid,ppid,args | grep -E "dockerd|containerd|sleep 1d" | grep -v grep
 
 No dockerd, no containerd (the daemon ran containerd as its child, and it went too), yet both `sleep 1d` processes run. Each sits under a `containerd-shim-runc-v2`, whose parent is PID 1, not a daemon: the shim is what keeps a container running without dockerd ([[under-the-hood]]). PID 1 is the node's init and PID 7 its supervisor script; the shims were adopted by PID 1 when they detached from containerd. Start the daemon again:
 
-```text
+```console
 $ : > /var/log/dockerd.log
 $ time sandbox-dockerd start
 

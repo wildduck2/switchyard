@@ -45,7 +45,7 @@ A **storage driver** keeps image layers on disk and gives each container a root 
 
 All the output in this lesson comes from a node running Docker Engine 29.8.1 on Linux 6.12, with `/var/lib/docker` on ext4. `docker info` names the storage in use:
 
-```text
+```console
 $ docker info | sed -n '/Storage Driver/,/Logging Driver/p'; docker info -f '{{json .DriverStatus}} {{json .Containerd}}'
  Storage Driver: overlayfs
   driver-type: io.containerd.snapshotter.v1
@@ -128,7 +128,7 @@ Both stores use the kernel's overlay filesystem by default, which [[under-the-ho
 
 containerd keeps its data under `/var/lib/docker/containerd/daemon`, one directory per plugin:
 
-```text
+```console
 $ ls /var/lib/docker/containerd/daemon; du -sh /var/lib/docker/containerd/daemon/io.containerd.content.v1.content /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
 io.containerd.content.v1.content
 io.containerd.grpc.v1.introspection

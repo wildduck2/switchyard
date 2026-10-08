@@ -44,21 +44,21 @@ resources:
 
 A container has its own network stack. "When you create or run a container using `docker create` or `docker run`, all ports of containers on bridge networks are accessible from the Docker host and other containers connected to the same network. Ports are not accessible from outside the host or, with the default configuration, from containers in other networks" (from the docs, *Port publishing and mapping*).
 
-```text
+```console
 $ docker run -d --name inside nginx:alpine >/dev/null; docker ps --format '{{.Names}}  {{.Ports}}'
 inside  80/tcp
 ```
 
 The `PORTS` column says `80/tcp`: a port the container **exposes**, nothing more. The number comes from the image:
 
-```text
+```console
 $ docker image inspect -f '{{json .Config.ExposedPorts}}' nginx:alpine
 {"80/tcp":{}}
 ```
 
 `ExposedPorts` holds what the image's `EXPOSE` instruction declared: `80/tcp`. It is documentation. It opens nothing on the host:
 
-```text
+```console
 $ curl -sS -m 3 localhost:80; echo "exit $?"
 curl: (7) Failed to connect to localhost:80 after 0 ms: Could not connect to server
 exit 7
@@ -66,7 +66,7 @@ exit 7
 
 Port 80 on the host: nothing there. `curl` exits `7`, its code for a failed connection.
 
-```text
+```console
 $ IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' inside); echo $IP; curl -s $IP | grep '<title>'
 172.17.0.2
 <title>Welcome to nginx!</title>

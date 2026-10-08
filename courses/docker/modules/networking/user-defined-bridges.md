@@ -65,14 +65,14 @@ Every example below ran in the sandbox's node1, Docker 29.8.1 with kernel 6.12. 
 
 ## Creating a network
 
-```text
+```console
 $ docker network create appnet
 f39c066eaa1a15b68a78e9689814fd2230a045ad1f2c8481ae624d23f52f7485
 ```
 
 `docker network create` prints the new network's ID, 64 hexadecimal characters. Anywhere a command takes a network, the name, the full ID or any unique start of the ID works. `bridge` is the default driver, so this is short for `docker network create --driver bridge appnet` (`-d` for short).
 
-```text
+```console
 $ docker network ls
 NETWORK ID     NAME      DRIVER    SCOPE
 f39c066eaa1a   appnet    bridge    local
@@ -92,7 +92,7 @@ f958c927cd38   bridge    bridge    local
 
 The full record:
 
-```text
+```console
 $ docker network inspect appnet
 [
     {
@@ -159,7 +159,7 @@ $ docker network inspect appnet
 
 What Docker built on the node:
 
-```text
+```console
 $ ip -br addr show type bridge; ip route | grep br-
 docker0          DOWN           172.17.0.1/16 fe80::ac05:19ff:feaf:9e50/64
 br-f39c066eaa1a  DOWN           172.18.0.1/16
@@ -172,7 +172,7 @@ A new Linux bridge, `br-f39c066eaa1a`: `br-` and the first 12 characters of the 
 
 A second network gets the next free subnet, but not the one you might expect:
 
-```text
+```console
 $ docker network create other >/dev/null; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' other; ip -4 -br addr show eth0
 172.20.0.0/16 172.20.0.1
 eth0@if179       UP             172.19.0.3/16
@@ -217,7 +217,7 @@ An on-link route is one that says "this subnet is directly on that interface", l
 
 Creating networks until the pools run out shows the whole order:
 
-```text
+```console
 $ for i in $(seq 1 31); do docker network create net$i >/dev/null || break; done; docker network ls --filter type=custom -q | xargs docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}}{{end}}' | sort -V | awk '{printf "%-6s %-16s ", $1, $2} NR%5==0 {print ""} END {print ""}'
 Error response from daemon: all predefined address pools have been fully subnetted
 net1   172.18.0.0/16    net2   172.20.0.0/16    net3   172.21.0.0/16    net4   172.22.0.0/16    net5   172.23.0.0/16
@@ -230,7 +230,7 @@ net26  192.168.192.0/20 net27  192.168.208.0/20 net28  192.168.224.0/20 net29  1
 
 `net1` took `172.18.0.0/16` (`172.17` is `docker0`'s), `net2` jumped over `172.19`, and after `172.31.0.0/16` the daemon moved to `/20` pieces of `192.168.0.0/16`. Twenty-nine networks, then the error, from the thirtieth on:
 
-```text
+```console
 $ docker network create net32; echo exit $?
 Error response from daemon: all predefined address pools have been fully subnetted
 exit 1
@@ -238,7 +238,7 @@ exit 1
 
 The list is used up, but you can still give a subnet yourself:
 
-```text
+```console
 $ docker network create --subnet 10.99.0.0/24 manual >/dev/null && echo created
 created
 ```
@@ -247,7 +247,7 @@ created
 
 `--subnet 0.0.0.0/24` means "any free subnet, but a `/24`":
 
-```text
+```console
 $ docker network create --subnet 0.0.0.0/24 small >/dev/null; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' small
 172.21.0.0/24 172.21.0.1
 ```
@@ -272,7 +272,7 @@ The daemon took `172.21.0.0/24` from the next free `/16` pool entry. An address 
 
 The routes check above only applies when Docker picks. A subnet you give is accepted even when it is part of the node's LAN:
 
-```text
+```console
 $ docker network create --subnet 172.19.5.0/24 inlan >/dev/null; echo exit $?; ip route | grep 172.19; docker network rm inlan >/dev/null
 exit 0
 default via 172.19.0.1 dev eth0
@@ -314,7 +314,7 @@ Four flags shape a network's addresses:
 | `--gateway` | The bridge's address and the containers' default route. Without it, the first address after the network address |
 | `--aux-address name=address` | An address Docker must never give out, for a router or another machine that lives on the same bridge. The name is only a label |
 
-```text
+```console
 $ docker network create --subnet 10.30.0.0/24 --ip-range 10.30.0.128/25 --gateway 10.30.0.254 --aux-address router=10.30.0.129 lab1 >/dev/null; docker network inspect -f '{{json .IPAM}}' lab1 | jq .
 {
   "Driver": "default",
@@ -334,7 +334,7 @@ $ docker network create --subnet 10.30.0.0/24 --ip-range 10.30.0.128/25 --gatewa
 
 `docker network inspect -f '{{json .IPAM}}'` prints only the IPAM part, and `jq .` indents it. Each flag became a field: `Subnet`, `IPRange`, `Gateway` and `AuxiliaryAddresses`. Two containers:
 
-```text
+```console
 $ docker run -d --name d1 --network lab1 alpine sleep 1d >/dev/null; docker run -d --name d2 --network lab1 alpine sleep 1d >/dev/null; docker network inspect -f '{{range .Containers}}{{.Name}}={{.IPv4Address}} {{end}}' lab1; docker exec d1 ip route
 d1=10.30.0.128/24 d2=10.30.0.130/24
 default via 10.30.0.254 dev eth0
@@ -343,7 +343,7 @@ default via 10.30.0.254 dev eth0
 
 d1 got `10.30.0.128`, the first address of the range. d2 got `10.30.0.130`, not `.129`, because `.129` is the auxiliary address. The prefix is still `/24`: the range limits what Docker hands out, not the size of the network. And d1's default route goes to `10.30.0.254`, the gateway we chose. The addresses in use:
 
-```text
+```console
 $ docker network inspect -f '{{json .Status}}' lab1 | jq .
 {
   "IPAM": {
@@ -361,7 +361,7 @@ $ docker network inspect -f '{{json .Status}}' lab1 | jq .
 
 The docs' own example of these flags, run as given:
 
-```text
+```console
 $ docker network create --driver=bridge --subnet=172.28.0.0/16 --ip-range=172.28.5.0/24 --gateway=172.28.5.254 br0; docker run --rm --network br0 alpine ip -4 -o addr show eth0; ip -4 -o addr show dev br-$(docker network inspect -f '{{slice .Id 0 12}}' br0)
 72266db028f56fec12f371d408e6b2ab21c2c883ce7d3a74317bb608e51ef488
 11: eth0    inet 172.28.5.0/16 brd 172.28.255.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -372,7 +372,7 @@ The first container got `172.28.5.0`. In a `/24` that would be a network address
 
 A small subnet fills up fast:
 
-```text
+```console
 $ docker network create --subnet 10.50.0.0/30 tiny >/dev/null; docker network inspect -f '{{json .Status}}' tiny; docker run -d --name t1 --network tiny alpine sleep 1d; docker run -d --name t2 --network tiny alpine sleep 1d; echo exit $?
 {"IPAM":{"Subnets":{"10.50.0.0/30":{"IPsInUse":3,"DynamicIPsAvailable":1}}}}
 06fa2dd0a08bcb4d8a30fdf429dbd73ae8ff2ab1fe2ee3871ff777fe7faa126d
@@ -399,31 +399,31 @@ explain: "Dynamic addresses come from the range, starting at its first address. 
 
 ### Errors
 
-```text
+```console
 $ docker network create appnet; echo exit $?
 Error response from daemon: network with name appnet already exists
 exit 1
 ```
 
-```text
+```console
 $ docker network create --subnet 172.18.5.0/24 overlap; echo exit $?
 Error response from daemon: invalid pool request: Pool overlaps with other one on this address space
 exit 1
 ```
 
-```text
+```console
 $ docker network create --subnet 10.31.0.0/24 --gateway 10.32.0.1 badgw; echo exit $?
 no matching subnet for gateway 10.32.0.1
 exit 1
 ```
 
-```text
+```console
 $ docker network create --subnet 10.33.0.0/24 --subnet 10.34.0.0/24 twosub; echo exit $?
 Error response from daemon: bridge driver doesn't support multiple subnets
 exit 1
 ```
 
-```text
+```console
 $ docker network create --subnet 10.35.0.0/24 --ip-range 10.36.0.0/24 badrange; echo exit $?
 no matching subnet for range 10.36.0.0/24
 exit 1
@@ -443,13 +443,13 @@ All of them exit with status 1.
 
 `--network` (or `--net`) on `docker run` or `docker create` attaches the new container. A fresh appnet, an nginx server called catalog and an Alpine shell called client:
 
-```text
+```console
 $ docker run -d --name catalog --network appnet nginx:alpine; docker run -d --name client --network appnet alpine sleep 1d
 15549eb7f54e33a3046b2a186ad999d24fa00213655d610cd91597388b0f1aef
 48aabc23681539c292031e5e8a97099671aaf4d9571efab25234400a07aa3a34
 ```
 
-```text
+```console
 $ docker network inspect -f '{{json .Containers}}' appnet | jq .
 {
   "15549eb7f54e33a3046b2a186ad999d24fa00213655d610cd91597388b0f1aef": {
@@ -481,7 +481,7 @@ $ docker network inspect -f '{{json .Containers}}' appnet | jq .
 
 On the node, each container added a port to the bridge:
 
-```text
+```console
 $ ip -br link show master br-$(docker network inspect -f '{{slice .Id 0 12}}' appnet); ip route | grep br-
 veth6453738@if11 UP             de:11:10:f3:6c:f2 <BROADCAST,MULTICAST,UP,LOWER_UP>
 veth1781b2f@if11 UP             b6:ea:34:d1:b4:30 <BROADCAST,MULTICAST,UP,LOWER_UP>
@@ -492,7 +492,7 @@ veth1781b2f@if11 UP             b6:ea:34:d1:b4:30 <BROADCAST,MULTICAST,UP,LOWER_
 
 The container's own view of the network, from `docker inspect`:
 
-```text
+```console
 $ docker inspect -f '{{json .NetworkSettings.Networks}}' catalog | jq .
 {
   "appnet": {

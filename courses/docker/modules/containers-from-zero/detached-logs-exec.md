@@ -45,7 +45,7 @@ resources:
 
 "When you start a container, the container runs in the foreground by default. If you want to run the container in the background instead, you can use the `--detach` (or `-d`) flag. This starts the container without occupying your terminal window" (from the docs, *Running containers*).
 
-```text
+```console
 $ docker run -d --name once busybox echo hi; sleep 1; docker ps --filter name=once -q | wc -l; docker ps -a --filter name=once --format '{{.Names}} {{.Status}}'; docker logs once
 073439c266b14cebd0c62ecde070a93180fc77f533e598cb65041ad2d9954de9
 0
@@ -57,7 +57,7 @@ hi
 
 `-d` doesn't keep anything alive. A container runs exactly as long as its main process:
 
-```text
+```console
 $ docker run -d alpine; sleep 1; docker ps -a -l --format '{{.Command}} {{.Status}}'
 3514eecf0a5ab87868e11e58516959aab7e1272a160365a3c61795512a926957
 "/bin/sh" Exited (0) 1 second ago
@@ -65,7 +65,7 @@ $ docker run -d alpine; sleep 1; docker ps -a -l --format '{{.Command}} {{.Statu
 
 `alpine`'s default command is `/bin/sh`. Detached, a shell has no input, reads end-of-file and exits: `Exited (0)` a second later. A background container needs a main process that keeps running, such as a server or a loop:
 
-```text
+```console
 $ docker run -d --name ticker busybox sh -c 'i=0; while true; do i=$((i+1)); echo "tick $i"; sleep 1; done'
 cd5d9991825454680e8a5e93fbbcd0276f3742ebed10cc1946936b393ac6a5b6
 ```

@@ -41,7 +41,7 @@ resources:
 
 In [[containers-from-zero]], `-p 8080:80` opened a port on one host. A service's published port opens on **every node in the swarm**, whether or not that node runs a task of it. To see it, keep node3 free of tasks with a placement constraint ([[swarm-operations]]), and run `traefik/whoami`, a tiny web server that answers with its own hostname and addresses and the address of whoever asked:
 
-```text
+```console
 $ docker service create -d --name hello --replicas 2 --constraint node.hostname!=node3 --publish published=8081,target=80 traefik/whoami:v1.11; sleep 6; docker service ps hello --format '{{.Name}} {{.Node}} {{.CurrentState}}'
 gwk2qwtor1e7nmdnhu49gf392
 hello.1 node2 Running 5 seconds ago
@@ -53,7 +53,7 @@ hello.2 node1 Running 5 seconds ago
 
 Now ask node3, which runs nothing:
 
-```text
+```console
 $ for i in 1 2 3 4; do wget -qO- http://node3:8081 | grep Hostname; done
 Hostname: bbd9b0eb8759
 Hostname: fd4dfee96996

@@ -82,7 +82,7 @@ These are all the requests a client can make. The table is the spec's own (from 
 
 The first request a client makes is `GET /v2/`. It tells the client that the API is there, and whether it must log in:
 
-```text
+```console
 $ curl -si localhost:5000/v2/; echo
 HTTP/1.1 200 OK
 Content-Length: 2
@@ -101,7 +101,7 @@ Date: Mon, 05 Oct 2026 04:21:06 GMT
 
 Every failure the registry understands comes back as JSON in the same shape: an object with an `errors` array, each error with a `code`, a `message` and an optional `detail`. These requests each ask for something that is not there; `-w ' %{http_code}\n'` prints the status after the body:
 
-```text
+```console
 $ for u in /v2/nope/x/tags/list /v2/Lab/a/tags/list /v2/tools/alpine/manifests/9 /v2/tools/alpine/manifests/-bad /v2/tools/alpine/blobs/sha256:0000000000000000000000000000000000000000000000000000000000000000 /v2/tools/alpine/blobs/sha256:123; do curl -s -w ' %{http_code}\n' localhost:5000$u; done
 {"errors":[{"code":"NAME_UNKNOWN","message":"repository name not known to registry","detail":{"name":"nope/x"}}]}
  404
@@ -149,14 +149,14 @@ The spec lists the codes a client can meet (from the spec, *Error Codes*):
 
 `/v2/_catalog` lists the repositories, in order:
 
-```text
+```console
 $ curl -s localhost:5000/v2/_catalog
 {"repositories":["lab/a","lab/b","lab/c","lab/d","lab/e","team/multi","tools/alpine"]}
 ```
 
 A registry with thousands of repositories does not send them all at once. **`n`** sets the page size, and when there is more, a **`Link`** header gives the URL of the next page:
 
-```text
+```console
 $ curl -si 'localhost:5000/v2/_catalog?n=2'
 HTTP/1.1 200 OK
 Content-Type: application/json
@@ -173,7 +173,7 @@ Content-Length: 35
 
 A script follows `Link` until a response has none:
 
-```text
+```console
 $ url='/v2/_catalog?n=2'; while [ -n "$url" ]; do r=$(curl -si "localhost:5000$url" | tr -d '\r'); echo "$url -> $(echo "$r" | tail -1)"; url=$(echo "$r" | sed -n 's/^Link: <\(.*\)>; rel="next"/\1/p'); done
 /v2/_catalog?n=2 -> {"repositories":["lab/a","lab/b"]}
 /v2/_catalog?last=lab%2Fb&n=2 -> {"repositories":["lab/c","lab/d"]}
@@ -187,7 +187,7 @@ $ url='/v2/_catalog?n=2'; while [ -n "$url" ]; do r=$(curl -si "localhost:5000$u
 
 The limits of `n`:
 
-```text
+```console
 $ curl -si 'localhost:5000/v2/_catalog?n=0' | grep -i -e '^link' -e '^HTTP' -e repositories; curl -s -w ' %{http_code}\n' 'localhost:5000/v2/_catalog?n=1001'; curl -s 'localhost:5000/v2/_catalog?n=1000' | jq '.repositories | length'
 HTTP/1.1 200 OK
 {"repositories":[]}
@@ -235,7 +235,7 @@ The docs give the rules (from the docs, *Distribution configuration*, `catalog`)
 
 `entries` starts at 100 and is replaced by `n` when there is one. Above `maxentries` is an error, never a shorter page. To see the default of 100, a second registry was filled with `tools/alpine`, `team/multi`, `lab/hand` and 105 more repositories, `many/r001` to `many/r105`, each made by mounting two blobs and putting one manifest:
 
-```text
+```console
 $ curl -s localhost:5000/v2/_catalog | jq '.repositories | length, .[-1]'; curl -sI localhost:5000/v2/_catalog | tr -d '\r' | grep -i '^link'
 100
 "many/r099"
@@ -262,7 +262,7 @@ The catalog lists every repository on the registry, so the docs warn: "It is str
 
 Tags page the same way, at `/v2/<name>/tags/list`:
 
-```text
+```console
 $ curl -si 'localhost:5000/v2/tools/alpine/tags/list?n=2' | grep -i -e '^link' -e tags; curl -s 'localhost:5000/v2/tools/alpine/tags/list?n=2&last=2'; echo; curl -s 'localhost:5000/v2/tools/alpine/tags/list?last=3'; echo
 Link: </v2/tools/alpine/tags/list?last=2&n=2>; rel="next"
 {"name":"tools/alpine","tags":["1","2"]}
@@ -311,14 +311,14 @@ A manifest comes in several formats, and the client says which it can read in `A
 
 Without an `Accept` header, `registry:3` refuses to send an OCI manifest it has:
 
-```text
+```console
 $ curl -s localhost:5000/v2/tools/alpine/manifests/1; echo
 {"errors":[{"code":"MANIFEST_UNKNOWN","message":"OCI manifest found, but accept header does not support OCI manifests"}]}
 ```
 
 `MANIFEST_UNKNOWN` and `404`, although the tag exists: the message says the manifest is there and the request did not accept its type. With the types listed, as a `HEAD`:
 
-```text
+```console
 $ curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1
 HTTP/1.1 200 OK
 Content-Length: 1025
@@ -336,7 +336,7 @@ Date: Mon, 05 Oct 2026 04:18:31 GMT
 
 This is how tools resolve a tag to a digest without downloading anything. The manifest itself:
 
-```text
+```console
 $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | jq .
 {
   "schemaVersion": 2,
@@ -372,7 +372,7 @@ $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000
 
 The digest is the SHA-256 of the exact bytes, and you can check it:
 
-```text
+```console
 $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | sha256sum; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | jq . | sha256sum; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | wc -c
 2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f  -
 e154cb8b643efcabe056b8b177ad2b403e1a03641bca71171a07e5e8ced70935  -
@@ -385,7 +385,7 @@ e154cb8b643efcabe056b8b177ad2b403e1a03641bca71171a07e5e8ced70935  -
 
 Now `team/multi:1`, built with BuildKit and pushed with its attestation, so it is an index. Ask for it accepting only an OCI **manifest**:
 
-```text
+```console
 $ curl -s -o /dev/null -w '%{http_code}\n' -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/team/multi/manifests/1; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/team/multi/manifests/1; echo
 200
 {
@@ -425,7 +425,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' -H 'Accept: application/vnd.oci.image
 
 `*/*` and a Docker type behave like this:
 
-```text
+```console
 $ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: */*' localhost:5000/v2/team/multi/manifests/1; curl -s -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' localhost:5000/v2/tools/alpine/manifests/1
 200 application/vnd.oci.image.index.v1+json
 404 application/json
@@ -436,7 +436,7 @@ $ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: */*' loca
 
 Without any `Accept` at all, the index still comes, while the manifest does not:
 
-```text
+```console
 $ curl -s -w ' %{http_code}\n' localhost:5000/v2/tools/alpine/manifests/1; curl -s -o /dev/null -w '%{http_code} %{content_type}\n' localhost:5000/v2/team/multi/manifests/1
 {"errors":[{"code":"MANIFEST_UNKNOWN","message":"OCI manifest found, but accept header does not support OCI manifests"}]}
  404
@@ -520,7 +520,7 @@ explain: "`registry:3` refuses an OCI manifest that wasn't accepted, but serves 
 
 Two more manifest requests:
 
-```text
+```console
 $ D=$(curl -sI -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" {print $2}'); curl -s -o /dev/null -w '%{http_code}\n' -H 'Accept: application/vnd.oci.image.manifest.v1+json' -H "If-None-Match: \"$D\"" localhost:5000/v2/tools/alpine/manifests/1; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/$D | sha256sum
 304
 2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f  -
@@ -533,7 +533,7 @@ $ D=$(curl -sI -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost
 
 Configs and layers are **blobs**, fetched by digest from the repository. The manifest's two digests are saved to a file, since each command runs in its own shell:
 
-```text
+```console
 $ M=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1); C=$(echo "$M" | jq -r .config.digest); L=$(echo "$M" | jq -r '.layers[0].digest'); echo "$C $L" > digests.txt; curl -s localhost:5000/v2/tools/alpine/blobs/$C | jq -c '.architecture, .os, .config, .rootfs'
 "arm64"
 "linux"
@@ -547,7 +547,7 @@ $ M=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:
 
 A `HEAD` on the layer:
 
-```text
+```console
 $ read C L < digests.txt; curl -sI localhost:5000/v2/tools/alpine/blobs/$L
 HTTP/1.1 200 OK
 Accept-Ranges: bytes
@@ -566,7 +566,7 @@ Date: Mon, 05 Oct 2026 04:18:31 GMT
 
 A range, and the whole blob:
 
-```text
+```console
 $ read C L < digests.txt; curl -s -D - -o first2 -r 0-1 localhost:5000/v2/tools/alpine/blobs/$L | tr -d '\r' | grep -i -e '^HTTP' -e '^content-range' -e '^content-length'; xxd first2; curl -s localhost:5000/v2/tools/alpine/blobs/$L | sha256sum; curl -s localhost:5000/v2/tools/alpine/blobs/$L | tar -tzf - | head -3
 HTTP/1.1 206 Partial Content
 Content-Length: 2
@@ -584,7 +584,7 @@ bin/ash
 
 The same digest from a repository that never pushed it:
 
-```text
+```console
 $ read C L < digests.txt; curl -s -w ' %{http_code}\n' localhost:5000/v2/lab/a/blobs/$L; docker exec registry ls /var/lib/registry/docker/registry/v2/blobs/sha256/$(echo $L | cut -c8-9)
 {"errors":[{"code":"BLOB_UNKNOWN","message":"blob unknown to registry","detail":"sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306"}]}
  404
@@ -595,7 +595,7 @@ $ read C L < digests.txt; curl -s -w ' %{http_code}\n' localhost:5000/v2/lab/a/b
 
 Registries that keep blobs in cloud storage may answer a blob `GET` with a redirect to the storage: "For backends that support it, redirecting is enabled by default" (from the docs, *Distribution configuration*, `redirect`). Scripts should follow redirects, with `curl -L`. Docker Hub uses the same API. With an anonymous token, as in *Docker Hub in depth*, a `HEAD` on the config blob of `alpine:3.22` for arm64:
 
-```text
+```console
 $ T=$(curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull' | jq -r .token); curl -sI -H "Authorization: Bearer $T" https://registry-1.docker.io/v2/library/alpine/blobs/sha256:e09dd31eab4f4aeaade69891673134f31880ef51c6ee514b0cea072df06d7547 | head -1
 HTTP/2 200
 ```

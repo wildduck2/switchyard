@@ -38,7 +38,7 @@ What the docs list it for:
 
 All output here is from Docker Engine 29.8.1 on the containerd image store:
 
-```text
+```console
 $ docker info -f '{{.Driver}} {{json .DriverStatus}}'
 overlayfs [["driver-type","io.containerd.snapshotter.v1"]]
 ```
@@ -47,7 +47,7 @@ overlayfs [["driver-type","io.containerd.snapshotter.v1"]]
 
 The docs' first example, before `busybox:musl` is pulled:
 
-```text
+```console
 $ docker run --mount type=image,source=busybox:musl,destination=/dbg alpine:3.22; echo "exit $?"
 Unable to find image 'alpine:3.22' locally
 3.22: Pulling from library/alpine
@@ -98,7 +98,7 @@ The CLI's retry (from the source, `cli/command/container/create.go` in the Docke
 
 `errdefs.IsNotFound(err)` is true for any image the daemon can't find, the mount's included, and the pull is always of `config.Image`. "Docker doesn't pull the source image automatically when you create the mount" (from the docs). Pull it first:
 
-```text
+```console
 $ docker pull -q busybox:musl; docker run -d -it --name imgtest --mount type=image,source=busybox:musl,destination=/dbg alpine:3.22 >/dev/null; docker exec imgtest /dbg/bin/echo "hello from busybox"
 docker.io/library/busybox:musl
 hello from busybox
@@ -109,7 +109,7 @@ hello from busybox
 
 ### What the daemon records
 
-```text
+```console
 $ docker inspect imgtest --format '{{ json .Mounts }}' | jq; docker inspect imgtest --format '{{ json .HostConfig.Mounts }}'
 [
   {
@@ -139,7 +139,7 @@ In `.HostConfig.Mounts`, what you asked for: `Type`, `Source: busybox:musl` and 
 
 Inside the container:
 
-```text
+```console
 $ docker exec imgtest sh -c 'grep " /dbg " /proc/self/mountinfo | cut -d" " -f5,6,9; ls /dbg; touch /dbg/x'
 /dbg ro,relatime overlay
 bin
@@ -205,7 +205,7 @@ Where `Source` comes from (from the source, `daemon/volumes.go`):
 
 The name, worked out by hand and looked up:
 
-```text
+```console
 $ ID=$(docker inspect -f '{{.Id}}' imgtest); K=$(printf '%s' "$ID-src=busybox:musl-dst=/dbg" | sha256sum | cut -d' ' -f1); echo $K; ctr -n moby snapshots ls | grep -E "^$K" | tr -s ' '; ctr -n moby snapshots ls | grep -E "^$ID" | tr -s ' ' | cut -c1-90
 6327508f47dffd84025c88dfc01d40eff28e9551cce012f63be93ded5b276133
 6327508f47dffd84025c88dfc01d40eff28e9551cce012f63be93ded5b276133 sha256:5ca1bf3d6c800f3d34354908da0bb2d3c3b4d2bfeaa73cd7dcb3d453e7bafc41 Active
@@ -217,7 +217,7 @@ ff48766bce5ad1bd9a75f97b7312298af8254dc096a562847429a202fef23daf-init sha256:9fd
 - **Its snapshot**: `Active`, with `sha256:5ca1bf3d…` as its parent.
 - **The container's own**: `ff48766b…` and `ff48766b…-init`, whose parent `sha256:9fd9b324…` is `alpine:3.22`'s layer.
 
-```text
+```console
 $ docker image inspect -f '{{.RootFS.Layers}}' busybox:musl
 [sha256:5ca1bf3d6c800f3d34354908da0bb2d3c3b4d2bfeaa73cd7dcb3d453e7bafc41]
 ```
@@ -226,7 +226,7 @@ $ docker image inspect -f '{{.RootFS.Layers}}' busybox:musl
 
 ### Read-only, and only with `--mount`
 
-```text
+```console
 $ docker run --rm --mount type=image,source=busybox:musl,target=/dbg,readonly=false alpine:3.22 touch /dbg/x; docker run --rm -v busybox:musl:/dbg alpine:3.22 true
 touch: /dbg/x: Read-only file system
 docker: Error response from daemon: invalid mode: /dbg
@@ -241,7 +241,7 @@ Run 'docker run --help' for more information
 
 `image-subpath` mounts a path inside the image instead of its root:
 
-```text
+```console
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=bin alpine:3.22 sh -c 'ls /tools | head -3; ls /tools | wc -l'
 [
 [[
@@ -252,7 +252,7 @@ acpid
 - **`[`**, **`[[`**, **`acpid`**: the first names in BusyBox's `bin`, now at `/tools`.
 - **`406`** entries.
 
-```text
+```console
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=/bin alpine:3.22 true; docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=nope alpine:3.22 true
 docker: Error response from daemon: invalid mount config for type "image": subpath must be a relative path within the volume
 
@@ -267,7 +267,7 @@ Run 'docker run --help' for more information
 
 A subpath can name a file:
 
-```text
+```console
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=bin/ls alpine:3.22 sh -c 'ls -l /tools; /tools --help 2>&1 | head -1'
 -rwxr-xr-x  405 root     root       1378528 May 13 02:21 /tools
 tools: applet not found
@@ -282,7 +282,7 @@ tools: applet not found
 
 (from the docs). Over `/bin`, then a safer path:
 
-```text
+```console
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/bin alpine:3.22 sh -c 'ls /bin | head -2'; docker run --rm --mount type=image,source=nginx:alpine,target=/nginx alpine:3.22 ls /nginx/usr/share/nginx/html
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "sh": executable file not found in $PATH
 
@@ -300,7 +300,7 @@ index.html
 
 An image can hold data and nothing else. A website, as an image of its own:
 
-```text
+```console
 $ cat Dockerfile; docker build -q -t site:1 . | cut -c1-19; docker image ls site; docker image inspect -f '{{json .Config.Cmd}} {{.Os}}/{{.Architecture}} {{len .RootFS.Layers}}' site:1
 FROM scratch
 COPY site/ /
@@ -315,7 +315,7 @@ null linux/arm64 1
 - **`11kB`** on disk, **`2.77kB`** of blobs.
 - **`null linux/arm64 1`**: no command, the build's platform, one layer.
 
-```text
+```console
 $ docker run --rm site:1
 docker: Error response from daemon: no command specified
 
@@ -324,7 +324,7 @@ Run 'docker run --help' for more information
 
 **`no command specified`**: it can't run. It doesn't have to:
 
-```text
+```console
 $ docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/usr/share/nginx/html nginx:alpine >/dev/null; sleep 1; wget -qO- localhost:8080
 <h1>v1</h1>
 ```

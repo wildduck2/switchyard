@@ -50,7 +50,7 @@ The builder is a separate program, BuildKit, which may run on another machine. I
 
 The project, in `/root/lab/m04/proj`, is a small app with the usual extras: a 30 MB `node_modules`, a `.git` folder, an `.env` file with a password, a second `.env` file in `config/`, logs, and a few files named for the docs' pattern examples. Its Dockerfile copies the whole context into `/ctx` and lists it:
 
-```text
+```console
 $ cat Dockerfile; du -sh .; find . -type f | wc -l
 FROM busybox
 COPY . /ctx
@@ -63,7 +63,7 @@ CMD ["sh", "-c", "find . -type f | sort"]
 - **`28.7M`**: `du -sh .` reports the folder's size in mebibytes. 30,000,000 random bytes are 28.6 MiB, and the other files add a few KB.
 - **`16`**: the regular files in the folder, which `find . -type f | wc -l` counted.
 
-```text
+```console
 $ docker build --progress=plain -t ctx-test . 2>&1 | grep 'transferring context'; docker run --rm ctx-test
 #3 transferring context: 2B done
 #5 transferring context: 30.01MB 0.0s done
@@ -91,7 +91,7 @@ $ docker build --progress=plain -t ctx-test . 2>&1 | grep 'transferring context'
 
 BuildKit only sends what the Dockerfile asks for. *Your first Dockerfile* sent 35 bytes for a `COPY app.sh .` while a 3 MB file sat next to it. `COPY . .` asks for everything, and everything is then in a layer:
 
-```text
+```console
 $ docker run --rm ctx-test cat .env; docker image history ctx-test --format '{{.CreatedBy}} {{.Size}}' | sed -n 3p
 DB_PASSWORD=labpass
 COPY . /ctx # buildkit 30.1MB

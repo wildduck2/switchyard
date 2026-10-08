@@ -48,7 +48,7 @@ These are **OCI artifacts**. The registry doesn't care what the bytes are. Media
 
 The lab runs on node1: `registry:3` on port 5000, as in *Running a registry*, and later a second registry, zot, on port 5100. The image `lab/app:1` is `alpine:3.22` pushed from node1. The client for artifacts is **oras**:
 
-```text
+```console
 $ oras version
 Version:        1.3.0
 Go version:     go1.26.8
@@ -67,7 +67,7 @@ The image specification allows it in so many words:
 
 `oras push` uploads files as layers, each with a media type after the colon, and writes the manifest. A policy file:
 
-```text
+```console
 $ printf '{"deny":["privileged","host-network"]}\n' > policy.json; oras push --plain-http localhost:5000/lab/policy:v1 --artifact-type application/vnd.lab.policy.v1+json policy.json:application/json
 Preparing policy.json
 Uploading 44136fa355b3 application/vnd.oci.empty.v1+json
@@ -90,7 +90,7 @@ Digest: sha256:7465e20816468e6ad91491a6773937eee5f52e3a7c80f92649d8aeb9d85dc511
 
 The manifest:
 
-```text
+```console
 $ oras manifest fetch --plain-http localhost:5000/lab/policy:v1 | jq .; echo e30= | base64 -d; echo
 {
   "schemaVersion": 2,
@@ -128,7 +128,7 @@ $ oras manifest fetch --plain-http localhost:5000/lab/policy:v1 | jq .; echo e30
 
 `--descriptor` prints the manifest's own descriptor, the three fields another manifest would use to point at it:
 
-```text
+```console
 $ oras manifest fetch --plain-http --descriptor localhost:5000/lab/policy:v1 | jq .
 {
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
@@ -139,7 +139,7 @@ $ oras manifest fetch --plain-http --descriptor localhost:5000/lab/policy:v1 | j
 
 567 bytes. `oras pull` writes the files back, into the directory `-o` names:
 
-```text
+```console
 $ oras pull --plain-http -o out localhost:5000/lab/policy:v1; ls -l out; cat out/policy.json
 Downloading 7465e2081646 application/vnd.oci.image.manifest.v1+json
 Processing  7465e2081646 application/vnd.oci.image.manifest.v1+json
@@ -165,7 +165,7 @@ The spec's guidelines give a decision tree for designing an artifact (from the s
 
 `lab/policy:v1` is the second shape. Without `--artifact-type` or media types, oras fills in defaults:
 
-```text
+```console
 $ printf 'a\n' > a.txt; printf 'b\n' > b.txt; oras push --plain-http localhost:5000/lab/files:v1 a.txt b.txt >/dev/null; oras manifest fetch --plain-http localhost:5000/lab/files:v1 | jq -c '.artifactType, .config.mediaType, [.layers[].mediaType]'
 "application/vnd.unknown.artifact.v1"
 "application/vnd.oci.empty.v1+json"
@@ -177,7 +177,7 @@ $ printf 'a\n' > a.txt; printf 'b\n' > b.txt; oras push --plain-http localhost:5
 
 A directory is packed:
 
-```text
+```console
 $ mkdir -p conf && printf 'x=1\n' > conf/app.ini; oras push --plain-http localhost:5000/lab/dir:v1 conf >/dev/null; oras manifest fetch --plain-http localhost:5000/lab/dir:v1 | jq '.layers[0] | {mediaType, annotations}'
 {
   "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
@@ -195,7 +195,7 @@ $ mkdir -p conf && printf 'x=1\n' > conf/app.ini; oras push --plain-http localho
 
 The third shape, a config of its own, given with `--config FILE:TYPE`:
 
-```text
+```console
 $ printf '{"owner":"team-a"}' > lab.json; oras push --plain-http localhost:5000/lab/cfg:v1 --config lab.json:application/vnd.lab.config.v1+json note.txt:text/plain >/dev/null; oras manifest fetch --plain-http localhost:5000/lab/cfg:v1 | jq -c '{artifactType, config: .config.mediaType, layers: [.layers[].mediaType]}'
 {"artifactType":null,"config":"application/vnd.lab.config.v1+json","layers":["text/plain"]}
 ```
@@ -204,7 +204,7 @@ There is no `artifactType`: the config's media type, `application/vnd.lab.config
 
 The first shape, no files at all, is the one `oras attach` writes when given only annotations. Further on it carries an approval:
 
-```text
+```console
 $ oras attach --plain-http localhost:5100/lab/app:1 --artifact-type application/vnd.lab.approved.v1 --annotation lab.approved-by=release-team >/dev/null; D=$(oras discover --plain-http --format json --artifact-type application/vnd.lab.approved.v1 localhost:5100/lab/app:1 | jq -r '.referrers[0].digest'); oras manifest fetch --plain-http localhost:5100/lab/app@$D | jq -c '{artifactType, config: .config.mediaType, layers, annotations}'
 {"artifactType":"application/vnd.lab.approved.v1","config":"application/vnd.oci.empty.v1+json","layers":[{"mediaType":"application/vnd.oci.empty.v1+json","digest":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","size":2,"data":"e30="}],"annotations":{"lab.approved-by":"release-team","org.opencontainers.image.created":"2026-10-05T04:43:30Z"}}
 ```
@@ -228,7 +228,7 @@ explain: "An artifact is an OCI image manifest whose types say it is not a conta
 
 The Engine pulls whatever a manifest points to:
 
-```text
+```console
 $ docker pull localhost:5000/lab/policy:v1; echo "exit $?"; docker image ls localhost:5000/lab/policy
 v1: Pulling from lab/policy
 005e03c858ed: Download complete
@@ -247,7 +247,7 @@ localhost:5000/lab/policy:v1   7465e2081646         608B           608B
 
 It can't run:
 
-```text
+```console
 $ docker run --rm localhost:5000/lab/policy:v1; echo "exit $?"; docker rmi localhost:5000/lab/policy:v1 >/dev/null
 docker: Error response from daemon: no command specified
 
@@ -267,7 +267,7 @@ An SBOM or a scan report is about one image. A manifest says which with a **`sub
 
 "Weak" means the image doesn't change. Its digest stays the same, and anything already signed or deployed by that digest stays valid. `oras attach` pushes an artifact with a subject:
 
-```text
+```console
 $ cat app.txt; oras attach --plain-http localhost:5000/lab/app:1 --artifact-type application/spdx+json sbom.spdx.json
 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 Preparing sbom.spdx.json
@@ -287,7 +287,7 @@ Digest: sha256:4e6a8aa06d1b13e7450e904cd4d0de453cd79e92f16c3889bf072b741d29768e
 
 The artifact's manifest:
 
-```text
+```console
 $ D=$(oras discover --plain-http --format json localhost:5000/lab/app:1 | jq -r '.referrers[] | select(.artifactType == "application/spdx+json") | .digest'); oras manifest fetch --plain-http localhost:5000/lab/app@$D | jq .
 {
   "schemaVersion": 2,
@@ -325,7 +325,7 @@ $ D=$(oras discover --plain-http --format json localhost:5000/lab/app:1 | jq -r 
 
 A second artifact, with an annotation of its own:
 
-```text
+```console
 $ docker logs registry 2>&1 | wc -l > n.txt; oras attach --plain-http localhost:5000/lab/app:1 --artifact-type application/vnd.lab.scan.v1 --annotation lab.scanner=handmade scan.txt
 Preparing scan.txt
 Exists    44136fa355b3 application/vnd.oci.empty.v1+json
@@ -341,7 +341,7 @@ Digest: sha256:f6a7819403f3d62ce9f7c6fbbd7277db66b0ad6ddf4b86af0d6a55c04d033e7c
 
 Artifacts whose subject is an image are its **referrers**. `oras discover` lists them as a tree:
 
-```text
+```console
 $ oras discover --plain-http localhost:5000/lab/app:1
 localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 ├── application/spdx+json
@@ -360,7 +360,7 @@ localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 The same as JSON:
 
-```text
+```console
 $ oras discover --plain-http --format json localhost:5000/lab/app:1 | jq .
 {
   "reference": "localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f",
@@ -397,7 +397,7 @@ $ oras discover --plain-http --format json localhost:5000/lab/app:1 | jq .
 
 Each referrer is a descriptor with `artifactType` and `annotations` copied from its manifest, and its own `referrers`, empty here. `--artifact-type` keeps one type:
 
-```text
+```console
 $ oras discover --plain-http --artifact-type application/vnd.lab.scan.v1 localhost:5000/lab/app:1
 localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 └── application/vnd.lab.scan.v1

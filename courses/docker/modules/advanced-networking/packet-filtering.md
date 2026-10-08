@@ -52,7 +52,7 @@ Three facts from the docs frame everything below:
 
 The daemon options this lesson uses, as `dockerd --help` prints them:
 
-```text
+```console
 $ dockerd --help | awk '/^      --/{p=0} /--(allow-direct-routing|bridge-accept-fwmark|firewall-backend|ip-forward|ip-forward-no-drop|ip6tables|iptables) /{p=1} p'
       --allow-direct-routing                  Allow remote access to
                                               published ports on
@@ -97,7 +97,7 @@ docker run -d --name app --network appnet alpine sleep 600
 
 `iptables -S` prints the `filter` table (the default when no `-t` is given) as the commands that would rebuild it:
 
-```text
+```console
 $ iptables -S
 -P INPUT ACCEPT
 -P FORWARD ACCEPT

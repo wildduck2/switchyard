@@ -46,7 +46,7 @@ Docker has no command to export a volume. "Volumes are useful for backups, resto
 
 The docs create a container with an anonymous volume at `/dbdata`, using `ubuntu`:
 
-```text
+```console
 $ docker run -v /dbdata --name dbstore ubuntu:24.04 /bin/bash; docker ps -a --format '{{.Names}} {{.Status}}'; docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{end}}' dbstore
 dbstore Exited (0) Less than a second ago
 25eed0964d1ebb2556a54dd5a29cb868d1cb77dcf8d32a80f5ccbe0053cd0c50 /dbdata
@@ -57,13 +57,13 @@ dbstore Exited (0) Less than a second ago
 
 Some data, written through `--volumes-from`, with one file owned by uid 1000 and mode `640`:
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore ubuntu:24.04 bash -c 'echo hello > /dbdata/a.txt; mkdir /dbdata/sub; echo deep > /dbdata/sub/b.txt; chown 1000:1000 /dbdata/a.txt; chmod 640 /dbdata/a.txt'
 ```
 
 The backup, as the docs write it:
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore -v $(pwd):/backup ubuntu:24.04 tar cvf /backup/backup.tar /dbdata
 tar: Removing leading `/' from member names
 /dbdata/
@@ -78,7 +78,7 @@ tar: Removing leading `/' from member names
 - **Removing leading `/` from member names**: GNU tar stores `dbdata/a.txt`, not `/dbdata/a.txt`, so extracting never writes to an absolute path.
 - **`--rm`**: the helper is gone when `tar` exits.
 
-```text
+```console
 $ ls -l backup.tar; tar tvf backup.tar
 -rw-r--r--    1 root     root         10240 Oct  5 14:05 backup.tar
 drwxr-xr-x root/root         0 2026-10-05 14:05:58 dbdata/
@@ -95,7 +95,7 @@ drwxr-xr-x root/root         0 2026-10-05 14:05:58 dbdata/sub/
 
 The docs restore into a second container's anonymous volume:
 
-```text
+```console
 $ docker run -v /dbdata --name dbstore2 ubuntu:24.04 /bin/bash; docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu:24.04 bash -c "cd /dbdata && tar xvf /backup/backup.tar --strip 1"
 dbdata/a.txt
 dbdata/sub/
@@ -105,7 +105,7 @@ dbdata/sub/b.txt
 - **`cd /dbdata && tar xvf /backup/backup.tar --strip 1`**: `x` extracts. **`--strip 1`** (short for `--strip-components=1`) drops the first part of each name, `dbdata/`, so `dbdata/a.txt` becomes `a.txt` in `/dbdata`.
 - `dbdata/` itself isn't listed: with its first part removed, nothing is left of the name.
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore2 ubuntu:24.04 ls -lnR /dbdata
 /dbdata:
 total 8
@@ -119,7 +119,7 @@ total 4
 
 Owner `1000 1000` and mode `-rw-r-----` came back: tar running as root restores the stored owners. Without `--strip 1`:
 
-```text
+```console
 $ docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu:24.04 bash -c "cd /dbdata && tar xf /backup/backup.tar"; docker run --rm --volumes-from dbstore2 ubuntu:24.04 find /dbdata
 /dbdata
 /dbdata/a.txt
@@ -133,7 +133,7 @@ $ docker run --rm --volumes-from dbstore2 -v $(pwd):/backup ubuntu:24.04 bash -c
 
 **`/dbdata/dbdata`**: the archive's paths start with `dbdata/`, extracted inside `/dbdata`.
 
-```text
+```console
 $ docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' dbstore dbstore2
 25eed0964d1ebb2556a54dd5a29cb868d1cb77dcf8d32a80f5ccbe0053cd0c50
 a04ea83445c47f81d71d529975bdbc25d614725bd6d1b60db98bf0380c5bb46d

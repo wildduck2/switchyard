@@ -47,7 +47,7 @@ resources:
 
 The port publishing docs set out the defaults: "all ports of containers on bridge networks are accessible from the Docker host and other containers connected to the same network. Ports are not accessible from outside the host or, with the default configuration, from containers in other networks. Use the `--publish` or `-p` flag to make a port available outside the host, and to containers in other bridge networks" (from the docs). Each claim, tested. Two containers on a network appnet with the subnet `10.88.0.0/24`: private-api (httpd, nothing published) and public-web (nginx, `-p 8095:80`):
 
-```text
+```console
 $ docker network create --subnet 10.88.0.0/24 appnet >/dev/null; docker run -d --name private-api --network appnet httpd:alpine >/dev/null; docker run -d --name public-web --network appnet -p 8095:80 nginx:alpine >/dev/null; docker ps --format '{{.Names}}\t{{.Ports}}'
 public-web	0.0.0.0:8095->80/tcp, [::]:8095->80/tcp
 private-api	80/tcp
@@ -57,7 +57,7 @@ The `Ports` column shows the difference. `80/tcp` alone means the image exposes 
 
 ### Containers on the same network
 
-```text
+```console
 $ docker exec public-web wget -qO- -T 3 http://private-api
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
 <html>
@@ -74,7 +74,7 @@ public-web reached private-api by name, on port 80, which nobody published. On a
 
 ### The node itself
 
-```text
+```console
 $ curl -s -m 3 http://10.88.0.2; curl -s -m 3 http://10.88.0.3 | grep -o '<title>.*</title>'
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
 <html>
@@ -94,14 +94,14 @@ The node reached both containers directly by address (private-api is `10.88.0.2`
 
 node2 is another machine on the same LAN as node1 (`172.19.0.0/16`). The published port:
 
-```text
+```console
 $ ssh node2 curl -s -m 3 -o /dev/null -w '%{http_code}' http://node1:8095; echo
 200
 ```
 
 `-w '%{http_code}'` makes curl print the HTTP status and `-o /dev/null` throws the page away: 200, the page came back. Now the unpublished port. node2 has no route to `10.88.0.0/24`, so it gets one, through node1, as a router on the LAN would:
 
-```text
+```console
 $ ssh node2 'ip route add 10.88.0.0/24 via 172.19.0.3; curl -s -m 3 http://10.88.0.2; echo exit $?; curl -s -m 3 http://10.88.0.3; echo exit $?; ip route del 10.88.0.0/24 via 172.19.0.3'
 exit 28
 exit 28
@@ -109,7 +109,7 @@ exit 28
 
 Both connections timed out (curl's exit status 28 means the 3-second limit of `-m 3` ran out), for private-api and for public-web's port 80 alike. A route isn't enough, because of these rules on node1:
 
-```text
+```console
 $ iptables -t raw -S PREROUTING | grep 10.88
 -A PREROUTING -d 10.88.0.2/32 ! -i br-31f674d13b82 -j DROP
 -A PREROUTING -d 10.88.0.3/32 ! -i br-31f674d13b82 -j DROP
@@ -119,7 +119,7 @@ The `raw` table runs before every other table. Each rule drops packets addressed
 
 ### Containers on other networks
 
-```text
+```console
 $ docker network create othernet >/dev/null; docker run --rm --network othernet busybox wget -qO- -T 3 http://172.19.0.3:8095 | grep -o '<title>.*</title>'; docker run --rm --network othernet busybox wget -qO- -T 3 http://10.88.0.2; echo exit $?
 <title>Welcome to nginx!</title>
 wget: download timed out
@@ -128,7 +128,7 @@ exit 1
 
 From a container on othernet: the published port, through the node's address `172.19.0.3:8095`, worked. private-api's address timed out: the packet came in on othernet's bridge, not appnet's, and the same raw rule dropped it. So other networks see exactly what other machines see: published ports, on the node's addresses.
 
-```text
+```console
 $ docker run --rm busybox wget -qO- -T 3 http://172.17.0.1:8095 | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 ```
@@ -180,7 +180,7 @@ And the warning that comes with them: "Publishing container ports is insecure by
 
 Three more containers next to public-web, each bound to one address:
 
-```text
+```console
 $ docker run -d --name loc -p 127.0.0.1:8087:80 nginx:alpine >/dev/null; docker run -d --name one -p 172.19.0.3:8088:80 nginx:alpine >/dev/null; docker run -d --name v6 -p '[::1]:8089:80' nginx:alpine >/dev/null; for c in public-web loc one v6; do echo $c: $(docker port $c | tr '\n' ' '); done
 public-web: 80/tcp -> 0.0.0.0:8095 80/tcp -> [::]:8095
 loc: 80/tcp -> 127.0.0.1:8087
@@ -197,7 +197,7 @@ v6: 80/tcp -> [::1]:8089
 
 `docker port NAME` lists each binding as `CONTAINER-PORT/PROTOCOL -> ADDRESS:HOST-PORT`; `tr` joined the lines here. From the node itself, on the loopback address and on the LAN address:
 
-```text
+```console
 $ for p in 8095 8087 8088; do echo $p local=$(curl -s -m 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:$p) lan=$(curl -s -m 2 -o /dev/null -w '%{http_code}' http://172.19.0.3:$p); done; echo 8089 ipv6-local=$(curl -s -m 2 -o /dev/null -w '%{http_code}' 'http://[::1]:8089')
 8095 local=200 lan=200
 8087 local=200 lan=000
@@ -207,7 +207,7 @@ $ for p in 8095 8087 8088; do echo $p local=$(curl -s -m 2 -o /dev/null -w '%{ht
 
 `000` is curl's code when no HTTP answer came back at all. public-web answers on both addresses. loc answers only on `127.0.0.1`, one only on `172.19.0.3`, and v6 on `[::1]`. A binding to one address is exactly that: the other addresses of the same machine don't have the port. From node2:
 
-```text
+```console
 $ ssh node2 'for p in 8095 8087 8088 8089; do echo $p $(curl -s -m 2 -o /dev/null -w %{http_code} http://node1:$p); done'
 8095 200
 8087 000
@@ -217,7 +217,7 @@ $ ssh node2 'for p in 8095 8087 8088 8089; do echo $p $(curl -s -m 2 -o /dev/nul
 
 Only public-web and one, the two bound to an address node2 can reach. Who listens:
 
-```text
+```console
 $ ss -ltnp | grep -E ':(8095|8087|8088|8089) ' | awk '{print $4, $6}'
 0.0.0.0:8095 users:(("docker-proxy",pid=75453,fd=8))
 172.19.0.3:8088 users:(("docker-proxy",pid=75992,fd=8))
@@ -228,7 +228,7 @@ $ ss -ltnp | grep -E ':(8095|8087|8088|8089) ' | awk '{print $4, $6}'
 
 `ss -ltnp` lists listening TCP sockets (`-l`, `-t`) with numeric addresses (`-n`) and their processes (`-p`). Each binding is a `docker-proxy` process listening on exactly the address given in `-p`, and the kernel delivers a connection only to a socket bound to the address it was sent to. *docker-proxy* in *How publishing works* in [[advanced-networking]] shows what the proxy does and which traffic skips it.
 
-```text
+```console
 $ iptables -t raw -S PREROUTING | grep 8087
 -A PREROUTING -d 127.0.0.1/32 ! -i lo -p tcp -m tcp --dport 8087 -j DROP
 ```
@@ -269,7 +269,7 @@ explain: "The proxy listens on the address in the binding and nowhere else. The 
 
 `EXPOSE` in a Dockerfile publishes nothing; it records the ports the image listens on:
 
-```text
+```console
 $ docker image inspect -f '{{.RepoTags}} {{json .Config.ExposedPorts}}' nginx:alpine redis:alpine httpd:alpine
 [nginx:alpine] {"80/tcp":{}}
 [redis:alpine] {"6379/tcp":{}}
@@ -278,7 +278,7 @@ $ docker image inspect -f '{{.RepoTags}} {{json .Config.ExposedPorts}}' nginx:al
 
 That is the `80/tcp` that private-api showed in its `Ports` column. `-P` (`--publish-all`) publishes every exposed port on a random free host port, and `--expose` adds ports to the list at `docker run`:
 
-```text
+```console
 $ docker run -d --name allp -P nginx:alpine >/dev/null; docker port allp; docker run -d --name exp --expose 9000 -P redis:alpine >/dev/null; docker port exp
 80/tcp -> 0.0.0.0:32773
 80/tcp -> [::]:32773
@@ -310,7 +310,7 @@ From *Packet filtering and firewalls*: "When you publish a container's ports usi
 
 Before the firewall, from node2:
 
-```text
+```console
 $ python3 -m http.server 7070 --directory /root/lab >/dev/null 2>&1 & sleep 1; ssh node2 'curl -s -m 3 http://node1:7070; curl -s -m 3 -o /dev/null -w "%{http_code}\n" http://node1:8095; nc -z -v -w 2 node1 6379'
 hello-from-node
 200
@@ -319,7 +319,7 @@ node1 (172.19.0.3:6379) open
 
 All three answered: the page, the status `200`, and `open` from `nc -z` (`-z` connects without sending anything, `-v` prints the result, `-w 2` waits at most two seconds). Now a firewall that lets in only SSH:
 
-```text
+```console
 $ iptables -A INPUT -i lo -j ACCEPT; iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT; iptables -A INPUT -p tcp --dport 22 -j ACCEPT; iptables -P INPUT DROP; iptables -S INPUT
 -P INPUT DROP
 -A INPUT -i lo -j ACCEPT
@@ -336,7 +336,7 @@ $ iptables -A INPUT -i lo -j ACCEPT; iptables -A INPUT -m conntrack --ctstate ES
 
 The same three tests from node2:
 
-```text
+```console
 $ iptables -Z INPUT; ssh node2 'curl -s -m 3 http://node1:7070; echo exit $?; curl -s -m 3 -o /dev/null -w "%{http_code}\n" http://node1:8095; nc -z -v -w 2 node1 6379'
 exit 28
 200
@@ -345,7 +345,7 @@ node1 (172.19.0.3:6379) open
 
 The node's own web server is cut off: curl timed out (exit status 28). The two published ports still answered, `200` and `open`, as if the firewall weren't there. The counters show who saw what (`-Z` zeroed them before the test):
 
-```text
+```console
 $ iptables -L INPUT -v -n
 Chain INPUT (policy DROP 3 packets, 180 bytes)
  pkts bytes target     prot opt in     out     source               destination
@@ -356,7 +356,7 @@ Chain INPUT (policy DROP 3 packets, 180 bytes)
 
 `policy DROP 3 packets, 180 bytes`: three packets of 60 bytes, the size of a TCP connection request, curl's attempts on 7070, dropped by the policy. The rule for port 22 counted 0: node1 opened the SSH connection to node2, so its packets came back as `ESTABLISHED`. And nothing at all for 8095 or 6379, because those packets never entered `INPUT`:
 
-```text
+```console
 $ iptables -t nat -L DOCKER -v -n | grep -E 'dpt:(8095|6379)'
     2   120 DNAT       tcp  --  !docker0 *       0.0.0.0/0            0.0.0.0/0            tcp dpt:8095 to:172.17.0.2:80
     2   120 DNAT       tcp  --  !docker0 *       0.0.0.0/0            0.0.0.0/0            tcp dpt:6379 to:172.17.0.3:6379
@@ -368,7 +368,7 @@ Both `DNAT` rules counted 2 packets: the first packet of node2's connection befo
 
 The `DNAT` rules start with `! -i docker0`: they skip packets that come in on the default bridge itself, the bridge public-web and db are on. A client on another network and a client on the default bridge, both connecting to `172.19.0.3:6379` with the firewall still in place:
 
-```text
+```console
 $ docker network create othernet >/dev/null; docker run --rm --network othernet busybox nc -z -v -w 2 172.19.0.3 6379; iptables -Z INPUT; docker run --rm busybox nc -z -v -w 2 172.19.0.3 6379; echo exit $?; iptables -L INPUT -v -n | head -1
 172.19.0.3 (172.19.0.3:6379) open
 nc: 172.19.0.3 (172.19.0.3:6379): Connection timed out
@@ -412,7 +412,7 @@ explain: "The DNAT rule skips packets from the container's own bridge (`! -i doc
 
 "Packets that get accepted or rejected by rules in these custom chains will not be seen by user-defined rules appended to the `FORWARD` chain. So, to add additional rules to filter these packets, use the `DOCKER-USER` chain" (from the docs, *Docker with iptables*). On node1, with public-web published on 8095 again:
 
-```text
+```console
 $ iptables -S FORWARD
 -P FORWARD ACCEPT
 -A FORWARD -j DOCKER-USER
@@ -425,7 +425,7 @@ $ iptables -S FORWARD
 
 The obvious rule, against the published port:
 
-```text
+```console
 $ iptables -I DOCKER-USER -i eth0 -p tcp --dport 8095 -j DROP; ssh node2 curl -s -m 3 -o /dev/null -w '%{http_code}' http://node1:8095; echo; iptables -L DOCKER-USER -v -n | grep 8095 | awk '{print $1, $2, $3, $NF}'
 200
 0 0 DROP dpt:8095
@@ -433,7 +433,7 @@ $ iptables -I DOCKER-USER -i eth0 -p tcp --dport 8095 -j DROP; ssh node2 curl -s
 
 node2 still got `200`, and the rule counted 0 packets. The docs explain: "When packets arrive to the `DOCKER-USER` chain, they have already passed through a Destination Network Address Translation (DNAT) filter. That means that the `iptables` flags you use can only match internal IP addresses and ports of containers" (from the docs). By the time the packet reaches `FORWARD`, its destination port is the container's 80, not 8095:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -i eth0 -p tcp --dport 80 -j DROP; ssh node2 curl -s -m 3 -o /dev/null -w '%{http_code}' http://node1:8095; echo; iptables -L DOCKER-USER -v -n | grep dpt:80 | awk '{print $1, $2, $3, $NF}'
 000
 3 180 DROP dpt:80
@@ -448,7 +448,7 @@ sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdst 198.51.100.2 --ctor
 
 (from the docs; `198.51.100.2` stands for one of the host's addresses). The same idea, to keep Redis, published on 6379, away from other machines (back to the setup of the firewall section, with `INPUT` still dropping):
 
-```text
+```console
 $ iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP; iptables -S DOCKER-USER
 -N DOCKER-USER
 -A DOCKER-USER -i eth0 -p tcp -m conntrack --ctstate NEW --ctorigdstport 6379 -j DROP
@@ -463,7 +463,7 @@ $ iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctstate NEW --ctorigdstp
 | `--ctorigdstport 6379` | The destination port of the connection **as the client sent it**, before `DNAT` |
 | `-j DROP` | Drop it |
 
-```text
+```console
 $ ssh node2 'nc -z -v -w 2 node1 6379; echo exit $?'; nc -z -v -w 2 172.19.0.3 6379
 nc: node1 (172.19.0.3:6379): Operation timed out
 exit 1
@@ -472,7 +472,7 @@ exit 1
 
 node2's connection timed out, and the node itself still connects: its traffic to its own address never passes through `FORWARD`.
 
-```text
+```console
 $ iptables -L DOCKER-USER -v -n | grep 6379 | awk '{print $1, $2, $3, $6, $NF}'
 2 120 DROP eth0 6379
 ```
@@ -489,13 +489,13 @@ iptables -I DOCKER-USER -i ext_if ! -s 192.0.2.2 -j DROP
 
 On node1, with `eth0` for `ext_if` and an address that isn't node2's (`172.19.0.99`), so node2 is the one shut out:
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -I DOCKER-USER -i eth0 ! -s 172.19.0.99 -j DROP; iptables -S DOCKER-USER
 -N DOCKER-USER
 -A DOCKER-USER ! -s 172.19.0.99/32 -i eth0 -j DROP
 ```
 
-```text
+```console
 $ ssh node2 curl -s -m 3 -o /dev/null -w '%{http_code}' http://node1:8095; echo; docker exec public-web wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo exit $?
 000
 wget: download timed out
@@ -504,7 +504,7 @@ exit 1
 
 node2 got `000`, as wanted. But public-web's own request to the registry mirror on the LAN timed out as well. The request left through docker0, which this rule doesn't match, but the mirror's **replies** came in on `eth0` from `172.19.0.2`, not `172.19.0.99`, and were dropped. The docs know this: "You may need to allow responses from servers outside the permitted external address ranges. For example, containers may send DNS or HTTP requests to hosts that are not allowed to access the container's services. The following rule accepts any incoming or outgoing packet belonging to a flow that has already been accepted by other rules. It must be placed before `DROP` rules" (from the docs):
 
-```text
+```console
 $ iptables -I DOCKER-USER -m state --state RELATED,ESTABLISHED -j ACCEPT; iptables -S DOCKER-USER; docker exec public-web wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo
 -N DOCKER-USER
 -A DOCKER-USER -m state --state RELATED,ESTABLISHED -j ACCEPT
@@ -512,7 +512,7 @@ $ iptables -I DOCKER-USER -m state --state RELATED,ESTABLISHED -j ACCEPT; iptabl
 {}
 ```
 
-```text
+```console
 $ iptables -L DOCKER-USER -v -n
 Chain DOCKER-USER (1 references)
  pkts bytes target     prot opt in     out     source               destination
@@ -522,14 +522,14 @@ Chain DOCKER-USER (1 references)
 
 With the `ESTABLISHED` rule inserted above it (`-I` puts it first), the mirror answered, `{}`. The `ACCEPT` rule counted 10 packets: the second wget's exchange with the mirror. The `DROP` rule's 7 are node2's attempts and the replies dropped during the first wget.
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -S DOCKER-USER
 -N DOCKER-USER
 ```
 
 Back on the firewall setup, where the rule for 6379 is still in place: the same allow-list in one rule, for one port, with the `conntrack` match from before:
 
-```text
+```console
 $ iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctstate NEW --ctorigdstport 8095 ! --ctorigsrc 172.19.0.99 -j DROP; iptables -S DOCKER-USER; ssh node2 'curl -s -m 3 -o /dev/null -w "%{http_code}\n" http://node1:8095; echo exit $?'; curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://172.19.0.3:8095
 -N DOCKER-USER
 -A DOCKER-USER -i eth0 -p tcp -m conntrack --ctstate NEW ! --ctorigsrc 172.19.0.99 --ctorigdstport 8095 -j DROP
@@ -541,12 +541,12 @@ exit 28
 
 `! --ctorigsrc 172.19.0.99` is the client's original source address, and `--ctstate NEW` limits the rule to new connections, so the containers' replies need no extra rule. node2 got `000` (curl gave up, exit status 28), the node got `200`, and public-web's own connection still worked:
 
-```text
+```console
 $ docker exec public-web wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo
 {}
 ```
 
-```text
+```console
 $ iptables -F DOCKER-USER; iptables -P INPUT ACCEPT; iptables -F INPUT; pkill -f '[h]ttp.server 7070'; iptables -S INPUT; iptables -S DOCKER-USER
 -P INPUT ACCEPT
 -N DOCKER-USER
@@ -589,7 +589,7 @@ What does a node expose? Four containers on appnet for the audit:
 | random | nginx, `-p 80`, a host port picked by Docker |
 | api | httpd, `--expose 9000`, nothing published |
 
-```text
+```console
 $ docker ps --format 'table {{.Names}}\t{{.Ports}}'
 NAMES        PORTS
 api          80/tcp, 9000/tcp
@@ -608,7 +608,7 @@ Read the `Ports` column entry by entry:
 
 `docker ps` has two port filters. The reference: "The `publish` and `expose` filters show only containers that have published or exposed port with a given port number, port range, and/or protocol. The default protocol is `tcp` when not specified" (from the docs).
 
-```text
+```console
 $ docker ps --filter publish=8095 --format '{{.Names}}'; echo ---; docker ps --filter publish=80 --format '{{.Names}}'; echo ---; docker ps --filter expose=80 --format '{{.Names}}'
 public-web
 ---
@@ -639,7 +639,7 @@ public-web
 
 `PublicPort` is the host side of a binding and `PrivatePort` the container side. An exposed port that isn't published is in the list with `PublicPort` 0, which is how api matched `expose=80`: httpd's image exposes 80. The reference's own example shows a container published as `0.0.0.0:32768->80/tcp` found with `--filter publish=80`; on Docker 29.8.1 that filter matches host port 80 only, so search for a container port with `expose`.
 
-```text
+```console
 $ docker ps --filter expose=9000 --format '{{.Names}}'; echo ---; docker ps --filter publish=6000-7000 --format '{{.Names}}'; echo ---; docker ps --filter publish=6379/udp --format '{{.Names}}'
 api
 ---
@@ -649,12 +649,12 @@ cache
 
 `expose=9000` found api through `--expose 9000`. A range, `6000-7000`, matched cache's 6379. `/udp` changes the protocol, and cache publishes TCP only.
 
-```text
+```console
 $ docker ps --filter publish=127.0.0.1:6379
 Error response from daemon: filter for 'publish' should not contain ':': 127.0.0.1:6379
 ```
 
-```text
+```console
 $ docker ps --filter publish=80/xyz
 CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
 ```
@@ -682,7 +682,7 @@ func portOp(key string, filter map[string]bool) func(value string) error {
 
 ### What was asked and what was given
 
-```text
+```console
 $ docker inspect -f '{{json .HostConfig.PortBindings}}' random; docker inspect -f '{{json .NetworkSettings.Ports}}' random
 {"80/tcp":[{"HostIp":"","HostPort":""}]}
 {"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"32772"},{"HostIp":"::","HostPort":"32772"}]}
@@ -690,7 +690,7 @@ $ docker inspect -f '{{json .HostConfig.PortBindings}}' random; docker inspect -
 
 `HostConfig.PortBindings` is what `-p 80` asked for: container port 80, no address, no host port. `NetworkSettings.Ports` is what the running container got: `0.0.0.0` and `::`, port 32772. Audit the second; the first only says what the next start will ask for.
 
-```text
+```console
 $ docker inspect -f '{{json .Config.ExposedPorts}}' api; docker inspect -f '{{json .NetworkSettings.Ports}}' api
 {"80/tcp":{},"9000/tcp":{}}
 {"80/tcp":null,"9000/tcp":null}
@@ -698,7 +698,7 @@ $ docker inspect -f '{{json .Config.ExposedPorts}}' api; docker inspect -f '{{js
 
 `ExposedPorts` holds both of api's ports, 80 from the image and 9000 from `--expose`, and `Ports` maps each to `null`: exposed, not published.
 
-```text
+```console
 $ for c in $(docker ps -q); do docker inspect -f '{{.Name}}{{range $p, $b := .NetworkSettings.Ports}}{{range $b}} {{.HostIp}}:{{.HostPort}}->{{$p}}{{end}}{{end}}' $c; done
 /api
 /random 0.0.0.0:32772->80/tcp :::32772->80/tcp
@@ -710,7 +710,7 @@ One line per container with every binding. The template ranges over `Ports`, a m
 
 ### From the node's side
 
-```text
+```console
 $ ss -ltnp | grep docker-proxy | awk '{print $4, $6}'
 127.0.0.1:6379 users:(("docker-proxy",pid=73751,fd=8))
 0.0.0.0:8095 users:(("docker-proxy",pid=73633,fd=8))
@@ -725,7 +725,7 @@ The same five listening sockets, all docker-proxy, with the exact addresses. `ss
 
 The final word belongs to a client on the network. A small scanner on node2 that tries every TCP port of node1, using bash's `/dev/tcp`:
 
-```text
+```console
 $ ssh node2 cat /root/scan.sh
 for p in $(seq 1 65535); do
   (exec 3<>/dev/tcp/node1/$p) 2>/dev/null && echo "$p open"
@@ -734,7 +734,7 @@ done
 
 `(exec 3<>/dev/tcp/node1/$p)` opens a connection on file descriptor 3 in a subshell, which succeeds only if something accepted it, and `&&` prints the port then. 65535 tries took about half a minute.
 
-```text
+```console
 $ ssh node2 bash /root/scan.sh
 22 open
 8095 open
@@ -769,7 +769,7 @@ pattern: '^docker (ps|container (ls|ps|list)) (--filter|-f)[ =]publish=5432(/tcp
 
 The same decisions in a Compose file. The reference warns on `ports`: "If you do not specify a host IP (such as `127.0.0.1`), Docker binds to all interfaces (`0.0.0.0`), bypassing host firewall rules. This can expose the container directly to the internet if the host has a public IP address" (from the docs, *Compose file reference*). A project in a folder called shop:
 
-```text
+```console
 $ cd /root/lab/shop && cat compose.yaml
 services:
   web:
@@ -792,7 +792,7 @@ services:
 - `admin` uses the long syntax: `target` is the container port, `published` the host port, as a string, and `host_ip` the address. "If it is not set, it binds to all network interfaces (`0.0.0.0`)" (from the docs).
 - `api` only has `expose`: "These ports must be accessible to linked services and should not be published to the host machine. Only the internal container ports can be specified" (from the docs).
 
-```text
+```console
 $ cd /root/lab/shop && docker compose up -d --quiet-pull 2>/dev/null; docker compose ps --format 'table {{.Service}}\t{{.Ports}}'
 SERVICE   PORTS
 admin     127.0.0.1:8081->80/tcp
@@ -802,7 +802,7 @@ web       127.0.0.1:8080->80/tcp
 
 `--quiet-pull` hides the download progress, and `2>/dev/null` hides Compose's progress lines. Both nginx services are on `127.0.0.1` only. api shows `80/tcp, 9000/tcp`: its image's port and the one from `expose`, neither published.
 
-```text
+```console
 $ cd /root/lab/shop && docker compose port web 80; docker compose port admin 80; docker compose port api 9000; echo exit $?; docker port shop-api-1 9000; echo exit $?
 127.0.0.1:8080
 127.0.0.1:8081
@@ -814,7 +814,7 @@ exit 1
 
 `docker compose port SERVICE PORT` prints the binding of one service's port, like `docker port`. For api's unpublished 9000, Compose printed `invalid IP:0`, an empty address and port 0, and exited with status 0; `docker port` on the same container says it plainly and exits with 1. Don't rely on `docker compose port` failing in a script.
 
-```text
+```console
 $ cd /root/lab/shop && docker compose config | sed -n '/^  admin:/,/^  api:/p'
   admin:
     image: nginx:alpine
@@ -831,7 +831,7 @@ $ cd /root/lab/shop && docker compose config | sed -n '/^  admin:/,/^  api:/p'
 
 `docker compose config` prints the file as Compose understood it. The long syntax gained two defaults: `protocol: tcp`, and `mode: ingress`, which the reference describes as how "the port is published in a Swarm setup" (from the docs). On a single engine, as here, the port was published like any other. `networks: default: null` is the project's default network.
 
-```text
+```console
 $ cd /root/lab/shop && docker compose exec web wget -qO- -T 3 http://api | grep -o '<title>.*</title>'; curl -s -m 2 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080; curl -s -m 2 -o /dev/null -w '%{http_code}\n' http://172.19.0.3:8080; echo exit $?
 <title>It works! Apache httpd</title>
 200
@@ -841,7 +841,7 @@ exit 7
 
 web reached api by its service name on port 80, through the project's network, with nothing published. From the node, web answered on `127.0.0.1:8080` and not on the LAN address (exit status 7: nothing listening there).
 
-```text
+```console
 $ cd /root/lab/shop && docker compose down 2>&1 | tail -n 3
  Container shop-api-1 Removed
  Network shop_default Removing

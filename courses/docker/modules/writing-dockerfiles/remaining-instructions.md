@@ -107,7 +107,7 @@ The rules, from the docs:
 
 "The `escape` directive sets the character used to escape characters in a Dockerfile. If not specified, the default escape character is `\`" (from the docs). Here it becomes the backtick, which Windows Dockerfiles use because `\` separates their paths:
 
-```text
+```console
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep ' one'
 # escape=`
 FROM alpine:3.22
@@ -124,7 +124,7 @@ RUN echo one `
 
 The same file with a comment added above the directive:
 
-```text
+```console
 $ head -n 2 Dockerfile; docker build . 2>&1 | tail -n 1
 # a comment first
 # escape=`
@@ -137,7 +137,7 @@ ERROR: failed to build: failed to solve: dockerfile parse error on line 5: unkno
 
 Case and whitespace:
 
-```text
+```console
 $ head -n 1 Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep ' one'
 #  ESCAPE = `
 #5 [2/2] RUN echo one   two
@@ -148,7 +148,7 @@ $ head -n 1 Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep '
 
 A directive given twice:
 
-```text
+```console
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 # escape=`
 # escape=\\
@@ -162,7 +162,7 @@ ERROR: failed to build: failed to solve: only one escape parser directive can be
 
 The key ignores case; the value does not. The docs give this exact example as invalid, because "the check name must use Pascal case, not lowercase":
 
-```text
+```console
 $ cat Dockerfile; docker build --check . 2>/dev/null | grep WARNING
 # check=skip=jsonargsrecommended
 FROM alpine:3.22
@@ -177,7 +177,7 @@ WARNING: JSONArgsRecommended - https://docs.docker.com/go/dockerfile/rule/json-a
 
 "The escape character is used both to escape characters in a line, and to escape a newline. [...] Note that regardless of whether the `escape` parser directive is included in a Dockerfile, escaping is not performed in a `RUN` command, except at the end of a line" (from the docs):
 
-```text
+```console
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ [AB]='
 FROM alpine:3.22
 ENV A=one\ two

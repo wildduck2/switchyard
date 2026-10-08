@@ -85,7 +85,7 @@ func splitParts(rawport string) (hostIP, hostPort, containerPort string) {
 
 ### Several at once
 
-```text
+```console
 $ docker run -d --name multi -p 8080-8081:80-81 -p 127.0.0.1::80 -p '[::1]:8082:80' nginx:alpine > /dev/null; docker port multi
 80/tcp -> 0.0.0.0:8080
 80/tcp -> 127.0.0.1:32781
@@ -101,7 +101,7 @@ $ docker run -d --name multi -p 8080-8081:80-81 -p 127.0.0.1::80 -p '[::1]:8082:
 - **`81/tcp -> …:8081`**: the range `8080-8081:80-81` paired the ports in order.
 - Port 80 is published three times. A container port can have any number of bindings.
 
-```text
+```console
 $ docker ps --filter name=multi --format '{{.Ports}}' | tr ',' '\n'
 0.0.0.0:8080->80/tcp
  127.0.0.1:32781->80/tcp
@@ -113,7 +113,7 @@ $ docker ps --filter name=multi --format '{{.Ports}}' | tr ',' '\n'
 
 `docker ps` joins the same list with commas. (`tr` splits it here.)
 
-```text
+```console
 $ docker inspect -f '{{json .HostConfig.PortBindings}}' multi; echo; docker inspect -f '{{json .Config.ExposedPorts}}' multi
 {"80/tcp":[{"HostIp":"","HostPort":"8080"},{"HostIp":"127.0.0.1","HostPort":""},{"HostIp":"::1","HostPort":"8082"}],"81/tcp":[{"HostIp":"","HostPort":"8081"}]}
 
@@ -137,7 +137,7 @@ $ docker inspect -f '{{json .HostConfig.PortBindings}}' multi; echo; docker insp
 
 (from the source, `docker/cli` `cli/command/container/opts.go`)
 
-```text
+```console
 $ ss -ltn | grep -E ':808[0-2] |127.0.0.1:3' | awk '{print $4}' | sort
 0.0.0.0:8080
 0.0.0.0:8081
@@ -151,7 +151,7 @@ Six listening sockets, one per binding and address family, each held by `docker-
 
 ### What the parser refuses
 
-```text
+```console
 $ for p in 127.0.0.1:5432 8080: 80/xyz 70000:80 8000-8002:80-81 localhost:8080:80 ::1:8083:80; do printf '%-20s ' "$p"; docker create -p "$p" nginx:alpine 2>&1 | head -1 | sed 's/^[0-9a-f]\{64\}$/<created>/'; done
 127.0.0.1:5432       docker: invalid hostPort: 127.0.0.1
 8080:                docker: no port specified: 8080:<empty>
@@ -170,7 +170,7 @@ localhost:8080:80    docker: invalid IP address: localhost
 - **`invalid IP address: localhost`**: the address must be an IP, not a name.
 - **`<created>`** for `::1:8083:80`: accepted without brackets.
 
-```text
+```console
 $ docker ps -aq --filter status=created | wc -l; docker rm -v $(docker ps -aq --filter status=created) > /dev/null; docker create --name v6 -p ::1:8083:80 nginx:alpine > /dev/null; docker inspect -f '{{json .HostConfig.PortBindings}}' v6; docker rm -v v6 > /dev/null
 1
 {"80/tcp":[{"HostIp":"::1","HostPort":"8083"}]}
@@ -246,7 +246,7 @@ func convertToStandardNotation(ports []string) ([]string, error) {
 
 Only `published`, `target` and `protocol` are read; the result is rebuilt into the short form.
 
-```text
+```console
 $ docker run -d --name long1 -p published=8083,target=80 nginx:alpine > /dev/null; docker port long1; docker run -d --name long2 -p published=8084,target=80,host_ip=127.0.0.1,mode=host nginx:alpine > /dev/null; docker port long2; docker run -d --name long3 -p target=80,protocol=udp nginx:alpine > /dev/null; docker port long3
 80/tcp -> 0.0.0.0:8083
 80/tcp -> [::]:8083
@@ -260,7 +260,7 @@ $ docker run -d --name long1 -p published=8083,target=80 nginx:alpine > /dev/nul
 - **`0.0.0.0:8084`** for `host_ip=127.0.0.1,mode=host`: both keys were ignored without a word. The port is open on every address, not loopback. Use the short form for an address.
 - **`80/udp -> 0.0.0.0:32772`**: no `published`, so `:80/udp`, a random port.
 
-```text
+```console
 $ docker run --rm -p target nginx:alpine true; echo "exit $?"
 docker: invalid containerPort: target
 
@@ -274,7 +274,7 @@ exit 125
 
 The CLI docs: "You can also specify udp and sctp ports."
 
-```text
+```console
 $ docker run -d --name sctp -p 8085:9/sctp busybox sleep 1d > /dev/null; docker port sctp; ss -lnp -A sctp 2>/dev/null | grep -c 8085
 9/sctp -> 0.0.0.0:8085
 9/sctp -> [::]:8085
@@ -304,7 +304,7 @@ An image can declare the ports its software listens on with `EXPOSE` ([[writing-
 
 "The -P flag only publishes port numbers that are explicitly flagged as exposed, either using the Dockerfile EXPOSE instruction or the --expose flag for the docker run command" (from the docs). `--expose` takes a port or a range, with an optional protocol:
 
-```text
+```console
 $ docker run -d --name ex --expose 7000-7002 --expose 53/udp -P nginx:alpine > /dev/null; docker port ex | sort -t/ -k1n | grep -v '\[::\]'
 53/udp -> 0.0.0.0:32773
 80/tcp -> 0.0.0.0:32780
@@ -316,7 +316,7 @@ $ docker run -d --name ex --expose 7000-7002 --expose 53/udp -P nginx:alpine > /
 - **`53/udp`**, **`80/tcp`** (from the image) and **`7000/tcp`** to **`7002/tcp`** (the range): every exposed port, each on its own random port.
 - The numbers are not consecutive. Docker picks a free port in the range each time; other containers used the rest.
 
-```text
+```console
 $ docker run -d --name both -P -p 8086:80 --expose 9000 nginx:alpine > /dev/null; docker port both | grep -v '\[::\]'; docker inspect -f '{{.HostConfig.PublishAllPorts}} {{json .HostConfig.PortBindings}}' both
 80/tcp -> 0.0.0.0:8086
 9000/tcp -> 0.0.0.0:32785
@@ -327,7 +327,7 @@ true {"80/tcp":[{"HostIp":"","HostPort":"8086"}]}
 - **`9000/tcp -> 0.0.0.0:32785`**: `-P` published the rest.
 - **`true {"80/tcp":…}`**: `PublishAllPorts` is a flag on the container; the random ports are not in `PortBindings`.
 
-```text
+```console
 $ docker run -d --name bb -P busybox sleep 1d > /dev/null; docker inspect -f '{{json .Config.ExposedPorts}}' bb; docker port bb | wc -l
 null
 0
@@ -355,7 +355,7 @@ explain: "EXPOSE is metadata that `-P` uses, as busybox's `null` showed from the
 - `.HostConfig.PortBindings`: what you asked for.
 - `.NetworkSettings.Ports`: what you got, with the real port numbers. `docker port` prints the same.
 
-```text
+```console
 $ docker create --name later -p 8087:80 -p 127.0.0.1::80 nginx:alpine > /dev/null; docker port later | wc -l; docker inspect -f '{{json .NetworkSettings.Ports}}' later; docker start later > /dev/null; docker inspect -f '{{json .NetworkSettings.Ports}}' later
 0
 {}
@@ -382,7 +382,7 @@ pattern: '^docker (container )?port eph 80(/tcp)?$'
 
 "Ports on the host's IPv6 addresses will map to the container's IPv4 address if no host IP is given in a port mapping, the bridge network is IPv4-only, and --userland-proxy=true (default)" (from the docs).
 
-```text
+```console
 $ curl -s -m 3 'http://[::1]:8082/' | grep '<title>'; docker network inspect -f 'EnableIPv6={{.EnableIPv6}}' bridge; ss -ltnp | grep ':8082 ' | grep -o 'docker-proxy' | head -1
 <title>Welcome to nginx!</title>
 EnableIPv6=false
@@ -397,7 +397,7 @@ docker-proxy
 
 "When you create or run a container using docker create or docker run, all ports of containers on bridge networks are accessible from the Docker host and other containers connected to the same network. Ports are not accessible from outside the host or, with the default configuration, from containers in other networks" (from the docs).
 
-```text
+```console
 $ ip=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' bb); echo "bb is $ip"; ipm=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' multi); docker exec bb wget -qO- -T 3 http://$ipm/ | grep '<title>'
 bb is 172.17.0.9
 <title>Welcome to nginx!</title>
@@ -407,7 +407,7 @@ From `bb`, on the same default bridge: **`Welcome to nginx!`** straight from `mu
 
 "Use the --publish or -p flag to make a port available outside the host, and to containers in other bridge networks" (from the docs):
 
-```text
+```console
 $ docker network create other > /dev/null; gw=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' other); ipm=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' multi); docker run --rm --network other busybox sh -c "wget -qO- -T 3 http://$ipm/ | grep '<title>'; echo \"direct: exit \$?\"; wget -qO- -T 3 http://$gw:8080/ | grep '<title>'; echo \"via $gw:8080: exit \$?\""
 wget: download timed out
 direct: exit 1

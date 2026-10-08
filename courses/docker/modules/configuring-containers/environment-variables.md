@@ -45,7 +45,7 @@ The same image should run in development, in tests and in production. What chang
 
 ### What Docker sets on its own
 
-```text
+```console
 $ docker run --rm alpine:3.22 env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=f32e4a106960
@@ -64,7 +64,7 @@ The docs list them: "The following environment variables are set for Linux conta
 - **`PATH`**: the image's own `ENV PATH` (alpine sets this one), or Docker's default when the image has none.
 - **`HOSTNAME=f32e4a106960`**: the container's hostname, by default the first 12 characters of its ID.
 
-```text
+```console
 $ docker run --rm -t alpine:3.22 env | tr -d '\r'
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=d80eed0322a4
@@ -93,14 +93,14 @@ The daemon writes `PATH`, `HOSTNAME` and `TERM`. `HOME` is added later, by runc,
 
 (from the source, runc `libcontainer/env.go`). If `HOME` is missing or empty, runc reads the user's home directory from the container's `/etc/passwd`, and falls back to `/`.
 
-```text
+```console
 $ docker run --rm alpine:3.22 grep -E '^(root|daemon|nobody):' /etc/passwd
 root:x:0:0:root:/root:/bin/sh
 daemon:x:2:2:daemon:/sbin:/sbin/nologin
 nobody:x:65534:65534:nobody:/:/sbin/nologin
 ```
 
-```text
+```console
 $ for u in daemon nobody 1234; do docker run --rm -u $u alpine:3.22 printenv HOME; done; docker run --rm -e HOME= alpine:3.22 printenv HOME; docker run --rm -e HOME=/data alpine:3.22 printenv HOME
 /sbin
 /
@@ -114,7 +114,7 @@ $ for u in daemon nobody 1234; do docker run --rm -u $u alpine:3.22 printenv HOM
 - **`/root`** for `-e HOME=`: an empty `HOME` is dropped and replaced, as the comment says.
 - **`/data`**: a non-empty `HOME` is kept.
 
-```text
+```console
 $ docker run --rm -u nobody alpine:3.22 env | grep HOME; docker run --rm -u 1234 alpine:3.22 env | grep HOME; docker run --rm -w /tmp -u 1234 alpine:3.22 sh -c 'echo $HOME; cd; pwd'
 HOME=/
 HOME=/
@@ -128,7 +128,7 @@ HOME=/
 
 `-e NAME=value` (long form `--env`) sets a variable. Repeat it for more. Quote the whole pair when the value has spaces, so your shell passes it as one argument:
 
-```text
+```console
 $ docker run --rm -e APP_MODE=production -e 'GREETING=hello there' alpine:3.22 env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=87996f39bcab
@@ -162,7 +162,7 @@ func ValidateEnv(val string) (string, error) {
 
 (from the source, `docker/cli` `opts/env.go`)
 
-```text
+```console
 $ export today=Sunday; docker run --name e1 -e today -e not_set_here alpine:3.22 env; docker inspect -f '{{json .Config.Env}}' e1
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=c94f6de7e5df
@@ -194,7 +194,7 @@ The daemon treats a name without `=` as an instruction to remove it:
 
 (from the source, moby `daemon/container/env.go`)
 
-```text
+```console
 $ docker image inspect -f '{{json .Config.Env}}' nginx:alpine; docker run --rm -e NJS_VERSION nginx:alpine printenv NJS_VERSION; echo "exit $?"; docker run --rm -e NJS_VERSION= nginx:alpine printenv NJS_VERSION; echo "exit $?"
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","NGINX_VERSION=1.31.6","PKG_RELEASE=1","DYNPKG_RELEASE=1","NJS_VERSION=1.0.1","NJS_RELEASE=1","ACME_VERSION=0.4.1"]
 exit 1
@@ -206,7 +206,7 @@ exit 0
 - **`exit 1`** and no output for `-e NJS_VERSION` (unset in the shell): `printenv` found nothing. The bare name replaced the image's variable, and then nothing set it.
 - An empty line and **`exit 0`** for `-e NJS_VERSION=`: set, to the empty string.
 
-```text
+```console
 $ env -u HOSTNAME docker run --rm -e HOSTNAME alpine:3.22 env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOME=/root
@@ -214,7 +214,7 @@ HOME=/root
 
 No **`HOSTNAME`** at all: `env -u HOSTNAME` ran `docker` without it, so `-e HOSTNAME` sent the bare name, and it removed the variable the daemon would have set.
 
-```text
+```console
 $ docker run --rm -e EMPTY= alpine:3.22 sh -c 'echo "EMPTY=[${EMPTY-unset}] OTHER=[${OTHER-unset}]"'
 EMPTY=[] OTHER=[unset]
 ```
@@ -223,7 +223,7 @@ EMPTY=[] OTHER=[unset]
 
 ### What a name may be
 
-```text
+```console
 $ docker run --rm -e =x alpine:3.22 true; echo "exit $?"; docker run --rm -e 'my var=1' -e 1st=2 alpine:3.22 env | grep -v PATH; docker run --rm -e 'my var=1' alpine:3.22 sh -c 'echo "[$1st]"'
 invalid argument "=x" for "-e, --env" flag: invalid environment variable: =x
 
@@ -244,7 +244,7 @@ HOME=/root
 
 ### Expansion happens on your side only
 
-```text
+```console
 $ docker run --rm -e 'U=$HOME/x' alpine:3.22 sh -c 'echo "$U"'; HOST=example; docker run --rm -e U=$HOST/x alpine:3.22 printenv U
 $HOME/x
 example/x
@@ -299,7 +299,7 @@ explain: "`DB_HOST` is found in the shell and sent as `DB_HOST=db.internal`. `LO
 
 A file that tries every rule (`cat -A` marks each line's end with `$`):
 
-```text
+```console
 $ cat -A /root/lab/m02/demo.env
 # app settings$
 APP_PORT=8000$
@@ -313,7 +313,7 @@ today$
 not_set_here$
 ```
 
-```text
+```console
 $ export today=Sunday; docker run --rm --env-file /root/lab/m02/demo.env alpine:3.22 env | cat -A
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin$
 HOSTNAME=358462b59f2d$

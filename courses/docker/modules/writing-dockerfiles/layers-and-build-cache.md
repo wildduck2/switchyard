@@ -49,7 +49,7 @@ resources:
 
 BuildKit's plain progress output prints many lines per step. To keep each build to one line per step, the builds go through a small `awk` filter, `steps`:
 
-```text
+```console
 $ cat ../steps; cat Dockerfile
 #!/bin/sh
 # one line per build step: its name, and CACHED or how long it ran,
@@ -81,7 +81,7 @@ CMD ["sh", "app.sh"]
 
 The Dockerfile is a typical one in miniature. `deps.txt` stands for a dependency list such as `requirements.txt`, and `RUN sleep 3 && cp …` stands for the slow install. The last `RUN` writes the time it ran into `/stamp`, so the image itself shows whether the step ran:
 
-```text
+```console
 $ docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo sh -c 'sh app.sh; cat /stamp'
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              ran 0.0s
@@ -99,7 +99,7 @@ Every step ran on this first build. The `RUN sleep 3` step took **`3.1s`**, and 
 
 "Each instruction in this Dockerfile translates to a layer in your final image. You can think of image layers as a stack, with each layer adding more content on top of the layers that came before it" (from the docs). The history shows the layers and their sizes:
 
-```text
+```console
 $ docker image history cache-demo --format '{{.Size}}\t{{.CreatedBy}}' | head -6
 0B	CMD ["sh" "app.sh"]
 8.19kB	RUN /bin/sh -c echo "built at $(date +%T)" >…
@@ -117,7 +117,7 @@ $ docker image history cache-demo --format '{{.Size}}\t{{.CreatedBy}}' | head -6
 
 Layers are stacked and never change. A later step that deletes a file adds a layer that hides it, and the earlier layer keeps the file:
 
-```text
+```console
 $ cat Dockerfile.waste Dockerfile.clean; docker build -q -f Dockerfile.waste -t layer-waste . >/dev/null; docker build -q -f Dockerfile.clean -t layer-clean . >/dev/null; docker image history layer-waste --format '{{.Size}}\t{{.CreatedBy}}' | head -2; docker image history layer-clean --format '{{.Size}}\t{{.CreatedBy}}' | head -1
 FROM alpine:3.22
 RUN dd if=/dev/urandom of=/big.bin bs=1M count=20
@@ -133,7 +133,7 @@ RUN dd if=/dev/urandom of=/big.bin bs=1M count=20 && rm /big.bin
 - **`4.1kB RUN /bin/sh -c rm /big.bin`**: the second `RUN` deleted it, and its layer is one block.
 - **`4.1kB RUN /bin/sh -c dd … && rm /big.bin`**: `layer-clean` did both in one step, so the file never reached a layer.
 
-```text
+```console
 $ for i in layer-waste layer-clean alpine:3.22; do printf '%-12s %s\n' $i $(docker image inspect -f '{{.Size}}' $i); done; docker run --rm layer-waste ls /big.bin
 layer-waste  55286573
 layer-clean  13332469
@@ -147,7 +147,7 @@ ls: /big.bin: No such file or directory
 
 The saved image shows where the bytes are. `docker save` writes each layer as a gzip-compressed tar file under `blobs/sha256/`; the loop lists every blob that is one, with its size and its first entries:
 
-```text
+```console
 $ docker save layer-waste -o w.tar && mkdir x && tar -xf w.tar -C x && for b in x/blobs/sha256/*; do t=$(tar -tzf $b 2>/dev/null | head -3 | tr '\n' ' ') && [ -n "$t" ] && echo "$(stat -c %s $b) $t"; done | sort -n
 77 .wh.big.bin
 4123084 bin/ bin/arch bin/ash
@@ -164,7 +164,7 @@ Temporary files, package caches and build tools must be removed in the same `RUN
 
 "For each instruction, the builder checks whether it can reuse the instruction from the build cache" (from the docs). The first rule: "If no cached layer matches the instruction exactly, the cache is invalidated" (from the docs). With nothing changed, every step matches:
 
-```text
+```console
 $ docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo cat /stamp
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED
@@ -179,7 +179,7 @@ All five steps after `FROM` say **`CACHED`**, and **`built at 15:29:10`** is the
 
 The second rule is the one that shapes every Dockerfile. "If a layer changes, all other layers that come after it are also affected" (from the docs). `app.sh` changes:
 
-```text
+```console
 $ echo 'echo "app v2"' > app.sh; docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo sh -c 'sh app.sh; cat /stamp'
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED

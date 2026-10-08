@@ -38,7 +38,7 @@ A container starts one process. "The `CMD` instruction sets the command to be ex
 - `ENTRYPOINT` is the part that stays: the program the image **is**.
 - `CMD` is the part that is easy to replace: "If the user specifies arguments to `docker run` then they will override the default specified in `CMD`, but still use the default `ENTRYPOINT`" (from the docs).
 
-```text
+```console
 $ cat Dockerfile; docker build -q -t greeter:1.0 . >/dev/null; docker image inspect greeter:1.0 -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}'
 FROM alpine:3.22
 ENTRYPOINT ["echo", "greeting:"]
@@ -48,7 +48,7 @@ CMD ["world"]
 
 The image's config keeps both as JSON arrays: **`["echo","greeting:"]`** and **`["world"]`**.
 
-```text
+```console
 $ docker run --rm greeter:1.0; docker run --rm greeter:1.0 docker; docker run --rm greeter:1.0 to you all; docker run --rm --entrypoint echo greeter:1.0 replaced
 greeting: world
 greeting: docker

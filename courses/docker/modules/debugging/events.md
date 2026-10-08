@@ -41,7 +41,7 @@ resources:
 
 "Use `docker events` to get real-time events from the server" (from the docs). Each time the daemon creates, starts, stops or removes something, it records an **event** and sends it to everyone listening. `docker events` listens. Here it runs in the background, writing to a file, while a container runs and is removed:
 
-```text
+```console
 $ docker events > /root/lab/ev.txt 2>&1 & sleep 1; docker run --name evt busybox echo bye; docker rm evt >/dev/null; sleep 1; kill $!; cat /root/lab/ev.txt | sed 's/[0-9a-f]\{64\}/<id>/g'
 bye
 2026-10-01T12:17:30.883737678Z container create <id> (image=busybox, name=evt)
@@ -105,7 +105,7 @@ func prettyPrintEvent(out io.Writer, event events.Message) error {
 
 The same event in another time zone:
 
-```text
+```console
 $ t0=$(cat /root/lab/t0); docker events --since $t0 --until 0s --filter event=die | sed 's/[0-9a-f]\{64\}/<id>/'; TZ=Asia/Tokyo docker events --since $t0 --until 0s --filter event=die | sed 's/[0-9a-f]\{64\}/<id>/'
 2026-10-01T12:17:31.105337470Z container die <id> (execDuration=0, exitCode=0, image=busybox, name=evt)
 2026-10-01T21:17:31.105337470+09:00 container die <id> (execDuration=0, exitCode=0, image=busybox, name=evt)
@@ -274,7 +274,7 @@ func (e *Events) PublishMessage(jm eventtypes.Message) {
 
 Filling the list:
 
-```text
+```console
 $ for i in $(seq 1 150); do docker volume create v$i >/dev/null; docker volume rm v$i >/dev/null; done; docker events --since 10m --until $(( $(date +%s) + 1 )) | wc -l; docker events --since 10m --until 0s | wc -l; docker events --since 10m --until $(( $(date +%s) + 1 )) | head -2
 256
 256
@@ -284,7 +284,7 @@ $ for i in $(seq 1 150); do docker volume create v$i >/dev/null; docker volume r
 
 150 volumes, each created and removed, are 300 events. The daemon returned 256, from the last ten minutes. The oldest left is `volume create v23`: the first 22 volumes, 44 events, were pushed out, along with everything before them.
 
-```text
+```console
 $ docker events --since 10m --until $(( $(date +%s) + 1 )) --filter container=evt | wc -l
 0
 ```
@@ -424,7 +424,7 @@ func (e *Events) loadBufferedEvents(since, until time.Time, topic func(any) bool
 
 A replay that ends:
 
-```text
+```console
 $ t0=$(cat /root/lab/t0); docker events --since $t0 --until 0s --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}'; echo exit $?
 container create evt
 container attach evt
@@ -440,7 +440,7 @@ exit 0
 
 `--since` alone:
 
-```text
+```console
 $ t0=$(cat /root/lab/t0); date -u +%T; timeout 3 docker events --since $t0 --format '{{.Type}} {{.Action}}' | wc -l; date -u +%T
 12:17:34
 7
@@ -451,7 +451,7 @@ The same seven events, then `docker events` kept waiting for new ones until `tim
 
 `--until` alone:
 
-```text
+```console
 $ date -u +%T; docker events --until -2s --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}' > /root/lab/u.txt; echo exit $?; date -u +%T; wc -l < /root/lab/u.txt; head -2 /root/lab/u.txt
 12:17:32
 exit 0
@@ -465,7 +465,7 @@ The docs say "If you do not provide the `--since` option, the command returns on
 
 A future `--until` with `--since`:
 
-```text
+```console
 $ date -u +%T; docker events --since $(cat /root/lab/t0) --until -3s --filter event=start --format '{{.Actor.Attributes.name}}'; echo exit $?; date -u +%T
 00:40:28
 a1
@@ -480,7 +480,7 @@ The four `start` events since `t0` came at once, then the command waited three s
 
 `--since` after `--until`:
 
-```text
+```console
 $ docker events --since 0s --until 1h; echo exit $?
 Error response from daemon: `since` time (1790857057) cannot be after `until` time (1790853457)
 exit 1

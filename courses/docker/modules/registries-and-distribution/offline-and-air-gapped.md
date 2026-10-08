@@ -42,7 +42,7 @@ Some networks never reach the internet: factories, ships, laboratories, classifi
 
 Neither needs a daemon, and neither unpacks layers: they copy blobs. Both are installed on the nodes. The lab registry runs on node1, port 5000, with `team/api:1` (`alpine:3.22` for arm64, pushed from node1) and `team/tools:2` (`busybox:1.36`):
 
-```text
+```console
 $ skopeo --version; crane version; skopeo list-tags --tls-verify=false docker://localhost:5000/team/api; crane ls --insecure localhost:5000/team/api; crane digest --insecure localhost:5000/team/api:1
 skopeo version 1.20.1
 (devel)
@@ -62,7 +62,7 @@ sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 
 `skopeo inspect` reads an image without pulling it:
 
-```text
+```console
 $ skopeo inspect --tls-verify=false docker://localhost:5000/team/api:1
 {
     "Name": "localhost:5000/team/api",
@@ -103,7 +103,7 @@ The docs describe where each value comes from: "user input (**Name**), the remot
 
 `--config` prints the image config itself. Its `config` object holds the run settings:
 
-```text
+```console
 $ skopeo inspect --tls-verify=false --config docker://localhost:5000/team/api:1 | jq -c '.config'
 {"Env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],"Cmd":["/bin/sh"],"WorkingDir":"/"}
 ```
@@ -129,7 +129,7 @@ An **OCI image layout** is a registry's content in a directory. The image specif
 
 skopeo writes one:
 
-```text
+```console
 $ skopeo copy --src-tls-verify=false docker://localhost:5000/team/api:1 oci:layout:team/api:1
 Getting image source signatures
 Copying blob sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
@@ -143,7 +143,7 @@ Writing manifest to image destination
 
 The directory:
 
-```text
+```console
 $ ls -l layout; cat layout/oci-layout; echo; jq . layout/index.json; find layout/blobs -type f | sort | xargs ls -l | awk '{print $5, $9}'
 total 12
 drwxr-xr-x    3 root     root          4096 Oct  5 04:55 blobs
@@ -174,7 +174,7 @@ drwxr-xr-x    3 root     root          4096 Oct  5 04:55 blobs
 
 The manifest's digest is the SHA-256 of the manifest file:
 
-```text
+```console
 $ skopeo inspect oci:layout:team/api:1 | jq -r '.Digest'; sha256sum layout/blobs/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f | cut -c1-64
 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
@@ -186,7 +186,7 @@ sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 
 The docs define how skopeo splits the destination: "The _path_ value terminates at the first `:` character; any further `:` characters are not separators, but a part of _reference_. The _reference_ is used to set, or match, the `org.opencontainers.image.ref.name` annotation in the top-level index" (from the docs, *containers-transports(5)*). One layout holds many images under different names. A second image, and the first under a second name:
 
-```text
+```console
 $ skopeo copy --src-tls-verify=false docker://localhost:5000/team/tools:2 oci:layout:team/tools:2; skopeo copy oci:layout:team/api:1 oci:layout:api-latest; jq -c '.manifests[] | {digest: .digest[7:19], name: .annotations["org.opencontainers.image.ref.name"]}' layout/index.json; ls layout/blobs/sha256 | wc -l
 Getting image source signatures
 Copying blob sha256:821d9dafb26dc8e4afce2273366520f49e38f8f679a72fc512f2a83e62f442b7
@@ -207,7 +207,7 @@ Writing manifest to image destination
 
 With more than one image, a reference is required, and it must exist:
 
-```text
+```console
 $ skopeo inspect oci:layout 2>&1 | head -1; skopeo inspect oci:layout:team/nothing:1 2>&1 | head -1
 time="2026-10-05T04:55:25Z" level=fatal msg="Error parsing image name \"oci:layout\": more than one image in oci, choose an image"
 time="2026-10-05T04:55:25Z" level=fatal msg="Error parsing image name \"oci:layout:team/nothing:1\": no descriptor found for reference \"team/nothing:1\""
@@ -220,7 +220,7 @@ time="2026-10-05T04:55:25Z" level=fatal msg="Error parsing image name \"oci:layo
 
 `crane pull --format=oci` writes a layout too:
 
-```text
+```console
 $ crane pull --insecure --format=oci localhost:5000/team/api:1 cl; jq -c . cl/index.json
 {"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","size":1025,"digest":"sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f","annotations":{"com.docker.official-images.bashbrew.arch":"arm64v8","org.opencontainers.image.base.name":"scratch","org.opencontainers.image.created":"2026-09-17T20:37:26Z","org.opencontainers.image.revision":"32cb3f1f45f4fee15882936c06a264eb9e5130fe","org.opencontainers.image.source":"https://github.com/alpinelinux/docker-alpine.git#32cb3f1f45f4fee15882936c06a264eb9e5130fe:aarch64","org.opencontainers.image.url":"https://hub.docker.com/_/alpine","org.opencontainers.image.version":"3.22.6"},"artifactType":"application/vnd.oci.image.config.v1+json"}]}
 ```
@@ -231,7 +231,7 @@ $ crane pull --insecure --format=oci localhost:5000/team/api:1 cl; jq -c . cl/in
 
 `crane push` sends a layout to a registry:
 
-```text
+```console
 $ crane push --insecure cl localhost:5000/team/pushed:1
 2026/10/05 04:55:25 pushed blob: sha256:e09dd31eab4f4aeaade69891673134f31880ef51c6ee514b0cea072df06d7547
 2026/10/05 04:55:25 pushed blob: sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
@@ -241,7 +241,7 @@ localhost:5000/team/pushed@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d64
 
 The two blobs, then the manifest, each line with a timestamp. The digest is unchanged: the manifest's bytes are. `crane copy` goes from registry to registry:
 
-```text
+```console
 $ crane copy --insecure localhost:5000/team/api:1 localhost:5000/team/copied:1
 2026/10/05 04:55:25 Copying from localhost:5000/team/api:1 to localhost:5000/team/copied:1
 2026/10/05 04:55:25 mounted blob: sha256:e09dd31eab4f4aeaade69891673134f31880ef51c6ee514b0cea072df06d7547
@@ -270,7 +270,7 @@ explain: "A layout is content-addressed throughout: \"The content of `blobs/<alg
 
 **`oci-archive:`** is the layout as one tar file:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/api:1 oci-archive:api.tar:team/api:1; tar -tvf api.tar | awk '{print $3, $6}'
 0 blobs/
 0 blobs/sha256/
@@ -285,7 +285,7 @@ The same five entries: `blobs/`, `index.json` and `oci-layout`. The docs warn th
 
 **`docker-archive:`** is the older format of `docker save`:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/api:1 docker-archive:api-d.tar:team/api:1; tar -tf api-d.tar; tar -xOf api-d.tar manifest.json | jq .
 9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500.tar
 e09dd31eab4f4aeaade69891673134f31880ef51c6ee514b0cea072df06d7547.json
@@ -314,7 +314,7 @@ repositories
 
 The manifest is not stored, so it is made anew when the archive is read:
 
-```text
+```console
 $ skopeo inspect docker-archive:api-d.tar | jq -r '.Digest'; skopeo inspect --raw docker-archive:api-d.tar | jq -r '.mediaType, .config.mediaType, .layers[0].mediaType'
 sha256:3746a69649c7cc0a3a4f43943d1769dc3f726d83b5e43f9e79cb18b6cdc0a8a8
 application/vnd.docker.distribution.manifest.v2+json
@@ -327,7 +327,7 @@ application/vnd.docker.image.rootfs.diff.tar.gzip
 
 **`dir:`** stores each part as a file:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/api:1 dir:apidir; ls -l apidir | awk '{print $5, $9}'; cat apidir/version
 
 4123084 16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
@@ -373,14 +373,14 @@ explain: "The diff ID is the digest of the *uncompressed* layer, the one the ima
 
 `docker load` reads OCI archives as well as its own. It names the image from the `io.containerd.image.name` annotation, which `docker save` writes, or else from the ref name. A ref name that is a full image name, with a registry host:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/api:1 oci-archive:b.tar:registry.lab/tools/b:1; docker load -i b.tar
 Loaded image: registry.lab/tools/b:1
 ```
 
 **`Loaded image: registry.lab/tools/b:1`**, and the image is there. A layout with no ref name, from crane:
 
-```text
+```console
 $ tar -C cl -cf cl.tar . && docker load -i cl.tar
 Loaded image ID: sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 ```
@@ -391,7 +391,7 @@ Loaded image ID: sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b17
 
 A ref name that is not a full name looks fine, and isn't. Three layouts, named `b1`, `team/api:1` and `docker.io/team/api:2`:
 
-```text
+```console
 $ for n in b1 team/api:1 docker.io/team/api:2; do rm -rf l; skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/api:1 oci:l:$n && tar -C l -cf l.tar . && docker load -i l.tar; done
 Loaded image: b1:latest
 Loaded image: team/api:1
@@ -400,7 +400,7 @@ Loaded image: team/api:2
 
 Three `Loaded image` lines. What the daemon has:
 
-```text
+```console
 $ docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -e '^alpine:' -e '^busybox:' -e '^registry:'; docker image inspect -f '{{.Id}}' b1:latest; docker image inspect -f '{{.Id}}' team/api:1
 team/api:2 2e1a7aa4cbc4
 team/api:1 2e1a7aa4cbc4
@@ -417,7 +417,7 @@ Error response from daemon: No such image: team/api:1
 
 The containerd image store underneath, in the `moby` namespace, through containerd's own client:
 
-```text
+```console
 $ ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q
 b1
 docker.io/library/alpine:3.22
@@ -444,7 +444,7 @@ The images are stored under the ref names exactly as the layouts gave them: **`b
 
 `reference.TagNameOnly` adds `:latest` to `b1`, and `FamiliarString` shortens the name for display, so the message names an image that doesn't exist. Remove the stray names with containerd's client, and the real one with Docker:
 
-```text
+```console
 $ ctr -a /var/run/docker/containerd/containerd.sock -n moby images rm b1 team/api:1; docker rmi team/api:2
 b1
 team/api:1
@@ -458,7 +458,7 @@ Deleted: sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 
 `docker save` of the loaded image, `index.json`:
 
-```text
+```console
 $ docker save -o s.tar registry.lab/tools/b:1; tar -xOf s.tar index.json | jq .
 {
   "schemaVersion": 2,
@@ -492,7 +492,7 @@ $ docker save -o s.tar registry.lab/tools/b:1; tar -xOf s.tar index.json | jq .
 - **`containerd.io/distribution.source.*`**: the repositories the content came from, `library/alpine` on Docker Hub and `team/api` on `localhost`.
 - **A second manifest, `5c31d5…`**, with **`io.containerd.manifest.subject`** pointing to the image: an attestation. The image store held it from the earlier `docker pull alpine:3.22`, and the alpine index names it:
 
-```text
+```console
 $ crane manifest --insecure mirror:5000/library/alpine:3.22 | jq -c '.manifests[] | select(.annotations["vnd.docker.reference.digest"] == "sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f") | {digest, size, type: .annotations["vnd.docker.reference.type"]}'
 {"digest":"sha256:5c31d531418888d654ec5f9fe128dc369ced192e8fb7bb86108ad6caad39aef7","size":838,"type":"attestation-manifest"}
 ```
@@ -501,7 +501,7 @@ It is the attestation manifest for the arm64 image `2e1a…`. `docker save` expo
 
 **`docker-daemon:`** reads from the daemon:
 
-```text
+```console
 $ skopeo copy docker-daemon:registry.lab/tools/b:1 oci:layout:from-daemon 2>&1 | tail -3; skopeo inspect oci:layout:from-daemon | jq -r '.Digest'
 Copying blob sha256:9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500
 Copying config sha256:4e67abf3025838f3fcebdfb172981abcfb490ac46f281bc83e753e564ca62b10
@@ -528,7 +528,7 @@ explain: "Give the layout a full image name with a host, such as registry.lab/we
 
 A tag such as `alpine:3.22` points to an index. skopeo's `--multi-arch` decides what is copied: "system: Copy only the image that matches the system architecture", "all: Copy the full multi-architecture image", "index-only: Copy only the index". The default is `system` (from the docs, *skopeo-copy(1)*). From the mirror of *Pull-through caches*:
 
-```text
+```console
 $ crane digest --insecure mirror:5000/library/alpine:3.22; skopeo copy -q --src-tls-verify=false docker://mirror:5000/library/alpine:3.22 oci:one:alpine; jq -r '.manifests[0].mediaType, .manifests[0].digest' one/index.json; du -sh one
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 application/vnd.oci.image.manifest.v1+json
@@ -541,7 +541,7 @@ sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 
 Every platform:
 
-```text
+```console
 $ skopeo copy -q --multi-arch all --src-tls-verify=false docker://mirror:5000/library/alpine:3.22 oci:all:alpine; jq -r '.manifests[0].mediaType, .manifests[0].digest' all/index.json; du -sh all; skopeo inspect --raw oci:all:alpine | jq -r '.manifests[] | [.digest[7:19], .platform.architecture + (.platform.variant // ""), .annotations["vnd.docker.reference.type"] // "-"] | join(" ")'
 application/vnd.oci.image.index.v1+json
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -569,7 +569,7 @@ d66f3df088e4 unknown attestation-manifest
 
 The index alone:
 
-```text
+```console
 $ skopeo copy -q --multi-arch index-only --src-tls-verify=false docker://mirror:5000/library/alpine:3.22 oci:idx:alpine; echo "exit $?"; ls idx/blobs/sha256 | wc -l
 exit 0
 1
@@ -579,7 +579,7 @@ Exit 0, and one blob: the index, which names sixteen manifests the layout doesn'
 
 Another single platform, with the global `--override-arch`:
 
-```text
+```console
 $ skopeo copy -q --override-arch amd64 --src-tls-verify=false docker://mirror:5000/library/alpine:3.22 oci:amd:alpine; jq -r '.manifests[0].digest' amd/index.json; skopeo inspect oci:amd:alpine | jq -r '.Architecture'
 sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
 amd64
@@ -589,7 +589,7 @@ amd64
 
 crane copies **every platform** by default, and one with `--platform`:
 
-```text
+```console
 $ crane copy --insecure mirror:5000/library/alpine:3.22 localhost:5000/lib/alpine:3.22 2>&1 | grep -c 'blob:'; crane digest --insecure localhost:5000/lib/alpine:3.22; crane copy --insecure --platform linux/amd64 mirror:5000/library/alpine:3.22 localhost:5000/lib/alpine:amd64 2>&1 | tail -1
 39
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -619,7 +619,7 @@ explain: "Use --multi-arch all, or crane copy, when digests of indexes must surv
 
 A digest survives only when the bytes do. Recompressing a layer changes the layer's digest, so the manifest's:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false --dest-compress-format zstd docker://localhost:5000/team/api:1 oci:z:api; skopeo inspect oci:z:api | jq -r '.Digest, .LayersData[0].MIMEType, .LayersData[0].Size'
 sha256:74decf5f03287faaa9ad2500aa9ec15833911120d361af7844329a4605fbe09a
 application/vnd.oci.image.layer.v1.tar+zstd
@@ -631,7 +631,7 @@ application/vnd.oci.image.layer.v1.tar+zstd
 
 `--preserve-digests`: "Preserve the digests during copying. Fail if the digest cannot be preserved" (from the docs). With the same compression request:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false --preserve-digests --dest-compress-format zstd docker://localhost:5000/team/api:1 oci:z2:api; skopeo inspect oci:z2:api | jq -r '.Digest, .LayersData[0].MIMEType'
 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 application/vnd.oci.image.layer.v1.tar+gzip
@@ -639,7 +639,7 @@ application/vnd.oci.image.layer.v1.tar+gzip
 
 The digest is `2e1a…` and the layer is still gzip: skopeo kept the digest by not recompressing, and said nothing about it. `--dest-compress` added:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false --preserve-digests --dest-compress --dest-compress-format zstd docker://localhost:5000/team/api:1 oci:z3:api; echo "exit $?"
 time="2026-10-05T04:59:19Z" level=warning msg="--dest-compress can only be used if the destination transport is 'dir'"
 exit 0
@@ -647,7 +647,7 @@ exit 0
 
 A warning that `--dest-compress` applies to `dir:` only, and exit 0 again. A destination that can't hold the manifest as it is:
 
-```text
+```console
 $ skopeo copy -q --src-tls-verify=false --preserve-digests docker://localhost:5000/team/api:1 docker-archive:d2.tar:team/api:1; echo "exit $?"
 time="2026-10-05T04:56:54Z" level=fatal msg="writing manifest: Unsupported manifest type, need a Docker schema 2 manifest"
 exit 1

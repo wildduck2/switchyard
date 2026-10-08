@@ -44,7 +44,7 @@ resources:
 - **`Entrypoint`**: the program that always runs.
 - **`Cmd`**: the default arguments, or the whole command when there is no entrypoint.
 
-```text
+```console
 $ for i in nginx:alpine alpine:3.22 busybox; do docker image inspect -f "$i {{json .Config.Entrypoint}} {{json .Config.Cmd}}" $i; done
 nginx:alpine ["/docker-entrypoint.sh"] ["nginx","-g","daemon off;"]
 alpine:3.22 null ["/bin/sh"]

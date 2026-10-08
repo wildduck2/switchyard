@@ -51,7 +51,7 @@ resources:
 
 A container gets one network interface per network it is on, each with an address from that network's subnet. Two networks, frontnet and backnet, were created without options, so Docker picked their subnets: `172.18.0.0/16`, then `172.20.0.0/16`, skipping the node's own LAN `172.19.0.0/16` (*User-defined bridge networks* explains why). A container on both:
 
-```text
+```console
 $ docker run -d --name app --network frontnet --network backnet alpine sleep 1d >/dev/null; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{$v.Gateway}}{{println}}{{end}}' app
 backnet 172.20.0.2 172.20.0.1
 frontnet 172.18.0.2 172.18.0.1
@@ -61,7 +61,7 @@ frontnet 172.18.0.2 172.18.0.1
 
 Inside the container:
 
-```text
+```console
 $ docker exec app ip -4 -o addr show | grep eth; docker exec app ip route
 11: eth0    inet 172.20.0.2/16 brd 172.20.255.255 scope global eth0\       valid_lft forever preferred_lft forever
 12: eth1    inet 172.18.0.2/16 brd 172.18.255.255 scope global eth1\       valid_lft forever preferred_lft forever
@@ -76,14 +76,14 @@ default via 172.20.0.1 dev eth0
 
 The interface names don't follow the order of the flags at all. Six containers created the same way, each printing the address of its own `eth0`:
 
-```text
+```console
 $ for i in 1 2 3 4 5 6; do docker run -d --name o$i --network frontnet --network backnet alpine sleep 1d >/dev/null; docker exec o$i ip -o -4 addr show eth0 | awk '{print $4}'; done | tr '\n' ' '; echo
 172.20.0.2/16 172.18.0.3/16 172.18.0.4/16 172.18.0.5/16 172.20.0.6/16 172.18.0.7/16
 ```
 
 `eth0` was on backnet (`172.20.x`) for two of them and on frontnet (`172.18.x`) for four. Scripts must not assume that `eth0` is a particular network: find the interface by its address, or ask `docker inspect` by network name.
 
-```text
+```console
 $ docker exec app cat /etc/resolv.conf | grep -E '^(nameserver|search|options)'; docker exec app sysctl net.ipv4.ip_forward
 nameserver 127.0.0.11
 options ndots:0
@@ -108,7 +108,7 @@ There is still one `resolv.conf`, pointing at the embedded DNS server, which ans
 
 The docs' example gives a container a fixed address on each of two networks:
 
-```text
+```console
 $ docker network create --subnet 192.0.2.0/24 my-net1 >/dev/null; docker network create --subnet 192.0.3.0/24 my-net2 >/dev/null; docker run -itd --network=name=my-net1,ip=192.0.2.42 --network=name=my-net2,ip=192.0.3.42 busybox; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' $(docker ps -lq)
 Unable to find image 'busybox:latest' locally
 latest: Pulling from library/busybox
@@ -124,7 +124,7 @@ my-net1=192.0.2.42 my-net2=192.0.3.42
 
 `busybox` wasn't on the node yet, so `docker run` pulled it first (through the node's registry mirror) and printed the progress, then the container's ID. `docker ps -lq` gives the ID of the latest container. Each network got the address asked for.
 
-```text
+```console
 $ docker run -d --name app4 --network name=frontnet,alias=web1,alias=www alpine sleep 1d >/dev/null; docker inspect -f '{{json .NetworkSettings.Networks.frontnet.DNSNames}}' app4
 ["app4","web1","www","4e7ba82ab5a2"]
 ```
@@ -133,12 +133,12 @@ $ docker run -d --name app4 --network name=frontnet,alias=web1,alias=www alpine 
 
 `driver-opt` is harder, because its value can contain commas of its own. The docs' example sets two sysctls for the container's interface on `my-net`, along with a fixed address:
 
-```text
+```console
 $ docker network create --subnet 192.0.2.0/24 my-net >/dev/null; docker run -itd --network=name=my-net,\"driver-opt=com.docker.network.endpoint.sysctls=net.ipv4.conf.IFNAME.log_martians=1,net.ipv4.conf.IFNAME.forwarding=0\",ip=192.0.2.42 busybox
 de36452a535d8aafa7dd0cbab417d875c4803320f2a07b985cd8d8765f863665
 ```
 
-```text
+```console
 $ docker exec $(docker ps -lq) sh -c 'ip -4 -o addr show eth0; cat /proc/sys/net/ipv4/conf/eth0/log_martians /proc/sys/net/ipv4/conf/eth0/forwarding'
 11: eth0    inet 192.0.2.42/24 brd 192.0.2.255 scope global eth0\       valid_lft forever preferred_lft forever
 1
@@ -152,7 +152,7 @@ The interface's `log_martians` is 1 and its `forwarding` 0, and the address is `
 
 `IFNAME` stands for the interface's name, which Docker only knows when it connects the container. *Connecting and disconnecting* below shows what happens without the quotes, and which sysctls are allowed.
 
-```text
+```console
 $ docker run -d --name mac1 --network name=my-net,mac-address=92:d0:c6:0a:29:33,link-local-ip=169.254.7.7 alpine sleep 1d >/dev/null; docker exec mac1 ip -o link show eth0 | grep -o 'link/ether [0-9a-f:]*'; docker exec mac1 ip -4 -o addr show eth0 | awk '{print $4}'
 link/ether 92:d0:c6:0a:29:33
 192.0.2.2/24
@@ -161,7 +161,7 @@ link/ether 92:d0:c6:0a:29:33
 
 `mac-address` set the interface's MAC, and `link-local-ip` added `169.254.7.7/16` next to the address from the network's subnet.
 
-```text
+```console
 $ docker run -d --name mac2 --network my-net --mac-address 92:d0:c6:0a:29:33 alpine sleep 1d; echo exit $?
 6f0277c376aa22042fe14d954de55935c566ddfac2e794720619e322f56a522d
 exit 0
@@ -169,7 +169,7 @@ exit 0
 
 Docker doesn't check that a MAC address is unique: mac2 started on the same network with mac1's address. As on any Ethernet, give each interface its own.
 
-```text
+```console
 $ docker run -d --name app9 --network name=frontnet,nosuch=1 alpine sleep 1d; echo exit $?
 invalid argument "name=frontnet,nosuch=1" for "--network" flag: invalid field key nosuch
 
@@ -185,13 +185,13 @@ A field the CLI doesn't know is refused before anything is created, with exit st
 
 `--network-alias`, `--ip` and the other top-level flags don't say which network they belong to. They go to the first `--network`:
 
-```text
+```console
 $ docker run -d --name app5 --network frontnet --network-alias shared --network backnet alpine sleep 1d >/dev/null; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{json $v.Aliases}}{{println}}{{end}}' app5
 backnet null
 frontnet ["shared"]
 ```
 
-```text
+```console
 $ docker run -d --name app6 --network frontnet --ip 172.18.0.99 --network backnet alpine sleep 1d >/dev/null; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{json $v.IPAMConfig}}{{println}}{{end}}' app6
 backnet 172.20.0.9 null
 frontnet 172.18.0.99 {"IPv4Address":"172.18.0.99"}
@@ -199,7 +199,7 @@ frontnet 172.18.0.99 {"IPv4Address":"172.18.0.99"}
 
 `shared` and `172.18.0.99` went to frontnet, the first network, and backnet got neither. Docker stores the first network as the container's `NetworkMode`:
 
-```text
+```console
 $ docker inspect -f '{{json .HostConfig.NetworkMode}}' app5
 "frontnet"
 ```
@@ -208,7 +208,7 @@ With several networks, use the long syntax and say which network each setting is
 
 ### Networks that can't be combined
 
-```text
+```console
 $ docker run -d --name app7 --network frontnet --network none alpine sleep 1d; echo exit $?; docker run -d --name app8 --network frontnet --network host alpine sleep 1d; echo exit $?
 docker: conflicting options: cannot attach both user-defined and non-user-defined network-modes
 
@@ -222,7 +222,7 @@ exit 125
 
 `none` gives a container no network at all, and `host` gives it the node's own network stack instead of an interface. Neither can be combined with another network, so `docker run` refuses with exit status 125. The default bridge can't be combined with your own networks on the command line either:
 
-```text
+```console
 $ docker run -d --name both --network appnet --network bridge alpine sleep 1d; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' both
 docker: conflicting options: cannot attach both user-defined and non-user-defined network-modes
 
@@ -261,7 +261,7 @@ explain: "Top-level `--network-alias`, `--ip` and similar flags apply to the fir
 
 The networking overview says: "The default gateway is selected by Docker, and may change whenever a container's network connections change" (from the docs). Here it is changing. app is on frontnet and backnet, with the default route through backnet; then a third network, anet, is connected and disconnected:
 
-```text
+```console
 $ docker network create anet >/dev/null; docker network connect anet app; docker exec app ip route | head -1; docker network disconnect anet app; docker exec app ip route | head -1
 default via 172.21.0.1 dev eth2
 default via 172.20.0.1 dev eth0
@@ -269,7 +269,7 @@ default via 172.20.0.1 dev eth0
 
 Connecting anet moved the default route to anet's gateway on `eth2`; disconnecting it moved it back. While anet was connected, traffic to the outside left through it. Starting with the flags in the other order changes nothing:
 
-```text
+```console
 $ docker run -d --name app2 --network backnet --network frontnet alpine sleep 1d >/dev/null; docker exec app2 ip route | head -1; docker exec app2 ip -4 -o addr show | grep eth
 default via 172.20.0.1 dev eth1
 11: eth0    inet 172.18.0.3/16 brd 172.18.255.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -352,7 +352,7 @@ So without priorities, the network with the alphabetically first name wins: anet
 
 "The default `gw-priority` is `0` and the gateway in the network with the highest priority is the default gateway. So, when a network should always be the default gateway, it is enough to set its `gw-priority` to `1`" (from the docs).
 
-```text
+```console
 $ docker run -d --name app3 --network name=frontnet,gw-priority=1 --network backnet alpine sleep 1d >/dev/null; docker exec app3 ip route | head -1; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.GwPriority}} {{end}}' app3
 default via 172.18.0.1 dev eth1
 backnet=0 frontnet=1
@@ -360,7 +360,7 @@ backnet=0 frontnet=1
 
 `gw-priority=1` on frontnet made frontnet's gateway the default, although backnet sorts first by name. `GwPriority` is stored per network. `docker network connect` takes `--gw-priority` too:
 
-```text
+```console
 $ docker network connect --gw-priority 5 anet app3; docker exec app3 ip route | head -1; docker network disconnect anet app3; docker exec app3 ip route | head -1
 default via 172.21.0.1 dev eth2
 default via 172.18.0.1 dev eth1
@@ -368,7 +368,7 @@ default via 172.18.0.1 dev eth1
 
 anet with priority 5 beat frontnet's 1 and took over the default route; after the disconnect frontnet had it again.
 
-```text
+```console
 $ docker network connect --gw-priority -1 anet app3; docker exec app3 ip route | head -1
 default via 172.18.0.1 dev eth1
 ```
@@ -412,19 +412,19 @@ pattern: '^docker (container )?run -d --name[ =]app (--network[ =]name=frontnet,
 
 For the examples: appnet (subnet picked by Docker, `172.18.0.0/16`), planned (`10.70.0.0/24`, range `10.70.0.128/25`), c1, an Alpine container on the default bridge, and api, nginx on appnet.
 
-```text
+```console
 $ docker network connect --alias db --alias mysql appnet c1; docker inspect -f '{{json .NetworkSettings.Networks.appnet.Aliases}} {{json .NetworkSettings.Networks.appnet.DNSNames}}' c1
 ["db","mysql"] ["c1","db","mysql","be6556121a40"]
 ```
 
-```text
+```console
 $ docker exec api nslookup -type=a mysql 2>&1 | tail -2
 Address: 172.18.0.3
 ```
 
 c1 joined appnet with two aliases, and api, already on appnet, resolved `mysql` to c1's new address.
 
-```text
+```console
 $ docker network connect --ip 10.70.0.10 planned c1; docker exec c1 ip -4 -o addr show | awk '{print $2, $4}'
 lo 127.0.0.1/8
 eth0 172.17.0.2/16
@@ -436,7 +436,7 @@ eth2 10.70.0.10/24
 
 ### Errors
 
-```text
+```console
 $ docker network connect appnet c1; echo exit $?
 Error response from daemon: endpoint with name c1 already exists in network appnet
 exit 1
@@ -444,13 +444,13 @@ exit 1
 
 A container connects to a network once. To change its aliases or address there, disconnect and connect again.
 
-```text
+```console
 $ docker network disconnect planned api; echo exit $?
 Error response from daemon: container f67c56db17dc995fac5232f13558d9462946877e9da218eaa06e1570e422ebb1 is not connected to network planned
 exit 1
 ```
 
-```text
+```console
 $ docker network connect --alias web bridge api; echo exit $?
 Error response from daemon: invalid endpoint settings:
 network-scoped aliases are only supported for user-defined networks
@@ -459,14 +459,14 @@ exit 1
 
 Aliases need the embedded DNS server, which the default bridge doesn't have. Without the alias, api can join the default bridge:
 
-```text
+```console
 $ docker network connect bridge api; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' api
 appnet=172.18.0.2 bridge=172.17.0.3
 ```
 
 So a running container can have the default bridge next to its own networks, even though `docker run` refuses to start one that way.
 
-```text
+```console
 $ docker network connect host c1; echo exit $?; docker network connect none c1; echo exit $?
 Error response from daemon: cannot connect container to host network - container must be created in host network mode
 exit 1
@@ -474,7 +474,7 @@ Error response from daemon: container cannot be connected to multiple networks w
 exit 1
 ```
 
-```text
+```console
 $ docker run -d --name h1 --network host alpine sleep 1d >/dev/null; docker network connect appnet h1; echo exit $?; docker network disconnect host h1; echo exit $?
 Error response from daemon: container sharing network namespace with another container or host cannot be connected to any other network
 exit 1
@@ -482,7 +482,7 @@ Error response from daemon: cannot disconnect container from host network - cont
 exit 1
 ```
 
-```text
+```console
 $ docker run -d --name n1 --network none alpine sleep 1d >/dev/null; docker network connect appnet n1; echo exit $?
 Error response from daemon: container cannot be connected to multiple networks with one of the networks in private (none) mode
 exit 1
@@ -492,7 +492,7 @@ exit 1
 
 ### Leaving every network
 
-```text
+```console
 $ docker network disconnect bridge c1; docker network disconnect appnet c1; docker network disconnect planned c1; docker exec c1 ip -o link | awk '{print $2}' | grep -v NONE; docker inspect -f '{{.State.Status}} {{json .NetworkSettings.Networks}}' c1
 lo:
 running {}
@@ -500,7 +500,7 @@ running {}
 
 c1 left all three networks and kept running, with only the loopback interface `lo`. `Networks` is an empty map.
 
-```text
+```console
 $ docker restart -t 0 c1 >/dev/null; docker inspect -f '{{.State.Status}} {{json .NetworkSettings.Networks}}' c1; docker exec c1 ip -o link | awk '{print $2}' | grep -v NONE
 running {}
 lo:
@@ -508,7 +508,7 @@ lo:
 
 A restart doesn't bring anything back: the networks c1 started with are gone from its configuration. It stays a container without a network until you connect it again:
 
-```text
+```console
 $ docker network connect appnet c1; docker exec c1 ip -4 -o addr show | awk '{print $2, $4}'
 lo 127.0.0.1/8
 eth0 172.18.0.3/16
@@ -520,14 +520,14 @@ It got appnet back, as `eth0` this time, with the same address as before, `172.1
 
 The `docker network disconnect` reference says "The container must be running to disconnect it from the network" (from the docs). That isn't true on Docker 29 (see *A stopped container loses its network* in the previous lesson), and neither direction needs a running container:
 
-```text
+```console
 $ docker stop -t 0 c1 >/dev/null; docker network connect --ip 10.70.0.20 planned c1; docker inspect -f '{{.State.Status}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}}=[{{$v.IPAddress}}] {{end}}' c1
 exited appnet=[invalid IP] planned=[invalid IP]
 ```
 
 c1 is stopped and joined planned all the same. Its `IPAddress` on both networks is `invalid IP`: the template prints Go's empty address value, because a stopped container holds no addresses. The connection is stored and made when the container starts:
 
-```text
+```console
 $ docker start c1 >/dev/null; docker inspect -f '{{.State.Status}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}}=[{{$v.IPAddress}}] {{end}}' c1
 running appnet=[172.18.0.3] planned=[10.70.0.20]
 ```
@@ -536,7 +536,7 @@ running appnet=[172.18.0.3] planned=[10.70.0.20]
 
 `-f` (`--force`) on `disconnect`:
 
-```text
+```console
 $ docker network disconnect appnet ghost; echo exit $?; docker network disconnect -f appnet ghost; echo exit $?
 Error response from daemon: No such container: ghost
 exit 1
@@ -544,7 +544,7 @@ Error response from daemon: endpoint ghost not found
 exit 1
 ```
 
-```text
+```console
 $ docker network disconnect -f appnet c1; echo exit $?; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' c1
 exit 0
 planned
@@ -586,14 +586,14 @@ That cleans up a connection left behind by a container that no longer exists. He
 
 "`sysctl` settings that start with `net.ipv4.` and `net.ipv6.` can be set per-interface using `--driver-opt` label `com.docker.network.endpoint.sysctls`. The name of the interface must be replaced by `IFNAME`" (from the docs, `docker network connect` reference). A sysnet network was added for these:
 
-```text
+```console
 $ docker network connect --driver-opt com.docker.network.endpoint.sysctls=net.ipv4.conf.IFNAME.log_martians=1 sysnet api; docker exec api sh -c 'for f in /proc/sys/net/ipv4/conf/eth*/log_martians; do echo $f $(cat $f); done'
 /proc/sys/net/ipv4/conf/eth0/log_martians 0
 /proc/sys/net/ipv4/conf/eth1/log_martians 0
 /proc/sys/net/ipv4/conf/eth2/log_martians 1
 ```
 
-```text
+```console
 $ docker inspect -f '{{json .NetworkSettings.Networks.sysnet.DriverOpts}}' api
 {"com.docker.network.endpoint.sysctls":"net.ipv4.conf.IFNAME.log_martians=1"}
 ```
@@ -602,12 +602,12 @@ Only the new interface, `eth2`, got `log_martians` = 1 (log packets with impossi
 
 Two sysctls in one option need the CSV quoting from before. The reference's own example:
 
-```text
+```console
 $ docker run -d --name c2 --network appnet alpine sleep 1d >/dev/null; docker network connect --driver-opt=\"com.docker.network.endpoint.sysctls=net.ipv4.conf.IFNAME.log_martians=1,net.ipv4.conf.IFNAME.forwarding=0\" sysnet c2; docker inspect -f '{{json .NetworkSettings.Networks.sysnet.DriverOpts}}' c2
 {"com.docker.network.endpoint.sysctls":"net.ipv4.conf.IFNAME.log_martians=1,net.ipv4.conf.IFNAME.forwarding=0"}
 ```
 
-```text
+```console
 $ docker exec c2 sh -c 'for f in /proc/sys/net/ipv4/conf/eth*/log_martians /proc/sys/net/ipv4/conf/eth*/forwarding; do echo $f $(cat $f); done'
 /proc/sys/net/ipv4/conf/eth0/log_martians 0
 /proc/sys/net/ipv4/conf/eth1/log_martians 1
@@ -617,13 +617,13 @@ $ docker exec c2 sh -c 'for f in /proc/sys/net/ipv4/conf/eth*/log_martians /proc
 
 The escaped quotes kept the comma inside one option, and c2's new `eth1` got both settings: `log_martians` 1 and `forwarding` 0, while `eth0` kept the defaults. Without the quotes:
 
-```text
+```console
 $ docker run -d --name c3 --network appnet alpine sleep 1d >/dev/null; docker network connect --driver-opt com.docker.network.endpoint.sysctls=net.ipv4.conf.IFNAME.log_martians=1,net.ipv4.conf.IFNAME.forwarding=0 sysnet c3; echo exit $?; docker inspect -f '{{json .NetworkSettings.Networks.sysnet.DriverOpts}}' c3
 exit 0
 {"com.docker.network.endpoint.sysctls":"net.ipv4.conf.IFNAME.log_martians=1","net.ipv4.conf.IFNAME.forwarding":"0"}
 ```
 
-```text
+```console
 $ docker exec c3 sh -c 'for f in /proc/sys/net/ipv4/conf/eth*/forwarding; do echo $f $(cat $f); done'
 /proc/sys/net/ipv4/conf/eth0/forwarding 1
 /proc/sys/net/ipv4/conf/eth1/forwarding 1
@@ -631,14 +631,14 @@ $ docker exec c3 sh -c 'for f in /proc/sys/net/ipv4/conf/eth*/forwarding; do ech
 
 The CLI split the value at the comma into two options. The first set `log_martians`. The second became an option of its own whose key is `net.ipv4.conf.IFNAME.forwarding`, which the bridge driver ignored, so `forwarding` stayed 1 and nothing complained.
 
-```text
+```console
 $ docker run -d --name c4 --network appnet alpine sleep 1d >/dev/null; docker network connect --driver-opt com.docker.network.endpoint.sysctls=net.ipv4.ip_forward=0 sysnet c4; echo exit $?
 Error response from daemon: invalid endpoint settings:
 unrecognised network interface sysctl 'net.ipv4.ip_forward=0'; represent 'net.X.Y.ethN.Z=V' as 'net.X.Y.IFNAME.Z=V', 'X' must be 'ipv4', 'ipv6' or 'mpls'
 exit 1
 ```
 
-```text
+```console
 $ docker network connect --driver-opt com.docker.network.endpoint.sysctls=net.core.somaxconn=10 sysnet c4; echo exit $?
 Error response from daemon: invalid endpoint settings:
 unrecognised network interface sysctl 'net.core.somaxconn=10'; represent 'net.X.Y.ethN.Z=V' as 'net.X.Y.IFNAME.Z=V', 'X' must be 'ipv4', 'ipv6' or 'mpls'
@@ -649,7 +649,7 @@ Only per-interface settings are accepted: the name must have the form `net.X.Y.I
 
 ### Link-local addresses
 
-```text
+```console
 $ docker network connect --link-local-ip 169.254.10.10 sysnet c4; echo exit $?; docker exec c4 ip -4 -o addr show | awk '{print $2, $4}'; docker inspect -f '{{json .NetworkSettings.Networks.sysnet.IPAMConfig}}' c4
 exit 0
 lo 127.0.0.1/8

@@ -51,7 +51,7 @@ The docs describe the server in one paragraph (from the docs):
 
 Start with the node. It's a container on the Docker that runs the sandbox, on a network named `switchyard-docker`, so its own resolver is that Docker's embedded server:
 
-```text
+```console
 $ docker info -f '{{.FirewallBackend.Driver}}'
 iptables
 $ grep -E '^(nameserver|search|options)' /etc/resolv.conf
@@ -63,7 +63,7 @@ options ndots:0
 
 A network, a web server and a client:
 
-```text
+```console
 $ docker network create appnet
 8206bc0a6becf924dfec1c197adb7e763c293819b69bcbf25ff313a083c555ee
 $ docker run -d --name web --network appnet nginx:alpine
@@ -93,7 +93,7 @@ $ docker exec client getent hosts web
 
 Now look for the server in the container. `nsenter -t <pid> -n` runs a node command in the container's network namespace only, so the node's `iptables`, `ss`, `dig` and `conntrack` work against a minimal image. The container's main process ID comes from `docker inspect`:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); echo $pid
 18469
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n iptables -t nat -S
@@ -134,7 +134,7 @@ func (r *Resolver) setupIptablesNAT(laddr, ltcpaddr, resolverIP, ipPort, tcpPort
 
 `laddr` and `ltcpaddr` are the addresses of two sockets, each on a random port. What owns them:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n ss -lnup; nsenter -t $pid -n ss -lntp
 State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
 UNCONN 0      0         127.0.0.11:48658      0.0.0.0:*    users:(("dockerd",pid=10492,fd=42))
@@ -202,7 +202,7 @@ A Go program can hold a socket in another namespace: `SetupFunc` runs in a threa
 
 Watch the counters while `dig` asks for `web`:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n iptables -t nat -L -n -v
 Chain PREROUTING (policy ACCEPT 0 packets, 0 bytes)
  pkts bytes target     prot opt in     out     source               destination
@@ -266,7 +266,7 @@ udp      17 29 src=127.0.0.1 dst=127.0.0.11 sport=36809 dport=53 src=127.0.0.11 
 
 TCP works through the other pair of rules:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig +tcp @127.0.0.11 web +short
 172.18.0.2
 ```
@@ -275,7 +275,7 @@ $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig +tcp 
 
 On the default bridge there's no server:
 
-```text
+```console
 $ docker run -d --name other alpine:3.22 sleep 1d
 091cea4cda7391896dec182cbd36f220e302f39d4a189372fda670c2dca47c31
 $ docker exec other cat /etc/resolv.conf
@@ -308,7 +308,7 @@ nslookup: write to '127.0.0.11': Connection refused
 
 The server starts the first time a container joins a network that wants it, and then stays:
 
-```text
+```console
 $ docker network connect appnet other; docker exec other cat /etc/resolv.conf | grep -E '^nameserver'
 nameserver 127.0.0.11
 $ pid=$(docker inspect -f '{{.State.Pid}}' other); nsenter -t $pid -n ss -lnu
@@ -382,7 +382,7 @@ explain: "`setupIptablesNAT` inserts DNAT rules for UDP and TCP port 53 into DOC
 
 On a user-defined network, each container's endpoint has a list of DNS names. Two containers share an alias, and `api1` has a hostname:
 
-```text
+```console
 $ docker run -d --name api1 --network appnet --network-alias api --hostname box1 alpine:3.22 sleep 1d; docker run -d --name api2 --network appnet --network-alias api alpine:3.22 sleep 1d
 e65617cd1de23e27cafe8bb14e42567ec3dd7b6c468f3671b8eb607e0e094523
 62f4cc38e3292598eebd77bbb0c6a6271e57d5b026cf65cd39ce75d61a557acc
@@ -420,7 +420,7 @@ func buildEndpointDNSNames(ctr *container.Container, aliases []string) []string 
 
 The first name matters: it's the one reverse lookups return. Each of those names works, in several spellings:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); for n in api1 api1.appnet API1 box1 api1. $(docker inspect -f '{{slice .Id 0 12}}' api1); do printf '%-14s %s\n' $n "$(nsenter -t $pid -n dig @127.0.0.11 $n +short)"; done
 api1           172.18.0.4
 api1.appnet    172.18.0.4
@@ -461,7 +461,7 @@ So `a.b.c.d` is tried as a whole name on every network, then as `a.b.c` on a net
 
 `api` belongs to two containers:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig @127.0.0.11 api +noall +answer
 api.			600	IN	A	172.18.0.4
 api.			600	IN	A	172.18.0.5
@@ -600,7 +600,7 @@ while True:
 
 It's lab scaffolding, not something Docker ships: it lets you see every query that dockerd sends upstream, and make the upstream fail on purpose. `probe` uses it through `--dns`, which replaces the upstream list for one container:
 
-```text
+```console
 $ python3 /root/fakedns.py 172.19.0.3 up answer 10.0.0.1 >> /tmp/up.log 2>&1 & echo started
 started
 $ docker run -d --name probe --network appnet --dns 172.19.0.3 alpine:3.22 sleep 1d
@@ -614,7 +614,7 @@ $ docker exec probe tail -4 /etc/resolv.conf
 
 `# ExtServers: [172.19.0.3]`, without `host(…)`: an address given with `--dns` is dialed from the container's namespace. `# Overrides: [nameservers]` records that the list came from a flag. Now a series of questions, then the stand-in's log:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' probe); nsenter -t $pid -n dig @127.0.0.11 web AAAA +noall +comments | grep -E 'status|flags'
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 26394
 ;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 0
@@ -725,7 +725,7 @@ Reverse lookups answer from a map filled when the endpoint joins, keyed by the r
 
 A container on two networks can reach names on both. `api2` joins a second network, where a third container also answers to `api`, and `probe` joins it too:
 
-```text
+```console
 $ docker network create backnet; docker network connect backnet api2; docker run -d --name api3 --network backnet --network-alias api alpine:3.22 sleep 1d; docker network connect backnet probe
 fdf89f86be3c244938ed03e6f5558652641cdb339172e36e6b6c8851df48cddd
 2eac7d2b76663332f86f19fbea807d78dab5193b55cec01bc5deeb8837cb8a77
@@ -803,7 +803,7 @@ The lookup loop, trying aliases before names on each network in turn (from the s
 
 A name that isn't Docker's goes to the upstream servers. By default those are the host's, dialed from the host's namespace. The outer Docker's server knows the sandbox's own machines as `<name>.switchyard-docker`, so a container on node1 can resolve the mirror through two embedded servers:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig @127.0.0.11 mirror.switchyard-docker +short
 172.19.0.2
 $ dig @127.0.0.11 mirror.switchyard-docker +short
@@ -879,7 +879,7 @@ The docs' note on several servers (from the docs):
 
 Put four stand-ins behind one container, on four of node1's addresses: `one` on the LAN address, `two` on `docker0`, `three` on `appnet`'s gateway and `four` on `backnet`'s gateway. Each answers with its own address, `10.0.0.1` to `10.0.0.4`, so you can tell who answered:
 
-```text
+```console
 $ python3 /root/fakedns.py 172.19.0.3 one answer 10.0.0.1 >> /tmp/dns.log 2>&1 & python3 /root/fakedns.py 172.17.0.1 two answer 10.0.0.2 >> /tmp/dns.log 2>&1 & python3 /root/fakedns.py 172.18.0.1 three answer 10.0.0.3 >> /tmp/dns.log 2>&1 & python3 /root/fakedns.py 172.20.0.1 four answer 10.0.0.4 >> /tmp/dns.log 2>&1 & echo started
 started
 $ docker run -d --name fw --network appnet --dns 172.19.0.3 --dns 172.17.0.1 --dns 172.18.0.1 --dns 172.20.0.1 alpine:3.22 sleep 1d
@@ -894,7 +894,7 @@ one: db.corp.example. A from 172.18.0.7
 
 All four are listed in `ExtServers`, and the first one answered alone. Now make `one` fail in each way a server can, by writing its mode file:
 
-```text
+```console
 $ : > /tmp/dns.log; echo nxdomain > /tmp/one.mode; pid=$(docker inspect -f '{{.State.Pid}}' fw); nsenter -t $pid -n dig @127.0.0.11 db.corp.example +noall +comments | grep -o 'status: [A-Z]*'; cat /tmp/dns.log
 status: NXDOMAIN
 one: db.corp.example. A from 172.18.0.7
@@ -925,7 +925,7 @@ two: db.corp.example. A from 172.18.0.7
 
 When every server fails:
 
-```text
+```console
 $ : > /tmp/dns.log; for s in one two three; do echo servfail > /tmp/$s.mode; done; pid=$(docker inspect -f '{{.State.Pid}}' fw); nsenter -t $pid -n dig @127.0.0.11 db.corp.example +noall +comments | grep -o 'status: [A-Z]*'; cat /tmp/dns.log
 status: SERVFAIL
 one: db.corp.example. A from 172.18.0.7
@@ -1042,7 +1042,7 @@ Ending the loop with nothing gives `nil`, which `serveDNS` turns into SERVFAIL:
 
 `--dns 127.0.0.11` would make dockerd forward to itself:
 
-```text
+```console
 $ docker run -d --name self --network appnet --dns 127.0.0.11 alpine:3.22 sleep 1d; docker exec self grep -E '^(nameserver|# ExtServers)' /etc/resolv.conf
 25af890d9fd94b0706eed0b5dff6b42cfa12f9b580c129461cc10184ba061383
 nameserver 127.0.0.11
@@ -1096,7 +1096,7 @@ explain: "`forwardExtDNS` continues only on SERVFAIL, REFUSED or no answer. List
 
 An internal network has no gateway, and the docs' promise is that nothing leaves. DNS included:
 
-```text
+```console
 $ docker network create --internal vault; docker network inspect -f '{{json .IPAM.Config}}' vault
 db96f7bccd5b102ecf5eb6ebcf15914bba64c3e0d4ec5f4f698aa5d8df20c136
 [{"Subnet":"172.21.0.0/16","Gateway":"172.21.0.1"}]
@@ -1114,7 +1114,7 @@ status: SERVFAIL
 
 The rule is the `if !proxyDNS && extDNS.HostLoopback` check at the top of `forwardExtDNS`, quoted above: when `proxyDNS` is false, `HostLoopback` servers are skipped. The comment explains why servers given with `--dns` aren't: they're dialed from the container's namespace, where they either work because the server is on the network, or fail. Both cases:
 
-```text
+```console
 $ docker run -d --name sealed2 --network vault --dns 172.19.0.3 alpine:3.22 sleep 1d; pid=$(docker inspect -f '{{.State.Pid}}' sealed2); nsenter -t $pid -n dig @127.0.0.11 db.corp.example +noall +comments | grep -o 'status: [A-Z]*'; cat /tmp/dns.log
 e2151c776c5e2140a1b9b51ff47330b081299f2a3a2cafe70e0ec9a3450d164a
 status: SERVFAIL
@@ -1149,7 +1149,7 @@ func (sb *Sandbox) hasExternalAccess() bool {
 }
 ```
 
-```text
+```console
 $ docker network connect appnet sealed; pid=$(docker inspect -f '{{.State.Pid}}' sealed); nsenter -t $pid -n dig @127.0.0.11 mirror.switchyard-docker +short
 172.19.0.2
 $ docker network disconnect appnet sealed; pid=$(docker inspect -f '{{.State.Pid}}' sealed); nsenter -t $pid -n dig @127.0.0.11 mirror.switchyard-docker +noall +comments | grep -o 'status: [A-Z]*'
@@ -1199,7 +1199,7 @@ For an A or AAAA query for a name with no dot, that no container has, dockerd an
 
 `rc` there is the host's file with the container's overrides applied. So the rule is on whenever an `ndots` option comes from **anywhere**: the host's file or `--dns-option`. The code comment says "sets ndots > 0 explicitly", but the check doesn't look at the value, and the sandbox shows it: node1's own file has `ndots:0`, so every container here has the rule on, and `probe`'s file says so:
 
-```text
+```console
 $ python3 /root/fakedns.py 172.19.0.3 up answer 10.0.0.1 >> /tmp/up.log 2>&1 & echo started
 started
 $ docker exec probe tail -4 /etc/resolv.conf
@@ -1215,7 +1215,7 @@ status: NOERROR
 
 `# Option ndots from: host`, NOERROR with no answer for both types, and an empty log. Now a container whose options come only from a flag that doesn't mention ndots. `--dns-option` replaces the whole options list, so the host's `ndots:0` is gone and Docker adds its own:
 
-```text
+```console
 $ docker run -d --name nd --network appnet --dns 172.19.0.3 --dns-option timeout:2 alpine:3.22 sleep 1d; docker exec nd grep -v '^#' /etc/resolv.conf; docker exec nd tail -4 /etc/resolv.conf
 e6d19cb07d58b7cdd031740eb4e17376ffa52b850a6edaa12f0e7bfafabc258a
 
@@ -1243,7 +1243,7 @@ The two answers mean different things to a resolver library. NXDOMAIN says the n
 
 Docker writes `ndots:0` into every container on a user-defined network (`ResolverOptions` in `resolver.go` returns `["ndots:0"]`), so every name, even one with no dots, is tried as it is first. That keeps container names fast: `web` is asked as `web`, not `web.<search domain>` first. What happens next depends on the C library. Alpine uses musl:
 
-```text
+```console
 $ : > /tmp/up.log; docker run -d --name s0 --network appnet --dns 172.19.0.3 --dns-search corp.example alpine:3.22 sleep 1d; docker exec s0 grep -E '^(search|options)' /etc/resolv.conf
 8cbf7037eb1086bf2840c8ec2a486d49a21dec11fa6eebb39173a60926e36893
 search corp.example
@@ -1263,7 +1263,7 @@ $ docker exec s0 getent hosts db; echo $?; cat /tmp/up.log
 
 With `ndots:0`, `dots >= conf.ndots` is always true, so musl empties the search list: a musl program in a Docker container never uses a search domain unless `ndots` is raised. It asked for `db` as it is, and dockerd's ndots rule answered "no records" locally. Raise `ndots` to 1:
 
-```text
+```console
 $ docker run -d --name s1 --network appnet --dns 172.19.0.3 --dns-search corp.example --dns-option ndots:1 alpine:3.22 sleep 1d; docker exec s1 grep -E '^(search|options)' /etc/resolv.conf; docker exec s1 tail -1 /etc/resolv.conf
 8e12b1335c3b4b12f9fd7d3232baa534b598af7e49e404f93e2b320a85c0a80c
 search corp.example
@@ -1288,7 +1288,7 @@ $ : > /tmp/up.log; docker exec s1 getent hosts web.; docker exec s1 getent hosts
 
 Debian's glibc, with the same flags as `s0` (search domain, `ndots:0` from the host):
 
-```text
+```console
 $ : > /tmp/up.log; docker run --rm --network appnet --dns 172.19.0.3 --dns-search corp.example debian:bookworm-slim getent hosts db; cat /tmp/up.log
 10.0.0.1        db.corp.example
 up: db.corp.example. AAAA from 172.18.0.10
@@ -1311,7 +1311,7 @@ up: nosuchname.corp.example. A from 172.18.0.10
 
 The upstream log shows only what left the node. To see every query each library sent to `127.0.0.11`, capture on the container's loopback. The DNAT rule rewrites the port before the packet reaches `lo`, so a filter on port 53 would miss the queries: filter on the address instead, and `-T domain` makes tcpdump decode them as DNS on the random port:
 
-```text
+```console
 $ python3 /root/fakedns.py 172.19.0.3 up answer 10.0.0.1 >> /tmp/up.log 2>&1 & echo started
 started
 $ docker run -d --name s0 --network appnet --dns 172.19.0.3 --dns-search corp.example alpine:3.22 sleep 1d; docker run -d --name g0 --network appnet --dns 172.19.0.3 --dns-search corp.example debian:bookworm-slim sleep 1d
@@ -1371,7 +1371,7 @@ explain: "musl's `name_from_dns_search` empties the search list when a name has 
 
 A DNS message over UDP is limited to 512 bytes, unless the client adds an EDNS option that advertises a bigger buffer. dig adds one; `+qr` prints the query it sent as well as the answer:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig @127.0.0.11 web +qr | grep -E 'EDNS|MSG SIZE|^web'
 ; EDNS: version: 0, flags:; udp: 1232
 web.			600	IN	A	172.18.0.2
@@ -1384,7 +1384,7 @@ web.			600	IN	A	172.18.0.2
 
 musl's resolver, in Alpine, adds no EDNS option, so its limit is 512 bytes. A name shared by many containers makes a big answer, so give one alias to 32 containers:
 
-```text
+```console
 $ for i in $(seq 1 32); do docker run -d --name m$i --network appnet --network-alias many alpine:3.22 sleep 1d >/dev/null; done; docker network inspect -f '{{len .Containers}}' appnet
 37
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig @127.0.0.11 many +noall +comments +stats | grep -E 'flags|MSG SIZE|SERVER'
@@ -1401,7 +1401,7 @@ $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig @127.
 
 Without EDNS, the limit is 512 bytes:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n dig @127.0.0.11 many +noedns +ignore +noall +comments +stats | grep -E 'flags|MSG SIZE|SERVER'
 ;; flags: qr tc rd ra; QUERY: 1, ANSWER: 30, AUTHORITY: 0, ADDITIONAL: 0
 ;; SERVER: 127.0.0.11#53(127.0.0.11) (UDP)
@@ -1448,7 +1448,7 @@ The rule is in `serveDNS`, for the answers dockerd makes itself (from the source
 
 A real client does the same retry. musl, in Alpine, asks for `A` and `AAAA` at once:
 
-```text
+```console
 $ pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n tcpdump -i lo -n -c 6 'port 53' 2>/dev/null & sleep 1; docker exec client getent hosts many; wait
 172.18.0.24       many  many
 22:36:14.453892 IP 127.0.0.11.53 > 127.0.0.1.42355: 48393 0/0/0 (22)
@@ -1513,7 +1513,7 @@ print(f"no reply: {n - sum(count.values())}")
 
 Each query asks for a different name, `q0.corp.example`, `q1.corp.example` and so on, with ID `i` and the "recursion desired" flag `0x0100`. The status is the low four bits of the reply's flags. The bursts and the big receive buffer are there so no query or reply is lost on the way, which would make the counts meaningless. The container `flood` uses the silent stand-in as its only upstream:
 
-```text
+```console
 $ python3 /root/fakedns.py 172.19.0.3 hole silent >> /tmp/hole.log 2>&1 & docker run -d --name flood --network appnet --dns 172.19.0.3 alpine:3.22 sleep 1d
 3903241ff9cdeef6ffe83c4af08800f7452e2d5f8c3c708ff48f74706207d3c4
 $ pid=$(docker inspect -f '{{.State.Pid}}' flood); nsenter -t $pid -n python3 /root/flood.py 1000
@@ -1602,7 +1602,7 @@ explain: "A query needs one of 1024 places to be forwarded, and waits at most 4 
 
 With the daemon's debug mode on, dockerd logs what the resolver does with each query. Debug mode can be switched on with a reload, without restarting containers (the lesson *Daemon logs and debugging* in the Engine administration module covers it). `probe` still uses the stand-in, back in its normal mode:
 
-```text
+```console
 $ jq '. + {debug: true}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'
 true
 $ wc -l < /var/log/dockerd.log > /root/mark; pid=$(docker inspect -f '{{.State.Pid}}' probe); nsenter -t $pid -n dig @127.0.0.11 web +short; nsenter -t $pid -n dig @127.0.0.11 -x 172.18.0.2 +short
@@ -1620,7 +1620,7 @@ time="2026-09-30T22:37:27.056467418Z" level=debug msg="[resolver] lookup for IP 
 
 A forwarded query, from `probe` (upstream from `--dns`) and from `client` (upstream from the node's own file):
 
-```text
+```console
 $ wc -l < /var/log/dockerd.log > /root/mark; pid=$(docker inspect -f '{{.State.Pid}}' probe); nsenter -t $pid -n dig @127.0.0.11 db.corp.example +short
 10.0.0.1
 $ tail -n +$(($(cat /root/mark)+1)) /var/log/dockerd.log | grep resolver
@@ -1664,7 +1664,7 @@ A host entry is dialed from the node's namespace, where `127.0.0.11` is the oute
 
 `received A record "…" for "…" from …` is logged for each A or AAAA record in the upstream's answer. The other outcomes:
 
-```text
+```console
 $ wc -l < /var/log/dockerd.log > /root/mark; pid=$(docker inspect -f '{{.State.Pid}}' probe); nsenter -t $pid -n dig @127.0.0.11 web TXT +noall +comments | grep -o 'status: [A-Z]*'
 status: NXDOMAIN
 $ tail -n +$(($(cat /root/mark)+1)) /var/log/dockerd.log | grep -A12 resolver
@@ -1696,7 +1696,7 @@ The last command switches debug off. Deleting the key wouldn't: a reload leaves 
 
 A network can have no IPv4 at all. The server still lives at `127.0.0.11`, inside the container:
 
-```text
+```console
 $ docker network create --ipv4=false --ipv6 v6only; docker network inspect -f '{{json .IPAM.Config}} {{.EnableIPv4}} {{.EnableIPv6}}' v6only
 54138230b277d9f27430e6b56dfc177bf9d5ae9aa47d6868a8a746563349361f
 [{"Subnet":"fdc5:4d9d:f7ae::/64","Gateway":"fdc5:4d9d:f7ae::1"}] false true
@@ -1751,7 +1751,7 @@ v6only
 
 `--add-host` writes a line into the container's `/etc/hosts`, and nothing else:
 
-```text
+```console
 $ docker run -d --name hosty --network appnet --dns 172.19.0.3 --add-host db.corp.example=10.9.9.9 alpine:3.22 sleep 1d; docker exec hosty grep corp /etc/hosts
 24691c074d36b58c9104936958ca0f35da04544b87d5a4911a4a1e33c378c3f1
 10.9.9.9	db.corp.example
@@ -1783,7 +1783,7 @@ The lesson *DNS, hostnames, and hosts entries* in the Networking module covers `
 
 The Engine can write its rules with nftables instead of iptables (the lesson *Filtering traffic to containers* in this module covers it). The resolver's rules change with it:
 
-```text
+```console
 $ jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker info -f '{{.FirewallBackend.Driver}}'
 nftables
 $ docker start web client >/dev/null; pid=$(docker inspect -f '{{.State.Pid}}' client); nsenter -t $pid -n nft list ruleset

@@ -48,7 +48,7 @@ resources:
 
 A device is a special file in `/dev` with a type, `c` for character or `b` for block, and two numbers, **major** and **minor**, that name its driver and unit. A container's `/dev` has only a few:
 
-```text
+```console
 $ docker run --rm alpine:3.22 sh -c 'echo $(ls /dev)'; ls -l /dev/fuse /dev/hwrng /dev/net/tun
 core fd full mqueue null ptmx pts random shm stderr stdin stdout tty urandom zero
 crw-rw-rw-    1 root     root       10, 229 Oct  5 02:14 /dev/fuse
@@ -61,7 +61,7 @@ crw-rw-rw-    1 root     root       10, 200 Oct  5 02:14 /dev/net/tun
 
 Two things must be true for a process to open a device: the node exists in the container, and the container's **device cgroup** allows that type and those numbers. The rules are in the container's OCI spec, the `config.json` Docker hands to runc ([[under-the-hood]], *The OCI specs, by hand*):
 
-```text
+```console
 $ id=$(docker run -d --name plain alpine:3.22 sleep 1d); jq -c '.linux.devices'  /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; jq '.linux.resources.devices | length' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; jq -c '.linux.resources.devices[:8][]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 null
 16

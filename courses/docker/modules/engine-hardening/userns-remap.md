@@ -51,7 +51,7 @@ The docs: "The remapping itself is handled by two files: `/etc/subuid` and `/etc
 
 `"userns-remap": "default"` uses a user called `dockremap`. The sandbox's image already has it, as root on node 1:
 
-```text
+```console
 $ grep dockremap /etc/passwd /etc/group /etc/subuid /etc/subgid; id dockremap
 /etc/passwd:dockremap:x:100:101::/home/dockremap:/sbin/nologin
 /etc/group:dockremap:x:101:dockremap
@@ -66,7 +66,7 @@ uid=100(dockremap) gid=101(dockremap) groups=101(dockremap),101(dockremap)
 
 `getsubids`, from the shadow tools, reads the same files the way the kernel's helpers do:
 
-```text
+```console
 $ getsubids dockremap; getsubids -g dockremap
 0: dockremap 165536 65536
 0: dockremap 165536 65536
@@ -80,7 +80,7 @@ The docs: "It is very important that the ranges do not overlap, so that a proces
 
 Before, the node's daemon uses the containerd image store, in `/var/lib/docker`, with no `userns` option:
 
-```text
+```console
 $ docker image ls --format '{{.Repository}}:{{.Tag}}' | sort -u; docker info -f '{{.Driver}} {{.DockerRootDir}} {{json .SecurityOptions}}'
 alpine:3.22
 busybox:latest
@@ -92,7 +92,7 @@ overlayfs /var/lib/docker ["name=seccomp,profile=builtin","name=cgroupns"]
 
 Add the key to `/etc/docker/daemon.json`, keeping what is there:
 
-```text
+```console
 $ jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -110,7 +110,7 @@ $ jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.jso
 
 Restart the daemon. In the sandbox that is `sandbox-dockerd restart`; on a host with systemd, `sudo systemctl restart docker`. Its log, from the start (node 1's log was emptied just before):
 
-```text
+```console
 $ sandbox-dockerd restart && sandbox-dockerd logs 300 | grep -E 'User namespaces|userns remapping|msg="Docker daemon"' | grep -o 'level=.*'
 level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: dockremap"
 level=warning msg="userns remapping enabled, disabling containerd snapshotter"
@@ -145,7 +145,7 @@ Why (from the source, `daemon/command/daemon_linux.go`):
 
 What `docker info` says now:
 
-```text
+```console
 $ docker info 2>/dev/null | sed -n -e '/Storage Driver/,/userxattr/p' -e '/Security Options/,/Kernel Version/p' -e '/Docker Root Dir/p'
  Storage Driver: overlay2
   Backing Filesystem: extfs
@@ -169,7 +169,7 @@ $ docker info 2>/dev/null | sed -n -e '/Storage Driver/,/userxattr/p' -e '/Secur
 
 ## The data root
 
-```text
+```console
 $ docker image ls; ls -ld /var/lib/docker /var/lib/docker/165536.165536; ls -l /var/lib/docker/165536.165536
 IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
 drwx--x---   14 root     165536        4096 Oct  6 00:13 /var/lib/docker
@@ -220,7 +220,7 @@ The docs' example listing shows the subdirectory owned by `231072 231072` with m
 
 containerd moves too. dockerd starts its own containerd with a configuration file in its exec root:
 
-```text
+```console
 $ grep -E '^(root|state)' /var/run/docker/containerd/containerd.toml
 root = '/var/lib/docker/165536.165536/containerd/daemon'
 state = '/var/run/docker/containerd/daemon'
@@ -232,7 +232,7 @@ state = '/var/run/docker/containerd/daemon'
 
 The node pulls through its mirror:
 
-```text
+```console
 $ docker pull -q alpine:3.22 && docker pull -q nginx:alpine
 docker.io/library/alpine:3.22
 docker.io/library/nginx:alpine
@@ -240,7 +240,7 @@ docker.io/library/nginx:alpine
 
 The daemon changes the owner of every file as it unpacks a layer. The one layer of `alpine:3.22`, on the node:
 
-```text
+```console
 $ d=$(docker image inspect -f '{{.GraphDriver.Data.UpperDir}}' alpine:3.22); echo $d; ls -ln $d/etc/passwd $d/etc/shadow $d/bin/busybox
 /var/lib/docker/165536.165536/overlay2/509824d81566f172ae032de34f21839ba42da911aa9a07344f52ca02f0ccca01/diff
 -rwxr-xr-x    1 165536   165536      919304 Nov 21  2025 /var/lib/docker/165536.165536/overlay2/509824d81566f172ae032de34f21839ba42da911aa9a07344f52ca02f0ccca01/diff/bin/busybox
@@ -254,7 +254,7 @@ $ d=$(docker image inspect -f '{{.GraphDriver.Data.UpperDir}}' alpine:3.22); ech
 
 That is why each range has its own data root: the layers are stored already shifted, and a different range needs its own copy. The same file from inside a container:
 
-```text
+```console
 $ docker run --rm alpine:3.22 sh -c 'id; ls -ln /etc/shadow; cat /proc/self/uid_map /proc/self/gid_map'
 uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 -rw-r-----    1 0        42             260 Sep 17 17:35 /etc/shadow

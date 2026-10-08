@@ -33,7 +33,7 @@ resources:
 
 Every volume has a **driver**. `local` is the default, and the only one a fresh daemon has:
 
-```text
+```console
 $ docker info -f '{{json .Plugins.Volume}}'; docker volume create -d nosuch x
 ["local"]
 Error response from daemon: create x: error looking up volume plugin nosuch: plugin "nosuch" not found

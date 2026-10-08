@@ -61,7 +61,7 @@ resources:
 
 `docker pull` downloads an image from a registry into the daemon's local image store.
 
-```text
+```console
 $ docker pull alpine:3.22
 3.22: Pulling from library/alpine
 16fc4f52163f: Pulling fs layer
@@ -83,7 +83,7 @@ Line by line:
 - **`Status: Downloaded newer image for alpine:3.22`**: done.
 - **`docker.io/library/alpine:3.22`**: the full name of what you now have, printed alone on the last line.
 
-```text
+```console
 $ docker pull busybox
 Using default tag: latest
 latest: Pulling from library/busybox
@@ -98,7 +98,7 @@ docker.io/library/busybox:latest
 
 No tag: `Using default tag: latest`. `busybox` became `busybox:latest`, and the last line shows it fully: `docker.io/library/busybox:latest`.
 
-```text
+```console
 $ docker pull busybox
 Using default tag: latest
 latest: Pulling from library/busybox
@@ -109,7 +109,7 @@ docker.io/library/busybox:latest
 
 Pull it again: no layer lines, the same digest, and `Status: Image is up to date for busybox:latest`. Docker asked the registry what the tag points to now, saw a digest it already has, and downloaded nothing.
 
-```text
+```console
 $ docker pull docker.io/library/busybox:latest
 latest: Pulling from library/busybox
 Digest: sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
@@ -121,7 +121,7 @@ The full name `docker.io/library/busybox:latest` is the same image: same digest,
 
 ### When the image isn't there
 
-```text
+```console
 $ docker pull alpine:no-such-tag; echo "exit $?"
 Error response from daemon: failed to resolve reference "docker.io/library/alpine:no-such-tag": docker.io/library/alpine:no-such-tag: not found
 exit 1
@@ -129,7 +129,7 @@ exit 1
 
 A tag that doesn't exist: `failed to resolve reference "docker.io/library/alpine:no-such-tag": ... not found`, exit code 1. The daemon couldn't **resolve** the name: ask the registry for that tag and get a digest back.
 
-```text
+```console
 $ docker pull no-such-namespace-zq7/no-such-image; echo "exit $?"
 Using default tag: latest
 Error response from daemon: failed to resolve reference "docker.io/no-such-namespace-zq7/no-such-image:latest": docker.io/no-such-namespace-zq7/no-such-image:latest: not found

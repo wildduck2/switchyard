@@ -45,7 +45,7 @@ If nothing in a container can change its own files, an attacker who gets in can'
 
 "The `--read-only` flag mounts the container's root filesystem as read only prohibiting writes to locations other than the specified volumes for the container" (from the docs).
 
-```text
+```console
 $ docker run --rm --read-only alpine:3.22 sh -c 'touch /etc/x; echo "touch exit $?"; apk add --no-cache curl 2>&1 | head -2'
 touch: /etc/x: Read-only file system
 touch exit 1
@@ -55,7 +55,7 @@ ERROR: Failed to open apk database: Read-only file system
 
 `touch /etc/x` fails with `Read-only file system` (exit status 1), even as root. `apk add` can't even lock its database. Every file of the image stays exactly as it was built.
 
-```text
+```console
 $ docker run -d --name ro1 --read-only alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' ro1; docker exec ro1 awk '$2 == "/" {split($4, o, ","); print $1, $2, $3, o[1], o[2]}' /proc/mounts
 true
 overlay / overlay ro relatime
@@ -75,7 +75,7 @@ overlay / overlay ro relatime
 
 ### What stays writable
 
-```text
+```console
 $ docker exec ro1 sh -c 'for d in /tmp /var/tmp /run /root /dev /dev/shm /dev/mqueue; do touch $d/probe 2>/dev/null && echo "$d writable" || echo "$d read-only"; done; for f in /etc/hosts /etc/resolv.conf /etc/hostname; do (echo >> $f) 2>/dev/null && echo "$f writable" || echo "$f read-only"; done'
 /tmp read-only
 /var/tmp read-only
@@ -91,7 +91,7 @@ $ docker exec ro1 sh -c 'for d in /tmp /var/tmp /run /root /dev /dev/shm /dev/mq
 
 A probe in every usual place. `/tmp`, `/var/tmp`, `/run` and `/root` are part of the root filesystem, so read-only. `/etc/hosts`, `/etc/resolv.conf` and `/etc/hostname` are read-only too. `/dev`, `/dev/shm` and `/dev/mqueue` are writable:
 
-```text
+```console
 $ docker exec ro1 awk '$2 ~ /^\/(etc|dev)/ {print $2, $3, $4}' /proc/mounts
 /dev tmpfs rw,nosuid,size=65536k,mode=755
 /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=666
@@ -145,7 +145,7 @@ They're separate mounts: `/dev` is a 64 MB tmpfs, `/dev/shm` another, `/dev/mque
 
 `writable` is the opposite of `ReadonlyRootfs`, unless you mounted something of your own at `/etc/resolv.conf`; `/etc/hosts` and `/etc/hostname` follow the same code.
 
-```text
+```console
 $ docker run --rm alpine:3.22 awk '$2 ~ /^\/etc/ {print $2, $4}' /proc/mounts
 /etc/hostname rw,relatime,discard
 /etc/hosts rw,relatime,discard
@@ -158,7 +158,7 @@ Without `--read-only`, the same three files are `rw`.
 
 A read-only root stops an attacker from changing the image's programs, not from bringing new ones. Where can a new file be run?
 
-```text
+```console
 $ docker exec ro1 sh -c 'cp /bin/busybox /dev/echo && /dev/echo ran from /dev; cp /bin/busybox /dev/shm/echo && /dev/shm/echo ran from /dev/shm'
 ran from /dev
 sh: /dev/shm/echo: Permission denied
@@ -166,7 +166,7 @@ sh: /dev/shm/echo: Permission denied
 
 As root, a copy of BusyBox in `/dev` runs: `/dev` is mounted `nosuid` but not `noexec`. In `/dev/shm` it's refused, `Permission denied`, because of `noexec`.
 
-```text
+```console
 $ docker exec -u 1000 ro1 sh -c 'cp /bin/busybox /dev/bb2; cp /bin/busybox /dev/shm/bb2 && echo copied to /dev/shm; ls -ld /dev /dev/shm'
 copied to /dev/shm
 drwxr-xr-x    5 root     root           380 Oct  5 01:45 /dev
@@ -176,7 +176,7 @@ cp: can't create '/dev/bb2': Permission denied
 
 As user 1000, `/dev` can't be written at all (`drwxr-xr-x root`), while `/dev/shm` (`drwxrwxrwt`, like `/tmp`) can, but its files can't be executed. A non-root user closes the `/dev` gap. That's why `--read-only` belongs together with *Running as non-root*.
 
-```text
+```console
 $ docker run --rm --read-only --tmpfs /tmp alpine:3.22 sh -c 'printf "#!/bin/sh\necho script ran\n" > /tmp/s.sh; chmod +x /tmp/s.sh; /tmp/s.sh; sh /tmp/s.sh; grep " /tmp " /proc/mounts'
 sh: /tmp/s.sh: Permission denied
 script ran
@@ -187,7 +187,7 @@ tmpfs /tmp tmpfs rw,nosuid,nodev,noexec,relatime 0 0
 
 ### docker cp, docker diff and the workdir
 
-```text
+```console
 $ docker cp /root/lab/ro/f.txt ro1:/etc/; echo "exit $?"
 Error response from daemon: container rootfs is marked read-only
 exit 1
@@ -195,7 +195,7 @@ exit 1
 
 `docker cp` refuses to write into the root filesystem: `container rootfs is marked read-only`, with exit status 1.
 
-```text
+```console
 $ docker cp /root/lab/ro/f.txt ro1:/dev/shm/; echo "exit $?"
 Error response from daemon: container rootfs is marked read-only
 exit 1
@@ -227,21 +227,21 @@ func checkWritablePath(ctr *container.Container, absPath string) error {
 
 A path inside one of the container's own mounts (`MountPoints`: volumes, bind mounts) follows that mount's `RW`. Everything else, `/dev/shm` included, is "the rootfs", which is read-only.
 
-```text
+```console
 $ docker run -d --name ro3 --read-only -v rodata:/data alpine:3.22 sleep 1d >/dev/null; docker cp /root/lab/ro/f.txt ro3:/data/ && docker exec ro3 cat /data/f.txt
 hello
 ```
 
 Into a volume at `/data`, `docker cp` works.
 
-```text
+```console
 $ docker cp ro1:/etc/alpine-release /root/lab/ro/ && cat /root/lab/ro/alpine-release
 3.22.6
 ```
 
 Copying **out** works as always.
 
-```text
+```console
 $ docker diff ro1 | wc -l; docker run -d --name rw1 alpine:3.22 sleep 1d >/dev/null; docker exec rw1 touch /etc/x /tmp/y; docker diff rw1
 0
 C /tmp
@@ -252,7 +252,7 @@ A /etc/x
 
 `docker diff` on the read-only container prints nothing: its writable layer is empty. On a normal container, `touch /etc/x /tmp/y` shows up as `A` (added) under `C` (changed) folders. A read-only container is identical to its image at every start, which also makes `docker diff` on a normal one the tool for finding writes (below).
 
-```text
+```console
 $ docker run -d --name wd --read-only -w /newdir alpine:3.22 sleep 1d >/dev/null; docker exec wd sh -c 'pwd; touch /newdir/x'; docker diff wd
 /newdir
 touch: /newdir/x: Read-only file system
@@ -263,7 +263,7 @@ One thing does reach the writable layer: a `-w` folder that the image doesn't ha
 
 ### Volumes and :ro
 
-```text
+```console
 $ docker run --rm --read-only -v rodata:/data alpine:3.22 sh -c 'touch /data/ok && echo volume writable'; docker run --rm --read-only -v rodata:/data:ro alpine:3.22 touch /data/ok2
 volume writable
 touch: /data/ok2: Read-only file system
@@ -271,7 +271,7 @@ touch: /data/ok2: Read-only file system
 
 A named volume keeps its own mode in a read-only container: writable. Add `:ro` to make it read-only too.
 
-```text
+```console
 $ cat /root/lab/ro/vimg/Dockerfile; docker run -d --name rv --read-only ro-vol sleep 1d >/dev/null; docker exec rv sh -c 'touch /data/ok && echo /data writable'; docker inspect -f '{{range .Mounts}}{{.Type}} {{.Destination}} RW={{.RW}}{{end}}' rv
 FROM alpine:3.22
 VOLUME /data
@@ -283,7 +283,7 @@ An image's `VOLUME` counts: `docker run` creates an anonymous volume for `/data`
 
 ### After a restart
 
-```text
+```console
 $ docker run -d --name ro2 --read-only --tmpfs /tmp alpine:3.22 sleep 1d >/dev/null; docker exec ro2 touch /tmp/before-restart; docker exec ro2 ls /tmp; docker restart ro2 >/dev/null; docker exec ro2 ls /tmp | wc -l
 before-restart
 0
@@ -295,7 +295,7 @@ A tmpfs is empty again after `docker restart`: whatever an attacker wrote there 
 
 Most programs write something: a PID file, temporary files, a cache. Read-only, they stop:
 
-```text
+```console
 $ docker run -d --name ngx-ro --read-only nginx:alpine >/dev/null; sleep 2; docker logs ngx-ro 2>&1 | tail -1; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' ngx-ro
 nginx: [emerg] mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
 exited 1
@@ -303,7 +303,7 @@ exited 1
 
 nginx exits with status 1 at start: it can't create `/var/cache/nginx/client_temp`.
 
-```text
+```console
 $ docker run -d --name probe nginx:alpine >/dev/null; sleep 2; docker diff probe
 C /etc
 C /etc/nginx
@@ -327,7 +327,7 @@ Run it normally once and ask `docker diff`. Its list is every path the program a
 - `/var/cache/nginx/*_temp`: five folders for request bodies and proxied responses. Temporary: a tmpfs.
 - `C /etc/nginx/conf.d/default.conf`: changed, not added.
 
-```text
+```console
 $ docker exec probe ls -la /etc/nginx/conf.d/; docker exec probe sh -c 'ls -la /var/cache/nginx'
 total 20
 drwxr-xr-x    1 root     root          4096 Oct  5 01:45 .
@@ -353,7 +353,7 @@ Then give each path the storage it needs:
 | Data that must survive | A named volume |
 | Configuration | Baked into the image, or a bind mount with `:ro` |
 
-```text
+```console
 $ docker run -d --name ngx-ok --read-only --tmpfs /var/cache/nginx --tmpfs /run -p 8131:80 nginx:alpine >/dev/null; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' localhost:8131/; docker logs ngx-ok 2>&1 | grep -c emerg; docker diff ngx-ok | wc -l
 200
 0
@@ -362,14 +362,14 @@ $ docker run -d --name ngx-ok --read-only --tmpfs /var/cache/nginx --tmpfs /run 
 
 `--tmpfs /var/cache/nginx --tmpfs /run`: status `200`, no `emerg` in the logs, and `docker diff` has 0 lines.
 
-```text
+```console
 $ docker run --rm --read-only python:3.12-alpine python -c 'import tempfile; print(tempfile.mkstemp())' 2>&1 | tail -1
 FileNotFoundError: [Errno 2] No usable temporary directory found in ['/tmp', '/var/tmp', '/usr/tmp', '/']
 ```
 
 Python's `tempfile` tries `/tmp`, `/var/tmp`, `/usr/tmp` and the current folder, and fails with `No usable temporary directory found`. Many libraries use it without saying so.
 
-```text
+```console
 $ docker run --rm --read-only --tmpfs /tmp python:3.12-alpine python -c 'import tempfile; print(tempfile.mkstemp())'
 (3, '/tmp/tmpg6_dz3t1')
 ```
@@ -380,7 +380,7 @@ A tmpfs at `/tmp` fixes it.
 
 Read-only, the default fourteen capabilities dropped to the three nginx uses, and no privilege escalation:
 
-```text
+```console
 $ docker run -d --name ngx-lock --read-only --tmpfs /var/cache/nginx --tmpfs /run --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges=true -p 8132:80 nginx:alpine >/dev/null; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' localhost:8132/; docker top ngx-lock -o user,pid,args
 200
 USER                PID                 COMMAND
@@ -393,7 +393,7 @@ root                35900               nginx: master process nginx -g daemon of
 
 It serves `200`. The master runs as root, with only `CHOWN`, `SETUID` and `SETGID`, and the workers as `101`.
 
-```text
+```console
 $ docker run -d --name ngx-nocap --read-only --tmpfs /var/cache/nginx --tmpfs /run --cap-drop ALL nginx:alpine >/dev/null; sleep 2; docker logs ngx-nocap 2>&1 | grep -E 'emerg|alert' | head -2; docker inspect -f '{{.State.Status}}' ngx-nocap
 2026/10/05 01:45:51 [emerg] 1#1: chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
 nginx: [emerg] chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
@@ -402,7 +402,7 @@ exited
 
 Why those three: without any, the master can't give its cache folders to user 101, `chown(...) failed (1: Operation not permitted)`, and exits. `SETUID` and `SETGID` are for starting the workers as `nginx`. Port 80 needs nothing, because the container's network namespace has no privileged ports (*Capabilities and privileges*).
 
-```text
+```console
 $ docker logs ngx-lock 2>&1 | grep -i 'read-only'; docker exec ngx-lock touch /usr/share/nginx/html/x
 10-listen-on-ipv6-by-default.sh: info: can not modify /etc/nginx/conf.d/default.conf (read-only file system?)
 touch: /usr/share/nginx/html/x: Read-only file system
@@ -412,7 +412,7 @@ The entrypoint's notice, harmless, and the site's own files can't be changed: de
 
 ## In Compose
 
-```text
+```console
 $ cd /root/lab/ro/cmp && cat compose.yaml && docker compose -p roc up -d 2>&1 | tail -1; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' localhost:8133/
 services:
   web:
@@ -432,7 +432,7 @@ services:
 
 `read_only: true` is `--read-only`. `tmpfs` takes a list of paths, with `--tmpfs` options after a colon. `cap_drop`, `cap_add` and `security_opt` are the other flags.
 
-```text
+```console
 $ docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.Tmpfs}}' roc-web-1; docker exec roc-web-1 df -h /run | tail -1
 true {"/run":"size=1m","/var/cache/nginx":""}
 tmpfs                     1.0M      4.0K   1020.0K   0% /run
@@ -440,7 +440,7 @@ tmpfs                     1.0M      4.0K   1020.0K   0% /run
 
 The container records the same `ReadonlyRootfs` and `Tmpfs` map as `docker run` would, and `/run` is 1 MB.
 
-```text
+```console
 $ cd /root/lab/ro/cmp && docker compose -p roc down 2>&1 | tail -1
  Network roc_default Removed
 ```

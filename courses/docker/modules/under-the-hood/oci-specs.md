@@ -84,7 +84,7 @@ Docker turns the first into the second. It unpacks an image into a root filesyst
 
 `docker save` writes an image as an OCI **image layout**. `alpine:3.22` saved and unpacked in `/root/lab/oci/alpine`:
 
-```text
+```console
 $ cd /root/lab/oci/alpine && ls && cat oci-layout; echo; jq . index.json
 blobs
 index.json
@@ -123,7 +123,7 @@ oci-layout
 
 The digest it points to is alpine's own image index, the multi-platform list a registry serves:
 
-```text
+```console
 $ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.mediaType, (.manifests[] | "\(.digest[7:19])  \(.size)  \(.platform.os)/\(.platform.architecture)\(if .platform.variant then "/" + .platform.variant else "" end)  \(.annotations["vnd.docker.reference.type"] // "")")' blobs/sha256/$I
 application/vnd.oci.image.index.v1+json
 3e9b4b680bfc  1022  linux/amd64
@@ -150,7 +150,7 @@ One manifest per platform, each followed by an `unknown/unknown` **attestation m
 
 Every file in `blobs/sha256` must be named by the SHA-256 of its own bytes. Each file, its size, and whether the hash matches the name:
 
-```text
+```console
 $ cd /root/lab/oci/alpine/blobs/sha256 && for f in *; do h=$(sha256sum $f | cut -c1-64); echo "$(echo $f | cut -c1-12)  $(stat -c %s $f)  $( [ $h = $f ] && echo name=hash || echo DIFFERENT)"; done
 16fc4f52163f  4123084  name=hash
 237cf59f8e65  80407  name=hash
@@ -167,7 +167,7 @@ Every name is its hash. Change a byte and the hash no longer matches the name, o
 
 Nine blobs, for an index that names sixteen manifests. Which of them are here:
 
-```text
+```console
 $ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.manifests[].digest' blobs/sha256/$I | while read d; do f=blobs/sha256/${d#sha256:}; echo "$(echo ${d#sha256:} | cut -c1-12)  $( [ -f $f ] && echo present || echo missing)"; done
 3e9b4b680bfc  present
 136a7e91b81e  missing
@@ -193,7 +193,7 @@ The node is `linux/arm64`, so **`2e1a7aa4cbc4`** (arm64) and **`5c31d5314188`** 
 
 The arm64 manifest:
 
-```text
+```console
 $ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2); ls blobs/sha256/$M && jq . blobs/sha256/$M
 blobs/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 {
@@ -229,7 +229,7 @@ blobs/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 
 The config:
 
-```text
+```console
 $ cd /root/lab/oci/alpine && C=$(jq -r '.config.digest' blobs/sha256/$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) | cut -d: -f2) | cut -d: -f2); jq -c 'keys' blobs/sha256/$C; jq -c '{architecture, os, variant, created, rootfs}' blobs/sha256/$C; jq -c '.config' blobs/sha256/$C; jq -c '.history[]' blobs/sha256/$C
 ["architecture","config","created","history","os","rootfs","variant"]
 {"architecture":"arm64","os":"linux","variant":"v8","created":"2026-09-17T20:37:30.780047516Z","rootfs":{"type":"layers","diff_ids":["sha256:9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500"]}}
@@ -246,7 +246,7 @@ $ cd /root/lab/oci/alpine && C=$(jq -r '.config.digest' blobs/sha256/$(jq -r '.m
 
 A layer has two hashes. The manifest's digest covers the compressed bytes; the config's diff ID covers the uncompressed tar: "A layer DiffID is the digest over the layer's uncompressed tar archive" (from the spec). Both, computed:
 
-```text
+```console
 $ cd /root/lab/oci/alpine && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) | cut -d: -f2); L=$(jq -r '.layers[0].digest' blobs/sha256/$M | cut -d: -f2); C=$(jq -r '.config.digest' blobs/sha256/$M | cut -d: -f2); echo "layer digest  sha256:$(sha256sum blobs/sha256/$L | cut -c1-64)"; echo "diff ID       sha256:$(zcat blobs/sha256/$L | sha256sum | cut -c1-64)"; echo "config says   $(jq -r '.rootfs.diff_ids[0]' blobs/sha256/$C)"; head -c 2 blobs/sha256/$L | od -An -tx1; zcat blobs/sha256/$L | tar -t | head -5
 layer digest  sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
 diff ID       sha256:9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500
@@ -268,7 +268,7 @@ A registry can recompress a layer, with another compression level or with zstd, 
 
 The same objects, from Docker:
 
-```text
+```console
 $ docker image inspect -f '{{.Id}} {{json .Descriptor}}' alpine:3.22; docker image inspect --platform linux/arm64 -f '{{.Descriptor.Digest}} {{.Descriptor.Size}}' alpine:3.22
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 {"digest":"sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8","mediaType":"application/vnd.oci.image.index.v1+json","size":9218}
 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f 1025
@@ -944,7 +944,7 @@ Where AppArmor is supported, Docker sets the profile `docker-default`, and `unco
 
 `-it`:
 
-```text
+```console
 $ docker run -d --name tty -it alpine:3.22 >/dev/null; jq -c '.process | {terminal, consoleSize, args}' $(cfg tty)
 {"terminal":true,"consoleSize":null,"args":["/bin/sh"]}
 ```
@@ -1028,7 +1028,7 @@ solution: |
 
 The runtime spec's operations, with runc and a bundle of your own. `/root/lab/oci/demo/rootfs` holds an exported `alpine:3.22` filesystem, and `runc spec` writes a default `config.json` next to it:
 
-```text
+```console
 $ cd /root/lab/oci/demo && runc spec && ls && jq -c '{ociVersion, terminal: .process.terminal, args: .process.args, user: .process.user, cwd: .process.cwd, root, hostname, cgroupsPath: .linux.cgroupsPath, namespaces: [.linux.namespaces[].type]}' config.json
 config.json
 rootfs
@@ -1042,7 +1042,7 @@ rootfs
 
 *A container from scratch* builds and runs such a bundle. Here the point is the lifecycle, so the config gets one hook of each kind. Each hook is `/bin/sh` appending its name and its standard input to a log; the spec says "The state of the container MUST be passed to hooks over stdin" (from the spec). The `jq` program that edits the config:
 
-```text
+```console
 $ cat /root/lab/oci/hooks.jq
 def hook(name; file): {path: "/bin/sh", args: ["sh", "-c", "echo \"" + name + " $(cat)\" >> " + file]};
 .process.terminal = false
@@ -1061,7 +1061,7 @@ def hook(name; file): {path: "/bin/sh", args: ["sh", "-c", "echo \"" + name + " 
 
 The `startContainer` hook writes to `/hooks.log`, not to `/root/lab/...`, because its path is resolved inside the container: "The value of `path` MUST resolve in the container namespace" (from the spec). The others resolve on the node.
 
-```text
+```console
 $ cd /root/lab/oci/demo && jq -f ../hooks.jq config.json > c.json && mv c.json config.json && jq -c '.hooks.createRuntime[0], .hooks.startContainer[0]' config.json
 {"path":"/bin/sh","args":["sh","-c","echo \"createRuntime $(cat)\" >> /root/lab/oci/hooks.log"]}
 {"path":"/bin/sh","args":["sh","-c","echo \"startContainer $(cat)\" >> /hooks.log"]}
@@ -1069,7 +1069,7 @@ $ cd /root/lab/oci/demo && jq -f ../hooks.jq config.json > c.json && mv c.json c
 
 ### create
 
-```text
+```console
 $ runc create -b /root/lab/oci/demo demo < /dev/null > /root/lab/oci/demo.out 2>&1; echo "create: $?"; runc state demo; echo
 create: 0
 {
@@ -1088,7 +1088,7 @@ create: 0
 - **`"status": "created"`**: the spec's state between create and start: the environment exists, but "the user-specified program ... MUST NOT be run at this time" (from the spec).
 - **`"pid": 16614`**: a process already exists. `ociVersion`, `id`, `status`, `pid` and `bundle` are the spec's fields; `rootfs`, `created` and `owner` are runc's additions, which the spec allows.
 
-```text
+```console
 $ P=$(runc state demo | jq .pid); ps -o pid,ppid,stat,args | grep -E "^ *$P "; ls -l /run/runc/demo/; cat /proc/$P/cgroup
 16614     1 Ssl  runc init
 total 8
@@ -1104,7 +1104,7 @@ prw--w--w-    1 root     root             0 Oct  5 16:55 exec.fifo
 
 The hooks that ran:
 
-```text
+```console
 $ cut -c1-230 /root/lab/oci/hooks.log
 prestart {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":16614,"bundle":"/root/lab/oci/demo"}
 createRuntime {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":16614,"bundle":"/root/lab/oci/demo"}
@@ -1138,7 +1138,7 @@ poststart {"ociVersion":"1.3.0","id":"demo","status":"created","pid":16614,"bund
 
 ### start
 
-```text
+```console
 $ runc start demo; echo "start: $?"; runc state demo | jq -c '{status, pid}'; ps -o pid,ppid,stat,args | grep -E '[s]leep 300'; ls /run/runc/demo/
 start: 0
 {"status":"running","pid":16614}
@@ -1148,7 +1148,7 @@ state.json
 
 **`start: 0`**, **`"status":"running"`**, and the same PID **16614** is now **`sleep 300`**: `runc init` replaced itself with the program, so the PID does not change. `exec.fifo` is gone.
 
-```text
+```console
 $ tail -n 1 /root/lab/oci/hooks.log | cut -c1-230; cut -c1-230 /root/lab/oci/demo/rootfs/hooks.log
 poststart {"ociVersion":"1.3.0","id":"demo","status":"created","pid":16614,"bundle":"/root/lab/oci/demo"}
 startContainer {"ociVersion":"1.3.0","id":"demo","status":"created","pid":1,"bundle":"/root/lab/oci/demo"}
@@ -1158,7 +1158,7 @@ startContainer {"ociVersion":"1.3.0","id":"demo","status":"created","pid":1,"bun
 
 ### What the spec forbids
 
-```text
+```console
 $ runc start demo; echo "start again: $?"; runc delete demo; echo "delete: $?"
 time="2026-10-05T16:55:23Z" level=error msg="cannot start an already running container"
 start again: 1
@@ -1171,7 +1171,7 @@ delete: 1
 
 ### kill and delete
 
-```text
+```console
 $ runc kill demo KILL; sleep 1; runc state demo | jq -c '{status, pid}'; runc list
 {"status":"stopped","pid":0}
 ID          PID         STATUS      BUNDLE               CREATED                          OWNER
@@ -1180,7 +1180,7 @@ demo        0           stopped     /root/lab/oci/demo   2026-10-05T16:55:23.080
 
 **`"status":"stopped","pid":0`**: `kill` sent `SIGKILL`, the program ended, and the container stays in the list as **`stopped`** until it is deleted.
 
-```text
+```console
 $ runc kill demo TERM; echo "kill: $?"; runc start demo; echo "start: $?"
 time="2026-10-05T16:55:24Z" level=error msg="container not running"
 kill: 1
@@ -1190,7 +1190,7 @@ start: 1
 
 **`container not running`** for `kill`, **`cannot start a container that has stopped`** for `start`: both MUST errors.
 
-```text
+```console
 $ runc delete demo; echo "delete: $?"; tail -n 1 /root/lab/oci/hooks.log | cut -c1-230; runc state demo; echo "state: $?"; ls /sys/fs/cgroup/demo 2>&1 | head -1
 delete: 0
 poststop {"ociVersion":"1.3.0","id":"demo","status":"stopped","bundle":"/root/lab/oci/demo"}

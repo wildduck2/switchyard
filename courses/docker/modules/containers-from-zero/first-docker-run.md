@@ -39,7 +39,7 @@ resources:
 
 ## The shape of the command
 
-```text
+```console
 $ docker run --help | head -4
 Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
 

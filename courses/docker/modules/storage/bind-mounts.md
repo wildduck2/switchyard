@@ -44,7 +44,7 @@ resources:
 
 "When you use a bind mount, a file or directory on the host machine is mounted from the host into a container. By contrast, when you use a volume, a new directory is created within Docker's storage directory on the host machine" (from the docs, *Bind mounts*). There is no copy: the container sees the host's directory itself. The docs' example, with `alpine` and a `sleep` instead of nginx, run from a folder `source` with a build output folder `target`:
 
-```text
+```console
 $ docker run -d --name devtest --mount type=bind,source="$(pwd)"/target,target=/app alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{json .Mounts}}' devtest | jq
 [
   {
@@ -67,7 +67,7 @@ $ docker run -d --name devtest --mount type=bind,source="$(pwd)"/target,target=/
 
 There is no `Name` and no `Driver`: no volume is involved. Both sides see the same files, live:
 
-```text
+```console
 $ echo 'from the host' > target/new.txt; docker exec devtest ls /app; docker exec devtest sh -c 'echo from the container > /app/back.txt'; ls -ln target
 index.html
 new.txt
@@ -82,7 +82,7 @@ total 12
 
 From inside, the mount is one line of `/proc/self/mountinfo`:
 
-```text
+```console
 $ docker exec devtest grep ' /app ' /proc/self/mountinfo | cut -d' ' -f4- | cut -c1-90
 /root/lab/b/source/target /app rw,relatime - overlay overlay rw,lowerdir=/var/lib/desktop-
 ```

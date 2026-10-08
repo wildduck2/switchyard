@@ -45,7 +45,7 @@ resources:
 | `grafana/grafana` | `docker.io/grafana/grafana:latest` | an organization |
 | `ada/tools:1` | `docker.io/ada/tools:1` | a personal account |
 
-```text
+```console
 $ docker pull -q busybox; docker pull -q library/busybox:latest; docker pull -q docker.io/library/busybox:latest
 docker.io/library/busybox:latest
 docker.io/library/busybox:latest
@@ -54,7 +54,7 @@ docker.io/library/busybox:latest
 
 Three spellings, one image. `docker pull` prints the full name it resolved, and all three are `docker.io/library/busybox:latest`.
 
-```text
+```console
 $ docker image ls --format '{{.Repository}}:{{.Tag}}  {{.ID}}' busybox
 busybox:latest  fd7dc98638c8
 ```
@@ -63,7 +63,7 @@ The store holds it once, under its short name. A namespace belongs to one accoun
 
 Three host names are all Docker Hub, each in its own place:
 
-```text
+```console
 $ docker info -f '{{.IndexServerAddress}}'; docker info -f '{{json .RegistryConfig.Mirrors}}'
 https://index.docker.io/v1/
 ["http://mirror:5000/"]
@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
 HTTPServer(("127.0.0.1", 5055), Handler).serve_forever()
 ```
 
-```text
+```console
 $ docker search localhost:5055/alpine
 NAME                    DESCRIPTION                                     STARS     OFFICIAL
 alpine                  A minimal image based on Alpine Linux with a…   11000     [OK]
@@ -166,7 +166,7 @@ type SearchResult struct {
 
 There is no field for Verified Publisher, Sponsored OSS or Hardened Images: those badges show only on the website, where the search has a **Trusted content** filter.
 
-```text
+```console
 $ docker search --no-trunc --filter is-official=true localhost:5055/alpine
 NAME      DESCRIPTION                                                           STARS     OFFICIAL
 alpine    A minimal image based on Alpine Linux with a complete package index   11000     [OK]
@@ -175,7 +175,7 @@ alpine    A minimal image based on Alpine Linux with a complete package index   
 - **`--no-trunc`**: the whole description.
 - **`--filter is-official=true`**: official repositories only. The other filters are `stars=N` (at least N stars) and `is-automated`, deprecated (from the docs).
 
-```text
+```console
 $ docker search --filter stars=40 localhost:5055/alpine; docker search --limit 2 localhost:5055/alpine
 NAME                    DESCRIPTION                                     STARS     OFFICIAL
 alpine                  A minimal image based on Alpine Linux with a…   11000     [OK]
@@ -188,7 +188,7 @@ lab-org/alpine-python   Alpine with Python 3                            120
 
 `--filter stars=40` keeps 11000, 120 and 42 and drops 3. `--limit 2` returns two results.
 
-```text
+```console
 $ docker search --format '{{.Name}}: {{.StarCount}} {{.IsOfficial}}' localhost:5055/alpine
 alpine: 11000 [OK]
 lab-org/alpine-python: 120
@@ -228,7 +228,7 @@ func (c *searchContext) formatBool(value bool) string {
 
 `--format json` sets `c.json`, and then the field is `true` or `false`.
 
-```text
+```console
 $ docker search --format 'table {{.Name}}\t{{.IsOfficial}}' --filter stars=100 --limit 3 localhost:5055/alpine
 NAME                    OFFICIAL
 alpine                  [OK]
@@ -237,7 +237,7 @@ lab-org/alpine-python
 
 `--limit 3` with `--filter stars=100`: only **two** rows. The log shows why:
 
-```text
+```console
 $ cat searchd.log
 GET /v1/_ping
 GET /v1/search?q=alpine&n=25
@@ -295,7 +295,7 @@ Give each machine its own token with the least access it needs: Read for a serve
 
 Logging in to Docker Hub needs an account, so the mechanics are shown against the stand-in, which also answers `/v2/` and accepts `lab-user` with the password `labpass`. `DOCKER_CONFIG` points the client at a configuration directory of its own:
 
-```text
+```console
 $ mkdir -p cfg; DOCKER_CONFIG=$PWD/cfg docker login -u lab-user -p labpass localhost:5055
 WARNING! Using --password via the CLI is insecure. Use --password-stdin.
 
@@ -308,7 +308,7 @@ Login Succeeded
 
 With `-p`, the client warns: `Using --password via the CLI is insecure`. A password on the command line is visible to every user of the machine in the process list while the command runs, and stays in your shell history.
 
-```text
+```console
 $ DOCKER_CONFIG=$PWD/cfg docker logout localhost:5055; printf 'labpass' | DOCKER_CONFIG=$PWD/cfg docker login -u lab-user --password-stdin localhost:5055; cat cfg/config.json; echo
 Removing login credentials for localhost:5055
 
@@ -328,14 +328,14 @@ Login Succeeded
 
 `--password-stdin` reads it from standard input instead: "Using `STDIN` prevents the password from ending up in the shell's history, or log-files" (from the docs). The second warning matters as much: with no credential helper configured, the login lands in `config.json`, under the registry's address:
 
-```text
+```console
 $ jq -r '.auths["localhost:5055"].auth' cfg/config.json | base64 -d; echo
 lab-user:labpass
 ```
 
 `auth` is only **base64**, not encryption: `lab-user:labpass`. "If you don't configure a credential store, Docker stores credentials in the `config.json` file in a base64-encoded format. This method is less secure than configuring and using a credential store" (from the docs). "If you use Docker Desktop, credentials are automatically saved to the native keychain of your operating system" (from the docs); *TLS and authentication* in this module sets one up on Linux.
 
-```text
+```console
 $ printf 'wrong' | DOCKER_CONFIG=$PWD/cfg docker login -u lab-user --password-stdin localhost:5055; echo "exit $?"
 Error response from daemon: login attempt to http://localhost:5055/v2/ failed with status: 401 Unauthorized
 exit 1
@@ -343,7 +343,7 @@ exit 1
 
 A wrong password: `login attempt to http://localhost:5055/v2/ failed with status: 401 Unauthorized`, exit 1, and nothing is stored.
 
-```text
+```console
 $ DOCKER_CONFIG=$PWD/cfg docker logout localhost:5055; cat cfg/config.json; echo
 Removing login credentials for localhost:5055
 {
@@ -353,7 +353,7 @@ Removing login credentials for localhost:5055
 
 `docker logout` removes the entry. It doesn't contact the registry:
 
-```text
+```console
 $ grep -v search searchd.log
 GET /v2/
 GET /v2/
@@ -415,7 +415,7 @@ The registry reports yours in its responses. Reading them takes the same request
 
 ### The token
 
-```text
+```console
 $ curl -sI https://registry-1.docker.io/v2/ | grep -i -E '^(HTTP|www-authenticate|docker-distribution)'
 HTTP/2 401
 docker-distribution-api-version: registry/2.0
@@ -424,7 +424,7 @@ www-authenticate: Bearer realm="https://auth.docker.io/token",service="registry.
 
 The registry answers `/v2/` with `401` and a `www-authenticate` header: get a **Bearer** token from `realm`, `https://auth.docker.io/token`, for the `service` `registry.docker.io`.
 
-```text
+```console
 $ curl -sI https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep -i -E '^(HTTP|www-authenticate)'
 HTTP/2 401
 www-authenticate: Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:ratelimitpreview/test:pull"

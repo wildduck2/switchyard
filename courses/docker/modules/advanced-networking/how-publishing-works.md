@@ -49,14 +49,14 @@ This lesson runs everything on node1 and uses node2 as "another machine on the L
 
 Publish nginx's port 80 on port 8080 of node1:
 
-```text
+```console
 $ docker run -d --name web -p 8080:80 nginx:alpine
 5d1a2fc37659284f4ebef0c2b85c9ab05ea1bd0c0137ec358e07d29867ca5327
 ```
 
 The long line is the new container's ID. `docker port` lists what was published:
 
-```text
+```console
 $ docker port web
 80/tcp -> 0.0.0.0:8080
 80/tcp -> [::]:8080
@@ -64,7 +64,7 @@ $ docker port web
 
 Two lines for one `-p`. `-p 8080:80` names no host address, so Docker published the port on every IPv4 address (`0.0.0.0`) and on every IPv6 address (`[::]`) of node1. Each line reads *container port/protocol* `->` *host address:host port*. The difference between what was asked for and what was done is in `docker inspect`:
 
-```text
+```console
 $ docker inspect -f '{{json .HostConfig.PortBindings}}' web
 {"80/tcp":[{"HostIp":"","HostPort":"8080"}]}
 $ docker inspect -f '{{json .NetworkSettings.Ports}}' web
@@ -73,14 +73,14 @@ $ docker inspect -f '{{json .NetworkSettings.Ports}}' web
 
 `HostConfig.PortBindings` is the request, stored as you typed it: container port `80/tcp`, host address empty, host port `8080`. `NetworkSettings.Ports` is the result, one entry per binding the Engine made. The container has an address on the default bridge, and the rules below point at it:
 
-```text
+```console
 $ docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' web
 172.17.0.2
 ```
 
 Ask for the page from node2 and look at nginx's log. Every command in this lesson reads the client's address with the same pipeline: `docker logs web` prints nginx's access log, `2>/dev/null` hides nginx's start-up messages (it writes them to standard error), `grep HTTP` keeps the request lines, and `cut -d' ' -f1` keeps the first field, the client's address:
 
-```text
+```console
 $ ssh node2 "curl -sI node1:8080 | head -1"
 HTTP/1.1 200 OK
 $ docker logs web 2>/dev/null | grep HTTP | cut -d' ' -f1

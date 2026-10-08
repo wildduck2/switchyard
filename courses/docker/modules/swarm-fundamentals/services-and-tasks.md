@@ -43,7 +43,7 @@ resources:
 
 `docker run` starts one container on one Engine and then forgets about it. On a swarm you create a **service** on a manager, and the swarm keeps it running. Every task in this lesson starts from the three-node swarm of *Build a swarm*:
 
-```text
+```console
 $ docker service create --name web --replicas 3 --publish 8080:80 nginx:alpine | uniq
 85yd81nj7fo7bwks1zxosz255
 overall progress: 0 out of 3 tasks
@@ -69,7 +69,7 @@ That last point has a sharp edge: a service whose tasks keep failing **never** c
 
 The two commands you will run most:
 
-```text
+```console
 $ docker service ls; docker service ps web
 ID             NAME      MODE         REPLICAS   IMAGE          PORTS
 85yd81nj7fo7   web       replicated   3/3        nginx:alpine   *:8080->80/tcp

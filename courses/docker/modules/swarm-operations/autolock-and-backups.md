@@ -40,7 +40,7 @@ resources:
 
 Everything a swarm knows lives under `/var/lib/docker/swarm` on each node. On node1, the only manager of a fresh swarm:
 
-```text
+```console
 $ cd /var/lib/docker/swarm && ls -l; find . -type f | sort; du -sh .; cat docker-state.json; echo; cat state.json; echo; ssh -n node2 'ls /var/lib/docker/swarm /var/lib/docker/swarm/worker'
 total 20
 drwxr-xr-x    2 root     root          4096 Oct  5 21:22 certificates
@@ -106,7 +106,7 @@ func (fp *filePipeline) alloc() (f *fileutil.LockedFile, err error) {
 
 ## The Raft log is encrypted
 
-```text
+```console
 $ cd /var/lib/docker/swarm/certificates && sed -n '1,/^$/p' swarm-node.key | cut -c1-40; printf labpass | docker secret create pw - >/dev/null; sleep 2; grep -rc labpass /var/lib/docker/swarm/raft; ls /var/lib/docker/swarm/raft/*
 -----BEGIN PRIVATE KEY-----
 kek-version: 0
@@ -149,7 +149,7 @@ func encodePEMHeaderValue(headerValue []byte, kek []byte, fips bool) (string, er
 
 ## Autolock
 
-```text
+```console
 $ docker swarm update --autolock=true; docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}'; sed -n '1,/^$/p' /var/lib/docker/swarm/certificates/swarm-node.key | cut -c1-40; docker swarm unlock-key; docker swarm unlock-key -q > /root/lab/swarm/unlock.key; wc -c < /root/lab/swarm/unlock.key
 Swarm updated.
 To unlock a swarm manager after it restarts, run the `docker swarm unlock`
@@ -203,7 +203,7 @@ From the docs: "Store the key in a safe place, such as in a password manager." W
 
 A service, three managers, then node1's engine restarted:
 
-```text
+```console
 $ docker service create --detach=false -q --name web --replicas 3 --replicas-max-per-node 1 nginx:alpine >/dev/null; docker node promote node2 node3 >/dev/null; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker node ls; docker service ls; docker ps -a --format '{{.Names}} {{.Status}}' | sed 's/\.[a-z0-9]\{25\} / /'; sleep 15; ssh -n node2 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'"; ssh -n node2 "docker service ps -f desired-state=running --format '{{.Name}} {{.Node}} {{.CurrentState}}' web"
 locked
 Error response from daemon: Swarm is encrypted and needs to be unlocked before it can be used. Please use "docker swarm unlock" to unlock it.
@@ -224,7 +224,7 @@ web.3 node3 Running 24 seconds ago
 
 Unlock it:
 
-```text
+```console
 $ echo SWMKEY-1-wrong | docker swarm unlock; echo 'SWMKEY-1-AAAA…' | docker swarm unlock; docker swarm unlock < /root/lab/swarm/unlock.key; echo "exit $?"; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm unlock < /root/lab/swarm/unlock.key; sleep 10; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker ps --format '{{.Names}} {{.Status}}' | sed 's/\.[a-z0-9]\{25\} / /'
 Error response from daemon: invalid key string
 Error response from daemon: swarm could not be unlocked: invalid key provided
@@ -321,7 +321,7 @@ explain: Autolock protects the data at rest, by encrypting the keys on disk with
 
 The docs advise rotating the unlock key on a schedule. A manager that is down during the rotation is the interesting case: node3 is stopped first.
 
-```text
+```console
 $ ssh -n node3 sandbox-dockerd stop; until [ "$(docker node inspect -f '{{.ManagerStatus.Reachability}}' node3)" = unreachable ]; do sleep 1; done; docker swarm unlock-key --rotate; docker swarm unlock-key -q > /root/lab/swarm/unlock2.key; cmp -s /root/lab/swarm/unlock.key /root/lab/swarm/unlock2.key || echo 'the key changed'; ssh -n node3 sandbox-dockerd start >/dev/null; ssh -n node3 docker info -f '{{.Swarm.LocalNodeState}}'; ssh node3 docker swarm unlock < /root/lab/swarm/unlock2.key; ssh node3 docker swarm unlock < /root/lab/swarm/unlock.key; echo "exit $?"; ssh -n node3 docker info -f '{{.Swarm.LocalNodeState}}'
 Successfully rotated manager unlock key.
 To unlock a swarm manager after it restarts, run the `docker swarm unlock`
@@ -383,7 +383,7 @@ From the docs:
 
 And a manager that was up during the rotation:
 
-```text
+```console
 $ sleep 20; ssh -n node2 sandbox-dockerd restart >/dev/null; ssh node2 docker swarm unlock < /root/lab/swarm/unlock.key; ssh node2 docker swarm unlock < /root/lab/swarm/unlock2.key; echo "exit $?"; ssh -n node2 docker info -f '{{.Swarm.LocalNodeState}}'
 Error response from daemon: swarm could not be unlocked: invalid key provided
 exit 0
@@ -397,7 +397,7 @@ If the key was rotated after a manager went down and nobody kept the old one, th
 
 ## Turning autolock off
 
-```text
+```console
 $ docker swarm update --autolock=false; docker swarm unlock-key; sed -n '1,/^$/p' /var/lib/docker/swarm/certificates/swarm-node.key | cut -c1-40; sleep 5; sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm update --autolock=true >/dev/null; docker swarm unlock-key -q > /root/lab/swarm/unlock3.key; cmp -s /root/lab/swarm/unlock2.key /root/lab/swarm/unlock3.key || echo 'a new key, not the last one'
 Swarm updated.
 no unlock key is set
@@ -430,7 +430,7 @@ From the docs: "Keep the unlock key around for a short time after disabling auto
 
 From the admin guide: back up "using any manager", with Docker **stopped** on it, "so that no data is being changed during the backup", and "Back up the entire `/var/lib/docker/swarm` directory." With three managers, stop one that is not the leader, and the other two keep a quorum meanwhile. A service, `ledger`, is created first, so that the backup has something to restore later:
 
-```text
+```console
 $ docker service create -d -q --name ledger --replicas 2 nginx:alpine >/dev/null; sleep 5; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; ssh -n node2 sandbox-dockerd stop; ssh -n node2 'tar -czf /root/swarm-backup.tar.gz -C /var/lib/docker swarm && ls -l /root/swarm-backup.tar.gz | cut -d" " -f5- && tar -tzf /root/swarm-backup.tar.gz | sort | head -20'; docker service create -d -q --name during busybox sleep infinity >/dev/null && echo 'node1 and node3 kept working'; ssh -n node2 sandbox-dockerd start >/dev/null; ssh node2 docker swarm unlock < /root/lab/swarm/unlock3.key; ssh -n node2 docker info -f '{{.Swarm.LocalNodeState}}'
 1 root     root        237213 Oct  5 21:24 /root/swarm-backup.tar.gz
 swarm/
@@ -468,7 +468,7 @@ The admin guide's procedure, in short: stop Docker on the target machine, empty 
 
 A fresh swarm of three managers, without autolock, with a service `ledger` and a secret `pw`. node2 is backed up, and then one more service, `late`, is created:
 
-```text
+```console
 $ docker info -f '{{.Swarm.Cluster.ID}}'; ssh -n node2 'sandbox-dockerd stop; tar -czf /root/swarm-backup.tar.gz -C /var/lib/docker swarm; sandbox-dockerd start >/dev/null'; docker service create -d -q --name late nginx:alpine >/dev/null; docker service ls --format '{{.Name}}'
 37unpk39l748dckjobukxhajv
 late
@@ -480,14 +480,14 @@ ledger
 
 Then the disaster: node1 and node3 are gone. node2 gets the backup:
 
-```text
+```console
 $ for n in node1 node3; do ssh -n $n sandbox-dockerd stop; done; ssh -n node2 'sandbox-dockerd stop; rm -rf /var/lib/docker/swarm; tar -xzf /root/swarm-backup.tar.gz -C /var/lib/docker; sandbox-dockerd start >/dev/null; sleep 15; docker info -f "{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}"'
 pending | rpc error: code = Unknown desc = The swarm does not have a leader. It's possible that too few managers are online. Make sure more than half of the managers are online.
 ```
 
 - **`pending`** and **`The swarm does not have a leader.`**: the restored node2 still believes in three managers, and waits for two of them. This is what `--force-new-cluster` is for:
 
-```text
+```console
 $ ssh -n node2 'docker swarm init --force-new-cluster | head -1; docker info -f "{{.Swarm.Cluster.ID}} managers={{.Swarm.Managers}}"; docker node ls --format "{{.Hostname}} {{.Status}} {{.ManagerStatus}}"; docker node inspect -f "{{.Description.Hostname}} {{.Spec.Role}}" node1 node3; docker service ls --format "{{.Name}}"; docker secret ls --format "{{.Name}}"'
 Swarm initialized: current node (u71nzy1t7kqb9hkvbgflkcpu5) is now a manager.
 37unpk39l748dckjobukxhajv managers=1
@@ -578,7 +578,7 @@ func (c *Cluster) Init(req types.InitRequest) (string, error) {
 
 The docs presume the old managers "no longer exist". If they do come back:
 
-```text
+```console
 $ for n in node1 node3; do ssh -n $n 'wc -l < /var/log/dockerd.log > /root/log.n; sandbox-dockerd start >/dev/null'; done; sleep 30; ssh -n node2 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker info -f 'managers={{.Swarm.Managers}}'; docker service ls --format '{{.Name}}'"; ssh -n node1 'tail -n +$(cat /root/log.n) /var/log/dockerd.log | grep -o "msg=\"[^\"]*" | grep -e "removed from raft" -e "worker role" -e "raft member" | sort | uniq -c'
 node1 Ready Reachable
 node2 Ready Leader
@@ -645,7 +645,7 @@ ledger
 
 From node1 now:
 
-```text
+```console
 $ ssh -n node1 "docker service ls --format '{{.Name}}'; docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'"
 ledger
 node1 Reachable
@@ -677,7 +677,7 @@ explain: Store each backup with the unlock key that was current when it was take
 
 The last lesson rebuilt a swarm from one manager with `--force-new-cluster`. With autolock, that path is closed. A fresh swarm with three managers and autolock on, then node2 and node3 stopped for good:
 
-```text
+```console
 $ for n in node2 node3; do ssh -n $n sandbox-dockerd stop; done; sleep 15; docker info -f '{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}'; docker swarm init --force-new-cluster; docker info -f '{{.Swarm.LocalNodeState}}'; ls /var/lib/docker/swarm
 active | rpc error: code = DeadlineExceeded desc = context deadline exceeded
 Error response from daemon: Swarm is encrypted and needs to be unlocked before it can be used. Please use "docker swarm unlock" to unlock it.
@@ -696,7 +696,7 @@ worker
 
 This is the bug reported in moby/moby#36852, open since 2018. Restart Docker, and try again:
 
-```text
+```console
 $ sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm init --force-new-cluster
 locked
 Error response from daemon: This node is not a swarm manager. Worker nodes can't be used to view or modify cluster state. Please run this command on a manager node or promote the current node to a manager.
@@ -707,7 +707,7 @@ Error response from daemon: This node is not a swarm manager. Worker nodes can't
 
 So unlock first. In the background this time, since it does not come back:
 
-```text
+```console
 $ s=$(date +%s); (docker swarm unlock < /root/lab/swarm/unlock.key; echo "unlock: exit $? after $(($(date +%s)-s)) s") > /root/lab/swarm/unlock.out 2>&1 & sleep 30; docker info -f '{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}'; cat /root/lab/swarm/unlock.out; echo "$(wc -c < /root/lab/swarm/unlock.out) bytes so far"
 pending | rpc error: code = Unknown desc = The swarm does not have a leader. It's possible that too few managers are online. Make sure more than half of the managers are online.
 0 bytes so far
@@ -749,7 +749,7 @@ Why it waits (from the source, `daemon/cluster/swarm.go`, the end of `UnlockSwar
 
 Bring back one more manager, unlocked with the same key:
 
-```text
+```console
 $ ssh -n node2 sandbox-dockerd start >/dev/null; ssh node2 timeout 120 docker swarm unlock < /root/lab/swarm/unlock.key; echo "node2: exit $?"; cat /root/lab/swarm/unlock.out; docker info -f '{{.Swarm.LocalNodeState}}'; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'
 node2: exit 0
 unlock: exit 0 after 45 s

@@ -51,7 +51,7 @@ A container is only a definition until a task runs it. `ctr` is containerd's deb
 
 ### Which containerd
 
-```text
+```console
 $ cat /usr/local/sbin/ctr; ls -l /var/run/docker/containerd/containerd.sock; ls /run/containerd 2>&1
 #!/bin/sh
 # dockerd runs its own containerd, with its socket under /var/run/docker. ctr looks in
@@ -69,7 +69,7 @@ s
 - **`srw-rw----`**: a Unix socket, for root only.
 - **`s`** in `/run/containerd`: only a directory for shim sockets, no `containerd.sock`. Its comment gives the reason: a socket there would make dockerd use that containerd instead of starting its own.
 
-```text
+```console
 $ ctr version | grep -v UUID; ctr namespaces ls
 Client:
   Version:  v2.3.5
@@ -99,7 +99,7 @@ It is empty now (below).
 
 With `web` running `nginx:alpine`:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr containers ls; ctr -n moby containers ls | sed "s/$id/<id>/"; ctr -n moby tasks ls | sed "s/$id/<id>/"; docker inspect -f '{{.State.Pid}}' web
 CONTAINER    IMAGE    RUNTIME
 CONTAINER                                                           IMAGE                             RUNTIME
@@ -115,7 +115,7 @@ TASK                                                                PID      STA
 
 ### What containerd stores for a Docker container
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby containers info $id | jq -c 'del(.Spec)' | sed "s/$id/<id>/g"; ctr -n moby containers info $id | jq -c '.Spec | {args: .process.args, hostname, root, namespaces: [.linux.namespaces[].type], cgroupsPath: .linux.cgroupsPath}' | sed "s/$id/<id>/g"
 {"ID":"<id>","Labels":{"com.docker/engine.bundle.path":"/var/run/docker/containerd/<id>"},"Image":"docker.io/library/nginx:alpine","Runtime":{"Name":"io.containerd.runc.v2","Options":{"type_url":"containerd.runc.v1.Options","value":"MgRydW5jOhwvdmFyL3J1bi9kb2NrZXIvcnVudGltZS1ydW5j"}},"SnapshotKey":"","Snapshotter":"","CreatedAt":"2026-10-05T17:32:41.98833255Z","UpdatedAt":"2026-10-05T17:32:41.98833255Z","Extensions":{},"SandboxID":""}
 {"args":["/docker-entrypoint.sh","nginx","-g","daemon off;"],"hostname":"e06744f86f40","root":{"path":"/var/lib/docker/rootfs/overlayfs/<id>"},"namespaces":["mount","network","time","uts","pid","ipc","cgroup"],"cgroupsPath":"/docker/<id>"}
@@ -127,14 +127,14 @@ $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby containers info $id | jq -c
 - **`"SnapshotKey":""`**, **`"Snapshotter":""`**: no snapshot. dockerd mounts the root filesystem itself and hands containerd a path: **`"root":{"path":"/var/lib/docker/rootfs/overlayfs/<id>"}`**, the mount point from *Overlay filesystems by hand*.
 - The spec: **`args`** from the image, **`hostname`** the short ID, seven **`namespaces`** including **`time`** and **`cgroup`**, and **`cgroupsPath`** **`/docker/<id>`**.
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby containers info $id | jq -r '.Runtime.Options.value' | python3 -c 'import sys, base64; print(base64.b64decode(sys.stdin.read()))'
 b'2\x04runc:\x1c/var/run/docker/runtime-runc'
 ```
 
 The options are a `containerd.runc.v1.Options` message. Decoded, **`2\x04runc`** is field 6, `binary_name`, 4 bytes, `runc`; **`:\x1c/var/run/docker/runtime-runc`** is field 7, `root`, 28 bytes ("runc root directory", from the source, containerd's `api/types/runc/options/oci.proto`). That is why `runc --root /var/run/docker/runtime-runc/moby list` finds Docker's containers (*A container from scratch*): runc's root, plus the namespace.
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby tasks ps $id; ps -o pid,ppid,args -p $(ctr -n moby tasks ps $id | awk 'NR>1 {print $1}' | tr '\n' ',' | sed 's/,$//') | cut -c1-60
 PID      INFO
 36155    -
@@ -157,7 +157,7 @@ PID      INFO
 
 With the containerd image store, Docker's images are containerd images, in `moby`:
 
-```text
+```console
 $ ctr -n moby images ls | tr -s ' ' | cut -d' ' -f1-5; ctr -n moby images ls -q
 REF TYPE DIGEST SIZE PLATFORMS
 docker.io/library/alpine:3.22 application/vnd.oci.image.index.v1+json sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 3.9 MiB
@@ -174,7 +174,7 @@ docker.io/library/nginx:alpine
 - **`SIZE`**: **`25.0 MiB`** for nginx, as containerd computes it from the content it holds.
 - **`images ls -q`**: only the names.
 
-```text
+```console
 $ ctr -n moby content ls | wc -l; for i in alpine:3.22 nginx:alpine; do docker run --rm $i cat /etc/alpine-release; done
 32
 3.22.6
@@ -184,7 +184,7 @@ $ ctr -n moby content ls | wc -l; for i in alpine:3.22 nginx:alpine; do docker r
 - **`32`** lines: a header and **31** blobs in `moby`'s content store, indexes, manifests, configs, layers and attestations. [[storage]] reads them blob by blob in *Storage drivers and snapshotters*.
 - **`3.22.6`** and **`3.24.2`**: `alpine:3.22` and `nginx:alpine` are built on different Alpine releases.
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby snapshots tree | sed "s/$id/<id>/g"; ctr -n moby snapshots ls | wc -l
  sha256:1b349a3334531b575b01d409540dd8aca14ef29abddacd50f36643d7c949db4b
   \_ sha256:987888117df6d1331c8d6fc1f83878533473f1f79684e32d6cf660dd880ded7c
@@ -206,7 +206,7 @@ $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby snapshots tree | sed "s/$id
 - **`sha256:5fd52269…`** and **`sha256:9fd9b324…`** alone: `busybox` and `alpine:3.22`, one layer each. Since nginx's base is a different Alpine (3.24.2), no snapshot is shared; two images on the same base layer would share its snapshot.
 - **`13`**: a header and 12 snapshots, 8 + 1 + 1 + 2.
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby snapshots usage | grep -E "KEY|$id" | sed "s/$id/<id>/g"; ctr -n moby snapshots mounts /tmp/x $id | sed "s/$id/<id>/g; s|/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots|\$S|g"
 KEY                                                                     SIZE     INODES
 <id>        80.0 KiB 15
@@ -217,7 +217,7 @@ mount -t overlay overlay /tmp/x -o workdir=$S/4833/work,upperdir=$S/4833/fs,lowe
 - **`snapshots usage`**: **`80.0 KiB`** and **15** inodes in the container's writable layer, what nginx wrote since it started; **`20.0 KiB`** and **11** in `-init`.
 - **`snapshots mounts`** prints the mount command for a snapshot without running it: **`upperdir=$S/4833/fs`** and **`workdir`** from the container's snapshot, then **`lowerdir`** with **nine** directories, `-init` (**4832**) first and nginx's base layer (**1870**) last, plus **`index=off`**.
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby leases ls | sed "s/$id/<id>/" | tr -s ' '; ctr -n moby_history content ls | wc -l
 ID CREATED AT LABELS
 <id> 2026-10-05T17:32:41Z -
@@ -246,7 +246,7 @@ explain: "A container can exist without a task. `ctr run` creates both; `ctr con
 
 `ctr events` prints every event containerd publishes. During `docker run` and `docker stop` of `web`:
 
-```text
+```console
 $ timeout 15 ctr events > /root/lab/ev.txt & sleep 1; docker run -d --name web nginx:alpine > /dev/null; sleep 2; docker stop web > /dev/null; wait; id=$(docker inspect -f '{{.Id}}' web); awk '{print $5, $6}' /root/lab/ev.txt | sed "s/$id/<id>/g"
 moby /snapshot/prepare
 moby /snapshot/commit
@@ -267,7 +267,7 @@ In order:
 4. **`/tasks/create`** and **`/tasks/start`**: dockerd's network setup happens between them (*The OCI specs, by hand*).
 5. **`/tasks/exit`**, **`/tasks/delete`**, **`/containers/delete`**: after `docker stop`, the process exited, then dockerd deleted the task and the container record.
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); grep /tasks/exit /root/lab/ev.txt | cut -d' ' -f6- | sed "s/$id/<id>/g"; ctr -n moby containers ls | wc -l; ctr -n moby leases ls | grep -c $id
 /tasks/exit {"container_id":"<id>","id":"<id>","pid":34741,"exited_at":{"seconds":1791221510,"nanos":655931471}}
 1
@@ -282,7 +282,7 @@ $ id=$(docker inspect -f '{{.Id}}' web); grep /tasks/exit /root/lab/ev.txt | cut
 
 dockerd follows containers through these events. Kill a task through containerd, so that Docker never sends a signal:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); sleep 1; since=$(date +%s); ctr -n moby tasks kill -s KILL $id; sleep 1; docker ps -a --format '{{.Names}} {{.Status}}'; docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' web; docker events --since $since --until $(date +%s) --filter container=$id --format '{{.Action}}'
 web Exited (137) Less than a second ago
 137 false
@@ -294,7 +294,7 @@ die
 
 Pausing works the same way:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); docker start web > /dev/null; ctr -n moby tasks pause $id; sleep 1; docker ps --format '{{.Names}} {{.Status}}'; docker inspect -f '{{.State.Status}} {{.State.Paused}}' web; docker unpause web; ctr -n moby tasks ls | sed "s/$id/<id>/" | tr -s ' '
 web Up 1 second (Paused)
 paused true
@@ -308,7 +308,7 @@ TASK PID STATUS
 
 Deleting under a running container is refused at both levels:
 
-```text
+```console
 $ id=$(docker inspect -f '{{.Id}}' web); ctr -n moby tasks rm $id 2>&1 | sed "s/$id/<id>/g"; ctr -n moby containers rm $id 2>&1 | sed "s/$id/<id>/g"; docker ps --format '{{.Names}} {{.Status}}'
 time="2026-10-05T17:32:05Z" level=error msg="unable to delete <id>" error="task must be stopped before deletion: running: failed precondition"
 ctr: task must be stopped before deletion: running: failed precondition
@@ -323,7 +323,7 @@ web Up 1 second
 
 A restart policy reacts to a kill from below as to any other exit:
 
-```text
+```console
 $ docker run -d --name keeper --restart always alpine:3.22 sleep 3000 > /dev/null; sleep 1; id=$(docker inspect -f '{{.Id}}' keeper); since=$(date +%s); ctr -n moby tasks kill -s KILL $id; sleep 2; docker inspect -f '{{.State.Status}} {{.RestartCount}}' keeper; docker events --since $since --until $(date +%s) --filter container=$id --format '{{.Action}}'; docker rm -f -v keeper > /dev/null
 running 1
 die
@@ -375,7 +375,7 @@ solution: ctr -n moby tasks kill -s KILL $(docker inspect -f '{{.Id}}' web)
 
 A namespace of your own is invisible to Docker. It starts empty, and rather than pulling, `docker save` hands over what Docker already has:
 
-```text
+```console
 $ ctr -n lab images ls; docker save alpine:3.22 | ctr -n lab images import -; ctr -n lab images ls | tr -s ' ' | cut -d' ' -f1,2,4,5; ctr namespaces ls
 REF TYPE DIGEST SIZE PLATFORMS LABELS
 docker.io/library/alpine:3.22           	saved
@@ -394,7 +394,7 @@ moby_history
 - **`total: 0.0 B`**: nothing was written. The blobs are already in the content store, and "Underlying image content is still shared via content addresses but image names and metadata are separate per namespace" (from the docs).
 - **`lab`** in `ctr namespaces ls`: created on first use.
 
-```text
+```console
 $ ctr -n lab run -d --null-io docker.io/library/alpine:3.22 hello sleep 3000; ctr -n lab tasks ls; ctr -n lab containers ls; docker ps -a --format '{{.Names}}' | wc -l
 TASK     PID      STATUS
 hello    35500    RUNNING
@@ -408,7 +408,7 @@ hello        docker.io/library/alpine:3.22    io.containerd.runc.v2
 - **`hello 35500 RUNNING`**: a task and a container named **`hello`**: in `ctr`, the ID is whatever you choose.
 - **`0`**: `docker ps -a` lists nothing.
 
-```text
+```console
 $ P=$(ctr -n lab tasks ls | awk '$1=="hello"{print $2}'); ps -o pid,ppid,args -p $P,$(ps -o ppid= -p $P); cat /proc/$P/cgroup; ctr -n lab containers info hello | jq -c '{Image, Snapshotter, SnapshotKey, Runtime: .Runtime.Name, Labels}'; grep lab/hello /proc/mounts | cut -d' ' -f1-3
   PID  PPID COMMAND
 35500 35476 sleep 3000
@@ -424,7 +424,7 @@ overlay /run/docker/containerd/daemon/io.containerd.runtime.v2.task/lab/hello/ro
 - **`"io.containerd.image.config.stop-signal":"SIGTERM"`**: the image's stop signal, kept as a label on the container.
 - **`overlay /run/docker/containerd/daemon/io.containerd.runtime.v2.task/lab/hello/rootfs`**: containerd mounted it inside the task's bundle directory.
 
-```text
+```console
 $ ctr -n lab containers info hello | jq -c '.Spec | {args: .process.args, hostname, root, namespaces: [.linux.namespaces[].type], cgroupsPath: .linux.cgroupsPath, caps: .process.capabilities.bounding | length, seccomp: (.linux.seccomp != null)}'; ctr -n lab containers info hello | jq -r '.Spec.mounts[].destination' | tr '\n' ' '; echo
 {"args":["sleep","3000"],"hostname":null,"root":{"path":"rootfs"},"namespaces":["pid","ipc","uts","mount","network"],"cgroupsPath":"/lab/hello","caps":14,"seccomp":false}
 /proc /dev /dev/pts /dev/shm /dev/mqueue /sys /run
@@ -439,7 +439,7 @@ containerd's own defaults, against Docker's above:
 - **`"seccomp":false`**: no seccomp profile. `ctr run --seccomp` adds containerd's default.
 - Mounts **`/proc /dev /dev/pts /dev/shm /dev/mqueue /sys /run`**: the runtime's basics, and no `/etc/hosts`, `/etc/hostname` or `/etc/resolv.conf` mounts.
 
-```text
+```console
 $ ctr -n lab tasks exec --exec-id look hello sh -c 'ip route | wc -l; ip -o link | cut -d" " -f2 | head -3; hostname; ls -l /etc/hosts /etc/resolv.conf /etc/hostname'
 0
 lo:
@@ -457,7 +457,7 @@ ls: /etc/resolv.conf: No such file or directory
 - **`node1`**: no hostname was set, so the new UTS namespace kept the node's.
 - **`ls: /etc/resolv.conf: No such file or directory`**, and **`/etc/hostname`** and **`/etc/hosts`** from the image (dated **Mar 25 2025**): nothing writes them. Docker's `-init` layer and bind mounts do that for its containers.
 
-```text
+```console
 $ ctr -n lab tasks exec --exec-id look hello true; ctr -n lab tasks exec --exec-id look hello sleep 30 & sleep 1; ctr -n lab tasks exec --exec-id look hello true; echo "exit $?"; ctr -n lab tasks ps hello; kill %1
 ctr: id look: already exists
 exit 1
@@ -470,7 +470,7 @@ PID      INFO
 - **`ctr: id look: already exists`**, exit **1**: while `look` runs `sleep 30`, the same ID is refused.
 - **`exec_id:"look"`** in `ctr tasks ps`: exec processes are listed with their ID.
 
-```text
+```console
 $ ctr -n lab run -d --log-uri file:///root/lab/talker.log --memory-limit 67108864 docker.io/library/alpine:3.22 talker sh -c 'echo hello from ctr; echo to stderr >&2; sleep 3000'; sleep 1; cat /root/lab/talker.log; cat /sys/fs/cgroup/lab/talker/memory.max /sys/fs/cgroup/lab/talker/memory.swap.max
 hello from ctr
 to stderr
@@ -482,7 +482,7 @@ max
 - **`hello from ctr`**, **`to stderr`**: both lines in one file.
 - **`67108864`**: `--memory-limit` set `memory.max` to 64 MiB. **`max`**: and nothing else. `docker run -m` also limits swap (*Cgroups by hand*); `ctr` does not.
 
-```text
+```console
 $ ctr -n lab run -d docker.io/library/alpine:3.22 chatty sh -c 'echo first; sleep 2; echo second; sleep 3000'; echo "ctr exit $?"; sleep 3; ctr -n lab tasks ls
 first
 ctr exit 0
@@ -530,7 +530,7 @@ solution: |
 
 ### Cleaning up a namespace
 
-```text
+```console
 $ ctr namespaces rm lab; echo "exit $?"
 time="2026-10-05T17:32:14Z" level=error msg="unable to delete lab" error="namespace \"lab\" must be empty, but it still has images, blobs, containers, snapshots on \"overlayfs\" snapshotter: failed precondition"
 ctr: unable to delete lab: namespace "lab" must be empty, but it still has images, blobs, containers, snapshots on "overlayfs" snapshotter: failed precondition
@@ -539,7 +539,7 @@ exit 1
 
 **`namespace "lab" must be empty, but it still has images, blobs, containers, snapshots on "overlayfs" snapshotter`**: a namespace goes only when nothing is left in it. **`blobs`** is listed though the content is shared: each namespace keeps its own record of the blobs it uses.
 
-```text
+```console
 $ ctr -n lab tasks rm -f hello talker chatty; ctr -n lab containers rm hello talker chatty; ctr -n lab images rm --sync docker.io/library/alpine:3.22; ctr -n lab content ls | wc -l; ctr -n lab snapshots ls | wc -l; ctr namespaces rm lab; ctr namespaces ls
 time="2026-10-05T17:32:14Z" level=warning msg="task hello exit with non-zero exit code 137"
 time="2026-10-05T17:32:14Z" level=warning msg="task talker exit with non-zero exit code 137"

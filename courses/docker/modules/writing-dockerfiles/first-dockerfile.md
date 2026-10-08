@@ -42,7 +42,7 @@ In [[images-and-registries]] you made an image by hand: run a container, change 
 
 The command that reads it is `docker build`:
 
-```text
+```console
 $ docker version -f 'client {{.Client.Version}}, engine {{.Server.Version}}'; docker buildx version; docker build --help | sed -n 1,6p
 client 29.8.1, engine 29.8.1
 github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
@@ -62,7 +62,7 @@ Aliases:
 
 A project folder with a script and a Dockerfile:
 
-```text
+```console
 $ cat Dockerfile; ls; wc -c Dockerfile app.sh
 FROM alpine:3.22
 WORKDIR /app
@@ -86,7 +86,7 @@ app.sh
 
 ## Build it
 
-```text
+```console
 $ docker build --progress=plain -t hello-img:1.0 .
 #0 building with "default" instance using docker driver
 

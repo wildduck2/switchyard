@@ -126,7 +126,7 @@ A `restart:` key per service works like `docker run --restart`, and `restart: un
 `exec` and `run` both take `-T`, whose long spelling is `--no-tty`. Scripts carry it everywhere,
 and on this Compose it changes nothing - because it is already on:
 
-```text
+```console
 $ docker compose exec --help | grep -A2 no-tty
   -T, --no-tty            Disable pseudo-TTY allocation. By default
                           'docker compose exec' allocates a TTY. (default
@@ -137,7 +137,7 @@ Those three lines contradict each other: the prose says a TTY is allocated by de
 `(default true)` sits on the flag whose job is to stop that. The flag's default is the one telling
 the truth. With and without it, the bytes coming back are identical:
 
-```text
+```console
 $ docker compose exec web echo hello | od -c | head -1
 0000000   h   e   l   l   o  \n
 $ docker compose exec -T web echo hello | od -c | head -1
@@ -147,7 +147,7 @@ $ docker compose exec -T web echo hello | od -c | head -1
 To see what the flag is actually about, turn it off by hand. From an interactive shell - stdin a
 terminal - a pseudo-TTY is allocated, and a terminal ends its lines with CRLF:
 
-```text
+```console
 $ docker compose exec --no-tty=false web echo hello | od -c | head -1
 0000000   h   e   l   l   o  \r  \n
 ```
@@ -159,7 +159,7 @@ by default; now it is insurance, and costs nothing.
 The other half is why the default changed. A pseudo-TTY needs a terminal on stdin to attach to,
 and in a script there is none - so the same command that worked above fails:
 
-```text
+```console
 $ docker compose exec --no-tty=false web echo hello; echo "exit=$?"
 cannot attach stdin to a TTY-enabled container because stdin is not a terminal
 exit=1
