@@ -2,7 +2,7 @@
 id: tags-and-labels-with-metadata
 title: Tags and labels with metadata-action
 summary: "A release gets several tags, a branch build gets others, and a pull request gets none that anyone deploys. metadata-action works them out from the event that started the workflow, and adds the OCI labels and annotations that say where an image came from. Learn its tag types and their order, semver tags and when latest is added, labels and annotations and the level an annotation lands on, how to pass all of it to build-push-action or Bake, and how to run a workflow for a tag or a pull request with act."
-minutes: 30
+minutes: 32
 objectives:
   - Turn branch pushes, tag pushes, pull requests and schedules into image tags with metadata-action's tag types
   - Make semver tags from a Git tag, and know when latest is added and when it is not
@@ -146,6 +146,21 @@ options:
 explain: "The default tags include `type=ref,event=tag`, which makes the tag as it is, and `latest=auto` adds `latest` for it, pre-release or not. `type=semver` would have left `latest` alone."
 ```
 
+```quiz
+id: meta-latest-rc-trap
+question: "With `flavor: latest=auto` (the default) and the default `tags`, you push the Git tag `v2.0.0-rc.1`. Where does `latest` end up?"
+options:
+  - text: "On the release candidate - `type=semver` correctly adds no `latest` for a pre-release, but `type=ref,event=tag` is in the default set and it does"
+    correct: true
+  - text: "Unmoved, because `latest=auto` skips pre-releases"
+    why: "It skips them for the semver type only. The default tag set has another type that does not."
+  - text: "Unmoved, because `latest` follows the default branch rather than tags"
+    why: "Reversed: a push to `main` never moves `latest` in `auto` mode; tag pushes are exactly what does."
+  - text: "On the release candidate, and `v2.0` and `v2` are created too"
+    why: "A pre-release gets only the full version from any pattern, so `2.0` and `2` are not made - they would promise a release."
+explain: "The fix is to stop guessing: `latest=false`, then `type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}` - the `contains('-')` being what excludes a pre-release. While you are there, `0.x` is unstable by semver's own rules, so the `{{major}}` line deserves an `enable` that drops `v0.` tags too."
+```
+
 ## Labels and annotations
 
 The `labels` output holds the OCI labels, filled from the repository and the run:
@@ -216,6 +231,21 @@ The annotation is in the manifest, the label is in the config, and neither appea
 ```console
   manifest annotations: ["org.opencontainers.image.description"]
   config labels:        ["org.opencontainers.image.version"]
+```
+
+```quiz
+id: meta-label-vs-annotation-doc
+question: "One build sets `--label org.opencontainers.image.version=9.9.9` and `--annotation org.opencontainers.image.description=…`. Where does each land?"
+options:
+  - text: "The label in the image config, read back by `imagetools inspect --format '{{json .Image.Config.Labels}}'`; the annotation in the manifest, read back by `inspect --raw` - and neither appears in the other document"
+    correct: true
+  - text: "Both in the manifest's `annotations`, since Buildx normalizes labels into annotations on push"
+    why: "The two reads show disjoint sets: one key in the config, the other in the manifest."
+  - text: "Both in the config, with annotations being a newer name for the same field"
+    why: "They are different OCI fields in different documents, which is the whole reason both flags exist."
+  - text: "The label in the manifest and the annotation in the index"
+    why: "Reversed for the label, and the annotation goes on the manifest by default - the index only with `manifest,index`."
+explain: "These are the same two flags that `build-push-action` feeds from metadata-action's `labels` and `annotations` outputs, which is why a workflow can set a description that no registry page shows: the annotation is on the platform manifest and the page reads the index. `manifest,index` **adds** the index copy - it does not move anything off the manifests."
 ```
 
 ### The level, on a real index
