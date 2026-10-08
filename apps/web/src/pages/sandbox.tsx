@@ -49,6 +49,8 @@ export function SandboxPage() {
   // connect steps said nothing the steps did not.
   const busy = s.sandbox.phase === "resetting" || s.sandbox.phase === "starting" || s.sandbox.phase === "building"
   const showTerminal = sb.ready || (s.status === "connected" && busy)
+  // while the dock is streaming the runner's log, the card's copy of it is the same lines twice
+  const streaming = showTerminal && !sb.ready
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-3">
@@ -151,7 +153,7 @@ export function SandboxPage() {
               )}
             </>
           )}
-          {s.logs.length > 0 && (
+          {s.logs.length > 0 && !streaming && (
             <details className="text-sm">
               <summary className="cursor-pointer text-muted-foreground">Runner log</summary>
               <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
