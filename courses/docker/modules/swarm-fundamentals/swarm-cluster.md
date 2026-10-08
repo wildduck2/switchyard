@@ -2,10 +2,11 @@
 id: swarm-cluster
 title: Build a swarm
 summary: "Everything so far ran on one Docker Engine, and if that machine dies, so does the app. Swarm mode, built into every Engine, joins several of them into one cluster that keeps services running across machines. Build a three-node swarm with one manager and two workers, and read everything the init creates: the address it advertises, the networks and ports, the state on disk, the certificates of the swarm's own CA, and the join tokens with their two parts. Then rotate a token, and remove a node that left."
-minutes: 30
+minutes: 35
 objectives:
   - Explain what an orchestrator adds to a single Engine, and size managers for a quorum
   - Create a swarm with `docker swarm init`, and know how the address it advertises is chosen and when `--advertise-addr` is needed
+  - Separate the address a manager advertises from the one it binds with `--listen-addr`, and know where the advertised port comes from and when a worker's listen address starts to matter
   - Read what swarm mode creates on a manager, from the `docker info` settings and the ingress and docker_gwbridge networks to ports 2377, 7946 and 4789, the state in /var/lib/docker/swarm and the node certificates
   - Explain the two parts of a join token, join workers with it, and rotate it
   - List and inspect nodes, and leave a swarm and remove the nodes that left
@@ -162,6 +163,106 @@ The daemon looks at every interface (from the source, moby `daemon/cluster/liste
 - The sandbox nodes are containers, so their `eth0` is a `veth`, not a `device`. With no device found, the daemon falls back to a second search over every interface that skips the subnets Docker itself manages, such as `docker0`'s `172.17.0.0/16`.
 
 On a real server with two network cards, a VPN or a second address, you always pass `--advertise-addr`, with an address or an interface name: `--advertise-addr 192.168.1.10` or `--advertise-addr eth1`.
+
+### The other address: `--listen-addr`
+
+`--advertise-addr` is the address the *other* nodes are told to use. `--listen-addr` is the one the
+manager actually binds. They are separate flags with separate defaults:
+
+```text
+$ docker swarm init --help | grep -A2 -- '--listen-addr'
+      --listen-addr node-addr                  Listen address (format:
+                                               "<ip|interface>[:port]")
+                                               (default 0.0.0.0:2377)
+```
+
+Left alone it binds every address on port 2377:
+
+```text
+$ docker swarm init --advertise-addr 172.19.0.3
+$ netstat -ltn | grep 2377
+tcp        0      0 :::2377                 :::*                    LISTEN
+$ docker node inspect self -f '{{.ManagerStatus.Addr}}'
+172.19.0.3:2377
+```
+
+Narrow it and the two part company. This manager binds loopback only, and goes on advertising the
+address other nodes are told to reach:
+
+```text
+$ docker swarm init --advertise-addr 172.19.0.3 --listen-addr 127.0.0.1:2377
+$ netstat -ltn | grep 2377
+tcp        0      0 127.0.0.1:2377          0.0.0.0:*               LISTEN
+$ docker node inspect self -f '{{.ManagerStatus.Addr}}'
+172.19.0.3:2377
+```
+
+Nothing complains. A one-node swarm works perfectly, and every join from another machine fails:
+`172.19.0.3:2377` is where they knock, `127.0.0.1:2377` is where the manager listens. The ports can
+disagree in the same quiet way:
+
+```text
+$ docker swarm init --advertise-addr 172.19.0.3:2377 --listen-addr 172.19.0.3:7777
+$ netstat -ltn | grep -E '2377|7777'
+tcp        0      0 172.19.0.3:7777         0.0.0.0:*               LISTEN
+$ docker node inspect self -f '{{.ManagerStatus.Addr}}'
+172.19.0.3:2377
+```
+
+An interface name works here too, and resolves to that interface's address:
+
+```text
+$ docker swarm init --advertise-addr 172.19.0.3 --listen-addr eth0
+$ netstat -ltn | grep 2377
+tcp        0      0 172.19.0.3:2377         0.0.0.0:*               LISTEN
+```
+
+Where the advertised **port** comes from is worth pinning down, because it is not simply always
+2377. Give `--advertise-addr` a port and that port is advertised; leave the port off and it is
+taken from `--listen-addr`. The runs above agree: a bare `--advertise-addr 172.19.0.3` with the
+default listen address advertised `:2377`, and so did the same flag against
+`--listen-addr 127.0.0.1:2377`, while an explicit `--advertise-addr 172.19.0.3:2377` kept `:2377`
+even though the manager was listening on `7777`.
+
+The refusals split the CLI from the daemon, as they do elsewhere:
+
+```text
+$ docker swarm init --advertise-addr 172.19.0.3 --listen-addr 1.2.3.4:2377; echo "exit=$?"
+Error response from daemon: manager stopped: failed to listen on remote API address: listen tcp 1.2.3.4:2377: bind: cannot assign requested address
+exit=1
+$ docker swarm init --advertise-addr 172.19.0.3 --listen-addr nosuchif; echo "exit=$?"
+Error response from daemon: listen address must be an IP address or network interface (with optional port number)
+exit=1
+$ docker swarm init --advertise-addr 172.19.0.3 --listen-addr 172.19.0.3:notaport; echo "exit=$?"
+invalid argument "172.19.0.3:notaport" for "--listen-addr" flag: parse "tcp://172.19.0.3:notaport": invalid port ":notaport" after host
+exit=125
+```
+
+An address that is not on the machine reaches the daemon, which tries to bind it and fails with the
+kernel's own `cannot assign requested address`, exit **1**. A port that is not a number never
+leaves the CLI: exit **125**.
+
+#### A worker's listen address waits for a promotion
+
+`docker swarm join` takes `--listen-addr` as well, and on a worker it does nothing whatsoever -
+until the day that worker becomes a manager:
+
+```text
+$ docker swarm join --advertise-addr 172.19.0.4 --listen-addr 172.19.0.4:7777 --token <worker-token> 172.19.0.3:2377
+This node joined a swarm as a worker.
+$ netstat -ltn | grep -E '2377|7777'
+$ docker node promote node2
+Node node2 promoted to a manager in the swarm.
+$ netstat -ltn | grep -E '2377|7777'
+tcp        0      0 172.19.0.4:7777         0.0.0.0:*               LISTEN
+$ docker node inspect node2 -f '{{.ManagerStatus.Addr}}'
+172.19.0.4:7777
+```
+
+The first `grep` prints nothing: a worker listens on neither port. The address it was handed at
+join time is stored and applied the moment it is promoted - and since its `--advertise-addr`
+carried no port, the advertised port is the listen address's `7777`, which is the rule above seen
+from the other side.
 
 ### docker swarm init
 
