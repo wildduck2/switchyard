@@ -95,7 +95,11 @@ when it is missing.
   therefore starts after the API answers, not merely after the binary launched.
 - `TimeoutStartSec=0` removes systemd's start timeout entirely. A daemon with a large
   `/var/lib/docker` can take minutes to come up - it reads every image and container record - and
-  the default 90 seconds would kill it mid-scan and then retry, forever.
+  the default 90 seconds would kill it mid-scan. Worth following that through, because the start
+  limit two lines above does **not** rescue you from it: three failures stop the retries only if
+  they fall inside the same 60 seconds, and each of these failures takes 90. The timeouts would
+  therefore repeat for as long as the machine is up, with the daemon never finishing its scan and
+  systemd never giving up.
 - `ExecReload` is why `systemctl reload docker` sends SIGHUP.
 - `Restart=always` restarts a crashed dockerd, but three failures within 60 seconds stop the
   retries: the start limit you met in this module's daemon.json lesson. `RestartSec=2` is the pause
