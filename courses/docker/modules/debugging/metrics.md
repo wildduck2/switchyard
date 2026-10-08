@@ -2,7 +2,7 @@
 id: metrics
 title: Engine and container metrics
 summary: "`docker stats` shows one moment. Turn on the Engine's own Prometheus endpoint, read the kernel counters `docker stats` comes from, catch the OOM kills a running container hides, and run cAdvisor and Prometheus to keep every container's numbers over time."
-minutes: 16
+minutes: 28
 objectives:
   - Turn on the Engine's metrics endpoint, and know what it counts and what it does not
   - Read a container's memory, CPU, I/O and network counters from its cgroup and the stats API, and match them to `docker stats`
@@ -50,20 +50,131 @@ engine_daemon_container_states_containers{state="running"} 0
 engine_daemon_container_states_containers{state="stopped"} 1
 ```
 
+### What is actually on that endpoint
+
+Eighty-two metric families, and eleven of them are about Docker:
+
+```console
+$ curl -s localhost:9323/metrics | grep -c '^# TYPE'
+82
+$ curl -s localhost:9323/metrics | awk '/^# TYPE/ {split($3, a, "_"); print a[1]}' | sort | uniq -c
+      2 builder
+      2 containerd
+     11 engine
+      8 etcd
+     29 go
+      3 logger
+      9 process
+      2 promhttp
+     16 swarm
+```
+
+The 29 `go_*` and 9 `process_*` families come free with any Go program that uses the Prometheus client: heap, goroutines, file descriptors, CPU seconds. The 16 `swarm_*` and 8 `etcd_*` families are served on a node that has never been in a swarm, every one of them 0 - they are the manager's Raft store and its write-ahead log, waiting to mean something. That leaves eleven:
+
+```console
+$ curl -s localhost:9323/metrics | grep '^engine_' | grep -v engine_info | sed 's/[{ ].*//' | sed 's/_\(count\|sum\|bucket\)$//' | sort -u
+engine_daemon_container_actions_seconds
+engine_daemon_container_states_containers
+engine_daemon_engine_cpus_cpus
+engine_daemon_engine_memory_bytes
+engine_daemon_events_subscribers_total
+engine_daemon_events_total
+engine_daemon_health_check_start_duration_seconds
+engine_daemon_health_checks_failed_total
+engine_daemon_health_checks_total
+engine_daemon_host_info_functions_seconds
+```
+
+The eleventh is pure labels:
+
+```console
+$ curl -s localhost:9323/metrics | grep '^engine_daemon_engine_info'
+engine_daemon_engine_info{architecture="aarch64",commit="464cd50",daemon_id="2898e619-d566-4e28-bbca-caefe5df38ab",graphdriver="overlayfs",kernel="6.12.76-linuxkit",os="Alpine Linux v3.24 (containerized)",os_type="linux",os_version="3.24.2",version="29.8.1"} 1
+```
+
+A constant 1 whose labels carry the version, kernel and storage driver. Graphing it is pointless; joining to it tells you which daemons in a fleet are behind on a release, and `daemon_id` distinguishes two daemons that were given the same hostname.
+
+The gauge moves as containers do:
+
+```console
+$ docker run -d --name s1 alpine:3.22 sleep 300   # and s2, paused; and s3, which exited
+$ curl -s localhost:9323/metrics | grep '^engine_daemon_container_states'
+engine_daemon_container_states_containers{state="paused"} 1
+engine_daemon_container_states_containers{state="running"} 1
+engine_daemon_container_states_containers{state="stopped"} 1
+```
+
 | Metric | Counts |
 | --- | --- |
 | `engine_daemon_container_states_containers` | containers by state |
 | `engine_daemon_container_actions_seconds` | how long create, start, delete, commit and changes took, as a histogram; each count starts at 1, a zero recorded at startup |
+| `engine_daemon_events_total` | events the daemon sent, which is how `docker events` and every `--wait` flag are fed |
 | `engine_daemon_health_checks_total` | health checks run |
-| `engine_daemon_health_checks_failed_total` | health checks that could not run at all |
-| `engine_daemon_events_total` | events the daemon sent |
+| `engine_daemon_health_checks_failed_total` | health checks the daemon could not start at all - not checks that reported unhealthy |
+| `engine_daemon_health_check_start_duration_seconds` | how long starting a probe took, counting those that got that far |
 | `engine_daemon_engine_info` | version, kernel, OS and storage driver, as labels on a constant 1 |
-| `builder_builds_triggered_total`, `builder_builds_failed_total` | builds |
-| `swarm_*` | a swarm manager's Raft log, store and dispatcher |
+| `builder_builds_triggered_total`, `builder_builds_failed_total` | **classic** builder builds only; with BuildKit they stay at 0 |
+| `swarm_*`, `etcd_*` | a swarm manager's Raft log, store and dispatcher; present and zero everywhere else |
 
-`engine_daemon_health_checks_failed_total` does not count unhealthy results: a check that exits 1 counts in `health_checks_total` only. It counts probes that never ran, such as a `HEALTHCHECK CMD ["/nope"]` whose program is missing, logged with exit code -1.
+### Unhealthy is not failed
 
-None of these is about one container's CPU or memory; that comes from the kernel. The endpoint has no authentication either: keep it on `127.0.0.1`, or on an address only Prometheus can reach. `0.0.0.0:9323` serves it to every network the host is on.
+The two health-check counters sound like a total and a subset of it. They are not. Run a container whose check always fails, and another whose check names a program that does not exist:
+
+```console
+$ docker run -d --name h1 --health-cmd 'exit 1'  --health-interval 1s alpine:3.22 sleep 120
+$ docker run -d --name h2 --health-cmd '/nope'   --health-interval 1s alpine:3.22 sleep 120
+$ docker inspect -f '{{.Name}} {{.State.Health.Status}} exit={{(index .State.Health.Log 0).ExitCode}}' h1 h2
+/h1 unhealthy exit=1
+/h2 unhealthy exit=127
+$ curl -s localhost:9323/metrics | grep '^engine_daemon_health_checks'
+engine_daemon_health_checks_failed_total 0
+engine_daemon_health_checks_total 17
+```
+
+Both containers are unhealthy and `failed_total` is still 0. `/nope` gives 127 because `--health-cmd` runs through `/bin/sh -c`, and the shell is what reports the missing program - the probe ran and came back, which is a result, not a failure.
+
+What counts as failed is a probe the daemon could not start. Build an image whose `/bin/sh` is somewhere else, give it a shell-form check, and the exec cannot be created:
+
+```console
+$ docker inspect -f '{{.State.Health.Status}} exit={{(index .State.Health.Log 0).ExitCode}}' h4
+unhealthy exit=-1
+$ docker inspect -f '{{(index .State.Health.Log 0).Output}}' h4
+OCI runtime exec failed: exec failed: unable to start container process: exec: "/bin/sh": stat /bin/sh: no such file or directory
+$ curl -s localhost:9323/metrics | grep '^engine_daemon_health_checks'
+engine_daemon_health_checks_failed_total 6
+engine_daemon_health_checks_total 21
+```
+
+Exit code **-1** is the daemon's marker for "no exit code was reported", and those are the probes `failed_total` counts. The same image with an exec-form `HEALTHCHECK CMD ["/bin/true"]`, which needs no shell, comes up healthy and adds nothing to `failed_total`. So `failed_total` rising means your health checks are broken; containers being unhealthy does not touch it.
+
+### The build counters count the other builder
+
+```console
+$ docker build -q -t bk1 .                      # BuildKit, the default
+$ curl -s localhost:9323/metrics | grep '^builder_builds_triggered_total'
+builder_builds_triggered_total 0
+$ DOCKER_BUILDKIT=0 docker build -q -t bk2 .
+sha256:6fa6698ecb9ef0c2c05945bce6107094f1c34eb66dfa4a096960969185eb3855
+$ curl -s localhost:9323/metrics | grep '^builder_builds_triggered_total'
+builder_builds_triggered_total 1
+```
+
+BuildKit does not report to the daemon's metrics at all, so on any current Engine these two counters are flat unless something sets `DOCKER_BUILDKIT=0`. And `builder_builds_failed_total` is finer than it looks: it has eight `reason` labels, all about the Dockerfile - `dockerfile_syntax_error`, `unknown_instruction_error`, `dockerfile_empty_error`, `build_target_not_reachable_error` and so on. A classic build of `RUN exit 3` exits 3, raises `triggered_total` to 2, and leaves **every** `failed_total{reason=…}` at 0. A `RUN` that fails is not a failed build by this counter's reckoning.
+
+### What the endpoint is not
+
+```console
+$ curl -s localhost:9323/metrics | grep -c '^container_memory\|^container_cpu'
+0
+$ curl -s -o /dev/null -w '%{http_code}\n' localhost:9323/
+404
+$ ssh node3 curl -s -o /dev/null -m 3 -w '%{http_code}\n' http://node2:9323/metrics
+000
+```
+
+Not one series about a particular container's CPU or memory; that comes from the kernel, below. Nothing but `/metrics` is served - no landing page, no `/debug/pprof`. And `127.0.0.1` means what it says: node3 gets no answer, not a refusal, because the daemon never bound an address node3 can route to.
+
+The endpoint has no authentication, so that binding is the whole access control. Keep it on `127.0.0.1` and point a local Prometheus or node exporter at it; `0.0.0.0:9323` serves your daemon's version, container counts and `daemon_id` to every network the host is on.
 
 ```command
 id: engine-states
@@ -334,6 +445,8 @@ solution: |
 - **Comparing `memory.current` with MEM USAGE.** `docker stats` leaves out inactive file cache.
 - **Reloading to turn on `metrics-addr`.** It takes a restart.
 - **`metrics-addr: 0.0.0.0:9323`.** The endpoint has no authentication; keep it on loopback or a private address.
-- **Reading `health_checks_failed_total` as unhealthy checks.** It counts probes that could not run.
+- **Reading `health_checks_failed_total` as unhealthy checks.** It counts probes the daemon could not start, logged with exit code -1. A check that exits 1, or whose command is missing and so exits 127 through the shell, raises only `health_checks_total`.
+- **Alerting on `builder_builds_failed_total`.** It only sees the classic builder, so with BuildKit it stays at 0 forever; and even a classic build is only counted failed for a Dockerfile-level reason, not for a `RUN` that exited non-zero.
+- **Graphing `engine_daemon_engine_info`.** It is a constant 1. Join to its labels to find which daemons are behind on a version; `daemon_id` separates two daemons that share a hostname.
 - **Scraping `127.0.0.1` from a Prometheus on a bridge network.** That is the container's own loopback.
 ```
