@@ -12,10 +12,14 @@ Courses say which profile they need (see [authoring.md](authoring.md#sandbox-req
 
 ## Running the runner
 
+The runner is published as [`switchyard-runner`](https://www.npmjs.com/package/switchyard-runner), which is how a learner runs it — the package carries `sandboxes/` with it, so no clone is involved:
+
 ```sh
-bun run runner                                       # the app on localhost
-bun run runner --origin https://your-app.vercel.app  # also accept a deployed app
+bunx switchyard-runner                                       # the app on localhost
+bunx switchyard-runner --origin https://your-app.vercel.app  # also accept a deployed app
 ```
+
+From a checkout, `bun run runner` takes the same flags and reads the profiles in `sandboxes/` as they are, which is what you want while editing one.
 
 It needs Docker running and Bun 1.3 or newer. On start it removes nodes, caches, builders and networks left behind by an earlier run, then prints a pairing link. Open it, or paste the pairing code on the Sandbox page. Stopping it with Ctrl-C removes the sandbox.
 
@@ -182,7 +186,7 @@ Chrome asks once before a public site may talk to `127.0.0.1`. Safari blocks `ws
 The runner talks to Docker over a Unix socket, so on Windows it runs inside **WSL 2**:
 
 1. Install Docker Desktop with the WSL 2 backend and turn on integration for your distro, or install Docker Engine inside the distro.
-2. In the WSL 2 shell, install Bun, clone the repo, and run `bun install` and `bun run runner`.
+2. In the WSL 2 shell, install Bun and run `bunx switchyard-runner` (or, from a checkout, `bun install` and `bun run runner`).
 3. Open the app in a Windows browser. WSL 2 forwards `localhost` ports to Windows, so the pairing link and `127.0.0.1:4839` work as they do on macOS and Linux.
 
 The runner also finds Docker Desktop's socket on macOS and Linux, a rootless Docker socket, and `DOCKER_HOST` when it is a `unix://` or `tcp://` address.

@@ -197,7 +197,8 @@ export function SandboxPage() {
         <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="leading-6 text-muted-foreground">
           Each profile says what its sandbox can do on your machine, and nodes are capped at the profile's CPUs and memory (change with{" "}
-          <code className="font-mono">--cpus</code> and <code className="font-mono">--memory</code>). Only run the runner from a copy of this project you trust.
+          <code className="font-mono">--cpus</code> and <code className="font-mono">--memory</code>). The runner is the{" "}
+          <code className="font-mono">switchyard-runner</code> package on npm and works through your own Docker, so only run a copy you trust.
         </p>
       </section>
     </div>
