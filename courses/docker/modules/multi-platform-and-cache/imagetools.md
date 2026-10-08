@@ -2,12 +2,13 @@
 id: imagetools
 title: Manifest lists with imagetools
 summary: "`docker buildx imagetools` works on indexes in the registry itself, without pulling anything. Learn to inspect an index and each image in it, merge images built on different machines into one tag, add, drop and annotate platforms, and copy an image between repositories and registries with its digest intact."
-minutes: 30
+minutes: 34
 objectives:
   - Inspect an index and its images with `imagetools inspect`, `--raw` and `--format`
   - Merge single-platform images into one multi-platform tag with `imagetools create`
   - Add and filter platforms, and annotate an index
   - Copy an image between repositories and registries without changing its digest
+  - Build a list up platform by platform with `manifest create --amend`, and know what `manifest push --purge` removes and what it leaves in the registry
 sources:
   - title: docker buildx imagetools create
     url: https://docs.docker.com/reference/cli/docker/buildx/imagetools/create/
@@ -187,6 +188,78 @@ localhost:5000/lab/mf:amd64 is a manifest list
 `--provenance=false --sbom=false` on those builds is what makes them ordinary manifests.
 `imagetools create` has no such restriction, which is one more reason it is the command to reach
 for.
+
+#### The two flags that decide what is left behind
+
+`create` will not touch a list that already exists, and the refusal names the flag that lets it:
+
+```console
+$ docker manifest create --insecure localhost:5000/lab/mf:multi localhost:5000/lab/mf:amd64
+Created manifest list localhost:5000/lab/mf:multi
+$ docker manifest create --insecure localhost:5000/lab/mf:multi localhost:5000/lab/mf:arm64; echo "exit=$?"
+refusing to amend an existing manifest list with no --amend flag
+exit=1
+$ docker manifest create --insecure --amend localhost:5000/lab/mf:multi localhost:5000/lab/mf:arm64
+Created manifest list localhost:5000/lab/mf:multi
+$ docker manifest inspect --insecure localhost:5000/lab/mf:multi | grep -E "architecture|\"os\""
+            "architecture": "amd64",
+            "os": "linux"
+            "architecture": "arm64",
+            "os": "linux"
+```
+
+`-a, --amend  Amend an existing manifest list` - it adds to the list instead of replacing it, which
+is how a list is built up one platform at a time, perhaps as each architecture's build finishes.
+The amending `create` printed the same `Created manifest list` line as the first one, and the list
+now holds both.
+
+That "local storage" has a shape on disk worth seeing: one directory per list, one file per source
+manifest, each named after its reference with `:` and `/` flattened to `-` and `_`:
+
+```console
+$ find /root/.docker/manifests -type f | sort
+/root/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-amd64
+/root/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-arm64
+```
+
+Which is what makes `--purge` concrete - `-p, --purge  Remove the local manifest list after push`:
+
+```console
+$ docker manifest push --insecure --purge localhost:5000/lab/mf:multi
+sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
+$ find /root/.docker/manifests -type f | wc -l
+0
+$ ls /root/.docker/manifests | wc -l
+0
+$ docker buildx imagetools inspect --raw localhost:5000/lab/mf:multi | grep -c architecture
+2
+$ docker manifest push --insecure localhost:5000/lab/mf:multi; echo "exit=$?"
+No such manifest: localhost:5000/lab/mf:multi
+exit=1
+```
+
+The push worked, the registry holds both architectures, and the local copy is gone - the directory
+too, not only the files inside it. A second push has nothing left to send and says so at exit 1.
+Without the flag the local list survives its own push, and the push can be repeated:
+
+```console
+$ docker manifest push --insecure localhost:5000/lab/mf:keep
+sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
+$ find /root/.docker/manifests -type f | wc -l
+2
+$ docker manifest push --insecure localhost:5000/lab/mf:keep
+sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
+```
+
+`keep` was created from both manifests in one command while `multi` was amended into shape, and
+every push of either printed the same digest. An index is content-addressed: two lists assembled
+from the same two manifests **are** the same index, however they were built, and the tag is the
+only thing that differs.
+
+So `--purge` is `push` followed by the `rm` above, in one command, and it is the better habit for a
+publish you only do once - the local list is state that stops mattering the moment it is pushed,
+and a list left lying around is a list that can be pushed again later with contents you have
+forgotten.
 
 So `docker manifest inspect` is a fine way to look at an index from a shell that has no Buildx,
 and that is most of what it is still used for. For anything that writes, prefer
