@@ -157,6 +157,12 @@ function CourseView({ course }: { course: Course }) {
           <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
           <p className="text-xs text-muted-foreground tabular-nums">{p.done ? `${p.done} of ${p.ready} lessons done` : "Not started yet"}</p>
         </div>
+        {/* said once, here, so the locks further down the outline are a rule the reader already
+            knows rather than something they work out by clicking one */}
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <LockIcon className="mt-0.5 size-3.5 shrink-0" />
+          <span>Lessons open one at a time, each building on the one before it. A module's exam opens once its lessons are done.</span>
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {next && (
             <Button asChild>
