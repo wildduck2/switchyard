@@ -117,9 +117,10 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
             ))}
           </div>
         ) : null}
+        {/* the sandbox page states the label beside the dock, so there the dot alone carries it */}
         <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <StatusDot tone={sb.tone} />
-          <span className="truncate">{sb.label}</span>
+          {guide && <span className="truncate">{sb.label}</span>}
         </span>
         <div className="ms-auto flex items-center">
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
@@ -161,9 +162,10 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           </Suspense>
           {busy && (
             <div className="absolute inset-0 flex items-center justify-center bg-card/80 text-sm backdrop-blur-[1px]">
-              <span className="inline-flex items-center gap-2">
+              {/* the words are the page's job where the page has a status panel; here, only the dot */}
+              <span className="inline-flex items-center gap-2 text-muted-foreground">
                 <StatusDot tone="busy" />
-                {sb.state.sandbox.message ?? sb.label}
+                {guide && (sb.state.sandbox.message ?? sb.label)}
               </span>
             </div>
           )}

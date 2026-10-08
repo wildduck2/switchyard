@@ -60,7 +60,7 @@ export function SandboxPage() {
       </header>
 
       <section className={cn("grid gap-4", showTerminal && "lg:grid-cols-[1fr_1.1fr]")}>
-        <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5">
+        <div className="flex min-w-0 flex-col gap-4 self-start rounded-xl border bg-card p-5">
           <div className="flex items-center gap-2">
             <StatusDot tone={sb.tone} />
             <h2 className="font-semibold">{sb.label}</h2>
