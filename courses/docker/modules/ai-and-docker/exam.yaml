@@ -414,6 +414,271 @@ questions:
       - "The container refuses to start"
     explain: "To change it on existing data, run `ALTER USER` in the database. To keep it out of `docker inspect`, pass `POSTGRES_PASSWORD_FILE` pointing at a mounted file with the same password."
 
+  - id: e-eng-format-picks
+    question: "You want a model to run on vLLM instead of llama.cpp. What decides which engine Model Runner uses?"
+    options:
+      - "`docker model run --backend vllm`, which every version of the plugin accepts"
+      - text: "The model's format: GGUF goes to llama.cpp, Safetensors to vLLM, DDUF to Diffusers, so you run the variant built for the engine you want"
+        correct: true
+      - "A `backend` field in `docker model configure`, which rewrites the model in place"
+      - "The daemon picks whichever engine has a free GPU, and the choice cannot be influenced"
+    explain: "The docs show `docker model run ai/smollm2 --backend llama.cpp`, but plugin v1.2.6 answers `unknown flag: --backend`. Docker Hub publishes the vLLM variants with a `-vllm` suffix, such as `ai/smollm2-vllm`. In the API the engine can be named in the path instead, as `/engines/vllm/v1/chat/completions`."
+
+  - id: e-eng-vllm-cpu
+    question: "A Linux x86_64 server with no GPU needs the highest possible throughput. Can vLLM give it?"
+    options:
+      - "Yes, vLLM's batching is a CPU optimization and needs no GPU"
+      - text: "No. vLLM requires NVIDIA CUDA and never runs on the CPU alone, so this machine is limited to llama.cpp"
+        correct: true
+      - "Yes, with `--gpu none` on `install-runner`"
+      - "Only if the model is quantized to Q4_K_M first"
+    explain: "The docs' table gives vLLM `Linux x86_64 only`, `NVIDIA CUDA only` and `CPU inference: No`. llama.cpp is the only engine of the three that runs without a GPU, which is why it is the one this course's node has."
+
+  - id: e-eng-quant-size
+    question: "An 8-billion-parameter model is offered at both F16 and Q4_K_M. Roughly how much memory does each need for the weights?"
+    options:
+      - "About the same: quantization saves disk, not memory"
+      - text: "About 16 GB at F16 and about 4.5 GB at Q4_K_M, because the weights take roughly parameters × bits ÷ 8 bytes"
+        correct: true
+      - "About 8 GB at F16 and about 2 GB at Q4_K_M"
+      - "Q4_K_M needs more, because dequantizing each weight costs memory"
+    explain: "F16 is 16 bits per weight and Q4_K_M about 4.5. The docs recommend Q4_K_M as \"the best balance of quality and memory usage for most use cases\". The arithmetic is approximate because a quantization is a mix: SmolLM2's file reports `IQ2_XXS/Q4_K_M`, some tensors staying at higher precision."
+
+  - id: e-eng-ctx-default
+    question: "Nothing is configured for a model whose GGUF metadata says `llama.context_length: 8192`. The docs say llama.cpp defaults to 4,096 tokens. What context does the engine actually start with?"
+    options:
+      - "4,096, the documented default"
+      - text: "8,192: with no `--ctx-size` passed at all, llama.cpp took the model's own maximum, which `docker model logs` confirms as `n_ctx_slot = 8192`"
+        correct: true
+      - "2,048, the lowest of the docs' guidelines"
+      - "It refuses to start without an explicit context size"
+    explain: "The docs themselves add that \"the actual default varies by model\". The `backend args` log line shows the engine's command line had no `--ctx-size`, and the `load_model` line shows what it settled on. Read the logs rather than assume a default."
+
+  - id: e-eng-ctx-max
+    question: "What is the relationship between a model's maximum context and its configured context?"
+    options:
+      - "They are the same number under two names"
+      - text: "The maximum is fixed in the model's GGUF metadata; the configured size is what the engine is started with and must not exceed it"
+        correct: true
+      - "The configured size may exceed the maximum, and the engine pages the overflow to disk"
+      - "The maximum applies to the prompt and the configured size to the answer"
+    explain: "`docker model inspect` prints the maximum, as `\"llama.context_length\": \"8192\"`. The context holds the system prompt, the whole conversation and the answer being written, and the docs put each additional 1,000 tokens at roughly 100-500 MB of memory."
+
+  - id: e-eng-config-dashdash
+    question: "In `docker model configure --context-size 2048 ai/smollm2:360M-Q4_K_M -- --temp 0 --top-k 1`, what is the role of the bare `--`?"
+    options:
+      - "It ends the model name so the shell does not glob it"
+      - text: "It separates Model Runner's own options from runtime flags passed to the engine unchanged, here llama.cpp's `--temp` and `--top-k`"
+        correct: true
+      - "It resets any previously stored configuration before applying the new one"
+      - "It makes the settings apply to every model rather than this one"
+    explain: "`--context-size` reaches llama.cpp as its `--ctx-size`; everything after `--` arrives as written. `--temp 0 --top-k 1` is the docs' deterministic-output example, and a request's own `temperature` still overrides it. The stored settings are visible with `docker model configure show`."
+
+  - id: e-eng-keepalive
+    question: "A large model must stay in memory permanently, and a second model must be evicted the moment each request finishes. What two `--keep-alive` values do that?"
+    options:
+      - "`always` and `never`, the only two words the flag accepts besides a duration"
+      - text: "`-1` never unloads, and `0` unloads as soon as a request ends; the default without either is five minutes"
+        correct: true
+      - "`0` never unloads, and `-1` unloads immediately"
+      - "`infinite` and `none`"
+    explain: "`--keep-alive` otherwise takes a duration such as `5m` or `1h`. The trade-off is memory against latency: a long keep-alive holds memory other models may need, a short one makes the next request wait for a load, about 1.5 s for this small model and far longer for a large one on a GPU."
+
+  - id: e-eng-bench-duration
+    question: "`docker model bench --concurrency 1,2 --duration 10s` reports total times of 25 s and 34 s. Why is neither 10 s?"
+    options:
+      - "The durations include the model load, which is counted once per level"
+      - text: "`--duration` is when bench stops starting new requests; it then waits for the ones already in flight"
+        correct: true
+      - "Each level is run three times and the times are added"
+      - "The 10 s applies per request, not per level"
+    explain: "That is also why one request in the second level was cancelled: it was still running when the level ran out. By default bench measures concurrency 1, 2, 4 and 8, each for 30 s, with a 5-minute timeout per request and a 100-word prompt about whales; `--json` makes the result machine-readable."
+
+  - id: e-eng-bench-concurrency
+    question: "On this two-CPU node, bench reports 41.59 tokens/sec at concurrency 1 and 41.19 at concurrency 2. What does that say?"
+    options:
+      - "The benchmark is unreliable below 8 concurrent requests"
+      - text: "One request already used the whole machine, so a second adds nothing; concurrency pays off on a GPU, where one request leaves the hardware idle between steps"
+        correct: true
+      - "llama.cpp serializes requests and can never exceed one at a time"
+      - "The second request was rejected, so its tokens were not counted"
+    explain: "Rel. Speed divides each level's tokens per second by the fastest level's, making 0.99x here. Throughput under concurrency is exactly the number vLLM is built to push, which is why the docs send multiple concurrent requests and maximum throughput to vLLM and single-user local development to llama.cpp."
+
+  - id: e-eng-runner-flags
+    question: "You run `docker model reinstall-runner --port 12500`, find the CLI cannot reach the runner, and then run `docker model restart-runner` with no flags. Where is the runner listening?"
+    options:
+      - "12500, because the runner remembers the configuration it was installed with"
+      - text: "12434: every runner command builds the container from its own flags and the defaults, so the port is not carried over"
+        correct: true
+      - "Both ports, since restart adds a binding rather than replacing it"
+      - "Nowhere: a restart without `--port` leaves the container with no published port"
+    explain: "The runner on 12500 was working, but the CLI kept asking `localhost:12434`, so the reinstall reported `standalone model runner took too long to initialize` and `docker model status` failed on a refused connection. A runner on another port needs a Model Runner context pointing at it."
+
+  - id: e-eng-uninstall
+    question: "`docker model uninstall-runner` with no flags has run. What is left behind?"
+    options:
+      - "Nothing: the container, the runner images and the models volume are all gone"
+      - text: "The `docker/model-runner` image and the `docker-model-runner-models` volume, so a later `install-runner` finds the pulled models where they were"
+        correct: true
+      - "Only the volume; the image is always removed with the container"
+      - "A stopped container, which `start-runner` then starts again"
+    explain: "With no flags it behaves like `stop-runner`. `--images` also removes the runner images, `--models` the models volume, and `--backend vllm` only that engine. Taking Model Runner off an Engine completely is `docker model uninstall-runner --images --models`."
+
+  - id: e-eng-contexts
+    question: "Where does `docker model context create` store its contexts, and how do they relate to Docker contexts?"
+    options:
+      - "In `~/.docker/config.json`, as a section of the Docker context list"
+      - text: "In `~/.docker/model/contexts.json`, separately: a Model Runner context points the `docker model` CLI at a runner elsewhere and does not move `docker` itself"
+        correct: true
+      - "In the runner container's volume, so they travel with the models"
+      - "In `/etc/docker/daemon.json`, under `model-contexts`"
+    explain: "`docker model context ls` shows `default` with the host `(auto-detect)` and the description `Auto-detected Docker context`. A separate context is what reaches a runner moved to another port or another machine."
+
+  - id: e-eng-diffusers-path
+    question: "Diffusers is installed alongside llama.cpp. Which request generates an image, and where is the image in the answer?"
+    options:
+      - "`GET /engines/diffusers/v1/images/{prompt}`, which returns the PNG bytes directly"
+      - text: "`POST /engines/diffusers/v1/images/generations` with `model`, `prompt` and `size`, and the PNG arrives base64-encoded in `data[0].b64_json`"
+        correct: true
+      - "`POST /engines/v1/chat/completions` with an `image` role, since one API serves every engine"
+      - "`docker model run --image`, because image generation has no HTTP endpoint"
+    explain: "`size` is `WIDTHxHEIGHT`, as `512x512`. The docs decode it with `jq -r '.data[0].b64_json' | base64 -d > image.png`. All three engines can run at once, and `/engines/v1/…` without an engine name picks one per model."
+
+  - id: e-wf-clone-not-worktree
+    question: "In clone mode the agent commits to a branch inside the sandbox. What is your host repository to that clone, and how do the commits reach you?"
+    options:
+      - "A linked Git worktree, so the branch appears in `git branch` on the host at once"
+      - text: "A read-only copy at `/run/sandbox/source`; the commits come home over a `sandbox-<name>` remote served by a Git daemon in the sandbox, with `git fetch`"
+        correct: true
+      - "A bind mount the agent writes through, so the commits are already in your `.git`"
+      - "Unreachable: clone-mode commits can only leave the sandbox by being pushed to `origin`"
+    explain: "\"The sandbox clone is not a Git worktree linked to your host checkout\" (from the docs). The CLI copies your remotes, such as `origin` and `upstream`, into the clone, so the agent can also push and open the PR itself. Local-path remotes, `file://` URLs and filesystem paths, are left out because the sandbox cannot reach them."
+
+  - id: e-wf-git-daemon-port
+    question: "A clone-mode sandbox is stopped and started again. What happens to `git fetch sandbox-<name>` on the host?"
+    options:
+      - "It keeps failing until you delete and re-add the remote by hand"
+      - text: "It works: the restart gives the Git daemon a new ephemeral port and the CLI rewrites the remote's URL in your `.git/config`"
+        correct: true
+      - "It works, because the daemon is always on a fixed port"
+      - "It fetches, but only the branches that existed before the stop"
+    explain: "While the sandbox is stopped the daemon is down and the fetch fails. `sbx rm` removes the sandbox, the daemon, its port and the remote together, so fetch before you remove."
+
+  - id: e-wf-worktree-nogit
+    question: "You hand a sandbox a Git worktree created on the host with `git worktree add`. Why can the agent edit files but not commit?"
+    options:
+      - "Worktrees are mounted read-only, unlike a normal directory"
+      - text: "A worktree's `.git` is a file pointing back to the main repository's `.git` directory, which the sandbox does not mount"
+        correct: true
+      - "The sandbox strips the `git` binary in worktree mode"
+      - "Commits are blocked until the host runs `git worktree unlock`"
+    explain: "So the agent \"can't commit, branch, or check status\" (from the docs) and you commit from the host after reviewing. It buys branch isolation without clone mode's commitment at create time, and several worktrees with a sandbox each run tasks in parallel."
+
+  - id: e-wf-signing-key
+    question: "With your SSH agent forwarded into a sandbox, which `user.signingkey` lets the agent sign commits?"
+    options:
+      - "The host path to the private key, since the agent socket resolves it"
+      - text: "`key::` followed by a public key from `ssh-add -L`, which tells Git to sign with whichever agent key matches it"
+        correct: true
+      - "The key's fingerprint alone, with `gpg.format` left at its default"
+      - "None: signing requires the private key inside the sandbox"
+    explain: "With `git config --global gpg.format ssh` and `user.signingkey \"key::$(ssh-add -L | head -n 1)\"`, `git commit -S` works and \"the private key never leaves your host\" (from the docs). A signing key configured as a host path fails, because that path does not exist in the sandbox. The `git-ssh-sign` community kit in `docker/sbx-kits-contrib` applies this to every sandbox."
+
+  - id: e-wf-no-identities
+    question: "Inside a sandbox, `ssh-add -L` prints `The agent has no identities.` What does that tell you?"
+    options:
+      - "Agent forwarding is off, so nothing reached the sandbox"
+      - text: "Forwarding works - the socket is there and answering - but no key is loaded in the agent on your host"
+        correct: true
+      - "The forwarded agent holds keys the sandbox is not allowed to list"
+      - "The sandbox needs `ssh-keygen`, which its template omits"
+    explain: "Had forwarding itself been off, there would be no agent to answer. The fix is `ssh-add ~/.ssh/id_ed25519` on the host. The other checks are `sbx settings get ssh.agentForwardingEnabled` and `ssh.agentSocketPath`, with `sbx daemon restart` after changes."
+
+  - id: e-wf-allowed-signers
+    question: "`git log --show-signature` in a sandbox complains about `gpg.ssh.allowedSignersFile`. Are the commits signed?"
+    options:
+      - "No: the missing file means signing silently fell back to unsigned"
+      - text: "Yes. That setting is only about verifying signatures locally, not about making them"
+        correct: true
+      - "No, and the commits must be remade with `git commit --amend -S`"
+      - "Only the commits made before the file went missing are signed"
+    explain: "It is the one item on the troubleshooting list that is not a defect. Verification needs a file listing which keys you trust; the signature itself was made by the forwarded agent and travels with the commit."
+
+  - id: e-wf-publish-bind
+    question: "`sbx ports my-sandbox --publish 8080:3000` succeeds, but `http://localhost:8080` on the host gets no answer. What is the most likely cause?"
+    options:
+      - "The host port must match the sandbox port for loopback publishing"
+      - text: "The service inside is listening on `127.0.0.1` instead of every interface; most dev servers need a flag such as `--host 0.0.0.0`"
+        correct: true
+      - "Publishing after creation needs a sandbox restart to take effect"
+      - "`localhost` resolved to `::1`, which sandbox ports never serve"
+    explain: "The service must listen on `0.0.0.0` for IPv4 or `[::]` for both. The host side is `tcp4` by default precisely so that `http://localhost:8080/` works whichever address your resolver picks. An IPv6 host address such as `--publish [::1]:8080:3000` defaults to `tcp6`, and then the service must listen on `[::]` \"or a client arriving over `::1` has its connection accepted and then reset\" (from the docs)."
+
+  - id: e-wf-unpublish
+    question: "Sandbox port 3000 is published to host ports 8080 and 9090. What does `sbx ports my-sandbox --unpublish 3000` do?"
+    options:
+      - "Nothing: `--unpublish` needs the `HOST:SANDBOX` pair that was published"
+      - text: "Removes both, because naming the sandbox port alone removes every host port mapped to it"
+        correct: true
+      - "Removes the one the system chose and keeps the explicit one"
+      - "Removes host port 3000 only, if anything is mapped there"
+    explain: "Published ports survive restarts of the sandbox and the daemon. An explicit host port is reused on restart, and one the system picked changes every time; if an explicit port is taken at restart, the CLI or dashboard asks for another. Publishing on a stopped sandbox starts it."
+
+  - id: e-wf-host-internal
+    question: "An agent in a sandbox must reach a service on your host at port 11434, which it will address as `host.docker.internal`. What must the network policy allow?"
+    options:
+      - "`host.docker.internal:11434`, the name the request uses"
+      - text: "`localhost:11434`, because the sandbox proxy translates the name to `localhost` before forwarding the request"
+        correct: true
+      - "Nothing: traffic to the host bypasses the proxy and its policy"
+      - "The host's LAN address, since `host.docker.internal` is only a convenience alias"
+    explain: "\"The sandbox proxy translates `host.docker.internal` to `localhost` before forwarding the request, so you must add the `localhost` address with the specific port to your network policy allowlist\" (from the docs). So `sbx policy allow network localhost:11434` is what makes `curl http://host.docker.internal:11434` work. Inside the sandbox, `127.0.0.1` is the sandbox itself."
+
+  - id: e-wf-gh-command-secret
+    question: "`sbx secret set github --command 'gh auth token'` is configured. Where does that command run, and how fresh is the value?"
+    options:
+      - "Inside the sandbox at each use, so the sandbox needs `gh` and your login"
+      - text: "On the host, by the daemon, and the result is cached for 55 minutes unless `--refresh on-demand` makes it run on every use"
+        correct: true
+      - "On the host once at creation, and the value is then fixed for the sandbox's life"
+      - "In a helper container, which is why the token is readable in `docker inspect`"
+    explain: "\"The token is never stored in plaintext inside the sandbox\" (from the docs), and `gh pr create` and `gh issue list` work inside. The same `--command` shape serves any CLI that can print a credential; `--ref` instead reads one from 1Password with `op read` or from AWS Secrets Manager by ARN, again from the host."
+
+  - id: e-wf-ci-login
+    question: "A CI runner has no browser for the sandbox sign-in. How does the job authenticate, and what scope does the token need?"
+    options:
+      - "`sbx login --device-code`, polling until a human approves it"
+      - text: "`echo \"$DOCKER_PAT\" | sbx login --username <docker-id> --password-stdin`, with a personal access token of at least Read scope"
+        correct: true
+      - "No sign-in: sandboxes run unauthenticated in CI by design"
+      - "An SSH key added with `sbx login --identity`, since tokens cannot be scoped for sandboxes"
+    explain: "The runner still needs virtualization, like any machine running local sandboxes. Agent keys arrive either with `sbx secret import --all`, where `--force` overwrites an existing entry, or one at a time from the CI system's secret store with `sbx secret set anthropic -t \"...\"`; `-t` puts the value on the command line, which is why on your own machine the prompt or stdin is better."
+
+  - id: e-wf-force-exit
+    question: "Why does a sandbox script in CI pass `--force` to anything that might prompt?"
+    options:
+      - "`--force` suppresses the command's output, which CI logs cannot parse"
+      - text: "A script has no terminal to answer with, and declining a removal or required-restart prompt returns a non-zero exit code"
+        correct: true
+      - "Without it the command waits forever rather than failing"
+      - "`--force` is what makes the command idempotent, so re-runs succeed"
+    explain: "\"Declining a removal or required-restart prompt returns a non-zero exit code\" (from the docs), so an unanswerable prompt fails the job. `--force` is not a blanket fix for cleanup: `sbx mcp rm` fails for an unknown server even with `--force`, so cleanup that must not fail checks first."
+
+  - id: e-cmd-configure
+    question: "Store a 2,048-token context and a ten-minute keep-alive for the model `ai/smollm2:360M-Q4_K_M`, so the runner applies them every time it loads it."
+    accept:
+      - docker model configure --context-size 2048 --keep-alive 10m ai/smollm2:360M-Q4_K_M
+      - docker model config --context-size 2048 --keep-alive 10m ai/smollm2:360M-Q4_K_M
+    pattern: '^docker model (configure|config) --context-size 2048 --keep-alive 10m ai/smollm2:360M-Q4_K_M$'
+    explain: "`configure` stores settings per model; `config` is its alias. `--context-size` reaches llama.cpp as `--ctx-size`, which `docker model logs` then shows as `n_ctx_slot = 2048`. A model that was already loaded is evicted and loaded again, so `docker model ps` reports `Loading...`. Runtime flags for the engine itself would follow a bare `--`."
+
+  - id: e-cmd-policy-localhost
+    question: "A sandbox agent must reach a service on your host at port 11434. Add the one network rule that allows it."
+    accept:
+      - sbx policy allow network localhost:11434
+    pattern: '^sbx policy allow network localhost:11434$'
+    explain: "The agent addresses the service as `host.docker.internal:11434`, but the sandbox proxy translates that name to `localhost` before forwarding, so the allowlist entry names `localhost`. Inside the sandbox, `127.0.0.1` is the sandbox itself."
+
 practical:
   intro: Starting resets the sandbox. Work under /root/lab/exam.
   tasks:
