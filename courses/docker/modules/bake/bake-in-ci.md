@@ -2,7 +2,7 @@
 id: bake-in-ci
 title: Bake in CI
 summary: "The Bake file you run on your machine is the one CI should run. Learn what CI adds on top: checks before building, pushing and reading digests back from `--metadata-file`, cache per target, tags from Git through `docker/metadata-action`, building straight from a Git URL, and the GitHub Actions workflow that puts it together."
-minutes: 14
+minutes: 21
 objectives:
   - Check a Bake project before building with `--print`, `--call check` and `--call outline`
   - Push with `--push` and read names and digests from `--metadata-file`
@@ -69,6 +69,43 @@ Three commands cost almost nothing and catch most mistakes before a runner spend
 | `docker buildx bake --call check` | the build checks of every target's Dockerfile, target by target | with `--check`, on any warning |
 | `docker buildx bake --call outline app` | the build arguments and secrets a target's Dockerfile takes, with their values | the Dockerfile cannot be parsed |
 
+`--call check` runs the Dockerfile build checks on every target without building it. The output names the rule, links to it, and points at the line:
+
+```console
+$ docker buildx bake --call check app
+app
+Check complete, 2 warnings have been found!
+WARNING: FromAsCasing - https://docs.docker.com/go/dockerfile/rule/from-as-casing/
+'as' and 'FROM' keywords' casing do not match
+app/Dockerfile:1
+--------------------
+   1 | >>> FROM alpine:3.22 as build
+   2 |     ARG MSG=hello
+   3 |     ENV GREETING hello
+--------------------
+WARNING: LegacyKeyValueFormat - https://docs.docker.com/go/dockerfile/rule/legacy-key-value-format/
+"ENV key=value" should be used instead of legacy "ENV key value" format
+app/Dockerfile:3
+--------------------
+   1 |     FROM alpine:3.22 as build
+   2 |     ARG MSG=hello
+   3 | >>> ENV GREETING hello
+   4 |     RUN echo "$MSG" > /msg
+   5 |     CMD ["cat", "/msg"]
+--------------------
+```
+
+On its own that exits 0 — warnings are printed and the job carries on. `--check` is what turns them into a failure, which is the form a CI step wants:
+
+```console
+$ docker buildx bake --call check --check app
+Check complete, 2 warnings have been found!
+$ echo $?
+1
+```
+
+Two flags with almost the same name doing different jobs: `--call check` chooses what to ask the build for, and `--check` decides whether a warning is fatal.
+
 ```console
 $ docker buildx bake --call outline app 2>/dev/null
 app
@@ -99,6 +136,26 @@ The file has one object per target, keyed by the target's name:
 | `containerimage.descriptor` | the media type, digest and size of the image or index |
 | `buildx.build.ref` | the build's reference, for `docker buildx history inspect` |
 | `buildx.build.provenance` | a summary of the provenance; `BUILDX_METADATA_PROVENANCE=disabled` leaves it out |
+| `cache.manifest` | the descriptor of the cache the target exported; present only when it had a `cache-to` |
+
+Asking the file rather than trusting the table is one command, and the two switches above are visible in it:
+
+```console
+$ jq -r '.app | keys[]' md.json
+buildx.build.provenance
+buildx.build.ref
+cache.manifest
+containerimage.descriptor
+containerimage.digest
+image.name
+$ BUILDX_METADATA_PROVENANCE=disabled TAG=1.0.1 docker buildx bake --push --metadata-file md2.json
+$ jq -r '.app | keys[]' md2.json
+buildx.build.ref
+cache.manifest
+containerimage.descriptor
+containerimage.digest
+image.name
+```
 
 A later job step deploys `…@sha256:…` from this file instead of a tag, so it gets exactly the image that was built even if the tag moves.
 
@@ -117,7 +174,21 @@ target "app" {
 }
 ```
 
-Or from the job, for one target: `--set 'app.cache-to=type=registry,ref=localhost:5000/ci/cache:app,mode=max'`. A `--set '*.cache-to=…'` with one `ref` for every target is the mistake to avoid. On GitHub Actions the `gha` cache backend works too, with a `scope` per target. The `docker` driver exports registry cache only with the containerd image store, as the cache backends lesson showed.
+`--print` is enough to check that each target got its own ref:
+
+```console
+$ docker buildx bake --print 2>/dev/null | jq -c '.target | map_values(."cache-to")'
+{"api":[{"mode":"max","ref":"localhost:5000/ci/cache:api","type":"registry"}],"app":[{"mode":"max","ref":"localhost:5000/ci/cache:app","type":"registry"}]}
+```
+
+Or from the job, for one target: `--set 'app.cache-to=type=registry,ref=localhost:5000/ci/cache:app,mode=max'`. A `--set '*.cache-to=…'` with one `ref` for every target is the mistake to avoid, and it is worth seeing what it actually does, because nothing complains:
+
+```console
+$ docker buildx bake --print --set '*.cache-to=type=registry,ref=localhost:5000/ci/cache,mode=max' 2>/dev/null | jq -c '.target | map_values(."cache-to"[0])'
+{"api":{"mode":"max","ref":"localhost:5000/ci/cache","type":"registry"},"app":{"mode":"max","ref":"localhost:5000/ci/cache","type":"registry"}}
+```
+
+Both targets now export to the same tag. The build succeeds, the cache is written twice, and whichever finished last is the one that is there — so the next run gets a hit for one target and a miss for the other, and which one changes from run to run. A cache that makes builds slower at random is harder to notice than one that is missing. On GitHub Actions the `gha` cache backend works too, with a `scope` per target. The `docker` driver exports registry cache only with the containerd image store, as the cache backends lesson showed.
 
 ## Tags from Git
 
@@ -139,7 +210,14 @@ $ docker buildx bake -f docker-bake.hcl -f meta.json --print app 2>/dev/null | j
 ["localhost:5000/meta/app:1.2.3","localhost:5000/meta/app:1.2","localhost:5000/meta/app:latest"]
 ```
 
-If `app` keeps a `tags` line of its own, that line wins over the inherited tags, as the inheritance lesson showed, and the metadata tags are silently ignored while the labels still arrive. A default tag for local builds belongs in the placeholder: `target "docker-metadata-action" { tags = ["app:dev"] }`, which the action's file replaces in CI.
+If `app` keeps a `tags` line of its own, that line wins over the inherited tags, as the inheritance lesson showed, and the metadata tags are silently ignored while the labels still arrive. The same `meta.json`, against a target with `tags = ["app:dev"]`:
+
+```console
+$ docker buildx bake -f own.hcl -f meta.json --print app 2>/dev/null | jq -c '.target.app | {tags, labels}'
+{"tags":["app:dev"],"labels":{"org.opencontainers.image.version":"1.2.3"}}
+```
+
+That is the whole failure in one line, and it is a quiet one: the version label says `1.2.3`, so the image looks correctly built, and the only wrong thing is the tag it was pushed under. A job that checks its own `--print` output for the tag it meant to push would catch it. A default tag for local builds belongs in the placeholder: `target "docker-metadata-action" { tags = ["app:dev"] }`, which the action's file replaces in CI.
 
 ```quiz
 id: meta-tags
