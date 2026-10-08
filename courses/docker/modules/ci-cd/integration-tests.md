@@ -2,7 +2,7 @@
 id: integration-tests
 title: Integration tests
 summary: "Unit tests check the code; integration tests check the image, started with the services it really talks to. Learn to test before pushing with build-push-action, to run an image and its dependencies with Compose in a job, wait for them to be healthy, run the tests, keep the logs and always clean up, and to start containers from the tests themselves with Testcontainers, which picks free ports, waits for readiness and has Ryuk remove everything when the tests end."
-minutes: 26
+minutes: 36
 objectives:
   - Build an image, test it and push the same image, with build-push-action's load and push
   - Run an image and its dependencies with Compose in a job, wait for health, run tests and clean up on failure
@@ -58,7 +58,14 @@ The pipeline's order stays the same: build once, test that image, push it only i
           tags: acme/api:latest
 ```
 
-`load: true` puts the image in the runner's Docker image store, where `docker run` and Compose find it. The second build has every layer in its builder's cache, so it rebuilds nothing and only pushes. A multi-platform image cannot be loaded into the classic image store, so test one platform, usually the runner's.
+`load: true` puts the image in the runner's Docker image store, where `docker run` and Compose find it. The second build has every layer in its builder's cache, so it rebuilds nothing and only pushes - which is the sort of claim worth timing rather than believing:
+
+```console
+build --load -t lab/web:ci          12.8s  exit 0
+build --push -t …/lab/web:1          0.5s  exit 0
+```
+
+The second build's log is three `CACHED` lines and an export; no `RUN` step runs twice. Half a second, so there is no reason to build a separate image for the push - and every reason not to, since a second build is a second chance to produce something you did not test. A multi-platform image cannot be loaded into the classic image store, so test one platform, usually the runner's.
 
 ## Compose in a job
 
@@ -189,7 +196,27 @@ when it returns. Without a health check `--wait` waits for the container to be *
 a process that has not finished starting already is - so the step passes and the first test gets
 `connection refused`. A health check is the only thing that closes that gap.
 
-Jobs that share a self-hosted runner's Docker also share its container names and ports. `docker compose -p ci-${{ github.run_id }}`, or `COMPOSE_PROJECT_NAME` in the job's `env`, gives each run its own project, and publishing no ports keeps them from colliding: the tests reach the api over the project's network.
+Jobs that share a self-hosted runner's Docker also share its container names and ports. `docker compose -p ci-${{ github.run_id }}`, or `COMPOSE_PROJECT_NAME` in the job's `env`, gives each run its own project, and publishing no ports keeps them from colliding: the tests reach the api over the project's network. Two runs of the same stack, at the same time, on one daemon:
+
+```console
+$ docker compose -p ci-101 up -d --wait; echo "exit=$?"
+exit=0
+$ docker compose -p ci-102 up -d --wait; echo "exit=$?"
+exit=0
+$ docker compose ls --format json | jq -c '.[] | {Name, Status}'
+{"Name":"ci-101","Status":"running(1)"}
+{"Name":"ci-102","Status":"running(1)"}
+$ docker ps --filter name=ci-10 --format '{{.Names}}  {{.Ports}}'
+ci-101-api-1  8080/tcp
+ci-102-api-1  8080/tcp
+$ docker network ls --format '{{.Name}}' | grep ci-10
+ci-101_default
+ci-102_default
+```
+
+Both healthy, both on port 8080, neither published - `8080/tcp` with no host side is what makes
+that possible. The names differ only by the project, and each project gets its own network, so
+`http://api:8080` means a different container in each.
 
 ```quiz
 id: wait-health
@@ -219,7 +246,42 @@ def test_health():
         assert urllib.request.urlopen(url, timeout=5).read().decode().strip() == "ok"
 ```
 
-- **Ports** are published on free host ports, so tests never collide with each other or with anything on the runner. `get_exposed_port(8080)` returns the one Docker chose.
+That test as written has the same hole as `--wait` without a health check, and it fails the same way:
+
+```console
+$ python3 -m pytest -q t_naive.py
+E               ConnectionRefusedError: [Errno 111] Connection refused
+```
+
+`DockerContainer.__enter__` returns when the container is **running**. The server inside needs a moment more, and the test does not wait for it. Waiting is a strategy you ask for:
+
+```python
+from testcontainers.core.waiting_utils import wait_for_logs
+
+with DockerContainer("lab/web:ci").with_exposed_ports(8080) as web:
+    wait_for_logs(web, "listening on 8080", timeout=30)
+    host, port = web.get_container_host_ip(), web.get_exposed_port(8080)
+```
+
+```console
+$ python3 -m pytest -q -s t_wait.py
+reaching it at 172.17.0.1:32778
+1 passed, 1 warning in 1.58s
+```
+
+The warning is the library telling you this spelling is on its way out - recent versions prefer
+`container.waiting_for(LogMessageWaitStrategy("listening on 8080"))`, and both do the same thing
+today. Note the address: `get_container_host_ip()` returned the bridge gateway, `172.17.0.1`,
+rather than `localhost`. Always ask the library where to connect; a test that hardcodes
+`localhost` works on a laptop and fails in a container, which is exactly where CI runs it.
+
+- **Ports** are published on free host ports, so tests never collide with each other or with anything on the runner. `get_exposed_port(8080)` returns the one Docker chose, and it is different every time:
+
+  ```console
+  8080 published on 32780
+  8080 published on 32781
+  ```
+
 - **Waiting** is part of the library: a health check, a log line, a listening port or an HTTP answer.
 - **Modules** know common services. `PostgresContainer("postgres:18-alpine")` starts PostgreSQL and hands the test a connection URL.
 - **Docker** is whatever `DOCKER_HOST` or the default socket reaches, so the same test runs on a laptop and on a runner.
@@ -239,13 +301,55 @@ testcontainers.CleanupContainer(t, ctr)
 A test that crashes, or a runner that cancels a job, never reaches the code that removes its containers. So the first time a test process starts a container, Testcontainers also starts **Ryuk**, `testcontainers/ryuk`, which holds a connection to the test process and labels what it should reap. When that connection closes, for any reason, Ryuk waits a few seconds and removes every container, network and volume with the session's label, then exits.
 
 ```console
-$ python3 -m pytest -q test_web.py &
-$ docker ps --format '{{.Image}}'
-lab/web:ci
-testcontainers/ryuk:0.14.0
+$ docker ps --format '{{.Image}}  {{.Ports}}'
+lab/web:ci  0.0.0.0:32783->8080/tcp, [::]:32783->8080/tcp
+testcontainers/ryuk:0.8.1  0.0.0.0:32782->8080/tcp, [::]:32782->8080/tcp
 ```
 
-Ryuk mounts the Docker socket, and some CI systems forbid that or run without a privileged container. `TESTCONTAINERS_RYUK_DISABLED=true` turns it off; then the job must clean up itself, which a hosted runner does by being thrown away.
+Two containers for a one-container test, and Ryuk publishes a port of its own - that port is the
+connection the test process holds open. The library pins which Ryuk it starts, so the tag follows
+the library's version rather than anything you choose; this run was testcontainers-python 4.15.0
+with `ryuk:0.8.1`.
+
+What it reaps by is labels, which every container the session creates carries:
+
+```console
+$ docker inspect -f '{{json .Config.Labels}}' <the test's container>
+org.testcontainers=true
+org.testcontainers.lang=python
+org.testcontainers.session-id=82f2e7c4-…
+org.testcontainers.version=4.15.0
+```
+
+The session id is the one that matters: Ryuk removes what its own session labelled, so two test
+processes on one runner do not reap each other's containers.
+
+The claim worth testing is the hard case - not a test that fails, but a process that never gets to
+run any cleanup code at all. Start a container, then `kill -9` the Python process:
+
+```console
+$ docker ps --format '{{.Image}}'          # while the test process lives
+lab/web:ci
+testcontainers/ryuk:0.8.1
+$ kill -9 <the test process>
+$ docker ps --format '{{.Image}}'          # a few seconds later
+$ docker ps -a --filter label=org.testcontainers=true --format '{{.Image}} {{.Status}}'
+```
+
+Both are gone, and the second command - which would list stopped containers too - prints nothing:
+Ryuk **removed** them rather than stopping them, and then exited itself. SIGKILL gave the test
+process no chance to clean up, which is the point; the socket Ryuk was holding closed, and that is
+all Ryuk needs.
+
+Ryuk mounts the Docker socket, and some CI systems forbid that or run without a privileged container. `TESTCONTAINERS_RYUK_DISABLED=true` turns it off, and then it really is absent:
+
+```console
+$ TESTCONTAINERS_RYUK_DISABLED=true python3 ryuk.py
+$ docker ps --format '{{.Image}}'
+lab/web:ci
+```
+
+The job must then clean up itself, which a hosted runner does by being thrown away. On a shared runner it does not clean up at all.
 
 ```quiz
 id: ryuk
