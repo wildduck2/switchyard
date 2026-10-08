@@ -23,6 +23,24 @@ export function answeredRight(q: Question, a: unknown) {
   return q.kind === "quiz" ? gradeQuiz(q, a as number[]) : gradeCommand(q, a as string)
 }
 
+/**
+ * Marking an attempt finished: the score, and the questions it was actually scored over.
+ *
+ * An attempt records the ids it drew, and a question can be gone from the exam by the time the
+ * attempt is marked — the course is rebuilt with every release and an id goes with the question it
+ * belonged to. Only the ones still there can be graded, so only those are kept: scoring `correct`
+ * over the questions that were graded while reporting it out of the number originally drawn is how
+ * "8 of 10 correct" ends up printed beside "89%", with neither number wrong and the pair of them
+ * saying something untrue.
+ */
+export function finishAttempt(exam: Exam, a: ExamAttempt): ExamAttempt {
+  const byId = new Map(exam.questions.map((q) => [q.id, q]))
+  const graded = a.questions.flatMap((id) => byId.get(id) ?? [])
+  const correct = graded.filter((q) => answeredRight(q, a.answers[q.id])).length
+  const score = graded.length ? (correct / graded.length) * 100 : 0
+  return { ...a, questions: graded.map((q) => q.id), finished: Date.now(), correct, score, passed: score >= exam.passPercent }
+}
+
 /** missed, and not answered right on the Review page since */
 function missed(s: ItemState) {
   if (s.skipped || s.self || !s.tries) return false

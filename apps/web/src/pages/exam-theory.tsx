@@ -18,7 +18,7 @@ import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { seededOrder } from "@switchyard/kit/grading"
 import { bestAttempt, type ExamAttempt, progress, useProgress } from "@/progress/store"
-import { answeredRight } from "@/progress/review"
+import { answeredRight, finishAttempt } from "@/progress/review"
 import type { Exam } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
 import { InlineMarkdown, Markdown } from "@/blocks/markdown"
@@ -43,10 +43,7 @@ function questionsOf(exam: Exam, a: ExamAttempt) {
 }
 
 function finish(exam: Exam, key: string, a: ExamAttempt) {
-  const qs = questionsOf(exam, a)
-  const correct = qs.filter((q) => answeredRight(q, a.answers[q.id])).length
-  const score = qs.length ? (correct / qs.length) * 100 : 0
-  progress.saveAttempt(key, { ...a, finished: Date.now(), correct, score, passed: score >= exam.passPercent })
+  progress.saveAttempt(key, finishAttempt(exam, a))
 }
 
 const answered = (a: number[] | string | undefined) => (Array.isArray(a) ? a.length > 0 : !!a?.trim())
