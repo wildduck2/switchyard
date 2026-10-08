@@ -904,7 +904,9 @@ took. Each row below was measured the same way: add two values, remove one, read
 | `--container-label-add`, `--container-label-rm` | `key=value` | `key` only; `key=value` removes nothing |
 | `--label-add`, `--label-rm` | `key=value` | `key` only; `key=value` removes nothing |
 | `--generic-resource-add`, `--generic-resource-rm` | `kind=value` | `kind` only; `kind=value` is an error at exit 1 |
-| `--dns-add/-rm`, `--dns-search-add/-rm`, `--group-add/-rm` | one value | that value - there is no key to get wrong |
+| `--dns-add`, `--dns-rm` | one nameserver | that address |
+| `--dns-search-add`, `--dns-search-rm` | one search domain | that domain |
+| `--group-add`, `--group-rm` | one supplementary group | that group |
 | `--network-add`, `--network-rm` | a network name | the name or the full network ID |
 | `--publish-add`, `--publish-rm` | `published:target` | the **target** port |
 
