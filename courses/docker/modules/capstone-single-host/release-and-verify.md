@@ -2,7 +2,7 @@
 id: release-and-verify
 title: Release and verify
 summary: Turn the image into a release. Push it to the registry, read its digest from the registry itself, and make compose.yaml deploy exactly that digest with no way to rebuild on the server. Then take the whole stack down and up to prove the data survives, and write the smoke test that tells you, in one command, whether a deployment works.
-minutes: 15
+minutes: 26
 objectives:
   - Push an image and read its digest from the registry
   - Deploy by digest, and make sure a deployment can never build
@@ -209,14 +209,106 @@ explain: Only down -v removes the project's named volumes.
 
 Deployments need a yes-or-no answer. A **smoke test** is a short script that exercises the stack the way a user would and exits non-zero on the first problem, so it can gate a deployment or wake someone up. For HTTP, `curl -fsS -m 5` is the core: `-f` turns HTTP errors like `502` or `503` into a failed command, `-sS` hides progress but keeps error messages, and `-m 5` gives up after five seconds. That last one matters: when a backend is gone, the proxy may spend several seconds trying to reach it, and a smoke test that hangs is almost as bad as one that lies.
 
-```sh
-#!/bin/sh
-set -e
-status=$(curl -fsS -m 5 localhost:8100/healthz | jq -r .status)
-[ "$status" = ok ] || { echo "FAIL: /healthz says $status"; exit 1; }
+### The three flags, measured on a real failure
+
+Stop the cache and `/hits` answers 503 while the API itself is fine. The same URL, four ways:
+
+```console
+$ curl -s -m 5 localhost:8100/hits; echo "exit=$?"
+{"error": "cache unavailable: [Errno -5] Name has no usable address"}
+exit=0
+$ curl -fs -m 5 localhost:8100/hits; echo "exit=$?"
+exit=22
+$ curl -fsS -m 5 localhost:8100/hits; echo "exit=$?"
+curl: (22) The requested URL returned error: 503
+exit=22
 ```
 
-With `set -e`, any failing command ends the script with an error. The exercise below builds the full test.
+**Without `-f`, curl exits 0 on a 503.** It fetched a page; that the page says the cache is gone is not curl's business. A smoke test built on `curl -s` therefore passes through every error the application is polite enough to render, which is the most common way one of these lies. `-S` adds the reason to stderr, and is what turns a red build into a readable one.
+
+`-m` is what bounds the test, and the reason is not what you would expect. Stop the `api` service and nginx loses the name entirely:
+
+```console
+$ docker compose exec web getent hosts api        # while it is up
+172.20.0.2        api  api
+$ docker compose stop api
+$ docker compose exec web getent hosts api; echo $?
+2
+```
+
+A 502 would be reasonable here. What happens instead is nothing at all:
+
+```console
+$ curl -s -o /dev/null -m 10 -w '%{http_code} in %{time_total}s\n' localhost:8100/healthz
+000 in 10.002963s
+$ curl -fsS -m 5 localhost:8100/healthz
+curl: (28) Operation timed out after 5002 milliseconds with 0 bytes received
+$ docker compose logs web --tail 1
+web-1  | 172.20.0.1 - - [08/Oct/2026:14:27:03 +0000] "GET /healthz HTTP/1.1" 499 0 "-" "curl/8.22.0" "-"
+```
+
+`000` is curl's way of saying it never got a status line, and **499** is nginx's way of saying the client gave up before it answered. Whatever curl's `-m` is, that is how long the test takes - 10 seconds with `-m 10`, 5 with `-m 5`. A paused backend behaves the same, 15 seconds with `-m 15`. There is no timeout here but yours.
+
+### A pipe hides the failure that matters
+
+This looks like a reasonable first line, and it is the one bug a smoke test should never have:
+
+```sh
+set -e
+x=$(curl -fsS -m 5 http://localhost:8100/hits | jq -r .hits)
+echo "still running, x=[$x]"
+```
+
+```console
+$ sh p1.sh; echo "exit=$?"
+curl: (22) The requested URL returned error: 503
+still running, x=[]
+exit=0
+```
+
+`set -e` did not fire, because a pipeline's status is its **last** command's, and `jq` was perfectly happy to read nothing and print nothing. Remove the pipe and the same `set -e` works as intended:
+
+```console
+$ sh p2.sh; echo "exit=$?"            # x=$(curl -fsS -m 5 …)
+curl: (22) The requested URL returned error: 503
+exit=22
+```
+
+So fetch first, parse second - or use `set -o pipefail` where the shell has it, which `/bin/sh` on an Alpine image does not.
+
+### The whole test
+
+```sh
+#!/bin/sh
+# Every check fatal, and every command's status read rather than piped away.
+B=http://localhost:8100
+fail() { echo "FAIL: $1"; exit 1; }
+
+body=$(curl -fsS -m 5 "$B/healthz") || fail "/healthz did not answer"
+[ "$(printf '%s' "$body" | jq -r .status)" = ok ] || fail "/healthz says $body"
+echo "ok   /healthz"
+
+b=$(curl -fsS -m 5 "$B/hits") || fail "/hits did not answer"
+a=$(curl -fsS -m 5 "$B/hits") || fail "/hits did not answer twice"
+b=$(printf '%s' "$b" | jq -r .hits); a=$(printf '%s' "$a" | jq -r .hits)
+[ "$a" -eq $((b + 1)) ] 2>/dev/null || fail "/hits went $b -> $a"
+echo "ok   /hits           $b -> $a"
+
+code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$B/nope")
+[ "$code" = 404 ] || fail "/nope answered $code, not 404"
+echo "ok   /nope           404"
+echo PASS
+```
+
+Run against the stack in three states:
+
+```text
+everything up    exit=0   0.0s  ok /healthz / ok /hits 3 -> 4 / ok /nope 404 / PASS
+cache stopped    exit=1   0.0s  ok /healthz / FAIL: /hits did not answer
+api stopped      exit=1   5.0s  FAIL: /healthz did not answer / curl: (28) Operation timed out…
+```
+
+The middle line is the one that earns the test its second check. `/healthz` says `ok` with the cache gone, by design - it reports the process and the token file, not Redis, so a Redis restart cannot mark the API unhealthy. A smoke test that stops after `/healthz` would have called that deployment a success. And the last line costs five seconds rather than zero, which is the `-m 5` spending exactly what it was told to.
 
 ```mistakes
 - **Deploying tags**, or leaving `build:` in a production file.
@@ -224,7 +316,9 @@ With `set -e`, any failing command ends the script with an error. The exercise b
 - **`docker compose down -v` in a deployment script.** It deletes the data.
 - **Declaring success when `up` returns** without checking that the application answers.
 - **A smoke test that only checks one endpoint**, which passes while half the stack is broken.
-- **No timeout on requests**, so a dead backend hangs the test instead of failing it.
+- **No timeout on requests**, so a dead backend hangs the test instead of failing it. A proxy whose upstream has vanished may produce no status at all rather than a 502.
+- **`curl -s` without `-f`.** It exits 0 on a 503, so the test passes on every error the application renders politely.
+- **Piping curl into jq inside a command substitution.** The pipeline's status is jq's, so `set -e` never sees the failure and the test carries on with an empty value.
 ```
 
 ## Practice
