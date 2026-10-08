@@ -80,13 +80,13 @@ export function ConnectSteps({ compact = false }: { compact?: boolean }) {
   const [code, setCode] = useState("")
   const origin = typeof window !== "undefined" ? window.location.origin : ""
   const local = /^https?:\/\/(localhost|127\.0\.0\.1)/.test(origin)
-  const cmd = local ? "bun run runner" : `bun run runner --origin ${origin}`
+  const cmd = local ? "bunx switchyard-runner" : `bunx switchyard-runner --origin ${origin}`
   return (
     <ol className={cn("flex flex-col gap-4 text-sm", compact && "gap-3")}>
       <li className="flex gap-3">
         <Step n={1} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p>Have Docker running on your machine, then start the runner from a clone of this repo. It needs Bun 1.3 or newer.</p>
+          <p>Have Docker running on your machine, then start the runner. It downloads on first use and needs Bun 1.3 or newer.</p>
           <CommandLine text={cmd} />
         </div>
       </li>

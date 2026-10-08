@@ -12,12 +12,13 @@
       },
     },
     "apps/runner": {
-      "name": "@switchyard/runner",
+      "name": "switchyard-runner",
       "version": "0.1.0",
-      "dependencies": {
-        "@switchyard/kit": "workspace:*",
+      "bin": {
+        "switchyard-runner": "dist/runner.js",
       },
       "devDependencies": {
+        "@switchyard/kit": "workspace:*",
         "@switchyard/tsconfig": "workspace:*",
         "@types/bun": "^1.3.10",
         "typescript": "~5.9.3",
@@ -258,8 +259,6 @@
     "@switchyard/diagrams": ["@switchyard/diagrams@workspace:packages/diagrams"],
 
     "@switchyard/kit": ["@switchyard/kit@workspace:packages/kit"],
-
-    "@switchyard/runner": ["@switchyard/runner@workspace:apps/runner"],
 
     "@switchyard/tsconfig": ["@switchyard/tsconfig@workspace:packages/tsconfig"],
 
@@ -606,6 +605,8 @@
     "style-to-js": ["style-to-js@1.1.21", "", { "dependencies": { "style-to-object": "1.0.14" } }, "sha512-RjQetxJrrUJLQPHbLku6U/ocGtzyjbJMP9lCNK7Ag0CNh690nSH8woqWH9u16nMjYBAok+i7JO1NP2pOy8IsPQ=="],
 
     "style-to-object": ["style-to-object@1.0.14", "", { "dependencies": { "inline-style-parser": "0.2.7" } }, "sha512-LIN7rULI0jBscWQYaSswptyderlarFkjQ+t79nzty8tcIAceVomEVlLzH5VP4Cmsv6MtKhs7qaAiwlcp+Mgaxw=="],
+
+    "switchyard-runner": ["switchyard-runner@workspace:apps/runner"],
 
     "tabbable": ["tabbable@6.2.0", "", {}, "sha512-Cat63mxsVJlzYvN51JmVXIgNoUokrIaT2zLclCXjRd8boZ0004U4KCs/sToJ75C6sdlByWxpYnb5Boif1VSFew=="],
 
