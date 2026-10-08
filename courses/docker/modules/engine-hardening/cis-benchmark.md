@@ -2,7 +2,7 @@
 id: cis-benchmark
 title: The CIS Docker Benchmark
 summary: "The CIS Docker Benchmark is a checklist for a Docker host, from audit rules to the flags of each container, and docker-bench-security runs most of it as a shell script. Run it, learn what a WARN and a PASS really mean, fix the daemon section, harden a service until its container checks pass, and leave out the checks you have decided against."
-minutes: 24
+minutes: 34
 objectives:
   - Run docker-bench-security, a group of checks or single checks, and save a JSON report
   - Tell a real finding from a check that does not apply to the host or that tests less than its title says
@@ -274,7 +274,23 @@ Most of section 2 is `daemon.json`, and earlier lessons covered every key it ask
 | 2.15 | `"live-restore": true` | [[engine-administration]] |
 | 2.16 | `"userland-proxy": false` | [[advanced-networking]] |
 
-On a fresh node the section scores −1. Merge four of the keys in, and run the four checks before restarting:
+On a fresh node the section scores −1, which is what seven warnings against eleven passes comes to:
+
+```console
+# bash docker-bench-security.sh -b -c docker_daemon_configuration
+[INFO] Checks: 18
+[INFO] Score: -1
+# grep -E '^\[WARN\] 2\.' /tmp/d0.log
+[WARN] 2.2 - Ensure network traffic is restricted between containers on the default bridge (Scored)
+[WARN] 2.9 - Enable user namespace support (Scored)
+[WARN] 2.12 - Ensure that authorization for Docker client commands is enabled (Scored)
+[WARN] 2.13 - Ensure centralized and remote logging is configured (Scored)
+[WARN] 2.14 - Ensure containers are restricted from acquiring new privileges (Scored)
+[WARN] 2.15 - Ensure live restore is enabled (Scored)
+[WARN] 2.16 - Ensure Userland Proxy is Disabled (Scored)
+```
+
+Seven warnings, and the table above says which lesson covers each. Merge four of the keys in, and run the four checks before restarting:
 
 ```sh
 jq '. + {"icc": false, "no-new-privileges": true, "live-restore": true, "userland-proxy": false}' \
@@ -289,7 +305,46 @@ jq '. + {"icc": false, "no-new-privileges": true, "live-restore": true, "userlan
 [PASS] 2.16 - Ensure Userland Proxy is Disabled (Scored)
 ```
 
-Three pass although the daemon has not changed: they read `daemon.json`. 2.15 asks `docker info`, which knows only what the running daemon does. After `sandbox-dockerd restart` all four pass and the section scores 7, with 2.9, 2.12 and 2.13 left. Run the bench after the restart, and check what the daemon really does with `docker info` and `docker network inspect bridge`.
+Three pass although the daemon has not changed: they read `daemon.json`. 2.15 asks `docker info`, which knows only what the running daemon does. Ask the daemon the same three questions and it disagrees with the bench on every one:
+
+```console
+# docker info -f '{{json .SecurityOptions}}'
+["name=seccomp,profile=builtin","name=cgroupns"]
+# docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
+true
+# docker info -f 'live-restore={{.LiveRestoreEnabled}}'
+live-restore=false
+```
+
+No `no-new-privileges` in the security options, `enable_icc` still `true`, live-restore off. Three PASSes describing a host that does not exist yet. Then the restart:
+
+```console
+# sandbox-dockerd restart
+# docker info -f '{{json .SecurityOptions}}'
+["name=seccomp,profile=builtin","name=cgroupns","name=no-new-privileges"]
+# docker info -f 'live-restore={{.LiveRestoreEnabled}}'
+live-restore=true
+# docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
+false
+```
+
+All three flipped, and `bridge` picked up `enable_icc=false` even though the network already existed — the daemon applies the setting when it builds the default bridge at startup. Now the section reads differently:
+
+```console
+# bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16
+[PASS] 2.2 - Ensure network traffic is restricted between containers on the default bridge (Scored)
+[PASS] 2.14 - Ensure containers are restricted from acquiring new privileges (Scored)
+[PASS] 2.15 - Ensure live restore is enabled (Scored)
+[PASS] 2.16 - Ensure Userland Proxy is Disabled (Scored)
+# bash docker-bench-security.sh -b -c docker_daemon_configuration
+[INFO] Checks: 18
+[INFO] Score: 7
+[WARN] 2.9 - Enable user namespace support (Scored)
+[WARN] 2.12 - Ensure that authorization for Docker client commands is enabled (Scored)
+[WARN] 2.13 - Ensure centralized and remote logging is configured (Scored)
+```
+
+−1 to 7, with the three left being the ones that need more than a key: a remapped daemon, a running plugin, and a log destination.
 
 ```quiz
 id: pass-before-restart
@@ -305,7 +360,38 @@ explain: "2.2, 2.14 and 2.16 pass when `daemon.json` has the value. `docker info
 
 ## Hardening a container
 
-Section 5 checks every running container. A plain `nginx:alpine` published with `-p 8080:80` warns eight times, and each warning is a flag from earlier modules:
+Section 5 checks every running container. A plain `nginx:alpine` published with `-p 8080:80`, on the host hardened above, warns about ten checks:
+
+```console
+# docker run -d --name web -p 8080:80 nginx:alpine
+# bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i web
+[WARN] 5.2 - Ensure that, if applicable, an AppArmor Profile is enabled (Automated)
+[WARN]      * No AppArmorProfile Found: web
+[WARN] 5.3 - Ensure that, if applicable, SELinux security options are set (Automated)
+[WARN]      * No SecurityOptions Found: web
+[WARN] 5.9 - Ensure that only needed ports are open on the container (Manual)
+[WARN]      * Port in use: 8080 in web
+[WARN] 5.11 - Ensure that the memory usage for containers is limited (Automated)
+[WARN]       * Container running without memory restrictions: web
+[WARN] 5.12 - Ensure that CPU priority is set appropriately on containers (Automated)
+[WARN]       * Container running without CPU restrictions: web
+[WARN] 5.13 - Ensure that the container's root filesystem is mounted as read only (Automated)
+[WARN]       * Container running with root FS mounted R/W: web
+[WARN] 5.14 - Ensure that incoming container traffic is bound to a specific host interface (Automated)
+[WARN]       * Port being bound to wildcard IP: 0.0.0.0 in web
+[WARN] 5.27 - Ensure that container health is checked at runtime (Automated)
+[WARN]       * Health check not set: web
+[WARN] 5.29 - Ensure that the PIDs cgroup limit is used (Automated)
+[WARN]       * PIDs limit not set: web
+[WARN] 4.1 - Ensure that a user for the container has been created (Automated)
+[WARN]      * Running as root: web
+```
+
+Twenty lines for ten checks: each one states the rule and then names the container that broke it, which is what makes the output usable on a host running more than one thing. The `-i web` restricted it to this container.
+
+Two readings before the table. **5.26 is not in that list**, although this container asked for nothing: it passes because `"no-new-privileges": true` went into `daemon.json` in the section above. A hardened daemon makes a container check pass without the container's cooperation, and that is the single most useful thing section 2 buys you — every container on the host inherits it. **5.2, 5.3 and 5.9** are the three that no flag below fixes: AppArmor is not loaded in this sandbox, SELinux is not in use, and 5.9 warns about every published port by design.
+
+The other seven, and 4.1, are each a flag from earlier modules:
 
 | Check | Wants | Flag | Compose |
 | --- | --- | --- | --- |
@@ -318,11 +404,46 @@ Section 5 checks every running container. A plain `nginx:alpine` published with 
 | 5.27 | a health check | `--health-cmd` | `healthcheck:` |
 | 5.29 | a PIDs limit | `--pids-limit 100` | `pids_limit:` |
 
-`nginx:alpine` runs as root and binds port 80. `nginxinc/nginx-unprivileged:alpine` is the same server, running as user 101 on port 8080 and writing only to `/tmp`, which makes 4.1 and 5.13 a matter of choosing the image and a tmpfs. A health check in Compose satisfies 5.27, the running container; 4.6 still warns until the image itself has a `HEALTHCHECK`. Point `-i` at one container while you work on it:
+`nginx:alpine` runs as root and binds port 80. `nginxinc/nginx-unprivileged:alpine` is the same server, running as user 101 on port 8080 and writing only to `/tmp`, which makes 4.1 and 5.13 a matter of choosing the image and a tmpfs rather than a fight with the image. Every flag from the table at once:
 
-```sh
-bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i web
+```console
+# docker run -d --name hard \
+    -p 127.0.0.1:8080:8080 \
+    -m 128m --cpus 0.5 --pids-limit 100 \
+    --read-only --tmpfs /tmp --tmpfs /var/cache/nginx --tmpfs /var/run \
+    --security-opt no-new-privileges \
+    --health-cmd 'wget -q -O- http://127.0.0.1:8080/ >/dev/null || exit 1' \
+    --health-interval 10s \
+    nginxinc/nginx-unprivileged:alpine
+# docker ps --filter name=hard --format '{{.Status}}'
+Up 10 seconds (healthy)
+# docker exec hard id
+uid=101(nginx) gid=101(nginx) groups=101(nginx)
+# curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+200
 ```
+
+Still serving, still healthy, not root. The three tmpfs mounts are what `--read-only` costs: nginx writes its cache, its pid file and its temporary files, and a read-only root filesystem without them fails to start. Then the bench:
+
+```console
+# bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i hard
+[PASS] 4.1 - Ensure that a user for the container has been created (Automated)
+[PASS] 5.11 - Ensure that the memory usage for containers is limited (Automated)
+[PASS] 5.12 - Ensure that CPU priority is set appropriately on containers (Automated)
+[PASS] 5.13 - Ensure that the container's root filesystem is mounted as read only (Automated)
+[PASS] 5.14 - Ensure that incoming container traffic is bound to a specific host interface (Automated)
+[PASS] 5.26 - Ensure that the container is restricted from acquiring additional privileges (Automated)
+[PASS] 5.27 - Ensure that container health is checked at runtime (Automated)
+[PASS] 5.29 - Ensure that the PIDs cgroup limit is used (Automated)
+[WARN] 5.2 - Ensure that, if applicable, an AppArmor Profile is enabled (Automated)
+[WARN]      * No AppArmorProfile Found: hard
+[WARN] 5.9 - Ensure that only needed ports are open on the container (Manual)
+[WARN]      * Port in use: 8080 in hard
+```
+
+Ten warning checks down to two, and both survivors are the ones named above as unfixable by a flag. Note what happened to **5.3**: it warned `No SecurityOptions Found` on the plain container and passes here, although nothing about SELinux changed — `--security-opt no-new-privileges` is a security option, and that is all the check looks for. A PASS on 5.3 means "something is set", not "SELinux is set". This is the clearest case in the whole benchmark of a check being weaker than its title, and the reason to read `tests/` before believing a line.
+
+A health check in Compose satisfies 5.27, the running container; 4.6 still warns until the image itself has a `HEALTHCHECK`. `-i` is how you keep the output to the one container you are working on.
 
 ## Exceptions and reports
 
@@ -330,7 +451,24 @@ Some warnings are decisions rather than mistakes, and a run full of known warnin
 
 - **2.9, user namespace remapping.** It refuses `--privileged` and the host's PID and network namespaces unless a container opts out, and gives each range a data root of its own.
 - **2.12, authorization.** It needs a plugin that you run and keep running.
-- **4.5, content trust.** Docker Content Trust is being retired, and its signing service at notary.docker.io shuts down on December 8, 2026. The sandbox's Docker CLI 29 has already dropped it: there is no `docker trust`, `DOCKER_CONTENT_TRUST=1` changes nothing, and `--disable-content-trust` only warns that support was removed. Verify images with Sigstore's cosign or the Notary Project's Notation instead.
+- **4.5, content trust.** Docker Content Trust is being retired, and its signing service at notary.docker.io shuts down on December 8, 2026. The sandbox's Docker CLI 29 has already dropped it, so 4.5's remedy cannot be followed even if you wanted to:
+
+  ```console
+  # docker trust
+  docker: unknown command: docker trust
+
+  Run 'docker --help' for more information
+  # docker trust >/dev/null 2>&1; echo "exit=$?"
+  exit=1
+  # docker pull --disable-content-trust alpine:3.22
+  Flag --disable-content-trust has been deprecated, support for docker content trust was removed
+  3.22: Pulling from library/alpine
+  Status: Image is up to date for alpine:3.22
+  # DOCKER_CONTENT_TRUST=1 docker pull alpine:3.22
+  Status: Downloaded newer image for alpine:3.22
+  ```
+
+  The flag survives as a deprecation notice and the environment variable is simply ignored — a pull with `DOCKER_CONTENT_TRUST=1` says nothing about trust and verifies nothing. One trap if you are detecting this in a script: `docker trust --help` exits **0** while `docker trust` exits 1, because the CLI answers `--help` before it resolves the command. Test the command, not its help. Verify images with Sigstore's cosign or the Notary Project's Notation instead.
 - **5.9, published ports.** It warns about every published port. Once you have confirmed each one, it only repeats itself.
 
 `-l` writes a JSON copy of the report, which a pipeline can read:
@@ -343,7 +481,15 @@ Some warnings are decisions rather than mistakes, and a run full of known warnin
 2.13
 ```
 
-`jq -e '[.tests[].results[] | select(.result == "WARN")] | length == 0'` exits non-zero while any warning is left, which fails a CI job.
+`jq -e` is what turns that into a gate: it exits non-zero when the result is `false`, so the report fails the job while any warning is left.
+
+```console
+# jq -e '[.tests[].results[] | select(.result == "WARN")] | length == 0' /root/lab/cis/daemon.log.json; echo "exit=$?"
+false
+exit=1
+```
+
+`false` on stdout and exit 1, with 2.13 the only warning left — the gate does not care which, only that one is there. Point it at the hardened container's report and it still fails, on 5.2 and 5.9, which is exactly why those two belong behind `-e` once you have written down why: a gate that is always red is a gate nobody reads.
 
 ```command
 id: runtime-without-ports
@@ -359,7 +505,8 @@ pattern: '^bash (\./)?docker-bench-security\.sh (-b )?(-c container_runtime -e c
 - **Running the script from another folder.** It reads its checks from `./tests`; `cd` into its folder first.
 - **Running it with a `sh` that is not bash.** Some checks misread their input; use `bash`.
 - **Trusting a PASS before the restart.** 2.2, 2.14 and 2.16 read `daemon.json`; check `docker info` after `sandbox-dockerd restart`.
-- **Reading a PASS as proof.** 5.3 passes for any security option and 2.13 for any log driver but `json-file`; read the function in `tests/`.
+- **Reading a PASS as proof.** 5.3 passes for any security option — `no-new-privileges` alone flips it, with no SELinux anywhere — and 2.13 for any log driver but `json-file`; read the function in `tests/`.
+- **Reading a container WARN as the container's fault.** 5.26 passes for a container that asked for nothing, because the daemon sets `no-new-privileges`. Fix section 2 first and section 5 gets shorter on its own.
 - **Chasing a score.** Leave out the exceptions you have written down with `-e`, and look for new warnings instead.
 - **Following 4.5's remedy in 2026.** Docker Content Trust is being retired; sign and verify with cosign or Notation.
 ```
