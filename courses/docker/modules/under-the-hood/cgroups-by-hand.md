@@ -2,7 +2,7 @@
 id: cgroups-by-hand
 title: Cgroups by hand
 summary: "Every resource limit in Docker ends up as a number in a file under /sys/fs/cgroup. Map each docker run flag to its file and value (including the swap subtraction and the curve from shares to weights), change limits live, see docker pause freeze a cgroup, read the counters behind docker stats, OOM kills, PID and I/O limits, and build, populate, limit and remove a cgroup of your own."
-minutes: 40
+minutes: 43
 objectives:
   - "Read a process's cgroup, the cgroup driver and the node's cgroup tree, and explain the no-internal-process rule"
   - "Map docker run's memory, CPU, cpuset, PID and I/O flags to cgroup v2 files and values, including memory.swap.max and cpu.weight"
@@ -434,6 +434,21 @@ checks:
 solution: docker update --memory 256m --memory-swap 512m --cpus 0.5 limited
 ```
 
+```quiz
+id: update-memory-alone
+question: "A container started with `--memory 64m` is raised with `docker update --memory 128m`. It succeeds, and `memory.swap.max` then reads `0`. What happened to its swap?"
+options:
+  - text: "It is gone: memory plus swap stayed at 128 MiB, and 128 − 128 leaves nothing, so raising memory alone spent the swap allowance on memory"
+    correct: true
+  - text: "Swap was already 0, since --memory 64m sets no swap"
+    why: "`--memory 64m` alone gives memory plus swap of 128 MiB, which is 64 MiB of swap."
+  - text: "`memory.swap.max: 0` means unlimited swap, as it does for memory.max"
+    why: "Unlimited is the string `max` in these files. `0` is zero."
+  - text: "Swap is unaffected; the two limits are independent in cgroup v2"
+    why: "Docker derives `memory.swap.max` from memory and memory-swap together, which is why the two move as a pair."
+explain: "The same arithmetic explains the refusal just before it: `docker update --memory 512m` was rejected with `Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time`, because 512 MiB does not fit under a 128 MiB total. Raising both in one call - `--memory 512m --memory-swap 1g` - works, and `docker update` can change several controllers at once."
+```
+
 ## docker pause is cgroup.freeze
 
 ```text
@@ -452,6 +467,21 @@ frozen 0
 - **`paused`**: Docker's state for it.
 - **`State: S (sleeping)`**: `/proc` shows the same state as for a `sleep` that is not frozen. The freeze shows in `cgroup.events`, not in the process's state.
 - After `docker unpause`: **`cgroup.freeze: 0`** and **`frozen 0`**.
+
+```quiz
+id: freeze-not-in-proc
+question: "A container is paused. `/proc/<pid>/status` reports `State: S (sleeping)`, the same as an ordinary sleeping process. How do you tell a frozen cgroup from a sleeping one?"
+options:
+  - text: "Read the cgroup: `cgroup.freeze` is 1 and `cgroup.events` says `frozen 1`. The freeze is a cgroup property, not a process state"
+    correct: true
+  - text: "There is no difference; `docker pause` only sends SIGSTOP, which is what S means"
+    why: "SIGSTOP would show `T (stopped)`. `docker pause` writes 1 to `cgroup.freeze`, and the state stays S."
+  - text: "Check for `State: D (disk sleep)`, which freezing produces"
+    why: "The lesson's measurement shows S, not D."
+  - text: "Compare the process's CPU time over a few seconds, the only available signal"
+    why: "That would work as an inference, but the direct answer is written in two files in the cgroup."
+explain: "\"Writing \\\"1\\\" to the file causes freezing of the cgroup and all descendant cgroups. This means that all belonging processes will be stopped and will not run until the cgroup will be explicitly unfrozen\" (from `cgroup-v2.rst`). `cgroup.events` also reports `populated 1`, meaning the cgroup has processes at all - and `docker unpause` puts both back to 0."
+```
 
 ## The counters
 
@@ -564,6 +594,36 @@ $ docker run --rm alpine:3.22 sh -c 'dd if=/dev/zero of=/tmp/f bs=1M count=3 ofl
 ```
 
 **`0.003520 seconds`**: the same write without the flag.
+
+```quiz
+id: stats-subtracts-cache
+question: "After a container reads a 20 MB file, `memory.current` is about 20.4 MiB against a 512 MiB limit, while `docker stats` reports 1.09MiB. Which number is wrong?"
+options:
+  - text: "Neither. `memory.current` charges the page cache too; the CLI subtracts `inactive_file` to report what the processes are actually using"
+    correct: true
+  - text: "`docker stats`, which samples and missed the read"
+    why: "The lesson reproduces 1.09MiB by hand from the same files: current minus inactive_file."
+  - text: "`memory.current`, which double-counts a file read through both anon and file"
+    why: "`anon` is 48 KiB and `file` is 20000768. They are different pages, counted once each."
+  - text: "`memory.current`, because the cache belongs to the host and not the cgroup"
+    why: "The cache really is charged to the cgroup - that is why it can be reclaimed under its limit."
+explain: "The CLI's helper does exactly that subtraction, with a cgroup v1 branch on `total_inactive_file` and a v2 branch on `inactive_file`. The practical point: `memory.current` alone makes a container that reads a lot of files look close to its limit, when all of that memory is cache the kernel will drop first."
+```
+
+```quiz
+id: oom-vs-pids
+question: "One container hits its memory limit with nothing left to reclaim; another hits `--pids-limit 5`. How do the two failures differ?"
+options:
+  - text: "Memory kills: exit 137, `State.OOMKilled` true, and an `oom` event before `die`. The PID limit refuses instead: `fork` returns EAGAIN and the process handles it"
+    correct: true
+  - text: "Both end as exit 137, since both are enforced by the kernel killing the offender"
+    why: "The pids controller stops new tasks being created; it kills nothing. `sh` reported `can't fork` and exited 2."
+  - text: "Both are refusals; the memory limit makes allocation fail and the program sees ENOMEM"
+    why: "A cgroup that cannot reclaim gets the OOM killer, and the container's exit code is 137 with OOMKilled true."
+  - text: "The PID limit kills the newest process, which is why the shell survives"
+    why: "Nothing is killed - the `clone()` simply does not succeed."
+explain: "137 is 128 + 9, SIGKILL. \"The process number controller is used to allow a cgroup to stop any new tasks from being fork()'d or clone()'d after a specified limit is reached\" (from `cgroup-v2.rst`), which is a refusal a well-written program can report, as `sh: can't fork: Resource temporarily unavailable` did."
+```
 
 ## A cgroup of your own
 
