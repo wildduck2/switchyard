@@ -33,6 +33,7 @@ It needs Docker running and Bun 1.3 or newer. On start it removes nodes, caches,
 | `--ports <list>` | the profile's | node 1 ports published on `127.0.0.1`, for example `8080-8089,9090` |
 | `--idle <minutes>` | `60` | remove the sandbox after this long with no app connected; `0` means never |
 | `--new-token` | | forget the saved pairing code and make a new one |
+| `-v`, `--version` | | print the version and exit |
 
 The runner reads the profiles when it starts, so restart it after editing one.
 

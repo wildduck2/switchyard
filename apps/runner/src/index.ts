@@ -41,6 +41,7 @@ Options:
                       (default: the profile's)
   --idle <minutes>    remove the sandbox after this long with no app connected (default 60, 0 = never)
   --new-token         forget the saved pairing code and make a new one
+  -v, --version       print the version and exit
   -h, --help          show this help
 
 Environment:
@@ -75,21 +76,38 @@ function loadToken(fresh: boolean) {
 }
 
 async function main() {
-  const { values } = parseArgs({
-    options: {
-      port: { type: "string", default: String(DEFAULT_RUNNER_PORT) },
-      origin: { type: "string", multiple: true, default: [] },
-      "app-url": { type: "string" },
-      memory: { type: "string" },
-      cpus: { type: "string" },
-      ports: { type: "string" },
-      idle: { type: "string", default: "60" },
-      "new-token": { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-  })
+  // parseArgs throws on an option it does not know, and the stack trace it comes with points at a
+  // line in the bundle, which tells the reader nothing and buries the one useful part: the name
+  // they typed. So the message is kept and the trace is not.
+  const { values } = (() => {
+    try {
+      return parseArgs({
+        options: {
+          port: { type: "string", default: String(DEFAULT_RUNNER_PORT) },
+          origin: { type: "string", multiple: true, default: [] },
+          "app-url": { type: "string" },
+          memory: { type: "string" },
+          cpus: { type: "string" },
+          ports: { type: "string" },
+          idle: { type: "string", default: "60" },
+          "new-token": { type: "boolean", default: false },
+          version: { type: "boolean", short: "v", default: false },
+          help: { type: "boolean", short: "h", default: false },
+        },
+      })
+    } catch (e) {
+      console.error(c.red((e as Error).message))
+      console.error(`Run ${c.bold("bunx switchyard-runner --help")} to see the options.`)
+      process.exit(1)
+    }
+  })()
   if (values.help) {
     process.stdout.write(HELP)
+    return
+  }
+  // on its own line and nothing else, so `bunx switchyard-runner --version` can be read by a script
+  if (values.version) {
+    process.stdout.write(`${VERSION}\n`)
     return
   }
 

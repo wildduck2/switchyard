@@ -33,6 +33,7 @@ always accepted, so no `--origin` is needed.
 | `--ports <list>` | node 1 ports published on `127.0.0.1`, e.g. `8080-8089,9090` |
 | `--idle <minutes>` | remove the sandbox after this long with no app connected (default 60, 0 = never) |
 | `--new-token` | forget the saved pairing code and make a new one |
+| `-v`, `--version` | print the version and exit |
 
 `SWITCHYARD_HUB_USERNAME` and `SWITCHYARD_HUB_TOKEN` give the sandbox's image cache a Docker
 Hub account, which raises the pull limit above the anonymous one.
