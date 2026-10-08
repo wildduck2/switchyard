@@ -2,7 +2,7 @@
 id: platforms-and-manifest-lists
 title: Platforms and image indexes
 summary: "One tag, such as `alpine:3.22`, names an index: a list of images, one per platform, plus the attestations that describe them. Learn to read platform strings and indexes, how Docker chooses the image your host runs, and how to pull, run, save and remove one platform on purpose."
-minutes: 14
+minutes: 28
 objectives:
   - Read a platform string, and match it to the hardware and to what `uname -m` prints
   - Read an image index, and tell images from attestations
@@ -47,14 +47,25 @@ A platform is written `OS/ARCHITECTURE[/VARIANT]`:
 | `linux/ppc64le`, `linux/s390x`, `linux/riscv64` | IBM Power, IBM Z mainframes, RISC-V boards |
 | `windows/amd64` | Windows containers, which a Linux engine never runs |
 
-Inside a container, `uname -m` uses the kernel's names instead: `x86_64` for amd64, `aarch64` for arm64, `armv7l` for arm/v7 and `i686` for 386. The Engine reports its own platform in Docker's names:
+Inside a container, `uname -m` uses the kernel's names instead. Every platform of `alpine:3.22`, run on an arm64 host that can emulate the rest:
 
 ```console
 $ docker version -f '{{.Server.Os}}/{{.Server.Arch}}'
 linux/arm64
-$ docker run --rm alpine:3.22 uname -m
-aarch64
+$ for p in linux/amd64 linux/arm64 linux/arm/v7 linux/arm/v6 linux/386 linux/ppc64le linux/s390x linux/riscv64; do
+    printf '%-16s %s\n' "$p" "$(docker run --rm --platform $p alpine:3.22 uname -m)"
+  done
+linux/amd64      x86_64
+linux/arm64      aarch64
+linux/arm/v7     armv7l
+linux/arm/v6     armv7l
+linux/386        i686
+linux/ppc64le    ppc64le
+linux/s390x      s390x
+linux/riscv64    riscv64
 ```
+
+Note `arm/v6` and `arm/v7` both answer `armv7l`: the variant distinguishes the instruction set the image was **built** for, and the kernel reports what it is executing on. Nothing here printed a warning, because each run named its platform.
 
 ## Reading an index
 
@@ -107,7 +118,53 @@ WARNING: The requested image's platform (linux/amd64) does not match the detecte
 x86_64
 ```
 
-Both ran because this host can **emulate** amd64, which the next lesson looks at. A Linux server without emulation fails them with `exec format error`. Compatible platforms need no emulation: an arm64 host runs `linux/arm/v7` images natively, without a warning, as long as its CPU and kernel support 32-bit code.
+Both ran because this host can **emulate** amd64, which the next lesson looks at. A Linux server without emulation fails them with `exec format error`.
+
+Two details in that output are worth separating. The warning went to **stderr**, not stdout, so a script that captures only stdout never sees it:
+
+```console
+$ docker run --rm amd-only > out 2> err
+$ cat out
+x86_64
+$ cat err
+WARNING: The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8) and no specific platform was requested
+```
+
+And it is tied to this image being a plain single-platform image, not to running something foreign. Save one foreign platform of an index to an archive, load it into an engine that holds nothing else, and the same mismatch is silent:
+
+```console
+$ docker load -i armv7.tar
+Loaded image: alpine:3.22
+$ docker image ls --tree alpine:3.22
+IMAGE                 ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.22           947bab19f99a       9.25MB         3.21MB
+└─ linux/arm/v7       947bab19f99a       9.25MB         3.21MB
+$ docker run --rm alpine:3.22 uname -m > out 2> err
+$ cat out; cat err
+armv7l
+```
+
+`armv7l` on an arm64 host, nothing on stderr. The archive carries an index with one entry, so Docker **selected** the only platform on offer rather than noticing a mismatch, and selection is normal operation. Worth knowing before you rely on that warning to catch a wrong-architecture image in CI.
+
+### What the emulation costs, by platform
+
+"This host can emulate the rest" hides a 9× range. The same counting loop in each platform's `alpine:3.22`, best of three:
+
+```console
+$ docker run --rm --platform $p alpine:3.22 sh -c 'i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done'
+linux/arm64     0.55s    1.0x native
+linux/amd64     0.68s    1.2x native
+linux/riscv64   3.90s    7.0x native
+linux/arm/v7    4.00s    7.2x native
+linux/arm/v6    4.08s    7.4x native
+linux/ppc64le   4.38s    7.9x native
+linux/s390x     4.54s    8.2x native
+linux/386       4.92s    8.9x native
+```
+
+Two mechanisms, visible in one column. **amd64 at 1.2× is not emulation in the usual sense** - on Apple silicon Docker Desktop routes it through Rosetta, which translates x86-64 ahead of time; everything else goes through qemu at seven to nine times native. So the platform most people need to emulate is the cheap one, and a CI job that builds `linux/s390x` by emulation on an arm64 runner is paying eightfold for every compiler invocation. That is the argument for native runners or remote builders in *CI caching and multi-platform*.
+
+It also refines a claim that is easy to make about compatible platforms: an arm64 CPU **may** execute 32-bit ARM code natively, but Apple silicon dropped AArch32 at the hardware level, so `linux/arm/v7` here is qemu at 7.2×, not a native run. Measure it rather than assume it; one `time` tells you which side of that line your host is on.
 
 Pulling is stricter. If the index has no image for the platform you ask for, the pull fails:
 
@@ -170,14 +227,51 @@ alpine:3.22             5291449c3df7       26.3MB         8.09MB
 └─ linux/s390x          5fd1c1a839a5           0B             0B
 ```
 
-`docker image ls` without `--tree` shows one row for the tag, with the sizes of all its platforms added up. `U` in `EXTRA` marks a platform a container uses. `docker run --platform` pulls a platform it does not have yet, and `history` and `image inspect` take `--platform` to show one:
+Pull them all and every row has a size, with the tag's row showing the total:
+
+```console
+$ for p in amd64 arm/v6 arm/v7 arm64 386 ppc64le s390x riscv64; do docker pull -q --platform linux/$p alpine:3.22 >/dev/null; done
+$ docker image ls --tree alpine:3.22
+IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.22             5291449c3df7       95.6MB         29.7MB
+├─ linux/amd64          3e9b4b680bfc       12.8MB         3.79MB
+├─ linux/arm/v6         450c744b1ef4         11MB          3.5MB
+├─ linux/arm/v7         947bab19f99a       9.25MB         3.21MB
+├─ linux/arm64/v8       2e1a7aa4cbc4       13.3MB         4.12MB
+├─ linux/386            1136d3a02432       11.3MB         3.61MB
+├─ linux/ppc64le        d3f9354d41e5       13.4MB         3.72MB
+├─ linux/riscv64        ddd567990d0f       11.2MB         3.51MB
+└─ linux/s390x          5fd1c1a839a5       12.7MB         3.64MB
+```
+
+95.6 MB for one tag of a 3 MB base image, which is the cost of keeping every platform of everything. `docker image ls` without `--tree` shows that single total and nothing about where it went.
+
+`U` in `EXTRA` marks a platform a container uses, which is also what stops it being pruned:
+
+```console
+$ docker run -d --name pin --platform linux/amd64 alpine:3.22 sleep 120
+$ docker image ls --tree alpine:3.22
+IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
+├─ linux/amd64          3e9b4b680bfc       12.8MB         3.79MB   U
+├─ linux/arm64/v8       2e1a7aa4cbc4       13.3MB         4.12MB
+```
+
+`docker run --platform` pulls a platform it does not have yet, and `history` and `image inspect` take `--platform` to show one. Each really is a different image:
 
 ```console
 $ docker history --platform linux/amd64 alpine:3.22
 IMAGE          CREATED       CREATED BY                                      SIZE      COMMENT
 5291449c3df7   10 days ago   CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
 <missing>      10 days ago   ADD alpine-minirootfs-3.22.6-x86_64.tar.gz /…   8.97MB    buildkit.dockerfile.v0
+$ docker history --platform linux/s390x alpine:3.22 | tail -1
+<missing>      2 weeks ago   ADD alpine-minirootfs-3.22.6-s390x.tar.gz / …   9.05MB    buildkit.dockerfile.v0
+$ docker image inspect --platform linux/386 alpine:3.22 -f '{{.Os}}/{{.Architecture}} {{.Size}} bytes, {{len .RootFS.Layers}} layer'
+linux/386 11340075 bytes, 1 layer
+$ docker image inspect --platform linux/mips64le alpine:3.22
+Error response from daemon: image with reference alpine:3.22 was found but does not provide the specified platform (linux/mips64le)
 ```
+
+Two different rootfs tarballs, named for their architecture, built by the same Dockerfile - the index is the only thing the eight have in common.
 
 ```command
 id: tree-view
@@ -213,7 +307,19 @@ $ docker save --platform linux/s390x -o s390x.tar alpine:3.22
 Error response from daemon: no suitable export target found: image with reference alpine:3.22 was found but does not provide the specified platform (linux/s390x)
 ```
 
-A platform must be pulled before it can be saved. `docker load` on the device brings back `alpine:3.22` with that one platform, and the saved `index.json` lists it and its attestation.
+A platform must be pulled before it can be saved. What is in the archive is an OCI layout:
+
+```console
+$ tar tf armv7.tar | head -4
+blobs/
+blobs/sha256/
+blobs/sha256/07acbb22bc89fa54231febcd982103373c9a1199bc23a4581d7a330633a63bd3
+blobs/sha256/947bab19f99aef448855af6d1886613d95d311a1b8bf9d32e7b329eb76ab4e44
+$ tar xOf armv7.tar index.json | jq -c '.manifests[] | {mediaType, annotations}'
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":{"com.docker.official-images.bashbrew.arch":"arm32v7",…}}
+```
+
+`947bab19f99a` in the blob list is the arm/v7 manifest's own digest, the same ID the tree printed for that row. `docker load` on the device brings back `alpine:3.22` with that one platform - and the tag's ID is then `947bab19f99a`, the manifest, rather than `5291449c3df7`, the index it came from. A tag's ID tells you which of the two you are holding.
 
 ## Practice
 
@@ -292,4 +398,8 @@ solution: |
 - **Leaving `DOCKER_DEFAULT_PLATFORM` set in a shell profile.** Every build and run of that shell quietly uses it.
 - **Pulling another platform for a quick test, and forgetting it.** If the host holds only that platform, `docker run` keeps using it under emulation instead of pulling the host's own.
 - **Saving a platform you have not pulled.** `docker save --platform` only writes what the host holds.
+- **Relying on the platform warning in a script.** It goes to stderr, and it does not appear at all when the tag resolves through an index to its only entry - a loaded single-platform archive runs foreign and silent.
+- **Treating "it can emulate" as one speed.** On this host amd64 costs 1.2× native through Rosetta and every other platform 7-9× through qemu. A multi-platform build that compiles under qemu pays that on every invocation.
+- **Assuming an arm64 CPU runs `linux/arm/v7` natively.** Apple silicon dropped 32-bit ARM, so those images are emulated too. Time one run rather than reasoning from the architecture.
+- **Keeping every platform of every image.** Eight platforms of `alpine:3.22` is 95.6 MB of a 3 MB base image, and `docker image ls` reports only the total.
 ```
