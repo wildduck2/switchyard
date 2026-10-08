@@ -2,7 +2,7 @@
 id: gordon
 title: Gordon, Docker's AI assistant
 summary: "Gordon is the assistant built into Docker Desktop and the docker ai command. Learn where it runs and what each place can reach, which of its actions ask first and how session approvals, tool settings, allow and deny rules and YOLO mode change that, what it reads and keeps, and how an organization turns it on, off and locks it. Then build portcullis, the open-source library Gordon redacts secrets with, and see what it catches and what it lets through. Finish by answering the docs' own use-case questions with the Docker commands behind them, on a Postgres container that crashes on startup."
-minutes: 55
+minutes: 59
 objectives:
   - Say where Gordon runs, what each surface can reach, and what it needs to start
   - Predict which of Gordon's actions ask for approval, and what session approvals, tool settings, allow and deny rules and YOLO mode change
@@ -169,6 +169,21 @@ The **Gordon** view in the sidebar is the same assistant in a chat window:
 - **Suggested questions**: container rows can "flag detected issues, such as 'Container exited with an error' or 'Container keeps restarting'", image rows can flag "an image being dangling, unused, or unusually large", and build rows can offer "Why did this build fail?" (from the docs).
 - **A usage indicator** shows how close you are to your limit.
 
+```quiz
+id: gordon-surfaces
+question: "A colleague with no Docker account asks Gordon a question on a Docker Hub repository page. What can it do for them?"
+options:
+  - text: "Answer about that repository's images, tags and metadata, against a shared public limit, and then hand off to Docker Desktop for anything that acts"
+    correct: true
+  - text: "Nothing: every surface requires a signed-in Docker account"
+    why: "Sign-in is required for Desktop and the CLI. Hub and docs.docker.com \"do not require a Docker account or a Docker Desktop install\"."
+  - text: "Everything the CLI can, since it is the same assistant"
+    why: "It is the same assistant with different reach: on Hub it \"does not access your Docker environment\"."
+  - text: "Answer, but the questions count against your organization's Gordon plan"
+    why: "Hub and the docs have their own shared public usage limit, separate from any plan."
+explain: "Four surfaces: Desktop and `docker ai` reach your Docker environment and files with your approval and use your plan's limits; Hub is scoped to one repository; docs.docker.com answers Docker questions. Desktop and the CLI also need Docker Desktop 4.74 or later and a signed-in account, and a Business organization needs Docker Support to activate Gordon and an administrator to turn it on through Settings Management."
+```
+
 ## Permissions
 
 "Before Gordon uses a tool or action that can modify your system, it proposes the action and waits for your approval before executing" (from the docs).
@@ -258,6 +273,36 @@ options:
   - text: "It can't: `docker volume rm` needs `sudo`"
     why: "It runs with your user permissions, and your user can talk to the Docker daemon. `sudo` has nothing to do with it."
 explain: "Answer `y` for one command and `a` only when you'd approve every shell command for the rest of the conversation. A deny rule for commands like `docker volume rm` blocks them even with the shell tool on."
+```
+
+```quiz
+id: gordon-off-but-allowed
+question: "The shell tool is turned off, and `ls` is on the allow list. You ask Gordon something that would need `ls`. What happens?"
+options:
+  - text: "It proposes `ls` and asks, because an allow rule works even with the tool off - and allow rules do not skip the question"
+    correct: true
+  - text: "Nothing, since a disabled tool cannot be used at all"
+    why: "That is true for commands with no allow rule: \"Disabled tools cannot be used by Gordon, even with your approval\". An allow-listed command is the exception."
+  - text: "It runs `ls` without asking, which is what the allow list means"
+    why: "\"Gordon still requests approval before running allow-listed tools, unless YOLO mode … is enabled\"."
+  - text: "It asks you to re-enable the shell tool first"
+    why: "No re-enabling is needed; the allow rule is what makes the command reachable."
+explain: "The four combinations: tool off and not allow-listed, Gordon does nothing and does not even ask; tool off and allow-listed, it proposes; tool on and deny-listed, it does nothing; tool on and anything else, it proposes and asks unless you approved the tool for this session or YOLO mode is on. New permission settings \"apply immediately to all sessions\"."
+```
+
+```quiz
+id: gordon-workdir-boundary
+question: "You start `docker ai -C ~/project` so Gordon works on that project. Which files can it read?"
+options:
+  - text: "Any file your user can read. The working directory sets where it starts, not a boundary - and reads are not among the actions it asks about"
+    correct: true
+  - text: "Only files under ~/project, which is what -C enforces"
+    why: "\"It does not constrain Gordon's access to files or directories; Gordon can read files outside this directory\"."
+  - text: "Only files under ~/project unless you approve each one outside it"
+    why: "Reading files and listing directories \"even outside Gordon's working directory\" are in the column that does not ask."
+  - text: "Any file, but each read is logged for you to review afterwards"
+    why: "Nothing in the docs offers a read log. The protection on offer is organizational: administrators can set working directory boundaries."
+explain: "So a secret in a file anywhere your user can reach is in scope, which is the reason the redaction question matters and why administrators get \"Set working directory boundaries\" as a separate control. Writes, shell commands and internet fetches do ask."
 ```
 
 ## What Gordon sees and keeps
@@ -530,6 +575,21 @@ Two things to know about this file:
 
 The same file's beta-features table says: "If `allowBetaFeatures` is true, setting `enableDockerAI` to `true` enables Gordon by default. You can independently control this setting from the `allowBetaFeatures` setting" (from the docs).
 
+```quiz
+id: gordon-admin-unlocked
+question: "An administrator ships `admin-settings.json` with `enableDockerAI` set to `value: true, locked: false` to machines where some developers already turned Gordon off themselves. What do those developers get?"
+options:
+  - text: "Gordon stays off for them: an unlocked value \"is ignored on existing installs if a user has already customized that value\""
+    correct: true
+  - text: "Gordon is turned on, and they can turn it off again"
+    why: "That is what an unlocked default does on a machine where the user never set it. Here they already did."
+  - text: "Gordon is turned on and cannot be changed"
+    why: "That is `locked: true`. With `locked: false` the value \"acts like a default suggestion\"."
+  - text: "The file is rejected, because an unlocked value needs configurationFileVersion 3"
+    why: "The example file in the docs is version 2 with unlocked values."
+explain: "Two more consequences of that file worth remembering: \"The presence of the `admin-settings.json` file enforces sign-in on Docker Desktop\", whatever is in it; and on the Business tier the value is a word, where `\"User Defined\"` alone \"will not activate Gordon\" - it has to be `\"Enabled\"` or `\"Always Enabled\"`."
+```
+
 ## Usage limits
 
 "Gordon is included with every Docker account at the Base tier. Paid Gordon plans unlock higher usage limits" (from the docs). The limits count questions, and a question costs more when it involves "more context, files, or Docker operations" (from the docs):
@@ -550,6 +610,21 @@ What that means on the Base tier:
 - **Windows start at 00:00, 04:00, 08:00, 12:00, 16:00 and 20:00 UTC.** Forty questions between 03:00 and 03:59 use up that window; at 04:00 you get another forty.
 - **The day still counts them.** After those forty, about sixty are left until 00:00 UTC, however the 4-hour windows reset.
 - **The month is the tightest.** About 180 a month is less than two full days at the daily rate.
+
+```quiz
+id: gordon-window-reset
+question: "On the Base tier you ask forty questions between 03:00 and 03:59 UTC and hit the 4-hour limit. When can you ask again, and how many are left today?"
+options:
+  - text: "At 04:00, when a fixed window opens with about another forty - but the daily count keeps going, so roughly sixty remain until 00:00 UTC"
+    correct: true
+  - text: "At 07:59, four hours after the first question, since the window slides"
+    why: "\"The 4-hour window resets every 4 hours starting at 00:00 UTC\" - the windows are fixed at 00:00, 04:00, 08:00, 12:00, 16:00 and 20:00."
+  - text: "At 04:00, with the daily allowance reset as well"
+    why: "The daily window resets at 00:00 UTC only."
+  - text: "Not until tomorrow: hitting the 4-hour limit consumes the day"
+    why: "The limits are separate counters, and about a hundred a day leaves room after forty."
+explain: "The monthly window is the one that actually binds: about 180 questions a month is less than two full days at the daily rate. All three are estimates, and a question \"costs\" more when it involves more context, files or Docker operations."
+```
 
 ## The use cases, by hand
 
