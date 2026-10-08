@@ -2,7 +2,7 @@
 id: matrices
 title: Matrix targets
 summary: "Building the same image for several versions, modes or bases means near-identical targets. Learn how one target with a `matrix` becomes one target per combination, how to name them, how lists of objects carry several values at once, and how to build, list and override the targets a matrix makes."
-minutes: 17
+minutes: 22
 objectives:
   - Write a target with a `matrix` and a `name` template
   - Predict the targets a matrix of several keys makes, and the group it leaves behind
@@ -154,7 +154,7 @@ options:
   - text: "12, one per combination"
     correct: true
   - "It fails: a matrix takes one key"
-explain: "Every combination of every key: 2 × 3 × 2 = 12."
+explain: "Every combination of every key: 2 × 3 × 2 = 12. Measured on exactly that matrix, `.group.app.targets | length` is 12, from `app-dev-3-20-amd64` to `app-prod-3-22-arm64`."
 ```
 
 ## Values that go together
@@ -248,7 +248,18 @@ ERROR: var.hcl:1,18-18: Invalid value; failed to convert variable MODES from CSV
 
 So a wrapper script that sets `MODES` from something that can come back empty fails with a parse error rather than building nothing, which is the better of the two but not the one most people expect.
 
-Any attribute can depend on the matrix value, not only tags and arguments. `output = mode == "prod" ? ["type=docker"] : ["type=cacheonly"]` loads only the `prod` image and just builds the other.
+Any attribute can depend on the matrix value, not only tags and arguments. `output = mode == "prod" ? ["type=docker"] : ["type=cacheonly"]` loads only the `prod` image and just builds the other:
+
+```console
+$ docker buildx bake -f out.hcl --print app | jq -c '.target | map_values(.output)'
+{"app-dev":[{"type":"cacheonly"}],"app-prod":[{"type":"docker"}]}
+$ docker buildx bake -f out.hcl app 2>&1 | grep 'naming to'
+#8 naming to docker.io/mx/app:prod done
+$ docker image ls mx/app --format '{{.Repository}}:{{.Tag}}'
+mx/app:prod
+```
+
+Both variants built; one image exists afterwards. That is the shape of a matrix where one variant is what you ship and the others only have to compile.
 
 ## Working with generated targets
 
@@ -261,7 +272,55 @@ Any attribute can depend on the matrix value, not only tags and arguments. `outp
 | share settings with the variants | `inherits` inside the matrix block, as in any target |
 | build on one variant | another target with `inherits = ["app-dev"]` |
 
-`app` itself is a group, not a target, so `--set app.tags=…` fails with `could not find any target matching 'app'`, and `inherits = ["app"]` fails with `failed to find target app`.
+`app` itself is a group, not a target. Both ways of forgetting that fail, with two different messages:
+
+```console
+$ docker buildx bake --print app --set app.tags=mx/app:x
+ERROR: could not find any target matching 'app'
+$ docker buildx bake -f inh.hcl --print onblock          # a target with inherits = ["app"]
+ERROR: failed to find target app
+```
+
+`--set` is matching target names and finds none; `inherits` is resolving a target by name and finds none. Both reach for the written block, which no longer exists by the time either runs - the matrix replaced it with its variants and a group.
+
+Inheriting **one variant** works, because that is a real target:
+
+```console
+$ docker buildx bake -f inh2.hcl --print audit | jq -c .target.audit
+{"context":"app","dockerfile":"Dockerfile","args":{"KEEP":"yes","MODE":"dev"},"tags":["mx/app:audit"]}
+```
+
+`MODE=dev` came from the variant, `KEEP=yes` from the block all variants share, and the tag is the inheriting target's own. And `inherits` **inside** the matrix block reaches every variant, which is the usual way to share settings:
+
+```console
+$ docker buildx bake -f inh3.hcl --print app | jq -c '.target | map_values({args, labels})'
+{"app-dev":{"args":{"MODE":"dev","SHARED":"everywhere"},"labels":{"org.opencontainers.image.vendor":"lab"}},
+ "app-prod":{"args":{"MODE":"prod","SHARED":"everywhere"},"labels":{"org.opencontainers.image.vendor":"lab"}}}
+```
+
+### A matrix key is not a variable
+
+It looks like one inside the block, and it is not one outside:
+
+```console
+$ docker buildx bake --list variables
+VARIABLE	TYPE	VALUE	DESCRIPTION
+$ mode=override docker buildx bake --print app | jq -c '.group.app.targets'
+["app-dev","app-prod"]
+```
+
+An empty variables table for a file whose only interesting name is `mode`, and setting `mode` in the environment changes nothing - matrix keys are local to the block. To make the list itself settable, put a `variable` in front of it, as the previous section does.
+
+Two more mistakes the parser catches, and the second has help in it:
+
+```console
+$ docker buildx bake -f dup.hcl --print app        # matrix = { mode = ["dev", "dev"] }
+ERROR: dup.hcl:1,8-13: Invalid name; duplicate name "app-dev"
+$ docker buildx bake -f miss.hcl --print app       # name = "app-${nope}"
+ERROR: miss.hcl:2,20-24: Unknown variable; There is no variable named "nope". Did you mean "mode"?
+```
+
+A repeated value in a list collides exactly like a missing `name`, and a typo in a name gets a suggestion drawn from the matrix's own keys - worth reading the whole line before going looking.
 
 ```quiz
 id: set-variant
