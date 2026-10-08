@@ -2,12 +2,13 @@
 id: cli-plugins
 title: CLI plugins
 summary: "docker compose, docker buildx and even docker build end up in separate programs that the docker command finds on disk and runs. Take the mechanism apart with real output from Docker 29.8.1: the folders the client searches and in which order, the metadata call and every reason a plugin is rejected, what a plugin receives in its arguments and environment, how docker build and docker builder reach buildx, the hooks behind Docker Desktop's \"What's next\" hints, and how signals reach a plugin."
-minutes: 45
+minutes: 50
 objectives:
   - Find the CLI plugins the client sees, the file each one runs and the copies it shadows
   - Predict which copy of a plugin runs from cliPluginsExtraDirs, the config folder and the system folders, and why an invalid first copy breaks the command
   - Write a plugin that answers the metadata call, applies docker's global options and reads its own settings from config.json
   - Read every reason the client rejects a plugin in docker info and docker --help, and fix it
+  - Trim the help with `DOCKER_HIDE_LEGACY_COMMANDS`, knowing it leaves completion and the commands themselves untouched, and recognise `DOCKER_CLI_EXPERIMENTAL` as inert
   - Add hints after docker commands with plugin hooks, and explain when they appear and how docker build reaches buildx
 sources:
   - title: "docker: configuration files, CLI plugin options"
@@ -1447,6 +1448,99 @@ The client registers a stub command for each plugin, and the stub's completion f
 					return nil, cobra.ShellCompDirectiveError
 				},
 ```
+
+### Hiding the built-ins: `DOCKER_HIDE_LEGACY_COMMANDS`
+
+`Hidden: true` is a plugin's own decision about itself. The client also has a switch that hides
+**built-in** commands, and it is an environment variable rather than anything in `config.json`:
+
+```text
+$ docker --help | grep -E '^  [a-z]' | wc -l
+56
+$ DOCKER_HIDE_LEGACY_COMMANDS=1 docker --help | grep -E '^  [a-z]' | wc -l
+28
+```
+
+Exactly half. All three section headers survive - `Common Commands:`, `Management Commands:` and
+`Swarm Commands:` - and what is left underneath them is precisely their own contents:
+
+```text
+$ DOCKER_HIDE_LEGACY_COMMANDS=1 docker --help | grep -E '^  [a-z]' | awk '{print $1}' | sort | tr '\n' ' '
+agent* bake build builder buildx* compose* container context exec image images info login logout manifest mcp* model* network plugin ps pull push run search swarm system version volume
+```
+
+Thirteen Common, fourteen Management, one Swarm. The 28 that went are the top-level commands no
+section claims:
+
+```text
+attach commit cp create diff events export history import inspect kill load logs pause port rename restart rm rmi save start stats stop tag top unpause update wait
+```
+
+Every one has a management-command spelling - `docker rm` is `docker container rm`, `docker rmi` is
+`docker image rm` - which is what "legacy" means here. `images` and `ps` have one too and stay,
+because they sit in `Common Commands:`: the variable goes by section, not by whether a longer
+spelling exists.
+
+Hiding is only hiding. Each still runs, and still has its own help:
+
+```text
+$ DOCKER_HIDE_LEGACY_COMMANDS=1 docker ps -q | wc -l; echo "exit=$?"
+0
+exit=0
+$ DOCKER_HIDE_LEGACY_COMMANDS=1 docker images --help | head -3
+Usage:  docker images [OPTIONS] [REPOSITORY[:TAG]]
+
+List images
+```
+
+This is where it parts company with the `Hidden: true` above, which takes a plugin out of shell
+completion as well. The variable does not:
+
+```text
+$ DOCKER_HIDE_LEGACY_COMMANDS=1 docker __complete ima 2>/dev/null
+image	Manage images
+images	List images
+:4
+```
+
+Identical to the unset run. A shell still offers what the help has stopped listing, so this is a
+tidier `--help` and nothing more - not a way to stop anyone using those commands. And any non-empty
+value turns it on, which is worth knowing before writing `=false` and expecting off:
+
+| value | commands in the help |
+| --- | --- |
+| unset or empty | 56 |
+| `1` | 28 |
+| `0` | 28 |
+| `false` | 28 |
+
+### `DOCKER_CLI_EXPERIMENTAL`, which no longer does anything
+
+`DOCKER_CLI_EXPERIMENTAL` appears in plenty of older write-ups, where it gated experimental client
+commands - `docker manifest` among them. On this client it gates nothing, and the client has no
+experimental field left to report:
+
+```text
+$ docker version --format '{{json .Client}}'
+{"Version":"29.8.1","ApiVersion":"1.56","DefaultAPIVersion":"1.56","GitCommit":"4a63305","GoVersion":"go1.26.8","Os":"linux","Arch":"arm64","BuildTime":"Tue Sep 15 16:24:36 2026","Context":"default"}
+```
+
+Nine fields, none of them `Experimental`, and that JSON is byte-identical with the variable set to
+`enabled` and to `disabled`. The command it used to gate is listed and runs either way:
+
+```text
+$ docker --help | grep -c '^  manifest'
+1
+$ DOCKER_CLI_EXPERIMENTAL=disabled docker --help | grep -c '^  manifest'
+1
+$ DOCKER_CLI_EXPERIMENTAL=disabled docker manifest inspect busybox:1.36 >/dev/null; echo "exit=$?"
+exit=0
+```
+
+`manifest` is still experimental - its `--help` says so, which as [[multi-platform-and-cache]]
+shows is now the only place that status appears. It is just not switchable from the environment any
+more. Read an inherited `DOCKER_CLI_EXPERIMENTAL=enabled` in an old script for what it is:
+harmless, and not the reason anything works.
 
 ## Settings for plugins in config.json
 
