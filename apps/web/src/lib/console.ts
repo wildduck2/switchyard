@@ -20,18 +20,40 @@ export type ConsoleLine = { kind: "command"; prompt: string; text: string } | { 
 const PROMPT = /^(\$|PS [A-Za-z]:[^>]*>)(?: (.*))?$/
 
 export function parseConsole(code: string): ConsoleLine[] {
-  return code.split("\n").map((l) => {
-    const m = PROMPT.exec(l)
-    return m ? ({ kind: "command", prompt: m[1], text: m[2] ?? "" } as const) : ({ kind: "output", text: l } as const)
-  })
+  const lines = code.split("\n")
+  const out: ConsoleLine[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const m = PROMPT.exec(lines[i])
+    if (!m) {
+      out.push({ kind: "output", text: lines[i] })
+      continue
+    }
+    let text = m[2] ?? ""
+    // A line ending in a backslash is continued on the next one, which is how the shell read it and
+    // so how it has to be copied — the alternative is a clipboard holding half a command. The
+    // continuation keeps its newline, because the backslash before it is only valid with one.
+    while (text.endsWith("\\") && i + 1 < lines.length && !PROMPT.test(lines[i + 1])) {
+      i++
+      text += `\n${lines[i]}`
+    }
+    out.push({ kind: "command", prompt: m[1], text })
+  }
+  return out
 }
 
-/** just the commands, in the order they were run — what the copy button hands over */
-export function consoleCommands(code: string): string {
+/**
+ * Just the commands, in the order they were run — what the copy button hands over.
+ *
+ * One entry per command, not per line: a command continued over three lines is one of these, so the
+ * length is the number of things the reader would be running, which is what the button says.
+ */
+export function consoleCommandList(code: string): string[] {
   const out: string[] = []
   for (const l of parseConsole(code)) if (l.kind === "command" && l.text) out.push(l.text)
-  return out.join("\n")
+  return out
 }
+
+export const consoleCommands = (code: string): string => consoleCommandList(code).join("\n")
 
 export type ConsoleRun = { kind: "command"; prompt: string; text: string } | { kind: "output"; lines: string[] }
 

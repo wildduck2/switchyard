@@ -1,7 +1,7 @@
 import { PlayIcon } from "lucide-react"
 import { useContext, useEffect, useMemo, useState } from "react"
 
-import { consoleCommands, consoleRuns } from "@/lib/console"
+import { consoleCommandList, consoleRuns } from "@/lib/console"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
@@ -82,7 +82,9 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
   const htmlBody = useScrollable<HTMLDivElement>("Code", html)
   const plainBody = useScrollable<HTMLPreElement>("Code", code)
-  const commands = isConsole ? consoleCommands(code) : code
+  // one entry per command, so the button can say whether it is handing over one or several
+  const cmds = useMemo(() => (isConsole ? consoleCommandList(code) : null), [isConsole, code])
+  const commands = cmds ? cmds.join("\n") : code
   const label = title ?? (isConsole ? "Terminal" : canRun ? "Shell" : lang || "Code")
 
   return (
@@ -110,7 +112,7 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
               Run
             </Button>
           )}
-          {commands && <CopyButton text={commands} label={isConsole ? (commands.includes("\n") ? "Copy the commands" : "Copy the command") : "Copy"} />}
+          {commands && <CopyButton text={commands} label={cmds ? (cmds.length > 1 ? "Copy the commands" : "Copy the command") : "Copy"} />}
         </span>
       </figcaption>
       {isConsole ? (
