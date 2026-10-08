@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
 import type { ProfileInfo } from "@switchyard/kit/protocol"
-import { ConnectSteps, StatusDot, useSandbox } from "./sandbox-status"
+import { ConnectSteps, CopyButton, StatusDot, useSandbox } from "./sandbox-status"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -25,13 +25,14 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
 }
 
 /**
- * The runner's log while a sandbox is being prepared.
+ * The runner's log while a sandbox is being prepared, or after it failed to be.
  *
  * There is no terminal to show yet, and pulling the base image and building the nodes is the
  * slowest thing the runner does, so the output is the only thing that says what is taking the
- * time. It follows the tail unless the reader has scrolled up to look at something.
+ * time. It follows the tail unless the reader has scrolled up to look at something. On a failure
+ * it stays, because that is when the output matters most and is worth sending to someone.
  */
-function LogStream({ lines, message }: { lines: string[]; message?: string }) {
+function LogStream({ lines, message, failed = false }: { lines: string[]; message?: string; failed?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   useEffect(() => {
@@ -40,9 +41,10 @@ function LogStream({ lines, message }: { lines: string[]; message?: string }) {
   }, [lines])
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
-        <StatusDot tone="busy" />
-        <span className="truncate">{message || "Preparing the sandbox"}</span>
+      <div className="flex shrink-0 items-center gap-2 border-b ps-3 pe-1.5 py-1 text-xs text-muted-foreground">
+        <StatusDot tone={failed ? "bad" : "busy"} />
+        <span className="truncate">{message || (failed ? "The sandbox failed to start" : "Preparing the sandbox")}</span>
+        {lines.length > 0 && <CopyButton text={lines.join("\n")} label="Copy the log" className="ms-auto" />}
       </div>
       <div
         ref={box}
@@ -111,6 +113,7 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const nodes = sb.state.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
   const busy = sb.state.sandbox.phase === "resetting" || sb.state.sandbox.phase === "starting" || sb.state.sandbox.phase === "building"
+  const failed = sb.state.sandbox.phase === "error"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
   const pick = (n: number) => {
@@ -197,8 +200,8 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
             <Terminal key={`${node}:${epoch}`} node={node} />
           </Suspense>
         </div>
-      ) : sb.state.status === "connected" && busy ? (
-        <LogStream lines={sb.state.logs} message={sb.state.sandbox.message} />
+      ) : sb.state.status === "connected" && (busy || failed) ? (
+        <LogStream lines={sb.state.logs} message={failed ? sb.detail : sb.state.sandbox.message} failed={failed} />
       ) : guide ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
           <div>

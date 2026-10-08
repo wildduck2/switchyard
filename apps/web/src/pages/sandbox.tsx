@@ -48,7 +48,8 @@ export function SandboxPage() {
   // dock itself uses. Before that the page is one column: an empty second box beside the
   // connect steps said nothing the steps did not.
   const busy = s.sandbox.phase === "resetting" || s.sandbox.phase === "starting" || s.sandbox.phase === "building"
-  const showTerminal = sb.ready || (s.status === "connected" && busy)
+  // a failed sandbox keeps the panel too: the runner's output is what says why it failed
+  const showTerminal = sb.ready || (s.status === "connected" && (busy || s.sandbox.phase === "error"))
   // while the dock is streaming the runner's log, the card's copy of it is the same lines twice
   const streaming = showTerminal && !sb.ready
   return (
