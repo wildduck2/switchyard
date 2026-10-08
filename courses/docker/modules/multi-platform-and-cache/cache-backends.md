@@ -2,7 +2,7 @@
 id: cache-backends
 title: Cache backends
 summary: "The build cache lives inside a builder, so a new CI runner starts every build from nothing. Learn to export the cache with `--cache-to` and import it with `--cache-from`: in a registry, inline in the image, or in a local directory. See what `mode=max` adds for multi-stage builds, what happens when a cache is missing, and when the gha, s3 and azblob backends fit."
-minutes: 15
+minutes: 24
 objectives:
   - Explain why a new builder starts with an empty cache, and how exporting the cache helps
   - Export and import cache with the registry, inline and local backends
@@ -115,7 +115,42 @@ docker build -t localhost:5000/learn/cached:1 --push \
   --cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max .
 ```
 
-`--cache-from` can be given several times, for example the branch's cache and then `main`'s, and BuildKit uses whatever matches.
+`--cache-from` can be given several times, for example the branch's cache and then `main`'s, and BuildKit uses whatever matches. A branch that has never been built is the normal case, and it costs nothing:
+
+```console
+$ docker buildx build --progress=plain \
+    --cache-from type=registry,ref=localhost:5000/learn/cached:absent-branch \
+    --cache-from type=registry,ref=localhost:5000/learn/cached:main -t learn/cached:1 .
+#4 importing cache manifest from localhost:5000/learn/cached:absent-branch
+#4 ERROR: failed to configure registry cache importer: localhost:5000/learn/cached:absent-branch: not found
+#5 importing cache manifest from localhost:5000/learn/cached:main
+#8 CACHED
+$ echo $?
+0
+```
+
+The first import is logged as an error, the second supplies the cache, and the build is a success. Order matters only in that BuildKit prefers the earlier match, so put the branch's own cache first and the shared one after it.
+
+### A cache that cannot be written does fail the build
+
+Importing is best-effort. **Exporting is not.** Pointing `--cache-to` at a registry that is not there stops the build:
+
+```console
+$ docker buildx build --cache-to type=registry,ref=localhost:5001/nope:bc,mode=max -t learn/cached:1 .
+… connection refused
+$ echo $?
+1
+```
+
+The image was built and then thrown away over a cache write. `ignore-error=true` turns it back into a warning:
+
+```console
+$ docker buildx build --cache-to type=registry,ref=localhost:5001/nope:bc,mode=max,ignore-error=true -t learn/cached:1 .
+$ echo $?
+0
+```
+
+Worth adding in CI, where the registry credentials for the cache ref are a separate thing that can expire on their own, and where failing a release because the *cache* could not be written is never what you want.
 
 ## min and max
 
@@ -124,12 +159,23 @@ The cache mode decides which steps are exported:
 - **`mode=min`**, the default: only the layers of the final image.
 - **`mode=max`**: every step of every stage.
 
-In a multi-stage build the difference is large. The final stage above has no `RUN sleep`, so a `min` cache cannot skip it. Measured on an empty builder, after changing `app.txt`:
+In a multi-stage build the difference is large. The final stage above has no `RUN sleep`, so a `min` cache cannot skip it. Exporting the same build both ways, the two cache images differ in what they list:
 
-| Cache exported with | Layers in the cache image | Rebuild |
+```console
+$ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/cached/manifests/bc-min | jq -c '{layers: (.layers | length), bytes: ([.layers[].size] | add)}'
+{"layers":2,"bytes":4123195}
+$ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/cached/manifests/bc-max | jq -c '{layers: (.layers | length), bytes: ([.layers[].size] | add)}'
+{"layers":6,"bytes":4123630}
+```
+
+Six descriptors against two, for 435 bytes more - almost all of the 4.1 MB either way is the `alpine` base layer they share. The storage argument for `min` is much weaker than it looks; the export time is the real cost.
+
+Then `docker buildx prune -af`, change `app.txt`, and build from each:
+
+| Cache exported with | Layers in the cache image | Rebuild, timed |
 | --- | --- | --- |
-| `mode=min` | 2 | 9s: `RUN sleep 8` runs again |
-| `mode=max` | 6 | under 1s: only the steps after `COPY app.txt` run |
+| `mode=min` | 2 | **10.5s**, no CACHED steps: `RUN sleep 8` runs again |
+| `mode=max` | 6 | **1.3s**, one CACHED step: the slow stage comes from the registry |
 
 `max` costs more storage and a longer export, and pays off whenever the slow steps are in a stage the final image does not contain.
 
@@ -163,7 +209,19 @@ architecture config created history moby.buildkit.cache.v0 os rootfs
 
 `docker buildx imagetools inspect --format '{{json .Image}}'` does not show that key: it prints only the standard fields of a config.
 
-Inline cache supports `mode=min` only. `mode=max` is accepted without a warning, and the imported cache still leaves `RUN sleep 8` to run. It suits single-stage builds, or ones whose slow steps are in the final stage.
+Inline cache supports `mode=min` only, and asking for `mode=max` is accepted in silence - no warning, no error, exit 0:
+
+```console
+$ docker buildx build --push -t localhost:5000/learn/cached:inline --cache-to type=inline,mode=max .
+$ echo $?
+0
+$ docker buildx prune -af && echo app5 > app.txt
+$ docker buildx build --progress=plain --cache-from localhost:5000/learn/cached:inline -t learn/cached:1 .
+#8 [build 3/5] RUN sleep 8 && cp /deps.txt /deps.out
+#8 DONE 8.1s
+```
+
+8.1 seconds: the slow step ran. Nothing tells you the mode was ignored except the clock, so an inline cache on a multi-stage build looks like it is working and is not. It suits single-stage builds, or ones whose slow steps are in the final stage.
 
 ## Local cache
 
@@ -177,7 +235,11 @@ docker build -t learn/cached:1 --cache-from type=local,src=/root/lab/mp/cache/.b
 ```console
 $ ls /root/lab/mp/cache/.bk
 blobs  index.json  ingest  oci-layout
+$ jq -c '{mediaType: .manifests[0].mediaType, annotations: (.manifests[0].annotations | keys)}' .bk/index.json
+{"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":["org.opencontainers.image.ref.name"]}
 ```
+
+The mode shows up here as a blob count, the same way it does in a registry: the same build exported `min` into one directory and `max` into another gave 4 blobs against 7.
 
 Two things to know:
 
@@ -234,6 +296,8 @@ pattern: '^docker (buildx )?build --cache-to[ =]type=local,(dest=/tmp/cache,mode
 ```
 
 ```mistakes
+- **Assuming a cache failure is always harmless.** A failed *import* is logged and skipped; a failed *export* fails the build. Add `ignore-error=true` to `--cache-to` in CI.
+- **`type=inline,mode=max` on a multi-stage build.** It is accepted silently and behaves as `min`, so the slow stage runs every time and nothing says why.
 - **Exporting with the default `mode=min` from a multi-stage build**, and wondering why the build stage runs every time.
 - **Expecting `mode=max` with inline cache.** Use a registry cache.
 - **A typo in the `--cache-from` ref.** The build still succeeds, without cache. Read the `importing cache manifest` line.
