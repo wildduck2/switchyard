@@ -1,7 +1,8 @@
 import { PlayIcon } from "lucide-react"
 import { useContext, useEffect, useMemo, useState } from "react"
 
-import { consoleCommandList, consoleRuns } from "@/lib/console"
+import { consoleRuns } from "@/lib/console"
+import { cn } from "@/lib/utils"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
@@ -36,12 +37,10 @@ function useHighlighted(code: string, lang: string) {
 function OutputRun({ lines }: { lines: string[] }) {
   const scroll = useScrollable<HTMLDivElement>("Output", lines)
   return (
-    <div
-      {...scroll}
-      className="overflow-x-auto rounded-md border bg-background px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
-    >
+    <div {...scroll} className="overflow-x-auto px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none">
       {lines.map((l, i) => (
-        <div key={i} className="min-h-[1.2em] whitespace-pre">
+        // the space keeps a blank line's box the same height as a line with text in it
+        <div key={i} className="whitespace-pre">
           {l || " "}
         </div>
       ))}
@@ -49,33 +48,20 @@ function OutputRun({ lines }: { lines: string[] }) {
   )
 }
 
-/** a command in a slot of its own, with the prompt kept as it was typed */
-function CommandSlot({ prompt, text }: { prompt: string; text: string }) {
-  return (
-    // the hanging indent puts a wrapped command's later lines under its first word rather than
-    // under the prompt, so the `$` still marks one command and not two
-    <div className="rounded-md border bg-muted/40 px-3 py-2 ps-[calc(0.75rem+1.25em)] [text-indent:-1.25em]">
-      <span className="select-none text-success">{prompt} </span>
-      <span className="font-medium break-words whitespace-pre-wrap">{text}</span>
-    </div>
-  )
-}
-
 /**
- * A terminal session as a run of steps: a line under a prompt is a command, everything after it is
- * what came back.
+ * A terminal session, as one card per command.
  *
- * Each command sits in a slot of its own and its output hangs directly beneath it in a separate
- * box, so a session of several commands reads as a sequence of pairs rather than one wall of lines
- * where it is unclear which output belongs to which command.
+ * The command is the card's header, with its own copy button; what came back sits under the
+ * divider. That attaches output to the command that produced it, instead of leaving a session of
+ * several commands as one run of lines where it is unclear which output answers which.
  */
-function ConsoleBody({ code }: { code: string }) {
+function ConsoleSession({ code, label, node }: { code: string; label: string; node?: number }) {
   const steps = useMemo(() => {
     const out: { prompt?: string; text?: string; lines?: string[] }[] = []
     for (const r of consoleRuns(code)) {
       if (r.kind === "command") out.push({ prompt: r.prompt, text: r.text })
       else {
-        // trailing blank lines would otherwise show as empty space inside the box
+        // trailing blank lines would otherwise show as empty space at the foot of the card
         const lines = [...r.lines]
         while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
         if (!lines.length) continue
@@ -88,12 +74,33 @@ function ConsoleBody({ code }: { code: string }) {
   }, [code])
 
   return (
-    <div className="space-y-2.5 p-3 font-mono text-[13px] leading-relaxed text-foreground">
+    <div className="not-prose my-5 space-y-3">
       {steps.map((s, i) => (
-        <div key={i} className="space-y-1">
-          {s.prompt !== undefined && <CommandSlot prompt={s.prompt} text={s.text ?? ""} />}
+        <figure key={i} className="overflow-hidden rounded-lg border bg-card font-mono text-[13px] leading-relaxed text-foreground">
+          {s.prompt !== undefined && (
+            // the divider belongs to the output; a command that printed nothing must not draw one
+            <figcaption className={cn("flex items-start gap-2 bg-muted/40 px-3 py-2", s.lines && "border-b")}>
+              {/* the hanging indent puts a wrapped command's later lines under its first word
+                  rather than under the prompt, so the `$` still marks one command and not two */}
+              <span className="min-w-0 flex-1 ps-[1.25em] [text-indent:-1.25em]">
+                <span className="select-none text-success">{s.prompt} </span>
+                <span className="font-medium break-words whitespace-pre-wrap">{s.text}</span>
+              </span>
+              {/* the button is taller than the line box, so it is pulled into it: the command
+                  sets the slot height, and the click target stays 28px */}
+              <span className="-my-1 -me-1.5 shrink-0">
+                <CopyButton text={s.text ?? ""} label="Copy the command" />
+              </span>
+            </figcaption>
+          )}
           {s.lines && <OutputRun lines={s.lines} />}
-        </div>
+          {i === 0 && (node || label !== "Terminal") && (
+            <span className="sr-only">
+              {label}
+              {node ? ` node${node}` : ""}
+            </span>
+          )}
+        </figure>
       ))}
     </div>
   )
@@ -111,10 +118,10 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
   const htmlBody = useScrollable<HTMLDivElement>("Code", html)
   const plainBody = useScrollable<HTMLPreElement>("Code", code)
-  // one entry per command, so the button can say whether it is handing over one or several
-  const cmds = useMemo(() => (isConsole ? consoleCommandList(code) : null), [isConsole, code])
-  const commands = cmds ? cmds.join("\n") : code
   const label = title ?? (isConsole ? "Terminal" : canRun ? "Shell" : lang || "Code")
+
+  // a transcript is a run of commands, each with what it printed; it gets a card apiece
+  if (isConsole) return <ConsoleSession code={code} label={label} node={node} />
 
   return (
     <figure className="group/code not-prose my-5 overflow-hidden rounded-lg border bg-card">
@@ -141,12 +148,10 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
               Run
             </Button>
           )}
-          {commands && <CopyButton text={commands} label={cmds ? (cmds.length > 1 ? "Copy the commands" : "Copy the command") : "Copy"} />}
+          {code && <CopyButton text={code} label="Copy" />}
         </span>
       </figcaption>
-      {isConsole ? (
-        <ConsoleBody code={code} />
-      ) : html ? (
+      {html ? (
         <div
           {...htmlBody}
           className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed [&_pre]:!bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
