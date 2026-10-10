@@ -110,6 +110,16 @@ describe("build-time highlighting", () => {
     expect(Object.keys(highlightsOf(record, cache))).toHaveLength(1)
   })
 
+  it("stores nothing for a language it has no grammar for", () => {
+    // a plain `<pre>` in one colour renders exactly like the fallback, so keeping it would
+    // be bytes for no visible difference -- and it means a new language costs nothing until
+    // a grammar for it exists
+    expect(highlightsOf({ md: "```text\njust words, no syntax\n```" }, cache)).toEqual({})
+    expect(highlightsOf({ md: "```plaintext\nalso words\n```" }, cache)).toEqual({})
+    // and a language it does know still gets stored
+    expect(Object.keys(highlightsOf({ md: "```go\nfunc main() {}\n```" }, cache))).toHaveLength(1)
+  })
+
   it("leaves the blocks that are not code alone", () => {
     // these langs are lesson blocks that kit parses; a console transcript is rendered as
     // cards per command and never highlighted as one lump
@@ -117,6 +127,11 @@ describe("build-time highlighting", () => {
       a: "```quiz\nid: q\n```",
       b: "```console\n$ docker ps\nCONTAINER ID\n```",
       c: "```task\nid: t\n```",
+      // the one the hand-written copy of this list was missing
+      d: "```exercise\nid: e\n```",
+      e: "```checklist\nid: c\n```",
+      f: "```diagram container-vs-vm\n```",
+      g: "```tip A heading\nBe careful.\n```",
     }
     expect(highlightsOf(record, cache)).toEqual({})
   })

@@ -11,6 +11,7 @@
  * fence ends -- an indented fence, a tilde fence, or four backticks wrapping three.
  */
 import { compile } from "@gentleduck/md"
+import { BLOCK_LANGS } from "@switchyard/kit/compiler"
 import type { Code, Root } from "mdast"
 import remarkGfm from "remark-gfm"
 import remarkParse from "remark-parse"
@@ -30,8 +31,13 @@ const THEME = { light: "OneHalfLight", dark: "OneHalfDark" } as const
 /** The compiler's code for a theme name it does not have; its own enum calls it ThemeNotBundled. */
 const THEME_NOT_BUNDLED = "TW005"
 
-/** Langs that are a lesson block in their own right, parsed by kit and never code. */
-const NOT_CODE = new Set(["quiz", "task", "command", "checklist", "diagram", "tip", "note", "warn", "warning", "info", "danger", "mistakes", "recap", "why"])
+/**
+ * Langs that are never code: a lesson block parsed by kit, or a transcript rendered as cards
+ * per command. `BLOCK_LANGS` comes from kit rather than being listed again here -- the copy
+ * that used to live here was missing `exercise`, and so compiled 126 of them as if they were
+ * a programming language.
+ */
+const NOT_CODE: ReadonlySet<string> = new Set([...BLOCK_LANGS, "console", "shellsession"])
 
 const parser = unified().use(remarkParse).use(remarkGfm)
 
@@ -62,8 +68,6 @@ function fencesOf(md: string, into: Map<string, string>, cache: Map<string, stri
   visit(tree, "code", (node: Code) => {
     const lang = node.lang ?? ""
     if (NOT_CODE.has(lang)) return
-    // a console transcript is rendered as cards, not as one highlighted block
-    if (lang === "console" || lang === "shellsession") return
     const code = node.value
     const key = highlightKey(lang, code)
     if (into.has(key)) return
@@ -96,8 +100,17 @@ function highlightOne(lang: string, code: string): string | null {
     }
   }
   const html = String(out.html ?? "")
-  const pre = /<pre[\s\S]*<\/pre>/.exec(html)
-  return pre ? pre[0] : null
+  const pre = /<pre[\s\S]*<\/pre>/.exec(html)?.[0]
+  if (!pre) return null
+
+  // Keep it only if it actually coloured something. A language the compiler has no grammar
+  // for still produces a `<pre>`, in one colour, which renders exactly like the plain
+  // fallback already does -- so storing it would add bytes for no visible difference. This
+  // is also what makes `text`, `plaintext` and any language added to a lesson before a
+  // grammar exists for it cost nothing, with no list to maintain.
+  const shades = new Set<string>()
+  for (const m of pre.matchAll(/--dmc-light:(#[0-9A-Fa-f]{3,8})/g)) shades.add(m[1])
+  return shades.size > 1 ? pre : null
 }
 
 /** Longest run of backticks in the code, so the fence that wraps it cannot be closed early. */

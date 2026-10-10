@@ -7,6 +7,15 @@ import { yamlAt } from "./yaml"
 
 const CALLOUTS = new Set(["note", "tip", "warning", "mistakes"])
 const ITEMS = new Set(["quiz", "command", "task", "exercise", "checklist"])
+
+/**
+ * Fence languages that are a lesson block rather than code.
+ *
+ * Exported because a consumer that treats a fence as code -- a syntax highlighter, a copy
+ * button -- needs the same list, and a copy of it drifts: `exercise` was missing from one
+ * such copy, which highlighted 126 of them as if they were a programming language.
+ */
+export const BLOCK_LANGS: ReadonlySet<string> = new Set([...CALLOUTS, ...ITEMS, "diagram"])
 const SHELLS = new Set(["sh", "bash", "shell"])
 
 export interface BlockOptions {

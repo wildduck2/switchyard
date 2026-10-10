@@ -6,6 +6,7 @@
  * interactive and are parsed as YAML (quiz, command, task, exercise, checklist) or Markdown
  * (note, tip, warning, mistakes). A `diagram` fence names a diagram component.
  */
+export { BLOCK_LANGS } from "./blocks"
 export { compileCourse, moduleNumbers, RESERVED } from "./course"
 export { ContentError } from "./errors"
 export { compileExam } from "./exam"
