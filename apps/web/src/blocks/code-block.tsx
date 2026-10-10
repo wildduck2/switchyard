@@ -1,31 +1,16 @@
 import { PlayIcon } from "lucide-react"
-import { useContext, useEffect, useMemo, useState } from "react"
+import { useContext, useMemo } from "react"
 
 import { consoleRuns } from "@/lib/console"
 import { cn } from "@/lib/utils"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
-import { highlight } from "./highlight"
+import { useHighlighted } from "./highlight"
 import { CopyButton, useSandbox } from "@/sandbox/sandbox-status"
 import { SandboxReqContext } from "@/sandbox/sandbox-gate"
 
 const RUNNABLE = new Set(["sh", "bash", "shell"])
-
-function useHighlighted(code: string, lang: string) {
-  const [html, setHtml] = useState<string | null>(null)
-  useEffect(() => {
-    let alive = true
-    highlight(code, lang).then(
-      (h) => alive && setHtml(h),
-      () => {},
-    )
-    return () => {
-      alive = false
-    }
-  }, [code, lang])
-  return html
-}
 
 /**
  * One stretch of output, in a box that scrolls sideways on its own.

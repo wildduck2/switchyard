@@ -13,6 +13,8 @@ import type { Plugin, ViteDevServer } from "vite"
 import { type BuildEnv, buildExam, buildLesson, buildResources, type CourseSource, checkCourse, type Fs, readOutline } from "@switchyard/kit/build"
 import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
 
+import { highlightsOf } from "./highlight.ts"
+
 const VIRTUAL = "virtual:courses"
 const RESOURCES = "virtual:course-resources/"
 
@@ -27,6 +29,8 @@ export function courses(): Plugin {
   let root = process.cwd()
   let serve = false
   let cache: Map<string, Entry> | null = null
+  /** highlighted fences, keyed across the whole build: identical snippets recur between lessons */
+  const highlighted = new Map<string, string>()
   const coursesDir = () => path.join(root, "courses")
   const inside = (file: string, ...dirs: string[]) => dirs.some((d) => file.startsWith(path.join(root, d) + path.sep))
 
@@ -138,7 +142,9 @@ export function courses(): Plugin {
       else if (name.endsWith(".md")) data = buildLesson(e.src, `${mid}/${name.slice(0, -3)}`, e.fs, e.env, seen)
       else return
       for (const s of seen) this.addWatchFile(path.join(e.dir, s))
-      return { code: `export default ${JSON.stringify(data)}`, map: null }
+      // code fences, coloured here rather than in the browser
+      const withCode = { ...(data as object), highlights: highlightsOf(data, highlighted) }
+      return { code: `export default ${JSON.stringify(withCode)}`, map: null }
     },
     handleHotUpdate(ctx) {
       if (!inside(ctx.file, "courses", "sandboxes")) return

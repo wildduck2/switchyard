@@ -160,11 +160,21 @@ export interface LessonMeta {
 
 export interface Lesson extends LessonMeta {
   blocks: Block[]
+  /**
+   * Code fences coloured at build time, keyed by the fence's language and text.
+   *
+   * Added by the web app's Vite plugin rather than by the compiler: it needs the native
+   * highlighter, and `switchyard check` must stay able to validate content without it.
+   * Absent when content is compiled by anything else, which renders code as plain text.
+   */
+  highlights?: Record<string, string>
 }
 
 /* ---------- exams ---------- */
 
 export interface Exam {
+  /** as `Lesson.highlights` */
+  highlights?: Record<string, string>
   id: string
   title: string
   intro: string
