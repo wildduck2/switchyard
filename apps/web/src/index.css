@@ -193,19 +193,32 @@
   }
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: reduced motion has to win over every animation */
-/* ---------- Shiki code (light and dark colors come as CSS variables) ---------- */
-.shiki,
-.shiki span {
-  color: var(--shiki-light);
-  /* biome-ignore lint/complexity/noImportantStyles: shiki writes the theme background inline */
+/* ---------- code coloured at build time ----------
+   Every token carries both themes as custom properties, so one markup tree serves light and
+   dark and these rules pick between them. A token the theme had no rule for carries neither
+   property and inherits `--dmc-light` from the `<pre>`, which is why the unprefixed rule is
+   the right fallback rather than a guess.
+
+   The `<pre>` also arrives with the default mode's colour and background written inline, and
+   an inline style outranks a stylesheet -- so in light mode it would paint dark-theme text on
+   its own text nodes. The two `!important`s below are what make this file authoritative
+   instead. */
+/* biome-ignore-start lint/complexity/noImportantStyles: the compiler writes one mode's colours inline, and the mode is chosen here */
+[data-language] {
+  color: var(--dmc-light) !important;
   background-color: transparent !important;
-}
-.shiki {
   counter-reset: line;
 }
-.dark .shiki,
-.dark .shiki span {
-  color: var(--shiki-dark);
+.dark [data-language] {
+  color: var(--dmc-dark) !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: the compiler writes one mode's colours inline, and the mode is chosen here */
+[data-language] span {
+  color: var(--dmc-light);
+  background-color: transparent;
+}
+.dark [data-language] span {
+  color: var(--dmc-dark);
 }
 
 .prose-lesson :is(strong, b, h1, h2, h3, h4, th, figcaption) {

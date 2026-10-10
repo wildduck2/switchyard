@@ -1,64 +1,44 @@
 /**
- * Syntax highlighting with Shiki, loaded on first use. Uses the JavaScript regex engine
- * (no WASM) and only the languages the courses need.
+ * Lookup for code that was coloured at build time.
+ *
+ * The HTML arrives on the lesson record, so there is nothing to load and nothing to wait
+ * for: a block is already coloured on first paint. This replaced a browser-side
+ * highlighter that pulled in 11 grammars and two themes, then recoloured every block on
+ * every view.
  */
-import type { HighlighterCore } from "shiki/core"
+import { createContext, useContext } from "react"
 
-import { regoGrammar } from "./rego"
+/** `{ key: pre-html }` for the lesson on screen, from `highlightsOf` in the Vite plugin. */
+export type Highlights = Record<string, string>
 
-const ALIASES: Record<string, string> = {
-  sh: "shellscript",
-  bash: "shellscript",
-  shell: "shellscript",
-  zsh: "shellscript",
-  console: "shellsession",
-  docker: "dockerfile",
-  yml: "yaml",
-  js: "javascript",
-  ts: "javascript",
-  py: "python",
-  toml: "ini",
-  env: "ini",
-  conf: "ini",
+export const HighlightsContext = createContext<Highlights | null>(null)
+
+/**
+ * Stable key for a fence.
+ *
+ * FNV-1a over `lang\0code`. Must stay identical to `highlightKey` in `vite/highlight.ts`,
+ * which cannot be imported here: it loads the native compiler. Eight lines duplicated is
+ * the cheaper half of that trade.
+ */
+export function highlightKey(lang: string, code: string): string {
+  let h = 0x811c9dc5
+  const s = `${lang}\u0000${code}`
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(36)
 }
 
-const LANGS = ["shellscript", "shellsession", "dockerfile", "yaml", "json", "ini", "python", "javascript", "go", "hcl", "rego"]
-
-let highlighter: Promise<HighlighterCore> | null = null
-
-function load() {
-  highlighter ??= (async () => {
-    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([import("shiki/core"), import("shiki/engine/javascript")])
-    return createHighlighterCore({
-      engine: createJavaScriptRegexEngine(),
-      themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
-      langs: [
-        import("shiki/langs/shellscript.mjs"),
-        import("shiki/langs/shellsession.mjs"),
-        import("shiki/langs/dockerfile.mjs"),
-        import("shiki/langs/yaml.mjs"),
-        import("shiki/langs/json.mjs"),
-        import("shiki/langs/ini.mjs"),
-        import("shiki/langs/python.mjs"),
-        import("shiki/langs/javascript.mjs"),
-        import("shiki/langs/go.mjs"),
-        import("shiki/langs/hcl.mjs"),
-        regoGrammar,
-      ],
-    })
-  })()
-  return highlighter
-}
-
-const langOf = (lang: string) => {
-  const l = ALIASES[lang] ?? lang
-  return LANGS.includes(l) ? l : null
-}
-
-/** HTML with light and dark colors as CSS variables (see .shiki rules in index.css) */
-export async function highlight(code: string, lang: string): Promise<string | null> {
-  const l = langOf(lang)
-  if (!l) return null
-  const h = await load()
-  return h.codeToHtml(code, { lang: l, themes: { light: "github-light", dark: "github-dark" }, defaultColor: false })
+/**
+ * The highlighted `<pre>` for a block, or null to render it as plain text.
+ *
+ * Null is normal rather than a failure: a console transcript is rendered as cards and
+ * never highlighted, and a lesson opened in dev before the plugin has recompiled it has
+ * no map yet. Plain, correctly-spaced code is the fallback in both cases.
+ */
+export function useHighlighted(code: string, lang: string): string | null {
+  const map = useContext(HighlightsContext)
+  if (!map) return null
+  return map[highlightKey(lang, code)] ?? null
 }

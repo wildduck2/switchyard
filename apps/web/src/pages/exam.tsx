@@ -4,6 +4,7 @@ import { Skeleton } from "@/ui/skeleton"
 import { examKey, getCourse, moduleNumber, useExam } from "@/content"
 import { bestAttempt, useProgress } from "@/progress/store"
 import type { Course, Exam, Module } from "@switchyard/kit/types"
+import { HighlightsContext } from "@/blocks/highlight"
 import { Locked } from "@/blocks/locked"
 import { Markdown } from "@/blocks/markdown"
 import { useLessonsLeft } from "@/progress/gating"
@@ -18,30 +19,32 @@ function ExamView({ course, module, exam }: { course: Course; module: Module; ex
   const theoryOk = !!(state && bestAttempt(state)?.passed)
   const practicalOk = practicalIds(exam).length === 0 || !!state?.practicalPassedAt
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-10 md:px-8">
-      <SandboxGate req={module.sandbox}>
-        <header className="flex flex-col gap-3">
-          <a href={`#/learn/${course.id}/${module.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">
-            Module {moduleNumber(course, module.id)} · {module.title}
-          </a>
-          <h1 className="text-3xl font-semibold tracking-tight">{exam.title}</h1>
-          {exam.intro && <Markdown className="text-muted-foreground">{exam.intro}</Markdown>}
-          {!(theoryOk && practicalOk) && (
-            <p className="text-sm text-muted-foreground">Pass both parts to pass the module. You can retake either part as often as you like.</p>
-          )}
-          {theoryOk && practicalOk && (
-            <div className="flex items-center gap-3 rounded-xl border border-success/30 bg-success/10 px-4 py-3 animate-in fade-in-0">
-              <TrophyIcon className="size-5 text-success" />
-              <span className="text-sm">
-                <span className="font-semibold">Module passed.</span> You passed both parts of the exam.
-              </span>
-            </div>
-          )}
-        </header>
-        <Theory exam={exam} examId={key} />
-        <Practical exam={exam} examId={key} />
-      </SandboxGate>
-    </div>
+    <HighlightsContext value={exam.highlights ?? null}>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-10 md:px-8">
+        <SandboxGate req={module.sandbox}>
+          <header className="flex flex-col gap-3">
+            <a href={`#/learn/${course.id}/${module.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">
+              Module {moduleNumber(course, module.id)} · {module.title}
+            </a>
+            <h1 className="text-3xl font-semibold tracking-tight">{exam.title}</h1>
+            {exam.intro && <Markdown className="text-muted-foreground">{exam.intro}</Markdown>}
+            {!(theoryOk && practicalOk) && (
+              <p className="text-sm text-muted-foreground">Pass both parts to pass the module. You can retake either part as often as you like.</p>
+            )}
+            {theoryOk && practicalOk && (
+              <div className="flex items-center gap-3 rounded-xl border border-success/30 bg-success/10 px-4 py-3 animate-in fade-in-0">
+                <TrophyIcon className="size-5 text-success" />
+                <span className="text-sm">
+                  <span className="font-semibold">Module passed.</span> You passed both parts of the exam.
+                </span>
+              </div>
+            )}
+          </header>
+          <Theory exam={exam} examId={key} />
+          <Practical exam={exam} examId={key} />
+        </SandboxGate>
+      </div>
+    </HighlightsContext>
   )
 }
 
