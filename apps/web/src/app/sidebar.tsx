@@ -11,10 +11,11 @@ import {
   RotateCcwIcon,
   TerminalSquareIcon,
 } from "lucide-react"
-import { Fragment, useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 
 import { Logo } from "@/app/logo"
 import { type Route, routeCourse } from "@/app/router"
+import { partToOpen } from "@/app/sidebar-parts"
 import { cn } from "@/lib/utils"
 import {
   Sidebar,
@@ -177,41 +178,60 @@ function ModuleItem({
 
 function ModuleTree({ course, route }: { course: Course; route: Route }) {
   const current = "module" in route && route.course === course.id ? route.module : null
+  const groups = useMemo(() => modulesByPart(course), [course])
+  const { state, isMobile } = useSidebar()
+  const icons = state === "collapsed" && !isMobile
   const [open, setOpen] = useState<Set<string>>(() => new Set([current ?? course.modules[0]?.id]))
+  // the parts are an accordion: the one holding the page on screen opens, the others stay as left
+  const [parts, setParts] = useState<Set<string>>(() => {
+    const p = partToOpen(groups, current)
+    return new Set(p ? [p] : [])
+  })
   useEffect(() => {
     if (current) setOpen((s) => (s.has(current) ? s : new Set(s).add(current)))
-  }, [current])
+    const p = partToOpen(groups, current)
+    if (current && p) setParts((s) => (s.has(p) ? s : new Set(s).add(p)))
+  }, [current, groups])
+  const flip = (set: typeof setOpen, key: string) =>
+    set((s) => {
+      const n = new Set(s)
+      if (n.has(key)) n.delete(key)
+      else n.add(key)
+      return n
+    })
+  const items = (g: (typeof groups)[number]) =>
+    g.modules.map(({ module: m, index }) => (
+      <ModuleItem key={m.id} course={course} module={m} index={index} route={route} open={open.has(m.id)} onToggle={() => flip(setOpen, m.id)} />
+    ))
   return (
     <SidebarGroup>
       <SidebarGroupContent>
         <SidebarMenu>
-          {modulesByPart(course).map((g) => (
-            <Fragment key={g.part ?? ""}>
-              {g.part && (
-                <li className="px-2 pt-2.5 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground/80 uppercase group-data-[collapsible=icon]:hidden">
-                  {g.part}
-                </li>
-              )}
-              {g.modules.map(({ module: m, index }) => (
-                <ModuleItem
-                  key={m.id}
-                  course={course}
-                  module={m}
-                  index={index}
-                  route={route}
-                  open={open.has(m.id)}
-                  onToggle={() =>
-                    setOpen((s) => {
-                      const n = new Set(s)
-                      if (n.has(m.id)) n.delete(m.id)
-                      else n.add(m.id)
-                      return n
-                    })
-                  }
-                />
-              ))}
-            </Fragment>
-          ))}
+          {groups.map((g, i) => {
+            if (!g.part) return <Fragment key="">{items(g)}</Fragment>
+            const shown = parts.has(g.part)
+            const id = `${course.id}-part-${i}`
+            return (
+              <li key={g.part} className="flex flex-col">
+                <button
+                  type="button"
+                  aria-expanded={shown}
+                  aria-controls={id}
+                  onClick={() => flip(setParts, g.part ?? "")}
+                  className="flex w-full items-center gap-1.5 rounded-md px-2 pt-2.5 pb-1 text-start text-[11px] font-semibold tracking-wide text-muted-foreground uppercase outline-hidden ring-sidebar-ring transition-colors hover:text-sidebar-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden"
+                >
+                  <span className="min-w-0 flex-1 truncate">{g.part}</span>
+                  <ChevronRightIcon className={cn("size-3.5 shrink-0 transition-transform duration-200", shown && "rotate-90")} />
+                </button>
+                {/* collapsed to icons every module shows, as a number: there is no header to open */}
+                {(shown || icons) && (
+                  <SidebarMenu id={id} className="animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none">
+                    {items(g)}
+                  </SidebarMenu>
+                )}
+              </li>
+            )
+          })}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
