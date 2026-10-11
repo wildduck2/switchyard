@@ -1,0 +1,3 @@
+# A container cannot switch off address space randomization (its seccomp filter refuses the
+# personality call), and lldb will not launch a program when that fails: leave it on
+settings set target.disable-aslr false

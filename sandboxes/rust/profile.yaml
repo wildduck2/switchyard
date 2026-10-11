@@ -1,0 +1,129 @@
+name: rust
+title: Rust
+description: >-
+  Rust 1.99.0 with rustup and Cargo, the crates the course uses, and Neovim with rust-analyzer
+  in your browser. Nothing you build here touches your machine.
+base: debian:trixie-slim
+prepare: |
+  # downloads go to the runner's build cache ($SWITCHYARD_CACHE), so the next build fetches only
+  # what changed; the end of prepare drops what this build did not use
+  c=${SWITCHYARD_CACHE:-/tmp/cache}
+  mkdir -p "$c/files" "$c/apt/partial" /etc/switchyard /usr/local/share/sandbox && touch /tmp/build-start
+  get() { # URL SHA-256 [NAME]: prints the path of a copy in the cache, checked against the SHA-256
+    # and downloaded when missing or stale; a download that stalls for a minute is retried, and one
+    # a build left unfinished goes on where it stopped. NAME names the copy when the URL's last part
+    # says too little, since every profile's builds share the cache
+    f=$c/files/${3:-${1##*/}}
+    if [ -s "$f" ] && ! echo "$2  $f" | sha256sum -c --status; then rm -f "$f"; fi
+    [ -s "$f" ] || { curl -fsSL --retry 5 --retry-all-errors --speed-limit 1024 --speed-time 60 -C - -o "$f.part" "$1" && mv "$f.part" "$f"; }
+    echo "$2  $f" | sha256sum -c --status || { echo "$1 does not match its SHA-256" >&2; rm -f "$f"; return 1; }
+    touch "$f" && echo "$f"
+  }
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  # libclang for bindgen is the library and clang's own headers, without the 300 MB of static
+  # libraries in libclang-dev that bindgen never loads
+  apt-get install -y -qq --no-install-recommends -o Dir::Cache::archives="$c/apt" \
+    ca-certificates curl git jq python3 rsync nano less procps psmisc iproute2 file xz-utils bash-completion ripgrep \
+    build-essential pkg-config libssl-dev gdb lldb valgrind musl-tools libclang1-19 libclang-common-19-dev >/dev/null
+  apt-get -o Dir::Cache::archives="$c/apt" autoclean -qq >/dev/null
+  # the pinned downloads for this machine's architecture, each with its SHA-256
+  case $(uname -m) in
+    aarch64) t=aarch64 n=arm64 \
+      ru=15f6e4ce9f583b929c996c91562bad6d4454f3281de858b02cdfdef615fac433 \
+      nv=8f1f64a0bdb97247034038c3823c6cbad5bdf9ecd5751b85494b71c3ee04c815 \
+      wt=ca14988c6da3d92512bd9c3bad6cbd06b1f5743b6911a9e709f1a6fa30637d7f \
+      sc=58531fa492d237c71b97d113a6d2a36209d96105956569cd0406aa66226ac928 ;;
+    x86_64) t=x86_64 n=x86_64 \
+      ru=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71 \
+      nv=474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87 \
+      wt=a4d6e9e3a5a60f527cf7793d674c48930c80c2e8977995b8a275cad3254b9322 \
+      sc=cacadafaa5cd27ae6d05a74a103266917ebab4c5e43c898360e177d4fbf06a65 ;;
+    *) echo "There is no Rust sandbox for $(uname -m)" >&2; exit 1 ;;
+  esac
+  gh=https://github.com
+  # Rust: rustup from its pinned release, then the course's toolchain with its components and the
+  # musl and WASI targets. rustup checks every component against the release's manifest
+  f=$(get "https://static.rust-lang.org/rustup/archive/1.29.1/$t-unknown-linux-gnu/rustup-init" $ru)
+  install -m 755 "$f" /tmp/rustup-init
+  /tmp/rustup-init -y -q --no-modify-path --profile minimal --default-toolchain 1.99.0 \
+    -c rustfmt -c clippy -c rust-src -c rust-analyzer -c llvm-tools -t $t-unknown-linux-musl -t wasm32-wasip2
+  rm /tmp/rustup-init
+  export PATH=/root/.cargo/bin:$PATH
+  # rustup stays the pinned release: no command updates it on its own
+  rustup set auto-self-update disable
+  # one compile job per GiB of free memory, so building the tools below never runs Docker's VM
+  # out of memory; this only applies while the image is built
+  j=$(awk '/^MemAvailable/ { print int($2 / 1048576) }' /proc/meminfo)
+  export CARGO_BUILD_JOBS=$(( j < 1 ? 1 : j > $(nproc) ? $(nproc) : j ))
+  # Miri runs on nightly only: one pinned nightly, installed under the name "nightly" so that
+  # `cargo +nightly miri test` works as Miri's own docs say, and its sysroot built now
+  rustup -q toolchain install --no-self-update nightly-2026-10-11 --profile minimal -c miri -c rust-src
+  mv /root/.rustup/toolchains/nightly-2026-10-11-$t-unknown-linux-gnu /root/.rustup/toolchains/nightly-$t-unknown-linux-gnu
+  mv /root/.rustup/update-hashes/nightly-2026-10-11-$t-unknown-linux-gnu /root/.rustup/update-hashes/nightly-$t-unknown-linux-gnu
+  # Miri's sysroot is keyed on a hash that includes the times of the nightly's rust-src files. The
+  # image keeps file times to the second, so their fractions go now, or the first `miri run` in a
+  # node sees another hash and rebuilds the sysroot over the image's copy, which overlayfs refuses
+  find "$(rustc +nightly --print sysroot)/lib/rustlib/src" -exec touch -h -d "@$(date +%s)" {} +
+  cargo +nightly miri setup >/dev/null
+  # tools: wasmtime and cargo-semver-checks from their pinned releases; cargo-expand, cbindgen
+  # and the Tokio tutorial's mini-redis built from crates.io at pinned versions
+  f=$(get "$gh/bytecodealliance/wasmtime/releases/download/v49.0.2/wasmtime-v49.0.2-$t-linux.tar.xz" $wt)
+  tar -xJf "$f" --strip-components=1 -C /usr/local/bin "wasmtime-v49.0.2-$t-linux/wasmtime"
+  f=$(get "$gh/obi1kenobi/cargo-semver-checks/releases/download/v0.51.0/cargo-semver-checks-$t-unknown-linux-gnu.tar.gz" $sc)
+  tar -xzf "$f" -C /usr/local/bin cargo-semver-checks
+  for crate in cargo-expand@1.0.127 cbindgen@0.29.4 mini-redis@0.4.1; do
+    CARGO_TARGET_DIR=/tmp/cargo-install cargo install -q --locked "$crate"
+  done
+  rm -rf /tmp/cargo-install
+  # every rustup proxy and installed tool on the PATH a check runs with, which has no login shell
+  for b in /root/.cargo/bin/*; do ln -sf "$b" /usr/local/bin/; done
+  ls /root/.cargo/bin > /usr/local/share/sandbox/cargo-bin
+  rustup completions bash > /usr/share/bash-completion/completions/rustup
+  rustup completions bash cargo > /usr/share/bash-completion/completions/cargo
+  # Neovim from its pinned release, and mini.nvim, the one plugin /root/.config/nvim/init.lua
+  # uses, from its pinned tag without its own tests; rust-analyzer is the toolchain's
+  f=$(get "$gh/neovim/neovim/releases/download/v0.12.6/nvim-linux-$n.tar.gz" $nv)
+  tar -xzf "$f" --strip-components=1 -C /usr/local
+  m=/root/.local/share/nvim/site/pack/sy/start/mini.nvim
+  f=$(get "$gh/nvim-mini/mini.nvim/archive/refs/tags/v0.18.0.tar.gz" 7efe0d5650d7d4692ee8cafe900c542b6ea760cef3e20d1db435c99e6022c6b4 mini.nvim-0.18.0.tar.gz)
+  mkdir -p $m && tar -xzf "$f" --strip-components=1 --exclude='*/tests' --exclude='*/benchmarks' -C $m
+  # :help finds mini.nvim's pages
+  nvim --headless -u NONE -i NONE -c "helptags $m/doc" -c 'qa!'
+  # the course's crates, fetched now so that builds work offline (Cargo.lock pins them)
+  cargo fetch -q --locked --manifest-path /opt/sy-crates/Cargo.toml
+  mkdir -p /root/lab
+  rm -rf /var/lib/apt/lists/*
+  find "$c/files" -mindepth 1 -maxdepth 1 ! -newer /tmp/build-start -exec rm -rf {} +
+  rm -f /tmp/build-start
+  [ -n "$SWITCHYARD_CACHE" ] || rm -rf "$c"
+files: files/
+# the runner's init is PID 1, and this its oldest child
+entrypoint: [sleep, infinity]
+shell: [bash, -l]
+workdir: /root/lab
+resources: { memory: 2560, cpus: 2 }
+nodes: { default: 1, max: 1 }
+ports: [8080-8089]
+editor: [nvim]
+ready:
+  run: rustc --version | cut -d' ' -f2
+  timeout: 120
+reset: |
+  # the editor first, an exec root like the terminals: its session ends, and the Editor tab
+  # offers a new one
+  pkill -KILL -x nvim || true
+  # then every process but PID 1, the entrypoint (PID 1's oldest child: killing it would end the
+  # init and the node), exec roots (the terminals, and the exec running this reset), this shell
+  # and its children
+  ep=$(ps -o pid= --ppid 1 --sort=start_time | head -n1 | tr -d ' ')
+  for d in /proc/[0-9]*; do
+    p=${d#/proc/}
+    case " 1 $$ $ep " in *" $p "*) continue ;; esac
+    pp=$(sed -n 's/^PPid:[[:space:]]*//p' "$d/status" 2>/dev/null) || continue
+    [ -z "$pp" ] || [ "$pp" = 0 ] || [ "$pp" = $$ ] || kill -9 "$p" 2>/dev/null || true
+  done
+  find /root/lab /tmp /var/cache/sy-grade -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+  # programs installed with cargo install; the image's own stay
+  for b in /root/.cargo/bin/*; do grep -qx "${b##*/}" /usr/local/share/sandbox/cargo-bin || rm -f "$b"; done
+  mkdir -p /root/lab

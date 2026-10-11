@@ -1,0 +1,11 @@
+#!/bin/sh
+# sy-lint [dir]: Clippy with every warning an error, then rustfmt's check. Prints ok, or the lints
+# that fired and the files rustfmt would change, one per line.
+cd "${1:-.}" 2>/dev/null || { echo "There is no folder ${1:-.}"; exit 1; }
+[ -f Cargo.toml ] || { echo "There is no Cargo.toml in $(pwd -P)"; exit 1; }
+lints=$(cargo clippy --offline --all-targets --message-format=json -- -D warnings 2>/dev/null | jq -r '
+  select(.reason == "compiler-message" and .message.level == "error") | .message.code.code // empty' | sort -u)
+files=$(cargo fmt --check -- -l 2>/dev/null | sed "s|^$(pwd -P)/||" | sort -u)
+[ -z "$lints$files" ] && { echo ok; exit 0; }
+printf '%s\n' $lints $files
+exit 1
