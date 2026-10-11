@@ -2,12 +2,13 @@ import { CodeIcon, Loader2Icon, PlayIcon, SkipForwardIcon, WrenchIcon } from "lu
 import { useState } from "react"
 
 import { Button } from "@/ui/button"
+import { Collapse } from "@/ui/collapse"
 import { useRunner } from "@/sandbox/runner-client"
 import type { TaskItem } from "@switchyard/kit/types"
 import { CheckResults, Hints, type Run, runChecks, SandboxNotice, SetupButton, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
-import { Feedback, ItemFrame, statusOf } from "./item-frame"
+import { Feedback, ITEM_GAP, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
 import { openEditor } from "@/sandbox/editor"
 import { useSandboxReady } from "@/sandbox/sandbox-status"
@@ -60,7 +61,11 @@ export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) 
         </Feedback>
       )}
       {!exam && !state?.ok && <Hints hints={item.hints} />}
-      {showSolution && item.solution && <CodeBlock code={item.solution} lang="sh" title="One way to do it" node={item.node} />}
+      {item.solution && (
+        <Collapse open={showSolution} gap={ITEM_GAP}>
+          <CodeBlock code={item.solution} lang="sh" title="One way to do it" node={item.node} />
+        </Collapse>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={check} disabled={!ready || busy}>
           {busy ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}

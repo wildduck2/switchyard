@@ -3,6 +3,7 @@ import { useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
+import { Collapse } from "@/ui/collapse"
 import { correctIndexes, gradeCommand, gradeQuiz, seededOrder } from "@switchyard/kit/grading"
 import type { ItemState } from "@/progress/store"
 import type { CommandItem, QuizItem } from "@switchyard/kit/types"
@@ -75,7 +76,11 @@ export function OptionList({
                 {o.text}
               </InlineMarkdown>
             </button>
-            {reveal && o.why && (reveal === "all" ? on || o.correct : on) && <p className="ms-11 mt-1 text-xs text-muted-foreground">{o.why}</p>}
+            {o.why && (
+              <Collapse open={!!reveal && (reveal === "all" ? on || o.correct : on)}>
+                <p className="ms-11 mt-1 text-xs text-muted-foreground">{o.why}</p>
+              </Collapse>
+            )}
           </div>
         )
       })}

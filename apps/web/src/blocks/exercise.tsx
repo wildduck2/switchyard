@@ -3,6 +3,7 @@ import { lazy, Suspense, useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
+import { Collapse } from "@/ui/collapse"
 import { runner } from "@/sandbox/runner-client"
 import { exerciseFileMode } from "@switchyard/kit/grading"
 import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
@@ -10,7 +11,7 @@ import type { ExerciseItem } from "@switchyard/kit/types"
 import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, setupTimedOut, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
-import { Feedback, ItemFrame, statusOf } from "./item-frame"
+import { Feedback, ITEM_GAP, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
 import { useSandboxReady } from "@/sandbox/sandbox-status"
 
@@ -101,13 +102,15 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
           <span className="font-medium">All checks passed.</span>
         </Feedback>
       )}
-      {showSolution && solution && (
-        <div className="flex flex-col gap-2">
-          <CodeBlock code={solution} lang={item.lang} title="One way to write it" runnable={false} />
-          <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(solution)}>
-            Use this in the editor
-          </Button>
-        </div>
+      {solution && (
+        <Collapse open={showSolution} gap={ITEM_GAP}>
+          <div className="flex flex-col gap-2">
+            <CodeBlock code={solution} lang={item.lang} title="One way to write it" runnable={false} />
+            <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(solution)}>
+              Use this in the editor
+            </Button>
+          </div>
+        </Collapse>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={check} disabled={!ready || busy}>

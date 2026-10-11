@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
+import { Collapse } from "@/ui/collapse"
 import type { ItemState } from "@/progress/store"
 
 type ItemStatus = "todo" | "passed" | "failed" | "skipped"
@@ -106,16 +107,22 @@ export function ItemFrame({
   )
 }
 
+/** the gap between the parts of an item's body (its gap-4), for what opens in it to take along */
+export const ITEM_GAP = "1rem"
+
+/**
+ * The verdict on an answer. It grows into place with the gap above it, rather than turning up at
+ * full height and pushing the rest of the item down in one jump.
+ */
 export function Feedback({ ok, children }: { ok: boolean; children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        "animate-in fade-in-0 slide-in-from-top-1 rounded-lg border px-3 py-2.5 text-sm duration-300",
-        ok ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5",
-      )}
-      role="status"
-    >
-      {children}
-    </div>
+    <Collapse open appear gap={ITEM_GAP}>
+      <div
+        className={cn("rounded-lg border px-3 py-2.5 text-sm", ok ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5")}
+        role="status"
+      >
+        {children}
+      </div>
+    </Collapse>
   )
 }

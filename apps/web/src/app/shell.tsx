@@ -1,5 +1,5 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { Suspense, useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
@@ -127,14 +127,16 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
     return () => clearTimeout(t)
   }, [])
 
+  // before the new page is painted, so it never shows for a frame at the old page's scroll
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll to the top whenever the route changes
-  useEffect(() => {
+  useLayoutEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [routeKey])
 
   const content = (
     <div ref={scroller} tabIndex={-1} className="h-full overflow-y-auto overscroll-contain outline-none">
-      <div key={routeKey} className="animate-in fade-in-0 duration-300">
+      {/* a new page replaces the last at once: fading it in from nothing blinks the whole view */}
+      <div key={routeKey}>
         <Suspense fallback={null}>
           <Page route={route} query={query} />
         </Suspense>

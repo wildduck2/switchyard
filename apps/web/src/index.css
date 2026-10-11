@@ -122,6 +122,20 @@
       transform: none;
     }
   }
+  /* a Collapse that mounts open grows from nothing; its content is clipped for as long as it moves */
+  --animate-collapse-appear: collapse-appear 200ms ease-out;
+  @keyframes collapse-appear {
+    from {
+      grid-template-rows: 0fr;
+    }
+  }
+  --animate-collapse-clip: collapse-clip 200ms;
+  @keyframes collapse-clip {
+    from,
+    to {
+      clip-path: inset(0);
+    }
+  }
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
