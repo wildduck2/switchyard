@@ -1,0 +1,633 @@
+id: common-concepts-exam
+title: "[[common-concepts]] exam: Common programming concepts"
+intro: |
+  The practical part asks you to stop a counter from overflowing, fix a program with three mistakes from this module's lessons, and write two functions that work on the digits of a number.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-shadow-scope
+    question: "`let x = 5;`, then `let x = x + 1;`, then a block `{ let x = x * 2; }`, then `println!(\"{x}\");` after the block. What does it print?"
+    options:
+      - text: "6"
+        correct: true
+      - "12"
+      - "5"
+      - "An error, since `x` is declared three times"
+    explain: "Each `let` makes a new variable. The block's `x`, 12, shadows the second one only until the `}`; after it, `x` is the second one again, 6."
+
+  - id: e-const-call
+    question: "`const PORT: u16 = \"8080\".parse().unwrap();` What does rustc say?"
+    options:
+      - text: "E0015: `parse` and `unwrap` are not constant functions, so a constant cannot call them"
+        correct: true
+      - It builds, and the constant is computed when the program starts
+      - "E0308: a `&str` is not a `u16`"
+      - It builds, and the program panics when it starts if the text is not a number
+    explain: "A constant is computed when the program is compiled, and only constant functions can run then. Write the number: `const PORT: u16 = 8080;`."
+
+  - id: e-const-overflow
+    question: "`const SECONDS_PER_DAY: u16 = 60 * 60 * 24;` When is the overflow caught?"
+    options:
+      - text: "When the program is compiled: E0080, the constant's evaluation fails"
+        correct: true
+      - When the program runs, as a panic
+      - Never; the value wraps around to 20864
+      - Only in a release build
+    explain: "The compiler computes constants and checks every step: `3600_u16 * 24_u16` is 86400, past a `u16`'s 65535."
+
+  - id: e-static-mut
+    question: "Why does changing a `static mut` need an `unsafe` block?"
+    options:
+      - text: Several threads could change it at the same moment, and the compiler cannot check that they do not
+        correct: true
+      - A static is stored in read-only memory
+      - Statics are computed when the program is compiled, so they cannot change
+      - "`static mut` only works in release builds"
+    explain: "E0133. A `static` is one place in memory for the whole program, which is what makes a mutable one possible, and risky."
+
+  - id: e-shadow-type
+    question: "What can a second `let` with the same name do that assigning to a `mut` variable cannot?"
+    options:
+      - text: Give the name a value of another type
+        correct: true
+      - Change the variable inside a loop
+      - Change a constant
+      - Change a variable that belongs to another function
+    explain: "`let spaces = spaces.len();` turns a `&str` into a `usize` under the same name. Assigning a `usize` to a `mut` variable that holds a `&str` is E0308."
+
+  - id: e-cmd-explain
+    question: "Print the error index's explanation of E0384, assigning twice to an immutable variable, in the terminal."
+    accept:
+      - rustc --explain E0384
+    pattern: '^rustc --explain E0384$'
+    explain: "`rustc --explain` prints the same text as the error's page in the online error index, with examples of the error and its fixes."
+
+  - id: e-wrapping-saturating
+    question: "`let level: u8 = 250;` What are `level.wrapping_add(10)` and `level.saturating_add(10)`?"
+    options:
+      - text: "4 and 255"
+        correct: true
+      - "255 and 4"
+      - "260 and 255"
+      - "A panic and 255"
+    explain: "`wrapping_add` goes past 255 and starts again from 0, as `+` does in a release build; `saturating_add` stops at the type's maximum."
+
+  - id: e-checked
+    question: "`let level: u8 = 250;` What are `level.checked_add(10)` and `level.checked_add(5)`?"
+    options:
+      - text: "`None` and `Some(255)`"
+        correct: true
+      - "`Some(4)` and `Some(255)`"
+      - "`None` and `None`"
+      - "A panic and `Some(255)`"
+    explain: "The `checked_` methods return an `Option`: `Some` with the result, or `None` when the result does not fit."
+
+  - id: e-int-division
+    question: "What are `-7 / 2` and `-7 % 2` for `i32`?"
+    options:
+      - text: "-3 and -1"
+        correct: true
+      - "-4 and 1"
+      - "-4 and -1"
+      - "-3.5 and 0"
+    explain: "Integer division truncates toward zero, and `%` takes the sign of its left operand. `(-7_i32).div_euclid(2)` and `(-7_i32).rem_euclid(2)` give -4 and 1."
+
+  - id: e-nan
+    question: "What is `f64::NAN == f64::NAN`?"
+    options:
+      - text: "`false`, and rustc warns that the comparison is always false"
+        correct: true
+      - "`true`"
+      - "A compile error"
+      - "A panic"
+    explain: "NaN is not equal to anything, itself included. The warning's help suggests `is_nan()`."
+
+  - id: e-parse-annotation
+    question: "`let guess = \"42\".parse().expect(\"Not a number!\");` and then only `println!(\"{guess}\");`. What does rustc say?"
+    options:
+      - text: "E0284: type annotations needed"
+        correct: true
+      - "It builds, and `guess` is an `i32`, the default integer type"
+      - "It builds, and `guess` is a `&str`"
+      - "E0308: mismatched types"
+    explain: "`parse` can produce many types, and nothing here says which. Write `let guess: u32 = …` or `parse::<u32>()`."
+
+  - id: e-literal-range
+    question: "`let x: u8 = 256;` What happens?"
+    options:
+      - text: "The build fails: the literal is out of range for `u8`, from the `overflowing_literals` lint, which denies it"
+        correct: true
+      - "`x` is 0"
+      - "`x` is 255"
+      - The program panics when it runs
+    explain: "A literal that does not fit its type is caught when the program is compiled. The note gives `u8`'s range, `0..=255`."
+
+  - id: e-int-float
+    question: "Why does `let total = 5 + 2.5;` not build?"
+    options:
+      - text: "E0277: there is no `+` between an integer and a float; Rust converts neither"
+        correct: true
+      - "The result would be an integer, and 7.5 does not fit"
+      - "Number literals cannot be added without a type"
+      - "E0284: type annotations needed"
+    explain: "Write both as floats, `5.0 + 2.5`, or convert one side with `as`."
+
+  - id: e-tuple-field
+    question: "`let t: (i32, f64, u8) = (500, 6.4, 1);` and then `t.3`. What does rustc say?"
+    options:
+      - text: "E0609: no field `3` on type `(i32, f64, u8)`"
+        correct: true
+      - "It panics: index out of bounds"
+      - "`t.3` is `()`"
+      - "E0277: the type cannot be indexed"
+    explain: "A tuple's fields are numbered from 0, and the compiler knows how many there are."
+
+  - id: e-array-pattern
+    question: "`let [first, second] = [1, 2, 3, 4, 5];` What does rustc say?"
+    options:
+      - text: "E0527: pattern requires 2 elements but array has 5"
+        correct: true
+      - It builds, and the other three elements are dropped
+      - It panics when it runs
+      - "E0308: expected a tuple"
+    explain: "A pattern must match the whole array. `let [first, second, ..] = …` takes the first two, with `..` for the rest."
+
+  - id: e-array-type
+    question: "`let a = [0u8; 4];` What is the type of `a`?"
+    options:
+      - text: "`[u8; 4]`, an array whose length is part of its type"
+        correct: true
+      - "`[u8]`, an array of any length"
+      - "`(u8, u8, u8, u8)`"
+      - "`[u8; 0]`, since `0` is the value"
+    explain: "`[value; n]` repeats a value `n` times. An array of 3 `u8`s and an array of 4 are different types."
+
+  - id: e-runtime-index
+    question: "A program reads 10 from the user and indexes a 5-element array with it. What does it print to standard error?"
+    options:
+      - text: "A panic: `index out of bounds: the len is 5 but the index is 10`"
+        correct: true
+      - Nothing; it reads whatever follows the array in memory
+      - "`segmentation fault`"
+      - Nothing; the element is 0
+    explain: "Rust checks every index against the length while the program runs, and stops the program rather than read past the end."
+
+  - id: e-unit-return
+    question: "A function's signature has no `->`. What does it return?"
+    options:
+      - text: "`()`, the unit value"
+        correct: true
+      - Nothing; it has no type
+      - "0"
+      - Whatever its last expression is
+    explain: "`()` is the empty tuple, the value of an expression that has no other. A function without `->` returns it, and its body must end in a statement or an expression of type `()`."
+
+  - id: e-as-truncate
+    question: "`let n: u32 = 256;` What is `n as u8`?"
+    options:
+      - text: "0"
+        correct: true
+      - "255"
+      - A panic
+      - A compile error
+    explain: "`as` between integers keeps the low bits: 256 is `0x100`, and its low byte is 0."
+
+  - id: e-as-sign
+    question: "What is `200u8 as i8`?"
+    options:
+      - text: "-56"
+        correct: true
+      - "127"
+      - "200"
+      - A compile error
+    explain: "The same bits, read as a signed number: 200 is `0xC8`, which as an `i8` is 200 - 256, -56."
+
+  - id: e-float-to-int
+    question: "What are `3.99_f64 as i32` and `-5.7_f64 as u8`?"
+    options:
+      - text: "3 and 0"
+        correct: true
+      - "4 and 0"
+      - "3 and 251"
+      - "4 and a panic"
+    explain: "A float cast to an integer drops the fraction, toward zero, and a value outside the integer's range saturates: anything below 0 becomes a `u8`'s 0."
+
+  - id: e-into
+    question: "Which line builds?"
+    options:
+      - text: "`let x: u64 = 5u32.into();`"
+        correct: true
+      - "`let x: u32 = 5u64.into();`"
+      - "`let x: u8 = 5u32.into();`"
+      - "`let x: usize = 5u32.into();`"
+    explain: "`From`, and so `into`, exists only where every value fits: every `u32` fits in a `u64`. `usize` has no `From<u32>`, since it can be 16 bits on some targets; use `try_from` there."
+
+  - id: e-try-from
+    question: "What does `u8::try_from(-1i32)` return?"
+    options:
+      - text: "`Err`, a `TryFromIntError` for a value too small"
+        correct: true
+      - "`Ok(255)`"
+      - "`Ok(0)`"
+      - A panic
+    explain: "`try_from` checks the range: `{:?}` prints `Err(TryFromIntError(NegOverflow))`."
+
+  - id: e-bool-cast
+    question: "Which of these casts is a compile error?"
+    options:
+      - text: "`1 as bool`"
+        correct: true
+      - "`true as i32`"
+      - "`'A' as u32`"
+      - "`65u8 as char`"
+    explain: "E0054: nothing casts to `bool`; compare instead, `n != 0`. A `bool` casts to 0 or 1, a `char` to its code point, and a `u8`, only a `u8`, to a `char`."
+
+  - id: e-parse-error
+    question: "`\"256\".parse::<u8>()` is an `Err`. What does its error say, printed with `{}`?"
+    options:
+      - text: number too large to fit in target type
+        correct: true
+      - invalid digit found in string
+      - cannot parse integer from empty string
+      - "literal out of range for `u8`"
+    explain: "`\"-1\"` and `\"4.5\"` give \"invalid digit found in string\" instead: a `u8` has no sign and no fraction."
+
+  - id: e-radix
+    question: "Which call turns the text `ff` into 255?"
+    options:
+      - text: "`u8::from_str_radix(\"ff\", 16)`"
+        correct: true
+      - "`\"ff\".parse::<u8>()`"
+      - "`\"0xff\".parse::<u8>()`"
+      - "`\"ff\" as u8`"
+    explain: "`parse` reads base 10 only, and `0x` is syntax for literals in code, not for text. `from_str_radix` returns a `Result` too: `Ok(255)`."
+
+  - id: e-fn-args
+    question: "`fn another_function(x: i32)` is called as `another_function(5, 6)`. What does rustc say?"
+    options:
+      - text: "E0061: this function takes 1 argument but 2 arguments were supplied"
+        correct: true
+      - It builds and ignores the 6
+      - "E0308: mismatched types"
+      - It panics when the call runs
+    explain: "Rust has no default or extra arguments: a call passes exactly the parameters the signature lists."
+
+  - id: e-semicolon-help
+    question: "`fn five() -> i32 { 5; }` fails with E0308. What does the help say?"
+    options:
+      - text: "Remove the semicolon, so that `5` is the function's value"
+        correct: true
+      - "Add `return` before `5`"
+      - "Change the return type to `()`"
+      - "Add `-> i32` to the call"
+    explain: "With the semicolon, `5;` is a statement, the body's value is `()`, and `()` is not an `i32`: \"remove this semicolon to return this value\"."
+
+  - id: e-fn-order
+    question: "`main` calls `helper`, which is defined further down the file. Does it build?"
+    options:
+      - text: Yes; Rust does not care where in the file a function is defined
+        correct: true
+      - No; a function must be defined before it is called
+      - Only with a declaration of `helper` above `main`
+      - "Only if `helper` is `pub`"
+    explain: "\"Rust doesn’t care where you define your functions, only that they’re defined somewhere in a scope that can be seen by the caller.\""
+
+  - id: e-nested-comment
+    question: "A file ends with `/* a /* b */ c`. Why is that E0758, an unterminated block comment?"
+    options:
+      - text: "Block comments nest: the inner `/*` opened a second comment, and its `*/` closed only that one"
+        correct: true
+      - Block comments must close on the line where they start
+      - "`c` is not a valid comment"
+      - Block comments are not allowed after code
+    explain: "Unlike C's, Rust's block comments nest, so commenting out code that already has a block comment works."
+
+  - id: e-doc-test
+    question: "The `///` comment above a library function has an example in a code block. What does `cargo test` do with it?"
+    options:
+      - text: Compiles and runs it as a test, a doc test
+        correct: true
+      - Nothing; comments are ignored
+      - Checks only that it is formatted
+      - Copies it into the documentation and nothing else
+    explain: "Doc tests keep examples correct. `cargo test --doc` runs only them."
+
+  - id: e-labeled-continue
+    question: "In two nested `for` loops, the outer one labeled `'rows`, what does `continue 'rows` in the inner loop do?"
+    options:
+      - text: Ends the inner loop's turn and the inner loop, and starts the next turn of the outer loop
+        correct: true
+      - Starts the next turn of the inner loop
+      - Leaves both loops
+      - Restarts the outer loop from its first element
+    explain: "`continue` with a label goes to the next turn of the labeled loop; the rest of the inner loop is skipped."
+
+  - id: e-rev
+    question: "What does `for n in (1..4).rev() { print!(\"{n}\"); }` print?"
+    options:
+      - text: "`321`"
+        correct: true
+      - "`4321`"
+      - "`432`"
+      - "`123`"
+    explain: "`1..4` is 1, 2 and 3, and `rev` turns it around."
+
+  - id: e-step-by
+    question: "What numbers does `(0..10).step_by(3)` give?"
+    options:
+      - text: "0, 3, 6 and 9"
+        correct: true
+      - "3, 6 and 9"
+      - "0, 3 and 6"
+      - "0, 3, 6, 9 and 12"
+    explain: "`step_by(3)` starts with the first number and takes every third: 0, 3, 6 and 9. 12 is past the end."
+
+  - id: e-label-typo
+    question: "A loop is labeled `'outer`, and a `break` inside it says `break 'outr;`. What does rustc say?"
+    options:
+      - text: "E0426: use of undeclared label `'outr`, and a label with a similar name is reachable"
+        correct: true
+      - "It builds, and the `break` leaves the innermost loop"
+      - It builds, and the loop never ends
+      - "E0571: `break` with a value"
+    explain: "Labels are checked like other names. Two warnings follow: `'outer` is never used, and the code after the loop can never run."
+
+  - id: e-labeled-block
+    question: "`n` is 7. What is `kind` after `let kind = 'check: { if n % 2 == 0 { break 'check \"even\"; } \"odd\" };`?"
+    options:
+      - text: "`\"odd\"`"
+        correct: true
+      - "`\"even\"`"
+      - "`()`"
+      - "A compile error, since `break` needs a loop"
+    explain: "A labeled block runs once. `break 'check value` leaves it early with that value; reaching the end gives its final expression."
+
+  - id: e-if-arms-type
+    question: "Why does `let x = if ok { 1 } else { \"one\" };` not build?"
+    options:
+      - text: "E0308: `if` and `else` have incompatible types, and `x` must have one type"
+        correct: true
+      - "An `if` cannot be used in a `let`"
+      - "`ok` is not a `bool`"
+      - "E0317: `if` may be missing an `else` clause"
+    explain: "The type of a variable is fixed when the program is compiled, so both arms must have it."
+
+  - id: e-reserved
+    question: "Which of these words is reserved for future use, and has no meaning yet?"
+    options:
+      - text: "`yield`"
+        correct: true
+      - "`match`"
+      - "`union`"
+      - "`async`"
+    explain: "Reserved keywords have the same restrictions as strict ones, so that Rust can give them a meaning later: `abstract`, `become`, `box`, `do`, `final`, `gen`, `macro`, `override`, `priv`, `try`, `typeof`, `unsized`, `virtual` and `yield`."
+
+  - id: e-cargo-fix-dirty
+    question: "`cargo fix --edition` stops with \"the working directory of this package has uncommitted changes\". What are the two ways forward?"
+    options:
+      - text: "Commit the changes, or pass `--allow-dirty`"
+        correct: true
+      - "Delete `.git`, or pass `--force`"
+      - "Change the `edition` key first, then run it again"
+      - "Run `cargo clean` first"
+    explain: "`cargo fix` changes files in place, and wants committed files so that its changes are easy to tell apart from yours. Change the `edition` key after it, since it migrates from the edition the package is on."
+
+  - id: e-cmd-fix-edition
+    question: "Migrate the package in the current folder to the next edition with Cargo, although it has uncommitted changes."
+    accept:
+      - cargo fix --edition --allow-dirty
+    pattern: '^cargo fix (--edition --allow-dirty|--allow-dirty --edition)$'
+    explain: "It rewrites the code the next edition would break, such as a function named `gen` to `r#gen`; then change the `edition` key in `Cargo.toml`."
+
+  - id: e-byte-literals
+    question: "What are `b'A'` and `b\"hi\"`?"
+    options:
+      - text: "A `u8`, 65, and an array of bytes, `[104, 105]`"
+        correct: true
+      - "A `char` and a `&str`"
+      - "A `u8` and a `&str`"
+      - Two strings in a binary encoding
+    explain: "A byte literal and a byte string take ASCII characters and escapes, and give their numbers."
+
+  - id: e-continuation
+    question: "A string literal's first line ends with a backslash, and its second line is indented. What happens to the line break and the indentation?"
+    options:
+      - text: Both are left out of the string
+        correct: true
+      - Both stay in the string
+      - The line break stays, and the indentation is left out
+      - "It is an error: a string literal cannot span lines"
+    explain: "A backslash before a line break removes the break and the next line's leading whitespace. Without the backslash, both stay in the string."
+
+  - id: e-shift
+    question: "What is `1 << 2 + 1`?"
+    options:
+      - text: "8"
+        correct: true
+      - "5"
+      - "6"
+      - "A compile error: the operators require parentheses"
+    explain: "`+` binds tighter than `<<`, so this is `1 << 3`. Clippy's `precedence` lint asks for `1 << (2 + 1)`."
+
+  - id: e-as-less
+    question: "Why does `if a as usize < b {` not build?"
+    options:
+      - text: "After `as`, `usize <` reads as the start of generic arguments, like `Vec<u8>`"
+        correct: true
+      - "A cast cannot be compared"
+      - "`<` binds tighter than `as`"
+      - "`usize` values cannot be compared"
+    explain: "Parentheses end the cast first: `(a as usize) < b`."
+
+  - id: e-swap
+    question: "`let (mut a, mut b) = (1, 2);` Which line swaps their values?"
+    options:
+      - text: "`(a, b) = (b, a);`"
+        correct: true
+      - "`a = b; b = a;`"
+      - "`a, b = b, a;`"
+      - "`(a, b) == (b, a);`"
+    explain: "A destructuring assignment computes the whole right side, the tuple `(2, 1)`, before it assigns. `a = b; b = a;` leaves both 2."
+
+  - id: e-block-scope
+    question: "A block declares `fn square(n: u32) -> u32` and `let side = 4;`. After the block, the code calls `square(side)`. What does rustc say?"
+    options:
+      - text: "E0425 twice: neither `square` nor `side` exists outside the block"
+        correct: true
+      - "It builds, since a function is visible in the whole file"
+      - "E0425 for `side` only, since a function is visible in the whole file"
+      - It builds, with a warning
+    explain: "A block is a scope for items, such as functions, and for `let` variables alike."
+
+  - id: e-compound-order
+    question: "`a[index()] += value();`, where `a` is an array of `usize`. Which function runs first?"
+    options:
+      - text: "`value()`, since both operands have primitive types"
+        correct: true
+      - "`index()`, since operands run left to right"
+      - The order is unspecified
+      - "Neither; a compound assignment to an element is an error"
+    explain: "With primitive types, a compound assignment evaluates its right side first, like `=`. With other types, `+=` is a method call, and the left side runs first."
+
+practical:
+  intro: Starting resets the sandbox, which empties `/root/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-volume
+      title: A level that stops at the top
+      goal: |
+        `/root/lab/exam_volume` raises a volume level, a `u8`, by four steps. In a debug build it panics on the third step. Make the level stop at 255 instead, so that `cargo run` prints `level 100`, `level 200`, `level 255` and `level 255`, one per line, with no warnings.
+      hints:
+        - "The integer types have a method for each way to handle overflow: `wrapping_`, `checked_`, `saturating_` and `overflowing_`."
+      folder: /root/lab/exam_volume
+      setup: |
+        @include shared/mk.sh
+        mk /root/lab/exam_volume <<'RS'
+        fn main() {
+            // the volume goes up by each step, and must stop at the top
+            let steps: [u8; 4] = [100, 100, 100, 50];
+            let mut level: u8 = 0;
+            for step in steps {
+                level += step;
+                println!("level {level}");
+            }
+        }
+        RS
+      checks:
+        - name: cargo run prints the levels, stopping at 255
+          run: sy-run /root/lab/exam_volume
+          expect: |-
+            level 100
+            level 200
+            level 255
+            level 255
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /root/lab/exam_volume
+          expect: no warnings
+      solution: |
+        cd /root/lab/exam_volume
+        sed -i 's/level += step;/level = level.saturating_add(step);/' src/main.rs
+        cargo run
+
+    - id: p-average
+      title: A program that does not build
+      goal: |
+        `/root/lab/exam_average` should print how many readings there are, their average, and `high` when the average is above 5 or `low` when it is not. It does not build. Fix it so that it prints `5 readings, average 7, high`, with no warnings, leaving the `readings` line as it is.
+      hints:
+        - Fix the first error, build again, and repeat; some errors appear only once the ones before them are fixed.
+      folder: /root/lab/exam_average
+      setup: |
+        @include shared/mk.sh
+        mk /root/lab/exam_average <<'RS'
+        fn main() {
+            let readings: [u32; 5] = [12, 7, 9, 4, 3];
+            let total = 0;
+            for reading in readings {
+                total += reading;
+            }
+            let count = readings.len();
+            let average = total / count;
+            let verdict = if average > 5 { "high" };
+            println!("{count} readings, average {average}, {verdict}");
+        }
+        RS
+      checks:
+        - name: cargo run prints 5 readings, average 7, high
+          run: sy-run /root/lab/exam_average
+          expect: 5 readings, average 7, high
+        - name: With readings 1 to 5, it prints average 3, low
+          run: |
+            [ -e /root/lab/exam_average/Cargo.toml ] || { echo "There is no Cargo.toml in /root/lab/exam_average"; exit 0; }
+            d=/var/cache/sy-grade/exam-average
+            mkdir -p $d && rm -rf $d/src && cp -r /root/lab/exam_average/Cargo.toml /root/lab/exam_average/src $d/
+            sed -i 's/\[12, 7, 9, 4, 3\]/[1, 2, 3, 4, 5]/' $d/src/main.rs
+            sy-run $d
+          expect: 5 readings, average 3, low
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /root/lab/exam_average
+          expect: no warnings
+      solution: |
+        cd /root/lab/exam_average
+        sed -i 's/let total = 0;/let mut total = 0;/; s/total \/ count;/total \/ count as u32;/; s/{ "high" };/{ "high" } else { "low" };/' src/main.rs
+        cargo run
+
+    - id: p-digits
+      title: Digit sums
+      goal: |
+        `/root/lab/exam_digits` is a library with two functions to write, in `src/lib.rs`:
+
+        - `digit_sum(n)` adds up the decimal digits of `n`: `digit_sum(1234)` is 10, and `digit_sum(0)` is 0.
+        - `digital_root(n)` takes the digit sum again and again until one digit is left: `digital_root(1234)` is 1, since 1234 gives 10 and 10 gives 1. `digital_root(0)` is 0.
+
+        Both must work for every `u64`, up to `u64::MAX`, and the library must build with no warnings.
+      hints:
+        - "`n % 10` is the last digit of `n`, and `n / 10` is `n` without it."
+        - "A parameter is immutable unless declared `mut`; shadow it with `let mut n = n;`."
+      folder: /root/lab/exam_digits
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /root/lab/exam_digits/src/lib.rs ]; then
+          lib /root/lab/exam_digits
+          cat > /root/lab/exam_digits/src/lib.rs <<'RS'
+        /// The sum of the decimal digits of `n`: `digit_sum(1234)` is 10.
+        pub fn digit_sum(n: u64) -> u64 {
+            todo!("add up the digits of {n}")
+        }
+
+        /// The digit sum of `n`, again and again, until one digit is left: `digital_root(1234)` is 1.
+        pub fn digital_root(n: u64) -> u64 {
+            todo!("reduce {n} to one digit")
+        }
+        RS
+        fi
+      checks:
+        - name: digit_sum adds up the digits
+          run: |
+            sy-test /root/lab/exam_digits <<'RS'
+            use exam_digits::digit_sum;
+            #[test]
+            fn sums() { assert_eq!(digit_sum(0), 0); assert_eq!(digit_sum(7), 7); assert_eq!(digit_sum(1234), 10); assert_eq!(digit_sum(1000), 1); assert_eq!(digit_sum(u64::MAX), 87); }
+            RS
+          expect: ok
+        - name: digital_root reduces to one digit
+          run: |
+            sy-test /root/lab/exam_digits <<'RS'
+            use exam_digits::digital_root;
+            #[test]
+            fn roots() { assert_eq!(digital_root(0), 0); assert_eq!(digital_root(9), 9); assert_eq!(digital_root(1234), 1); assert_eq!(digital_root(99_999), 9); assert_eq!(digital_root(u64::MAX), 6); }
+            RS
+          expect: ok
+        - name: The library builds with no warnings
+          run: |
+            @include shared/warns.sh
+            warns /root/lab/exam_digits
+          expect: no warnings
+      solution: |
+        cd /root/lab/exam_digits
+        cat > src/lib.rs <<'RS'
+        /// The sum of the decimal digits of `n`: `digit_sum(1234)` is 10.
+        pub fn digit_sum(n: u64) -> u64 {
+            let mut n = n;
+            let mut sum = 0;
+            while n > 0 {
+                sum += n % 10;
+                n /= 10;
+            }
+            sum
+        }
+
+        /// The digit sum of `n`, again and again, until one digit is left: `digital_root(1234)` is 1.
+        pub fn digital_root(n: u64) -> u64 {
+            let mut n = n;
+            while n >= 10 {
+                n = digit_sum(n);
+            }
+            n
+        }
+        RS
+        cargo build
