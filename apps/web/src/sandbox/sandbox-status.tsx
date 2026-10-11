@@ -86,14 +86,14 @@ export function ConnectSteps({ compact = false }: { compact?: boolean }) {
       <li className="flex gap-3">
         <Step n={1} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p>Have Docker running on your machine, then start the runner. It downloads on first use and needs Bun 1.3 or newer.</p>
+          <p className="leading-6">Have Docker running on your machine, then start the runner. It downloads on first use and needs Bun 1.3 or newer.</p>
           <CommandLine text={cmd} />
         </div>
       </li>
       <li className="flex gap-3">
         <Step n={2} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p>Open the pair link it prints, or paste the pairing code here.</p>
+          <p className="leading-6">Open the pair link it prints, or paste the pairing code here.</p>
           <form
             className="flex gap-2"
             onSubmit={(e) => {
@@ -126,10 +126,14 @@ function Step({ n }: { n: number }) {
 
 function CommandLine({ text }: { text: string }) {
   return (
-    <div className="flex items-start gap-2 rounded-md border bg-muted/50 py-1.5 ps-3 pe-1 font-mono text-[13px]">
-      <span className="select-none text-muted-foreground">$</span>
+    // each line of the command is as tall as the copy button, so one line sits level with it and a
+    // command that wraps keeps the $ and the button on its first line
+    <div className="flex items-start gap-2 rounded-md border bg-muted/50 py-1 ps-3 pe-1 font-mono text-[13px] leading-7">
+      <span aria-hidden className="select-none text-muted-foreground">
+        $
+      </span>
       <span className="min-w-0 flex-1 break-all">{text}</span>
-      <CopyButton text={text} />
+      <CopyButton text={text} label="Copy the command" />
     </div>
   )
 }
