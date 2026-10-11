@@ -1,0 +1,11 @@
+#!/bin/sh
+# sy-build [dir]: builds the Cargo project in dir. Prints ok, or the error codes it failed with on
+# one line, sorted ("error" for an error without a code), so a check can expect a code.
+cd "${1:-.}" 2>/dev/null || { echo "There is no folder ${1:-.}"; exit 1; }
+[ -f Cargo.toml ] || { echo "There is no Cargo.toml in $(pwd -P)"; exit 1; }
+json=$(cargo build --offline --message-format=json 2>/dev/null) && { echo ok; exit 0; }
+codes=$(printf '%s\n' "$json" | jq -r 'select(.reason == "compiler-message" and .message.level == "error")
+  | select(.message.message | test("^aborting due to|^could not compile") | not)
+  | .message.code.code // "error"' | sort -u | tr '\n' ' ')
+echo "${codes:-error}" | sed 's/ $//'
+exit 1

@@ -16,6 +16,8 @@ interface Term {
   started: boolean
   /** a view wants this session; it starts once its node is ready */
   wanted: boolean
+  /** the session exited, and the next starts when the learner asks: new views and the sandbox's updates leave it closed */
+  closed: boolean
   size: { cols: number; rows: number }
   /** recent output, replayed when a view is made */
   buffer: string
@@ -38,7 +40,7 @@ export class Terms {
   private get(term: string) {
     let t = this.terms.get(term)
     if (!t) {
-      t = { started: false, wanted: false, size: { cols: 100, rows: 30 }, buffer: "", listeners: new Set() }
+      t = { started: false, wanted: false, closed: false, size: { cols: 100, rows: 30 }, buffer: "", listeners: new Set() }
       this.terms.set(term, t)
     }
     return t
@@ -72,11 +74,19 @@ export class Terms {
   start(term: string, cols?: number, rows?: number) {
     const t = this.get(term)
     t.wanted = true
+    t.closed = false
     if (cols && rows) t.size = { cols, rows }
     const node = nodeOfTerm(term)
     if (t.started || node === null || !this.ready(node)) return
     t.started = true
     this.send({ t: "term.start", term, node, ...t.size, ...(term === EDITOR_TERM && t.folder ? { folder: t.folder } : {}) })
+  }
+
+  /** a view was made: its session starts, unless the last one exited and waits for Enter */
+  attach(term: string, cols: number, rows: number) {
+    const t = this.get(term)
+    t.size = { cols, rows }
+    if (!t.closed) this.start(term)
   }
 
   input(term: string, data: string) {
@@ -98,13 +108,15 @@ export class Terms {
 
   /**
    * Open the editor on `folder`. A session on another folder is closed, and the new one starts
-   * when the runner says the old one has exited, so the two never overlap.
+   * when the runner says the old one has exited, so the two never overlap. An editor that exited
+   * opens again.
    */
   editorFolder(folder: string) {
     const t = this.get(EDITOR_TERM)
-    if (t.folder === folder) return
+    const moved = t.folder !== folder
     t.folder = folder
-    if (!t.started || t.restart) return
+    if (t.closed) return this.start(EDITOR_TERM)
+    if (!moved || !t.started || t.restart) return
     t.restart = true
     this.send({ t: "term.close", term: EDITOR_TERM })
   }
@@ -127,10 +139,11 @@ export class Terms {
       this.start(term)
       return
     }
+    t.closed = true
     this.emit(term, term === EDITOR_TERM ? RESET + note("the editor closed, press Enter to open it again") : note("shell exited, press Enter for a new one"))
   }
 
-  /** sessions on nodes that are gone end; the ones views want start on nodes that are ready */
+  /** sessions on nodes that are gone end; the ones views want start on nodes that are ready, unless they exited */
   sandbox(info: SandboxInfo) {
     for (const [term, t] of this.terms) {
       const node = nodeOfTerm(term)
@@ -139,7 +152,7 @@ export class Terms {
       t.restart = false
       this.emit(term, term === EDITOR_TERM ? RESET + note("the sandbox stopped, press Enter to open the editor again") : note(`node ${node} was removed`))
     }
-    for (const [term, t] of this.terms) if (t.wanted && !t.started) this.start(term)
+    for (const [term, t] of this.terms) if (t.wanted && !t.started && !t.closed) this.start(term)
   }
 
   /** the connection closed, and every session with it */

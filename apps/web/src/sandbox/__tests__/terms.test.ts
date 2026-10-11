@@ -76,12 +76,45 @@ describe("Terms", () => {
     expect(sent.at(-1)).toMatchObject({ t: "term.start", term: EDITOR_TERM })
   })
 
-  it("says so when a node's shell exits", () => {
-    const { terms } = setup()
+  it("starts a session when its first view is made", () => {
+    const { terms, sent } = setup()
+    terms.attach("node1", 90, 20)
+    expect(sent).toEqual([{ t: "term.start", term: "node1", node: 1, cols: 90, rows: 20 }])
+  })
+
+  it("leaves the editor closed through the sandbox's updates and new views until Enter, as after a soft reset", () => {
+    const { terms, sent, seen } = setup()
+    terms.attach(EDITOR_TERM, 80, 24)
+    // the reset kills Neovim, says the sandbox is ready again, and the dock makes its views again
+    terms.exit(EDITOR_TERM)
+    terms.sandbox(sandbox([1]))
+    terms.attach(EDITOR_TERM, 80, 24)
+    expect(sent).toHaveLength(1)
+    expect(seen.at(-1)).toContain("the editor closed, press Enter to open it again")
+    terms.input(EDITOR_TERM, "\r")
+    expect(sent.at(-1)).toMatchObject({ t: "term.start", term: EDITOR_TERM })
+  })
+
+  it("opens an editor that exited again on the folder Open in the editor asks for", () => {
+    const { terms, sent } = setup()
+    terms.editorFolder("/root/lab/a")
+    terms.start(EDITOR_TERM, 80, 24)
+    terms.exit(EDITOR_TERM)
+    terms.editorFolder("/root/lab/a")
+    expect(sent.at(-1)).toEqual({ t: "term.start", term: EDITOR_TERM, node: 1, cols: 80, rows: 24, folder: "/root/lab/a" })
+    terms.exit(EDITOR_TERM)
+    terms.editorFolder("/root/lab/b")
+    expect(sent.at(-1)).toEqual({ t: "term.start", term: EDITOR_TERM, node: 1, cols: 80, rows: 24, folder: "/root/lab/b" })
+  })
+
+  it("says so when a node's shell exits, and leaves it closed through the sandbox's updates", () => {
+    const { terms, sent } = setup()
     const seen: string[] = []
     terms.onData("node1", (d) => seen.push(d))
     terms.start("node1", 80, 24)
     terms.exit("node1")
+    terms.sandbox(sandbox([1]))
+    expect(sent).toHaveLength(1)
     expect(seen.at(-1)).toContain("shell exited, press Enter for a new one")
   })
 

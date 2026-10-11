@@ -128,7 +128,7 @@ export function Terminal({ term, className }: { term: string; className?: string
       }
     }
     doFit()
-    runner.startTerminal(term, v.xterm.cols, v.xterm.rows)
+    runner.attachTerminal(term, v.xterm.cols, v.xterm.rows)
 
     const ro = new ResizeObserver(() => requestAnimationFrame(doFit))
     ro.observe(el)

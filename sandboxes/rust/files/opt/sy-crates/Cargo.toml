@@ -1,0 +1,68 @@
+# Every crate the course's projects use, fetched when the image is built so that builds work
+# offline. A project may ask for any of them; with the network there, `cargo add` still reaches
+# crates.io for anything else. Cargo.lock pins the versions the lessons were written against.
+[package]
+name = "sy-crates"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[dependencies]
+anstream = "*"
+anyhow = "*"
+arrayvec = "*"
+assert_cmd = "*"
+assert_fs = "*"
+async-trait = "*"
+bindgen = "*"
+bytes = "*"
+cargo_metadata = "*"
+cc = "*"
+clap = { version = "*", features = ["derive"] }
+clap_complete = "*"
+clap_mangen = "*"
+criterion = "*"
+crossbeam = "*"
+ctrlc = "*"
+dhat = "*"
+directories = "*"
+env_logger = "*"
+exitcode = "*"
+futures = "*"
+human-panic = "*"
+indicatif = "*"
+insta = "*"
+itertools = "*"
+libc = "*"
+log = "*"
+mini-redis = "*"
+parking_lot = "*"
+pin-project = "*"
+predicates = "*"
+proc-macro2 = "*"
+proptest = "*"
+quote = "*"
+rand = "0.10"
+rayon = "*"
+regex = "*"
+rustc-hash = "*"
+semver = "*"
+serde = { version = "*", features = ["derive"] }
+serde_json = "*"
+signal-hook = "*"
+smallvec = "*"
+syn = { version = "*", features = ["full", "extra-traits"] }
+tempfile = "*"
+thiserror = "*"
+tokio = { version = "*", features = ["full", "test-util"] }
+tokio-stream = "*"
+tokio-test = "*"
+tokio-util = { version = "*", features = ["full"] }
+toml = "*"
+tracing = "*"
+tracing-subscriber = { version = "*", features = ["env-filter"] }
+trpl = "*"
+trybuild = "*"
+walkdir = "*"
+wasm-bindgen = "*"

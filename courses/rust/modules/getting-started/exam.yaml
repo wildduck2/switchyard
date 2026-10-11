@@ -1,0 +1,542 @@
+id: getting-started-exam
+title: "[[getting-started]] exam: Getting started"
+intro: |
+  The practical part asks you to fix a program that does not build and make a release build of it, pin a project to the nightly toolchain in a way that travels with it, and write a program that rolls a die with the `rand` crate.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-no-rust-library
+    question: "`ldd main` lists the libraries lesson 1's hello world loads: `libc.so.6`, `libgcc_s.so.1` and the loader, but no Rust library. Why does it run without one?"
+    options:
+      - text: rustc copied the parts of the standard library the program uses into the program itself
+        correct: true
+      - The kernel provides Rust's standard library to every program
+      - "rustup loads the standard library from `~/.rustup` when the program starts"
+      - A program that only prints does not use the standard library
+    explain: "That is why the program runs on a machine without Rust, and part of why it is large. `libc.so.6` is the C library the standard library uses to talk to the operating system, and `libgcc_s.so.1` provides the stack unwinding a panic uses."
+
+  - id: e-debug-info
+    question: "Lesson 1's `main` is 4.6 MB. What takes most of that space?"
+    options:
+      - text: "Debugging information and symbol names, which `strip` removes"
+        correct: true
+      - "Code the optimizer would remove, which `-O` takes out"
+      - A garbage collector that every Rust program carries
+      - LLVM, which the program needs while it runs
+    explain: "`file` says `with debug_info, not stripped`. Building with `-O` made the program only 672 bytes smaller; `strip` left 332,632 bytes, about 7% of it."
+
+  - id: e-one-platform
+    question: "`file main` says `ELF 64-bit LSB pie executable, ARM aarch64`. Where does this program run?"
+    options:
+      - text: On Linux machines with a 64-bit ARM processor
+        correct: true
+      - On any Linux machine, whatever its processor
+      - On any 64-bit ARM machine, whatever its operating system
+      - Only on machines that have Rust installed
+    explain: "A compiled program is machine code for one kind of processor and one operating system: ELF is Linux's format and aarch64 the processor. It needs no Rust on the machine, since the parts of the standard library it uses are inside it. Lesson 2 builds for other targets."
+
+  - id: e-runtime-check
+    question: A program indexes a vector with a number it computes while it runs, and the number is past the end. rustc compiled it without a word. What happens when it runs?
+    options:
+      - text: The index is checked against the length, and the program panics before reading past the end
+        correct: true
+      - It reads whatever memory follows the vector, as C would
+      - It gets 0 for the missing element
+      - The index wraps around to the start of the vector
+    explain: "Some mistakes depend on values the compiler cannot know, so Rust checks them while the program runs: `index out of bounds: the len is 3 but the index is 10`, and exit code 101. The check costs a comparison."
+
+  - id: e-backtrace
+    question: "A panic ends with `note: run with RUST_BACKTRACE=1 environment variable to display a backtrace`. What does running the program as `RUST_BACKTRACE=1 ./main` add?"
+    options:
+      - text: The functions that were running when it panicked, the innermost first
+        correct: true
+      - The values of the program's variables
+      - A run of the program with the bounds checks turned off
+      - The compiler's explanation of the panic
+    explain: "`NAME=value` in front of a command sets that environment variable for that one run. The first frames are the standard library's panic machinery and the bounds check; the program's own `main` comes after them."
+
+  - id: e-beta
+    question: Which toolchain does the beta channel give you?
+    options:
+      - text: The next stable release, while it is tested for six weeks
+        correct: true
+      - Last night's build of the main branch
+      - The previous stable release, with security fixes only
+      - A stable release with every unstable feature turned on
+    explain: "Rust releases every six weeks: nightly is built each night from the main branch, beta is the next stable being tested, and stable is the release you build real programs with."
+
+  - id: e-override-clone
+    question: "You ran `rustup override set nightly` in a project's folder. A teammate clones the project. Which toolchain do their builds use?"
+    options:
+      - text: "Their own default: the override is in rustup's settings file on your machine"
+        correct: true
+      - "nightly: the override is saved in the folder"
+      - "nightly: `Cargo.lock` records the toolchain"
+      - "nightly: Git copies rustup's settings with the folder"
+    explain: "rustup keeps overrides in `settings.toml`, under `[overrides]`, so an override never leaves the machine. A project that needs a toolchain says so in a `rust-toolchain.toml` it carries."
+
+  - id: e-minimal-profile
+    question: "rustup installed the sandbox's toolchains with the `minimal` profile. Which components does that profile install?"
+    options:
+      - text: rustc, rust-std and cargo
+        correct: true
+      - rustc, rust-std, cargo, rustfmt and clippy
+      - rustc, cargo and rust-docs
+      - Every component rustup has
+    explain: "`default` adds rust-docs, rustfmt and clippy, and is the profile the installer at rust-lang.org uses. The sandbox added the components it needs by name, leaving out rust-docs's 914 MiB."
+
+  - id: e-missing-std
+    question: "`rustc --target x86_64-unknown-linux-gnu main.rs` fails with E0463, can't find crate for `std`. What fixes it?"
+    options:
+      - text: "`rustup target add x86_64-unknown-linux-gnu`, which installs the standard library for that target"
+        correct: true
+      - Installing a rustc that runs on x86-64, since this one only makes Arm code
+      - "Adding `std` to `[dependencies]`"
+      - "`rustup component add rust-src`"
+    explain: "rustc can make code for many targets from one machine, but each needs its `rust-std`, the standard library compiled for it. The error's `note:` and `help:` lines name the target and the command."
+
+  - id: e-run-wasm
+    question: "`rustc --target wasm32-wasip2 main.rs` wrote `main.wasm`. How do you run it?"
+    options:
+      - text: "In a WebAssembly runtime, such as `wasmtime main.wasm`"
+        correct: true
+      - "`./main.wasm`, after `chmod +x main.wasm`"
+      - "`cargo run main.wasm`"
+      - It cannot run outside a browser
+    explain: "`main.wasm` is a WebAssembly component, not a Linux program, so the kernel cannot run it. The same file runs on any machine with a WASI 0.2 runtime, whatever its processor."
+
+  - id: e-missing-toolchain
+    question: "A project's `rust-toolchain.toml` says `channel = \"1.80.0\"`, a toolchain your machine does not have. What happens when you run `cargo build` in its folder?"
+    options:
+      - text: "rustup downloads and installs 1.80.0 first, unless `RUSTUP_AUTO_INSTALL=0` is set"
+        correct: true
+      - Cargo builds with your default toolchain and prints a warning
+      - Cargo refuses to build until you edit the file
+      - rustup picks the closest version you have
+    explain: "rustup installs a missing toolchain the first time a proxy runs there, a download of hundreds of MB. With `RUSTUP_AUTO_INSTALL=0` you get `error: toolchain '…' is not installed` instead, which is why the course's checks set it."
+
+  - id: e-cmd-target-add
+    question: "Install the standard library for the target `aarch64-unknown-linux-musl`."
+    accept:
+      - rustup target add aarch64-unknown-linux-musl
+    pattern: '^rustup target add aarch64-unknown-linux-musl$'
+    explain: "`rustup target add <triple>` installs the target's `rust-std` for the active toolchain. musl is a C library that is linked into the program, so `--target aarch64-unknown-linux-musl` makes a statically linked one."
+
+  - id: e-cargo-new-git
+    question: "You run `cargo new hello` in a folder that is not in a Git repository. Besides `Cargo.toml` and `src/main.rs`, what does it make?"
+    options:
+      - text: "A Git repository with no commits, and a `.gitignore` that lists `/target`"
+        correct: true
+      - A Git repository with a first commit of the two files
+      - "A `target/` folder with a debug build in it"
+      - "A `Cargo.lock` that lists no packages"
+    explain: "`git status` in the new folder shows branch `master`, no commits, and the three new paths untracked. Inside an existing repository Cargo makes no Git files, and `--vcs none` skips them anywhere. `Cargo.lock` and `target/` come with the first build."
+
+  - id: e-hard-link
+    question: "`ls -li` shows the same inode number for `target/debug/hello_cargo` and `target/debug/deps/hello_cargo-397a88a496bb12e0`, with a link count of 2. What does that mean?"
+    options:
+      - text: They are two names for one file, a hard link, so the program was not copied
+        correct: true
+      - Cargo copied the program after building it
+      - One is the debug build and the other the release build
+      - "The first is a symbolic link that breaks when `deps/` is cleaned"
+    explain: "rustc writes the program into `deps/` under a name with a hash of the package, the compiler, the profile and other settings, so builds that differ never overwrite each other. Cargo links it to `target/debug/hello_cargo`, where you expect it."
+
+  - id: e-release-smaller
+    question: "The release build of `hello_cargo` is about a tenth the size of the debug build. Why?"
+    options:
+      - text: The release profile leaves out debugging information
+        correct: true
+      - The release profile strips the symbol names
+      - The optimizer removed nine tenths of the code
+      - Release builds load the standard library from a shared file
+    explain: "`file` no longer says `with debug_info` for the release program, but still says `not stripped`: Cargo keeps the symbol names. The release profile is for the program you give to users: slower to build, faster to run."
+
+  - id: e-commit-lock
+    question: "Should you commit a program's `Cargo.lock` with its code?"
+    options:
+      - text: Yes, so that every build of that commit uses the same versions of every dependency
+        correct: true
+      - No, Cargo writes it again on every build
+      - No, it holds paths that only exist on your machine
+      - Only when the program has no dependencies
+    explain: "When `Cargo.lock` exists, Cargo builds with the versions in it rather than working them out again, and `cargo update` is what changes them. Cargo manages its contents; you never edit it by hand."
+
+  - id: e-cargo-init
+    question: "`cargo new old_dir` fails with exit code 101 because the folder exists. How do you make a package in it, around the files it already has?"
+    options:
+      - text: "Run `cargo init` in that folder"
+        correct: true
+      - "Run `cargo new --force old_dir`"
+      - "Delete the folder and run `cargo new old_dir` again"
+      - "Run `cargo build --manifest-path old_dir`"
+    explain: "`cargo init` makes a package in the folder you are in, named after the folder. When the code is not where Cargo looks, it writes a `[[bin]]` section with its `path`."
+
+  - id: e-library
+    question: What makes a package a library rather than a program?
+    options:
+      - text: "Its code is in `src/lib.rs` instead of `src/main.rs`"
+        correct: true
+      - "A `type = \"library\"` line in `Cargo.toml`"
+      - "A function named `lib` instead of `main`"
+      - "Building it with `cargo build --lib`"
+    explain: "A library has no `main` and nothing to run: it is code for others to call. Its `Cargo.toml` is the same as a program's, and Cargo finds `src/lib.rs` by convention. `cargo new --lib` makes one."
+
+  - id: e-cmd-release
+    question: Build the package in the current folder with the release profile.
+    accept:
+      - cargo build --release
+      - cargo build -r
+    pattern: '^cargo build (--release|-r)$'
+    explain: "The release profile optimizes, leaves out debugging information and writes to `target/release/`."
+
+  - id: e-cmd-verbose
+    question: "Build the package in the current folder and print the `rustc` commands Cargo runs."
+    accept:
+      - cargo build -v
+      - cargo build --verbose
+    pattern: '^cargo build (-v|--verbose)$'
+    explain: "Everything in the command comes from `Cargo.toml`, the profile and Cargo's layout: `--crate-name`, `--edition`, `-C debuginfo=2` for the dev profile, and the hash in `-C extra-filename`."
+
+  - id: e-jump-back
+    question: "`gd` on a function's name opened another file at the function. Which key takes you back to where you were?"
+    options:
+      - text: "`Ctrl-O`"
+        correct: true
+      - "`u`"
+      - "`:q`"
+      - "`gd` again"
+    explain: "`Ctrl-O` steps back through every jump you made, across files. `u` undoes a change, and `:q` closes the window."
+
+  - id: e-rename
+    question: "Why rename a function with `grn` rather than with search and replace?"
+    options:
+      - text: rust-analyzer changes that one function and every use of it, in every file
+        correct: true
+      - It is the only way to change a name in a Rust file
+      - It also renames the file the function is in
+      - Search and replace cannot change the function's definition
+    explain: "Search and replace changes the text wherever it appears, inside other words and in other items too, and only in the file you are in."
+
+  - id: e-autosave
+    question: "You changed a file in Neovim, never typed `:w`, and clicked a task's **Check** button. What did the check read?"
+    options:
+      - text: "Your change: a changed file saves itself when Neovim loses focus"
+        correct: true
+      - The file as it was before your change
+      - "Nothing: a check fails while a file has unsaved changes"
+      - Your change, formatted with rustfmt
+    explain: "A changed file also saves itself a second after an edit made outside insert mode, and when you switch to another file. These saves do not format; `:w` formats a Rust file with rustfmt before it saves it."
+
+  - id: e-space-w
+    question: "On Windows or Linux, how do you reach Neovim's `Ctrl-W` window commands in the course's editor?"
+    options:
+      - text: "With `<Space>w`, which stands for `Ctrl-W`"
+        correct: true
+      - "With `Ctrl-W`, as in any terminal"
+      - "With `Alt-W`"
+      - "You cannot: the browser keeps them"
+    explain: "The browser takes `Ctrl-W` (it closes the tab), `Ctrl-T` and `Ctrl-N` before the page sees them. On a Mac the browser's shortcuts use `Cmd`, so `Ctrl-W` reaches Neovim too."
+
+  - id: e-whole-diagnostic
+    question: An error's text after a line is cut off at the window's edge. Which keys show the whole message in a float?
+    options:
+      - text: "`<Space>w d`"
+        correct: true
+      - "`K`"
+      - "`grr`"
+      - "`gra`"
+    explain: "The float has rustc's whole message, its error code and the places it points to. `K` shows what the name under the cursor is, `grr` lists its references and `gra` the code actions."
+
+  - id: e-picker-gitignore
+    question: "`<Space>f` lists the project's files to open, but not `target/` or `.gitignore`. Why?"
+    options:
+      - text: "The picker lists the files `rg` finds, which leaves out hidden files and what `.gitignore` names"
+        correct: true
+      - "`target/` is empty until the first build"
+      - "The picker lists only `.rs` files"
+      - Neovim cannot open files Cargo wrote
+    explain: "Typing part of a name narrows the list. `<Space>/` searches the text of every file, `<Space>s` lists the items in the current file and `<Space>b` the open files."
+
+  - id: e-warnings-build
+    question: "A build prints two warnings and then `Finished`. Was the program built?"
+    options:
+      - text: "Yes: a warning is about code that compiles but looks wrong"
+        correct: true
+      - "No: any warning stops the build"
+      - "Yes, but `cargo run` refuses to run it"
+      - Only the parts the warnings are not about
+    explain: "Each warning comes from a lint, a check with a name and a level, and its note names both. Cargo shows a package's warnings again on every build until they are fixed."
+
+  - id: e-underscore
+    question: "rustc warns `unused variable: width` and suggests `_width`. What should you check before taking the suggestion?"
+    options:
+      - text: "Whether the code was meant to use `width`: the warning may have found a bug"
+        correct: true
+      - "Nothing: the suggestion is always the fix"
+      - "Whether `width` should be declared `mut`"
+      - "Whether the warning is turned on in `Cargo.toml`"
+    explain: "In lesson 5 the area was computed from `30` instead of `width`. An underscore says a variable is unused on purpose, so it would have silenced the warning and kept the bug, and `cargo fix` would have made that change for you. Read the warnings first."
+
+  - id: e-stderr-pipe
+    question: "`cargo check --message-format short | grep E0308` prints nothing, though the build has an E0308. Why?"
+    options:
+      - text: "Cargo prints diagnostics on standard error, which the pipe does not carry: add `2>&1` before the `|`"
+        correct: true
+      - "`--message-format short` leaves out the error codes"
+      - "`cargo check` does not report type errors"
+      - grep cannot read Cargo's colors
+    explain: "The short format puts the place, the level and code, the message and the primary label on one line, so `cargo check --message-format short 2>&1 | grep E0308` finds it."
+
+  - id: e-first-error
+    question: A build prints five errors. Which do you fix first?
+    options:
+      - text: The first one, since a later error is sometimes caused by an earlier one and goes away with it
+        correct: true
+      - The last one, since rustc prints the most important last
+      - The one with the lowest error code
+      - All five before building again, since rustc never reports more
+    explain: "rustc reports the errors it finds in the order of the file, and works in stages: fixing one can bring a new error from a later stage. Fix the first, build again, and repeat."
+
+  - id: e-cmd-short
+    question: Check the package in the current folder and print each diagnostic on one line.
+    accept:
+      - cargo check --message-format short
+      - cargo check --message-format=short
+    pattern: '^cargo check --message-format[ =]short$'
+    explain: "One line per diagnostic: the place, the level and code, the message and the primary label. `cargo check` finds the same errors as `cargo build`, without building the program."
+
+  - id: e-inclusive-range
+    question: "Which numbers can `rand::rng().random_range(1..=100)` return?"
+    options:
+      - text: 1 to 100, both included
+        correct: true
+      - 1 to 99
+      - 0 to 100
+      - 0 to 99
+    explain: "`1..=100` includes both ends; `1..100` would stop at 99."
+
+  - id: e-shadowing
+    question: "`let guess: u32 = guess.trim().parse().expect(\"Please type a number!\");` comes after `let mut guess = String::new();`. What happens to the first `guess`?"
+    options:
+      - text: "The new `guess` shadows it: the code after this line sees only the `u32`"
+        correct: true
+      - "Its `String` is turned into a `u32` in place"
+      - rustc refuses a second variable with the same name
+      - Both stay, and rustc picks one by the type each use needs
+    explain: "Shadowing reuses a name rather than making you invent two. `guess.trim()` on the right of the `=` still reads the old `String`."
+
+  - id: e-parse-type
+    question: "In `let guess: u32 = guess.trim().parse().expect(\"Please type a number!\");`, how does `parse` know to make a `u32`?"
+    options:
+      - text: "From the type written on the variable, `: u32`"
+        correct: true
+      - "From the text: digits always parse as a `u32`"
+      - "From `trim`, which returns a number"
+      - "`parse` always returns a `u32`"
+    explain: "`parse` can make many types, and nothing on the call says which. rustc takes it from `: u32`, then infers that `secret_number` is a `u32` too, since `cmp` needs the same type on both sides."
+
+  - id: e-eof
+    question: "`io::stdin().read_line(&mut guess)` returns `Ok(0)`. What does that mean?"
+    options:
+      - text: The input has ended, and there is nothing left to read
+        correct: true
+      - "The line was empty after `trim`"
+      - Reading failed
+      - Enter was pressed without typing anything
+    explain: "`Ok` holds the number of bytes read, and an empty line still has its newline, 1 byte. std's documentation: \"If this function returns `Ok(0)`, the stream has reached EOF.\" A game reading `seq 1 50` from a pipe gets it after the last line."
+
+  - id: e-unused-result
+    question: "What does rustc say about `io::stdin().read_line(&mut guess);`, with no `expect`?"
+    options:
+      - text: "A warning: an unused `Result` that must be used"
+        correct: true
+      - Error E0308, mismatched types
+      - "Nothing: the line is fine as it is"
+      - "An error: `read_line` cannot be called without `expect`"
+    explain: "`read_line` returns a `Result`, which may be an `Err`, and a `Result` that nothing looks at is a warning. The program still builds; `expect` or a `match` deals with the error."
+
+  - id: e-continue-value
+    question: "The final game has `let guess: u32 = match guess.trim().parse() { Ok(num) => num, Err(_) => continue };`. Why is `Err(_) => continue` allowed where the `match` must give a `u32`?"
+    options:
+      - text: "Nothing after `continue` runs, so it never gives a value, and rustc accepts that wherever a value is expected"
+        correct: true
+      - "`continue` gives 0"
+      - "`_` turns the error into a `u32`"
+      - rustc does not check the type of the last arm
+    explain: "`continue` goes straight back to the top of the loop, to the next prompt. `_` is a catch-all pattern, so the arm takes every `Err`, whatever is in it."
+
+  - id: e-registry
+    question: Where does Cargo keep the crates it downloads?
+    options:
+      - text: "In `~/.cargo/registry`, shared by every project on the machine"
+        correct: true
+      - "In each project's `target/` folder"
+      - "In `Cargo.lock`, next to their versions"
+      - "In the toolchain's folder under `~/.rustup`"
+    explain: "`index` holds the index lines Cargo read, `cache` the compressed `.crate` files and `src` the same crates unpacked, which is where rustc's notes point when they show a dependency's code."
+
+  - id: e-cmd-info
+    question: "Show what crates.io says about the crate `serde_json`: its version, features and documentation link, without adding it to a package."
+    accept:
+      - cargo info serde_json
+    pattern: '^cargo info serde_json$'
+    explain: "`cargo search` finds crates by name; `cargo info` describes one: its version, license, the oldest Rust it builds with (`rust-version`), its documentation on docs.rs and every feature, with `+` on those on by default."
+
+  - id: e-offline
+    question: "With no network, `cargo add serde_json` fails. What does adding `--offline` change?"
+    options:
+      - text: Cargo uses only the crates it already has, such as those the sandbox came with
+        correct: true
+      - Cargo waits until the network is back
+      - "Cargo adds the line to `Cargo.toml` without looking the crate up"
+      - Cargo gets the crate through rustup instead
+    explain: "`cargo add` reads the index every time, so without a network it fails. With `--offline`, the versions and features it shows are those of the crates on this machine."
+
+  - id: e-cargo-doc-open
+    question: "`cargo doc --open` builds the docs in the sandbox, but no page opens. How do you read them in your own browser?"
+    options:
+      - text: "Serve `target/doc` on a published port, such as with `python3 -m http.server 8080 -d target/doc`, and open `localhost:8080`"
+        correct: true
+      - "Run `cargo doc --open` again with `sudo`"
+      - "Open `file:///root/lab/crates_tour/target/doc` in your browser"
+      - "Build them with `cargo doc --no-deps`, which needs no browser"
+    explain: "The sandbox has no browser, so `--open` has nothing to open. Ports 8080 to 8089 are passed from your machine to the sandbox, and Python's server listens on every address the sandbox has. A `file://` path names a file on your machine, not in the sandbox."
+
+  - id: e-doc-search
+    question: On a rustdoc page, which key jumps to the search bar?
+    options:
+      - text: "`S`"
+        correct: true
+      - "`K`"
+      - "`gd`"
+      - "`Ctrl-O`"
+    explain: "The search takes paths, such as `serde_json::to_string` or `Vec::new`, and `?` lists the other shortcuts. In Neovim, `K` on a name shows the same documentation."
+
+practical:
+  intro: Starting resets the sandbox, which empties `/root/lab`. The checks build your packages without a network, from the crates the sandbox has, as the lessons' checks did.
+  tasks:
+    - id: p-fix
+      title: A program that does not build
+      goal: |
+        `/root/lab/exam_fix` adds up four numbers, but it does not build. Fix it so that `cargo run` prints `4 numbers, total 20`, changing only what the errors are about, then make a release build of it.
+      hints:
+        - Fix the first error, build again, and repeat.
+      folder: /root/lab/exam_fix
+      setup: |
+        [ -e /root/lab/exam_fix/Cargo.toml ] || {
+          mkdir -p /root/lab && cd /root/lab && cargo new -q exam_fix && cat > exam_fix/src/main.rs <<'RS'
+        fn main() {
+            let numbers = [3, 8, 2, 7];
+            let total = 0;
+            for n in numbers {
+                total += n;
+            }
+            let count: u32 = numbers.len();
+            println!("{count} numbers, total {totl}");
+        }
+        RS
+        }
+      checks:
+        - name: exam_fix builds
+          run: sy-build /root/lab/exam_fix
+          expect: ok
+        - name: cargo run prints 4 numbers, total 20
+          run: |
+            cd /root/lab/exam_fix 2>/dev/null || { echo "There is no folder /root/lab/exam_fix"; exit 0; }
+            sy-run
+          expect: 4 numbers, total 20
+        - name: The release build prints the same
+          run: |
+            p=/root/lab/exam_fix/target/release/exam_fix
+            [ -x "$p" ] || { echo "There is no release build: $p"; exit 0; }
+            timeout -s KILL 10 "$p"
+          expect: 4 numbers, total 20
+      solution: |
+        cd /root/lab/exam_fix
+        sed -i 's/let total = 0/let mut total = 0/; s/let count: u32 = /let count = /; s/{totl}/{total}/' src/main.rs
+        cargo run
+        cargo build --release
+
+    - id: p-nightly
+      title: A project that needs nightly
+      goal: |
+        `/root/lab/exam_nightly` uses an unstable feature of the standard library, so `cargo run` there fails with E0554. Make it build and run with the nightly toolchain, for you and for anyone who clones the folder, without changing `src/main.rs`.
+      hints:
+        - A directory override stays on this machine, and it wins over a file in the folder.
+      folder: /root/lab/exam_nightly
+      setup: |
+        [ -e /root/lab/exam_nightly/Cargo.toml ] || {
+          mkdir -p /root/lab && cd /root/lab && cargo new -q exam_nightly && cat > exam_nightly/src/main.rs <<'RS'
+        #![feature(iter_intersperse)]
+
+        fn main() {
+            let words = ["Built", "with", "the", "nightly", "toolchain"];
+            let line: String = words.into_iter().intersperse(" ").collect();
+            println!("{line}");
+        }
+        RS
+        }
+      checks:
+        - name: The folder's rust-toolchain.toml picks nightly
+          run: |
+            cd /root/lab/exam_nightly 2>/dev/null || { echo "There is no folder /root/lab/exam_nightly"; exit 0; }
+            RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain 2>&1
+          match: 'nightly-\S+ \(overridden by ''/root/lab/exam_nightly/rust-toolchain\.toml''\)'
+        - name: src/main.rs still uses the iter_intersperse feature
+          run: grep -c -F '#![feature(iter_intersperse)]' /root/lab/exam_nightly/src/main.rs
+          expect: "1"
+        - name: cargo run prints Built with the nightly toolchain
+          run: |
+            cd /root/lab/exam_nightly 2>/dev/null || { echo "There is no folder /root/lab/exam_nightly"; exit 0; }
+            RUSTUP_AUTO_INSTALL=0 sy-run
+          expect: Built with the nightly toolchain
+      solution: |
+        cd /root/lab/exam_nightly
+        printf '[toolchain]\nchannel = "nightly"\n' > rust-toolchain.toml
+        cargo run
+
+    - id: p-dice
+      title: Roll a die
+      goal: |
+        Make a package named `exam_dice` in `/root/lab/exam_dice` whose program prints one roll of a six-sided die: a number from 1 to 6, different from run to run, and nothing else. Get the number from version 0.10 of the `rand` crate, as the guessing game did.
+      hints:
+        - "`cargo add rand@0.10` asks for that version."
+      folder: /root/lab/exam_dice
+      checks:
+        - name: exam_dice depends on rand 0.10
+          run: |
+            @include shared/deps.sh
+            deps /root/lab/exam_dice | awk '
+              /^(There is no|error)/ {print; f = 1}
+              $2 == "rand" {print $1, $2, $3; f = 1}
+              END {if (!f) print "no rand in [dependencies]"}'
+          match: 'normal rand [\^=~]?0\.10(\.[0-9]+)*'
+        - name: exam_dice prints a number from 1 to 6
+          run: |
+            @include shared/dice.sh
+            dice || exit 0
+            timeout -s KILL 10 "$dice"
+          match: '[1-6]'
+        - name: 100 runs roll every number from 1 to 6, and no other
+          run: |
+            @include shared/dice.sh
+            dice || exit 0
+            for i in $(seq 100); do timeout -s KILL 10 "$dice"; done | sort -u | tr '\n' ' '
+          expect: 1 2 3 4 5 6
+      solution: |
+        cd /root/lab
+        cargo new exam_dice
+        cd exam_dice
+        cargo add rand@0.10
+        cat > src/main.rs <<'RS'
+        use rand::prelude::*;
+
+        fn main() {
+            let roll = rand::rng().random_range(1..=6);
+            println!("{roll}");
+        }
+        RS
+        cargo run
