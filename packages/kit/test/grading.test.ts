@@ -1,6 +1,16 @@
 import { describe, expect, it } from "bun:test"
 
-import { evaluateCheck, exerciseFileMode, gradeCommand, gradeQuiz, normalizeCommand, normalizeOutput, runCheck, seededOrder } from "../src/grading"
+import {
+  checkTimeoutMs,
+  evaluateCheck,
+  exerciseFileMode,
+  gradeCommand,
+  gradeQuiz,
+  normalizeCommand,
+  normalizeOutput,
+  runCheck,
+  seededOrder,
+} from "../src/grading"
 import type { CommandItem, QuizItem } from "../src/types"
 
 describe("grading", () => {
@@ -102,5 +112,12 @@ describe("grading", () => {
     expect(seededOrder(8, "seed")).toEqual(a)
     expect([...a].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     expect(seededOrder(8, "other")).not.toEqual(a)
+  })
+})
+
+describe("checkTimeoutMs", () => {
+  it("gives a check 30 seconds unless it sets timeout", () => {
+    expect(checkTimeoutMs({})).toBe(30_000)
+    expect(checkTimeoutMs({ timeout: 120 })).toBe(120_000)
   })
 })
