@@ -644,12 +644,12 @@ The tests a check runs are part of the check itself, passed to `sy-test` through
 | --- | --- |
 | `kit` (profile) | Optional `editor: { port }` key: a whole number from 1 to 65535 that is not also in `ports`. |
 | `kit` (protocol) | Optional `SandboxInfo.editor?: { port: number; token: string }`. The protocol stays at version 2: an older site ignores the field, and runner 0.1.3 keeps serving the Docker course. |
-| `kit` (types) | `Check.timeout?` in seconds, a whole number from 1 to 300 (`MAX_EXEC_MS`). Without it a check gets 30 seconds, on the site and in `verify` alike (`verify` gives checks 60 seconds today, so a check could pass there and time out on the site). `TaskItem.folder?`, a path under the workdir. Exercises accept `lang: rust`. |
+| `kit` (types) | `Check.timeout?` in seconds, a whole number from 1 to 300 (`MAX_EXEC_MS`). Without it a check gets 30 seconds, on the site and in `verify` alike. `TaskItem.folder?`, an absolute path in the sandbox. Exercises accept `lang: rust`. |
 | `kit` (compiler) | `[[module]]` references are expanded in prose, the prose inside kit blocks included, and never in code: other code fences, inline code spans, and the code fields of kit blocks (`run`, `expect`, `match`, `setup`, `before`, `solution`, `starter`, `accept`, `pattern`). Rust (`[[0]]`) and Cargo's TOML (`[[bin]]`, `[[package]]`) use double brackets. The Docker course compiles to the same output after the change. |
 | `runner` | For a profile with `editor`: creates the token, passes it to node 1, publishes the editor port (the same number or a free one), and reports both in `SandboxInfo`. |
 | `runner` (verify) | Runs each check with its `timeout`, 30 seconds by default. |
 | `runner` (release) | A new `switchyard-runner` version on npm with the `rust` profile. |
-| `web` | An Editor tab in `terminal-dock.tsx` with the iframe and the new-tab link, shown when `SandboxInfo.editor` is set. Checks pass `Check.timeout`. Rust highlighting through `@codemirror/lang-rust` in `code-editor.tsx`. A runner that lacks the course's profile gets a message that names the fix (`bunx switchyard-runner@latest`). |
+| `web` | An Editor tab in `terminal-dock.tsx` with the iframe and the new-tab link, shown when `SandboxInfo.editor` is set. Checks pass `Check.timeout`. Rust highlighting through `@codemirror/lang-rust` in `code-editor.tsx`. (A runner that lacks the course's profile already says how to update: `bunx switchyard-runner@latest`.) |
 | `sandboxes/rust` | `profile.yaml`, the entrypoint that starts the editor, the grading helpers, the crate manifest and VS Code's settings. |
 | `courses/rust` | Created with `bun run new:course rust`, with the course page, resources, and the modules above. |
 
