@@ -28,7 +28,7 @@ function LessonRow({ course, module, lesson, n }: { course: Course; module: Modu
       {lesson.ready ? (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{lesson.minutes} min</span>
       ) : (
-        <Badge variant="outline" size="sm" className="shrink-0 text-muted-foreground">
+        <Badge variant="outline" className="shrink-0 text-muted-foreground">
           soon
         </Badge>
       )}
@@ -104,13 +104,13 @@ export function ModuleCard({
           <div className="flex flex-wrap items-center gap-2">
             <Heading className="font-semibold">{module.title}</Heading>
             {planned && (
-              <Badge variant="outline" size="sm" className="text-muted-foreground">
+              <Badge variant="outline" className="text-muted-foreground">
                 in the works
               </Badge>
             )}
             {p.examPassed && (
-              <Badge variant="outline" size="sm" className="gap-1 border-success/30 bg-success/10 text-success">
-                <FileCheck2Icon className="size-3" />
+              <Badge variant="outline" className="border-success/30 bg-success/10 text-success">
+                <FileCheck2Icon />
                 Exam passed
               </Badge>
             )}
@@ -118,7 +118,7 @@ export function ModuleCard({
           <p className="mt-1 text-sm leading-6 text-muted-foreground">{module.outcome}</p>
         </div>
         {!planned && (
-          <ProgressRing value={p.done / p.ready} size={40}>
+          <ProgressRing value={p.done / p.ready} size={44}>
             {p.done}/{p.ready}
           </ProgressRing>
         )}

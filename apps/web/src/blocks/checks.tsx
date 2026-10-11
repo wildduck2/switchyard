@@ -40,7 +40,7 @@ function CheckOutput({ text }: { text: string }) {
   return (
     <pre
       {...scroll}
-      className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
     >
       {text}
     </pre>

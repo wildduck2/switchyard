@@ -61,7 +61,7 @@ export function OptionList({
             >
               <span
                 className={cn(
-                  "mt-0.5 flex size-5 shrink-0 items-center justify-center border text-[11px] font-semibold text-muted-foreground transition-colors",
+                  "flex size-6 shrink-0 items-center justify-center border text-xs font-semibold text-muted-foreground transition-colors",
                   item.multiple ? "rounded-md" : "rounded-full",
                   on && !reveal && "border-primary bg-primary text-primary-foreground",
                   good && "border-success bg-success text-white",
@@ -69,7 +69,7 @@ export function OptionList({
                 )}
                 aria-hidden
               >
-                {good ? <CheckIcon className="size-3" /> : bad ? <XIcon className="size-3" /> : String.fromCharCode(65 + pos)}
+                {good ? <CheckIcon className="size-3.5" /> : bad ? <XIcon className="size-3.5" /> : String.fromCharCode(65 + pos)}
               </span>
               <InlineMarkdown nested className="min-w-0 flex-1 leading-6">
                 {o.text}

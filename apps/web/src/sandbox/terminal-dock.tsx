@@ -65,7 +65,7 @@ function LogStream({ lines, message, failed = false }: { lines: string[]; messag
         }}
         className="min-h-0 flex-1 overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
+        <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
           {lines.length ? lines.join("\n") : "Waiting for the runner's first line…"}
         </pre>
       </div>
@@ -109,7 +109,7 @@ function saveTab(n: number) {
   }
 }
 
-const TAB_CLASS = "rounded px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+const TAB_CLASS = "h-7 rounded px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
 const TAB_ON = "bg-background text-foreground shadow-sm"
 
 /**
@@ -215,13 +215,13 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           </div>
         ) : null}
         {/* the sandbox page states the label beside the dock, so there the dot alone carries it */}
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           <StatusDot tone={sb.tone} />
           {guide && <span className="truncate">{sb.label}</span>}
         </span>
         <div className="ms-auto flex items-center">
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground" disabled={!sb.ready}>
+            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" disabled={!sb.ready}>
               <RotateCcwIcon className="size-3.5" />
               Reset
             </Button>
@@ -274,7 +274,7 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           {sb.state.logs.length > 0 && sb.state.status === "connected" && (
             <pre
               {...guideLog}
-              className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+              className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-xs leading-relaxed text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
             >
               {sb.state.logs.slice(-12).join("\n")}
             </pre>

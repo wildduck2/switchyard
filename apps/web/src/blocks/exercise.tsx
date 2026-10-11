@@ -76,7 +76,7 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span className="font-mono">{item.file}</span>
-          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setCode(item.starter)}>
+          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" onClick={() => setCode(item.starter)}>
             <RotateCcwIcon className="size-3" />
             Start over
           </Button>

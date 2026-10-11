@@ -1,7 +1,7 @@
 import { cva } from "@gentleduck/variants"
 
 export const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md px-2 py-0.5 font-medium transition-colors [&_svg]-size-3 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none",
+  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border px-2 py-0.5 font-medium transition-colors [&_svg]:shrink-0 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none",
   {
     defaultVariants: {
       border: "default",
@@ -17,13 +17,13 @@ export const badgeVariants = cva(
         warning: "border border-warning/40 bg-warning/40 hover:border-warning hover:bg-warning/65",
       },
       size: {
-        default: "px-2.5 py-0.5 text-sm",
+        default: "px-2.5 py-0.5 text-sm [&_svg]:size-3.5",
         icon: "size-[1.6rem] items-center justify-center rounded-full p-0 [&_*]:size-[.9rem]",
-        lg: "px-3.5 py-0.9 text-lg",
-        sm: "px-1.5 py-0.5 text-[.7rem]",
+        lg: "px-3.5 py-0.5 text-base [&_svg]:size-4",
+        sm: "px-2 py-0.5 text-xs [&_svg]:size-3",
       },
       variant: {
-        nothing: "!px-0 text-accent-foreground",
+        nothing: "border-transparent !px-0 text-accent-foreground",
         dashed: "border border-input border-dashed bg-background text-accent-foreground hover:bg-accent/50 hover:text-accent-foreground",
         default: "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
         secondary: "border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",

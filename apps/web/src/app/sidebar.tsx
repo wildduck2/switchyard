@@ -156,7 +156,7 @@ function ModuleItem({
           {module.title}
         </span>
       </SidebarMenuButton>
-      <SidebarMenuBadge className={cn("text-[11px] font-normal", p.done === p.ready && p.ready > 0 ? "text-success" : "text-muted-foreground")}>
+      <SidebarMenuBadge className={p.done === p.ready && p.ready > 0 ? "text-success" : "text-muted-foreground"}>
         {planned ? "soon" : `${p.done}/${p.ready}`}
       </SidebarMenuBadge>
       {open && (

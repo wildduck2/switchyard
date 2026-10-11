@@ -176,7 +176,7 @@ export function SandboxPage() {
                 aria-label="The runner's log"
                 className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <pre className="p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{s.logs.join("\n")}</pre>
+                <pre className="p-2 font-mono text-xs leading-relaxed text-muted-foreground">{s.logs.join("\n")}</pre>
               </section>
             </details>
           )}
@@ -241,7 +241,7 @@ function ProfileCard({ profile, running, busy }: { profile: ProfileInfo; running
         <h3 className="font-semibold">{profile.title}</h3>
         <span className="font-mono text-xs text-muted-foreground">{profile.name}</span>
         {active && (
-          <Badge variant="outline" size="sm" className="ms-auto border-success/30 bg-success/10 text-success">
+          <Badge variant="outline" className="ms-auto border-success/30 bg-success/10 text-success">
             Running
           </Badge>
         )}

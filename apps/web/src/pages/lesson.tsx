@@ -1,4 +1,18 @@
-import { ArrowLeftIcon, ArrowRightIcon, CheckCircle2Icon, ClockIcon, FileCheck2Icon, LockIcon, RotateCcwIcon, TargetIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckCircle2Icon,
+  CircleHelpIcon,
+  ClockIcon,
+  CodeIcon,
+  FileCheck2Icon,
+  ListChecksIcon,
+  LockIcon,
+  type LucideIcon,
+  RotateCcwIcon,
+  SquareTerminalIcon,
+  TargetIcon,
+} from "lucide-react"
 import { useEffect, useMemo } from "react"
 
 import { cn } from "@/lib/utils"
@@ -20,6 +34,13 @@ import { SandboxGate } from "@/sandbox/sandbox-gate"
 import { NotFound } from "./not-found"
 
 const KIND_LABEL: Record<Gradable["kind"], string> = { quiz: "question", command: "command", task: "task", exercise: "exercise", checklist: "checklist" }
+const KIND_ICON: Record<Gradable["kind"], LucideIcon> = {
+  quiz: CircleHelpIcon,
+  command: SquareTerminalIcon,
+  task: TargetIcon,
+  exercise: CodeIcon,
+  checklist: ListChecksIcon,
+}
 
 function Outcome({ lessonKey: key, items, next, exam }: { lessonKey: string; items: Gradable[]; next?: { href: string; title: string }; exam?: string }) {
   const s = useProgress((st) => st.lessons[key])
@@ -148,7 +169,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
         <ModuleLinksContext value={links}>
           <SandboxGate req={entry.sandbox}>
             <header className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <a href={`#/learn/${course.id}/${module.id}`} className="font-medium hover:text-foreground">
                   Module {moduleNumber(course, module.id)} · {module.title}
                 </a>
@@ -157,19 +178,23 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
                   Lesson {pos} of {module.lessons.length}
                 </span>
               </div>
-              <h1 className="text-3xl font-semibold tracking-tight text-balance">{lesson.title}</h1>
-              {lesson.summary && <InlineMarkdown className="block text-base leading-7 text-muted-foreground">{lesson.summary}</InlineMarkdown>}
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="outline" size="sm" className="gap-1">
-                  <ClockIcon className="size-3" />
+              <h1 className="scroll-m-20 text-2xl font-bold tracking-tight text-balance sm:text-3xl">{lesson.title}</h1>
+              {lesson.summary && <InlineMarkdown className="block text-base text-muted-foreground">{lesson.summary}</InlineMarkdown>}
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="secondary">
+                  <ClockIcon />
                   {lesson.minutes} min
                 </Badge>
-                {Object.entries(counts).map(([k, n]) => (
-                  <Badge key={k} variant="secondary" size="sm">
-                    {n} {KIND_LABEL[k as Gradable["kind"]]}
-                    {n > 1 ? "s" : ""}
-                  </Badge>
-                ))}
+                {Object.entries(counts).map(([k, n]) => {
+                  const Icon = KIND_ICON[k as Gradable["kind"]]
+                  return (
+                    <Badge key={k} variant="secondary">
+                      <Icon />
+                      {n} {KIND_LABEL[k as Gradable["kind"]]}
+                      {n > 1 ? "s" : ""}
+                    </Badge>
+                  )
+                })}
               </div>
               {lesson.objectives.length > 0 && (
                 <div className="rounded-xl border bg-muted/30 px-5 py-4">

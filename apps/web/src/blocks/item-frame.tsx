@@ -17,28 +17,28 @@ export function statusOf(s: ItemState | undefined, failedNow = false): ItemStatu
 function StatusBadge({ status, assisted, self }: { status: ItemStatus; assisted?: boolean; self?: boolean }) {
   if (status === "passed")
     return (
-      <Badge variant="outline" size="sm" className="gap-1 border-success/30 bg-success/10 text-success">
-        <CheckCircle2Icon className="size-3" />
+      <Badge variant="outline" className="border-success/30 bg-success/10 text-success">
+        <CheckCircle2Icon />
         {self ? "Done" : assisted ? "Passed with help" : "Passed"}
       </Badge>
     )
   if (status === "failed")
     return (
-      <Badge variant="outline" size="sm" className="gap-1 border-destructive/30 bg-destructive/10 text-destructive">
-        <CircleXIcon className="size-3" />
+      <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive">
+        <CircleXIcon />
         Not yet
       </Badge>
     )
   if (status === "skipped")
     return (
-      <Badge variant="outline" size="sm" className="gap-1 text-muted-foreground">
-        <EyeIcon className="size-3" />
+      <Badge variant="outline" className="text-muted-foreground">
+        <EyeIcon />
         Skipped
       </Badge>
     )
   return (
-    <Badge variant="outline" size="sm" className="gap-1 text-muted-foreground">
-      <CircleDashedIcon className="size-3" />
+    <Badge variant="outline" className="text-muted-foreground">
+      <CircleDashedIcon />
       To do
     </Badge>
   )
@@ -85,11 +85,15 @@ export function ItemFrame({
         <Icon className="size-4 text-muted-foreground" />
         <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{kind}</span>
         {optional && (
-          <Badge variant="outline" size="sm" className="text-muted-foreground">
+          <Badge variant="outline" className="text-muted-foreground">
             Optional
           </Badge>
         )}
-        {node && <span className="font-mono text-xs text-muted-foreground">node{node}</span>}
+        {node && (
+          <Badge variant="secondary" className="font-mono">
+            node{node}
+          </Badge>
+        )}
         <span className="ms-auto">
           <StatusBadge status={status} assisted={assisted} self={self} />
         </span>

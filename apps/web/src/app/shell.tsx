@@ -162,7 +162,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
             <SearchButton onClick={() => setSearching(true)} />
             {/* the sandbox page and the open terminal already show the status */}
             {route.page !== "sandbox" && !showDock && (
-              <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
+              <Button variant="ghost" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
                 <StatusDot tone={sb.tone} />
                 {sb.label}
               </Button>
