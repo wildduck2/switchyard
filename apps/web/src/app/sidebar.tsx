@@ -1,15 +1,17 @@
 import {
+  ArrowLeftIcon,
   BarChart3Icon,
   BookOpenTextIcon,
   ChevronRightIcon,
   FileCheck2Icon,
   LayoutGridIcon,
+  LayoutListIcon,
   LibraryBigIcon,
   LockIcon,
   RotateCcwIcon,
   TerminalSquareIcon,
 } from "lucide-react"
-import { Fragment, useEffect, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 
 import { Logo } from "@/app/logo"
 import { type Route, routeCourse } from "@/app/router"
@@ -29,12 +31,13 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarRail,
+  useSidebar,
 } from "@/ui/sidebar"
 import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
-import { StatusIcon, useLessonStatus, useModuleProgress } from "@/blocks/status"
+import { ProgressBar, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 
 function LessonLink({ course, module, lesson, active }: { course: Course; module: Module; lesson: Module["lessons"][number]; active: boolean }) {
@@ -121,13 +124,33 @@ function ModuleItem({
   onToggle: () => void
 }) {
   const p = useModuleProgress(course, module)
+  const { state, isMobile } = useSidebar()
   const here = "module" in route && route.course === course.id && route.module === module.id
   const planned = p.ready === 0
+  // collapsed to icons there is no room for the lessons, so a module is its number and opens its page
+  const collapsed = state === "collapsed" && !isMobile
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton onClick={onToggle} isActive={here && route.page === "module"} aria-expanded={open} tooltip={module.title} className="pe-12">
-        <ChevronRightIcon className={cn("!size-3.5 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
-        <span className={cn("truncate", planned && "text-muted-foreground")} title={module.title}>
+      <SidebarMenuButton
+        onClick={
+          collapsed
+            ? () => {
+                window.location.hash = `#/learn/${course.id}/${module.id}`
+              }
+            : onToggle
+        }
+        isActive={here && (collapsed || route.page === "module")}
+        aria-expanded={collapsed ? undefined : open}
+        tooltip={`${index + 1}. ${module.title}`}
+        className="pe-12"
+      >
+        <span aria-hidden className="hidden w-4 shrink-0 text-center text-xs tabular-nums group-data-[collapsible=icon]:block">
+          {index + 1}
+        </span>
+        <ChevronRightIcon
+          className={cn("!size-3.5 text-muted-foreground transition-transform duration-200 group-data-[collapsible=icon]:hidden", open && "rotate-90")}
+        />
+        <span className={cn("truncate group-data-[collapsible=icon]:sr-only", planned && "text-muted-foreground")} title={module.title}>
           <span className="me-1.5 text-muted-foreground tabular-nums">{index + 1}.</span>
           {module.title}
         </span>
@@ -152,7 +175,7 @@ function ModuleItem({
   )
 }
 
-function CourseTree({ course, route }: { course: Course; route: Route }) {
+function ModuleTree({ course, route }: { course: Course; route: Route }) {
   const current = "module" in route && route.course === course.id ? route.module : null
   const [open, setOpen] = useState<Set<string>>(() => new Set([current ?? course.modules[0]?.id]))
   useEffect(() => {
@@ -160,11 +183,6 @@ function CourseTree({ course, route }: { course: Course; route: Route }) {
   }, [current])
   return (
     <SidebarGroup>
-      <SidebarGroupLabel asChild>
-        <a href={`#/learn/${course.id}`} className="hover:text-sidebar-foreground">
-          {course.title}
-        </a>
-      </SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
           {modulesByPart(course).map((g) => (
@@ -194,26 +212,80 @@ function CourseTree({ course, route }: { course: Course; route: Route }) {
               ))}
             </Fragment>
           ))}
-          <SidebarMenuItem className="mt-1">
-            <SidebarMenuButton asChild isActive={route.page === "resources" && route.course === course.id} tooltip="Resources">
-              <a href={`#/learn/${course.id}/resources`}>
-                <LibraryBigIcon />
-                <span>Resources</span>
-              </a>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
   )
 }
 
-export function AppSidebar({ route }: { route: Route }) {
+/** the sidebar inside a course: a way back, the course and its progress, and its modules, nothing else */
+function CourseNav({ course, route, motion }: { course: Course; route: Route; motion?: string }) {
+  const p = useCourseProgress(course)
+  return (
+    <>
+      <SidebarHeader className={cn("gap-1 border-b border-sidebar-border", motion)}>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild size="sm" tooltip="All courses" className="text-muted-foreground">
+              <a href="#/">
+                <ArrowLeftIcon />
+                <span>All courses</span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild tooltip={course.title}>
+              <a href={`#/learn/${course.id}`}>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                  <BookOpenTextIcon className="size-4" />
+                </span>
+                <span className="grid min-w-0 leading-tight">
+                  <span className="truncate font-semibold" title={course.title}>
+                    {course.title}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">{p.ready ? `${p.done} of ${p.ready} lessons done` : "Lessons coming soon"}</span>
+                </span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        {p.ready > 0 && (
+          <ProgressBar value={p.done / p.ready} label={`${course.title} progress`} className="mx-2 mb-1 h-1 w-auto group-data-[collapsible=icon]:hidden" />
+        )}
+      </SidebarHeader>
+      <SidebarContent className={motion}>
+        <SidebarGroup className="pb-0">
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={route.page === "course"} tooltip="Overview">
+                  <a href={`#/learn/${course.id}`}>
+                    <LayoutListIcon />
+                    <span>Overview</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={route.page === "resources"} tooltip="Resources">
+                  <a href={`#/learn/${course.id}/resources`}>
+                    <LibraryBigIcon />
+                    <span>Resources</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <ModuleTree course={course} route={route} />
+      </SidebarContent>
+    </>
+  )
+}
+
+/** the sidebar outside every course: the app's pages, and one link into each course */
+function HomeNav({ route, motion }: { route: Route; motion?: string }) {
   const sb = useSandbox()
   const page = route.page
-  // only the open course's modules are listed; the others are one link each
-  const currentId = routeCourse(route)
-  const current = currentId ? getCourse(currentId) : undefined
   const nav = [
     { href: "#/", label: "Catalog", icon: LayoutGridIcon, active: page === "catalog" },
     { href: "#/sandbox", label: "Sandbox", icon: TerminalSquareIcon, active: page === "sandbox", dot: true },
@@ -221,8 +293,8 @@ export function AppSidebar({ route }: { route: Route }) {
     { href: "#/review", label: "Review", icon: RotateCcwIcon, active: page === "review" },
   ]
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader>
+    <>
+      <SidebarHeader className={motion}>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
@@ -237,7 +309,7 @@ export function AppSidebar({ route }: { route: Route }) {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className={motion}>
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -265,19 +337,42 @@ export function AppSidebar({ route }: { route: Route }) {
             <SidebarMenu>
               {courses.map((c) => (
                 <SidebarMenuItem key={c.id}>
-                  <SidebarMenuButton asChild isActive={c.id === currentId} tooltip={c.title}>
+                  <SidebarMenuButton asChild tooltip={c.title} className="pe-8">
                     <a href={`#/learn/${c.id}`}>
                       <BookOpenTextIcon />
                       <span title={c.title}>{c.title}</span>
                     </a>
                   </SidebarMenuButton>
+                  <SidebarMenuBadge>
+                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                  </SidebarMenuBadge>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {current && <CourseTree key={current.id} course={current} route={route} />}
       </SidebarContent>
+    </>
+  )
+}
+
+export function AppSidebar({ route }: { route: Route }) {
+  const id = routeCourse(route)
+  const course = id ? getCourse(id) : undefined
+  // a page inside a course swaps the whole sidebar for that course's; the swap slides in the
+  // direction of travel, and the first render does not move
+  const view = course ? course.id : "home"
+  const last = useRef<string | null>(null)
+  const motion =
+    last.current !== null && last.current !== view
+      ? cn("animate-in fade-in-0 duration-200 motion-reduce:animate-none", course ? "slide-in-from-right-3" : "slide-in-from-left-3")
+      : undefined
+  useEffect(() => {
+    last.current = view
+  }, [view])
+  return (
+    <Sidebar collapsible="icon">
+      {course ? <CourseNav key={course.id} course={course} route={route} motion={motion} /> : <HomeNav route={route} motion={motion} />}
       <SidebarRail />
     </Sidebar>
   )
