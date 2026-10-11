@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import { buildAliasMap } from "@switchyard/kit/aliases"
-import { canonical, href, parse } from "../router"
+import { canonical, href, parse, routeCourse } from "../router"
 
 const map = buildAliasMap([
   { id: "docker", modules: [{ id: "images-and-registries", aliases: ["m03"], lessons: [{ id: "names-tags-and-digests", aliases: [] }] }] },
@@ -56,5 +56,15 @@ describe("canonical", () => {
     expect(canon("#/learn/docker/nope/x")).toBeNull()
     expect(canon("#/learn/docker/resources?module=images-and-registries")).toBeNull()
     expect(canon("#/progress")).toBeNull()
+  })
+})
+
+describe("routeCourse", () => {
+  it("names the course of every page inside one", () => {
+    for (const h of ["#/learn/rust", "#/learn/rust/resources", "#/learn/rust/ownership", "#/learn/rust/ownership/slices", "#/learn/rust/ownership/exam"])
+      expect(routeCourse(parse(h, "docker").route)).toBe("rust")
+  })
+  it("is null outside a course", () => {
+    for (const h of ["#/", "#/sandbox", "#/progress", "#/review", "#/sim/overview"]) expect(routeCourse(parse(h, "docker").route)).toBeNull()
   })
 })

@@ -1,8 +1,18 @@
-import { BarChart3Icon, ChevronRightIcon, FileCheck2Icon, LayoutGridIcon, LibraryBigIcon, LockIcon, RotateCcwIcon, TerminalSquareIcon } from "lucide-react"
+import {
+  BarChart3Icon,
+  BookOpenTextIcon,
+  ChevronRightIcon,
+  FileCheck2Icon,
+  LayoutGridIcon,
+  LibraryBigIcon,
+  LockIcon,
+  RotateCcwIcon,
+  TerminalSquareIcon,
+} from "lucide-react"
 import { Fragment, useEffect, useState } from "react"
 
 import { Logo } from "@/app/logo"
-import type { Route } from "@/app/router"
+import { type Route, routeCourse } from "@/app/router"
 import { cn } from "@/lib/utils"
 import {
   Sidebar,
@@ -20,7 +30,7 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from "@/ui/sidebar"
-import { courses, examKey, lessonKey, modulesByPart } from "@/content"
+import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
@@ -201,6 +211,9 @@ function CourseTree({ course, route }: { course: Course; route: Route }) {
 export function AppSidebar({ route }: { route: Route }) {
   const sb = useSandbox()
   const page = route.page
+  // only the open course's modules are listed; the others are one link each
+  const currentId = routeCourse(route)
+  const current = currentId ? getCourse(currentId) : undefined
   const nav = [
     { href: "#/", label: "Catalog", icon: LayoutGridIcon, active: page === "catalog" },
     { href: "#/sandbox", label: "Sandbox", icon: TerminalSquareIcon, active: page === "sandbox", dot: true },
@@ -246,9 +259,24 @@ export function AppSidebar({ route }: { route: Route }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {courses.map((c) => (
-          <CourseTree key={c.id} course={c} route={route} />
-        ))}
+        <SidebarGroup>
+          <SidebarGroupLabel>Courses</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {courses.map((c) => (
+                <SidebarMenuItem key={c.id}>
+                  <SidebarMenuButton asChild isActive={c.id === currentId} tooltip={c.title}>
+                    <a href={`#/learn/${c.id}`}>
+                      <BookOpenTextIcon />
+                      <span title={c.title}>{c.title}</span>
+                    </a>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        {current && <CourseTree key={current.id} course={current} route={route} />}
       </SidebarContent>
       <SidebarRail />
     </Sidebar>

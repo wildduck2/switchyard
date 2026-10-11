@@ -81,6 +81,9 @@ export function href(r: Route, query?: URLSearchParams): string {
   }
 }
 
+/** the course a page belongs to, or null for the pages outside every course */
+export const routeCourse = (r: Route): string | null => ("course" in r ? r.course : null)
+
 /** which ids exist today */
 export interface Known {
   module(course: string, module: string): boolean
