@@ -1,7 +1,6 @@
 import {
   ArrowLeftIcon,
   BarChart3Icon,
-  BookOpenTextIcon,
   ChevronRightIcon,
   FileCheck2Icon,
   LayoutGridIcon,
@@ -34,6 +33,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/ui/sidebar"
+import { CourseIcon } from "@/blocks/course-icon"
 import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
@@ -213,15 +213,18 @@ function ModuleTree({ course, route }: { course: Course; route: Route }) {
             const id = `${course.id}-part-${i}`
             return (
               <li key={g.part} className="flex flex-col">
+                {/* the same size as the modules under it, set apart by weight and the open chevron */}
                 <button
                   type="button"
                   aria-expanded={shown}
                   aria-controls={id}
                   onClick={() => flip(setParts, g.part ?? "")}
-                  className="flex w-full items-center gap-1.5 rounded-md px-2 pt-2.5 pb-1 text-start text-[11px] font-semibold tracking-wide text-muted-foreground uppercase outline-hidden ring-sidebar-ring transition-colors hover:text-sidebar-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden"
+                  className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-start text-sm font-semibold text-sidebar-foreground outline-hidden ring-sidebar-ring transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden"
                 >
                   <span className="min-w-0 flex-1 truncate">{g.part}</span>
-                  <ChevronRightIcon className={cn("size-3.5 shrink-0 transition-transform duration-200", shown && "rotate-90")} />
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground">
+                    <ChevronRightIcon className={cn("size-3.5 transition-transform duration-200", shown && "rotate-90")} />
+                  </span>
                 </button>
                 {/* collapsed to icons every module shows, as a number: there is no header to open */}
                 {(shown || icons) && (
@@ -239,8 +242,41 @@ function ModuleTree({ course, route }: { course: Course; route: Route }) {
 }
 
 /** the sidebar inside a course: a way back, the course and its progress, and its modules, nothing else */
-function CourseNav({ course, route, motion }: { course: Course; route: Route; motion?: string }) {
+/**
+ * The course at the head of its sidebar, as one card: its logo, its title, and how far along it
+ * is in words and as a bar. The whole card leads to the progress page, where those numbers come
+ * from; collapsed to icons it is the logo, and its tooltip carries the rest.
+ */
+function CourseHeader({ course }: { course: Course }) {
   const p = useCourseProgress(course)
+  const done = p.ready ? `${p.done} of ${p.ready} lessons done` : "Lessons coming soon"
+  return (
+    <SidebarMenuButton
+      asChild
+      size="lg"
+      tooltip={`${course.title}: ${done}`}
+      className="h-auto flex-col items-stretch gap-2.5 px-2 py-2 group-data-[collapsible=icon]:gap-0"
+    >
+      <a href="#/progress" aria-label={`${course.title}, ${done}. See your progress`}>
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <CourseIcon icon={course.icon} className="size-4.5" />
+          </span>
+          <span className="grid min-w-0 flex-1 leading-tight">
+            <span className="truncate font-semibold">{course.title}</span>
+            <span className="truncate text-xs text-muted-foreground tabular-nums">{done}</span>
+          </span>
+          <BarChart3Icon className="!size-3.5 shrink-0 text-muted-foreground" />
+        </span>
+        {p.ready > 0 && (
+          <ProgressBar value={p.done / p.ready} label={`${course.title} progress`} className="h-1 bg-foreground/10 group-data-[collapsible=icon]:hidden" />
+        )}
+      </a>
+    </SidebarMenuButton>
+  )
+}
+
+function CourseNav({ course, route, motion }: { course: Course; route: Route; motion?: string }) {
   return (
     <>
       <SidebarHeader className={cn("gap-1 border-b border-sidebar-border", motion)}>
@@ -254,24 +290,9 @@ function CourseNav({ course, route, motion }: { course: Course; route: Route; mo
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip={course.title}>
-              <a href={`#/learn/${course.id}`}>
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                  <BookOpenTextIcon className="size-4" />
-                </span>
-                <span className="grid min-w-0 leading-tight">
-                  <span className="truncate font-semibold" title={course.title}>
-                    {course.title}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">{p.ready ? `${p.done} of ${p.ready} lessons done` : "Lessons coming soon"}</span>
-                </span>
-              </a>
-            </SidebarMenuButton>
+            <CourseHeader course={course} />
           </SidebarMenuItem>
         </SidebarMenu>
-        {p.ready > 0 && (
-          <ProgressBar value={p.done / p.ready} label={`${course.title} progress`} className="mx-2 mb-1 h-1 w-auto group-data-[collapsible=icon]:hidden" />
-        )}
       </SidebarHeader>
       <SidebarContent className={motion}>
         <SidebarGroup className="pb-0">
@@ -359,7 +380,7 @@ function HomeNav({ route, motion }: { route: Route; motion?: string }) {
                 <SidebarMenuItem key={c.id}>
                   <SidebarMenuButton asChild tooltip={c.title} className="pe-8">
                     <a href={`#/learn/${c.id}`}>
-                      <BookOpenTextIcon />
+                      <CourseIcon icon={c.icon} />
                       <span title={c.title}>{c.title}</span>
                     </a>
                   </SidebarMenuButton>

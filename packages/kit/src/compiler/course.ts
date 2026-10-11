@@ -1,4 +1,4 @@
-import type { Course, LessonRef, Module } from "../types"
+import type { Course, CourseIcon, LessonRef, Module } from "../types"
 import { ContentError } from "./errors"
 import type { LessonHead } from "./lesson"
 import { mergeSandbox, type ProfileLimits, parseSandboxSpec } from "./sandbox"
@@ -8,6 +8,14 @@ import { list, type Obj, str, texts, yamlAt } from "./yaml"
 export const RESERVED = { module: ["resources"], lesson: ["exam"] } as const
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/
+
+/** every icon the site can draw; `satisfies` fails the build when the two lists part */
+const ICONS = { docker: true, rust: true } satisfies Record<CourseIcon, true>
+
+function icon(v: string, file: string): CourseIcon {
+  if (!Object.hasOwn(ICONS, v)) throw new ContentError(file, null, `icon must be one of ${Object.keys(ICONS).join(", ")}, not "${v}"`)
+  return v as CourseIcon
+}
 
 function slug(v: string, what: string, file: string) {
   if (!SLUG.test(v)) throw new ContentError(file, null, `${what} "${v}" must be lowercase letters, digits and dashes`)
@@ -78,6 +86,7 @@ export function compileCourse(src: string, file: string, heads: ReadonlyMap<stri
   return {
     id: str(o, "id", file, null),
     title: str(o, "title", file, null),
+    icon: icon(str(o, "icon", file, null), file),
     status,
     order,
     tagline: str(o, "tagline", file, null, false),

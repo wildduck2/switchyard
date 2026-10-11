@@ -1,5 +1,6 @@
 import { ArrowRightIcon, BoxIcon, CheckCircle2Icon, FileCheck2Icon, LibraryBigIcon, LockIcon } from "lucide-react"
 
+import { CourseIcon } from "@/blocks/course-icon"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
@@ -154,7 +155,12 @@ function CourseView({ course }: { course: Course }) {
         <p className="text-sm text-muted-foreground">
           {[course.level, `${course.modules.length} modules`, lessonCount(p.ready, p.total), `~${Math.max(1, Math.round(minutes / 60))} h`].join(" · ")}
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">{course.title}</h1>
+        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-balance">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <CourseIcon icon={course.icon} className="size-5.5" />
+          </span>
+          {course.title}
+        </h1>
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
         <div className="flex max-w-md flex-col gap-1.5">
           <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />

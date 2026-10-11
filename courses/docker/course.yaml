@@ -1,5 +1,6 @@
 id: docker
 title: Docker from zero to production
+icon: docker
 status: published
 order: 1
 tagline: Containers, images, the internals beneath them, builds, storage, networking, Compose, security and Swarm, learned hands-on.

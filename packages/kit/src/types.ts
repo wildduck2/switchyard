@@ -227,9 +227,14 @@ export interface Module {
   hasExam: boolean
 }
 
+/** the logos the site can draw for a course; a new course adds its own here and in the web app's CourseIcon */
+export type CourseIcon = "docker" | "rust"
+
 export interface Course {
   id: string
   title: string
+  /** the logo beside the course's title, wherever the site lists it */
+  icon: CourseIcon
   /** draft courses are left out of production builds */
   status: "draft" | "published"
   /** catalog position, lowest first */

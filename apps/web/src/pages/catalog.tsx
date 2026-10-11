@@ -1,4 +1,5 @@
 import { ArrowRightIcon, BookOpenTextIcon, CheckCircle2Icon, FileCheck2Icon, PlayIcon, TerminalSquareIcon } from "lucide-react"
+import { CourseIcon } from "@/blocks/course-icon"
 import { profiles } from "virtual:courses"
 
 import { Button } from "@/ui/button"
@@ -70,7 +71,10 @@ function CourseCard({ course }: { course: Course }) {
     <article className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs">
       <div className="flex flex-col gap-1.5">
         <p className="text-xs text-muted-foreground">{meta.filter(Boolean).join(" · ")}</p>
-        <h3 className="text-lg font-semibold tracking-tight">
+        <h3 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <CourseIcon icon={course.icon} className="size-4.5" />
+          </span>
           <a href={`#/learn/${course.id}`} className="hover:underline hover:underline-offset-4">
             {course.title}
           </a>

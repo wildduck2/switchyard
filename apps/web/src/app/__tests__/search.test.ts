@@ -6,6 +6,7 @@ import { search, searchIndex } from "../search"
 const course = {
   id: "docker",
   title: "Docker from zero",
+  icon: "docker",
   level: "Beginner",
   tagline: "Containers, hands-on.",
   modules: [
@@ -37,6 +38,10 @@ describe("searchIndex", () => {
   })
   it("drops markdown from titles", () => {
     expect(index.find((e) => e.href.endsWith("first-run"))?.title).toBe("Your first docker run")
+  })
+  it("gives the course its logo, and nothing else one", () => {
+    expect(index.find((e) => e.kind === "course")?.icon).toBe("docker")
+    expect(index.filter((e) => e.icon).map((e) => e.kind)).toEqual(["course"])
   })
 })
 

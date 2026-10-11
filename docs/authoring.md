@@ -30,6 +30,7 @@ A lesson listed in `course.yaml` without a file shows as "soon" in the outline.
 ```yaml
 id: docker                    # must match the folder name
 title: Docker from zero to production
+icon: docker                  # the course's logo; see Course icons
 status: published             # draft (dev only) or published; default published
 order: 1                      # catalog position, lowest first; default 100
 tagline: One line for the catalog card.
@@ -61,6 +62,8 @@ modules:
 **Ids** are lowercase letters, digits and dashes. `resources` is reserved for modules and `exam` for lessons, because routes use them. A module or lesson id must be unique within its parent.
 
 **Aliases** keep old links and saved progress working after a rename. `#/learn/docker/m01/first-docker-run` redirects to `#/learn/docker/containers-from-zero/first-docker-run`, and progress stored under the old ids moves to the new ones the next time the app loads. An alias may not equal a real id and may lead to one place only. To rename, `git mv` the folder or file, change the id, and add the old id to `aliases`.
+
+**Course icons** are required: every course names the logo the site draws beside its title, in the sidebar, the catalog and the course page. `check` rejects a name the site cannot draw. To add one, add its name to `CourseIcon` in `packages/kit/src/types.ts` and to `ICONS` in `packages/kit/src/compiler/course.ts`, then its drawing to `apps/web/src/blocks/course-icon.tsx`: a single-path 24×24 logo, such as the course's entry in [Simple Icons](https://simpleicons.org) (CC0). The type checker fails until all three agree.
 
 **Exam ids** are `<module>-exam` by convention. Progress is keyed by them, so do not change one after release.
 
