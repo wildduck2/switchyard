@@ -6,11 +6,11 @@
  */
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
-import net from "node:net"
 
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
 import { type Docker, DockerError, demux, type RawStream, streamDemux, tarFiles } from "./docker"
+import { editorHostPort, newEditorToken, portFree } from "./editor"
 import type { LoadedProfile } from "./profiles"
 
 export const LABEL = "dev.switchyard"
@@ -64,16 +64,9 @@ interface Active {
   cpus: number
   /** node 1 ports actually published */
   ports: number[]
+  /** VS Code in node 1: its port on 127.0.0.1 and its token */
+  editor?: { port: number; token: string }
   startedAt: number
-}
-
-function portFree(port: number) {
-  return new Promise<boolean>((resolve) => {
-    const s = net.createServer()
-    s.once("error", () => resolve(false))
-    s.once("listening", () => s.close(() => resolve(true)))
-    s.listen(port, "127.0.0.1")
-  })
 }
 
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
@@ -121,6 +114,7 @@ export class Sandbox extends EventEmitter {
       memory: a?.memory,
       nodes,
       ports: a?.ports ?? [],
+      editor: a?.editor,
       startedAt: a?.startedAt,
     }
     this.emit("info", this.info)
@@ -350,14 +344,22 @@ export class Sandbox extends EventEmitter {
         if (await portFree(x)) a.ports.push(x)
         else this.log(`Port ${x} is busy on this machine; it will not be published from the sandbox`)
       }
+      if (p.editor) {
+        a.editor = { port: await editorHostPort(p.editor.port), token: newEditorToken() }
+        this.log(`The editor will be on 127.0.0.1:${a.editor.port}`)
+      }
     }
     const ports = first ? a.ports : []
+    const bindings: Record<string, { HostIp: string; HostPort: string }[]> = Object.fromEntries(
+      ports.map((x) => [`${x}/tcp`, [{ HostIp: "127.0.0.1", HostPort: String(x) }]]),
+    )
+    if (first && p.editor && a.editor) bindings[`${p.editor.port}/tcp`] = [{ HostIp: "127.0.0.1", HostPort: String(a.editor.port) }]
     const name = `switchyard-${p.name}-${n}`
     const body = {
       Image: a.image,
       Hostname: `node${n}`,
       Labels: { [LABEL]: "1", [`${LABEL}.profile`]: p.name, [`${LABEL}.node`]: String(n) },
-      ExposedPorts: Object.fromEntries(ports.map((x) => [`${x}/tcp`, {}])),
+      ExposedPorts: Object.fromEntries(Object.keys(bindings).map((k) => [k, {}])),
       HostConfig: {
         Privileged: p.privileged,
         Init: true,
@@ -366,7 +368,7 @@ export class Sandbox extends EventEmitter {
         NanoCpus: Math.round(a.cpus * 1e9),
         PidsLimit: 4096,
         NetworkMode: a.network,
-        PortBindings: Object.fromEntries(ports.map((x) => [`${x}/tcp`, [{ HostIp: "127.0.0.1", HostPort: String(x) }]])),
+        PortBindings: bindings,
       },
       NetworkingConfig: { EndpointsConfig: { [a.network]: { Aliases: [`node${n}`] } } },
     }
@@ -374,6 +376,11 @@ export class Sandbox extends EventEmitter {
     this.nodes.set(n, { id: created.Id, name })
     this.nodeInfo.set(n, { n, container: name, phase: "starting" })
     this.publish()
+    if (first && a.editor) {
+      // a file, not an environment variable, so the token never shows in the learner's `env`
+      const token = { name: "etc/switchyard/editor-token", content: new TextEncoder().encode(a.editor.token), mode: 0o600 }
+      await this.docker.buffer("PUT", `/containers/${created.Id}/archive?path=/`, { raw: tarFiles([token]), contentType: "application/x-tar" })
+    }
     await this.docker.buffer("POST", `/containers/${created.Id}/start`)
   }
 
