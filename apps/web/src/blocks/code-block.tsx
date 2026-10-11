@@ -1,9 +1,10 @@
-import { PlayIcon } from "lucide-react"
+import { FileCodeIcon, PlayIcon, SquareTerminalIcon } from "lucide-react"
 import { useContext, useMemo } from "react"
 
 import { consoleRuns } from "@/lib/console"
 import { cn } from "@/lib/utils"
 import { useScrollable } from "@/lib/use-scrollable"
+import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
 import { useHighlighted } from "./highlight"
@@ -20,18 +21,26 @@ const RUNNABLE = new Set(["sh", "bash", "shell"])
  * on screen instead of at the width of the widest row of some table further down.
  */
 function OutputRun({ lines }: { lines: string[] }) {
-  const scroll = useScrollable<HTMLDivElement>("Output", lines)
+  const scroll = useScrollable<HTMLPreElement>("Output", lines)
   return (
-    <div {...scroll} className="overflow-x-auto px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none">
+    <pre
+      {...scroll}
+      className="overflow-x-auto px-4 py-3 leading-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+    >
       {lines.map((l, i) => (
         // the space keeps a blank line's box the same height as a line with text in it
-        <div key={i} className="whitespace-pre">
+        <span key={i} className="block">
           {l || " "}
-        </div>
+        </span>
       ))}
-    </div>
+    </pre>
   )
 }
+
+/** the frame every code sample sits in: duck-ui's code fragment (@gentleduck/docs styles/mdx-code.css) */
+const FRAME = "relative my-6 overflow-hidden rounded-lg border bg-code text-sm text-code-foreground"
+/** duck-ui's copy button on a code block: a small outlined square on the muted fill */
+const SQUARE = "rounded-sm border bg-muted shadow-none hover:bg-accent"
 
 /**
  * A terminal session, as one card per command.
@@ -59,23 +68,19 @@ function ConsoleSession({ code, label, node }: { code: string; label: string; no
   }, [code])
 
   return (
-    <div className="not-prose my-5 space-y-3">
+    <div className="not-prose my-6 flex flex-col gap-3">
       {steps.map((s, i) => (
-        <figure key={i} className="overflow-hidden rounded-lg border bg-card font-mono text-[13px] leading-relaxed text-foreground">
+        <figure key={i} className={cn(FRAME, "my-0")}>
           {s.prompt !== undefined && (
             // the divider belongs to the output; a command that printed nothing must not draw one
-            <figcaption className={cn("flex items-start gap-2 bg-muted/40 px-3 py-2", s.lines && "border-b")}>
+            <figcaption className={cn("flex items-start gap-2 py-2 ps-4 pe-2 font-mono leading-7", s.lines && "border-b")}>
               {/* the hanging indent puts a wrapped command's later lines under its first word
                   rather than under the prompt, so the `$` still marks one command and not two */}
               <span className="min-w-0 flex-1 ps-[1.25em] [text-indent:-1.25em]">
                 <span className="select-none text-success">{s.prompt} </span>
-                <span className="font-medium break-words whitespace-pre-wrap">{s.text}</span>
+                <code className="break-words whitespace-pre-wrap text-foreground">{s.text}</code>
               </span>
-              {/* the button is taller than the line box, so it is pulled into it: the command
-                  sets the slot height, and the click target stays 28px */}
-              <span className="-my-1 -me-1.5 shrink-0">
-                <CopyButton text={s.text ?? ""} label="Copy the command" />
-              </span>
+              <CopyButton text={s.text ?? ""} label="Copy the command" className={SQUARE} />
             </figcaption>
           )}
           {s.lines && <OutputRun lines={s.lines} />}
@@ -91,7 +96,11 @@ function ConsoleSession({ code, label, node }: { code: string; label: string; no
   )
 }
 
-/** `node` is the sandbox node a shell block runs on (```sh node=2) */
+/**
+ * A code sample, framed as duck-ui frames one. A sample with a title, and a shell block that can
+ * run, gets duck-ui's title row with its buttons in it; any other sample keeps only its copy
+ * button, in the corner. `node` is the sandbox node a shell block runs on (```sh node=2).
+ */
 export function CodeBlock({ code, lang, title, runnable, node }: { code: string; lang: string; title?: string; runnable?: boolean; node?: number }) {
   const sb = useSandbox()
   // a page without a sandbox has nothing to run commands in
@@ -108,44 +117,59 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
   // a transcript is a run of commands, each with what it printed; it gets a card apiece
   if (isConsole) return <ConsoleSession code={code} label={label} node={node} />
 
+  const shell = canRun || RUNNABLE.has(lang)
+  const Icon = shell ? SquareTerminalIcon : FileCodeIcon
+  const buttons = (
+    <>
+      {canRun && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn(SQUARE, "h-7 gap-1.5 px-2.5 font-mono")}
+          disabled={!ready}
+          title={
+            ready
+              ? `Type this into the terminal of node ${node ?? 1} and run it`
+              : sb.ready
+                ? `Node ${node ?? 1} is not running`
+                : "Connect the sandbox to run commands"
+          }
+          onClick={() => runner.run(code, node ?? 1)}
+        >
+          <PlayIcon className="size-3.5" />
+          Run
+        </Button>
+      )}
+      {code && <CopyButton text={code} label="Copy" className={SQUARE} />}
+    </>
+  )
+  const header = title !== undefined || canRun
+
   return (
-    <figure className="group/code not-prose my-5 overflow-hidden rounded-lg border bg-card">
-      <figcaption className="flex h-9 items-center gap-2 border-b bg-muted/40 ps-3 pe-1 text-xs text-foreground">
-        <span className="font-medium">{label}</span>
-        {node && <span className="font-mono">node{node}</span>}
-        <span className="ms-auto flex items-center gap-0.5">
-          {canRun && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1.5 px-2 text-xs"
-              disabled={!ready}
-              title={
-                ready
-                  ? `Type this into the terminal of node ${node ?? 1} and run it`
-                  : sb.ready
-                    ? `Node ${node ?? 1} is not running`
-                    : "Connect the sandbox to run commands"
-              }
-              onClick={() => runner.run(code, node ?? 1)}
-            >
-              <PlayIcon className="size-3" />
-              Run
-            </Button>
-          )}
-          {code && <CopyButton text={code} label="Copy" />}
-        </span>
-      </figcaption>
+    <figure className={cn(FRAME, "not-prose")}>
+      {header ? (
+        <figcaption className="flex h-11 items-center gap-2 border-b ps-4 pe-2 font-mono text-sm text-muted-foreground">
+          <Icon className="size-4 shrink-0" />
+          <span className="truncate">{label}</span>
+          {node && <Badge variant="secondary">node{node}</Badge>}
+          <span className="ms-auto flex items-center gap-1">{buttons}</span>
+        </figcaption>
+      ) : (
+        <>
+          <span className="sr-only">{label}</span>
+          <span className="absolute end-2 top-2 z-10 flex items-center gap-1">{buttons}</span>
+        </>
+      )}
       {html ? (
         <div
           {...htmlBody}
-          className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed [&_pre]:!bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+          className="overflow-x-auto px-4 py-4 leading-normal [&_pre]:!bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
         <pre
           {...plainBody}
-          className="overflow-x-auto px-4 py-3 font-mono text-[13px] leading-relaxed focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+          className="overflow-x-auto px-4 py-4 leading-normal focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
         >
           {code}
         </pre>

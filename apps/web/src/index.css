@@ -1,15 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@gentleduck/motion/css";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/jetbrains-mono/wght-italic.css";
 @custom-variant dark (&:is(.dark *));
 
 /* duck-ui packages ship Tailwind class strings in their JS; let Tailwind see them */
 @source "../../../node_modules/@gentleduck/motion/dist";
 @source "../../../node_modules/@gentleduck/primitives/dist";
 @source "../../../packages/diagrams/src";
-@source "../../../courses/*/diagrams";
+@source "../../../courses/*/diagrams/*.tsx";
 
 /* zinc theme */
 :root {
@@ -38,6 +38,11 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.666 0.189 84.429);
   --chart-5: oklch(0.677 0.188 70.08);
+  --surface: oklch(0.98 0 0);
+  --surface-foreground: var(--foreground);
+  --code: var(--surface);
+  --code-foreground: var(--surface-foreground);
+  --code-highlight: oklch(0.96 0 0);
   --warning: oklch(0.79 0.16 75.77);
   --warning-foreground: oklch(0.205 0 0);
   --sidebar: oklch(0.985 0 0);
@@ -76,6 +81,11 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
+  --surface: oklch(0.2 0 0);
+  --surface-foreground: oklch(0.708 0 0);
+  --code: var(--surface);
+  --code-foreground: var(--surface-foreground);
+  --code-highlight: oklch(0.27 0 0);
   --warning: oklch(0.78 0.16 75.9);
   --warning-foreground: oklch(0.205 0 0);
   --sidebar: oklch(0.205 0 0);
@@ -89,8 +99,16 @@
 }
 
 @theme inline {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* one typeface for the whole site, text and code alike, as duck-ui does */
+  --font-sans: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* duck-ui's weights: text 400, medium 600, code 700 (below) */
+  --font-weight-medium: 600;
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-highlight: var(--code-highlight);
   --color-success: var(--success);
   --color-info: var(--info);
   --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -174,9 +192,13 @@
 
   body {
     @apply bg-background text-foreground;
+    font-variant-numeric: tabular-nums;
     font-feature-settings:
       "rlig" 1,
       "calt" 1;
+    font-synthesis-weight: auto;
+    font-synthesis-style: auto;
+    text-rendering: optimizeLegibility;
   }
 
   img {
@@ -231,11 +253,28 @@
   color: var(--dmc-dark);
 }
 
-.prose-lesson :is(strong, b, h1, h2, h3, h4, th, figcaption) {
-  font-weight: 600;
-}
-.prose-lesson :is(code, a) {
-  font-weight: 500;
+/* ---------- duck-ui's MDX rules (@gentleduck/docs styles/mdx-base.css, mdx-typography.css) ----------
+   Text and code share one typeface, so code stands apart by its weight. */
+@layer components {
+  code,
+  code > * > *,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-optical-sizing: auto;
+    font-size: var(--text-sm);
+    font-weight: 700;
+  }
+
+  strong {
+    @apply font-semibold;
+  }
+
+  strong > code {
+    @apply font-bold;
+  }
 }
 
 /* cards rise in when a page mounts */

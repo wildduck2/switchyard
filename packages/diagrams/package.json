@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "test": "bun test"
   },
   "dependencies": {
     "@gentleduck/libs": "^1.0.0"
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@switchyard/tsconfig": "workspace:*",
+    "@types/bun": "^1.3.10",
     "@types/react": "^19.3.0",
     "react": "^19.3.0",
     "typescript": "~5.9.3"

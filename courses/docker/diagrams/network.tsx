@@ -28,7 +28,7 @@ export function NetworkDrivers({ caption }: { caption?: string }) {
       </Text>
       <Box x={30} y={200} w={200} h={44} tone="success" label="host's network" sub="eth0, the outside world" />
       <Text x={130} y={262} muted size={11}>
-        own IP, isolated, ports published on demand
+        own IP, isolated, ports on demand
       </Text>
 
       <Box x={260} y={10} w={240} h={270} tone="muted" label="host" align="top" />

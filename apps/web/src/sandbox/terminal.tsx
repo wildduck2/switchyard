@@ -79,7 +79,7 @@ function viewOf(term: string): View {
   const box = document.createElement("div")
   box.style.height = box.style.width = "100%"
   const xterm = new XTerm({
-    fontFamily: '"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace',
     fontSize: 13,
     lineHeight: 1.25,
     cursorBlink: true,

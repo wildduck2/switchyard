@@ -224,13 +224,13 @@ export function GcRules({ caption }: { caption?: string }) {
       label="The docker driver's four default garbage collection rules, run in order on every pass: rule 0 deletes build contexts, cache mounts and Git checkouts unused for 48 hours while they pass 2.96 GiB; rule 1 deletes unshared records unused for 60 days while the cache is over its limits; rule 2 deletes unshared records of any age while it is over its limits; rule 3 deletes any record, shared and internal ones too, while it is over its limits"
       caption={caption}
     >
-      <Text x={10} y={20} muted size={11}>
+      <Text x={10} y={20} anchor="start" muted size={11}>
         which records
       </Text>
-      <Text x={395} y={20} muted size={11}>
+      <Text x={395} y={20} anchor="start" muted size={11}>
         not used for
       </Text>
-      <Text x={560} y={20} muted size={11}>
+      <Text x={560} y={20} anchor="start" muted size={11}>
         deleted while the cache is
       </Text>
 
@@ -250,7 +250,7 @@ export function GcRules({ caption }: { caption?: string }) {
       <Box x={395} y={280} w={150} h={66} tone="muted" label="any age" />
       <Box x={560} y={280} w={190} h={66} tone="plain" label="over the limits" sub="reserved, max used, min free" />
 
-      <Text x={10} y={364} muted size={11}>
+      <Text x={10} y={364} anchor="start" muted size={11}>
         each rule deletes only until the cache fits; the next rule starts from what is left
       </Text>
     </Figure>

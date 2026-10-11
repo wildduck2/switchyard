@@ -806,11 +806,17 @@ export function ComposeBuildEntitlements({ caption }: { caption?: string }) {
           [520, 52],
         ]}
       />
-      <Text x={380} y={108} muted size={11}>
-        Compose: target entitlements + bake --allow security.insecure
+      <Text x={372} y={104} anchor="end" muted size={11}>
+        Compose: target entitlements
       </Text>
-      <Text x={635} y={108} muted size={11}>
-        or --allow-insecure-entitlement on a builder
+      <Text x={372} y={119} anchor="end" muted size={11}>
+        + bake --allow security.insecure
+      </Text>
+      <Text x={627} y={104} anchor="end" muted size={11}>
+        or --allow-insecure-entitlement
+      </Text>
+      <Text x={627} y={119} anchor="end" muted size={11}>
+        on a builder
       </Text>
       <Arrow
         points={[
