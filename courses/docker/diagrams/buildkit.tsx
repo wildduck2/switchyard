@@ -57,7 +57,7 @@ export function BuilderChoice({ caption }: { caption?: string }) {
       label="Which builder a command uses: --builder, then BUILDX_BUILDER, then the context's builder for docker build, else the builder picked with docker buildx use"
       caption={caption}
     >
-      <Text x={10} y={20} muted size={11}>
+      <Text x={10} y={20} anchor="start" muted size={11}>
         checked from top to bottom, the first match wins
       </Text>
       <Box x={10} y={34} w={420} h={58} tone="strong" label="1. --builder NAME" sub="on the command line" mono />
@@ -262,7 +262,7 @@ export function CacheSharing({ caption }: { caption?: string }) {
   const rows = [
     { m: "sharing=shared", note: "the default", cache: "one folder", sub: "both builds write to it at once", tone: "accent", locked: false },
     { m: "sharing=locked", note: "for apt", cache: "one folder", sub: "one writer at a time", tone: "success", locked: true },
-    { m: "sharing=private", note: "a copy per writer", cache: "two folders", sub: "a new one for the second writer; both kept", tone: "plain", locked: false },
+    { m: "sharing=private", note: "a copy per writer", cache: "two folders", sub: "one per writer, both kept", tone: "plain", locked: false },
   ] as const
   return (
     <Figure viewBox="0 0 760 276" label="Two builds reach the same cache mount: shared, locked and private" caption={caption}>

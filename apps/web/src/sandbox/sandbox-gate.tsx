@@ -31,7 +31,8 @@ interface Ask {
  * memory) or adds nodes.
  */
 export function SandboxGate({ req, children }: { req: SandboxReq | null; children: ReactNode }) {
-  const s = useRunner((x) => x)
+  // not the logs: the gate has nothing to do for a line of them
+  const s = useRunner((x) => ({ status: x.status, sandbox: x.sandbox, profiles: x.profiles }))
   const need: Need = s.status === "connected" ? needFor(req, s.sandbox) : { kind: "ok" }
   const [ask, setAsk] = useState<Ask | null>(null)
   const [declined, setDeclined] = useState(false)

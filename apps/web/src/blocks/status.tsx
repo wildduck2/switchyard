@@ -115,7 +115,7 @@ export function ProgressRing({
           strokeDashoffset={c * (1 - Math.max(0, Math.min(1, value)))}
         />
       </svg>
-      {children && <span className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold tabular-nums">{children}</span>}
+      {children && <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold tabular-nums">{children}</span>}
     </span>
   )
 }

@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/ui/dialog"
+import { Kbd } from "@/ui/kbd"
 import { courses, getCourse } from "@/content"
 import { useProgress } from "@/progress/store"
 import { examLocked, lessonLocked } from "@/progress/gating"
@@ -56,7 +57,7 @@ export function SearchButton({ onClick }: { onClick: () => void }) {
     <Button variant="outline" size="sm" onClick={onClick} aria-label="Search" className="gap-2 text-muted-foreground lg:w-52 lg:justify-start">
       <SearchIcon />
       <span className="hidden lg:inline">Search</span>
-      <kbd className="ms-auto hidden rounded border bg-muted px-1.5 font-mono text-[10px] lg:inline">{mac ? "⌘K" : "Ctrl K"}</kbd>
+      <Kbd className="ms-auto hidden lg:inline-flex">{mac ? "⌘K" : "Ctrl K"}</Kbd>
     </Button>
   )
 }
@@ -127,7 +128,7 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
             aria-activedescendant={results[active] ? `search-${active}` : undefined}
             className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
-          <kbd className="hidden rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground sm:inline">Esc</kbd>
+          <Kbd className="hidden sm:inline-flex">Esc</Kbd>
         </div>
         {results.length ? (
           <div ref={list} id="search-results" role="listbox" aria-label="Results" className="overflow-y-auto overscroll-contain p-2">

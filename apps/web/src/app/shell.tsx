@@ -1,5 +1,5 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
-import { Suspense, useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { clearQuery, type Route } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
@@ -12,7 +12,7 @@ import { runner } from "@/sandbox/runner-client"
 import { CatalogPage } from "@/pages/catalog"
 import { NotFound } from "@/pages/not-found"
 import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
-import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
 import { Crumbs } from "@/app/crumbs"
@@ -102,7 +102,7 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
 export function AppShell({ route, query }: { route: Route; query: URLSearchParams }) {
   const req = routeSandbox(route)
   const [open, setOpen] = useTerminalOpen(req)
-  const sb = useSandbox()
+  const sb = useSandboxStatus()
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
   const [searching, setSearching] = useState(false)
@@ -127,14 +127,16 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
     return () => clearTimeout(t)
   }, [])
 
+  // before the new page is painted, so it never shows for a frame at the old page's scroll
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll to the top whenever the route changes
-  useEffect(() => {
+  useLayoutEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [routeKey])
 
   const content = (
     <div ref={scroller} tabIndex={-1} className="h-full overflow-y-auto overscroll-contain outline-none">
-      <div key={routeKey} className="animate-in fade-in-0 duration-300">
+      {/* a new page replaces the last at once: fading it in from nothing blinks the whole view */}
+      <div key={routeKey}>
         <Suspense fallback={null}>
           <Page route={route} query={query} />
         </Suspense>
@@ -162,7 +164,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
             <SearchButton onClick={() => setSearching(true)} />
             {/* the sandbox page and the open terminal already show the status */}
             {route.page !== "sandbox" && !showDock && (
-              <Button variant="ghost" size="sm" className="hidden gap-2 text-xs sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
+              <Button variant="ghost" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
                 <StatusDot tone={sb.tone} />
                 {sb.label}
               </Button>

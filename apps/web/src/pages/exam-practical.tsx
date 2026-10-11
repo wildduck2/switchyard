@@ -9,7 +9,7 @@ import { runner } from "@/sandbox/runner-client"
 import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { Exam } from "@switchyard/kit/types"
 import { ChecklistBlock } from "@/blocks/checklist"
-import { useSandbox } from "@/sandbox/sandbox-status"
+import { useSandboxReady } from "@/sandbox/sandbox-status"
 import { TaskBlock } from "@/blocks/task"
 import { setupTimedOut } from "@/blocks/checks"
 import { clock, useNow } from "@/lib/time"
@@ -18,7 +18,7 @@ import { clock, useNow } from "@/lib/time"
 export const practicalIds = (exam: Exam) => [...exam.practical.tasks.map((t) => t.id), ...(exam.practical.checklist ? [exam.practical.checklist.id] : [])]
 
 export function Practical({ exam, examId }: { exam: Exam; examId: string }) {
-  const sb = useSandbox()
+  const ready = useSandboxReady()
   const state = useProgress((s) => s.exams[examId])
   const { tasks, checklist } = exam.practical
   // a checklist alone needs no sandbox, so there is nothing to reset first
@@ -70,7 +70,7 @@ export function Practical({ exam, examId }: { exam: Exam; examId: string }) {
         </div>
         {!started && (
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={start} disabled={!sb.ready || busy}>
+            <Button onClick={start} disabled={!ready || busy}>
               {busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
               Reset the sandbox and start
             </Button>
@@ -78,7 +78,7 @@ export function Practical({ exam, examId }: { exam: Exam; examId: string }) {
             <Button variant="ghost" className="text-muted-foreground" onClick={() => setStarted(true)}>
               Show the tasks without resetting
             </Button>
-            {!sb.ready && (
+            {!ready && (
               <a href="#/sandbox" className="text-sm underline underline-offset-4">
                 Connect the sandbox first
               </a>

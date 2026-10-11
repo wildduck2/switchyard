@@ -7,7 +7,7 @@ import { courses, type FlatLesson, flatLessons, getCourse } from "@/content"
 import { lessonLocked } from "@/progress/gating"
 import { useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
-import { useSandbox } from "@/sandbox/sandbox-status"
+import { useSandboxReady } from "@/sandbox/sandbox-status"
 import { lessonCount, ProgressBar, useCourseProgress } from "@/blocks/status"
 
 /**
@@ -129,7 +129,7 @@ const STEPS = [
 ]
 
 export function CatalogPage() {
-  const sb = useSandbox()
+  const ready = useSandboxReady()
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-10 md:px-8 md:py-14">
       <section className="flex flex-col gap-3">
@@ -163,7 +163,7 @@ export function CatalogPage() {
               </span>
               <h3 className="font-semibold">{s.title}</h3>
               <p className="text-sm leading-6 text-muted-foreground">{s.text}</p>
-              {s.setup && !sb.ready && (
+              {s.setup && !ready && (
                 <a href="#/sandbox" className="w-fit text-sm font-medium underline underline-offset-4">
                   Set up the sandbox
                 </a>

@@ -3,6 +3,7 @@ import { lazy, Suspense, useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
+import { Collapse } from "@/ui/collapse"
 import { runner } from "@/sandbox/runner-client"
 import { exerciseFileMode } from "@switchyard/kit/grading"
 import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
@@ -10,16 +11,15 @@ import type { ExerciseItem } from "@switchyard/kit/types"
 import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, setupTimedOut, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
-import { Feedback, ItemFrame, statusOf } from "./item-frame"
+import { Feedback, ITEM_GAP, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
-import { useSandbox } from "@/sandbox/sandbox-status"
+import { useSandboxReady } from "@/sandbox/sandbox-status"
 
 const CodeEditor = lazy(() => import("./code-editor").then((m) => ({ default: m.CodeEditor })))
 
 export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<ExerciseItem>) {
-  const sb = useSandbox()
   const node = item.node ?? 1
-  const ready = sb.ready && runner.nodeReady(node)
+  const ready = useSandboxReady(node)
   const solution = item.solution
   const [code, setCode] = useState(() => (typeof state?.answer === "string" ? state.answer : item.starter))
   const [runs, setRuns] = useState<Run[]>([])
@@ -76,7 +76,7 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span className="font-mono">{item.file}</span>
-          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setCode(item.starter)}>
+          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" onClick={() => setCode(item.starter)}>
             <RotateCcwIcon className="size-3" />
             Start over
           </Button>
@@ -102,13 +102,15 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
           <span className="font-medium">All checks passed.</span>
         </Feedback>
       )}
-      {showSolution && solution && (
-        <div className="flex flex-col gap-2">
-          <CodeBlock code={solution} lang={item.lang} title="One way to write it" runnable={false} />
-          <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(solution)}>
-            Use this in the editor
-          </Button>
-        </div>
+      {solution && (
+        <Collapse open={showSolution} gap={ITEM_GAP}>
+          <div className="flex flex-col gap-2">
+            <CodeBlock code={solution} lang={item.lang} title="One way to write it" runnable={false} />
+            <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(solution)}>
+              Use this in the editor
+            </Button>
+          </div>
+        </Collapse>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={check} disabled={!ready || busy}>

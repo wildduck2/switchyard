@@ -5,13 +5,15 @@ import { clock, useNow } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
+import { Collapse } from "@/ui/collapse"
 import { type CheckOutcome, checkTimeoutMs, runCheck } from "@switchyard/kit/grading"
 import type { ItemPatch, ItemState } from "@/progress/store"
 import { runner } from "@/sandbox/runner-client"
 import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { Check } from "@switchyard/kit/types"
+import { ITEM_GAP } from "./item-frame"
 import { Markdown } from "./markdown"
-import { useSandbox } from "@/sandbox/sandbox-status"
+import { useSandboxReady, useSandboxStatus } from "@/sandbox/sandbox-status"
 
 export type Run = CheckOutcome & { name: string; state: "waiting" | "running" | "done"; within?: number }
 
@@ -40,7 +42,7 @@ function CheckOutput({ text }: { text: string }) {
   return (
     <pre
       {...scroll}
-      className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+      className="max-h-32 overflow-auto rounded-md bg-muted/70 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
     >
       {text}
     </pre>
@@ -50,40 +52,43 @@ function CheckOutput({ text }: { text: string }) {
 export function CheckResults({ runs }: { runs: Run[] }) {
   if (!runs.length) return null
   return (
-    <ul className="flex flex-col divide-y overflow-hidden rounded-lg border text-sm">
-      {runs.map((r, i) => (
-        <li key={i} className="flex flex-col gap-1.5 px-3 py-2.5 animate-in fade-in-0">
-          <div className="flex items-center gap-2.5">
-            {r.state === "running" ? (
-              <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
-            ) : r.state === "waiting" ? (
-              <CircleIcon className="size-4 text-muted-foreground/50" />
-            ) : r.ok ? (
-              <CheckCircle2Icon className="size-4 text-success" />
-            ) : (
-              <CircleXIcon className="size-4 text-destructive" />
-            )}
-            <span className={cn(r.state === "waiting" && "text-muted-foreground")}>{r.name}</span>
-            {r.state === "running" && r.within && <span className="text-xs text-muted-foreground">waits up to {r.within} s</span>}
-          </div>
-          {r.state === "done" && !r.ok && (
-            <div className="ms-6.5 flex flex-col gap-1 text-xs text-muted-foreground">
-              {r.reason && <span>{r.reason}</span>}
-              {r.got && <CheckOutput text={r.got.slice(0, 1200)} />}
+    <Collapse open appear gap={ITEM_GAP}>
+      <ul className="flex flex-col divide-y overflow-hidden rounded-lg border text-sm">
+        {runs.map((r, i) => (
+          <li key={i} className="flex flex-col gap-1.5 px-3 py-2.5">
+            <div className="flex items-center gap-2.5">
+              {r.state === "running" ? (
+                <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
+              ) : r.state === "waiting" ? (
+                <CircleIcon className="size-4 text-muted-foreground/50" />
+              ) : r.ok ? (
+                <CheckCircle2Icon className="size-4 text-success" />
+              ) : (
+                <CircleXIcon className="size-4 text-destructive" />
+              )}
+              <span className={cn(r.state === "waiting" && "text-muted-foreground")}>{r.name}</span>
+              {r.state === "running" && r.within && <span className="text-xs text-muted-foreground">waits up to {r.within} s</span>}
             </div>
-          )}
-        </li>
-      ))}
-    </ul>
+            {r.state === "done" && !r.ok && (
+              <div className="ms-6.5 flex flex-col gap-1 text-xs text-muted-foreground">
+                {r.reason && <span>{r.reason}</span>}
+                {r.got && <CheckOutput text={r.got.slice(0, 1200)} />}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Collapse>
   )
 }
 
 /** why the checks cannot run yet: no sandbox, or the task's node is not running */
 export function SandboxNotice({ node = 1 }: { node?: number }) {
-  const sb = useSandbox()
-  if (sb.ready && runner.nodeReady(node)) return null
+  const sb = useSandboxStatus()
+  const up = useSandboxReady(node)
+  if (up) return null
   const text = !sb.ready
-    ? sb.state.status === "connected"
+    ? sb.status === "connected"
       ? sb.label
       : "Connect your sandbox to run the checks."
     : `This task runs on node ${node}, which is not running.`
@@ -91,7 +96,7 @@ export function SandboxNotice({ node = 1 }: { node?: number }) {
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed px-3 py-2.5 text-sm">
       <span className="text-muted-foreground">{text}</span>
       <a href="#/sandbox" className="font-medium underline underline-offset-4">
-        {sb.state.status === "connected" ? "Open the sandbox page" : "Set up the sandbox"}
+        {sb.status === "connected" ? "Open the sandbox page" : "Set up the sandbox"}
       </a>
     </div>
   )
@@ -100,25 +105,34 @@ export function SandboxNotice({ node = 1 }: { node?: number }) {
 export function Hints({ hints }: { hints: string[] }) {
   const [n, setN] = useState(0)
   if (!hints.length) return null
+  // every hint is there from the start, closed, and opens in place when asked for; the button
+  // closes the same way once there are none left. Each carries the space under it, and the list
+  // gives the last one's back, so the spacing never jumps.
   return (
-    <div className="flex flex-col gap-2">
-      {hints.slice(0, n).map((h, i) => (
-        <div key={i} className="flex gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm animate-in fade-in-0 slide-in-from-top-1">
-          <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-warning" />
-          <Markdown className="text-sm">{h}</Markdown>
-        </div>
+    <div className="-mb-2 flex flex-col">
+      {hints.map((h, i) => (
+        <Collapse key={i} open={i < n}>
+          <div className="pb-2">
+            <div className="flex gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+              <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-warning" />
+              <Markdown className="text-sm">{h}</Markdown>
+            </div>
+          </div>
+        </Collapse>
       ))}
-      {n < hints.length && (
-        <Button variant="ghost" size="sm" className="w-fit gap-1.5 text-muted-foreground" onClick={() => setN(n + 1)}>
-          <LightbulbIcon className="size-3.5" />
-          {n === 0 ? "Show a hint" : "Another hint"}
-          {hints.length > 1 && (
-            <span className="text-xs tabular-nums">
-              ({n + 1}/{hints.length})
-            </span>
-          )}
-        </Button>
-      )}
+      <Collapse open={n < hints.length}>
+        <div className="pb-2">
+          <Button variant="ghost" size="sm" className="w-fit gap-1.5 text-muted-foreground" onClick={() => setN((x) => Math.min(x + 1, hints.length))}>
+            <LightbulbIcon className="size-3.5" />
+            {n === 0 ? "Show a hint" : "Another hint"}
+            {hints.length > 1 && (
+              <span className="text-xs tabular-nums">
+                ({Math.min(n + 1, hints.length)}/{hints.length})
+              </span>
+            )}
+          </Button>
+        </div>
+      </Collapse>
     </div>
   )
 }
@@ -136,7 +150,7 @@ export const setupTimedOut = `The setup did not finish within ${MAX_EXEC_MS / 60
 
 /** runs a task's setup script, what the learner would otherwise type first */
 export function SetupButton({ script, node = 1 }: { script: string; node?: number }) {
-  const sb = useSandbox()
+  const ready = useSandboxReady(node)
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle")
   const [err, setErr] = useState("")
   const [since, setSince] = useState(0)
@@ -146,7 +160,7 @@ export function SetupButton({ script, node = 1 }: { script: string; node?: numbe
       <Button
         variant="outline"
         size="sm"
-        disabled={!sb.ready || !runner.nodeReady(node) || state === "busy"}
+        disabled={!ready || state === "busy"}
         onClick={async () => {
           setState("busy")
           setSince(Date.now())

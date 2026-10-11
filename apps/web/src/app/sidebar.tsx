@@ -10,7 +10,7 @@ import {
   RotateCcwIcon,
   TerminalSquareIcon,
 } from "lucide-react"
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Logo } from "@/app/logo"
 import { type Route, routeCourse } from "@/app/router"
@@ -33,15 +33,26 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/ui/sidebar"
+import { Collapse } from "@/ui/collapse"
 import { CourseIcon } from "@/blocks/course-icon"
 import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
-import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
 import { ProgressBar, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 
-function LessonLink({ course, module, lesson, active }: { course: Course; module: Module; lesson: Module["lessons"][number]; active: boolean }) {
+const LessonLink = memo(function LessonLink({
+  course,
+  module,
+  lesson,
+  active,
+}: {
+  course: Course
+  module: Module
+  lesson: Module["lessons"][number]
+  active: boolean
+}) {
   const status = useLessonStatus(lessonKey(course.id, module.id, lesson.id), lesson.ready)
   const locked = useLessonLocked(course, module.id, lesson.id)
   if (lesson.ready && locked)
@@ -76,9 +87,9 @@ function LessonLink({ course, module, lesson, active }: { course: Course; module
       </SidebarMenuSubButton>
     </SidebarMenuSubItem>
   )
-}
+})
 
-function ExamLink({ course, module, active }: { course: Course; module: Module; active: boolean }) {
+const ExamLink = memo(function ExamLink({ course, module, active }: { course: Course; module: Module; active: boolean }) {
   const passed = useProgress((s) => {
     const e = s.exams[examKey(course.id, module.id)]
     return e ? examPassed(e, true) : false
@@ -107,29 +118,37 @@ function ExamLink({ course, module, active }: { course: Course; module: Module; 
       </SidebarMenuSubButton>
     </SidebarMenuSubItem>
   )
-}
+})
 
-function ModuleItem({
+/**
+ * One module and, under it, its lessons. Its props are plain values (which of its pages is on
+ * screen, if any, and whether it is open) so that it is memoized: opening a part or a module, or
+ * moving to another page, renders only the modules it changes.
+ */
+const ModuleItem = memo(function ModuleItem({
   course,
   module,
   index,
-  route,
+  page,
+  lesson,
   open,
   onToggle,
 }: {
   course: Course
   module: Module
   index: number
-  route: Route
+  /** the page of this module on screen, if one is */
+  page?: "module" | "lesson" | "exam"
+  lesson?: string
   open: boolean
-  onToggle: () => void
+  onToggle: (id: string) => void
 }) {
   const p = useModuleProgress(course, module)
   const { state, isMobile } = useSidebar()
-  const here = "module" in route && route.course === course.id && route.module === module.id
   const planned = p.ready === 0
   // collapsed to icons there is no room for the lessons, so a module is its number and opens its page
   const collapsed = state === "collapsed" && !isMobile
+  const id = `${course.id}-module-${module.id}`
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -138,10 +157,11 @@ function ModuleItem({
             ? () => {
                 window.location.hash = `#/learn/${course.id}/${module.id}`
               }
-            : onToggle
+            : () => onToggle(module.id)
         }
-        isActive={here && (collapsed || route.page === "module")}
+        isActive={page !== undefined && (collapsed || page === "module")}
         aria-expanded={collapsed ? undefined : open}
+        aria-controls={collapsed ? undefined : id}
         tooltip={`${index + 1}. ${module.title}`}
         className="pe-12"
       >
@@ -156,28 +176,37 @@ function ModuleItem({
           {module.title}
         </span>
       </SidebarMenuButton>
-      <SidebarMenuBadge className={cn("text-[11px] font-normal", p.done === p.ready && p.ready > 0 ? "text-success" : "text-muted-foreground")}>
+      <SidebarMenuBadge className={p.done === p.ready && p.ready > 0 ? "text-success" : "text-muted-foreground"}>
         {planned ? "soon" : `${p.done}/${p.ready}`}
       </SidebarMenuBadge>
-      {open && (
-        <SidebarMenuSub className="animate-in fade-in-0 slide-in-from-top-1 duration-200">
+      <Collapse id={id} open={open}>
+        <SidebarMenuSub>
           {module.lessons.map((l) => (
-            <LessonLink key={l.id} course={course} module={module} lesson={l} active={route.page === "lesson" && here && route.lesson === l.id} />
+            <LessonLink key={l.id} course={course} module={module} lesson={l} active={page === "lesson" && lesson === l.id} />
           ))}
-          {module.hasExam && <ExamLink course={course} module={module} active={route.page === "exam" && here} />}
+          {module.hasExam && <ExamLink course={course} module={module} active={page === "exam"} />}
           <SidebarMenuSubItem>
             <SidebarMenuSubButton asChild size="sm" className="text-muted-foreground">
               <a href={`#/learn/${course.id}/${module.id}`}>Module overview</a>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>
         </SidebarMenuSub>
-      )}
+      </Collapse>
     </SidebarMenuItem>
   )
+})
+
+/** `s` with `key` added if it was missing, or taken out if it was there */
+function toggled(s: Set<string>, key: string) {
+  const n = new Set(s)
+  if (n.has(key)) n.delete(key)
+  else n.add(key)
+  return n
 }
 
 function ModuleTree({ course, route }: { course: Course; route: Route }) {
-  const current = "module" in route && route.course === course.id ? route.module : null
+  const here = "module" in route && route.course === course.id ? route : null
+  const current = here?.module ?? null
   const groups = useMemo(() => modulesByPart(course), [course])
   const { state, isMobile } = useSidebar()
   const icons = state === "collapsed" && !isMobile
@@ -192,46 +221,52 @@ function ModuleTree({ course, route }: { course: Course; route: Route }) {
     const p = partToOpen(groups, current)
     if (current && p) setParts((s) => (s.has(p) ? s : new Set(s).add(p)))
   }, [current, groups])
-  const flip = (set: typeof setOpen, key: string) =>
-    set((s) => {
-      const n = new Set(s)
-      if (n.has(key)) n.delete(key)
-      else n.add(key)
-      return n
-    })
+  // one function for every module, so a toggle does not hand each of them a new one
+  const toggleModule = useCallback((id: string) => setOpen((s) => toggled(s, id)), [])
   const items = (g: (typeof groups)[number]) =>
-    g.modules.map(({ module: m, index }) => (
-      <ModuleItem key={m.id} course={course} module={m} index={index} route={route} open={open.has(m.id)} onToggle={() => flip(setOpen, m.id)} />
-    ))
+    g.modules.map(({ module: m, index }) => {
+      const on = here?.module === m.id ? here : null
+      return (
+        <ModuleItem
+          key={m.id}
+          course={course}
+          module={m}
+          index={index}
+          page={on?.page}
+          lesson={on?.page === "lesson" ? on.lesson : undefined}
+          open={open.has(m.id)}
+          onToggle={toggleModule}
+        />
+      )
+    })
   return (
     <SidebarGroup>
       <SidebarGroupContent>
         <SidebarMenu>
           {groups.map((g, i) => {
-            if (!g.part) return <Fragment key="">{items(g)}</Fragment>
-            const shown = parts.has(g.part)
+            const part = g.part
+            if (!part) return <Fragment key="">{items(g)}</Fragment>
+            const shown = parts.has(part)
             const id = `${course.id}-part-${i}`
             return (
-              <li key={g.part} className="flex flex-col">
+              <li key={part} className="flex flex-col">
                 {/* the same size as the modules under it, set apart by weight and the open chevron */}
                 <button
                   type="button"
                   aria-expanded={shown}
                   aria-controls={id}
-                  onClick={() => flip(setParts, g.part ?? "")}
+                  onClick={() => setParts((s) => toggled(s, part))}
                   className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-start text-sm font-semibold text-sidebar-foreground outline-hidden ring-sidebar-ring transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 group-data-[collapsible=icon]:hidden"
                 >
-                  <span className="min-w-0 flex-1 truncate">{g.part}</span>
+                  <span className="min-w-0 flex-1 truncate">{part}</span>
                   <span className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground">
                     <ChevronRightIcon className={cn("size-3.5 transition-transform duration-200", shown && "rotate-90")} />
                   </span>
                 </button>
                 {/* collapsed to icons every module shows, as a number: there is no header to open */}
-                {(shown || icons) && (
-                  <SidebarMenu id={id} className="animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none">
-                    {items(g)}
-                  </SidebarMenu>
-                )}
+                <Collapse id={id} open={shown || icons}>
+                  <SidebarMenu>{items(g)}</SidebarMenu>
+                </Collapse>
               </li>
             )
           })}
@@ -325,7 +360,7 @@ function CourseNav({ course, route, motion }: { course: Course; route: Route; mo
 
 /** the sidebar outside every course: the app's pages, and one link into each course */
 function HomeNav({ route, motion }: { route: Route; motion?: string }) {
-  const sb = useSandbox()
+  const sb = useSandboxStatus()
   const page = route.page
   const nav = [
     { href: "#/", label: "Catalog", icon: LayoutGridIcon, active: page === "catalog" },

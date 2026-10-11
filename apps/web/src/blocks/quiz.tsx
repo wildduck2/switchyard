@@ -3,6 +3,7 @@ import { useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
+import { Collapse } from "@/ui/collapse"
 import { correctIndexes, gradeCommand, gradeQuiz, seededOrder } from "@switchyard/kit/grading"
 import type { ItemState } from "@/progress/store"
 import type { CommandItem, QuizItem } from "@switchyard/kit/types"
@@ -61,7 +62,7 @@ export function OptionList({
             >
               <span
                 className={cn(
-                  "mt-0.5 flex size-5 shrink-0 items-center justify-center border text-[11px] font-semibold text-muted-foreground transition-colors",
+                  "flex size-6 shrink-0 items-center justify-center border text-xs font-semibold text-muted-foreground transition-colors",
                   item.multiple ? "rounded-md" : "rounded-full",
                   on && !reveal && "border-primary bg-primary text-primary-foreground",
                   good && "border-success bg-success text-white",
@@ -69,13 +70,17 @@ export function OptionList({
                 )}
                 aria-hidden
               >
-                {good ? <CheckIcon className="size-3" /> : bad ? <XIcon className="size-3" /> : String.fromCharCode(65 + pos)}
+                {good ? <CheckIcon className="size-3.5" /> : bad ? <XIcon className="size-3.5" /> : String.fromCharCode(65 + pos)}
               </span>
               <InlineMarkdown nested className="min-w-0 flex-1 leading-6">
                 {o.text}
               </InlineMarkdown>
             </button>
-            {reveal && o.why && (reveal === "all" ? on || o.correct : on) && <p className="ms-11 mt-1 text-xs text-muted-foreground">{o.why}</p>}
+            {o.why && (
+              <Collapse open={!!reveal && (reveal === "all" ? on || o.correct : on)}>
+                <p className="ms-11 mt-1 text-xs text-muted-foreground">{o.why}</p>
+              </Collapse>
+            )}
           </div>
         )
       })}

@@ -55,7 +55,7 @@ const highlightStyle = HighlightStyle.define([
 
 const theme = EditorView.theme({
   "&": { fontSize: "13px", backgroundColor: "transparent", color: "var(--foreground)" },
-  ".cm-content": { fontFamily: '"Geist Mono Variable", ui-monospace, monospace', padding: "10px 0", caretColor: "var(--foreground)" },
+  ".cm-content": { fontFamily: '"JetBrains Mono Variable", ui-monospace, monospace', padding: "10px 0", caretColor: "var(--foreground)" },
   ".cm-gutters": { backgroundColor: "transparent", color: "var(--muted-foreground)", border: "none", paddingInlineStart: "4px" },
   ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--muted) 60%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--foreground)" },

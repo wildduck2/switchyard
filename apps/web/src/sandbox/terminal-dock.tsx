@@ -8,7 +8,7 @@ import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
 import { EDITOR_TERM, type ProfileInfo, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
-import { ConnectSteps, CopyButton, StatusDot, useSandbox } from "./sandbox-status"
+import { ConnectSteps, CopyButton, StatusDot, useRunnerLogs, useSandboxState } from "./sandbox-status"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -33,7 +33,8 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
  * time. It follows the tail unless the reader has scrolled up to look at something. On a failure
  * it stays, because that is when the output matters most and is worth sending to someone.
  */
-function LogStream({ lines, message, failed = false }: { lines: string[]; message?: string; failed?: boolean }) {
+function LogStream({ message, failed = false }: { message?: string; failed?: boolean }) {
+  const lines = useRunnerLogs()
   const box = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   useEffect(() => {
@@ -65,7 +66,7 @@ function LogStream({ lines, message, failed = false }: { lines: string[]; messag
         }}
         className="min-h-0 flex-1 overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
+        <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
           {lines.length ? lines.join("\n") : "Waiting for the runner's first line…"}
         </pre>
       </div>
@@ -109,8 +110,24 @@ function saveTab(n: number) {
   }
 }
 
-const TAB_CLASS = "rounded px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+const TAB_CLASS = "h-7 rounded px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
 const TAB_ON = "bg-background text-foreground shadow-sm"
+
+/** the last lines of the runner's log while it has any: the one part of the dock's guide a line of log renders */
+function RecentLog() {
+  const lines = useRunnerLogs()
+  // the box only takes focus while it actually overflows
+  const scroll = useScrollable<HTMLPreElement>("The runner's log", lines)
+  if (!lines.length) return null
+  return (
+    <pre
+      {...scroll}
+      className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-xs leading-relaxed text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+    >
+      {lines.slice(-12).join("\n")}
+    </pre>
+  )
+}
 
 /**
  * Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear.
@@ -125,19 +142,17 @@ const TAB_ON = "bg-background text-foreground shadow-sm"
  * and the body stays a single line.
  */
 export function TerminalDock({ onClose, className, guide = true }: { onClose?: () => void; className?: string; guide?: boolean }) {
-  const sb = useSandbox()
+  const sb = useSandboxState()
   const [tab, setTab] = useState(readTab)
-  const nodes = sb.state.sandbox.nodes.map((n) => n.n)
+  const nodes = sb.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
-  const busy = sb.state.sandbox.phase === "resetting" || sb.state.sandbox.phase === "starting" || sb.state.sandbox.phase === "building"
-  const failed = sb.state.sandbox.phase === "error"
-  // called whichever branch renders; the box only takes focus while it actually overflows
-  const guideLog = useScrollable<HTMLPreElement>("The runner's log", sb.state.logs)
+  const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
+  const failed = sb.sandbox.phase === "error"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
   const [view, setView] = useState<"term" | "editor">("term")
   const [opened, setOpened] = useState(false)
-  const editor = sb.state.sandbox.editor
+  const editor = sb.sandbox.editor
   const showEditor = view === "editor" && !!editor
   const pick = (n: number) => {
     setTab(n)
@@ -215,20 +230,20 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           </div>
         ) : null}
         {/* the sandbox page states the label beside the dock, so there the dot alone carries it */}
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           <StatusDot tone={sb.tone} />
           {guide && <span className="truncate">{sb.label}</span>}
         </span>
         <div className="ms-auto flex items-center">
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-xs text-muted-foreground" disabled={!sb.ready}>
+            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" disabled={!sb.ready}>
               <RotateCcwIcon className="size-3.5" />
               Reset
             </Button>
           </Confirm>
           <Confirm title={copy.recreate.title} description={copy.recreate.text} action="Recreate" destructive onConfirm={() => reset("hard")}>
             <span>
-              <IconAction label="Recreate from scratch" disabled={sb.state.status !== "connected" || busy}>
+              <IconAction label="Recreate from scratch" disabled={sb.status !== "connected" || busy}>
                 <Trash2Icon className="size-3.5" />
               </IconAction>
             </span>
@@ -263,23 +278,16 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
             </div>
           )}
         </div>
-      ) : sb.state.status === "connected" && (busy || failed) ? (
-        <LogStream lines={sb.state.logs} message={failed ? sb.detail : sb.state.sandbox.message} failed={failed} />
+      ) : sb.status === "connected" && (busy || failed) ? (
+        <LogStream message={failed ? sb.detail : sb.sandbox.message} failed={failed} />
       ) : guide ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
           <div>
             <p className="font-medium">{sb.label}</p>
             <p className="text-sm text-muted-foreground">{sb.detail}</p>
           </div>
-          {sb.state.logs.length > 0 && sb.state.status === "connected" && (
-            <pre
-              {...guideLog}
-              className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
-            >
-              {sb.state.logs.slice(-12).join("\n")}
-            </pre>
-          )}
-          {sb.state.status !== "connected" && <ConnectSteps compact />}
+          {sb.status === "connected" && <RecentLog />}
+          {sb.status !== "connected" && <ConnectSteps compact />}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center p-4">

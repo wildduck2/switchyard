@@ -10,28 +10,50 @@ import { ExerciseBlock } from "./exercise"
 import { CommandBlock, QuizBlock } from "./quiz"
 import { TaskBlock } from "./task"
 
+/**
+ * duck-ui's Callout (@gentleduck/docs mdx-components/callout.tsx, on its Alert): a tinted card,
+ * the icon beside a medium title, the text muted under it. Its info, warning and deprecated
+ * tones are the note, warning and mistakes here; tips take the same pattern in green.
+ */
 const CALLOUT = {
   note: {
     icon: InfoIcon,
     title: "Note",
-    cls: "border-[color-mix(in_oklab,var(--info)_35%,var(--border))] bg-[color-mix(in_oklab,var(--info)_6%,var(--card))]",
-    icls: "text-[var(--info)]",
+    cls: "border-sky-300/80 bg-gradient-to-br from-cyan-50 to-sky-50 text-sky-950 dark:border-sky-900 dark:from-cyan-950/35 dark:to-sky-950/30 dark:text-sky-100 [&_svg]:text-sky-600 dark:[&_svg]:text-sky-300",
   },
-  tip: { icon: LightbulbIcon, title: "Tip", cls: "border-success/30 bg-success/5", icls: "text-success" },
-  warning: { icon: TriangleAlertIcon, title: "Careful", cls: "border-warning/40 bg-warning/5", icls: "text-warning" },
-  mistakes: { icon: BugIcon, title: "Common mistakes", cls: "border-destructive/25 bg-destructive/[0.04]", icls: "text-destructive" },
+  tip: {
+    icon: LightbulbIcon,
+    title: "Tip",
+    cls: "border-emerald-300/80 bg-gradient-to-br from-emerald-50 to-green-50 text-emerald-950 dark:border-emerald-900 dark:from-emerald-950/35 dark:to-green-950/30 dark:text-emerald-100 [&_svg]:text-emerald-600 dark:[&_svg]:text-emerald-300",
+  },
+  warning: {
+    icon: TriangleAlertIcon,
+    title: "Careful",
+    cls: "border-yellow-300/80 bg-gradient-to-br from-yellow-50 to-amber-50 text-yellow-950 dark:border-yellow-900 dark:from-yellow-950/35 dark:to-amber-950/30 dark:text-yellow-100 [&_svg]:text-yellow-600 dark:[&_svg]:text-yellow-300",
+  },
+  mistakes: {
+    icon: BugIcon,
+    title: "Common mistakes",
+    cls: "border-rose-300/85 bg-gradient-to-br from-rose-50 to-pink-50 text-rose-950 dark:border-rose-900 dark:from-rose-950/40 dark:to-pink-950/30 dark:text-rose-100 [&_svg]:text-rose-600 dark:[&_svg]:text-rose-300",
+  },
 }
 
 function Callout({ tone, title, md }: { tone: keyof typeof CALLOUT; title?: string; md: string }) {
   const c = CALLOUT[tone]
   return (
-    <aside className={cn("not-prose my-6 flex gap-3 rounded-xl border px-4 py-3.5", c.cls)}>
-      <c.icon className={cn("mt-1 size-4 shrink-0", c.icls)} />
-      <div className="min-w-0 flex-1">
-        <p className="mb-1 text-sm font-semibold">{title ?? c.title}</p>
-        <Markdown className="text-sm text-foreground/85 [&_li]:leading-6 [&_p]:leading-6">{md}</Markdown>
-      </div>
-    </aside>
+    <div
+      role="note"
+      className={cn(
+        "not-prose relative my-6 grid w-full grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 gap-y-0.5 rounded-lg border px-4 py-3 text-sm",
+        c.cls,
+      )}
+    >
+      <c.icon className="row-span-2 size-4 shrink-0 translate-y-0.5" />
+      <p className="col-start-2 min-h-4 font-medium tracking-tight">{title ?? c.title}</p>
+      <Markdown className="col-start-2 text-sm text-muted-foreground [&_p:not(:first-child)]:mt-2 [&_p]:leading-relaxed [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+        {md}
+      </Markdown>
+    </div>
   )
 }
 

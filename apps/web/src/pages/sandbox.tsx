@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { ProfileInfo } from "@switchyard/kit/protocol"
 import { type RunnerError, runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
-import { ConnectSteps, StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { ConnectSteps, StatusDot, useRunnerLogs, useSandboxState } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 
 /** 8080,8081,…,8089,9090 → "8080-8089, 9090" */
@@ -40,9 +40,30 @@ const FACTS = [
   { icon: LockKeyholeIcon, title: "Local and paired", text: "It listens on 127.0.0.1 only and answers pages that know the pairing code it prints." },
 ]
 
+/** the runner's whole log, folded away: it reads the log itself, so a line of it renders only this */
+function RunnerLog() {
+  const lines = useRunnerLogs()
+  if (!lines.length) return null
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-muted-foreground">Runner log</summary>
+      {/* the scroll lives on the section, not the pre: without something focusable there
+          is no way to read past the visible 48 lines with a keyboard */}
+      <section
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: see above — this is the scroll container
+        tabIndex={0}
+        aria-label="The runner's log"
+        className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <pre className="p-2 font-mono text-xs leading-relaxed text-muted-foreground">{lines.join("\n")}</pre>
+      </section>
+    </details>
+  )
+}
+
 export function SandboxPage() {
-  const sb = useSandbox()
-  const s = sb.state
+  const sb = useSandboxState()
+  const s = sb
   // a reset that fails is otherwise silent: the sandbox is not reset and the button looks like it
   // worked, so the message goes next to the button that was pressed
   const [resetError, setResetError] = useState<string | null>(null)
@@ -165,21 +186,7 @@ export function SandboxPage() {
           {resetError && s.status === "connected" && (
             <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>
           )}
-          {s.logs.length > 0 && !streaming && (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-muted-foreground">Runner log</summary>
-              {/* the scroll lives on the section, not the pre: without something focusable there
-                  is no way to read past the visible 48 lines with a keyboard */}
-              <section
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: see above — this is the scroll container
-                tabIndex={0}
-                aria-label="The runner's log"
-                className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <pre className="p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{s.logs.join("\n")}</pre>
-              </section>
-            </details>
-          )}
+          {!streaming && <RunnerLog />}
         </div>
         {showTerminal && (
           <div className="h-[460px] overflow-hidden rounded-xl border">
@@ -241,7 +248,7 @@ function ProfileCard({ profile, running, busy }: { profile: ProfileInfo; running
         <h3 className="font-semibold">{profile.title}</h3>
         <span className="font-mono text-xs text-muted-foreground">{profile.name}</span>
         {active && (
-          <Badge variant="outline" size="sm" className="ms-auto border-success/30 bg-success/10 text-success">
+          <Badge variant="outline" className="ms-auto border-success/30 bg-success/10 text-success">
             Running
           </Badge>
         )}

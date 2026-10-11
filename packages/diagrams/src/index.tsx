@@ -2,7 +2,7 @@
  * Small SVG toolkit for lesson diagrams. Colors come from theme tokens, so diagrams
  * work in light and dark mode.
  */
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react"
+import { createContext, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
 import { cn } from "@gentleduck/libs/cn"
 
@@ -84,6 +84,14 @@ export function Figure({
   )
 }
 
+/**
+ * How much smaller a label that is not code draws than the size it was laid out at. The diagrams
+ * were measured in Geist, a proportional face; the site now sets everything in JetBrains Mono,
+ * whose every glyph is 0.6em wide, about a tenth wider than Geist's average. Code labels were
+ * monospace all along, so they keep their size.
+ */
+const SANS = 0.9
+
 type Tone = "plain" | "muted" | "accent" | "strong" | "success" | "warning" | "danger"
 
 const TONE: Record<Tone, { box: string; text: string }> = {
@@ -103,6 +111,45 @@ const TONE: Record<Tone, { box: string; text: string }> = {
     box: "fill-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] stroke-[color-mix(in_oklab,var(--destructive)_45%,var(--card))]",
     text: "fill-foreground",
   },
+}
+
+/**
+ * The size a label of `size` draws at to fit `max` across, measured `len` across at `size`. It
+ * never shrinks below three quarters: past that the label is too long for its box, and is left to
+ * run over where it shows, rather than shrunk until it cannot be read.
+ */
+export function fitSize(size: number, max: number, len: number) {
+  return len > max ? Math.max(size * 0.75, (size * max) / len) : size
+}
+
+/**
+ * A box's line of text, drawn smaller when it would run past the box's sides. It is measured
+ * again once the fonts have loaded, since a label sized in one face can be wider in another, and
+ * the box around it cannot grow.
+ */
+function FitText({ x, y, max, size, className, children }: { x: number; y: number; max: number; size: number; className?: string; children: ReactNode }) {
+  const ref = useRef<SVGTextElement>(null)
+  // after every render, since the words, their size or the box may each have changed
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof el.getComputedTextLength !== "function") return
+    let live = true
+    const fit = () => {
+      if (!live) return
+      el.style.fontSize = `${size}px`
+      el.style.fontSize = `${fitSize(size, max, el.getComputedTextLength())}px`
+    }
+    fit()
+    document.fonts?.ready.then(fit)
+    return () => {
+      live = false
+    }
+  })
+  return (
+    <text ref={ref} x={x} y={y} textAnchor="middle" dominantBaseline="central" className={className} style={{ fontSize: size }}>
+      {children}
+    </text>
+  )
 }
 
 export function Box({
@@ -138,26 +185,14 @@ export function Box({
     <g className={className}>
       <rect x={x} y={y} width={w} height={h} rx={r} className={cn(t.box, "stroke-[1.25]")} strokeDasharray={dashed ? "4 4" : undefined} />
       {label && (
-        <text
-          x={x + w / 2}
-          y={cy}
-          textAnchor="middle"
-          dominantBaseline="central"
-          className={cn(t.text, "text-[14px] font-semibold", mono && "font-mono text-[13px]")}
-        >
+        <FitText x={x + w / 2} y={cy} max={w - 16} size={mono ? 13 : 14 * SANS} className={cn(t.text, "font-semibold", mono && "font-mono")}>
           {label}
-        </text>
+        </FitText>
       )}
       {sub && (
-        <text
-          x={x + w / 2}
-          y={cy + 17}
-          textAnchor="middle"
-          dominantBaseline="central"
-          className={cn(tone === "strong" ? "fill-primary-foreground/75" : "fill-muted-foreground", "text-[12px]")}
-        >
+        <FitText x={x + w / 2} y={cy + 17} max={w - 16} size={12 * SANS} className={tone === "strong" ? "fill-primary-foreground/75" : "fill-muted-foreground"}>
           {sub}
-        </text>
+        </FitText>
       )}
     </g>
   )
@@ -191,7 +226,7 @@ export function Text({
       textAnchor={anchor}
       dominantBaseline="central"
       className={cn(muted ? "fill-muted-foreground" : "fill-foreground", mono && "font-mono", bold && "font-semibold", className)}
-      style={{ fontSize: size }}
+      style={{ fontSize: mono ? size : size * SANS }}
     >
       {children}
     </text>
@@ -242,7 +277,8 @@ export function Arrow({
             y={mid[1]}
             textAnchor="middle"
             dominantBaseline="central"
-            className={cn("fill-muted-foreground text-[12.5px]", mono && "font-mono")}
+            className={cn("fill-muted-foreground", mono && "font-mono")}
+            style={{ fontSize: mono ? 12.5 : 12.5 * SANS }}
             paintOrder="stroke"
             stroke="var(--card)"
             strokeWidth={5}

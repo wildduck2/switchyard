@@ -6,6 +6,7 @@ import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
 import { DEFAULT_RUNNER_PORT, type ProfileInfo } from "@switchyard/kit/protocol"
 import { type RunnerState, runner, useRunner } from "@/sandbox/runner-client"
+import { nodeReadyIn, sandboxReady } from "@/sandbox/runner-state"
 
 type Tone = "ok" | "busy" | "off" | "bad"
 
@@ -49,9 +50,36 @@ export function StatusDot({ tone, className }: { tone: Tone; className?: string 
   )
 }
 
-export function useSandbox() {
-  const s = useRunner((x) => x)
-  return { ...describe(s), state: s, profile: activeProfile(s), ready: s.status === "connected" && s.sandbox.phase === "ready" }
+/**
+ * The runner's state in full but for its logs, with `describe`'s summary of it: for the views of
+ * the whole sandbox. What prints the logs reads them itself, with useRunnerLogs, so that a line
+ * of log renders only that.
+ */
+export function useSandboxState() {
+  return useRunner((s) => ({
+    ...describe(s),
+    ready: sandboxReady(s),
+    profile: activeProfile(s),
+    status: s.status,
+    port: s.port,
+    paired: s.paired,
+    version: s.version,
+    profiles: s.profiles,
+    sandbox: s.sandbox,
+  }))
+}
+
+/** the runner's log, for what prints it */
+export const useRunnerLogs = () => useRunner((s) => s.logs)
+
+/** the sandbox's state in a word, a colour and a line, and whether it is up; none of it moves with the logs */
+export function useSandboxStatus() {
+  return useRunner((s) => ({ ...describe(s), status: s.status, ready: sandboxReady(s) }))
+}
+
+/** whether the sandbox is up, and node `node` in it when one is named */
+export function useSandboxReady(node?: number) {
+  return useRunner((s) => (node === undefined ? sandboxReady(s) : nodeReadyIn(s, node)))
 }
 
 export function CopyButton({ text, className, label = "Copy" }: { text: string; className?: string; label?: string }) {
@@ -76,7 +104,7 @@ export function CopyButton({ text, className, label = "Copy" }: { text: string; 
 
 /** the one-line runner command and the pairing code field */
 export function ConnectSteps({ compact = false }: { compact?: boolean }) {
-  const s = useRunner((x) => x)
+  const port = useRunner((x) => x.port)
   const [code, setCode] = useState("")
   const origin = typeof window !== "undefined" ? window.location.origin : ""
   const local = /^https?:\/\/(localhost|127\.0\.0\.1)/.test(origin)
@@ -98,7 +126,7 @@ export function ConnectSteps({ compact = false }: { compact?: boolean }) {
             className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              if (code.trim()) runner.pair(code.trim(), s.port || DEFAULT_RUNNER_PORT)
+              if (code.trim()) runner.pair(code.trim(), port || DEFAULT_RUNNER_PORT)
               setCode("")
             }}
           >
