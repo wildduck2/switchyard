@@ -1,4 +1,5 @@
 import { MAX_NODES } from "../profile"
+import { MAX_EXEC_MS } from "../protocol"
 import type { Check, ChecklistItem, ChoiceOption, CommandItem, ExerciseItem, QuizItem, TaskItem } from "../types"
 import { ContentError } from "./errors"
 import { list, type Obj, regexOk, str, texts } from "./yaml"
@@ -17,6 +18,15 @@ function optional(o: Obj, file: string, line: number | null): { optional?: true 
   if (o.optional === undefined || o.optional === false) return {}
   if (o.optional !== true) throw new ContentError(file, line, `"optional" must be true or false`)
   return { optional: true }
+}
+
+/** `folder:` on a task */
+function folder(o: Obj, file: string, line: number | null): { folder?: string } {
+  const v = o.folder
+  if (v === undefined) return {}
+  if (typeof v !== "string" || !v.startsWith("/") || v.split("/").includes(".."))
+    throw new ContentError(file, line, `"folder" must be an absolute path without ".."`)
+  return { folder: v }
 }
 
 function checks(o: Obj, file: string, line: number | null): Check[] {
@@ -41,6 +51,13 @@ function checks(o: Obj, file: string, line: number | null): Check[] {
     }
     secs("wait", 60)
     secs("within", 120)
+    if (co.timeout !== undefined) {
+      const v = co.timeout
+      const max = MAX_EXEC_MS / 1000
+      if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > max)
+        throw new ContentError(file, line, `check "${check.name}": "timeout" must be a whole number of seconds from 1 to ${max}`)
+      check.timeout = v
+    }
     Object.assign(check, node(co, file, line))
     return check
   })
@@ -98,6 +115,7 @@ export function compileTask(o: Obj, file: string, line: number | null): TaskItem
     checks: checks(o, file, line),
     solution: str(o, "solution", file, line, false) || undefined,
     setup: str(o, "setup", file, line, false) || undefined,
+    ...folder(o, file, line),
     ...node(o, file, line),
     ...optional(o, file, line),
   }

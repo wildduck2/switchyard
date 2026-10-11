@@ -73,6 +73,14 @@ export function evaluateCheck(check: Check, res: ExecResult): CheckOutcome {
 /** how long a check with `within` waits before running again */
 export const RETRY_MS = 2000
 
+/** how long one run of a check may take when it does not say */
+export const CHECK_TIMEOUT_S = 30
+
+/** one run of a check may take this long: its `timeout`, or 30 s */
+export function checkTimeoutMs(check: Pick<Check, "timeout">): number {
+  return (check.timeout ?? CHECK_TIMEOUT_S) * 1000
+}
+
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /**

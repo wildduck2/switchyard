@@ -23,7 +23,7 @@
     "@gentleduck/hooks": "^1.0.0",
     "@gentleduck/libs": "^1.0.0",
     "@gentleduck/motion": "^1.0.0",
-    "@gentleduck/primitives": "^0.3.1",
+    "@gentleduck/primitives": "^0.4.0",
     "@gentleduck/variants": "^1.0.0",
     "@gentleduck/vim": "^0.3.0",
     "@lezer/highlight": "^1.2.4",

@@ -48,6 +48,8 @@ export interface SandboxInfo {
   nodes: NodeInfo[]
   /** node 1 ports published on the learner's 127.0.0.1 */
   ports: number[]
+  /** VS Code in node 1, when the profile has one: its port on the learner's 127.0.0.1 and the token it wants */
+  editor?: { port: number; token: string }
   startedAt?: number
 }
 

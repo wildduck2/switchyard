@@ -5,7 +5,7 @@ import { clock, useNow } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
-import { type CheckOutcome, runCheck } from "@switchyard/kit/grading"
+import { type CheckOutcome, checkTimeoutMs, runCheck } from "@switchyard/kit/grading"
 import type { ItemPatch, ItemState } from "@/progress/store"
 import { runner } from "@/sandbox/runner-client"
 import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
@@ -24,7 +24,7 @@ export async function runChecks(checks: Check[], update: (runs: Run[]) => void, 
     update([...runs])
     const c = checks[i]
     try {
-      const out = await runCheck(c, (cmd) => runner.exec(cmd, { node: c.node ?? node, timeoutMs: 30_000 }))
+      const out = await runCheck(c, (cmd) => runner.exec(cmd, { node: c.node ?? node, timeoutMs: checkTimeoutMs(c) }))
       runs[i] = { ...runs[i], ...out, state: "done" }
     } catch (e) {
       runs[i] = { ...runs[i], ok: false, reason: (e as Error).message, state: "done" }

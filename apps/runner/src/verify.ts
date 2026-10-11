@@ -19,7 +19,7 @@ import path from "node:path"
 import { buildAliasMap, resolveModule } from "@switchyard/kit/aliases"
 import { buildExam, buildLesson, readOutline } from "@switchyard/kit/build"
 import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
-import { exerciseFileMode, runCheck } from "@switchyard/kit/grading"
+import { checkTimeoutMs, exerciseFileMode, runCheck } from "@switchyard/kit/grading"
 import {
   type ClientMsg,
   DEFAULT_RUNNER_PORT,
@@ -259,7 +259,7 @@ async function type(node: number, script: string, timeoutMs = 300_000) {
 async function runChecks(checks: Check[], node: number) {
   const failures: string[] = []
   for (const ch of checks) {
-    const out = await runCheck(ch, (cmd) => exec(cmd, ch.node ?? node, 30_000))
+    const out = await runCheck(ch, (cmd) => exec(cmd, ch.node ?? node, checkTimeoutMs(ch)))
     if (!out.ok) failures.push(`${ch.name}: ${out.reason ?? ""}${out.got ? `\n        got: ${out.got.split("\n").join("\n             ")}` : ""}`)
   }
   return failures

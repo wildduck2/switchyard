@@ -77,6 +77,8 @@ export interface Check {
   wait?: number
   /** run again every 2 s while it fails, for up to this many seconds: for states that settle, like tasks moving */
   within?: number
+  /** seconds one run of the check may take before it fails as timed out (default 30, at most 300) */
+  timeout?: number
   /** the node the check runs on (default: the item's node) */
   node?: number
 }
@@ -92,6 +94,8 @@ export interface TaskItem {
   solution?: string
   /** commands run in the sandbox when the learner asks to set up the task */
   setup?: string
+  /** the project folder the task works in, opened by the Editor tab: an absolute path in the sandbox */
+  folder?: string
   /** the node whose terminal the task is done in (default 1) */
   node?: number
   /** not needed to complete the lesson */

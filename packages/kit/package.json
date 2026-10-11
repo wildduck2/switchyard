@@ -25,7 +25,7 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@gentleduck/md": "^0.6.2",
+    "@gentleduck/md": "^0.6.4",
     "@switchyard/tsconfig": "workspace:*",
     "@types/bun": "^1.3.10",
     "typescript": "~5.9.3"

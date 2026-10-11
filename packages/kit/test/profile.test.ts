@@ -61,3 +61,19 @@ describe("shipped profiles", () => {
     expect(p?.mirror).toBe(true)
   })
 })
+
+describe("editor", () => {
+  it("reads the editor's port", () => {
+    expect(parseProfile(`${base}ports: [8080-8089]\neditor: { port: 8090 }`, "p.yaml").editor).toEqual({ port: 8090 })
+  })
+  it("has no editor unless it says so", () => {
+    expect(parseProfile(base, "p.yaml").editor).toBeUndefined()
+  })
+  it("refuses a port that ports already publishes", () => {
+    expect(() => parseProfile(`${base}ports: [8080-8090]\neditor: { port: 8090 }`, "p.yaml")).toThrow('"editor.port" 8090 is also in "ports"')
+  })
+  for (const bad of ["{ port: 0 }", "{ port: 70000 }", "{ port: 80.5 }", "{}", "8090"])
+    it(`refuses editor: ${bad}`, () => {
+      expect(() => parseProfile(`${base}editor: ${bad}`, "p.yaml")).toThrow('"editor" must be { port: N }')
+    })
+})

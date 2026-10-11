@@ -16,6 +16,8 @@ const ITEMS = new Set(["quiz", "command", "task", "exercise", "checklist"])
  * such copy, which highlighted 126 of them as if they were a programming language.
  */
 export const BLOCK_LANGS: ReadonlySet<string> = new Set([...CALLOUTS, ...ITEMS, "diagram"])
+/** the block languages whose body is a YAML item: a quiz, a command, a task, an exercise or a checklist */
+export const ITEM_LANGS: ReadonlySet<string> = ITEMS
 const SHELLS = new Set(["sh", "bash", "shell"])
 
 export interface BlockOptions {
