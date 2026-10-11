@@ -1,4 +1,5 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
+import { rust } from "@codemirror/lang-rust"
 import { yaml } from "@codemirror/lang-yaml"
 import { bracketMatching, HighlightStyle, indentOnInput, type LanguageSupport, StreamLanguage, syntaxHighlighting } from "@codemirror/language"
 import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile"
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils"
 import { hcl } from "./hcl-mode"
 import { rego } from "./rego"
 
-function language(lang: string): Extension {
+export function language(lang: string): Extension {
   switch (lang) {
     case "dockerfile":
       return StreamLanguage.define(dockerFile)
@@ -34,6 +35,9 @@ function language(lang: string): Extension {
       return StreamLanguage.define(hcl)
     case "rego":
       return StreamLanguage.define(rego)
+    case "rust":
+    case "rs":
+      return rust() as LanguageSupport
     default: // sh, bash, shell and anything unknown
       return StreamLanguage.define(shell)
   }
