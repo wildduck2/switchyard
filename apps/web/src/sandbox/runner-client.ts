@@ -278,6 +278,10 @@ class RunnerClient {
   startTerminal(term: string, cols?: number, rows?: number) {
     this.terms.start(term, cols, rows)
   }
+  /** a view of `term` was made: its session starts, unless the last one exited and waits for Enter */
+  attachTerminal(term: string, cols: number, rows: number) {
+    this.terms.attach(term, cols, rows)
+  }
   input(term: string, data: string) {
     this.terms.input(term, data)
   }
