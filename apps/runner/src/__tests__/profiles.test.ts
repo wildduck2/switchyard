@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test"
+import path from "node:path"
 
-import { findRoot } from "@switchyard/kit/fs"
+import { findProfileRoot, findRoot } from "@switchyard/kit/fs"
 import { loadProfiles, profileHash } from "../profiles"
 
 it("hashes the recipe and the files", () => {
@@ -19,4 +20,9 @@ it("hashes the recipe and the files", () => {
       d.files.map((f, i) => (i === 0 ? { ...f, mode: 0o600 } : f)),
     ),
   ).not.toBe(d.hash)
+})
+
+it("run from source, reads the checkout's profiles, never a copy a build left in the package", () => {
+  // what src/index.ts resolves; the bundle in dist/ finds the copy build.ts puts beside it
+  expect(findProfileRoot(path.join(import.meta.dir, ".."))).toBe(findRoot(import.meta.dir))
 })

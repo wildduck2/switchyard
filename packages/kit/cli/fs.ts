@@ -20,8 +20,8 @@ export function findRoot(from: string): string {
 /**
  * the nearest folder at or above `from` that holds a `sandboxes/`.
  *
- * In a checkout that is the repo root. In the published runner it is the package root,
- * where `sandboxes/` ships beside the bundle — which is why this looks for the folder it
+ * In a checkout that is the repo root. In the published runner it is `dist/`, where
+ * `sandboxes/` ships beside the bundle — which is why this looks for the folder it
  * actually needs rather than for a workspace root, as `findRoot` does.
  */
 export function findProfileRoot(from: string): string {
