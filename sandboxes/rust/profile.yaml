@@ -124,6 +124,8 @@ reset: |
     [ -z "$pp" ] || [ "$pp" = 0 ] || [ "$pp" = $$ ] || kill -9 "$p" 2>/dev/null || true
   done
   find /root/lab /tmp /var/cache/sy-grade -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+  # directory overrides (rustup override set) name folders that are gone now
+  rustup override unset --nonexistent >/dev/null 2>&1 || true
   # programs installed with cargo install; the image's own stay
   for b in /root/.cargo/bin/*; do grep -qx "${b##*/}" /usr/local/share/sandbox/cargo-bin || rm -f "$b"; done
   mkdir -p /root/lab

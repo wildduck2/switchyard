@@ -34,8 +34,9 @@ o.shell = "bash"
 vim.diagnostic.config({ virtual_text = true, severity_sort = true, float = { source = true } })
 
 -- mini.nvim
+-- the page's font has no Nerd Font glyphs, so icons are letters and the status line's are words
 require("mini.icons").setup({ style = "ascii" })
-require("mini.statusline").setup()
+require("mini.statusline").setup({ use_icons = false })
 require("mini.completion").setup()
 require("mini.pairs").setup()
 require("mini.files").setup()
@@ -87,6 +88,15 @@ vim.api.nvim_create_autocmd("LspAttach", {
     if client and client:supports_method("textDocument/inlayHint") then vim.lsp.inlay_hint.enable(true, { bufnr = ev.buf }) end
     -- beside Neovim's own LSP keys: K, gra, gri, grn, grr, grt, gO, [d and ]d
     vim.keymap.set("n", "gd", vim.lsp.buf.definition, { buffer = ev.buf, desc = "Go to definition" })
+  end,
+})
+
+-- rust-analyzer asks for new inlay hints while it is still loading the project, gets none, and
+-- does not ask again once it is done: ask each time one of its jobs ends
+vim.api.nvim_create_autocmd("LspProgress", {
+  callback = function(ev)
+    if ev.data.params.value.kind ~= "end" then return end
+    vim.lsp.handlers["workspace/inlayHint/refresh"](nil, nil, { client_id = ev.data.client_id, method = "workspace/inlayHint/refresh" })
   end,
 })
 
@@ -143,10 +153,18 @@ vim.api.nvim_create_autocmd("FileType", {
   callback = function(ev) MiniPairs.unmap_buf(ev.buf, "i", "'", "''") end,
 })
 
--- completion: Tab and Shift-Tab move in the menu (Ctrl-N belongs to the browser), Enter accepts
-local imap_expr = function(lhs, rhs) vim.keymap.set("i", lhs, rhs, { expr = true }) end
-imap_expr("<Tab>", [[pumvisible() ? "\<C-n>" : "\<Tab>"]])
-imap_expr("<S-Tab>", [[pumvisible() ? "\<C-p>" : "\<S-Tab>"]])
+-- completion: Tab and Shift-Tab move in the menu (Ctrl-N belongs to the browser), and otherwise
+-- jump between the places a completed function call leaves to fill in, as Neovim's own Tab
+-- does; Enter accepts
+local function tab(dir, key, menu_key)
+  return function()
+    if vim.fn.pumvisible() == 1 then return menu_key end
+    if vim.snippet.active({ direction = dir }) then return ("<Cmd>lua vim.snippet.jump(%d)<CR>"):format(dir) end
+    return key
+  end
+end
+vim.keymap.set("i", "<Tab>", tab(1, "<Tab>", "<C-n>"), { expr = true })
+vim.keymap.set("i", "<S-Tab>", tab(-1, "<S-Tab>", "<C-p>"), { expr = true })
 _G.cr_action = function()
   if vim.fn.complete_info()["selected"] ~= -1 then return "\25" end
   return MiniPairs.cr()
