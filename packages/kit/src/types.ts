@@ -94,6 +94,8 @@ export interface TaskItem {
   solution?: string
   /** commands run in the sandbox when the learner asks to set up the task */
   setup?: string
+  /** the project folder the task works in, opened by the Editor tab: an absolute path in the sandbox */
+  folder?: string
   /** the node whose terminal the task is done in (default 1) */
   node?: number
   /** not needed to complete the lesson */

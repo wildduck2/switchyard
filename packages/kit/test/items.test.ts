@@ -19,3 +19,13 @@ describe("check timeout", () => {
       expect(() => task({ timeout: bad })).toThrow('check "c": "timeout" must be a whole number of seconds from 1 to 300')
     })
 })
+
+describe("task folder", () => {
+  it("keeps an absolute path", () => {
+    expect(task({}, { folder: "/root/lab/minigrep" }).folder).toBe("/root/lab/minigrep")
+  })
+  for (const bad of ["lab/minigrep", "/root/lab/../etc", ""])
+    it(`refuses ${JSON.stringify(bad)}`, () => {
+      expect(() => task({}, { folder: bad })).toThrow('"folder" must be an absolute path without ".."')
+    })
+})

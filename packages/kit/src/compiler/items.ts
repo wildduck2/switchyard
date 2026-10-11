@@ -20,6 +20,15 @@ function optional(o: Obj, file: string, line: number | null): { optional?: true 
   return { optional: true }
 }
 
+/** `folder:` on a task */
+function folder(o: Obj, file: string, line: number | null): { folder?: string } {
+  const v = o.folder
+  if (v === undefined) return {}
+  if (typeof v !== "string" || !v.startsWith("/") || v.split("/").includes(".."))
+    throw new ContentError(file, line, `"folder" must be an absolute path without ".."`)
+  return { folder: v }
+}
+
 function checks(o: Obj, file: string, line: number | null): Check[] {
   const raw = list(o, "checks")
   if (!raw.length) throw new ContentError(file, line, `"checks" needs at least one check`)
@@ -106,6 +115,7 @@ export function compileTask(o: Obj, file: string, line: number | null): TaskItem
     checks: checks(o, file, line),
     solution: str(o, "solution", file, line, false) || undefined,
     setup: str(o, "setup", file, line, false) || undefined,
+    ...folder(o, file, line),
     ...node(o, file, line),
     ...optional(o, file, line),
   }
