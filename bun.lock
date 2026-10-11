@@ -89,6 +89,24 @@
         "react": "^19.3.0",
       },
     },
+    "courses/rust": {
+      "name": "@switchyard/course-rust",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
     "packages/diagrams": {
       "name": "@switchyard/diagrams",
       "version": "0.0.0",
@@ -298,6 +316,8 @@
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.1", "", {}, "sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw=="],
 
     "@switchyard/course-docker": ["@switchyard/course-docker@workspace:courses/docker"],
+
+    "@switchyard/course-rust": ["@switchyard/course-rust@workspace:courses/rust"],
 
     "@switchyard/diagrams": ["@switchyard/diagrams@workspace:packages/diagrams"],
 
