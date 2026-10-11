@@ -289,7 +289,7 @@ Diagrams are React components drawing SVG with the helpers in `@switchyard/diagr
 
 1. Write the component in `diagrams/<topic>.tsx`.
 2. Add it to `DIAGRAMS` in `diagrams/registry.tsx` under a kebab-case name.
-3. Add the same name to `diagrams/names.json`. The compiler reads this file to reject unknown names, and `registry.test.ts` fails when the two lists differ.
+3. Add the same name to `diagrams/names.json`. The compiler reads this file to reject unknown names, and `diagrams/__tests__/registry.test.ts` fails when the two lists differ.
 
 Each course's registry loads as its own chunk the first time a lesson shows a diagram.
 

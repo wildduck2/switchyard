@@ -48,8 +48,8 @@ export interface SandboxInfo {
   nodes: NodeInfo[]
   /** node 1 ports published on the learner's 127.0.0.1 */
   ports: number[]
-  /** VS Code in node 1, when the profile has one: its port on the learner's 127.0.0.1 and the token it wants */
-  editor?: { port: number; token: string }
+  /** the profile has an editor: the Editor tab opens the `editor` term, which runs in node 1 */
+  editor?: true
   startedAt?: number
 }
 
@@ -58,7 +58,8 @@ export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile
 export type ClientMsg =
   | { t: "hello"; token: string; protocol: number }
   | { t: "sandbox.ensure"; id: number; req: SandboxReq; replace?: boolean }
-  | { t: "term.start"; term: string; node: number; cols: number; rows: number }
+  /** `folder`, for the editor only: where it opens, an absolute path in the node */
+  | { t: "term.start"; term: string; node: number; cols: number; rows: number; folder?: string }
   | { t: "term.input"; term: string; data: string }
   | { t: "term.resize"; term: string; cols: number; rows: number }
   | { t: "term.close"; term: string }
@@ -76,8 +77,9 @@ export type ServerMsg =
   | { t: "result"; id: number; ok: true; data: unknown }
   | { t: "result"; id: number; ok: false; error: string; code?: ErrorCode }
 
-/** one terminal per node */
+/** one terminal per node, and the editor's, which runs in node 1 */
 export const termId = (node: number) => `node${node}`
-export const nodeOfTerm = (term: string): number | null => (/^node[1-9]$/.test(term) ? Number(term.slice(4)) : null)
+export const EDITOR_TERM = "editor"
+export const nodeOfTerm = (term: string): number | null => (term === EDITOR_TERM ? 1 : /^node[1-9]$/.test(term) ? Number(term.slice(4)) : null)
 
 export const STOPPED: SandboxInfo = { phase: "stopped", profile: null, nodes: [], ports: [] }

@@ -2,8 +2,9 @@
  * Bundles the runner into one file and copies the sandbox profiles beside it.
  *
  * The published package has to work with no checkout above it: `@switchyard/kit` and `yaml`
- * are inlined into `dist/runner.js`, and `sandboxes/` is copied from the repo root so
- * `findProfileRoot` resolves it from the package instead of from a workspace.
+ * are inlined into `dist/runner.js`, and `sandboxes/` is copied from the repo root into
+ * `dist/`, where `findProfileRoot` finds it from the bundle. It never goes in the package
+ * folder itself: a runner started from `src/` would read that copy before the repo's own.
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -11,10 +12,9 @@ import path from "node:path"
 const here = import.meta.dir
 const repo = path.resolve(here, "../..")
 const dist = path.join(here, "dist")
-const profiles = path.join(here, "sandboxes")
+const profiles = path.join(dist, "sandboxes")
 
 fs.rmSync(dist, { recursive: true, force: true })
-fs.rmSync(profiles, { recursive: true, force: true })
 
 const out = await Bun.build({
   entrypoints: [path.join(here, "src/index.ts")],

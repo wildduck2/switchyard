@@ -8,5 +8,4 @@ dist-ssr
 .turbo
 .env*
 apps/runner/dist
-apps/runner/sandboxes
 apps/runner/LICENSE

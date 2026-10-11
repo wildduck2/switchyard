@@ -6,7 +6,7 @@
 import crypto from "node:crypto"
 import type { Server, ServerWebSocket } from "bun"
 
-import { nodeOfTerm, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
+import { EDITOR_TERM, nodeOfTerm, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
 import { parseClientMsg } from "./messages"
 import { type Sandbox, SandboxError, type Shell } from "./sandbox"
 
@@ -27,6 +27,8 @@ interface Session {
   /** open terminals by term id */
   shells: Map<string, Shell>
   starting: Set<string>
+  /** terminals closed while they were opening: each is closed as soon as it opens */
+  closing: Set<string>
   /** input typed while a terminal is still opening */
   pending: Map<string, string[]>
 }
@@ -105,13 +107,18 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
     }
   }
 
-  const startTerm = async (ws: ServerWebSocket<Session>, term: string, node: number, cols: number, rows: number) => {
+  const startTerm = async (ws: ServerWebSocket<Session>, term: string, node: number, cols: number, rows: number, folder?: string) => {
     const s = ws.data
     if (s.shells.has(term) || s.starting.has(term)) return
     s.starting.add(term)
     try {
-      const shell = await sandbox.openShell(node, cols, rows)
+      const shell = await sandbox.openShell(node, cols, rows, term === EDITOR_TERM ? { folder } : undefined)
       if (ws.readyState !== WebSocket.OPEN) return shell.close()
+      if (s.closing.has(term)) {
+        // the app closed it while it opened, and may already be waiting to open another
+        shell.close()
+        return send(ws, { t: "term.exit", term, code: 0 })
+      }
       s.shells.set(term, shell)
       shell.onData((data) => send(ws, { t: "term.data", term, data }))
       shell.onExit((code) => {
@@ -124,6 +131,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       send(ws, { t: "term.exit", term, code: 1 })
     } finally {
       s.starting.delete(term)
+      s.closing.delete(term)
       s.pending.delete(term)
     }
   }
@@ -157,7 +165,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       case "sandbox.ensure":
         return void reply(ws, m.id, () => sandbox.ensure(m.req, m.replace))
       case "term.start":
-        return void startTerm(ws, m.term, m.node, m.cols, m.rows)
+        return void startTerm(ws, m.term, m.node, m.cols, m.rows, m.folder)
       case "term.input": {
         const shell = s.shells.get(m.term)
         if (shell) shell.write(m.data)
@@ -167,6 +175,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       case "term.resize":
         return s.shells.get(m.term)?.resize(m.cols, m.rows)
       case "term.close": {
+        if (s.starting.has(m.term)) s.closing.add(m.term)
         const shell = s.shells.get(m.term)
         s.shells.delete(m.term)
         return shell?.close()
@@ -213,7 +222,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
           log(`Refused a connection from origin ${origin ?? "(none)"}. Allow it with --origin ${origin ?? ""}`)
           return new Response("Forbidden", { status: 403 })
         }
-        const data: Session = { origin, authed: false, shells: new Map(), starting: new Set(), pending: new Map() }
+        const data: Session = { origin, authed: false, shells: new Map(), starting: new Set(), closing: new Set(), pending: new Map() }
         if (server.upgrade(req, { data })) return undefined
         return new Response("Upgrade failed", { status: 400 })
       }

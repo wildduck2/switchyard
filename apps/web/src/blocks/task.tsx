@@ -1,4 +1,4 @@
-import { Loader2Icon, PlayIcon, SkipForwardIcon, WrenchIcon } from "lucide-react"
+import { CodeIcon, Loader2Icon, PlayIcon, SkipForwardIcon, WrenchIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/ui/button"
@@ -9,6 +9,7 @@ import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
 import { Feedback, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
+import { openEditor } from "@/sandbox/editor"
 import { useSandbox } from "@/sandbox/sandbox-status"
 
 export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) {
@@ -42,6 +43,14 @@ export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) 
     >
       <Markdown className="text-[15px]">{item.goal}</Markdown>
       {item.setup && <SetupButton script={item.setup} node={node} />}
+      {item.folder && sb.state.sandbox.editor && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Button variant="outline" size="sm" onClick={() => openEditor(item.folder)} disabled={!sb.ready}>
+            <CodeIcon />
+            Open in the editor
+          </Button>
+        </div>
+      )}
       <SandboxNotice node={node} />
       <CheckResults runs={runs} />
       {result === true && (

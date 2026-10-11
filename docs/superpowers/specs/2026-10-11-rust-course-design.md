@@ -2,11 +2,12 @@
 
 - **Date:** 2026-10-11
 - **Status:** approved in conversation, awaiting review of this written spec
-- **Depends on:** [Platform v2](./2026-09-27-platform-monorepo-design.md). This course adds a sandbox profile without Docker-in-Docker, VS Code in the sandbox shown inside the site, a per-check timeout, and Rust in the exercise editor (§6).
+- **Changed:** 2026-10-11, at the owner's request: Neovim replaces VS Code as the editor (§4). The sections below describe Neovim; spike results from before the change say so.
+- **Depends on:** [Platform v2](./2026-09-27-platform-monorepo-design.md). This course adds a sandbox profile without Docker-in-Docker, Neovim in the sandbox shown inside the site, a per-check timeout, and Rust in the exercise editor (§6).
 
 ## Goal
 
-Add a second course, `rust`, that takes a programmer who is new to Rust to professional level. It is built on the official documentation at doc.rust-lang.org, with the Book as its spine. Like the Docker course, every lesson explains one idea, shows it with real output, and grades the learner's own work in a sandbox. Here the work is Rust code, written in VS Code with rust-analyzer and graded by tests that the learner does not see.
+Add a second course, `rust`, that takes a programmer who is new to Rust to professional level. It is built on the official documentation at doc.rust-lang.org, with the Book as its spine. Like the Docker course, every lesson explains one idea, shows it with real output, and grades the learner's own work in a sandbox. Here the work is Rust code, written in Neovim with rust-analyzer and graded by tests that the learner does not see.
 
 The audience is the Book's: people who can already program in another language. The course is pinned to **Rust 1.99.0** (released 2026-10-01) and **edition 2024**, and every `console` block shows that toolchain's output.
 
@@ -90,14 +91,14 @@ The modules follow the Book's order, with related chapters grouped:
 
 ### 1 · `getting-started`
 
-**Outcome:** Install and manage Rust toolchains, build and run programs with Cargo, read the compiler's messages, and work in VS Code with rust-analyzer.
+**Outcome:** Install and manage Rust toolchains, build and run programs with Cargo, read the compiler's messages, and work in Neovim with rust-analyzer.
 
 | Lesson | Objective |
 | --- | --- |
 | `what-rust-is` | Compile hello world with `rustc` alone, run it, and map what rustc, Cargo, std, crates.io and rustup each do, and what Rust guarantees without a garbage collector. |
 | `rustup-and-toolchains` | Manage toolchains with rustup: channels, components, profiles, targets, overrides, `rust-toolchain.toml` and the proxies, and read `rustup show`. |
 | `hello-cargo` | Create a package with `cargo new`, read `Cargo.toml`, `Cargo.lock`, `src/main.rs` and `target/` file by file, and use `build`, `run`, `check`, `clean` and `--release`. |
-| `the-editor` | Use VS Code with rust-analyzer in the sandbox: diagnostics, quick fixes, inlay hints, go to definition, rename, the run and debug lenses, and format on save. |
+| `the-editor` | Use Neovim with rust-analyzer in the sandbox: modes and moving around, the file explorer and the picker, diagnostics, code actions, hover, go to definition, rename, inlay hints and format on save. |
 | `reading-compiler-errors` | Read a diagnostic part by part (code, spans, labels, notes, help), look a code up with `rustc --explain`, and fix five common errors from the message alone. |
 | `guessing-game` | Build the Book's guessing game: read standard input, add the `rand` crate, compare with `match`, loop until the guess is right, and survive bad input. |
 | `docs-and-dependencies` | Add and remove crates with `cargo add` and `cargo remove`, read their docs with `cargo doc --open`, and find answers in std's documentation offline with `rustup doc`. |
@@ -471,7 +472,7 @@ The modules follow the Book's order, with related chapters grouped:
 | `clippy` | Run Clippy, choose lint groups, configure lints in `Cargo.toml`'s `[lints]` and in `clippy.toml`, and allow a lint with a reason. |
 | `rustc-lints-and-flags` | Use lint levels and diagnostic attributes, `-C` codegen options, `--emit`, `--print`, `RUSTFLAGS`, path remapping and the exploit mitigations rustc offers. |
 | `writing-documentation` | Write doc comments with sections, examples and intra-doc links, crate-level docs and re-exports, and fix rustdoc's lints. |
-| `debugging` | Debug with CodeLLDB in VS Code and with rust-gdb: breakpoints, stepping, inspecting variables and backtraces. |
+| `debugging` | Debug with rust-gdb, in the terminal and through Neovim's `:Termdebug`, and with rust-lldb: breakpoints, stepping, inspecting variables and backtraces. |
 | `logging-and-tracing` | Instrument code with the `log` facade and with `tracing` spans, events and subscribers. |
 | `conditional-compilation` | Use `cfg` attributes and `cfg!`, target-specific code, and `check-cfg`. |
 
@@ -571,55 +572,52 @@ The modules follow the Book's order, with related chapters grouped:
 
 The profile lives at `sandboxes/rust/`, next to `sandboxes/docker/`.
 
-- **Base and privileges:** `debian:trixie-slim`, not privileged. openvscode-server ships only glibc builds, so Alpine is not an option. Without Docker-in-Docker, nothing the course does can change the kernel the sandbox shares with Docker Desktop's VM.
+- **Base and privileges:** `debian:trixie-slim`, not privileged. Neovim's release and several pinned tools ship only glibc builds, so Alpine is not an option. Without Docker-in-Docker, nothing the course does can change the kernel the sandbox shares with Docker Desktop's VM.
 - **Toolchains:**
   - rustup, installed from a pinned `rustup-init` checked against its published SHA-256.
   - Rust 1.99.0 with rustfmt, clippy, rust-src, rust-analyzer and llvm-tools.
   - The targets `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl` (for the node's architecture) and `wasm32-wasip2`.
   - One pinned nightly with Miri and rust-src, with `cargo miri setup` already run.
 - **Tools:**
-  - From Debian: `build-essential`, `gdb`, `lldb`, `valgrind`, `musl-tools`, `git`, `curl`, `jq`, `python3`, `nano` and `less`.
+  - From Debian: `build-essential`, `gdb`, `lldb`, `valgrind`, `musl-tools`, `git`, `curl`, `jq`, `python3`, `ripgrep`, `nano` and `less`.
   - From pinned releases, each checked against its SHA-256: wasmtime, cargo-expand, cargo-semver-checks and cbindgen. A tool without a published binary is built once with `cargo install --locked --version`.
   - Downloads go through the runner's build cache, as in the Docker profile.
 - **Crates:**
   - A manifest in the profile lists every crate version the course uses. `prepare` fetches them into the image's Cargo home, so builds and checks run with `--offline`.
   - The learner keeps network access, so `cargo add` of other crates still works.
-- **Editor:** openvscode-server, described in §4.
+- **Editor:** Neovim, described in §4.
 - **Graders:** the helper commands from §5.
 - **Resources:**
   - `nodes: { default: 1, max: 1 }`.
-  - `memory` and `cpus` are taken from spike B1's measurements: the peak with VS Code, rust-analyzer and a tokio build running, plus 25%, rounded up to 512 MiB.
+  - `memory` and `cpus` are taken from spike B1's measurements: the peak with Neovim, rust-analyzer and a tokio build running, plus 25%, rounded up to 512 MiB.
 - **Ports:**
   - `ports: [8080-8089]`, for the servers learners write.
-  - `editor: { port: 8090 }`, the editor's port inside node 1 (§4).
+  - The editor needs no port: it runs in a terminal session (§4).
 - **`workdir`:** `/root/lab`, where every project lives.
 - **`reset`:**
   - Empties `/root/lab`, target folders included, and kills the learner's processes. The pattern matches process names, never the reset's own command line.
-  - Restarts the editor and clears its open files and terminals.
-  - Keeps the toolchains, the crate cache, any prebuilt dependencies, the extensions and the editor's settings.
+  - Ends the editor session; the Editor tab offers a new one (§4).
+  - Keeps the toolchains, the crate cache, any prebuilt dependencies and the editor's configuration.
 
-## 4. Editor: VS Code in the sandbox
+## 4. Editor: Neovim in the sandbox
 
-- **Server:**
-  - openvscode-server 1.109.5 runs in node 1, started by the profile's entrypoint, which restarts it if it exits.
-  - It runs with `--connection-token-file` and listens on the editor port inside the container.
-  - The runner publishes that port on the learner's `127.0.0.1` only. It uses the same port number when that is free and any free port otherwise, and reports the port it used. (Profile `ports` that are busy are skipped; the editor is never skipped.)
-- **Extensions:** pinned VSIXs, checked by SHA-256 and installed when the image is built, so nothing is downloaded when the editor starts:
-  - rust-analyzer 0.4.3079 from Open VSX;
-  - the platform build of CodeLLDB 1.12.3 from its GitHub release;
-  - Even Better TOML from Open VSX.
-- **Settings:**
-  - rust-analyzer runs the toolchain's own `rust-analyzer` component, so its version matches the compiler.
-  - Clippy runs on save, inlay hints are on, and format on save is on.
-  - Telemetry is off, there is no welcome page, and `/root/lab` is the default folder.
-- **Token:**
-  - The runner creates a random token each time it creates node 1 and passes it in when it creates the container. The runner removes leftover sandboxes when it starts, so a runner restart always means a new token.
-  - It reports `editor: { port, token }` only on the paired WebSocket, whose origin it checks. `/health` never includes it.
-  - Without the token, the server answers nothing but its error page.
+- **Where it runs:**
+  - Neovim 0.12.6 runs in node 1 as a terminal session, like the dock's shells: the runner starts the profile's `editor` command with a TTY, in the task's folder when it exists and in the workdir otherwise.
+  - There is no port, no token and no second server. The session travels over the runner's paired WebSocket, as every terminal does.
+  - Quitting Neovim ends the session. The tab then says so and starts a new one on Enter.
+- **Install:** Neovim's release tarball for the node's architecture and mini.nvim 0.18.0's tagged archive, both pinned and checked by SHA-256 when the image is built, so nothing is downloaded when the editor starts.
+- **Configuration:** `/root/.config/nvim/init.lua`, short and commented, since a lesson reads it.
+  - rust-analyzer runs through Neovim's own LSP client (`vim.lsp.config`, `vim.lsp.enable`). It is the toolchain's own `rust-analyzer` component, so its version matches the compiler. The workspace root is the nearest folder with a `Cargo.lock`, or else a `Cargo.toml`.
+  - Clippy runs on save, inlay hints are on, diagnostics show beside the code, and `:w` formats the file through rust-analyzer.
+  - The LSP keys are Neovim's defaults (`K`, `grn`, `gra`, `grr`, `gri`, `grt`, `gO`, `[d`, `]d`), plus `gd` for go to definition.
+  - From mini.nvim: completion as you type, the file explorer, a picker for files, text, buffers, diagnostics and symbols, key hints after a pause, a status line and bracket pairs. Icons are ASCII, as the site's terminal font has no icon glyphs.
+  - Files save themselves a second after an edit made outside insert mode, when the editor loses focus, and when a buffer is left, so a check always reads what the learner typed. Formatting runs on `:w` only, never on those saves.
+  - The mouse works. `<Space>w` stands in for `Ctrl-W`, which closes the browser tab on Windows and Linux.
+  - `:Termdebug` runs rust-gdb.
 - **In the site:**
-  - The sandbox dock gets an **Editor** tab beside the terminals, an iframe on `http://127.0.0.1:<port>/?tkn=<token>&folder=<folder>`.
-  - It also has an **Open in a new tab** link, the fallback for any browser that refuses the iframe.
-  - A task may name the folder its project lives in (`folder:`), and the Editor tab opens it.
+  - The sandbox dock gets an **Editor** tab beside the terminals: an xterm.js view of the editor session, made on first use and then kept, so switching tabs keeps Neovim as it was.
+  - A task may name the folder its project lives in (`folder:`). "Open in the editor" opens the tab on it. When the editor is on another folder, a new session starts there; the old one saved its files when it lost focus to the click.
+  - A soft reset ends the editor session along with the learner's other processes, and the tab offers a new one.
 - **Exercises:** single-file `exercise` blocks keep the in-page CodeMirror editor and gain Rust highlighting.
 
 ## 5. Grading Rust work
@@ -642,15 +640,15 @@ The tests a check runs are part of the check itself, passed to `sy-test` through
 
 | Package | Change |
 | --- | --- |
-| `kit` (profile) | Optional `editor: { port }` key: a whole number from 1 to 65535 that is not also in `ports`. |
-| `kit` (protocol) | Optional `SandboxInfo.editor?: { port: number; token: string }`. The protocol stays at version 2: an older site ignores the field, and runner 0.1.3 keeps serving the Docker course. |
+| `kit` (profile) | Optional `editor` key: the command the Editor tab runs in node 1, a list like `shell`. |
+| `kit` (protocol) | `SandboxInfo.editor?: true` when the sandbox has an editor. The editor's terminal is `term: "editor"` on node 1, and its `term.start` may carry `folder`, an absolute path. The protocol stays at version 2: an older site ignores the field, and runner 0.1.3 keeps serving the Docker course. |
 | `kit` (types) | `Check.timeout?` in seconds, a whole number from 1 to 300 (`MAX_EXEC_MS`). Without it a check gets 30 seconds, on the site and in `verify` alike. `TaskItem.folder?`, an absolute path in the sandbox. Exercises accept `lang: rust`. |
 | `kit` (compiler) | `[[module]]` references are expanded in prose, the prose inside kit blocks included, and never in code: other code fences, inline code spans, and the code fields of kit blocks (`run`, `expect`, `match`, `setup`, `before`, `solution`, `starter`, `accept`, `pattern`). Rust (`[[0]]`) and Cargo's TOML (`[[bin]]`, `[[package]]`) use double brackets. The Docker course compiles to the same output after the change. |
-| `runner` | For a profile with `editor`: creates the token, passes it to node 1, publishes the editor port (the same number or a free one), and reports both in `SandboxInfo`. |
+| `runner` | For a profile with `editor`: runs the command for the `editor` terminal in node 1, in the folder it was given when that exists and in the workdir otherwise; ends editor sessions on a soft reset; reports `editor: true`. |
 | `runner` (verify) | Runs each check with its `timeout`, 30 seconds by default. |
 | `runner` (release) | A new `switchyard-runner` version on npm with the `rust` profile. |
-| `web` | An Editor tab in `terminal-dock.tsx` with the iframe and the new-tab link, shown when `SandboxInfo.editor` is set. Checks pass `Check.timeout`. Rust highlighting through `@codemirror/lang-rust` in `code-editor.tsx`. (A runner that lacks the course's profile already says how to update: `bunx switchyard-runner@latest`.) |
-| `sandboxes/rust` | `profile.yaml`, the entrypoint that starts the editor, the grading helpers, the crate manifest and VS Code's settings. |
+| `web` | An Editor tab in `terminal-dock.tsx`, a terminal on the editor session, shown when `SandboxInfo.editor` is set, and "Open in the editor" on tasks. Checks pass `Check.timeout`. Rust highlighting through `@codemirror/lang-rust` in `code-editor.tsx`. (A runner that lacks the course's profile already says how to update: `bunx switchyard-runner@latest`.) |
+| `sandboxes/rust` | `profile.yaml`, Neovim's configuration, the grading helpers and the crate manifest. |
 | `courses/rust` | Created with `bun run new:course rust`, with the course page, resources, and the modules above. |
 
 Every change comes with tests in the package it touches. The gate (`lint typecheck test check build`) stays green after each one.
@@ -662,10 +660,9 @@ Each spike is a short, throwaway test, run before the phase that needs it. Free 
 | ID | Question | If it fails |
 | --- | --- | --- |
 | T1 | Does the image build on this machine (arm64) from pinned, checked downloads, and how large is it? Every amd64 download is fetched once and checked against its pinned SHA-256. | A smaller image: Miri's nightly and any prebuilt dependencies become downloads in the modules that need them |
-| E1 | Does the Editor tab work from the live site in Chrome, Firefox and Safari? This covers Chrome's local network access prompt, frame headers (`X-Frame-Options`, CSP `frame-ancestors`), the token's cookie in a third-party frame (Safari blocks those by default), and a request without the token being refused. | The token travels in the URL path instead of a cookie; or the runner proxies the editor and sets the headers itself; or the site offers only the new-tab link |
-| E2 | Do VS Code's webviews (rust-analyzer's syntax tree and memory layout views, the Markdown preview) load from the local server rather than a CDN? | `product.json` points webviews at the local server |
-| B1 | What are the memory peak and the cold and warm `cargo test` times with VS Code, rust-analyzer and a serde-and-tokio project, and do the checks fit their timeouts? | The course's dependencies are built once in the image into a shared build cache that lesson projects reuse |
-| D1 | Can CodeLLDB and rust-gdb stop at a breakpoint without extra container capabilities? | Debugging lessons launch programs under the debugger instead of attaching; if launching fails too, a profile key adds `SYS_PTRACE` to node 1 |
+| E1 | Does the Editor tab work in Chrome, Firefox and Safari: Neovim's screen, colours and mouse in xterm.js, the focus events behind the save on losing focus, and the keys each browser keeps for itself? | Mappings avoid the keys a browser keeps, and the runner saves the editor's files before each check |
+| B1 | What are the memory peak and the cold and warm `cargo test` times with Neovim, rust-analyzer and a serde-and-tokio project, and do the checks fit their timeouts? | The course's dependencies are built once in the image into a shared build cache that lesson projects reuse |
+| D1 | Can rust-gdb (also through `:Termdebug`) and rust-lldb stop at a breakpoint without extra container capabilities? | Debugging lessons launch programs under the debugger instead of attaching; if launching fails too, a profile key adds `SYS_PTRACE` to node 1 |
 | U1 | Do `cargo miri test`, `cargo expand` and `cargo semver-checks` run offline with the pinned toolchains? | The lessons show their output in `console` blocks and grade with plain tests |
 
 Each spike's result is added to this section when it runs, with the date and the measured numbers, as the Docker spec does.
@@ -676,7 +673,7 @@ One commit per module, on the platform branch.
 
 | Phase | Modules | Includes |
 | --- | --- | --- |
-| A. Platform and sandbox | none | spikes T1, E1, E2, B1, D1, U1; the changes in §6; the `rust` profile |
+| A. Platform and sandbox | none | spikes T1, E1, B1, D1, U1; the changes in §6; the `rust` profile |
 | B. Foundations | 1–8 | module 1 first, end to end, to settle the lesson conventions in practice |
 | C. Abstraction, testing and Cargo | 9–16 | |
 | D. Concurrency, async and macros | 17–22 | |
@@ -747,7 +744,6 @@ One commit per module, on the platform branch.
 - **Image size and the shared disk:**
   - The image holds two toolchains, the editor and the crate cache. Spike T1 measures it, and the Docker Desktop VM's resources stay as they are.
   - The authoring machine's free disk swings between 0 and 7 GB with other sessions, so check it before building.
-- **Browser rules for localhost:**
-  - Embedding depends on each browser allowing a public page to frame `127.0.0.1`. Spike E1 decides.
-  - The new-tab link always works.
+- **Keys the browser keeps:** on Windows and Linux, `Ctrl-W`, `Ctrl-T` and `Ctrl-N` never reach a page. The configuration maps around them and the editor lesson says so. Spike E1 checks the rest.
+- **Modal editing is new to many learners:** module 1's editor lesson teaches the keys the course uses, and the key hints show the rest.
 - **Compile time in checks:** a check that compiles can be slow on a loaded machine. Checks use the dependency cache, incremental builds and `Check.timeout`, and never assert durations.

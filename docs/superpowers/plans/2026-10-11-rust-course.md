@@ -2,24 +2,24 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship the `rust` course ("Rust from zero to pro", 35 modules, 234 lessons) on Switchyard, with VS Code and rust-analyzer in the sandbox, graded by tests the learner never sees.
+**Goal:** Ship the `rust` course ("Rust from zero to pro", 35 modules, 234 lessons) on Switchyard, with Neovim and rust-analyzer in the sandbox, graded by tests the learner never sees.
 
-**Architecture:** Phase A adds what the course needs to the platform (a per-check timeout, module references that skip code, an `editor` profile key, the editor's token and port in the runner, an Editor tab and Rust in the exercise editor) and builds the `rust` sandbox profile, running the spec's six spikes on it. Phases B to F write the modules in order, one commit each, with every console block captured in the sandbox, and run `verify` once per phase. The last tasks publish the course, release the runner and deploy the site.
+**Architecture:** Phase A adds what the course needs to the platform (a per-check timeout, module references that skip code, an `editor` profile key, the editor as a terminal session in node 1, an Editor tab and Rust in the exercise editor) and builds the `rust` sandbox profile, running the spec's five spikes on it. Neovim replaced VS Code after Tasks 3 to 5 had shipped it; Task 6 makes the change. Phases B to F write the modules in order, one commit each, with every console block captured in the sandbox, and run `verify` once per phase. The last tasks publish the course, release the runner and deploy the site.
 
-**Tech Stack:** Bun 1.3, TypeScript 5.9, React 19, CodeMirror 6 (`@codemirror/lang-rust`), Docker Engine API, Debian trixie, rustup, Rust 1.99.0, openvscode-server 1.109.5, rust-analyzer, CodeLLDB.
+**Tech Stack:** Bun 1.3, TypeScript 5.9, React 19, CodeMirror 6 (`@codemirror/lang-rust`), Docker Engine API, Debian trixie, rustup, Rust 1.99.0, Neovim 0.12.6, mini.nvim 0.18.0, rust-analyzer, xterm.js.
 
 **Spec:** `docs/superpowers/specs/2026-10-11-rust-course-design.md`. Module lessons and objectives (§2), the profile (§3), the editor (§4), grading (§5), platform changes (§6), spikes (§7) and the coverage map (§9) are defined there and not repeated here.
 
 ## Global Constraints
 
 - Rust 1.99.0, edition 2024, for everything learners run. One pinned nightly only for Miri and `cargo expand`.
-- openvscode-server 1.109.5, rust-analyzer extension 0.4.3079, CodeLLDB 1.12.3. Every download is pinned and checked against a SHA-256 before use.
+- Neovim 0.12.6 and mini.nvim 0.18.0; rust-analyzer from the 1.99.0 toolchain. Every download is pinned and checked against a SHA-256 before use.
 - No subagents and no workflows. One commit per task, with `git commit -F <message file>`; read the message back with `git log -1`.
 - The gate is `bun run lint && bun run typecheck && bun run test && bun run check && bun run build`, written to a log file in the scratchpad, and its exit status is read from `$?`, never through a pipe into `tail`.
 - Checks compare standard output only. Rust checks use the helpers (`sy-test`, `sy-build`, `sy-lint`, `sy-run`) with `expect: ok` or an exact line. No check matches a duration, a size that varies, or a count that depends on sandbox state.
 - A check gets 30 seconds unless it sets `timeout` (1 to 300). Any check that compiles sets `timeout` from spike B1's measurements.
 - Lesson output is real: captured in the `rust` sandbox with the pinned toolchain. Long output may be trimmed with `…`, never invented.
-- Content uses they/them, and never shows usernames, home paths, other projects, real tokens or the editor's token.
+- Content uses they/them, and never shows usernames, home paths, other projects, or real tokens.
 - Host: temporary files go to the scratchpad, never `/tmp`. Check `df -h /System/Volumes/Data` before any download or image build over 500 MB. Docker Desktop's VM resources are not changed. Containers are removed with `docker rm -f -v`.
 - Never two `verify` runs or captures at once. The runner reads profiles at start, so it is restarted after any profile change.
 - The Docker course compiles to the same output after every kit change.
@@ -27,10 +27,10 @@
 ## Review Focus
 
 1. **A project folder that already exists when the learner presses Set up** must be kept as it is. Pinned in the Module procedure (step M6): every project setup runs twice in the node, and the second run must leave the folder unchanged.
-2. **The editor's port is busy on the learner's machine.** The runner must pick a free port and report it. Pinned in Task 4 (`editorHostPort` test).
-3. **A check that times out in the middle of `sy-test`** must leave nothing in the learner's folder. Pinned in Task 6 step 9.
+2. **The learner opens another project while the editor is still starting**: the start and the close cross. It must end with one session, on the last folder asked for. Pinned in Task 6 (a close while the shell opens; a restart once the old session has exited).
+3. **A check that times out in the middle of `sy-test`** must leave nothing in the learner's folder. Pinned in Task 7 step 6.
 4. **Cargo's `[[bin]]` and `[[package]]`, and Rust's `[[0]]`**, in code fences, inline code and kit code fields must not break the build. Pinned in Task 2's tests.
-5. **A recreated sandbox** must refuse the old editor URL. Pinned in Task 4 (a new token per node 1) and Task 7 step 4 (the old token is refused).
+5. **The editor's view goes away and comes back** (the dock hidden and shown): Neovim's screen and the modes it set (mouse, focus reports) must survive, or saving on focus loss stops without a word. Pinned in Task 6 (one xterm per term, kept) and Task 7 step 7.
 
 ---
 
@@ -43,20 +43,22 @@
 | `packages/kit/src/grading.ts` | `checkTimeoutMs()`, used by the site and `verify` |
 | `packages/kit/src/compiler/refs.ts` | module references expanded in prose only |
 | `packages/kit/src/compiler/blocks.ts` | exports `ITEM_LANGS` beside `BLOCK_LANGS` |
-| `packages/kit/src/profile.ts` | the `editor` key |
-| `packages/kit/src/protocol.ts` | `SandboxInfo.editor` |
-| `apps/runner/src/sandbox.ts` | editor token, port and `SandboxInfo.editor` |
-| `apps/runner/src/editor.ts` | `freePort()`, `editorHostPort()` (new) |
+| `packages/kit/src/profile.ts` | the `editor` key: the editor's command |
+| `packages/kit/src/protocol.ts` | `SandboxInfo.editor`, the `editor` term and its folder |
+| `apps/runner/src/sandbox.ts` | the editor's session in node 1, `SandboxInfo.editor` |
+| `apps/runner/src/server.ts` | a terminal closed while it opens |
 | `apps/runner/src/verify.ts` | checks run with `checkTimeoutMs()` |
 | `apps/web/src/blocks/checks.tsx` | checks run with `checkTimeoutMs()` |
 | `apps/web/src/blocks/code-editor.tsx` | Rust language |
 | `apps/web/src/blocks/task.tsx` | "Open in the editor" for tasks with `folder` |
-| `apps/web/src/sandbox/editor.ts` | `editorUrl()`, `openEditor()` (new) |
+| `apps/web/src/sandbox/editor.ts` | `openEditor()` (new) |
+| `apps/web/src/sandbox/terms.ts` | terminal sessions: output, starts, the editor's folder and restarts (new) |
+| `apps/web/src/sandbox/terminal.tsx` | one xterm per term, kept across mounts |
 | `apps/web/src/sandbox/terminal-dock.tsx` | the Editor tab |
 | `sandboxes/rust/profile.yaml` | the `rust` profile |
-| `sandboxes/rust/files/usr/local/bin/sy-node` | node 1's supervisor: keeps the editor running |
 | `sandboxes/rust/files/usr/local/bin/sy-test`, `sy-build`, `sy-lint`, `sy-run` | grading helpers |
-| `sandboxes/rust/files/root/.openvscode-server/data/Machine/settings.json` | VS Code machine settings |
+| `sandboxes/rust/files/root/.config/nvim/init.lua` | Neovim's configuration |
+| `sandboxes/rust/files/root/.gdbinit`, `.lldbinit` | debuggers that work under a container's seccomp filter |
 | `sandboxes/rust/files/opt/sy-crates/Cargo.toml` | every crate version the course uses |
 | `courses/rust/course.yaml` | the outline: 35 modules, 234 lessons |
 | `courses/rust/modules/<module>/<lesson>.md`, `exam.yaml` | lessons and exams |
@@ -773,253 +775,189 @@ Expected: PASS.
 
 `web: an Editor tab beside the terminals for sandboxes with VS Code, with a new-tab link and "Open in the editor" on tasks that name a folder; Rust in the exercise editor`
 
-### Task 6: The `rust` sandbox profile, with spikes T1, B1, D1, U1 and E2
+### Task 6: Neovim replaces VS Code in kit, runner and web
+
+On 2026-10-11, after Tasks 3 to 5 had shipped VS Code's pieces, the owner chose Neovim. The editor becomes a terminal session in node 1, the term `editor`, so the token, the published port and the frame go away. Task 3's `TaskItem.folder` and Task 5's `openEditor(folder)`, the "Open in the editor" button and Rust in the exercise editor stay.
+
+**Files:**
+- Modify: `packages/kit/src/profile.ts`, `packages/kit/src/protocol.ts`; tests in `packages/kit/src/__tests__/profile.test.ts`, `protocol.test.ts`
+- Modify: `apps/runner/src/messages.ts`, `apps/runner/src/sandbox.ts`, `apps/runner/src/server.ts`; tests in `apps/runner/src/__tests__/messages.test.ts`, `sandbox.test.ts` (new), `server.test.ts`
+- Delete: `apps/runner/src/editor.ts`, `apps/runner/src/__tests__/editor.test.ts` (`portFree` goes back into `sandbox.ts`)
+- Create: `apps/web/src/sandbox/terms.ts`, `apps/web/src/sandbox/__tests__/terms.test.ts`
+- Modify: `apps/web/src/sandbox/runner-client.ts`, `terminal.tsx`, `terminal-dock.tsx`, `editor.ts`
+- Delete: `apps/web/src/sandbox/__tests__/editor.test.ts`
+
+**Interfaces:**
+- Consumes: `TaskItem.folder` (Task 3); `openEditor(folder?)` and the `switchyard:editor` event (Task 5).
+- Produces: `Profile.editor?: string[]` (a command, like `shell`); `SandboxInfo.editor?: true`; `EDITOR_TERM = "editor"`, with `nodeOfTerm("editor") === 1`; `term.start` may carry `folder` (absolute, the editor only); `startCommand(p: Profile, editor?: { folder?: string }): string` and `Sandbox.openShell(n, cols, rows, editor?: { folder?: string })` in the runner; `Terms` in the web app, with `editorFolder(folder: string)`.
+
+- [ ] **Step 1: kit tests (RED)**
+
+`profile.test.ts`, replacing the `editor` block:
+
+```ts
+describe("editor", () => {
+  it("reads the editor's command", () => {
+    expect(parseProfile(`${base}editor: [nvim]`, "p.yaml").editor).toEqual(["nvim"])
+  })
+  it("has no editor unless it says so", () => {
+    expect(parseProfile(base, "p.yaml").editor).toBeUndefined()
+  })
+  for (const bad of ["nvim", "[]", "{ port: 8090 }", "[nvim, 1]"])
+    it(`refuses editor: ${bad}`, () => {
+      expect(() => parseProfile(`${base}editor: ${bad}`, "p.yaml")).toThrow('"editor" must be a list of strings')
+    })
+})
+```
+
+`protocol.test.ts`: `nodeOfTerm(EDITOR_TERM)` is 1, and `"editor "`, `"Editor"` map to null.
+
+Run: `bun run --cwd packages/kit test`
+Expected: FAIL (the command is read as `{ port }`, `EDITOR_TERM` is not exported).
+
+- [ ] **Step 2: kit (GREEN)**
+
+`profile.ts`: `editor?: string[]`, parsed with `strings(o, "editor", file)` when present; the port checks go. `protocol.ts`: `SandboxInfo.editor?: true`; `term.start` gains `folder?: string`; `EDITOR_TERM`; `nodeOfTerm` maps it to 1.
+
+Run: `bun run --cwd packages/kit test`
+Expected: PASS.
+
+- [ ] **Step 3: runner tests (RED)**
+
+`messages.test.ts`: accepts `{ t: "term.start", term: "editor", node: 1, cols: 80, rows: 24, folder: "/root/lab/minigrep" }` as is, and the editor without a folder; rejects the editor on node 2, a relative folder, a folder on a node's terminal, a folder that is not a string, and one with a NUL.
+
+`sandbox.test.ts` (new), on a profile parsed from YAML with `shell: [bash, -l]`, `workdir: /root/lab`, `editor: [nvim]`:
+
+```ts
+it("starts a node's shell in $HOME", () => {
+  expect(startCommand(p)).toBe("cd /root; if command -v 'bash' >/dev/null 2>&1; then exec 'bash' '-l'; else exec sh -l; fi")
+})
+it("starts the editor in its folder, or the workdir when the folder is gone", () => {
+  expect(startCommand(p, { folder: "/root/lab/it's" })).toBe("cd '/root/lab/it'\\''s' 2>/dev/null || cd '/root/lab' 2>/dev/null || cd /root; exec 'nvim'")
+  expect(startCommand(p, {})).toBe("cd '/root/lab' 2>/dev/null || cd /root; exec 'nvim'")
+})
+```
+
+`server.test.ts`: on a fake sandbox whose `openShell` waits, a `term.close` that arrives while the editor opens closes the shell once it has opened, and the app gets `{ t: "term.exit", term: "editor", code: 0 }`. An `exec` sent after the close, answered by the fake, proves the server read the close first.
+
+Run: `bun run --cwd apps/runner test`
+Expected: FAIL (the editor term is refused, `startCommand` is not exported, the late shell stays open).
+
+- [ ] **Step 4: runner (GREEN)**
+
+- `messages.ts`: `term.start` requires `nodeOfTerm(term) === node`; `folder` is allowed on the editor only: absolute, at most 4096 characters, no NUL.
+- `sandbox.ts`: `startCommand` as tested; `openShell` takes `editor?: { folder?: string }` and refuses it (`SandboxError`) on a profile without an editor; `SandboxInfo.editor` is `true` when the profile has one; the token, the port, the published binding and the token file go; `portFree` comes back from `editor.ts`, which is deleted with its test.
+- `server.ts`: `startTerm` passes `{ folder }` for the editor term; a session's `closing` set holds terms closed while they opened, and the shell that opens for one is closed at once with a `term.exit`.
+
+Run: `bun run --cwd apps/runner test`
+Expected: PASS.
+
+- [ ] **Step 5: web tests (RED)**
+
+`terms.test.ts` drives `new Terms(send, ready)` and reads what it sends:
+- a node's shell starts only once its node is ready, with the size its view asked for;
+- the editor starts on node 1 with the folder from `editorFolder()`;
+- `editorFolder()` with another folder while the editor runs sends `term.close`, drops the old session's late output, and once its `term.exit` arrives starts the editor on the new folder after a terminal reset (`\x1bc`);
+- the same folder again sends nothing;
+- an editor that exits on its own resets the terminal and says "the editor closed, press Enter to open it again"; Enter starts it again;
+- a node's shell that exits says "shell exited, press Enter for a new one";
+- a session whose node is gone from the sandbox ends with a line saying so.
+
+Run: `bun run --cwd apps/web test`
+Expected: FAIL (`terms.ts` does not exist).
+
+- [ ] **Step 6: web (GREEN)**
+
+- `terms.ts`: the terminal half of `RunnerClient`, moved out and keyed by term id, with the editor's folder and restart; `RunnerClient` holds one and passes it the runner's `sandbox`, `term.data` and `term.exit` messages and the connection's close.
+- `terminal.tsx`: `Terminal({ term })`. One xterm per term, made on first use and kept for the page's life; a view that mounts again takes the same xterm, so the screen and the modes a full-screen program set (mouse reports, focus reports, the alternate screen) survive hiding the dock. `macOptionClickForcesSelection` lets Option-drag select text while Neovim has the mouse. Focus follows `switchyard:terminal` with `{ node }` or `{ term }`.
+- `terminal-dock.tsx`: the Editor tab shows `<Terminal term={EDITOR_TERM} />`, made on first use and kept behind the node's terminal; "Open in the editor" calls `runner.editorFolder(folder)`; showing the editor starts its session if it is not running and focuses it; the new-tab link and the frame go; "Clear the screen" calls `runner.clearBuffer(term)` instead of remounting.
+- `editor.ts`: only `openEditor()` stays; its old test goes.
+
+Run: `bun run --cwd apps/web test`
+Expected: PASS.
+
+- [ ] **Step 7: Gate and commit**
+
+Run the gate (Global Constraints). Expected: `gate exit: 0`.
+Commit: `platform: Neovim replaces VS Code: a profile names its editor's command, the runner runs it as a terminal session in node 1, and the Editor tab is a terminal on it`
+
+### Task 7: The `rust` sandbox profile with Neovim, spikes T1, B1, D1, U1 and E1
 
 **Files:**
 - Create: `sandboxes/rust/profile.yaml`
-- Create: `sandboxes/rust/files/usr/local/bin/{sy-node,sy-test,sy-build,sy-lint,sy-run}` (mode 755)
-- Create: `sandboxes/rust/files/root/.openvscode-server/data/Machine/settings.json`
-- Create: `sandboxes/rust/files/opt/sy-crates/Cargo.toml`, `sandboxes/rust/files/opt/sy-crates/src/lib.rs`
-- Create: `sandboxes/rust/files/etc/profile.d/switchyard.sh`
-- Test: `apps/runner/test/profiles.test.ts` (already loads every profile; it must load `rust`)
+- Create: `sandboxes/rust/files/usr/local/bin/{sy-test,sy-build,sy-lint,sy-run}` (mode 755)
+- Create: `sandboxes/rust/files/root/.config/nvim/init.lua`, `sandboxes/rust/files/root/.gdbinit`, `sandboxes/rust/files/root/.lldbinit`
+- Create: `sandboxes/rust/files/opt/sy-crates/{Cargo.toml,Cargo.lock,src/lib.rs}`, `sandboxes/rust/files/etc/profile.d/switchyard.sh`
+- Test: `apps/runner/src/__tests__/profiles.test.ts` (it loads every profile; it must load `rust` with its editor and helpers)
 - Modify: `docs/superpowers/specs/2026-10-11-rust-course-design.md` §7 (results)
 
 **Interfaces:**
-- Consumes: `editor` (Task 3), the token file (Task 4).
-- Produces: the commands `sy-test`, `sy-build`, `sy-lint`, `sy-run` (spec §5); `/run/sy-node.pid`; the container `switchyard-rust-1`; the crate set in `/opt/sy-crates/Cargo.toml` that lessons may use offline.
+- Consumes: `Profile.editor` and the `editor` term (Task 6).
+- Produces: the commands `sy-test`, `sy-build`, `sy-lint`, `sy-run` (spec §5); the container `switchyard-rust-1`; the crate set in `/opt/sy-crates` that lessons may use offline; Neovim's configuration that the `the-editor` lesson teaches.
 
 - [ ] **Step 1: Check the disk**
 
 Run: `df -h /System/Volumes/Data`
-Expected: at least 8 GiB free. Otherwise stop and free space (prune the build cache volume's stale files, never other projects' data).
+Expected: at least 6 GiB free (a commit peaks at about 2.3 times the image). Otherwise stop and free space (the build cache volume's stale files, never other projects' data).
 
-- [ ] **Step 2: Resolve the pins**
+- [ ] **Step 2: The pins**
 
-For each download, fetch the published checksum where one exists, else download once into a new folder in the scratchpad and hash it (`shasum -a 256`). Record version, URL and SHA-256 for both `aarch64` and `x86_64`:
-- `rustup-init` from `https://static.rust-lang.org/rustup/archive/<version>/<triple>/rustup-init` (checksum: the `.sha256` beside it);
-- openvscode-server `v1.109.5` release tarballs `openvscode-server-v1.109.5-linux-{arm64,x64}.tar.gz`;
-- rust-analyzer `0.4.3079` VSIX for `linux-arm64` and `linux-x64` from Open VSX (`https://open-vsx.org/api/rust-lang/rust-analyzer/<target>/0.4.3079/file/rust-lang.rust-analyzer-0.4.3079@<target>.vsix`, checksum from the `.sha256` endpoint);
-- CodeLLDB `v1.12.3` `codelldb-linux-{arm64,x64}.vsix` from its GitHub release;
-- Even Better TOML (`tamasfe.even-better-toml`), latest version on Open VSX;
-- wasmtime, cargo-semver-checks and cbindgen: latest releases whose assets cover both architectures; cargo-expand is built with `cargo install --locked --version <latest>`;
-- the nightly for Miri: the newest `nightly-YYYY-MM-DD` on or after 2026-10-01 whose manifest has `miri` and `rust-src` for both triples.
+Every download is fetched with the profile's `get()` and checked against its SHA-256, per architecture:
 
-- [ ] **Step 3: Write the crate manifest**
+| What | aarch64 | x86_64 |
+| --- | --- | --- |
+| rustup-init 1.29.1 | `15f6e4ce…` (from its `.sha256`) | `dda72343…` |
+| Neovim v0.12.6, `nvim-linux-{arm64,x86_64}.tar.gz` | `8f1f64a0bdb97247034038c3823c6cbad5bdf9ecd5751b85494b71c3ee04c815` | `474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87` |
+| mini.nvim v0.18.0, the tag's source tarball | `7efe0d5650d7d4692ee8cafe900c542b6ea760cef3e20d1db435c99e6022c6b4` (one file for both) | |
+| wasmtime v49.0.2 | `ca14988c…` | `a4d6e9e3…` |
+| cargo-semver-checks v0.51.0 | `58531fa4…` | `cacadafa…` |
 
-`files/opt/sy-crates/Cargo.toml` lists, at the newest versions whose `rust-version` is at most 1.99: `rand`, `serde` (derive), `serde_json`, `toml`, `thiserror`, `anyhow`, `clap` (derive), `clap_complete`, `clap_mangen`, `tokio` (full), `tokio-util` (rt), `tokio-stream`, `bytes`, `futures`, `tracing`, `tracing-subscriber` (env-filter), `log`, `env_logger`, `rayon`, `proptest`, `criterion`, `syn` (full), `quote`, `proc-macro2`, `trybuild`, `tempfile`, `assert_cmd`, `predicates`, `cc`, `libc`, `dhat`, `crossbeam`, `parking_lot`, `once_cell`, `regex`, `itertools`, `bindgen`, `wasm-bindgen`, `walkdir`, `indicatif`, `anstream`, `ctrlc`, `signal-hook`, `directories`, `cargo_metadata`. `src/lib.rs` is empty. `prepare` runs `cargo fetch` and `cargo build --tests` on it so that both the downloads and a build of every crate are in the image (spike B1 decides whether the build stays).
+Rust 1.99.0 and `nightly-2026-10-11` (installed as `nightly`) come through rustup; cargo-expand 1.0.127, cbindgen 0.29.4 and mini-redis 0.4.1 through `cargo install --locked`. The full digests live in `profile.yaml`.
 
-- [ ] **Step 4: Write `profile.yaml`**
+- [ ] **Step 3: The profile**
 
-```yaml
-name: rust
-title: Rust
-description: >-
-  Rust 1.99.0 with rustup, Cargo and the course's crates, and VS Code with rust-analyzer in your
-  browser. Nothing you build here touches your machine.
-base: debian:trixie-slim
-prepare: |
-  c=${SWITCHYARD_CACHE:-/tmp/cache}
-  mkdir -p "$c/files" "$c/apt" /etc/switchyard && touch /tmp/build-start
-  fetch() { # URL [SHA-256]: a cached, checked copy; a stalled download resumes
-    f=$c/files/${1##*/}
-    [ -s "$f" ] || { curl -fsSL --retry 5 --retry-all-errors --speed-limit 1024 --speed-time 60 -C - -o "$f.part" "$1" && mv "$f.part" "$f"; }
-    [ -z "${2:-}" ] || echo "$2  $f" | sha256sum -c --quiet || { rm -f "$f"; exit 1; }
-    touch "$f" && echo "$f"
-  }
-  apt-get update -qq && apt-get install -y -qq --no-install-recommends -o Dir::Cache::archives="$c/apt" \
-    ca-certificates curl git jq python3 rsync nano less procps iproute2 build-essential pkg-config \
-    gdb lldb valgrind musl-tools libssl-dev >/dev/null
-  case $(uname -m) in aarch64) t=aarch64-unknown-linux-gnu v=arm64 ;; *) t=x86_64-unknown-linux-gnu v=x64 ;; esac
-  # … rustup-init, toolchains, components, targets, nightly + miri setup, editor, VSIXs, tools, crates:
-  # one `fetch URL SHA` per pin from step 2, chosen by $v / $t
-  find "$c/files" -mindepth 1 -maxdepth 1 ! -newer /tmp/build-start -exec rm -rf {} +
-  rm -f /tmp/build-start
-  [ -n "$SWITCHYARD_CACHE" ] || rm -rf "$c"
-files: files/
-entrypoint: [/usr/local/bin/sy-node]
-shell: [bash, -l]
-workdir: /root/lab
-resources: { memory: 4096, cpus: 2 }
-nodes: { default: 1, max: 1 }
-ports: [8080-8089]
-editor: { port: 8090 }
-ready:
-  run: curl -fsS -o /dev/null http://127.0.0.1:8090/version && rustc --version | cut -d' ' -f2
-  timeout: 60
-reset: |
-  sup=$(cat /run/sy-node.pid 2>/dev/null)
-  # every process but PID 1, exec roots (the terminals, and the exec running this reset),
-  # this shell, its children and the editor's supervisor; the editor dies and comes back clean
-  for d in /proc/[0-9]*; do
-    p=${d#/proc/}
-    case " 1 $$ $sup " in *" $p "*) continue ;; esac
-    pp=$(sed -n 's/^PPid:[[:space:]]*//p' "$d/status" 2>/dev/null) || continue
-    [ "$pp" = 0 ] || [ "$pp" = $$ ] || kill -9 "$p" 2>/dev/null
-  done
-  find /root/lab -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-  rm -rf /root/.openvscode-server/data/User/workspaceStorage /root/.openvscode-server/data/User/History /var/cache/sy-grade
-  true
-```
+`profile.yaml` keeps what the VS Code version had for Rust (apt packages, rustup with rustfmt, clippy, rust-src, rust-analyzer and llvm-tools, the musl and `wasm32-wasip2` targets, the nightly with Miri, the tools, `cargo fetch` of `/opt/sy-crates`, links from `/usr/local/bin` to the proxies) and changes:
+- apt adds `ripgrep` (the picker's text search);
+- Neovim's tarball unpacks into `/usr/local` (`--strip-components=1`); mini.nvim into `/root/.local/share/nvim/site/pack/sy/start/mini.nvim`;
+- before `cargo +nightly miri setup`, the nightly's `rust-src` files get whole-second times (`touch -h -d @<now>`): an image commit keeps times to the second, Miri's sysroot hash includes them, and a hash that changes makes Miri rebuild the sysroot over a lower layer, which overlayfs refuses;
+- `entrypoint: [sleep, infinity]` (the runner's init is PID 1); no ports for the editor; `editor: [nvim]`;
+- `ready.run: rustc --version | cut -d' ' -f2`;
+- `reset` first kills `nvim` (`pkill -KILL -x nvim`), so the editor's session ends and the Editor tab offers a new one, then every other process but PID 1, the exec roots and itself; it empties `/root/lab`, `/tmp` and `/var/cache/sy-grade`, and removes binaries `cargo install` added.
 
-The `# …` line in `prepare` stands for the concrete `fetch`/install lines written from step 2's table, in this order: rustup (`rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.0`, then `rustup component add rustfmt clippy rust-src rust-analyzer llvm-tools`, `rustup target add <musl triple> wasm32-wasip2`, `rustup toolchain install <nightly> --profile minimal -c miri rust-src`, `cargo +<nightly> miri setup`); links from `/usr/local/bin` to every proxy in `/root/.cargo/bin` (exec'd checks get no login shell); openvscode-server into `/opt/openvscode-server`; the VSIXs with `--install-extension <file> --extensions-dir /opt/vscode-extensions`; the tools into `/usr/local/bin`; `cargo fetch` and the build of `/opt/sy-crates`.
+`init.lua` implements spec §4: rust-analyzer through `vim.lsp.config`/`vim.lsp.enable` with root markers `{ "Cargo.lock", "Cargo.toml" }` and `check.command = "clippy"`; inlay hints; diagnostics as virtual text; `gd` for the definition beside the default LSP keys; `:w` formats through rust-analyzer, autosave (on focus loss, on leaving a buffer, and on exit, which a closing session's SIGHUP triggers) does not; mini.nvim's completion (Tab and Shift-Tab move in the menu, Enter accepts), files (opened on the start folder when Neovim starts with no file), pick and extra (`<Space>f` files, `<Space>/` text, `<Space>b` buffers, `<Space>d` diagnostics, `<Space>s` symbols, `<Space>h` help), clue, statusline, icons (`ascii`) and pairs (no `'` pairs in Rust, for lifetimes); `<Space>w` for `Ctrl-W`; mouse on; no swap files; `:Termdebug` runs `rust-gdb`.
 
-- [ ] **Step 5: Write the supervisor and settings**
+`.gdbinit` and `.lldbinit` leave address space randomization on: a container's seccomp filter refuses the `personality` call, so gdb warns on every run and lldb refuses to launch.
 
-`files/usr/local/bin/sy-node`:
+`profiles.test.ts`: the `rust` profile loads with `editor: ["nvim"]`, `workdir: /root/lab`, and its files include the four helpers and `init.lua`.
 
-```sh
-#!/bin/sh
-# Node 1's main process: keeps VS Code running for the Editor tab, and restarts it when it
-# exits (reset kills it to clear its state). The runner writes the token before the node starts.
-echo $$ > /run/sy-node.pid
-export HOME=/root PATH=/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-mkdir -p /root/lab
-while :; do
-  if [ -s /etc/switchyard/editor-token ]; then
-    /opt/openvscode-server/bin/openvscode-server --host 0.0.0.0 --port 8090 \
-      --connection-token-file /etc/switchyard/editor-token --default-folder /root/lab \
-      --extensions-dir /opt/vscode-extensions --telemetry-level off >>/var/log/editor.log 2>&1
-  fi
-  sleep 1
-done
-```
+Run: `bun run --cwd apps/runner test`
+Expected: PASS.
 
-`settings.json`:
+- [ ] **Step 4: Build the image and start the sandbox (spike T1)**
 
-```json
-{
-  "rust-analyzer.server.path": "/root/.cargo/bin/rust-analyzer",
-  "rust-analyzer.check.command": "clippy",
-  "rust-analyzer.inlayHints.typeHints.enable": true,
-  "rust-analyzer.inlayHints.parameterHints.enable": true,
-  "editor.formatOnSave": true,
-  "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
-  "telemetry.telemetryLevel": "off",
-  "workbench.startupEditor": "none",
-  "workbench.tips.enabled": false,
-  "security.workspace.trust.enabled": false,
-  "update.mode": "none",
-  "extensions.autoCheckUpdates": false,
-  "extensions.autoUpdate": false
-}
-```
-
-`files/etc/profile.d/switchyard.sh`: `export PATH="$HOME/.cargo/bin:$PATH"`, and a prompt like the Docker profile's.
-
-- [ ] **Step 6: Write the grading helpers**
-
-`sy-test`:
-
-```sh
-#!/bin/sh
-# sy-test [dir]: run the test file on standard input against the project in dir, in a copy of it,
-# so the learner's folder is never written to. Prints ok, or what failed.
-dir=$(cd "${1:-.}" 2>/dev/null && pwd -P) || { echo "There is no folder ${1:-.}"; exit 1; }
-root=$(cd "$dir" && cargo locate-project --workspace --message-format plain --offline 2>/dev/null) || { echo "There is no Cargo.toml in $dir"; exit 1; }
-root=${root%/Cargo.toml}
-pkg=$(cd "$dir" && cargo pkgid --offline 2>/dev/null | sed 's/.*[/#]\([^@#]*\)[@#].*/\1/')
-key=$(printf %s "$root" | sha256sum | cut -c1-16)
-work=/var/cache/sy-grade/$key
-mkdir -p "$work/copy" "$work/target"
-rsync -a --delete --exclude /target "$root/" "$work/copy/"
-rel=${dir#"$root"}
-mkdir -p "$work/copy$rel/tests" && cat > "$work/copy$rel/tests/zz_grade.rs"
-out=$(cd "$work/copy$rel" && CARGO_TARGET_DIR=$work/target cargo test --offline --quiet --message-format short -p "$pkg" --test zz_grade 2>&1)
-if [ $? -eq 0 ]; then echo ok; exit 0; fi
-# failing tests with their messages, or the build's first errors
-printf '%s\n' "$out" | awk '/^---- /{p=1} /^failures:$/{if(p)exit} p' | head -40 | grep . ||
-  printf '%s\n' "$out" | grep -E '(^|: )error' | head -20
-exit 1
-```
-
-`sy-build`:
-
-```sh
-#!/bin/sh
-# sy-build [dir]: build the project; prints ok, or its error codes on one line ("error" for one without a code)
-cd "${1:-.}" 2>/dev/null || { echo "There is no folder ${1:-.}"; exit 1; }
-codes=$(cargo build --offline --message-format=json 2>/dev/null | jq -r '
-  select(.reason == "compiler-message" and .message.level == "error")
-  | select(.message.message | test("^aborting due to|^could not compile") | not)
-  | .message.code.code // "error"' | sort -u | tr '\n' ' ')
-[ -z "$codes" ] && { echo ok; exit 0; }
-echo "${codes% }"; exit 1
-```
-
-`sy-lint`:
-
-```sh
-#!/bin/sh
-# sy-lint [dir]: clippy with warnings as errors, then rustfmt; prints ok, or the lints and files that fail
-cd "${1:-.}" 2>/dev/null || { echo "There is no folder ${1:-.}"; exit 1; }
-lints=$(cargo clippy --offline --all-targets --message-format=json -- -D warnings 2>/dev/null | jq -r '
-  select(.reason == "compiler-message" and (.message.level == "error" or .message.level == "warning"))
-  | .message.code.code // empty' | sort -u)
-files=$(cargo fmt --check -- -l 2>/dev/null | sed "s|^$(pwd -P)/||" | sort -u)
-[ -z "$lints$files" ] && { echo ok; exit 0; }
-printf '%s\n' $lints $files; exit 1
-```
-
-`sy-run`:
-
-```sh
-#!/bin/sh
-# sy-run [dir] [args...]: build quietly, then run the program; prints only its standard output
-d=.
-[ $# -gt 0 ] && [ -d "$1" ] && { d=$1; shift; }
-cd "$d" || exit 1
-cargo build --offline --quiet 2>/dev/null || { echo "build failed: $(sy-build .)"; exit 1; }
-exec cargo run --offline --quiet -- "$@" 2>/dev/null
-```
-
-- [ ] **Step 7: Build the image and start the sandbox (spike T1)**
-
-Restart the runner (profiles are read at start): stop the background runner task, start `bun run runner > <scratch>/runner.log 2>&1` in the background. Start the sandbox with a script in the scratchpad that reads the pairing token from `~/.config/switchyard/runner.json`, sends `hello` and `sandbox.ensure {profile: "rust", nodes: 1}`, and waits for the result. Record the build's duration and `docker image inspect -f '{{.Size}}' <tag>`. Fetch every amd64 pin once into a new scratchpad folder and check its SHA-256; delete the folder afterwards.
+Restart the runner (profiles are read at start). Start the sandbox with `<scratch>/ensure.ts` (pairs, sends `sandbox.ensure {profile: "rust", nodes: 1}` and waits). Record the build's duration and `docker image inspect -f '{{.Size}}' <tag>`. Remove the previous `switchyard-sandbox-rust` image afterwards.
 Expected: phase `ready`; the ready line prints `1.99.0`.
 
-- [ ] **Step 8: Spikes B1, D1, U1, E2**
+- [ ] **Step 5: Spikes B1, D1, U1**
 
 In node 1 (`docker cp` a script in, run it from the file):
-- B1: a project using serde, tokio and clap: time `cargo test` cold and warm, and `sy-test` on it cold and warm; read peak memory from `/sys/fs/cgroup/memory.peak` with VS Code open on the project and rust-analyzer indexed (open the editor URL in Playwright Chromium). Set `resources.memory` to peak × 1.25 rounded up to 512 MiB; keep or drop the prebuilt `/opt/sy-crates` build by whether it brings a cold `sy-test` under 120 s.
-- D1: `rust-gdb -batch -ex 'break main' -ex run -ex bt target/debug/<bin>` stops at the breakpoint; CodeLLDB launches the same binary from VS Code.
-- U1: `cargo +<nightly> miri test`, `cargo expand` and `cargo semver-checks --baseline-root <older copy>` succeed offline.
-- E2: open the Markdown preview and rust-analyzer's "View Syntax Tree" in VS Code; in Playwright's network log, no request leaves 127.0.0.1.
+- B1: the terminal numbers stand (cold `sy-test` 16 s, so no prebuilt grading cache). The Docker VM here has 1.926 GiB, less than a node may use, so measure Neovim with rust-analyzer indexed on a serde, tokio and clap project, and a cold build of it, each alone, from `memory.peak`. Set `resources.memory` to their sum × 1.25, rounded up to 512 MiB.
+- D1: `rust-gdb -batch` and `rust-lldb -b` stop at `main.rs:4` and show the locals; `:Termdebug` (headless Neovim driving `rust-gdb`) stops at the same line.
+- U1: `cargo +nightly miri run` reports the use after free, `cargo +nightly miri test`, `cargo expand` and `cargo semver-checks --baseline-root <older copy>` succeed offline; the musl and WASI builds, bindgen, cbindgen and mini-redis work.
 
-- [ ] **Step 9: Pin the Review Focus cases for grading**
+- [ ] **Step 6: Pin the Review Focus cases for grading**
 
-In node 1: a project whose grading test sleeps 40 s, run as `timeout -s KILL 5 sy-test p < slow.rs`. Expected: `p/tests` has no `zz_grade.rs`, `git -C p status --porcelain` is empty. A compile-fail project: `sy-build p` prints `E0382`. A clippy failure: `sy-lint p` prints `clippy::needless_return`.
+In node 1: a project whose grading test sleeps 40 s, run as `timeout -s KILL 5 sy-test p < slow.rs`. Expected: `p/tests` has no `zz_grade.rs`, `git -C p status --porcelain` is empty. A compile-fail project: `sy-build p` prints `E0382`. A clippy failure: `sy-lint p` prints `clippy::needless_return`. `sy-test` prints `ok` for a passing test, the failing test's message for a failing one, and the build's error for one that does not compile.
 
-- [ ] **Step 10: Record the results and commit**
+- [ ] **Step 7: Spike E1, the Editor tab in browsers**
 
-Add each spike's result to the spec's §7 (date, numbers, decision). Run `bun test` in `apps/runner` (profiles test) and the gate.
-Commit: `sandbox: the rust profile: Debian with Rust 1.99.0, a nightly for Miri, VS Code with rust-analyzer and CodeLLDB, the course's crates and the grading helpers; spikes T1, B1, D1, U1 and E2`
+Serve the site (`bun run dev`), and with Playwright in Chromium, Firefox and WebKit (`df` first; Firefox and WebKit are about 400 MB) open the sandbox page paired with the runner, open the Editor tab, and for each engine check: Neovim draws its screen, with the explorer on `/root/lab`; a file with a type error shows rust-analyzer's diagnostic; a mouse click moves the cursor; text typed in insert mode is on disk after the page takes the focus (focus reports); `:set background?` shows what the terminal answered; `<Space>w` then `v` splits the window. Then: "Open in the editor" for another folder restarts Neovim there, and a soft reset ends the session with "the editor closed".
+Expected: all of it in all three engines, or a clear failure per engine and the fallback applied.
 
-### Task 7: Spike E1, the Editor tab in browsers
+- [ ] **Step 8: Record the results and commit**
 
-**Files:**
-- Modify: `docs/superpowers/specs/2026-10-11-rust-course-design.md` §7 (result)
-- Possibly modify: `sandboxes/rust/files/usr/local/bin/sy-node`, `apps/web/src/sandbox/terminal-dock.tsx` (the fallbacks)
-
-- [ ] **Step 1: Serve the site and open it in three engines**
-
-Start the web dev server. With Playwright (Chromium, Firefox and WebKit; `df` first, the browsers are about 400 MB), pair with the runner, open a lesson of a course whose sandbox is `rust` (a scratch lesson in a draft course), open the Editor tab. Chromium runs with `--ip-address-space-overrides=127.0.0.1:<dev port>=public` so the page counts as public, as the live site does.
-
-- [ ] **Step 2: Observe**
-
-For each engine: the iframe loads VS Code; the token cookie is kept (the page is `localhost`, the frame `127.0.0.1`: a third-party frame); a file opens and rust-analyzer shows a diagnostic.
-Expected: VS Code works in all three, or a clear failure per engine.
-
-- [ ] **Step 3: Apply the fallback if one fails**
-
-Cookie refused: start openvscode-server with `--without-connection-token` behind `--server-base-path /<token>` and make `editorUrl()` put the token in the path (update its test first). Frame refused by headers: the runner proxies the editor and drops them. Otherwise: the Editor tab shows only the new-tab link in that browser.
-
-- [ ] **Step 4: The old token is refused**
-
-Recreate the sandbox; request the old URL with `curl`. Expected: 403 (or the server's error page), not the workbench.
-
-- [ ] **Step 5: Record and commit**
-
-`docs: spike E1, VS Code in the Editor tab in Chromium, Firefox and WebKit` (plus any fallback code, with its tests).
+Add each spike's result to the spec's §7 (date, numbers, decision). Run `bun run --cwd apps/runner test` and the gate.
+Commit: `sandbox: the rust profile: Debian with Rust 1.99.0, a nightly for Miri, Neovim with rust-analyzer, the course's crates and the grading helpers; spikes T1, B1, D1, U1 and E1`
 
 ### Task 8: The course skeleton
 
@@ -1061,7 +999,7 @@ At the end of each phase, run `bun run verify rust/<module>` for each module of 
 ## Phase B: foundations
 
 ### Task 9: Module 1, `getting-started`
-Inputs: Book ch. 1–2, App. D; the rustup book; rustc's `--explain`. Projects: `hello` (rustc only), `hello_cargo`, `guessing_game` (the Book's crate version of `rand`). Diagrams: the toolchain map (rustup, proxies, rustc, Cargo, std, crates.io). The `the-editor` lesson grades edits the learner makes in VS Code (rename, quick fix) by the files they leave. Settles the lesson conventions; reread one finished lesson against the Docker course's before going on.
+Inputs: Book ch. 1–2, App. D; the rustup book; rustc's `--explain`. Projects: `hello` (rustc only), `hello_cargo`, `guessing_game` (the Book's crate version of `rand`). Diagrams: the toolchain map (rustup, proxies, rustc, Cargo, std, crates.io). The `the-editor` lesson grades edits the learner makes in Neovim (rename, code action) by the files they leave. Settles the lesson conventions; reread one finished lesson against the Docker course's before going on.
 
 ### Task 10: Module 2, `common-concepts`
 Inputs: Book ch. 3, App. A–B; Reference: lexical structure, expressions, integer overflow, casts. Exercises with `lang: rust` for overflow and conversions. Diagram: integer types and their ranges.
