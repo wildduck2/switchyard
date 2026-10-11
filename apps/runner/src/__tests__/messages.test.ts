@@ -14,6 +14,21 @@ describe("parseClientMsg", () => {
     expect(p(Buffer.from(j({ t: "reset", id: 6, mode: "hard" })))).toEqual({ t: "reset", id: 6, mode: "hard" })
   })
 
+  it("takes the editor on node 1, and a folder for the editor only", () => {
+    const m = { t: "term.start" as const, term: "editor", node: 1, cols: 80, rows: 24, folder: "/root/lab/minigrep" }
+    expect(p(j(m))).toEqual(m)
+    expect(p(j({ ...m, folder: undefined }))).toEqual({ t: "term.start", term: "editor", node: 1, cols: 80, rows: 24 })
+    for (const bad of [
+      { ...m, node: 2 },
+      { ...m, folder: "lab/minigrep" },
+      { ...m, term: "node1" },
+      { ...m, folder: 5 },
+      { ...m, folder: "/root/lab/\0x" },
+      { ...m, folder: `/${"a".repeat(4096)}` },
+    ])
+      expect(p(j(bad))).toBeNull()
+  })
+
   it("drops unknown keys", () => {
     expect(p(j({ t: "term.close", term: "node1", extra: 1 }))).toEqual({ t: "term.close", term: "node1" })
     expect(p(j({ t: "sandbox.ensure", id: 1, req: { profile: "docker", nodes: 1, image: "evil" } }))).toEqual({

@@ -1,8 +1,19 @@
 import { expect, it } from "bun:test"
+import { EventEmitter } from "node:events"
+import net from "node:net"
 
-import { PROTOCOL } from "@switchyard/kit/protocol"
+import { EDITOR_TERM, PROTOCOL, type ServerMsg, STOPPED } from "@switchyard/kit/protocol"
 
-import { hostOk, originOk, protocolAdvice } from "../server"
+import type { Sandbox, Shell } from "../sandbox"
+import { hostOk, originOk, protocolAdvice, startServer } from "../server"
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address() as net.AddressInfo
+      s.close(() => resolve(port))
+    })
+  })
 
 it("checks host and origin", () => {
   expect(hostOk("127.0.0.1:4839", 4839)).toBe(true)
@@ -30,5 +41,50 @@ it("tells the side that is behind which fix is theirs", () => {
   for (const p of [PROTOCOL + 1, PROTOCOL - 1]) {
     expect(protocolAdvice(p)).toContain(`speaks protocol ${PROTOCOL}`)
     expect(protocolAdvice(p)).toContain(`the app speaks ${p}`)
+  }
+})
+
+it("closes a terminal that was closed while it opened, and tells the app it exited", async () => {
+  const calls: unknown[][] = []
+  let opened: ((s: Shell) => void) | undefined
+  let closes = 0
+  const shell: Shell = { write() {}, resize() {}, close: () => void closes++, onData() {}, onExit() {} }
+  const sandbox = Object.assign(new EventEmitter(), {
+    info: STOPPED,
+    profilesInfo: () => [],
+    openShell: (...args: unknown[]) => {
+      calls.push(args)
+      return new Promise<Shell>((r) => (opened = r))
+    },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  }) as unknown as Sandbox
+  const port = await freePort()
+  const server = startServer(sandbox, { port, token: "t", origins: [], version: "0", idleMinutes: 0 }, () => {})
+  const got: ServerMsg[] = []
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/`)
+  ws.onmessage = (e) => got.push(JSON.parse(String(e.data)) as ServerMsg)
+  const send = (m: object) => ws.send(JSON.stringify(m))
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await Bun.sleep(5)
+    expect(ok()).toBe(true)
+  }
+  try {
+    await new Promise((r) => (ws.onopen = r))
+    send({ t: "hello", token: "t", protocol: PROTOCOL })
+    await until(() => got.some((m) => m.t === "welcome"))
+    send({ t: "term.start", term: EDITOR_TERM, node: 1, cols: 80, rows: 24, folder: "/root/lab/a" })
+    await until(() => !!opened)
+    expect(calls).toEqual([[1, 80, 24, { folder: "/root/lab/a" }]])
+    send({ t: "term.close", term: EDITOR_TERM })
+    // messages are read in order, so this answer means the close has been read
+    send({ t: "exec", id: 1, cmd: "true" })
+    await until(() => got.some((m) => m.t === "result"))
+    opened?.(shell)
+    await until(() => got.some((m) => m.t === "term.exit"))
+    expect(closes).toBe(1)
+    expect(got.filter((m) => m.t === "term.exit")).toEqual([{ t: "term.exit", term: EDITOR_TERM, code: 0 }])
+  } finally {
+    ws.close()
+    server.stop(true)
   }
 })

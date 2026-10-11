@@ -25,8 +25,8 @@ export interface Profile {
   nodes: { default: number; max: number }
   /** forwarded from node 1 to the same port on the learner's 127.0.0.1 */
   ports: number[]
-  /** VS Code in node 1: openvscode-server listens on this port in the node, and the runner publishes it on 127.0.0.1 */
-  editor?: { port: number }
+  /** the editor the Editor tab runs in node 1, a command like `shell`; `prepare` installs it */
+  editor?: string[]
   ready: { run: string; timeout: number }
   /** soft reset, run on every node */
   reset: string
@@ -85,14 +85,6 @@ export function parseProfile(src: string, file: string): Profile {
   const ports = o.ports ?? []
   if (typeof ports !== "string" && !Array.isArray(ports)) throw new ContentError(file, null, `"ports" must be a list like [8080-8089, 9090]`)
   const portList = parsePorts(ports as string | (string | number)[])
-  let editor: { port: number } | undefined
-  if (o.editor !== undefined) {
-    const e = o.editor
-    const p = e && typeof e === "object" && !Array.isArray(e) ? (e as Obj).port : undefined
-    if (typeof p !== "number" || !whole(1, 65535)(p)) throw new ContentError(file, null, `"editor" must be { port: N }, N a whole number from 1 to 65535`)
-    if (portList.includes(p)) throw new ContentError(file, null, `"editor.port" ${p} is also in "ports"`)
-    editor = { port: p }
-  }
   return {
     name,
     title: str(o, "title", file, null),
@@ -110,7 +102,7 @@ export function parseProfile(src: string, file: string): Profile {
     },
     nodes: n,
     ports: portList,
-    ...(editor ? { editor } : {}),
+    ...(o.editor !== undefined ? { editor: strings(o, "editor", file) } : {}),
     ready: { run: str(ready, "run", file, null), timeout: num(ready, "timeout", file, 60, whole(1, 600), "a whole number of seconds from 1 to 600") },
     reset: str(o, "reset", file, null),
     stop: str(o, "stop", file, null, false) || undefined,

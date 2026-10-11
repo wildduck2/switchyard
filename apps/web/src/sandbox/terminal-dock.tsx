@@ -1,4 +1,4 @@
-import { AppWindowIcon, EraserIcon, ExternalLinkIcon, RotateCcwIcon, TerminalIcon, Trash2Icon, XIcon } from "lucide-react"
+import { EraserIcon, ExternalLinkIcon, RotateCcwIcon, TerminalIcon, Trash2Icon, XIcon } from "lucide-react"
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -6,9 +6,8 @@ import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
-import type { ProfileInfo } from "@switchyard/kit/protocol"
+import { EDITOR_TERM, type ProfileInfo, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
-import { editorUrl } from "./editor"
 import { ConnectSteps, CopyButton, StatusDot, useSandbox } from "./sandbox-status"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
@@ -116,9 +115,9 @@ const TAB_ON = "bg-background text-foreground shadow-sm"
 /**
  * Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear.
  *
- * A profile with an editor adds an Editor tab: VS Code from node 1 in a frame. The frame is
- * made on first use and then kept, hidden behind the terminal, so going back to it keeps the
- * open files, the cursor and rust-analyzer's work.
+ * A profile with an editor adds an Editor tab: a terminal on the editor's session in node 1,
+ * made on first use and then kept behind the node's terminal, so going back to it finds the
+ * editor as it was. Showing it starts the session when none runs.
  *
  * `guide` draws the state and the connect steps in the dock's body while there is no
  * terminal to show. On a lesson page the dock is the only sandbox surface, so it does.
@@ -127,7 +126,6 @@ const TAB_ON = "bg-background text-foreground shadow-sm"
  */
 export function TerminalDock({ onClose, className, guide = true }: { onClose?: () => void; className?: string; guide?: boolean }) {
   const sb = useSandbox()
-  const [epoch, setEpoch] = useState(0)
   const [tab, setTab] = useState(readTab)
   const nodes = sb.state.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
@@ -138,7 +136,6 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
   const [view, setView] = useState<"term" | "editor">("term")
-  const [folder, setFolder] = useState<string>()
   const [opened, setOpened] = useState(false)
   const editor = sb.state.sandbox.editor
   const showEditor = view === "editor" && !!editor
@@ -155,7 +152,9 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   // "Run" on a code block switches to the node it runs on
   useEffect(() => {
     const onRun = (e: Event) => {
-      const n = (e as CustomEvent<{ node?: number }>).detail?.node ?? 1
+      const d = (e as CustomEvent<{ node?: number; term?: string }>).detail
+      if (d?.term === EDITOR_TERM) return
+      const n = d?.node ?? 1
       setTab(n)
       saveTab(n)
       setView("term")
@@ -168,13 +167,20 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   useEffect(() => {
     const onEditor = (e: Event) => {
       const f = (e as CustomEvent<{ folder?: string }>).detail?.folder
-      if (f) setFolder(f)
+      if (f) runner.editorFolder(f)
       setOpened(true)
       setView("editor")
     }
     window.addEventListener("switchyard:editor", onEditor)
     return () => window.removeEventListener("switchyard:editor", onEditor)
   }, [])
+
+  // the editor's session starts, or starts again after it closed, when the tab shows it
+  useEffect(() => {
+    if (!showEditor) return
+    runner.startTerminal(EDITOR_TERM)
+    window.dispatchEvent(new CustomEvent("switchyard:terminal", { detail: { term: EDITOR_TERM } }))
+  }, [showEditor])
 
   return (
     <section className={cn("flex h-full min-h-0 flex-col bg-card", className)} aria-label="Sandbox terminal">
@@ -227,18 +233,8 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
               </IconAction>
             </span>
           </Confirm>
-          {showEditor ? (
-            <IconAction label="Open the editor in a new tab" onClick={() => editor && window.open(editorUrl(editor, folder), "_blank", "noopener")}>
-              <AppWindowIcon className="size-3.5" />
-            </IconAction>
-          ) : (
-            <IconAction
-              label="Clear the screen"
-              onClick={() => {
-                runner.clearBuffer(node)
-                setEpoch((e) => e + 1)
-              }}
-            >
+          {!showEditor && (
+            <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(termId(node))}>
               <EraserIcon className="size-3.5" />
             </IconAction>
           )}
@@ -256,16 +252,15 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
         <div className="relative min-h-0 flex-1">
           <div className={cn("absolute inset-0", showEditor && "invisible")}>
             <Suspense fallback={<div className="h-full bg-card" />}>
-              <Terminal key={`${node}:${epoch}`} node={node} />
+              <Terminal key={node} term={termId(node)} />
             </Suspense>
           </div>
           {editor && opened && (
-            <iframe
-              title="VS Code"
-              src={editorUrl(editor, folder)}
-              allow="clipboard-read; clipboard-write; local-network-access"
-              className={cn("absolute inset-0 size-full border-0 bg-background", !showEditor && "invisible")}
-            />
+            <div className={cn("absolute inset-0", !showEditor && "invisible")}>
+              <Suspense fallback={<div className="h-full bg-card" />}>
+                <Terminal term={EDITOR_TERM} />
+              </Suspense>
+            </div>
           )}
         </div>
       ) : sb.state.status === "connected" && (busy || failed) ? (

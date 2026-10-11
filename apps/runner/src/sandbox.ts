@@ -6,11 +6,12 @@
  */
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
+import net from "node:net"
 
+import type { Profile } from "@switchyard/kit/profile"
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
 import { type Docker, DockerError, demux, type RawStream, streamDemux, tarFiles } from "./docker"
-import { editorHostPort, newEditorToken, portFree } from "./editor"
 import type { LoadedProfile } from "./profiles"
 
 export const LABEL = "dev.switchyard"
@@ -64,13 +65,32 @@ interface Active {
   cpus: number
   /** node 1 ports actually published */
   ports: number[]
-  /** VS Code in node 1: its port on 127.0.0.1 and its token */
-  editor?: { port: number; token: string }
   startedAt: number
+}
+
+function portFree(port: number) {
+  return new Promise<boolean>((resolve) => {
+    const s = net.createServer()
+    s.once("error", () => resolve(false))
+    s.once("listening", () => s.close(() => resolve(true)))
+    s.listen(port, "127.0.0.1")
+  })
 }
 
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * What a terminal runs in a node: the profile's shell in $HOME, or with `editor`, the profile's
+ * editor in the folder asked for, and in the workdir when that folder does not exist (yet).
+ */
+export function startCommand(p: Profile, editor?: { folder?: string }): string {
+  if (editor && p.editor) {
+    const cd = [editor.folder, p.workdir].flatMap((d) => (d ? [`cd ${quote(d)} 2>/dev/null`] : [])).join(" || ")
+    return `${cd} || cd /root; exec ${p.editor.map(quote).join(" ")}`
+  }
+  return `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+}
 
 export class Sandbox extends EventEmitter {
   info: SandboxInfo = STOPPED
@@ -114,7 +134,7 @@ export class Sandbox extends EventEmitter {
       memory: a?.memory,
       nodes,
       ports: a?.ports ?? [],
-      editor: a?.editor,
+      editor: a?.lp.profile.editor ? true : undefined,
       startedAt: a?.startedAt,
     }
     this.emit("info", this.info)
@@ -344,16 +364,11 @@ export class Sandbox extends EventEmitter {
         if (await portFree(x)) a.ports.push(x)
         else this.log(`Port ${x} is busy on this machine; it will not be published from the sandbox`)
       }
-      if (p.editor) {
-        a.editor = { port: await editorHostPort(p.editor.port), token: newEditorToken() }
-        this.log(`The editor will be on 127.0.0.1:${a.editor.port}`)
-      }
     }
     const ports = first ? a.ports : []
     const bindings: Record<string, { HostIp: string; HostPort: string }[]> = Object.fromEntries(
       ports.map((x) => [`${x}/tcp`, [{ HostIp: "127.0.0.1", HostPort: String(x) }]]),
     )
-    if (first && p.editor && a.editor) bindings[`${p.editor.port}/tcp`] = [{ HostIp: "127.0.0.1", HostPort: String(a.editor.port) }]
     const name = `switchyard-${p.name}-${n}`
     const body = {
       Image: a.image,
@@ -376,11 +391,6 @@ export class Sandbox extends EventEmitter {
     this.nodes.set(n, { id: created.Id, name })
     this.nodeInfo.set(n, { n, container: name, phase: "starting" })
     this.publish()
-    if (first && a.editor) {
-      // a file, not an environment variable, so the token never shows in the learner's `env`
-      const token = { name: "etc/switchyard/editor-token", content: new TextEncoder().encode(a.editor.token), mode: 0o600 }
-      await this.docker.buffer("PUT", `/containers/${created.Id}/archive?path=/`, { raw: tarFiles([token]), contentType: "application/x-tar" })
-    }
     await this.docker.buffer("POST", `/containers/${created.Id}/start`)
   }
 
@@ -533,14 +543,15 @@ export class Sandbox extends EventEmitter {
     })
   }
 
-  /** interactive shell with a TTY on a node */
-  async openShell(n: number, cols: number, rows: number): Promise<Shell> {
+  /** interactive shell with a TTY on a node, or with `editor`, the profile's editor */
+  async openShell(n: number, cols: number, rows: number, editor?: { folder?: string }): Promise<Shell> {
     const container = await this.node(n)
     const p = this.running.lp.profile
+    if (editor && !p.editor) throw new SandboxError(`The ${p.title} sandbox has no editor`)
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
-    const start = `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+    const start = startCommand(p, editor)
     const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
         AttachStdin: true,
