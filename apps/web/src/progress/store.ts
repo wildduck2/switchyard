@@ -4,6 +4,8 @@
  */
 import { useRef, useSyncExternalStore } from "react"
 
+import { shallowEqual } from "@/lib/shallow"
+
 import { type AliasMap, migrateProgress } from "@switchyard/kit/aliases"
 
 export interface ItemState {
@@ -113,14 +115,6 @@ if (typeof window !== "undefined") {
   })
 }
 
-function shallowEqual(a: unknown, b: unknown) {
-  if (Object.is(a, b)) return true
-  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
-  const ka = Object.keys(a)
-  const kb = Object.keys(b)
-  return ka.length === kb.length && ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
-}
-
 const subscribe = (l: () => void) => {
   listeners.add(l)
   return () => {
@@ -130,17 +124,14 @@ const subscribe = (l: () => void) => {
 
 /** read from the store; the selector may build objects, results are compared shallowly */
 export function useProgress<T>(select: (s: State) => T): T {
-  const cache = useRef<{ state: State; value: T } | null>(null)
+  const cache = useRef<{ state: State; select: (s: State) => T; value: T } | null>(null)
   return useSyncExternalStore(subscribe, () => {
     const c = cache.current
-    if (c && c.state === state) return c.value
+    // a selector reading a prop is a new one when the prop changes, so it is part of the key
+    if (c && c.state === state && c.select === select) return c.value
     const value = select(state)
-    if (c && shallowEqual(c.value, value)) {
-      cache.current = { state, value: c.value }
-      return c.value
-    }
-    cache.current = { state, value }
-    return value
+    cache.current = { state, select, value: c && shallowEqual(c.value, value) ? c.value : value }
+    return cache.current.value
   })
 }
 

@@ -2,7 +2,7 @@
  * Browser side of the sandbox runner connection. One shared WebSocket to the runner on
  * 127.0.0.1, used by the terminals (one per node, and the editor's), task checks and resets.
  */
-import { useSyncExternalStore } from "react"
+import { useRef, useSyncExternalStore } from "react"
 
 import type { ExecResult } from "@switchyard/kit/grading"
 import {
@@ -18,6 +18,8 @@ import {
   termId,
 } from "@switchyard/kit/protocol"
 
+import { shallowEqual } from "@/lib/shallow"
+import { nodeReadyIn, sandboxReady } from "./runner-state"
 import { Terms } from "./terms"
 
 type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
@@ -239,10 +241,10 @@ class RunnerClient {
 
   /* ---------- sandbox API ---------- */
   get ready() {
-    return this.state.status === "connected" && this.state.sandbox.phase === "ready"
+    return sandboxReady(this.state)
   }
   nodeReady(node: number) {
-    return this.ready && this.state.sandbox.nodes.some((n) => n.n === node && n.phase === "ready")
+    return nodeReadyIn(this.state, node)
   }
   /** start the sandbox or add nodes; `replace` recreates a sandbox that does not fit */
   ensure(req: SandboxReq, replace = false) {
@@ -304,6 +306,20 @@ class RunnerClient {
 
 export const runner = new RunnerClient()
 
+/**
+ * Read from the runner's state. The selector may build an object: what it returns is compared
+ * shallowly, so a component re-renders only when what it reads changes, and not for every line of
+ * log the runner sends.
+ */
 export function useRunner<T>(select: (s: RunnerState) => T): T {
-  return useSyncExternalStore(runner.subscribe, () => select(runner.getState()))
+  const cache = useRef<{ state: RunnerState; select: (s: RunnerState) => T; value: T } | null>(null)
+  return useSyncExternalStore(runner.subscribe, () => {
+    const state = runner.getState()
+    const c = cache.current
+    // a selector reading a prop is a new one when the prop changes, so it is part of the key
+    if (c && c.state === state && c.select === select) return c.value
+    const value = select(state)
+    cache.current = { state, select, value: c && shallowEqual(c.value, value) ? c.value : value }
+    return cache.current.value
+  })
 }

@@ -12,14 +12,13 @@ import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
 import { Feedback, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
-import { useSandbox } from "@/sandbox/sandbox-status"
+import { useSandboxReady } from "@/sandbox/sandbox-status"
 
 const CodeEditor = lazy(() => import("./code-editor").then((m) => ({ default: m.CodeEditor })))
 
 export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<ExerciseItem>) {
-  const sb = useSandbox()
   const node = item.node ?? 1
-  const ready = sb.ready && runner.nodeReady(node)
+  const ready = useSandboxReady(node)
   const solution = item.solution
   const [code, setCode] = useState(() => (typeof state?.answer === "string" ? state.answer : item.starter))
   const [runs, setRuns] = useState<Run[]>([])

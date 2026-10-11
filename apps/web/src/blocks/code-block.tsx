@@ -8,7 +8,7 @@ import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { runner } from "@/sandbox/runner-client"
 import { useHighlighted } from "./highlight"
-import { CopyButton, useSandbox } from "@/sandbox/sandbox-status"
+import { CopyButton, useSandboxReady } from "@/sandbox/sandbox-status"
 import { SandboxReqContext } from "@/sandbox/sandbox-gate"
 
 const RUNNABLE = new Set(["sh", "bash", "shell"])
@@ -102,12 +102,12 @@ function ConsoleSession({ code, label, node }: { code: string; label: string; no
  * button, in the corner. `node` is the sandbox node a shell block runs on (```sh node=2).
  */
 export function CodeBlock({ code, lang, title, runnable, node }: { code: string; lang: string; title?: string; runnable?: boolean; node?: number }) {
-  const sb = useSandbox()
+  const up = useSandboxReady()
   // a page without a sandbox has nothing to run commands in
   const noSandbox = useContext(SandboxReqContext) === null
   const isConsole = lang === "console" || lang === "shellsession"
   const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole && !noSandbox
-  const ready = sb.ready && runner.nodeReady(node ?? 1)
+  const ready = useSandboxReady(node ?? 1)
   const html = useHighlighted(code, isConsole ? "" : lang)
   // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
   const htmlBody = useScrollable<HTMLDivElement>("Code", html)
@@ -130,7 +130,7 @@ export function CodeBlock({ code, lang, title, runnable, node }: { code: string;
           title={
             ready
               ? `Type this into the terminal of node ${node ?? 1} and run it`
-              : sb.ready
+              : up
                 ? `Node ${node ?? 1} is not running`
                 : "Connect the sandbox to run commands"
           }

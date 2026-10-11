@@ -37,7 +37,7 @@ import { CourseIcon } from "@/blocks/course-icon"
 import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
-import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
 import { ProgressBar, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 
@@ -325,7 +325,7 @@ function CourseNav({ course, route, motion }: { course: Course; route: Route; mo
 
 /** the sidebar outside every course: the app's pages, and one link into each course */
 function HomeNav({ route, motion }: { route: Route; motion?: string }) {
-  const sb = useSandbox()
+  const sb = useSandboxStatus()
   const page = route.page
   const nav = [
     { href: "#/", label: "Catalog", icon: LayoutGridIcon, active: page === "catalog" },

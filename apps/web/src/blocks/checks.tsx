@@ -11,7 +11,7 @@ import { runner } from "@/sandbox/runner-client"
 import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { Check } from "@switchyard/kit/types"
 import { Markdown } from "./markdown"
-import { useSandbox } from "@/sandbox/sandbox-status"
+import { useSandboxReady, useSandboxStatus } from "@/sandbox/sandbox-status"
 
 export type Run = CheckOutcome & { name: string; state: "waiting" | "running" | "done"; within?: number }
 
@@ -80,10 +80,11 @@ export function CheckResults({ runs }: { runs: Run[] }) {
 
 /** why the checks cannot run yet: no sandbox, or the task's node is not running */
 export function SandboxNotice({ node = 1 }: { node?: number }) {
-  const sb = useSandbox()
-  if (sb.ready && runner.nodeReady(node)) return null
+  const sb = useSandboxStatus()
+  const up = useSandboxReady(node)
+  if (up) return null
   const text = !sb.ready
-    ? sb.state.status === "connected"
+    ? sb.status === "connected"
       ? sb.label
       : "Connect your sandbox to run the checks."
     : `This task runs on node ${node}, which is not running.`
@@ -91,7 +92,7 @@ export function SandboxNotice({ node = 1 }: { node?: number }) {
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed px-3 py-2.5 text-sm">
       <span className="text-muted-foreground">{text}</span>
       <a href="#/sandbox" className="font-medium underline underline-offset-4">
-        {sb.state.status === "connected" ? "Open the sandbox page" : "Set up the sandbox"}
+        {sb.status === "connected" ? "Open the sandbox page" : "Set up the sandbox"}
       </a>
     </div>
   )
@@ -136,7 +137,7 @@ export const setupTimedOut = `The setup did not finish within ${MAX_EXEC_MS / 60
 
 /** runs a task's setup script, what the learner would otherwise type first */
 export function SetupButton({ script, node = 1 }: { script: string; node?: number }) {
-  const sb = useSandbox()
+  const ready = useSandboxReady(node)
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle")
   const [err, setErr] = useState("")
   const [since, setSince] = useState(0)
@@ -146,7 +147,7 @@ export function SetupButton({ script, node = 1 }: { script: string; node?: numbe
       <Button
         variant="outline"
         size="sm"
-        disabled={!sb.ready || !runner.nodeReady(node) || state === "busy"}
+        disabled={!ready || state === "busy"}
         onClick={async () => {
           setState("busy")
           setSince(Date.now())

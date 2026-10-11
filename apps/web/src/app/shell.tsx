@@ -12,7 +12,7 @@ import { runner } from "@/sandbox/runner-client"
 import { CatalogPage } from "@/pages/catalog"
 import { NotFound } from "@/pages/not-found"
 import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
-import { StatusDot, useSandbox } from "@/sandbox/sandbox-status"
+import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
 import { Crumbs } from "@/app/crumbs"
@@ -102,7 +102,7 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
 export function AppShell({ route, query }: { route: Route; query: URLSearchParams }) {
   const req = routeSandbox(route)
   const [open, setOpen] = useTerminalOpen(req)
-  const sb = useSandbox()
+  const sb = useSandboxStatus()
   const desktop = useMedia("(min-width: 1024px)")
   const scroller = useRef<HTMLDivElement>(null)
   const [searching, setSearching] = useState(false)

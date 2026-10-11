@@ -2,7 +2,7 @@ import { CodeIcon, Loader2Icon, PlayIcon, SkipForwardIcon, WrenchIcon } from "lu
 import { useState } from "react"
 
 import { Button } from "@/ui/button"
-import { runner } from "@/sandbox/runner-client"
+import { useRunner } from "@/sandbox/runner-client"
 import type { TaskItem } from "@switchyard/kit/types"
 import { CheckResults, Hints, type Run, runChecks, SandboxNotice, SetupButton, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
@@ -10,12 +10,13 @@ import { Confirm } from "./confirm"
 import { Feedback, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
 import { openEditor } from "@/sandbox/editor"
-import { useSandbox } from "@/sandbox/sandbox-status"
+import { useSandboxReady } from "@/sandbox/sandbox-status"
 
 export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) {
-  const sb = useSandbox()
   const node = item.node ?? 1
-  const ready = sb.ready && runner.nodeReady(node)
+  const up = useSandboxReady()
+  const ready = useSandboxReady(node)
+  const editor = useRunner((s) => !!s.sandbox.editor)
   const [runs, setRuns] = useState<Run[]>([])
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<boolean | null>(null)
@@ -43,9 +44,9 @@ export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) 
     >
       <Markdown className="text-[15px]">{item.goal}</Markdown>
       {item.setup && <SetupButton script={item.setup} node={node} />}
-      {item.folder && sb.state.sandbox.editor && (
+      {item.folder && editor && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Button variant="outline" size="sm" onClick={() => openEditor(item.folder)} disabled={!sb.ready}>
+          <Button variant="outline" size="sm" onClick={() => openEditor(item.folder)} disabled={!up}>
             <CodeIcon />
             Open in the editor
           </Button>
