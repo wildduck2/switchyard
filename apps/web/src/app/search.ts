@@ -1,4 +1,4 @@
-import type { Course } from "@switchyard/kit/types"
+import type { Course, CourseIcon } from "@switchyard/kit/types"
 
 export type SearchKind = "page" | "course" | "module" | "lesson" | "exam"
 
@@ -12,6 +12,8 @@ export interface SearchEntry {
   href: string
   /** which lesson or exam this is, for entries that can be locked */
   at?: { course: string; module: string; lesson?: string }
+  /** a course's logo, drawn in place of the kind's icon */
+  icon?: CourseIcon
 }
 
 const plain = (s: string) => s.replace(/[`*_]/g, "")
@@ -25,7 +27,7 @@ export function searchIndex(courses: Course[]): SearchEntry[] {
     { kind: "page", title: "Review", context: "Missed questions to try again", text: "mistakes wrong practice", href: "#/review" },
   ]
   for (const c of courses) {
-    out.push({ kind: "course", title: c.title, context: c.level, text: plain(c.tagline), href: `#/learn/${c.id}` })
+    out.push({ kind: "course", title: c.title, context: c.level, text: plain(c.tagline), href: `#/learn/${c.id}`, icon: c.icon })
     out.push({ kind: "page", title: "Resources", context: c.title, text: "links docs reading videos", href: `#/learn/${c.id}/resources` })
     c.modules.forEach((m, i) => {
       if (!m.lessons.some((l) => l.ready)) return

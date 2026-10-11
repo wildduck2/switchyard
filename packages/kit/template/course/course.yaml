@@ -1,5 +1,8 @@
 id: __ID__
 title: __TITLE__
+# the logo beside the title: one the site can draw (docker, rust); a new one goes in
+# packages/kit/src/types.ts CourseIcon and apps/web/src/blocks/course-icon.tsx
+icon: docker
 # draft courses show in `bun run dev` only; set published to ship it
 status: draft
 # catalog position, lowest first

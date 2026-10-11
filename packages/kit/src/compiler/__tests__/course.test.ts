@@ -3,7 +3,7 @@ import { expect, it } from "bun:test"
 import { compileCourse } from "../index"
 
 const P = new Map([["docker", { nodes: { max: 3 } }]])
-const yaml = (mods: string, top = "sandbox: { profile: docker, nodes: 1 }") => `id: c\ntitle: C\n${top}\nmodules:\n${mods}`
+const yaml = (mods: string, top = "sandbox: { profile: docker, nodes: 1 }", icon = "icon: docker\n") => `id: c\ntitle: C\n${icon}${top}\nmodules:\n${mods}`
 const heads = (...keys: string[]) => new Map(keys.map((k) => [k, { minutes: 5 }]))
 
 it("resolves status, order, parts, aliases and sandbox per module and lesson", () => {
@@ -52,4 +52,11 @@ it("rejects reserved ids, bad slugs, bad status and alias collisions", () => {
   expect(bad("  - { id: a, title: A, aliases: [x], lessons: [] }\n  - { id: b, title: B, aliases: [x], lessons: [] }\n")).toThrow(/alias "x" .* twice/)
   expect(bad("  - { id: a, title: A, lessons: [{ id: l, title: L }, { id: k, title: K, aliases: [a/l] }] }\n")).toThrow(/alias "a\/l" .* collides/)
   expect(bad("  - { id: m, title: M, sandbox: { nodes: 4 }, lessons: [] }\n")).toThrow(/at most 3/)
+})
+
+it("names the course's icon, from the set the site can draw", () => {
+  const course = (icon: string) => () => compileCourse(yaml("  - { id: m, title: M, lessons: [] }\n", undefined, icon), "course.yaml", heads(), new Set(), P)
+  expect(course("icon: rust\n")().icon).toBe("rust")
+  expect(course("")).toThrow(/icon/)
+  expect(course("icon: python\n")).toThrow(/icon must be one of docker, rust, not "python"/)
 })

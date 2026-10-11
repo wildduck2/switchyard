@@ -6,6 +6,7 @@ import { useDirection } from "@gentleduck/primitives/direction"
 import { Slot } from "@gentleduck/primitives/slot"
 import type { Variants } from "@gentleduck/variants"
 import { useKeyBind } from "@gentleduck/vim/react"
+import { useOverlayScrollbar } from "@/lib/overlay-scrollbar"
 import { PanelLeftIcon } from "lucide-react"
 import * as React from "react"
 import { Button } from "../button"
@@ -138,7 +139,7 @@ const Sidebar = React.forwardRef<HTMLDivElement, ISidebarProps>(
             data-sidebar="sidebar"
             data-slot="sidebar"
             data-mobile="true"
-            className="w-[--sidebar-width] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+            className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
             style={
               {
                 "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -332,22 +333,43 @@ const SidebarSeparator = React.forwardRef<React.ComponentRef<typeof Separator>, 
 )
 SidebarSeparator.displayName = "SidebarSeparator"
 
-const SidebarContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div"> & { noScroll?: boolean }>(
-  ({ className, noScroll = true, ...props }, ref) => {
-    const direction = useDirection()
+/**
+ * The sidebar's scrolling middle. Its own scrollbar is hidden and a thin one is drawn over its
+ * edge instead, shown while it scrolls: the list keeps its full width, and still scrolls by
+ * wheel, touch, keys or by dragging the thumb while it shows.
+ */
+const SidebarContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div">>(({ className, children, ...props }, ref) => {
+  const direction = useDirection()
+  const scroller = React.useRef<HTMLDivElement>(null)
+  const { shown, size, offset, ...drag } = useOverlayScrollbar(scroller)
 
-    return (
+  return (
+    <div
+      ref={ref}
+      data-slot="sidebar-content"
+      data-sidebar="content"
+      dir={direction}
+      className={cn("relative flex min-h-0 flex-1 flex-col", className)}
+      {...props}
+    >
       <div
-        ref={ref}
-        data-slot="sidebar-content"
-        data-sidebar="content"
-        dir={direction}
-        className={cn("flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden", noScroll && "no-scrollbar", className)}
-        {...props}
+        ref={scroller}
+        className="no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-y-auto overflow-x-hidden group-data-[collapsible=icon]:overflow-hidden"
+      >
+        {children}
+      </div>
+      <div
+        aria-hidden
+        {...drag}
+        className={cn(
+          "absolute end-0.5 top-0 w-1.5 touch-none rounded-full bg-foreground/20 transition-opacity duration-300 hover:bg-foreground/35 group-data-[collapsible=icon]:hidden",
+          shown ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+        style={{ height: size, transform: `translateY(${offset}px)` }}
       />
-    )
-  },
-)
+    </div>
+  )
+})
 SidebarContent.displayName = "SidebarContent"
 
 const SidebarGroup = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div">>(({ className, ...props }, ref) => {
@@ -378,7 +400,7 @@ const SidebarGroupLabel = React.forwardRef<HTMLDivElement, React.ComponentPropsW
         data-sidebar="group-label"
         dir={direction}
         className={cn(
-          "flex h-8 shrink-0 items-center rounded-md px-2 font-medium text-sidebar-foreground/70 text-xs outline-hidden ring-sidebar-ring transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 [&>svg:not([class*=size-])]:size-4 [&>svg]:shrink-0",
+          "flex h-9 shrink-0 items-center rounded-md px-2 font-semibold text-sidebar-foreground text-sm outline-hidden ring-sidebar-ring transition-[margin,opacity] duration-200 ease-linear focus-visible:ring-2 group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 [&>svg:not([class*=size-])]:size-4 [&>svg]:shrink-0",
           className,
         )}
         {...props}
@@ -617,7 +639,7 @@ const SidebarMenuSubButton = React.forwardRef<
       data-active={isActive || undefined}
       dir={direction}
       className={cn(
-        "flex h-7 min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:bg-sidebar-accent data-[size=md]:text-sm data-[size=sm]:text-xs data-active:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden ltr:-translate-x-px rtl:translate-x-px [&>span:last-child]:truncate [&>svg:not([class*=size-])]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+        "flex h-7 min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 font-medium text-sidebar-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-active:bg-sidebar-accent data-[size=md]:text-sm data-[size=sm]:text-xs data-active:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden ltr:-translate-x-px rtl:translate-x-px [&>span:last-child]:truncate [&>svg:not([class*=size-])]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
         className,
       )}
       {...props}

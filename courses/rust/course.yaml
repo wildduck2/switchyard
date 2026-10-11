@@ -1,5 +1,6 @@
 id: rust
 title: Rust from zero to pro
+icon: rust
 status: draft
 order: 2
 tagline: Ownership, traits, lifetimes, concurrency, async, macros, unsafe code and the tools around them, learned by writing Rust that is graded in your own sandbox.

@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 
+import { IntegerRanges } from "./integers"
 import { ToolchainMap } from "./toolchain"
 
 /**
@@ -7,5 +8,6 @@ import { ToolchainMap } from "./toolchain"
  * its name to names.json; the building blocks are in @switchyard/diagrams.
  */
 export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
+  "integer-ranges": IntegerRanges,
   "toolchain-map": ToolchainMap,
 }

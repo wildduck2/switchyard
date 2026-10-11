@@ -15,7 +15,7 @@ const mem = (files: Record<string, string>): Fs => ({
   },
 })
 const course =
-  "id: demo\ntitle: Demo\nsandbox: { profile: docker, nodes: 1 }\nmodules:\n  - id: one\n    title: One\n    lessons:\n      - { id: hello, title: Hello }\n  - id: swarm\n    title: Swarm\n    sandbox: { nodes: 3 }\n    lessons:\n      - { id: join, title: Join }\n"
+  "id: demo\ntitle: Demo\nicon: docker\nsandbox: { profile: docker, nodes: 1 }\nmodules:\n  - id: one\n    title: One\n    lessons:\n      - { id: hello, title: Hello }\n  - id: swarm\n    title: Swarm\n    sandbox: { nodes: 3 }\n    lessons:\n      - { id: join, title: Join }\n"
 const lesson = (id: string, body = "Hi") => `---\nid: ${id}\ntitle: T\n---\n${body}\n`
 
 describe("build", () => {

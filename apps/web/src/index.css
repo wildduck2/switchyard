@@ -139,6 +139,16 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* a box that scrolls with its own bar hidden, as duck-ui has it; the sidebar draws one over it */
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;
