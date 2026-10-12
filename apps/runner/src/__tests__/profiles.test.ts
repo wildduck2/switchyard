@@ -129,15 +129,17 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   expect(settings).toMatchObject({ "extensions.autoUpdate": false, "extensions.autoCheckUpdates": false })
   // Docker's settings are its add-on's, and VS Code's machine settings are what sandbox-editor merges
   expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
-  // the fonts as Cursor draws them: JetBrains Mono with its ligatures, at VS Code's own sizes and
-  // weight; the editor's gate serves the font, which Ubuntu's package installs
+  // the fonts as Cursor draws them: JetBrains Mono with its ligatures, at VS Code's own weight and
+  // line height; the editor's gate serves the font, which Ubuntu's package installs. The size is
+  // the one VS Code gives Linux: in a browser on a Mac it would take the Mac's 12
   expect(settings).toMatchObject({
     "editor.fontFamily": "'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace",
     "editor.fontLigatures": true,
+    "editor.fontSize": 14,
     "terminal.integrated.fontFamily": "'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace",
+    "terminal.integrated.fontSize": 14,
   })
-  for (const k of ["editor.fontSize", "editor.fontWeight", "editor.lineHeight", "terminal.integrated.fontSize", "terminal.integrated.lineHeight"])
-    expect(Object.keys(settings)).not.toContain(k)
+  for (const k of ["editor.fontWeight", "editor.lineHeight", "terminal.integrated.lineHeight"]) expect(Object.keys(settings)).not.toContain(k)
   expect(prepareScript(l.profile)).toMatch(/ fonts-jetbrains-mono$/m)
   // one theme, Cursor's dark one, pinned, whatever the browser asks for; its package carries
   // node_modules its themes never load
