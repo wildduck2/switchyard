@@ -9,7 +9,7 @@
     <script>
       try {
         const t = localStorage.getItem("theme")
-        const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches
+        const dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)
         document.documentElement.classList.toggle("dark", dark)
       } catch {}
     </script>
