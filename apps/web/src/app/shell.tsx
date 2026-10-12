@@ -15,7 +15,8 @@ import { lessonSandboxHref } from "@/sandbox/setup"
 import { CatalogPage } from "@/pages/catalog"
 import { NotFound } from "@/pages/not-found"
 import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
-import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
+import { StateBadge } from "@/blocks/state-badge"
+import { useSandboxStatus } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
 import { Crumbs } from "@/app/crumbs"
@@ -177,13 +178,11 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
             {/* the sandbox page and the open terminal already show the status */}
             {route.page !== "sandbox" && !showDock && (
               <Button
-                variant="ghost"
-                size="sm"
-                className="hidden gap-2 sm:inline-flex"
+                variant="nothing"
+                className="hidden h-auto rounded-full p-0 hover:opacity-80 sm:inline-flex"
                 onClick={() => (window.location.hash = lessonSandboxHref(req, window.location.hash.split("?")[0]))}
               >
-                <StatusDot tone={sb.tone} />
-                {sb.label}
+                <StateBadge tone={sb.tone}>{sb.label}</StateBadge>
               </Button>
             )}
             {terminal && editorReady && (

@@ -38,7 +38,8 @@ import { CourseIcon } from "@/blocks/course-icon"
 import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
-import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
+import { StateIcon } from "@/blocks/state-badge"
+import { useSandboxStatus } from "@/sandbox/sandbox-status"
 import { ProgressBar, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 
@@ -399,7 +400,7 @@ function HomeNav({ route, motion }: { route: Route; motion?: string }) {
                   </SidebarMenuButton>
                   {n.dot && (
                     <SidebarMenuBadge>
-                      <StatusDot tone={sb.tone} />
+                      <StateIcon tone={sb.tone} />
                     </SidebarMenuBadge>
                   )}
                 </SidebarMenuItem>
