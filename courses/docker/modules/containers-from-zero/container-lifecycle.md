@@ -43,14 +43,14 @@ resources:
 
 ## A container to work with
 
-```console
+```console runnable
 $ docker run -d --name web nginx:alpine
 4bb6bcaec9e103155a2a1309fce0ab68360aa9ef597ed886a77e2c57f28262e2
 ```
 
 `-d` runs the container in the background and prints its ID (lesson 6 covers it).
 
-```console
+```console runnable
 $ docker ps
 CONTAINER ID   IMAGE          COMMAND                  CREATED                  STATUS                  PORTS     NAMES
 4bb6bcaec9e1   nginx:alpine   "/docker-entrypoint.…"   Less than a second ago   Up Less than a second   80/tcp    web
@@ -62,7 +62,7 @@ CONTAINER ID   IMAGE          COMMAND                  CREATED                  
 - **`STATUS`**: `Up` and for how long. `Up` means running.
 - **`PORTS`**: `80/tcp`, a port the image declares. It isn't published: nothing outside can reach it yet (lesson 7, *Publishing a port*).
 
-```console
+```console runnable
 $ docker ps --no-trunc --format '{{.ID}} {{.Command}}'
 4bb6bcaec9e103155a2a1309fce0ab68360aa9ef597ed886a77e2c57f28262e2 "/docker-entrypoint.sh nginx -g 'daemon off;'"
 ```
@@ -73,7 +73,7 @@ $ docker ps --no-trunc --format '{{.ID}} {{.Command}}'
 
 Every container command takes a container as its full ID, its short ID, its name, or any start of the ID that is unique ("You can reference a container by its ID, ID-prefix, or name", from the docs, *docker container kill*):
 
-```console
+```console runnable
 $ ID=$(docker ps -q --filter name=web); echo $ID; docker inspect -f '{{.Name}} {{.State.Status}}' ${ID:0:3}
 4bb6bcaec9e1
 /web running
@@ -81,7 +81,7 @@ $ ID=$(docker ps -q --filter name=web); echo $ID; docker inspect -f '{{.Name}} {
 
 `${ID:0:3}` is the first three characters, `4bb`: enough for Docker to find `/web`. An image name is **not** a container name:
 
-```console
+```console runnable
 $ docker stop nginx:alpine; echo "exit $?"
 Error response from daemon: No such container: nginx:alpine
 exit 1
@@ -99,7 +99,7 @@ The commands that move a container between states.
 
 Five of them, made on purpose:
 
-```console
+```console runnable
 $ docker create --name made alpine sleep 300 >/dev/null; docker run -d --name paused alpine sleep 300 >/dev/null; docker pause paused; docker run --name done alpine true; docker run -d --name crashy --restart always alpine sh -c 'sleep 1; exit 1' >/dev/null
 paused
 ```
@@ -111,7 +111,7 @@ paused
 
 `--restart` sets a **restart policy**: the daemon starts the container again when it ends ([[configuring-containers]] covers the four policies). Watch `crashy` once a second:
 
-```console
+```console runnable
 $ for i in 1 2 3 4 5 6; do docker inspect -f '{{.Name}} {{.State.Status}} restarts={{.RestartCount}}' crashy; sleep 1; done
 /crashy running restarts=0
 /crashy restarting restarts=1
@@ -127,7 +127,7 @@ The two states you rarely see: **`removing`**, for the moment a container is bei
 
 ### Listing them
 
-```console
+```console runnable
 $ docker ps
 CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS                  PORTS     NAMES
 5687cd6f48da   alpine         "sh -c 'sleep 1; exi…"   6 seconds ago   Up Less than a second             crashy
@@ -137,7 +137,7 @@ fb5aab2c65c2   alpine         "sleep 300"              6 seconds ago   Up 6 seco
 
 Plain `docker ps` shows three: `crashy` (`Up Less than a second`, it just started again), `paused` (`Up 6 seconds (Paused)`) and `web`. Paused and restarting containers count as running.
 
-```console
+```console runnable
 $ docker ps -a
 CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS                     PORTS     NAMES
 5687cd6f48da   alpine         "sh -c 'sleep 1; exi…"   6 seconds ago   Up Less than a second                crashy
@@ -149,7 +149,7 @@ fb5aab2c65c2   alpine         "sleep 300"              6 seconds ago   Up 6 seco
 
 `-a` (`--all`) shows every state: `done` with `Exited (0) 6 seconds ago`, and `made` with `Created`.
 
-```console
+```console runnable
 $ docker ps -a --format 'table {{.Names}}\t{{.State}}\t{{.Status}}'
 NAMES     STATE     STATUS
 crashy    running   Up Less than a second
@@ -161,7 +161,7 @@ web       running   Up 6 seconds
 
 `{{.State}}` is the state as one word; `{{.Status}}` is the human text the `STATUS` column shows. `table` at the start of a `--format` keeps the column headers.
 
-```console
+```console runnable
 $ docker ps -a --filter status=created --filter status=paused --format '{{.Names}} {{.State}}'; docker ps -q; docker ps -l --format '{{.Names}}'; docker ps -n 2 --format '{{.Names}}'
 paused paused
 made created
@@ -194,7 +194,7 @@ The filters `docker ps` accepts (from the docs):
 | `health` | `starting`, `healthy`, `unhealthy` or `none` |
 | `is-task` | Containers that are a task of a swarm service |
 
-```console
+```console runnable
 $ docker rm -f crashy; docker unpause paused; docker ps -s --format 'table {{.Names}}\t{{.Size}}'
 crashy
 paused
@@ -235,7 +235,7 @@ explain: The daemon starts it again after each exit, with a growing delay in bet
 
 ### A program that handles its stop signal
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Config.StopSignal}}' nginx:alpine; time docker stop web; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' web
 SIGQUIT
 web
@@ -250,7 +250,7 @@ nginx's image sets `STOPSIGNAL SIGQUIT`, nginx's signal for a graceful shutdown.
 
 ### A program that doesn't
 
-```console
+```console runnable
 $ docker run -d --name sleeper alpine sleep 300 >/dev/null; T=$(date +%s); time docker stop sleeper; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' sleeper
 sleeper
 
@@ -264,7 +264,7 @@ exited 137
 
 The events tell the same story:
 
-```console
+```console runnable
 $ docker events --since $(($(date +%s) - 12)) --until $(($(date +%s) + 1)) --filter container=sleeper --format '{{.Action}} signal={{.Actor.Attributes.signal}} exitCode={{.Actor.Attributes.exitCode}}'
 create signal=<no value> exitCode=<no value>
 start signal=<no value> exitCode=<no value>
@@ -278,7 +278,7 @@ die signal=<no value> exitCode=137
 
 ### Changing the grace period
 
-```console
+```console runnable
 $ docker run -d --name s2 alpine sleep 300 >/dev/null; time docker stop -t 2 s2
 s2
 
@@ -289,7 +289,7 @@ sys	0m0.002s
 
 `-t 2` (`--timeout`) for this one stop: **2.112 seconds**.
 
-```console
+```console runnable
 $ docker run -d --name s3 --stop-timeout 1 alpine sleep 300 >/dev/null; docker inspect -f '{{.Config.StopTimeout}}' s3; time docker stop s3
 1
 s3
@@ -303,7 +303,7 @@ sys	0m0.003s
 
 ### Fixing it: an init process
 
-```console
+```console runnable
 $ docker run -d --name s4 --init alpine sleep 300 >/dev/null; docker exec s4 ps -o pid,args; time docker stop s4; docker inspect -f '{{.State.ExitCode}}' s4
 PID   COMMAND
     1 /sbin/docker-init -- sleep 300
@@ -321,7 +321,7 @@ sys	0m0.002s
 
 ### Fixing it: the right signal, and a handler
 
-```console
+```console runnable
 $ docker run -d --name s5 --stop-signal SIGINT alpine sh -c 'trap "echo got INT; exit 0" INT; while true; do sleep 1; done' >/dev/null; sleep 1; time docker stop s5; docker logs s5; docker inspect -f '{{.State.ExitCode}}' s5
 s5
 
@@ -375,7 +375,7 @@ explain: 143 is 128 + 15, death by SIGTERM. Only PID 1 is protected from signals
 
 "The main process inside the container is sent `SIGKILL` signal (default), or the signal that is specified with the `--signal` option" (from the docs, *docker container kill*). "While the default (`SIGKILL`) signal will terminate the container, the signal set through `--signal` may be non-terminal, depending on the container's main process. For example, the `SIGHUP` signal in most cases will be non-terminal, and the container will continue running after receiving the signal."
 
-```console
+```console runnable
 $ docker start web; docker kill -s SIGHUP web; sleep 1; docker logs web 2>&1 | grep -E 'SIGHUP|reconfiguring'; docker inspect -f '{{.State.Status}}' web
 web
 web
@@ -386,7 +386,7 @@ running
 
 `docker start web` runs the stopped container again. `docker kill -s SIGHUP` sends nginx the signal it uses to reload its configuration: its log says `signal 1 (SIGHUP) received, reconfiguring`, and the container is still `running`. `-s` takes a name like `SIGHUP` or a number like `1`.
 
-```console
+```console runnable
 $ docker kill web; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' web; docker kill web; echo "exit $?"
 web
 exited 137
@@ -396,7 +396,7 @@ exit 1
 
 Plain `docker kill`: `SIGKILL`, no grace period, `exited 137`. Killing it again fails: `cannot kill container: web: container 4bb6… is not running`, exit 1.
 
-```console
+```console runnable
 $ docker start sleeper; docker inspect -f '{{.State.StartedAt}} restarts={{.RestartCount}}' sleeper; docker restart -t 0 sleeper; docker inspect -f '{{.State.StartedAt}} restarts={{.RestartCount}}' sleeper
 sleeper
 2026-10-05T03:05:00.065506003Z restarts=0
@@ -406,7 +406,7 @@ sleeper
 
 `docker restart` is a stop followed by a start; `-t 0` gives the stop no grace period. `StartedAt` moves on (03:05:00.065 to 03:05:00.213), but **`RestartCount` stays 0**: it counts only restarts made by a restart policy, as `crashy`'s did.
 
-```console
+```console runnable
 $ docker run -d --name waiter alpine sh -c 'sleep 2; exit 5' >/dev/null; docker wait waiter
 5
 ```
@@ -432,7 +432,7 @@ write its memory to disk, and start it again later from exactly that moment. It 
 checkpointing, and it is the one lifecycle operation this lab cannot perform - which is worth seeing,
 because the refusal tells you what it needs:
 
-```console
+```console runnable
 $ docker checkpoint
 docker checkpoint is only supported on a Docker daemon with experimental features enabled
 $ docker info 2>/dev/null | grep -i '^ Experimental'
@@ -483,7 +483,7 @@ without warning or can be removed entirely in a future release."
 
 ## Removing containers
 
-```console
+```console runnable
 $ docker rm sleeper; echo "exit $?"
 Error response from daemon: cannot remove container "sleeper": container is running: stop the container before removing or force remove
 exit 1
@@ -491,7 +491,7 @@ exit 1
 
 `docker rm` removes a container that isn't running. On a running one it refuses: `cannot remove container "sleeper": container is running: stop the container before removing or force remove`, exit 1.
 
-```console
+```console runnable
 $ docker rm -f sleeper; docker rm nothing-here; echo "exit $?"
 sleeper
 Error response from daemon: No such container: nothing-here
@@ -500,7 +500,7 @@ exit 1
 
 `-f` (`--force`): "Force the removal of a running container (uses SIGKILL)" (from the docs). No grace period. A name that doesn't exist: `No such container: nothing-here`, exit 1.
 
-```console
+```console runnable
 $ docker ps -a --format '{{.Names}} {{.Status}}'
 waiter Exited (5) Less than a second ago
 s5 Exited (0) 3 seconds ago
@@ -515,7 +515,7 @@ web Exited (137) 2 seconds ago
 
 What is left: six stopped containers, `made` in `Created`, `web` killed, and `paused`, running again.
 
-```console
+```console runnable
 $ docker container prune -f
 Deleted Containers:
 50ca7afe78424bab02273247b9d2f53566081886c4ef1f495bee9e07632584c2
@@ -532,7 +532,7 @@ Total reclaimed space: 114.7kB
 
 `docker container prune` "Removes all stopped containers" (from the docs); `-f` skips the `Are you sure?` question. It printed eight full IDs, the seven `Exited` containers and `made`: a container that never started counts as stopped too. `Total reclaimed space` adds up their writable layers.
 
-```console
+```console runnable
 $ docker ps -a --format '{{.Names}} {{.Status}}'
 paused Up 27 seconds
 ```

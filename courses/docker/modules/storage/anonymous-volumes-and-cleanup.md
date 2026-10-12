@@ -41,7 +41,7 @@ A volume needs no name. "Anonymous volumes are given a random name that's guaran
 
 `registry:3` declares a volume in its image config, and a container from it gets one:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config.Volumes}}' registry:3; docker run -d --name reg registry:3 >/dev/null; docker inspect -f '{{json .Mounts}}' reg | jq
 {"/var/lib/registry":{}}
 [
@@ -63,7 +63,7 @@ $ docker image inspect -f '{{json .Config.Volumes}}' registry:3; docker run -d -
 - **`Source`**: a directory under `/var/lib/docker/volumes`, like any local volume.
 - **`Mode`**: empty. A named volume gets `z`, as *Named volumes* showed; a volume from the image doesn't go through that code.
 
-```console
+```console runnable
 $ docker volume inspect $(docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' reg) | jq -c '.[] | {Name, Labels, Mountpoint}'
 {"Name":"60e63b4e465bf72b2092d927e0c1c3c41e88c1607c0e02b15e1dcc2904db2773","Labels":{"com.docker.volume.anonymous":""},"Mountpoint":"/var/lib/docker/volumes/60e63b4e465bf72b2092d927e0c1c3c41e88c1607c0e02b15e1dcc2904db2773/_data"}
 ```
@@ -96,7 +96,7 @@ func (s *VolumesService) Create(ctx context.Context, name, driverName string, op
 
 A volume created without a name gets a random ID and the label. Every container makes its own:
 
-```console
+```console runnable
 $ docker run -d --name reg2 registry:3 >/dev/null; docker volume ls
 DRIVER    VOLUME NAME
 local     60e63b4e465bf72b2092d927e0c1c3c41e88c1607c0e02b15e1dcc2904db2773
@@ -107,7 +107,7 @@ Two containers, two volumes. "Anonymous volumes aren't reused or shared between 
 
 ### From -v, --mount and volume create
 
-```console
+```console runnable
 $ docker run --rm -v /data alpine:3.22 true; docker run -d --name m1 --mount dst=/data alpine:3.22 sleep 1d >/dev/null; docker volume create; docker volume ls -f label=com.docker.volume.anonymous -q | wc -l
 5fc490438575d1d1c581ccf195720757f458da2f0555fc487385b95a65df2941
 4
@@ -122,7 +122,7 @@ $ docker run --rm -v /data alpine:3.22 true; docker run -d --name m1 --mount dst
 
 Name a volume at the image's path, and no anonymous one is created:
 
-```console
+```console runnable
 $ docker run -d --name regnamed -v regdata:/var/lib/registry registry:3 >/dev/null; docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}' regnamed; docker volume ls
 volume regdata /var/lib/registry
 DRIVER    VOLUME NAME
@@ -171,7 +171,7 @@ local     regdata
 
 "The `VOLUME` instruction creates a mount point with the specified name and marks it as holding externally mounted volumes from native host or other containers" (from the docs, *Dockerfile reference*). The copy rule of *Named volumes* fills the new volume from the image. The docs' example, with one more step after `VOLUME`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t lab/vol:bk . >/dev/null && docker run --rm lab/vol:bk ls /myvol
 FROM alpine:3.22
 RUN mkdir /myvol && echo "hello world" > /myvol/greeting
@@ -183,7 +183,7 @@ greeting
 
 `after` and `greeting` are both there. The docs: "If any build steps change the data within the volume after it has been declared, those changes will be discarded when using the legacy builder. When using Buildkit, the changes will instead be kept." The legacy builder, which still exists:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker build -q -t lab/vol:legacy . 2>&1 | grep -v '^sha256'; docker run --rm lab/vol:legacy ls /myvol
 DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
             BuildKit is currently disabled; enable it by removing the DOCKER_BUILDKIT=0
@@ -197,7 +197,7 @@ greeting
 
 `VOLUME` on a file:
 
-```console
+```console runnable
 $ docker build -q -t lab/vol:file -f Dockerfile.file . >/dev/null; docker run --rm lab/vol:file true
 docker: Error response from daemon: cannot mount volume over existing file, file exists /var/lib/docker/rootfs/overlayfs/cf97dd907ebd5432d4918a901cfce91bfdca40ecd0309a1443a95b14efb6ad81/cfg
 
@@ -210,7 +210,7 @@ Run 'docker run --help' for more information
 
 "The list is parsed as a JSON array. You must enclose words with double quotes (`"`) rather than single quotes (`'`)" (from the docs). With single quotes:
 
-```console
+```console runnable
 $ cat Dockerfile.quote; docker build -q -t lab/vol:quote -f Dockerfile.quote . >/dev/null; docker image inspect -f '{{json .Config.Volumes}}' lab/vol:quote; docker run --rm lab/vol:quote ls -d "/['"*
 FROM alpine:3.22
 VOLUME ['/data']
@@ -220,7 +220,7 @@ ls: /['*: No such file or directory
 
 `['/data']` isn't JSON, so it was read as a plain argument, with the shell-like quote removal of the Dockerfile parser: the volume's path is **`[/data]`**. The `ls` pattern found nothing, because the path isn't `/['…`:
 
-```console
+```console runnable
 $ docker run --rm lab/vol:quote sh -c 'ls -d /\[* /\[/*; grep data /proc/self/mountinfo | cut -d" " -f5'
 /[
 /[/data]
@@ -249,7 +249,7 @@ explain: "VOLUME makes every container get a new anonymous volume at that path, 
 
 Anonymous volumes outlive their containers like named ones, "except if you use the `--rm` flag when creating the container, in which case the anonymous volume associated with the container is destroyed" (from the docs). The docs' example, in the background:
 
-```console
+```console runnable
 $ docker volume create awesome >/dev/null; docker run --rm -d --name rmtest -v /foo -v awesome:/bar busybox sleep 1d >/dev/null; docker volume ls; docker stop -t 0 rmtest >/dev/null; sleep 1; docker volume ls
 DRIVER    VOLUME NAME
 local     awesome
@@ -265,7 +265,7 @@ local     awesome
 
 `docker rm -v` removes the anonymous volumes with the container:
 
-```console
+```console runnable
 $ docker create -v awesome:/foo -v /bar --name hello alpine:3.22 >/dev/null; docker volume ls -q | wc -l; docker rm -v hello; docker volume ls
 2
 hello
@@ -275,7 +275,7 @@ local     awesome
 
 Two volumes before, `awesome` after. "The volume for `/foo` remains intact, but the volume for `/bar` is removed" (from the docs, *docker rm*). Without `-v`:
 
-```console
+```console runnable
 $ docker create -v /bar --name keepme alpine:3.22 >/dev/null; docker rm keepme; docker volume ls -f dangling=true
 keepme
 DRIVER    VOLUME NAME
@@ -289,7 +289,7 @@ The container's volume stays, used by nothing: **`dangling=true`** lists it, wit
 
 `--volumes-from` mounts all the volumes of another container, at the same paths:
 
-```console
+```console runnable
 $ docker run -d --name va -v /shared alpine:3.22 sleep 1d >/dev/null; docker run -d --name vb --volumes-from va alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{range .Mounts}}{{.Name}} {{.Destination}}{{end}}' va vb
 8c8ba084f474119fa62286b65ebff17639e7b45b5ab8575de6a7b78f9c31b111 /shared
 8c8ba084f474119fa62286b65ebff17639e7b45b5ab8575de6a7b78f9c31b111 /shared
@@ -297,7 +297,7 @@ $ docker run -d --name va -v /shared alpine:3.22 sleep 1d >/dev/null; docker run
 
 `va` and `vb` have the same volume at `/shared`.
 
-```console
+```console runnable
 $ docker rm -f -v va; docker volume ls -q | grep -c .; docker rm -f -v vb; docker volume ls -q | grep -vx awesome | wc -l
 va
 2
@@ -308,7 +308,7 @@ vb
 - **`docker rm -f -v va`**: the volume stays, 2 volumes with `awesome`: `vb` still uses it.
 - **`docker rm -f -v vb`**: now it is removed. The docs: "The same behavior holds for volumes inherited with `--volumes-from`." The `-v` of the last container to go removes it.
 
-```console
+```console runnable
 $ docker run -d --name vc -v /shared alpine:3.22 sleep 1d >/dev/null; docker run --rm --volumes-from vc alpine:3.22 true; docker volume ls -q | grep -vx awesome | wc -l; docker rm -f vc >/dev/null; docker volume ls -q | grep -vx awesome | wc -l
 1
 1
@@ -334,7 +334,7 @@ explain: "--rm and rm -v remove anonymous volumes only, and only when no other c
 
 Compose keeps a service's anonymous volumes when it recreates its container:
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose --progress quiet up -d; docker compose exec reg sh -c 'echo kept > /var/lib/registry/note'; docker volume ls -q | cut -c1-12
 services:
   reg:
@@ -344,7 +344,7 @@ services:
 
 The note written into `registry:3`'s volume, `/var/lib/registry`.
 
-```console
+```console runnable
 $ docker compose --progress quiet up -d --force-recreate; docker compose exec reg cat /var/lib/registry/note; docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' shop-reg-1 | cut -c1-12
 kept
 7abca677de3c
@@ -352,7 +352,7 @@ kept
 
 **`--force-recreate`**: a new container, the same volume `7abca677de3c`, and the note is still there. Compose mounts the old container's anonymous volumes into the new one, so data survives a new image or a changed setting. `--renew-anon-volumes` (`-V`) gives new ones:
 
-```console
+```console runnable
 $ docker compose --progress quiet up -d --force-recreate --renew-anon-volumes; docker compose exec reg ls -A /var/lib/registry; docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' shop-reg-1 | cut -c1-12; docker volume ls -q -f dangling=true | cut -c1-12
 703392692ec9
 7abca677de3c
@@ -362,7 +362,7 @@ $ docker compose --progress quiet up -d --force-recreate --renew-anon-volumes; d
 - **`703392692ec9`**: the new volume.
 - **`7abca677de3c`**, the old one, is **dangling**: `-V` didn't remove it.
 
-```console
+```console runnable
 $ docker compose --progress quiet down; docker volume ls -q -f dangling=true | cut -c1-12
 7abca677de3c
 703392692ec9
@@ -370,7 +370,7 @@ $ docker compose --progress quiet down; docker volume ls -q -f dangling=true | c
 
 `down` without `-v` leaves the current one too: two dangling volumes.
 
-```console
+```console runnable
 $ docker compose --progress quiet up -d; docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' shop-reg-1 | cut -c1-12; docker compose --progress quiet down -v; docker volume ls -q | cut -c1-12
 e5cd0aabdec8
 7abca677de3c
@@ -383,7 +383,7 @@ The next `up` is a new container with a new volume, `e5cd0aabdec8`, and `down -v
 
 `docker system df` sums up disk use. A setup with one used and several unused volumes:
 
-```console
+```console runnable
 $ docker volume ls --format '{{.Name}} {{.Labels}}' | cut -c1-90
 5eaa7da753e426d04cde126edf314a90a68878f7147e9c3c4ea87be9cdac8466 com.docker.volume.anonymo
 41b3606595ecd4c660ba51e83322c1e8b3222fec33635aceab8c44fe263ed866 com.docker.volume.anonymo
@@ -399,7 +399,7 @@ precious keep=yes
 - **`memvol`**: a tmpfs volume of the local driver, with mount options.
 - **`olddata`** with `team=a`, **`precious`** with `keep=yes`.
 
-```console
+```console runnable
 $ docker system df; docker system df -v | sed -n '/Local Volumes space usage/,/Build cache/p' | cut -c1-90
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          3         1         19.66MB   6.227MB (31%)
@@ -440,7 +440,7 @@ func (s *VolumesService) LocalVolumesSize(ctx context.Context) ([]volumetypes.Vo
 
 The docs warn that `system df` "traverses the filesystem of every image, container, and volume in the system": sizes are computed by walking every file, which is why `docker volume ls` says `N/A`.
 
-```console
+```console runnable
 $ docker system df --format '{{.Type}}: {{.TotalCount}} total, {{.Active}} active, {{.Size}}, {{.Reclaimable}} reclaimable'
 Images: 3 total, 1 active, 19.66MB, 6.227MB (31%) reclaimable
 Containers: 1 total, 1 active, 8.192kB, 0B (0%) reclaimable
@@ -454,7 +454,7 @@ The `--format` placeholders: **`.Type`**, **`.TotalCount`**, **`.Active`**, **`.
 
 "Volumes are never removed automatically, because to do so could destroy data" (from the docs, *Prune unused Docker objects*). `docker volume prune` asks first:
 
-```console
+```console runnable
 $ echo n | docker volume prune; r=$?; echo; echo "exit $r"; docker volume ls -q | wc -l
 WARNING! This will remove anonymous local volumes not used by at least one container.
 Are you sure you want to continue? [y/N]
@@ -464,7 +464,7 @@ exit 0
 
 The question, **exit 0** when you answer no, and the volume is still there. With `-a`, the warning changes:
 
-```console
+```console runnable
 $ echo n | docker volume prune -a; echo
 WARNING! This will remove all local volumes not used by at least one container.
 Are you sure you want to continue? [y/N]
@@ -472,7 +472,7 @@ Are you sure you want to continue? [y/N]
 
 **`all local volumes`**, not only anonymous ones. `-f` skips the question:
 
-```console
+```console runnable
 $ docker volume prune -f; docker volume ls -q | cut -c1-20
 Deleted Volumes:
 41b3606595ecd4c660ba51e83322c1e8b3222fec33635aceab8c44fe263ed866
@@ -514,7 +514,7 @@ func withPrune(filter filters.Args) error {
 
 `--filter all=true` is the same as `-a`. The other filters: **`label`** and **`label!`**, each with a key or a key and a value:
 
-```console
+```console runnable
 $ docker volume prune -f --filter name=old; docker volume prune -af --filter 'label!=keep'; docker volume ls -q | cut -c1-20
 Error response from daemon: invalid filter 'name'
 Deleted Volumes:
@@ -533,7 +533,7 @@ precious
 
 "Multiple filters with **different keys** are combined using AND logic … Multiple filters with the **same key** are combined using OR logic" (from the docs, *docker volume prune*): unlike `docker volume ls`, where two `label` filters must both match.
 
-```console
+```console runnable
 $ docker volume prune -af; docker volume ls -q | cut -c1-20
 Deleted Volumes:
 precious
@@ -573,7 +573,7 @@ func (s *VolumesService) Prune(ctx context.Context, filter filters.Args) (*volum
 - **`ByReferenced(false)`**: not used by any container, running or stopped.
 - **`len(dv.Options()) == 0`**: no mount options. A tmpfs or NFS volume of the local driver is never pruned: there would be no space to reclaim on this host. Remove it with `docker volume rm`.
 
-```console
+```console runnable
 $ docker system df -v | sed -n '/Local Volumes space usage/,/Build cache/p' | cut -c1-90
 Local Volumes space usage:
 
@@ -589,7 +589,7 @@ One volume left, used, 0 B.
 
 `docker system prune` removes stopped containers, unused networks, dangling images and build cache, and volumes only with `--volumes`:
 
-```console
+```console runnable
 $ echo n | docker system prune --volumes | sed -n '1,8p'; docker system prune -f --volumes | grep -A2 'Deleted Volumes'; docker volume ls -q
 WARNING! This will remove:
   - all stopped containers

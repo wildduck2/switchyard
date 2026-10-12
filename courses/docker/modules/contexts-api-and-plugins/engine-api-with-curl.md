@@ -28,7 +28,7 @@ resources:
 
 [[engine-administration]] turned on debug logging and watched `docker ps` become `GET /v1.56/containers/json`. The CLI is one client of the **Engine API**; Compose, buildx, your IDE and every SDK are others. With curl you can make the same requests: `--unix-socket` sends HTTP over the socket, and the host name in the URL is ignored, so `localhost` does.
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock http://localhost/version | jq -c '{Version, ApiVersion, MinAPIVersion, GitCommit, Os, Arch, KernelVersion}'
 {"Version":"29.8.1","ApiVersion":"1.56","MinAPIVersion":"1.40","GitCommit":"464cd50","Os":"linux","Arch":"arm64","KernelVersion":"6.12.76-linuxkit"}
 $ curl -si --unix-socket /var/run/docker.sock http://localhost/_ping
@@ -52,7 +52,7 @@ OK
 
 It answers a `HEAD` too, which is the version a liveness probe wants - the headers with no body at all. What it does not answer is the wrong verb:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' -I --unix-socket /var/run/docker.sock http://localhost/_ping
 200
 $ curl -s -o /dev/null -w '%{http_code}\n' -X POST --unix-socket /var/run/docker.sock http://localhost/_ping
@@ -65,7 +65,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' -X POST --unix-socket /var/run/docker
 
 Paths start with the API version, `/v1.56/…`. This daemon speaks every version from 1.40 to 1.56, so a script written against an older one keeps working after upgrades; a request without a version gets the newest. Outside that range:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock http://localhost/v1.99/version
 {"message":"client version 1.99 is too new. Maximum supported API version is 1.56"}
 $ curl -s --unix-socket /var/run/docker.sock http://localhost/v1.20/version
@@ -76,7 +76,7 @@ Look at those two answers again, because they are not the same shape. **Too new 
 
 Both ends of the supported range work, and so does a request with no version at all:
 
-```console
+```console runnable
 $ for v in v1.40 v1.56 ''; do
     curl -s --unix-socket /var/run/docker.sock "http://localhost/${v:+$v/}version" | jq -r .ApiVersion
   done
@@ -89,7 +89,7 @@ Note what that shows: an old version in the *path* does not make the daemon answ
 
 Pin the version in scripts, so a daemon upgrade cannot change what a response looks like. The CLI and the SDKs find a common version with the daemon by themselves; `DOCKER_API_VERSION` forces one for the CLI:
 
-```console
+```console runnable
 $ DOCKER_API_VERSION=1.41 docker version -f '{{.Client.APIVersion}} {{.Server.APIVersion}}'
 1.41 1.56
 $ DOCKER_API_VERSION=1.20 docker ps
@@ -102,7 +102,7 @@ The client reports the version it was told to speak, the server the version it s
 
 `docker run` is four requests: create, start, then, attached, the logs and a wait. Create takes the container's configuration as JSON: the same fields `docker inspect` shows under `Config`, with `HostConfig` inside for what concerns the host, such as ports and mounts.
 
-```console
+```console runnable
 $ S=/var/run/docker.sock
 $ curl -s -w '\n%{http_code}\n' --unix-socket $S -H 'Content-Type: application/json' \
     -d '{"Image":"alpine:3.22","Cmd":["sh","-c","echo hello; echo oops >&2"],"Labels":{"lab":"api"}}' \
@@ -121,7 +121,7 @@ Four codes and one body. `201` for the thing that was made, with the **full** ID
 
 Create does not pull, and it says so with a code as well as a message:
 
-```console
+```console runnable
 $ curl -s -w '\n%{http_code}\n' --unix-socket $S -H 'Content-Type: application/json' \
     -d '{"Image":"nosuch:9"}' 'http://localhost/v1.56/containers/create?name=ghostimg'
 {"message":"No such image: nosuch:9"}
@@ -134,7 +134,7 @@ Pull first, with `POST /images/create`, below.
 
 Two requests that look equally wrong, measured:
 
-```console
+```console runnable
 $ curl -s -w '\n%{http_code}\n' --unix-socket $S -H 'Content-Type: application/json' \
     -d '{"Image":"alpine:3.22","Nonsense":true}' 'http://localhost/v1.56/containers/create?name=odd1'
 {"Id":"b7199d407a10c8d622b6d2064181b1418c8c817f9ecd2f32e5f68ade91c858a0","Warnings":[]}
@@ -151,7 +151,7 @@ $ curl -s -w '\n%{http_code}\n' --unix-socket $S -H 'Content-Type: application/j
 
 And the body has to say it is JSON, which curl does not do by itself:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -d '{"Image":"alpine:3.22"}' 'http://localhost/v1.56/containers/create?name=nct'
 {"message":"unsupported Content-Type header (application/x-www-form-urlencoded): must be 'application/json'"}
 ```
@@ -174,7 +174,7 @@ Responses use HTTP status codes, with a JSON `message` on errors:
 
 Each of those is worth provoking once, so the shape of a failure is familiar before you meet it in a script. `ev` here is a running container:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' -X POST --unix-socket $S \
     http://localhost/v1.56/containers/ev/start
 304
@@ -195,7 +195,7 @@ The `304` is the one to watch for: it has no body, so a script that only reads t
 
 `304` is also narrower than it sounds. It is for a container that is *already running*; a container that has exited and is started again really does start, with a `204`, and so does stopping one that is already stopped:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' -X POST --unix-socket $S http://localhost/v1.56/containers/greeter/start
 204
 $ curl -s -o /dev/null -w '%{http_code}\n' -X POST --unix-socket $S http://localhost/v1.56/containers/greeter/stop
@@ -208,7 +208,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' -X DELETE --unix-socket $S http://loc
 
 There is no `405` anywhere in this API. Every wrong verb and every unknown path is a `404` with `{"message":"page not found"}`:
 
-```console
+```console runnable
 $ for m in PUT PATCH DELETE; do
     curl -s -o /dev/null -w "$m %{http_code}\n" -X $m --unix-socket $S http://localhost/v1.56/containers/json
   done
@@ -225,7 +225,7 @@ So `404` carries three different meanings - no such object, no such route, wrong
 
 Not every failure is a status code. This one is a `200` with an error in the body - an exec that has already run, from *Exec is three requests* below - and it is the shape to watch for whenever an endpoint streams:
 
-```console
+```console runnable
 $ curl -s -w '\n%{http_code}\n' --unix-socket $S -H 'Content-Type: application/json' \
     -d '{"Detach":false}' "http://localhost/v1.56/exec/$EID/start"
 _exec command c493baba0d5b… has already run
@@ -240,7 +240,7 @@ By the time the daemon discovers the problem it has already answered and begun s
 
 The container made above is still here, exited, and labelled - so it is something to find:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -G \
     --data-urlencode all=1 --data-urlencode 'filters={"label":["lab=api"]}' \
     http://localhost/v1.56/containers/json | jq -r '.[] | .Names[0] + " " + .State'
@@ -251,7 +251,7 @@ $ curl -s --unix-socket /var/run/docker.sock -G \
 
 A container without a TTY has two output streams, and the API sends both down one connection, in **frames**. Each frame starts with 8 bytes: the stream (1 for stdout, 2 for stderr), three zeros, and the payload's length as a 32-bit big-endian number.
 
-```console
+```console runnable
 $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/greeter/logs?stdout=1&stderr=1' | od -c
 0000000 001  \0  \0  \0  \0  \0  \0 006   h   e   l   l   o  \n 002  \0
 0000020  \0  \0  \0  \0  \0 005   o   o   p   s  \n
@@ -264,7 +264,7 @@ Read the first frame off the front: `001` is the stream, stdout; the next three 
 
 Two lines on each stream, written alternately - `echo line 1; echo "err 1" >&2; echo line 2; echo "err 2" >&2`:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/noisy/logs?stdout=1&stderr=1' | od -c
 0000000 001  \0  \0  \0  \0  \0  \0  \a   l   i   n   e       1  \n 002
 0000020  \0  \0  \0  \0  \0  \0 006   e   r   r       1  \n 002  \0  \0
@@ -274,7 +274,7 @@ $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/noisy/logs?stdout=
 
 Four frames, and **not in the order they were written**: `line 1`, `err 1`, `err 2`, `line 2`. Add `timestamps=1` and the real order is legible, because each payload then starts with the nanosecond the daemon recorded:
 
-```console
+```console runnable
 $ ... 'logs?stdout=1&stderr=1&timestamps=1' | <a reader that honours the lengths>
 stream=1  2026-10-08T15:18:39.836089133Z line 1
 stream=2  2026-10-08T15:18:39.836097758Z err 1
@@ -284,7 +284,7 @@ stream=1  2026-10-08T15:18:39.836099133Z line 2
 
 `line 2` was written at `…099133`, before `err 2` at `…102216`, and arrived after it. The reader drains the two streams in turn rather than merging them by timestamp, so **ordering holds within a stream and not across them**. With three writes to each, the same container returned all three stderr frames first and all three stdout frames after. `docker logs` inherits exactly this order, because it is reading exactly this stream:
 
-```console
+```console runnable
 $ docker logs noisy
 line 1
 err 1
@@ -304,7 +304,7 @@ The CLI's job is the demultiplexing: frame by frame it writes stream 1 to its ow
 
 Ask for one stream with `stdout=1` or `stderr=1` and the frames are still there. For a single short line `tail -c +9` skips the header - but only for a single line, and this is what it does to two:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/noisy/logs?stdout=1' | tail -c +9 | od -c
 0000000   l   i   n   e       1  \n 001  \0  \0  \0  \0  \0  \0  \a   l
 0000020   i   n   e       2  \n
@@ -336,7 +336,7 @@ Which is what the SDKs and `docker logs` do for you. A payload is not guaranteed
 
 With a TTY there is no multiplexing to undo, and no headers:
 
-```console
+```console runnable
 $ docker run -t --name tty1 alpine:3.22 sh -c 'echo tty-line'
 $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/tty1/logs?stdout=1' | od -c
 0000000   t   t   y   -   l   i   n   e  \r  \n
@@ -366,7 +366,7 @@ explain: "Byte 0 is the stream, bytes 4 to 7 the length."
 
 `docker exec` is not one call. The exec is **created** against the container, **started** on its own connection, and its result is read from a **third** endpoint - because by the time the output stops streaming, the status line has long since been sent.
 
-```console
+```console runnable
 $ EID=$(curl -s --unix-socket $S -H 'Content-Type: application/json' \
     -d '{"Cmd":["sh","-c","echo in-exec; exit 7"],"AttachStdout":true,"AttachStderr":true}' \
     http://localhost/v1.56/containers/ex1/exec | jq -r .Id)
@@ -388,7 +388,7 @@ That three-step shape is why `docker exec` has an exit status at all, and why a 
 
 `GET /containers/<id>/stats` streams a JSON object about once a second. `stream=false` returns one and closes:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/st1/stats?stream=false' | jq -r 'keys | join(", ")'
 blkio_stats, cpu_stats, id, memory_stats, name, networks, num_procs, os_type, pids_stats, precpu_stats, preread, read, storage_stats
 $ ... | jq -c '{cpu: .cpu_stats.cpu_usage.total_usage, sys: .cpu_stats.system_cpu_usage, cpus: .cpu_stats.online_cpus, mem: .memory_stats.usage, limit: .memory_stats.limit, pids: .pids_stats.current}'
@@ -399,7 +399,7 @@ Every figure there is a **counter in nanoseconds or bytes**, not a rate. There i
 
 Which makes `one-shot=true` exactly as useful, and as limited, as its name:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/st1/stats?stream=false&one-shot=true' \
     | jq -c '{precpu: .precpu_stats.cpu_usage.total_usage, precpu_sys: .precpu_stats.system_cpu_usage}'
 {"precpu":0,"precpu_sys":null}
@@ -411,7 +411,7 @@ Zero and null: there is no baseline, so there is nothing to subtract and no CPU 
 
 `POST /images/create` is `docker pull`, and the image reference goes in the query string - so the `/` and `:` in it have to be encoded, `%2F` and `%3A`. It streams JSON lines as it works:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -X POST \
     'http://localhost/v1.56/images/create?fromImage=127.0.0.1%3A5000%2Flab%2Falpine&tag=1'
 {"status":"Pulling from lab/alpine","id":"1"}
@@ -423,7 +423,7 @@ Three lines here, because every layer was already in the store; a real download 
 
 The failure is worth seeing too, because this endpoint has it both ways:
 
-```console
+```console runnable
 $ curl -s -w '\n%{http_code}\n' --unix-socket $S -X POST \
     'http://localhost/v1.56/images/create?fromImage=127.0.0.1%3A5000%2Fno%2Fsuch&tag=1'
 {"message":"failed to resolve reference \"127.0.0.1:5000/no/such:1\": 127.0.0.1:5000/no/such:1: not found"}
@@ -436,7 +436,7 @@ A reference that cannot be resolved fails **before** the stream starts, so it ge
 
 Two endpoints answer the questions a dashboard asks, and both are one request where the CLI shows a screenful:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S http://localhost/v1.56/info \
     | jq -c '{ServerVersion, Driver, CgroupVersion, NCPU, MemTotal, Containers, ContainersRunning, Images}'
 {"ServerVersion":"29.8.1","Driver":"overlayfs","CgroupVersion":"2","NCPU":4,"MemTotal":2068389888,"Containers":4,"ContainersRunning":2,"Images":3}
@@ -451,7 +451,7 @@ $ curl -s --unix-socket $S http://localhost/v1.56/system/df \
 
 `GET /events` is `docker events`: a stream of JSON objects, one per line, for every create, start, die, pull and more. It stays open unless you give `until`:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -G --data-urlencode "since=$since" --data-urlencode "until=$(date +%s)" \
     --data-urlencode 'filters={"type":["container"]}' http://localhost/v1.56/events | jq -r '.Action + " " + .Actor.Attributes.name'
 create ev
@@ -463,7 +463,7 @@ destroy ev
 
 Five events for one `docker run --rm alpine:3.22 true`, and the useful detail is in the objects rather than the names. `jq -c` on the `die`:
 
-```console
+```console runnable
 $ ... --data-urlencode 'filters={"type":["container"],"event":["die"]}' .../events | jq -c '{Type, Action, from, Actor}'
 {"Type":"container","Action":"die","from":null,"Actor":{"ID":"75cd47bafaf0…","Attributes":{"name":"evx","image":"alpine:3.22","exitCode":"0"}}}
 ```
@@ -474,7 +474,7 @@ $ ... --data-urlencode 'filters={"type":["container"],"event":["die"]}' .../even
 
 Filters compose, and the daemon checks them. A key it does not know, or a value that is not JSON, is a `400` rather than a quietly empty result:
 
-```console
+```console runnable
 $ curl -s -G --data-urlencode 'filters={"nope":["x"]}' -w '\n%{http_code}\n' --unix-socket $S \
     http://localhost/v1.56/containers/json
 {"message":"invalid filter 'nope'"}

@@ -72,7 +72,7 @@ digest-hex                      := /[0-9a-fA-F]{32,}/ ; At least 128 bit digest 
 
 Docker shows short ("familiar") names and stores full ones. Three tags of the same image, and the names `docker save` writes for them:
 
-```console
+```console runnable
 $ docker tag alpine:3.22 shop && docker tag alpine:3.22 myhost/api:1 && docker tag alpine:3.22 localhost:5000/team/api:1 && docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E 'shop|api'
 shop:latest
 myhost/api:1
@@ -90,7 +90,7 @@ localhost:5000/team/api:1
 
 What the parser refuses:
 
-```console
+```console runnable
 $ docker tag alpine:3.22 Shop:1
 error parsing reference: "Shop:1" is not a valid repository/tag: invalid reference format: repository name (library/Shop) must be lowercase
 $ docker tag alpine:3.22 shop:1.0+build.5
@@ -113,7 +113,7 @@ ok
 
 `docker rmi` of a name only removes the name while other names point to the image:
 
-```console
+```console runnable
 $ docker rmi shop myhost/api:1 localhost:5000/team/api:1 shop:1.0_build.5 shop:V1.0 shop:$(printf 'a%.0s' $(seq 128)) | sort | uniq -c
       1 Untagged: localhost:5000/team/api:1
       1 Untagged: myhost/api:1
@@ -129,7 +129,7 @@ Six `Untagged` lines and no `Deleted`: `alpine:3.22` still names the image.
 
 Release 1.4.2 of an application, with labels from build arguments, under four tags at once. `-t` can be repeated, and `-q` prints only the image ID:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ARG VERSION=dev
@@ -152,7 +152,7 @@ localhost:5000/shop-api   latest    83e89447601a
 
 One image, one ID, four names. The labels the build arguments filled in, and finding images by one:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config.Labels}}' localhost:5000/shop-api:1 | jq .
 {
   "org.opencontainers.image.revision": "3f2c1ab",
@@ -191,7 +191,7 @@ Users pick the level of change they accept; deployments pin the exact version, o
 
 `--all-tags` pushes "all tags of a local image" (from the reference):
 
-```console
+```console runnable
 $ docker push --all-tags localhost:5000/shop-api
 The push refers to repository [localhost:5000/shop-api]
 e7f75b9c3855: Pushed
@@ -224,7 +224,7 @@ $ curl -s localhost:5000/v2/shop-api/tags/list
 
 A `HEAD` request for `manifests/<tag>` returns the digest in the `Docker-Content-Digest` header without downloading anything, the cheapest way to see where a tag points. The `Accept` header asks for the OCI index:
 
-```console
+```console runnable
 $ for t in 1 1.4 1.4.2 latest; do echo "$t $(curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/shop-api/manifests/$t | grep -i docker-content-digest | tr -d '\r')"; done
 1 Docker-Content-Digest: sha256:83e89447601a399793c94386a8612c086a2f8bf50d82f74dcf2c16aadd921cb0
 1.4 Docker-Content-Digest: sha256:83e89447601a399793c94386a8612c086a2f8bf50d82f74dcf2c16aadd921cb0
@@ -234,7 +234,7 @@ latest Docker-Content-Digest: sha256:83e89447601a399793c94386a8612c086a2f8bf50d8
 
 The index behind the digest, and what the four blobs are:
 
-```console
+```console runnable
 $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/shop-api/manifests/1.4.2 | jq '{mediaType, manifests: [.manifests[] | {mediaType, platform, annotations}]}'
 {
   "mediaType": "application/vnd.oci.image.index.v1+json",
@@ -270,7 +270,7 @@ $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.o
 
 After the push, the local image knows its digest in the registry:
 
-```console
+```console runnable
 $ docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}' localhost:5000/shop-api
 localhost:5000/shop-api:1 sha256:83e89447601a399793c94386a8612c086a2f8bf50d82f74dcf2c16aadd921cb0
 localhost:5000/shop-api:1.4 sha256:83e89447601a399793c94386a8612c086a2f8bf50d82f74dcf2c16aadd921cb0
@@ -286,7 +286,7 @@ $ docker image inspect -f '{{json .RepoDigests}}' localhost:5000/shop-api:1
 
 Release 1.4.3 tags `1.4.3`, `1.4` and `1`, and not `latest`:
 
-```console
+```console runnable
 $ docker build -q --build-arg VERSION=1.4.3 --build-arg REVISION=9b7e0d4 -t localhost:5000/shop-api:1.4.3 -t localhost:5000/shop-api:1.4 -t localhost:5000/shop-api:1 .
 sha256:c220bc6bcc2520845382a08596b697ea26941b6d2e759bf3e0bbcd8e712b3ee9
 $ docker image ls --format 'table {{.Repository}}\t{{.Tag}}\t{{.ID}}' localhost:5000/shop-api
@@ -305,7 +305,7 @@ $ docker run --rm localhost:5000/shop-api:1
 - `1` and `1.4` moved to the new image; `1.4.2` and `latest` stayed.
 - `localhost:5000/shop-api` with no tag means `:latest`, and `latest` still names 1.4.2 because nobody moved it. **`latest` is the default tag, not the newest image.** Pushing again moves the tags in the registry as well:
 
-```console
+```console runnable
 $ docker push --all-tags localhost:5000/shop-api
 The push refers to repository [localhost:5000/shop-api]
 44136fa355b3: Already exists
@@ -349,7 +349,7 @@ latest Docker-Content-Digest: sha256:83e89447601a399793c94386a8612c086a2f8bf50d8
 
 With the containerd image store, a build that takes a tag from an image removes that image if no other name points to it; a build without `-t` leaves an untagged, **dangling** one:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 RUN echo one > /msg
@@ -381,7 +381,7 @@ The first `lab/app:dev` is gone: anything that still needs it has to have it by 
 
 "By pinning your images to a digest, you're guaranteed to always use the same image version, even if a publisher replaces the tag with a new image" (from the docs). A digest is the SHA-256 of the manifest (here the index) bytes, so it cannot point anywhere else. `name@digest` runs exactly the 1.4.2 image, whatever the tags say now, and a tag written next to the digest is ignored:
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/shop-api@sha256:83e89447601a399793c94386a8612c086a2f8bf50d82f74dcf2c16aadd921cb0
 1.4.2
 $ docker run --rm localhost:5000/shop-api:9.9.9@sha256:83e89447601a399793c94386a8612c086a2f8bf50d82f74dcf2c16aadd921cb0
@@ -392,7 +392,7 @@ There is no `9.9.9` tag; with a digest present, the tag is decoration. The docs'
 
 Removing the local tags and pulling by digest:
 
-```console
+```console runnable
 $ docker rmi localhost:5000/shop-api:1.4.2 localhost:5000/shop-api:latest
 Untagged: localhost:5000/shop-api:1.4.2
 Untagged: localhost:5000/shop-api:latest
@@ -430,7 +430,7 @@ Labels live in the image config, next to `Env` and `Cmd`. When a `LABEL` value i
 
 Labels are inherited, and the last value wins: "Labels included in base images (images in the `FROM` line) are inherited by your image. If a label already exists but with a different value, the most-recently-applied value overrides any previously-set value" (from the reference). `docker build --label` is applied last:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config.Labels}}' nginx:alpine
 {"maintainer":"NGINX Docker Maintainers <docker-maint@nginx.com>"}
 $ cat Dockerfile
@@ -447,7 +447,7 @@ $ docker build -q --label org.opencontainers.image.version=from-cli --label main
 
 **Annotations** carry the same keys on the manifests and the index instead of the config, where registries and tools can read them without downloading the config. `--annotation` takes an optional level (`manifest` by default, `index`, `manifest-descriptor`, `index-descriptor`):
 
-```console
+```console runnable
 $ docker buildx build -q --build-arg VERSION=1.4.3 --annotation org.opencontainers.image.version=1.4.3 --annotation index:org.opencontainers.image.revision=9b7e0d4 -t localhost:5000/shop-api:ann --push . > /dev/null; echo "exit $?"
 exit 0
 $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/shop-api/manifests/ann | jq -c '{mediaType, annotations}'
@@ -462,7 +462,7 @@ The unprefixed annotation landed on the platform manifest, the `index:` one on t
 
 The same problem on the other side: `FROM alpine:3.22` is a moving tag. "If you rebuild the image 3 months later, the same tag might point to a different version" (from the docs). The digest of the local `alpine:3.22`, and a Dockerfile pinned to it:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .RepoDigests}}' alpine:3.22
 ["alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8"]
 $ cat Dockerfile
@@ -479,7 +479,7 @@ $ docker build --no-cache --progress=plain . 2>&1 | grep -E '^#[0-9]+ \[|^#[0-9]
 
 The tag in a pinned `FROM` is not checked against the digest:
 
-```console
+```console runnable
 $ cat wrong.Dockerfile
 FROM alpine:3.21@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 RUN cat /etc/alpine-release

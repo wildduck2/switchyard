@@ -42,7 +42,7 @@ Docker itself checks no signatures. Docker Content Trust, its old signing system
 
 cosign, from the Sigstore project, makes a key pair and signs with it:
 
-```console
+```console runnable
 $ export COSIGN_PASSWORD=lab-pass
 $ cosign generate-key-pair
 Private key written to cosign.key
@@ -53,7 +53,7 @@ Public key written to cosign.pub
 
 By default cosign 3 also records every signature in Rekor, Sigstore's public transparency log. A key needs no log to be checked, and an image in a private registry has nothing to publish, so the sandbox signs with a signing configuration that lists no services:
 
-```sh
+```sh runnable
 cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json
 digest=$(crane digest localhost:5000/lab/web:1)
 cosign sign --yes --key cosign.key --signing-config offline.json -a stage=release localhost:5000/lab/web@$digest
@@ -61,7 +61,7 @@ cosign sign --yes --key cosign.key --signing-config offline.json -a stage=releas
 
 - **Sign the digest.** Given a tag, cosign says so at length, and signs the digest the tag points to at that moment anyway:
 
-  ```console
+  ```console runnable
   $ cosign sign --yes --key cosign.key --signing-config offline.json localhost:5000/lab/web:1
   WARNING: Image reference localhost:5000/lab/web:1 uses a tag, not a digest, to identify the image to sign.
       This can lead you to sign a different image than the intended one. Please use a
@@ -78,7 +78,7 @@ Signing the digest prints two words, `Signing artifact...`, and pushes the resul
 
 The signature is a manifest of its own, with the image as its `subject`: a referrer, as [[registries-and-distribution]] showed with oras. `cosign tree` is the quickest look at it:
 
-```console
+```console runnable
 $ cosign tree localhost:5000/lab/web:1
 📦 Supply Chain Security Related artifacts for an image: localhost:5000/lab/web:1
 └── 🔗 https://sigstore.dev/cosign/sign/v1 artifacts via OCI referrer: localhost:5000/lab/web@sha256:013599de…
@@ -87,7 +87,7 @@ $ cosign tree localhost:5000/lab/web:1
 
 `registry:3` serves referrers through the fallback tag `sha256-<digest>`, and the thing under that tag is an **index** listing them, not a signature:
 
-```console
+```console runnable
 $ crane ls localhost:5000/lab/web
 1
 sha256-119c1352c91d782f4517622458e07c0d76fb78abd51d659345a8db119a16af34
@@ -97,7 +97,7 @@ $ crane manifest localhost:5000/lab/web:sha256-119c1352… | jq -c '{mediaType, 
 
 One level down is the signature itself, and this is where the Sigstore media type appears:
 
-```console
+```console runnable
 $ crane manifest localhost:5000/lab/web@sha256:013599de… | jq -c '{artifactType, config: .config.mediaType, subject: .subject.digest, layers: [.layers[] | {mediaType, size}]}'
 {"artifactType":"application/vnd.dev.sigstore.bundle.v0.3+json","config":"application/vnd.oci.empty.v1+json","subject":"sha256:119c1352c91d782f4517622458e07c0d76fb78abd51d659345a8db119a16af34","layers":[{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","size":683}]}
 $ crane manifest localhost:5000/lab/web@sha256:013599de… | jq -c .annotations
@@ -108,7 +108,7 @@ $ crane manifest localhost:5000/lab/web@sha256:013599de… | jq -c .annotations
 
 Reading that bundle shows what a cosign 3 signature actually is:
 
-```console
+```console runnable
 $ crane blob localhost:5000/lab/web@sha256:767a0f30… | jq -r 'keys[]'
 dsseEnvelope
 mediaType
@@ -121,7 +121,7 @@ A signature is an in-toto statement with an **empty predicate** - the same envel
 
 One trap: `cosign triangulate` still exists, is deprecated, and names a tag that is not there.
 
-```console
+```console runnable
 $ cosign triangulate localhost:5000/lab/web:1
 Command "triangulate" is deprecated, instead you can use:
   - "oras discover" will show referring artifacts that exist
@@ -135,7 +135,7 @@ The `.sig` suffix is cosign 2's layout. A script built on `triangulate` therefor
 
 ## Verifying
 
-```console
+```console runnable
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true -a stage=release localhost:5000/lab/web:1
 WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
 
@@ -164,7 +164,7 @@ The exit codes are worth reading: cosign distinguishes "nothing is signed here" 
 
 The moved tag is worth seeing, because it is the failure the next paragraph is about:
 
-```console
+```console runnable
 $ crane tag localhost:5000/lab/web:other 1          # someone moves the tag
 $ crane digest localhost:5000/lab/web:1
 sha256:fdfba3374d76c1d0eaeca983d63838abf5ecdddead25f4466aa276d6a3099b3b
@@ -179,7 +179,7 @@ The signature did not break; the tag stopped naming the image it was made for. T
 
 A verified tag is only safe if the tag still points to the same digest when the image is pulled, and a tag can move between the two commands. Resolve the digest once, verify that, and run that:
 
-```sh
+```sh runnable
 digest=$(crane digest localhost:5000/lab/web:1)
 cosign verify --key cosign.pub --insecure-ignore-tlog=true localhost:5000/lab/web@$digest >/dev/null &&
   docker run -d localhost:5000/lab/web@$digest
@@ -201,14 +201,14 @@ explain: "Resolve the digest first, verify `app@sha256:…` and run `app@sha256:
 
 cosign also signs statements about an image, such as the VEX document from the last lesson:
 
-```sh
+```sh runnable
 cosign attest --yes --key cosign.key --signing-config offline.json --type openvex --predicate vex.json localhost:5000/lab/web@$digest
 cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type openvex localhost:5000/lab/web@$digest | jq -r .payload | base64 -d | jq .predicate
 ```
 
 `attest` wraps the document in an in-toto statement whose subject is the digest, signs it, and pushes it as another referrer. `--type` names the predicate: `openvex`, `spdxjson`, `cyclonedx`, `slsaprovenance`, `vuln`, or a URL of your own. `verify-attestation` checks the signature and prints the signed envelope, whose `payload` is base64:
 
-```console
+```console runnable
 $ cosign verify-attestation --key cosign.pub --insecure-ignore-tlog=true --type openvex localhost:5000/lab/web@$digest 2>/dev/null | jq -r .payload | base64 -d | jq -c '{_type, predicateType, subjectName: .subject[0].name, subjectDigest: .subject[0].digest.sha256[0:19]}'
 {"_type":"https://in-toto.io/Statement/v0.1","predicateType":"https://openvex.dev/ns","subjectName":"localhost:5000/lab/web","subjectDigest":"a5a8fdb3f1227caed73"}
 $ … | jq -c .predicate.statements[0]
@@ -217,7 +217,7 @@ $ … | jq -c .predicate.statements[0]
 
 The VEX document came back out of the envelope unchanged, with the image's name and digest attached to it and a signature over the whole thing. Both referrers are now on the image, and `oras discover` shows them side by side:
 
-```console
+```console runnable
 $ oras discover --plain-http --format tree localhost:5000/lab/web@$digest
 localhost:5000/lab/web@sha256:de2b36ab7b8bf9f878c272bc3e39d7d8aa7c1907dbc2b9c98cfbee3f9bf339bc
 └── application/vnd.oci.empty.v1+json
@@ -245,7 +245,7 @@ In GitHub Actions, the job needs `permissions: id-token: write`, and then `cosig
 
 Verifying means naming the identity you expect. Chainguard signs its public images this way:
 
-```console
+```console runnable
 $ cosign verify cgr.dev/chainguard/static:latest \
     --certificate-identity=https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main \
     --certificate-oidc-issuer=https://token.actions.githubusercontent.com | jq '.[0].optional | {Subject, githubWorkflowRepository, githubWorkflowSha}'
@@ -277,7 +277,7 @@ explain: "Anchor the pattern and name the workflow and branch: `^https://github\
 
 The Notary Project's Notation signs with X.509 certificates, from your own certificate authority or a KMS plugin, and verifies against a **trust store** of CA certificates and a **trust policy** that says which signers are trusted for which repositories.
 
-```console
+```console runnable
 $ notation cert generate-test --default lab.example
 $ notation sign --insecure-registry localhost:5000/lab/web@sha256:7ceb5e27…
 Successfully signed localhost:5000/lab/web@sha256:7ceb5e27…

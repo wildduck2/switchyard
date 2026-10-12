@@ -62,7 +62,7 @@ while True:
 
 It is started in the background for each transport:
 
-```sh
+```sh runnable
 python3 /root/recv.py udp 127.0.0.1:5514 /root/lab/rl/udp.log &
 python3 /root/recv.py tcp 127.0.0.1:5515 /root/lab/rl/tcp.log &
 python3 /root/recv.py unixgram /root/lab/rl/log.sock /root/lab/rl/unix.log &
@@ -76,7 +76,7 @@ On a real system, the receiver is rsyslog, syslog-ng, journald, Graylog, Fluentd
 
 Without `syslog-address`, the driver looks for a syslog daemon on the local machine, at `/dev/log`, `/var/run/syslog` or `/var/run/log` (from the source). This machine has none:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog busybox:1.37 echo hi
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: Unix syslog delivery error
 
@@ -89,7 +89,7 @@ The container was created, but could not start: its logging driver could not con
 
 With a UDP receiver on port 5514:
 
-```console
+```console runnable
 $ docker run --name s1 --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 busybox:1.37 sh -c "echo to stdout; echo to stderr >&2"
 to stdout
 to stderr
@@ -117,7 +117,7 @@ The two streams are sent separately, so they can arrive in either order, as here
 
 `syslog-format` chooses among three more formats:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt syslog-format=rfc3164 busybox:1.37 echo format rfc3164
 format rfc3164
 $ docker run --rm --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt syslog-format=rfc5424 busybox:1.37 echo format rfc5424
@@ -139,7 +139,7 @@ $ cat udp.log
 
 In the RFC 5424 lines, the fields after `<30>` are: `1` the version, the timestamp, `node1` the **daemon's** host name, `0d94a4eb249a` the APP-NAME, `51` the PROCID (dockerd again), `0d94a4eb249a` the MSGID, and `-` for no structured data. Docker puts the tag in both APP-NAME and MSGID, because (from the source) "rsyslog uses appname part of syslog message to fill in an %syslogtag% template attribute". A templated tag goes to both places:
 
-```console
+```console runnable
 $ docker run --rm --name tagme --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt syslog-format=rfc5424 --log-opt tag="{{.Name}}/{{.ImageName}}" busybox:1.37 echo tagged
 tagged
 ```
@@ -150,7 +150,7 @@ tagged
 
 Any value other than the four above fails when the container is created:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-format=json busybox:1.37 true
 docker: Error response from daemon: Invalid syslog format
 
@@ -161,7 +161,7 @@ Run 'docker run --help' for more information
 
 `syslog-facility` takes a name (`kern`, `user`, `mail`, `daemon`, `auth`, `syslog`, `lpr`, `news`, `uucp`, `cron`, `authpriv`, `ftp`, `local0` to `local7`) or a number from 0 to 23:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt syslog-facility=local0 busybox:1.37 sh -c 'echo facility local0; echo facility local0 err >&2'
 facility local0
 facility local0 err
@@ -184,7 +184,7 @@ facility 23
 
 `local0` is facility 16: 16 × 8 + 6 = 134 and 16 × 8 + 3 = 131. `kern` is 0, so the priority is the severity alone. `23` is `local7`: 184 + 6 = 190. A syslog server routes by these numbers, for example everything from `local0` to one file.
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-facility=bogus busybox:1.37 true
 docker: Error response from daemon: invalid syslog facility
 
@@ -193,7 +193,7 @@ Run 'docker run --help' for more information
 
 ### Empty lines, missing newlines and long lines
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 busybox:1.37 sh -c "echo; echo after-empty; printf no-newline"
 
 after-empty
@@ -212,7 +212,7 @@ no-newline$ od -c udp.log | head
 
 A 20,000-character line is read in 16 KiB pieces, as in the previous lesson, and each piece becomes its own syslog message:
 
-```console
+```console runnable
 $ awk "{print length(\$0)}" udp.log
 16422
 3654
@@ -224,7 +224,7 @@ Each message is the 38-character header `<30>Sep 29 21:19:57 7b4c4b6858f3[51]: `
 
 `tcp://` keeps one connection open, and messages are separated only by their newline, even in RFC 5424 format:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp://127.0.0.1:5515 busybox:1.37 sh -c "echo one; echo two"
 one
 two
@@ -238,7 +238,7 @@ $ cat tcp.log
 
 Unlike UDP, TCP must connect when the container starts. With nobody listening, the container does not start:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp://127.0.0.1:5515 busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: dial tcp 127.0.0.1:5515: connect: connection refused
 
@@ -251,7 +251,7 @@ A UDP "connection" never fails, so the second container ran even though nobody l
 
 `unix://` and `unixgram://` name a socket file on the daemon's host (stream and datagram). The file must exist when the container is created:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=unixgram:///root/lab/rl/log.sock busybox:1.37 echo over unixgram
 over unixgram
 $ cat unix.log
@@ -264,7 +264,7 @@ Run 'docker run --help' for more information
 
 And with a receiver on `/dev/log`, the default from the start of this section works:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog busybox:1.37 echo to dev log
 to dev log
 $ cat devlog.log
@@ -275,7 +275,7 @@ $ cat devlog.log
 
 `tcp+tls://` encrypts the connection. This setup creates a certificate authority, a server certificate for `127.0.0.1` and a client certificate:
 
-```console
+```console runnable
 $ openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 1 -subj "/CN=lab-ca" 2>/dev/null
 $ openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj "/CN=127.0.0.1" 2>/dev/null
 $ printf "subjectAltName=IP:127.0.0.1\n" > srv.ext; openssl x509 -req -in srv.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out srv.pem -days 1 -extfile srv.ext 2>&1
@@ -288,7 +288,7 @@ subject=CN=docker-client
 
 The receiver on port 6514 presents `srv.pem`. The daemon does not trust a CA it was not told about:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6514 busybox:1.37 echo no ca
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: tls: failed to verify certificate: x509: certificate signed by unknown authority
 
@@ -313,7 +313,7 @@ framed two
 
 `syslog-tls-skip-verify` turns verification off. The docs say "If set to `true`, TLS verification is skipped", but the driver only checks that the option is **present** (from the source: `_, skipVerify := cfg["syslog-tls-skip-verify"]`):
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6514 --log-opt syslog-tls-skip-verify=true busybox:1.37 echo skip true
 skip true
 $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6514 --log-opt syslog-tls-skip-verify=false busybox:1.37 echo skip false
@@ -332,7 +332,7 @@ None of these three had a CA, and all three connected: `=false` skips verificati
 
 A server that requires client certificates (mutual TLS) listens on port 6515. `syslog-tls-cert` and `syslog-tls-key` give the daemon one:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/root/lab/rl/tls/ca.pem busybox:1.37 echo no client cert; echo "exit $?"
 no client cert
 exit 0
@@ -346,7 +346,7 @@ $ cat mtls.log
 
 The first container started and exited 0, but the server refused the connection and `no client cert` never arrived. In TLS 1.3 the server checks the client certificate after the client considers the handshake done, so the daemon found out too late and wrote nothing to its own log. Test mutual TLS by looking at the server, not at the container. (`[tls error: …]` lines are what `recv.py` writes when a handshake fails.) A missing file fails at start:
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/root/lab/rl/tls/nope.pem busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: could not read CA certificate "/root/lab/rl/tls/nope.pem": open /root/lab/rl/tls/nope.pem: no such file or directory
 
@@ -364,7 +364,7 @@ Run 'docker run --help' for more information
 | `syslog-tls-skip-verify` | skips verification whatever its value |
 | `tag`, `labels`, `labels-regex`, `env`, `env-regex` | as in the previous lesson |
 
-```console
+```console runnable
 $ docker run --rm --log-driver syslog --log-opt syslog-address=http://127.0.0.1:5514 busybox:1.37 true
 docker: Error response from daemon: unsupported scheme: 'http'
 
@@ -416,7 +416,7 @@ explain: "To verify, remove syslog-tls-skip-verify and give syslog-tls-ca-cert."
 
 The `journald` driver writes to the systemd journal through its socket, `/run/systemd/journal/socket`. Without it:
 
-```console
+```console runnable
 $ docker run --rm --log-driver journald busybox:1.37 echo hi
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: journald is not enabled on this host
 
@@ -425,7 +425,7 @@ Run 'docker run --help' for more information
 
 This sandbox has no systemd, so a Python program, `jrecv.py`, listens on that socket in its place. For each entry it prints the fields, **sorted by name**, and keeps the raw bytes of the last one. On a systemd host, `journalctl` shows the same fields.
 
-```console
+```console runnable
 $ ls -l /run/systemd/journal/socket | cut -c1-10
 srwxr-xr-x
 $ docker run --name j1 --log-driver journald busybox:1.37 sh -c "echo to stdout; echo to stderr >&2"
@@ -472,7 +472,7 @@ SYSLOG_TIMESTAMP=2026-09-29T21:23:47.580288882Z
 
 The epoch and ordinal let a reader put lines back in order, and tell restarts apart. Starting `j1` again gives a new epoch, and the ordinal starts over:
 
-```console
+```console runnable
 $ docker start -a j1 >/dev/null
 to stderr
 $ grep -E "^(CONTAINER_LOG_EPOCH|CONTAINER_LOG_ORDINAL|MESSAGE)=" j.log
@@ -488,7 +488,7 @@ MESSAGE=to stderr
 
 On the wire, each entry is one datagram of `KEY=value` lines, in no particular order (from the spec: the journal's native protocol):
 
-```console
+```console runnable
 $ od -c j.log.raw | head -30
 0000000   P   R   I   O   R   I   T   Y   =   6  \n   M   E   S   S   A
 0000020   G   E   =   t   o       s   t   d   o   u   t  \n   S   Y   S
@@ -522,7 +522,7 @@ $ od -c j.log.raw | head -30
 
 Journal field names may contain only upper-case letters, digits and underscores, and must not start with an underscore (from the source). Docker converts attribute names to fit:
 
-```console
+```console runnable
 $ docker run --rm --name j2 --log-driver journald --label com.example.team=web --log-opt labels=com.example.team -e my-var=1 -e _hidden=2 --log-opt env=my-var,_hidden --log-opt tag="{{.Name}}/{{.ImageName}}" busybox:1.37 echo labelled
 labelled
 $ cat j.log
@@ -549,7 +549,7 @@ Lower case became upper case, `.` and `-` became `_`, and the leading `_` of `_h
 
 The 16 KiB pieces of a long line carry four `CONTAINER_PARTIAL_` fields, so a reader can join them:
 
-```console
+```console runnable
 $ docker run --rm --log-driver journald busybox:1.37 sh -c "head -c 20000 /dev/zero | tr \"\\0\" x; echo" > /dev/null
 $ grep -E "^(CONTAINER_PARTIAL|MESSAGE)" j.log
 CONTAINER_PARTIAL_ID=e335720f45d83f173304b1cf8ca3103a299fe69198c37330e1251771b553e159
@@ -580,7 +580,7 @@ sudo journalctl -b CONTAINER_NAME=webserver --all
 
 `docker logs` can read the journal itself, but only in Engine builds made with systemd's library (from the source: `//go:build linux && cgo && !static_build && journald`), such as distribution packages. This sandbox runs a static `dockerd`, so it uses the local cache instead:
 
-```console
+```console runnable
 $ docker logs j1
 to stdout
 to stderr
@@ -590,7 +590,7 @@ $ ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" j1)/ | grep -c cac
 
 journald takes only the attribute options:
 
-```console
+```console runnable
 $ docker run --rm --log-driver journald --log-opt max-size=1m busybox:1.37 true
 docker: Error response from daemon: unknown log opt 'max-size' for journald log driver
 
@@ -603,7 +603,7 @@ Rotation and retention are journald's job, in `journald.conf`.
 
 GELF, the Graylog Extended Log Format, sends each line as a JSON object, over UDP (compressed by default) or TCP. `gelfrecv.py` decompresses what arrives and prints it with its sizes: `[gzip 322 bytes, 447 bytes]` means 322 bytes on the wire and 447 bytes of JSON.
 
-```console
+```console runnable
 $ docker run --name g1 --log-driver gelf --log-opt gelf-address=udp://127.0.0.1:12201 busybox:1.37 sh -c "echo to stdout; echo to stderr >&2"
 to stdout
 to stderr
@@ -649,7 +649,7 @@ $ docker inspect -f "{{.Created}} {{.Image}}" g1
 
 `gelf-compression-type` is `gzip` by default, or `zlib` or `none`:
 
-```console
+```console runnable
 $ docker run --rm --log-driver gelf --log-opt gelf-address=udp://127.0.0.1:12201 --log-opt gelf-compression-type=zlib busybox:1.37 echo zlib
 zlib
 $ docker run --rm --log-driver gelf --log-opt gelf-address=udp://127.0.0.1:12201 --log-opt gelf-compression-type=none busybox:1.37 echo none
@@ -661,7 +661,7 @@ $ grep "^\[" g.log
 
 `gelf-compression-level` goes from `-1` to `9`. The docs say "Default value is 1 (BestSpeed)" and "Either `-1` or `0` disables compression". Only `0` does; `-1` is the compressor's own default level:
 
-```console
+```console runnable
 $ docker run --rm --log-driver gelf --log-opt gelf-address=udp://127.0.0.1:12201 --log-opt gelf-compression-type=gzip --log-opt gelf-compression-level=9 busybox:1.37 echo level nine
 level nine
 $ docker run --rm --log-driver gelf --log-opt gelf-address=udp://127.0.0.1:12201 --log-opt gelf-compression-level=0 busybox:1.37 echo level zero
@@ -682,7 +682,7 @@ Level 0 still sends gzip, but stored without compression, so 457 bytes on the wi
 
 A UDP datagram that is too large is split into **chunks** of at most 1,420 bytes, each with a 12-byte header: the magic bytes `1e 0f`, an 8-byte message ID, the chunk's number and the count. A 20,000-character line without compression:
 
-```console
+```console runnable
 $ docker run --rm --log-driver gelf --log-opt gelf-address=udp://127.0.0.1:12201 --log-opt gelf-compression-type=none busybox:1.37 sh -c "head -c 20000 /dev/zero | tr \"\\0\" x; echo" > /dev/null
 $ grep -E "^\[|short_message" g.log
 [chunk 1 of 12, id f6f456e91952b6a4, 1420 bytes]
@@ -721,7 +721,7 @@ Each 16 KiB piece is its own GELF message, with no field saying they belong toge
 
 ### Attributes, empty lines and TTYs
 
-```console
+```console runnable
 $ docker run --rm --log-driver gelf --log-opt gelf-address=udp://127.0.0.1:12201 --label team=web --label _private=yes --log-opt labels=team,_private -e REGION=eu --log-opt env=REGION --log-opt tag="{{.Name}}" --name g2 busybox:1.37 echo attributes
 attributes
 $ grep -E "\"_(team|private|REGION|tag)\"" g.log
@@ -747,7 +747,7 @@ $ grep short_message g.log
 
 Over TCP, each message is JSON followed by a null byte, and never compressed:
 
-```console
+```console runnable
 $ docker run --rm --log-driver gelf --log-opt gelf-address=tcp://127.0.0.1:12202 busybox:1.37 echo over tcp
 over tcp
 $ grep -E "^\[|short_message" gt.log
@@ -757,7 +757,7 @@ $ grep -E "^\[|short_message" gt.log
 
 `gelf-tcp-max-reconnect` (3 by default) and `gelf-tcp-reconnect-delay` (1 second) control what happens when the connection drops (from the docs). As with syslog, TCP must connect at start, and UDP never fails:
 
-```console
+```console runnable
 $ docker run --rm --log-driver gelf --log-opt gelf-address=tcp://127.0.0.1:12202 busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: gelf: cannot connect to GELF endpoint: 127.0.0.1:12202 dial tcp 127.0.0.1:12202: connect: connection refused
 
@@ -770,7 +770,7 @@ nobody listens
 
 All of these fail at creation:
 
-```console
+```console runnable
 $ docker run --rm --log-driver gelf busybox:1.37 true
 docker: Error response from daemon: gelf-address is a required parameter
 
@@ -822,7 +822,7 @@ explain: "The docs say -1 or 0 disable compression; in practice -1 compresses an
 
 The `fluentd` driver speaks Fluentd's Forward protocol: msgpack-encoded arrays over TCP or a Unix socket. By default it connects to `127.0.0.1:24224`, and without a server the container does not start, unless `fluentd-async` is set:
 
-```console
+```console runnable
 $ docker run --rm --log-driver fluentd busybox:1.37 echo nobody listens
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: dial tcp 127.0.0.1:24224: connect: connection refused
 
@@ -838,7 +838,7 @@ With `fluentd-async=true`, the daemon connects in the background and buffers lin
 
 `fluentrecv.py` decodes each message and prints its three parts: the tag, the time, the record, and the option map when there is one:
 
-```console
+```console runnable
 $ docker run --name f1 --log-driver fluentd busybox:1.37 sh -c "echo to stdout; echo to stderr >&2"
 to stderr
 to stdout
@@ -858,7 +858,7 @@ option={}
 
 `fluentd-sub-second-precision=true` sends the time as Fluentd's EventTime, seconds and nanoseconds:
 
-```console
+```console runnable
 $ docker run --rm --log-driver fluentd --log-opt fluentd-sub-second-precision=true busybox:1.37 echo precise
 precise
 $ cat f.log
@@ -869,7 +869,7 @@ option={}
 
 `fluentd-request-ack=true` (not in the docs' list) asks the server to confirm each message: the option map carries a `chunk` ID, and the server must answer with `{"ack": "<same ID>"}`, which `fluentrecv.py` does:
 
-```console
+```console runnable
 $ docker run --rm --log-driver fluentd --log-opt fluentd-request-ack=true busybox:1.37 echo acked
 acked
 $ cat f.log
@@ -880,7 +880,7 @@ option={"chunk": "EkW8agAAAACavnImyCQYGw=="}
 
 ### Tags, attributes and long lines
 
-```console
+```console runnable
 $ docker run --rm --name f2 --log-driver fluentd --log-opt tag="docker.{{.Name}}" --label team=web --log-opt labels=team -e team=from-env --log-opt env=team busybox:1.37 echo attributes
 attributes
 $ cat f.log
@@ -902,7 +902,7 @@ option={}
 
 A Unix socket works too:
 
-```console
+```console runnable
 $ docker run --rm --log-driver fluentd --log-opt fluentd-address=unix:///root/lab/rl/fluent.sock busybox:1.37 echo over a unix socket
 over a unix socket
 $ cat fu.log
@@ -915,7 +915,7 @@ option={}
 
 The docs test the driver with Fluentd's own image and a configuration that prints everything it receives:
 
-```console
+```console runnable
 $ cat test.conf
 <source>
   @type forward
@@ -942,7 +942,7 @@ $ docker logs fluentd 2>&1 | tail -4
 
 Three containers log to it:
 
-```console
+```console runnable
 $ docker run --rm --log-driver=fluentd busybox:1.37 sh -c "echo hello fluentd; echo oops >&2"
 hello fluentd
 oops
@@ -977,7 +977,7 @@ Each event prints as its time, its tag, and the record. The first container's ti
 
 Three rows disagree with the docs, and the errors show it:
 
-```console
+```console runnable
 $ docker run --rm --log-driver fluentd --log-opt fluentd-async=true --log-opt fluentd-async-reconnect-interval=500 busybox:1.37 true
 docker: Error response from daemon: invalid value for fluentd-async-reconnect-interval: time: missing unit in duration "500"
 
@@ -1002,7 +1002,7 @@ Run 'docker run --help' for more information
 
 The other errors:
 
-```console
+```console runnable
 $ docker run --rm --log-driver fluentd --log-opt fluentd-address=udp://127.0.0.1:24224 busybox:1.37 true
 docker: Error response from daemon: invalid fluentd-address (udp://127.0.0.1:24224): unsupported scheme: 'udp'
 
@@ -1048,7 +1048,7 @@ explain: "Use <match docker.**>, or ** to match everything."
 
 None of the four drivers above can be read back by Docker (journald only in some builds). Instead, the Engine keeps a second copy of every line in a local file: the **dual logging cache**. The daemon logs when it turns the cache on for a container:
 
-```console
+```console runnable
 $ docker logs s1
 to stderr
 to stdout
@@ -1078,7 +1078,7 @@ Each line goes to the driver first, then to the cache. The dashed ring buffers e
 
 The cache also keeps the attributes that syslog cannot send:
 
-```console
+```console runnable
 $ docker run -d --name c3 --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt labels=team --label team=web --log-opt tag=app busybox:1.37 sh -c "echo details; sleep 1d"
 246d3a974184d4e839b675a2cd2b170362f3b1861e48524ae9200a1572634d94
 $ docker logs --details c3
@@ -1089,7 +1089,7 @@ tag=app,team=web details
 
 The docs list four options, the `local` driver's with a `cache-` prefix: `cache-disabled`, `cache-max-size` (`20m`), `cache-max-file` (`5`) and `cache-compress` (`true`). Only the first one does anything:
 
-```console
+```console runnable
 $ docker run -d --name c1 --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt cache-max-size=1k --log-opt cache-max-file=2 --log-opt cache-compress=false busybox:1.37 sh -c "i=0; while [ \$i -lt 200 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 8b3403c8247c454e35ee56f41ef5b6677c37b9430700a45be610d3d0f30b04ee
 $ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" c1)/ | grep cached | awk "{print \$5, \$9}"
@@ -1103,7 +1103,7 @@ With `cache-max-size=1k` and two files, 200 lines should have rotated; instead o
 
 `cache-disabled` works:
 
-```console
+```console runnable
 $ docker run -d --name c2 --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt cache-disabled=true busybox:1.37 sh -c "echo not cached; sleep 1d"
 69c45b686f741c28ecd060f798b8fedcf4ac4d88df8b6504a043f3a3627fb4ce
 $ docker logs c2
@@ -1142,7 +1142,7 @@ The docs' example sets a remote driver as the default and disables the cache. Wi
 
 (`hosts` and `registry-mirrors` are this sandbox's own settings.) After a restart, the docs' step 2 runs:
 
-```console
+```console runnable
 $ docker info --format "{{.LoggingDriver}}"
 syslog
 $ docker run -d busybox:1.37 --name testlog top
@@ -1156,7 +1156,7 @@ Created "--name testlog top"
 
 The docs' command puts `--name testlog` after the image, where it becomes the command. With the options in the right place:
 
-```console
+```console runnable
 $ docker run -d --name testlog busybox:1.37 top
 acda9f1c7e5358afa5918f81e0576072e053ee14b519fac42491c7c4b4a52a60
 $ docker logs testlog
@@ -1193,7 +1193,7 @@ Every line goes through the cache wrapper in the diagram: the driver first, then
 
 A server that reads only 4 KB every 10 ms (`recv.py slow`) stands in for a slow log service, and a container writes 200,000 lines of 72 characters as fast as it can:
 
-```console
+```console runnable
 $ docker run -d --name blk --log-driver syslog --log-opt syslog-address=tcp://127.0.0.1:5516 busybox:1.37 sh -c "yes 0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz | head -n 200000; echo finished"
 a9f9e4924e2c893cb3817214cfe40d7fba3ce2a94fa54969d47f9b58bbc4f6ce
 $ docker inspect -f "{{.State.Status}}" blk
@@ -1211,7 +1211,7 @@ Five seconds later the container is still running: in the default blocking mode,
 
 Then the server dies. In this run:
 
-```console
+```console runnable
 $ docker inspect -f "{{.State.Status}}" blk
 exited
 $ docker logs blk | wc -l
@@ -1235,7 +1235,7 @@ Timing changes the details: in another run, the container was still running thre
 
 The same container, with `mode=non-blocking` and a 1 MB buffer:
 
-```console
+```console runnable
 $ docker run -d --name nb --log-driver syslog --log-opt syslog-address=tcp://127.0.0.1:5517 --log-opt mode=non-blocking --log-opt max-buffer-size=1m busybox:1.37 sh -c "yes 0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz | head -n 200000; echo finished"
 c4ce7f4766e6131601a5760b2e3763a0fe8c96ea0eb50d5e9aeb4ec6dbc63ebd
 $ docker inspect -f "{{.State.Status}} {{.State.ExitCode}}" nb

@@ -51,7 +51,7 @@ resources:
 
 Three commands answer "what is using this machine?": `docker stats` for CPU, memory, network, disk I/O and PIDs right now, `docker top` for the processes behind them, and `docker system df` with `docker ps -s` for disk space. All output below comes from the lab node: Docker 29.8.1 on a Linux VM with cgroup v2.
 
-```console
+```console runnable
 $ docker info --format '{{.NCPU}} CPUs, {{.MemTotal}} bytes of memory'
 4 CPUs, 2068389888 bytes of memory
 ```
@@ -62,7 +62,7 @@ Keep those two numbers in mind: 4 CPUs, and 2068389888 bytes, which is 1.926 GiB
 
 Four containers from `busybox:1.37`: one asleep, one spinning in a busy loop with a limit of half a CPU, one with two busy loops, and one with a memory limit of 64 MiB that writes 20 MB into `/dev/shm`:
 
-```console
+```console runnable
 $ docker run -d --name idle busybox:1.37 sleep 1d
 15fcb326607d478eb5e469ce964f5537d02f8fbc86242da296ba96b03c07237a
 $ docker run -d --name hog --cpus 0.5 busybox:1.37 sh -c 'while true; do :; done'
@@ -75,7 +75,7 @@ $ docker run -d --name capped -m 64m busybox:1.37 sh -c 'dd if=/dev/zero of=/dev
 
 `--no-stream` prints one table and exits. Without names it covers every running container, newest first, the order `docker ps` uses:
 
-```console
+```console runnable
 $ docker stats --no-stream
 CONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O   PIDS
 798308a5fc50   capped    0.00%     20.63MiB / 64MiB    32.24%    838B / 126B     0B / 0B     1
@@ -118,7 +118,7 @@ cpuPercent = (cpuDelta / systemDelta) * onlineCPUs * 100.0
 
 The limit and its effect are in the container's cgroup:
 
-```console
+```console runnable
 $ cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' hog)/cpu.max
 50000 100000
 $ cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' hog)/cpu.stat
@@ -139,7 +139,7 @@ burst_usec 0
 
 `capped` shows `20.63MiB / 64MiB` and `32.24%`. Its cgroup:
 
-```console
+```console runnable
 $ cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' capped)/memory.max
 67108864
 $ grep -E '^(anon|file|shmem|inactive_file|active_file) ' /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' capped)/memory.stat
@@ -165,7 +165,7 @@ $ cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' capped)/memory.current
 
 A web server and a client on a user-defined network. The client downloads a 5 MiB file:
 
-```console
+```console runnable
 $ docker network create statsnet
 5a51004bd0ad0210584604ab95336e6f41bc4d79843deb4cdaab5f5fbb2dbd05
 $ docker run -d --name srv --network statsnet busybox:1.37 sh -c 'mkdir /www && dd if=/dev/zero of=/www/big bs=1M count=5 2>/dev/null && httpd -f -p 80 -h /www'
@@ -187,7 +187,7 @@ The first number is **received**, the second **sent**: the client received 5.25 
 
 Docker counts the interfaces it created for the container's networks. `--network none` gets none (only loopback), and `--network host` uses the host's own, so both show zeros:
 
-```console
+```console runnable
 $ docker run -d --name nonet --network none busybox:1.37 sleep 1d
 b55250be0efec327a61ac61071e47ca02894cb6d204356862d724a861384cd4a
 $ docker run -d --name hostnet --network host busybox:1.37 sleep 1d
@@ -200,7 +200,7 @@ hostnet   0B / 0B
 
 `hostnet`'s traffic is real, but it goes through the host's own interfaces and is counted there. With two networks, the column is the sum of all interfaces. The stats API, which the next lesson covers, has them one by one:
 
-```console
+```console runnable
 $ docker network connect bridge client
 $ docker exec client wget -q -O /dev/null http://srv/big
 $ docker stats --no-stream --format 'table {{.Name}}\t{{.NetIO}}' client
@@ -217,7 +217,7 @@ $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/containers/client
 
 `dd` writes 50 MiB into the container's filesystem, and `conv=fsync` makes it wait until the data is on disk:
 
-```console
+```console runnable
 $ docker run -d --name disk busybox:1.37 sh -c 'dd if=/dev/zero of=/data.bin bs=1M count=50 conv=fsync 2>/dev/null; sleep 1d'
 31648decf1038d4b1c52bdcad9ec6fd64d5273ea005460945914deabdfcbad4b
 $ docker stats --no-stream --format 'table {{.Name}}\t{{.BlockIO}}' disk
@@ -238,7 +238,7 @@ The first number is **read**, the second **written**. The reference's "written t
 
 Writes count when they reach the disk, not when the app makes them. The same `dd` without `fsync`:
 
-```console
+```console runnable
 $ docker run -d --name nosync busybox:1.37 sh -c 'dd if=/dev/zero of=/data.bin bs=1M count=50 2>/dev/null; sleep 1d'
 e8fcb93e587215732cd27161668983fe26363210496505719caa3ab3906a9f62
 $ docker stats --no-stream --format 'table {{.Name}}\t{{.BlockIO}}' nosync
@@ -255,7 +255,7 @@ The second reading was taken 30 seconds after the first. `dd` had finished long 
 
 `PIDS` is `pids.current` of the cgroup: every process **and** every thread. A Go program such as the registry is one process with several threads:
 
-```console
+```console runnable
 $ docker run -d --name reg registry:3
 073db74350cb37dcd751f780cf58b120888e5a7f38e2d4304cac87c27ed46e92
 $ docker run -d --name kids busybox:1.37 sh -c 'for i in 1 2 3 4 5; do sleep 1d & done; wait'
@@ -281,7 +281,7 @@ Both show 6. `reg` is one process with 6 threads (`NLWP`, the number of light-we
 
 `docker exec` processes join the same cgroup and count too:
 
-```console
+```console runnable
 $ docker exec -d kids sleep 300
 $ docker exec -d kids sleep 300
 $ docker stats --no-stream --format 'table {{.Name}}\t{{.PIDs}}' kids
@@ -297,7 +297,7 @@ That is also what `--pids-limit` caps.
 
 Names or IDs select containers, and the table keeps the order you gave. `--no-trunc` prints the whole ID:
 
-```console
+```console runnable
 $ docker stats --no-stream hog two
 CONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O   PIDS
 1656ab95f794   hog       49.25%    612KiB / 1.926GiB   0.03%     1.03kB / 126B   0B / 0B     1
@@ -309,7 +309,7 @@ CONTAINER ID                                                       NAME      CPU
 
 `.Container` is the placeholder for what **you typed**, `.Name` the name and `.ID` the short ID:
 
-```console
+```console runnable
 $ docker stats --no-stream --format '{{.Container}} | {{.Name}} | {{.ID}}' hog $(docker inspect -f '{{.Id}}' two | cut -c1-12)
 hog | hog | 1656ab95f794
 7e00d79e6e50 | two | 7e00d79e6e50
@@ -317,7 +317,7 @@ hog | hog | 1656ab95f794
 
 The placeholders are `.Container`, `.Name`, `.ID`, `.CPUPerc`, `.MemUsage`, `.MemPerc`, `.NetIO`, `.BlockIO` and `.PIDs`. `--format json` and `{{json .}}` print the same line per container, every value a string:
 
-```console
+```console runnable
 $ docker stats --no-stream --format json capped
 {"BlockIO":"0B / 0B","CPUPerc":"0.00%","Container":"capped","ID":"798308a5fc50","MemPerc":"32.24%","MemUsage":"20.63MiB / 64MiB","Name":"capped","NetIO":"908B / 126B","PIDs":"1"}
 $ docker stats --no-stream --format '{{json .}}' capped
@@ -326,7 +326,7 @@ $ docker stats --no-stream --format '{{json .}}' capped
 
 A format starting with `table` gets a header row and aligned columns; without it, one plain line per container. `\t` and `\n` in the format become a tab and a newline:
 
-```console
+```console runnable
 $ docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.PIDs}}'
 NAME      CPU %     MEM USAGE / LIMIT   MEM %     PIDS
 capped    0.00%     20.63MiB / 64MiB    32.24%    1
@@ -342,7 +342,7 @@ idle: 0.00%
 
 A default of your own goes in `statsFormat` in the CLI's `config.json`. `--format` still wins, and `--format table` brings back the built-in table:
 
-```console
+```console runnable
 $ mkdir -p /root/cfg && printf '%s\n' '{"statsFormat": "table {{.Name}}\\t{{.MemUsage}}\\t{{.PIDs}}"}' > /root/cfg/config.json && cat /root/cfg/config.json
 {"statsFormat": "table {{.Name}}\\t{{.MemUsage}}\\t{{.PIDs}}"}
 $ DOCKER_CONFIG=/root/cfg docker stats --no-stream kids reg
@@ -364,7 +364,7 @@ kids 8
 
 "You can specify a stopped container but stopped containers do not return any data" (from the reference). What it prints is zeros:
 
-```console
+```console runnable
 $ docker stop -t 1 idle
 idle
 $ docker stats --no-stream idle
@@ -374,7 +374,7 @@ CONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT   MEM %     NET I/O   BLOCK
 
 The daemon answers for a container that is not running with only its ID and name (from the source, `daemon/stats.go`), and every number defaults to 0. `--all` adds stopped and created containers to the list; `fresh` below was only created. A paused container is still running, frozen: its memory stays in use and its CPU stops.
 
-```console
+```console runnable
 $ docker create --name fresh busybox:1.37 true
 499f7557b2609d3563206549f2f6a932af65a9d93d63749a2bc3a6959ecefd7e
 $ docker pause hog
@@ -395,7 +395,7 @@ hog
 
 A name that does not exist fails the whole command, and the containers that do exist are not printed either:
 
-```console
+```console runnable
 $ docker stats --no-stream nosuch; echo "exit=$?"
 Error response from daemon: No such container: nosuch
 exit=1
@@ -408,7 +408,7 @@ exit=1
 
 Without `--no-stream`, `docker stats` keeps running until Ctrl-C. `timeout -s INT` sends that Ctrl-C after a few seconds, and `cat -v` makes the terminal codes visible (`^[` is the escape character):
 
-```console
+```console runnable
 $ timeout -s INT 3 docker stats --format '{{.Name}} {{.CPUPerc}}' hog two | cat -v; echo
 ^[[Hhog 0.02%^[[K
 two 148.00%^[[K
@@ -426,7 +426,7 @@ Every frame starts with `^[[H`, cursor to the top left, ends each line with `^[[
 
 The frames come in pairs. The CLI redraws every 500 ms (`time.NewTicker(500 * time.Millisecond)`, from the source), and the daemon sends a new reading once a second. Five seconds of `hog`, counting repeats:
 
-```console
+```console runnable
 $ timeout -s INT 5 docker stats --format '{{.CPUPerc}}' hog | tr -d '\033' | grep -o '[0-9.]*%' | uniq -c
       2 0.03%
       2 49.61%
@@ -439,7 +439,7 @@ $ timeout -s INT 5 docker stats --format '{{.CPUPerc}}' hog | tr -d '\033' | gre
 
 The default table streams the same way:
 
-```console
+```console runnable
 $ timeout -s INT 2 docker stats hog | cat -v | head -n 2
 ^[[HCONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O   PIDS^[[K
 7def0a1332fd   hog       0.05%     608KiB / 1.926GiB   0.03%     1.06kB / 126B   0B / 0B     1^[[K
@@ -447,7 +447,7 @@ $ timeout -s INT 2 docker stats hog | cat -v | head -n 2
 
 A stopped container named on the command line streams zeros:
 
-```console
+```console runnable
 $ docker stop -t 1 idle
 idle
 $ timeout -s INT 4 docker stats --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}} {{.PIDs}}' idle | cat -v | tail -n 3; echo
@@ -458,13 +458,13 @@ $ timeout -s INT 4 docker stats --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}} {
 
 Without names, the stream follows the daemon's events: a container that starts is added, and one that stops (the `die` event) is dropped. With `--all`, the stream adds containers when they are created and drops them only when they are removed (`destroy`), so stopped ones stay. This run started `docker stats --format '{{.Name}}'` in the background for 7 seconds, started a container `late` after 2 seconds, and stopped `kids` 2 seconds later:
 
-```bash
+```bash runnable
 (timeout -s INT 7 docker stats --format '{{.Name}}' > /root/follow.txt &) ; sleep 2; docker run -d --name late busybox:1.37 sleep 1d; sleep 2; docker stop -t 1 kids; sleep 3
 ```
 
 Each distinct frame, with the escape codes removed:
 
-```console
+```console runnable
 $ sed 's/\x1b\[[HKJ]//g' /root/follow.txt | awk 'NF{frame=frame" "$0; next} {if (frame!=last) print "frame:"frame; last=frame; frame=""}'
 frame: kids
 frame: kids --
@@ -538,13 +538,13 @@ explain: "`--no-stream` avoids it: the daemon waits for a second reading before 
 
 `docker top` lists a container's processes. With no options it runs `ps -ef`:
 
-```bash
+```bash runnable
 docker run -d --name web nginx:1.29-alpine
 docker run -d --name kids busybox:1.37 sh -c 'for i in 1 2 3; do sleep 1d & done; wait'
 docker run -d --name reg registry:3
 ```
 
-```console
+```console runnable
 $ docker top web
 UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
 root                4241                4216                0                   15:53               ?                   00:00:00            nginx: master process nginx -g daemon off;
@@ -572,7 +572,7 @@ The two lists are the same processes seen from two places:
 
 Any `ps` options after the container name replace `-ef`. `-o` picks columns; `aux` is the BSD-style list with `%CPU`, `%MEM`, `VSZ` and `RSS` (memory in KiB):
 
-```console
+```console runnable
 $ docker top web -o pid,ppid,user,rss,vsz,etime,args
 PID                 PPID                USER                RSS                 VSZ                 ELAPSED             COMMAND
 4241                4216                root                6012                10144               00:02               nginx: master process nginx -g daemon off;
@@ -595,7 +595,7 @@ The daemon asks containerd for the PIDs of the container, then runs `ps` **on th
 
 **1. It needs no `ps` in the image.** A `scratch` image holding nothing but busybox's binary, named `/sleep` (busybox acts as the tool it is named after):
 
-```console
+```console runnable
 $ cat /root/scr/Dockerfile
 FROM busybox:1.37 AS b
 FROM scratch
@@ -610,7 +610,7 @@ exit=255
 
 The file is there. The binary in `busybox:1.37` is linked against glibc, though, and a `scratch` image has no dynamic loader to start it; the kernel reports the missing loader as "no such file or directory". `busybox:1.37-musl` has a static binary:
 
-```console
+```console runnable
 $ sed -i 's/busybox:1.37 AS/busybox:1.37-musl AS/' /root/scr/Dockerfile && head -n 1 /root/scr/Dockerfile
 FROM busybox:1.37-musl AS b
 $ docker build -q -t lab/scratch-sleep /root/scr
@@ -630,7 +630,7 @@ PID                 USER                RSS                 COMMAND
 
 **2. The output needs a `PID` column.** Without a column titled exactly `PID`, the daemon cannot tell which lines belong to the container. Renaming another column to `PID` is refused up front; only `pid=PID` passes:
 
-```console
+```console runnable
 $ docker top kids -o ppid,args
 Error response from daemon: Couldn't find PID field in ps output
 $ docker top kids -o pid=ID,args
@@ -647,7 +647,7 @@ PID                 COMMAND
 
 **3. Some options cannot run with `-q`, and the retry has no PIDs.** `ps` refuses to sort or draw a tree in quick-pid mode:
 
-```console
+```console runnable
 $ ps -o pid,args --sort=-rss -q1
 q/-q,--quick-pid cannot be used together with sort options.
 $ ps f -o pid,ppid,args -q1
@@ -656,7 +656,7 @@ q/-q/--quick-pid cannot be used together with forest type listings.
 
 When the first `ps` fails, the daemon runs it again without `-q` and filters the result. Without PIDs, `ps` falls back to its default selection. In the standard syntax, that is processes of its own user on its own terminal: the daemon's `ps` runs as root with no terminal, so it gets root's processes that have none. With a BSD option such as `f`, the default is the user's processes that **do** have a terminal, and a container's processes have none:
 
-```console
+```console runnable
 $ docker top web -o pid,user,rss,args --sort=-rss
 PID                 USER                RSS                 COMMAND
 5548                root                6044                nginx: master process nginx -g daemon off;
@@ -684,7 +684,7 @@ The first sorted list lost the four workers, which run as user 101, without an e
 
 **4. Errors are `ps`'s own.** An option `ps` does not know comes back with its message:
 
-```console
+```console runnable
 $ docker top kids --bogus
 Error response from daemon: ps: error: unknown gnu long option
 $ docker top kids -o pid,args -- extra
@@ -695,7 +695,7 @@ Error response from daemon: ps: error: garbage option
 
 `NLWP` counts a process's threads, and `-L` (or `-eLf`) prints one line per thread, each with its thread ID in `LWP`. With the BSD option `m`, threads follow their process as lines with `-` in the `PID` column; the daemon keeps them because they come right after a line it kept:
 
-```console
+```console runnable
 $ docker top reg -o pid,nlwp,args
 PID                 NLWP                COMMAND
 4384                6                   registry serve /etc/distribution/config.yml
@@ -720,7 +720,7 @@ PID                 TID                 COMMAND
 
 ### Users, exec, pause and events
 
-```console
+```console runnable
 $ docker run -d --name u1 -u 405 busybox:1.37 sleep 1d
 cb0f50bc508381c924f1eb7f7d825fa943b44c1748497424d9bd714ecfda0254
 $ docker run -d --name u2 -u 1234 busybox:1.37 sleep 1d
@@ -741,7 +741,7 @@ UID 405 is `guest` in the **host's** `/etc/passwd` (an Alpine system user), so `
 
 A `docker exec` process belongs to the container and is listed. Its parent is the container's shim, like the main process's, not the container's PID 1:
 
-```console
+```console runnable
 $ docker run -d --name shimcheck busybox:1.37 sleep 1d
 c972afb38a611f8ad49ee31e7b4bca39883f71108ce8e3d954704c2620def3b2
 $ docker exec -d shimcheck sleep 300
@@ -763,7 +763,7 @@ PID   PPID  COMMAND
 
 A paused container still has its processes, and `docker top` still lists them; `STAT` does not show the freeze. Each `docker top` that succeeds is recorded as a `top` event, and one that fails is not. `--until` one second ahead includes the current second, as *The events stream* showed:
 
-```console
+```console runnable
 $ docker run -d --name topper busybox:1.37 sh -c 'sleep 1d & wait'
 414b4f575ea294f9398a4965e1d1f79b68ba3bf28bdc2f730d30d31d2438facf
 $ docker top topper -o pid,args
@@ -793,7 +793,7 @@ Two `top` events for three calls: the one without a `PID` column left no trace. 
 
 A container that is not running, and one that does not exist:
 
-```console
+```console runnable
 $ docker stop -t 1 bare
 bare
 $ docker top bare; echo "exit=$?"
@@ -833,7 +833,7 @@ explain: That is also why the PIDs are the host's and the user names come from t
 
 `docker system df` sums up the disk space of the four things Docker stores. Before the lab, the node has four images and nothing else:
 
-```console
+```console runnable
 $ docker images
 IMAGE               ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22         5291449c3df7       13.4MB         4.21MB
@@ -850,7 +850,7 @@ Build Cache     0         0         0B        0B
 
 Now a running nginx, a stopped container that wrote 20 MB into its own filesystem, a registry (its image declares a `VOLUME`, so it gets an anonymous volume), a named volume with 8 MB and no container, and a small build:
 
-```console
+```console runnable
 $ docker run -d --name web nginx:1.29-alpine
 9896058c79132f73cf6c6675c52a592395ed4bdc74faaa62e25f7a933b088fe8
 $ docker run --name fat alpine:3.22 sh -c 'head -c 20000000 /dev/urandom > /blob'
@@ -879,7 +879,7 @@ RUN echo second > /s
 
 `TOTAL` counts objects, `ACTIVE` those in use, `SIZE` their disk space and `RECLAIMABLE` the part that is not in use, with its share of `SIZE` rounded down. `-v` lists every object behind the four rows:
 
-```console
+```console runnable
 $ docker system df -v
 Images space usage:
 
@@ -925,7 +925,7 @@ Row by row, with the verbose tables as the working:
 
 **Local Volumes.** `LINKS` is the number of containers, running or stopped, that use a volume. `ACTIVE` counts volumes with at least one. The anonymous volume belongs to `reg` and is empty so far; `data` has 8 MB and no container, so all 8 MB is reclaimable. Sizes are powers of 1000; `du` counts in 1024s and says 7.6M for the same 8000000 bytes:
 
-```console
+```console runnable
 $ docker volume inspect -f '{{.Mountpoint}}' data
 /var/lib/docker/volumes/data/_data
 $ du -sh /var/lib/docker/volumes/data/_data
@@ -940,7 +940,7 @@ $ du -sh /var/lib/docker/volumes/data/_data
 
 `docker ps -s` (`--size`) adds a `SIZE` column: "The "size" information shows the amount of data (on disk) that is used for the _writable_ layer of each container. The "virtual size" is the total amount of disk-space used for the read-only _image_ data used by the container and the writable layer." (from the reference)
 
-```console
+```console runnable
 $ docker ps -a -s
 CONTAINER ID   IMAGE               COMMAND                  CREATED         STATUS                    PORTS      NAMES     SIZE
 8bd4126165ed   registry:3          "/entrypoint.sh /etc…"   1 second ago    Up Less than a second     5000/tcp   reg       20.5kB (virtual 63MB)
@@ -968,7 +968,7 @@ $ docker inspect --size -f '{{.Name}} rw={{.SizeRw}} rootfs={{.SizeRootFs}}' fat
 
 The summary has four placeholders per row, `.Type`, `.TotalCount`, `.Active`, `.Size` and `.Reclaimable`, and the same `table`, `json` and template forms as everywhere else. `raw` prints each row as `key: value` lines:
 
-```console
+```console runnable
 $ docker system df --format json
 {"Active":"3","Reclaimable":"12.16MB (6%)","Size":"200.7MB","TotalCount":"5","Type":"Images"}
 {"Active":"2","Reclaimable":"20MB (99%)","Size":"20.11MB","TotalCount":"3","Type":"Containers"}
@@ -1013,7 +1013,7 @@ reclaimable: 12.29kB
 
 "The format option has no effect when the `--verbose` option is used" (from the reference). It does: with `-v`, `json` prints one document with four lists, `Images`, `Containers`, `Volumes` and `BuildCache`, whose items have the fields of `docker images`, `docker ps`, `docker volume ls` and `docker buildx du`:
 
-```console
+```console runnable
 $ docker system df -v --format json | jq -c 'keys, (.Images | length), .Volumes[0]'
 ["BuildCache","Containers","Images","Volumes"]
 5
@@ -1022,7 +1022,7 @@ $ docker system df -v --format json | jq -c 'keys, (.Images | length), .Volumes[
 
 A template runs over the same four lists. To put each item on its own line, the usual Go way, `{{"\n"}}`, breaks:
 
-```console
+```console runnable
 $ docker system df -v --format '{{range .Volumes}}{{.Name}} {{.Links}} {{.Size}}{{"\n"}}{{end}}'
 template parsing error: template: :1: unterminated quoted string
 ```
@@ -1033,7 +1033,7 @@ The CLI replaces every `\t` and `\n` in a format with a real tab and newline **b
 
 `docker system df` is one call to `GET /system/df`. The reply carries each type twice, in the older top-level lists and in the newer `…Usage` objects with the totals, and `?type=` asks for one type only:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/system/df' | jq -c 'keys'
 ["BuildCache","BuildCacheUsage","ContainerUsage","Containers","ImageUsage","Images","LayersSize","VolumeUsage","Volumes"]
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/system/df?type=volume' | jq -c '.VolumeUsage // .Volumes | del(.Items)'
@@ -1044,7 +1044,7 @@ $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/system/df?type=vo
 
 Remove the stopped `fat`, and `alpine` has no container left:
 
-```console
+```console runnable
 $ docker rm fat
 fat
 $ docker system df --format 'table {{.Type}}\t{{.TotalCount}}\t{{.Active}}\t{{.Size}}\t{{.Reclaimable}}'
@@ -1057,7 +1057,7 @@ Build Cache     5         0         10.16MB   12.29kB
 
 `Images` has 2 active now, and reclaimable grew by only 88 kB. The verbose lists show why, with a template per list, the newline written as `\n` or `{{println}}`:
 
-```console
+```console runnable
 $ docker system df -v --format '{{range .Images}}{{.Repository}}:{{.Tag}} {{.Size}} {{.SharedSize}} {{.UniqueSize}} {{.Containers}}\n{{end}}'
 lab/cache:latest 19.3MB 13.33MB 6.02MB 0
 registry:3 82.4MB 0B 82.41MB 1
@@ -1082,7 +1082,7 @@ s741rcfsxzz349q0y5hjdhmpm regular 6.01MB true mount / from exec /bin/sh -c head 
 
 With `fat` gone, `docker ps` has two containers. `--size=false` stops the automatic size request, so `.Size` prints `0B`, and `-q` prints IDs only, ignoring `-s`:
 
-```console
+```console runnable
 $ docker ps -a --size=false --format '{{.Names}} [{{.Size}}]'
 reg [0B]
 web [0B]
@@ -1093,7 +1093,7 @@ $ docker ps -q -s
 
 Removing `lab/cache` moves the shared data into `alpine`:
 
-```console
+```console runnable
 $ docker rmi lab/cache
 Untagged: lab/cache:latest
 Deleted: sha256:23d3a813feb5594d370d09f31a07e4ca31dd711c541da91967eef331be13b5d8
@@ -1113,7 +1113,7 @@ $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/system/df?type=im
 
 `alpine` is now 13.42 MB unique, and `Images` reclaimable is 13.42 + 6.144 = 19.56 MB (`Reclaimable` 19559002 in the API, `LayersSize` the 194.7 MB total). The build cache changed too: the two `RUN` records no longer belong to any image, so 6.036 MB of it became reclaimable, and a prune takes exactly that:
 
-```console
+```console runnable
 $ docker builder prune -f
 ID						RECLAIMABLE	SIZE		LAST ACCESSED
 l9gw6nxgz9z6d7ml1z4752nar*              	true 		4.096kB   	56 seconds ago
@@ -1130,7 +1130,7 @@ Build Cache 1 4.123MB 0B
 
 The `alpine` layer's record stays, shared with the `alpine:3.22` image. Once every container and volume is gone, almost everything is reclaimable, and 99% is 194.6 MB of 194.7 MB rounded down:
 
-```console
+```console runnable
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          4         0         194.7MB   194.6MB (99%)

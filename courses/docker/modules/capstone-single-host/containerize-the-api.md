@@ -116,7 +116,7 @@ A note on `http.server`: it is ideal for a capstone because it needs nothing ins
 
 ## Lint and build
 
-```console
+```console runnable
 $ cd /root/lab/m12/api
 $ docker build --check .
 Check complete, no warnings found.
@@ -141,7 +141,7 @@ Two details in that output are worth noticing. `docker.io/capstone/api:1.0.0` is
 
 A property you have not seen is a property you do not have. Most of them can be read off the image before anything runs, which is also how a registry or an admission controller would see it:
 
-```console
+```console runnable
 $ docker image inspect capstone/api:1.0.0 --format '{{"User:        "}}{{.Config.User}}
 {{"WorkingDir:  "}}{{.Config.WorkingDir}}
 {{"Cmd:         "}}{{json .Config.Cmd}}
@@ -162,7 +162,7 @@ StopSignal:
 
 The healthcheck comes out as the daemon stores it:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config.Healthcheck}}' capstone/api:1.0.0 | jq .
 {
   "Test": [
@@ -184,7 +184,7 @@ $ docker image inspect -f '{{.Config.Healthcheck.StartInterval}}' capstone/api:1
 
 The numeric user is the one property a machine can judge from here:
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Config.User}}' capstone/api:1.0.0 | grep -Eq '^[1-9][0-9]*(:[0-9]+)?$' && echo non-root
 non-root
 $ docker image inspect -f '{{.Config.User}}' capstone/api:named
@@ -197,7 +197,7 @@ The second image is the same Dockerfile with `USER app`. Inside, the two are ide
 
 Then run it and check what only running can show:
 
-```console
+```console runnable
 $ docker run -d --name api-solo -p 8000:8000 capstone/api:1.0.0
 $ docker inspect -f '{{.State.Health.Status}}' api-solo
 healthy
@@ -223,7 +223,7 @@ Healthy within two seconds, no secret yet (Compose provides it), a clean `503` w
 
 Three of those deserve the detail:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .State.Health}}' api-solo | jq -c '{Status, FailingStreak, log: (.Log|length), firstExit: .Log[0].ExitCode, firstOut: .Log[0].Output}'
 {"Status":"healthy","FailingStreak":0,"log":1,"firstExit":0,"firstOut":""}
 $ docker exec api-solo ls -l /app
@@ -256,7 +256,7 @@ pattern: '^docker (container )?inspect (-f|--format)[ =](''|")\{\{ ?\.State\.Hea
 
 Write the same API the easy way - `chown -R`, a named user, `curl` for the healthcheck, a shell-form command - and `docker build --check` has exactly one thing to say:
 
-```console
+```console runnable
 $ docker build --check -f Dockerfile.bad .
 Check complete, 1 warning has been found!
 
@@ -272,7 +272,7 @@ Dockerfile.bad:9
 
 One warning, for the `CMD`. The checks say nothing about `chown -R app /app`, nothing about `USER app`, and nothing about a healthcheck that calls a program the image does not contain - those are not Dockerfile mistakes it can see. They show up when it runs:
 
-```console
+```console runnable
 $ docker inspect -f '{{.State.Health.Status}}' api-bad
 starting
 $ docker inspect -f '{{(index .State.Health.Log 0).Output}}' api-bad

@@ -47,7 +47,7 @@ resources:
 
 All three ways in one file:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 RUN echo "shell form: HOME=$HOME" && echo "second command"
@@ -55,7 +55,7 @@ RUN ["echo", "exec form: HOME=$HOME"]
 RUN ["sh", "-c", "echo exec form through sh: HOME=$HOME"]
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain -t run:forms . 2>&1 | grep -E '^#[5-8] '
 #5 [2/4] RUN echo "shell form: HOME=$HOME" && echo "second command"
 #5 0.092 shell form: HOME=/root
@@ -85,7 +85,7 @@ $ docker build --progress=plain -t run:forms . 2>&1 | grep -E '^#[5-8] '
 
 Single quotes are not JSON:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t run:quotes . 2>&1 | tail -2
 FROM alpine:3.22
 RUN ['echo', 'single quotes']
@@ -97,7 +97,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c ['echo', 'single qu
 
 ### What a RUN step sees
 
-```console
+```console runnable
 $ docker build --progress=plain -t run:env . 2>&1 | grep -E '^#6 [0-9]'
 #6 0.061 uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 #6 0.061 /srv
@@ -115,7 +115,7 @@ $ docker build --progress=plain -t run:env . 2>&1 | grep -E '^#6 [0-9]'
 
 ### A failing step
 
-```console
+```console runnable
 $ docker build --progress=plain -t run:fail . > build.log 2>&1; echo "exit $?"; grep -E '^#5|^ERROR' build.log; docker image ls run -q | wc -l
 exit 1
 #5 [2/2] RUN echo before && false && echo after
@@ -139,7 +139,7 @@ RUN head -c 20000000 /dev/urandom > /big
 RUN rm /big
 ```
 
-```console
+```console runnable
 $ docker build -q -t run:two-steps . >/dev/null; printf 'FROM alpine:3.22\nRUN head -c 20000000 /dev/urandom > /big && rm /big\n' | docker build -q -t run:one-step - >/dev/null; docker image ls run --format '{{.Tag}} {{.Size}} {{.ID}}' | grep step
 one-step 13.3MB 2b08d549ce8e
 two-steps 53.3MB 6eedcf11077b
@@ -148,7 +148,7 @@ two-steps 53.3MB 6eedcf11077b
 - **`two-steps 53.3MB`**: the file is gone from the container's view, and still in the layer that created it. Random data doesn't compress, so it is there twice: 20 MB as the compressed blob, 20 MB unpacked.
 - **`one-step 13.3MB`**: `alpine:3.22` and almost nothing else.
 
-```console
+```console runnable
 $ docker image history run:two-steps --format '{{.CreatedBy}}  {{.Size}}' | head -3; docker image history run:one-step --format '{{.CreatedBy}}  {{.Size}}' | head -1
 RUN /bin/sh -c rm /big # buildkit  4.1kB
 RUN /bin/sh -c head -c 20000000 /dev/urandom…  20MB
@@ -168,7 +168,7 @@ Create and clean up in the same `RUN`. *Image layers and history* in [[images-an
 
 (from the docs). A step that writes the time:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t run:date . >/dev/null; docker run --rm run:date
 FROM alpine:3.22
 RUN date +%T > /built
@@ -176,7 +176,7 @@ CMD ["cat", "/built"]
 15:09:41
 ```
 
-```console
+```console runnable
 $ sleep 2; docker build --progress=plain -t run:date . 2>&1 | grep -E '^#5 (\[|CACHED)'; docker run --rm run:date
 #5 [2/2] RUN date +%T > /built
 #5 CACHED
@@ -185,7 +185,7 @@ $ sleep 2; docker build --progress=plain -t run:date . 2>&1 | grep -E '^#5 (\[|C
 
 **`CACHED`**, and the same **`15:09:41`** two seconds later: the command didn't run again. BuildKit compares the instruction's text and what came before it, not what the command would do; a `RUN apt-get upgrade -y` is reused the same way.
 
-```console
+```console runnable
 $ docker build --no-cache --progress=plain -t run:date . 2>&1 | grep -E '^#5 (\[|CACHED|DONE)'; docker run --rm run:date
 #5 [2/2] RUN date +%T > /built
 #5 DONE 0.1s
@@ -200,7 +200,7 @@ $ docker build --no-cache --progress=plain -t run:date . 2>&1 | grep -E '^#5 (\[
 
 "The `ENV` instruction sets the environment variable `<key>` to the value `<value>`. This value will be in the environment for all subsequent instructions in the build stage" (from the docs), and it stays in the image for every container. The docs' examples, and two more:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ENV MY_NAME="John Doe"
@@ -215,7 +215,7 @@ RUN echo "in RUN: $GREETING, $MY_DOG" > /from-build
 CMD ["cat", "/from-build"]
 ```
 
-```console
+```console runnable
 $ docker build -q -t env:1 . >/dev/null && docker image inspect env:1 -f '{{range .Config.Env}}{{println .}}{{end}}'
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 MY_NAME=John Doe
@@ -235,7 +235,7 @@ ghi=bye
 - **`abc=bye`**, **`def=hello`**, **`ghi=bye`**: "Environment variable substitution use the same value for each variable throughout the entire instruction" (from the docs). In `ENV abc=bye def=$abc`, `$abc` was still `hello`; the next instruction sees `bye`.
 - **`PATH=…`**: first, from `alpine:3.22`.
 
-```console
+```console runnable
 $ docker run --rm env:1; docker run --rm env:1 printenv ONE; docker run --rm -e MY_CAT=tom env:1 sh -c 'echo $MY_CAT $LITERAL'
 in RUN: hello John Doe, Rex The Dog
 TWO= THREE=world
@@ -250,7 +250,7 @@ tom $MY_CAT
 
 The builder replaces variables in `ADD`, `COPY`, `ENV`, `EXPOSE`, `FROM`, `LABEL`, `STOPSIGNAL`, `USER`, `VOLUME`, `WORKDIR` and `ONBUILD`; in `RUN`, `CMD` and `ENTRYPOINT`, a shell does it, when one runs. The `${variable}` form takes the modifiers of `bash`:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ENV SET=yes EMPTY=
@@ -263,7 +263,7 @@ ENV str=foobarbaz
 ENV C=${str#f*b} D=${str%%b*} E=${str//ba/fo}
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain -t env:2 . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ [1-4] '; docker image inspect env:2 -f '{{range .Config.Env}}{{println .}}{{end}}' | grep -E '^[A-E]='
 #5 0.075 1 [yes] [word] [word]
 #6 0.077 2 [yes] [] [word]
@@ -289,7 +289,7 @@ The `RUN` lines show the shell's results; `A` and `B`, in `ENV`, the builder's, 
 
 ### Inherited from the base
 
-```console
+```console runnable
 $ docker image inspect nginx:alpine -f '{{range .Config.Env}}{{println .}}{{end}}'
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 NGINX_VERSION=1.31.6
@@ -302,7 +302,7 @@ ACME_VERSION=0.4.1
 
 `nginx:alpine` sets its versions with `ENV`. An image built on it, with `ENV NGINX_VERSION=mine APP=web`:
 
-```console
+```console runnable
 $ docker build -q -t env:3 . >/dev/null && docker image inspect env:3 -f '{{range .Config.Env}}{{println .}}{{end}}'
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 NGINX_VERSION=mine
@@ -320,7 +320,7 @@ APP=web
 
 ## ARG: variables for the build only
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ARG APP_VERSION=1.0
@@ -330,7 +330,7 @@ RUN echo "built $APP_VERSION, frontend $DEBIAN_FRONTEND" > /build-info.txt
 CMD ["cat", "/build-info.txt"]
 ```
 
-```console
+```console runnable
 $ docker build -q -t argdemo . >/dev/null && docker run --rm argdemo; docker build -q --build-arg APP_VERSION=2.5 -t argdemo . >/dev/null && docker run --rm argdemo
 built 1.0, frontend noninteractive
 built 2.5, frontend noninteractive
@@ -339,7 +339,7 @@ built 2.5, frontend noninteractive
 - **`built 1.0`**: the `ARG`'s default. **`built 2.5`**: `--build-arg APP_VERSION=2.5` replaced it.
 - **`frontend noninteractive`**: the `RUN` step had `DEBIAN_FRONTEND`.
 
-```console
+```console runnable
 $ docker run --rm argdemo printenv APP_VERSION; docker run --rm argdemo printenv DEBIAN_FRONTEND; echo "exit $?"
 2.5
 exit 1
@@ -348,7 +348,7 @@ exit 1
 - **`2.5`**: `APP_VERSION` reached the container through `ENV APP_VERSION=${APP_VERSION}`.
 - **`exit 1`**: `printenv` found no `DEBIAN_FRONTEND`. An `ARG` isn't kept in the image's config.
 
-```console
+```console runnable
 $ docker image history argdemo --no-trunc --format '{{.CreatedBy}}' | head -3
 CMD ["cat" "/build-info.txt"]
 RUN |2 APP_VERSION=2.5 DEBIAN_FRONTEND=noninteractive /bin/sh -c echo "built $APP_VERSION, frontend $DEBIAN_FRONTEND" > /build-info.txt # buildkit
@@ -359,7 +359,7 @@ ENV APP_VERSION=2.5
 
 So an `ARG` is no place for a secret:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --build-arg TOKEN=abc -t argtoken . 2>&1 | grep -iE 'warn|SecretsUsed|characters$'
 FROM alpine:3.22
 ARG TOKEN
@@ -373,7 +373,7 @@ RUN echo "using a token of ${#TOKEN} characters"
 - **`WARN: SecretsUsedInArgOrEnv`**: a build check, from the argument's name, and repeated at the end of the build. *Build checks and heredocs* has the checks.
 - **`using a token of 3 characters`**: the step used it.
 
-```console
+```console runnable
 $ docker image history argtoken --no-trunc --format '{{.CreatedBy}}' | head -1; docker run --rm argtoken printenv TOKEN; echo "exit $?"
 RUN |1 TOKEN=abc /bin/sh -c echo "using a token of ${#TOKEN} characters" # buildkit
 exit 1
@@ -423,14 +423,14 @@ LABEL maintainer="the lab"
 
 The base's labels:
 
-```console
+```console runnable
 $ docker image inspect nginx:alpine --format='{{json .Config.Labels}}'
 {"maintainer":"NGINX Docker Maintainers <docker-maint@nginx.com>"}
 ```
 
 And the new image's, one per line:
 
-```console
+```console runnable
 $ docker build -q -t labels:1 . >/dev/null && docker image inspect labels:1 --format='{{json .Config.Labels}}' | tr ',' '\n'
 {"com.example.label-with-value":"foo"
 "com.example.vendor":"ACME Incorporated"
@@ -449,7 +449,7 @@ $ docker build -q -t labels:1 . >/dev/null && docker image inspect labels:1 --fo
 - **`maintainer":"the lab"`**: inherited from `nginx:alpine`, and replaced: "If a label already exists but with a different value, the most-recently-applied value overrides any previously-set value."
 - In alphabetical order: the config keeps labels as a map, not in the Dockerfile's order.
 
-```console
+```console runnable
 $ docker image ls --filter label=version=1.0 --format '{{.Repository}}:{{.Tag}}'; docker image history labels:1 --format '{{.CreatedBy}} {{.Size}}' | head -2
 labels:1
 LABEL maintainer=the lab 0B
@@ -473,14 +473,14 @@ EXPOSE 80/udp
 EXPOSE 8000-8002 ${ADMIN_PORT}
 ```
 
-```console
+```console runnable
 $ docker build -q -t expose:1 . >/dev/null && docker image inspect expose:1 -f '{{json .Config.ExposedPorts}}'
 {"80/tcp":{},"80/udp":{},"8000/tcp":{},"8001/tcp":{},"8002/tcp":{},"9000/tcp":{}}
 ```
 
 Every port, by protocol: the range as three ports, and **`9000/tcp`** from the argument.
 
-```console
+```console runnable
 $ docker run -d --name ex -P expose:1 >/dev/null; docker port ex | sort
 80/tcp -> 0.0.0.0:32768
 80/tcp -> [::]:32768
@@ -498,14 +498,14 @@ $ docker run -d --name ex -P expose:1 >/dev/null; docker port ex | sort
 
 `-P` publishes each exposed port on a random host port. **`80/tcp`** and **`80/udp`** both got **`32768`**: the docs say that with `-P` "TCP and UDP doesn't use the same port", and on Engine 29.8.1 they did, since a TCP port and a UDP port with the same number don't conflict.
 
-```console
+```console runnable
 $ docker rm -f ex >/dev/null; docker run -d --name ex expose:1 >/dev/null; docker port ex; docker ps --format '{{.Names}} {{.Ports}}'
 ex 80/tcp, 8000-8002/tcp, 9000/tcp, 80/udp
 ```
 
 Without `-P`, **`docker port`** prints nothing: "The `EXPOSE` instruction doesn't actually publish the port" (from the docs). `docker ps` lists the exposed ports, ranges joined, with no `->`.
 
-```console
+```console runnable
 $ docker build -q -t expose:2 . 2>&1 | tail -1
 ERROR: failed to build: failed to solve: invalid port: "80/http": invalid proto: http
 ```
@@ -528,7 +528,7 @@ explain: EXPOSE is documentation that `-P` can use. Only `-p` or `-P` publishes.
 
 Both copy files from the context. `ADD` also downloads URLs, checks out Git repositories and unpacks local archives:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t add:1 . >/dev/null && docker run --rm add:1 sh -c 'ls -R /copied /added'
 FROM alpine:3.22
 COPY app.tar.gz /copied/

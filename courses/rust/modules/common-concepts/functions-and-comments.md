@@ -32,7 +32,7 @@ resources:
 
 "Functions are prevalent in Rust code." `main` is one, and `fn` declares more. This lesson's packages are under `/root/lab/functions`, starting with the Book's:
 
-```console
+```console runnable
 $ cd /root/lab/functions
 $ cargo new functions
     Creating binary (application) `functions` package
@@ -63,7 +63,7 @@ Another function.
 
 "Rust code uses _snake case_ as the conventional style for function and variable names, in which all letters are lowercase and underscores separate words." The compiler checks the convention:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     anotherFunction();
@@ -92,7 +92,7 @@ A warning, not an error, from the lint `non_snake_case`, and the help gives the 
 
 A **parameter** is a variable in the function's signature; the value a call passes for it is an **argument**:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     another_function(5);
@@ -117,7 +117,7 @@ The measurement is: 5h
 
 `x: i32` declares a parameter `x` of type `i32`, and two parameters are separated by a comma. The types are not optional: "In function signatures, you _must_ declare the type of each parameter. This is a deliberate decision in Rust’s design: Requiring type annotations in function definitions means the compiler almost never needs you to use them elsewhere in the code to figure out what type you mean." Leave a type out and the parser stops:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     another_function(5);
@@ -150,7 +150,7 @@ The parser expected a `:` and a type after the name. The first help is the fix, 
 
 A call must pass exactly the arguments the signature lists, in order and of the right types: Rust has no default values for parameters and no second function of the same name with other parameters.
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     another_function(5, 6);
@@ -219,7 +219,7 @@ error: could not compile `functions` (bin "functions") due to 2 previous errors
 
 `let y = 6;` is a statement, and so is a function definition. `6`, `5 + 6`, a variable's name, a function call and a macro call are expressions. Since a `let` statement has no value, it cannot be assigned:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let x = (let y = 6);
@@ -255,7 +255,7 @@ error: could not compile `functions` (bin "functions") due to 1 previous error; 
 
 "A new scope block created with curly brackets is an expression":
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let y = {
@@ -271,7 +271,7 @@ The value of y is: 4
 
 The block runs its statement, `let x = 3;`, and its value is its last line, `x + 1`, which has no semicolon. "Expressions do not include ending semicolons. If you add a semicolon to the end of an expression, you turn it into a statement, and it will then not return a value." Add one and see:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let y = {
@@ -303,7 +303,7 @@ Now the block ends with a statement, so its value is `()`, the unit value from t
 
 A function's return type follows an arrow, `->`, and "the return value of the function is synonymous with the value of the final expression in the block of the body of a function":
 
-```console
+```console runnable
 $ cat src/main.rs
 fn five() -> i32 {
     5
@@ -332,7 +332,7 @@ The value of x is: 6
 
 `five` returns `5`, the body's final expression, so `let x = five();` is the same as `let x = 5;`. `plus_one` returns `x + 1`. Put a semicolon after `x + 1` and the body has no final expression:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let x = plus_one(5);
@@ -363,7 +363,7 @@ The signature promises an `i32`, the body "implicitly returns `()` as its body h
 
 "You can return early from a function by using the `return` keyword and specifying a value, but most functions return the last expression implicitly." A function with no `->` returns `()`:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn percent(part: u32, whole: u32) -> u32 {
     if whole == 0 {
@@ -392,7 +392,7 @@ Hello, Ferris!
 
 `return` on the last line works, but it is not how Rust is written, and Clippy, the linter from the Getting started module, says so:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let total = add(2, 3);
@@ -422,7 +422,7 @@ help: remove `return`
 
 Comments are text "that the compiler will ignore but that people reading the source code may find useful". "In Rust, the idiomatic comment style starts a comment with two slashes, and the comment continues until the end of the line." The Reference adds the C-style block comment, `/* … */`, and one rule C does not have: "Nested block comments are supported."
 
-```console
+```console runnable
 $ cat src/main.rs
 // A line comment runs to the end of the line.
 fn main() {
@@ -438,7 +438,7 @@ $ cargo run -q
 
 A comment can sit on its own line, at the end of a line of code, or, as a block comment, in the middle of an expression: "Non-doc comments are interpreted as a form of whitespace." The nested `/* and nest */` does not end the outer comment; the second `*/` does. That nesting is also why a block comment with one `*/` too few never ends:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     /* The outer comment /* holds an inner one */
@@ -474,7 +474,7 @@ error: could not compile `functions` (bin "functions") due to 1 previous error
 
 Because a doc comment is attached to an item, it must have one to attach to:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     /// The answer.
@@ -517,7 +517,7 @@ A doc comment on a statement builds, with the warning that rustdoc ignores it an
 
 Documentation is for a library's users, so a library is where to require it. The lint `missing_docs` is off by default; `#![deny(missing_docs)]` at the top of `src/lib.rs` turns it on for the whole crate, as an error:
 
-```console
+```console runnable
 $ cd /root/lab/functions
 $ cargo new --lib temps
     Creating library `temps` package
@@ -558,7 +558,7 @@ error: could not compile `temps` (lib) due to 2 previous errors
 
 Two errors: the crate has no `//!` documentation, and the public function has no `///`. The `#!` makes the attribute apply to the item it is inside, the crate, as `//!` does for a doc comment. With both comments written, the crate builds, and `cargo doc` turns them into HTML:
 
-```console
+```console runnable
 $ cat src/lib.rs
 //! Temperature conversions.
 #![deny(missing_docs)]
@@ -586,7 +586,7 @@ $ grep -o '<p>Converts[^<]*</p>' target/doc/temps/fn.to_celsius.html
 
 Doc comments are Markdown. `# Examples` is a heading, and the fenced code under it is an example that `cargo test` compiles and runs, so an example that stops working fails the tests: "Nothing is better than documentation with examples. But nothing is worse than examples that don’t work because the code has changed since the documentation was written."
 
-```console
+```console runnable
 $ cargo test --doc
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
    Doc-tests temps

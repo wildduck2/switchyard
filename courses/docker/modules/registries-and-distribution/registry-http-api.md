@@ -82,7 +82,7 @@ These are all the requests a client can make. The table is the spec's own (from 
 
 The first request a client makes is `GET /v2/`. It tells the client that the API is there, and whether it must log in:
 
-```console
+```console runnable
 $ curl -si localhost:5000/v2/; echo
 HTTP/1.1 200 OK
 Content-Length: 2
@@ -101,7 +101,7 @@ Date: Mon, 05 Oct 2026 04:21:06 GMT
 
 Every failure the registry understands comes back as JSON in the same shape: an object with an `errors` array, each error with a `code`, a `message` and an optional `detail`. These requests each ask for something that is not there; `-w ' %{http_code}\n'` prints the status after the body:
 
-```console
+```console runnable
 $ for u in /v2/nope/x/tags/list /v2/Lab/a/tags/list /v2/tools/alpine/manifests/9 /v2/tools/alpine/manifests/-bad /v2/tools/alpine/blobs/sha256:0000000000000000000000000000000000000000000000000000000000000000 /v2/tools/alpine/blobs/sha256:123; do curl -s -w ' %{http_code}\n' localhost:5000$u; done
 {"errors":[{"code":"NAME_UNKNOWN","message":"repository name not known to registry","detail":{"name":"nope/x"}}]}
  404
@@ -149,14 +149,14 @@ The spec lists the codes a client can meet (from the spec, *Error Codes*):
 
 `/v2/_catalog` lists the repositories, in order:
 
-```console
+```console runnable
 $ curl -s localhost:5000/v2/_catalog
 {"repositories":["lab/a","lab/b","lab/c","lab/d","lab/e","team/multi","tools/alpine"]}
 ```
 
 A registry with thousands of repositories does not send them all at once. **`n`** sets the page size, and when there is more, a **`Link`** header gives the URL of the next page:
 
-```console
+```console runnable
 $ curl -si 'localhost:5000/v2/_catalog?n=2'
 HTTP/1.1 200 OK
 Content-Type: application/json
@@ -173,7 +173,7 @@ Content-Length: 35
 
 A script follows `Link` until a response has none:
 
-```console
+```console runnable
 $ url='/v2/_catalog?n=2'; while [ -n "$url" ]; do r=$(curl -si "localhost:5000$url" | tr -d '\r'); echo "$url -> $(echo "$r" | tail -1)"; url=$(echo "$r" | sed -n 's/^Link: <\(.*\)>; rel="next"/\1/p'); done
 /v2/_catalog?n=2 -> {"repositories":["lab/a","lab/b"]}
 /v2/_catalog?last=lab%2Fb&n=2 -> {"repositories":["lab/c","lab/d"]}
@@ -187,7 +187,7 @@ $ url='/v2/_catalog?n=2'; while [ -n "$url" ]; do r=$(curl -si "localhost:5000$u
 
 The limits of `n`:
 
-```console
+```console runnable
 $ curl -si 'localhost:5000/v2/_catalog?n=0' | grep -i -e '^link' -e '^HTTP' -e repositories; curl -s -w ' %{http_code}\n' 'localhost:5000/v2/_catalog?n=1001'; curl -s 'localhost:5000/v2/_catalog?n=1000' | jq '.repositories | length'
 HTTP/1.1 200 OK
 {"repositories":[]}
@@ -235,7 +235,7 @@ The docs give the rules (from the docs, *Distribution configuration*, `catalog`)
 
 `entries` starts at 100 and is replaced by `n` when there is one. Above `maxentries` is an error, never a shorter page. To see the default of 100, a second registry was filled with `tools/alpine`, `team/multi`, `lab/hand` and 105 more repositories, `many/r001` to `many/r105`, each made by mounting two blobs and putting one manifest:
 
-```console
+```console runnable
 $ curl -s localhost:5000/v2/_catalog | jq '.repositories | length, .[-1]'; curl -sI localhost:5000/v2/_catalog | tr -d '\r' | grep -i '^link'
 100
 "many/r099"
@@ -262,7 +262,7 @@ The catalog lists every repository on the registry, so the docs warn: "It is str
 
 Tags page the same way, at `/v2/<name>/tags/list`:
 
-```console
+```console runnable
 $ curl -si 'localhost:5000/v2/tools/alpine/tags/list?n=2' | grep -i -e '^link' -e tags; curl -s 'localhost:5000/v2/tools/alpine/tags/list?n=2&last=2'; echo; curl -s 'localhost:5000/v2/tools/alpine/tags/list?last=3'; echo
 Link: </v2/tools/alpine/tags/list?last=2&n=2>; rel="next"
 {"name":"tools/alpine","tags":["1","2"]}
@@ -311,14 +311,14 @@ A manifest comes in several formats, and the client says which it can read in `A
 
 Without an `Accept` header, `registry:3` refuses to send an OCI manifest it has:
 
-```console
+```console runnable
 $ curl -s localhost:5000/v2/tools/alpine/manifests/1; echo
 {"errors":[{"code":"MANIFEST_UNKNOWN","message":"OCI manifest found, but accept header does not support OCI manifests"}]}
 ```
 
 `MANIFEST_UNKNOWN` and `404`, although the tag exists: the message says the manifest is there and the request did not accept its type. With the types listed, as a `HEAD`:
 
-```console
+```console runnable
 $ curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1
 HTTP/1.1 200 OK
 Content-Length: 1025
@@ -336,7 +336,7 @@ Date: Mon, 05 Oct 2026 04:18:31 GMT
 
 This is how tools resolve a tag to a digest without downloading anything. The manifest itself:
 
-```console
+```console runnable
 $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | jq .
 {
   "schemaVersion": 2,
@@ -372,7 +372,7 @@ $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000
 
 The digest is the SHA-256 of the exact bytes, and you can check it:
 
-```console
+```console runnable
 $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | sha256sum; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | jq . | sha256sum; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | wc -c
 2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f  -
 e154cb8b643efcabe056b8b177ad2b403e1a03641bca71171a07e5e8ced70935  -
@@ -385,7 +385,7 @@ e154cb8b643efcabe056b8b177ad2b403e1a03641bca71171a07e5e8ced70935  -
 
 Now `team/multi:1`, built with BuildKit and pushed with its attestation, so it is an index. Ask for it accepting only an OCI **manifest**:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/team/multi/manifests/1; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/team/multi/manifests/1; echo
 200
 {
@@ -425,7 +425,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' -H 'Accept: application/vnd.oci.image
 
 `*/*` and a Docker type behave like this:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: */*' localhost:5000/v2/team/multi/manifests/1; curl -s -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' localhost:5000/v2/tools/alpine/manifests/1
 200 application/vnd.oci.image.index.v1+json
 404 application/json
@@ -436,7 +436,7 @@ $ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' -H 'Accept: */*' loca
 
 Without any `Accept` at all, the index still comes, while the manifest does not:
 
-```console
+```console runnable
 $ curl -s -w ' %{http_code}\n' localhost:5000/v2/tools/alpine/manifests/1; curl -s -o /dev/null -w '%{http_code} %{content_type}\n' localhost:5000/v2/team/multi/manifests/1
 {"errors":[{"code":"MANIFEST_UNKNOWN","message":"OCI manifest found, but accept header does not support OCI manifests"}]}
  404
@@ -520,7 +520,7 @@ explain: "`registry:3` refuses an OCI manifest that wasn't accepted, but serves 
 
 Two more manifest requests:
 
-```console
+```console runnable
 $ D=$(curl -sI -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" {print $2}'); curl -s -o /dev/null -w '%{http_code}\n' -H 'Accept: application/vnd.oci.image.manifest.v1+json' -H "If-None-Match: \"$D\"" localhost:5000/v2/tools/alpine/manifests/1; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/$D | sha256sum
 304
 2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f  -
@@ -533,7 +533,7 @@ $ D=$(curl -sI -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost
 
 Configs and layers are **blobs**, fetched by digest from the repository. The manifest's two digests are saved to a file, since each command runs in its own shell:
 
-```console
+```console runnable
 $ M=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/tools/alpine/manifests/1); C=$(echo "$M" | jq -r .config.digest); L=$(echo "$M" | jq -r '.layers[0].digest'); echo "$C $L" > digests.txt; curl -s localhost:5000/v2/tools/alpine/blobs/$C | jq -c '.architecture, .os, .config, .rootfs'
 "arm64"
 "linux"
@@ -547,7 +547,7 @@ $ M=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:
 
 A `HEAD` on the layer:
 
-```console
+```console runnable
 $ read C L < digests.txt; curl -sI localhost:5000/v2/tools/alpine/blobs/$L
 HTTP/1.1 200 OK
 Accept-Ranges: bytes
@@ -566,7 +566,7 @@ Date: Mon, 05 Oct 2026 04:18:31 GMT
 
 A range, and the whole blob:
 
-```console
+```console runnable
 $ read C L < digests.txt; curl -s -D - -o first2 -r 0-1 localhost:5000/v2/tools/alpine/blobs/$L | tr -d '\r' | grep -i -e '^HTTP' -e '^content-range' -e '^content-length'; xxd first2; curl -s localhost:5000/v2/tools/alpine/blobs/$L | sha256sum; curl -s localhost:5000/v2/tools/alpine/blobs/$L | tar -tzf - | head -3
 HTTP/1.1 206 Partial Content
 Content-Length: 2
@@ -584,7 +584,7 @@ bin/ash
 
 The same digest from a repository that never pushed it:
 
-```console
+```console runnable
 $ read C L < digests.txt; curl -s -w ' %{http_code}\n' localhost:5000/v2/lab/a/blobs/$L; docker exec registry ls /var/lib/registry/docker/registry/v2/blobs/sha256/$(echo $L | cut -c8-9)
 {"errors":[{"code":"BLOB_UNKNOWN","message":"blob unknown to registry","detail":"sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306"}]}
  404
@@ -595,7 +595,7 @@ $ read C L < digests.txt; curl -s -w ' %{http_code}\n' localhost:5000/v2/lab/a/b
 
 Registries that keep blobs in cloud storage may answer a blob `GET` with a redirect to the storage: "For backends that support it, redirecting is enabled by default" (from the docs, *Distribution configuration*, `redirect`). Scripts should follow redirects, with `curl -L`. Docker Hub uses the same API. With an anonymous token, as in *Docker Hub in depth*, a `HEAD` on the config blob of `alpine:3.22` for arm64:
 
-```console
+```console runnable
 $ T=$(curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/alpine:pull' | jq -r .token); curl -sI -H "Authorization: Bearer $T" https://registry-1.docker.io/v2/library/alpine/blobs/sha256:e09dd31eab4f4aeaade69891673134f31880ef51c6ee514b0cea072df06d7547 | head -1
 HTTP/2 200
 ```
@@ -612,7 +612,7 @@ A push, request by request: each missing blob is uploaded or mounted, then the m
 
 An upload starts with a `POST`, which opens an **upload session**:
 
-```console
+```console runnable
 $ curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | sed 's/_state=[^&]*/_state=…/'
 HTTP/1.1 202 Accepted
 Content-Length: 0
@@ -631,7 +631,7 @@ Date: Mon, 05 Oct 2026 04:18:31 GMT
 
 The simplest upload sends all the bytes with a `PUT` to the session URL, with the digest they must have:
 
-```console
+```console runnable
 $ loc=$(curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); curl -si -X PUT -H 'Content-Type: application/octet-stream' --data-binary @note.txt "$loc&digest=sha256:$(sha256sum note.txt | cut -d' ' -f1)" | tr -d '\r'
 HTTP/1.1 201 Created
 Content-Length: 0
@@ -647,7 +647,7 @@ Date: Mon, 05 Oct 2026 04:18:31 GMT
 
 Leave out `Content-Type`, and curl labels the body `application/x-www-form-urlencoded`, as for a web form:
 
-```console
+```console runnable
 $ printf 'two\nlines\n' > form.txt; loc=$(curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); curl -s -X PUT --data-binary @form.txt "$loc&digest=sha256:$(sha256sum form.txt | cut -d' ' -f1)"; echo
 {"errors":[{"code":"DIGEST_INVALID","message":"provided digest did not match uploaded content","detail":"invalid digest for referenced layer: sha256:3cd2b845bb8a0312bafe8468a196e9d96dd101624a3be01343a7b0a13ca4d26e, content does not match digest"}]}
 ```
@@ -658,7 +658,7 @@ $ printf 'two\nlines\n' > form.txt; loc=$(curl -si -X POST localhost:5000/v2/lab
 
 A large blob can go in **chunks**, each a `PATCH` with a **`Content-Range`**, the first and last byte it holds. The spec: the range "MUST be inclusive on both ends. The first chunk's range MUST begin with `0`." A 25-byte file, its first 10 bytes:
 
-```console
+```console runnable
 $ head -c 25 /dev/urandom > big.bin; sha256sum big.bin | cut -d' ' -f1 > big.sha; loc=$(curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); head -c 10 big.bin > c1; curl -si -X PATCH -H 'Content-Type: application/octet-stream' -H 'Content-Range: 0-9' --data-binary @c1 "$loc" | tr -d '\r' | grep -i -e '^HTTP' -e '^range' -e '^location' | sed 's/_state=[^&]*/_state=…/'; echo "$loc" > loc1
 HTTP/1.1 202 Accepted
 Location: http://localhost:5000/v2/lab/hand/blobs/uploads/01a10a48-e5a4-71b5-adf5-ca51a274f3a8?_state=…
@@ -671,7 +671,7 @@ Range: 0-9
 
 A `GET` on the session URL reports how far it got:
 
-```console
+```console runnable
 $ loc=$(cat loc1); curl -si "$loc" | tr -d '\r' | grep -i -e '^HTTP' -e '^range' -e '^location' | sed 's/_state=[^&]*/_state=…/'
 HTTP/1.1 204 No Content
 Location: http://localhost:5000/v2/lab/hand/blobs/uploads/01a10a48-e5a4-71b5-adf5-ca51a274f3a8?_state=…
@@ -680,7 +680,7 @@ Range: 0-9
 
 **`204 No Content`**, `Range: 0-9`, and the current `Location`. A chunk that leaves a gap:
 
-```console
+```console runnable
 $ loc=$(cat loc1); tail -c 15 big.bin > c2; curl -si -X PATCH -H 'Content-Type: application/octet-stream' -H 'Content-Range: 20-34' --data-binary @c2 "$loc" | tr -d '\r' | grep -i -e '^HTTP' -e '^range' -e errors
 HTTP/1.1 416 Requested Range Not Satisfiable
 {"errors":[{"code":"RANGE_INVALID","message":"invalid content range"}]}
@@ -688,7 +688,7 @@ HTTP/1.1 416 Requested Range Not Satisfiable
 
 **`416 Requested Range Not Satisfiable`** and **`RANGE_INVALID`**: the registry has bytes 0 to 9, so the next chunk must start at 10. "Chunks MUST be uploaded in order, with the first byte of a chunk being the last chunk's `<end-of-range>` plus one" (from the spec). The session survives. The spec's way back: "To get the current status after a 416 error, issue a `GET` request to a URL `<blob-push-location>`":
 
-```console
+```console runnable
 $ loc=$(curl -si $(cat loc1) | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); loc=$(curl -si -X PATCH -H 'Content-Type: application/octet-stream' -H 'Content-Range: 10-24' --data-binary @c2 "$loc" | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); curl -si -X PUT "$loc&digest=sha256:$(cat big.sha)" | tr -d '\r' | grep -i -e '^HTTP' -e '^docker-content-digest'; cat big.sha
 HTTP/1.1 201 Created
 Docker-Content-Digest: sha256:a7c9ba59e6dc578071101392c82ec68a735671679a28f452d4500394308b97b6
@@ -705,7 +705,7 @@ a7c9ba59e6dc578071101392c82ec68a735671679a28f452d4500394308b97b6
 
 A session that is no longer wanted is cancelled with `DELETE`:
 
-```console
+```console runnable
 $ loc=$(curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); curl -s -o /dev/null -w '%{http_code}\n' -X DELETE "$loc"; curl -s -w ' %{http_code}\n' "$loc"
 204
 {"errors":[{"code":"BLOB_UPLOAD_UNKNOWN","message":"blob upload unknown to registry","detail":"blob upload unknown"}]}
@@ -716,7 +716,7 @@ $ loc=$(curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' 
 
 The spec also allows a **single POST** with the bytes and `?digest=`, but "Registries MAY support pushing blobs using a single POST request" (from the spec):
 
-```console
+```console runnable
 $ printf 'one request\n' > one.txt; curl -si -X POST -H 'Content-Type: application/octet-stream' --data-binary @one.txt "localhost:5000/v2/lab/hand/blobs/uploads/?digest=sha256:$(sha256sum one.txt | cut -d' ' -f1)" | tr -d '\r' | grep -i -e '^HTTP' -e '^location' | sed 's/_state=[^&]*/_state=…/'; curl -s -o /dev/null -w '%{http_code}\n' -I localhost:5000/v2/lab/hand/blobs/sha256:$(sha256sum one.txt | cut -d' ' -f1)
 HTTP/1.1 202 Accepted
 Location: http://localhost:5000/v2/lab/hand/blobs/uploads/01a10a48-e5df-7949-a852-66a40384a8a6?_state=…
@@ -727,7 +727,7 @@ Location: http://localhost:5000/v2/lab/hand/blobs/uploads/01a10a48-e5df-7949-a85
 
 When the blob is already on the registry, in another repository, one request **mounts** it: the new repository links to the existing blob, and no bytes travel. This is what `docker push` prints as `Mounted from`:
 
-```console
+```console runnable
 $ N=sha256:$(sha256sum note.txt | cut -d' ' -f1); curl -si -X POST "localhost:5000/v2/lab/other/blobs/uploads/?mount=$N&from=lab/hand" | tr -d '\r' | grep -i -e '^HTTP' -e '^location'; curl -si -X POST "localhost:5000/v2/lab/third/blobs/uploads/?mount=$N&from=lab/a" | tr -d '\r' | grep -i -e '^HTTP' -e '^location' | sed 's/_state=[^&]*/_state=…/'
 HTTP/1.1 201 Created
 Location: http://localhost:5000/v2/lab/other/blobs/sha256:3d520abfde3990f8a5e13d2ecccb5d0fb642d4e1b71a12d4f7da47f05d2ae3ad
@@ -768,7 +768,7 @@ explain: "Chunks go in order, each starting one byte after the last. The `GET` g
 
 The blobs are in; the manifest names them. This script writes an OCI manifest for `note.txt`, a markdown file, with the **empty config**, the two bytes `{}`:
 
-```console
+```console runnable
 $ cat mkmanifest.sh
 #!/bin/sh
 # mkmanifest.sh: an OCI manifest for note.txt, with the empty config
@@ -781,7 +781,7 @@ EOF
 - **`printf '{}'`** writes the empty config without a newline, so its digest is the one the image spec gives for it, `44136fa3…`.
 - **`<<EOF`** without quotes, so the shell fills in the `$(…)` digests and the size.
 
-```console
+```console runnable
 $ sh mkmanifest.sh; jq . manifest.json; sha256sum manifest.json
 {
   "schemaVersion": 2,
@@ -813,14 +813,14 @@ dc317d46f34454543dd4e52490e3e9552df480eb7d9137ba13bbd0e644daef3d  manifest.json
 
 The config blob is not uploaded yet. Push the manifest anyway, with its media type as `Content-Type`:
 
-```console
+```console runnable
 $ curl -s -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @manifest.json localhost:5000/v2/lab/hand/manifests/v1; echo
 {"errors":[{"code":"MANIFEST_BLOB_UNKNOWN","message":"blob unknown to registry","detail":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"}]}
 ```
 
 **`MANIFEST_BLOB_UNKNOWN`**, with the missing config's digest: the registry checks that every blob a manifest names is in this repository before it accepts it. Upload the config, then push again:
 
-```console
+```console runnable
 $ loc=$(curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H 'Content-Type: application/octet-stream' --data-binary @empty.json "$loc&digest=sha256:$(sha256sum empty.json | cut -d' ' -f1)"; curl -si -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @manifest.json localhost:5000/v2/lab/hand/manifests/v1 | tr -d '\r'; sha256sum manifest.json
 201
 HTTP/1.1 201 Created
@@ -839,7 +839,7 @@ dc317d46f34454543dd4e52490e3e9552df480eb7d9137ba13bbd0e644daef3d  manifest.json
 
 The `Content-Type` must agree with the manifest's own `mediaType`:
 
-```console
+```console runnable
 $ curl -s -w ' %{http_code}\n' -X PUT -H 'Content-Type: application/vnd.docker.distribution.manifest.v2+json' --data-binary @manifest.json localhost:5000/v2/lab/hand/manifests/v2
 {"errors":[{"code":"MANIFEST_INVALID","message":"manifest invalid","detail":"mediaType in manifest should be 'application/vnd.docker.distribution.manifest.v2+json' not 'application/vnd.oci.image.manifest.v1+json'"}]}
  400
@@ -849,7 +849,7 @@ $ curl -s -w ' %{http_code}\n' -X PUT -H 'Content-Type: application/vnd.docker.d
 
 The spec lets a registry take several tags in one push by digest, with `?tag=`, and says a registry that does "MUST include an `OCI-Tag` response header … for each accepted tag":
 
-```console
+```console runnable
 $ D=sha256:$(sha256sum manifest.json | cut -d' ' -f1); curl -si -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @manifest.json "localhost:5000/v2/lab/hand/manifests/$D?tag=v2&tag=v3" | tr -d '\r' | grep -i -e '^HTTP' -e '^oci-tag' -e '^location'; curl -s localhost:5000/v2/lab/hand/tags/list
 HTTP/1.1 201 Created
 Location: http://localhost:5000/v2/lab/hand/manifests/sha256:dc317d46f34454543dd4e52490e3e9552df480eb7d9137ba13bbd0e644daef3d
@@ -860,7 +860,7 @@ Location: http://localhost:5000/v2/lab/hand/manifests/sha256:dc317d46f34454543dd
 
 Manifests have a size limit. The spec: "Client and registry implementations SHOULD expect to be able to support manifest pushes of at least 4 megabytes", and a registry over its limit "SHOULD respond … with a response code `413 Payload Too Large`". A manifest with a 4.2 MB annotation:
 
-```console
+```console runnable
 $ printf '%4200000s' '' | tr ' ' a > pad.txt; jq -c --rawfile big pad.txt '.annotations = {"lab.padding": $big}' manifest.json > huge.json; wc -c < huge.json; curl -s -w ' %{http_code}\n' -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @huge.json localhost:5000/v2/lab/hand/manifests/huge | cut -c1-200
 4200486
 {"errors":[{"code":"MANIFEST_INVALID","message":"manifest invalid","detail":"http: request body too large"}]}
@@ -880,7 +880,7 @@ $ printf '%4200000s' '' | tr ' ' a > pad.txt; jq -c --rawfile big pad.txt '.anno
 
 The `Location` headers so far began with `http://localhost:5000`. The registry builds them from the request:
 
-```console
+```console runnable
 $ curl -si -X POST -H 'Host: registry.example.com' localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | grep -i '^location' | sed 's/_state=[^&]*/_state=…/'
 Location: http://registry.example.com/v2/lab/hand/blobs/uploads/01a10a4a-963a-7d80-a3aa-09b9857dc204?_state=…
 ```
@@ -892,14 +892,14 @@ With **`Host: registry.example.com`**, the upload URL points at `http://registry
 
 The same registry, restarted with `REGISTRY_HTTP_HOST` set, and two limits from the previous sections, `maxtags` 2 and `maxentries` 3:
 
-```console
+```console runnable
 $ docker rm -f registry >/dev/null; docker run -d --name registry -p 5000:5000 -v apireg:/var/lib/registry -e REGISTRY_HTTP_HOST=https://registry.example.com -e REGISTRY_TAGS_MAXTAGS=2 -e REGISTRY_CATALOG_MAXENTRIES=3 registry:3 >/dev/null; sleep 2; curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | grep -i '^location' | sed 's/_state=[^&]*/_state=…/'
 Location: https://registry.example.com/v2/lab/hand/blobs/uploads/01a10a4a-9f40-7eac-8185-197c237f2572?_state=…
 ```
 
 The `Location` now starts with **`https://registry.example.com`**, whatever the request said. The limits:
 
-```console
+```console runnable
 $ curl -si 'localhost:5000/v2/tools/alpine/tags/list?n=5' | tr -d '\r' | grep -i -e '^link' -e tags; curl -s -w ' %{http_code}\n' 'localhost:5000/v2/_catalog?n=4'; curl -s localhost:5000/v2/_catalog | jq -c '.repositories | length'
 Link: </v2/tools/alpine/tags/list?last=2&n=2>; rel="next"
 {"name":"tools/alpine","tags":["1","2"]}
@@ -914,7 +914,7 @@ Link: </v2/tools/alpine/tags/list?last=2&n=2>; rel="next"
 
 And with `relativeurls`:
 
-```console
+```console runnable
 $ docker rm -f registry >/dev/null; docker run -d --name registry -p 5000:5000 -v apireg:/var/lib/registry -e REGISTRY_HTTP_RELATIVEURLS=true registry:3 >/dev/null; sleep 2; curl -si -X POST localhost:5000/v2/lab/hand/blobs/uploads/ | tr -d '\r' | grep -i '^location' | sed 's/_state=[^&]*/_state=…/'
 Location: /v2/lab/hand/blobs/uploads/01a10a4a-a849-7da0-b591-69679700b6d2?_state=…
 ```
@@ -925,7 +925,7 @@ Location: /v2/lab/hand/blobs/uploads/01a10a4a-a849-7da0-b591-69679700b6d2?_state
 
 Tools use these requests. crane, from go-containerregistry, agrees with `curl`:
 
-```console
+```console runnable
 $ crane digest --insecure localhost:5000/team/multi:1; curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/team/multi/manifests/1 | tr -d '\r' | grep -i docker-content-digest; crane ls --insecure localhost:5000/tools/alpine; crane manifest --insecure localhost:5000/lab/hand:v1 | sha256sum
 sha256:8f11d19acdab002640e537837a090da9e92d5c2176958f3dba3a53f81043c290
 Docker-Content-Digest: sha256:8f11d19acdab002640e537837a090da9e92d5c2176958f3dba3a53f81043c290

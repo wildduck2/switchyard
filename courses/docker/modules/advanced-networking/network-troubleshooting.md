@@ -63,7 +63,7 @@ Start with the process and work outwards; each step rules a layer in or out.
 
 The lab for the whole lesson: web publishing port 8080 on the default bridge, and two containers on a network of their own, app (a shell to test from) and api (another nginx):
 
-```bash
+```bash runnable
 docker run -d --name web -p 8080:80 nginx:alpine
 docker network create appnet
 docker run -d --name app --network appnet alpine sleep 1d
@@ -74,7 +74,7 @@ docker run -d --name api --network appnet nginx:alpine
 
 Start with what Docker says it set up:
 
-```console
+```console runnable
 $ docker ps --format 'table {{.Names}}\t{{.Networks}}\t{{.Ports}}'
 NAMES     NETWORKS   PORTS
 api       appnet     80/tcp
@@ -84,7 +84,7 @@ web       bridge     0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
 
 `--format 'table ...'` picks the columns: name, networks and ports. web's `0.0.0.0:8080->80/tcp, [::]:8080->80/tcp` reads "port 8080 on every IPv4 and every IPv6 address of the node, sent to port 80 of the container". api shows `80/tcp` with no arrow: the image declares port 80 (`EXPOSE`), and nothing publishes it. app shows nothing at all. `docker port` lists only the published ports, one line per host address:
 
-```console
+```console runnable
 $ docker port web
 80/tcp -> 0.0.0.0:8080
 80/tcp -> [::]:8080
@@ -96,7 +96,7 @@ That is Docker's side of it. Whether anything answers on port 80 inside the cont
 
 nginx:alpine has BusyBox, whose `netstat` lists sockets:
 
-```console
+```console runnable
 $ docker exec web netstat -ltnp
 Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name
@@ -108,7 +108,7 @@ tcp        0      0 :::80                   :::*                    LISTEN      
 
 From the node, without touching the container, `nsenter` runs the node's own `ss` inside the container's network namespace (the [[under-the-hood]] module covers namespaces):
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' web); echo $pid; nsenter -t $pid -n ss -ltnp
 87965
 State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
@@ -131,7 +131,7 @@ A `Recv-Q` that climbs towards `Send-Q` means the program stopped accepting: the
 
 On the node itself, port 8080 belongs to docker-proxy, one process per address family (*How publishing works* covers it), with its own backlog of 4096:
 
-```console
+```console runnable
 $ ss -ltnp | grep -E 'State|8080'
 State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
 LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("docker-proxy",pid=87979,fd=8))
@@ -142,7 +142,7 @@ docker-proxy listens whether or not anything answers inside the container. It is
 
 The tool-free way is the kernel's own socket table. For any process, `/proc/<pid>/net/tcp` is the IPv4 TCP table of the namespace that process is in, so the node can read a container's without entering it:
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' web); head -3 /proc/$pid/net/tcp
   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 00000000:0050 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 4606253 1 0000000009c2746c 100 0 0 10 0
@@ -154,7 +154,7 @@ One line per socket, in hexadecimal. `local_address` `00000000:0050` is address 
 
 Build an image that has nothing but a web server: BusyBox's binary, copied under the name `httpd` (BusyBox runs the tool it is named after), with the C library it needs:
 
-```console
+```console runnable
 $ cat /root/Dockerfile.bare; docker build -q -t bare - < /root/Dockerfile.bare >/dev/null; docker run -d --name bare -p 8081:80 bare >/dev/null; docker exec bare netstat -ltn; echo exit $?
 FROM busybox:1.37 AS bb
 FROM scratch
@@ -169,7 +169,7 @@ exit 127
 
 The second way in is a container that joins bare's network namespace and brings its own tools. The docs: "you can attach a container to another container's networking stack directly, using the `--network container:<name|id>` flag format" (from the docs). *Host, none and container networking* in [[networking]] covers the mode:
 
-```console
+```console runnable
 $ docker run --rm --network container:bare alpine netstat -ltn
 Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State
@@ -178,7 +178,7 @@ tcp        0      0 :::80                   :::*                    LISTEN
 
 This is alpine's `netstat`, in bare's namespace. There is one socket, `:::80`. The same from the node:
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' bare); nsenter -t $pid -n ss -ltnp; head -2 /proc/$pid/net/tcp
 State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
 LISTEN 0      9                  *:80              *:*    users:(("httpd",pid=88399,fd=3))
@@ -187,7 +187,7 @@ LISTEN 0      9                  *:80              *:*    users:(("httpd",pid=88
 
 `ss` shows `*:80`, and the IPv4 table in /proc has only its header line: BusyBox httpd opened a single IPv6 socket. It takes IPv4 connections too:
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' bare); cat /proc/$pid/net/tcp6 | cut -c1-60; sysctl net.ipv6.bindv6only
   sl  local_address                         remote_address
    0: 00000000000000000000000000000000:0050 0000000000000000
@@ -202,7 +202,7 @@ net.ipv6.bindv6only = 0
 
 The classic fault is a server that listens only on `127.0.0.1`. It works in development, where the client runs on the same machine, and fails in a container, where every client comes in through `eth0`. BusyBox's `httpd`, told to listen on `127.0.0.1:80`, with a folder holding one page:
 
-```console
+```console runnable
 $ docker run -d --name shop -p 8088:80 -v /root/lab/shop:/www:ro busybox:1.37 httpd -f -p 127.0.0.1:80 -h /www >/dev/null; sleep 1; curl -sS localhost:8088; echo exit $?; ssh node2 'curl -sS node1:8088; echo exit $?'
 curl: (56) Recv failure: Connection reset by peer
 exit 56
@@ -217,7 +217,7 @@ Two clients, two errors:
 
 `netstat` inside the container shows why, and the container's command shows who asked for it (`{{.Path}}` is the program, `{{.Args}}` its arguments):
 
-```console
+```console runnable
 $ docker exec shop netstat -ltn; docker inspect -f '{{.Path}} {{.Args}}' shop
 Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State
@@ -227,7 +227,7 @@ httpd [-f -p 127.0.0.1:80 -h /www]
 
 In /proc, `0100007F` is 127.0.0.1 with its four bytes in reverse order: the kernel prints the 32-bit address as a number in the machine's byte order, which is little-endian here.
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' shop); head -2 /proc/$pid/net/tcp
   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 0100007F:0050 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 4608229 1 00000000652b8d19 100 0 0 10 0
@@ -237,7 +237,7 @@ The fix is in the application's configuration: listen on `0.0.0.0` or `::`, and 
 
 A server on the wrong port fails the same way. This one listens on 8000, and publishing sends 8089 to port 80:
 
-```console
+```console runnable
 $ docker run -d --name shop2 -p 8089:80 -v /root/lab/shop:/www:ro busybox:1.37 httpd -f -p 8000 -h /www >/dev/null; sleep 1; ssh node2 'curl -sS node1:8089; echo exit $?'; docker port shop2; docker exec shop2 netstat -ltn
 curl: (7) Failed to connect to node1:8089 after 1 ms: Could not connect to server
 exit 7
@@ -250,7 +250,7 @@ tcp        0      0 :::8000                 :::*                    LISTEN
 
 `docker port` says port 80; `netstat` says 8000. A container that is not running fails with the same error again:
 
-```console
+```console runnable
 $ docker stop shop2 >/dev/null; docker ps -a --filter name=shop2 --format '{{.Names}} {{.Status}} [{{.Ports}}]'; ssh node2 'curl -sS node1:8089; echo exit $?'
 shop2 Exited (137) Less than a second ago []
 curl: (7) Failed to connect to node1:8089 after 0 ms: Could not connect to server
@@ -259,7 +259,7 @@ exit 7
 
 Docker removes a stopped container's port mappings (the empty `[]`), and the DNAT rule and docker-proxy go with them, so node2's SYN reaches node1 itself, where nothing listens on 8089 either. (`Exited (137)` means `docker stop` had to kill it: BusyBox httpd, as PID 1, ignores the polite SIGTERM; *PID 1, init, and graceful shutdown* in [[production]] explains.) The error alone does not tell the three faults apart; `docker ps`, `docker port` and `netstat` do. Publishing the port the server really uses fixes the second one:
 
-```console
+```console runnable
 $ docker rm -f -v shop2 >/dev/null; docker run -d --name shop2 -p 8089:8000 -v /root/lab/shop:/www:ro busybox:1.37 httpd -f -p 8000 -h /www >/dev/null; sleep 1; ssh node2 'curl -sS node1:8089'
 shop is open
 ```
@@ -306,7 +306,7 @@ placeholder: nsenter -t …
 
 A client connects to an address, not a name. If the name resolves to the wrong address, or to none, every later question is about the wrong target. On a user-defined network, Docker's embedded DNS server at `127.0.0.11` answers with container names (*Inside the embedded DNS server* covers it in full). The quick test is `nslookup`, which alpine's BusyBox has:
 
-```console
+```console runnable
 $ docker exec app nslookup api
 Server:		127.0.0.11
 Address:	127.0.0.11:53
@@ -322,7 +322,7 @@ Non-authoritative answer:
 
 A name that does not resolve looks almost the same:
 
-```console
+```console runnable
 $ docker exec app nslookup web; echo exit $?
 Server:		127.0.0.11
 Address:	127.0.0.11:53
@@ -336,7 +336,7 @@ exit 0
 
 Two empty blocks, and exit status 0. web is on the default bridge, the embedded DNS server knows nothing about it, and BusyBox's `nslookup` still reports success. A script that tests `nslookup web && ...` would carry on. `getent` asks the way an application does, through the C library's resolver, and its exit status means something:
 
-```console
+```console runnable
 $ docker exec app getent hosts api; echo exit $?; docker exec app getent hosts web; echo exit $?
 172.18.0.3        api  api
 exit 0
@@ -347,7 +347,7 @@ exit 2
 
 The resolver configuration says which server a container asks at all. *DNS, hostnames, and hosts entries* in [[networking]] covers every line; here, the `grep` keeps only the lines that matter:
 
-```console
+```console runnable
 $ docker exec app grep -E '^(nameserver|search|options)' /etc/resolv.conf; docker exec web grep -E '^(nameserver|search|options)' /etc/resolv.conf
 nameserver 127.0.0.11
 options ndots:0
@@ -360,14 +360,14 @@ app, on a user-defined network, asks `127.0.0.11`. web, on the default bridge, h
 
 Compare the answer with what Docker says the addresses are. `{{range .Containers}}` walks the network's endpoints, and `.IPv4Address` is each one's address with its prefix length:
 
-```console
+```console runnable
 $ docker network inspect -f '{{range .Containers}}{{.Name}}={{.IPv4Address}} {{end}}' appnet
 app=172.18.0.2/16 api=172.18.0.3/16
 ```
 
 `api=172.18.0.3/16` matches the DNS answer. `nsenter` with the node's `dig` asks the embedded server directly, from the node, inside app's namespace (the server listens only in the container's namespace, on its loopback address). `+short` prints the answer and nothing else:
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' app); nsenter -t $pid -n dig +short @127.0.0.11 api
 172.18.0.3
 ```
@@ -376,7 +376,7 @@ $ pid=$(docker inspect -f '{{.State.Pid}}' app); nsenter -t $pid -n dig +short @
 
 The C library reads `/etc/hosts` before it asks any DNS server. `--add-host api=10.9.9.9` writes such a line into a third container's hosts file:
 
-```console
+```console runnable
 $ docker run -d --name app2 --network appnet --add-host api=10.9.9.9 alpine sleep 1d >/dev/null; docker exec app2 getent hosts api; docker exec app2 wget -q -T 3 -O /dev/null http://api/; echo exit $?; docker exec app2 grep -w api /etc/hosts
 10.9.9.9          api  api
 wget: download timed out
@@ -386,7 +386,7 @@ exit 1
 
 `getent` returns `10.9.9.9`, `wget` tries to connect to it and gives up after 3 seconds (`-T 3`): no host has that address. The hosts file shows the line `--add-host` wrote (`grep -w` matches `api` as a whole word only). Now ask `nslookup`:
 
-```console
+```console runnable
 $ docker exec app2 nslookup api
 Server:		127.0.0.11
 Address:	127.0.0.11:53
@@ -404,7 +404,7 @@ Address: 172.18.0.3
 
 A packet leaves a container through the route that matches its destination best. A container on a bridge network has two routes, printed by `ip route`:
 
-```console
+```console runnable
 $ docker exec app ip route
 default via 172.18.0.1 dev eth0
 172.18.0.0/16 dev eth0 scope link  src 172.18.0.2
@@ -415,7 +415,7 @@ default via 172.18.0.1 dev eth0
 
 `ip route get` shows which route the kernel would pick for one destination, without sending anything. This is the node's `ip`, run in app's namespace with `nsenter`:
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' app); nsenter -t $pid -n ip route get 172.19.0.2
 172.19.0.2 via 172.18.0.1 dev eth0 src 172.18.0.2 uid 0
     cache
@@ -423,7 +423,7 @@ $ pid=$(docker inspect -f '{{.State.Pid}}' app); nsenter -t $pid -n ip route get
 
 To reach the mirror at `172.19.0.2`, app sends to `172.18.0.1` on `eth0`, from `172.18.0.2`. `uid 0` is the user the lookup was done for, and `cache` is a leftover of the old routing cache, printed by every lookup. On the node, every container address is on a bridge:
 
-```console
+```console runnable
 $ ip route get 172.18.0.3; ip route get 172.17.0.2
 172.18.0.3 dev br-0fd447a206c6 src 172.18.0.1 uid 0
     cache
@@ -433,7 +433,7 @@ $ ip route get 172.18.0.3; ip route get 172.17.0.2
 
 `172.18.0.3 dev br-0fd447a206c6 src 172.18.0.1`: the node reaches api on appnet's bridge (named `br-` and the first 12 characters of the network ID) from the bridge's own address. web is on `docker0`. The node's whole table:
 
-```console
+```console runnable
 $ ip route
 default via 172.19.0.1 dev eth0
 172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1
@@ -445,7 +445,7 @@ Three routes say `proto kernel`: the kernel added them when an address was set o
 
 Every Docker host picks its subnets from the same pools, so other machines have no route to a node's containers, and often the same subnet of their own. node2 is a Docker host too:
 
-```console
+```console runnable
 $ ssh node2 'ip route get 172.17.0.2; ip route'
 172.17.0.2 dev docker0 src 172.17.0.1 uid 0
     cache
@@ -460,7 +460,7 @@ node2 would send to `172.17.0.2` through its own `docker0`, which has no carrier
 
 A network made with `--internal` has no gateway, so its containers get no default route:
 
-```console
+```console runnable
 $ docker network create --internal isolated >/dev/null; docker run -d --name inner --network isolated alpine sleep 1d >/dev/null; docker exec inner ip route; docker exec inner wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?
 172.20.0.0/16 dev eth0 scope link  src 172.20.0.2
 wget: can't connect to remote host (172.19.0.2): Network unreachable
@@ -469,7 +469,7 @@ exit 1
 
 The only route is the network itself. `Network unreachable` comes at once: the kernel found no route and refused to send. That error always means the sender's own routing table. A packet that has a route and is dropped later fails differently:
 
-```console
+```console runnable
 $ docker exec app wget -q -T 3 -O /dev/null http://172.17.0.2/; echo exit $?
 wget: download timed out
 exit 1
@@ -485,7 +485,7 @@ When a route exists and packets still vanish, a rule dropped them, or NAT sent t
 
 Why did app's packet to web vanish? Docker isolates networks from each other in the `raw` table: one rule per container drops packets for its address that arrive on any interface other than its own network's bridge. Zero the counters with `-Z`, try again, and list them with `-v`:
 
-```console
+```console runnable
 $ iptables -t raw -Z PREROUTING; docker exec app wget -q -T 3 -O /dev/null http://172.17.0.2/; echo exit $?; iptables -t raw -L PREROUTING -v -n
 wget: download timed out
 exit 1
@@ -504,7 +504,7 @@ Chain PREROUTING (policy ACCEPT 0 packets, 0 bytes)
 
 Rules you add yourself go in `DOCKER-USER`, the chain Docker never rewrites. Drop node2's TCP packets there and try both clients:
 
-```console
+```console runnable
 $ iptables -I DOCKER-USER -s 172.19.0.4 -p tcp -j DROP; ssh node2 "curl -sS -o /dev/null --max-time 3 node1:8080; echo exit \$?"; curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 localhost:8080
 curl: (28) Connection timed out after 3005 milliseconds
 exit 28
@@ -513,7 +513,7 @@ exit 28
 
 `-I DOCKER-USER` inserts the rule at the top of the chain; `-s 172.19.0.4` matches node2's address and `-p tcp` TCP. node2 times out (curl's error 28 after 3 seconds, `--max-time 3`), while node1's own `localhost:8080` still answers 200: its packets come through docker-proxy and are never forwarded, so `FORWARD` and its `DOCKER-USER` chain never see them. The rule and its counter, with numbers to delete it by:
 
-```console
+```console runnable
 $ iptables -L DOCKER-USER -v -n --line-numbers
 Chain DOCKER-USER (1 references)
 num   pkts bytes target     prot opt in     out     source               destination
@@ -535,7 +535,7 @@ placeholder: iptables -L …
 
 The conntrack table holds every connection that passed through the node's NAT and filters: its addresses before and after NAT, and its state. A connection dropped in `FORWARD` leaves nothing there:
 
-```console
+```console runnable
 $ conntrack -L -p tcp --orig-port-dst 8080 2>&1
 conntrack v1.4.9 (conntrack-tools): 0 flow entries have been shown.
 ```
@@ -546,7 +546,7 @@ conntrack v1.4.9 (conntrack-tools): 0 flow entries have been shown.
 
 Counters say which rule matched; a trace shows every chain a packet went through, and the verdict at each. nftables traces packets that have the `nftrace` mark. iptables on the node is the nf_tables flavour (`iptables --version` prints `iptables v1.8.13 (nf_tables)`), which stores its rules in nftables, so the trace shows them too; matches and targets nftables has no native form for appear as `xt match` and `xt target`. Mark node2's SYNs in a table of your own, at a priority that runs before everything else, and watch:
 
-```console
+```console runnable
 $ nft add table ip trace; nft add chain ip trace pre '{ type filter hook prerouting priority raw - 1; }'; nft add rule ip trace pre ip saddr 172.19.0.4 tcp dport 8080 tcp flags syn meta nftrace set 1; nft monitor trace > /root/trace.txt & mp=$!; sleep 1; ssh node2 'curl -s -o /dev/null --max-time 2 node1:8080'; kill $mp; cat /root/trace.txt
 trace id 0e83e0b1 ip trace pre packet: iif "eth0" ether saddr d2:9b:47:e7:4f:46 ether daddr 22:29:85:91:70:21 ip saddr 172.19.0.4 ip daddr 172.19.0.3 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 23818 ip length 60 tcp sport 39270 tcp dport 8080 tcp flags == syn tcp window 64240
 trace id 0e83e0b1 ip trace pre rule ip saddr 172.19.0.4 tcp dport 8080 tcp flags syn meta nftrace set 1 (verdict continue)
@@ -596,7 +596,7 @@ Read one id from top to bottom:
 
 The counters printed in trace lines are those `nft` read when the monitor started, not live: both ids show `packets 3` for the drop rule. Delete the rule, try again, and the conntrack entry is there:
 
-```console
+```console runnable
 $ iptables -D DOCKER-USER 1; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; conntrack -L -p tcp --orig-port-dst 8080 2>&1
 200
 tcp      6 119 TIME_WAIT src=172.19.0.4 dst=172.19.0.3 sport=39276 dport=8080 src=172.17.0.2 dst=172.19.0.4 sport=80 dport=39276 [ASSURED] mark=0 use=1
@@ -617,7 +617,7 @@ conntrack v1.4.9 (conntrack-tools): 1 flow entries have been shown.
 
 The same trace, with the rule gone:
 
-```console
+```console runnable
 $ nft monitor trace > /root/trace.txt & mp=$!; sleep 1; ssh node2 'curl -s -o /dev/null --max-time 2 node1:8080'; kill $mp; cat /root/trace.txt
 trace id f93c2aa8 ip trace pre packet: iif "eth0" ether saddr d2:9b:47:e7:4f:46 ether daddr 22:29:85:91:70:21 ip saddr 172.19.0.4 ip daddr 172.19.0.3 ip dscp cs0 ip ecn not-ect ip ttl 64 ip id 30080 ip length 60 tcp sport 39284 tcp dport 8080 tcp flags == syn tcp window 64240
 trace id f93c2aa8 ip trace pre rule ip saddr 172.19.0.4 tcp dport 8080 tcp flags syn meta nftrace set 1 (verdict continue)
@@ -641,7 +641,7 @@ trace id f93c2aa8 ip nat POSTROUTING policy accept
 
 From `FORWARD` the packet now goes through `DOCKER-USER` (no rule matched, so it returns), `DOCKER-FORWARD`, `DOCKER-CT` (only for established connections), `DOCKER-INTERNAL` and `DOCKER-BRIDGE`, which sends traffic for docker0 to `DOCKER`. There, `ip daddr 172.17.0.2 iifname != "docker0" oifname "docker0" tcp dport 80 ... accept` is the rule publishing made. The last lines are `nat POSTROUTING`, which has nothing to do for it. Remove the trace table when you are done; it costs nothing, but a forgotten one confuses the next person:
 
-```console
+```console runnable
 $ nft delete table ip trace
 ```
 
@@ -664,7 +664,7 @@ A capture is the final word: it shows what really crossed an interface, whatever
 
 ### Finding a container's veth
 
-```console
+```console runnable
 $ docker exec web cat /sys/class/net/eth0/iflink; pid=$(docker inspect -f '{{.State.Pid}}' web); nsenter -t $pid -n ip -o link show eth0
 890
 11: eth0@if890: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default \    link/ether c6:45:fb:55:22:5d brd ff:ff:ff:ff:ff:ff link-netnsid 0
@@ -672,14 +672,14 @@ $ docker exec web cat /sys/class/net/eth0/iflink; pid=$(docker inspect -f '{{.St
 
 Inside the container, `/sys/class/net/eth0/iflink` is the index of the interface at the other end of the pair: 890. The node's `ip` in the container's namespace says the same: `11: eth0@if890` is interface 11, named eth0, whose peer is interface 890, and `link-netnsid 0` says the peer lives in another namespace, the one this namespace knows as 0 (the node's). `-o` prints each interface on one line, with a `\` where the line would break. On the node, find interface 890:
 
-```console
+```console runnable
 $ idx=$(docker exec web cat /sys/class/net/eth0/iflink); ip -o link | awk -F': ' -v i=$idx '$1 == i {print $2}' | cut -d@ -f1
 veth9d0247a
 ```
 
 `ip -o link` starts every line with the index, a colon and a space, so `awk -F': '` splits on that: `$1` is the index and `$2` the name, `veth9d0247a@eth0` (the peer's name follows the `@`). `cut -d@ -f1` keeps the part before the `@`. `bridge link` lists every bridge port on the node:
 
-```console
+```console runnable
 $ bridge link
 890: veth9d0247a@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state forwarding priority 32 cost 2
 892: veth2d24c8d@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br-0fd447a206c6 state forwarding priority 32 cost 2
@@ -693,7 +693,7 @@ $ bridge link
 
 One line per veth: its index, its name and its peer's name, the flags, `master` (the bridge it is plugged into), and the port's spanning-tree state, priority and cost (`forwarding`, 32 and 2, the defaults, since Docker's bridges do not run spanning tree). Three bridges here: docker0, appnet's `br-0fd447a206c6`, and `br-6648cea2940d` from the internal network. To list one bridge's ports, ask `ip` for the interfaces whose master it is:
 
-```console
+```console runnable
 $ ip -br link show master docker0
 veth9d0247a@if11 UP             52:70:6e:f6:0e:34 <BROADCAST,MULTICAST,UP,LOWER_UP>
 veth82226d6@if11 UP             9e:c6:08:f5:56:21 <BROADCAST,MULTICAST,UP,LOWER_UP>
@@ -728,7 +728,7 @@ solution: |
 
 Capture on web's veth while node2 makes one request:
 
-```console
+```console runnable
 $ v=$(ip -o link | awk -F': ' -v i=$(docker exec web cat /sys/class/net/eth0/iflink) '$1 == i {print $2}' | cut -d@ -f1); timeout 4 tcpdump -ni $v tcp port 80 & sleep 1; ssh node2 'curl -s -o /dev/null node1:8080'; wait
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on veth9d0247a, link-type EN10MB (Ethernet), snapshot length 262144 bytes
@@ -783,7 +783,7 @@ The last three lines count the packets tcpdump printed, the ones the filter kept
 
 `-i any` captures on every interface of the namespace. The filter `tcp[tcpflags] & tcp-syn != 0` keeps packets with the SYN flag set, the SYN and the SYN-ACK:
 
-```console
+```console runnable
 $ timeout 4 tcpdump -ni any 'tcp[tcpflags] & tcp-syn != 0 and (port 8080 or port 80)' & sleep 1; ssh node2 'curl -s -o /dev/null node1:8080'; wait
 tcpdump: WARNING: any: That device doesn't support promiscuous mode
 (Promiscuous mode not supported on the "any" device)
@@ -816,7 +816,7 @@ The warnings say `any` cannot be put in promiscuous mode, which does not matter 
 
 The same capture with a request from node1 itself:
 
-```console
+```console runnable
 $ timeout 4 tcpdump -ni any 'tcp[tcpflags] & tcp-syn != 0 and (port 8080 or port 80)' & sleep 1; curl -s -o /dev/null localhost:8080; wait
 tcpdump: WARNING: any: That device doesn't support promiscuous mode
 (Promiscuous mode not supported on the "any" device)
@@ -838,7 +838,7 @@ Only two interfaces this time, and the source is `172.17.0.1`, docker0's address
 
 When nothing listens, the container's kernel answers a SYN with a reset. Capture on shop's veth (the server bound to 127.0.0.1 from question 1):
 
-```console
+```console runnable
 $ v=$(ip -o link | awk -F': ' -v i=$(docker exec shop cat /sys/class/net/eth0/iflink) '$1 == i {print $2}' | cut -d@ -f1); timeout 4 tcpdump -ni $v tcp port 80 & sleep 1; ssh node2 'curl -s -o /dev/null node1:8088'; wait
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on vethf6ce33c, link-type EN10MB (Ethernet), snapshot length 262144 bytes
@@ -852,7 +852,7 @@ listening on vethf6ce33c, link-type EN10MB (Ethernet), snapshot length 262144 by
 
 `[S]` and at once `[R.]`, with `seq 0` and `win 0`: the packet arrived and was refused. When a rule drops the SYN, the client tries again. Drop node2's packets in `DOCKER-USER` once more and capture on node1's eth0; `-ttt` prints the time since the previous packet instead of the clock:
 
-```console
+```console runnable
 $ iptables -I DOCKER-USER -s 172.19.0.4 -p tcp -j DROP; timeout 9 tcpdump -ttt -ni eth0 tcp port 8080 & sleep 1; ssh node2 'curl -s -o /dev/null --max-time 6 node1:8080'; wait; iptables -D DOCKER-USER 1
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
@@ -870,7 +870,7 @@ listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 
 Six SYNs with the same sequence number, about one second apart, and no answer, until curl's `--max-time 6` ends the attempt. node2's kernel decides the spacing:
 
-```console
+```console runnable
 $ ssh node2 sysctl net.ipv4.tcp_syn_retries net.ipv4.tcp_syn_linear_timeouts
 net.ipv4.tcp_syn_retries = 6
 net.ipv4.tcp_syn_linear_timeouts = 4
@@ -903,7 +903,7 @@ explain: A reset is the kernel saying "nobody here on that port and address".
 
 `-A` prints each packet's content as text, which is how a plain-HTTP request can be read on the wire. The filter `tcp[tcpflags] & tcp-push != 0` keeps the packets with the push flag, the ones carrying data, and this capture runs in web's namespace, on its eth0:
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' web); timeout 4 nsenter -t $pid -n tcpdump -nA -i eth0 'tcp port 80 and tcp[tcpflags] & tcp-push != 0' & sleep 1; ssh node2 'curl -s -o /dev/null node1:8080'; wait
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
@@ -968,7 +968,7 @@ The first line under each packet is its IP and TCP headers, printed as text (dot
 
 `-w` writes the raw packets to a file instead of printing them, for Wireshark or a later look, and `-r` reads a file back:
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' web); mkdir -p /root/lab; timeout 4 nsenter -t $pid -n tcpdump -ni eth0 -w /root/lab/web.pcap tcp port 80 & sleep 1; ssh node2 'curl -s -o /dev/null node1:8080'; wait; ls -l /root/lab/web.pcap; tcpdump -nr /root/lab/web.pcap | head -n 3
 tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 12 packets captured
@@ -1013,7 +1013,7 @@ Docker sets up its interfaces, addresses and rules, and assumes nobody else touc
 
 From the docs: "Beginning with systemd version 220, the forwarding setting for a given network (`net.ipv4.conf.<interface>.forwarding`) defaults to off. This setting prevents IP forwarding." Linux has one forwarding switch per interface, as well as the global one:
 
-```console
+```console runnable
 $ sysctl net.ipv4.ip_forward net.ipv4.conf.all.forwarding net.ipv4.conf.default.forwarding net.ipv4.conf.eth0.forwarding net.ipv4.conf.docker0.forwarding
 net.ipv4.ip_forward = 1
 net.ipv4.conf.all.forwarding = 1
@@ -1028,7 +1028,7 @@ net.ipv4.conf.docker0.forwarding = 1
 
 Turn it off for eth0 only, as systemd-networkd would for an interface it manages:
 
-```console
+```console runnable
 $ sysctl -w net.ipv4.conf.eth0.forwarding=0; sysctl net.ipv4.ip_forward; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?; ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 node1:8080"; curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 localhost:8080
 net.ipv4.conf.eth0.forwarding = 0
 net.ipv4.ip_forward = 1
@@ -1040,7 +1040,7 @@ exit 1
 
 The global switch still says 1. app cannot reach the mirror, node2 gets no answer from web (`000` is curl's `%{http_code}` when no response came), and `localhost:8080` on node1 still works: docker-proxy connects from the node itself, and nothing is forwarded. Where the packets stop:
 
-```console
+```console runnable
 $ timeout 5 tcpdump -ni any 'tcp[tcpflags] & tcp-syn != 0 and port 5000' & sleep 1; docker exec app wget -q -T 2 -O /dev/null http://172.19.0.2:5000/v2/; wait
 tcpdump: WARNING: any: That device doesn't support promiscuous mode
 (Promiscuous mode not supported on the "any" device)
@@ -1070,7 +1070,7 @@ wget: download timed out
 
 `wget: download timed out` is printed in the middle because wget wrote it at once, while tcpdump's lines, going to a file rather than a terminal, were buffered until it exited. The global switches do not repair it:
 
-```console
+```console runnable
 $ sysctl -w net.ipv4.ip_forward=1 net.ipv4.conf.all.forwarding=1; sysctl net.ipv4.conf.eth0.forwarding; docker info 2>&1 | grep -ci warning
 net.ipv4.ip_forward = 1
 net.ipv4.conf.all.forwarding = 1
@@ -1080,7 +1080,7 @@ net.ipv4.conf.eth0.forwarding = 0
 
 Writing 1 where 1 already is changes nothing: the kernel copies `all.forwarding` to every interface only when the value changes (from the kernel source, `devinet_sysctl_forward` in `net/ipv4/devinet.c`). And Docker does not notice: `docker info` prints no warnings (`grep -ci` counts the matching lines, 0). Its only forwarding check reads the global switch, `info.IPv4ForwardingDisabled = !readProcBool("/proc/sys/net/ipv4/ip_forward")` (from the source, `pkg/sysinfo/sysinfo_linux.go`), and only then warns "WARNING: IPv4 forwarding is disabled". Turning the interface's switch back on fixes it:
 
-```console
+```console runnable
 $ sysctl -w net.ipv4.conf.eth0.forwarding=1; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached
 net.ipv4.conf.eth0.forwarding = 1
 reached
@@ -1100,7 +1100,7 @@ IPForward=true
 
 A network tool that "manages" docker0 may remove the address Docker gave it:
 
-```console
+```console runnable
 $ ip -4 -br addr show docker0; ip addr flush dev docker0; ip -4 -br addr show docker0; ip route | grep docker0; docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' bridge
 docker0          UP             172.17.0.1/16
 172.17.0.1
@@ -1108,7 +1108,7 @@ docker0          UP             172.17.0.1/16
 
 `ip addr flush dev docker0` removes every address from the bridge. The second `ip -4 -br addr` prints nothing, `ip route | grep docker0` prints nothing (the `proto kernel` route went with the address), and Docker still says the network's gateway is `172.17.0.1`. Everything on the default bridge breaks:
 
-```console
+```console runnable
 $ curl -sS -o /dev/null --max-time 3 localhost:8080; echo exit $?; ssh node2 'curl -sS -o /dev/null --max-time 3 node1:8080; echo exit $?'; docker exec web ping -c 1 -W 1 172.17.0.1; echo exit $?
 curl: (28) Operation timed out after 3001 milliseconds with 0 bytes received
 exit 28
@@ -1127,21 +1127,21 @@ exit 1
 
 Starting a container on the bridge works, and repairs nothing:
 
-```console
+```console runnable
 $ docker run --rm alpine true; echo exit $?; ip -4 -br addr show docker0
 exit 0
 ```
 
 A daemon restart does: the daemon sets up every network again from its stored configuration. The restart also stopped every container, since none has a restart policy:
 
-```console
+```console runnable
 $ sandbox-dockerd restart; ip -4 -br addr show docker0; docker ps --format '{{.Names}} {{.Status}}' | sort
 docker0          DOWN           172.17.0.1/16
 ```
 
 docker0 has `172.17.0.1/16` again (`DOWN`: no container is attached yet), and `docker ps` prints nothing. Start the containers again:
 
-```console
+```console runnable
 $ docker start web shop >/dev/null; sleep 1; curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 localhost:8080
 200
 ```
@@ -1150,7 +1150,7 @@ $ docker start web shop >/dev/null; sleep 1; curl -s -o /dev/null -w '%{http_cod
 
 Deleting appnet's bridge is what a network manager that "cleans up" unknown bridges does:
 
-```console
+```console runnable
 $ br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' appnet); echo $br; docker start app api >/dev/null; ip link delete $br; ip -br link show type bridge; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?; docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}}{{end}}' appnet
 br-0fd447a206c6
 docker0          UP             da:c4:fc:66:ff:bf <BROADCAST,MULTICAST,UP,LOWER_UP>
@@ -1162,7 +1162,7 @@ appnet 172.18.0.0/16
 
 `{{printf "%.12s" .Id}}` prints the first 12 characters of the network ID, which, after `br-`, is the bridge's name. After `ip link delete`, only docker0 and the internal network's bridge are left, app times out, and Docker still lists appnet with its subnet. A restart creates the bridge again, for every network Docker knows:
 
-```console
+```console runnable
 $ sandbox-dockerd restart; ip -br link show type bridge; docker start app api >/dev/null; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached
 docker0          DOWN           da:c4:fc:66:ff:bf <NO-CARRIER,BROADCAST,MULTICAST,UP>
 br-6648cea2940d  DOWN           be:b3:34:6b:03:a4 <NO-CARRIER,BROADCAST,MULTICAST,UP>
@@ -1172,7 +1172,7 @@ reached
 
 `br-0fd447a206c6` is back (`DOWN NO-CARRIER` until a container is attached), and app reaches the mirror once started. Until that restart, Docker cannot attach anything to the network. Delete the bridge again:
 
-```console
+```console runnable
 $ br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' appnet); ip link delete $br; docker exec app ip link show eth0; docker run -d --name app3 --network appnet alpine sleep 1d; echo exit $?
 11: eth0@if922: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
     link/ether 02:2d:4e:96:ac:d2 brd ff:ff:ff:ff:ff:ff
@@ -1185,21 +1185,21 @@ exit 125
 
 app's eth0 still exists, `UP` and `LOWER_UP`: the veth pair is intact, its node end simply has no bridge any more. (`M-DOWN` is BusyBox's `ip`, which looks for the peer in the container's own namespace and does not find it; *The default bridge network* in [[networking]] explains.) A new container fails: `docker run -d` printed its ID, because the container was created before networking was set up, then "adding interface veth3e7f14b to bridge br-0fd447a206c6 failed: Device does not exist", exit status 125. The container is left behind:
 
-```console
+```console runnable
 $ docker ps -a --filter name=app3 --format '{{.Names}} {{.Status}}'
 app3 Created
 ```
 
 A restart, and all three start:
 
-```console
+```console runnable
 $ sandbox-dockerd restart; docker start app api app3 >/dev/null; docker exec app3 wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached
 reached
 ```
 
 A bridge that is set down has the same effect, with no change Docker would see:
 
-```console
+```console runnable
 $ br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' appnet); ip link set $br down; ip -br link show $br; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/; echo exit $?; ip link set $br up; docker exec app wget -q -T 3 -O /dev/null http://172.19.0.2:5000/v2/ && echo reached
 br-0fd447a206c6  DOWN           da:b8:00:b7:81:45 <BROADCAST,MULTICAST>
 wget: download timed out

@@ -50,7 +50,7 @@ services:
 
 Both services get the same logging mapping, and changing it in one place changes both:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services | map_values(.logging)'
 {"api":{"driver":"json-file","options":{"max-file":"3","max-size":"10m"}},"web":{"driver":"json-file","options":{"max-file":"3","max-size":"10m"}}}
 ```
@@ -79,7 +79,7 @@ services:
 
 `docker compose config` shows the expanded result, so you can check what each service really got:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services | map_values(.environment)'
 {"api":{"LOG_FORMAT":"json","TZ":"Europe/Berlin"},"web":{"LOG_FORMAT":"json","ROLE":"web","TZ":"UTC"}}
 ```
@@ -101,7 +101,7 @@ services:
         max-size: 1m
 ```
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c .services.api.logging
 {"driver":"json-file","options":{"max-size":"1m"}}
 ```
@@ -125,7 +125,7 @@ services:
         max-size: 1m
 ```
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c .services.nested.logging
 {"driver":"json-file","options":{"max-file":"3","max-size":"1m"}}
 ```
@@ -155,7 +155,7 @@ services:
     restart: "no"
 ```
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services | map_values({restart, init, logging})'
 {"both":{"restart":"unless-stopped","init":true,"logging":{"driver":"json-file"}},"localwins":{"restart":"no","init":true,"logging":{"driver":"json-file"}},"reversed":{"restart":"always","init":true,"logging":{"driver":"json-file"}}}
 ```
@@ -172,7 +172,7 @@ Two more limits:
 Both break with a **YAML parser** error rather than a Compose one, which is why they are worth
 seeing once. Neither message mentions Compose, a service, or the rule it broke:
 
-```console
+```console runnable
 $ docker compose config
 failed to parse /root/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L3.C5: map merge requires map or sequence of maps as the value
 ```
@@ -181,7 +181,7 @@ That is `<<: *ports` where `ports` anchors a list. "map merge requires map or se
 the whole rule, phrased from the parser's side — and as the section above showed, the "sequence of
 maps" half is a feature rather than a consolation. A scalar fails the same way:
 
-```console
+```console runnable
 $ docker compose config
 failed to parse /root/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L1.C12: map merge requires map or sequence of maps as the value
 ```
@@ -190,14 +190,14 @@ That one is `<<: *restart` where `restart` anchors the string `unless-stopped`. 
 used the way it was meant to be is fine, which is the useful contrast — the anchor was never the
 problem, `<<` was:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services | map_values(.restart)'
 {"api":"unless-stopped","web":"unless-stopped"}
 ```
 
 The cross-file case reads even less like its cause:
 
-```console
+```console runnable
 $ docker compose config
 go-yaml load error in composer at L6.C11: unknown anchor 'log' referenced
 $ docker compose config
@@ -208,7 +208,7 @@ The first is stacked with `-f`, the second goes through `include`, and both name
 than the file, so it reads like a misspelling. A control settles that it is about files and not
 about the anchor: move the same anchor and alias into one file and it resolves normally.
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services.web.logging'
 {"driver":"json-file","options":{"max-size":"10m"}}
 ```
@@ -228,7 +228,7 @@ explain: "Here every value is a scalar, so the shallow merge does exactly what y
 
 Run that one if the answer was not obvious:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c .services.web.healthcheck
 {"test":["CMD","true"],"timeout":"3s","interval":"10s","retries":2}
 ```
@@ -250,7 +250,7 @@ services:
 They are also allowed inside a nested block such as `deploy`, which the reference does not spell
 out. One file with an `x-` field at five different depths, read both ways:
 
-```console
+```console runnable
 $ docker compose config | grep 'x-'
       x-why: sized for the nightly job
     x-owner: team-web
@@ -269,7 +269,7 @@ Read `x-` fields from the YAML output, or keep them at the top level where both 
 The `x-` prefix is what buys that tolerance, and it is the prefix rather than the shape of the
 value. Drop it and the identical key is rejected by validation:
 
-```console
+```console runnable
 $ docker compose config
 validating /root/lab/cid/frag/compose.yaml: services.web additional properties 'my-tool' not allowed
 $ docker compose config   # the same key at the top level

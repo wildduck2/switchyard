@@ -44,7 +44,7 @@ publish turns each Compose file into a layer of one OCI manifest; -f oci:// pull
 
 A plain `registry:3` on `localhost:5000` does not work here. `docker push` goes through the daemon, which allows plain HTTP to `localhost`. `docker compose publish` does not use the daemon for the artifact: it pushes with its own registry client, and that client always speaks HTTPS:
 
-```console
+```console runnable
 $ docker compose publish localhost:5000/lab/shop; echo "exit status $?"; crane ls localhost:5000/lab/shop
  web Skipped 
  worker Skipped 
@@ -59,7 +59,7 @@ Error: reading tags for localhost:5000/lab/shop: GET http://localhost:5000/v2/la
 
 So the lab runs `registry:3` on port 5443 with a certificate signed by its own CA, and a password:
 
-```bash
+```bash runnable
 mkdir -p /root/lab/cid/regtls && cd /root/lab/cid/regtls
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout ca.key -out ca.crt -subj '/CN=Lab Registry CA' 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -keyout registry.key -out registry.csr -subj '/CN=localhost' 2>/dev/null
@@ -105,7 +105,7 @@ volumes:
 
 `docker compose publish` takes one argument, the repository and an optional tag. It reads the project like any other Compose command, from `compose.yaml` in the current directory or from `-f`:
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/shop:1.0; echo "exit status $?"
  web Skipped 
  worker Skipped 
@@ -117,7 +117,7 @@ exit status 1
 
 The CA is in `/etc/docker/certs.d/localhost:5443/`, but that folder belongs to the daemon, and Compose's client does not read it. It trusts the system's CA list, and Go programs on Linux read `SSL_CERT_FILE` as that list:
 
-```console
+```console runnable
 $ SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt docker compose publish localhost:5443/lab/shop:1.0; echo "exit status $?"
  worker Skipped 
  web Skipped 
@@ -131,7 +131,7 @@ exit status 1
 
 TLS works now, and the registry wants a password. Compose takes credentials from the same place as `docker push`: `docker login` and `~/.docker/config.json`:
 
-```console
+```console runnable
 $ echo lab-pass-7 | docker login localhost:5443 -u dev --password-stdin
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
@@ -157,7 +157,7 @@ The rest of this lesson sets `SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt` in the 
 
 The options, from the help (from the help):
 
-```console
+```console runnable
 $ docker compose publish --help
 Usage:  docker compose publish [OPTIONS] REPOSITORY[:TAG]
 
@@ -177,7 +177,7 @@ Options:
 
 Every option has its own section below. Without an argument, publish stops before reading anything:
 
-```console
+```console runnable
 $ docker compose publish; echo "exit status $?"
 docker: 'docker compose publish' requires 1 argument
 
@@ -189,7 +189,7 @@ exit status 1
 
 A name without a registry host goes to Docker Hub, like an image name: `shop:1.0` means `docker.io/library/shop:1.0`. `--dry-run` goes through every step without sending anything, so it is safe to try:
 
-```console
+```console runnable
 $ docker compose publish shop:1.0 --dry-run; echo "exit status $?"
  worker Skipped 
  web Skipped 
@@ -200,7 +200,7 @@ exit status 0
 
 It says `published`, but nothing was pushed. The same run against the lab registry leaves no repository behind:
 
-```console
+```console runnable
 $ docker compose --dry-run publish -y localhost:5443/lab/dry:1; echo "exit status $?"; crane ls localhost:5443/lab/dry
  api Skipped 
  localhost:5443/lab/dry:1 publishing 
@@ -215,7 +215,7 @@ Error: reading tags for localhost:5443/lab/dry: GET https://localhost:5443/v2/la
 
 `crane manifest` prints the manifest the tag points to:
 
-```console
+```console runnable
 $ crane manifest localhost:5443/lab/shop:1.0 | jq .
 {
   "schemaVersion": 2,
@@ -264,7 +264,7 @@ Field by field:
 
 The layer is a blob like any image layer, and `crane blob` prints it:
 
-```console
+```console runnable
 $ crane blob localhost:5443/lab/shop@sha256:662e983fea81d547c70239814988bdb3c572679dd1cf1c4cd23a1dff3af5138a
 name: shop
 services:
@@ -284,7 +284,7 @@ volumes:
 
 It is the file byte for byte, not the normalized form that `docker compose config` prints: `command` is still a string and `"8080:8080"` keeps its quotes. Variables stay as written too, and the consumer's Compose fills them in ([Variables](#variables) shows it). The config blob is the two bytes:
 
-```console
+```console runnable
 $ crane blob localhost:5443/lab/shop@sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a; echo
 {}
 $ crane digest localhost:5443/lab/shop:1.0
@@ -297,7 +297,7 @@ The last line is the manifest's own digest, the one to pin later.
 
 `artifactType` only exists since version 1.1 of the OCI image specification. With `--oci-version 1.0`, publish marks the artifact the older way, with the config's media type:
 
-```console
+```console runnable
 $ docker compose publish --oci-version 1.0 localhost:5443/lab/shop:1.0-oci10; echo "exit status $?"
  web Skipped 
  worker Skipped 
@@ -324,7 +324,7 @@ There is no `artifactType`, and the config is still `{}` with the same digest, b
 
 Without the flag, the version is "automatically determined": publish pushes a 1.1 manifest, and if the registry answers with a 4xx error other than 401, 403 or 407, it pushes the 1.0 form instead. Only `1.0` and `1.1` exist. The version is checked only when the manifest is built, after the layers were uploaded, so a wrong value still leaves the file blobs in the registry, with no tag pointing at them:
 
-```console
+```console runnable
 $ docker compose publish --oci-version 2.0 localhost:5443/lab/shop:x; echo "exit status $?"
  worker Skipped 
  web Skipped 
@@ -338,7 +338,7 @@ exit status 1
 
 Without a tag, publish uses `latest`, like `docker push`:
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/shop; echo "exit status $?"; crane ls localhost:5443/lab/shop
  worker Skipped 
  web Skipped 
@@ -353,7 +353,7 @@ latest
 
 (`1.0-pinned` comes from a later section.) Publishing the same unchanged file to `1.0` again gives a new digest:
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/shop:1.0; echo "exit status $?"; crane digest localhost:5443/lab/shop:1.0
  worker Skipped 
  web Skipped 
@@ -369,7 +369,7 @@ The layer and the config are the same blobs as before, but the manifest carries 
 
 The HTTP failure at the top has a way around it that the help does not show. `publish` has a hidden `--insecure-registry` flag:
 
-```console
+```console runnable
 $ docker compose publish --insecure-registry localhost:5000/lab/shop:1.0; echo "exit status $?"
  worker Skipped 
  web Skipped 
@@ -431,7 +431,7 @@ services:
     image: busybox:1.37
 ```
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/inc:1; echo "exit status $?"
 cannot publish compose file with local includes
 exit status 1
@@ -449,7 +449,7 @@ services:
     image: busybox:1.37
 ```
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/build:1; echo "exit status $?"
 your Compose stack cannot be published as it only contains a build section for service(s):
 - "app"
@@ -470,7 +470,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
 ```
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/bind:1 < /dev/null; echo "exit status $?"
 you are about to publish bind mounts declaration within your OCI artifact.
 only the bind mount declarations will be added to the OCI artifact (not content)
@@ -489,7 +489,7 @@ What the prompt says:
 
 With `< /dev/null` there is nothing to answer, which counts as no, and publish exits with **130**, the status Compose uses for a cancelled command. `-y` answers yes:
 
-```console
+```console runnable
 $ docker compose publish -y localhost:5443/lab/bind:1; echo "exit status $?"
  web Skipped 
  localhost:5443/lab/bind:1 publishing 
@@ -506,7 +506,7 @@ services:
 
 The file keeps the relative `./site`. On the consumer's side, relative paths resolve against the folder the artifact is cached in, while absolute paths stay absolute:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/bind:1 config --format json < /dev/null | jq -c '.services.web.volumes[] | {type, source, target}'
 {"type":"bind","source":"/root/.cache/docker-compose/9f7006798ca5bab3337ea121241076db96d85a5b9d369868ed436808c75c7071/site","target":"/www"}
 {"type":"bind","source":"/var/run/docker.sock","target":"/var/run/docker.sock"}
@@ -529,7 +529,7 @@ secrets:
     file: ./key.pem
 ```
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/sec:1 < /dev/null; echo "exit status $?"
 you are about to publish sensitive data within your OCI artifact.
 please double check that you are not leaking sensitive data
@@ -557,7 +557,7 @@ services:
       API_TOKEN: ${API_TOKEN}
 ```
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/env:1; echo "exit status $?"
 time="2026-09-30T02:14:36Z" level=warning msg="The \"API_TOKEN\" variable is not set. Defaulting to a blank string."
 you are about to publish env-related declarations within your OCI artifact.
@@ -580,7 +580,7 @@ The docs' example of this prompt is older: it says `you are about to publish env
 
 The answers:
 
-```console
+```console runnable
 $ echo n | docker compose publish localhost:5443/lab/env:1; echo "exit status $?"
 …
 Are you ok to publish these env declarations?
@@ -596,7 +596,7 @@ exit status 0
 
 `echo y` answers the one line the prompt reads. `-y` answers every prompt, and `--with-env` turns off this one:
 
-```console
+```console runnable
 $ docker compose publish -y localhost:5443/lab/env:2; echo "exit status $?"
 time="2026-09-30T02:14:36Z" level=warning msg="The \"API_TOKEN\" variable is not set. Defaulting to a blank string."
  api Skipped 
@@ -612,7 +612,7 @@ exit status 0
 
 The docs say (from the docs): "If you decline, the publish process stops without sending anything to the registry." That holds, because every check runs before the first push:
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/declined:1 < /dev/null; echo "exit status $?"; crane ls localhost:5443/lab/declined
 you are about to publish env-related declarations within your OCI artifact.
 …
@@ -636,7 +636,7 @@ configs:
       mode=production
 ```
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/cfg:1 < /dev/null; echo "exit status $?"
 you are about to publish literal inline config content within your OCI artifact.
   config "settings"
@@ -646,7 +646,7 @@ exit status 130
 
 Any `content:` with a literal part is reported, whatever it contains, because it is published as written. A value that is only a variable is not:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -665,7 +665,7 @@ exit status 0
 
 `--with-env` does not turn this prompt off. The source keeps the two apart because the flag is documented for environment variables only. `-y` does:
 
-```console
+```console runnable
 $ docker compose publish --with-env --dry-run localhost:5443/lab/cfg:3 < /dev/null; echo "exit status $?"
 you are about to publish literal inline config content within your OCI artifact.
   config "settings"
@@ -691,7 +691,7 @@ services:
     profiles: [debug]
 ```
 
-```console
+```console runnable
 $ docker compose publish --dry-run localhost:5443/lab/prof:1; echo "exit status $?"
  app Skipped 
  debug Skipped 
@@ -730,7 +730,7 @@ services:
 
 `app.env` holds `GREETING=hello` and `DB_PASSWORD=from-file-9`.
 
-```console
+```console runnable
 $ docker compose publish -y localhost:5443/lab/envfile:1; echo "exit status $?"
  api Skipped 
  localhost:5443/lab/envfile:1 publishing 
@@ -749,7 +749,7 @@ services:
 
 The new name is the SHA-256 of the file's absolute path, so the path itself is not published. The second line is for `common.yaml`, used in the next section:
 
-```console
+```console runnable
 $ printf '/root/lab/cid/pc/app.env' | sha256sum; printf '/root/lab/cid/pc/common.yaml' | sha256sum
 7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf  -
 a79fd77c7d9eae2b48cf2b48b58b6a214a0201897516f964bfb1cfa0865f5997  -
@@ -757,7 +757,7 @@ a79fd77c7d9eae2b48cf2b48b58b6a214a0201897516f964bfb1cfa0865f5997  -
 
 Only the reference was rewritten; the file was not uploaded, and the manifest has one layer. With `--with-env` it is:
 
-```console
+```console runnable
 $ docker compose publish --with-env -y localhost:5443/lab/envfile:2; echo "exit status $?"
  api Skipped 
  localhost:5443/lab/envfile:2 publishing 
@@ -794,7 +794,7 @@ services:
       tier: prod
 ```
 
-```console
+```console runnable
 $ docker compose -f compose.yaml -f compose.prod.yaml publish --resolve-image-digests localhost:5443/lab/ext:1; echo "exit status $?"
  app Skipped 
  localhost:5443/lab/ext:1 publishing 
@@ -811,7 +811,7 @@ Four layers, in this order:
 
 1. `compose.yaml`, the first `-f` file, with its `extends.file` rewritten:
 
-   ```console
+   ```console runnable
    $ crane blob localhost:5443/lab/ext@sha256:81ad23171d3b0719d272286eddc8886c7aba6f1a70470a6467ae438e42be691a
    services:
      app:
@@ -822,7 +822,7 @@ Four layers, in this order:
 
 2. `compose.prod.yaml`, the second `-f` file, as written:
 
-   ```console
+   ```console runnable
    $ crane blob localhost:5443/lab/ext@sha256:551649dc04386095dbcc9470ba123e1e5b7ac79b0f33bd6e33362102677aa58f
    services:
      app:
@@ -832,7 +832,7 @@ Four layers, in this order:
 
 3. `common.yaml` under the SHA-256 of its path (`a79fd77c…`, as computed above), with the annotation `com.docker.compose.extends: "true"`:
 
-   ```console
+   ```console runnable
    $ crane blob localhost:5443/lab/ext@sha256:7d178a9fe8026087c8e16420a7eba95e2c91ad74d36af264e3c1573f1e76c520
    services:
      common:
@@ -842,7 +842,7 @@ Four layers, in this order:
 
 4. `image-digests.yaml`, which `--resolve-image-digests` adds. It is an override file that Compose writes: every service's image, with the registry spelled out and the digest the tag had at publish time:
 
-   ```console
+   ```console runnable
    $ crane blob localhost:5443/lab/ext@sha256:25053691749332be5981d4ad8776dbe70862a91e247e1e1cb62cd7ded61b3afe
    services:
      app:
@@ -876,7 +876,7 @@ explain: "Publish with --with-env to upload the file (secrets included), or use 
 
 These commands run in an empty folder, `/root/lab/cid/run`, with a fresh cache. `config` shows what Compose will apply, without starting anything:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/shop:1.0 config < /dev/null; echo "exit status $?"
 name: shop
 services:
@@ -919,7 +919,7 @@ exit status 0
 
 The artifact is downloaded into a cache folder first, and Compose loads it from there:
 
-```console
+```console runnable
 $ find ~/.cache/docker-compose
 /root/.cache/docker-compose
 /root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684
@@ -932,7 +932,7 @@ $ find ~/.cache/docker-compose
 
 With `XDG_CACHE_HOME` set, the same project lands elsewhere:
 
-```console
+```console runnable
 $ XDG_CACHE_HOME=/root/lab/cid/xdg docker compose -f oci://localhost:5443/lab/shop:1.0 config --services < /dev/null; find /root/lab/cid/xdg -name compose.yaml
 worker
 web
@@ -943,7 +943,7 @@ web
 
 `up` works the same way, and says where the project is stored:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/shop:1.0 up -d; echo "exit status $?"
 Your compose stack "oci://localhost:5443/lab/shop:1.0" is stored in "/root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684"
  Image busybox:1.37 Pulling 
@@ -966,14 +966,14 @@ shop                running(2)          /root/.cache/docker-compose/026f22a86715
 
 To Compose, the project is the file in the cache. The containers' labels say so too:
 
-```console
+```console runnable
 $ docker inspect shop-web-1 --format '{{index .Config.Labels "com.docker.compose.project.config_files"}} {{index .Config.Labels "com.docker.compose.project.working_dir"}}'
 /root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/compose.yaml /root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684
 ```
 
 The working directory is the cache folder, which is why a relative bind mount such as `./site` resolves there. Every command needs the same `-f oci://…`, or `-p` with the project name:
 
-```console
+```console runnable
 $ docker compose -p shop ps -q | wc -l; docker compose -f oci://localhost:5443/lab/shop:1.0 down -v; echo "exit status $?"
 2
  Container shop-worker-1 Stopping 
@@ -1002,7 +1002,7 @@ services:
       REGION: ${REGION}
 ```
 
-```console
+```console runnable
 $ GREETING=hi docker compose publish localhost:5443/lab/vars:1; echo "exit status $?"
 time="2026-09-30T02:15:54Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
  app Skipped 
@@ -1022,7 +1022,7 @@ services:
 
 `GREETING=hi` was needed only because loading the project requires it; `hi` is not in the artifact. The consumer has to set it:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/vars:1 config < /dev/null; echo "exit status $?"
 time="2026-09-30T02:15:54Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
 error while interpolating services.app.environment.GREETING: required variable GREETING is missing a value: set GREETING
@@ -1050,7 +1050,7 @@ exit status 0
 
 The file has no `name:`, so the project is `run`, after the folder. A `.env` file is read from the current folder as usual, not from the artifact. With `GREETING=from-dotenv` in `/root/lab/cid/run/.env`:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/vars:1 config --format json < /dev/null | jq -c '.services.app.environment'
 time="2026-09-30T02:30:50Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
 {"GREETING":"from-dotenv","REGION":""}
@@ -1060,7 +1060,7 @@ time="2026-09-30T02:30:50Z" level=warning msg="The \"REGION\" variable is not se
 
 `envfile:1` was published without `--with-env`, so its rewritten `env_file` points at a file that is not there:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/envfile:1 config < /dev/null; echo "exit status $?"
 env file /root/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf.env not found: stat /root/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf.env: no such file or directory
 exit status 1
@@ -1082,7 +1082,7 @@ exit status 0
 
 `envfile:2` had the env file as a layer, and it was written next to `compose.yaml`:
 
-```console
+```console runnable
 $ ls ~/.cache/docker-compose/*/
 /root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/:
 compose.yaml
@@ -1100,7 +1100,7 @@ compose.yaml
 
 `ext:1`, with its four layers, loads as one project with the label from the second file and the pinned image:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/ext:1 config < /dev/null; echo "exit status $?"
 name: run
 services:
@@ -1121,7 +1121,7 @@ exit status 0
 
 In the cache, the Compose layers are joined into one `compose.yaml`, one YAML document each, separated by `---`, in the manifest's order; the extends file sits next to it under its hashed name:
 
-```console
+```console runnable
 $ cat ~/.cache/docker-compose/7fae2358c25e5e5306878bd9f3d094c968c52959cd6b6db84fadeb7f40a4e9b7/compose.yaml
 services:
   app:
@@ -1150,7 +1150,7 @@ Compose merges the documents of one file in order, as it merges `-f` files, so `
 
 A registry reference is an experimental source that a variable can turn off:
 
-```console
+```console runnable
 $ COMPOSE_EXPERIMENTAL_OCI_REMOTE=false docker compose -f oci://localhost:5443/lab/shop:1.0 config; echo "exit status $?"
 OCI remote resource is disabled by "COMPOSE_EXPERIMENTAL_OCI_REMOTE"
 exit status 1
@@ -1158,7 +1158,7 @@ exit status 1
 
 `COMPOSE_EXPERIMENTAL_GIT_REMOTE=false` does the same for Git URLs in `-f` and `include`. A manifest without Compose's artifact type is refused. Here `busybox:1.37` was copied into the lab registry with `crane copy`:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/busybox:1.37 config; echo "exit status $?"
 localhost:5443/lab/busybox:1.37 is not a compose project OCI artifact, but 
 exit status 1
@@ -1168,7 +1168,7 @@ The message ends after `but`: it meant to name the type it found, and an image m
 
 Pulling uses the same client as publishing, so a plain-HTTP registry fails the same way. The global `--insecure-registry` flag, hidden like publish's, takes a host:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5000/lab/shop:1.0 config --services; echo "exit status $?"
 time="2026-09-30T02:16:11Z" level=info msg="fetch failed" error="failed to do request: Head \"https://localhost:5000/v2/lab/shop/manifests/1.0\": http: server gave HTTP response to HTTPS client" host="localhost:5000" method=HEAD spanID=e572ad7ddb203bd2 traceID=7482d1fd217fdc31aecd2c16ae517ff0 url="https://localhost:5000/v2/lab/shop/manifests/1.0"
 failed to pull OCI resource "localhost:5000/lab/shop:1.0": failed to do request: Head "https://localhost:5000/v2/lab/shop/manifests/1.0": http: server gave HTTP response to HTTPS client
@@ -1210,7 +1210,7 @@ The source has two of these, the variables and the remote includes. Both run onl
 
 ### The variables
 
-```console
+```console runnable
 $ GREETING=hello docker compose -f oci://localhost:5443/lab/vars:1 up -d < /dev/null; echo "exit status $?"
 time="2026-09-30T02:16:57Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
 Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/root/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
@@ -1239,7 +1239,7 @@ The docs' example differs from 5.5.1 in two ways. It shows `REGISTRY=myregistry.
 
 The table only looks at the shell's environment, not at `.env`. With `GREETING=from-dotenv` in `.env` and nothing in the shell, the project gets `from-dotenv`, as `config` showed above, but the table says it is unset:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/vars:1 up -d < /dev/null; echo "exit status $?"
 …
 Found the following variables in configuration:
@@ -1254,7 +1254,7 @@ exit status 1
 
 The prompt says `[Y/n]`, and yes is the default at a terminal, but with no input at all it reads as no: `operation cancelled by user`, exit status **1**, not 130. An answer lets it through. With `TAG=1.37` in the environment, TAG's source changes:
 
-```console
+```console runnable
 $ echo y | GREETING=hello TAG=1.37 docker compose -f oci://localhost:5443/lab/vars:1 up -d; echo "exit status $?"
 time="2026-09-30T02:16:58Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
 Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/root/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
@@ -1273,7 +1273,7 @@ exit status 0
 
 `-y` (`--yes`) on `up` skips every prompt:
 
-```console
+```console runnable
 $ GREETING=hello docker compose -f oci://localhost:5443/lab/vars:1 up -d -y; echo "exit status $?"
 time="2026-09-30T02:15:55Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
 Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/root/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
@@ -1285,7 +1285,7 @@ exit status 0
 
 `run` asks the same, and has no `-y`:
 
-```console
+```console runnable
 $ GREETING=hello docker compose -f oci://localhost:5443/lab/vars:1 run --rm app echo one-off < /dev/null; echo "exit status $?"
 …
 Do you want to proceed with these variables? [Y/n]: operation cancelled by user
@@ -1297,7 +1297,7 @@ exit status 1
 
 In a script, answer the question on stdin, and add `-T` so the container does not ask for a terminal:
 
-```console
+```console runnable
 $ echo y | GREETING=hello docker compose -f oci://localhost:5443/lab/vars:1 run --rm -T app sh -c 'echo $GREETING'; echo "exit status $?"
 …
 Do you want to proceed with these variables? [Y/n]:  Network run_default Creating 
@@ -1313,7 +1313,7 @@ The "stored in" line comes before the table, not after the answers as in the doc
 
 A project can include a published project. `base:1` holds a `cache` service, and a local `compose.yaml` in `/root/lab/cid/inc` includes it:
 
-```console
+```console runnable
 $ docker compose -f base.yaml publish localhost:5443/lab/base:1; echo "exit status $?"
  cache Skipped 
  localhost:5443/lab/base:1 publishing 
@@ -1334,7 +1334,7 @@ exit status 0
 
 Publishing a file with a remote include is allowed, since the consumer can fetch it too:
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/withinc:1; echo "exit status $?"
  cache Skipped 
  app Skipped 
@@ -1345,7 +1345,7 @@ exit status 0
 
 `up` from the registry then warns:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/withinc:1 up -d < /dev/null; echo "exit status $?"
 
 Warning: This Compose project includes files from remote sources:
@@ -1358,7 +1358,7 @@ exit status 1
 
 The warning fires because the project has a remote `include`, but the list shows the `-f` references, not the included one: `base:1` is not named. `-y` skips it:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/withinc:1 up -d -y; echo "exit status $?"
 Your compose stack "oci://localhost:5443/lab/withinc:1" is stored in "/root/.cache/docker-compose/96686a87a9a45b44de0e3c007fc4ab60c2254a9f18a86bb754e2027e1c528de0"
  Network run_default Creating 
@@ -1371,7 +1371,7 @@ exit status 0
 
 The local `compose.yaml` with the same remote include asks nothing, because the first `-f` is local:
 
-```console
+```console runnable
 $ docker compose up -d < /dev/null; echo "exit status $?"
  Network inc_default Creating 
 …
@@ -1393,7 +1393,7 @@ services:
     privileged: true
 ```
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/templates:1; echo "exit status $?"
  webapp Skipped 
  localhost:5443/lab/templates:1 publishing 
@@ -1409,7 +1409,7 @@ services:
 
 The local file looks harmless. Publish it and run it from the registry:
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/rx:1; echo "exit status $?"
  app Skipped 
  localhost:5443/lab/rx:1 publishing 
@@ -1434,7 +1434,7 @@ true
 
 No prompt, and the container runs privileged. The remote-include warning counts `include` entries only, and the file has no variables, so neither prompt had anything to show. `config` is the only way to see it before it runs:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/rx:1 config < /dev/null; echo "exit status $?"
 name: run
 services:
@@ -1490,7 +1490,7 @@ The prompts above are the only warnings, and `privileged: true` from a remote `e
 
 The file-reading row is easy to show. Publish only rewrites `env_file` and local `extends` paths, so an absolute `label_file` is published as written:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1510,7 +1510,7 @@ services:
 
 No check noticed it. On the consumer's machine, `config` reads the consumer's `/etc/os-release` and prints it as labels, before any container exists:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/labels:1 config < /dev/null | head -12
 name: run
 services:
@@ -1540,7 +1540,7 @@ Their advice, in short:
 
 The docs (from the docs): "Tags are mutable, meaning anyone with push access to a registry can overwrite a tag silently, so a reference you reviewed last week may point to different content today." The tag `shop:1.0` has digest `026f22a8…`. Change the worker's command to `sleep 3600` and publish to the same tag:
 
-```console
+```console runnable
 $ docker compose publish localhost:5443/lab/shop:1.0; crane digest localhost:5443/lab/shop:1.0
  web Skipped 
  worker Skipped 
@@ -1555,7 +1555,7 @@ $ docker compose -f oci://localhost:5443/lab/shop@sha256:026f22a867156754408b87f
 
 The tag gives the new file; `@sha256:…` still gives the one that was reviewed. Old versions stay in the cache, one folder per digest:
 
-```console
+```console runnable
 $ ls ~/.cache/docker-compose/
 026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684
 2e4f285f3ec24a52c31c45a4a48aa5735be867949573406653bd7764f995f4a4
@@ -1587,7 +1587,7 @@ placeholder: docker compose publish …
 
 `--app` publishes the project and copies every service's image into the same repository (from the help: "Published compose application (includes referenced images)"):
 
-```console
+```console runnable
 $ docker compose publish --app -y localhost:5443/lab/shop:app; echo "exit status $?"
  web Skipped 
  worker Skipped 
@@ -1606,21 +1606,21 @@ $ crane manifest localhost:5443/lab/shop:app | jq -c '{mediaType, artifactType, 
 
 The tag `app` is an ordinary project manifest with two layers: `compose.yaml` and `image-digests.yaml`, because `--app` turns on `--resolve-image-digests`. The images went elsewhere: publish pushed an image index **without a tag**, whose `subject` is the project manifest. The OCI referrers API is the standard way to find such an index, and `registry:3` does not have it:
 
-```console
+```console runnable
 $ curl -s --cacert /root/lab/cid/regtls/ca.crt -u dev:lab-pass-7 https://localhost:5443/v2/lab/shop/referrers/sha256:a1249d475a568eb2eafd4e3e8d8633ec786cefc72342a45fffe8cfaa26b416e9
 404 page not found
 ```
 
 The registry's storage lists every manifest in the repository, and one of them has a subject:
 
-```console
+```console runnable
 $ docker exec regtls ls /var/lib/registry/docker/registry/v2/repositories/lab/shop/_manifests/revisions/sha256 | wc -l
 25
 ```
 
 Checked one by one with `crane manifest … | jq`, those 25 are: the five project manifests published so far, the `1.0-oci10` manifest, the `busybox:1.37` index `bdf57e52…` and its 17 platform manifests, and this index:
 
-```console
+```console runnable
 $ crane manifest localhost:5443/lab/shop@sha256:d8e54ba63f1fbfbd53906b8df6084451557ceeb6109034aa08ac2f00256851f4 | jq .
 {
   "schemaVersion": 2,
@@ -1666,7 +1666,7 @@ sha256:a1249d475a568eb2eafd4e3e8d8633ec786cefc72342a45fffe8cfaa26b416e9
 
 The index is not a project, so `-f oci://` refuses it:
 
-```console
+```console runnable
 $ docker compose -f oci://localhost:5443/lab/shop@sha256:d8e54ba63f1fbfbd53906b8df6084451557ceeb6109034aa08ac2f00256851f4 config --services < /dev/null; echo "exit status $?"
 OCI index localhost:5443/lab/shop@sha256:d8e54ba63f1fbfbd53906b8df6084451557ceeb6109034aa08ac2f00256851f4 doesn't refer to compose artifacts
 exit status 1
@@ -1678,7 +1678,7 @@ Consumers still run `-f oci://…/shop:app`, and the images come from wherever `
 
 A service with both `build:` and `image:` is published with its image: publish pushes the image first, as `docker compose push` would.
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   api:
@@ -1694,7 +1694,7 @@ exit status 0
 
 The image was never built, so there was nothing to push, and publish went on: it pushes images with failures ignored. The project was published and exit status is 0, and a consumer would fail to pull `localhost:5443/lab/api:1.0`. Build first:
 
-```console
+```console runnable
 $ docker compose build --quiet api; echo "exit status $?"
  Image localhost:5443/lab/api:1.0 Building 
  Image localhost:5443/lab/api:1.0 Built 

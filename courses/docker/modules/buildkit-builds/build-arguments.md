@@ -75,7 +75,7 @@ RUN cat /etc/alpine-release
 
 Built without and then with `--build-arg`, the `FROM` step names a different image, and the `RUN` step prints a different release:
 
-```console
+```console runnable
 $ docker build --no-cache .
 …
 #4 [1/2] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -96,7 +96,7 @@ This is how teams test an application against the next base image without editin
 
 A typo in the name is caught. Here the `FROM` line says `ALPINE_VERSON`, without the second `I`:
 
-```console
+```console runnable
 $ docker build --no-cache .
 …
 #1 WARN: UndefinedArgInFrom: FROM argument 'ALPINE_VERSON' is not declared (did you mean ALPINE_VERSION?) (line 2)
@@ -137,7 +137,7 @@ RUN echo "hello ${NAME}!"
 
 The whole plain output of that build:
 
-```console
+```console runnable
 $ docker build --no-cache .
 #0 building with "default" instance using docker driver
 
@@ -204,7 +204,7 @@ ARG NAME
 RUN echo "hello ${NAME}!"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache .
 …
 #5 [2/2] RUN echo "hello joe!"
@@ -257,7 +257,7 @@ FROM alpine:3.22 AS other
 RUN echo "other: [$NAME]"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache --target build .
 …
 #5 [build 1/1] RUN echo "hello joe!"
@@ -288,7 +288,7 @@ COPY --from=build /etc/hostname /x
 RUN echo "TOOL=[$TOOL] MODE=[$MODE]"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache --target build .
 …
 #5 [build 1/1] RUN echo "TOOL=[make] MODE=[release]"
@@ -320,7 +320,7 @@ ARG NAME
 RUN echo "hello [$NAME]"
 ```
 
-```console
+```console runnable
 $ NAME=fromenv docker build --no-cache --build-arg NAME .
 …
 #5 [2/2] RUN echo "hello [fromenv]"
@@ -346,7 +346,7 @@ ARG VERSION=${MAJOR}.${MINOR}.0
 RUN echo "version $VERSION"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache .
 …
 #5 [2/2] RUN echo "version 1.4.0"
@@ -385,7 +385,7 @@ ARG APP_VERSION=dev
 RUN echo "version $APP_VERSION"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache --build-arg APP_VERISON=1.2.3 .
 …
 #5 0.093 version dev
@@ -407,7 +407,7 @@ ENV VERSION=$APP_VERSON
 RUN echo "[$APP_VERSON]"
 ```
 
-```console
+```console runnable
 $ docker build --check .
 …
 Check complete, 1 warning has been found!
@@ -439,7 +439,7 @@ COPY $FILE ./
 CMD ["echo", "$DIR"]
 ```
 
-```console
+```console runnable
 $ docker image inspect va:instr --format '{{.Config.WorkingDir}} {{json .Config.Cmd}}'
 /srv/app ["echo","$DIR"]
 $ docker run --rm va:instr
@@ -464,7 +464,7 @@ RUN echo "during the build: APP_VERSION=$APP_VERSION NODE_ENV=$NODE_ENV"
 
 Built with `docker build --build-arg NODE_ENV=development -t va:env .`, then inspected:
 
-```console
+```console runnable
 $ docker image inspect va:env --format '{{json .Config.Env}}'
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","NODE_ENV=development"]
 $ docker run --rm va:env sh -c 'echo "in the container: APP_VERSION=[$APP_VERSION] NODE_ENV=[$NODE_ENV]"'
@@ -481,7 +481,7 @@ The docs warn about the other side of this: because `ENV` values persist in cont
 
 ### What docker history records
 
-```console
+```console runnable
 $ docker history --no-trunc --format '{{.CreatedBy}}' va:env | head -4
 RUN |2 APP_VERSION=1.0 NODE_ENV=development /bin/sh -c echo "during the build: APP_VERSION=$APP_VERSION NODE_ENV=$NODE_ENV" # buildkit
 ENV NODE_ENV=development
@@ -498,7 +498,7 @@ Read from the bottom, the newest step is on top:
 
 An argument with no value is recorded too, with nothing after the `=`:
 
-```console
+```console runnable
 $ docker history --no-trunc --format '{{.CreatedBy}}' va:nodef | head -2
 RUN |1 NAME= /bin/sh -c echo "hello [$NAME]" # buildkit
 ARG NAME
@@ -510,7 +510,7 @@ Anyone who can pull the image can read these lines. That is why the docs say bui
 
 The provenance attestation ([[supply-chain-security]]) is the other place. The same build pushed twice to a local registry, with `--build-arg APP_VERSION=1.2.3`, once with `--provenance=mode=min` and once with `mode=max`, then its `externalParameters.request` read back:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/va/prov:max --format '{{json .Provenance.SLSA}}' | jq -c '.buildDefinition.externalParameters.request | {frontend, args}'
 {"frontend":"dockerfile.v0","args":{"build-arg:APP_VERSION":"1.2.3"}}
 ```
@@ -544,7 +544,7 @@ ENV CONT_IMG_VER=hello
 RUN echo $CONT_IMG_VER
 ```
 
-```console
+```console runnable
 $ docker build --no-cache --build-arg CONT_IMG_VER=v2.0.1 .
 …
 #5 [2/2] RUN echo hello
@@ -567,7 +567,7 @@ RUN echo "version $CONT_IMG_VER"
 
 Built with `--build-arg CONT_IMG_VER=1`, then again with the same value, then with `2`:
 
-```console
+```console runnable
 $ docker build --build-arg CONT_IMG_VER=1 .
 …
 #4 [1/4] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -593,7 +593,7 @@ $ docker build --build-arg CONT_IMG_VER=2 .
 - With `2`, the `ARG` line itself misses nothing, and `COPY` stays `CACHED`: a `COPY` does not use the argument.
 - `RUN echo hello` runs again although it never mentions `CONT_IMG_VER`. It is the first `RUN` after the `ARG`, it runs with `CONT_IMG_VER=2` in its environment, and a different environment is a different step. The history shows it:
 
-```console
+```console runnable
 $ docker history --no-trunc --format '{{.CreatedBy}}' va:cache | head -3
 RUN |1 CONT_IMG_VER=2 /bin/sh -c echo "version $CONT_IMG_VER" # buildkit
 RUN |1 CONT_IMG_VER=2 /bin/sh -c echo hello # buildkit
@@ -627,7 +627,7 @@ FROM alpine:3.22
 RUN env | grep -i proxy | sort; echo "HTTP_PROXY=$HTTP_PROXY"
 ```
 
-```console
+```console runnable
 $ docker build --build-arg HTTP_PROXY=http://user:pass@proxy.lon.example.com -t va:proxy1 .
 …
 #5 [2/2] RUN env | grep -i proxy | sort; echo "HTTP_PROXY=$HTTP_PROXY"
@@ -644,7 +644,7 @@ RUN /bin/sh -c env | grep -i proxy | sort; echo "HTTP_PROXY=$HTTP_PROXY" # build
 
 They are also left out of the cache key. The same build from another office, through another proxy:
 
-```console
+```console runnable
 $ docker build --build-arg HTTP_PROXY=http://user:pass@proxy.sfo.example.com -t va:proxy2 .
 …
 #5 [2/2] RUN env | grep -i proxy | sort; echo "HTTP_PROXY=$HTTP_PROXY"
@@ -653,7 +653,7 @@ $ docker build --build-arg HTTP_PROXY=http://user:pass@proxy.sfo.example.com -t 
 
 A lowercase argument sets the uppercase one too:
 
-```console
+```console runnable
 $ docker build --no-cache --build-arg http_proxy=http://proxy.lon.example.com:3128 --build-arg no_proxy=localhost,.internal .
 …
 #5 0.095 HTTP_PROXY=http://proxy.lon.example.com:3128
@@ -671,7 +671,7 @@ ARG HTTP_PROXY
 RUN env | grep -i proxy | sort; echo "HTTP_PROXY=$HTTP_PROXY"
 ```
 
-```console
+```console runnable
 $ docker build --build-arg HTTP_PROXY=http://user:pass@proxy.lon.example.com -t va:proxy3 .
 …
 #5 [2/2] RUN env | grep -i proxy | sort; echo "HTTP_PROXY=http://user:pass@proxy.lon.example.com"
@@ -716,7 +716,7 @@ FROM scratch
 COPY --from=info /platform.txt /
 ```
 
-```console
+```console runnable
 $ docker buildx build -q -o out-default .
 
 $ cat out-default/platform.txt
@@ -744,7 +744,7 @@ BUILDPLATFORM=linux/arm64 BUILDOS=linux BUILDARCH=arm64 BUILDVARIANT=
 
 Used without being declared, a platform argument is empty, like any global argument:
 
-```console
+```console runnable
 $ docker build --no-cache -f Dockerfile.nodecl .
 …
 #5 [2/2] RUN echo "TARGETARCH=[$TARGETARCH]"
@@ -813,7 +813,7 @@ Each one, tried:
 
 Every build leaves a record that `docker buildx history ls` lists (the Inspecting and debugging builds lesson). Its name is the context folder's name by default, with the target in parentheses when you pass `--target`, such as `f7 (fresh)`. Two builds in folders `g10` and `g11`, then one in `g11` with a name:
 
-```console
+```console runnable
 $ docker build --no-cache --build-arg BUILDKIT_BUILD_NAME=nightly-release .
 $ docker buildx history ls
 BUILD ID                    NAME                   STATUS      CREATED AT               DURATION   
@@ -833,7 +833,7 @@ FROM alpine:3.22
 RUN hostname; cat /etc/hosts | grep -v "^#"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache .
 …
 #5 [2/2] RUN hostname; cat /etc/hosts | grep -v "^#"
@@ -860,7 +860,7 @@ ARG RUN_ID
 RUN --mount=type=cache,target=/cache echo "$RUN_ID" >> /cache/runs && cat /cache/runs
 ```
 
-```console
+```console runnable
 $ docker build --build-arg RUN_ID=first .
 …
 #5 [stage-0 2/2] RUN --mount=type=cache,target=/cache echo "first" >> /cache/runs && cat /cache/runs
@@ -893,7 +893,7 @@ WORKDIR /src
 RUN --mount=target=. ls -A; git rev-parse --short HEAD || echo "no .git"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache http://127.0.0.1:8088/app.git#main
 …
 #6 [stage-0 4/4] RUN --mount=target=. ls -A; git rev-parse --short HEAD || echo "no .git"
@@ -921,7 +921,7 @@ Git prints "advice", lines that start with `hint:`, for example after checking o
 
 Builds from a tag (`#v1.0`) and from a full commit SHA, run once with the default and once with `--build-arg BUILDKIT_GIT_ADVICE=1`, printed the same lines. The commit build, with advice on:
 
-```console
+```console runnable
 $ docker build --no-cache --build-arg BUILDKIT_GIT_ADVICE=1 "http://127.0.0.1:8088/app.git#251ac75d8fa7a2f30788aed505658a56a2d0bae5"
 #1 [internal] load git source http://127.0.0.1:8088/app.git#251ac75d8fa7a2f30788aed505658a56a2d0bae5
 #1 0.024 Initialized empty Git repository in /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/494/fs/
@@ -948,7 +948,7 @@ FROM alpine:3.22
 RUN echo inline > /inline.txt
 ```
 
-```console
+```console runnable
 $ docker buildx build -q --build-arg BUILDKIT_INLINE_CACHE=1 -t localhost:5000/va/inline:1 --push .
 sha256:4c915e27f5bc2972455c2a6cca0bbdf4e74b0e86bb571c367204c9301cdb13a1
 $ crane config --insecure --platform linux/arm64 localhost:5000/va/inline:1 | jq -c keys
@@ -970,7 +970,7 @@ The same result comes from `--cache-to type=inline`. The argument is the older w
 
 A build for one platform normally produces a plain image manifest. `BUILDKIT_MULTI_PLATFORM=1` makes it produce an image index, the format a multi-platform build uses, even for one platform. Two pushes of a `FROM alpine:3.22` image to a local registry, with `--provenance=false` so that no attestation adds an index of its own, then `crane manifest` for each:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false -t localhost:5000/lab/mp:single --push .
 sha256:e8040afd0baadf6f20375eb5456b66741c5cd9bc10a4fa67e1210e8d0dd7c3ef
 $ docker buildx build -q --provenance=false --build-arg BUILDKIT_MULTI_PLATFORM=1 -t localhost:5000/lab/mp:forced --push .
@@ -992,7 +992,7 @@ A pipeline that builds some images for one platform and some for several can set
 
 The first line of a Dockerfile can pick the frontend, the program that turns the Dockerfile into build steps: `# syntax=docker/dockerfile:1`. `BUILDKIT_SYNTAX` overrides that line from the command line. A Dockerfile whose syntax line names a version that does not exist:
 
-```console
+```console runnable
 $ docker build --no-cache .
 --------------------
    1 | >>> # syntax=docker/dockerfile:1.99
@@ -1011,7 +1011,7 @@ The argument wins over the broken line, and the build uses `docker/dockerfile:1`
 
 The reference says `dockerfile.v0` selects "the built-in frontend instead". With BuildKit v0.33.0 in the Engine, and whatever `moby/buildkit:buildx-stable-1` currently holds in a `docker-container` builder, it does **not**:
 
-```console
+```console runnable
 $ docker build --no-cache --build-arg BUILDKIT_SYNTAX=dockerfile.v0 .
 #0 building with "default" instance using docker driver
 

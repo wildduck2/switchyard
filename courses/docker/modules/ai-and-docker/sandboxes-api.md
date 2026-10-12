@@ -54,7 +54,7 @@ The SDK needs Node.js 20 or later. Nothing else: "You don't need the Docker CLI 
 
 Make a project folder and install the SDK into it. The install is the only step with network access:
 
-```console
+```console runnable
 $ mkdir -p /root/lab/sdkapp && cd /root/lab/sdkapp
 $ printf '{"type":"module","private":true}\n' > package.json
 $ docker run --rm -v /root/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund @docker/sandboxes@0.51.0
@@ -71,7 +71,7 @@ $ cat package.json
 
 `npm ls --all` shows what came with it:
 
-```console
+```console runnable
 $ docker run --rm -v /root/lab/sdkapp:/app -w /app node:22-slim npm ls --all
 app@ /app
 `-- @docker/sandboxes@0.51.0
@@ -203,7 +203,7 @@ What each part does:
 
 Every program in this lesson imports `client` from `lab.mjs`, or builds its own client the same way. A small script runs them, offline:
 
-```console
+```console runnable
 $ cat > run.sh <<'EOF'
 #!/bin/sh
 # ./run.sh FILE [docker run options]: run FILE with Node 22, offline.
@@ -470,7 +470,7 @@ Keep the PAT on the machine that runs your program: "Do not put it in a sandbox'
 
 Without the SDK, you do the exchange yourself:
 
-```console
+```console runnable
 $ ACCESS_TOKEN=$(curl --silent --show-error --fail --request POST \
   --url https://hub.docker.com/v2/auth/token \
   --header "Content-Type: application/json" \
@@ -1078,7 +1078,7 @@ for (const args of [['echo', 'Hello from Docker Sandboxes'], ['npm test'], ['npm
 await client.close();
 ```
 
-```console
+```console runnable
 $ ./run.sh argv.mjs
 ["echo","Hello from Docker Sandboxes"] -> exit 0 | stdout "Hello from Docker Sandboxes\n" | stderr ""
 ["npm test"] -> exit 127 | stdout "" | stderr "no program named \"npm test\"\n"
@@ -1792,7 +1792,7 @@ await client.close();
 
 With the stand-in set to refuse four creates with 503:
 
-```console
+```console runnable
 $ ./run.sh retry-wrong.mjs -e LAB_UNAVAILABLE=4
 sandboxes/sbx_02lab creating
 $ jq -r '[.method,.path,.idempotencyKey,.status]|@tsv' requests.jsonl
@@ -1808,7 +1808,7 @@ POST	/v1/sandboxes	0fbaafa9-588d-4134-b0bc-d3f9f567e101	202
 
 And with the stand-in refusing with 403:
 
-```console
+```console runnable
 $ ./run.sh retry-wrong.mjs -e LAB_DENIED=1
 gave up
 $ jq -r '[.method,.path,.idempotencyKey,.status]|@tsv' requests.jsonl
@@ -1962,7 +1962,7 @@ console.log(show(from));
 await client.close();
 ```
 
-```console
+```console runnable
 $ ./run.sh scoped.mjs
 --- 1. withSandbox around a running sandbox
 WorkflowError | phase: cleanup | cleanup: failed | cause: ConflictError failedPrecondition

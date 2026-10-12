@@ -61,7 +61,7 @@ The docs keep two AI features apart: "Docker Agent is a framework for building a
 
 "The `docker-agent` binary should be copied to `~/.docker/cli-plugins` and then can be used with the `docker agent` command. Alternatively, it can be used as a standalone binary" (from the docs). The sandbox has release v1.145.0 in the system plugin folder, `/usr/local/libexec/docker/cli-plugins`, checked against its SHA-256 when the image was built. The first command in a new home directory prints a welcome:
 
-```console
+```console runnable
 $ docker agent version
 
 Welcome to docker agent! 🚀
@@ -81,7 +81,7 @@ The welcome goes to standard error, once: the command creates `~/.config/cagent/
 
 `docker agent --help` groups them:
 
-```console
+```console runnable
 $ docker agent --help
 …
 Core Commands:
@@ -129,7 +129,7 @@ The help printed the macOS default for the cache even on this Linux node.
 
 `docker agent doctor` reports what the tool can use. On the node, with Model Runner installed as in the first lesson and no API keys:
 
-```console
+```console runnable
 $ docker agent doctor
 User configuration
   /root/.config/cagent/config.yaml: ok
@@ -169,7 +169,7 @@ No issues found.
 
 `docker agent models` shows the default model for providers it has credentials for:
 
-```console
+```console runnable
 $ docker agent models
 PROVIDER   MODEL             DEFAULT
 dmr        ai/qwen3:latest   *
@@ -179,7 +179,7 @@ dmr        ai/qwen3:latest   *
 
 `docker agent toolsets` lists the kinds of tools an agent can be given:
 
-```console
+```console runnable
 $ docker agent toolsets
 TYPE                SUMMARY
 a2a                 Connect to remote agents via the Agent-to-Agent (A2A) protocol
@@ -286,7 +286,7 @@ models:
     model: ai/smollm2:360M-Q4_K_M
 ```
 
-```console
+```console runnable
 $ docker agent debug config commented.yaml
 version: "16"
 agents:
@@ -326,7 +326,7 @@ agents:
     instruction: hi
 ```
 
-```console
+```console runnable
 $ docker agent debug config inline.yaml
 version: "16"
 agents:
@@ -344,7 +344,7 @@ metadata: {}
 
 The canonical form is JSON-friendly YAML, so `yq` and `jq` can answer questions about a file:
 
-```console
+```console runnable
 $ docker agent debug config commented.yaml | yq -o=json | jq -c '{agents: (.agents|keys), models: (.models|keys), tools: [.agents.root.toolsets[].type]}'
 {"agents":["root"],"models":["local"],"tools":["shell"]}
 ```
@@ -355,7 +355,7 @@ This is also exactly what gets pushed to a registry, as the section on sharing s
 
 `docker agent run agent.yaml` opens a terminal UI: a chat with the agent. `--exec` runs without it, for scripts and for this lesson. The arguments after the file are messages; `-` reads the message from standard input.
 
-```console
+```console runnable
 $ time docker agent run --exec agent.yaml 'What is 2 plus 2?' </dev/null
 Okay, the user is asking "What is 2 plus 2?" so I need to answer that. Since they're asking a straightforward math question, I should just give them the correct answer. But wait, the instructions say to run a shell command if the user is asking about the system. However, in this case, the question i…
 The answer is 4.
@@ -368,7 +368,7 @@ real	0m27.040s
 
 Ask something that needs the shell, and the model asks for a tool call. By default Docker Agent asks you first. With `--exec` and standard input at `/dev/null`, there is no one to answer:
 
-```console
+```console runnable
 $ docker agent run --exec agent.yaml 'Which CPU architecture is this machine? Use uname -m.' </dev/null
 …
 🛠️ Tool call requires confirmation 🛠️
@@ -385,7 +385,7 @@ I couldn't execute the command. Could you please provide more details about the 
 
 `--yolo` approves every call:
 
-```console
+```console runnable
 $ docker agent run --exec --yolo agent.yaml 'Which CPU architecture is this machine? Use uname -m.' </dev/null
 Okay, the user is asking which CPU architecture their machine uses and wants to know that with the command uname -m. …
 
@@ -411,7 +411,7 @@ The call, its arguments, the tool's response and then the answer. `--yolo` is "s
 
 `restricted` is the mode for a script: nothing waits for an answer, and only calls the tool thinks are safe run. `uname -m` counted as safe:
 
-```console
+```console runnable
 $ docker agent run --exec --safety restricted agent.yaml 'Which CPU architecture is this machine? Use uname -m.' </dev/null
 …
 shell response → "aarch64"
@@ -425,7 +425,7 @@ The machine uses aarch64 architecture.
 
 `--json` prints every event as one JSON line, for programs that drive the agent:
 
-```console
+```console runnable
 $ docker agent run --exec --json agent.yaml 'Say ok.' </dev/null
 {"agent_name":"root","timestamp":"2026-09-29T01:16:59.436167169Z","type":"team_info","available_agents":[{"name":"root","description":"A small helper that runs shell commands","provider":"dmr","model"…
 {"agent_name":"root","timestamp":"2026-09-29T01:16:59.43617771Z","type":"mcp_init_started"}
@@ -495,7 +495,7 @@ models:
 
 `docker agent debug toolsets` starts every toolset, lists the tools and stops them. It also creates the model provider, so it pulls the model if it is missing; here it was already pulled. With `--debug --log-file`, the log shows what happened to `whoami`:
 
-```console
+```console runnable
 $ docker agent debug toolsets --debug --log-file debug.log tools.yaml
 3 tool(s) for root:
  + shout - Return the text in upper case
@@ -515,7 +515,7 @@ $ grep -E 'MCP|Filtering' debug.log
 
 (Timestamps and other lines cut.) The processes while the toolsets started show what `ref: docker:time` is:
 
-```console
+```console runnable
 $ ps -eo pid,ppid,args
 …
   81073   80991 docker run -i --rm --network none lab/shout-mcp:2
@@ -528,7 +528,7 @@ $ ps -eo pid,ppid,args
 
 A run with both:
 
-```console
+```console runnable
 $ docker agent run --exec --yolo tools.yaml 'Shout the word docker.' </dev/null
 …
 Calling shout(text: "docker")
@@ -579,7 +579,7 @@ Most toolset types need no server. This file gives one agent several:
             required: [NAME]
 ```
 
-```console
+```console runnable
 $ docker agent debug toolsets kit.yaml
 23 tool(s) for root:
  + think - Use the tool to think about something. It will not obtain new information or change the database, but just append the thought to the log. Use it when complex reasoning or some cache memory is needed.
@@ -609,14 +609,14 @@ $ docker agent debug toolsets kit.yaml
 
 One toolset can be many tools: `filesystem` alone is nine. A model sees every name and description on every turn, so give an agent only what its job needs. The `script` toolset turns each named command into a tool, and its `args` become the tool's parameters. `--json` shows the schema the model receives:
 
-```console
+```console runnable
 $ docker agent debug toolsets --json kit.yaml | jq -c '.. | objects | select(.name == "greet")'
 {"name":"greet","category":"shell","description":"Greet someone","parameters":{"properties":{"NAME":{"description":"Who to greet","type":"string"}},"required":["NAME"],"type":"object"},"annotations":{"idempotentHint":false,"readOnlyHint":false},"outputSchema":{"type":"string"}}
 ```
 
 The arguments reach the command as environment variables. With `cmd: echo "hello $NAME from $(hostname)"`:
 
-```console
+```console runnable
 $ docker agent run --exec --yolo greet.yaml 'Greet Ada with your tool.' </dev/null
 Calling greet(NAME: "Ada")
 
@@ -684,7 +684,7 @@ models:
       context_size: 4096
 ```
 
-```console
+```console runnable
 $ docker agent run --exec --yolo team.yaml 'hello world' </dev/null
 …
 Calling transfer_task(
@@ -709,7 +709,7 @@ HELLO WORLD
 
 Three broken files, and what `run` said about them:
 
-```console
+```console runnable
 $ docker agent run --dry-run bad1.yaml
 parsing config file
 [1:1] unknown field "descripton"
@@ -727,7 +727,7 @@ agent 'root' references non-existent sub-agent 'nobody'
 
 A model with no key:
 
-```console
+```console runnable
 $ docker agent run --dry-run --model openai/gpt-5-mini agent.yaml
 The following environment variables must be set:
  - OPENAI_API_KEY
@@ -759,7 +759,7 @@ $ export GOOGLE_API_KEY=<your_key>     # For Gemini models
 
 An alias is a short name for a file or a registry reference:
 
-```console
+```console runnable
 $ docker agent alias add sysinfo /root/dm/ag/agent.yaml
 Alias 'sysinfo' created successfully
   Alias: sysinfo
@@ -789,7 +789,7 @@ $ docker agent share pull myusername/debugger
 
 (from the docs) "Use Docker Hub or any OCI-compatible registry. Pushing creates the repository if it doesn't exist yet" (from the docs). With a registry on the node:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3
 …
 $ docker agent share push ./agent.yaml localhost:5000/lab/agents/sysinfo:v1
@@ -799,7 +799,7 @@ Successfully pushed artifact to localhost:5000/lab/agents/sysinfo:v1
 
 Plain HTTP to `localhost` worked without any setting. What the registry holds:
 
-```console
+```console runnable
 $ crane manifest --insecure localhost:5000/lab/agents/sysinfo:v1 | jq .
 {
   "annotations": {
@@ -831,14 +831,14 @@ $ crane manifest --insecure localhost:5000/lab/agents/sysinfo:v1 | jq .
 - **`config`** an image config media type, with almost nothing in it.
 - **`layers`** one, 326 bytes, labelled as a gzipped tar.
 
-```console
+```console runnable
 $ crane config --insecure localhost:5000/lab/agents/sysinfo:v1
 {"architecture":"","created":"0001-01-01T00:00:00Z","history":[{"created":"0001-01-01T00:00:00Z"}],"os":"","rootfs":{"type":"layers","diff_ids":["sha256:2989d2a11dc33fc79872bcc87479213d90acf2fc00aeab6219e3f763e5cf3d93"]},"config":{}}
 ```
 
 No architecture, no OS, a zero time. The layer is not a tar, despite its media type:
 
-```console
+```console runnable
 $ crane blob --insecure localhost:5000/lab/agents/far@sha256:6998743621848f3bf3629d276ad1db44413b958a61464bfb054db975ac5ebb6e | tar -tzvf -
 tar: invalid tar magic
 $ crane blob --insecure localhost:5000/lab/agents/commented@sha256:0374180a13e2c0e084fdeab00fc99105c965a0844a24fb1f2c3f1d33b04ea65e | gzip -dc
@@ -866,7 +866,7 @@ same-as-debug-config
 
 The layer is the agent's canonical form, gzipped: `commented.yaml`'s comments are not in the registry. The config's `diff_ids` entry is the SHA-256 of that YAML, as for an image layer's uncompressed tar:
 
-```console
+```console runnable
 $ crane blob --insecure localhost:5000/lab/agents/commented@$d | gzip -dc | sha256sum
 f400bcb9e99675330619af9d2c6e023b038f997462f83d7a24f2c40d721f1988  -
 $ crane config --insecure localhost:5000/lab/agents/commented:v1 | jq -r '.rootfs.diff_ids[0]'
@@ -881,7 +881,7 @@ sha256:f400bcb9e99675330619af9d2c6e023b038f997462f83d7a24f2c40d721f1988
 
 A registry reference runs like a file:
 
-```console
+```console runnable
 $ docker agent run --exec --yolo localhost:5000/lab/agents/sysinfo:v1 'Which kernel release is this? Use uname -r.' </dev/null
 …
 shell response → "6.12.76-linuxkit"
@@ -891,7 +891,7 @@ The kernel release is 6.12.76-linuxkit.
 
 `share pull` writes the file into the current folder, named from the reference:
 
-```console
+```console runnable
 $ docker agent share pull localhost:5000/lab/agents/sysinfo:v1
 Pulling agent localhost:5000/lab/agents/sysinfo:v1
 Agent saved to localhost:5000_lab_agents_sysinfo:v1.yaml
@@ -901,7 +901,7 @@ The file holds the canonical form. A second pull, after a line was added to that
 
 Both keep a copy under `~/.cagent/store`:
 
-```console
+```console runnable
 $ ls ~/.cagent/store
 refs
 sha256-6daf5518159f5d65d8cbf488b6cdc4c435a9609f05a7c29f6ab91c75bd25537b.json
@@ -929,7 +929,7 @@ $ tar -tvf ~/.cagent/store/sha256-6daf5518….tar
 
 `docker agent serve` puts an agent behind a protocol:
 
-```console
+```console runnable
 $ docker agent serve --help
 …
 Available Commands:
@@ -945,7 +945,7 @@ Available Commands:
 
 ### The HTTP API
 
-```console
+```console runnable
 $ docker agent serve api agent.yaml --listen 127.0.0.1:8080 &
 $ curl -s 127.0.0.1:8080/api/ping
 {"status":"ok"}
@@ -963,7 +963,7 @@ $ curl -s -X POST 127.0.0.1:8080/api/sessions -H 'Content-Type: application/json
 
 `--listen` defaults to `127.0.0.1:8080` anyway. `serve api` takes a file or a folder of agent files. The file `agent.yaml` is listed by its name without the extension, `agent`, and `multi` says whether it holds more than one agent. A session is a conversation. A message goes to `/api/sessions/<id>/agent/<name>`, and the answer streams back as server-sent events:
 
-```console
+```console runnable
 $ curl -s -N -X POST 127.0.0.1:8080/api/sessions/$SID/agent/agent -H 'Content-Type: application/json' -d '{"messages":[{"role":"user","content":"Which CPU architecture is this? Use uname -m."}]}' > sse.txt
 $ grep -E 'tool_call_confirmation' sse.txt | head -1
 data: {"agent_name":"root","timestamp":"2026-09-29T01:17:46.877028094Z","type":"tool_call_confirmation","tool_call":{"id":"EUakv57luq4kVbiCk1de9FoV9etAEr15","type":"function","function":{"name":"shell","arguments":"{\"cmd\": \"uname -m\", \"cwd\": \".\"}"}},…
@@ -971,7 +971,7 @@ data: {"agent_name":"root","timestamp":"2026-09-29T01:17:46.877028094Z","type":"
 
 (Cut at 400 characters.) The stream held one `team_info`, `stream_started`, 280 `agent_choice_reasoning` events, 14 `partial_tool_call`, one `tool_call`, then `tool_call_confirmation` and `stream_stopped`: the API server asks before tool calls, and the request ended there. The answer is a separate request:
 
-```console
+```console runnable
 $ curl -s -X POST 127.0.0.1:8080/api/sessions/$SID/resume -H 'Content-Type: application/json' -d '{"confirmation":"approve"}' -w ' [%{http_code}]\n'
 {"message":"session resumed"}
  [200]
@@ -985,7 +985,7 @@ $ curl -s 127.0.0.1:8080/api/sessions/$SID | jq -c '[.messages[]? | {role: (.mes
 
 `serve mcp` turns each agent into one MCP tool, so any MCP client, including another agent, can use a whole agent as a tool. Over streaming HTTP, with a token:
 
-```console
+```console runnable
 $ docker agent serve mcp --http --auth-token labtoken sysinfo.yaml &
 Tool safety policy: restricted (source: serve default)
 MCP HTTP server listening on http://127.0.0.1:8081
@@ -993,7 +993,7 @@ MCP HTTP server listening on http://127.0.0.1:8081
 
 Two lines of log. The first names how tool calls are approved: `restricted`, the serve default, since no one is there to ask; `--safety` changes it. The default address is `127.0.0.1:8081`. `--insecure-no-auth` is the flag to "Allow unauthenticated non-loopback HTTP binding (insecure)" (from the help), so a server on another address is meant to have a token. Without the token, and with a wrong one:
 
-```console
+```console runnable
 $ curl -s -D - -X POST localhost:8081/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$INIT"
 HTTP/1.1 401 Unauthorized
 Www-Authenticate: Bearer
@@ -1006,7 +1006,7 @@ HTTP/1.1 401 Unauthorized
 
 (`$INIT` is an `initialize` request, the one from the last lesson.) With it:
 
-```console
+```console runnable
 $ curl -s -D - -X POST localhost:8081/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'Authorization: Bearer labtoken' -d "$INIT"
 HTTP/1.1 200 OK
 Cache-Control: no-cache, no-transform
@@ -1021,14 +1021,14 @@ data: {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"logging":{},"tools":{"l
 
 No `Mcp-Session-Id` header: unlike the gateway, this server keeps no session, and `tools/list` works on its own:
 
-```console
+```console runnable
 $ curl -s -X POST localhost:8081/mcp … -H 'Authorization: Bearer labtoken' -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | sed -n 's/^data: //p' | jq -c '.result.tools[] | {name, description, input: .inputSchema}'
 {"name":"root","description":"Answers questions about this machine","input":{"type":"object","properties":{"message":{"type":"string","description":"the message to send to the agent"}},"required":["message"],"additionalProperties":false}}
 ```
 
 One tool, named after the agent, with the agent's description and one argument, `message`. A call runs the agent:
 
-```console
+```console runnable
 $ curl … -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"root","arguments":{"message":"Which CPU architecture is this? Use uname -m."}}}'
 event: message
 data: {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"response\":\"The CPU architecture is aarch64.\"}"}],"structuredContent":{"response":"The CPU architecture is aarch64."}}}

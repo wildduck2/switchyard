@@ -52,7 +52,7 @@ resources:
 
 The node's default driver:
 
-```console
+```console runnable
 $ docker info --format '{{.LoggingDriver}}'
 json-file
 ```
@@ -63,7 +63,7 @@ json-file
 
 A container that writes to both streams once a second:
 
-```console
+```console runnable
 $ docker run -d --name chatty busybox sh -c 'i=0; while true; do i=$((i+1)); echo "out $i"; echo "err $i" >&2; sleep 1; done' >/dev/null; sleep 3.5; docker logs chatty
 out 1
 err 1
@@ -79,7 +79,7 @@ err 4
 
 Where the log lives:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .HostConfig.LogConfig}}' chatty; docker inspect -f '{{.LogPath}}' chatty
 {"Type":"json-file","Config":{}}
 /var/lib/docker/containers/627c0b5d94e13836bfdc428163bb53fb66a2a35440d2edb86764c63452fb11c6/627c0b5d94e13836bfdc428163bb53fb66a2a35440d2edb86764c63452fb11c6-json.log
@@ -93,7 +93,7 @@ $ docker inspect -f '{{json .HostConfig.LogConfig}}' chatty; docker inspect -f '
 
 The file itself, on the node (*Logging drivers and rotation* lists the rest of the container's folder):
 
-```console
+```console runnable
 $ head -4 $(docker inspect -f '{{.LogPath}}' chatty)
 {"log":"out 1\n","stream":"stdout","time":"2026-10-01T11:56:46.46461888Z"}
 {"log":"err 1\n","stream":"stderr","time":"2026-10-01T11:56:46.464618422Z"}
@@ -113,7 +113,7 @@ Look at the first two entries. `out 1` is first in the file, but its time, `.464
 
 ### Not captured: `docker exec`
 
-```console
+```console runnable
 $ docker exec chatty echo from-exec; docker logs chatty 2>&1 | grep -c from-exec
 from-exec
 0
@@ -123,7 +123,7 @@ from-exec
 
 A process started by exec can still write to the log, by writing to PID 1's stdout:
 
-```console
+```console runnable
 $ docker exec chatty sh -c 'echo to-pid1 > /proc/1/fd/1'; docker logs -n 4 chatty 2>/dev/null
 out 4
 to-pid1
@@ -131,7 +131,7 @@ to-pid1
 
 `/proc/1/fd/1` is PID 1's file descriptor 1. Writing to it from an exec'd shell put `to-pid1` into the log, between `out 4` and the next lines. `-n 4` asked for the last four entries and `2>/dev/null` dropped the stderr ones, which is why only two are left (*Two streams in your shell* below). What those descriptors are:
 
-```console
+```console runnable
 $ docker exec chatty ls -l /proc/1/fd
 total 0
 lrwx------    1 root     root            64 Oct  1 11:56 0 -> /dev/null
@@ -149,7 +149,7 @@ l-wx------    1 root     root            64 Oct  1 11:56 2 -> pipe:[8740349]
 
 ### Not captured: files
 
-```console
+```console runnable
 $ docker run -d --name filelog busybox sh -c 'mkdir -p /var/log; while true; do date >> /var/log/app.log; sleep 1; done' >/dev/null; sleep 3; docker logs filelog | wc -l; docker exec filelog tail -2 /var/log/app.log
 0
 Thu Oct  1 11:56:52 UTC 2026
@@ -160,7 +160,7 @@ The container appended the date to `/var/log/app.log` every second. `docker logs
 
 The docs name two fixes used by official images. nginx links the files to the standard streams:
 
-```console
+```console runnable
 $ docker run --rm --entrypoint ls nginx:alpine -l /var/log/nginx/
 total 0
 lrwxrwxrwx    1 root     root            11 Sep 22 21:18 access.log -> /dev/stdout
@@ -169,7 +169,7 @@ lrwxrwxrwx    1 root     root            11 Sep 22 21:18 error.log -> /dev/stder
 
 `--entrypoint ls` replaced the image's entrypoint so the container just lists the folder. Both files are symbolic links: `access.log -> /dev/stdout` and `error.log -> /dev/stderr`. nginx opens `/var/log/nginx/access.log` as usual and ends up writing into its own stdout. httpd changes its configuration instead:
 
-```console
+```console runnable
 $ docker run --rm httpd:alpine grep -nE '^ *(ErrorLog|CustomLog) ' /usr/local/apache2/conf/httpd.conf
 317:ErrorLog /proc/self/fd/2
 346:    CustomLog /proc/self/fd/1 common
@@ -179,7 +179,7 @@ Line 317 sends the error log to `/proc/self/fd/2` and line 346 the access log to
 
 `/dev/stdout` is `/proc/self/fd/1`, so both fixes write to *the writing process's own* stdout. That is PID 1's pipe for the server and the workers it forks, but not for a process started with `docker exec`:
 
-```console
+```console runnable
 $ docker run -d --name fixed busybox sh -c 'mkdir -p /var/log; ln -sf /proc/1/fd/1 /var/log/app.log; while true; do date >> /var/log/app.log; sleep 1; done' >/dev/null; sleep 3; docker logs fixed; docker exec fixed readlink /var/log/app.log
 Thu Oct  1 12:06:29 UTC 2026
 Thu Oct  1 12:06:30 UTC 2026
@@ -188,7 +188,7 @@ Thu Oct  1 12:06:32 UTC 2026
 /proc/1/fd/1
 ```
 
-```console
+```console runnable
 $ docker run -d --name fixed2 busybox sh -c 'mkdir -p /var/log; ln -sf /dev/stdout /var/log/app.log; while true; do date >> /var/log/app.log; sleep 1; done' >/dev/null; sleep 3; docker logs fixed2; docker exec fixed2 sh -c 'readlink /var/log/app.log; echo via-exec >> /var/log/app.log'; docker logs fixed2 | grep -c via-exec
 Thu Oct  1 12:06:32 UTC 2026
 Thu Oct  1 12:06:33 UTC 2026
@@ -221,7 +221,7 @@ Knowing how the daemon cuts output into entries explains every surprise `-t`, `-
 
 `-t` (`--timestamps`) prints each entry's time in front of it:
 
-```console
+```console runnable
 $ docker logs -t -n 4 chatty
 2026-10-01T11:56:52.488085341Z out 7
 2026-10-01T11:56:52.488086091Z err 7
@@ -231,7 +231,7 @@ $ docker logs -t -n 4 chatty
 
 The time is not when the process wrote the line. It is when the daemon's reader found the line's newline:
 
-```console
+```console runnable
 $ docker run -d --name slow busybox sh -c 'printf "start "; sleep 3; echo end; sleep 1d' >/dev/null; sleep 5; docker inspect -f '{{.State.StartedAt}}' slow; docker logs -t slow
 2026-10-01T11:56:53.922763134Z
 2026-10-01T11:56:56.979966885Z start end
@@ -312,7 +312,7 @@ The daemon reads at most 2 KiB at a time (`readSize`) into a buffer of 16 KiB (`
 
 The first piece gets `time.Now()`, and every later piece of the same line reuses it (`partialTS`). A line of 40,000 characters, then a short one:
 
-```console
+```console runnable
 $ docker run -d --name long busybox sh -c 'head -c 40000 /dev/zero | tr "\\0" a; echo; echo short' >/dev/null; sleep 1; f=$(docker inspect -f '{{.LogPath}}' long); wc -l < $f; jq -c '{len: (.log|length), nl: (.log|endswith("\n")), time}' $f
 4
 {"len":16384,"nl":false,"time":"2026-10-01T12:02:03.201028888Z"}
@@ -345,7 +345,7 @@ func marshalMessage(msg *logger.Message, extra json.RawMessage, buf *bytes.Buffe
 
 How `docker logs` handles the pieces:
 
-```console
+```console runnable
 $ docker logs long | wc -lc; docker logs -n 1 long; docker logs -n 2 long | wc -c
         2     40007
 short
@@ -358,7 +358,7 @@ short
 
 `-t` prints a timestamp in front of every entry, pieces included:
 
-```console
+```console runnable
 $ docker logs -t long | grep -o '20[0-9-]*T[0-9:.]*Z' ; docker logs -t long | head -c 40 ; echo
 2026-10-01T12:02:03.201028888Z
 2026-10-01T12:02:03.201028888Z
@@ -367,7 +367,7 @@ $ docker logs -t long | grep -o '20[0-9-]*T[0-9:.]*Z' ; docker logs -t long | he
 2026-10-01T12:02:03.201028888Z aaaaaaaaa
 ```
 
-```console
+```console runnable
 $ docker run -d --name long busybox sh -c 'head -c 40000 /dev/zero | tr "\\0" a; echo' >/dev/null; sleep 1; docker logs -t long | cut -c16400-16460
 aaaaaaaaaaaaaaaa2026-10-01T12:04:30.075613262Z aaaaaaaaaaaaaa
 ```
@@ -376,7 +376,7 @@ Four timestamps for two lines of output: three for the pieces of the long line, 
 
 ### Output without a newline
 
-```console
+```console runnable
 $ docker run -d --name nonl busybox printf 'no newline' >/dev/null; sleep 1; docker logs nonl | od -c; cat $(docker inspect -f '{{.LogPath}}' nonl); echo; docker logs -t nonl; echo '<end>'
 0000000   n   o       n   e   w   l   i   n   e
 0000012
@@ -403,11 +403,11 @@ explain: "`-n 2` printed 7,239 bytes: the last piece (7,233 bytes, newline inclu
 
 A container that prints ten lines, one a second, and exits:
 
-```bash
+```bash runnable
 docker run -d --name ticker busybox sh -c 'for i in $(seq 1 10); do echo "tick $i"; sleep 1; done'
 ```
 
-```console
+```console runnable
 $ docker ps -a --filter name=ticker --format '{{.Names}} {{.Status}}'; docker logs -t ticker
 ticker Exited (0) 1 second ago
 2026-10-01T12:00:48.240947756Z tick 1
@@ -424,7 +424,7 @@ ticker Exited (0) 1 second ago
 
 `Exited (0)`: the container is stopped, and its log is all there. `-n` (long form `--tail`) takes a number of entries from the end:
 
-```console
+```console runnable
 $ docker logs -n 3 ticker; docker logs --tail 0 ticker | wc -l; docker logs ticker | wc -l; docker logs -n -1 ticker | wc -l; docker logs -n abc ticker | wc -l
 tick 8
 tick 9
@@ -495,7 +495,7 @@ const rfc3339NanoFixed = "2006-01-02T15:04:05.000000000Z07:00"
 
 `--since` keeps entries from a time on, `--until` entries up to a time. With the fifth tick's own timestamp:
 
-```console
+```console runnable
 $ t5=$(docker logs -t ticker | sed -n 5p | cut -d' ' -f1); echo $t5; docker logs --since $t5 ticker | tr '\n' ' '; echo; docker logs --until $t5 ticker | tr '\n' ' '; echo
 2026-10-01T12:00:52.262850883Z
 tick 5 tick 6 tick 7 tick 8 tick 9 tick 10
@@ -618,7 +618,7 @@ The docs list "RFC3339Nano, `2006-01-02T15:04:05`, `2006-01-02T15:04:05.99999999
 
 A Unix time, with and without a fraction:
 
-```console
+```console runnable
 $ t5=$(docker logs -t ticker | sed -n 5p | cut -d' ' -f1); s=$(python3 -c 'import sys,datetime;print(int(datetime.datetime.fromisoformat(sys.argv[1][:19]+"+00:00").timestamp()))' $t5); echo $s; docker logs --since $s ticker | tr '\n' ' '; echo; docker logs --since $s.990000000 ticker | tr '\n' ' '; echo
 1790856052
 tick 5 tick 6 tick 7 tick 8 tick 9 tick 10
@@ -629,7 +629,7 @@ tick 6 tick 7 tick 8 tick 9 tick 10
 
 A time without a zone is read in the client's zone:
 
-```console
+```console runnable
 $ t5=$(docker logs -t ticker | sed -n 5p | cut -d' ' -f1); tok=$(python3 -c 'import sys,datetime,zoneinfo;print(datetime.datetime.fromisoformat(sys.argv[1][:26]+"+00:00").astimezone(zoneinfo.ZoneInfo("Asia/Tokyo")).strftime("%Y-%m-%dT%H:%M:%S"))' $t5); echo $tok; TZ=Asia/Tokyo docker logs --since $tok ticker | tr '\n' ' '; echo; docker logs --since $tok ticker | wc -l; docker logs --since $tok+09:00 ticker | tr '\n' ' '; echo
 2026-10-01T21:00:52
 tick 5 tick 6 tick 7 tick 8 tick 9 tick 10
@@ -641,7 +641,7 @@ The fifth tick in Tokyo time is `21:00:52`. `TZ=Asia/Tokyo docker logs --since 2
 
 Dates and hours:
 
-```console
+```console runnable
 $ d=$(date -u +%Y-%m-%d); docker logs --since $d ticker | wc -l; docker logs --until $d ticker | wc -l; docker logs --since $(date -u +%Y-%m-%dT%H) ticker | wc -l
 10
 0
@@ -652,7 +652,7 @@ $ d=$(date -u +%Y-%m-%d); docker logs --since $d ticker | wc -l; docker logs --u
 
 Errors:
 
-```console
+```console runnable
 $ docker logs --since yesterday ticker; echo exit $?; docker logs --since 2026-13-01 ticker; echo exit $?; docker logs --since -1h ticker | wc -l
 invalid value for "since": failed to parse value as time or duration: "yesterday"
 exit 1
@@ -671,11 +671,11 @@ exit 1
 
 A container that keeps printing, started six seconds before:
 
-```bash
+```bash runnable
 docker run -d --name live busybox sh -c 'i=0; while true; do i=$((i+1)); echo "live $i"; sleep 1; done'
 ```
 
-```console
+```console runnable
 $ docker logs --since 2s live; echo ---; docker logs --until 2s live | tail -1; date -u +%T; docker logs -t -n 1 live
 live 5
 live 6
@@ -714,7 +714,7 @@ The log file reader checks each entry (from the source, `daemon/logger/loggeruti
 
 `-n` and a time window together: the reader takes the last entries for `-n` first, then applies the window to them:
 
-```console
+```console runnable
 $ t5=$(docker logs -t ticker | sed -n 5p | cut -d' ' -f1); docker logs -n 3 --since $t5 ticker | tr '\n' ' '; echo; docker logs -n 8 --since $t5 ticker | tr '\n' ' '; echo; docker logs -n 2 --until $t5 ticker | wc -l; docker logs --until $t5 ticker | tail -2 | tr '\n' ' '; echo
 tick 8 tick 9 tick 10
 tick 5 tick 6 tick 7 tick 8 tick 9 tick 10
@@ -740,7 +740,7 @@ explain: "The same `--since 2026-10-01T21:00:52` returned `tick 5` to `tick 10` 
 
 "The `docker logs --follow` command will continue streaming the new output from the container's `STDOUT` and `STDERR`" (from the docs). It prints the log as usual, then keeps the connection open and prints new entries as they arrive. In a terminal it runs until Ctrl-C; the commands here use `timeout` to stop it.
 
-```console
+```console runnable
 $ timeout 3 docker logs -f -n 2 live; echo exit $?
 live 6
 live 7
@@ -756,7 +756,7 @@ exit 143
 
 On a container that has already stopped:
 
-```console
+```console runnable
 $ s=$EPOCHREALTIME; docker logs -f ticker | wc -l; echo "$s $EPOCHREALTIME" | awk '{printf "%.2f s\n", $2-$1}'
 10
 0.01 s
@@ -785,7 +785,7 @@ $ s=$EPOCHREALTIME; docker logs -f ticker | wc -l; echo "$s $EPOCHREALTIME" | aw
 
 On a container that exits while you follow:
 
-```console
+```console runnable
 $ docker run -d --name short busybox sh -c 'echo first; sleep 2; echo second' >/dev/null; s=$EPOCHREALTIME; docker logs -f short; echo exit $?; echo "$s $EPOCHREALTIME" | awk '{printf "%.2f s\n", $2-$1}'
 first
 second
@@ -797,7 +797,7 @@ exit 0
 
 Restarting a container ends the follow too:
 
-```console
+```console runnable
 $ docker run -d --name loop busybox sh -c 'trap "exit 0" TERM; i=0; while true; do i=$((i+1)); echo "loop $i"; sleep 1; done' >/dev/null; sleep 2; (sleep 2; docker restart loop >/dev/null) & date -u +%T; timeout 10 docker logs -f -n 1 loop; echo exit $?; date -u +%T; docker ps --filter name=loop --format '{{.Names}} {{.Status}}'
 12:04:21
 loop 3
@@ -812,7 +812,7 @@ loop Up 5 seconds
 
 Removing a followed container ends it as well:
 
-```console
+```console runnable
 $ docker logs -f -n 0 loop > /root/lab/follow.txt 2>&1 & sleep 3; docker rm -f loop >/dev/null; sleep 1; cat /root/lab/follow.txt; jobs; wait; echo waited
 loop 9
 loop 10
@@ -827,7 +827,7 @@ The follow ran in the background, writing to `follow.txt`. `docker rm -f loop` r
 
 `--until` in the future, while following:
 
-```console
+```console runnable
 $ date -u +%T; timeout 10 docker logs -t -f -n 0 --until -3s live; echo exit $?; date -u +%T
 12:01:12
 2026-10-01T12:01:13.423904670Z live 13
@@ -838,7 +838,7 @@ exit 0
 
 At `12:01:12`, `--until -3s` asked for entries up to three seconds from now, `12:01:15` (whole seconds). The follow printed `live 13` and `live 14`, and returned with status 0 at `12:01:15`, when `live 15` arrived with a later time: the first entry after `until` stops the reading, as the source above showed. Nothing stops it before an entry arrives:
 
-```console
+```console runnable
 $ timeout 6 docker logs -f -n 0 --until -2s quiet; echo exit $?
 exit 143
 ```
@@ -847,7 +847,7 @@ exit 143
 
 The docs' example of `--until` with `-f`:
 
-```bash
+```bash runnable
 docker run --name test -d busybox sh -c "while true; do $(echo date); sleep 1; done"
 date
 docker logs -f --until=2s test
@@ -855,7 +855,7 @@ docker logs -f --until=2s test
 
 The docs show `docker logs -f --until=2s test` printing `16:40:00`, `16:40:01` and `16:40:02` right after `date` printed `16:40:00` (from the docs), as if it followed for two more seconds. `2s` is a duration, so it means **two seconds ago**:
 
-```console
+```console runnable
 $ date -u +%T; docker logs -t -f --until=2s live | tail -2; date -u +%T
 12:01:21
 2026-10-01T12:01:17.439423506Z live 17
@@ -933,13 +933,13 @@ The CLI inspects the container first (so a wrong name fails before anything is r
 
 So your shell decides what to keep:
 
-```console
+```console runnable
 $ docker logs -n 4 chatty 2>/dev/null
 out 12
 out 13
 ```
 
-```console
+```console runnable
 $ docker logs -n 4 chatty >/dev/null
 err 12
 err 13
@@ -949,7 +949,7 @@ err 13
 
 The classic mistake:
 
-```console
+```console runnable
 $ docker logs chatty | grep -c err; docker logs chatty 2>&1 | grep -c err
 err 1
 err 2
@@ -972,7 +972,7 @@ err 13
 
 Merging the streams loses their order:
 
-```console
+```console runnable
 $ docker logs -n 6 chatty 2>&1 | cat; docker logs -t -n 6 chatty 2>&1 | sort | cut -d' ' -f2-
 err 11
 out 11
@@ -1006,14 +1006,14 @@ explain: "`docker logs web 2>&1 | grep ERROR` searches both streams. Without it,
 
 `docker run -t` gives the container a terminal instead of two pipes. A terminal has one output, so stdout and stderr become one stream. The same commands, with and without `-t`:
 
-```console
+```console runnable
 $ docker run -d --name mix busybox sh -c 'echo to-out; echo to-err >&2; sleep 600' >/dev/null; docker run -d -t --name tty busybox sh -c 'echo to-out; echo to-err >&2; sleep 600' >/dev/null; sleep 1; docker logs tty 2>/dev/null | od -c; docker logs tty 2>&1 >/dev/null | wc -l
 0000000   t   o   -   o   u   t  \r  \n   t   o   -   e   r   r  \r  \n
 0000020
 0
 ```
 
-```console
+```console runnable
 $ docker logs mix 2>/dev/null | od -c; cat $(docker inspect -f '{{.LogPath}}' tty)
 0000000   t   o   -   o   u   t  \n
 0000007
@@ -1029,7 +1029,7 @@ $ docker logs mix 2>/dev/null | od -c; cat $(docker inspect -f '{{.LogPath}}' tt
 
 `docker logs tty 2>&1 >/dev/null | wc -l`, which counts only the lines on stderr, printed 0. With a TTY, `2>/dev/null` can't hide errors and `2>&1` changes nothing. The `\r` stays in the log, and a file saved from such a log has Windows line ends:
 
-```console
+```console runnable
 $ docker logs tty | grep -c 'to-out$'; docker logs tty | tr -d '\r' | grep -c 'to-out$'
 0
 1
@@ -1053,7 +1053,7 @@ explain: "With `-t`, `docker logs tty 2>/dev/null` printed `to-out` and `to-err`
 
 "The `docker logs --details` command will add on extra attributes, such as environment variables and labels, provided to `--log-opt` when creating the container" (from the docs). The driver options `labels`, `env` and `tag` (*Logging drivers and rotation* covers them and their `-regex` forms) choose what each entry carries:
 
-```console
+```console runnable
 $ docker run -d --name det --label team=shop --label owner='web team' --log-opt labels=team,owner -e ENVIRONMENT=prod -e SECRET=x --log-opt env=ENVIRONMENT busybox echo hello >/dev/null; sleep 1; docker logs --details det; docker logs det; cat $(docker inspect -f '{{.LogPath}}' det)
 ENVIRONMENT=prod,owner=web+team,team=shop hello
 hello
@@ -1084,7 +1084,7 @@ func appendAttrs(dst []byte, attrs []backend.LogAttr) []byte {
 
 Sorted by name (`ENVIRONMENT` before `owner` before `team`: uppercase letters sort first), joined with commas, and each name and value **URL-encoded** with `url.QueryEscape`: the label `web team` became `web+team`. A script that parses `--details` output must decode it, `+` as a space and `%2F` as `/`:
 
-```console
+```console runnable
 $ docker run -d --name tagged --log-opt tag='{{.Name}}/{{.ImageName}}' busybox echo hi >/dev/null; sleep 1; docker logs --details tagged; cat $(docker inspect -f '{{.LogPath}}' tagged)
 tag=tagged%2Fbusybox hi
 {"log":"hi\n","stream":"stdout","attrs":{"tag":"tagged/busybox"},"time":"2026-10-01T12:02:01.883236804Z"}
@@ -1098,14 +1098,14 @@ tag=tagged%2Fbusybox hi
 
 ### The multiplexed stream
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -D - -o /dev/null 'http://localhost/v1.56/containers/mix/logs?stdout=1&stderr=1' | grep -i content-type
 Content-Type: application/vnd.docker.multiplexed-stream
 ```
 
 `-D -` prints the response headers, `-o /dev/null` throws the body away. For a container without a TTY, the body is `application/vnd.docker.multiplexed-stream`:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/v1.56/containers/mix/logs?stdout=1&stderr=1' | od -An -c
  001  \0  \0  \0  \0  \0  \0  \a   t   o   -   o   u   t  \n 002
   \0  \0  \0  \0  \0  \0  \a   t   o   -   e   r   r  \n
@@ -1144,7 +1144,7 @@ This is why the CLI can send each line to the right stream: `stdcopy.StdCopy` re
 
 Only stderr, with timestamps:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/v1.56/containers/mix/logs?stderr=1&timestamps=1' | od -An -c | head -4
  002  \0  \0  \0  \0  \0  \0   &   2   0   2   6   -   1   0   -
    0   1   T   1   2   :   0   1   :   5   9   .   3   7   1   6
@@ -1164,7 +1164,7 @@ The query asked for `stderr=1` only, and every frame has stream `002`. The lengt
 
 ### With a TTY: the raw stream
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -D - 'http://localhost/v1.56/containers/tty/logs?stdout=1&stderr=1' | grep -ai -e content-type -e to-
 Content-Type: application/vnd.docker.raw-stream
 to-out
@@ -1189,7 +1189,7 @@ API versions before 1.42 label both kinds `raw-stream` (from the source, `daemon
 	logstream.Write(ctx, w, msgs, logsConfig, !tty)
 ```
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -D - -o /dev/null 'http://localhost/v1.41/containers/mix/logs?stdout=1' | grep -i content-type
 Content-Type: application/vnd.docker.raw-stream
 ```
@@ -1198,7 +1198,7 @@ At `/v1.41/`, the stream for `mix` was still multiplexed, but labelled `raw-stre
 
 ### Errors
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -w ' %{http_code}\n' 'http://localhost/v1.56/containers/mix/logs'
 {"message":"must specify at least one of 'stdout' or 'stderr'"}
  400
@@ -1223,7 +1223,7 @@ func (c *containerRouter) getContainersLogs(ctx context.Context, w http.Response
 	}
 ```
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -w ' %{http_code}\n' 'http://localhost/v1.56/containers/mix/logs?stdout=1&since=abc'; curl -s --unix-socket /var/run/docker.sock -w ' %{http_code}\n' 'http://localhost/v1.56/containers/nosuch/logs?stdout=1'
 {"message":"invalid value for \"since\": invalid timestamp \"abc\": invalid seconds \"abc\": invalid syntax"}
  400
@@ -1235,7 +1235,7 @@ $ curl -s --unix-socket /var/run/docker.sock -w ' %{http_code}\n' 'http://localh
 
 `tail` follows the daemon's rules shown earlier:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/v1.56/containers/mix/logs?stdout=1&stderr=1&tail=1' | od -An -c; curl -s --unix-socket /var/run/docker.sock 'http://localhost/v1.56/containers/mix/logs?stdout=1&stderr=1&tail=-5' | od -An -c | head -2
  002  \0  \0  \0  \0  \0  \0  \a   t   o   -   e   r   r  \n
  001  \0  \0  \0  \0  \0  \0  \a   t   o   -   o   u   t  \n 002
@@ -1275,7 +1275,7 @@ API 1.54 added a way to get each entry as a JSON object (from the source):
 	}
 ```
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -D - 'http://localhost/v1.56/containers/mix/logs?stdout=1&stderr=1&timestamps=1&format=json' | grep -v -i -e '^date' -e '^api-version' -e '^docker-' -e '^ostype' -e '^server'
 HTTP/1.1 200 OK
 Content-Type: application/jsonl
@@ -1287,7 +1287,7 @@ Transfer-Encoding: chunked
 
 `format=json` returned one object per entry, `Content-Type: application/jsonl`: the `Line`, its `Source` stream and its `Timestamp`, with no header bytes. The comment calls it experimental, the CLI doesn't use it, and the response isn't in the API's type definitions yet, so treat it as a preview.
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -w ' %{http_code}\n' 'http://localhost/v1.56/containers/mix/logs?stdout=1&format=text'; curl -s --unix-socket /var/run/docker.sock -D - -o /dev/null 'http://localhost/v1.53/containers/mix/logs?stdout=1&format=json' | grep -i content-type
 {"message":"unsupported log format"}
  400
@@ -1296,7 +1296,7 @@ Content-Type: application/vnd.docker.multiplexed-stream
 
 `format=text` failed with `unsupported log format`: `json` is the only value. At API 1.53 the parameter is ignored and the stream stays multiplexed. An `Accept` header asks for the same thing:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -H 'Accept: application/x-ndjson' 'http://localhost/v1.56/containers/det/logs?stdout=1&details=1'
 {"Line":"hello\n","Source":"stdout","Timestamp":"2026-10-01T12:02:00.699288637Z","Attrs":[{"Key":"team","Value":"shop"},{"Key":"ENVIRONMENT","Value":"prod"},{"Key":"owner","Value":"web team"}]}
 ```
@@ -1319,7 +1319,7 @@ explain: "`Content-Type: application/vnd.docker.multiplexed-stream` says so. `st
 
 Logs belong to the container, not to one run of it:
 
-```console
+```console runnable
 $ docker run -d --name life busybox sh -c 'echo started at $(date +%T)' >/dev/null; sleep 2; docker start life >/dev/null; sleep 2; docker restart life >/dev/null; sleep 1; docker logs life
 started at 12:04:11
 started at 12:04:13
@@ -1328,7 +1328,7 @@ started at 12:04:15
 
 `life` prints the time it started and exits. `docker run`, `docker start` and `docker restart` each ran it once, and the log holds all three runs, in one file:
 
-```console
+```console runnable
 $ docker stop life >/dev/null; docker logs -t life; f=$(docker inspect -f '{{.LogPath}}' life); ls -l $f | awk '{print $5, $NF}' | sed 's|/[0-9a-f]\{64\}|/<id>|g'
 2026-10-01T12:04:11.422112211Z started at 12:04:11
 2026-10-01T12:04:13.514503587Z started at 12:04:13
@@ -1338,7 +1338,7 @@ $ docker stop life >/dev/null; docker logs -t life; f=$(docker inspect -f '{{.Lo
 
 After `docker stop`, the log is still there: 3 entries, 270 bytes. Removing the container removes it:
 
-```console
+```console runnable
 $ f=$(docker inspect -f '{{.LogPath}}' life); docker rm life >/dev/null; docker logs life; echo exit $?; ls $(dirname $f) 2>&1 | sed 's|[0-9a-f]\{64\}|<id>|g'
 Error response from daemon: No such container: life
 exit 1
@@ -1347,7 +1347,7 @@ ls: /var/lib/docker/containers/<id>: No such file or directory
 
 `docker rm` deleted the container's whole folder, log included: `No such container` and exit 1 from `docker logs`, and the folder no longer exists. A container started with `--rm` takes its log with it the moment it exits:
 
-```console
+```console runnable
 $ docker run --rm --name gone busybox echo bye; docker logs gone; echo exit $?
 bye
 Error response from daemon: No such container: gone
@@ -1358,7 +1358,7 @@ exit 1
 
 A container that was created but never started:
 
-```console
+```console runnable
 $ docker create --name fresh busybox echo hi >/dev/null; docker logs fresh; echo exit $?; docker inspect -f 'LogPath={{.LogPath}}' fresh | sed 's|/[0-9a-f]\{64\}|/<id>|g'; ls -l $(dirname $(docker inspect -f '{{.LogPath}}' fresh)) | awk 'NR>1 {print $5, $NF}' | sed 's|[0-9a-f]\{64\}|<id>|g'; s=$EPOCHREALTIME; docker logs -f fresh; echo "$s $EPOCHREALTIME" | awk '{printf "%.2f s\n", $2-$1}'
 exit 0
 LogPath=/var/lib/docker/containers/<id>/<id>-json.log
@@ -1369,7 +1369,7 @@ LogPath=/var/lib/docker/containers/<id>/<id>-json.log
 0.01 s
 ```
 
-```console
+```console runnable
 $ docker start fresh >/dev/null; sleep 1; docker logs fresh; docker inspect -f '{{.LogPath}}' fresh | sed 's|/[0-9a-f]\{64\}|/<id>|g'
 hi
 /var/lib/docker/containers/<id>/<id>-json.log
@@ -1379,7 +1379,7 @@ hi
 
 ### When `docker logs` can't read
 
-```console
+```console runnable
 $ docker run -d --name nolog --log-driver none busybox echo hi >/dev/null; sleep 1; docker logs nolog; echo exit $?; docker inspect -f 'LogPath={{.LogPath}} {{json .HostConfig.LogConfig}}' nolog
 Error response from daemon: configured logging driver does not support reading
 exit 1
@@ -1407,7 +1407,7 @@ Drivers that send logs to another system (syslog, journald, fluentd, and the res
 
 The `local` driver stores entries in its own binary format:
 
-```console
+```console runnable
 $ docker run -d --name loc --log-driver local busybox sh -c 'echo one; echo two >&2' >/dev/null; sleep 1; docker logs -t loc; docker inspect -f 'LogPath={{.LogPath}}' loc; ls $(dirname $(docker inspect -f '{{.HostnamePath}}' loc))/local-logs
 2026-10-01T12:04:31.199420345Z one
 2026-10-01T12:04:31.199459887Z two
@@ -1421,7 +1421,7 @@ container.log
 
 By default json-file never deletes anything. With `max-size` and `max-file` (*Logging drivers and rotation*), old entries are dropped, and `docker logs` can't show them:
 
-```console
+```console runnable
 $ docker run -d --name rot --log-opt max-size=10k --log-opt max-file=2 busybox sh -c 'seq 1 5000' >/dev/null; sleep 2; docker logs rot | head -1; docker logs rot | wc -l; ls -l $(dirname $(docker inspect -f '{{.LogPath}}' rot)) | grep json | awk '{print $5, $NF}' | sed 's|[0-9a-f]\{64\}|<id>|g'
 4840
 161
@@ -1435,7 +1435,7 @@ $ docker run -d --name rot --log-opt max-size=10k --log-opt max-file=2 busybox s
 
 How big the JSON is compared with the output:
 
-```console
+```console runnable
 $ docker run -d --name big busybox seq 1 100000 >/dev/null; sleep 3; docker logs big | wc -c; stat -c %s $(docker inspect -f '{{.LogPath}}' big); tail -1 $(docker inspect -f '{{.LogPath}}' big)
 588895
 7566798

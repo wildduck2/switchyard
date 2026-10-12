@@ -50,7 +50,7 @@ Each file comes from the highest layer that has it. The lower layers never chang
 
 The upper directory cannot be on overlayfs itself, and the sandbox node is a container whose root filesystem is an overlay. So the lab mounts a `tmpfs` first and builds the layers inside it:
 
-```bash
+```bash runnable
 mkdir -p /root/lab/ov && mount -t tmpfs lab-ov /root/lab/ov
 cd /root/lab/ov && mkdir lower1 lower2 upper work merged
 echo "from lower1" > lower1/a.txt; echo "lower1 b" > lower1/b.txt
@@ -62,7 +62,7 @@ mkdir lower1/etc lower2/etc && echo x > lower1/etc/old.conf && echo y > lower2/e
 The `cd` comes after the tmpfs mount on purpose. A shell that was already inside `/root/lab/ov` keeps pointing at the directory underneath the new mount, and `mkdir` there puts the layers back on the node's overlay.
 ```
 
-```console
+```console runnable
 $ cd /root/lab/ov; find lower1 lower2 -type f | sort; mount -t overlay overlay -o lowerdir=lower2:lower1,upperdir=upper,workdir=work merged; echo "mount: $?"; ls merged merged/etc; cat merged/a.txt
 lower1/a.txt
 lower1/b.txt
@@ -88,7 +88,7 @@ from lower2
 - **`old.conf two.conf`**: `etc` exists in both lower layers, so it is a **merged directory**: "Where both upper and lower objects are directories, a merged directory is formed" (from the docs).
 - **`from lower2`**: both layers have `a.txt`; `lower2` is listed first, so it is on top and its copy wins.
 
-```console
+```console runnable
 $ grep ' /root/lab/ov/merged ' /proc/mounts | tr ',' '\n'
 overlay /root/lab/ov/merged overlay rw
 relatime
@@ -102,7 +102,7 @@ uuid=on 0 0
 - **`lowerdir=lower2:lower1`**, **`upperdir=upper`**, **`workdir=work`**: the options as given, relative paths included.
 - **`uuid=on`**: the kernel gave this overlay its own UUID; the default `auto` upgrades a new overlay to `on`, and "UUID is stored in xattr "trusted.overlay.uuid"" (from the docs, *UUID and fsid*).
 
-```console
+```console runnable
 $ cd /root/lab/ov; ls -A upper work; ls -l work
 upper:
 
@@ -118,7 +118,7 @@ d---------    2 root     root            40 Oct  5 17:15 work
 
 Create, change and delete through `merged`, then look at `upper`:
 
-```console
+```console runnable
 $ cd /root/lab/ov; echo new > merged/new.txt; echo changed >> merged/b.txt; rm merged/c.txt; ls -l upper; cat lower1/b.txt; cat merged/b.txt; ls merged
 total 8
 -rw-r--r--    1 root     root            17 Oct  5 17:15 b.txt
@@ -138,7 +138,7 @@ new.txt
 - **`c---------  2 ... 0, 0 c.txt`**: a deleted file cannot be removed from a read-only layer, so overlayfs leaves a **whiteout**: "A whiteout is created as a character device with 0/0 device number or as a zero-size regular file with the xattr "trusted.overlay.whiteout"" (from the docs).
 - **`a.txt b.txt etc new.txt`**: `c.txt` is gone from the merged view.
 
-```console
+```console runnable
 $ cd /root/lab/ov; stat -c '%F, device %t,%T, %s bytes: %n' upper/c.txt; cat merged/c.txt; ls -l lower2/c.txt
 character special file, device 0,0, 0 bytes: upper/c.txt
 cat: can't open 'merged/c.txt': No such file or directory
@@ -149,7 +149,7 @@ cat: can't open 'merged/c.txt': No such file or directory
 - **`No such file or directory`**: through `merged`, the name does not exist.
 - **`lower2/c.txt`**, 9 bytes: still in its layer. "When a whiteout is found in the upper level of a merged directory, any matching name in the lower level is ignored, and the whiteout itself is also hidden" (from the docs).
 
-```console
+```console runnable
 $ cd /root/lab/ov; getfattr -d -m - upper/b.txt upper/new.txt 2>&1 | grep -v '^$'; echo; stat -c '%i %n' lower1/b.txt upper/b.txt merged/b.txt merged/a.txt lower2/a.txt
 # file: upper/b.txt
 trusted.overlay.origin=0sAPshAAFUR8bs3jROnIzeiaDTBihO3g/1QQgAAAAAAAAA
@@ -168,7 +168,7 @@ trusted.overlay.origin=0sAPshAAFUR8bs3jROnIzeiaDTBihO3g/1QQgAAAAAAAAA
 
 Remove a directory that lower layers have, then create it again:
 
-```console
+```console runnable
 $ cd /root/lab/ov; rm -r merged/etc; ls -l upper/etc; ls -i upper/c.txt upper/etc; find work -type c -exec ls -li {} +; mkdir merged/etc; echo z > merged/etc/new.conf; ls merged/etc; getfattr -d -m - upper/etc
 c---------    3 root     root        0,   0 Oct  5 17:15 upper/etc
      21 upper/c.txt
@@ -186,7 +186,7 @@ trusted.overlay.opaque="y"
 
 ### Renaming a directory
 
-```console
+```console runnable
 $ cd /root/lab/ov; mkdir -p lower1/dir; echo in > lower1/dir/f; umount merged; rm -rf upper work; mkdir upper work; mount -t overlay overlay -o lowerdir=lower2:lower1,upperdir=upper,workdir=work merged; python3 -c 'import os; os.rename("merged/dir", "merged/dir2")'; mv merged/dir merged/dir2; echo "mv: $?"; ls -l upper; ls upper/dir2
 Traceback (most recent call last):
   File "<string>", line 1, in <module>
@@ -206,7 +206,7 @@ f
 
 With `redirect_dir=on` as a mount option:
 
-```console
+```console runnable
 $ cd /root/lab/ov; umount merged; rm -rf upper work; mkdir upper work; mount -t overlay overlay -o lowerdir=lower2:lower1,upperdir=upper,workdir=work,redirect_dir=on merged; python3 -c 'import os; os.rename("merged/dir", "merged/dir2"); print("renamed")'; ls -l upper; ls -A upper/dir2 | wc -l; ls merged/dir2; getfattr -d -m - upper/dir2
 renamed
 total 0
@@ -227,7 +227,7 @@ trusted.overlay.redirect="dir"
 
 A 4 MiB file in `lower1`, and a `chmod` through `merged`:
 
-```console
+```console runnable
 $ cd /root/lab/ov; umount merged; rm -rf upper work; mkdir upper work; mount -t overlay overlay -o lowerdir=lower2:lower1,upperdir=upper,workdir=work merged; chmod 600 merged/big; du -k upper/big; ls -l upper/big
 4096	upper/big
 -rw-------    1 root     root       4194304 Oct  5 17:15 upper/big
@@ -235,7 +235,7 @@ $ cd /root/lab/ov; umount merged; rm -rf upper work; mkdir upper work; mount -t 
 
 **`4096`** KiB in `upper/big`: changing only the mode copied the whole file.
 
-```console
+```console runnable
 $ cd /root/lab/ov; umount merged; rm -rf upper work; mkdir upper work; mount -t overlay overlay -o lowerdir=lower2:lower1,upperdir=upper,workdir=work,metacopy=on merged; chmod 600 merged/big; du -k upper/big; ls -l upper/big; getfattr -d -m - -e hex upper/big | cut -c1-60; echo x >> merged/big; du -k upper/big; getfattr -d -m - upper/big | grep -c metacopy
 0	upper/big
 -rw-------    1 root     root       4194304 Oct  5 17:15 upper/big
@@ -253,7 +253,7 @@ trusted.overlay.origin=0x00fb2100015447c6ecde344e9c8cde89a0d
 
 ### Hard links break
 
-```console
+```console runnable
 $ cd /root/lab/ov; umount merged; rm -rf upper work; mkdir upper work; echo one > lower1/h1; ln lower1/h1 lower1/h2; mount -t overlay overlay -o lowerdir=lower2:lower1,upperdir=upper,workdir=work merged; stat -c '%h links, inode %i: %n' merged/h1 merged/h2; echo two >> merged/h1; cat merged/h1; echo ---; cat merged/h2; stat -c '%h links, inode %i: %n' merged/h1 merged/h2
 2 links, inode 64: merged/h1
 2 links, inode 64: merged/h2
@@ -272,7 +272,7 @@ one
 
 Without `upperdir` and `workdir`, the overlay is read-only:
 
-```console
+```console runnable
 $ cd /root/lab/ov; umount merged; mount -t overlay overlay -o lowerdir=lower2:lower1 merged; grep ' /root/lab/ov/merged ' /proc/mounts | cut -d' ' -f4 | cut -d, -f1; touch merged/x; echo "touch: $?"; umount merged
 ro
 touch: merged/x: Read-only file system
@@ -283,7 +283,7 @@ touch: 1
 
 The node's root filesystem is an overlay, so it cannot be an upper layer:
 
-```console
+```console runnable
 $ awk '$5 == "/" {print $9}' /proc/self/mountinfo; cd /root/lab/ov; mkdir -p /root/lab/onroot/up /root/lab/onroot/wk; mount -t overlay overlay -o lowerdir=lower1,upperdir=/root/lab/onroot/up,workdir=/root/lab/onroot/wk merged; echo "exit $?"; dmesg | grep 'overlay' | tail -1 | cut -d']' -f2-; rm -rf /root/lab/onroot
 overlay
 mount: mounting overlay on merged failed: Invalid argument
@@ -295,7 +295,7 @@ exit 255
 - **`Invalid argument`**, exit **255**: all that `mount` reports.
 - **`overlay: filesystem on /root/lab/onroot/up not supported as upperdir`**: the reason, in the kernel log (`dmesg`).
 
-```console
+```console runnable
 $ cd /root/lab/ov; mkdir -p /root/lab/ov2 && mount -t tmpfs lab-ov2 /root/lab/ov2 && mkdir /root/lab/ov2/wk; mount -t overlay overlay -o lowerdir=lower1,upperdir=upper,workdir=/root/lab/ov2/wk merged; echo "exit $?"; dmesg | grep 'overlay' | tail -1 | cut -d']' -f2-; umount /root/lab/ov2; rmdir /root/lab/ov2
 mount: mounting overlay on merged failed: Invalid argument
 exit 255
@@ -306,7 +306,7 @@ exit 255
 
 A **volatile** mount skips every `sync` to the upper filesystem, and marks the work directory so the next mount knows:
 
-```console
+```console runnable
 $ cd /root/lab/ov; rm -rf upper work; mkdir upper work; mount -t overlay overlay -o lowerdir=lower1,upperdir=upper,workdir=work,volatile merged; find work; umount merged; mount -t overlay overlay -o lowerdir=lower1,upperdir=upper,workdir=work,volatile merged; echo "exit $?"; dmesg | grep 'overlay' | tail -1 | cut -d']' -f2-; rm -r work/work/incompat/volatile; mount -t overlay overlay -o lowerdir=lower1,upperdir=upper,workdir=work,volatile merged; echo "exit $?"; umount merged
 work
 work/work
@@ -401,7 +401,7 @@ solution: |
 
 On the containerd image store, each image layer is a **snapshot**, a directory under containerd's overlayfs snapshotter, and a container's root filesystem is an overlay of them. [[storage]] reads the store itself in *Storage drivers and snapshotters*; here, the mount. With `box` running `alpine:3.22` (the output writes `$S` for `/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots`):
 
-```console
+```console runnable
 $ grep $(docker inspect -f '{{.Id}}' box) /proc/mounts | cut -d' ' -f1-3; grep $(docker inspect -f '{{.Id}}' box) /proc/mounts | cut -d' ' -f4 | tr ',' '\n' | sed 's|/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots|$S|g'
 overlay /var/lib/docker/rootfs/overlayfs/25148e6e57f1c6f6927989773b305eaa5c904a167a1ca059bf61e956adef2247 overlay
 rw
@@ -416,7 +416,7 @@ workdir=$S/4773/work
 - **`upperdir=$S/4773/fs`** and **`workdir=$S/4773/work`**: the container's writable layer and its work directory, side by side in one snapshot folder, so on one filesystem.
 - None of `redirect_dir=on`, `metacopy=on`, `index=on` or `volatile`: the container gets this kernel's defaults (`N` for each in `/sys/module/overlay/parameters`), with every behavior seen above.
 
-```console
+```console runnable
 $ id=$(docker inspect -f '{{.Id}}' box); docker inspect -f '{{.Driver}} {{json .GraphDriver}}' box; ctr -n moby snapshots ls | grep -E "^KEY|$id" | sed "s/$id/<id>/g" | tr -s ' '
 overlayfs null
 KEY PARENT KIND
@@ -430,7 +430,7 @@ KEY PARENT KIND
 
 What `-init` holds:
 
-```console
+```console runnable
 $ S=/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots; low=$(grep $(docker inspect -f '{{.Id}}' box) /proc/mounts | tr ',' '\n' | sed -n 's/^lowerdir=//p' | cut -d: -f1); find $low | sed "s|$low|<init>|" | sort; ls -l $low/etc
 <init>
 <init>/.dockerenv
@@ -454,7 +454,7 @@ lrwxrwxrwx    1 root     root            12 Oct  5 17:16 mtab -> /proc/mounts
 
 Change things in the container, then read the upper directory:
 
-```console
+```console runnable
 $ docker exec box sh -c 'echo hi > /root/note; rm /etc/motd; chmod 600 /etc/shells; mv /etc/apk /etc/apk2'; echo "exit $?"; up=$(grep $(docker inspect -f '{{.Id}}' box) /proc/mounts | tr ',' '\n' | sed -n 's/^upperdir=//p'); cd $up; find . | sort; stat -c '%F %t,%T: %n' etc/motd etc/apk; du -k etc/shells
 exit 0
 .
@@ -485,7 +485,7 @@ character special file 0,0: etc/apk
 - **`./etc/shells`**, **`4`** KiB: `chmod 600` copied the whole file up.
 - **`./etc/apk`**, a whiteout, and **`./etc/apk2/...`**, every file: `mv /etc/apk /etc/apk2` hit `EXDEV` and BusyBox's `mv` copied the tree.
 
-```console
+```console runnable
 $ docker diff box
 C /etc
 C /etc/shells
@@ -510,7 +510,7 @@ A /root/note
 
 The upper directory is an ordinary folder on the node, and the overlay shows any change made there:
 
-```console
+```console runnable
 $ up=$(grep $(docker inspect -f '{{.Id}}' box) /proc/mounts | tr ',' '\n' | sed -n 's/^upperdir=//p'); echo 'hello from the node' > $up/from-node.txt; docker exec box cat /from-node.txt; docker diff box | grep from-node
 hello from the node
 A /from-node.txt
@@ -518,7 +518,7 @@ A /from-node.txt
 
 **`hello from the node`** in the container, and **`A /from-node.txt`** in `docker diff`. Writing under a live overlay is what the kernel docs call a change to the underlying filesystem ("If the underlying filesystem is changed, the behavior of the overlay is undefined, though it will not result in a crash or deadlock"); adding a new file at the top works, but it is a debugging trick, not a way to ship files (use `docker cp`).
 
-```console
+```console runnable
 $ id=$(docker inspect -f '{{.Id}}' box); up=$(grep $id /proc/mounts | tr ',' '\n' | sed -n 's/^upperdir=//p'); docker stop -t 1 box >/dev/null; grep -c $id /proc/mounts; ls $up; docker start box >/dev/null; grep $id /proc/mounts | tr ',' '\n' | grep -c "upperdir=$up"; docker rm -f -v box >/dev/null; ls $up
 0
 etc

@@ -40,7 +40,7 @@ The programs below are in `/root/lab/errs`, one package each. Every practice tas
 
 ## The parts of an error
 
-```console
+```console runnable
 $ cd /root/lab/errs/mismatch
 $ cat src/main.rs
 fn main() {
@@ -75,7 +75,7 @@ Cargo's `Compiling` line comes first, then rustc's error. Top to bottom:
 
 ## Help: a fix, shown
 
-```console
+```console runnable
 $ cd /root/lab/errs/immutable
 $ cat src/main.rs
 fn main() {
@@ -111,7 +111,7 @@ The `help:` part after it is a **sub-diagnostic**, a smaller message that belong
 
 ## Labels that tell a story
 
-```console
+```console runnable
 $ cd /root/lab/errs/moved
 $ cat src/main.rs
 fn main() {
@@ -144,7 +144,7 @@ The three labels, read in the order of the lines, say what happened. Line 2: `gr
 
 ## Notes and help without code
 
-```console
+```console runnable
 $ cd /root/lab/errs/display
 $ cat src/main.rs
 fn main() {
@@ -172,7 +172,7 @@ error: could not compile `display` (bin "display") due to 1 previous error
 
 ## A name rustc almost knows
 
-```console
+```console runnable
 $ cd /root/lab/errs/typo
 $ cat src/main.rs
 fn main() {
@@ -202,7 +202,7 @@ The primary span has no label: the message says it all. The help knows a name in
 
 A **warning** is about something that compiles but looks wrong. This program has two:
 
-```console
+```console runnable
 $ cd /root/lab/errs/warn
 $ cat src/main.rs
 fn main() {
@@ -240,7 +240,7 @@ Warnings are worth reading. Here the second one found a bug: `width` is unused b
 
 Cargo keeps a package's warnings and shows them every time, even when it does not compile it again, until they are fixed:
 
-```console
+```console runnable
 $ cargo run -q
 warning: variable does not need to be mutable
  --> src/main.rs:3:9
@@ -267,7 +267,7 @@ area: 1500
 
 rustc reports every error it finds at once, in the order of the file:
 
-```console
+```console runnable
 $ cd /root/lab/errs/two
 $ cat src/main.rs
 fn main() {
@@ -299,7 +299,7 @@ error: could not compile `two` (bin "two") due to 2 previous errors
 
 `due to 2 previous errors` counts them, and one `rustc --explain` line covers both, as they share a code. Another program has two problems, the `256` in line 2 and the `push_str` in line 4, but the first build reports only one:
 
-```console
+```console runnable
 $ cd /root/lab/errs/multi
 $ cat src/main.rs
 fn main() {
@@ -321,7 +321,7 @@ error: could not compile `multi` (bin "multi") due to 1 previous error
 
 A string literal is a `&str`, which cannot grow; `push_str` is a method of `String`. Make `name` a `String` that can change, and build again:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let small: u8 = 256;
@@ -353,7 +353,7 @@ error: could not compile `multi` (bin "multi") due to 1 previous error; 1 warnin
 
 A new error, about line 2, that was there all along. rustc works in stages, and an error in one stage can stop it before the next: the check that catches `256` runs only once the types are right. This error comes from a lint too, one whose level is `deny`, and "A ‘deny’ lint produces an error if you violate it", as the rustc book puts it. It has no code: lints are known by their names, here `overflowing_literals`, not by codes. A `u8` holds 0 to 255, so the number does not fit. With `255`, and `small` and `name` printed, it builds:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let small: u8 = 255;
@@ -372,7 +372,7 @@ So a fix that brings a new error is progress, not a step back. Fix the first err
 
 With many errors, one line each is easier to scan. `--message-format short` prints the place, the level and code, the message and the primary span's label on one line:
 
-```console
+```console runnable
 $ cd /root/lab/errs/two
 $ cargo build --message-format short
    Compiling two v0.1.0 (/root/lab/errs/two)
@@ -388,7 +388,7 @@ error: could not compile `two` (bin "two") due to 2 previous errors
 
 `cargo check` finds the same errors without building the program, and faster, as lesson 3 showed. Cargo prints diagnostics on standard error, so filtering them with a pipe needs `2>&1`:
 
-```console
+```console runnable
 $ cargo build 2>&1 | grep -E "^(error|warning)"
 error[E0308]: mismatched types
 error[E0308]: mismatched types
@@ -399,7 +399,7 @@ error: could not compile `two` (bin "two") due to 2 previous errors
 
 Every code has a page of explanation, with code that causes the error and code that fixes it:
 
-````console
+````console runnable
 $ rustc --explain E0384
 An immutable variable was reassigned.
 
@@ -438,7 +438,7 @@ fn main() {
 
 The text is Markdown: lines of three backticks fence the examples, and `[shadowing]` is a link whose address is on its own line. In a terminal, `rustc --explain` shows the text in `less`, a pager: `Space` and the arrow keys scroll, `/` searches and `q` quits. Piped into another program, it prints the text. The same pages are in the error codes index online. A code that does not exist gets an error:
 
-```console
+```console runnable
 $ rustc --explain E9999
 error: E9999 is not a valid error code
 ```

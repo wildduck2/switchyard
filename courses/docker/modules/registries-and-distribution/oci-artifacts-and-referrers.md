@@ -48,7 +48,7 @@ These are **OCI artifacts**. The registry doesn't care what the bytes are. Media
 
 The lab runs on node1: `registry:3` on port 5000, as in *Running a registry*, and later a second registry, zot, on port 5100. The image `lab/app:1` is `alpine:3.22` pushed from node1. The client for artifacts is **oras**:
 
-```console
+```console runnable
 $ oras version
 Version:        1.3.0
 Go version:     go1.26.8
@@ -67,7 +67,7 @@ The image specification allows it in so many words:
 
 `oras push` uploads files as layers, each with a media type after the colon, and writes the manifest. A policy file:
 
-```console
+```console runnable
 $ printf '{"deny":["privileged","host-network"]}\n' > policy.json; oras push --plain-http localhost:5000/lab/policy:v1 --artifact-type application/vnd.lab.policy.v1+json policy.json:application/json
 Preparing policy.json
 Uploading 44136fa355b3 application/vnd.oci.empty.v1+json
@@ -90,7 +90,7 @@ Digest: sha256:7465e20816468e6ad91491a6773937eee5f52e3a7c80f92649d8aeb9d85dc511
 
 The manifest:
 
-```console
+```console runnable
 $ oras manifest fetch --plain-http localhost:5000/lab/policy:v1 | jq .; echo e30= | base64 -d; echo
 {
   "schemaVersion": 2,
@@ -128,7 +128,7 @@ $ oras manifest fetch --plain-http localhost:5000/lab/policy:v1 | jq .; echo e30
 
 `--descriptor` prints the manifest's own descriptor, the three fields another manifest would use to point at it:
 
-```console
+```console runnable
 $ oras manifest fetch --plain-http --descriptor localhost:5000/lab/policy:v1 | jq .
 {
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
@@ -139,7 +139,7 @@ $ oras manifest fetch --plain-http --descriptor localhost:5000/lab/policy:v1 | j
 
 567 bytes. `oras pull` writes the files back, into the directory `-o` names:
 
-```console
+```console runnable
 $ oras pull --plain-http -o out localhost:5000/lab/policy:v1; ls -l out; cat out/policy.json
 Downloading 7465e2081646 application/vnd.oci.image.manifest.v1+json
 Processing  7465e2081646 application/vnd.oci.image.manifest.v1+json
@@ -165,7 +165,7 @@ The spec's guidelines give a decision tree for designing an artifact (from the s
 
 `lab/policy:v1` is the second shape. Without `--artifact-type` or media types, oras fills in defaults:
 
-```console
+```console runnable
 $ printf 'a\n' > a.txt; printf 'b\n' > b.txt; oras push --plain-http localhost:5000/lab/files:v1 a.txt b.txt >/dev/null; oras manifest fetch --plain-http localhost:5000/lab/files:v1 | jq -c '.artifactType, .config.mediaType, [.layers[].mediaType]'
 "application/vnd.unknown.artifact.v1"
 "application/vnd.oci.empty.v1+json"
@@ -177,7 +177,7 @@ $ printf 'a\n' > a.txt; printf 'b\n' > b.txt; oras push --plain-http localhost:5
 
 A directory is packed:
 
-```console
+```console runnable
 $ mkdir -p conf && printf 'x=1\n' > conf/app.ini; oras push --plain-http localhost:5000/lab/dir:v1 conf >/dev/null; oras manifest fetch --plain-http localhost:5000/lab/dir:v1 | jq '.layers[0] | {mediaType, annotations}'
 {
   "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
@@ -195,7 +195,7 @@ $ mkdir -p conf && printf 'x=1\n' > conf/app.ini; oras push --plain-http localho
 
 The third shape, a config of its own, given with `--config FILE:TYPE`:
 
-```console
+```console runnable
 $ printf '{"owner":"team-a"}' > lab.json; oras push --plain-http localhost:5000/lab/cfg:v1 --config lab.json:application/vnd.lab.config.v1+json note.txt:text/plain >/dev/null; oras manifest fetch --plain-http localhost:5000/lab/cfg:v1 | jq -c '{artifactType, config: .config.mediaType, layers: [.layers[].mediaType]}'
 {"artifactType":null,"config":"application/vnd.lab.config.v1+json","layers":["text/plain"]}
 ```
@@ -204,7 +204,7 @@ There is no `artifactType`: the config's media type, `application/vnd.lab.config
 
 The first shape, no files at all, is the one `oras attach` writes when given only annotations. Further on it carries an approval:
 
-```console
+```console runnable
 $ oras attach --plain-http localhost:5100/lab/app:1 --artifact-type application/vnd.lab.approved.v1 --annotation lab.approved-by=release-team >/dev/null; D=$(oras discover --plain-http --format json --artifact-type application/vnd.lab.approved.v1 localhost:5100/lab/app:1 | jq -r '.referrers[0].digest'); oras manifest fetch --plain-http localhost:5100/lab/app@$D | jq -c '{artifactType, config: .config.mediaType, layers, annotations}'
 {"artifactType":"application/vnd.lab.approved.v1","config":"application/vnd.oci.empty.v1+json","layers":[{"mediaType":"application/vnd.oci.empty.v1+json","digest":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","size":2,"data":"e30="}],"annotations":{"lab.approved-by":"release-team","org.opencontainers.image.created":"2026-10-05T04:43:30Z"}}
 ```
@@ -228,7 +228,7 @@ explain: "An artifact is an OCI image manifest whose types say it is not a conta
 
 The Engine pulls whatever a manifest points to:
 
-```console
+```console runnable
 $ docker pull localhost:5000/lab/policy:v1; echo "exit $?"; docker image ls localhost:5000/lab/policy
 v1: Pulling from lab/policy
 005e03c858ed: Download complete
@@ -247,7 +247,7 @@ localhost:5000/lab/policy:v1   7465e2081646         608B           608B
 
 It can't run:
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/lab/policy:v1; echo "exit $?"; docker rmi localhost:5000/lab/policy:v1 >/dev/null
 docker: Error response from daemon: no command specified
 
@@ -267,7 +267,7 @@ An SBOM or a scan report is about one image. A manifest says which with a **`sub
 
 "Weak" means the image doesn't change. Its digest stays the same, and anything already signed or deployed by that digest stays valid. `oras attach` pushes an artifact with a subject:
 
-```console
+```console runnable
 $ cat app.txt; oras attach --plain-http localhost:5000/lab/app:1 --artifact-type application/spdx+json sbom.spdx.json
 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 Preparing sbom.spdx.json
@@ -287,7 +287,7 @@ Digest: sha256:4e6a8aa06d1b13e7450e904cd4d0de453cd79e92f16c3889bf072b741d29768e
 
 The artifact's manifest:
 
-```console
+```console runnable
 $ D=$(oras discover --plain-http --format json localhost:5000/lab/app:1 | jq -r '.referrers[] | select(.artifactType == "application/spdx+json") | .digest'); oras manifest fetch --plain-http localhost:5000/lab/app@$D | jq .
 {
   "schemaVersion": 2,
@@ -325,7 +325,7 @@ $ D=$(oras discover --plain-http --format json localhost:5000/lab/app:1 | jq -r 
 
 A second artifact, with an annotation of its own:
 
-```console
+```console runnable
 $ docker logs registry 2>&1 | wc -l > n.txt; oras attach --plain-http localhost:5000/lab/app:1 --artifact-type application/vnd.lab.scan.v1 --annotation lab.scanner=handmade scan.txt
 Preparing scan.txt
 Exists    44136fa355b3 application/vnd.oci.empty.v1+json
@@ -341,7 +341,7 @@ Digest: sha256:f6a7819403f3d62ce9f7c6fbbd7277db66b0ad6ddf4b86af0d6a55c04d033e7c
 
 Artifacts whose subject is an image are its **referrers**. `oras discover` lists them as a tree:
 
-```console
+```console runnable
 $ oras discover --plain-http localhost:5000/lab/app:1
 localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 ├── application/spdx+json
@@ -360,7 +360,7 @@ localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 The same as JSON:
 
-```console
+```console runnable
 $ oras discover --plain-http --format json localhost:5000/lab/app:1 | jq .
 {
   "reference": "localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f",
@@ -397,7 +397,7 @@ $ oras discover --plain-http --format json localhost:5000/lab/app:1 | jq .
 
 Each referrer is a descriptor with `artifactType` and `annotations` copied from its manifest, and its own `referrers`, empty here. `--artifact-type` keeps one type:
 
-```console
+```console runnable
 $ oras discover --plain-http --artifact-type application/vnd.lab.scan.v1 localhost:5000/lab/app:1
 localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 └── application/vnd.lab.scan.v1
@@ -420,7 +420,7 @@ Referrers point to their subject by digest. Clients find them through the referr
 
 `registry:3` has no referrers API:
 
-```console
+```console runnable
 $ curl -s -w ' %{http_code}\n' localhost:5000/v2/lab/app/referrers/$(cat app.txt); oras discover --plain-http --distribution-spec v1.1-referrers-api localhost:5000/lab/app:1; curl -s localhost:5000/v2/lab/app/tags/list
 404 page not found
  404
@@ -434,7 +434,7 @@ Error: failed to query referrers API: unsupported
 
 What the tag holds:
 
-```console
+```console runnable
 $ A=$(cat app.txt); curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/lab/app/manifests/sha256-${A#sha256:} | jq .
 {
   "schemaVersion": 2,
@@ -469,7 +469,7 @@ An image index whose `manifests` are the two referrers, each with its `artifactT
 
 The access log of the second `oras attach`, one request per line as status, method and path:
 
-```console
+```console runnable
 $ docker logs registry 2>&1 | tail -n +$(($(cat n.txt) + 1)) | grep -E '^[0-9.]+ - - ' | sed -E 's/^.*\] "([A-Z]+) ([^ ]+) HTTP[^"]*" ([0-9]+).*/\3 \1 \2/'
 200 HEAD /v2/lab/app/manifests/1
 404 HEAD /v2/lab/app/manifests/sha256:f6a7819403f3d62ce9f7c6fbbd7277db66b0ad6ddf4b86af0d6a55c04d033e7c
@@ -556,7 +556,7 @@ The spec doesn't say what becomes of the index the tag pointed to before. oras-g
 
 So every attach leaves the previous list behind as an untagged index. The manifests stored in `lab/app` after two attaches, each with its media type, its `artifactType` and, for an index, the types it lists, then where the fallback tag points:
 
-```console
+```console runnable
 $ docker exec registry sh -c 'ls /var/lib/registry/docker/registry/v2/repositories/lab/app/_manifests/revisions/sha256' > revs.txt; for d in $(cat revs.txt); do printf '%s ' ${d:0:12}; curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/lab/app/manifests/sha256:$d | jq -r -c '[.mediaType, .artifactType // "-", ([.manifests[]?.artifactType] | join(","))] | join(" ")'; done; A=$(cat app.txt); crane digest --insecure localhost:5000/lab/app:sha256-${A#sha256:}
 2e1a7aa4cbc4 application/vnd.oci.image.manifest.v1+json -
 4440d7c6bbd6 application/vnd.oci.image.index.v1+json - application/spdx+json
@@ -575,7 +575,7 @@ sha256:bad13a21149ee602fb52c90747f8366c964391e411f674bae2bf4290ab10cfab
 
 To a registry without the API, a fallback tag is a tag like any other, and scripts that list tags see it. `oras repo tags` can skip them:
 
-```console
+```console runnable
 $ oras repo tags --plain-http localhost:5000/lab/app; oras repo tags --plain-http --exclude-digest-tags localhost:5000/lab/app
 1
 sha256-2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
@@ -603,7 +603,7 @@ On a registry without the API, the list is only as good as the clients that upda
 
 A referrer pushed by hand with `curl`, which knows nothing of fallback tags: a note, `text/plain`, with `lab/app:1` as its subject:
 
-```console
+```console runnable
 $ for f in note.txt empty.json; do loc=$(curl -si -X POST localhost:5000/v2/lab/app/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); curl -s -o /dev/null -X PUT -H 'Content-Type: application/octet-stream' --data-binary @$f "$loc&digest=sha256:$(sha256sum $f | cut -d' ' -f1)"; done; A=$(cat app.txt); jq -n -c --arg a $A --arg n sha256:$(sha256sum note.txt | cut -d' ' -f1) '{schemaVersion: 2, mediaType: "application/vnd.oci.image.manifest.v1+json", artifactType: "text/plain", config: {mediaType: "application/vnd.oci.empty.v1+json", digest: "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", size: 2}, layers: [{mediaType: "text/plain", digest: $n, size: 34}], subject: {mediaType: "application/vnd.oci.image.manifest.v1+json", digest: $a, size: 1025}}' > ref.json; curl -si -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @ref.json localhost:5000/v2/lab/app/manifests/sha256:$(sha256sum ref.json | cut -d' ' -f1) | tr -d '\r' | grep -i -e '^HTTP' -e '^oci-' -e '^docker-content-digest'; oras discover --plain-http localhost:5000/lab/app:1
 HTTP/1.1 201 Created
 Docker-Content-Digest: sha256:f2efaf9617acfa51b0e62e2ce3a7a55aeef3140f6321d5791fb90e59d856e3d9
@@ -624,7 +624,7 @@ localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 A subject that doesn't exist is accepted too:
 
-```console
+```console runnable
 $ jq -c '.subject.digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"' ref.json > ghost.json; curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @ghost.json localhost:5000/v2/lab/app/manifests/ghost
 201
 ```
@@ -639,7 +639,7 @@ Deleting a referrer also has to update the list. The spec's steps for a registry
 
 `oras manifest delete` of the report, on the registry of the previous listing, with the access log:
 
-```console
+```console runnable
 $ docker logs registry 2>&1 | wc -l > n.txt; S=$(oras discover --plain-http --format json localhost:5000/lab/app:1 | jq -r '.referrers[] | select(.artifactType == "application/vnd.lab.scan.v1") | .digest'); oras manifest delete --plain-http --force localhost:5000/lab/app@$S; docker logs registry 2>&1 | tail -n +$(($(cat n.txt) + 1)) | grep -E '^[0-9.]+ - - ' | sed -E 's/^.*\] "([A-Z]+) ([^ ]+) HTTP[^"]*" ([0-9]+).*/\3 \1 \2/'
 Deleted [registry] localhost:5000/lab/app@sha256:7c80621c6757dda47035307df4153a00af729b1b5a70ec4685003f8641ae831a
 200 HEAD /v2/lab/app/manifests/1
@@ -701,7 +701,7 @@ The zero digest and what oras makes of the answer (from the source, `registry/re
 
 On the first registry, `oras manifest delete` of the report gives:
 
-```console
+```console runnable
 $ S=$(oras discover --plain-http --format json localhost:5000/lab/app:1 | jq -r '.referrers[] | select(.artifactType == "application/vnd.lab.scan.v1") | .digest'); oras manifest delete --plain-http --force localhost:5000/lab/app@$S; oras discover --plain-http localhost:5000/lab/app:1
 Deleted [registry] localhost:5000/lab/app@sha256:f6a7819403f3d62ce9f7c6fbbd7277db66b0ad6ddf4b86af0d6a55c04d033e7c
 localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
@@ -713,7 +713,7 @@ localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 Then the image itself, deleted by digest through the API:
 
-```console
+```console runnable
 $ A=$(cat app.txt); curl -s -o /dev/null -w '%{http_code}\n' -X DELETE localhost:5000/v2/lab/app/manifests/$A; curl -s localhost:5000/v2/lab/app/tags/list; oras discover --plain-http localhost:5000/lab/app@$A
 202
 {"name":"lab/app","tags":["ghost","sha256-2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f"]}
@@ -726,7 +726,7 @@ Error response from registry: localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222b
 
 The spec leaves the fallback tag to the client: "When deleting a manifest that has an associated referrers tag schema, clients MAY also delete the referrers tag when it returns a valid image index" (from the spec). Here nothing deleted it, so the list is waiting for the digest to come back. Push the same image again:
 
-```console
+```console runnable
 $ docker tag alpine:3.22 localhost:5000/lab/app:1; docker push -q localhost:5000/lab/app:1; docker rmi localhost:5000/lab/app:1 >/dev/null; oras discover --plain-http localhost:5000/lab/app:1
 localhost:5000/lab/app:1
 
@@ -746,7 +746,7 @@ localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 zot implements the referrers API. Its image `zot-minimal`, without zot's extensions, runs on port 5100:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' zot; docker cp zot:/etc/zot/config.json - | tar -xO; echo
 ["/usr/local/bin/zot-linux-arm64-minimal"] ["serve","/etc/zot/config.json"]
 {
@@ -770,7 +770,7 @@ $ docker inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' zot; dock
 
 `lab/app:1` pushed to zot, then the SBOM attached, with zot's log of the requests:
 
-```console
+```console runnable
 $ docker logs zot 2>&1 | wc -l > n.txt; oras attach --plain-http localhost:5100/lab/app:1 --artifact-type application/spdx+json sbom.spdx.json; docker logs zot 2>&1 | tail -n +$(($(cat n.txt) + 1)) | jq -r 'select(.method) | "\(.statusCode) \(.method) \(.path)"'
 Preparing sbom.spdx.json
 Uploading 44136fa355b3 application/vnd.oci.empty.v1+json
@@ -794,7 +794,7 @@ Digest: sha256:a23ac32ce0d993c366694f94f60832c50b0eea5ce976b79e1dac7173215269d9
 
 The blobs and the manifest, and nothing else: no `GET` or `PUT` of a fallback tag. After the report is attached too, the API:
 
-```console
+```console runnable
 $ oras attach --plain-http localhost:5100/lab/app:1 --artifact-type application/vnd.lab.scan.v1 --annotation lab.scanner=handmade scan.txt >/dev/null; curl -s -i localhost:5100/v2/lab/app/referrers/$(cat app.txt) | tr -d '\r' | sed -n '1,/^$/p' | grep -i -e '^HTTP' -e '^content-type' -e '^oci-'; curl -s localhost:5100/v2/lab/app/referrers/$(cat app.txt) | jq .
 HTTP/1.1 200 OK
 Content-Type: application/vnd.oci.image.index.v1+json
@@ -830,7 +830,7 @@ Content-Type: application/vnd.oci.image.index.v1+json
 
 Filtered by type:
 
-```console
+```console runnable
 $ curl -s -i 'localhost:5100/v2/lab/app/referrers/'$(cat app.txt)'?artifactType=application/vnd.lab.scan.v1' | tr -d '\r' | grep -i -e '^HTTP' -e '^oci-' -e '"artifactType'
 HTTP/1.1 200 OK
 Oci-Filters-Applied: artifactType
@@ -841,7 +841,7 @@ Oci-Filters-Applied: artifactType
 
 A digest with no referrers, an invalid digest, and the tags:
 
-```console
+```console runnable
 $ curl -s -w ' %{http_code}\n' localhost:5100/v2/lab/app/referrers/sha256:1111111111111111111111111111111111111111111111111111111111111111; curl -s -w ' %{http_code}\n' localhost:5100/v2/lab/app/referrers/sha256:bad; curl -s localhost:5100/v2/lab/app/tags/list; echo
 {"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]} 200
  400
@@ -854,7 +854,7 @@ $ curl -s -w ' %{http_code}\n' localhost:5100/v2/lab/app/referrers/sha256:111111
 
 The hand-made note pushed with `curl`, as on `registry:3`:
 
-```console
+```console runnable
 $ printf 'Deploy with docker compose up -d.\n' > note.txt; for f in note.txt; do loc=$(curl -si -X POST localhost:5100/v2/lab/app/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); case $loc in http*) ;; *) loc=http://localhost:5100$loc;; esac; curl -s -o /dev/null -X PUT -H 'Content-Type: application/octet-stream' --data-binary @$f "$loc?digest=sha256:$(sha256sum $f | cut -d' ' -f1)"; done; printf '{}' > empty.json; loc=$(curl -si -X POST localhost:5100/v2/lab/app/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}'); case $loc in http*) ;; *) loc=http://localhost:5100$loc;; esac; curl -s -o /dev/null -X PUT -H 'Content-Type: application/octet-stream' --data-binary @empty.json "$loc?digest=sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"; A=$(cat app.txt); jq -n -c --arg a $A --arg n sha256:$(sha256sum note.txt | cut -d' ' -f1) '{schemaVersion: 2, mediaType: "application/vnd.oci.image.manifest.v1+json", artifactType: "text/plain", config: {mediaType: "application/vnd.oci.empty.v1+json", digest: "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", size: 2}, layers: [{mediaType: "text/plain", digest: $n, size: 34}], subject: {mediaType: "application/vnd.oci.image.manifest.v1+json", digest: $a, size: 1025}}' > ref.json; curl -si -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @ref.json localhost:5100/v2/lab/app/manifests/sha256:$(sha256sum ref.json | cut -d' ' -f1) | tr -d '\r' | grep -i -e '^HTTP' -e '^oci-' -e '^docker-content-digest'; oras discover --plain-http localhost:5100/lab/app:1
 HTTP/1.1 201 Created
 Docker-Content-Digest: sha256:f2efaf9617acfa51b0e62e2ce3a7a55aeef3140f6321d5791fb90e59d856e3d9
@@ -878,7 +878,7 @@ localhost:5100/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 A made-up subject:
 
-```console
+```console runnable
 $ jq -c '.subject.digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"' ref.json > ghost.json; curl -si -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary @ghost.json localhost:5100/v2/lab/app/manifests/ghost | tr -d '\r' | grep -i -e '^HTTP' -e '^oci-'; curl -s localhost:5100/v2/lab/app/referrers/sha256:1111111111111111111111111111111111111111111111111111111111111111 | jq -c '[.manifests[].artifactType]'
 HTTP/1.1 201 Created
 Oci-Subject: sha256:1111111111111111111111111111111111111111111111111111111111111111
@@ -889,7 +889,7 @@ Accepted with `Oci-Subject`, and listed under the digest that doesn't exist.
 
 `--distribution-spec v1.1-referrers-tag` makes oras use the tag schema even here:
 
-```console
+```console runnable
 $ oras attach --plain-http --distribution-spec v1.1-referrers-tag localhost:5100/lab/app:1 --artifact-type application/vnd.lab.tagged.v1 scan.txt >/dev/null; curl -s localhost:5100/v2/lab/app/tags/list; echo
 {"name":"lab/app","tags":["1","ghost","sha256-2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f"]}
 ```
@@ -915,7 +915,7 @@ explain: "OCI-Subject tells the client that the registry processed the subject. 
 
 A signature can refer to an SBOM, which refers to the image. Attaching to the SBOM's digest:
 
-```console
+```console runnable
 $ oras attach --plain-http localhost:5000/lab/app:1 --artifact-type application/spdx+json sbom.spdx.json | tail -1 | tee sbom.txt; S=$(cut -d' ' -f2 sbom.txt); oras attach --plain-http localhost:5000/lab/app@$S --artifact-type application/vnd.lab.signature.v1 sig.txt | tail -1; oras discover --plain-http localhost:5000/lab/app:1
 Digest: sha256:b20f1831198bbdcfd6be2f0950dd0dbcb197f50fdf8b87e6a5095f3b7f379c4c
 Digest: sha256:fb42a875a58665c68fda5ed04dac0d983b82432c9991c824dda36e74d627db89
@@ -932,7 +932,7 @@ localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 The tree has a level per subject. On `registry:3` each subject has its own fallback tag:
 
-```console
+```console runnable
 $ oras attach --plain-http localhost:5000/lab/app:1 --artifact-type application/vnd.lab.scan.v1 scan.txt >/dev/null; curl -s localhost:5000/v2/lab/app/tags/list; echo
 {"name":"lab/app","tags":["1","sha256-2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f","sha256-b20f1831198bbdcfd6be2f0950dd0dbcb197f50fdf8b87e6a5095f3b7f379c4c"]}
 ```
@@ -943,7 +943,7 @@ $ oras attach --plain-http localhost:5000/lab/app:1 --artifact-type application/
 
 Garbage collection with `--delete-untagged`, as in *Deleting images and reclaiming space*, deletes every manifest no tag points to, unless a tagged manifest lists it. Referrers are untagged. A dry run on this registry, with the registry stopped, hiding the `marking blob` lines of `lab/app`:
 
-```console
+```console runnable
 $ docker stop registry >/dev/null; docker run --rm -v artdata:/var/lib/registry registry:3 garbage-collect --delete-untagged --dry-run /etc/distribution/config.yml 2>/dev/null | grep -v '^lab/app: marking blob'
 lab/app
 lab/app: marking manifest sha256:0f3958dca0a63de5f7ddc06c05ae0ce52660b4edf87908db4b58cf2f91ff122c
@@ -1022,7 +1022,7 @@ explain: "Without the referrers API, a referrer survives --delete-untagged only 
 
 The SBOM and provenance attestations that *Image provenance and scanning basics* in [[security]] reads are stored differently. `team/multi:1`, built with BuildKit and pushed from node1:
 
-```console
+```console runnable
 $ oras discover --plain-http localhost:5000/team/multi:1; crane manifest --insecure localhost:5000/team/multi:1 | jq -c '.manifests[] | {digest: .digest[7:19], platform: .platform.architecture, type: .annotations["vnd.docker.reference.type"]}'
 localhost:5000/team/multi@sha256:98047b16555b8b70a0f8a2b5e548109815491c55f3dba11d6c5836279c6920d6
 {"digest":"073d7b28a27a","platform":"arm64","type":null}
@@ -1038,7 +1038,7 @@ An attestation is part of the index and has the same digest as the image. Anythi
 
 `docker pull`, `docker tag` and `docker push` to another repository:
 
-```console
+```console runnable
 $ docker pull -q localhost:5000/lab/app:1; docker tag localhost:5000/lab/app:1 localhost:5000/prod2/app:1; docker push -q localhost:5000/prod2/app:1; crane digest --insecure localhost:5000/prod2/app:1; oras discover --plain-http localhost:5000/prod2/app:1; docker rmi localhost:5000/lab/app:1 localhost:5000/prod2/app:1 >/dev/null
 localhost:5000/lab/app:1
 localhost:5000/prod2/app:1
@@ -1050,14 +1050,14 @@ The same digest, and no referrers: Docker copies the image and nothing else. A v
 
 `oras cp` without `-r` copies the image only too:
 
-```console
+```console runnable
 $ oras cp --from-plain-http --to-plain-http localhost:5000/lab/app:1 localhost:5100/plain/app:1 >/dev/null; oras discover --plain-http localhost:5100/plain/app:1
 localhost:5100/plain/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 ```
 
 `oras cp -r` copies the image and, recursively, its referrers:
 
-```console
+```console runnable
 $ oras cp -r --from-plain-http --to-plain-http localhost:5000/lab/app:1 localhost:5000/prod/app:1; oras discover --plain-http localhost:5000/prod/app:1; curl -s localhost:5000/v2/prod/app/tags/list
 Mounted 959c0ba84400 sbom.spdx.json
 Mounted 44136fa355b3 application/vnd.oci.empty.v1+json
@@ -1084,7 +1084,7 @@ localhost:5000/prod/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d64477
 
 Between two kinds of registry, each side keeps its own mechanism. From `registry:3` to zot:
 
-```console
+```console runnable
 $ oras cp -r --from-plain-http --to-plain-http localhost:5000/lab/app:1 localhost:5100/prod/app:1 | tail -2; oras discover --plain-http localhost:5100/prod/app:1; curl -s localhost:5100/v2/prod/app/tags/list; echo
 Copied [registry] localhost:5000/lab/app:1 => [registry] localhost:5100/prod/app:1
 Digest: sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
@@ -1098,7 +1098,7 @@ localhost:5100/prod/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d64477
 
 On zot, the SBOM is found through the API, and there is no fallback tag. From zot back to `registry:3`:
 
-```console
+```console runnable
 $ oras cp -r --from-plain-http --to-plain-http localhost:5100/lab/app:1 localhost:5000/back/app:1 | tail -1; curl -s localhost:5000/v2/back/app/tags/list; oras discover --plain-http localhost:5000/back/app:1 | grep -c '^[├└]'
 Digest: sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 {"name":"back/app","tags":["1","sha256-2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f"]}
@@ -1109,7 +1109,7 @@ On `registry:3`, `back/app` gets a fallback tag, listing the four referrers that
 
 Referrers of referrers come along. A copy run just after the garbage collection above, while the registry was still stopped, then again after starting it:
 
-```console
+```console runnable
 $ oras cp -r --from-plain-http --to-plain-http localhost:5000/lab/app:1 localhost:5100/prod/app:1 2>&1 | head -1; docker start registry >/dev/null; sleep 2; oras cp -r --from-plain-http --to-plain-http localhost:5000/lab/app:1 localhost:5100/prod/app:1 | grep -c '^Copied '; oras discover --plain-http localhost:5100/prod/app:1 | grep -v -e annotations -e created
 Error: failed to resolve 1: Head "http://localhost:5000/v2/lab/app/manifests/1": dial tcp [::1]:5000: connect: connection refused
 11

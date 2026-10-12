@@ -52,7 +52,7 @@ A container with a healthcheck starts as starting. The first passing check makes
 
 An nginx image that checks its own front page:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM nginx:alpine
 HEALTHCHECK --interval=5s --timeout=3s --retries=3 \
@@ -70,7 +70,7 @@ HEALTHCHECK {Test:[CMD-SHELL wget -qO- http://127.0.0.1/ >/dev/null || exit 1] I
 
 Run it and watch `docker ps`:
 
-```console
+```console runnable
 $ docker run -d --name hc-web -p 8131:80 healthy-web:1.0 > /dev/null && docker ps --filter name=hc-web --format '{{.Names}}  {{.Status}}'
 hc-web  Up Less than a second (health: starting)
 $ docker inspect -f '{{json .State.Health}}' hc-web
@@ -109,7 +109,7 @@ $ docker inspect -f '{{.State.StartedAt}}' hc-web
 
 Delete the page. nginx answers `403 Forbidden` for a folder without an index, so `wget` fails. Poll the status every second:
 
-```console
+```console runnable
 $ docker exec hc-web rm /usr/share/nginx/html/index.html
 $ for i in $(seq 1 16); do echo "$(date +%T)  $(docker inspect -f '{{.State.Health.Status}} {{.State.Health.FailingStreak}}' hc-web)"; sleep 1; done
 08:41:57  healthy 0
@@ -146,7 +146,7 @@ hc-web
 
 Put the page back:
 
-```console
+```console runnable
 $ docker exec hc-web sh -c 'echo back > /usr/share/nginx/html/index.html'
 $ sleep 6; docker inspect -f '{{.State.Health.Status}} {{.State.Health.FailingStreak}}' hc-web
 healthy 0
@@ -158,7 +158,7 @@ One passing check is enough: the status becomes `healthy` and the streak goes ba
 
 The daemon runs each check like a `docker exec`, and the events show it:
 
-```console
+```console runnable
 $ docker events --since 1790757709 --until $(date +%s) --filter container=hc-web --format '{{.Action}}' | sort | uniq -c | sort -rn
       7 exec_die
       5 exec_start: /bin/sh -c wget -qO- http://127.0.0.1/ >/dev/null || exit 1
@@ -195,7 +195,7 @@ execConfig.WorkingDir = cntr.Config.WorkingDir
 
 and the container's environment. For `CMD-SHELL` the command is prefixed with `getShell(cntr)`: the container's `Config.Shell`, or `/bin/sh -c` (`cmd /S /C` for Windows images). Two images test that, one with `SHELL ["/bin/sh", "-xc"]` (which would print a `+ test -d /tmp` trace if it were used), one with a user, a folder and a variable:
 
-```console
+```console runnable
 $ cat shell.Dockerfile
 FROM busybox
 SHELL ["/bin/sh", "-xc"]
@@ -241,7 +241,7 @@ The start period, in the reference's words: "**start period** provides initializ
 
 Three containers show the timing. `tl.py` lists every check of a container from `docker events`, in seconds after `State.StartedAt`:
 
-```console
+```console runnable
 $ cat tl.py
 # prints every health check of a container, in seconds after it started
 import datetime, json, subprocess, sys, time
@@ -269,7 +269,7 @@ $ docker run -d --name dflt --health-cmd=true busybox sleep 1d > /dev/null
 
 `slow` is an application that takes 8 seconds to be ready, `never` one that never is, and `dflt` one with every default. (`--health-*` are the `docker run` names of the same options; they come later.)
 
-```console
+```console runnable
 $ python3 tl.py never
   1.2s  check exited 1
   2.2s  check exited 1
@@ -288,7 +288,7 @@ $ docker inspect -f '{{json .State.Health}}' never | jq -c '{Status, FailingStre
 - From then on the interval is 3 s. The check at 8.1 s made the streak 2, which is `--health-retries=2`: `unhealthy`. The one at 11.1 s made it 3; checks go on while the container is unhealthy.
 - `Log` holds five entries only (`maxLogEntries = 5`); older ones are dropped.
 
-```console
+```console runnable
 $ python3 tl.py slow
   1.3s  check exited 1
   2.3s  check exited 1
@@ -310,7 +310,7 @@ dflt  Up 22 seconds (health: starting)
 - The first check after `/tmp/ready` appeared passed at 9.0 s, and the container became `healthy` at once: a long start period costs nothing when the check is frequent. With the default 5 s start interval, it would have waited until 10 s.
 - After that pass the next check came at 19.0 s, 10 s later, although the start period runs until 20 s. The start interval applies only while the status is still `starting` (from the source, `if status == containertypes.Starting`).
 
-```console
+```console runnable
 $ python3 tl.py dflt
  30.1s  check exited 0
  30.1s  health_status: healthy
@@ -324,7 +324,7 @@ With every default, the first check waits a whole interval: the container is `st
 
 Three more containers: one whose check prints something and then hangs, one whose exit code is read from a file (2 while the file is missing), and one whose check prints 5000 bytes:
 
-```console
+```console runnable
 $ docker run -d --name slowcheck --health-cmd='echo partial; sleep 5' --health-timeout=1s --health-interval=2s busybox sleep 1d > /dev/null
 $ docker run -d --name codes --health-cmd='exit $(cat /tmp/code 2>/dev/null || echo 2)' --health-interval=1s --health-retries=5 busybox sleep 1d > /dev/null
 $ docker run -d --name big --health-cmd='head -c 5000 /dev/zero | tr "\\0" a' --health-interval=1s busybox sleep 1d > /dev/null
@@ -357,7 +357,7 @@ HEALTHCHECK --interval=5m --timeout=3s \
 
 `curl -f` exits with 22 on an HTTP error, which `|| exit 1` turns into 1; the image must have `curl`. The variants, built from files in one folder:
 
-```console
+```console runnable
 $ cat exec.Dockerfile
 FROM nginx:alpine
 HEALTHCHECK --interval=5s CMD ["wget", "-qO-", "http://127.0.0.1/"]
@@ -391,7 +391,7 @@ $ docker build -q -f zero.Dockerfile -t hc-zero . > /dev/null && docker image in
 - **A child's `HEALTHCHECK` replaces the parent's whole.** `hc-child` wrote only a command, and its config has only a `Test`: no 5 s interval, no 3 s timeout, no 3 retries from `healthy-web:1.0`. It runs with 30 s, 30 s and 3. BuildKit sets the new config from the instruction alone (from the source, `dispatchHealthcheck`).
 - **The last instruction wins.** "There can only be one `HEALTHCHECK` instruction in a Dockerfile. If you list more than one then only the last `HEALTHCHECK` will take effect" (from the reference). `hc-two` has the second check, and `--check` flags the first:
 
-```console
+```console runnable
 $ docker build --check -f two.Dockerfile . 2>&1 | grep -v '^#'
 
 
@@ -413,7 +413,7 @@ two.Dockerfile:2
 
 A container of the `NONE` image has no health at all:
 
-```console
+```console runnable
 $ docker run -d --name hc-none hc-none > /dev/null && docker ps --filter name=hc-none --format '{{.Names}}  {{.Status}}' && docker inspect -f '{{json .State.Health}}' hc-none
 hc-none  Up Less than a second
 null
@@ -421,7 +421,7 @@ null
 
 What the Dockerfile parser refuses (BuildKit v0.32.2, from `parseHealthcheck` in the source), each file built with `docker build -q -f <file> . 2>&1 | grep -E '^ERROR|error' | head -2`:
 
-```console
+```console runnable
 $ cat small.Dockerfile
 FROM nginx:alpine
 HEALTHCHECK --interval=500us CMD true
@@ -479,7 +479,7 @@ Durations are Go durations: a number with a unit (`ns`, `us`, `ms`, `s`, `m`, `h
 
 The docs' example, run as written:
 
-```console
+```console runnable
 $ docker run --name=test -d --health-cmd='stat /etc/passwd || exit 1' --health-interval=2s busybox sleep 1d > /dev/null
 $ sleep 2; docker inspect --format='{{.State.Health.Status}}' test
 starting
@@ -516,7 +516,7 @@ The docs show `healthy` after the first `sleep 2`, and `unhealthy` with `Failing
 
 `busybox` has no healthcheck of its own (`null`), so the flags made the whole config. For an image that has one, the daemon merges the two field by field (from the source, `merge` in `daemon/commit.go`): a field left at 0 or empty takes the image's value.
 
-```console
+```console runnable
 $ docker create --name o1 --health-interval=2s healthy-web:1.0 > /dev/null && docker inspect -f '{{json .Config.Healthcheck}}' o1
 {"Test":["CMD-SHELL","wget -qO- http://127.0.0.1/ >/dev/null || exit 1"],"Interval":2000000000,"Timeout":3000000000,"Retries":3}
 $ docker create --name o2 --health-cmd='wget -qO- http://127.0.0.1/health' healthy-web:1.0 > /dev/null && docker inspect -f '{{json .Config.Healthcheck}}' o2
@@ -537,7 +537,7 @@ null
 
 The errors, and who raises them:
 
-```console
+```console runnable
 $ docker run -d --no-healthcheck --health-interval=2s healthy-web:1.0; echo "exit $?"
 docker: --no-healthcheck conflicts with --health-* options
 
@@ -584,7 +584,7 @@ exit 1
 
 Nothing, inside Docker. A container with a restart policy, a check that always fails and one retry:
 
-```console
+```console runnable
 $ docker run -d --name sick --restart always --health-cmd=false --health-interval=1s --health-retries=1 busybox sleep 1d > /dev/null
 $ docker inspect -f '{{.State.Status}} {{.State.Health.Status}} restarts={{.RestartCount}}' sick
 running unhealthy restarts=0
@@ -599,7 +599,7 @@ running unhealthy restarts=0
 
 What the container's own lifecycle does to health:
 
-```console
+```console runnable
 $ docker restart sick > /dev/null && docker inspect -f '{{json .State.Health}}' sick | jq -c '{Status, FailingStreak, Checks: (.Log | length)}'
 {"Status":"starting","FailingStreak":0,"Checks":5}
 $ docker stop sick > /dev/null && docker inspect -f '{{.State.Status}} {{json .State.Health}}' sick | jq -Rc 'split(" ") | {state: .[0], health: (.[1:] | join(" ") | fromjson | {Status, FailingStreak})}'
@@ -615,7 +615,7 @@ starting
 
 Pause does the same:
 
-```console
+```console runnable
 $ docker run -d --name pausable --health-cmd=true --health-interval=3s busybox sleep 1d > /dev/null && sleep 4 && docker inspect -f '{{.State.Health.Status}}' pausable
 healthy
 $ docker pause pausable > /dev/null && docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' pausable

@@ -50,7 +50,7 @@ docker run --privileged --rm tonistiigi/binfmt --install all
 
 `docker buildx inspect` lists the platforms a builder has found it can run, and the two drivers do not agree:
 
-```console
+```console runnable
 $ docker buildx inspect | grep Platforms
 Platforms:        linux/arm64, linux/amd64, linux/amd64/v2, linux/riscv64, linux/ppc64le, linux/s390x, linux/386
 $ docker buildx inspect emu1 | grep Platforms
@@ -59,7 +59,7 @@ Platforms:        linux/arm64, linux/amd64, linux/amd64/v2, linux/riscv64, linux
 
 `emu1` is a `docker-container` builder on the same machine, and it claims two platforms the default builder does not: `linux/arm/v7` and `linux/arm/v6`. The obvious conclusion is that the default builder cannot build 32-bit ARM, and it is wrong. The same `RUN uname -m` build, on the builder that does not list it:
 
-```console
+```console runnable
 $ docker build -q -f Dockerfile.run --platform linux/arm/v7 -o out-v7 .
 $ cat out-v7/m
 armv7l
@@ -79,7 +79,7 @@ FROM scratch
 COPY --from=0 /m /
 ```
 
-```console
+```console runnable
 $ docker build -q --platform linux/amd64,linux/arm64,linux/riscv64 -o out .
 $ cat out/linux_amd64/m out/linux_arm64/m out/linux_riscv64/m
 x86_64
@@ -151,7 +151,7 @@ COPY --from=gen /args.txt /
 
 Built on an arm64 host for four platforms:
 
-```console
+```console runnable
 $ docker build -q --platform linux/amd64,linux/arm64,linux/arm/v7,linux/riscv64 -o out .
 $ for d in out/*/; do printf '%-18s %s\n' "$(basename "$d")" "$(cat "$d/args.txt")"; done
 linux_amd64        linux/arm64 linux/amd64 linux amd64
@@ -162,7 +162,7 @@ linux_riscv64      linux/arm64 linux/riscv64 linux riscv64
 
 `BUILDPLATFORM` is `linux/arm64` in every pass — one builder, four passes — while the `TARGET…` arguments change. `TARGETARCH` is `arm` for `v7`, with the version in `TARGETVARIANT` rather than in the architecture, and `TARGETVARIANT` is the only one that can be empty:
 
-```console
+```console runnable
 $ od -c out/linux_amd64/args.txt | tail -2
 0000040   d   6   4      \n
 0000045
@@ -195,7 +195,7 @@ CMD ["hello"]
 
 The build output shows which platform each step runs on and which one it builds for:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache --platform linux/amd64,linux/arm64 -t hello:cross .
 #12 [linux/arm64->amd64 build 4/4] RUN GOOS=linux GOARCH=amd64 go build -o /hello .
 #12 DONE 8.3s
@@ -207,7 +207,7 @@ $ docker build --progress=plain --no-cache --platform linux/amd64,linux/arm64 -t
 
 The emulating Dockerfile labels the same step differently, and takes much longer over it:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache --platform linux/amd64,linux/arm64 -f Dockerfile.emu .
 #17 [linux/arm64 build 4/4] RUN go build -o /hello .
 #17 DONE 9.2s
@@ -226,7 +226,7 @@ GOARM_SET=1        build GOARCH=arm  build GOARM=6
 
 Without it Go writes **ARMv7** code while the image's config says `linux/arm/v6`: an image that an ARMv6 board cannot run, and that no tool will warn you about, because `GOARCH=arm` was right both times. The whole build record of the correct one:
 
-```console
+```console runnable
 $ go version -m /hello
 	build	-buildmode=exe
 	build	-compiler=gc
@@ -259,7 +259,7 @@ explain: "On the final stage, `--platform=$BUILDPLATFORM` would give every image
 
 The distinction is sharpest at the edge of what the host can emulate. A build whose only `RUN` runs on the **build** platform asks nothing of the kernel's handlers, so it builds for anything:
 
-```console
+```console runnable
 $ docker build -q -f Dockerfile.cross \
     --platform linux/arm/v7,linux/386,linux/s390x,linux/mips64le -o xout .
 $ for d in xout/*/; do printf '%-16s %s\n' "$(basename "$d")" "$(cat "$d/args.txt")"; done
@@ -273,7 +273,7 @@ linux_s390x      build=linux/arm64 target=linux/s390x os=linux arch=s390x varian
 
 `build=` is the same on every line and `target=` differs, which is the whole mechanism in one table: one build machine, four targets, no emulator involved. The loaded image records the target faithfully:
 
-```console
+```console runnable
 $ docker image inspect emu:v7 -f '{{.Os}}/{{.Architecture}}/{{.Variant}}'
 linux/arm/v7
 ```
@@ -284,7 +284,7 @@ Cross-compiling is therefore not only faster than emulation - it reaches further
 
 A cross-compiled image is only right if each platform got its own binary. Leave out the `ARG` line, and `TARGETOS` and `TARGETARCH` are empty in the stage, so Go builds for the machine it runs on, the build platform, every time:
 
-```console
+```console runnable
 $ docker run --rm --platform linux/amd64 hello:oops
 hello from linux/arm64
 $ docker build --check -f Dockerfile.oops .
@@ -297,7 +297,7 @@ Read those two together: the program the amd64 image contains announces that it 
 
 Running each platform proves little on a host with emulation. The binary itself says which CPU it is for: bytes 18 and 19 of an ELF file hold its machine type. `docker create` makes a container without running anything, so the check works on any host:
 
-```console
+```console runnable
 $ c=$(docker create --platform linux/amd64 hello:cross)
 $ docker cp $c:/usr/local/bin/hello - | tar -xO | od -An -tx2 -j18 -N2
  003e
@@ -313,7 +313,7 @@ $ docker rm $c
 
 One four-platform build, read the same way, gives one of each:
 
-```console
+```console runnable
 $ for p in amd64 arm64 arm/v7 riscv64; do c=$(docker create --platform linux/$p hello:four); printf '%-14s %s\n' "linux/$p" "$(docker cp $c:/usr/local/bin/hello - | tar -xO | od -An -tx2 -j18 -N2 | tr -d ' ')"; docker rm $c >/dev/null; done
 linux/amd64    003e
 linux/arm64    00b7

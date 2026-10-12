@@ -65,7 +65,7 @@ volumes:
 
 `docker compose config` prints the file as Compose understands it, with every short form expanded and every name worked out. Nothing is started, so it is the cheapest way to check a mount is what you meant:
 
-```console
+```console runnable
 $ docker compose config
 name: voldemo
 services:
@@ -114,7 +114,7 @@ Four things to read off it:
 
 ### What exists once it is up
 
-```console
+```console runnable
 $ docker compose up -d
  Container voldemo-db-1 Starting
  Container voldemo-web-1 Started
@@ -126,7 +126,7 @@ local     voldemo_redis-data
 
 The filter works because Compose labels what it creates, which is also how `down` later finds what to remove:
 
-```console
+```console runnable
 $ docker volume inspect voldemo_redis-data
 [
     {
@@ -154,7 +154,7 @@ $ docker volume inspect voldemo_redis-data
 
 The bind mount is not a volume and does not appear in `docker volume ls` at all. It shows up on the container:
 
-```console
+```console runnable
 $ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}} rw={{.RW}}{{println}}{{end}}' voldemo-web-1
 bind /root/lab/m08/vol/html -> /usr/share/nginx/html rw=false
 ```
@@ -184,14 +184,14 @@ The short syntax mirrors `-v`. The long syntax mirrors `--mount`, and supports e
 
 One difference from plain `docker run --mount` matters: Compose **creates a missing bind source folder** by default, in both syntaxes. With `create_host_path: false` it fails loudly instead:
 
-```console
+```console runnable
 $ docker compose up -d
 Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /root/lab/m08/notes/nope
 ```
 
 Without it, a typo is silent. Here the file asks for `./confg`, and `up` succeeds:
 
-```console
+```console runnable
 $ docker compose up -d
  Container bindmiss-app-1 Started
 $ ls -p
@@ -229,7 +229,7 @@ services:
 
 `config` shows it as a volume mount with no `source`, and it needs no top-level declaration:
 
-```console
+```console runnable
 $ docker compose config | grep -A3 volumes:
     volumes:
       - type: volume
@@ -239,7 +239,7 @@ $ docker compose config | grep -A3 volumes:
 
 The daemon gives it a 64-character id instead of a name:
 
-```console
+```console runnable
 $ docker compose up -d
  Container anon-app-1 Started
 $ docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' anon-app-1
@@ -248,7 +248,7 @@ f739e0cdb46cd57c83d9015da9da918e5ef42aa92713282672c74913a8443201
 
 They are worth recognising mainly so you can replace them, because they do not keep data across the one operation everybody assumes they do:
 
-```console
+```console runnable
 $ docker exec anon-app-1 sh -c 'echo kept > /scratch/note'
 $ docker compose down
  Network anon_default Removed
@@ -264,7 +264,7 @@ Read that carefully, because two different things happened. The volume *was* kep
 
 Which is also why `down -v` does not get you back to a clean machine:
 
-```console
+```console runnable
 $ docker compose down -v
  Network anon_default Removed
 $ docker volume ls -q | grep -c f739e0cdb46c
@@ -273,7 +273,7 @@ $ docker volume ls -q | grep -c f739e0cdb46c
 
 `down -v` removes the volumes of the containers it is removing, plus the named volumes the file declares. The one left over from the earlier `up` is neither, so it stays, and only a prune clears it:
 
-```console
+```console runnable
 $ docker volume prune -f
 Total reclaimed space: 10B
 ```
@@ -307,7 +307,7 @@ services:
 
 Both arrive as real tmpfs filesystems, and the size is visible from inside:
 
-```console
+```console runnable
 $ docker exec opts-app-1 sh -c "grep -E ' /cache | /tmp/scratch ' /proc/mounts"
 tmpfs /cache tmpfs rw,relatime,size=16384k 0 0
 tmpfs /tmp/scratch tmpfs rw,nosuid,nodev,noexec,relatime,size=8192k 0 0
@@ -335,7 +335,7 @@ volumes:
 - **`labels:`** are added to the ones Compose writes itself, so `docker volume ls --filter label=owner=platform` finds every volume a team owns across projects.
 - **`driver_opts`** are handed to the volume driver untouched. For the built-in `local` driver they are `mount(8)` arguments, so this volume is a 16 MB tmpfs that happens to be addressed by name.
 
-```console
+```console runnable
 $ docker volume inspect team-cache
 [
     {
@@ -374,7 +374,7 @@ volumes:
 
 `config` shows what that means — a name, and no intention of creating it:
 
-```console
+```console runnable
 $ docker compose config | sed -n '/^volumes:/,$p'
 volumes:
   team-data:
@@ -386,7 +386,7 @@ Note the name is `team-data`, with no project prefix: an external volume is refe
 
 `down -v`, the command that exists to destroy a project's data, will not touch it:
 
-```console
+```console runnable
 $ docker compose down -v
  Network extdemo_default Removed
 $ docker volume ls --filter name=team-data
@@ -398,7 +398,7 @@ survives
 
 That is the reason to mark production data external, and it costs one failure mode: a missing external volume is an error rather than something Compose quietly creates.
 
-```console
+```console runnable
 $ docker compose up -d
 external volume "nowhere-data" not found
 ```
@@ -407,7 +407,7 @@ external volume "nowhere-data" not found
 
 Data in a **named** volume survives the whole lifecycle, because a name is something `up` can look up again:
 
-```console
+```console runnable
 $ docker compose exec db redis-cli set course docker
 OK
 $ docker compose down

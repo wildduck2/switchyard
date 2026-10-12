@@ -86,7 +86,7 @@ The two networks are the security design. `web` and `api` share `front`; `api` a
 
 That is a claim worth checking on the finished stack rather than taking on trust:
 
-```console
+```console runnable
 $ docker compose ps --format '{{.Service}} {{.Networks}}'
 api capstone_front,capstone_back
 cache capstone_back
@@ -102,7 +102,7 @@ $ docker compose exec web getent hosts api
 
 From `api` the name resolves; from `web` it does not resolve at all — nothing printed, exit 2, which is `getent` for "no such host". There is no address to connect to, so there is nothing for a firewall rule to allow or deny later. The daemon's own view of the two networks says the same thing from the other side:
 
-```console
+```console runnable
 $ docker network inspect capstone_back -f '{{range .Containers}}{{.Name}} {{end}}'
 capstone-cache-1 capstone-api-1
 $ docker network inspect capstone_front -f '{{range .Containers}}{{.Name}} {{end}}'
@@ -111,7 +111,7 @@ capstone-web-1 capstone-api-1
 
 Making `back` internal removes its route to the outside world as well, which is visible as an absence in the routing table:
 
-```console
+```console runnable
 $ docker network inspect capstone_back -f 'internal={{.Internal}}'
 internal=true
 $ docker compose exec cache ip route
@@ -153,7 +153,7 @@ explain: Networks are the firewall between services. `api` joins both because it
 
 The build context is `api/`, not the project root. Whatever sits in `secrets/` can never be sent to the builder, copied by a careless `COPY . .`, or baked into a layer. Three files are all a build of `api/` is offered:
 
-```console
+```console runnable
 $ docker build -f /tmp/ctx.Dockerfile --no-cache --progress=plain -t ctxprobe api
 #7 [3/3] RUN find /ctx -type f | sort
 #7 0.141 /ctx/.dockerignore
@@ -231,7 +231,7 @@ HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 
 Stop `cache` on the finished stack and all of that is one screen:
 
-```console
+```console runnable
 $ docker compose stop cache
 $ docker compose ps --format '{{.Service}} {{.Status}}'
 api Up 14 seconds (healthy)
@@ -244,7 +244,7 @@ The API did not crash, did not retry forever, and did not go unhealthy: it repor
 
 The `SIGTERM` handler is worth timing, because the alternative is not subtle:
 
-```console
+```console runnable
 $ docker compose exec api sh -c 'cat /proc/1/comm'
 python
 $ docker compose stop api
@@ -257,7 +257,7 @@ api-1  | SIGTERM received, shutting down
 
 Against a container whose process ignores the signal:
 
-```console
+```console runnable
 $ docker run -d --name deaf alpine:3.22 sh -c 'trap "" TERM; while true; do sleep 1; done'
 $ docker stop deaf
 docker stop deaf: 10.18s
@@ -296,7 +296,7 @@ server {
 
 `api` is the Compose service name, resolved by Docker's embedded DNS on the `front` network. nginx resolves `proxy_pass` host names **once, while it reads the configuration**, and treats a name it cannot resolve as a fatal configuration error rather than something to retry. Run this file with nothing called `api` around and nginx does not start at all:
 
-```console
+```console runnable
 $ docker run --rm -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine
 /docker-entrypoint.sh: Configuration complete; ready for start up
 2026/10/06 01:40:55 [emerg] 1#1: host not found in upstream "api" in /etc/nginx/conf.d/default.conf:5
@@ -305,7 +305,7 @@ nginx: [emerg] host not found in upstream "api" in /etc/nginx/conf.d/default.con
 
 `[emerg]` is nginx's fatal level, and line 5 is the `proxy_pass`. This is why the configuration cannot be checked on its own: `nginx -t` has to resolve the name too, so a syntax check needs something answering to `api`, even a fake one:
 
-```console
+```console runnable
 $ docker run --rm --add-host api:127.0.0.1 -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
 nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
 nginx: configuration file /etc/nginx/nginx.conf test is successful
@@ -315,7 +315,7 @@ In the real stack, startup order (Lesson 3) is what guarantees `api` is resolvab
 
 ## The token
 
-```sh
+```sh runnable
 cd /root/lab/m12
 head -c 30 /dev/urandom | base64 > secrets/api_token.txt
 chown 10001 secrets/api_token.txt
@@ -324,7 +324,7 @@ chmod 400 secrets/api_token.txt
 
 Thirty random bytes make a 40-character token, and the file is 41 bytes with its newline:
 
-```console
+```console runnable
 $ tr -d '\n' < secrets/api_token.txt | wc -c
 40
 $ stat -c '%i %u %g %a' secrets/api_token.txt
@@ -349,7 +349,7 @@ secrets:
     file: ./secrets/api_token.txt
 ```
 
-```console
+```console runnable
 $ docker compose run --rm probe
 46427 10001 0 400
 ```
@@ -364,7 +364,7 @@ secrets:
     environment: TOKEN
 ```
 
-```console
+```console runnable
 $ TOKEN=$(cat secrets/api_token.txt) docker compose run --rm probe
 60625 999 999 444
 ```
@@ -373,7 +373,7 @@ A different inode — a new file — owned `999:999` with mode `444`, exactly as
 
 So the API will run as user `10001` (Lesson 2), and the token has to be readable by that UID on the host. A token left owned by root with mode `600` is present at `/run/secrets/api_token` and unreadable to the API. Worth doing once, because of how little there is to see:
 
-```console
+```console runnable
 $ chown 0:0 secrets/api_token.txt && chmod 600 secrets/api_token.txt
 $ ls -l secrets/api_token.txt
 -rw-------    1 root     root            41 Oct  8 12:29 secrets/api_token.txt

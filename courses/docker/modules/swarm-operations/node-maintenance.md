@@ -44,7 +44,7 @@ resources:
 
 Every command in this lesson runs on a manager, node1, unless it goes through `ssh`. Start with what the swarm knows about its nodes:
 
-```console
+```console runnable
 $ docker node ls; docker node ls -f role=worker -q | wc -l; docker node ls -f name=node2 --format '{{.Hostname}} {{.Self}} {{.TLSStatus}} {{.EngineVersion}}'; docker node inspect --pretty node2 | sed '/^TLS Info/,$d'
 ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
 rf88eqr7uhrl2xui8lqdcsi2u *   node1      Ready     Active         Leader           29.8.1
@@ -83,7 +83,7 @@ Engine Version:		29.8.1
 
 `docker node ps` lists the tasks assigned to a node. Two services to work with, `web` with six replicas and `agent`, a global service:
 
-```console
+```console runnable
 $ docker service create --detach=false -q --name web --replicas 6 nginx:alpine >/dev/null; docker service create --detach=false -q --name agent --mode global busybox sleep infinity >/dev/null; docker node ps node2; docker node ps --format '{{.Name}} {{.Node}} {{.CurrentState}}'
 ID             NAME                              IMAGE            NODE      DESIRED STATE   CURRENT STATE            ERROR     PORTS
 nosp3a6ww3c3   agent.5vj1alj0h8z6pp92l5n5vi16r   busybox:latest   node2     Running         Running 5 seconds ago
@@ -107,7 +107,7 @@ A node's **availability** is set by a manager with `docker node update --availab
 
 Pause node2, then add work:
 
-```console
+```console runnable
 $ docker node update --availability pause node2; docker node ls --format '{{.Hostname}} {{.Availability}}'; docker service scale -d web=9 >/dev/null; docker service create -d -q --name agent2 --mode global busybox sleep infinity >/dev/null; sleep 5; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker node ps node2 -f desired-state=running --format '{{.Name}} {{.CurrentState}}' | sed 's/\.[a-z0-9]\{25\} / /'
 node2
 node1 Active
@@ -130,7 +130,7 @@ web.4 Running 18 seconds ago
 
 Before patching or rebooting node2, drain it. A container started on node2 with `docker run`, outside the swarm, comes along for the test:
 
-```console
+```console runnable
 $ ssh -n node2 docker run -d -q --name standalone busybox sleep infinity >/dev/null; docker node update --availability drain node2 >/dev/null; sleep 6; docker service ps -f node=node2 --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' web agent | sed 's/\.[a-z0-9]\{25\} / /'; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service ls --format '{{.Name}} {{.Mode}} {{.Replicas}}'; docker node ps node2 -f desired-state=running; ssh -n node2 "docker ps --format '{{.Names}} {{.Status}}'"
 agent Shutdown Running 5 seconds ago
 web.1 Shutdown Shutdown 4 seconds ago
@@ -214,7 +214,7 @@ Managers run tasks too, unless drained. The docs advise it for production:
 
 > However, because manager nodes use the Raft consensus algorithm to replicate data in a consistent way, they are sensitive to resource starvation. You should isolate managers in your swarm from processes that might block swarm operations like swarm heartbeat or leader elections.
 
-```console
+```console runnable
 $ ssh -n node2 docker rm -f -v standalone >/dev/null; docker node update --availability drain node1 >/dev/null; sleep 6; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker node ls --format '{{.Hostname}} {{.Availability}} {{.ManagerStatus}}'; docker service ls --format '{{.Name}} {{.Replicas}}'
       9 node3
 node1 Drain Leader
@@ -234,7 +234,7 @@ web 9/9
 
 ## Back in service, and rebalancing
 
-```console
+```console runnable
 $ docker node update --availability active node1 >/dev/null; docker node update --availability active node2 >/dev/null; sleep 4; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service ls --format '{{.Name}} {{.Replicas}}'; docker service scale -d web=12 >/dev/null; sleep 5; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c
       9 node3
 agent 4/3
@@ -258,7 +258,7 @@ From the docs, when an active node gets work again:
 
 To rebalance now, replace every task:
 
-```console
+```console runnable
 $ docker service update --detach=false -q --force web >/dev/null; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service inspect -f '{{.Spec.TaskTemplate.ForceUpdate}}' web
       4 node1
       4 node2
@@ -292,7 +292,7 @@ explain: "`pause` stops new work only. `drain` also moves what is running, and g
 
 Draining is polite. A crash, or an engine stopped without warning, is not. Stop node3's engine with `sandbox-dockerd stop`, this sandbox's equivalent of `systemctl stop docker`, and time the swarm:
 
-```console
+```console runnable
 $ docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; s=$(date +%s); ssh -n node3 sandbox-dockerd stop; echo "engine stopped after $(($(date +%s)-s)) s"; until [ "$(docker node inspect -f '{{.Status.State}}' node3)" = down ]; do sleep 0.5; done; echo "node3 down after $(($(date +%s)-s)) s"; docker node inspect -f '{{.Status.State}} {{.Status.Message}}' node3; until [ "$(docker service ps -f desired-state=running --format '{{.Node}} {{.CurrentState}}' web | grep -c Running)" = 12 ]; do sleep 0.5; done; echo "12 running again after $(($(date +%s)-s)) s"; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service ps -f node=node3 --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' web | sed 's/\.[a-z0-9]\{25\} / /' | head -4
       4 node1
       4 node2
@@ -358,7 +358,7 @@ A node that stays down long enough loses its tasks for good:
 
 Start node3 again:
 
-```console
+```console runnable
 $ ssh -n node3 sandbox-dockerd start; until [ "$(docker node inspect -f '{{.Status.State}}' node3)" = ready ]; do sleep 0.5; done; sleep 5; docker node ls --format '{{.Hostname}} {{.Status}} {{.Availability}}'; docker service ps -f node=node3 --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' web | sed 's/\.[a-z0-9]\{25\} / /' | head -4; ssh -n node3 "docker ps --format '{{.Names}}'" | sed 's/\.[a-z0-9]\{25\}$//'; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service rm web agent agent2 >/dev/null
 node1 Ready Active
 node2 Ready Active
@@ -382,7 +382,7 @@ agent2.0g4vnannt0bnjqmsnspqxd4su
 
 Managers hold the swarm's state in a Raft log and vote on every change. One manager is a single point of failure; three survive the loss of one. `docker node promote` and `docker node demote` change a node's role (the docs: they "are convenience commands for `docker node update --role manager` and `docker node update --role worker` respectively"). The next run promotes both workers and then tries every demotion:
 
-```console
+```console runnable
 $ docker node promote node2 node3; docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'; docker node demote node3; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'; docker node promote node2; docker node update --role worker node3; docker node demote node2; docker node demote node1; docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'
 Node node2 promoted to a manager in the swarm.
 Node node3 promoted to a manager in the swarm.
@@ -463,7 +463,7 @@ explain: "Add first, remove second. With four managers for a moment, one can go 
 
 A node leaves with `docker swarm leave`, run on the node itself. On a manager, it is refused:
 
-```console
+```console runnable
 $ docker node promote node2 node3 >/dev/null; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; ssh -n node3 docker swarm leave; echo "exit $?"; docker node rm node3
 Error response from daemon: You are attempting to leave the swarm on a node that is participating as a manager. The only way to restore a swarm that has lost consensus is to reinitialize it with `--force-new-cluster`. Use `--force` to suppress this message.
 exit 1
@@ -517,7 +517,7 @@ func isLastManager(reachable, unreachable int) bool {
 
 What happens when a manager leaves by force anyway:
 
-```console
+```console runnable
 $ ssh -n node3 docker swarm leave --force; sleep 2; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; s=$(date +%s); until [ "$(docker node inspect -f '{{.ManagerStatus.Reachability}}' node3)" = unreachable ] && [ "$(docker node inspect -f '{{.Status.State}}' node3)" = down ]; do sleep 0.5; done; echo "after $(($(date +%s)-s)) s:"; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker service create -d -q --name probe busybox sleep infinity >/dev/null && echo 'the swarm still answers'; docker service rm probe >/dev/null
 Node left the swarm.
 node1 Ready Leader
@@ -537,7 +537,7 @@ the swarm still answers
 
 Repair it the long way:
 
-```console
+```console runnable
 $ docker node rm node3; docker node demote node3; docker node rm node3; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker node inspect -f '{{len .Spec.Labels}}' node1 >/dev/null
 Error response from daemon: rpc error: code = FailedPrecondition desc = node 0g4vnannt0bnjqmsnspqxd4su is a cluster manager and is a member of the raft cluster. It must be demoted to worker before removal
 Manager node3 demoted in the swarm.
@@ -553,7 +553,7 @@ node2 Ready Reachable
 
 The polite way, for a manager that is to leave:
 
-```console
+```console runnable
 $ id2=$(docker node inspect -f '{{.ID}}' node2); docker node demote node2; ssh -n node2 docker swarm leave; docker node rm node2; s=$(date +%s); until [ "$(docker node inspect -f '{{.Status.State}}' node2)" = down ]; do sleep 0.5; done; echo "node2 down after $(($(date +%s)-s)) s"; docker node rm node2; ssh -n node2 docker swarm join --token $(docker swarm join-token -q worker) node1:2377; ssh -n node3 docker swarm join --availability drain --token $(docker swarm join-token -q worker) node1:2377; docker node ls --format '{{.Hostname}} {{.Status}} {{.Availability}}'; echo "node2 was $id2, is now $(docker node inspect -f '{{.ID}}' node2)"
 Manager node2 demoted in the swarm.
 Node left the swarm.
@@ -578,7 +578,7 @@ node2 was 5vj1alj0h8z6pp92l5n5vi16r, is now kvq9xxd3h5gj1sv19qbxcyu58
 
 When a node is lost, or must not come back because it is compromised, `docker node rm --force` removes it while it is still `Ready`. A new swarm with `web` on three nodes, at most one replica per node:
 
-```console
+```console runnable
 $ docker service create --detach=false -q --name web --replicas 3 --replicas-max-per-node 1 nginx:alpine >/dev/null; docker node rm node2; docker node rm --force node2; docker node ls --format '{{.Hostname}}'; sleep 6; docker service ps --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}}' web; for i in 1 2 3 4 5 6; do ssh -n node2 "docker info -f '{{.Swarm.LocalNodeState}} {{.Swarm.Error}}'"; sleep 5; done | uniq; ssh -n node2 "docker ps --format '{{.Names}} {{.Status}}'" | sed 's/\.[a-z0-9]\{25\} / /'
 Error response from daemon: rpc error: code = FailedPrecondition desc = node n4w4sk1y54sbiw4db4iu4mzfe is not down and can't be removed
 node2
@@ -642,7 +642,7 @@ And in between, the node's certificate (from the same function):
 
 To use node2 again, leave on node2 and join with a token:
 
-```console
+```console runnable
 $ ssh -n node2 docker swarm leave; ssh -n node2 "docker ps -a --format '{{.Names}}'" | wc -l; ssh -n node2 docker swarm join --token $(docker swarm join-token -q worker) node1:2377; docker node ls --format '{{.Hostname}} {{.Status}}'; docker service rm web >/dev/null
 Node left the swarm.
 0
@@ -675,7 +675,7 @@ explain: Demote it so the Raft cluster shrinks cleanly, let it leave, then remov
 
 Tasks only go to nodes that have the plugins they use. A volume driver nobody installed:
 
-```console
+```console runnable
 $ docker service create -d -q --name vol --mount type=volume,source=data,target=/v,volume-driver=nope busybox sleep infinity >/dev/null; sleep 4; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' vol; docker node inspect -f '{{json .Description.Engine.Plugins}}' node2; docker service rm vol >/dev/null
 vol.1 Pending 3 seconds ago | "no suitable node (missing plugin on 3 nodes)"
 [{"Type":"Log","Name":"awslogs"},{"Type":"Log","Name":"fluentd"},{"Type":"Log","Name":"gcplogs"},{"Type":"Log","Name":"gelf"},{"Type":"Log","Name":"journald"},{"Type":"Log","Name":"json-file"},{"Type":"Log","Name":"local"},{"Type":"Log","Name":"splunk"},{"Type":"Log","Name":"syslog"},{"Type":"Network","Name":"bridge"},{"Type":"Network","Name":"host"},{"Type":"Network","Name":"ipvlan"},{"Type":"Network","Name":"macvlan"},{"Type":"Network","Name":"null"},{"Type":"Network","Name":"overlay"},{"Type":"Volume","Name":"local"}]
@@ -698,7 +698,7 @@ The Engine API can: a service whose task template holds a `PluginSpec` instead o
 
 A task stuck on a missing driver needs its mount replaced, not its service recreated. `docker service update` takes `--mount-add` and `--mount-rm`, and the obvious combination of the two is a trap:
 
-```console
+```console runnable
 $ docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}' files
 [{"Type":"volume","Source":"data","Target":"/v","VolumeOptions":{"DriverConfig":{"Name":"nope"}}}]
 $ docker service update -d --mount-rm /v --mount-add type=volume,source=data,target=/v files; docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}' files
@@ -710,7 +710,7 @@ The mount is gone entirely. **In one update, `--mount-rm` is applied after `--mo
 
 `--mount-add` on its own is enough, because a mount added at a target that already has one replaces it:
 
-```console
+```console runnable
 $ docker service update -d --mount-add type=volume,source=data,target=/v files; docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}' files
 files
 [{"Type":"volume","Source":"data","Target":"/v"}]
@@ -727,7 +727,7 @@ So keep `--mount-rm` for a mount you want gone, or for a *different* target than
 
 A mount spec is accepted when you write it and validated when a node acts on it, so an unusable volume name surfaces as a rejected task rather than a CLI error:
 
-```console
+```console runnable
 $ docker service update -d --mount-add type=volume,source=v,target=/v files >/dev/null; sleep 8; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' files | head -1
 Rejected 2 seconds ago | "create v: volume name is too short, names should be at least two alphanumeric characters"
 ```

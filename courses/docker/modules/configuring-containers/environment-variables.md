@@ -45,7 +45,7 @@ The same image should run in development, in tests and in production. What chang
 
 ### What Docker sets on its own
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=f32e4a106960
@@ -64,7 +64,7 @@ The docs list them: "The following environment variables are set for Linux conta
 - **`PATH`**: the image's own `ENV PATH` (alpine sets this one), or Docker's default when the image has none.
 - **`HOSTNAME=f32e4a106960`**: the container's hostname, by default the first 12 characters of its ID.
 
-```console
+```console runnable
 $ docker run --rm -t alpine:3.22 env | tr -d '\r'
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=d80eed0322a4
@@ -93,14 +93,14 @@ The daemon writes `PATH`, `HOSTNAME` and `TERM`. `HOME` is added later, by runc,
 
 (from the source, runc `libcontainer/env.go`). If `HOME` is missing or empty, runc reads the user's home directory from the container's `/etc/passwd`, and falls back to `/`.
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 grep -E '^(root|daemon|nobody):' /etc/passwd
 root:x:0:0:root:/root:/bin/sh
 daemon:x:2:2:daemon:/sbin:/sbin/nologin
 nobody:x:65534:65534:nobody:/:/sbin/nologin
 ```
 
-```console
+```console runnable
 $ for u in daemon nobody 1234; do docker run --rm -u $u alpine:3.22 printenv HOME; done; docker run --rm -e HOME= alpine:3.22 printenv HOME; docker run --rm -e HOME=/data alpine:3.22 printenv HOME
 /sbin
 /
@@ -114,7 +114,7 @@ $ for u in daemon nobody 1234; do docker run --rm -u $u alpine:3.22 printenv HOM
 - **`/root`** for `-e HOME=`: an empty `HOME` is dropped and replaced, as the comment says.
 - **`/data`**: a non-empty `HOME` is kept.
 
-```console
+```console runnable
 $ docker run --rm -u nobody alpine:3.22 env | grep HOME; docker run --rm -u 1234 alpine:3.22 env | grep HOME; docker run --rm -w /tmp -u 1234 alpine:3.22 sh -c 'echo $HOME; cd; pwd'
 HOME=/
 HOME=/
@@ -128,7 +128,7 @@ HOME=/
 
 `-e NAME=value` (long form `--env`) sets a variable. Repeat it for more. Quote the whole pair when the value has spaces, so your shell passes it as one argument:
 
-```console
+```console runnable
 $ docker run --rm -e APP_MODE=production -e 'GREETING=hello there' alpine:3.22 env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=87996f39bcab
@@ -162,7 +162,7 @@ func ValidateEnv(val string) (string, error) {
 
 (from the source, `docker/cli` `opts/env.go`)
 
-```console
+```console runnable
 $ export today=Sunday; docker run --name e1 -e today -e not_set_here alpine:3.22 env; docker inspect -f '{{json .Config.Env}}' e1
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=c94f6de7e5df
@@ -194,7 +194,7 @@ The daemon treats a name without `=` as an instruction to remove it:
 
 (from the source, moby `daemon/container/env.go`)
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config.Env}}' nginx:alpine; docker run --rm -e NJS_VERSION nginx:alpine printenv NJS_VERSION; echo "exit $?"; docker run --rm -e NJS_VERSION= nginx:alpine printenv NJS_VERSION; echo "exit $?"
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","NGINX_VERSION=1.31.6","PKG_RELEASE=1","DYNPKG_RELEASE=1","NJS_VERSION=1.0.1","NJS_RELEASE=1","ACME_VERSION=0.4.1"]
 exit 1
@@ -206,7 +206,7 @@ exit 0
 - **`exit 1`** and no output for `-e NJS_VERSION` (unset in the shell): `printenv` found nothing. The bare name replaced the image's variable, and then nothing set it.
 - An empty line and **`exit 0`** for `-e NJS_VERSION=`: set, to the empty string.
 
-```console
+```console runnable
 $ env -u HOSTNAME docker run --rm -e HOSTNAME alpine:3.22 env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOME=/root
@@ -214,7 +214,7 @@ HOME=/root
 
 No **`HOSTNAME`** at all: `env -u HOSTNAME` ran `docker` without it, so `-e HOSTNAME` sent the bare name, and it removed the variable the daemon would have set.
 
-```console
+```console runnable
 $ docker run --rm -e EMPTY= alpine:3.22 sh -c 'echo "EMPTY=[${EMPTY-unset}] OTHER=[${OTHER-unset}]"'
 EMPTY=[] OTHER=[unset]
 ```
@@ -223,7 +223,7 @@ EMPTY=[] OTHER=[unset]
 
 ### What a name may be
 
-```console
+```console runnable
 $ docker run --rm -e =x alpine:3.22 true; echo "exit $?"; docker run --rm -e 'my var=1' -e 1st=2 alpine:3.22 env | grep -v PATH; docker run --rm -e 'my var=1' alpine:3.22 sh -c 'echo "[$1st]"'
 invalid argument "=x" for "-e, --env" flag: invalid environment variable: =x
 
@@ -244,7 +244,7 @@ HOME=/root
 
 ### Expansion happens on your side only
 
-```console
+```console runnable
 $ docker run --rm -e 'U=$HOME/x' alpine:3.22 sh -c 'echo "$U"'; HOST=example; docker run --rm -e U=$HOST/x alpine:3.22 printenv U
 $HOME/x
 example/x
@@ -299,7 +299,7 @@ explain: "`DB_HOST` is found in the shell and sent as `DB_HOST=db.internal`. `LO
 
 A file that tries every rule (`cat -A` marks each line's end with `$`):
 
-```console
+```console runnable
 $ cat -A /root/lab/m02/demo.env
 # app settings$
 APP_PORT=8000$
@@ -313,7 +313,7 @@ today$
 not_set_here$
 ```
 
-```console
+```console runnable
 $ export today=Sunday; docker run --rm --env-file /root/lab/m02/demo.env alpine:3.22 env | cat -A
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin$
 HOSTNAME=358462b59f2d$
@@ -341,7 +341,7 @@ A file written for `source` in a shell (`NAME="web app"`, `export X=1`, `$VAR`) 
 
 ### Errors
 
-```console
+```console runnable
 $ docker run --rm --env-file /root/lab/m02/spaces.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /root/lab/m02/noname.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /root/lab/m02/nosuch.env alpine:3.22 true; echo "exit $?"
 docker: --env-file: invalid env file (/root/lab/m02/spaces.env): variable 'APP_PORT ' contains whitespaces
 
@@ -367,7 +367,7 @@ exit 125
 ```diagram env-precedence
 ```
 
-```console
+```console runnable
 $ docker run --rm --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'; docker run --rm -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'
 warn blue
 warn green
@@ -378,21 +378,21 @@ warn green
 
 How that happens:
 
-```console
+```console runnable
 $ docker run --name e2 -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 true; docker inspect -f '{{json .Config.Env}}' e2
 ["LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
 
 **`["LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green","PATH=…"]`**: the CLI sends every file's lines first, then the `-e` values, in that order, duplicates included. The image's `PATH` comes last, because no one set it.
 
-```console
+```console runnable
 $ docker run -d --name dup -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sleep 1d > /dev/null; id=$(docker inspect -f '{{.Id}}' dup); jq -c .process.env /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=8ff1476d9977","LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green"]
 ```
 
 The OCI spec gets the same list, with `PATH` and `HOSTNAME` in front: still every duplicate.
 
-```console
+```console runnable
 $ docker exec dup sh -c "tr '\\0' '\\n' < /proc/1/environ"
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=8ff1476d9977
@@ -405,7 +405,7 @@ HOME=/root
 
 ### Overriding an image's variable
 
-```console
+```console runnable
 $ docker run --rm -e NGINX_VERSION=custom nginx:alpine sh -c 'printenv NGINX_VERSION; nginx -v'
 custom
 nginx version: nginx/1.31.6
@@ -430,7 +430,7 @@ explain: "The CLI sends `LOG_LEVEL=info` then `LOG_LEVEL=debug`; the daemon adds
 
 ## Looking at a container's environment
 
-```console
+```console runnable
 $ docker run -d --name env-look -e APP_MODE=staging -e DB_PASSWORD=labpass alpine:3.22 sleep 1d > /dev/null; docker inspect -f '{{json .Config.Env}}' env-look; docker exec env-look printenv APP_MODE
 ["APP_MODE=staging","DB_PASSWORD=labpass","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 staging
@@ -439,7 +439,7 @@ staging
 - **`.Config.Env`**: what the container was created with, `DB_PASSWORD=labpass` included.
 - **`staging`**: `docker exec` runs a new process with the container's environment.
 
-```console
+```console runnable
 $ docker exec -e APP_MODE=test env-look printenv APP_MODE; docker exec --env-file /root/lab/m02/b.env env-look printenv COLOR; docker exec env-look printenv APP_MODE COLOR; echo "exit $?"
 test
 blue
@@ -453,7 +453,7 @@ exit 1
 
 ### Fixed at creation
 
-```console
+```console runnable
 $ docker restart -t 0 env-look > /dev/null; docker exec env-look printenv APP_MODE; docker update --env APP_MODE=prod env-look; echo "exit $?"
 staging
 unknown flag: --env
@@ -469,7 +469,7 @@ exit 125
 
 ### Who can read it
 
-```console
+```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' env-look); tr '\0' '\n' < /proc/$pid/environ
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=f51b6d8b81a7
@@ -480,7 +480,7 @@ HOME=/root
 
 From the node: anyone who can read `/proc/<pid>/environ` (or run `docker inspect`) sees **`DB_PASSWORD=labpass`** in plain text.
 
-```console
+```console runnable
 $ docker exec env-look sh -c 'sh -c "printenv DB_PASSWORD"; env -u DB_PASSWORD printenv DB_PASSWORD; echo "exit $?"'
 labpass
 exit 1

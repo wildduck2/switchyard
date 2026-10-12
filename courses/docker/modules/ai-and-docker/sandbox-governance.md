@@ -152,7 +152,7 @@ explain: "Allows are additive but only organization allows count, while every de
 
 The docker-sandboxes lesson ran `sbx policy init balanced` and moved on. Here is what that command writes. The policy lives in the daemon's policy database, `governor.db` in `~/.cache/sandboxes/sandboxes/policykit` on Linux. On the node, in the lab container from the kits lessons, after `sbx policy reset --force` cleared it:
 
-```console
+```console runnable
 $ cd ~/.cache/sandboxes/sandboxes/policykit
 $ ls
 governor.db
@@ -175,7 +175,7 @@ It is a **SQLite** database, in write-ahead-log mode (the `-wal` and `-shm` file
 
 With no policy, the CLI doesn't ask the daemon:
 
-```console
+```console runnable
 $ sbx policy ls
 error: global network policy has not been initialized
   try: sbx policy init <allow-all|balanced|deny-all>
@@ -190,7 +190,7 @@ local-policy|12571
 
 `init` wrote one row, `local-policy`, 12,571 bytes, bumped the counter to `1` and recorded `defaults_set`. It is a one-time choice:
 
-```console
+```console runnable
 $ sbx policy init deny-all
 error: global network policy is already initialized; reset it first to change it
   try: sbx policy reset
@@ -198,7 +198,7 @@ error: global network policy is already initialized; reset it first to change it
 
 The row is JSON. Its top level, without the rules:
 
-```console
+```console runnable
 $ sqlite3 governor.db "select data from local_policies" | jq "del(.definition)"
 {
   "id": "local-policy",
@@ -216,7 +216,7 @@ $ sqlite3 governor.db "select data from local_policies" | jq "del(.definition)"
 
 `AllowList:V0` is the same policy type the Governance API calls `allowlist_v0`, and `enforcement.mode` is `enforce`. The rules, one line each with ID, decision, actions and the number of resources:
 
-```console
+```console runnable
 $ sqlite3 governor.db "select data from local_policies" | jq -r ".definition.rules[] | [.id, .decision, (.actions | join(\",\")), (.resources | length)] | @tsv"
 default-ai-services	allow	net:connect:tcp	23
 default-package-managers	allow	net:connect:tcp	56
@@ -230,7 +230,7 @@ default-fs-write-allow-all	allow	fs:mount:read,fs:mount:write	1
 
 Balanced is eight rules: six network rules with 194 destinations between them, all TCP, and two filesystem rules. The actions carry a prefix here, `net:connect:tcp` and `fs:mount:read`, where the docs and API write `connect:tcp` and `read`. One full rule:
 
-```console
+```console runnable
 $ sqlite3 governor.db "select data from local_policies" | jq ".definition.rules[6]"
 {
   "id": "default-fs-read-allow-all",
@@ -260,7 +260,7 @@ $ sqlite3 governor.db "select data from local_policies" | jq ".definition.rules[
 
 Each resource has a type, `fs:path` here and `net:domain` for hosts. `provenance.mechanism` says how the rule was created. `default` means a preset wrote it. It is the value `sbx policy ls --created-via` filters on, along with `added`, `provisioned` and `approval`. The AI rule's destinations:
 
-```console
+```console runnable
 $ sqlite3 governor.db "select data from local_policies" | jq -r ".definition.rules[0].resources[].value"
 api.anthropic.com:443
 statsig.anthropic.com:443
@@ -289,7 +289,7 @@ api.workos.com:443
 
 Every entry names port 443, and several pair a root with `**.` (`chatgpt.com` and `**.chatgpt.com`), because the two patterns don't cover each other, as the next section explains. The certificate rule is different:
 
-```console
+```console runnable
 $ sqlite3 governor.db "select data from local_policies" | jq -r ".definition.rules[] | select(.id == \"default-cert-validation\") | .resources[].value" | head -n 8
 **.lencr.org:80
 **.lencr.org:443
@@ -305,7 +305,7 @@ Port 80. Certificate authorities serve revocation checks (OCSP responders and CR
 
 The other two presets, each after `sbx policy reset --force`:
 
-```console
+```console runnable
 $ sbx policy reset --force > /dev/null 2>&1; sbx policy init deny-all
 Global network policy initialized to "deny-all".
 $ sqlite3 governor.db "select data from local_policies" | jq -r ".definition.rules[] | [.id, .decision, (.actions | join(\",\")), (.resources | map(.value) | join(\" \"))] | @tsv"
@@ -327,7 +327,7 @@ Three facts to keep:
 
 Resetting, in full:
 
-```console
+```console runnable
 $ sbx policy reset --force
 warning: could not check for running sandboxes: list runtimes: request failed: 401 Unauthorized: user is not authenticated to Docker: no default account profile set: secret not found
 no valid user session found, please sign in to Docker to proceed
@@ -341,7 +341,7 @@ Run 'sbx policy init <allow-all|balanced|deny-all>' to initialize the global net
 
 `reset` "deletes the local policy store and stops the daemon" (from the help). It tried to list running sandboxes first, to warn you that they would stop. Without a sign-in it couldn't, and said so. `--force` skips the question. Once a policy exists, reading it is the daemon's job, and the daemon wants a sign-in:
 
-```console
+```console runnable
 $ sbx policy ls
 error: list policies: request failed: 401 Unauthorized: user is not authenticated to Docker: no default account profile set: secret not found no valid user session found, please sign in to Docker to proceed
   try: sbx login
@@ -366,7 +366,7 @@ The four hostname forms (from the docs):
 
 "`example.com` and `*.example.com` don't cover each other. Specify both if you need to match the root domain and its subdomains" (from the docs). That's why the presets list `chatgpt.com` and `**.chatgpt.com`. CIDR ranges work in both notations, `10.0.0.0/8` and `2001:db8::/32`. The help adds more:
 
-```console
+```console runnable
 $ sbx policy allow network --help
 Allow sandbox network access to the specified hosts.
 
@@ -401,7 +401,7 @@ Flags:
 
 `?` matches one character. `[12]` matches one character from the set, and `[!1]` any character but `1`. "Rejected rather than stored as a rule that matches nothing" is the important part: the CLI checks every pattern before it sends it to the daemon. On the node, with no sign-in, a valid pattern got as far as the daemon's 401. `crl*.digicert.com:80`, `api?.example.com`, `api[12].example.com`, `api[!1].example.com`, `[2001:db8::1]:443`, `2001:db8::/32`, `10.0.0.0/8`, `example.com:22`, `a.*.example.com` and `**` all did. These did not:
 
-```console
+```console runnable
 $ sbx policy allow network "*"
 error: invalid network pattern "*": use "**" to match all hosts, or "*.example.com" for wildcard subdomains
   try: sbx policy allow network --help
@@ -437,7 +437,7 @@ $ sbx policy deny network --sandbox my-sandbox ads.example.com
 
 A per-sandbox deny can also be set when the sandbox is made:
 
-```console
+```console runnable
 $ sbx create --help | grep -E "deny-network|profile|policy"
 "sbx --cloud policy init <allow-all|balanced|deny-all>".
       --deny-network strings        Add a per-sandbox network deny rule at creation time. Can be specified multiple times. The rule applies only to the new sandbox and can be listed or removed later with 'sbx policy ls <NAME>' or 'sbx policy rm network --sandbox <NAME> --resource <HOST>'. Safe under centralized governance because a local deny can only narrow, never widen, egress.
@@ -454,7 +454,7 @@ $ sbx run --deny-network ads.example.com claude
 
 `--deny-network` is repeatable (it arrived in v0.38.0), and "Safe under centralized governance because a local deny can only narrow, never widen, egress" (from the help). `--profile` picks a **governance profile**, a set of organization policies the admin attaches to a named profile. `sbx policy profile ls` lists them:
 
-```console
+```console runnable
 $ sbx policy profile ls --help
 List all policy profiles available from remote governance policies.
 
@@ -479,7 +479,7 @@ Allow rules cover TCP unless you say otherwise. Deny rules cover both:
 
 UDP is "experimental and disabled by default" (from the docs). It needs two settings, then rules of its own:
 
-```console
+```console runnable
 $ sbx settings get feature.udp-egress
 {"enabled":false,"variant":"","variantPayload":""}
 $ sbx settings get platform.allowExperimentalFeatures
@@ -496,7 +496,7 @@ $ sbx policy allow network --protocol udp api.example.com:443
 
 "The CLI warns if you save a UDP rule while UDP egress is disabled" (from the docs). UDP follows the same precedence as TCP, and "It is refused when the destination requires an HTTP, SOCKS5, system, or PAC-selected proxy, because those proxies can't carry UDP" (from the docs). ICMP can't be allowed at all:
 
-```console
+```console runnable
 $ sbx policy allow network api.example.com --protocol icmp
 error: invalid argument "icmp" for "--protocol" flag: invalid protocol "icmp": must be tcp or udp
   try: sbx policy allow network --help
@@ -508,7 +508,7 @@ Non-HTTP TCP, SSH included, "can be allowed with a hostname rule (for example, `
 
 A rule is removed by resource or by ID:
 
-```console
+```console runnable
 $ sbx policy rm network
 error: at least one selector is required: use --id or --resource
   try: sbx policy rm network --help
@@ -526,7 +526,7 @@ $ sbx policy rm network --sandbox my-sandbox --resource api.example.com
 
 `sbx policy check network` asks "the same daemon-side policy authorizer used by sandbox network enforcement" (from the help), without running a sandbox:
 
-```console
+```console runnable
 $ sbx policy check network --help
 Check whether current policy allows network access to TARGET.
 
@@ -549,7 +549,7 @@ Flags:
 
 `api.example.com` is checked as `api.example.com:443`, `http://api.example.com/x` as port 80, and `ftp://files.example.com` needs a port. `--sandbox` evaluates "in a specific sandbox policy context" (from the help), so rules scoped to that sandbox count too. `--verbose` shows "the exact policy request fields" (from the help). The docs' output:
 
-```console
+```console runnable
 $ sbx policy check network api.anthropic.com
 Allowed: api.anthropic.com
 
@@ -584,7 +584,7 @@ A network rule allows or blocks everything sent to a host. An **HTTP rule** also
 | Destination | A host pattern with an optional port, never a CIDR range |
 | Path | One absolute path glob: `*` within a segment, `**` across segments. Default `/**` |
 
-```console
+```console runnable
 $ sbx policy allow network api.github.com --method GET --path '/repos/org/project/**'
 $ sbx policy allow network api.github.com --method GET,HEAD
 $ sbx policy allow network api.github.com --method ANY
@@ -592,7 +592,7 @@ $ sbx policy allow network api.github.com --method ANY
 
 These are the docs' examples. Quote the path, or your shell expands `**`. A path without a wildcard matches exactly: "`/repos` matches `/repos` and nothing below it" (from the docs). The CLI enforces the rest:
 
-```console
+```console runnable
 $ sbx policy allow network api.example.com --path "/v1/**"
 error: --path applies only to HTTP rules; use --method ANY to match all methods
   try: sbx policy allow network --help
@@ -650,7 +650,7 @@ Enforcement changes too. "When a rule requires a method and path decision, the s
 
 Two tools can't see HTTP rules: "`sbx policy check network` and `sbx policy log` don't evaluate or display HTTP methods and paths" (from the docs). A check can say *Allowed* for a host where your `POST` is denied. List them with `sbx policy ls --type http`, or `--wide` for the `METHOD` and `PATH` columns (from the docs):
 
-```console
+```console runnable
 $ sbx policy ls --wide
 TYPE      METHOD   PATH
 network   -        -
@@ -795,7 +795,7 @@ Every call needs `Authorization: Bearer <token>`, where the token is "Short-live
 
 The governance spec calls the second field `password`, but the token endpoint's own schema names it `secret`. The reply is `{"access_token": "…"}`, and "This expires in 10 minutes" (from the Hub API spec). "PAT and OAT strings can't be used directly as a bearer token. They must be exchanged at the token endpoint first" (from the spec). A personal access token starts `dckr_pat_` and an organization access token `dckr_oat_`. For a script, use an OAT: "These tokens are meant for automation and are not meant to be used by users" (from the Hub API spec). With a token, a script reads the policies like this (built from the specs, not run here, since it needs an organization with the plan):
 
-```console
+```console runnable
 $ TOKEN=$(curl -s -X POST https://hub.docker.com/v2/auth/token \
     -H "Content-Type: application/json" \
     -d "{\"identifier\": \"my-org\", \"secret\": \"$DOCKER_OAT\"}" | jq -r .access_token)
@@ -805,7 +805,7 @@ $ curl -s -H "Authorization: Bearer $TOKEN" \
 
 Without a token, the node got this:
 
-```console
+```console runnable
 $ curl -s -w '\n%{http_code}\n' https://hub.docker.com/v2/orgs/my-org/governance/policies
 {"message":"unauthorized","errinfo":{}}
 401
@@ -905,14 +905,14 @@ A Cedar policy is created by the same **Create policy** call with a `cedar_v1` o
 
 (Both from the spec.) The rules endpoints don't apply: "Cedar policies encode their rules directly in `text` rather than in the rules sub-resource" (from the spec). To change one, **Update policy** with a new `cedar_v1`. The schema URL isn't a download: "The evaluator looks up the schema by this URL from its built-in registry" (from the spec). Requesting it gives a 404:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' https://schemas.docker.com/policy/cedar/v1/mcp/v0
 404
 ```
 
 The `sbx` binary, in the lab container, holds that exact string:
 
-```console
+```console runnable
 $ grep -a -o "https://schemas.docker.com/policy/cedar/v1/mcp/v0" "$(command -v sbx)"
 https://schemas.docker.com/policy/cedar/v1/mcp/v0
 ```
@@ -989,7 +989,7 @@ permit (principal, action, resource);
 
 A Cedar **schema** declares the entity types, their attributes and the actions, so policies can be checked before they run. Docker's is the `mcp/v0` schema that `schema_url` names. It isn't published as a file, but it's compiled into `sbx`. In the lab container:
 
-```console
+```console runnable
 $ ls -lh "$(command -v sbx)"
 -rwxr-xr-x 1 root root 135M Sep 28 15:59 /opt/sbx/sbx
 $ grep -a -b -o "// MCP v0 schema" "$(command -v sbx)"
@@ -1276,7 +1276,7 @@ for error in result.diagnostics.errors:
 
 Build it once, and wrap the run in a shell function:
 
-```console
+```console runnable
 $ cd /root/lab/cedar
 $ docker build -q -t lab/cedar .
 sha256:00401a3c2b65b713e58479a0350eb9b80ffa8eaf045fb00e7854689daba7b38d
@@ -1324,7 +1324,7 @@ when {
 
 `action == MCP::Action::"register"` in the scope limits a statement to one action. `resource in MCP::Server::"example"` is true for the server itself and for everything whose parent it is. `&&` joins conditions. Nine questions:
 
-```console
+```console runnable
 $ check approve.cedar register 'MCP::Server::"example"'
 ALLOW by policy0
 $ check approve.cedar register 'MCP::Server::"copy"'
@@ -1390,7 +1390,7 @@ when { resource in MCP::Primordial::"example-authorize" };
 
 The registration forbid matches the URL, so no name can register the endpoint again. The next three cover use under the name `example`. The last covers the OAuth helper, which is "a built-in gateway tool, not a child of the registered server" (from the docs). Added to the allowlist:
 
-```console
+```console runnable
 $ cat approve.cedar withdraw.cedar > both.cedar
 $ check both.cedar register 'MCP::Server::"example"'
 DENY by policy5
@@ -1417,7 +1417,7 @@ forbid (principal, action == MCP::Action::"register", resource)
 when { resource.type == "local-stdio" };
 ```
 
-```console
+```console runnable
 $ check open.cedar register 'MCP::Server::"playwright"'
 DENY by policy1
 $ check open.cedar register 'MCP::Server::"example"'
@@ -1435,7 +1435,7 @@ ALLOW by policy0
 
 Approval layers onto a blocklist the same way. Take the approval statement alone, from its line to the end of `approve.cedar`:
 
-```console
+```console runnable
 $ sed -n '/@requireApproval/,$p' approve.cedar > approval.cedar
 $ cat open.cedar approval.cedar > open-approval.cedar
 $ check open-approval.cedar invokeTool 'MCP::Tool::"example/delete_page"'
@@ -1462,7 +1462,7 @@ when {
 
 `has` tests that an attribute exists. Cedar's `&&` stops at the first false, so `context.args.amount` is only read once both exist. The fourth argument to `check` is the context:
 
-```console
+```console runnable
 $ check expense.cedar invokeTool 'MCP::Tool::"example/approve_expense"' '{"args": {"amount": 120}}'
 ALLOW by policy0
 $ check expense.cedar invokeTool 'MCP::Tool::"example/approve_expense"' '{"args": {"amount": 900}}'
@@ -1489,7 +1489,7 @@ when { context has request_time && context.request_time > datetime("2026-01-01T0
 
 `datetime("…")` makes a Cedar datetime from an ISO 8601 string, so `>` compares times.
 
-```console
+```console runnable
 $ check time.cedar register 'MCP::Server::"example"'
 invalid: for policy `policy0`, attribute `request_time` in context for MCP::Action::"register" not found
 $ check timeguard.cedar register 'MCP::Server::"example"'
@@ -1507,7 +1507,7 @@ permit (principal, action == MCP::Action::"readResource", resource)
 when { resource.uri like "*/docs/*" };
 ```
 
-```console
+```console runnable
 $ check docs-guide.cedar readResource 'MCP::Resource::"example/guide"'
 ALLOW by policy0
 ```
@@ -1536,7 +1536,7 @@ permit (principal, action == MCP::Action::"invokeTool", resource)
 when { principal.role == "admin" };
 ```
 
-```console
+```console runnable
 $ check api-example.cedar invokeTool 'MCP::Tool::"example/search"'
 invalid: for policy `policy0`, unrecognized action `MCP::Action::"call_tool"`; for policy `policy0`, unable to find an applicable action given the policy scope constraints
 $ check typo.cedar invokeTool 'MCP::Tool::"example/search"'
@@ -1573,7 +1573,7 @@ forbid (principal, action == MCP::Action::"invokeTool", resource)
 when { resource.destructve == true };
 ```
 
-```console
+```console runnable
 $ raw() { docker run --rm -v "$PWD":/w --entrypoint python lab/cedar raw.py "$@"; }
 $ raw typo.cedar invokeTool 'MCP::Tool::"example/search"'
 Decision.Deny []
@@ -1621,7 +1621,7 @@ Two commands show what's in force on a machine, whatever its source. `sbx policy
 
 The docs' listing, with no organization governance:
 
-```console
+```console runnable
 $ sbx policy ls
 POLICY                                 SOURCE   APPLIES TO          SUMMARY
 local-policy                           local    all                 network: 42 allow, 1 deny; filesystem read: 1 allow; filesystem write: 1 allow
@@ -1639,7 +1639,7 @@ That last point explains the numbers. Balanced's six network rules hold 194 dest
 
 Filters narrow it: `--source local|org|kit`, `--decision allow|deny`, `--type all|network|http|filesystem`, `--protocol tcp|udp`, `--profile` for one governance profile, and a sandbox name as the argument, which shows "global policies and those scoped to that sandbox" (from the docs). `--created-via` picks rules by how they were made: `default`, `added`, `provisioned` or `approval`. The preset rules carry `"mechanism": "default"` in `governor.db`, and the help's example for `approval` is "List persistent rules created from approval prompts". The CLI checks each value:
 
-```console
+```console runnable
 $ sbx policy ls --type bogus
 error: invalid argument "bogus" for "--type" flag: invalid type "bogus": must be one of: all, network, http, filesystem
   try: sbx policy ls --help
@@ -1653,7 +1653,7 @@ error: invalid argument "bogus" for "--created-via" flag: invalid creation metho
 
 `--wide` switches to rule rows: "the detailed rule-level table with separate POLICY, POLICY_ID, RULE, and RULE_ID columns plus resources, status, and rule metadata" (from the help), with `METHOD` and `PATH` for HTTP rules. `--json` prints "the filtered daemon response" (from the help). When a listing includes HTTP rules, the summary labels each count by layer: `L4` for entries that match a whole destination and `L7` for those that also match a method and path. The docs' example:
 
-```console
+```console runnable
 $ sbx policy ls
 POLICY         SOURCE   APPLIES TO   SUMMARY
 local-policy   local    all          network: 2 allow (L4), 1 deny (L7)
@@ -1665,7 +1665,7 @@ Without an HTTP rule in the listing, the labels go: "a filtered listing with no 
 
 When an organization governs the machine, the listing starts with a status line (from the docs):
 
-```console
+```console runnable
 $ sbx policy ls
 Governance: Managed by my-org | Sync: OK, last synced 08:21:01 | Hidden: 9 inactive rules. Show with: sbx policy ls --include-inactive
 
@@ -1680,7 +1680,7 @@ default network      org      all          network: 38 allow, 4 deny
 
 `--include-inactive` shows them, with a `STATUS` column (from the docs):
 
-```console
+```console runnable
 $ sbx policy ls --include-inactive
 Governance: Managed by my-org | Sync: OK, last synced 08:41:06
 
@@ -1701,7 +1701,7 @@ One more state: "If Docker can't determine which organization governs your accou
 
 `sbx policy log` shows "which hosts your sandboxes have contacted and which rules matched" (from the docs):
 
-```console
+```console runnable
 $ sbx policy log
 Blocked requests:
 SANDBOX      TYPE     HOST                   PROXY        RULE            REASON         LAST SEEN        COUNT
@@ -1726,7 +1726,7 @@ Requests are grouped by host, with the last time seen and a count. `RULE` is the
 
 So a tool that ignores the proxy variables still gets policy, through the transparent proxy, but gets no injected credentials. Filter by passing a sandbox name, and use `--limit N`, `--json`, or `-q` for the entries alone. `--type` accepts `filesystem`, then refuses it:
 
-```console
+```console runnable
 $ sbx policy log --type filesystem
 error: filesystem policy log entries are not supported yet
   try: sbx policy log --help
@@ -1770,7 +1770,7 @@ The docs' local paths:
 
 "The daemon writes audit records, not the CLI" (from the docs). The lab container isn't signed in and has no organization, so by the docs it should have written nothing. It had written this, in `/root/.local/state/sandboxes/sandboxes/auditkit`:
 
-```console
+```console runnable
 $ ls -l
 total 28
 -rw------- 1 root root 388 Sep 29 05:38 audit-2026-09-29T05-38-06Z-0dcc21f4-8447-4fac-985f-fe6782d23f81-000001.jsonl
@@ -1790,7 +1790,7 @@ total 28
 
 Every record:
 
-```console
+```console runnable
 $ cat *.jsonl | jq -c "{timestamp, category, action_type, session, audit_session_id}"
 {"timestamp":"2026-09-29T05:38:06.393370504Z","category":"AUDIT_CATEGORY_MANAGEMENT","action_type":"session","session":{"lifecycle":"SESSION_LIFECYCLE_CREATE"},"audit_session_id":"d447070d-9da2-43b8-b5b5-af2d9753f0f2"}
 {"timestamp":"2026-09-29T06:04:42.754706007Z","category":"AUDIT_CATEGORY_MANAGEMENT","action_type":"session","session":{"lifecycle":"SESSION_LIFECYCLE_CREATE"},"audit_session_id":"23c4b216-d663-44fe-becb-f743482eb523"}
@@ -1804,7 +1804,7 @@ $ cat *.jsonl | jq -c "{timestamp, category, action_type, session, audit_session
 
 `jq -c` prints each object on one line, and `{timestamp, category, …}` keeps only those keys. These are session lifecycle records, which "mark the start and end of each daemon run" (from the docs): a `CREATE` when a daemon starts and a `DELETE` when it stops, with one `audit_session_id` per run. `cat *.jsonl` reads the files in name order, which is why a `DELETE` at 06:04:42.46 comes after a `CREATE` at 06:04:42.75. Sort by `timestamp`, not by file. There are no evaluation records: nothing was evaluated for a signed-in, governed user. One whole record:
 
-```console
+```console runnable
 $ jq . "$(ls *.jsonl | head -n 1)"
 {
   "audit_event_id": "ecceca54-e815-4ac0-bb53-6e3a49f57dce",
@@ -2067,7 +2067,7 @@ t 'sbx ls'
 
 `t` prints each command, runs it with a 60-second limit, drops a noisy analytics line, and prints the exit code. `labuser` and `not-a-token` are made up, and the container has no network, so nothing reaches Docker. After one login with the file world-writable and one with it fixed, the file is broken four more ways: a symlink, owned by UID 1000, not JSON, and an empty `allowedOrgs`. Run it:
 
-```console
+```console runnable
 $ docker run --rm --network none -v /root/enf.sh:/enf.sh:ro lab/sbx:0.46.0 bash /enf.sh
 $ chmod 666 /etc/docker-sbx/config.json; ls -l /etc/docker-sbx/config.json
 -rw-rw-rw- 1 root root 64 Sep 29 06:06 /etc/docker-sbx/config.json

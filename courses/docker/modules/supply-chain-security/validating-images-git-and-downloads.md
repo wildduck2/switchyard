@@ -55,7 +55,7 @@ Three servers run on the node, so that no example depends on the internet:
 
 The images are built from one Dockerfile, with a label, an environment variable, a working folder, a user and a volume, so that every configuration field has a value:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ARG VERSION=dev
@@ -85,7 +85,7 @@ sbom-only
 
 `docker buildx imagetools inspect` shows the difference between an index and a single manifest:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/lab/base:1.0
 Name:      localhost:5000/lab/base:1.0
 MediaType: application/vnd.oci.image.index.v1+json
@@ -115,7 +115,7 @@ Digest:    sha256:135df347659282c64e6549c0a01d880a58ef2bc9615079651aaffe2bd6b5a9
 
 `docker buildx policy eval --print` shows the input a policy gets for one source, and `--fields` makes Buildx fetch the fields a reference alone cannot tell (the previous lesson covered both commands):
 
-```console
+```console runnable
 $ docker buildx policy eval --print docker-image://localhost:5000/lab/base:1.0
 INFO: unresolved fields: image.checksum, image.env, image.hasProvenance, image.labels, image.provenance, image.signatures, image.user, image.volumes, image.workingDir
 {
@@ -172,7 +172,7 @@ A field without a value is left out rather than set to `false`, `""` or `[]`: `t
 
 The docs' registry rule allows alpine from Docker Hub and anything from one other registry. Here, the other registry is the lab's:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -209,7 +209,7 @@ exit=1
 
 Nothing is fetched: the rule reads only fields the reference gives. The three `--print` outputs show why each answer came out as it did:
 
-```console
+```console runnable
 $ docker buildx policy eval --print docker-image://index.docker.io/library/alpine:3.22 2>/dev/null | grep -E '"(ref|host|repo|fullRepo)"'
     "ref": "docker.io/library/alpine:3.22",
     "host": "docker.io",
@@ -234,7 +234,7 @@ $ docker buildx policy eval --print docker-image://ghcr.io/lab/alpine:3.22 2>/de
 
 The docs' input reference gives `input.image.repo == "library/alpine"` as its example. That value never occurs:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -256,7 +256,7 @@ Use `repo == "alpine"` as the image validation guide does, or better, `fullRepo 
 
 The docs' version rule allows an image only if its tag is a valid semantic version, at least `1.21.0`. The lab's `tool` repository has four tags, and a Dockerfile takes the tag as a build argument:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 ARG TAG
 FROM localhost:5000/lab/tool:${TAG}
@@ -322,7 +322,7 @@ $ docker buildx build --progress=plain --build-arg TAG=2.0.0-rc1 . 2>&1 | grep -
 
 The docs describe two ways to pin images: require a digest in the Dockerfile (`isCanonical`), or check the digest a reference resolves to (`checksum`). This policy has both rules, with a `print` in each, and the Dockerfile takes the whole reference as an argument:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 ARG REF
 FROM ${REF}
@@ -357,7 +357,7 @@ $ docker buildx build --progress=plain --build-arg REF=localhost:5000/lab/base:1
 
 `base:1.0` has no digest, so `checksum` is unknown. Buildx fetched it (`resolve missing fields [image.checksum]`), found `3f16782a…`, and allowed the tag. The check that follows, on `base:1.0@sha256:3f16782a…`, passed both rules. The first line is a trap: `checksum matches` was printed **before** the checksum was known. While a field is unknown, Buildx evaluates the policy with it left open, and a `print` in that pass runs whatever the unknown turns out to be. `base:min` shows it clearly:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --build-arg REF=localhost:5000/lab/base:min . 2>&1 | grep -E 'Dockerfile.rego:|decision for source docker|^ERROR'
 #1 0.004 Dockerfile.rego:14: checksum matches: localhost:5000/lab/base:min
 #1 0.004 policy decision for source docker-image://localhost:5000/lab/base:min (linux/arm64): resolve missing fields [image.checksum]
@@ -373,7 +373,7 @@ The policy printed `checksum matches` and then refused the image, because `base:
 
 `checksum` is the digest at the top of what the reference names. A reference by the arm64 image's own digest, `135df347…`, names the very image that `base:1.0` gives an arm64 build, but its `checksum` is that digest, not the index's:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --build-arg REF=localhost:5000/lab/base@sha256:135df347659282c64e6549c0a01d880a58ef2bc9615079651aaffe2bd6b5a902 . 2>&1 | grep -E 'Dockerfile.rego:|decision for source docker|^ERROR'
 #1 0.004 Dockerfile.rego:9: canonical: localhost:5000/lab/base@sha256:135df347659282c64e6549c0a01d880a58ef2bc9615079651aaffe2bd6b5a902
 #1 0.004 Dockerfile.rego:9: canonical: localhost:5000/lab/base@sha256:135df347659282c64e6549c0a01d880a58ef2bc9615079651aaffe2bd6b5a902
@@ -385,7 +385,7 @@ $ docker buildx build --progress=plain --build-arg REF=localhost:5000/lab/base@s
 
 Only the `isCanonical` rule passed: `checksum` was `135df347…`, not the index digest the second rule expects. To pin by `checksum`, take the digest that `docker buildx imagetools inspect` prints on its `Digest:` line for the tag. When a reference has both a tag and a digest, the policy sees both:
 
-```console
+```console runnable
 $ docker buildx policy eval --print docker-image://localhost:5000/lab/base:1.0@sha256:3f16782a62b5f7d8fd4e31c469a5f04751dbf2481fe161d3bd75758e468e0375
 INFO: unresolved fields: image.env, image.hasProvenance, image.labels, image.provenance, image.signatures, image.user, image.volumes, image.workingDir
 {
@@ -406,7 +406,7 @@ INFO: unresolved fields: image.env, image.hasProvenance, image.labels, image.pro
 
 `isCanonical` is true and `checksum` comes from the reference, so it is not in `unresolved fields`. The tag is only a label then: the registry is asked for the digest, and the tag is not checked against it. Here is `app:1.1` written with the digest of `app:1.0`:
 
-```console
+```console runnable
 $ crane digest localhost:5000/lab/app:1.0; crane digest localhost:5000/lab/app:1.1
 sha256:135df347659282c64e6549c0a01d880a58ef2bc9615079651aaffe2bd6b5a902
 sha256:32bd63e47991b9145ee9b044485c4348499f19f203f79e6b5d083405cd1c99a3
@@ -433,7 +433,7 @@ inp.Image.Variant = platform.Variant
 
 The lab's `amd64only:1.0` makes it visible. `imagetools inspect` shows a single amd64 manifest, and the policy input says arm64, the node's platform:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/lab/amd64only:1.0 | head -n 3
 Name:      localhost:5000/lab/amd64only:1.0
 MediaType: application/vnd.oci.image.manifest.v1+json
@@ -461,7 +461,7 @@ $ docker buildx policy eval --print --fields image.checksum,image.labels docker-
 
 (`labels` is missing because that image has none: it is `FROM scratch`.) With the docs' platform rule, narrowed to amd64:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -501,7 +501,7 @@ ERROR: failed to build: failed to solve: localhost:5000/lab/base:1.0: failed to 
 
 So the platform fields tell you which platform is being built, not what the image contains. That is still useful: a rule can refuse builds for platforms you do not ship. `--platform linux/arm/v7` fills in the `variant` field, which the docs do not list:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --platform linux/arm/v7 docker-image://alpine:3.22 2>/dev/null | grep -E '"(platform|os|arch|variant)"'
     "platform": "linux/arm/v7",
     "os": "linux",
@@ -511,7 +511,7 @@ $ docker buildx policy eval --print --platform linux/arm/v7 docker-image://alpin
 
 For a multi-platform index, `checksum` stays the index digest whatever the platform, and a platform the index does not have fails before the policy decides:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --fields image.checksum --platform linux/amd64 docker-image://localhost:5000/lab/multi:1.0 2>/dev/null | grep -E 'platform|arch|checksum'
     "platform": "linux/amd64",
     "arch": "amd64",
@@ -532,7 +532,7 @@ A missing image is an error too, not a refusal: the fields cannot be resolved.
 
 The docs check the official Go image by its working folder and environment, and images by their labels. This rule does the same for the lab's images, adds the user and the volume, and gives a message when it refuses:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -578,7 +578,7 @@ exit=1
 
 The docs say `hasProvenance` is "true when the image has provenance or SBOM attestations"; the input reference says provenance attestations only. The lab's images settle it:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --fields image.hasProvenance docker-image://localhost:5000/lab/base:1.0 2>&1 | grep -E 'hasProvenance|INFO'
     "hasProvenance": true
 $ docker buildx policy eval --print --fields image.hasProvenance docker-image://localhost:5000/lab/base:min 2>&1 | grep -E 'hasProvenance|INFO'
@@ -590,7 +590,7 @@ $ docker buildx policy eval --print --fields image.hasProvenance docker-image://
 
 `sbom-only` has no provenance at all and still has `hasProvenance: true`. The source explains it: `hasProvenance` is true when the index has an attestation manifest, whatever is in it, or when a provenance was found (`ac.AttestationManifest != "" || inp.Image.Provenance != nil`, from the source). `multi:1.0` has none, and its line is missing rather than `false`. With the docs' rule:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -619,7 +619,7 @@ Docker Official Images such as alpine carry attestations, so they pass. So does 
 > [!WARNING]
 > Reading `hasProvenance`, `provenance` or `signatures` for an image that is not an OCI index crashes BuildKit 0.33, and with the builder built into Docker Engine, the whole daemon. The lesson *Build policies* in this module warned about it for images pushed with `--provenance=false`. Here is what the build prints, for the single-manifest `app:1.0` and a policy that reads `hasProvenance`:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/lab/app:1.0 | head -n 3
 Name:      localhost:5000/lab/app:1.0
 MediaType: application/vnd.oci.image.manifest.v1+json
@@ -656,7 +656,7 @@ if ret.Digest == "" {
 
 Anything that is not an OCI index returns nothing, and line 294 reads a field of that nothing. That includes a single manifest and, by the same test, a Docker manifest list (`application/vnd.docker.distribution.manifest.list.v2+json`), which older images on Docker Hub still use. Until BuildKit is fixed, such an image must never make Buildx fetch these fields. Buildx fetches only the fields that are still needed after a partial evaluation of the policy (`r.Partial` and `collectUnknowns(pq.Support, …)` in `validate.go`, from the source), so a condition on a known field, placed in the same rule body, keeps the fetch away. Here the attestation rule is limited to Docker Hub, and `app:1.0` is allowed by its digest:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM localhost:5000/lab/app:1.0
 package docker
@@ -690,7 +690,7 @@ $ grep -c '^panic' /var/log/dockerd.log
 
 Buildx collected only `image.checksum`: the body with `hasProvenance` was already false on `host`. A separate rule that allows the image does not help:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -719,7 +719,7 @@ The first `allow` rule is true for `lab/app` on its known fields, and Buildx sti
 
 `provenance` is a summary of the SLSA provenance the attestation manifest holds (the lesson *Provenance attestations* in this module covers the document itself). `base:min` has the default, `mode=min`:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --fields image.provenance docker-image://localhost:5000/lab/base:min
 {
   "image": {
@@ -779,7 +779,7 @@ $ docker buildx policy eval --print --fields image.provenance docker-image://loc
 
 `base:1.0` was built with `mode=max` and an SBOM:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --fields image.provenance docker-image://localhost:5000/lab/base:1.0
 {
   "image": {
@@ -852,7 +852,7 @@ $ docker buildx policy eval --print --fields image.provenance docker-image://loc
 
 `buildArgs` has `VERSION` (`rawArgs` has the same with the `build-arg:` prefix BuildKit uses), `completeness.parameters` is `true`, and there is a second material: `docker/buildkit-syft-scanner`, the image BuildKit ran to make the SBOM. An image with only an SBOM has no `provenance`:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --fields image.provenance docker-image://localhost:5000/lab/base:sbom-only 2>&1 | tail -n 3
     "hasProvenance": true
   }
@@ -861,7 +861,7 @@ $ docker buildx policy eval --print --fields image.provenance docker-image://loc
 
 A rule can now require that the build argument matches the version label, and that every material was pulled by digest:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -894,7 +894,7 @@ exit=1
 
 Each material is an image input, but only the fields in the provenance are filled in. `--fields` can resolve one material's fields, with its index, and not a whole list:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --fields image.provenance.materials docker-image://localhost:5000/lab/base:1.0 2>&1 | head -n 3
 WARNING: invalid fields: image.provenance.materials
 INFO: unresolved fields: image.provenance
@@ -909,7 +909,7 @@ $ docker buildx policy eval --print --fields 'image.provenance.materials[1].imag
 
 Material 1, alpine, now has `hasProvenance`. In a build it depends on how the rule is written. Buildx finds the fields a policy needs by walking the references to `input` in its source (`collectUnknowns` in `validate.go`, from the source). Through a variable, `some m in …materials; m.image.hasProvenance`, it sees `input.image.provenance` but not the material's field:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -935,7 +935,7 @@ $ docker buildx build --progress=plain --policy log-level=debug . 2>&1 | grep -E
 
 The material's `hasProvenance` was never fetched, so `m.image.hasProvenance` stayed undefined and the build was refused, although alpine has provenance. Written with a fixed index, the same check works:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -966,7 +966,7 @@ After fetching `image.provenance`, Buildx collected `image.hasProvenance` for th
 
 `signatures` is empty for every image in this lab, and the output has no such field:
 
-```console
+```console runnable
 $ docker buildx policy eval --print --fields image.signatures docker-image://localhost:5000/lab/base:1.0 2>&1 | tail -n 4
     "checksum": "sha256:3f16782a62b5f7d8fd4e31c469a5f04751dbf2481fe161d3bd75758e468e0375",
     "hasProvenance": true
@@ -1018,7 +1018,7 @@ docker_github_builder_signature(sig, repo) if {
 
 `pin_image(input.image, digest)` does not check anything: it tells BuildKit to use a different digest of the same repository. Here, a Dockerfile that asks for `app:1.0` gets `app:1.1`:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM localhost:5000/lab/app:1.0
 RUN cat /srv/version
@@ -1057,7 +1057,7 @@ $ docker run --rm pinned:test cat /srv/version
 
 `docker buildx policy eval` does not show the replacement: it exits 0, and `--print` shows the input before any pin:
 
-```console
+```console runnable
 $ docker buildx policy eval docker-image://localhost:5000/lab/app:1.0; echo "exit=$?"
 exit=0
 $ docker buildx policy eval --print docker-image://localhost:5000/lab/app:1.0 2>&1 | grep -E 'ref|checksum|INFO'
@@ -1067,7 +1067,7 @@ INFO: unresolved fields: image.checksum, image.env, image.hasProvenance, image.l
 
 A pin also replaces a digest the Dockerfile wrote itself:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM localhost:5000/lab/app:1.0@sha256:135df347659282c64e6549c0a01d880a58ef2bc9615079651aaffe2bd6b5a902
 RUN cat /srv/version
@@ -1088,7 +1088,7 @@ The Dockerfile pinned `135df347…` (version 1.0), and the build used `32bd63e4�
 
 The docs' second `pin_image` example, on the built-in functions page, upgrades old digests to patched ones with a map (`replace_map`, from old version to new) and a table of digests. The same rule, with the lab's two versions:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1132,7 +1132,7 @@ ERROR: failed to build: failed to solve: localhost:5000/lab/app:1.0: failed to r
 
 The pin worked, `convert to …@sha256:32bd63e4…`, and the check of the new reference was refused. The only rule requires `checksum` to be an *old* digest, and the new one is not. The docs' example has the same gap, so as written it fails every build it upgrades. Allow the patched digests as well:
 
-```console
+```console runnable
 $ tail -n 5 Dockerfile.rego
 # the patched digest itself
 allow if {
@@ -1160,7 +1160,7 @@ The set comprehension collects the digests whose version is not a key of `replac
 
 A digest that is not a digest, or a first argument that is not `input.image`, makes `pin_image` fail. Buildx returns errors for both (`invalid digest` and `first argument is not the same as input image`, from the source), but the policy evaluation does not report errors from functions: the call becomes undefined, the rule does not match, and the image is refused with nothing in the log, even at debug level:
 
-```console
+```console runnable
 $ sed -n '7,10p' Dockerfile.rego
 allow if {
 	input.image.fullRepo == "localhost:5000/lab/app"
@@ -1186,7 +1186,7 @@ ERROR: failed to build: failed to solve: localhost:5000/lab/app:1.0: failed to r
 
 Two rules that both match with different pins do not fail either:
 
-```console
+```console runnable
 $ sed -n '7,15p' Dockerfile.rego
 allow if {
 	input.image.fullRepo == "localhost:5000/lab/app"
@@ -1221,7 +1221,7 @@ $ docker buildx build --progress=plain . 2>&1 | grep -E 'policy decision for sou
 
 Only one of the two calls ran, so there was only one pin. OPA stops evaluating `allow` once one body has proved it true, and in both orders here the body it proved first was the one written last. Nothing documents that order, so do not rely on it. The error the source has for two pins, `multiple image pins`, appears only when one evaluation calls `pin_image` with two different digests, as two calls in one body do:
 
-```console
+```console runnable
 $ sed -n '7,11p' Dockerfile.rego
 allow if {
 	input.image.fullRepo == "localhost:5000/lab/app"
@@ -1234,7 +1234,7 @@ ERROR: failed to build: failed to solve: multiple image pins set to docker-image
 
 A digest that is well formed but not in the repository passes the policy, since the policy does not look it up, and fails when BuildKit resolves it. So does a digest from another repository, here `base:1.0`'s:
 
-```console
+```console runnable
 $ sed -n '7,10p' Dockerfile.rego
 allow if {
 	input.image.fullRepo == "localhost:5000/lab/app"
@@ -1267,7 +1267,7 @@ Write pin rules so that at most one of them can match an image.
 
 `ADD` with a Git URL, and a build context that is a Git URL, are Git inputs. The lab's repository has these references:
 
-```console
+```console runnable
 $ git ls-remote git://localhost/lib.git
 72b39c9ab2ffab487a4bfac9d45dfadf2631e841	HEAD
 379df639601f567d3523f9edbaf97cf7ed5bd00d	refs/heads/dev
@@ -1298,7 +1298,7 @@ fc8a870 Lab Maintainer <maintainer@lab.test> first release (tag: v1.0.1, tag: v1
 
 The signed references were made with the usual Git commands, with GnuPG keys that have no passphrase and an SSH key made with `ssh-keygen -t ed25519`:
 
-```bash
+```bash runnable
 gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key "Lab Maintainer <maintainer@lab.test>" ed25519 sign never
 git config user.signingkey maintainer@lab.test
 git commit -S -s -m "greet in app.txt"            # -S signs the commit, -s adds Signed-off-by
@@ -1310,7 +1310,7 @@ gpg --armor --export maintainer@lab.test > keys/maintainer.asc   # the public ke
 
 A tag object is a small text file, which `git cat-file -p` prints:
 
-```console
+```console runnable
 $ git --git-dir=/root/lab/srv/git/lib.git cat-file -p v1.0.1
 object fc8a870c092e44346d1e5e217af46c5d43aa92a2
 type commit
@@ -1324,7 +1324,7 @@ release 1.0.1
 
 A policy that reads the tag object makes Buildx fetch everything. The debug log shows both passes:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM scratch
 ADD git://localhost/lib.git#v1.1.0 /src
@@ -1424,7 +1424,7 @@ Buildx checks that each object hashes to the checksum it came with before a poli
 
 This policy prints the reference fields in one line, with `-` for a field that is not set, and the Dockerfile takes the whole Git URL as an argument:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM scratch
 ARG SRC
@@ -1475,7 +1475,7 @@ $ docker buildx build --progress=plain --build-arg SRC='git://localhost/lib.git'
 
 The query form of a Git URL, which BuildKit also accepts, gives the same fields:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --build-arg SRC='git://localhost/lib.git?tag=v1.0.1' . 2>&1 | grep -E 'Dockerfile.rego:|^ERROR' | tail -n 1
 #1 0.249 Dockerfile.rego:11: ref refs/tags/v1.0.1 tagName v1.0.1 branch - isCommitRef - isAnnotatedTag true checksum 4c567e0 commitChecksum fc8a870 subDir - tag v1.0.1
 $ docker buildx build --progress=plain --build-arg SRC='git://localhost/lib.git?branch=dev&subdir=docs' . 2>&1 | grep -E 'Dockerfile.rego:|^ERROR' | tail -n 1
@@ -1486,7 +1486,7 @@ $ docker buildx build --progress=plain --build-arg SRC='git://localhost/lib.git?
 
 `checksum=` in the URL makes BuildKit check that the reference resolves to that commit (from the Dockerfile reference), but the policy does not see it: the source is `git://localhost/lib.git#v1.0.1`, and nothing in the input tells a pinned URL from an unpinned one. The build arguments are in `input.env.args`, though, since this Dockerfile passes the URL as one:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC='git://localhost/lib.git?ref=v1.0.1&checksum=fc8a870c092e44346d1e5e217af46c5d43aa92a2' . 2>&1 | grep -A12 'checking policy for source git' | head -n 14
 #1 0.015 checking policy for source git://localhost/lib.git#v1.0.1
 #1 0.016 policy input: {
@@ -1506,7 +1506,7 @@ $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC=
 
 A repository in SHA-256 format has 64-character checksums and `isSHA256`, which the docs do not list:
 
-```console
+```console runnable
 $ git --git-dir=/root/lab/srv/git/sha.git show-ref
 616884b6491a2652d4c33a2dd599141745a806d56e826cb955a3d6a1a23af467 refs/heads/main
 a66d569a91a7f6921c53b50ac700fb6a152d4627319565029ad2c3b88da6da5d refs/tags/v1.0.0
@@ -1523,7 +1523,7 @@ A `git://` URL was used everywhere because `docker buildx policy eval` shows suc
 
 The Dockerfile from the previous section stays; each policy below replaces `Dockerfile.rego`, and the builds show only the policy's lines. First, the docs' "use `ref` for any type of reference" example, `input.git.ref == "v0.26.1"`, with the lab's tag:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1543,7 +1543,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v
 
 The docs' version allowlist records whether each tag is annotated. With a lightweight tag in the list:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1580,7 +1580,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v
 
 `v1.0.0` is in the list and was refused. For a lightweight tag `isAnnotatedTag` is missing, not `false`, and `undefined == false` is not true. `object.get` gives a default for a missing key:
 
-```console
+```console runnable
 $ grep -n isAnnotatedTag Dockerfile.rego
 18:	object.get(input.git, "isAnnotatedTag", false) == version.annotated
 $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v1.0.0 . 2>&1 | grep -E '^#[0-9]+ .*(Dockerfile.rego:|decision for source git)'
@@ -1592,7 +1592,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v
 
 The docs' regular expression allows only release tags. The same rule prints what `semver.is_valid` says about each tag:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1634,7 +1634,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#m
 
 The docs check commit metadata with the author's email and a `Signed-off-by` line:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1662,7 +1662,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v
 
 The docs say `pgpSignature` "is `null` for unsigned commits". It is missing, like every other empty field, and that changes what a rule can test:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1697,7 +1697,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#m
 - **`== null`** never matches, so the message `unsigned (== null)` never appeared. Test for a missing field with `not`.
 - **`main` was refused too**: its commit is signed, with SSH, which is `sshSignature`:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC=git://localhost/lib.git#main . 2>&1 | grep -A3 '"sshSignature"' | tail -n 4
 0.236       "sshSignature": {
 0.236         "version": 1,
@@ -1711,7 +1711,7 @@ $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC=
 
 `verify_git_signature(object, keyfile)` checks the signature of `input.git.tag` or `input.git.commit` against public keys in a file. The build context has the maintainer's and the other signer's PGP keys, and the SSH key's public half:
 
-```console
+```console runnable
 $ ls keys
 maintainer.asc
 other.asc
@@ -1748,7 +1748,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v
 
 Only `v1.1.0` passed. `v1.1.0-other` is signed by a key not in the file, `v1.0.1` is not signed, `v1.0.0` has no tag object at all, and `v1.2.0` is signed with SSH while the file holds a PGP key. The docs say the function returns `false` for an invalid signature. In the source it returns an error, `verification failes` (sic), which the evaluation turns into an undefined call, as with `pin_image`. The effect in an `allow` rule is the same, but nothing says why a build was refused:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC=git://localhost/lib.git#v1.1.0-other . 2>&1 | grep -iE 'verif|signature|error' | grep -v -E '"(pgpSignature|sshSignature)"' | head -n 5
 #1 ERROR: failed to solve: failed to load LLB: error evaluating the source policy: source "git://localhost/lib.git#v1.1.0-other" not allowed by policy: action DENY
 #4 0.225 -----BEGIN PGP SIGNATURE-----
@@ -1759,7 +1759,7 @@ $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC=
 
 The only matches are the refusal and the signature blocks of the objects that BuildKit's Git step, `#4`, printed. A key file may hold several keys, one after the other, and any of them may have signed:
 
-```console
+```console runnable
 $ cat keys/maintainer.asc keys/other.asc > keys/team.asc
 $ grep -n verify Dockerfile.rego
 9:	verify_git_signature(input.git.tag, "keys/team.asc")
@@ -1770,7 +1770,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v
 
 The docs describe PGP keys only. The same function verifies SSH signatures with an SSH public key file, the one-line `ssh-ed25519 AAAA… comment` format:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1798,7 +1798,7 @@ $ docker buildx build --progress=plain --build-arg SRC=git://localhost/lib.git#v
 
 The docs say the key file's path is "relative to policy directory". It is relative to the build context's root, as for `load_json` (the previous lesson): the three functions share one file reader. Here `sub/Dockerfile.rego` verifies the commit with `keys/maintainer.asc`, the layout the docs draw, the key sits in `sub/keys/`, and the root's `keys` folder has been renamed to `keys.off`:
 
-```console
+```console runnable
 $ find . -name '*.asc' -o -name 'Dockerfile*' | sort
 ./Dockerfile
 ./Dockerfile.rego
@@ -1824,7 +1824,7 @@ $ docker buildx build --progress=plain -f sub/Dockerfile --build-arg SRC=git://l
 
 The docs' last Git example lets development builds use any reference and requires signed version tags for the release target. A Dockerfile with both stages:
 
-```console
+```console runnable
 $ cat Dockerfile.target Dockerfile.target.rego
 FROM scratch AS dev
 ADD git://localhost/lib.git#dev /src
@@ -1885,7 +1885,7 @@ $ docker buildx build --progress=plain -f Dockerfile.target --build-arg REF=dev 
 
 `ADD https://…` is an HTTP input. The first lesson on policies showed that `input.http.checksum` is found by downloading the file. The lab's web server logs every request, and it restarts before each build below so that its log holds only that build's requests:
 
-```console
+```console runnable
 $ ls /root/lab/srv/http; cat /root/lab/srv/http/app.txt; sha256sum /root/lab/srv/http/app.txt
 app.txt
 app.txt.asc
@@ -1917,7 +1917,7 @@ $ grep GET /root/lab/http.log | cut -d' ' -f6-
 
 The same build again, with `--no-cache`:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ .*(Dockerfile.rego:|decision for source http|missing fields)'
 #1 0.007 policy decision for source http://localhost:8000/app.txt: resolve missing fields [http.checksum]
 #1 0.008 policy decision for source http://localhost:8000/app.txt: ALLOW
@@ -1926,7 +1926,7 @@ $ grep GET /root/lab/http.log | cut -d' ' -f6-
 
 No request at all: a download with a known checksum that is already in the cache is not downloaded again, even with `--no-cache`, and the policy was answered from that cache. When the Dockerfile's checksum is wrong, the policy step has nothing to do with it:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM scratch
 ADD --checksum=sha256:0000000000000000000000000000000000000000000000000000000000000000 http://localhost:8000/app.txt /app.txt
@@ -1969,7 +1969,7 @@ The first policy reads only `host`, allows the download, and the `ADD` fails wit
 
 A query string is split into `query`, a map from each name to a list of values:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM scratch
 ADD http://localhost:8000/app.txt?v=1&arch=arm64 /app.txt
@@ -1999,7 +1999,7 @@ The input reference also lists `hasAuth`. Buildx sets it only when the source ca
 
 Many projects publish a detached signature next to each download, `file.asc`. `verify_http_pgp_signature(input.http, signature, keys)` checks a download against such a signature, and it is not in the docs. Both files are read from the build context, like the Git key files; the signature is not fetched from the server:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM scratch
 ADD http://localhost:8000/app.txt /app.txt
@@ -2031,7 +2031,7 @@ $ grep GET /root/lab/http.log | cut -d' ' -f6-
 
 With the signature made by the other key, and with a signature file that does not exist:
 
-```console
+```console runnable
 $ grep -n verify Dockerfile.rego
 7:allow if verify_http_pgp_signature(input.http, "sigs/app.txt.other.asc", "keys/maintainer.asc")
 $ docker buildx build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ .*(Dockerfile.rego:|decision for source http|missing fields)'

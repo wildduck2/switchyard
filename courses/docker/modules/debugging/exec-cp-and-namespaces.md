@@ -77,14 +77,14 @@ Every output below was captured on Docker 29.8.1 (API 1.56), kernel 6.12, arm64,
 
 Start an nginx container with one variable of its own:
 
-```console
+```console runnable
 $ docker run -d --name ex-web -e MODE=test nginx:alpine
 58df5ba08668ce8a192dedbd70e4cd1bacf9b1ce97511cbc869b88dd9c273398
 ```
 
 `ps` inside it, run with `docker exec`:
 
-```console
+```console runnable
 $ docker exec ex-web ps -o pid,ppid,user,args
 PID   PPID  USER     COMMAND
     1     0 root     nginx: master process nginx -g daemon off;
@@ -100,7 +100,7 @@ PID   PPID  USER     COMMAND
 
 `docker top` shows the same processes with the host's PIDs. Start one more exec in the background first:
 
-```console
+```console runnable
 $ docker exec -d ex-web sleep 300
 $ docker top ex-web -o pid,ppid,args
 PID                 PPID                COMMAND
@@ -114,7 +114,7 @@ PID                 PPID                COMMAND
 
 The nginx master (2904) and `sleep 300` (2999) have the **same parent, 2879**. That parent is the container's shim. It is the shim, not nginx, that starts exec'd processes. Here is the shim of the same container in a later capture (its PIDs changed after a restart):
 
-```console
+```console runnable
 $ docker top ex-web -o pid,ppid,args | head -2
 PID                 PPID                COMMAND
 5711                5686                nginx: master process nginx -g daemon off;
@@ -127,7 +127,7 @@ $ PP=$(awk '/^PPid/ {print $2}' /proc/$(docker inspect -f '{{.State.Pid}}' ex-we
 
 While `sleep 300` runs, the container lists it:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .ExecIDs}}' ex-web
 ["999f0b759349a68ac98802eae7b038aa07ad3a67b9a467b7d026c396880e02df"]
 ```
@@ -138,7 +138,7 @@ $ docker inspect -f '{{json .ExecIDs}}' ex-web
 
 An exec'd process joins every namespace of the container's main process. Each namespace has an inode number, and `readlink` on `/proc/<pid>/ns/<name>` prints it. Here PID 1 and the exec'd shell (`self`) are compared, one namespace per line:
 
-```console
+```console runnable
 $ docker exec ex-web sh -c 'for f in pid net mnt uts ipc cgroup; do echo "$f $(readlink /proc/1/ns/$f) $(readlink /proc/self/ns/$f)"; done'
 pid pid:[4026533513] pid:[4026533513]
 net net:[4026533515] net:[4026533515]
@@ -150,7 +150,7 @@ cgroup cgroup:[4026533514] cgroup:[4026533514]
 
 All six numbers match. Security settings are the same too:
 
-```console
+```console runnable
 $ docker exec ex-web sh -c 'grep -E "^(CapEff|Seccomp|NoNewPrivs)" /proc/1/status /proc/self/status; cat /proc/1/cgroup /proc/self/cgroup'
 /proc/1/status:CapEff:	00000000a80425fb
 /proc/1/status:NoNewPrivs:	0
@@ -222,7 +222,7 @@ It reads the container's spec from containerd, keeps its `Process` part (capabil
 
 One thing the exec does **not** share is the umask, the mask that removes permission bits from new files:
 
-```console
+```console runnable
 $ docker exec ex-web sh -c 'umask; grep Umask /proc/self/status /proc/1/status'
 0000
 /proc/self/status:Umask:	0000
@@ -260,14 +260,14 @@ func (daemon *Daemon) execSetPlatformOpt(ctx context.Context, daemonCfg *config.
 
 But the container's spec has no umask to copy. This is the user part of the OCI bundle's `config.json`:
 
-```console
+```console runnable
 $ jq -c '.process.user' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' ex-web)/config.json
 {"uid":0,"gid":0,"additionalGids":[0,0,1,2,3,4,6,10,11,20,26,27]}
 ```
 
 There is no `umask` field to copy. With a user or without one, as root or not, every exec in these captures ran with `0000`:
 
-```console
+```console runnable
 $ docker exec -u nobody ex-web sh -c 'umask'
 0000
 $ docker exec -u root ex-app sh -c 'umask'
@@ -284,7 +284,7 @@ The command after the container name is run directly, without a shell. The refer
 
 > The command must be an executable. A chained or a quoted command doesn't work.
 
-```console
+```console runnable
 $ docker exec ex-web "echo a && echo b"; echo rc=$?
 OCI runtime exec failed: exec failed: unable to start container process: exec: "echo a && echo b": executable file not found in $PATH
 rc=127
@@ -297,7 +297,7 @@ The quoted string was taken as the name of one program, `echo a && echo b`, whic
 
 Your own shell expands variables **before** Docker sees them:
 
-```console
+```console runnable
 $ docker exec ex-web echo $HOSTNAME
 node1
 $ docker exec ex-web echo '$HOSTNAME'
@@ -312,7 +312,7 @@ $ docker exec ex-web sh -c 'echo $HOSTNAME'
 
 ### Exit codes and errors
 
-```console
+```console runnable
 $ docker exec ex-web /etc/nginx/nginx.conf; echo rc=$?
 OCI runtime exec failed: exec failed: unable to start container process: exec: "/etc/nginx/nginx.conf": permission denied
 rc=126
@@ -363,7 +363,7 @@ The CLI checks the container before it creates anything (from the source, `cli/c
 
 The exec'd process gets the container's environment:
 
-```console
+```console runnable
 $ docker exec ex-web env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=58df5ba08668
@@ -383,7 +383,7 @@ HOME=/root
 
 `-e` replaces a variable in place or adds one before `HOME`:
 
-```console
+```console runnable
 $ docker exec -e VAR_A=1 -e MODE=prod ex-web env
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=58df5ba08668
@@ -402,7 +402,7 @@ HOME=/root
 
 `-e NAME` without `=` takes the value from the CLI's own environment. If the CLI's shell doesn't have it, the variable is removed from the exec:
 
-```console
+```console runnable
 $ export MODE=fromshell; docker exec -e MODE ex-web printenv MODE
 fromshell
 $ unset MODE; docker exec -e MODE ex-web printenv MODE; echo rc=$?
@@ -425,7 +425,7 @@ rc=125
 
 `--env-file` reads a file with one variable per line:
 
-```console
+```console runnable
 $ cat /root/lab/ex/exec.env
 # settings for the exec
 LEVEL=debug
@@ -445,7 +445,7 @@ info
 
 `TERM` exists only with a terminal:
 
-```console
+```console runnable
 $ docker exec -t ex-web printenv TERM
 xterm
 $ docker exec ex-web printenv TERM; echo rc=$?
@@ -475,7 +475,7 @@ The daemon builds the list when the exec is created (from the source, `daemon/ex
 
 The reference says exec "inherits the environment variables that are set at the time the container is created" (from the reference). A variable a start-up script exports at run time isn't one of them:
 
-```console
+```console runnable
 $ docker run -d --name ex-ep alpine:3.22 sh -c 'export TOKEN=abc; sleep 1d'
 d51319992a44be940edcddfc05b5e35ef495bcf0ad612388f3d49cd1cdaed1c4
 $ docker exec ex-ep sh -c 'echo "TOKEN=[$TOKEN]"'
@@ -495,7 +495,7 @@ PWD=/
 
 `-u` takes a name or number, with an optional group:
 
-```console
+```console runnable
 $ docker exec -u nobody ex-web id
 uid=65534(nobody) gid=65534(nobody) groups=65534(nobody)
 $ docker exec -u 1234 ex-web sh -c 'id; echo HOME=$HOME'
@@ -519,7 +519,7 @@ uid=0(root) gid=101(nginx) groups=101(nginx)
 
 Names that don't exist are refused when the exec is **created**, before anything runs:
 
-```console
+```console runnable
 $ docker exec -u ghost ex-web id; echo rc=$?
 Error response from daemon: unable to find user ghost: no matching entries in passwd file
 rc=1
@@ -549,7 +549,7 @@ rc=1
 
 A non-root user keeps the bounding set but loses the capabilities themselves:
 
-```console
+```console runnable
 $ docker exec -u nobody ex-web sh -c 'grep -E "^Cap(Prm|Eff|Bnd)" /proc/self/status'
 CapPrm:	0000000000000000
 CapEff:	0000000000000000
@@ -562,7 +562,7 @@ CapBnd:	00000000a80425fb
 
 Without `-u` and `-w`, exec uses the container's user and working directory, and keeps its extra groups:
 
-```console
+```console runnable
 $ docker run -d --name ex-app -u 1000:1000 --group-add 2000 -w /tmp alpine:3.22 sleep 1d
 9606e2ef34e1a3875a7db6718c276d661b2d61bafc3563ab0c08b3b4f23607e8
 $ docker exec ex-app sh -c 'id; pwd; echo HOME=$HOME'
@@ -581,7 +581,7 @@ CapEff:	00000000a80425fb
 
 `-w` picks the folder; without it, the container's working directory is used (`/` for nginx):
 
-```console
+```console runnable
 $ docker exec -w /etc/nginx ex-web pwd
 /etc/nginx
 $ docker exec ex-web pwd
@@ -600,7 +600,7 @@ A missing folder fails in runc with 127. A relative path is refused with 128. Th
 
 `docker exec --privileged` gives the exec'd process every capability:
 
-```console
+```console runnable
 $ docker exec ex-web grep CapEff /proc/self/status
 CapEff:	00000000a80425fb
 $ docker exec --privileged ex-web grep CapEff /proc/self/status
@@ -616,7 +616,7 @@ rc=0
 
 It is much less than `docker run --privileged`:
 
-```console
+```console runnable
 $ docker exec ex-web mount -t tmpfs none /mnt; echo rc=$?
 mount: permission denied (are you root?)
 rc=1
@@ -661,7 +661,7 @@ On hosts with AppArmor, the exec also keeps the container's AppArmor profile, as
 
 Without `-i`, the exec'd process gets no input:
 
-```console
+```console runnable
 $ echo hello | docker exec ex-web cat; echo rc=$?
 rc=0
 $ echo hello | docker exec -i ex-web cat
@@ -670,7 +670,7 @@ hello
 
 `-t` gives the process a terminal. A terminal turns each line ending into `\r\n`:
 
-```console
+```console runnable
 $ docker exec -t ex-web echo hi | od -c
 0000000   h   i  \r  \n
 0000004
@@ -678,7 +678,7 @@ $ docker exec -t ex-web echo hi | od -c
 
 `-it` needs a terminal on your side; `-d` skips that check:
 
-```console
+```console runnable
 $ docker exec -it ex-web sh < /dev/null; echo rc=$?
 cannot attach stdin to a TTY-enabled container because stdin is not a terminal
 rc=1
@@ -690,7 +690,7 @@ The second one left a shell with a terminal running in the background of `ex-web
 
 With `-t`, there is only one stream, so errors arrive on your standard output:
 
-```console
+```console runnable
 $ docker exec ex-web sh -c 'echo out; echo err >&2' 2>/dev/null
 out
 $ docker exec -t ex-web sh -c 'echo out; echo err >&2' 2>/dev/null
@@ -726,7 +726,7 @@ Without `-d`, stdout and stderr are always attached, and stdin only with `-i`. T
 
 ### -d, detached
 
-```console
+```console runnable
 $ docker exec -d ex-web sh -c 'echo hidden; sleep 33'; echo rc=$?
 rc=0
 $ docker logs ex-web 2>&1 | grep -c hidden
@@ -746,7 +746,7 @@ rc=0
 
 Stopping the CLI doesn't stop the exec'd process:
 
-```console
+```console runnable
 $ docker exec ex-web sleep 303 & sleep 1; kill $!; wait $! 2>/dev/null; echo cli=$?; docker top ex-web -o pid,args | grep 'sleep 303'
 cli=0
 4752                sleep 303
@@ -848,7 +848,7 @@ It is called as `python3 /root/ptykeys.py '<command>' <limit> <seconds>:<key> ..
 
 ### Ctrl-C
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker exec ex-web sleep 34' 10 2:^C | tr -d '\r'
 
 [ptykeys: typed ^C at 2.0 s]
@@ -870,7 +870,7 @@ $ docker top ex-web -o pid,args | grep -c 'sleep 35$'
 
 The exec's terminal gets your terminal's size:
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker exec -it ex-web sh -c "stty size; tty"' 10 | tr -d '\r'
 24 100
 /dev/pts/2
@@ -882,7 +882,7 @@ $ python3 /root/ptykeys.py 'docker exec -it ex-web sh -c "stty size; tty"' 10 | 
 
 ### Detaching: Ctrl-P Ctrl-Q
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker exec -it ex-web cat' 10 1:'typed line\n' 2:^P 2.3:^Q | tr -d '\r'
 
 [ptykeys: typed typed line\n at 1.0 s]
@@ -905,7 +905,7 @@ $ docker top ex-web -o pid,args | grep -E ' cat$'
 
 `--detach-keys` picks another sequence, and the old one passes through to the program:
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker exec -it --detach-keys ctrl-x,x ex-web cat' 10 1:^P 1.3:^Q 2:'still attached\n' 3:^X 3.3:x | tr -d '\r'
 
 [ptykeys: typed ^P at 1.1 s]
@@ -928,7 +928,7 @@ Ctrl-P went through to the exec's terminal, which echoed it as `^P`, and the ses
 
 The CLI's `config.json` has a `detachKeys` field for a default sequence. Here it is used through `DOCKER_CONFIG`, which points the CLI at another configuration folder:
 
-```console
+```console runnable
 $ cat /root/lab/ex/cfg/config.json
 {
   "detachKeys": "ctrl-x,x"
@@ -945,7 +945,7 @@ read escape sequence
 
 A key sequence is `ctrl-<letter>` or a single character, joined with commas. `/root/lab/ex/cfg-bad/config.json` holds `"detachKeys": "ctrl-9"`, which isn't valid:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/ex/cfg-bad docker exec ex-web echo ran; echo rc=$?
 Error response from daemon: Invalid escape keys (ctrl-9) provided
 rc=1
@@ -955,13 +955,13 @@ The CLI doesn't check a value from `config.json` (the source above validates onl
 
 Flags must come before the container name. After it, they belong to the command:
 
-```console
+```console runnable
 $ docker exec ex-web true --detach-keys
 ```
 
 `true` received `--detach-keys` as an argument and ignored it. Before the name, a wrong value is refused by the CLI itself:
 
-```console
+```console runnable
 $ docker exec --detach-keys ctrl-9 ex-web true; echo rc=$?
 invalid detach keys (ctrl-9): Unknown character: 'ctrl-9'
 rc=1
@@ -971,7 +971,7 @@ rc=1
 
 The events of one detach from the CLI:
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker exec -it ex-web cat' 10 1:'typed line\n' 2:^P 2.3:^Q | tr -d '\r'
 
 [ptykeys: typed typed line\n at 1.0 s]
@@ -1028,16 +1028,16 @@ print(repr(drain()))
 
 `$S` is the daemon's socket, `/var/run/docker.sock`. Create an exec of `sleep 304` with a terminal and stdin:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sleep", "304"], "AttachStdin": true, "AttachStdout": true, "Tty": true}' http://localhost/containers/ex-web/exec | tee /root/lab/ex/exec-raw2.json
 {"Id":"c090a570b8eec96d84f9a3eebad773e0f9c7e56e78a109e5f3ee459bf543e838"}
 ```
 
-```bash
+```bash runnable
 RID=$(jq -r .Id /root/lab/ex/exec-raw2.json)
 ```
 
-```console
+```console runnable
 $ python3 /root/rawdetach.py $RID
 b'HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\nApi-Version: 1.56\r\nDocker-Experimental: false\r\nOstype: linux\r\nServer: Docker/29.8.1 (linux)\r\n\r\n'
 b'hello\r\n'
@@ -1107,7 +1107,7 @@ The result: after a detach through the API, the exec record reports a failed exi
 
 ## Container state
 
-```console
+```console runnable
 $ docker pause ex-web
 ex-web
 $ docker exec ex-web true; echo rc=$?
@@ -1144,12 +1144,12 @@ ex-web
 
 `docker exec` makes two API calls: **create**, which registers the command, and **start**, which runs it. Doing them by hand shows what the CLI hides. `$S` is the daemon's socket, and `$ID` is read from the create answer:
 
-```bash
+```bash runnable
 S=/var/run/docker.sock
 ID=$(jq -r .Id /root/lab/ex/exec.json)
 ```
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh", "-c", "echo to-out; echo to-err >&2; exit 3"], "AttachStdout": true, "AttachStderr": true}' http://localhost/containers/ex-web/exec | tee /root/lab/ex/exec.json
 {"Id":"60008de7e24799a3804bd04de7d24c437581ef676de453dc903a158e1cd9a1cb"}
 $ curl -s --unix-socket $S http://localhost/exec/$ID/json | jq '{ID, Running, ExitCode, Pid, ProcessConfig, OpenStdin, OpenStdout, OpenStderr, ContainerID}'
@@ -1178,7 +1178,7 @@ After create, nothing runs yet: `Running` false, `ExitCode` null, `Pid` 0. `Proc
 
 Start it and read the raw bytes:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": false, "Tty": false}' http://localhost/exec/$ID/start | od -c
 0000000 001  \0  \0  \0  \0  \0  \0  \a   t   o   -   o   u   t  \n 002
 0000020  \0  \0  \0  \0  \0  \0  \a   t   o   -   e   r   r  \n
@@ -1205,7 +1205,7 @@ Starting the same exec again gets HTTP 200 and one stdout frame with the text `e
 
 With `Tty: true` there are no headers, because a terminal has only one stream:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh", "-c", "echo with a tty"], "AttachStdout": true, "Tty": true}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid-tty; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Tty": true}' http://localhost/exec/$(cat /root/lab/ex/execid-tty)/start | od -c
 0000000   w   i   t   h       a       t   t   y  \r  \n
 0000014
@@ -1213,7 +1213,7 @@ $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh"
 
 `Detach: true` returns at once, like `docker exec -d`:
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sleep", "302"]}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid-d; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$(cat /root/lab/ex/execid-d)/start -w 'HTTP %{http_code}\n'; curl -s --unix-socket $S http://localhost/exec/$(cat /root/lab/ex/execid-d)/json | jq -c '{Running, Pid}'
 HTTP 200
 {"Running":true,"Pid":5593}
@@ -1221,7 +1221,7 @@ HTTP 200
 
 ### API errors
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["no-such-command"]}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid-bad; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$(cat /root/lab/ex/execid-bad)/start -w '\nHTTP %{http_code}\n'; curl -s --unix-socket $S http://localhost/exec/$(cat /root/lab/ex/execid-bad)/json | jq -c '{Running, ExitCode, Pid}'
 {"message":"OCI runtime exec failed: exec failed: unable to start container process: exec: \"no-such-command\": executable file not found in $PATH"}
 
@@ -1259,7 +1259,7 @@ HTTP 404
 
 ### Every create field
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["true"], "Env": ["A=1"], "WorkingDir": "/tmp", "User": "nobody", "Privileged": true, "Tty": true, "DetachKeys": "ctrl-a", "ConsoleSize": [24, 80]}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid2; curl -s --unix-socket $S http://localhost/exec/$(cat /root/lab/ex/execid2)/json | jq -c '{ProcessConfig, OpenStdin, CanRemove, DetachKeys}'
 {"ProcessConfig":{"tty":true,"entrypoint":"true","arguments":[],"privileged":true,"user":"nobody"},"OpenStdin":false,"CanRemove":false,"DetachKeys":"AQ=="}
 ```
@@ -1282,7 +1282,7 @@ $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["tru
 
 A finished exec's record stays readable after it ends, even after the container restarted:
 
-```console
+```console runnable
 $ docker restart -t 1 ex-web >/dev/null; curl -s --unix-socket $S http://localhost/exec/$ID/json -w '\nHTTP %{http_code}\n'
 {"ID":"60008de7e24799a3804bd04de7d24c437581ef676de453dc903a158e1cd9a1cb","Running":false,"ExitCode":3,"ProcessConfig":{"tty":false,"entrypoint":"sh","arguments":["-c","echo to-out; echo to-err >&2; exit 3"],"privileged":false},"OpenStdin":false,"OpenStderr":true,"OpenStdout":true,"CanRemove":false,"ContainerID":"58df5ba08668ce8a192dedbd70e4cd1bacf9b1ce97511cbc869b88dd9c273398","DetachKeys":"","Pid":5540}
 
@@ -1331,11 +1331,11 @@ for i in $(seq 0 60); do
 done
 ```
 
-```bash
+```bash runnable
 GID=$(jq -r .Id /root/lab/ex/exec-gc.json)
 ```
 
-```console
+```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["true"]}' http://localhost/containers/ex-web/exec | tee /root/lab/ex/exec-gc.json
 {"Id":"a5ba8f31ccf571f1b460845f46abbc4d6880c5c0a9bed38b7d44321e2028ffe7"}
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$GID/start; date -u +%H:%M:%S
@@ -1356,7 +1356,7 @@ This record lived 6 minutes 15 seconds. `docker exec` users never notice, but a 
 
 Each exec produces events. The window below starts at a whole second, so it also caught the few commands run just before `exit 5`:
 
-```console
+```console runnable
 $ docker exec ex-web sh -c 'exit 5'; echo rc=$?
 rc=5
 $ docker events --since $(cat /root/lab/ex/t0) --until $(date +%s) --filter container=ex-web --format '{{.Action}} {{json .Actor.Attributes}}' | cut -c1-160
@@ -1433,7 +1433,7 @@ explain: "The escape error arrives wrapped, the daemon treats it as a failure, a
 
 `docker cp` copies between a container and the machine running the CLI. One side is `CONTAINER:PATH`, the other a local path or `-`. The lab folder:
 
-```console
+```console runnable
 $ ls -ln site site/css
 site:
 total 8
@@ -1463,7 +1463,7 @@ The reference lists the rules for each case. Every one was run:
 
 Files:
 
-```console
+```console runnable
 $ docker cp ex-web:/etc/nginx/conf.d/default.conf out/default.conf && ls -l out
 total 4
 -rw-r--r--    1 root     root          1093 Sep 30 16:57 default.conf
@@ -1480,7 +1480,7 @@ The third copy overwrote `default.conf` with the hostname. There was no warning.
 
 Folders:
 
-```console
+```console runnable
 $ docker cp ex-web:/etc/nginx/conf.d out/confs && find out/confs
 out/confs
 out/confs/default.conf
@@ -1507,7 +1507,7 @@ out/slash/default.conf
 
 Paths inside the container are relative to its `/`, so `etc/hostname` is `/etc/hostname`. A missing source is an error, and so is a missing local parent folder:
 
-```console
+```console runnable
 $ docker cp ex-web:etc/hostname out/h1 && docker cp ex-web:/etc/hostname out/h2 && cmp out/h1 out/h2 && echo same
 same
 $ docker cp ex-web:/nope out/; echo rc=$?
@@ -1520,7 +1520,7 @@ rc=1
 
 Into the container, the same rules apply. Before these copies, `/srv` in `ex-web` was prepared with `docker exec`: an empty folder `empty`, a file `note.txt` owned by `nginx` (101), and a link `conf-link` to `/etc/nginx/nginx.conf`.
 
-```console
+```console runnable
 $ docker cp site ex-web:/srv && docker exec ex-web ls -lnR /srv/site
 /srv/site:
 total 8
@@ -1549,7 +1549,7 @@ lrwxrwxrwx    1 0        0               10 Sep 30 16:58 home.html -> index.html
 
 `home.html` stayed a link, and every file kept its local owner. [Who owns the copy](#who-owns-the-copy) comes back to that. The errors are the same too:
 
-```console
+```console runnable
 $ docker cp site/index.html ex-web:/srv/missing/dir/; echo rc=$?
 time="2026-09-30T16:58:18Z" level=error msg="Can't add file /root/lab/ex/cp/site/index.html to tar: io: read/write on closed pipe"
 no such directory
@@ -1579,7 +1579,7 @@ The CLI decides the direction from which argument names a container (from the so
 	}
 ```
 
-```console
+```console runnable
 $ docker cp ex-web:/etc/hostname ex-app:/tmp/; echo rc=$?
 copying between containers is not supported
 rc=1
@@ -1608,7 +1608,7 @@ Docker 29.8.1 does something different in both directions.
 
 ### Into a container
 
-```console
+```console runnable
 $ docker cp site/index.html ex-web:/usr/share/nginx/html/index.html && docker exec ex-web ls -ln /usr/share/nginx/html/index.html
 -rw-r-----    1 1234     1234            19 Sep 30 16:58 /usr/share/nginx/html/index.html
 $ docker exec ex-web wget -qO- localhost; echo rc=$?
@@ -1623,7 +1623,7 @@ $ docker exec ex-web chmod 644 /usr/share/nginx/html/index.html && docker exec e
 
 `-a` doesn't copy the source's owner either. It sets the **container's configured user**:
 
-```console
+```console runnable
 $ docker cp -a site/index.html ex-web:/srv/a-index.html && docker exec ex-web ls -ln /srv/a-index.html
 -rw-r-----    1 1234     1234            19 Sep 30 16:58 /srv/a-index.html
 $ docker cp -a site/index.html ex-app:/tmp/a-index.html && docker exec ex-app ls -ln /tmp/a-index.html
@@ -1680,7 +1680,7 @@ Without `-a`, the tar's owners are always used. The CLI puts the local owners in
 
 ### Out of the container
 
-```console
+```console runnable
 $ docker exec ex-web ls -ln /srv/note.txt
 -rw-r--r--    1 101      101              5 Sep 30 16:58 /srv/note.txt
 $ docker cp ex-web:/srv/note.txt out/note.txt && ls -ln out/note.txt
@@ -1715,7 +1715,7 @@ The mode is kept both ways (640 stayed 640, 644 stayed 644).
 
 The API parameter behind `-a` is `copyUIDGID` on `PUT /containers/{id}/archive`. On `ex-web`, which has no user, it changes nothing:
 
-```console
+```console runnable
 $ tar -c -C site index.html | curl -s --unix-socket /var/run/docker.sock -X PUT -T - 'http://localhost/containers/ex-web/archive?path=/srv&copyUIDGID=1' -w 'HTTP %{http_code}\n' && docker exec ex-web ls -ln /srv/index.html
 HTTP 200
 -rw-r-----    1 1234     1234            19 Sep 30 16:58 /srv/index.html
@@ -1749,7 +1749,7 @@ explain: "`-a` sets `ChownOpts` to the container's `Config.User`. The source fil
 
 A link is copied as a link. `-L` follows a link given as the source, in both directions:
 
-```console
+```console runnable
 $ docker cp ex-web:/srv/conf-link out/ && ls -l out/conf-link
 lrwxrwxrwx    1 root     root            21 Sep 30 16:58 out/conf-link -> /etc/nginx/nginx.conf
 $ docker cp -L ex-web:/srv/conf-link out/conf-real && ls -l out/conf-real
@@ -1764,7 +1764,7 @@ $ docker cp -L site/home.html ex-web:/srv/home-real.html && docker exec ex-web l
 
 A link as the **destination** is always followed:
 
-```console
+```console runnable
 $ docker exec ex-web ln -s /srv/empty /srv/empty-link && docker cp site/css/app.css ex-web:/srv/empty-link && docker exec ex-web ls -l /srv/empty/app.css /srv/empty-link
 lrwxrwxrwx    1 root     root            10 Sep 30 16:58 /srv/empty-link -> /srv/empty
 -rw-r--r--    1 1234     1234            21 Sep 30 16:58 /srv/empty/app.css
@@ -1774,7 +1774,7 @@ lrwxrwxrwx    1 root     root            10 Sep 30 16:58 /srv/empty-link -> /srv
 
 The first `:` separates a container name from its path, so a local file name with a colon needs a path in front of it:
 
-```console
+```console runnable
 $ docker cp out/a:b.txt ex-web:/srv/; echo rc=$?
 copying between containers is not supported
 rc=1
@@ -1817,7 +1817,7 @@ An absolute path, or a name before the colon that starts with `.`, is local.
 
 `-` as the destination writes a tar archive to standard output:
 
-```console
+```console runnable
 $ docker cp ex-web:/etc/nginx - | tar -tv | head -4
 drwxr-xr-x 0/0         0 2026-09-22 21:18:20 nginx/
 drwxr-xr-x 0/0         0 2026-09-30 16:56:46 nginx/conf.d/
@@ -1836,7 +1836,7 @@ Even a single file comes as an archive: the stream starts with the tar header, w
 
 `-` as the source reads a tar archive from standard input. The destination must be an existing folder:
 
-```console
+```console runnable
 $ tar -C site -c index.html css | docker cp - ex-web:/srv/stream-in; echo rc=$?
 destination "ex-web:/srv/stream-in" must be a directory
 rc=1
@@ -1881,7 +1881,7 @@ Something that isn't a tar at all fails with `unexpected EOF`.
 
 Two containers can be joined with a pipe, with nothing saved locally:
 
-```console
+```console runnable
 $ docker cp ex-web:/etc/nginx/conf.d - | docker cp - ex-app:/tmp && docker exec ex-app ls -ln /tmp/conf.d
 total 4
 -rw-r--r--    1 0        0             1093 Sep 30 16:57 default.conf
@@ -1893,7 +1893,7 @@ The owners in the archive (0:0) were kept, although `ex-app` runs as 1000.
 
 A file can't replace a folder with `docker cp`:
 
-```console
+```console runnable
 $ docker exec ex-web ls -ld /srv/empty
 drwxrwxrwx    3 root     root          4096 Sep 30 16:58 /srv/empty
 $ docker cp out/empty ex-web:/srv/; echo rc=$?
@@ -1905,7 +1905,7 @@ rc=1
 
 That protection is an API parameter, `noOverwriteDirNonDir=true`, which the CLI sends: added by hand, it gives the same refusal (as an HTTP 500). Without it, the API **replaces** the folder:
 
-```console
+```console runnable
 $ tar -c -C out empty | curl -s --unix-socket /var/run/docker.sock -X PUT -T - 'http://localhost/containers/ex-web/archive?path=/srv&noOverwriteDirNonDir=true' -w '\nHTTP %{http_code}\n'
 {"message":"cannot overwrite directory \"empty\" with non-directory \"/srv\""}
 
@@ -1939,7 +1939,7 @@ The TODO comment says the default may be reversed later. Tools that call the API
 
 `docker cp` works on containers that aren't running, including ones that never started:
 
-```console
+```console runnable
 $ docker create --name ex-stopped -v ex-data:/data alpine:3.22 cat /data/in.txt /etc/motd
 edc711a3263078b88a69aed17bdc7acd0abe6296f55db5ac423895c6bd39e879
 $ docker cp site/index.html ex-stopped:/data/in.txt && docker cp ex-stopped:/etc/motd out/motd && head -1 out/motd
@@ -1970,7 +1970,7 @@ So `docker cp` can put a configuration file into a container between `docker cre
 
 ## Read-only containers
 
-```console
+```console runnable
 $ docker run -d --name ex-ro --read-only -v ex-data:/data:ro --tmpfs /run alpine:3.22 sleep 1d
 35f54a87640e755a14c53184300a739a38fb96875f975d797b9dcab771357a1c
 $ docker cp site/index.html ex-ro:/tmp/; echo rc=$?
@@ -2054,7 +2054,7 @@ The reason is where `docker cp` looks (from the source, `daemon/containerfs_linu
 
 The daemon opens a new mount namespace of its own (`CLONE_NEWNS`), opens the container's root filesystem (`ctr.BaseFS`: the image layers plus the writable layer), and binds in the mounts Docker knows about, its volumes and bind mounts. It never looks through the container's running processes, so anything the kernel or the container's processes mounted is missing:
 
-```console
+```console runnable
 $ docker cp ex-web:/proc/1/status out/; echo rc=$?
 Error response from daemon: Could not find the file /proc/1/status in container ex-web
 rc=1
@@ -2076,7 +2076,7 @@ core fd full mqueue null ptmx pts random shm stderr stdin stdout tty urandom zer
 
 `/proc` files are a trap for tar too:
 
-```console
+```console runnable
 $ docker exec ex-web tar -C /proc/1 -cf - status | tar -tvf -
 -r--r--r-- root/root         0 2026-09-30 16:58:20 status
 $ docker exec ex-web cat /proc/1/status > out/status && head -3 out/status
@@ -2089,7 +2089,7 @@ Files in `/proc` report a size of 0, and tar trusts the size: the archived `stat
 
 A mount made **inside** the container is invisible too:
 
-```console
+```console runnable
 $ docker run -d --name ex-mnt --cap-add SYS_ADMIN alpine:3.22 sh -c 'mkdir -p /mnt/inner && mount -t tmpfs none /mnt/inner && echo secret > /mnt/inner/f && sleep 1d'
 c4e8ab95ff1927cfa87d97ba977eedb33415c1aff7cbdeb82237951943df7847
 $ docker exec ex-mnt cat /mnt/inner/f
@@ -2113,7 +2113,7 @@ docker exec CONTAINER tar Ccf $(dirname SRC_PATH) - $(basename SRC_PATH) | tar C
 
 `Ccf` puts all the options in one word, without dashes. BusyBox tar, used by Alpine-based images and by this lab's host, doesn't accept that form and prints its usage instead (the first three lines):
 
-```console
+```console runnable
 $ docker exec ex-mnt tar Ccf /mnt - inner 2>&1 | head -3
 BusyBox v1.37.0 (2025-11-21 22:40:56 UTC) multi-call binary.
 
@@ -2122,7 +2122,7 @@ Usage: tar c|x|t [-ZzJjahmvokO] [-f TARFILE] [-C DIR] [-T FILE] [-X FILE] [LONGO
 
 With dashes, it works in both directions:
 
-```console
+```console runnable
 $ mkdir -p out/rescue && docker exec ex-mnt tar -C /mnt -cf - inner | tar -C out/rescue -xf - && find out/rescue
 out/rescue
 out/rescue/inner
@@ -2139,7 +2139,7 @@ The second command needs `-i`, or `tar` in the container gets no input. It extra
 
 On a terminal, `docker cp` prints a summary to standard error:
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker cp ex-web:/etc/nginx /root/lab/ex/cp/out/nginx-tty' 20 | cat -v | grep -a -o 'Successfully.*'
 Successfully copied 18.9kB to /root/lab/ex/cp/out/nginx-tty^M
 $ python3 /root/ptykeys.py 'docker cp /root/lab/ex/cp/site ex-web:/srv/tty-site' 20 | cat -v | grep -a -o 'Successfully.*'
@@ -2222,7 +2222,7 @@ func copyProgress(ctx context.Context, dst io.Writer, header string, total *int6
 
 It starts only if `streams.NewOut(dst).IsTerminal()` says the CLI's standard error is a terminal. In this lab it never appeared, even on a terminal and with a 48 MiB file. These are all the bytes the command wrote, followed by the helper's own note:
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker cp /root/lab/ex/cp/big.bin ex-web:/tmp/' 20 | od -c | head -12
 0000000   S   u   c   c   e   s   s   f   u   l   l   y       c   o   p
 0000020   i   e   d       5   0   .   3   M   B       (   t   r   a   n
@@ -2235,7 +2235,7 @@ $ python3 /root/ptykeys.py 'docker cp /root/lab/ex/cp/big.bin ex-web:/tmp/' 20 |
 
 Only the summary, ending with `\r\n` from the terminal. 48 MiB is 50,331,648 bytes, shown in decimal units as `50.3MB`. The "(transferred ...)" form appears because the file's size and the bytes sent (the file plus its tar header) differ, even though both round to the same number. The copy itself was complete:
 
-```console
+```console runnable
 $ cmp big.bin out/big-back.bin && echo identical
 identical
 ```
@@ -2252,7 +2252,7 @@ identical
 | `GET` | returns the path as a tar archive | copying out |
 | `PUT` | extracts a tar archive into a folder | copying in |
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -I 'http://localhost/containers/ex-web/archive?path=/etc/nginx/nginx.conf' | grep -i -E '^(HTTP|X-Docker|Content-Type)'
 HTTP/1.1 200 OK
 X-Docker-Container-Path-Stat: eyJuYW1lIjoibmdpbnguY29uZiIsInNpemUiOjY0NCwibW9kZSI6NDIwLCJtdGltZSI6IjIwMjYtMDktMTVUMTQ6MTg6NTJaIiwibGlua1RhcmdldCI6IiJ9
@@ -2301,7 +2301,7 @@ func setContainerPathStatHeader(stat *container.PathStat, header http.Header) er
 
 `GET` returns the tar, compressed if you ask for it:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/containers/ex-web/archive?path=/etc/nginx/conf.d' | tar -tv
 drwxr-xr-x 0/0         0 2026-09-30 16:56:46 conf.d/
 -rw-r--r-- 0/0      1093 2026-09-30 16:57:06 conf.d/default.conf
@@ -2318,7 +2318,7 @@ HTTP 400
 
 `PUT` extracts into a folder that must exist:
 
-```console
+```console runnable
 $ tar -c -C out motd | curl -s --unix-socket /var/run/docker.sock -X PUT -T - 'http://localhost/containers/ex-web/archive?path=/srv' -w 'HTTP %{http_code}\n' && docker exec ex-web ls -l /srv/motd
 HTTP 200
 -rw-r--r--    1 root     root           284 Mar 25  2025 /srv/motd
@@ -2369,7 +2369,7 @@ The destination's symbolic links are resolved, it must be a folder, it must be w
 
 `GET` produces an `archive-path` event and `PUT` an `extract-to-dir` event. `HEAD` produces none:
 
-```console
+```console runnable
 $ docker events --since 10m --until 0s --filter container=ex-web --filter event=archive-path --filter event=extract-to-dir --format '{{.Action}}' | sort | uniq -c
      22 archive-path
      11 extract-to-dir
@@ -2419,7 +2419,7 @@ explain: Its writable layer still exists until the container is removed. The cap
 
 Production images are often built `FROM scratch` or on distroless images: no shell, no `ps`, no `ls`. This one serves a page with BusyBox's `httpd`, copied in under the name `/httpd`, as user 65534:
 
-```console
+```console runnable
 $ cat /root/lab/ex/noshell/Dockerfile
 FROM busybox:1.37-musl AS tools
 RUN mkdir -p /out/www && echo 'hello from a shell-less image' > /out/www/index.html
@@ -2440,7 +2440,7 @@ rc=127
 
 Nothing to exec into. The one binary there is a trap:
 
-```console
+```console runnable
 $ docker exec ex-noshell /httpd --help 2>&1 | head -3
 BusyBox v1.37.0 (2024-09-26 21:31:42 UTC) multi-call binary.
 
@@ -2461,7 +2461,7 @@ BusyBox picks its tool from the name it was called by. Called as `httpd`, it is 
 
 `--pid container:NAME` puts a new container in another container's PID namespace:
 
-```console
+```console runnable
 $ docker run --rm --pid container:ex-noshell busybox:1.37 ps -o pid,user,args
 PID   USER     COMMAND
     1 nobody   /httpd -f -v -p 8080 -h /www
@@ -2476,7 +2476,7 @@ The sidecar's `ps` sees `ex-noshell`'s PID 1, the second httpd, and itself.
 
 In theory, `/proc/1/root` is the target's whole filesystem. In practice:
 
-```console
+```console runnable
 $ docker run --rm --pid container:ex-noshell busybox:1.37 sh -c 'grep -E "^(Uid|Gid|CapPrm)" /proc/1/status'
 Uid:	65534	65534	65534	65534
 Gid:	0	0	0	0
@@ -2521,7 +2521,7 @@ The target's gid is 0 because the image has no `/etc/passwd`: `USER 65534` witho
 
 Capabilities count too. Both containers below are root, but the target has `NET_ADMIN`, which the sidecar lacks:
 
-```console
+```console runnable
 $ docker run -d --name ex-netadm --cap-add NET_ADMIN alpine:3.22 sleep 1d
 56e8742e7672d6a68b3c40f6397bac27435c4c74ef7e1ec5634dfb1d4da5ed13
 $ docker run --rm --pid container:ex-netadm alpine:3.22 ls /proc/1/root/etc/alpine-release; echo rc=$?
@@ -2533,7 +2533,7 @@ $ docker run --rm --pid container:ex-netadm --cap-add NET_ADMIN alpine:3.22 cat 
 
 With `CAP_SYS_PTRACE`, more of the target opens up:
 
-```console
+```console runnable
 $ docker run --rm --pid container:ex-noshell --cap-add SYS_PTRACE busybox:1.37 sh -c 'ls -l /proc/1/cwd /proc/1/exe; ls /proc/1/fd | wc -l'
 lrwxrwxrwx    1 nobody   root             0 Sep 30 16:58 /proc/1/cwd -> /www
 lrwxrwxrwx    1 nobody   root             0 Sep 30 16:58 /proc/1/exe -> /httpd
@@ -2544,7 +2544,7 @@ Its working folder, its program and its 4 open files. `SYS_PTRACE` also allows `
 
 The target must exist and run:
 
-```console
+```console runnable
 $ docker run --rm --pid container:ex-nope busybox:1.37 true; echo rc=$?
 docker: Error response from daemon: No such container: ex-nope
 
@@ -2573,7 +2573,7 @@ explain: "The target's `/proc/1/status` showed `Gid: 0`. With `-u 65534:0` the s
 
 `--network container:NAME` shares the network: interfaces, ports and `localhost`:
 
-```console
+```console runnable
 $ docker run --rm --network container:ex-noshell busybox:1.37 wget -qO- localhost:8080
 hello from a shell-less image
 $ docker run --rm --network container:ex-noshell busybox:1.37 sh -c 'hostname; cat /etc/hostname; netstat -tln'
@@ -2591,7 +2591,7 @@ tcp        0      0 :::80                   :::*                    LISTEN
 
 Which process owns a port needs both namespaces, and the ptrace check again:
 
-```console
+```console runnable
 $ docker run --rm --network container:ex-noshell --pid container:ex-noshell busybox:1.37 netstat -tlnp
 Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name
@@ -2608,7 +2608,7 @@ Without `SYS_PTRACE` the program column is `-`: `netstat` finds owners by readin
 
 A container in another's network namespace can't have network settings of its own:
 
-```console
+```console runnable
 $ docker run --rm --network container:ex-noshell -p 8099:8080 busybox:1.37 true; echo rc=$?
 docker: Error response from daemon: conflicting options: port publishing and the container type network mode
 
@@ -2641,7 +2641,7 @@ explain: The two containers share one network namespace, so one localhost.
 
 On the machine running the daemon, you can skip the sidecar. The container's main process has a host PID, and nsenter runs a program in some of its namespaces:
 
-```console
+```console runnable
 $ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); echo $P; nsenter -t $P -n netstat -tln
 8125
 Active Internet connections (only servers)
@@ -2668,7 +2668,7 @@ Joining only the network namespace is the useful trick: your host's tools, the c
 
 When you can't log in to the host, a privileged container with `--pid host` reaches the same place:
 
-```console
+```console runnable
 $ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); docker run --rm --privileged --pid host alpine:3.22 nsenter -t $P -n ip -4 -o addr
 1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
 11: eth0    inet 172.17.0.7/16 brd 172.17.255.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -2676,7 +2676,7 @@ $ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); docker run --rm --privileg
 
 `ex-noshell`'s addresses, from Alpine's `ip`. `--pid host` alone shows every process on the host, and lets a root container signal them:
 
-```console
+```console runnable
 $ docker run --rm --pid host alpine:3.22 ps -o pid,args | grep -E 'dockerd|containerd --config' | grep -v grep
    21 docker-init -- dockerd
    60 dockerd

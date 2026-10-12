@@ -36,7 +36,7 @@ A container that runs `docker` commands needs two things from the host: the daem
 
 Docker Engine 28.1 added a flag for both (from the release notes): "Experimental: add a new `--use-api-socket` flag on `docker run` and `docker create` to enable access to Docker socket from inside a container and to share credentials from the host with the container." Compose has the same as a service attribute, `use_api_socket`.
 
-```console
+```console runnable
 $ docker run --help | grep -A1 api-socket
       --use-api-socket                   Bind mount Docker API socket and
                                          required auth
@@ -50,7 +50,7 @@ Everything below runs in the sandbox node. The socket a container gets is the no
 
 The node has no client configuration:
 
-```console
+```console runnable
 $ ls -l /root/.docker/config.json
 ls: /root/.docker/config.json: No such file or directory
 $ docker run --rm --use-api-socket docker:29.8.1-cli docker ps --format "{{.Image}} {{.Command}}"
@@ -59,7 +59,7 @@ docker:29.8.1-cli "docker-entrypoint.s…"
 
 `docker:29.8.1-cli` is the official image with only the client. Inside it, `docker ps` reached the node's daemon and listed the only running container: itself.
 
-```console
+```console runnable
 $ docker run --rm --use-api-socket docker:29.8.1-cli sh -c "ls -l /var/run/docker.sock; echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls -la /run/secrets/docker"
 srw-rw----    1 root     docker           0 Sep 30 06:34 /var/run/docker.sock
 DOCKER_CONFIG=
@@ -71,7 +71,7 @@ ls: /run/secrets/docker: No such file or directory
 
 What the flag added to the container:
 
-```console
+```console runnable
 $ docker create --name nocreds --use-api-socket docker:29.8.1-cli true
 8f6a5adfc80f49060786ea92939a9c0ebcdd68bbb93ecd43cb42716a5ee71c34
 $ docker inspect --format '{{json .HostConfig.Mounts}}' nocreds
@@ -99,7 +99,7 @@ The source path is fixed (from the source): "hard-code engine socket path until 
 
 The socket is the whole API, with the daemon's privileges:
 
-```console
+```console runnable
 $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock docker:29.8.1-cli docker info --format "{{.Name}} {{.ServerVersion}}"
 node1 29.8.1
 $ docker run --rm --use-api-socket docker:29.8.1-cli docker run --rm -v /:/host alpine:3.22 cat /host/etc/hostname
@@ -113,7 +113,7 @@ node1
 
 Neither a read-only mount nor a non-root user changes that:
 
-```console
+```console runnable
 $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro docker:29.8.1-cli docker run --rm alpine:3.22 echo read-only mount, still allowed
 read-only mount, still allowed
 $ docker run --rm --user 1000 --use-api-socket docker:29.8.1-cli docker ps -q; echo "exit $?"
@@ -132,7 +132,7 @@ exit 0
 
 The CLI copies your registry logins into the container. A client configuration with one login, made up for this lesson (`bGFiLXVzZXI6bGFicGFzcw==` is the base64 of `lab-user:labpass`):
 
-```console
+```console runnable
 $ cat cfg/config.json
 {
   "auths": {
@@ -165,7 +165,7 @@ total 4
 
 (from the source) "Ideally, we'd like to copy the config into a tmpfs but unfortunately, the mounts won't be in place until we start the container. This can leave around the config if the container doesn't get deleted." The CLI creates the container, then copies the file into it with the API's copy endpoint, the one `docker cp` uses. So the file is part of the container's **writable layer**:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
 $ docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' kept
 DOCKER_CONFIG=/run/secrets/docker
@@ -197,7 +197,7 @@ $ docker cp kept:/run/secrets/docker/config.json - | tar -xO
 
 Anything that saves the layer saves the credentials:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
 $ docker commit kept lab/leak | cut -c1-19
 sha256:b180bd756c8a
@@ -216,7 +216,7 @@ kept
 
 `docker commit` turned the writable layer into an image layer, and the image carries the login. Pushed, it hands the password to anyone who can pull it. `docker export` writes it into its tar file too:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
 $ docker export kept | tar -t | grep secrets
 run/secrets/
@@ -236,7 +236,7 @@ caption: "The CLI resolves the credentials before creating the container, bind-m
 
 (from the source) the CLI "resolves auth-config from the current environment": "If a valid "DOCKER_AUTH_CONFIG" env-var is found, and it contains credentials, it's value is used. If no "DOCKER_AUTH_CONFIG" env-var is found, or it does not contain credentials, it attempts to read from the CLI's credentials store." Engine 28.2 added `DOCKER_AUTH_CONFIG` for this flag. It holds the same JSON as `config.json`:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg DOCKER_AUTH_CONFIG="{\"auths\":{\"other.lab.example\":{\"auth\":\"$(printf lab-user:other | base64)\"}}}" docker run --rm --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
 {
 	"auths": {
@@ -266,7 +266,7 @@ exit 125
 
 The credential store includes **credential helpers**. The CLI asks each helper for every login it knows, and writes the answers into the file in plain text. A helper made up for this lesson, which answers `list` and `get` the way real helpers do:
 
-```console
+```console runnable
 $ cat hcfg/config.json helper/bin/docker-credential-lab
 {
   "credsStore": "lab"
@@ -295,7 +295,7 @@ lab-user:kept-in-the-helper
 
 A helper that cannot run fails the whole command:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/hcfg2 docker run --rm --use-api-socket docker:29.8.1-cli true; echo "exit $?"
 docker: resolving credentials failed: resolving credentials failed: error listing credentials - err: exec: "docker-credential-missing": executable file not found in $PATH, out: ``
 
@@ -309,7 +309,7 @@ exit 127
 
 (from the source) "If the DOCKER_CONFIG env var is already present, we assume the client knows what they're doing and don't inject the creds."
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker run --rm --use-api-socket -e DOCKER_CONFIG=/mine docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls /run/secrets/docker 2>&1"
 DOCKER_CONFIG=/mine
 ls: /run/secrets/docker: No such file or directory
@@ -319,7 +319,7 @@ ls: /run/secrets/docker: No such file or directory
 
 ### When the copy fails or cannot be read
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker run --rm --read-only --use-api-socket docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls /run/secrets/docker"; echo "exit $?"
 WARNING: injecting docker config.json into container failed: copying config.json into container failed: Error response from daemon: container rootfs is marked read-only
 DOCKER_CONFIG=/run/secrets/docker
@@ -335,7 +335,7 @@ exit 1
 
 `docker create` copies the file at create time too, so a later `docker start` finds it:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker create --name made --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
 b696ce4e7402b756e56a4f7f9c3e8dac3f790f43cffa2846ec17eb75b47af0ed
 $ docker start -a made; docker rm -v made
@@ -378,7 +378,7 @@ explain: "The CLI copies the file into the writable layer after create, not into
 
 (from the reference) "When `use_api_socket` is set, the container is able to interact with the underlying container engine through the API socket. Your credentials are mounted inside the container so the container acts as a pure delegate for your commands relating to the container engine. Typically, commands ran by container can `pull` and `push` to your registry."
 
-```console
+```console runnable
 $ cat compose.yaml
 name: sock
 services:
@@ -410,7 +410,7 @@ networks:
 
 `config` shows the attribute as written: the mount and the credentials are added later, when containers are created. It must be a boolean:
 
-```console
+```console runnable
 $ docker compose config; echo "exit $?"
 validating /root/lab/sock/proj/compose.yaml: services.tool.use_api_socket must be a boolean
 exit 1
@@ -420,7 +420,7 @@ exit 1
 
 ### What `up` creates
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | grep -c Started
 3
 $ docker inspect --format '{{json .HostConfig.Mounts}}' sock-tool-1
@@ -445,7 +445,7 @@ ls: /var/run/docker.sock: No such file or directory
 
 ### `up` never copies the credentials
 
-```console
+```console runnable
 $ docker compose exec tool sh -c "ls -l /run/secrets/docker; cat /run/secrets/docker/config.json"
 ls: /run/secrets/docker: No such file or directory
 cat: can't open '/run/secrets/docker/config.json': No such file or directory
@@ -471,7 +471,7 @@ The source explains it. Compose turns the attribute into three things (from the 
 
 `up` still resolves the credentials, so a broken helper fails it, while `config` does not read them at all:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/hcfg2 docker compose up -d --force-recreate tool; echo "exit $?"
 resolving credentials failed: error listing credentials - err: exec: "docker-credential-missing": executable file not found in $PATH, out: ``
 exit 1
@@ -481,7 +481,7 @@ exit 0
 
 `docker compose create` followed by `docker compose start` is the same as `up`:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker compose create tool 2>&1 | grep Created; DOCKER_CONFIG=/root/lab/sock/cfg docker compose start tool 2>&1 | grep Started; docker diff sock-tool-1
  Container sock-tool-1 Created 
  Container sock-tool-1 Started 
@@ -493,14 +493,14 @@ A /run/docker.sock
 
 `docker compose run` rewrites the project once and uses it for the whole one-off container, so a broken helper fails it like `up`, and working credentials arrive:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/hcfg2 docker compose run --rm tool true; echo "exit $?"
 resolving credentials failed: error listing credentials - err: exec: "docker-credential-missing": executable file not found in $PATH, out: ``
 exit 1
 ```
 
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker compose run --rm --no-deps tool cat /run/secrets/docker/config.json
  Container sock-tool-run-7463ccd106a9 Creating 
  Container sock-tool-run-7463ccd106a9 Created 
@@ -515,7 +515,7 @@ $ DOCKER_CONFIG=/root/lab/sock/cfg docker compose run --rm --no-deps tool cat /r
 
 Without credentials, `run` still writes a file, with no logins in it:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: sock
 services:
@@ -538,7 +538,7 @@ $ docker compose run --rm tool cat /run/secrets/docker/config.json 2>&1 | grep -
 
 A `read_only` service cannot receive the file, and here Compose fails where the CLI only warned:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/lab/sock/cfg docker compose run --rm locked true; echo "exit $?"
  Container sock-locked-run-c0aaa6d90799 Creating 
  Container sock-locked-run-c0aaa6d90799 Created 

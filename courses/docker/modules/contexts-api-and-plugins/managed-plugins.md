@@ -47,7 +47,7 @@ A **managed plugin** comes from a registry like an image and runs as a container
 
 `vieux/sshfs` is a volume plugin that mounts a directory from another machine over SSH. The daemon runs a plugin with more power than an ordinary container, so installing asks you to agree to what it needs:
 
-```console
+```console runnable
 $ docker plugin install vieux/sshfs
 Plugin "vieux/sshfs" is requesting the following privileges:
  - network: [host]
@@ -67,7 +67,7 @@ Two more install options come up often:
 - `--alias sshfs` gives the plugin a short local name to use as the driver, instead of `vieux/sshfs`.
 - Settings go after the name, such as `sshkey.source=/root/.ssh/` to give the plugin a host directory of SSH keys, or `DEBUG=1`.
 
-```console
+```console runnable
 $ docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/root/.ssh/
 $ docker plugin ls
 ID             NAME           DESCRIPTION               ENABLED
@@ -88,7 +88,7 @@ placeholder: docker plugin install …
 
 A volume plugin is a volume driver. Options go to the plugin, which decides what they mean; sshfs wants `sshcmd`, the remote directory:
 
-```console
+```console runnable
 $ docker volume create -d sshfs -o sshcmd=root@node2:/root/lab/share shared
 shared
 $ docker volume ls
@@ -100,7 +100,7 @@ tok-123
 
 The container sees an ordinary directory. Behind it, the daemon asked the plugin to mount the volume, and the plugin ran `sshfs` inside its own container, whose mounts are shared with the host. The daemon talks to the plugin over HTTP on a socket in `/run/docker/plugins/<plugin id>/`, with calls named for what they do: `Plugin.Activate`, then `VolumeDriver.Create`, `VolumeDriver.Mount`, `VolumeDriver.Unmount` and so on. The names show up in errors:
 
-```console
+```console runnable
 $ docker run --rm -v broken:/data alpine ls /data
 docker: Error response from daemon: error while mounting volume '': VolumeDriver.Mount: sshfs command execute failed: exit status 1 (read: Connection reset by peer
 )
@@ -108,7 +108,7 @@ docker: Error response from daemon: error while mounting volume '': VolumeDriver
 
 `VolumeDriver.Mount:` says the plugin failed, not the daemon; the rest is the plugin's own message. With curl you can make the same calls:
 
-```console
+```console runnable
 $ id=$(docker plugin inspect sshfs -f '{{.Id}}')
 $ curl -s --unix-socket /run/docker/plugins/$id/sshfs.sock -X POST http://localhost/Plugin.Activate
 {"Implements": ["VolumeDriver"]}
@@ -122,7 +122,7 @@ The daemon runs the plugin as a container with the privileges it was granted, an
 
 A driver name the daemon does not know fails at once:
 
-```console
+```console runnable
 $ docker volume create -d nothere x
 Error response from daemon: create x: error looking up volume plugin nothere: plugin "nothere" not found
 ```
@@ -133,7 +133,7 @@ Error response from daemon: create x: error looking up volume plugin nothere: pl
 
 The root filesystem is any image's filesystem, so `docker export` produces it:
 
-```sh
+```sh runnable
 mkdir -p build/rootfs
 printf 'FROM python:3.12-alpine\nCOPY plugin.py /plugin.py\n' > build/Dockerfile
 docker build -t labvol-rootfs build
@@ -233,7 +233,7 @@ The config declares what it is:
 
 `interface.types` is what the daemon routes to it, `interface.socket` is the name it will listen on, `propagatedMount` is the directory whose mounts must escape the plugin's own mount namespace so containers can use them, and `settable` on an environment variable is what `docker plugin set` will later be allowed to change. The capabilities list is **empty** - this plugin needs none, unlike sshfs.
 
-```console
+```console runnable
 $ docker plugin create labvol ./build
 labvol
 $ docker plugin ls
@@ -243,14 +243,14 @@ ID             NAME            DESCRIPTION                                     E
 
 Created, and **not** enabled - a new plugin is not running, and the error says so precisely enough to be useful:
 
-```console
+```console runnable
 $ docker volume create -d labvol v1
 Error response from daemon: create v1: error looking up volume plugin labvol: plugin labvol found but disabled
 ```
 
 Enable it and it is a volume driver like any other:
 
-```console
+```console runnable
 $ docker plugin enable labvol
 labvol
 $ docker volume create -d labvol v1
@@ -265,7 +265,7 @@ $ docker run --rm -v v1:/data alpine:3.22 ls -l /data
 
 The `Mountpoint` is a path inside the **plugin's** filesystem. On the node it lives under the plugin's propagated mount, which is how to find the bytes when something goes wrong:
 
-```console
+```console runnable
 $ ls /var/lib/docker/plugins/$id/propagated-mount/
 v1
 $ cat /var/lib/docker/plugins/$id/propagated-mount/v1/f
@@ -274,7 +274,7 @@ written by a container
 
 ### Three files, and only one of them is a socket
 
-```console
+```console runnable
 $ ls -l /run/docker/plugins/$id/
 prwx------ …-stderr
 prwx------ …-stdout
@@ -285,7 +285,7 @@ srwxr-xr-x labvol.sock
 
 The socket answers the same calls by hand:
 
-```console
+```console runnable
 $ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST http://localhost/Plugin.Activate
 {"Implements": ["VolumeDriver"]}
 $ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST -d '{}' http://localhost/VolumeDriver.List
@@ -317,7 +317,7 @@ With `DEBUG=1`, the plugin logs every call. Creating a volume, using it from one
 
 `docker plugin inspect` shows what a plugin lets you change: environment variables, the sources of its mounts, devices and arguments, each with the part that is `Settable`.
 
-```console
+```console runnable
 $ docker plugin inspect sshfs -f '{{json .Settings.Env}}'
 ["DEBUG=0"]
 $ docker plugin set sshfs DEBUG=1
@@ -328,7 +328,7 @@ Error response from daemon: plugin sshfs:latest is in use
 
 The order that works, on the plugin from the section above, where each step is the thing the previous error was asking for:
 
-```console
+```console runnable
 $ docker plugin disable labvol                       # a container has the volume mounted
 Error response from daemon: plugin labvol:latest is in use
 $ docker rm -f holder && docker plugin disable labvol # the volume still exists
@@ -344,7 +344,7 @@ Error response from daemon: setting "NOPE" not found in the plugin configuration
 
 Removing the container was not enough: **the volume counts as a use even with nothing mounting it**, which is the step people miss. And `rm` distinguishes the two states, which is worth knowing because the messages are one word apart:
 
-```console
+```console runnable
 $ docker plugin rm labvol      # a volume uses it
 Error response from daemon: plugin labvol:latest is in use
 $ docker volume rm v2 && docker plugin rm labvol

@@ -38,7 +38,7 @@ resources:
 
 A **stack** is a group of services, networks, volumes, secrets and configs, deployed together from one Compose file. The file is the kind [[compose]] used, plus a `deploy` section for what only a swarm understands. Two services on an overlay network:
 
-```console
+```console runnable
 $ cd /root/lab/shop && cat compose.yaml && docker stack deploy -c compose.yaml shop
 services:
   web:
@@ -82,7 +82,7 @@ The output:
 
 The commands for stacks:
 
-```console
+```console runnable
 $ sleep 8; docker stack ls; docker stack services shop; docker stack ps shop --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}}'
 NAME      SERVICES
 shop      2
@@ -100,7 +100,7 @@ shop_web.2 node1 Running Running 8 seconds ago
 
 A stack is not an object of its own in the swarm. It is a **label** on everything it created:
 
-```console
+```console runnable
 $ docker network ls --filter label=com.docker.stack.namespace=shop; docker service inspect -f '{{json .Spec.Labels}}' shop_web; docker service inspect -f '{{json .Spec.TaskTemplate.Networks}}' shop_api; docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Labels}}' shop_api
 NETWORK ID     NAME        DRIVER    SCOPE
 yes6acjbx3xx   shop_back   overlay   swarm
@@ -116,7 +116,7 @@ yes6acjbx3xx   shop_back   overlay   swarm
 
 So inside the stack, services find each other by their short names. From a `web` task:
 
-```console
+```console runnable
 $ n=$(docker service ps shop_web -f desired-state=running --format "{{.Node}}" | head -1); echo "web task on $n"; ssh -n $n 'c=$(docker ps -q --filter label=com.docker.swarm.service.name=shop_web | head -1); for h in api shop_api tasks.api tasks.shop_api web; do echo "$h -> $(docker exec $c nslookup -type=a $h 127.0.0.11 | awk "/^Name:/{getline; print \$2}" | tr "\n" " ")"; done'; docker service inspect -f "{{range .Endpoint.VirtualIPs}}{{.Addr}} {{end}}" shop_api shop_web
 web task on node2
 api -> 10.0.1.7
@@ -136,7 +136,7 @@ web -> 10.0.1.2
 
 And a request by the short name:
 
-```console
+```console runnable
 $ n=$(docker service ps shop_web -f desired-state=running --format "{{.Node}}" | head -1); ssh -n $n 'c=$(docker ps -q --filter label=com.docker.swarm.service.name=shop_web | head -1); docker exec $c wget -qO- http://api | grep -E "^(Hostname|IP: 10|RemoteAddr)"'
 Hostname: 72a7fd2ba14d
 IP: 10.0.1.8
@@ -166,7 +166,7 @@ explain: A stack's services join its networks with their name from the file as a
 
 `docker stack config` prints the file after the stack has read it:
 
-```console
+```console runnable
 $ cd /root/lab/shop && docker stack config -c compose.yaml
 version: "3.13"
 services:
@@ -213,7 +213,7 @@ With `--skip-interpolation`, it prints the merged file with variables left as th
 
 To change a stack, run the same `docker stack deploy` again. Deploy the same file, unchanged, and wait this time:
 
-```console
+```console runnable
 $ cd /root/lab/shop && b=$(docker stack ps -q -f desired-state=running shop | sort); docker stack deploy --detach=false -c compose.yaml shop | uniq; a=$(docker stack ps -q -f desired-state=running shop | sort); [ "$b" = "$a" ] && echo 'same tasks as before'
 Updating service shop_web (id: ymndp8j0lrrl6470ku8410fhv)
 Updating service shop_api (id: jkffmnwn2c7xxw7bk1kybh5hh)
@@ -292,7 +292,7 @@ That needs care in the CLI, because the swarm stores images with their digest. F
 
 Now change one value: three `web` replicas.
 
-```console
+```console runnable
 $ cd /root/lab/shop && api=$(docker service ps -q -f desired-state=running shop_api); sed -i 's/replicas: 2/replicas: 3/' compose.yaml && docker stack deploy --detach=false -c compose.yaml shop | uniq; docker stack services shop; [ "$api" = "$(docker service ps -q -f desired-state=running shop_api)" ] && echo 'shop_api task kept'
 Updating service shop_web (id: ymndp8j0lrrl6470ku8410fhv)
 Updating service shop_api (id: jkffmnwn2c7xxw7bk1kybh5hh)
@@ -345,7 +345,7 @@ explain: Deploy always sends every service. The CLI keeps the digest and the for
 
 Like `docker compose`, a stack can be built from several files, later ones overriding earlier ones:
 
-```console
+```console runnable
 $ cd /root/lab/shop && cat prod.yaml && docker stack config -c compose.yaml -c prod.yaml | sed -n "/^  web:/,/^networks:/p" | grep -B1 -A4 "deploy:"; cat compose.yaml prod.yaml | docker stack config -c - | grep -c replicas
 services:
   web:
@@ -370,7 +370,7 @@ yaml: unmarshal errors:
 
 Delete `api` from the file and deploy:
 
-```console
+```console runnable
 $ cd /root/lab/shop && sed -i '/^  api:/,/^$/d' compose.yaml && cat compose.yaml && docker stack deploy -q -c compose.yaml shop 2>/dev/null; docker stack services shop --format '{{.Name}}'; docker stack deploy --prune -c compose.yaml shop 2>/dev/null; docker stack services shop --format '{{.Name}}'
 services:
   web:
@@ -414,7 +414,7 @@ shop_web
 
 A swarm runs images from registries, on many nodes, starts services in any order and names tasks itself. Some Compose keys mean nothing there:
 
-```console
+```console runnable
 $ cd /root/lab/shop && cat bad.yaml && docker stack deploy -c bad.yaml bad 2>&1 | grep -v -e "^Since --detach" -e "^In a future release"; docker service ls --filter label=com.docker.stack.namespace=bad --format "{{.Name}} {{.Replicas}}"; docker service inspect -f "{{json .Spec.TaskTemplate.RestartPolicy}}" bad_web; docker service inspect -f "{{.Spec.TaskTemplate.ContainerSpec.Privileged}}" bad_web; docker stack rm bad
 services:
   web:
@@ -549,7 +549,7 @@ When `deploy.restart_policy` is missing, the converter falls back to the `restar
 
 The **forbidden** keys stop a deploy:
 
-```console
+```console runnable
 $ cd /root/lab/shop && docker stack deploy -c mem.yaml memtest; docker stack config -c mem.yaml
 compose file contains unsupported options:
 
@@ -563,7 +563,7 @@ Configuration contains forbidden properties
 
 And the schema refuses what version 3 does not know:
 
-```console
+```console runnable
 $ cd /root/lab/shop && for f in mem cpus spec; do echo "--- $f.yaml"; docker stack config -c $f.yaml; done
 --- mem.yaml
 Configuration contains forbidden properties
@@ -581,7 +581,7 @@ services.web: additional property 'pull_policy' is not allowed
 
 Variables in the file work as in [[compose]], `${GREETING:-default}` and all, with one big difference:
 
-```console
+```console runnable
 $ cd /root/lab/vars && cat compose.yaml .env app.env && docker stack config -c compose.yaml | sed -n "/environment/,/image/p" && GREETING=from-shell docker stack config -c compose.yaml | sed -n "/environment/,/image/p" && docker compose config | sed -n "/environment/,/image/p"
 services:
   hello:
@@ -629,7 +629,7 @@ COLOR=green
 
 The nodes need the image from a registry (the previous lesson). Compose can build and push it for the stack. Start the registry and push:
 
-```console
+```console runnable
 $ docker service create -d -q --name registry --publish 5000:5000 registry:3 >/dev/null; until wget -qO /dev/null http://127.0.0.1:5000/v2/; do sleep 1; done; cd /root/lab/shop && cat build.yaml web/Dockerfile && docker compose -f build.yaml build --quiet && docker compose -f build.yaml push --quiet && wget -qO- http://127.0.0.1:5000/v2/shop-web/tags/list
 wget: can't connect to remote host (127.0.0.1): Connection refused
 services:
@@ -654,7 +654,7 @@ RUN echo shop v1 > /usr/share/nginx/html/index.html
 
 Deploy the same file as a stack:
 
-```console
+```console runnable
 $ cd /root/lab/shop && docker stack deploy --detach=false -q -c build.yaml app; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' app_web; docker service inspect -f '{{index .Spec.Labels "com.docker.stack.image"}}' app_web; wget -qO- http://node2:8084/
 Ignoring unsupported options: build
 
@@ -673,7 +673,7 @@ shop v1
 
 Now rebuild with different content under the **same** tag, and deploy twice:
 
-```console
+```console runnable
 $ cd /root/lab/shop && sed -i 's/shop v1/shop v2/' web/Dockerfile && docker compose -f build.yaml build --quiet && docker compose -f build.yaml push --quiet && docker stack deploy --detach=false -q --resolve-image changed -c build.yaml app; wget -qO- http://node2:8084/; docker stack deploy --detach=false -q -c build.yaml app; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' app_web; wget -qO- http://node2:8084/
  Image 127.0.0.1:5000/shop-web:1 Building
  Image 127.0.0.1:5000/shop-web:1 Built
@@ -754,7 +754,7 @@ volumes:
   data:
 ```
 
-```console
+```console runnable
 $ cd /root/lab/kit && docker stack deploy --detach=false -q -c compose.yaml kit; docker stack services kit
 Creating network kit_default
 Creating service kit_agent
@@ -777,7 +777,7 @@ pz4g0p3vgwwu   kit_store   global           3/3                    busybox:lates
 
 How each key landed in the service, `agent` first:
 
-```console
+```console runnable
 $ docker service inspect -f '{{json .Spec.Mode}} {{json .Spec.Labels}}' kit_agent; docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Labels}}' kit_agent; docker service inspect -f '{{json .Spec.TaskTemplate.Resources}}' kit_agent; docker service inspect -f '{{json .Spec.TaskTemplate.RestartPolicy}}' kit_agent
 {"Global":{}} {"com.docker.stack.image":"busybox","com.docker.stack.namespace":"kit","com.example.role":"service-label"}
 {"com.docker.stack.namespace":"kit","com.example.role":"container-label"}
@@ -795,7 +795,7 @@ $ docker service inspect -f '{{json .Spec.Mode}} {{json .Spec.Labels}}' kit_agen
 
 Then `db` and `once`:
 
-```console
+```console runnable
 $ docker service inspect -f '{{json .Spec.EndpointSpec}} {{json .Spec.TaskTemplate.Placement}}' kit_db; docker service inspect -f '{{json .Spec.RollbackConfig}}' kit_db; docker service inspect -f '{{json .Spec.Mode}} {{.JobStatus.JobIteration.Index}}' kit_once; docker service ps kit_once --format '{{.Name}} {{.CurrentState}}'
 {"Mode":"dnsrr"} {"Preferences":[{"Spread":{"SpreadDescriptor":"node.labels.zone"}}],"MaxReplicas":1,"Platforms":[{"Architecture":"amd64","OS":"linux"},{"Architecture":"arm64","OS":"linux"},{"OS":"linux"}]}
 {"Parallelism":0,"FailureAction":"pause","Monitor":5000000000,"MaxFailureRatio":0,"Order":"start-first"}
@@ -814,7 +814,7 @@ kit_once.sh44f5f2yzzlu1c4oifevqig6 Complete 15 seconds ago
 
 The third platform is `linux/arm/v7`. node1's image store lists the image's platforms:
 
-```console
+```console runnable
 $ docker image ls --tree traefik/whoami:v1.11
 IMAGE                  ID             DISK USAGE   CONTENT SIZE   EXTRA
 traefik/whoami:v1.11   200689790a0a       10.7MB         2.81MB   U
@@ -885,7 +885,7 @@ func convertDeployMode(mode string, replicas *uint64) (swarm.ServiceMode, error)
 
 `store` mounts the named volume `data`. A `local` volume lives on one node's disk, so each node that runs a task gets its own:
 
-```console
+```console runnable
 $ docker volume ls --filter label=com.docker.stack.namespace=kit; for n in node2 node3; do ssh -n $n docker volume ls -q --filter label=com.docker.stack.namespace=kit; done; docker volume inspect -f '{{json .Labels}}' kit_data
 DRIVER    VOLUME NAME
 local     kit_data
@@ -899,7 +899,7 @@ kit_data
 
 ## Removing a stack
 
-```console
+```console runnable
 $ docker stack rm --detach=false kit; for n in node1 node2 node3; do echo "$n: $(ssh -n $n docker volume ls -q --filter label=com.docker.stack.namespace=kit)"; done; for n in node1 node2 node3; do ssh -n $n docker volume rm kit_data; done
 Removing service kit_agent
 Removing service kit_db
@@ -952,7 +952,7 @@ func waitOnTasks(ctx context.Context, apiClient client.APIClient, namespace stri
 
 So after `docker stack rm`, wait for the containers to be gone on each node (`docker ps --filter label=com.docker.stack.namespace=kit`) before removing volumes. Several stacks go in one command:
 
-```console
+```console runnable
 $ docker stack rm shop app; docker stack ls; docker service rm registry
 Removing service shop_web
 Removing network shop_back

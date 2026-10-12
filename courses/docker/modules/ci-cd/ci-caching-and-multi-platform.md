@@ -47,7 +47,7 @@ The multi-platform module covered the cache backends. In a workflow, two of them
 
 `type=inline` stores the cache inside the image itself, which sounds like it should be enough and is not quite. The difference is sharper than "it only keeps the final stage". Take a two-stage build — a builder stage with two fat `RUN` steps, then a final image that copies one small file out of it — exported both ways, and build it on a **fresh** builder reading each:
 
-```console
+```console runnable
 $ # the default target, the image itself
 inline   default target:  CACHED 4
 cmax     default target:  CACHED 4
@@ -60,7 +60,7 @@ The image comes back fully cached from an inline cache: every step feeding its l
 
 What is on the registry side of each says why:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:inline | jq -c '{mediaType, config: (.config.mediaType // "-"), layers: ((.layers // []) | length)}'
 {"mediaType":"application/vnd.oci.image.index.v1+json","config":"-","layers":0}
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:cmax | jq -c '{mediaType, config: .config.mediaType, layers: (.layers | length)}'
@@ -104,7 +104,7 @@ Both claims are visible in one repository. A two-stage build - a builder stage w
 then a final image that copies a single file out of it - exported `mode=min` and `mode=max` to tags
 beside the image:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc:cache-min | jq -c '{mediaType, config: .config.mediaType, layers: (.layers | length)}'
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","config":"application/vnd.buildkit.cacheconfig.v0","layers":2}
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc:cache-max | jq -c '{mediaType, config: .config.mediaType, layers: (.layers | length)}'
@@ -116,7 +116,7 @@ It is an ordinary image manifest, with a config of its own media type -
 image without knowing anything about BuildKit. The image pushed beside it is a different kind of
 document entirely:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc:1 | jq -c '{mediaType}'
 {"mediaType":"application/vnd.oci.image.index.v1+json"}
 $ curl -s http://localhost:5000/v2/lab/cc/tags/list | jq -c '.tags | sort'
@@ -132,7 +132,7 @@ stage's, which never appear in the final image, so `mode=min` has no reason to k
 
 `image-manifest=true,oci-mediatypes=true` exists because some registries reject the index BuildKit once used for cache by default. On the sandbox's BuildKit 0.33 there is nothing left to fix — the same build exported both ways gives the same document:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:c-default  | jq -r .mediaType
 application/vnd.oci.image.manifest.v1+json
 $ docker buildx imagetools inspect --raw localhost:5000/lab/cc2:c-manifest | jq -r .mediaType
@@ -160,7 +160,7 @@ explain: "Exporting cache is a push. Export only for pushes to your own branches
 A `RUN` that counts the files in its cache mount makes the whole thing visible. On one builder the
 mount persists, which is the behaviour people reasonably extrapolate from:
 
-```console
+```console runnable
 $ # build A, then build B with only the ARG changed so the RUN must execute again
 #5 0.058 BUST=A sees 0 file(s) in the cache mount
 #5 0.047 BUST=B sees 1 file(s) in the cache mount
@@ -169,7 +169,7 @@ $ # build A, then build B with only the ARG changed so the RUN must execute agai
 Now a **fresh** builder with the registry cache available, which is what a CI runner is. The layers
 do come back - so the cache is working - and the mount is still empty:
 
-```console
+```console runnable
 $ # repeat of build B, unchanged, on a new builder reading cache-max
 CACHED steps: 1
 $ # and with the ARG busted, so the RUN runs and reports what it sees
@@ -256,7 +256,7 @@ GitHub has arm64 runners, `ubuntu-24.04-arm`, beside the amd64 ones. Each job bu
 
 The failure this avoids takes two commands to see. One job pushes the tag, then the other does:
 
-```console
+```console runnable
 $ docker buildx build --platform linux/arm64 -t localhost:5000/lab/multi:1 --push .
 $ docker buildx imagetools inspect localhost:5000/lab/multi:1
 Name:      localhost:5000/lab/multi:1
@@ -273,7 +273,7 @@ One platform, then the other platform. Not both: a tag is one pointer, and the s
 
 Pushed by digest, neither job writes a tag at all:
 
-```console
+```console runnable
 $ docker buildx build --platform linux/arm64 --output type=image,name=localhost:5000/lab/pbd,push-by-digest=true,name-canonical=true,push=true .
 arm64  job pushed sha256:0b08778169c0c214c762d3be985a7c4befff88adb7bef5bd2d9cc1294ad18a4b
 amd64  job pushed sha256:63e0f4f87b11522d3c5c45318ed2c20f4bf02ad7ff4027c03e5062c63832745c
@@ -283,7 +283,7 @@ null
 
 `null`, not an empty list: the repository has manifests and no tags whatsoever. Then one command makes the index the tag will point at:
 
-```console
+```console runnable
 $ docker buildx imagetools create -t localhost:5000/lab/pbd:1 localhost:5000/lab/pbd@$ARM64 localhost:5000/lab/pbd@$AMD64
 #1 0.006 pushing sha256:161b48f69ea10795d6b7d4fc4d34a938099e3f89be38e4ad3913b6279cbd78e0 to localhost:5000/lab/pbd:1
 #1 DONE 0.0s
@@ -298,7 +298,7 @@ unknown/unknown application/vnd.oci.image.manifest.v1+json
 
 One thing to know before writing this workflow: the technique needs a builder that is not the default one.
 
-```console
+```console runnable
 $ docker buildx build --platform linux/arm64 --output type=image,name=localhost:5000/lab/pbd,push-by-digest=true,name-canonical=true,push=true .
 ERROR: failed to build: push-by-digest is currently not implemented for docker driver, please create a new builder instance
 ```
@@ -402,7 +402,7 @@ jobs:
 
 act has no GitHub cache service, so the exercise keeps its cache in the registry. Each act run creates a fresh builder, as a hosted runner does, so a second run is fast only if the cache came back from the registry:
 
-```console
+```console runnable
 $ act push > first.log 2>&1 && act push > second.log 2>&1
 $ grep -c CACHED first.log second.log
 first.log:0

@@ -44,7 +44,7 @@ The previous lesson stopped a **worker**: after about 15 seconds without a heart
 
 ## Three managers
 
-```console
+```console runnable
 $ docker node promote node2 node3; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; docker node ls; docker node inspect -f '{{.Description.Hostname}} {{json .ManagerStatus}}' node1 node2 node3; docker info 2>/dev/null | sed -n '/^ Swarm:/,/^ Runtimes:/p' | grep -v -e '^ Runtimes:' -e 'NodeID' -e 'ClusterID'
 Node node2 promoted to a manager in the swarm.
 Node node3 promoted to a manager in the swarm.
@@ -132,7 +132,7 @@ Between 10 and 19 ticks, so 10 to 19 seconds.
 
 Stop node1, the leader, and watch from node2:
 
-```console
+```console runnable
 $ docker service create --detach=false -q --name web --replicas 3 --replicas-max-per-node 1 --publish 8080:80 nginx:alpine >/dev/null; docker service ps -f desired-state=running --format '{{.Name}} {{.Node}}' web; s=$(date +%s); sandbox-dockerd stop; echo "node1's engine stopped after $(($(date +%s)-s)) s"; until ssh -n node2 "docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'" 2>/dev/null | grep -q -e 'node2 Leader' -e 'node3 Leader'; do sleep 0.5; done; echo "a new leader after $(($(date +%s)-s)) s"; ssh -n node2 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'"
 web.1 node2
 web.2 node3
@@ -161,7 +161,7 @@ From the dispatcher, which starts on the new leader (swarmkit `manager/dispatche
 
 Start node1 again:
 
-```console
+```console runnable
 $ sandbox-dockerd start >/dev/null; until [ "$(docker node inspect -f '{{.ManagerStatus.Reachability}}' self 2>/dev/null)" = reachable ]; do sleep 1; done; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker info -f '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}} {{.Swarm.Managers}}'
 node1 Ready Reachable
 node2 Ready Reachable
@@ -229,7 +229,7 @@ explain: "The majority of 4 is 3, so the fourth manager adds a machine that can 
 
 With three managers, stopping two leaves one, and one of three is not a majority. node3 is the leader now; stop node2 and node3:
 
-```console
+```console runnable
 $ docker service ps -f desired-state=running --format '{{.Name}} {{.Node}}' web; s=$(date +%s); ssh -n node2 sandbox-dockerd stop; ssh -n node3 sandbox-dockerd stop; echo "node2 and node3 stopped after $(($(date +%s)-s)) s"; until ! docker node ls >/dev/null 2>&1; do sleep 0.5; done; echo "no leader after $(($(date +%s)-s)) s"; docker node ls; docker service scale web=5; docker info -f '{{.Swarm.LocalNodeState}} {{.Swarm.ControlAvailable}} {{.Swarm.Error}}'
 web.1 node2
 web.2 node3
@@ -294,7 +294,7 @@ func (n *Node) LeaderConn(ctx context.Context) (*grpc.ClientConn, error) {
 
 What still works, and what does not:
 
-```console
+```console runnable
 $ docker ps --format '{{.Names}} {{.Status}}' | sed 's/\.[a-z0-9]\{25\} / /'; wget -qO- -T 3 http://node1:8080 | grep -o '<title>.*</title>'; docker kill $(docker ps -q -f label=com.docker.swarm.service.name=web) >/dev/null; sleep 20; docker ps -a --format '{{.Names}} {{.Status}}' -f label=com.docker.swarm.service.name=web | sed 's/\.[a-z0-9]\{25\} / /'; wget -qO- -T 3 http://node1:8080 || echo "wget exit $?"
 web.3 Up 26 seconds
 <title>Welcome to nginx!</title>
@@ -315,7 +315,7 @@ From the admin guide:
 
 Bring one manager back:
 
-```console
+```console runnable
 $ s=$(date +%s); ssh -n node2 sandbox-dockerd start >/dev/null; until docker node ls >/dev/null 2>&1; do sleep 0.5; done; echo "quorum back $(($(date +%s)-s)) s after starting node2"; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; sleep 15; docker service ps --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}}' web | head -6
 quorum back 20 s after starting node2
 node1 Unknown Leader
@@ -341,7 +341,7 @@ The first choice is always to bring the managers back. Once a majority is online
 
 A network failure is not a stopped engine: the manager keeps running, alone. Drop node3's traffic on port 2377 with `iptables` in node3's network namespace, both ways:
 
-```console
+```console runnable
 $ ssh -n node3 sandbox-dockerd start >/dev/null; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; ssh -n node3 'iptables -I INPUT -p tcp --dport 2377 -j DROP; iptables -I OUTPUT -p tcp --dport 2377 -j DROP'; s=$(date +%s); until ! ssh -n node3 docker node ls >/dev/null 2>&1; do sleep 0.5; done; echo "node3 alone after $(($(date +%s)-s)) s"; ssh -n node3 docker node ls; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker service create -d -q --name during busybox sleep infinity >/dev/null && echo 'node1 and node2 created a service'
 node1 Ready Leader
 node2 Ready Reachable
@@ -362,7 +362,7 @@ node1 and node2 created a service
 
 Remove the rules:
 
-```console
+```console runnable
 $ ssh -n node3 'iptables -D INPUT -p tcp --dport 2377 -j DROP; iptables -D OUTPUT -p tcp --dport 2377 -j DROP'; s=$(date +%s); until ssh -n node3 docker service ls --format '{{.Name}}' 2>/dev/null | grep -q during; do sleep 0.5; done; echo "node3 caught up after $(($(date +%s)-s)) s"; ssh -n node3 "docker service ls --format '{{.Name}} {{.Replicas}}'"; ssh -n node3 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'"; docker service rm during >/dev/null
 node3 caught up after 28 s
 during 1/1
@@ -378,7 +378,7 @@ node3 Down Reachable
 
 The same heal in a second run, watched from node1 this time, every 2 seconds:
 
-```console
+```console runnable
 $ docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; ssh -n node3 'iptables -I INPUT -p tcp --dport 2377 -j DROP; iptables -I OUTPUT -p tcp --dport 2377 -j DROP'; until ! ssh -n node3 docker node ls >/dev/null 2>&1; do sleep 0.5; done; sleep 20; ssh -n node3 'iptables -D INPUT -p tcp --dport 2377 -j DROP; iptables -D OUTPUT -p tcp --dport 2377 -j DROP'; for i in 1 2 3 4 5 6 7 8; do sleep 2; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}' 2>&1 | tr '\n' ' '; echo; done | uniq; docker node inspect -f '{{.Description.Hostname}}: {{.Status.Message}}' node1 node2
 node1 Ready Leader
 node2 Ready Reachable
@@ -399,7 +399,7 @@ The admin guide's rule for odd numbers comes from this: "Having an odd number of
 
 The swarm refuses a demotion that would leave too few reachable managers. node3 is stopped; then demote:
 
-```console
+```console runnable
 $ ssh -n node3 sandbox-dockerd stop; until [ "$(docker node inspect -f '{{.ManagerStatus.Reachability}}' node3)" = unreachable ]; do sleep 1; done; docker node demote node2; docker node demote node3; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; ssh -n node2 sandbox-dockerd stop; sleep 15; docker node ls
 Error response from daemon: rpc error: code = FailedPrecondition desc = can't remove member from the raft: this would result in a loss of quorum
 Manager node3 demoted in the swarm.
@@ -453,7 +453,7 @@ So with a manager down, demote **that** one, never a healthy one.
 
 If the lost managers are gone for good, a surviving manager can start over from its own copy of the state. Three managers again, a secret created, then node2 and node3 stopped:
 
-```console
+```console runnable
 $ ssh -n node2 sandbox-dockerd start >/dev/null; ssh -n node3 sandbox-dockerd start >/dev/null; until docker node ls >/dev/null 2>&1; do sleep 1; done; docker node promote node3 >/dev/null; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker secret create kept - <<< labpass >/dev/null; for n in node2 node3; do ssh -n $n sandbox-dockerd stop; done; until ! docker node ls >/dev/null 2>&1; do sleep 1; done; docker node ls
 node1 Ready Leader
 node2 Ready Reachable
@@ -466,7 +466,7 @@ Error response from daemon: rpc error: code = Unknown desc = The swarm does not 
 
 Now force a new cluster on node1:
 
-```console
+```console runnable
 $ s=$(date +%s); docker swarm init --force-new-cluster; echo "took $(($(date +%s)-s)) s"; docker node ls --format '{{.Hostname}} {{.Status}} {{.Availability}} {{.ManagerStatus}}'; docker info -f 'managers={{.Swarm.Managers}} nodes={{.Swarm.Nodes}}'; docker service ls --format '{{.Name}} {{.Replicas}}'; docker secret ls --format '{{.Name}}'
 Swarm initialized: current node (gjfw75024ko5rx5c1huhjab27) is now a manager.
 
@@ -503,7 +503,7 @@ From the docs:
 
 Start node2 and node3:
 
-```console
+```console runnable
 $ s=$(date +%s); for n in node2 node3; do ssh -n $n sandbox-dockerd start >/dev/null; done; for i in $(seq 90); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; echo "after $(($(date +%s)-s)) s:"; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; sleep 10; docker service ls --format '{{.Name}} {{.Replicas}}'
 after 67 s:
 node1 Ready Leader

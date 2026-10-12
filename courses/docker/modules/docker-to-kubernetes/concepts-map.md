@@ -176,7 +176,7 @@ explain: "To change only the arguments, set `args: [\"--port\", \"9090\"]`."
 
 A published port is a Service:
 
-```console
+```console runnable
 $ kubectl create service clusterip web --tcp=80:8080 --dry-run=client -o yaml
 apiVersion: v1
 kind: Service
@@ -203,7 +203,7 @@ status:
 
 `environment:` becomes a ConfigMap:
 
-```console
+```console runnable
 $ kubectl create configmap web-config --from-literal=GREETING=hello --from-literal=MODE=prod --dry-run=client -o yaml
 apiVersion: v1
 data:
@@ -216,7 +216,7 @@ metadata:
 
 A Docker secret becomes a Secret, and the difference from a ConfigMap is thinner than the name suggests:
 
-```console
+```console runnable
 $ kubectl create secret generic db-auth --from-literal=password=labpass --dry-run=client -o yaml
 apiVersion: v1
 data:
@@ -232,7 +232,7 @@ The value is base64, which is an encoding and not encryption — anyone who can 
 
 A one-off `docker run` that exits becomes a Job:
 
-```console
+```console runnable
 $ kubectl create job migrate --image=lab/hello:1 --dry-run=client -o yaml -- /bin/sh -c "echo migrating"
 apiVersion: batch/v1
 kind: Job
@@ -260,7 +260,7 @@ status: {}
 
 Two neighbouring commands look like they should work without a cluster and do not:
 
-```console
+```console runnable
 $ kubectl run web --image=lab/hello:1 --port=8080 --dry-run=client -o yaml
 E1008 11:40:09.914478 2575264 memcache.go:265] "Unhandled Error" err="couldn't get current server API group list: Get \"http://localhost:8080/api?timeout=32s\": dial tcp [::1]:8080: connect: connection refused"
 The connection to the server localhost:8080 was refused - did you specify the right host or port?
@@ -293,7 +293,7 @@ pattern: '^kubectl logs (-f|--follow) (deploy|deployment)/api$'
 
 `kubectl create` can write manifests without a cluster: with `--dry-run=client -o yaml` it prints the object it would have sent. That is enough to practise the map.
 
-```console
+```console runnable
 $ kubectl create deployment web --image=lab/hello:1 --replicas=3 --port=8080 --dry-run=client -o yaml
 apiVersion: apps/v1
 kind: Deployment

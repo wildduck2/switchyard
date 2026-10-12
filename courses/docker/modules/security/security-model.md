@@ -107,12 +107,12 @@ Mount, network, time, UTS, PID and IPC: six. `WithNamespaces` in `daemon/oci_lin
 
 ### A container's namespaces
 
-```console
+```console runnable
 $ docker run -d --name ns1 busybox sleep 1d
 45c618cd00383434cdba03ab593d58cd27625f8151b8931dfcf7a71961074fc7
 ```
 
-```console
+```console runnable
 $ docker run -d --name ns1 busybox sleep 1d >/dev/null; PID=$(docker inspect -f '{{.State.Pid}}' ns1); ls -l /proc/$PID/ns | awk 'NR>1 {print $9, $10, $11}'
 cgroup -> cgroup:[4026533514]
 ipc -> ipc:[4026533512]
@@ -128,7 +128,7 @@ uts -> uts:[4026533511]
 
 `docker inspect -f '{{.State.Pid}}'` gives the PID of the container's first process **as the node sees it**. `/proc/PID/ns` holds one link per namespace: the kind and a number, the namespace's inode, which identifies it. (`pid_for_children` and `time_for_children` are where that process's future children go: the same here.)
 
-```console
+```console runnable
 $ PID=$(docker inspect -f '{{.State.Pid}}' ns1); for n in cgroup ipc mnt net pid time user uts; do a=$(readlink /proc/self/ns/$n); b=$(readlink /proc/$PID/ns/$n); [ "$a" = "$b" ] && s=shared || s=own; printf '%-7s %-22s %-22s %s\n' $n $a $b $s; done
 cgroup  cgroup:[4026533377]    cgroup:[4026533514]    own
 ipc     ipc:[4026533375]       ipc:[4026533512]       own
@@ -144,7 +144,7 @@ The same links compared with the node's own shell (`/proc/self`): the second col
 
 ### PID: its own process tree
 
-```console
+```console runnable
 $ docker exec ns1 ps
 PID   USER     TIME  COMMAND
     1 root      0:00 sleep 1d
@@ -153,7 +153,7 @@ PID   USER     TIME  COMMAND
 
 Inside, `ps` sees two processes: `sleep 1d` as **PID 1**, and `ps` itself. Nothing of the node.
 
-```console
+```console runnable
 $ PID=$(docker inspect -f '{{.State.Pid}}' ns1); grep -E '^(Name|NSpid|Uid|Gid|CapEff)' /proc/$PID/status
 Name:	sleep
 Uid:	0	0	0	0
@@ -164,14 +164,14 @@ CapEff:	00000000a80425fb
 
 The node sees the same process through `/proc/21841/status`. `NSpid: 21841	1` lists its PID in each PID namespace it belongs to, from the outermost: 21841 on the node, 1 in the container. `Uid` and `Gid` are four zeros each (real, effective, saved, filesystem): root. `CapEff` is the default fourteen (*Capabilities and privileges*).
 
-```console
+```console runnable
 $ ps -o pid,user,args | grep '[s]leep 1d'
 21841 root     sleep 1d
 ```
 
 The node's `ps`: PID 21841, user `root`, `sleep 1d`. A container's processes are ordinary processes of the host, visible, signalable and traceable by the host's root. (The brackets in `[s]leep` keep `grep` from matching its own command line.)
 
-```console
+```console runnable
 $ docker run --rm --pid host busybox sh -c 'ps | wc -l; ps | grep -c dockerd'
 17
 7
@@ -181,7 +181,7 @@ $ docker run --rm --pid host busybox sh -c 'ps | wc -l; ps | grep -c dockerd'
 
 ### UTS and network
 
-```console
+```console runnable
 $ docker exec ns1 hostname; hostname; docker exec ns1 ip -br addr 2>/dev/null || docker exec ns1 ip addr | grep -E '^[0-9]|inet '
 45c618cd0038
 node1
@@ -204,7 +204,7 @@ The container's hostname is its short ID, `45c618cd0038`; the node's is `node1`.
 
 ### Sharing the host's namespaces
 
-```console
+```console runnable
 $ docker run -d --name hostns --pid host --network host --uts host --ipc host busybox sleep 1d >/dev/null; PID=$(docker inspect -f '{{.State.Pid}}' hostns); for n in cgroup ipc mnt net pid time user uts; do a=$(readlink /proc/self/ns/$n); b=$(readlink /proc/$PID/ns/$n); [ "$a" = "$b" ] && s=shared || s=own; printf '%-7s %s\n' $n $s; done
 cgroup  own
 ipc     shared
@@ -218,7 +218,7 @@ uts     shared
 
 `--pid host --network host --uts host --ipc host`: those four are now shared with the node. The mount namespace stays the container's own (its own root filesystem), and so does the cgroup namespace (`--cgroupns host` would share it).
 
-```console
+```console runnable
 $ docker exec hostns sh -c 'hostname; ps | grep -c .; ip addr | grep -c "^[0-9]"'; ip addr | grep -c '^[0-9]'
 node1
 37
@@ -230,7 +230,7 @@ The container's `hostname` is `node1`, it counts the node's 37 processes, and it
 
 ### Cgroup namespace
 
-```console
+```console runnable
 $ docker exec ns1 cat /proc/1/cgroup; PID=$(docker inspect -f '{{.State.Pid}}' ns1); cat /proc/$PID/cgroup
 0::/
 0::/docker/45c618cd00383434cdba03ab593d58cd27625f8151b8931dfcf7a71961074fc7
@@ -240,7 +240,7 @@ Inside, `/proc/1/cgroup` says `0::/`: the container's cgroup looks like the root
 
 ## One kernel for everyone
 
-```console
+```console runnable
 $ uname -r; docker run --rm busybox uname -r; docker run --rm alpine:3.22 uname -r
 6.12.76-linuxkit
 6.12.76-linuxkit
@@ -251,7 +251,7 @@ The node, a `busybox` container and an `alpine:3.22` container report the same k
 
 ## Root in a container is root
 
-```console
+```console runnable
 $ docker run --rm busybox id; docker run --rm -v /root/lab/sm:/data busybox sh -c 'echo from-container > /data/made-by-root'; ls -ln /root/lab/sm/made-by-root
 uid=0(root) gid=0(root) groups=0(root),10(wheel)
 -rw-r--r--    1 0        0               15 Oct  5 01:30 /root/lab/sm/made-by-root
@@ -272,7 +272,7 @@ Both are in [[engine-hardening]], with their limits. Without either, the rule is
 
 Each container gets a folder of the host's cgroup tree, `/docker/ID` on this node, as shown above, and every limit is a file in it.
 
-```console
+```console runnable
 $ docker exec ns1 sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max'
 max
 max
@@ -281,7 +281,7 @@ max 100000
 
 The catch: **a container has no limits unless you set them**. `memory.max`, `pids.max` and the quota of `cpu.max` all say `max`. A default container can use all the memory and CPU of the host and start processes until the host's own limit. The cgroup only counts; *Memory, CPU, and PID limits* sets the numbers.
 
-```console
+```console runnable
 $ docker run -d --name forky --pids-limit 20 busybox sleep 1d >/dev/null; docker exec forky sh -c 'for i in $(seq 1 30); do sleep 300 & done; echo all started'; echo "exit $?"
 sh: line 0: can't fork: Resource temporarily unavailable
 exit 2
@@ -289,7 +289,7 @@ exit 2
 
 A container with `--pids-limit 20`, and a shell in it trying to start 30 `sleep`s. The kernel refused the fork once the cgroup held 20 processes: `can't fork: Resource temporarily unavailable`, and the shell gave up with status 2 before `echo all started`.
 
-```console
+```console runnable
 $ docker exec forky cat /sys/fs/cgroup/pids.max /sys/fs/cgroup/pids.current /sys/fs/cgroup/pids.events; docker inspect -f '{{.HostConfig.PidsLimit}}' forky; docker stats --no-stream --format '{{.Name}} {{.PIDs}}' forky
 OCI runtime exec failed: exec failed: unable to start container process: error executing setns process: exit status 1; runc init error(s): nsexec-0[24164]: unable to spawn stage-1: Resource temporarily unavailable
 20
@@ -298,7 +298,7 @@ forky 19
 
 `docker exec` itself can't start a process in it any more: runc's `unable to spawn stage-1: Resource temporarily unavailable`. `HostConfig.PidsLimit` is `20`, and `docker stats` counts 19 processes:
 
-```console
+```console runnable
 $ docker top forky -o pid,args | awk 'NR>1 {print $2, $3}' | sort | uniq -c
       1 sleep 1d
      18 sleep 300
@@ -306,7 +306,7 @@ $ docker top forky -o pid,args | awk 'NR>1 {print $2, $3}' | sort | uniq -c
 
 `docker top` lists them: `sleep 1d` and 18 `sleep 300`s; the shell that started them has exited. One slot is free, but runc's exec forks helper processes inside the container's cgroup before it runs the command (`stage-1` in the error), and that needs more than one.
 
-```console
+```console runnable
 $ docker exec forky echo hello; echo "exit $?"
 OCI runtime exec failed: exec failed: unable to start container process: error executing setns process: exit status 1; runc init error(s): nsexec-0[24206]: unable to spawn stage-1: Resource temporarily unavailable
 exit 128
@@ -314,7 +314,7 @@ exit 128
 
 Any `docker exec` fails the same way, with status 128.
 
-```console
+```console runnable
 $ docker rm -f forky
 forky
 ```
@@ -327,7 +327,7 @@ forky
 
 The reason is the API itself: "Docker allows you to share a directory between the Docker host and a guest container; and it allows you to do so without limiting the access rights of the container. This means that you can start a container where the `/host` directory is the `/` directory on your host; and the container can alter your host filesystem without any restriction" (from the docs).
 
-```console
+```console runnable
 $ docker run --rm -v /:/host busybox chroot /host sh -c 'id; hostname; cat /etc/hostname; ls /root/lab'
 uid=0(root) gid=0(root) groups=0(root),10(wheel)
 604484506dd4
@@ -337,7 +337,7 @@ sm
 
 `-v /:/host` mounts the node's whole filesystem at `/host`, and `chroot /host` makes it the root directory. The shell is now `uid=0` in the node's files: `/etc/hostname` says `node1`, and `/root/lab` is the node's. `hostname` still prints the container's ID: chroot changes the files a process sees, not its namespaces.
 
-```console
+```console runnable
 $ docker run --rm -v /:/host busybox sh -c 'echo planted-by-a-container > /host/root/lab/sm/planted'; ls -l /root/lab/sm/planted; cat /root/lab/sm/planted
 -rw-r--r--    1 root     root            23 Oct  5 01:31 /root/lab/sm/planted
 planted-by-a-container
@@ -352,7 +352,7 @@ Writing works too: a file planted from a container appears on the node, owned by
 
 "the REST API endpoint (used by the Docker CLI to communicate with the Docker daemon) changed in Docker 0.5.2, and now uses a Unix socket instead of a TCP socket bound on 127.0.0.1... You can then use traditional Unix permission checks to limit access to the control socket" (from the docs).
 
-```console
+```console runnable
 $ ls -l /var/run/docker.sock; grep '^docker:' /etc/group
 srw-rw----    1 root     docker           0 Oct  5 01:30 /var/run/docker.sock
 docker:x:2375:
@@ -364,7 +364,7 @@ The socket belongs to `root` and the group `docker`, mode `rw-rw----`: root and 
 
 Mounting the socket into a container hands that container the daemon:
 
-```console
+```console runnable
 $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock docker:cli docker ps --format '{{.Names}} {{.Image}}'
 relaxed_grothendieck docker:cli
 forky busybox
@@ -372,28 +372,28 @@ forky busybox
 
 A `docker:cli` container with the socket lists the containers of the node, including itself (`relaxed_grothendieck`).
 
-```console
+```console runnable
 $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock docker:cli docker run --rm -v /:/host busybox cat /host/etc/hostname
 node1
 ```
 
 And it starts a new container with the node's `/` mounted, reading the node's `/etc/hostname`. Whatever runs in a container that holds the socket is root on the host.
 
-```console
+```console runnable
 $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro docker:cli docker run --rm busybox echo created through a read-only mount
 created through a read-only mount
 ```
 
 `:ro` doesn't help: the container still created and ran a new one. A read-only mount stops writes to the socket **file**, not connections through it. The Engine API has no read-only mode on this socket.
 
-```console
+```console runnable
 $ docker run --rm --user 1000 -v /var/run/docker.sock:/var/run/docker.sock docker:cli docker ps 2>&1 | tail -1
 permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
 ```
 
 What does stop it is the socket's permissions, for a non-root user: user 1000 got `permission denied while trying to connect to the docker API`.
 
-```console
+```console runnable
 $ docker run --rm --user 1000 --group-add $(stat -c %g /var/run/docker.sock) -v /var/run/docker.sock:/var/run/docker.sock docker:cli sh -c 'id; docker ps --format {{.Names}}'
 uid=1000 gid=0(root) groups=0(root),2375(docker)
 trusting_ellis
@@ -410,7 +410,7 @@ Until the container adds the socket's group, `2375(docker)`, with `--group-add`:
 
 "The daemon is also potentially vulnerable to other inputs, such as image loading from either disk with `docker load`, or from the network with `docker pull`" (from the docs). Two defences the docs name: images are extracted in a separate, chrooted process, and "all images are stored and accessed by the cryptographic checksums of their contents":
 
-```console
+```console runnable
 $ docker image inspect busybox -f '{{.Id}}'; docker image inspect busybox -f '{{json .RepoDigests}}'
 sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
 ["busybox@sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e"]
@@ -439,7 +439,7 @@ What Docker does **not** do by default: run as a non-root user, make the root fi
 
 "Capabilities are just one of the many security features provided by modern Linux kernels. It is also possible to leverage existing, well-known systems like TOMOYO, AppArmor, SELinux, GRSEC, etc. with Docker" (from the docs).
 
-```console
+```console runnable
 $ docker info -f '{{json .SecurityOptions}}'; docker info -f 'cgroup {{.CgroupVersion}} driver {{.CgroupDriver}}'
 ["name=seccomp,profile=builtin","name=cgroupns"]
 cgroup 2 driver cgroupfs
@@ -447,7 +447,7 @@ cgroup 2 driver cgroupfs
 
 The daemon reports what it applies: `name=seccomp,profile=builtin`, the built-in seccomp profile for every container, and `name=cgroupns`, a private cgroup namespace by default. This node runs cgroup v2 with the `cgroupfs` driver. On hosts with AppArmor, such as Ubuntu and Debian, the list also has `name=apparmor`; with SELinux and a daemon started with `selinux-enabled`, `name=selinux`; and `name=userns`, `name=rootless` or `name=no-new-privileges` when the daemon is configured that way (*Capabilities and privileges* shows the last one).
 
-```console
+```console runnable
 $ cat /sys/kernel/security/lsm; echo
 capability,bpf,landlock
 ```

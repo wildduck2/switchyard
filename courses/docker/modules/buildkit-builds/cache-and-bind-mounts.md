@@ -125,7 +125,7 @@ Its options (from the reference):
 
 The smallest way to see a cache mount persist is a step that appends a line to a file in the mount and counts the lines. `BUST` is a build argument whose only job is to change the step, so it runs again:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ARG BUST
@@ -145,7 +145,7 @@ $ docker run --rm cachemount cat /runs-count
 
 Build again with the same `BUST`:
 
-```console
+```console runnable
 $ docker build --progress=plain --build-arg BUST=2 -t cachemount . 2>&1 | grep -E '^#[0-9]+ \[|CACHED'
 #1 [internal] load build definition from Dockerfile
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -167,7 +167,7 @@ ls: /cache: No such file or directory
 
 The cache lives on the builder, as a build cache record. `docker buildx du` lists build cache records, and `--filter type=exec.cachemount` keeps only cache mounts:
 
-```console
+```console runnable
 $ docker buildx du --filter type=exec.cachemount
 ID                           RECLAIMABLE   SIZE      LAST ACCESSED
 7s2ifzogi8qimdnfgeroq3lcm*   true          8.192kB   1 second ago
@@ -194,7 +194,7 @@ Type:         exec.cachemount
 
 `docker system df` counts cache mounts in its `Build Cache` row, together with the layer cache:
 
-```console
+```console runnable
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          1         0         13.34MB   13.34MB (99%)
@@ -219,7 +219,7 @@ explain: Cache mounts persist on the builder as `exec.cachemount` records and ne
 
 Here pip installs `requests` with its download cache in a cache mount. `/root/.cache/pip` is where pip keeps downloads when it runs as root:
 
-```console
+```console runnable
 $ cat requirements.txt Dockerfile
 requests==2.32.3
 FROM python:3.12-alpine
@@ -250,7 +250,7 @@ The cache was empty, so every package and its metadata say **Downloading**. The 
 
 Building again with nothing changed does not even run pip, because the layer cache matches:
 
-```console
+```console runnable
 $ docker build --progress=plain -t pipcache . 2>&1 | grep -E "^#8 "
 #8 [stage-0 4/4] RUN --mount=type=cache,target=/root/.cache/pip     pip install -r requirements.txt
 #8 CACHED
@@ -258,7 +258,7 @@ $ docker build --progress=plain -t pipcache . 2>&1 | grep -E "^#8 "
 
 The cache mount matters when the step *has* to run again. Add two packages, which changes `requirements.txt`, so the `COPY` and everything after it rerun:
 
-```console
+```console runnable
 $ cat requirements.txt
 requests==2.32.3
 idna==3.10
@@ -291,7 +291,7 @@ $ docker build --progress=plain -t pipcache . 2>&1 | grep -E "^#8 [0-9]" | grep 
 
 The cache is not in the image. Without the mount, it is:
 
-```console
+```console runnable
 $ docker run --rm pipcache sh -c 'ls /root/.cache/pip 2>&1; pip list 2>/dev/null | grep -iE "^(requests|six|idna) "'
 ls: /root/.cache/pip: No such file or directory
 idna               3.10
@@ -312,7 +312,7 @@ pipcache 97MB
 
 Without the mount, pip's 1.5 MB of downloads became part of a layer, and the image is 2.6 MB bigger. With the mount you no longer need `--no-cache-dir` or a cleanup command. The builder keeps the cache instead, and `du` shows it:
 
-```console
+```console runnable
 $ docker buildx du --verbose --filter type=exec.cachemount | grep -E "^(Description|Size)"
 Size:         1.708MB
 Description:  cached mount /root/.cache/pip from exec /bin/sh -c pip install -r requirements.txt with id "//root/.cache/pip"
@@ -343,7 +343,7 @@ These paths are for the root user. A step that runs as another user uses that us
 
 Debian and Ubuntu images ship a file that makes apt delete every package it downloads:
 
-```console
+```console runnable
 $ docker run --rm debian:trixie-slim cat /etc/apt/apt.conf.d/docker-clean
 …
 # Ideally, these would just be invoking "apt-get clean", but in our testing,
@@ -363,7 +363,7 @@ Dir::Cache::srcpkgcache "";
 
 That is right for a normal layer, but it empties a cache mount. Here is a Dockerfile with the cache mounts but nothing else changed, followed by a second Dockerfile that only lists the cached archive folder:
 
-```console
+```console runnable
 $ cat Dockerfile.naive
 FROM debian:trixie-slim
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -398,7 +398,7 @@ partial
 
 The reference's recipe deletes `docker-clean` and tells apt to keep what it downloads:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM debian:trixie-slim
 RUN rm -f /etc/apt/apt.conf.d/docker-clean; \
@@ -441,7 +441,7 @@ $ docker build --progress=plain --build-arg BUST=2 -t aptcache . 2>&1 | grep -E 
 
 Removing `docker-clean` also turns `pkgcache.bin` and `srcpkgcache.bin` back on. Those two files are why this cache is bigger than the packages in it:
 
-```console
+```console runnable
 $ cat Dockerfile.sizes
 FROM debian:trixie-slim
 ARG BUST
@@ -455,7 +455,7 @@ $ docker build --progress=plain --build-arg BUST=$RANDOM -f Dockerfile.sizes . 2
 
 All of it stays on the builder. In the image, `/var/lib/apt/lists` is an empty folder and `/var/cache/apt/archives` does not exist:
 
-```console
+```console runnable
 $ docker run --rm aptcache sh -c "ls /var/cache/apt/archives /var/lib/apt/lists | head; jq --version"
 ls: cannot access '/var/cache/apt/archives': No such file or directory
 /var/lib/apt/lists:
@@ -481,7 +481,7 @@ mountOpts = append(mountOpts, llb.AsPersistentCacheDir(opt.cacheIDNamespace+"/"+
 
 Three Dockerfiles, on two different base images, show what that means:
 
-```console
+```console runnable
 $ head -n 50 Dockerfile.a Dockerfile.b Dockerfile.c
 ==> Dockerfile.a <==
 FROM alpine:3.22
@@ -524,7 +524,7 @@ Description:  cached mount /cache from exec /bin/sh -c echo "a $BUST" >> /cache/
 
 Build arguments are expanded in the id. This gives each platform its own cache, which matters for caches of compiled files:
 
-```console
+```console runnable
 $ cat Dockerfile.v
 FROM alpine:3.22
 ARG TARGETARCH
@@ -556,7 +556,7 @@ explain: "BuildKit prepends the namespace and a `/` to the id, and the default i
 
 Each Dockerfile here writes `start`, sleeps 3 seconds and writes `end`. Each mode uses its own target, so the three tests use three different caches:
 
-```console
+```console runnable
 $ cat Dockerfile.locked
 FROM alpine:3.22
 ARG BUST
@@ -565,7 +565,7 @@ RUN --mount=type=cache,target=/locked,sharing=locked echo "$BUST start" >> /lock
 
 For each mode, a bash script empties the build cache, starts two builds half a second apart and times each one, then runs a third build that prints the log, and counts the cache mounts:
 
-```bash
+```bash runnable
 t() { local s=$EPOCHREALTIME; docker build -q --build-arg BUST=$2 -f Dockerfile.$1 . > /dev/null; awk -v a=$s -v b=$EPOCHREALTIME -v n=$2 'BEGIN{printf "%s build: %.1fs\n", n, b-a}'; }
 for mode in shared locked private; do
   docker builder prune -af > /dev/null
@@ -622,7 +622,7 @@ cache mounts on the builder: 2
 
 A new cache folder belongs to root with mode `0755`. A step that runs as another user cannot write to it:
 
-```console
+```console runnable
 $ cat Dockerfile.user
 FROM alpine:3.22
 RUN adduser -D -u 1000 app
@@ -637,7 +637,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c ls -ldn /home/app/.
 
 `ls -ldn` shows the owner as numbers: `0 0` is root, even though `app` owns `/home/app`. Give the cache an owner with `uid` and `gid`:
 
-```console
+```console runnable
 $ docker build --progress=plain -f Dockerfile.uid . 2>&1 | grep -E "^#[0-9]+ [0-9]|^#[0-9]+ \[" | grep -v "load\|internal\] load"
 #4 [internal] setting cache mount permissions
 #5 [stage-0 1/3] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -651,7 +651,7 @@ $ docker build --progress=plain -f Dockerfile.uid . 2>&1 | grep -E "^#[0-9]+ [0-
 - `#4 [internal] setting cache mount permissions` is an extra build step. From the source, when `uid`, `gid` or `mode` is set, the frontend makes a folder `/cache` with that owner and mode in a tiny layer of its own, and the cache starts as a copy of that folder.
 - Because the cache now starts from a different base, it is a **different cache** from the one without `uid`, even though both have the id `//home/app/.cache`. `du` lists both:
 
-```console
+```console runnable
 $ docker buildx du --verbose --filter type=exec.cachemount | grep -E "^Description"
 Description:  cached mount /m from exec /bin/sh -c ls -ld /m with id "/modetest"
 Description:  cached mount /home/app/.cache from exec /bin/sh -c ls -ldn /home/app/.cache && touch /home/app/.cache/x with id "//home/app/.cache"
@@ -660,7 +660,7 @@ Description:  cached mount /home/app/.cache from exec /bin/sh -c ls -ldn /home/a
 
 `mode` is read as an octal number:
 
-```console
+```console runnable
 $ cat Dockerfile.mode
 FROM alpine:3.22
 RUN --mount=type=cache,target=/m,id=modetest,mode=0777 ls -ld /m
@@ -674,7 +674,7 @@ These three options are silently ignored when `source` is set. They also hide a 
 
 `ro` (or `readonly`) mounts the cache read-only:
 
-```console
+```console runnable
 $ cat Dockerfile.ro
 FROM alpine:3.22
 RUN --mount=type=cache,target=/c,ro touch /c/x
@@ -690,7 +690,7 @@ That is useful when one step fills a cache and later steps must only read it.
 
 `from` names a stage, a build context or an image whose files a new cache starts with, and `source` picks a folder inside it:
 
-```console
+```console runnable
 $ cat Dockerfile.seed
 FROM alpine:3.22 AS seed
 ARG SEED=v1
@@ -717,7 +717,7 @@ $ docker build --progress=plain --build-arg BUST=3 --build-arg SEED=v2 -f Docker
 
 With the owner options, a seed behaves in two surprising ways:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS seed
 RUN mkdir -p /out && echo hi > /out/f
@@ -754,7 +754,7 @@ To get a seeded cache with a different owner, set the owner in the seed stage it
 
 Which cache mount changes make the step run again? This loop tries one change after another. After each build, it prints `ran` if the step's output line appeared and `cached` if it did not:
 
-```console
+```console runnable
 $ cat try.sh
 for opts in '' '' ',id=one' ',id=two' ',id=two,sharing=locked' ',id=two,uid=1000' ',sharing=private' ',ro'; do
   printf 'FROM alpine:3.22\nRUN --mount=type=cache,target=/c%s echo ran\n' "$opts" > Dockerfile
@@ -799,7 +799,7 @@ A cache mount can be empty at any time. Know every way it happens.
 
 **`--no-cache` gives every cache mount a new, empty folder.** Later builds keep using the new one:
 
-```console
+```console runnable
 $ for b in 1 2; do docker build --progress=plain --build-arg BUST=$b -f Dockerfile.a . 2>&1 | grep -E "^#5 [0-9]"; done
 #5 0.106 a 1
 #5 0.090 a 1
@@ -813,7 +813,7 @@ $ docker build --progress=plain --build-arg BUST=4 -f Dockerfile.a . 2>&1 | grep
 
 The `a 1` and `a 2` lines are gone for good, and `du` shows only one `//cache` record left. `--no-cache-filter` does the same for the stages it names:
 
-```console
+```console runnable
 $ cat Dockerfile.f
 FROM alpine:3.22 AS build
 ARG BUST
@@ -830,7 +830,7 @@ To rerun a step *and keep* its cache mount, change a build argument it uses inst
 
 **Pruning removes cache mounts, even without a filter.** Starting from a counter at 2:
 
-```console
+```console runnable
 $ docker run --rm counter cat /runs-count
 2
 $ docker buildx du
@@ -867,7 +867,7 @@ $ docker run --rm counter cat /runs-count
 
 `--filter type=exec.cachemount` removes only cache mounts and keeps the layer cache. Watch what that does to a step that was cached:
 
-```console
+```console runnable
 $ for i in 1 2; do docker build --progress=plain --build-arg BUST=1 -t counter . 2>&1 | grep -E "^#5 (CACHED|DONE)"; done
 #5 DONE 0.3s
 #5 CACHED
@@ -885,7 +885,7 @@ With the same `BUST`, the step was `CACHED`. After only its cache mount was remo
 
 **Another builder has its own caches, and exporting the build cache does not take them along.** Here a `docker-container` builder exports its cache to a folder with `--cache-to`. The builder is then deleted and made again, and the new one imports the cache with `--cache-from`:
 
-```console
+```console runnable
 $ docker buildx create --name cmtest --driver docker-container --bootstrap 2>&1 | tail -1
 cmtest
 $ docker buildx build --builder cmtest -q --build-arg BUST=1 --cache-to type=local,dest=/root/lab/cm/c10/exported,mode=max -o type=cacheonly .
@@ -943,7 +943,7 @@ The reference adds: "A bind mount is read-only by default."
 
 A bind mount hides whatever was at its target, for that one step only. This is the docs' example, run on a context folder that holds `Dockerfile.hide` and `notes.txt`:
 
-```console
+```console runnable
 $ ls
 Dockerfile.hide
 notes.txt
@@ -972,7 +972,7 @@ $ docker build --progress=plain -f Dockerfile.hide . 2>&1 | grep -E "^#[0-9]+ (\
 
 Here the `type` is left out, so it is `bind`. The target `src` is relative, and the step tries to write to the mount:
 
-```console
+```console runnable
 $ cat Dockerfile.ro
 FROM alpine:3.22
 WORKDIR /work
@@ -988,7 +988,7 @@ $ docker build --progress=plain -f Dockerfile.ro . 2>&1 | grep -E "^#[0-9]+ [0-9
 
 With `rw`, writes work, but only for the step:
 
-```console
+```console runnable
 $ cat Dockerfile.rw
 FROM alpine:3.22
 RUN --mount=type=bind,target=/src,rw echo more >> /src/notes.txt && cat /src/notes.txt && touch /src/new.txt
@@ -1026,7 +1026,7 @@ explain: With `rw`, writes are allowed but temporary. Write outputs somewhere ou
 
 `from` can name a stage, an image, or a named context given with `--build-context`:
 
-```console
+```console runnable
 $ cat Dockerfile.from
 FROM alpine:3.22 AS gen
 RUN mkdir /out && echo "made in a stage" > /out/msg.txt
@@ -1054,11 +1054,11 @@ For the cache, a bind-mounted file counts like a copied file. From the docs: "Fo
 
 This folder has a small `input.txt` and a 20 MB `big.bin`, and the Dockerfile mounts only `input.txt`. Each `b` below is this shell function, which builds and keeps the lines that matter:
 
-```sh
+```sh runnable
 b() { docker build --progress=plain -t bindcache . 2>&1 | grep -E "transferring context:|^#[0-9]+ CACHED|^#[0-9]+ [0-9.]+ |^#[0-9]+ \[stage-0 2/2\]"; }
 ```
 
-```console
+```console runnable
 $ ls -l
 total 19540
 -rw-r--r--    1 root     root            94 Sep 29 18:35 Dockerfile
@@ -1112,7 +1112,7 @@ explain: "The frontend asks the client only for the paths the build uses. A `COP
 
 A file that is copied and later deleted still takes space, in the layer where it was copied. The same work done through a bind mount leaves nothing:
 
-```console
+```console runnable
 $ cat Dockerfile.copy Dockerfile.bind
 FROM alpine:3.22
 COPY big.bin /tmp/big.bin
@@ -1163,7 +1163,7 @@ A **tmpfs mount** is an empty folder that lives in memory for one step. Its opti
 | `target`, `dst`, `destination` | Mount path. |
 | `size` | Specify an upper limit on the size of the filesystem. |
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 RUN --mount=type=tmpfs,target=/scratch grep /scratch /proc/mounts && df -h /scratch | tail -1
@@ -1218,7 +1218,7 @@ Every error below was produced by `docker build` on a one-line `RUN` after `FROM
 
 Four more come from where the files are:
 
-```console
+```console runnable
 $ cat Dockerfile.var
 FROM alpine:3.22
 ARG STAGE=gen

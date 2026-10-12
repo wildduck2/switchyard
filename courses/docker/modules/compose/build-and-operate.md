@@ -68,7 +68,7 @@ Every other key of the `build` section, how Compose hands the build to Bake, and
 
 **When does Compose build?** `docker compose up` builds an image only when it **does not exist yet**. After you change the code, a plain `up -d` keeps using the old image. Use `docker compose up -d --build`, or `docker compose build` first.
 
-```console
+```console runnable
 $ echo 'rebuilt' > api/index.html
 $ docker compose up -d && curl -s localhost:8113/
 compose build ok
@@ -78,7 +78,7 @@ rebuilt
 
 The lines Compose prints say which it did. A plain `up -d` with nothing to do reports the containers as `Running` and touches neither:
 
-```console
+```console runnable
 $ docker compose up -d
  Container builddemo-worker-1  Running
  Container builddemo-api-1  Running
@@ -95,7 +95,7 @@ $ docker compose up -d --build
 
 Without `image:`, the built image is named `<project>-<service>` with the tag `latest`, and that is the one case where `down` can clean up after itself:
 
-```console
+```console runnable
 $ docker compose -p noimage up -d
  Image noimage-api  Built
  Container noimage-api-1  Creating
@@ -124,7 +124,7 @@ explain: Compose checks whether the image exists, not whether the source changed
 
 ## Scaling
 
-```console
+```console runnable
 $ docker compose up -d --scale worker=3
 $ docker compose ps --format '{{.Name}}'
 builddemo-api-1
@@ -137,7 +137,7 @@ Two things to know, and both are visible.
 
 **`--scale` is not remembered.** The next plain `docker compose up -d` goes back to the number in the file and says so:
 
-```console
+```console runnable
 $ docker compose up -d
  Container builddemo-worker-3  Removed
  Container builddemo-worker-2  Stopped
@@ -152,7 +152,7 @@ No flag, no warning, two containers gone. `scale: 3` on the service makes it sti
 
 **A scaled service cannot publish a fixed host port.** `scale: 2` on the `api` service, which publishes `8113:8000`:
 
-```console
+```console runnable
 $ docker compose -f c4.yaml up -d
  Container builddemo-api-2  Starting
 Error response from daemon: failed to set up container networking: driver failed programming
@@ -167,7 +167,7 @@ builddemo-worker-1  running
 
 The first replica took the port and the second could not, so `up` exits 1 with a partially started project - the failure is per container, not a refusal up front. A published **range** is the fix, and note which replica gets which port:
 
-```console
+```console runnable
 $ docker compose -f c5.yaml up -d && docker compose -f c5.yaml ps --format '{{.Name}}  {{.Ports}}'
 builddemo-api-1  0.0.0.0:8114->8000/tcp, [::]:8114->8000/tcp
 builddemo-api-2  0.0.0.0:8113->8000/tcp, [::]:8113->8000/tcp
@@ -191,7 +191,7 @@ builddemo-api-2  0.0.0.0:8113->8000/tcp, [::]:8113->8000/tcp
 
 Run against a project with one `api` and three `worker` replicas, that table looks like this:
 
-```console
+```console runnable
 $ docker compose exec api sh -c 'pwd; ls'
 /srv
 index.html
@@ -222,7 +222,7 @@ A container's hostname is its own ID, so `hostname` is how you prove which repli
 
 `exec` needs the service running, and says so with an exit code a script can use:
 
-```console
+```console runnable
 $ docker compose stop api
 $ docker compose exec api true
 service "api" is not running
@@ -232,7 +232,7 @@ $ echo $?
 
 `run` starts a fresh container, named like `builddemo-api-run-86644e92bc13`, which is exactly right for migrations, tests and admin shells - and it passes the container's exit status back:
 
-```console
+```console runnable
 $ docker compose run --rm api python -c 'import sys; sys.exit(3)'
 $ echo $?
 3
@@ -242,7 +242,7 @@ That is what makes `compose run` usable as a test step in CI. Two things about i
 
 ### Why `restart` takes ten seconds
 
-```console
+```console runnable
 $ docker compose restart worker
 restart worker   10.4s
 $ docker compose restart api
@@ -262,7 +262,7 @@ A `restart:` key per service works like `docker run --restart`, and `restart: un
 `exec` and `run` both take `-T`, whose long spelling is `--no-tty`. Scripts carry it everywhere,
 and on this Compose it changes nothing - because it is already on:
 
-```console
+```console runnable
 $ docker compose exec --help | grep -A2 no-tty
   -T, --no-tty            Disable pseudo-TTY allocation. By default
                           'docker compose exec' allocates a TTY. (default
@@ -273,7 +273,7 @@ Those three lines contradict each other: the prose says a TTY is allocated by de
 `(default true)` sits on the flag whose job is to stop that. The flag's default is the one telling
 the truth. With and without it, the bytes coming back are identical:
 
-```console
+```console runnable
 $ docker compose exec web echo hello | od -c | head -1
 0000000   h   e   l   l   o  \n
 $ docker compose exec -T web echo hello | od -c | head -1
@@ -283,7 +283,7 @@ $ docker compose exec -T web echo hello | od -c | head -1
 To see what the flag is actually about, turn it off by hand. From an interactive shell - stdin a
 terminal - a pseudo-TTY is allocated, and a terminal ends its lines with CRLF:
 
-```console
+```console runnable
 $ docker compose exec --no-tty=false web echo hello | od -c | head -1
 0000000   h   e   l   l   o  \r  \n
 ```
@@ -295,7 +295,7 @@ by default; now it is insurance, and costs nothing.
 The other half is why the default changed. A pseudo-TTY needs a terminal on stdin to attach to,
 and in a script there is none - so the same command that worked above fails:
 
-```console
+```console runnable
 $ docker compose exec --no-tty=false web echo hello; echo "exit=$?"
 cannot attach stdin to a TTY-enabled container because stdin is not a terminal
 exit=1

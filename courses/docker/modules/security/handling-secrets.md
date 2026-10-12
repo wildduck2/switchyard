@@ -51,14 +51,14 @@ resources:
 
 `-e` is the easiest way to hand a value to a container, and the leakiest.
 
-```console
+```console runnable
 $ docker run -d --name leaky -e DB_PASSWORD=hunter2 alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{json .Config.Env}}' leaky
 ["DB_PASSWORD=hunter2","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
 
 The value is in the container's configuration, `Config.Env`, in clear text. Anyone who can run `docker inspect` can read it, and anyone who can run `docker` can run `docker inspect`.
 
-```console
+```console runnable
 $ docker exec leaky sh -c 'tr "\\0" "\\n" < /proc/1/environ'
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=7fa359c7dd80
@@ -68,14 +68,14 @@ HOME=/root
 
 Inside, the kernel keeps every process's environment in `/proc/<pid>/environ`, the variables separated by NUL bytes (`tr` turns them into lines). Docker added `HOSTNAME` and `HOME`; `DB_PASSWORD` is there as given.
 
-```console
+```console runnable
 $ docker exec leaky sh -c 'sh -c "env | grep DB_"'
 DB_PASSWORD=hunter2
 ```
 
 Every child process inherits it: a shell, a script, a crash reporter, a library that spawns a helper. Any of them can print or send it.
 
-```console
+```console runnable
 $ docker exec -u 1000 leaky cat /proc/1/environ; echo "exit $?"; docker exec -u 1000 leaky sh -c 'echo $DB_PASSWORD'
 cat: can't open '/proc/1/environ': Permission denied
 exit 1
@@ -84,7 +84,7 @@ hunter2
 
 Two different results. A process running as user 1000 can't read PID 1's `/proc/1/environ`: "Permission to access this file is governed by a ptrace access mode PTRACE_MODE_READ_FSCREDS check" (from the man page, *proc_pid_environ(5)*), and that check denies access unless "the real, effective, and saved-set user IDs of the target match the caller's user ID... [or] the caller has the CAP_SYS_PTRACE capability in the user namespace of the target" (from the man page, *ptrace(2)*). But `docker exec -u 1000` doesn't need PID 1: every exec process starts with the container's `Config.Env`, so the variable is in its own environment.
 
-```console
+```console runnable
 $ P=$(docker inspect -f '{{.State.Pid}}' leaky); echo "pid on the node: $P"; tr '\0' '\n' < /proc/$P/environ | grep DB_
 pid on the node: 40407
 DB_PASSWORD=hunter2
@@ -92,7 +92,7 @@ DB_PASSWORD=hunter2
 
 From the node, where the daemon runs, the container's PID 1 is just another process, PID 40407 here, and root reads its environment directly. Nothing in a container is hidden from root on the host.
 
-```console
+```console runnable
 $ docker commit leaky leaky:img >/dev/null; docker image inspect -f '{{json .Config.Env}}' leaky:img; docker run --rm leaky:img sh -c 'echo $DB_PASSWORD'
 ["DB_PASSWORD=hunter2","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 hunter2
@@ -102,21 +102,21 @@ hunter2
 
 ### On the command line
 
-```console
+```console runnable
 $ (docker run --rm -e DB_PASSWORD=hunter2 alpine:3.22 sleep 3 &) ; sleep 1; ps -o pid,args | grep -E '^ *[0-9]+ docker run'; sleep 3
 40664 docker run --rm -e DB_PASSWORD=hunter2 alpine:3.22 sleep 3
 ```
 
 While `docker run` runs, its arguments are in the host's process table: anyone on the machine with `ps` sees `-e DB_PASSWORD=hunter2`. They're also in the shell's history file.
 
-```console
+```console runnable
 $ export DB_PASSWORD=hunter2; (docker run --rm -e DB_PASSWORD alpine:3.22 sleep 3 &) ; sleep 1; ps -o pid,args | grep -E '^ *[0-9]+ docker run'; sleep 3
 40746 docker run --rm -e DB_PASSWORD alpine:3.22 sleep 3
 ```
 
 `-e NAME` without `=value` takes the value from the client's own environment, so the command line shows only the name. "The Docker CLI client checks the value the variable has in your local environment and passes it to the container. If no `=` is provided and that variable isn't exported in your local environment, the variable is unset in the container" (from the docs).
 
-```console
+```console runnable
 $ printf 'DB_PASSWORD=hunter2\n' > /root/lab/db.env; chmod 600 /root/lab/db.env; docker run -d --name envfile --env-file /root/lab/db.env alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{json .Config.Env}}' envfile; docker rm -f envfile >/dev/null
 ["DB_PASSWORD=hunter2","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
@@ -125,7 +125,7 @@ $ printf 'DB_PASSWORD=hunter2\n' > /root/lab/db.env; chmod 600 /root/lab/db.env;
 
 ### In logs and events
 
-```console
+```console runnable
 $ docker run --name chatty -e API_KEY=key-42 alpine:3.22 sh -c 'echo starting with key $API_KEY'; docker logs chatty; ID=$(docker inspect -f '{{.Id}}' chatty); grep -c key-42 /var/lib/docker/containers/$ID/$ID-json.log; ls -l /var/lib/docker/containers/$ID/$ID-json.log | awk '{print $1, $3}'
 starting with key key-42
 starting with key key-42
@@ -135,7 +135,7 @@ starting with key key-42
 
 A program that prints its configuration at start (or in a stack trace, or a debug page) writes the secret into the container's log. `docker logs` shows it, and the `json-file` driver keeps it on the host in `/var/lib/docker/containers/<id>/<id>-json.log`, mode `640` owned by root, until the container is removed. A logging driver that ships logs elsewhere copies it there too (*Logging drivers and rotation* in [[debugging]]).
 
-```console
+```console runnable
 $ S=$(date +%s); docker exec leaky sh -c 'echo hunter2 > /dev/null'; docker events --since $S --until $(( S + 2 )) --filter event=exec_create --format '{{.Action}} {{.Actor.Attributes.execID | printf "%.12s"}}'
 exec_create: sh -c echo hunter2 > /dev/null d22bbdc09269
 ```
@@ -146,7 +146,7 @@ exec_create: sh -c echo hunter2 > /dev/null d22bbdc09269
 
 Everything in an image goes everywhere the image goes: every registry, every machine that pulls it, every layer cache. *Build secrets* in [[buildkit-builds]] shows each case in depth; the four most common:
 
-```console
+```console runnable
 $ cd /root/lab/hs/app && ls -A && cat Dockerfile
 .env
 Dockerfile
@@ -160,7 +160,7 @@ RUN rm deploy.pem
 
 A build context with an `.env` file and a key, and a Dockerfile that copies everything, then deletes the key.
 
-```console
+```console runnable
 $ cd /root/lab/hs/app && docker build -q -t leaky-app . >/dev/null && docker run --rm leaky-app sh -c 'ls -A; cat .env'
 .env
 Dockerfile
@@ -170,7 +170,7 @@ API_TOKEN=tok-from-dotenv
 
 `COPY . .` copied `.env`, values included, into the image.
 
-```console
+```console runnable
 $ cd /root/lab/hs/app && rm -rf saved && mkdir saved && docker save leaky-app -o saved/img.tar && tar -xf saved/img.tar -C saved && for b in saved/blobs/sha256/*; do tar -tzf $b 2>/dev/null | grep -q '^app/deploy.pem$' && { echo "in layer ${b##*/}" | cut -c1-21; tar -xzOf $b app/deploy.pem; }; done
 in layer 8d59dcc9a5b5
 -----BEGIN LAB KEY-----
@@ -180,7 +180,7 @@ not-a-real-key
 
 And the key is still in it. `docker save` writes the image as an OCI layout: `blobs/sha256/` holds the index, manifests, configuration and one gzipped tar per layer. One layer, `8d59dcc9a5b5`, the `COPY` step's, still contains `app/deploy.pem`: `RUN rm` only adds a newer layer that hides it.
 
-```console
+```console runnable
 $ cd /root/lab/hs/app && docker history --format '{{.CreatedBy}}' leaky-app | head -3
 RUN /bin/sh -c rm deploy.pem # buildkit
 COPY . . # buildkit
@@ -189,7 +189,7 @@ WORKDIR /app
 
 The history shows both steps, the `COPY` and the `rm`, so anyone curious knows where to look.
 
-```console
+```console runnable
 $ cd /root/lab/hs/app && cat .dockerignore && sed -i '/rm deploy.pem/d' Dockerfile && docker build -q -t leaky-app . >/dev/null && docker run --rm leaky-app ls -A
 .env
 *.pem
@@ -201,7 +201,7 @@ app.py
 
 A `.dockerignore` keeps files out of the build context entirely, so no `COPY` can reach them (*Build context and .dockerignore* in [[writing-dockerfiles]]). Now the image has only the code.
 
-```console
+```console runnable
 $ cd /root/lab/hs/args && cat Dockerfile && docker build --check . 2>&1 | grep -v '^#'
 FROM alpine:3.22
 ARG API_TOKEN
@@ -236,7 +236,7 @@ Dockerfile:3
 
 A build argument and an `ENV` with secret-looking names. `docker build --check` runs the build checks without building: `SecretsUsedInArgOrEnv` warns about both, with the line. It looks only at names: a variable called `CONFIG` holding a password passes.
 
-```console
+```console runnable
 $ cd /root/lab/hs/args && docker build -q --build-arg API_TOKEN=tok-123 -t args-img . >/dev/null && docker history --no-trunc --format '{{.CreatedBy}}' args-img | head -2; docker image inspect -f '{{json .Config.Env}}' args-img
 RUN |1 API_TOKEN=tok-123 /bin/sh -c echo "token has ${#API_TOKEN} characters" # buildkit
 ENV DB_PASSWORD=hunter2
@@ -245,7 +245,7 @@ ENV DB_PASSWORD=hunter2
 
 What they leak. The build argument used by a `RUN` step is recorded in the image's history: `RUN |1 API_TOKEN=tok-123`, one argument, with its value. `ENV` puts the value in the image's configuration, where every container inherits it as well.
 
-```console
+```console runnable
 $ cd /root/lab/hs/mount && cat Dockerfile && export API_TOKEN=tok-123 && docker build -q --secret id=api_token,env=API_TOKEN -t mount-img . >/dev/null && docker run --rm mount-img cat /result.txt && docker history --no-trunc --format '{{.CreatedBy}}' mount-img | head -1 && docker save mount-img | grep -a -c tok-123
 FROM alpine:3.22
 RUN --mount=type=secret,id=api_token,env=API_TOKEN \
@@ -265,7 +265,7 @@ With plain `docker run`, a secret file is a read-only bind mount: `-v ./api_key.
 
 ### Compose secrets
 
-```console
+```console runnable
 $ docker compose version; cd /root/lab/hs/cs && ls -l db_password.txt | awk '{print $1, $3, $NF}' && cat compose.yaml
 Docker Compose version v5.5.1
 -rw------- root db_password.txt
@@ -288,7 +288,7 @@ secrets:
 
 Two secrets, one from each kind of source. "`file`: The secret is created with the contents of the file at the specified path. `environment`: The secret is created with the value of an environment variable on the host" (from the docs). The service lists the secrets it gets: `db_password` with the short syntax, and `api_key` with the long syntax, as the file `api.key` with mode `0440`. "Defining a secret in the top-level `secrets` must not imply granting any service access to it. Such grant must be explicit" (from the docs). The host file is mode `600`, owned by root.
 
-```console
+```console runnable
 $ cd /root/lab/hs/cs && export API_KEY=key-42 && docker compose up -d 2>&1 | tail -1 && docker exec cs-app-1 ls -ln /run/secrets && docker exec cs-app-1 sh -c 'cat /run/secrets/db_password; echo; cat /run/secrets/api.key; echo'
  Container cs-app-1 Started
 total 8
@@ -300,7 +300,7 @@ key-42
 
 Both appear in `/run/secrets/` and the program reads them like any file. Note the two listings: `api.key` has the mode from the Compose file, `0440`; `db_password` has the host file's mode, `600`.
 
-```console
+```console runnable
 $ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}} rw={{.RW}}{{println}}{{end}}' cs-app-1; docker exec cs-app-1 sh -c 'grep /run/secrets /proc/mounts' | awk '{print $2, substr($4, 1, 2)}'; docker diff cs-app-1
 bind /root/lab/hs/cs/db_password.txt -> /run/secrets/db_password rw=false
 
@@ -313,7 +313,7 @@ A /run/secrets/api.key
 
 Two mechanisms. The `file` secret is a **bind mount** of the host file, read-only (`rw=false`, `ro` in the container's mount table). The `environment` secret isn't a mount at all: Compose wrote the file into the container's writable layer, which `docker diff` shows as `A /run/secrets/api.key`. (`db_password` shows as `A` too: the empty file that the bind mount sits on, created by the daemon.) The docs say "Compose delivers each secret by bind-mounting a single file into the container"; that's true only for the `file` source.
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Env}}' cs-app-1; docker inspect cs-app-1 | grep -c -E 'Sup3rS3cret|key-42'
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 0
@@ -321,7 +321,7 @@ $ docker inspect -f '{{json .Config.Env}}' cs-app-1; docker inspect cs-app-1 | g
 
 The values are nowhere in the container's configuration: `Config.Env` holds only `PATH`, and the whole `docker inspect` output contains neither value.
 
-```console
+```console runnable
 $ cd /root/lab/hs/cs && API_KEY=key-42 docker compose config | sed -n '/^secrets:/,$p'
 secrets:
   api_key:
@@ -334,14 +334,14 @@ secrets:
 
 `docker compose config` shows the secrets' sources, never their values. Each gets a name with the project's prefix, `cs_api_key` and `cs_db_password`, and the file path is made absolute. The Compose file itself contains no secret, so it can go into Git; `db_password.txt` goes into `.gitignore`.
 
-```console
+```console runnable
 $ docker exec cs-app-1 sh -c 'echo x > /run/secrets/db_password; touch /run/secrets/new'
 sh: can't create /run/secrets/db_password: Read-only file system
 ```
 
 The bind mount is read-only. `/run/secrets` itself is an ordinary folder in the container's writable layer: `touch /run/secrets/new` worked, silently.
 
-```console
+```console runnable
 $ printf 'NewS3cret' > /root/lab/hs/cs/db_password.txt; docker exec cs-app-1 cat /run/secrets/db_password; echo; printf 'Sup3rS3cret' > /root/lab/hs/cs/db_password.txt
 NewS3cret
 ```
@@ -352,7 +352,7 @@ A bind mount shows the host file as it is now: `printf` rewrote `db_password.txt
 
 The trap: a service that doesn't run as root.
 
-```console
+```console runnable
 $ cd /root/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | tail -1 && docker exec cs-app-1 sh -c 'id; cat /run/secrets/db_password 2>&1; cat /run/secrets/api.key 2>&1'
 services:
   app:
@@ -365,7 +365,7 @@ cat: can't open '/run/secrets/api.key': Permission denied
 
 The same project, with an override file setting `user: "1000:1000"`. User 1000 can read neither file: `db_password` is the host's `600 root`, and `api.key` is `0440` root.
 
-```console
+```console runnable
 $ cd /root/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | tail -1 && docker exec cs-app-1 sh -c 'ls -ln /run/secrets; cat /run/secrets/api.key; echo'
 services:
   app:
@@ -385,7 +385,7 @@ key-42
 
 For an `environment` secret, `uid`, `gid` and `mode` in the long syntax set the file's owner and mode: `api.key` is now `400`, owned by 1000:1000, and readable.
 
-```console
+```console runnable
 $ cd /root/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | grep -i -E 'warn|ignor'; docker exec cs-app-1 ls -ln /run/secrets/db_password
 services:
   app:
@@ -400,7 +400,7 @@ time="2026-10-05T02:00:55Z" level=warning msg="secrets `uid`, `gid` and `mode` a
 
 For a `file` secret, they have no effect: `db_password` is still `600 root`. "Support for `uid`, `gid`, and `mode` attributes are only implemented in Docker Compose when the source of the secret is `environment`. When the source is a `file`, Compose uses a bind-mount under the hood which doesn't allow `uid` remapping, and these attributes are silently ignored" (from the docs). Not quite silently: Compose v5.5.1 prints a warning.
 
-```console
+```console runnable
 $ cd /root/lab/hs/cs && chown 1000:1000 db_password.txt && docker exec cs-app-1 sh -c 'cat /run/secrets/db_password; echo'; chown 0:0 db_password.txt
 Sup3rS3cret
 ```
@@ -409,14 +409,14 @@ A bind mount shows the host file's owner, so the fix for a `file` secret is on t
 
 ### What files don't hide
 
-```console
+```console runnable
 $ P=$(docker inspect -f '{{.State.Pid}}' cs-app-1); cat /proc/$P/root/run/secrets/api.key; echo
 key-42
 ```
 
 Root on the host reads a container's files through `/proc/<pid>/root`, the container's root as its PID 1 sees it.
 
-```console
+```console runnable
 $ docker commit cs-app-1 cs-app:img >/dev/null; docker run --rm -u 0 cs-app:img sh -c 'ls -l /run/secrets/api.key /run/secrets/db_password | awk "{print \$1, \$5, \$NF}"; cat /run/secrets/api.key'; echo; docker rmi cs-app:img >/dev/null
 -r--r----- 6 /run/secrets/api.key
 -rwxr-xr-x 0 /run/secrets/db_password
@@ -425,7 +425,7 @@ key-42
 
 And because an `environment` secret is written into the writable layer, `docker commit` copies it into the image: `api.key`, mode `0440`, 6 bytes, `key-42`. The `file` secret was a mount, so the image only has the empty file it sat on, 0 bytes. Don't commit containers that hold secrets.
 
-```console
+```console runnable
 $ cd /root/lab/hs/cs && docker compose -f compose.ext.yaml up -d 2>&1 | tail -1; echo "exit ${PIPESTATUS[0]}"; docker compose -f compose.ext.yaml down >/dev/null 2>&1
 unsupported external secret vault_token
 exit 1
@@ -437,7 +437,7 @@ exit 1
 
 A secret file helps only if the program reads files. Many official images accept, for a variable `X`, a variable `X_FILE` holding the path of a file with the value. The PostgreSQL image's entrypoint does it with one function:
 
-```console
+```console runnable
 $ docker run --rm --entrypoint sed postgres:16-alpine -n '/^file_env() {/,/^}/p' /usr/local/bin/docker-entrypoint.sh
 file_env() {
 	local var="$1"
@@ -460,7 +460,7 @@ file_env() {
 
 `file_env` takes a variable name, `POSTGRES_PASSWORD`, and looks at it and at `POSTGRES_PASSWORD_FILE` (`${!var}` is bash's indirect expansion: the value of the variable whose name is in `var`). Both set is an error. Otherwise it takes the variable, or reads the file (`$(< file)`), exports the result as `POSTGRES_PASSWORD` and unsets `POSTGRES_PASSWORD_FILE`.
 
-```console
+```console runnable
 $ docker run --rm --entrypoint grep postgres:16-alpine -n -E 'file_env |unset ' /usr/local/bin/docker-entrypoint.sh
 3:# TODO swap to -Eeuo pipefail above (after handling all potentially-unset variables)
 5:# usage: file_env VAR [DEFAULT]
@@ -478,7 +478,7 @@ $ docker run --rm --entrypoint grep postgres:16-alpine -n -E 'file_env |unset ' 
 
 Four variables go through it: the password, the user, the database name and `initdb`'s arguments. Line 381 unsets all `POSTGRES_` variables again.
 
-```console
+```console runnable
 $ docker run --rm -e POSTGRES_PASSWORD=a -e POSTGRES_PASSWORD_FILE=/run/secrets/x postgres:16-alpine; echo "exit $?"
 error: both POSTGRES_PASSWORD and POSTGRES_PASSWORD_FILE are set (but are exclusive)
 exit 1
@@ -486,7 +486,7 @@ exit 1
 
 Both set: the error from `file_env`, exit status 1.
 
-```console
+```console runnable
 $ cd /root/lab/hs/pg && docker compose up -d --wait 2>&1 | tail -1; docker inspect -f '{{json .Config.Env}}' pgsecret-db-1 | tr ',' '\n' | grep POSTGRES
  Container pgsecret-db-1 Healthy
 ["POSTGRES_PASSWORD_FILE=/run/secrets/db_password"
@@ -494,7 +494,7 @@ $ cd /root/lab/hs/pg && docker compose up -d --wait 2>&1 | tail -1; docker inspe
 
 With `POSTGRES_PASSWORD_FILE` and a Compose secret, the container's configuration has only the path.
 
-```console
+```console runnable
 $ docker run --rm --entrypoint cat postgres:16-alpine -n /usr/local/bin/docker-entrypoint.sh | sed -n '359p;366p;381,385p'
    359				export PGPASSWORD="${PGPASSWORD:-$POSTGRES_PASSWORD}"
    366				unset PGPASSWORD
@@ -507,7 +507,7 @@ $ docker run --rm --entrypoint cat postgres:16-alpine -n /usr/local/bin/docker-e
 
 The rest of the entrypoint: the password is exported as `PGPASSWORD` for `psql` during initialisation (line 359), unset after it (366), and every `POSTGRES_` variable is unset (381) right before `exec "$@"` starts the server.
 
-```console
+```console runnable
 $ docker exec pgsecret-db-1 ps -o pid,user,args | head -3
 PID   USER     COMMAND
     1 postgres postgres
@@ -516,7 +516,7 @@ PID   USER     COMMAND
 
 The server is PID 1 now, running as `postgres`.
 
-```console
+```console runnable
 $ docker exec pgsecret-db-1 cat /proc/1/environ; docker exec -u postgres pgsecret-db-1 sh -c 'tr "\\0" "\\n" < /proc/1/environ' | grep -E '^(POSTGRES|PG)'
 cat: can't open '/proc/1/environ': Permission denied
 PG_SHA256=c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed
@@ -527,7 +527,7 @@ PGDATA=/var/lib/postgresql/data
 
 Root in the container can't read the server's environment: the server runs as `postgres`, and the container's root lacks `CAP_SYS_PTRACE` (the ptrace rule above). As `postgres`, it can: only the image's own `PG` variables. No password.
 
-```console
+```console runnable
 $ docker exec pgsecret-db-1 env | grep -E '^(POSTGRES|PG)'
 POSTGRES_PASSWORD_FILE=/run/secrets/db_password
 PG_MAJOR=16
@@ -538,7 +538,7 @@ PGDATA=/var/lib/postgresql/data
 
 `docker exec` still gets the container's configuration: the file's path, not its content.
 
-```console
+```console runnable
 $ docker run --rm --network pgsecret_default -e PGPASSWORD=Sup3rS3cret postgres:16-alpine psql -h db -U postgres -tAc 'select current_user'
 postgres
 ```
@@ -547,7 +547,7 @@ And the password from the secret works.
 
 ### In your own programs
 
-```console
+```console runnable
 $ cd /root/lab/hs/own && cat app.py
 import os
 
@@ -567,7 +567,7 @@ print("API_KEY in my environment:", "API_KEY" in os.environ)
 
 Add the same logic to your own code: read `NAME_FILE` if it's set, else `NAME`. The key never needs to enter the process's environment.
 
-```console
+```console runnable
 $ cd /root/lab/hs/own && docker run --rm -v $PWD/app.py:/app.py:ro -v $PWD/api_key.txt:/run/secrets/api_key:ro -e API_KEY_FILE=/run/secrets/api_key python:3.12-alpine python /app.py; docker run --rm -v $PWD/app.py:/app.py:ro -e API_KEY=key-42 python:3.12-alpine python /app.py
 API key loaded, 6 characters
 API_KEY in my environment: False
@@ -582,7 +582,7 @@ With the file: the key is loaded, and not in the environment. With `-e API_KEY=.
 Everything above assumes the secret reaches Docker somehow - typed after `-e`, written in a file,
 named in a Compose file. Docker ships a CLI plugin whose whole job is to be that somewhere:
 
-```console
+```console runnable
 $ docker pass --help
 Docker Pass CLI - Manage your local secrets.
 
@@ -605,7 +605,7 @@ are its own.
 
 Storing one, inline or from standard input so that it never reaches your shell history:
 
-```console
+```console runnable
 $ docker pass set GH_TOKEN=123456789
 $ echo "my_val" | docker pass set GH_TOKEN
 ```
@@ -618,7 +618,7 @@ for **non-sensitive** labels kept beside the value. `get NAME` prints one, `ls` 
 Then the part that matters here. An `-e` with **nothing after the equals sign** is resolved from
 the keychain by name:
 
-```console
+```console runnable
 $ docker run -e GH_TOKEN= -dt --name demo busybox
 $ docker exec demo sh -c 'echo $GH_TOKEN'
 123456789
@@ -626,13 +626,13 @@ $ docker exec demo sh -c 'echo $GH_TOKEN'
 
 and an `se://` URL resolves a differently-named secret into whichever variable you want:
 
-```console
+```console runnable
 $ docker run -e GITHUB_TOKEN=se://GH_TOKEN -dt --name demo busybox
 ```
 
 Compose reads the same references, which is where the namespaced names earn their keep:
 
-```console
+```console runnable
 $ docker pass set myapp/anthropic/api-key=sk-ant-...
 $ docker pass set myapp/postgres/password=s3cr3t
 ```
@@ -663,7 +663,7 @@ which carry the value itself.
 
 `pass run` extends the same resolution to commands that are not Docker at all:
 
-```console
+```console runnable
 $ SE_TOKEN=se://gh-token docker pass run -- gh repo list
 ```
 

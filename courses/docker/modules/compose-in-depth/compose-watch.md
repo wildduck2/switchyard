@@ -42,7 +42,7 @@ The usual way to see edits without rebuilding is to bind-mount the source over t
 
 The project in `/root/lab/cw/web` serves a small site with nginx. The Dockerfile bakes the configuration, a version file and the site into the image:
 
-```console
+```console runnable
 $ find . -type f | sort
 ./Dockerfile
 ./compose.yaml
@@ -64,7 +64,7 @@ server {
 
 `add_header X-Mode one;` puts a header in every response, so you can see which configuration nginx is running. The Compose file has three watch rules, one per kind of file:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: cw
 services:
@@ -94,7 +94,7 @@ services:
 
 The reference also gives each action's minimum Compose version: `develop` itself 2.22.0, `sync+restart` 2.23.0, `restart` and `sync+exec` 2.32.0. `docker compose config` shows the rules the way Compose uses them:
 
-```console
+```console runnable
 $ docker compose config | sed -n "/develop:/,/networks:/p"
     develop:
       watch:
@@ -123,13 +123,13 @@ Two things changed. The paths are absolute: "All paths are relative to the proje
 
 `docker compose watch` stays in the foreground until you stop it. To keep the terminal, run it in the background with its output in a file:
 
-```console
+```console runnable
 $ docker compose watch > watch.log 2>&1 &
 ```
 
 Before watching, it does what `up` does: builds the image, creates the network and the container and starts it. The capture waited until `Watch enabled` appeared in the log. The first `grep` hides BuildKit's build steps (lines starting with `#`, shown later) and the second hides empty lines:
 
-```console
+```console runnable
 $ grep -v "^#" watch.log | grep -v "^$"
  Image cw-web Building
  Image cw-web Built
@@ -148,7 +148,7 @@ For a service with both `build` and `develop`, watch sets `pull_policy: build` b
 
 Two processes run it:
 
-```console
+```console runnable
 $ ps -o pid,ppid,args | grep "[c]ompose watch"
 16303     1 docker compose watch
 16322 16303 /usr/local/libexec/docker/cli-plugins/docker-compose compose watch
@@ -158,7 +158,7 @@ $ ps -o pid,ppid,args | grep "[c]ompose watch"
 
 Watch also takes a lock, so that two sessions do not act on the same project at once. The lock is a file named after the project, holding the plugin's PID. `XDG_RUNTIME_DIR` is not set on your node, so the file is in `~/.docker/docker-compose/`. It has no newline at the end, hence the `echo`:
 
-```console
+```console runnable
 $ ls -l ~/.docker/docker-compose/; cat ~/.docker/docker-compose/cw.pid; echo
 total 4
 -rw-r--r--    1 root     root             5 Sep 30 13:38 cw.pid
@@ -167,7 +167,7 @@ total 4
 
 A second watch of the same project stops right away:
 
-```console
+```console runnable
 $ docker compose watch
 cannot take exclusive lock for project "cw": process with PID 16322 is still running
 ```
@@ -176,7 +176,7 @@ cannot take exclusive lock for project "cw": process with PID 16322 is still run
 
 The site says `hello v1`. Change it and measure how long until nginx serves the new file. `$EPOCHREALTIME` is bash's clock in microseconds, and the loop asks nginx every 20 ms:
 
-```console
+```console runnable
 $ curl -s localhost:8080/
 hello v1
 $ t0=$EPOCHREALTIME; echo "hello v2" > site/index.html; until [ "$(curl -s localhost:8080/)" = "hello v2" ]; do sleep 0.02; done; awk -v a=$t0 -v b=$EPOCHREALTIME "BEGIN { printf \"served after %.2f s\n\", b - a }"
@@ -193,7 +193,7 @@ const QuietPeriod = 500 * time.Millisecond
 
 The log line is all a sync prints: the service and the number of changes in the batch. Compare the file in the container with the one on your node:
 
-```console
+```console runnable
 $ docker compose exec web ls -ln --full-time /usr/share/nginx/html
 total 12
 -rw-r--r--    1 0        0              497 2026-09-15 14:18:52 +0000 50x.html
@@ -219,7 +219,7 @@ With it, the Engine gives the new files to the container's user, which is root h
 
 A new directory with a file in it is two changes, the directory and the file:
 
-```console
+```console runnable
 $ mkdir site/blog && echo post > site/blog/post.html && sleep 2 && docker compose exec web ls -ln /usr/share/nginx/html/blog && tail -n 1 watch.log
 total 4
 -rw-r--r--    1 0        0                5 Sep 30 13:38 post.html
@@ -228,11 +228,11 @@ Syncing service "web" after 2 changes were detected
 
 A deleted file cannot be copied. Save the time first, to read the Engine's events afterwards:
 
-```bash
+```bash runnable
 date +%s > /root/cw-t
 ```
 
-```console
+```console runnable
 $ rm site/blog/post.html && sleep 2 && docker compose exec web ls /usr/share/nginx/html/blog && tail -n 1 watch.log
 Syncing service "web" after 1 changes were detected
 $ docker events --since $(cat /root/cw-t) --until $(date +%s) --format "{{.Action}}" | grep -v "ls /usr"
@@ -257,7 +257,7 @@ So `rm` is the one program a sync runs in your container, and only for deletes. 
 
 A rule skips a changed path if it matches the rule's `ignore`, the build context's `.dockerignore`, a built-in list of editor files, or a built-in `.git` rule. Create eight paths at once, some meant to be skipped:
 
-```console
+```console runnable
 $ echo x > site/a.tmp; mkdir -p site/drafts site/sub site/.git; echo d > site/drafts/d.html; echo y > site/sub/y.tmp; echo s > site/.index.html.swp; echo b > site/index.html~; echo v > site/4913; echo g > site/.git/HEAD; sleep 2
 $ tail -n 1 watch.log
 Syncing service "web" after 4 changes were detected
@@ -286,7 +286,7 @@ $ docker compose exec web find /usr/share/nginx/html -newer /usr/share/nginx/htm
 
 Two different things let `sub/y.tmp` and `.git/HEAD` through. To separate them, the project `pat` in `/root/lab/cw4` has the same `*.tmp` rule, and `site/sub` and `site/.git` exist before watch starts:
 
-```console
+```console runnable
 $ cat compose.yaml; find site | sort
 name: pat
 services:
@@ -323,7 +323,7 @@ Both synced again, in directories that already existed.
 
 A `.git` inside a watched path goes into the container like any other directory. Add both fixes to the rule and watch again:
 
-```console
+```console runnable
 $ grep ignore compose.yaml; docker compose watch --no-up > watch.log 2>&1 &
           ignore: ["**/*.tmp", "**/.git/"]
 $ echo y2 > site/sub/y2.tmp; echo g2 > site/.git/ORIG_HEAD; echo top > site/top.tmp; sleep 3; cat watch.log; docker compose exec web find /usr/share/nginx/html/sub /usr/share/nginx/html/.git
@@ -338,7 +338,7 @@ No sync at all: `**/*.tmp` skipped the nested file and the one at the top, and `
 
 **A new directory is copied whole.** Now create a directory with a `.tmp` file and a `.git` in it, in one go:
 
-```console
+```console runnable
 $ mkdir site/new && echo t > site/new/x.tmp && echo p > site/new/page.html && mkdir site/new/.git && echo g > site/new/.git/HEAD; sleep 3; tail -n 1 watch.log; docker compose exec web find /usr/share/nginx/html/new | sort
 Syncing service "web" after 2 changes were detected
 /usr/share/nginx/html/new
@@ -350,7 +350,7 @@ Syncing service "web" after 2 changes were detected
 
 Everything arrived, `x.tmp` and `.git` included. The patterns filter change events, one path at a time: the events for `x.tmp` and `.git` were ignored, but the event for the directory `new` was not, and the syncer copies a directory with all it contains (from the source, `internal/sync/tar.go`: "writes the given source path into tarWriter at the given dest (recursively for directories)"). Once the directory exists, the patterns work for new files in it:
 
-```console
+```console runnable
 $ echo t2 > site/new/x2.tmp; sleep 3; grep -c Syncing watch.log; docker compose exec web ls /usr/share/nginx/html/new
 1
 page.html
@@ -363,7 +363,7 @@ Still one sync in this session, and no `x2.tmp`. This is also what happened in t
 
 Five saves 0.2 s apart are one batch, because no gap reaches 500 ms. Three saves 0.8 s apart are three batches:
 
-```console
+```console runnable
 $ for i in 1 2 3 4 5; do echo $i > site/burst$i.html; sleep 0.2; done; sleep 2; tail -n 1 watch.log
 Syncing service "web" after 5 changes were detected
 $ for i in 1 2 3; do echo $i > site/slow$i.html; sleep 0.8; done; sleep 2; tail -n 3 watch.log
@@ -374,7 +374,7 @@ Syncing service "web" after 1 changes were detected
 
 Every new event restarts the 500 ms timer, and the same event twice in a batch counts once. A branch switch or a code generator changes many files at once:
 
-```console
+```console runnable
 $ mkdir site/many && for i in $(seq 1 1200); do echo $i > site/many/f$i.html; done; sleep 4; tail -n 3 watch.log | cut -c1-150
 time="2026-09-30T13:39:04Z" level=warning msg="Very large batch of file changes detected: 1201 files. This may impact performance."
 Large batch of file changes detected. If you just switched branches, this is expected.
@@ -385,7 +385,7 @@ $ docker compose exec web sh -c "ls /usr/share/nginx/html/many | wc -l"
 
 Above 1,000 changes, Compose warns twice, once as a log message and once in its output, then syncs everything: 1,201 changes (the directory and 1,200 files) arrived in one archive. Clean up:
 
-```console
+```console runnable
 $ rm -r site/many site/burst* site/slow* site/sub site/.git site/drafts site/a.tmp site/.index.html.swp site/index.html~ site/4913; sleep 3; tail -n 1 watch.log
 Syncing service "web" after 1213 changes were detected
 ```
@@ -396,7 +396,7 @@ Syncing service "web" after 1213 changes were detected
 
 The configuration rule copies `nginx.conf` and then runs `nginx -s reload`:
 
-```console
+```console runnable
 $ curl -sI localhost:8080/ | grep X-Mode
 X-Mode: one
 $ sed -i "s/X-Mode one/X-Mode two/" nginx.conf && sleep 3 && curl -sI localhost:8080/ | grep X-Mode && tail -n 2 watch.log
@@ -409,11 +409,11 @@ The second log line is not from Compose: it is what `nginx -s reload` itself pri
 
 Now save a broken configuration, with the `;` after the header removed. Save the time again first:
 
-```bash
+```bash runnable
 date +%s > /root/cw-t
 ```
 
-```console
+```console runnable
 $ sed -i "s/X-Mode two;/X-Mode three/" nginx.conf && sleep 3 && curl -sI localhost:8080/ | grep X-Mode && tail -n 4 watch.log
 X-Mode: two
 Syncing service "web" after 1 changes were detected
@@ -432,7 +432,7 @@ server {
 
 `nginx -s reload` checked the new file, refused it and exited with 1, and nginx kept serving `two` from the configuration it had loaded. Compose reports the failure with an empty message: `Error handling changed files: ` and nothing after it. The exit code is only in the Engine's `exec_die` event. And the broken file **is** in the container: the sync happened before the command. A restart of this container now would fail. Fix the file:
 
-```console
+```console runnable
 $ sed -i "s/X-Mode three/X-Mode three;/" nginx.conf && sleep 3 && curl -sI localhost:8080/ | grep X-Mode && tail -n 2 watch.log
 X-Mode: three
 Syncing service "web" after 1 changes were detected
@@ -443,24 +443,24 @@ Syncing service "web" after 1 changes were detected
 
 Note the container and the image before changing `version.txt`, and save the image ID to a file. Also save the log's current length, to read only the new lines afterwards:
 
-```console
+```console runnable
 $ docker compose ps --format "{{.Name}} {{.ID}} {{.Image}}"; docker image inspect -f "{{.Id}}" cw-web | tee /root/cw-old
 cw-web-1 470b90ae709a cw-web
 sha256:5f52385bed5ea597ae770accc83b04379438057a819a6c0c29b2141e44e034ca
 ```
 
-```bash
+```bash runnable
 lines=$(wc -l < watch.log)
 echo $lines > /root/cw-lines
 ```
 
-```console
+```console runnable
 $ echo 2.0 > version.txt
 ```
 
 The capture waited for `Container cw-web-1 Started` in the log:
 
-```console
+```console runnable
 $ tail -n +$(cat /root/cw-lines) watch.log | grep -v "^#" | grep -v "^$"
 2026/09/30 13:39:17 [notice] 99#99: signal process started
 Rebuilding service(s) ["web"] after changes were detected...
@@ -475,7 +475,7 @@ service(s) ["web"] successfully built
 
 The first line is the last line of the previous step. Then the rebuild: Compose builds the image and replaces the container: `Recreate`, `Recreated`, then the new one starts. Between `Building` and `Built`, BuildKit's own step lines went into the log, because a rebuild always uses the plain progress output (from the source, `buildOpts.Progress = string(progressui.PlainMode)`). The last of them:
 
-```console
+```console runnable
 $ tail -n +$(cat /root/cw-lines) watch.log | grep "^#" | tail -n 5
 #10 unpacking to docker.io/library/cw-web:latest
 #10 unpacking to docker.io/library/cw-web:latest 0.0s done
@@ -486,7 +486,7 @@ $ tail -n +$(cat /root/cw-lines) watch.log | grep "^#" | tail -n 5
 
 The docs say a rebuild behaves (from the docs) "the same as running `docker compose up --build <svc>`". Close, with one difference in the source: it builds only the services whose rule fired, never their dependencies ("Restrict the build to ONLY the watched services, not any of their dependencies", from the source). The site shows both changes:
 
-```console
+```console runnable
 $ curl -s localhost:8080/version.txt; curl -s localhost:8080/
 2.0
 hello v2
@@ -499,7 +499,7 @@ A new container, `38bc420b3e6c`, from a new image. `hello v2` is there because t
 
 The docs warn about old images (from the docs): "When a service is rebuilt, the previous image version becomes dangling. By default, Compose removes these superseded dangling images after each rebuild". Look for dangling images, and for the old image:
 
-```console
+```console runnable
 $ docker images --filter dangling=true --format "{{.ID}}" | wc -l
 0
 $ docker image inspect "$(cat /root/cw-old)"
@@ -513,7 +513,7 @@ None, and the old image is gone (`[]` is inspect's empty result list before the 
 
 Stop watch with a signal to the PID in the lock file:
 
-```console
+```console runnable
 $ kill $(cat ~/.docker/docker-compose/cw.pid); sleep 2; tail -n 2 watch.log; ps -o pid,args | grep "[c]ompose watch"; ls ~/.docker/docker-compose/
  Container cw-web-1 Started
 
@@ -524,7 +524,7 @@ cw-web-1 Up 3 seconds
 
 Watch printed no message when it stopped, both processes are gone, and the container **keeps running**. The lock file is still there with the dead PID. That does not block the next session, because the lock only refuses when the PID in the file still runs. Start one without `up` (`--no-up`) and without pruning:
 
-```console
+```console runnable
 $ docker compose watch --no-up --prune=false > watch2.log 2>&1 &
 $ cat watch2.log
 Watch enabled
@@ -533,7 +533,7 @@ $ echo 3.0 > version.txt
 
 After the rebuild:
 
-```console
+```console runnable
 $ docker images -a --format "{{.ID}} {{.Repository}}:{{.Tag}}" | grep -v -e alpine -e nginx
 6d30743a8193 cw-web:latest
 fd7dc98638c8 busybox:latest
@@ -546,7 +546,7 @@ One `cw-web`, even though nothing pruned. (`busybox` is an image this node pulle
 
 The docs say (from the docs): "It doesn't track changes for services that rely on pre-built images specified by the `image` attribute." Try it with a service that runs `nginx:alpine` as it is:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: stock
 services:
@@ -590,21 +590,21 @@ services:
           path: ./site
 ```
 
-```console
+```console runnable
 $ docker compose watch --no-up
 can't watch service "static" with action rebuild without a build context
 ```
 
 And with no `develop` section at all (only `image: nginx:alpine`):
 
-```console
+```console runnable
 $ docker compose watch --no-up
 none of the selected services is configured for watch, consider setting a 'develop' section
 ```
 
 `up --watch` cannot run detached:
 
-```console
+```console runnable
 $ docker compose up --watch -d
 --detach cannot be combined with --abort-on-container-exit, --abort-on-container-failure, --attach, --attach-dependencies or --watch
 ```
@@ -627,7 +627,7 @@ services:
 
 With the container started by `docker compose up -d`:
 
-```console
+```console runnable
 $ docker compose watch --no-up > watch.log 2>&1 &
 $ echo "static v2" > site/index.html; sleep 3; cat watch.log | cut -c1-200; docker compose exec static cat /usr/share/nginx/html/index.html
 Watch enabled
@@ -655,7 +655,7 @@ services:
           target: /usr/share/nginx/html
 ```
 
-```console
+```console runnable
 $ timeout 8 docker compose watch --no-up
 time="2026-09-30T13:39:35Z" level=warning msg="path '/root/lab/cw2/site' also declared by a bind mount volume, this path won't be monitored!\n"
 none of the selected services is configured for watch, consider setting a 'develop' section
@@ -665,7 +665,7 @@ Compose dropped the rule with a warning (the `\n` is printed as two characters),
 
 **A glob as `path`, and a path that does not exist yet.** "Glob patterns aren't supported" (from the docs):
 
-```console
+```console runnable
 $ cat compose.yaml
 name: stock
 services:
@@ -684,7 +684,7 @@ services:
 
 With the container started by `docker compose up -d` again:
 
-```console
+```console runnable
 $ ls; docker compose watch --no-up > watch.log 2>&1 &
 compose.yaml
 site
@@ -732,7 +732,7 @@ $ kill $(cat ~/.docker/docker-compose/stock.pid)
 
 `docker compose up --watch` starts the project attached, like `up` without `-d`, and watches too. Back to the first `stock` file (image only, sync `./site`, port 8081). The capture removed `~/.docker/docker-compose` first, to see whether this command takes a lock. Its output uses colors even in a file, which the `sed` removes:
 
-```console
+```console runnable
 $ docker compose up --watch > up.log 2>&1 &
 $ curl -s -o /dev/null localhost:8081/; echo "static v2" > site/index.html; sleep 2; curl -s -o /dev/null localhost:8081/; sleep 1; sed "s/\x1b\[[0-9;]*m//g" up.log | cut -c1-120
  Network stock_default Creating
@@ -771,7 +771,7 @@ static-1  | 172.18.0.1 - - [30/Sep/2026:13:39:46 +0000] "GET / HTTP/1.1" 200 10 
 
 Everything goes to one stream: Compose's progress, the container's log lines prefixed with `static-1  |`, and watch's lines marked with `⦿`. The two access-log lines are the two `curl`s, before the sync (896 bytes, nginx's page) and after it (10 bytes, `static v2` and a newline). The docs' reason to prefer the `watch` command (from the docs): "if you don't want to get the application logs mixed with the (re)build logs and filesystem sync events."
 
-```console
+```console runnable
 $ ps -o pid,args | grep "[c]ompose up"; ls -A ~/.docker/docker-compose/ 2>&1
 18334 docker compose up --watch
 18353 /usr/local/libexec/docker/cli-plugins/docker-compose compose up --watch
@@ -780,7 +780,7 @@ ls: /root/.docker/docker-compose/: No such file or directory
 
 No lock file: only the `watch` command takes the lock (it is the one caller of `locker.NewPidfile` in the source), so nothing stops two `up --watch` sessions on the same project. Stop it the same way as watch. The `[c]` keeps `pgrep` from matching the shell that runs this very command line:
 
-```console
+```console runnable
 $ kill $(pgrep -f "[c]li-plugins/docker-compose compose up"); sleep 3; sed "s/\x1b\[[0-9;]*m//g" up.log | tail -n 4 | cut -c1-120; docker compose ps -a --format "{{.Name}} {{.Status}}"
  Compose Stopping Gracefully Stopping... press Ctrl+C again to force
  Container stock-static-1 Stopping
@@ -795,7 +795,7 @@ stock-static-1 Exited (0) 2 seconds ago
 
 `sync+restart` copies the file, then restarts the service's containers; `restart` restarts them without copying anything. A new project, `rs`, bakes `nginx.conf` into the image like before:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: rs
 services:
@@ -827,7 +827,7 @@ Sync, then `Restarting` and `Started` from the restart, then Compose's summary. 
 
 `restart.flag` does not exist. Like `./later` above, its rule watches the closest existing parent, and creating the file is a change:
 
-```console
+```console runnable
 $ ls restart.flag; touch restart.flag; sleep 3; tail -n 3 watch.log; docker inspect -f "{{.State.StartedAt}}" rs-web-1
 ls: restart.flag: No such file or directory
  Container rs-web-1 Restarting
@@ -838,7 +838,7 @@ service(s) ["web"] restarted
 
 A restart and no sync line. Now the same broken configuration as before:
 
-```console
+```console runnable
 $ sed -i "s/X-Mode two;/X-Mode three/" nginx.conf; sleep 3; tail -n 4 watch.log; docker compose ps -a --format "{{.Name}} {{.Status}}"
 Syncing service "web" after 1 changes were detected
  Container rs-web-1 Restarting
@@ -852,7 +852,7 @@ web-1  | nginx: [emerg] unexpected "}" in /etc/nginx/conf.d/default.conf:5
 
 Compose reported a successful restart, but nginx read the broken file at startup and exited with 1. With `sync+exec`, nginx refused the file and kept running; with `sync+restart`, the service is down until you fix it:
 
-```console
+```console runnable
 $ sed -i "s/X-Mode three/X-Mode three;/" nginx.conf; sleep 3; tail -n 4 watch.log; docker compose ps -a --format "{{.Name}} {{.Status}}"; curl -sI localhost:8082/ | grep X-Mode
 Syncing service "web" after 1 changes were detected
  Container rs-web-1 Restarting
@@ -868,7 +868,7 @@ The sync worked on the stopped container (the archive API does not need it runni
 
 `include` is the opposite of `ignore`: "Only files that match these patterns will be considered when applying a watch rule" (from the reference). The `.dockerignore` of the service's build context applies as well. The project `inc` has two rules:
 
-```console
+```console runnable
 $ cat compose.yaml; cat .dockerignore
 name: inc
 services:
@@ -911,7 +911,7 @@ Eight files, three synced:
 
 `include` patterns are anchored at the rule's path like `ignore` patterns. `.dockerignore` patterns are anchored at the build context, the way a build reads them, so `assets/notes.md` works although the rule's path is `./assets`. If the context has `<Dockerfile name>.dockerignore`, Compose reads that file instead, like the build does. Fix the `include`:
 
-```console
+```console runnable
 $ grep include compose.yaml; docker compose watch --no-up > watch.log 2>&1 &
           include: ["**/*.html"]
 $ echo b2 > site/sub/b.html; echo a2 > site/a.html; sleep 3; tail -n 1 watch.log; docker compose exec web cat /usr/share/nginx/html/sub/b.html /usr/share/nginx/html/a.html
@@ -926,7 +926,7 @@ a2
 
 With two containers of a service, a sync goes to each (up to 16 at a time, from the source) and so does the exec. `exec` has four more fields: `user`, `privileged`, `working_dir` and `environment`. Without them, the command runs like the service's main process. This project uses all but `privileged`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: rep
 services:
@@ -948,7 +948,7 @@ services:
 
 `$$` is how a Compose file writes a literal `$`: Compose interpolates `$VARIABLE` everywhere in the file, including commands. After interpolation the container's `sh` gets `$(hostname)`, `$(id -un)`, `$PWD` and `$MODE` and expands them itself.
 
-```console
+```console runnable
 $ docker compose watch > watch.log 2>&1 &
 $ docker compose ps --format "{{.Name}} {{.ID}}"
 rep-web-1 ecb5373a82b4
@@ -968,7 +968,7 @@ One batch of two changes ran the command once per container, not once per file. 
 
 The docs' second prerequisite (from the docs): "`watch` also requires that the container's `USER` can write to the target path so it can update files." Test it with an image whose user is 1000 and whose `/app` belongs to root:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM busybox
 RUN mkdir /app
@@ -986,7 +986,7 @@ $ docker compose exec app sh -c "echo more >> /app/a.txt"
 
 The copy worked, although user 1000 cannot write to `/app`: the Engine unpacked the archive as root. Both files belong to `1000 0`, the container's user (uid 1000 has no entry in `/etc/passwd`, so its group is 0). `b.txt`'s owner on your machine, 1234, did not matter; that is `CopyUIDGID`. The app can write its files. Now delete one:
 
-```console
+```console runnable
 $ rm src/a.txt; sleep 3; tail -n 3 watch.log | cat -v; docker compose exec app ls /app
 Syncing service "app" after 1 changes were detected
 ^B^@^@^@^@^@^@1rm: can't remove '/app/a.txt': Permission denied
@@ -1001,7 +1001,7 @@ b.txt
 
 The fix is to give the directory to the user in the Dockerfile. Watch without `--no-up` builds the changed image and replaces the container:
 
-```console
+```console runnable
 $ cat Dockerfile; docker compose watch > watch.log 2>&1 &
 FROM busybox
 RUN mkdir /app && chown 1000:1000 /app
@@ -1017,7 +1017,7 @@ Copied and deleted. The docs' `COPY --chown` gives the image's files to the user
 
 **An image without `rm`.** This one removes `rm` from busybox, which is what an image built `FROM scratch` or a distroless image looks like to watch:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM busybox
 RUN rm /bin/rm
@@ -1039,7 +1039,7 @@ Copies work in any image. Deletes fail with exit code 127, command not found, an
 
 A sync only copies what changes while watch runs. Edits made while it was stopped stay out of the container until you touch those files again. `initial_sync: true` copies a rule's files when a watch session starts, "if containers for the service already exist" (from the reference). The project `init`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: init
 services:
@@ -1070,13 +1070,13 @@ site/sub/y.tmp
 
 `keep.html` was given an old time on purpose:
 
-```bash
+```bash runnable
 touch -d '2020-01-01 00:00:00' site/keep.html
 ```
 
 Start the container, change `keep.html` inside it, then start watch without `up`:
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | tail -n 1
  Container init-web-1 Started
 $ docker compose exec web sh -c "echo container edit > /usr/share/nginx/html/keep.html"
@@ -1112,7 +1112,7 @@ For `sync+restart`, the initial sync only copies. The restart happens on the nex
 
 The project `q` has a `db` service without `develop` next to `web`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: q
 services:
@@ -1150,7 +1150,7 @@ Watch enabled
 
 `--quiet` ("hide build output", from the reference) removed BuildKit's `#` lines; Compose's own `Image q-web Building` and `Built` stay. Change a rebuild file and a sync file in the same save, one batch:
 
-```console
+```console runnable
 $ echo 2.0 > version.txt; echo "q v2" > site/index.html
 $ grep -c "^#" watch.log; sed -n "/Watch enabled/,\$p" watch.log
 0
@@ -1174,14 +1174,14 @@ No `#` lines in the whole log. In a batch, Compose rebuilds first, then syncs, t
 
 `docker compose watch [SERVICE...]` limits watch to the services you name. A service without `develop` has nothing to watch:
 
-```console
+```console runnable
 $ kill $(cat ~/.docker/docker-compose/q.pid); docker compose watch db --no-up
 none of the selected services is configured for watch, consider setting a 'develop' section
 ```
 
 `--dry-run` is a Compose option for every command; with watch, it logs what it would do. Back in the image-without-`rm` project:
 
-```console
+```console runnable
 $ kill $(cat ~/.docker/docker-compose/bare.pid); docker compose --dry-run watch --no-up > dry.log 2>&1 &
 $ echo two > data/b.txt; sleep 3; cat dry.log; docker compose exec app ls /data
 Watch enabled

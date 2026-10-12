@@ -75,7 +75,7 @@ Every `docker build` you ran so far went through two programs (from the docs):
 
 Buildx is a Docker CLI **plugin**, a separate program the `docker` command calls. `docker info` lists it with its path:
 
-```console
+```console runnable
 $ docker buildx version
 github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
 $ docker info --format '{{range .ClientInfo.Plugins}}{{if eq .Name "buildx"}}{{.Name}} {{.Version}} {{.Path}}{{end}}{{end}}'
@@ -87,7 +87,7 @@ buildx v0.37.1 /usr/local/libexec/docker/cli-plugins/docker-buildx
 
 `docker build` is a shortcut for `docker buildx build`. Its own help says so in the first line:
 
-```console
+```console runnable
 $ docker build --help | head -4
 Usage:  docker buildx build [OPTIONS] PATH | URL | -
 
@@ -106,7 +106,7 @@ The Docker CLI turns four commands into Buildx commands before it runs the plugi
 
 So `docker builder --help` is the Buildx help, with every builder command:
 
-```console
+```console runnable
 $ docker builder --help | sed -n "1,30p"
 Usage:  docker buildx [OPTIONS] COMMAND
 
@@ -142,7 +142,7 @@ Run 'docker buildx COMMAND --help' for more information on a command.
 
 Look at `(default "default")` under `--builder`. The same line in `docker buildx --help` has no default:
 
-```console
+```console runnable
 $ docker buildx --help | sed -n 5,8p
 Options:
       --builder string   Override the configured builder instance
@@ -177,7 +177,7 @@ CMD ["cat", "/note.txt"]
 
 Its folder also holds a 20 MB file the Dockerfile never uses:
 
-```console
+```console runnable
 $ ls -la
 total 19548
 drwxr-xr-x    2 root     root          4096 Sep 29 18:56 .
@@ -199,7 +199,7 @@ $ docker buildx build --builder default --progress=plain --no-cache -t bb:ctx . 
 
 The legacy builder, still reachable with `DOCKER_BUILDKIT=0`, sends everything first:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker build -t bb:legacy . 2>&1 | head -5
 DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
             BuildKit is currently disabled; enable it by removing the DOCKER_BUILDKIT=0
@@ -223,7 +223,7 @@ A **builder** is one BuildKit instance Buildx can use (from the docs):
 
 `docker buildx ls` lists them:
 
-```console
+```console runnable
 $ docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker
@@ -248,7 +248,7 @@ The PLATFORMS column is shortened by a rule in Buildx's source (`truncPlatforms(
 
 `--no-trunc` shows the full list:
 
-```console
+```console runnable
 $ docker buildx ls --no-trunc
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker
@@ -259,7 +259,7 @@ Seven platforms. `linux/amd64` and `linux/amd64/v2` form one group, `linux/amd64
 
 `--format` takes a Go template with the fields `Name`, `DriverEndpoint`, `Status`, `Buildkit`, `Platforms` and `LastActivity`, or `json` for one JSON object per builder:
 
-```console
+```console runnable
 $ docker buildx ls --format '{{.Name}}|{{.DriverEndpoint}}|{{.Status}}|{{.Buildkit}}'
 learnbuilder|docker-container||
 learnbuilder0|unix:///var/run/docker.sock|running|v0.32.2
@@ -276,7 +276,7 @@ A template prints the node lines too, without the `\_` indent. In JSON, `Current
 
 `docker buildx inspect NAME` shows one builder in full, or the selected one without a name:
 
-```console
+```console runnable
 $ docker buildx inspect default
 Name:   default
 Driver: docker
@@ -320,7 +320,7 @@ GC Policy rule#1:
 
 The `network: host` label does not mean a `RUN` step shares the host's network. A step printing its own addresses on the default builder gets a fresh address on the default bridge network, `172.17.0.2`, not the host's `eth0` or `docker0`:
 
-```console
+```console runnable
 $ ip -o -4 addr | awk '{print $2, $4}'
 lo 127.0.0.1/8
 eth0 172.19.0.3/16
@@ -354,7 +354,7 @@ The `default` builder always uses the `docker` driver, and there is only ever on
 
 `docker buildx create` makes a new builder and prints its name:
 
-```console
+```console runnable
 $ docker buildx create --name learnbuilder
 learnbuilder
 $ docker buildx ls
@@ -372,7 +372,7 @@ default*            docker
 
 The docs say you "can only inspect a builder if the builder is active". It works on an inactive one too, it just has less to show:
 
-```console
+```console runnable
 $ docker buildx inspect learnbuilder
 Name:          learnbuilder
 Driver:        docker-container
@@ -390,7 +390,7 @@ BuildKit daemon flags: --allow-insecure-entitlement=network.host
 
 `--bootstrap` starts it (on `create` or `inspect`). The first start pulls the BuildKit image and creates the container:
 
-```console
+```console runnable
 $ docker buildx inspect --bootstrap learnbuilder 2>&1
 #1 [internal] booting buildkit
 #1 pulling image moby/buildkit:buildx-stable-1
@@ -428,7 +428,7 @@ Compare it with `default`:
 
 - **BuildKit version: v0.32.2**, not the Engine's v0.33.0. It is whatever `moby/buildkit:buildx-stable-1` held when it was pulled - and `buildx-stable-1` is a **moving tag**, so this number is the one reading in this lesson that will not match yours. The capture above is from an earlier pull of it; the image on the node now answers differently:
 
-  ```console
+  ```console runnable
   $ docker run --rm --entrypoint buildkitd moby/buildkit:buildx-stable-1 --version
   buildkitd github.com/moby/buildkit v0.33.1 8c91502cf280bd70a0c50912ce251c46a8881d9f
   $ docker image inspect moby/buildkit:buildx-stable-1 -f '{{.Created}}'
@@ -446,7 +446,7 @@ Compare it with `default`:
 
 The builder is an ordinary container, with a volume for its state:
 
-```console
+```console runnable
 $ docker ps --filter name=buildx_buildkit --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
 NAMES                           IMAGE                           STATUS
 buildx_buildkit_learnbuilder0   moby/buildkit:buildx-stable-1   Up Less than a second
@@ -464,7 +464,7 @@ true
 
 A `RUN` step on this builder shares the BuildKit container's network. The same `ip addr` step prints the container's own address:
 
-```console
+```console runnable
 $ docker build --builder learnbuilder --progress=plain --build-arg X=1 . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ "
 #5 0.057 lo 127.0.0.1/8
 #5 0.057 eth0 172.17.0.2/16
@@ -474,7 +474,7 @@ $ docker inspect buildx_buildkit_learnbuilder0 --format '{{.NetworkSettings.Netw
 
 Three more things `create` does:
 
-```console
+```console runnable
 $ docker buildx create
 elastic_shockley
 $ docker buildx create --name learnbuilder
@@ -492,7 +492,7 @@ ERROR: additional instances of driver "docker" cannot be created
 `--leave` is the inverse of `--append`: it removes one node from a builder and leaves the builder
 and its other nodes alone. It needs both names, and refuses every ambiguous case:
 
-```console
+```console runnable
 $ docker buildx create --name lv --leave
 ERROR: leave requires node name
 $ docker buildx create --node lv-a --leave
@@ -507,7 +507,7 @@ Each of those exits **1**. Watching it succeed needs a builder with two nodes, a
 share an endpoint, so below two BuildKit daemons listen on different ports and the `remote` driver
 joins them into one builder:
 
-```console
+```console runnable
 $ docker run -d --name bk1 --privileged -p 127.0.0.1:1234:1234 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1234
 $ docker run -d --name bk2 --privileged -p 127.0.0.1:1235:1235 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1235
 $ docker buildx create --name lv --driver remote --node lv-a tcp://127.0.0.1:1234
@@ -524,7 +524,7 @@ lv            remote
 `--append` prints the builder's name again rather than the node's, and both nodes come up
 `running`. Now take one out:
 
-```console
+```console runnable
 $ docker buildx create --name lv --node lv-b --leave
 $ echo $?
 0
@@ -538,7 +538,7 @@ A successful `--leave` prints **nothing** and the node is gone from the list. Th
 on one node, and `bk2` is still running: `--leave` forgets a node, it does not stop what the node
 was. Removing the last node is refused, and the error names the command to use instead:
 
-```console
+```console runnable
 $ docker buildx create --name lv --node lv-a --leave
 ERROR: can not leave last node, do you want to rm instance instead?
 ```
@@ -550,7 +550,7 @@ is what removes the builder itself.
 
 Builders live on the **client**, in `~/.docker/buildx`, not in the daemon:
 
-```console
+```console runnable
 $ ls ~/.docker/buildx
 activity  current  defaults  instances
 $ ls ~/.docker/buildx/instances; cat ~/.docker/buildx/instances/learnbuilder | jq .
@@ -578,7 +578,7 @@ learnbuilder
 - `activity/` holds the Last Activity times.
 - `current` records the selected builder:
 
-```console
+```console runnable
 $ cat ~/.docker/buildx/current | jq .
 {
   "Key": "unix:///var/run/docker.sock",
@@ -595,7 +595,7 @@ Because all of this is client-side, another machine, or another user on the same
 
 `docker buildx use` changes the selected builder:
 
-```console
+```console runnable
 $ docker buildx use learnbuilder
 $ cat ~/.docker/buildx/current | jq .
 {
@@ -615,7 +615,7 @@ The `*` moved. (The PLATFORMS rule again: `linux/amd64 (+2)`, `linux/arm64`, `li
 
 Now, which builder does each command use? Every build prints it in its first line, `#0 building with …`:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain -t bb:buildx . 2>&1 | grep -E "^#0|WARNING"
 #0 building with "learnbuilder" instance using docker-container driver
 WARNING: No output specified with docker-container driver. Build result will only remain in the build cache. To push result image into registry use --push or to load image into docker use --load
@@ -636,7 +636,7 @@ The mechanism is in the Docker CLI: when it forwards one of its four shortcuts t
 
 It applies to all four shortcuts, not just `docker build`. With `learnbuilder` still selected:
 
-```console
+```console runnable
 $ docker buildx inspect | head -1
 Name:          learnbuilder
 $ docker builder inspect | head -1
@@ -651,7 +651,7 @@ $ docker buildx bake --progress=plain 2>&1 | grep "^#0"
 
 So `docker builder prune` and `docker builder du` also work on `default`, whatever is selected. Compose goes through Buildx's Bake without the shortcut, so it follows the selection. Its progress has no `#0` line, but the export steps show the builder: `importing to docker` and `sending tarball` come from a container builder, `naming to` from `default`:
 
-```console
+```console runnable
 $ docker buildx use learnbuilder
 $ docker compose --progress=plain build --no-cache 2>&1 | grep -E "exporting to|sending tarball|naming to|importing"
 #8 importing to docker
@@ -671,7 +671,7 @@ $ BUILDX_BUILDER=learnbuilder docker compose --progress=plain build --no-cache 2
 
 `--builder` beats `BUILDX_BUILDER`, which beats the selection:
 
-```console
+```console runnable
 $ BUILDX_BUILDER=hostnet docker buildx build --progress=plain . 2>&1 | grep "^#0"
 #0 building with "hostnet" instance using docker-container driver
 $ BUILDX_BUILDER=hostnet docker buildx build --builder default --progress=plain . 2>&1 | grep "^#0"
@@ -683,7 +683,7 @@ $ BUILDX_BUILDER=hostnet docker buildx build --builder default --progress=plain 
 
 A name that does not exist fails everywhere:
 
-```console
+```console runnable
 $ docker buildx inspect nope
 ERROR: no builder "nope" found
 $ docker build --builder nope . 2>&1 | tail -2
@@ -707,7 +707,7 @@ pattern: '^docker (buildx|builder) use learnbuilder$'
 
 Every Docker context brings its own `docker`-driver builder, named after the context:
 
-```console
+```console runnable
 $ docker context create other --docker host=unix:///var/run/docker.sock
 other
 Successfully created context "other"
@@ -726,7 +726,7 @@ ERROR: failed to remove one or more builders
 
 A selection normally belongs to one endpoint, the `Key` in `current`. `docker buildx use --global` (help: "Builder persists context changes") makes it hold after `docker context use` too:
 
-```console
+```console runnable
 $ docker buildx use --global learnbuilder
 $ cat ~/.docker/buildx/current | jq -c .
 {"Key":"unix:///var/run/docker.sock","Name":"learnbuilder","Global":true}
@@ -750,7 +750,7 @@ $ cat ~/.docker/buildx/current | jq -c .
 
 The other flag, `--default` (help: "Set builder as default for current context"), also writes the choice to a file in `defaults/`, named after a hash of the endpoint:
 
-```console
+```console runnable
 $ ls ~/.docker/buildx/defaults
 $ docker buildx use --default learnbuilder
 $ ls ~/.docker/buildx/defaults; cat ~/.docker/buildx/defaults/* 2>/dev/null; echo; cat ~/.docker/buildx/current
@@ -765,7 +765,7 @@ Buildx reads `current` first (from the source, `store/store.go`): a `Global` cho
 
 The warning above is the key difference between the drivers. A `docker-container` builder has its own store inside its volume. The image it built exists only there:
 
-```console
+```console runnable
 $ docker images --format '{{.Repository}}:{{.Tag}}' | grep ^bb
 bb:build
 bb:load
@@ -773,7 +773,7 @@ bb:load
 
 `bb:buildx` and `bb:env`, built by `learnbuilder`, are missing. `bb:build` came from `default`, which writes straight into the image store. `bb:load` came from `learnbuilder` with `--load`:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --no-cache --load -t bb:loaded . 2>&1 | tail -12
 #6 [2/2] COPY note.txt /note.txt
 #6 DONE 0.0s
@@ -793,7 +793,7 @@ $ docker buildx build --progress=plain --no-cache --load -t bb:loaded . 2>&1 | t
 
 `--push` sends the result to a registry instead. But from inside the container, `localhost` is the container:
 
-```console
+```console runnable
 $ docker buildx build --builder learnbuilder --platform linux/amd64,linux/arm64 -t localhost:5000/learn/multi:2 --push . 2>&1 | tail -3
  > exporting to image:
 ------
@@ -806,7 +806,7 @@ ERROR: failed to build: failed to solve: failed to push localhost:5000/learn/mul
 
 A builder created with `--driver-opt network=host` runs its container on the host's network, and the push works:
 
-```console
+```console runnable
 $ docker buildx create --name hostnet --driver-opt network=host --bootstrap 2>&1 | tail -1
 hostnet
 $ docker buildx build --builder hostnet --platform linux/amd64,linux/arm64 -t localhost:5000/learn/multi:2 --push . 2>&1 | grep -E "^#0|pushing" | head -3
@@ -817,7 +817,7 @@ $ docker buildx build --builder hostnet --platform linux/amd64,linux/arm64 -t lo
 
 `docker buildx inspect` shows the option on the node:
 
-```console
+```console runnable
 $ docker buildx inspect pushbuilder
 Name:          pushbuilder
 Driver:        docker-container
@@ -861,7 +861,7 @@ explain: "The push is made by BuildKit, from inside its container. Create the bu
 
 Every command so far asked Buildx to build something. `dial-stdio` asks it for the connection instead, and hands that connection to you:
 
-```console
+```console runnable
 $ docker buildx dial-stdio --help
 
 Usage:  docker buildx dial-stdio
@@ -879,7 +879,7 @@ Options:
 
 It resolves the builder, dials it however that driver requires — a container, a Kubernetes pod, a remote address — and then copies bytes between that connection and its own standard input and output. What comes back is BuildKit's gRPC API, raw:
 
-```console
+```console runnable
 $ docker buildx dial-stdio < /dev/null | od -c | head -4
 0000000  \0  \0   $ 004  \0  \0  \0  \0  \0  \0 005  \0 020  \0  \0  \0
 0000020 003  \0  \0  \0 372  \0 006  \0 020 001   @  \0 001  \0  \0 020
@@ -891,7 +891,7 @@ Forty-five bytes, and they are not noise. gRPC is HTTP/2, and an HTTP/2 connecti
 
 `--progress plain` puts the dialling itself on stderr, where it does not corrupt the stream:
 
-```console
+```console runnable
 $ docker buildx dial-stdio --progress plain < /dev/null > /dev/null
 #0 builder: default
 
@@ -904,7 +904,7 @@ The default is `none` for the obvious reason: anything on stdout that is not the
 
 `--platform` picks among a builder's nodes rather than demanding a platform:
 
-```console
+```console runnable
 $ docker buildx dial-stdio --platform linux/s390x < /dev/null > /dev/null
 $ echo $?
 0
@@ -914,7 +914,7 @@ That succeeds here, and it is worth knowing why it is not evidence of much: `doc
 
 A builder that does not exist is the one failure it reports plainly:
 
-```console
+```console runnable
 $ docker buildx dial-stdio --builder nosuchbuilder < /dev/null > /dev/null
 ERROR: no builder "nosuchbuilder" found
 $ echo $?
@@ -929,7 +929,7 @@ You would use this to drive BuildKit from your own code with the Go client, or t
 
 `docker buildx stop` stops the container and keeps everything. The next build starts it again:
 
-```console
+```console runnable
 $ docker buildx stop learnbuilder
 $ docker buildx ls | head -3
 NAME/NODE           DRIVER/ENDPOINT                   STATUS    BUILDKIT   PLATFORMS
@@ -949,7 +949,7 @@ This time the boot step says `starting container`, not `pulling image` and `crea
 
 `docker buildx rm` removes a builder: the container, its state volume and its file in `instances/`. The docs add: "If you remove your currently selected builder, the default `docker` builder is automatically selected. You can't remove the default builder."
 
-```console
+```console runnable
 $ docker buildx rm elastic_shockley
 elastic_shockley removed
 $ docker buildx create --name second --use
@@ -982,7 +982,7 @@ The other `rm` options:
 | `--keep-daemon` | keeps the BuildKit container running and only forgets the builder |
 | `--all-inactive` | removes every builder that is not running; add `--force` (`-f`) to skip the question |
 
-```console
+```console runnable
 $ docker buildx du --builder learnbuilder | tail -2
 Reclaimable:	13.36MB
 Total:		13.36MB
@@ -1015,7 +1015,7 @@ Delete a builder with `docker buildx rm`, not by removing its container: Buildx 
 
 Storing such an image locally needs the containerd image store (from the docs): "Docker Desktop and Docker Engine 29.0+ use the containerd image store by default, which supports multi-platform images out of the box." With it, the `default` builder builds several platforms and keeps them all. This Engine uses it: its storage driver is `overlayfs`, the containerd snapshotter, where the classic store would say `overlay2`.
 
-```console
+```console runnable
 $ docker info --format '{{.Driver}} {{.Architecture}}'
 overlayfs aarch64
 $ docker build --platform linux/amd64,linux/arm64 -t bb:multi . 2>&1 | tail -4
@@ -1036,7 +1036,7 @@ bb:multi             47b5026f4b6d       17.1MB         7.92MB
 
 `docker run` picks the variant for the host. `--platform` picks another, which runs only under emulation (Docker Desktop provides it):
 
-```console
+```console runnable
 $ docker run --rm bb:multi
 multi
 $ docker run --rm --platform linux/amd64 --entrypoint uname bb:multi -m
@@ -1047,7 +1047,7 @@ aarch64
 
 With a registry running on port 5000, `--push` sends the whole index:
 
-```console
+```console runnable
 $ docker buildx build --platform linux/amd64,linux/arm64 -t localhost:5000/learn/multi:1 --push . 2>&1 | grep -E "^#0|pushing|DONE [0-9.]+s$" | tail -6
 #7 DONE 0.1s
 #10 pushing layers
@@ -1090,7 +1090,7 @@ Manifests:
 
 A `docker-container` builder builds several platforms just as well, and with the containerd image store `--load` keeps them all:
 
-```console
+```console runnable
 $ docker buildx build --builder learnbuilder --platform linux/amd64,linux/arm64 --load -t bb:multiload . 2>&1 | tail -3
 
 #11 importing to docker

@@ -73,14 +73,14 @@ Builders are created in that dashboard, per organization. Who may create builder
 
 "Install Docker Desktop version 4.26.0 or later, or Buildx version 0.37.0 or later" (from the docs). Buildx 0.37.0 is the first release whose standard build contains the `cloud` driver; before it, the driver shipped only in Docker Desktop's own Buildx. Without Desktop, check the version, and if it is older, install Buildx as a CLI plugin from its GitHub releases:
 
-```console
+```console runnable
 $ docker buildx version
 github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
 ```
 
 The sandbox has v0.37.1, and `cloud` is among the drivers `docker buildx create` accepts:
 
-```console
+```console runnable
 $ docker buildx create --help | grep -A1 -- "--driver string"
       --driver string             Driver to use (available: "cloud",
                                   "docker-container", "kubernetes", "remote")
@@ -114,7 +114,7 @@ and `create.go` adds `hubHostDefault = "https://hub.docker.com"` (from the sourc
 
 The driver accepts options, all starting with `internal.`, that replace these addresses. The docs mention none of them, and the source marks the TLS ones as "only intended for development and testing" (from the source). Even these refuse a host outside `localhost`, `docker.io` and `docker.com` (or their subdomains), unless the host name has no dot at all. The sandbox's containers:
 
-```console
+```console runnable
 $ docker ps --format "{{.Names}}  {{.Command}}" --no-trunc
 registry  "/entrypoint.sh /etc/docker/registry/config.yml"
 bc-arm64  "/usr/bin/buildkitd-entrypoint --addr tcp://127.0.0.1:12342"
@@ -123,7 +123,7 @@ bc-amd64  "/usr/bin/buildkitd-entrypoint --addr tcp://127.0.0.1:12341"
 
 `bc-amd64` and `bc-arm64` are `moby/buildkit` containers playing the builder's two nodes, each listening on its own TCP port without TLS; `registry` is a plain registry on `localhost:5000` for the pushes later. The options that point the driver at the stand-in are kept in a shell variable, `STANDIN`, to keep the commands short:
 
-```console
+```console runnable
 $ echo "$STANDIN" | tr , "\n"
 internal.auth.entry=localhost:5055
 internal.hub.host=http://localhost:8081
@@ -156,7 +156,7 @@ Docker Desktop does the same from its settings: sign in with the **Sign in** but
 
 Skip the login, and the driver stops before it sends anything:
 
-```console
+```console runnable
 $ docker buildx create --driver cloud acme/default
 ERROR: unknown builder: failed to fetch hub token: retrieving user credentials: no credentials found for https://index.docker.io/v1/
 ```
@@ -165,7 +165,7 @@ Read it from the inside out. `retrieving user credentials: no credentials found 
 
 The endpoint must have exactly one slash:
 
-```console
+```console runnable
 $ docker buildx create --driver cloud acme
 ERROR: builder should be in the format: <account>/<builder>
 ```
@@ -174,7 +174,7 @@ ERROR: builder should be in the format: <account>/<builder>
 
 The stand-in's registry plays the part of Docker Hub's login, with the made-up account `lab-user` and the password `labtoken`:
 
-```console
+```console runnable
 $ echo labtoken | docker login localhost:5055 -u lab-user --password-stdin
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
@@ -186,7 +186,7 @@ Login Succeeded
 
 The warning means the password went into `~/.docker/config.json`, base64-encoded rather than encrypted, because no credential helper is set up; [[registries-and-distribution]] covers credential helpers. Now the connection:
 
-```console
+```console runnable
 $ docker buildx create --driver cloud --driver-opt "$STANDIN" acme/default
 cloud-acme-default
 ```
@@ -197,7 +197,7 @@ Buildx prints the new builder's name. The cloud driver names it itself, in the s
 
 The stand-in logs one line per request: which server, the method and path, the credentials sent (passwords masked as `***`), and the status it answered. The log was empty before the `docker login`:
 
-```console
+```console runnable
 $ cat /root/lab/bc/cloudsrv.log
 registry GET /v2/ auth=- -> 401
 registry GET /v2/ auth=Basic lab-user:*** -> 200
@@ -220,7 +220,7 @@ Line by line:
 
 The node list is the heart of it. This is the arm64 entry the stand-in returned in step 4:
 
-```console
+```console runnable
 $ curl -s -H "Authorization: Bearer hub-token-1" localhost:8081/v2/cloud-builds/accounts/acme/builder-groups/default/instances | jq ".results[1]"
 {
   "name": "linux-arm64",
@@ -242,7 +242,7 @@ $ curl -s -H "Authorization: Bearer hub-token-1" localhost:8081/v2/cloud-builds/
 
 ### What Buildx stored
 
-```console
+```console runnable
 $ docker buildx ls
 NAME/NODE            DRIVER/ENDPOINT                        STATUS    BUILDKIT   PLATFORMS
 cloud-acme-default   cloud
@@ -256,7 +256,7 @@ One builder, `cloud-acme-default`, with the driver `cloud` and two nodes named a
 
 The builder is a JSON file in Buildx's config directory:
 
-```console
+```console runnable
 $ jq ".Nodes[0]" ~/.docker/buildx/instances/cloud-acme-default
 {
   "Name": "linux-arm64",
@@ -285,7 +285,7 @@ Each node keeps the options given at creation plus the three `internal.cloud.*` 
 
 `docker buildx inspect` shows the same, plus what BuildKit reports about itself:
 
-```console
+```console runnable
 $ docker buildx inspect cloud-acme-default | sed -n "1,18p"
 Name:          cloud-acme-default
 Driver:        cloud
@@ -327,7 +327,7 @@ CMD ["cat", "/arch"]
 
 The stand-in's log is emptied first, so that it shows only this build:
 
-```console
+```console runnable
 $ : > /root/lab/bc/cloudsrv.log
 $ docker buildx build --builder cloud-acme-default -t lab/app:1 --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
@@ -374,7 +374,7 @@ $ docker buildx build --builder cloud-acme-default -t lab/app:1 --progress plain
 
 The image is in the Engine, with the manifest's digest as its ID, and it ran on arm64:
 
-```console
+```console runnable
 $ docker images lab/app
 IMAGE       ID             DISK USAGE   CONTENT SIZE   EXTRA
 lab/app:1   1447f9bbdd23       13.5MB         4.19MB
@@ -386,7 +386,7 @@ aarch64
 
 The stand-in saw the pull:
 
-```console
+```console runnable
 $ cat /root/lab/bc/cloudsrv.log
 registry GET /v2/ auth=- -> 401
 auth GET /token?service=build.docker.com&scope=builder:acme/default_linux-arm64:build auth=Basic lab-user:*** -> 200
@@ -403,7 +403,7 @@ In the source, the Engine pulls the reference `<registry>/<builder>@<digest>`, t
 
 "Loading build results back to the client only pulls the layers that were changed compared to previous builds" (from the docs). A second version adds one step:
 
-```console
+```console runnable
 $ echo "RUN echo v2 > /version" >> Dockerfile
 $ : > /root/lab/bc/cloudsrv.log
 $ docker buildx build --builder cloud-acme-default -t lab/app:2 --progress plain .
@@ -444,7 +444,7 @@ $ docker buildx build --builder cloud-acme-default -t lab/app:2 --progress plain
 
 `#5` is `CACHED`: the builder kept the `uname` layer from the first build. The cloud pull fetched one layer, `c86e0be8b705`, and the registry log agrees:
 
-```console
+```console runnable
 $ grep registry /root/lab/bc/cloudsrv.log
 registry GET /v2/ auth=- -> 401
 registry HEAD /v2/acme/default_linux-arm64/manifests/sha256:f7106d6042e03ad21ebc0a4bd9057d9064f41db1adbe34851a30d361712cc7a1 auth=Bearer bc-acme-default_linux-arm64 -> 200 application/vnd.oci.image.manifest.v1+json
@@ -459,7 +459,7 @@ After the health check: the manifest, the new config `e19b6312ebf6…` and the n
 
 `--platform linux/amd64` sends the whole build to the amd64 node:
 
-```console
+```console runnable
 $ docker buildx build --builder cloud-acme-default --platform linux/amd64 -t lab/app:amd64 --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -508,7 +508,7 @@ x86_64
 
 "To run multi-platform builds, you must specify all of the platforms that you want to build for using the `--platform` flag" (from the docs). With a tag and nothing else:
 
-```console
+```console runnable
 $ docker buildx build --builder cloud-acme-default --platform linux/amd64,linux/arm64 -t lab/app:multi --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -563,7 +563,7 @@ Buildx split the build by the `*` platforms: the metadata and Dockerfile steps c
 
 Asking for the load explicitly does not help:
 
-```console
+```console runnable
 $ docker buildx build --builder cloud-acme-default --platform linux/amd64,linux/arm64 -t lab/app:both --load --progress plain .
 ERROR: failed to build: oci for multi-node builds currently not supported
 $ docker images lab/app
@@ -584,7 +584,7 @@ docker buildx build --builder cloud-<ORG>-<BUILDER_NAME> \
 
 Here, with the sandbox's registry:
 
-```console
+```console runnable
 $ docker buildx build --builder cloud-acme-default --platform linux/amd64,linux/arm64 -t localhost:5000/acme/app:2 --push --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -660,7 +660,7 @@ $ docker buildx build --builder cloud-acme-default --platform linux/amd64,linux/
 
 Each node exported and pushed its own half: `#13` is the amd64 node, with the same manifest `67b708d94d95…` as `lab/app:amd64`, and `#14` the arm64 node, with `f7106d6042e0…`, the same as `lab/app:2`. Each half got an `attestation manifest`, the provenance BuildKit attaches when it pushes, and a one-platform `manifest list`, pushed by digest (`pushing manifest for localhost:5000/acme/app`, no tag). Then `#15 merging manifest list localhost:5000/acme/app:2`: Buildx combined the two lists into one index under the tag. The image went from the builders to the registry directly; nothing came down to your machine. That is why the CI docs recommend it: "it's recommended that you push the result to a registry directly, rather than loading the image and then pushing it" (from the docs).
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/acme/app:2
 Name:      localhost:5000/acme/app:2
 MediaType: application/vnd.oci.image.index.v1+json
@@ -696,7 +696,7 @@ An OCI image index, `application/vnd.oci.image.index.v1+json`, with one image pe
 
 "To keep a tagged result in the build cache instead of loading it into Docker Engine, use the `cacheonly` exporter" (from the docs):
 
-```console
+```console runnable
 $ docker buildx build --builder cloud-acme-default --platform linux/amd64,linux/arm64 -t localhost:5000/acme/app:2 --output type=cacheonly --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -747,7 +747,7 @@ The same build as the tag-only one, without the warning: `cacheonly` is an expli
 
 With neither a tag nor an output, "Buildx leaves an untagged build result in the cloud build cache and doesn't load it into Docker Engine" (from the docs), with the same warning as before:
 
-```console
+```console runnable
 $ docker buildx build --builder cloud-acme-default --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -778,7 +778,7 @@ WARNING: No output specified with cloud driver. Build result will only remain in
 
 "Use `--load` to request loading explicitly" (from the docs). With a tag, `--load` becomes the same cloud pull as above. Without a tag there is nothing to pull by name, so Buildx falls back to the way it loads from any remote builder:
 
-```console
+```console runnable
 $ docker buildx build --builder cloud-acme-default --load --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -877,7 +877,7 @@ docker buildx use cloud-<ORG>-<BUILDER_NAME> --global
 
 or, in Docker Desktop, **Settings**, **Builders**, the cloud builder under **Available builders**, and **Use** in its drop-down menu. Buildx keeps the choice in one small file, `current`:
 
-```console
+```console runnable
 $ cat ~/.docker/buildx/current; echo
 {"Key":"unix:///var/run/docker.sock","Name":"","Global":false}
 $ docker buildx use cloud-acme-default --global
@@ -891,7 +891,7 @@ $ cat ~/.docker/buildx/current; echo
 
 (`echo` only adds the newline the file does not end with.) `docker buildx ls` moves the star:
 
-```console
+```console runnable
 $ docker buildx ls
 NAME/NODE             DRIVER/ENDPOINT                        STATUS    BUILDKIT   PLATFORMS
 cloud-acme-default*   cloud
@@ -905,7 +905,7 @@ default               docker
 
 "Changing your default builder with `docker buildx use` only changes the default builder for the `docker buildx build` command. The `docker build` command still uses the `default` builder, unless you specify the `--builder` flag explicitly" (from the docs). The first line of each build's log shows the builder:
 
-```console
+```console runnable
 $ docker build --progress plain -t lab/app:plain . > build.log 2>&1; head -1 build.log
 #0 building with "default" instance using docker driver
 $ docker buildx build --progress plain -t lab/app:bx . > build.log 2>&1; head -1 build.log
@@ -916,7 +916,7 @@ $ docker buildx build --progress plain -t lab/app:bx . > build.log 2>&1; head -1
 
 `BUILDX_BUILDER` is the variable any Buildx command reads, and `--builder` overrides both:
 
-```console
+```console runnable
 $ BUILDX_BUILDER=default docker buildx build --progress plain -t lab/app:bx . > build.log 2>&1; head -1 build.log
 #0 building with "default" instance using docker driver
 $ docker build --builder cloud-acme-default --progress plain -t lab/app:plain . > build.log 2>&1; head -1 build.log
@@ -929,7 +929,7 @@ So for scripts such as `make` files that call `docker build`, the docs' advice i
 
 "To build with Docker Build Cloud using `docker compose build`, first set the cloud builder as your selected builder, then run your build" (from the docs), with Buildx 0.37.0 or later. The selection above is still in place:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -946,7 +946,7 @@ A `cloud pull` step: Compose built on the cloud builder, and the image came back
 
 The docs' way to "revert to the default `docker` builder" is `docker context use default`, which "doesn't remove the builder from your system. It only changes the builder that's automatically selected to run your builds" (from the docs). With the `--global` choice above:
 
-```console
+```console runnable
 $ docker context use default
 default
 Current context is now "default"
@@ -957,7 +957,7 @@ Driver:        cloud
 
 Still the cloud builder. (`docker buildx inspect` without a name inspects the current builder.) A global choice holds in every context, including `default`. The command that clears it is `docker buildx use default`:
 
-```console
+```console runnable
 $ docker buildx use default
 $ docker buildx inspect | head -2
 Name:          default
@@ -966,7 +966,7 @@ Driver:        docker
 
 `docker context use default` does work for a choice made **without** `--global` in **another** context, which is the usual case on Docker Desktop, whose context is `desktop-linux`. A context `lab` for the same Engine shows it:
 
-```console
+```console runnable
 $ docker context create lab --docker host=unix:///var/run/docker.sock
 lab
 Successfully created context "lab"
@@ -986,7 +986,7 @@ Driver:        docker
 
 The choice was stored with `"Key":"lab"` and `"Global":false`, so in the `default` context Buildx falls back to its `docker` builder. And the choice does not come back with the context:
 
-```console
+```console runnable
 $ docker context use lab
 lab
 Current context is now "lab"
@@ -1048,7 +1048,7 @@ pattern: '^docker buildx use (cloud-acme-ci --global|--global cloud-acme-ci)$'
 
 Every file of the context that the build uses is uploaded. A context with a 50 MB file, and a Dockerfile that copies everything:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM scratch
 COPY . /src
@@ -1063,7 +1063,7 @@ $ docker buildx build --builder cloud-acme-default --output type=cacheonly --pro
 
 The first `transferring context` line is the `.dockerignore` file, `2B` because there is none; the second is the context, `50.01MB` in 0.8 s over the sandbox's loopback. Over a home uplink of 20 Mbit/s the same upload would take about 20 seconds, on every build that changes it. With the file ignored:
 
-```console
+```console runnable
 $ echo big.bin > .dockerignore
 $ docker buildx build --builder cloud-acme-default --output type=cacheonly --progress plain . 2>&1 | grep "transferring context"
 #2 transferring context: 48B done
@@ -1089,7 +1089,7 @@ $ docker buildx build --builder cloud-acme-default --output type=cacheonly --pro
 
 A cloud builder belongs to the organization, and everything it keeps is the team's. The sandbox adds a teammate: `DOCKER_CONFIG=/root/mate` gives the CLI a second configuration directory, as a second laptop would have, where the made-up user `lab-mate` signs in and connects to the same builder.
 
-```console
+```console runnable
 $ echo labtoken2 | DOCKER_CONFIG=/root/mate docker login localhost:5055 -u lab-mate --password-stdin 2>&1 | tail -1
 Login Succeeded
 $ DOCKER_CONFIG=/root/mate docker buildx create --driver cloud --driver-opt "$STANDIN" acme/default
@@ -1100,7 +1100,7 @@ cloud-acme-default
 
 The teammate's `docker buildx history ls` lists every build on the builder, all of them from `lab-user`. Its first rows, from the 25 it printed:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/mate docker buildx history ls --builder cloud-acme-default
 BUILD ID                    NAME      STATUS      CREATED AT               DURATION
 xze94ztr09pqxab5p9llilylr             Completed   Less than a second ago   0.8s
@@ -1114,7 +1114,7 @@ Further down, a multi-platform build appears twice with the same ID, once per no
 
 The newest build, the one at the top, was `lab-user`'s build of this Dockerfile:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine
 ARG TOKEN
@@ -1123,7 +1123,7 @@ RUN --mount=type=secret,id=token test -n "$TOKEN" && test -s /run/secrets/token
 
 It needs a token twice: once as a build argument, `TOKEN`, and once as a secret mount, `id=token`. `lab-user` built it with both, the argument from the command line and the secret from an environment variable:
 
-```console
+```console runnable
 $ TOKEN=from-a-secret docker buildx build --builder cloud-acme-default --platform linux/arm64 --build-arg TOKEN=lab-arg-value --secret id=token,env=TOKEN --provenance mode=max -t localhost:5000/acme/args:1 --push --progress plain . > build.log 2>&1; tail -2 build.log
  1 warning found (use docker --debug to expand):
  - SecretsUsedInArgOrEnv: Do not use ARG or ENV instructions for sensitive data (ARG "TOKEN") (line 2)
@@ -1131,7 +1131,7 @@ $ TOKEN=from-a-secret docker buildx build --builder cloud-acme-default --platfor
 
 The Dockerfile checks already warn about the argument: `SecretsUsedInArgOrEnv`. The teammate inspects that build:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/mate docker buildx history inspect --builder cloud-acme-default
 Ref:		xze94ztr09pqxab5p9llilylr
 Dockerfile:	Dockerfile
@@ -1161,7 +1161,7 @@ View build in Docker Desktop: docker-desktop://dashboard/build/cloud-acme-defaul
 
 `BUILD ARG` `TOKEN` `lab-arg-value`: the value, readable by anyone who can use the builder. The secret appears nowhere. The last line is the Desktop link for the same record, under the builder and the node that ran it. The pushed image's provenance, `mode=max`, has the argument too, for anyone who can pull the image:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/acme/args:1 --format "{{json .Provenance}}" | jq ".SLSA.buildDefinition.externalParameters.request | {args, secrets}"
 {
   "args": {
@@ -1197,7 +1197,7 @@ explain: "Pass credentials with `--secret` or `--ssh`: secret mounts are not sto
 
 Both clients see the same cache:
 
-```console
+```console runnable
 $ docker buildx du --builder cloud-acme-default | tail -2
 Reclaimable:	76.61MB
 Total:		76.61MB
@@ -1208,7 +1208,7 @@ Total:		76.61MB
 
 So the teammate's first build of the project is already cached:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/mate docker buildx build --builder cloud-acme-default -t lab/app:mate --progress plain . 2>&1 | grep -A1 "RUN "
 #5 [2/3] RUN uname -m > /arch
 #5 CACHED
@@ -1223,7 +1223,7 @@ Both `RUN` steps `CACHED`, for a client that never built the project. For a team
 
 "You don't need to manage Docker Build Cloud cache manually. The system manages it for you through garbage collection. Old cache is automatically removed if you hit your storage limit. You can check your current cache state using the `docker buildx du` command" (from the docs). And `docker buildx prune` "works like pruning the cache for any other builder" (from the docs), with the warning that "Pruning a cloud builder's cache also removes the cache for other team members using the same builder". The teammate prunes:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/mate docker buildx prune --builder cloud-acme-default -af | tail -1
 Total:	76.62MB
 $ docker buildx du --builder cloud-acme-default | tail -2
@@ -1258,7 +1258,7 @@ explain: "Leave the cloud cache to Build Cloud's own garbage collection, and rea
 
 Some things a local builder takes as flags are set for a cloud builder in the dashboard, on the **Builder settings** page: "disk allocation, private resource access, and firewall settings for your cloud builders in your organization" (from the docs). The driver refuses the local ways:
 
-```console
+```console runnable
 $ docker buildx create --driver cloud --driver-opt "$STANDIN,memory=2g" --name cloud-x acme/default
 ERROR: failed to initialize builder cloud-x (linux-arm64): invalid driver option memory for cloud driver
 $ docker buildx create --driver cloud --driver-opt "$STANDIN" --buildkitd-flags "--debug" --name cloud-x acme/default
@@ -1311,7 +1311,7 @@ They are the services of the stand-in table: `auth.docker.io` for the build toke
 
 Every command that talks to a node asks for a token with the saved login, so signing out breaks the builder at once:
 
-```console
+```console runnable
 $ docker logout localhost:5055
 Removing login credentials for localhost:5055
 $ docker buildx ls
@@ -1330,7 +1330,7 @@ ERROR: failed to build: listing workers for Build: failed to list workers: fetch
 
 Both nodes are `error`, and the reason is printed under the table: listing BuildKit's workers needs a token, and the token needs `credentials found for` the auth entry. On the real service the entry is `https://index.docker.io/v1/`, so this is what an expired or removed Docker Hub login looks like. A builder that is not in the organization fails at the node lookup:
 
-```console
+```console runnable
 $ docker buildx create --driver cloud --driver-opt "$STANDIN" acme/nope
 ERROR: unknown builder: failed to get builders: failed to get builders, got: 404 Not Found. Trace ID: . Response body: {"detail": "builder group not found"}
 ```
@@ -1339,7 +1339,7 @@ The Hub API answered 404, and the driver prints the status, the `Trace ID` heade
 
 Removing the builder:
 
-```console
+```console runnable
 $ echo labtoken | docker login localhost:5055 -u lab-user --password-stdin 2>&1 | tail -1
 Login Succeeded
 $ docker buildx rm cloud-acme-default

@@ -190,7 +190,7 @@ Then a Docker Hub path with no `/` gets `library/` in front: `docker.io/alpine` 
 
 `docker tag SOURCE TARGET` parses `TARGET` with that package, so it is the quickest way to try a name. It needs no registry and no network: the name only lives on this machine.
 
-```console
+```console runnable
 $ docker tag busybox learn/app:1 && docker tag busybox localhost:5000/learn/app:1 && docker tag busybox registry.example.com:8443/team/sub/app:v2 && docker tag busybox learn/app && docker image ls --format '{{.Repository}} {{.Tag}} {{.ID}}' | grep -E 'busybox|app' | sort
 busybox latest fd7dc98638c8
 learn/app 1 fd7dc98638c8
@@ -208,14 +208,14 @@ Four names, and the same `IMAGE ID` on every line: `docker tag` copies nothing. 
 
 ### Short names and full names
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Id}}' learn/app:1 docker.io/learn/app:1 index.docker.io/learn/app:1 busybox library/busybox docker.io/library/busybox:latest | sort | uniq -c
       6 sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
 ```
 
 Six spellings, one image ID six times: `uniq -c` counted 6 identical lines. `learn/app:1`, `docker.io/learn/app:1` and `index.docker.io/learn/app:1` are one name; so are `busybox`, `library/busybox` and `docker.io/library/busybox:latest`. Docker stores the full form and prints the short "familiar" form:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .RepoTags}}' busybox | tr ',' '\n'
 ["learn/app:1"
 "learn/app:latest"
@@ -228,7 +228,7 @@ $ docker image inspect -f '{{json .RepoTags}}' busybox | tr ',' '\n'
 
 ### What's valid
 
-```console
+```console runnable
 $ for r in learn/App:1 Learn/app:1 learn/app:-1 learn/app:.1 learn/app:a/b learn//app learn/app_ learn/a_b learn/a__b learn/a___b learn/a---b learn/a.-b learn/a.b LEARN:5000/app localhost/app '[::1]:5000/app'; do printf '%-16s ' "$r"; docker tag busybox "$r" 2>&1 && echo ok; done
 learn/App:1      error parsing reference: "learn/App:1" is not a valid repository/tag: invalid reference format: repository name (learn/App) must be lowercase
 Learn/app:1      ok
@@ -267,7 +267,7 @@ Line by line:
 
 ### Limits
 
-```console
+```console runnable
 $ T=$(printf 'v%.0s' $(seq 128)); docker tag busybox learn/app:$T && echo "${#T} characters: ok"; docker tag busybox learn/app:${T}v 2>&1 | sed 's/v\{129\}/<129 v>/'
 128 characters: ok
 error parsing reference: "learn/app:<129 v>" is not a valid repository/tag: invalid reference format
@@ -275,7 +275,7 @@ error parsing reference: "learn/app:<129 v>" is not a valid repository/tag: inva
 
 A tag of 128 characters is fine; 129 is `invalid reference format` (`sed` replaced the 129 `v`s with `<129 v>` to keep the line short).
 
-```console
+```console runnable
 $ N=$(printf 'a%.0s' $(seq 249)); docker tag busybox learn/$N:1 && echo "learn/ + ${#N} characters: ok"; docker tag busybox learn/${N}a:1 2>&1 | sed 's/a\{250\}/<250 a>/'
 learn/ + 249 characters: ok
 error parsing reference: "learn/<250 a>:1" is not a valid repository/tag: repository name must not be more than 255 characters
@@ -283,7 +283,7 @@ error parsing reference: "learn/<250 a>:1" is not a valid repository/tag: reposi
 
 `learn/` (6 characters) plus 249 `a`s makes a path of exactly 255: fine. One more and the error is specific: "repository name must not be more than 255 characters" (`ErrNameTooLong`).
 
-```console
+```console runnable
 $ docker image ls --format '{{.Repository}}' | grep -c -E '^(learn|localhost|registry|Learn|LEARN|\[)'; docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(learn|localhost|registry\.example|Learn|LEARN|\[)' | xargs docker rmi | grep -c Untagged
 14
 14
@@ -330,7 +330,7 @@ explain: "The separator is `[_.]|__|[-]*`: one `_` or `.`, exactly two `__`, or 
 
 ## Tags are pointers
 
-```console
+```console runnable
 $ docker tag alpine:3.22 learn/base:1 && docker tag alpine:3.22 learn/base:1.0 && docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -E '^(alpine:3.22|learn/base)' | sort
 alpine:3.22 5291449c3df7
 learn/base:1 5291449c3df7
@@ -339,7 +339,7 @@ learn/base:1.0 5291449c3df7
 
 Three names, one image ID, `5291449c3df7`. The tag `learn/base:1` holds no data of its own.
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .RepoTags}}' alpine:3.22
 ["learn/base:1","learn/base:1.0","alpine:3.22"]
 ```
@@ -348,7 +348,7 @@ The image's `RepoTags` now lists all three.
 
 ### Moving a tag
 
-```console
+```console runnable
 $ docker tag busybox learn/base:1 && docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -E '^(alpine:3.22|busybox|learn/base)' | sort
 alpine:3.22 5291449c3df7
 busybox:latest fd7dc98638c8
@@ -358,7 +358,7 @@ learn/base:1.0 5291449c3df7
 
 `docker tag busybox learn/base:1` didn't fail because `learn/base:1` already existed: it moved the name to busybox (`fd7dc98638c8`). `learn/base:1.0` and `alpine:3.22` still point at alpine. A registry works the same way: whoever can push to `nginx` can point `nginx:alpine` at a new build at any time, and that's how tags such as `3.22` follow patch releases (`3.22` is `3.22.6` below).
 
-```console
+```console runnable
 $ docker rmi learn/base:1.0 learn/base:1; docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^(alpine:3.22|busybox)'
 Untagged: learn/base:1.0
 Untagged: learn/base:1
@@ -372,7 +372,7 @@ busybox:latest
 
 "The _digest_ property of a Descriptor acts as a content identifier, enabling content addressability. It uniquely identifies content by taking a collision-resistant hash of the bytes. If the _digest_ can be communicated in a secure manner, one can verify content from an insecure source by recalculating the digest independently, ensuring the content has not been modified" (from the OCI image spec, *descriptor.md*). Change one byte and the digest changes. Pulling prints it:
 
-```console
+```console runnable
 $ docker pull alpine:3.22
 3.22: Pulling from library/alpine
 Digest: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -384,7 +384,7 @@ docker.io/library/alpine:3.22
 - **`Status: Image is up to date`**: the local copy already has that digest, so nothing was downloaded.
 - **The last line**: the full reference that was pulled, with `docker.io/library/` filled in.
 
-```console
+```console runnable
 $ docker images --digests alpine
 REPOSITORY   TAG       DIGEST                                                                    IMAGE ID       CREATED       SIZE
 alpine       3.22      sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8   5291449c3df7   2 weeks ago   13.4MB
@@ -392,7 +392,7 @@ alpine       3.22      sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97a
 
 `--digests` adds the `DIGEST` column (from the docs: "As long as the input used to generate the image is unchanged, the digest value is predictable"). With the containerd image store the `IMAGE ID` is the first 12 characters of that same digest.
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Id}}{{println}}{{json .RepoDigests}}{{println}}{{json .Descriptor}}' alpine:3.22
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 ["alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8"]
@@ -407,7 +407,7 @@ Three views of one fact:
 
 ### One index, many platforms
 
-```console
+```console runnable
 $ docker image ls --tree alpine:3.22
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22             5291449c3df7       13.4MB         4.21MB
@@ -423,7 +423,7 @@ alpine:3.22             5291449c3df7       13.4MB         4.21MB
 
 `--tree` is marked "(EXPERIMENTAL)" in the docs, and lists the index's manifests. The index holds eight platforms, each with its own ID. Only `linux/arm64/v8`, this machine's platform, has content on disk: `DISK USAGE` 13.3MB (unpacked) and `CONTENT SIZE` 4.12MB (compressed layers). The others are just entries in the index, with `0B`. The top line is the sum.
 
-```console
+```console runnable
 $ docker image inspect --platform linux/arm64 -f '{{json .Descriptor}}' alpine:3.22
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f","size":1025,"annotations":{"com.docker.official-images.bashbrew.arch":"arm64v8","org.opencontainers.image.base.name":"scratch","org.opencontainers.image.created":"2026-09-17T20:37:26Z","org.opencontainers.image.revision":"32cb3f1f45f4fee15882936c06a264eb9e5130fe","org.opencontainers.image.source":"https://github.com/alpinelinux/docker-alpine.git#32cb3f1f45f4fee15882936c06a264eb9e5130fe:aarch64","org.opencontainers.image.url":"https://hub.docker.com/_/alpine","org.opencontainers.image.version":"3.22.6"},"platform":{"architecture":"arm64","os":"linux","variant":"v8"}}
 ```
@@ -434,7 +434,7 @@ So one multi-platform image has two kinds of digest: one for the index, valid on
 
 ## Pulling and running by digest
 
-```console
+```console runnable
 $ D=$(docker images --digests --format '{{.Digest}}' alpine:3.22); echo $D; docker rmi alpine:3.22 >/dev/null; docker pull alpine@$D
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 docker.io/library/alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8: Pulling from library/alpine
@@ -450,7 +450,7 @@ docker.io/library/alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e9
 
 `D` is the index digest, read from the local image. After `docker rmi`, pulling `alpine@$D` downloads the same content again (`Pulling fs layer`, `Download complete`, `Pull complete`) and verifies it: the `Digest:` printed is the one asked for. "When pulling an image by digest, you specify exactly which version of an image to pull. Doing so, allows you to 'pin' an image to that version" (from the docs, *docker image pull*).
 
-```console
+```console runnable
 $ docker image ls --digests alpine
 REPOSITORY   TAG       DIGEST                                                                    IMAGE ID       CREATED       SIZE
 alpine       <none>    sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8   5291449c3df7   2 weeks ago   13.4MB
@@ -458,7 +458,7 @@ alpine       <none>    sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97a
 
 Pulled by digest only, the image has no tag: `TAG <none>`, with the digest and the same ID.
 
-```console
+```console runnable
 $ docker run --rm alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 cat /etc/alpine-release
 3.22.6
 ```
@@ -467,7 +467,7 @@ $ docker run --rm alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e9
 
 ### A tag and a digest together
 
-```console
+```console runnable
 $ docker pull alpine:3.21@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8; docker image ls --digests alpine
 docker.io/library/alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8: Pulling from library/alpine
 Digest: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -479,7 +479,7 @@ alpine       <none>    sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97a
 
 `alpine:3.21@sha256:5291…` names tag `3.21` and the digest of `3.22`. Docker resolved the digest and ignored the tag: `Status: Image is up to date`, nothing downloaded, and still no `3.21` tag in the list. **The digest wins.** The tag in such a reference is a comment for humans.
 
-```console
+```console runnable
 $ docker run -d --name by-dig alpine:3.21@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 sleep 1d >/dev/null; docker inspect -f '{{.Config.Image}} {{.Image}}' by-dig; docker rm -f by-dig >/dev/null
 alpine:3.21@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 ```
@@ -488,7 +488,7 @@ A container keeps the reference exactly as typed in `Config.Image` (tag, digest 
 
 ### Wrong digests
 
-```console
+```console runnable
 $ docker pull alpine@sha256:5291449c; docker pull alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa9
 invalid reference format
 Error response from daemon: failed to resolve reference "docker.io/library/alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa9": docker.io/library/alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa9: not found
@@ -497,7 +497,7 @@ Error response from daemon: failed to resolve reference "docker.io/library/alpin
 - **A short digest** fails in the CLI's parser: `invalid reference format`. A digest is the whole hash; there's no prefix matching as with image IDs.
 - **One character off** (the last `8` changed to `9`) is a perfectly valid digest that doesn't exist: the registry answers `not found`.
 
-```console
+```console runnable
 $ docker pull busybox@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 Error response from daemon: failed to resolve reference "docker.io/library/busybox@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8": docker.io/library/busybox@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8: not found
 ```
@@ -506,7 +506,7 @@ A digest belongs to a repository. Busybox's repository has no manifest with alpi
 
 ### A platform's digest
 
-```console
+```console runnable
 $ P=$(docker image inspect --platform linux/arm64 -f '{{.Descriptor.Digest}}' alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8); echo $P; docker run --rm alpine@$P cat /etc/alpine-release
 sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 Unable to find image 'alpine@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f' locally
@@ -518,7 +518,7 @@ Status: Downloaded newer image for alpine@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa
 
 The arm64 manifest digest from the index can be run directly. It isn't an index, so it names one platform's content, whatever machine runs it:
 
-```console
+```console runnable
 $ P=$(docker image inspect --platform linux/amd64 -f '{{.Descriptor.Digest}}' alpine:3.22); echo $P; docker run --rm alpine@$P uname -m; uname -m
 sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
 Unable to find image 'alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764' locally

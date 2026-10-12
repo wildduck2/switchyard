@@ -91,7 +91,7 @@ Every step above is worth seeing once, because each one has a detail that only s
 
 **The key.** The documentation says to download it; it does not say how to check it. `gpg --show-keys` reads an armoured key without importing it:
 
-```console
+```console runnable
 $ curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
 $ wc -c < /etc/apt/keyrings/docker.asc
 3817
@@ -117,7 +117,7 @@ Signed-By: /etc/apt/keyrings/docker.asc
 
 `Signed-By` on the entry is what limits that key to this repository: a key in `/etc/apt/keyrings` signs nothing else, where a key added to the old global keyring could sign a package claiming to be any package on the system.
 
-```console
+```console runnable
 $ apt-get update
 Get:1 https://download.docker.com/linux/debian bookworm InRelease [46.6 kB]
 Get:4 https://download.docker.com/linux/debian bookworm/stable arm64 Packages [82.3 kB]
@@ -125,7 +125,7 @@ Get:4 https://download.docker.com/linux/debian bookworm/stable arm64 Packages [8
 
 **What the repository holds**, which is more than the newest release:
 
-```console
+```console runnable
 $ apt-cache policy docker-ce
 docker-ce:
   Installed: (none)
@@ -146,7 +146,7 @@ Read a version string from the right: `bookworm` is the suite, `debian.12` the d
 
 Every version in that list can be installed by name, which is how you pin a fleet to one release:
 
-```console
+```console runnable
 $ apt-get install -s docker-ce=5:29.8.1-1~debian.12~bookworm docker-ce-cli=5:29.8.1-1~debian.12~bookworm | grep ^Inst
 Inst docker-ce-cli [5:29.8.2-1~debian.12~bookworm] (5:29.8.1-1~debian.12~bookworm Docker CE:bookworm [arm64])
 Inst docker-ce [5:29.8.2-1~debian.12~bookworm] (5:29.8.1-1~debian.12~bookworm Docker CE:bookworm [arm64])
@@ -156,7 +156,7 @@ Pin both, since `docker-ce` depends on `docker-ce-cli` without a version and apt
 
 **The install** is 118 MB, and most of it is not Docker:
 
-```console
+```console runnable
 $ apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 Need to get 118 MB of archives.
 …
@@ -171,7 +171,7 @@ Those two lines are the claim above being measured: the package's post-install s
 
 The 118 MB comes from the recommended packages:
 
-```console
+```console runnable
 $ apt-cache show docker-ce | grep -E '^(Depends|Recommends|Conflicts):'
 Depends: containerd.io (>= 2.1.5), docker-ce-cli, iptables, nftables, libc6 (>= 2.34), libsystemd0
 Recommends: apparmor, ca-certificates, docker-ce-rootless-extras, git, pigz, procps, xz-utils
@@ -188,7 +188,7 @@ That `Recommends` line also **corrects something this lesson used to say**: `doc
 
 **What landed**, which is the five-package table as files:
 
-```console
+```console runnable
 $ dpkg -L docker-ce | grep -E 'systemd|/usr/bin'
 /lib/systemd/system/docker.service
 /lib/systemd/system/docker.socket
@@ -215,7 +215,7 @@ Four separate version numbers for one installation, and `/etc/docker` is **empty
 
 **The client works before the daemon does**, which is the quiz above, measured:
 
-```console
+```console runnable
 $ docker version --format '{{.Client.Version}}'
 29.8.2
 $ docker version | tail -2
@@ -255,7 +255,7 @@ SocketMode=0660
 SocketGroup=docker
 ```
 
-```console
+```console runnable
 $ getent group docker
 docker:x:996:
 ```
@@ -264,7 +264,7 @@ The socket is `0660` owned by `root:docker`, and the group was created **empty**
 
 **The conflict** the first command in this section was about:
 
-```console
+```console runnable
 $ apt-get install -s docker.io
 The following packages will be REMOVED:
   containerd.io docker-ce docker-ce-cli docker-ce-rootless-extras
@@ -301,7 +301,7 @@ It detects the distribution, sets up the same repository and installs the latest
 
 The script is not the blunt instrument its reputation suggests. `--help` prints the whole surface:
 
-```console
+```console runnable
 $ sh get-docker.sh --help
 
 USAGE:
@@ -368,7 +368,7 @@ whichever feature needed it.
 
 ## After installing
 
-```console
+```console runnable
 $ sudo docker run --rm hello-world
 Hello from Docker!
 This message shows that your installation appears to be working correctly.
@@ -376,7 +376,7 @@ This message shows that your installation appears to be working correctly.
 
 Then decide who may run `docker` without `sudo`. The socket belongs to root and to the group `docker`:
 
-```console
+```console runnable
 $ ls -l /var/run/docker.sock
 srw-rw----    1 root     docker           0 Sep 28 04:31 /var/run/docker.sock
 ```
@@ -389,7 +389,7 @@ sudo usermod -aG docker alice
 
 A group change applies to new logins: alice logs out and in again, or starts a shell with the new group through `newgrp docker`. Until then alice still sees:
 
-```console
+```console runnable
 $ docker ps
 permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
 ```

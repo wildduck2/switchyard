@@ -23,6 +23,7 @@
 - Host: temporary files go to the scratchpad, never `/tmp`. Check `df -h /System/Volumes/Data` before any download or image build over 500 MB. Docker Desktop's VM resources are not changed. Containers are removed with `docker rm -f -v`.
 - Never two `verify` runs or captures at once. The runner reads profiles at start, so it is restarted after any profile change.
 - The Docker course compiles to the same output after every kit change.
+- Every command block a learner runs in the sandbox is fenced with `runnable` (```console runnable, ```sh runnable); a block without it has no Run button (docs/authoring.md).
 
 ## Review Focus
 

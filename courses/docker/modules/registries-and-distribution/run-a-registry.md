@@ -34,7 +34,7 @@ resources:
 
 `registry:3` is **CNCF Distribution** version 3, the reference implementation of the OCI Distribution specification: the registry you have pushed to since [[images-and-registries]]. "A registry is an instance of the `registry` image, and runs within Docker" (from the docs, *Deploy a registry server*). Start with what the image says about itself:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{json .Config.Volumes}} {{json .Config.ExposedPorts}}' registry:3
 ["/entrypoint.sh"] ["/etc/distribution/config.yml"] {"/var/lib/registry":{}} {"5000/tcp":{}}
 ```
@@ -44,7 +44,7 @@ $ docker image inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{js
 - **`Volumes`** declares `/var/lib/registry`, where it keeps every image. A container run without `-v` gets an anonymous volume there.
 - **`ExposedPorts`** is `5000/tcp`, the registry API.
 
-```console
+```console runnable
 $ docker run --rm --entrypoint cat registry:3 /entrypoint.sh
 #!/bin/sh
 
@@ -64,14 +64,14 @@ exec "$@"
 - **`serve`, `garbage-collect`, `help`, or anything starting with `-`** gets `registry` put in front of it. *Deleting images and reclaiming space* runs `garbage-collect` this way.
 - **Anything else** runs as it is, through `exec "$@"`. `docker run --rm -it registry:3 sh` gives you a shell.
 
-```console
+```console runnable
 $ docker run --rm registry:3 --version
 registry github.com/distribution/distribution/v3 3.1.2
 ```
 
 `--version` starts with `-`, so the script ran `registry --version`: Distribution **3.1.2**. Its configuration file:
 
-```console
+```console runnable
 $ docker run --rm --entrypoint cat registry:3 /etc/distribution/config.yml
 version: 0.1
 log:
@@ -120,7 +120,7 @@ health:
 
 Run it the way the docs' first example does, without a volume, and read what it logs:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; sleep 2; docker logs registry 2>&1
 time="2026-10-05T03:41:57.228706502Z" level=debug msg="using \"text\" logging formatter"
 time="2026-10-05T03:41:57.230022127Z" level=warning msg="No HTTP secret provided - generated random secret. This may cause problems with uploads if multiple registries are behind a load-balancer. To provide a shared secret, fill in http.secret in the configuration file or set the REGISTRY_HTTP_SECRET environment variable." environment=development go.version=go1.26.8 instance.id=01a10a27-686c-769b-826b-37a9ebe049e0 service=registry version=3.1.2
@@ -165,14 +165,14 @@ The docs add a note about this default configuration:
 
 No `-v`, so Docker created an anonymous volume for the declared `/var/lib/registry`:
 
-```console
+```console runnable
 $ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}' registry
 volume d4f045cfbc08ed5c0518d0d6e933ed99a1efa97a8dc64503f47766502c9204e5 /var/lib/registry
 ```
 
 The volume's name is a random 64-character ID. The API answers:
 
-```console
+```console runnable
 $ curl -si localhost:5000/v2/ | tr -d '\r'; echo
 HTTP/1.1 200 OK
 Content-Length: 2
@@ -185,7 +185,7 @@ Date: Mon, 05 Oct 2026 03:41:59 GMT
 
 `200 OK`, a body of `{}`, and **`Docker-Distribution-Api-Version: registry/2.0`**, which names the version of the API it serves. *The registry HTTP API* in this module goes through every endpoint. Push an image and count the log:
 
-```console
+```console runnable
 $ docker tag busybox localhost:5000/lab/b:1; docker push -q localhost:5000/lab/b:1; docker logs registry 2>&1 | wc -l; docker logs registry 2>&1 | grep -c 'level=debug'
 localhost:5000/lab/b:1
 
@@ -197,7 +197,7 @@ localhost:5000/lab/b:1
 
 The `Info ->` lines are the push from [[images-and-registries]]: only the busybox platform in the store was pushed, so the index digest `fd7dc…` became the manifest digest `365a0…`. After one push, the log has **51** lines, **26** of them at `debug`. The lines that don't start with `time=` are the **access log**, one line per request:
 
-```console
+```console runnable
 $ docker logs registry 2>&1 | grep -v '^time=' | tail -3 | cut -c1-120
 172.17.0.1 - - [05/Oct/2026:03:41:59 +0000] "PUT /v2/lab/b/blobs/uploads/01a10a27-7095-7eb2-adeb-da4ac19f0ab7?_state=oZR
 172.17.0.1 - - [05/Oct/2026:03:41:59 +0000] "HEAD /v2/lab/b/manifests/1 HTTP/1.1" 404 95 "" "docker/29.8.1 go/go1.26.8 g
@@ -212,7 +212,7 @@ They are in the Apache combined log format: the client address, `- -` for the un
 
 Now remove the container the way the docs' "Stop a local registry" does, with `docker container rm -v`:
 
-```console
+```console runnable
 $ docker volume ls -q | wc -l; docker rm -f -v registry >/dev/null; docker volume ls -q | wc -l
 1
 0
@@ -233,7 +233,7 @@ The docs on the second (*Override specific configuration options*):
 
 `log.level` is `REGISTRY_LOG_LEVEL`, and `storage.delete.enabled` is `REGISTRY_STORAGE_DELETE_ENABLED`. Run the registry again, this time with a named volume, a restart policy, and three variables:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 --restart unless-stopped -v registry-data:/var/lib/registry -e REGISTRY_LOG_LEVEL=info -e REGISTRY_HTTP_SECRET=lab-secret -e REGISTRY_STORAGE_DELETE_ENABLED=false registry:3 >/dev/null; sleep 2; docker logs registry 2>&1
 time="2026-10-05T03:41:59.660533461Z" level=info msg="redis not configured" environment=development go.version=go1.26.8 instance.id=01a10a27-71ea-79c1-bd34-b92cb7122b45 service=registry version=3.1.2
 time="2026-10-05T03:41:59.660880003Z" level=info msg="using inmemory blob descriptor cache" environment=development go.version=go1.26.8 instance.id=01a10a27-71ea-79c1-bd34-b92cb7122b45 service=registry version=3.1.2
@@ -245,7 +245,7 @@ time="2026-10-05T03:41:59.663389794Z" level=info msg="listening on [::]:5000" en
 
 Six lines. At `info`, the `debug` line about the formatter is gone, and so is the warning, because `REGISTRY_HTTP_SECRET` set `http.secret`. Push two tags, and pick the manifest uploads out of the access log, which is still written at `info`:
 
-```console
+```console runnable
 $ for t in 1 2; do docker tag busybox localhost:5000/lab/b:$t; docker push -q localhost:5000/lab/b:$t >/dev/null 2>&1; done; docker logs registry 2>&1 | grep '"PUT /v2/lab/b/manifests' | cut -d'"' -f2,3
 PUT /v2/lab/b/manifests/1 HTTP/1.1" 201 0
 PUT /v2/lab/b/manifests/2 HTTP/1.1" 201 0
@@ -253,7 +253,7 @@ PUT /v2/lab/b/manifests/2 HTTP/1.1" 201 0
 
 Each tag is a `PUT` of the manifest, answered `201`. Now try to delete a manifest. *The registry HTTP API* explains the request: a `HEAD` reads the manifest's digest from the `Docker-Content-Digest` header, and a `DELETE` names that digest.
 
-```console
+```console runnable
 $ D=$(curl -sI -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/lab/b/manifests/1 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" {print $2}'); echo $D; curl -s -w ' %{http_code}\n' -X DELETE localhost:5000/v2/lab/b/manifests/$D
 sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83
 {"errors":[{"code":"UNSUPPORTED","message":"The operation is unsupported."}]}
@@ -276,7 +276,7 @@ placeholder: docker run …
 
 A misspelled name doesn't stop the registry:
 
-```console
+```console runnable
 $ docker run -d --name typo -e REGISTRY_LOG_LEVL=info -e REGISTRY_HEALTH_FILE_0_FILE=/tmp/drain registry:3 >/dev/null; sleep 2; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' typo; docker logs typo 2>&1 | grep unrecognized
 running 0
 time="2026-10-05T03:42:01Z" level=warning msg="Ignoring unrecognized environment variable REGISTRY_HEALTH_FILE_0_FILE"
@@ -338,7 +338,7 @@ type Health struct {
 
 The YAML key is `file`, but the field is `FileCheckers`, so the variable is `REGISTRY_HEALTH_FILECHECKERS_0_FILE`, with `0` the index in the list:
 
-```console
+```console runnable
 $ docker run -d --name drain -e REGISTRY_HEALTH_FILECHECKERS_0_FILE=/tmp/drain -e REGISTRY_HEALTH_FILECHECKERS_0_INTERVAL=1s registry:3 >/dev/null; sleep 2; docker logs drain 2>&1 | grep -c unrecognized; IP=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' drain); curl -s -w ' %{http_code}\n' http://$IP:5001/debug/health; docker exec drain touch /tmp/drain; sleep 2; curl -s -w ' %{http_code}\n' http://$IP:5001/debug/health; docker exec drain rm /tmp/drain; sleep 2; curl -s -w ' %{http_code}\n' http://$IP:5001/debug/health
 0
 {} 200
@@ -350,7 +350,7 @@ No warning, `0` lines. The check reports healthy, unhealthy while `/tmp/drain` e
 
 A recognized name with a bad value is a different story:
 
-```console
+```console runnable
 $ docker run -d --name badlevel -e REGISTRY_LOG_LEVEL=loud registry:3 >/dev/null; sleep 2; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' badlevel; docker logs badlevel 2>&1 | head -1
 exited 1
 configuration error: error parsing /etc/distribution/config.yml: parsing environment variable REGISTRY_LOG_LEVEL: invalid loglevel loud Must be one of [error, warn, info, debug]
@@ -358,7 +358,7 @@ configuration error: error parsing /etc/distribution/config.yml: parsing environ
 
 The container **exited with 1**, and the first log line names the variable and the values it accepts. A file that leaves out a required section fails the same way:
 
-```console
+```console runnable
 $ cat partial.yml; docker run -d --name partial -v $PWD/partial.yml:/etc/distribution/config.yml:ro registry:3 >/dev/null; sleep 2; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' partial; docker logs partial 2>&1 | head -1
 version: 0.1
 http:
@@ -377,7 +377,7 @@ The docs on `http.secret`:
 
 The "state stored with the client" is the `_state` parameter in the access log. Run a registry with the secret `lab-secret`, push, and count those parameters:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 -e REGISTRY_HTTP_SECRET=lab-secret registry:3 >/dev/null; sleep 2; docker tag busybox localhost:5000/lab/b:1; docker push -q localhost:5000/lab/b:1 >/dev/null 2>&1; docker logs registry 2>&1 | grep -o '_state=[^&" ]*' | wc -l
 12
 ```
@@ -412,7 +412,7 @@ print(json.dumps(json.loads(msg), indent=2))
 print('signed with', sys.argv[2] + ':', hmac.compare_digest(mac, hmac.new(secret, msg, hashlib.sha256).digest()))
 ```
 
-```console
+```console runnable
 $ S=$(docker logs registry 2>&1 | grep -o '_state=[^&" ]*' | head -1 | cut -d= -f2); echo ${S:0:24}…; python3 state.py $S lab-secret; python3 state.py $S other-secret | tail -1
 UILQyG6hi65bGUB9sq2WEp8G…
 {
@@ -431,7 +431,7 @@ The repository `lab/b`, the upload's `UUID`, its `Offset` and `StartedAt`, signe
 
 The registry in `registry-data` holds `lab/b:1` and `lab/b:2`. Look inside:
 
-```console
+```console runnable
 $ docker exec registry ls /var/lib/registry/docker/registry/v2 /var/lib/registry/docker/registry/v2/repositories/lab /var/lib/registry/docker/registry/v2/repositories/lab/b
 /var/lib/registry/docker/registry/v2:
 blobs
@@ -453,7 +453,7 @@ Under `docker/registry/v2`, the content is kept apart from the names:
 
 The volume is a directory on the node, so `find` can list every file in the repository:
 
-```console
+```console runnable
 $ cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/repositories/lab/b; find . -type f | sort
 ./_layers/sha256/55d2dadd4bbc7132e31b89f47d8f7cc517cac013563328b707c933d42c4a2c07/link
 ./_layers/sha256/d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927/link
@@ -473,14 +473,14 @@ Seven files, all called `link`:
 
 A tag is a small file:
 
-```console
+```console runnable
 $ cat /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/repositories/lab/b/_manifests/tags/1/current/link; echo
 sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83
 ```
 
 One line, the manifest's digest. The content itself:
 
-```console
+```console runnable
 $ cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs; find . -name data | sort; find . -name data | wc -l
 ./sha256/36/365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83/data
 ./sha256/55/55d2dadd4bbc7132e31b89f47d8f7cc517cac013563328b707c933d42c4a2c07/data
@@ -490,7 +490,7 @@ $ cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs; find 
 
 Three blobs, each in **`blobs/sha256/<first two characters>/<digest>/data`**: the manifest `365a0…`, the layer `55d2d…`, and the config `d2482…`. Two tags of one image are three blobs, not six. Push the same image to another repository:
 
-```console
+```console runnable
 $ docker tag busybox localhost:5000/lab/copy:1; docker push localhost:5000/lab/copy:1 | grep -v -i digest; find /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs -name data | wc -l
 The push refers to repository [localhost:5000/lab/copy]
 55d2dadd4bbc: Mounted from lab/b
@@ -508,7 +508,7 @@ A tag is a file that holds a digest; each repository has link files for the mani
 
 The link files also decide what a repository may serve. Push `alpine:3.22` as `lab/a`, then ask both `lab/a` and `lab/b` for its layer:
 
-```console
+```console runnable
 $ docker tag alpine:3.22 localhost:5000/lab/a:1; docker push -q localhost:5000/lab/a:1 >/dev/null 2>&1; L=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/lab/a/manifests/1 | jq -r '.layers[0].digest'); echo $L; curl -s -o /dev/null -w 'lab/a %{http_code}\n' -I localhost:5000/v2/lab/a/blobs/$L; curl -s -o /dev/null -w 'lab/b %{http_code}\n' -I localhost:5000/v2/lab/b/blobs/$L; curl -s localhost:5000/v2/lab/b/blobs/$L; echo
 sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
 lab/a 200
@@ -546,7 +546,7 @@ storage:
 
 With the `filesystem` driver, everything is plain files, so a copy of the directory is a complete backup. Stop the registry first so no upload is half-written, archive the volume with a throwaway container, and start it again:
 
-```console
+```console runnable
 $ docker stop registry >/dev/null; docker run --rm -v registry-data:/data:ro -v $PWD:/backup busybox tar -C /data -czf /backup/registry.tgz .; docker start registry >/dev/null; ls -l registry.tgz | awk '{print $5, $9}'
 6030586 registry.tgz
 ```
@@ -557,7 +557,7 @@ $ docker stop registry >/dev/null; docker run --rm -v registry-data:/data:ro -v 
 
 To restore, unpack the archive into a new volume, and start a registry on it:
 
-```console
+```console runnable
 $ docker volume create restored >/dev/null; docker run --rm -v restored:/data -v $PWD:/backup busybox tar -C /data -xzf /backup/registry.tgz; docker run -d --name restored -p 5003:5000 -v restored:/var/lib/registry registry:3 >/dev/null; sleep 2; curl -s localhost:5003/v2/_catalog; curl -s localhost:5003/v2/lab/b/tags/list
 {"repositories":["lab/a","lab/b","lab/copy"]}
 {"name":"lab/b","tags":["1","2"]}
@@ -569,7 +569,7 @@ All three repositories and both tags of `lab/b` are back. *The registry HTTP API
 
 The debug server listens on 5001 and is not published. Reach it from inside the container, with the `wget` the image includes:
 
-```console
+```console runnable
 $ docker exec registry wget -qO- localhost:5001/debug/health; echo; docker exec registry wget -qO- localhost:5001/metrics | grep -c '^registry_'
 {}
 443
@@ -580,7 +580,7 @@ $ docker exec registry wget -qO- localhost:5001/debug/health; echo; docker exec 
 
 The request counter, by status code, handler and method:
 
-```console
+```console runnable
 $ docker exec registry wget -qO- localhost:5001/metrics | grep '^registry_http_requests_total'
 registry_http_requests_total{code="200",handler="blob",method="head"} 3
 registry_http_requests_total{code="200",handler="manifest",method="get"} 1
@@ -608,7 +608,7 @@ Every number can be accounted for from this registry's life so far:
 
 The other metrics it describes:
 
-```console
+```console runnable
 $ docker exec registry wget -qO- localhost:5001/metrics | grep '^# HELP registry_' | cut -d' ' -f3 | sort | tr '\n' ' '; echo
 registry_http_in_flight_requests registry_http_request_duration_seconds registry_http_request_size_bytes registry_http_requests_total registry_http_response_size_bytes registry_proxy_hits_total registry_proxy_misses_total registry_proxy_pulled_bytes_total registry_proxy_pushed_bytes_total registry_proxy_requests_total registry_storage_action_seconds registry_storage_cache_errors_total registry_storage_cache_hits_total registry_storage_cache_requests_total
 ```
@@ -623,7 +623,7 @@ The docs on the debug server: "Sensitive information may be available via the de
 
 The `health.file` check fails while a file exists: "You can use this mechanism to bring a registry out of rotation by creating a file" (from the docs). A configuration that turns it on:
 
-```console
+```console runnable
 $ cat health.yml
 version: 0.1
 storage:
@@ -639,7 +639,7 @@ health:
       interval: 1s
 ```
 
-```console
+```console runnable
 $ docker run -d --name drain -v $PWD/health.yml:/etc/distribution/config.yml:ro registry:3 >/dev/null; sleep 2; IP=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' drain); curl -s -w ' %{http_code}\n' http://$IP:5001/debug/health; docker exec drain touch /tmp/drain; sleep 2; curl -s -w ' %{http_code}\n' http://$IP:5001/debug/health; curl -s -o /dev/null -w '/v2/ %{http_code}\n' http://$IP:5000/v2/
 {} 200
 {"/tmp/drain":"file exists"} 503

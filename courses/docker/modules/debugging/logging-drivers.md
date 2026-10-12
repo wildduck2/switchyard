@@ -37,7 +37,7 @@ resources:
 
 A **logging driver** receives every line a container writes to standard output and standard error, and decides where it goes. Each container has one, chosen when it is created. The daemon's default is `json-file`:
 
-```console
+```console runnable
 $ docker info --format "{{.LoggingDriver}}"
 json-file
 $ docker info --format "{{.Plugins.Log}}"
@@ -62,7 +62,7 @@ The next lesson covers the drivers of the last row. This one covers the files.
 
 This container writes three lines to each stream, then sleeps:
 
-```console
+```console runnable
 $ docker run -d --name chatty busybox:1.37 sh -c 'i=0; while [ $i -lt 3 ]; do i=$((i+1)); echo "out $i"; echo "err $i" >&2; done; sleep 1d'
 df31d91c3c30239b7a8dd1d9c2f11dc4d4716a62fa0beeef46ed4e27f7059d6c
 $ docker inspect -f "{{json .HostConfig.LogConfig}}" chatty
@@ -76,7 +76,7 @@ $ docker inspect -f "{{.LogPath}}" chatty
 
 The folder holds the container's configuration next to its log:
 
-```console
+```console runnable
 $ id=$(docker inspect -f "{{.Id}}" chatty); ls -l /var/lib/docker/containers/$id/ | awk "{print \$1, \$5, \$9}"
 total  
 drwx------ 4096 checkpoints
@@ -105,7 +105,7 @@ Each line the container printed is one JSON object:
 
 The file is only readable by root (`-rw-r-----`), and the docs warn against touching it (from the docs): "These files are designed to be exclusively accessed by the Docker daemon. Interacting with these files with external tools may interfere with Docker's logging system and result in unexpected behavior, and should be avoided." `docker logs` prints the `log` fields, each to the stream it came from:
 
-```console
+```console runnable
 $ docker logs chatty
 out 1
 out 2
@@ -123,7 +123,7 @@ out 3
 
 Docker reads the container's output in pieces of at most 16 KiB. A longer line is stored in several entries, and only the last one ends with a newline. Output that ends without a newline is stored without one:
 
-```console
+```console runnable
 $ docker run --name long busybox:1.37 sh -c "head -c 20000 /dev/zero | tr \"\\0\" x; echo; printf tail-without-newline" > /dev/null
 $ jq -c "{len: (.log|length), end: .log[-3:], stream}" "$(docker inspect -f "{{.LogPath}}" long)"
 {"len":16384,"end":"xxx","stream":"stdout"}
@@ -144,7 +144,7 @@ The 20,000-character line became an entry of 16,384 characters and one of 3,617 
 
 `max-size` is how large the file can grow before it is rotated; `max-file` is how many files to keep, the current one included. This container prints 100 lines, with at most 1 KB per file and three files:
 
-```console
+```console runnable
 $ docker run -d --name rot --log-opt max-size=1k --log-opt max-file=3 busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 1f61bdc85d4d902808a9572521c133718313a3db25d040324b79268bbbacac2f
 $ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" rot)/ | grep json | awk "{print \$5, \$9}" | sed "s/[0-9a-f]\{64\}/<id>/"
@@ -173,7 +173,7 @@ Each entry here takes about 78 bytes for a 7-character line: the JSON around a l
 
 `max-file` does nothing without `max-size` (from the docs: "Only effective when `max-size` is also set"):
 
-```console
+```console runnable
 $ docker run -d --name norot --log-opt max-file=3 busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 539d24a3bcb4699dca5a8a6772e28a89b76f6bd3c22bacd058ef9ccbbec2531d
 $ ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" norot)/ | grep json | sed "s/[0-9a-f]\{64\}/<id>/"
@@ -186,7 +186,7 @@ hostconfig.json
 
 `compress=true` gzips the rotated files:
 
-```console
+```console runnable
 $ docker run -d --name gz --log-opt max-size=1k --log-opt max-file=3 --log-opt compress=true busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 5edc6332cfb8035793a48debfeb2858582599a5efadbd023e381eb16401758a7
 $ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" gz)/ | grep json | awk "{print \$5, \$9}" | sed "s/[0-9a-f]\{64\}/<id>/"
@@ -205,7 +205,7 @@ Each rotated file shrank from about 1,000 bytes to 240, but `max-size` still cou
 
 The `local` driver writes a compact binary format, and rotates and compresses by default (from the docs): "By default, the `local` driver preserves 100MB of log messages per container and uses automatic compression to reduce the size on disk." That is 5 files of 20M each; in the source the size is `20 * 1024 * 1024`, 20 MiB.
 
-```console
+```console runnable
 $ docker run -d --name loc --log-driver local busybox:1.37 sh -c "echo hello local; echo oops >&2; sleep 1d"
 1d8d426a17684f6a3ca28fa2c7df8a2e6a7479abcf6addc6f2f03af9c418f5ee
 $ docker inspect -f "{{json .HostConfig.LogConfig}} [{{.LogPath}}]" loc
@@ -224,7 +224,7 @@ oops
 
 Its 71 bytes hold both lines:
 
-```console
+```console runnable
 $ od -A d -t x1 -v /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" loc)/local-logs/container.log | head -6
 0000000 00 00 00 1f 0a 06 73 74 64 6f 75 74 10 89 82 e6
 0000016 e6 f9 d6 f9 ec 18 1a 0b 68 65 6c 6c 6f 20 6c 6f
@@ -255,7 +255,7 @@ The second entry, 24 bytes (`18`), holds `stderr` and `oops`. No field names, no
 
 With the same 1 KB and three files as before, `local` keeps twice as much:
 
-```console
+```console runnable
 $ docker run -d --name locrot --log-driver local --log-opt max-size=1k --log-opt max-file=3 busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 8dc3950842d96eb1fb38b712efcabadc35a99f0877379251f5b3e44f86b79269
 $ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" locrot)/local-logs/ | awk "{print \$5, \$9}"
@@ -292,7 +292,7 @@ Log lines can carry attributes: values from the container's labels and environme
 
 `labels` names labels, and `env` names environment variables, whose values are added to every line:
 
-```console
+```console runnable
 $ docker run -d --name attrs --label team=web --label tier=front -e os=ubuntu -e customer=acme -e SECRET=x --log-opt labels=team --log-opt env=os,customer busybox:1.37 sh -c "echo hello attrs; sleep 1d"
 390dc3709e88226feb7ba8924d1e93896fb913b80b8c3e3ec64ffa511f0aec61
 $ cat "$(docker inspect -f "{{.LogPath}}" attrs)"
@@ -308,7 +308,7 @@ hello attrs
 
 `labels-regex` and `env-regex` choose by a regular expression instead of names:
 
-```console
+```console runnable
 $ docker run -d --name rx --label team=web --label tier=front -e os=ubuntu -e customer=acme --log-opt labels-regex="^t" --log-opt env-regex="^(os|cust)" busybox:1.37 sh -c "echo hello regex; sleep 1d"
 868dc4c4e4a2b7c23795b7a32caf684c54bb026b69d2f4bf1fd35ac5f1f0905d
 $ docker logs --details rx
@@ -317,7 +317,7 @@ customer=acme,os=ubuntu,team=web,tier=front hello regex
 
 `^t` matched both `team` and `tier`. A name that the container does not have adds nothing, and `--details` then prints a lone space before the line:
 
-```console
+```console runnable
 $ docker run -d --name nolabel --log-opt labels=team busybox:1.37 sh -c "echo no label here; sleep 1d"
 9a6a5681df4fa2b47df8a4e32772bfb4f61fe43692b75806d5735e37c9b0f040
 $ docker logs --details nolabel
@@ -330,7 +330,7 @@ The json-file reference says `labels` and `env` "Applies when starting the Docke
 
 `tag` adds one more attribute, `tag`. A plain value is used as it is:
 
-```console
+```console runnable
 $ docker run -d --name tagonly --log-opt tag=mailer busybox:1.37 sh -c "echo plain tag; sleep 1d" >/dev/null; sleep 1; cat "$(docker inspect -f "{{.LogPath}}" tagonly)"
 {"log":"plain tag\n","stream":"stdout","attrs":{"tag":"mailer"},"time":"2026-09-29T21:09:23.020401843Z"}
 ```
@@ -339,7 +339,7 @@ The docs describe `tag` for the drivers that send logs elsewhere, whose default 
 
 A tag can be a Go template. The docs list seven fields; the source has two more, `{{.Command}}` and `{{.Hostname}}`:
 
-```console
+```console runnable
 $ docker run -d --name alltags --entrypoint sh --log-opt tag="ID={{.ID}} FullID={{.FullID}} Name={{.Name}} ImageID={{.ImageID}} ImageFullID={{.ImageFullID}} ImageName={{.ImageName}} DaemonName={{.DaemonName}} Command={{.Command}} Hostname={{.Hostname}}" busybox:1.37 -c "echo all; sleep 1d" >/dev/null; sleep 1; jq -r .attrs.tag "$(docker inspect -f "{{.LogPath}}" alltags)" | sed -E "s/ ([A-Z][A-Za-z]*=)/\n\1/g"
 ID=497daa083a27
 FullID=497daa083a27c791426d0530c48c6a78cb78145754fc9759a344dc145a2c98f2
@@ -366,7 +366,7 @@ Hostname=node1
 
 The `sed` only puts each field on its own line. The template runs against the whole logger info, so other parts of it work too, such as a label or the creation time:
 
-```console
+```console runnable
 $ docker run -d --name tpl --label team=web --log-opt tag="{{.Name}}-{{index .ContainerLabels \"team\"}}-{{.ContainerCreated.Year}}" busybox:1.37 sh -c "echo template; sleep 1d"
 33da08adf0b03fab5f659e1b571623f5e40415e3e1127cc1fde6de069cf04ccd
 $ docker logs --details tpl
@@ -375,7 +375,7 @@ tag=tpl-web-2026 template
 
 `--details` escapes the values it prints, as in a URL query: the docs' tag `{{.ImageName}}/{{.Name}}/{{.ID}}` prints with `%3A` for `:` and `%2F` for `/`.
 
-```console
+```console runnable
 $ docker run -d --name tagged --log-opt tag="{{.ImageName}}/{{.Name}}/{{.ID}}" busybox:1.37 sh -c "echo hello tag; sleep 1d"
 5ebc9d46363eb0ef028f2237521d0aea5467970b95285334f936664c7f42b015
 $ docker logs --details tagged
@@ -384,7 +384,7 @@ tag=busybox%3A1.37%2Ftagged%2F5ebc9d46363e hello tag
 
 A wrong field or broken template stops the container from starting:
 
-```console
+```console runnable
 $ docker run --rm --log-opt tag="{{.Nope}}" busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: template: log-tag:1:2: executing "log-tag" at <.Nope>: can't evaluate field Nope in type *logger.Info
 
@@ -399,7 +399,7 @@ Run 'docker run --help' for more information
 
 The tag and the attributes are computed when the container starts. The docs say (from the docs): "If you use `docker rename` to rename a container, the new name isn't reflected in the log messages. Instead, these messages continue to use the original container name." That lasts only until the next start:
 
-```console
+```console runnable
 $ docker run -d --name before --log-opt tag="{{.Name}}" busybox:1.37 sh -c "while true; do echo tick; sleep 1; done"
 08447705e9359d9e284f2626a64ddfe744445bfd14ca8cb6d8d60c6e87d631c5
 $ docker rename before after; sleep 2; docker logs --details after | tail -1
@@ -427,7 +427,7 @@ explain: "Restart the container to pick up the new name."
 
 `none` discards the output, stores no file, and leaves `docker logs` nothing to read:
 
-```console
+```console runnable
 $ docker run -d --name silent --log-driver none busybox:1.37 sh -c "echo hi; sleep 1d"
 52d17f90dc9db5036a07bb1a90f1e667fc7385e129d4326f0cd9e63205cc2ce9
 $ docker logs silent
@@ -458,7 +458,7 @@ Between the container and the driver, Docker delivers lines in one of two modes 
 - **`mode=blocking`**, the default: each line is handed to the driver before the next is read. If the driver is slow, the container's writes to standard output and standard error wait.
 - **`mode=non-blocking`**: lines go into a buffer in memory, and the driver takes them from there. When the buffer is full, new lines are dropped. `max-buffer-size` sets its size, 1 MB by default (1,000,000 bytes in the source).
 
-```console
+```console runnable
 $ docker run -d --name nb --log-opt mode=non-blocking --log-opt max-buffer-size=4m busybox:1.37 sh -c "echo buffered; sleep 1d" >/dev/null; docker inspect -f "{{json .HostConfig.LogConfig}}" nb; sleep 1; docker logs nb
 {"Type":"json-file","Config":{"max-buffer-size":"4m","mode":"non-blocking"}}
 buffered
@@ -470,7 +470,7 @@ Both options work with every driver. A driver that writes a local file is rarely
 
 Wrong options fail in two places. The daemon checks the names when the container is **created**, and the driver checks the values when the container **starts**:
 
-```console
+```console runnable
 $ docker run --rm --log-opt maxsize=1k busybox:1.37 true
 docker: Error response from daemon: unknown log opt 'maxsize' for json-file log driver
 
@@ -494,7 +494,7 @@ failed to start containers: bad
 
 The driver name and the delivery options fail at creation:
 
-```console
+```console runnable
 $ docker run --rm --log-driver nosuch busybox:1.37 true
 docker: Error response from daemon: error looking up logging plugin nosuch: plugin "nosuch" not found
 
@@ -515,7 +515,7 @@ Run 'docker run --help' for more information
 
 An unknown driver name is looked up as a logging plugin before it fails, as the next lessons show. The options of the dual logging cache, `cache-disabled` and the other `cache-` names, are accepted by every driver, including those that never use a cache:
 
-```console
+```console runnable
 $ docker run --rm --log-driver local --log-opt cache-max-size=1m busybox:1.37 true; echo "exit $?"
 exit 0
 ```
@@ -538,7 +538,7 @@ exit 0
 
 After a restart of the daemon:
 
-```console
+```console runnable
 $ docker info --format "{{.LoggingDriver}}"
 local
 $ docker start old >/dev/null; docker inspect -f "{{json .HostConfig.LogConfig}}" old

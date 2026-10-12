@@ -60,7 +60,7 @@ target "api" {
 
 `inherits` copies every attribute of the named targets, then the target's own attributes go on top:
 
-```console
+```console runnable
 $ docker buildx bake --print app 2>/dev/null | jq -c '.target.app | {args, labels, tags}'
 {"args":{"MODE":"prod","MSG":"app"},"labels":{"org.opencontainers.image.source":"https://example.com/repo"},"tags":["inh/app:1"]}
 $ docker buildx bake --print api 2>/dev/null | jq -c '.target.api | {args, tags}'
@@ -77,7 +77,7 @@ So `api` above is tagged `common:1`, which is rarely what anyone wants: shared t
 
 A name starting with `_` is only a convention, but a useful one: `--list targets` leaves such targets out, so nobody builds `_common` by accident. It can still be named, and it builds like any target.
 
-```console
+```console runnable
 $ docker buildx bake --list targets 2>/dev/null
 TARGET  DESCRIPTION
 api
@@ -86,7 +86,7 @@ app
 
 A group shows up in the list too, with its targets as the description, and for a script `--list type=targets,format=json` gives the same list as JSON. Adding `group "all" { targets = ["app", "api"] }` to the file above:
 
-```console
+```console runnable
 $ docker buildx bake --list targets 2>/dev/null
 TARGET  DESCRIPTION
 all     api, app
@@ -114,7 +114,7 @@ $ docker buildx bake --list type=targets,format=json 2>/dev/null
 
 A `null` does **not** remove an inherited value:
 
-```console
+```console runnable
 $ cat null.hcl
 target "app" {
   args = { MODE = null }
@@ -159,28 +159,28 @@ target "ab" {
 }
 ```
 
-```console
+```console runnable
 $ docker buildx bake --print ab 2>/dev/null | jq -c '.target.ab | {args, tags}'
 {"args":{"A":"a","B":"b","X":"b"},"tags":["b:1"]}
 ```
 
 Swap the order and the two contested keys swap with it, while the uncontested ones do not move:
 
-```console
+```console runnable
 $ docker buildx bake -f multi.hcl --print ba | jq -c '.target.ba | {args, tags}'
 {"args":{"A":"a","B":"b","X":"a"},"tags":["a:1"]}
 ```
 
 `A` and `B` are in both results because no one competes for them; `X` and `tags` follow whichever parent is last. Inheritance chains too — a target that inherits `ab` gets everything `ab` got, and can add to it:
 
-```console
+```console runnable
 $ docker buildx bake -f multi.hcl --print chain | jq -c '.target.chain | {args, tags}'
 {"args":{"A":"a","B":"b","C":"c","X":"b"},"tags":["b:1"]}
 ```
 
 A missing parent stops Bake before anything is built:
 
-```console
+```console runnable
 $ docker buildx bake -f nope.hcl --print x
 #1 DONE 0.0s
 ERROR: failed to find target nope
@@ -207,7 +207,7 @@ target "app" {
 }
 ```
 
-```console
+```console runnable
 $ docker buildx bake -f prof.hcl --print app | jq -c '.target.app.args'
 {"MODE":"prod"}
 $ PROFILE=_dev docker buildx bake -f prof.hcl --print app | jq -c '.target.app.args'
@@ -220,7 +220,7 @@ One variable, and a whole block of attributes changes with it. This is the reada
 
 `--set` changes a target for one run, without touching any file. The form is `target.key=value`, with a third part for a key inside a map:
 
-```console
+```console runnable
 $ docker buildx bake --set app.args.MODE=debug --set app.tags=inh/app:dbg --print app 2>/dev/null | jq -c '.target.app | {args, tags}'
 {"args":{"MODE":"debug","MSG":"app"},"tags":["inh/app:dbg"]}
 ```
@@ -236,7 +236,7 @@ $ docker buildx bake --set app.args.MODE=debug --set app.tags=inh/app:dbg --prin
 
 Each row of that table is one `--print` away from being a fact rather than a claim:
 
-```console
+```console runnable
 $ docker buildx bake --set app.tags=x:1 --set app.tags=x:2 --print app | jq -c '.target.app.tags'
 ["x:1","x:2"]
 $ docker buildx bake --set app.tags+=x:2 --print app | jq -c '.target.app.tags'
@@ -249,7 +249,7 @@ Two `--set` for the same list add up; `+=` adds to what the file already had. Th
 
 The patterns match on the name, as a glob and not a prefix rule:
 
-```console
+```console runnable
 $ for pat in 'app*' 'api*' 'a*'; do docker buildx bake --set "$pat.args.MODE=hit" --print all | jq -c '[.target | to_entries[] | {(.key): .value.args.MODE}]'; done
 [{"api":"prod"},{"app":"hit"}]
 [{"api":"hit"},{"app":"prod"}]
@@ -262,7 +262,7 @@ The targets that do not match keep the file's value, `prod`, which is the proof 
 
 Three details, each of which announces itself:
 
-```console
+```console runnable
 $ docker buildx bake --set app.platforms=linux/arm64 --print app
 ERROR: unknown key: platforms
 $ docker buildx bake --set app.args+=X=1 --print app
@@ -275,14 +275,14 @@ ERROR: could not find any target matching 'all'
 - `+=` works on lists only; a map needs the key named, `app.args.X=1`.
 - The pattern matches targets, not groups — `all` here is a group. `*` reaches the same targets:
 
-```console
+```console runnable
 $ docker buildx bake --set '*.args.MODE=x' --print all | jq -c '[.target | to_entries[] | {(.key): .value.args.MODE}]'
 [{"api":"x"},{"app":"x"}]
 ```
 
 `--set` on a shared target reaches every target that inherits it, but not a key a target sets itself:
 
-```console
+```console runnable
 $ docker buildx bake --set _common.args.MODE=fromset --print all | jq -c '[.target | to_entries[] | {(.key): .value.args}]'
 [{"api":{"MODE":"fromset","MSG":"common"}},{"app":{"MODE":"fromset","MSG":"app"}}]
 $ docker buildx bake --set _common.args.MSG=fromset --print all | jq -c '[.target | to_entries[] | {(.key): .value.args.MSG}]'
@@ -328,7 +328,7 @@ target "app" {
 
 `docker buildx bake -f docker-bake.hcl -f ci.hcl` changes `_common`, so every target that inherits it builds with `MODE=ci` and the revision label, and only `app` gets a new tag:
 
-```console
+```console runnable
 $ SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -c '.target[] | {args, labels, tags}'
 {"args":{"MODE":"ci"},"labels":{"org.opencontainers.image.revision":"abc123"},"tags":["ci/app:abc123"]}
 {"args":{"MODE":"ci"},"labels":{"org.opencontainers.image.revision":"abc123"},"tags":["ci/worker:dev"]}

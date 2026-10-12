@@ -30,7 +30,7 @@ resources:
 
 Bake wrote the digest it pushed into `meta.json`:
 
-```console
+```console runnable
 $ cd /root/lab/release
 $ digest=$(jq -r '.status["containerimage.digest"]' meta.json)
 $ echo $digest
@@ -43,7 +43,7 @@ Reading it from `meta.json` rather than asking the registry what `status:1` poin
 
 ## Signing
 
-```console
+```console runnable
 $ export COSIGN_PASSWORD=lab-pass
 $ cosign sign --yes --key cosign.key --signing-config offline.json -a release=1 127.0.0.1:5000/status@$digest
 Signing artifact...
@@ -59,7 +59,7 @@ cosign 3.0.6 prints one line, and the exit code says whether it worked.
 
 Given a tag instead, cosign warns, and then signs whatever the tag points to at that moment:
 
-```console
+```console runnable
 $ cosign sign --yes --key cosign.key --signing-config offline.json 127.0.0.1:5000/status:1
 WARNING: Image reference 127.0.0.1:5000/status:1 uses a tag, not a digest, to identify the image to sign.
     This can lead you to sign a different image than the intended one. Please use a
@@ -76,7 +76,7 @@ Signing artifact...
 
 A signature is an OCI **referrer**: a manifest of its own whose `subject` is the image it signs ([[registries-and-distribution]]). A registry that implements the referrers API answers `GET /v2/<name>/referrers/<digest>` with the list of them. `registry:3` does not:
 
-```console
+```console runnable
 $ curl -s -w '\n%{http_code}\n' 127.0.0.1:5000/v2/status/referrers/$digest
 404 page not found
 
@@ -85,7 +85,7 @@ $ curl -s -w '\n%{http_code}\n' 127.0.0.1:5000/v2/status/referrers/$digest
 
 So cosign uses the **fallback** the OCI distribution specification defines: an index stored under a tag named after the digest, with `sha256:` turned into `sha256-`:
 
-```console
+```console runnable
 $ curl -s 127.0.0.1:5000/v2/status/tags/list
 {"name":"status","tags":["1","sha256-f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550"]}
 $ crane manifest 127.0.0.1:5000/status:sha256-${digest#sha256:} | jq .
@@ -109,7 +109,7 @@ $ crane manifest 127.0.0.1:5000/status:sha256-${digest#sha256:} | jq .
 
 ### The signature manifest
 
-```console
+```console runnable
 $ crane manifest 127.0.0.1:5000/status@sha256:95eebe05f580b3b72e99c79f432d828af9e4c4f503a70f9c7ded649b7e4b21f2 | jq .
 {
   "schemaVersion": 2,
@@ -149,7 +149,7 @@ $ crane manifest 127.0.0.1:5000/status@sha256:95eebe05f580b3b72e99c79f432d828af9
 
 `cosign tree` draws the same thing:
 
-```console
+```console runnable
 $ cosign tree 127.0.0.1:5000/status@$digest
 📦 Supply Chain Security Related artifacts for an image: 127.0.0.1:5000/status@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550
 └── 🔗 https://sigstore.dev/cosign/sign/v1 artifacts via OCI referrer: 127.0.0.1:5000/status@sha256:95eebe05f580b3b72e99c79f432d828af9e4c4f503a70f9c7ded649b7e4b21f2
@@ -160,7 +160,7 @@ The package is the release, the link is the signature manifest, and the cherry i
 
 ### The bundle
 
-```console
+```console runnable
 $ crane blob 127.0.0.1:5000/status@sha256:4cce9166c96354ff281ec7368c2e65a8085999256ac0dfe4da2dac57d6568458 | jq '{mediaType, hint: .verificationMaterial.publicKey.hint, tlogEntries: (.verificationMaterial.tlogEntries // [] | length), payloadType: .dsseEnvelope.payloadType}'
 {
   "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
@@ -176,7 +176,7 @@ $ crane blob 127.0.0.1:5000/status@sha256:4cce9166c96354ff281ec7368c2e65a8085999
 
 The hint is easy to check against `cosign.pub`:
 
-```console
+```console runnable
 $ openssl pkey -pubin -in cosign.pub -outform DER | openssl dgst -sha256 -binary | base64
 5zQ3zSY/8mSJvym4JHyY7LFaHk3zGVxA69QPEVFYEFE=
 ```
@@ -185,7 +185,7 @@ $ openssl pkey -pubin -in cosign.pub -outform DER | openssl dgst -sha256 -binary
 
 The payload is an **in-toto statement**:
 
-```console
+```console runnable
 $ crane blob 127.0.0.1:5000/status@sha256:4cce9166c96354ff281ec7368c2e65a8085999256ac0dfe4da2dac57d6568458 | jq -r .dsseEnvelope.payload | base64 -d | jq .
 {
   "_type": "https://in-toto.io/Statement/v1",
@@ -209,7 +209,7 @@ $ crane blob 127.0.0.1:5000/status@sha256:4cce9166c96354ff281ec7368c2e65a8085999
 
 ## Verifying
 
-```console
+```console runnable
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=1 127.0.0.1:5000/status@$digest
 WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
 
@@ -233,7 +233,7 @@ The exit code is what a script uses: `0` when at least one signature passes ever
 
 Verification fails, with exit code `1`, when a check does not pass:
 
-```console
+```console runnable
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$digest
 WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
 Error: no matching attestations: missing or incorrect annotation
@@ -242,7 +242,7 @@ error during command execution: no matching attestations: missing or incorrect a
 
 And when there is no signature at all, as for the arm64 image inside release 1:
 
-```console
+```console runnable
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1 --platform linux/arm64)
 Error: no signatures found
 error during command execution: no signatures found
@@ -260,7 +260,7 @@ The four runs below are a later pass over the same Bake target, so they have the
 
 **`docker pull` and `docker push` do not move the release at all.** Not just the signature - the release:
 
-```console
+```console runnable
 $ docker pull -q 127.0.0.1:5000/status:1
 $ docker image ls --tree 127.0.0.1:5000/status:1
 IMAGE                     ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -280,7 +280,7 @@ Read the two digests. The index is `10c997f1…`; what arrived is `018a3060…`,
 
 **`cosign copy` is deprecated, and it destroys the signature.** It says the first part itself:
 
-```console
+```console runnable
 $ cosign copy 127.0.0.1:5000/status:1 127.0.0.1:5002/status:1
 Command "copy" is deprecated, there are several options you can use instead:
   - "oras copy -r" will copy images and referring artifacts
@@ -302,7 +302,7 @@ $ echo $?
 
 Exit `0`, the index arrives at the right digest, and the signature is gone. Look at where it wrote: **each manifest** went to a tag named `sha256-<that manifest's digest>` - and one of those names, `sha256-10c997f1b79f…`, is exactly the fallback tag the signature lives under. The same tag in the two registries, side by side:
 
-```console
+```console runnable
 $ crane manifest 127.0.0.1:5000/status:sha256-10c997f1b79f… | jq -c '{n: (.manifests|length), first: .manifests[0].digest}'
 {"n":1,"first":"sha256:253fb4b027b53cd15929bf310f139ecb9ff295734e2a68062fbf90b64b150b81"}
 $ crane manifest 127.0.0.1:5002/status:sha256-10c997f1b79f… | jq -c '{n: (.manifests|length), first: .manifests[0].digest}'
@@ -313,7 +313,7 @@ At the source, that tag is the referrers index with **one** entry: the signature
 
 **`oras cp -r` does the job**, which is what that notice recommends:
 
-```console
+```console runnable
 $ oras cp -r --from-plain-http --to-plain-http 127.0.0.1:5000/status:1 127.0.0.1:5003/status:1
 Copied  253fb4b027b5 application/vnd.oci.image.manifest.v1+json
 Copied [registry] 127.0.0.1:5000/status:1 => [registry] 127.0.0.1:5003/status:1
@@ -333,7 +333,7 @@ $ echo $?
 
 **`crane copy` moves the index faithfully and leaves the referrers behind**, which makes it the instructive case:
 
-```console
+```console runnable
 $ crane copy 127.0.0.1:5000/status:1 127.0.0.1:5004/status:1
 $ crane digest 127.0.0.1:5004/status:1
 sha256:10c997f1b79fab2b143bb257d08a82f9b4690b9231e3a6539cae6c3b90815b1d
@@ -365,7 +365,7 @@ Verify after every promotion, in the registry promoted **to**, by digest. Three 
 
 The third failure is the one a key rotation produces, and it reads unlike the other two:
 
-```console
+```console runnable
 $ cosign verify --key other/cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5000/status@$digest
 Error: no matching attestations: failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1
 $ echo $?
@@ -382,7 +382,7 @@ y/MOwqLB4qbOOrsBoatFI1oCXiDSmsGwxVNddpk+t3o=
 
 Some verifiers check the digest of the manifest for their own platform rather than the index. `--recursive` signs the index and every manifest it lists:
 
-```console
+```console runnable
 $ cosign sign --yes --recursive --key cosign.key --signing-config offline.json 127.0.0.1:5000/status@$digest
 Signing artifact...
 Signing artifact...

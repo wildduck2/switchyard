@@ -145,7 +145,7 @@ Six types, two tags from a branch push, five from the tag, two from the pull req
 
 After the three runs, the registry holds the union:
 
-```console
+```console runnable
 $ curl -s localhost:5000/v2/lab/tags/tags/list | jq -c '.tags | sort'
 ["1","1.4","1.4.2","edge","latest","sha-bd23062"]
 ```
@@ -292,7 +292,7 @@ Setting the levels changes the **output** and nothing else. `build-push-action` 
 `annotations` input, and most workflows - including the one in this lesson's exercise - pass
 `tags` and `labels` and stop there. Then the annotations are computed, logged, and thrown away:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/tags:1.4.2 | jq -c '{mediaType, annotations}'
 {"mediaType":"application/vnd.oci.image.index.v1+json","annotations":null}
 ```
@@ -311,7 +311,7 @@ An index, no annotations, and nothing anywhere said so. Add the one line:
 
 and the same build writes them to both documents:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/tags:1.4.2 | jq -c '.annotations'
 {"org.opencontainers.image.created":"2026-10-08T13:43:37.126Z","org.opencontainers.image.description":"","org.opencontainers.image.licenses":"","org.opencontainers.image.revision":"bd230626fa60efeb2e407c16ed5fd47838f5f212","org.opencontainers.image.source":"https://github.com/lab/tags","org.opencontainers.image.title":"tags","org.opencontainers.image.url":"https://github.com/lab/tags","org.opencontainers.image.version":"1.4.2"}
 $ docker buildx imagetools inspect --raw localhost:5000/lab/tags@sha256:… | jq -c '{mediaType, annotations: (.annotations | keys | length)}'
@@ -329,14 +329,14 @@ One build can set both, and they come back out of two different places. `--annot
 `--label` are the same flags `build-push-action` feeds from metadata-action's two outputs, so this
 is the workflow above without the workflow:
 
-```sh
+```sh runnable
 docker buildx build \
   --label org.opencontainers.image.version=9.9.9 \
   --annotation org.opencontainers.image.description=lives-in-the-manifest \
   --output type=registry -t node1:5000/lab/an2:1 .
 ```
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/an2:1 | jq -c '{mediaType, annotations}'
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":{"org.opencontainers.image.description":"lives-in-the-manifest"}}
 $ docker buildx imagetools inspect localhost:5000/lab/an2:1 --format '{{json .Image.Config.Labels}}'
@@ -370,7 +370,7 @@ explain: "These are the same two flags that `build-push-action` feeds from metad
 `docker buildx imagetools inspect --raw` on the pushed tag shows the index and its `annotations` -
 and with the default level, there are none to show. A two-platform build with nothing set:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/annot:1 | jq -c '{mediaType, index_annotations: (.annotations // "NONE"), platforms: [.manifests[].platform.architecture]}'
 {"mediaType":"application/vnd.oci.image.index.v1+json","index_annotations":"NONE","platforms":["amd64","arm64"]}
 ```
@@ -388,7 +388,7 @@ which is also where the two attestation manifests of a provenance build show the
 The annotations are one level down, on each platform's own manifest, which is what `manifest` as a
 default means:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/annot@sha256:98d293125b24… | jq -c '{mediaType, annotations}'
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":{"org.opencontainers.image.description":"from-the-manifest-level"}}
 ```
@@ -396,7 +396,7 @@ $ docker buildx imagetools inspect --raw localhost:5000/lab/annot@sha256:98d2931
 With `manifest,index`, the same build writes both documents. The two builds below used different
 description strings on purpose, so the output says which document answered:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/lab/annot:2 | jq -c '.annotations'
 {"org.opencontainers.image.description":"from-the-INDEX-level"}
 $ # each platform's manifest, unchanged by the index level
@@ -476,7 +476,7 @@ target "web" {
 { "number": 7, "pull_request": { "number": 7, "head": { "ref": "fix-footer" }, "base": { "ref": "main" } } }
 ```
 
-```console
+```console runnable
 $ act push -e tag.json
 $ act pull_request -e pr.json
 ```

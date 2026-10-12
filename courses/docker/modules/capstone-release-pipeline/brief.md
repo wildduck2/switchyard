@@ -78,7 +78,7 @@ A service's task can start on any node, and a named volume belongs to the node i
 
 `--publish 5000:5000` puts the registry on the **routing mesh**: every node of the swarm listens on port 5000 and forwards to the registry's task, wherever it runs. The service says which mode it is published in:
 
-```console
+```console runnable
 $ docker service inspect registry --format '{{json .Endpoint.Ports}}' | jq -c '.[]'
 {"Protocol":"tcp","TargetPort":5000,"PublishedPort":5000,"PublishMode":"ingress"}
 ```
@@ -87,14 +87,14 @@ $ docker service inspect registry --format '{{json .Endpoint.Ports}}' | jq -c '.
 
 Docker also treats registries on `127.0.0.0/8` as local and talks plain HTTP to them, so no certificate is needed. Every Engine carries that exception, and will say so:
 
-```console
+```console runnable
 $ docker info -f '{{json .RegistryConfig.InsecureRegistryCIDRs}}'
 ["::1/128","127.0.0.0/8"]
 ```
 
 That exception is why the name is `127.0.0.1:5000` and not `node1:5000`. Both reach the same registry through the same mesh; only one of them is allowed to do it over HTTP:
 
-```console
+```console runnable
 $ docker pull -q node1:5000/does-not-exist
 Error response from daemon: failed to resolve reference "node1:5000/does-not-exist:latest": failed to do request: Head "https://node1:5000/v2/does-not-exist/manifests/latest": http: server gave HTTP response to HTTPS client
 $ docker pull -q 127.0.0.1:5000/does-not-exist
@@ -143,7 +143,7 @@ COPY . /everything
 RUN ls -1R /everything
 ```
 
-```console
+```console runnable
 $ ls -1 /root/lab/release
 app
 cosign.key
@@ -269,7 +269,7 @@ explain: "Shutdown blocks until the requests in flight finish or the 5-second co
 
 The team signs with a key pair of its own, created with cosign as in [[supply-chain-security]]:
 
-```console
+```console runnable
 $ cd /root/lab/release
 $ export COSIGN_PASSWORD=lab-pass
 $ cosign generate-key-pair
@@ -282,7 +282,7 @@ Public key written to cosign.pub
 
 cosign 3 records every signature in Rekor, Sigstore's public transparency log, and can ask Fulcio for a short-lived certificate instead of using a key. A key needs neither, and a release in a private registry should not be published to a public log, so the team signs with a configuration that lists no services:
 
-```console
+```console runnable
 $ cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json
 $ jq . offline.json
 {
@@ -306,7 +306,7 @@ explain: "`--output-key-prefix` names both files."
 
 ## The registry
 
-```console
+```console runnable
 $ docker volume create registry
 registry
 $ docker service create --name registry --constraint node.hostname==node1 \
@@ -320,7 +320,7 @@ verify: Service g507hxx1g5tj3nufid6v2tz1n converged
 
 The first line is the service's ID; `registry` is the name you will use instead. Then `docker service create` follows the task until the service **converges**, which is not the same as "started": after the task reports `running`, Docker watches it for five more seconds to be sure it stays that way, counting down through `verify: Waiting 5 seconds to verify that tasks are stable...`. A task that crashes in that window is restarted and the count begins again, so a command that returns `converged` has told you something a bare `started` would not. Add `-d` and it returns as soon as the request is accepted, printing the ID alone:
 
-```console
+```console runnable
 $ docker service create -d --name probe --constraint node.hostname==node1 alpine:3.22 sleep 600
 v6tb3yo6tha64bv5qrseu8axf
 $ docker service ls --filter name=probe --format '{{.Name}} {{.Replicas}}'
@@ -336,7 +336,7 @@ One line, and `0/1` the moment after: the service exists, the task has not start
 
 Every node now reaches it:
 
-```console
+```console runnable
 $ for n in node1 node2 node3; do echo "$n $(ssh -n $n curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:5000/v2/)"; done
 node1 200
 node2 200

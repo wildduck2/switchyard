@@ -117,7 +117,7 @@ explain: That tag is what Lesson 5 pushes to the registry.
 
 Compose prints every state change as its own line. After the network and volume lines come the containers, and they are worth reading closely — the dependency chain is right there in the output:
 
-```console
+```console runnable
 $ cd /root/lab/m12
 $ docker compose up -d --wait
  Network capstone_back Creating
@@ -154,7 +154,7 @@ All three containers are **created** up front, then started one at a time: `cach
 
 The last three lines are `--wait` itself, re-checking all three services after everything is up, which is why they appear in a different order from the startup. Do not read the order of *those* lines as the start order; read the clock instead:
 
-```console
+```console runnable
 $ for c in capstone-cache-1 capstone-api-1 capstone-web-1; do echo "$c $(docker inspect -f '{{.State.StartedAt}}' $c)"; done
 capstone-cache-1 2026-10-06T01:53:00.544500138Z
 capstone-api-1 2026-10-06T01:53:02.17308868Z
@@ -163,7 +163,7 @@ capstone-web-1 2026-10-06T01:53:03.778201583Z
 
 Cache, then api 1.6 seconds later, then web 1.6 seconds after that: the plan's chain, each step costing one healthcheck interval. `--wait` returns only when every service runs and every healthcheck passes, and exits non-zero otherwise, which is what makes it safe in a script.
 
-```console
+```console runnable
 $ docker compose ps
 NAME               IMAGE                COMMAND                  SERVICE   CREATED         STATUS                   PORTS
 capstone-api-1     capstone/api:1.0.0   "python app.py"          api       4 seconds ago   Up 2 seconds (healthy)   8000/tcp
@@ -173,7 +173,7 @@ capstone-web-1     nginx:alpine         "/docker-entrypoint.…"   web       4 s
 
 The whole stack is up in about four seconds, thanks to the one-second start intervals; with the default ten-second interval the same three healthchecks would have taken half a minute. Only `web` lists a host port — the other two show bare container ports, reachable on the networks and nowhere else.
 
-```console
+```console runnable
 $ curl -s localhost:8100/hits
 {"hits": 1}
 $ curl -s localhost:8100/hits
@@ -199,7 +199,7 @@ pattern: '^docker compose up ((-d|--detach) --wait|--wait (-d|--detach))$'
 
 A working request proves the happy path. The brief asked for more, so check the rest from inside the stack:
 
-```console
+```console runnable
 $ docker compose exec web nc -z -w 2 cache 6379
 nc: bad address 'cache'
 $ docker compose exec api nc -z -w 2 cache 6379 && echo reachable
@@ -216,7 +216,7 @@ $ docker inspect -f '{{json .Config.Env}}' capstone-api-1
 
 The environment is the interesting one. `REDIS_HOST=cache` is ours; everything after it comes from `python:3.12-alpine`, and that list changes whenever the base image is rebuilt — `PYTHON_VERSION` and the `GPG_KEY` and `PYTHON_SHA256` the image used to verify its own download are not things to memorise. What matters is what is **not** there, and that is better asserted than eyeballed:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Env}}' capstone-api-1 | grep -cF "$(tr -d '\n' < secrets/api_token.txt)"
 0
 $ docker compose exec api cat /run/secrets/api_token | wc -c
@@ -229,7 +229,7 @@ Zero occurrences of the token in the environment, and the same 41 bytes readable
 
 The brief asked for the config mounted read-only and the secret not writable. Both refuse a write, and they refuse it for different reasons - which is worth seeing, because the error you get tells you which one you are looking at:
 
-```console
+```console runnable
 $ docker compose exec web sh -c 'echo x >> /etc/nginx/conf.d/default.conf'
 sh: can't create /etc/nginx/conf.d/default.conf: Read-only file system
 $ echo $?
@@ -242,7 +242,7 @@ $ echo $?
 
 `Read-only file system` is **EROFS**, from the mount: the `:ro` on the bind mount, which the kernel enforces whoever you are. `Permission denied` is **EACCES**, from the file's own mode:
 
-```console
+```console runnable
 $ docker compose exec api id
 uid=10001(app) gid=10001(app) groups=10001(app)
 $ docker compose exec api ls -ln /run/secrets/api_token
@@ -257,7 +257,7 @@ The secret has **both**: mode `r--------` owned by the container's own user, *an
 
 For contrast, somewhere the container *can* write:
 
-```console
+```console runnable
 $ docker compose exec web sh -c 'echo x > /tmp/writable && cat /tmp/writable'
 x
 ```
@@ -270,7 +270,7 @@ The brief wanted the counter to survive a restart, and `--appendonly yes` is the
 
 First, where the data actually is:
 
-```console
+```console runnable
 $ curl -s localhost:8100/hits; curl -s localhost:8100/hits; curl -s localhost:8100/hits
 {"hits": 2}
 {"hits": 3}
@@ -293,7 +293,7 @@ That last file is the whole mechanism in plain text: every write the API made, i
 
 **A restart of the container** keeps it, which is the easy case - the volume is not touched:
 
-```console
+```console runnable
 $ docker compose restart cache
 $ docker compose exec cache redis-cli GET hits
 4
@@ -303,7 +303,7 @@ $ curl -s localhost:8100/hits
 
 **`down` then `up`** replaces the container entirely and still keeps it:
 
-```console
+```console runnable
 $ docker compose down
 $ docker compose up -d --wait
 $ docker inspect -f '{{.Id}}' capstone-cache-1 | cut -c1-12
@@ -316,7 +316,7 @@ $ docker compose exec cache redis-cli GET hits
 
 A new container, the same volume - which is the entire point of putting the data in a named volume instead of the container's layer. `down -v` is the command that does take it:
 
-```console
+```console runnable
 $ docker compose down -v
 $ docker volume ls -q | grep -c capstone_cache-data
 0
@@ -330,7 +330,7 @@ Empty, and the counter starts over. Which is exactly what you want between test 
 
 **A crash** is the test `--appendonly yes` is actually for. `docker kill -s KILL` gives the process no chance to save anything, which is what a power cut or an OOM kill looks like:
 
-```console
+```console runnable
 $ docker compose exec cache redis-cli GET hits
 5
 $ docker kill -s KILL capstone-cache-1
@@ -341,7 +341,7 @@ $ docker compose exec cache redis-cli GET hits
 
 Nothing lost. Now the same stack with `--appendonly no`, which is Redis's default:
 
-```console
+```console runnable
 $ docker compose -f noaof.yaml exec cache redis-cli CONFIG GET appendonly
 appendonly
 no
@@ -363,7 +363,7 @@ Five writes gone, and `/data` was **empty** before the kill - nothing had been w
 
 The same stack, same configuration, stopped politely instead:
 
-```console
+```console runnable
 $ docker compose -f noaof.yaml exec cache redis-cli GET hits
 4
 $ docker compose -f noaof.yaml stop cache

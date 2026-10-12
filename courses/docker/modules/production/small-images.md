@@ -48,7 +48,7 @@ Every node that runs the image pulls it, every registry stores it, every scanner
 
 Seven images, pulled:
 
-```console
+```console runnable
 $ docker images
 IMAGE                                      ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22                                5291449c3df7       13.4MB         4.21MB
@@ -66,7 +66,7 @@ python:3.12-alpine                         4c47124a8391       79.5MB         19.
 
 `docker image inspect` and the `{{.Size}}` placeholder give the same total, `docker history` the unpacked size of each layer, and the manifest the compressed size of each layer:
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Size}}' alpine:3.22
 13328448
 $ docker history alpine:3.22
@@ -96,7 +96,7 @@ alpine:3.22             5291449c3df7       13.4MB         4.21MB
 - `--tree` lists the platforms of the image's index. Only `linux/arm64/v8` was pulled; the other seven cost nothing here.
 - `CONTENT SIZE` at the top (4.21 MB) is more than the platform's 4.12 MB. The Engine API's image list, with `manifests=1`, shows why: the pull also fetched the attestation manifest (the image's SBOM and provenance) for that platform, 86,582 bytes.
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/images/json?manifests=1' | jq -c '.[] | select(.RepoTags[0] == "alpine:3.22") | .Manifests[] | select(.Available) | {Kind, Size: .Size.Content, For: .AttestationData.For}'
 {"Kind":"image","Size":4124736,"For":null}
 {"Kind":"attestation","Size":86582,"For":"sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f"}
@@ -106,7 +106,7 @@ $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/images/json?manif
 
 `docker system df` sums everything:
 
-```console
+```console runnable
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          7         0         676MB     662.4MB (97%)
@@ -117,7 +117,7 @@ Build Cache     8         0         69.58MB   32.93kB
 
 676 MB is less than the 690 MB of the `DISK USAGE` column, because layers shared between images are counted once. `nginx:alpine` is built on `alpine:3.22` and shares its layer; the API reports it as `SharedSize` when asked with `shared-size=1` (the list below was taken after the builds later in this lesson, which share layers with their bases too):
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/images/json?shared-size=1' | jq -c '.[] | select(.RepoTags[0] | test("^(debian|node|nginx|python|alpine|busybox|gcr)")) | {tag: .RepoTags[0], Size, SharedSize}'
 {"tag":"node:22-slim","Size":348571463,"SharedSize":0}
 {"tag":"nginx:alpine","Size":93853879,"SharedSize":13501963}
@@ -147,7 +147,7 @@ What each one weighs and holds:
 
 The C library is the one to watch: a program compiled against glibc does not run on musl, and native modules (Python wheels, npm addons) are built for one of them. The dynamic loader shows which one an image has:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'ls /lib/ld-* /lib/*/ld-* 2>/dev/null; command -v apk apt-get dpkg bash; cat /etc/os-release 2>/dev/null | grep PRETTY'
 /lib/ld-musl-aarch64.so.1
 /sbin/apk
@@ -169,7 +169,7 @@ PRETTY_NAME="Alpine Linux v3.24"
 
 Distroless images hold a runtime's dependencies and nothing to run commands with:
 
-```console
+```console runnable
 $ docker run --rm gcr.io/distroless/static-debian12 sh
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "sh": executable file not found in $PATH
 
@@ -182,7 +182,7 @@ $ docker image inspect -f '{{json .Config.Env}}' gcr.io/distroless/static-debian
 
 No `sh`, no `Entrypoint` or `Cmd` (so `docker create` without a command fails with `no command specified`), user 0. To look inside, copy a statically linked BusyBox into it (`busybox-static` from Alpine; the next section shows why it has to be static):
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS bb
 RUN apk add --no-cache busybox-static
@@ -245,7 +245,7 @@ gcr.io/distroless/static-debian12:nonroot
 
 `FROM scratch` is the empty image: no files at all. Copy BusyBox from the `busybox` image into it:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM busybox AS src
 
@@ -264,7 +264,7 @@ $ docker run --rm busybox ls -l /lib/ld-linux-aarch64.so.1 /lib/libc.so.6
 
 `/bin/busybox` is there, and the error says "no such file or directory". The missing file is the one the binary names as its interpreter: this BusyBox is dynamically linked, and the kernel needs `/lib/ld-linux-aarch64.so.1` to load it, and the loader then needs `libc.so.6`. Neither is in `scratch`. A binary for `scratch` must be **statically linked**, such as Go built with `CGO_ENABLED=0`, Rust for a `musl` target, or Alpine's `busybox-static`:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS src
 RUN apk add --no-cache busybox-static
@@ -300,7 +300,7 @@ $ docker image inspect -f '{{.Size}} {{len .RootFS.Layers}} {{.Config.Env}}' fro
 
 A script needs its interpreter in the image too:
 
-```console
+```console runnable
 $ cat script.Dockerfile
 FROM scratch
 COPY app.sh /app.sh
@@ -316,7 +316,7 @@ exit 255
 
 Each `RUN`, `COPY` and `ADD` becomes a layer, and that is where most wasted space comes from. A 20 MB file created in one `RUN` and removed in the next:
 
-```console
+```console runnable
 $ cat two.Dockerfile
 FROM alpine:3.22
 RUN dd if=/dev/urandom of=/big bs=1M count=20
@@ -341,7 +341,7 @@ del-two      55.3MB
 
 The `rm` layer cannot take anything out of the layer below it; it can only record that the file is gone. `docker save` writes the image as an OCI layout, where the layers can be listed:
 
-```console
+```console runnable
 $ docker save del-two -o del-two.tar && mkdir -p two && tar -xf del-two.tar -C two && ls two
 blobs
 index.json
@@ -370,7 +370,7 @@ $ ls -l two/blobs/sha256 | awk '{print $5, $9}' | sort -n | tail -3
 
 The same happens to a file that is only changed. A layer records whole files, so a new owner or mode in a later `RUN` puts the whole file in that layer again:
 
-```console
+```console runnable
 $ cat run.Dockerfile
 FROM alpine:3.22
 COPY big.bin /big.bin
@@ -405,7 +405,7 @@ perm-run     133MB
 
 A package manager leaves its index and its downloads behind unless told not to. Alpine:
 
-```console
+```console runnable
 $ cat apk-a.Dockerfile
 FROM alpine:3.22
 RUN apk update && apk add curl
@@ -439,7 +439,7 @@ zstd-libs
 
 Debian, with the recommendation from the docs and without:
 
-```console
+```console runnable
 $ cat apt-a.Dockerfile
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y curl
@@ -477,7 +477,7 @@ apk-a        26.4MB
 - **`/var/lib/apt/lists`** holds the package lists `apt-get update` downloaded: 21 MB. "when you clean up the apt cache by removing `/var/lib/apt/lists` it reduces the image size, since the apt cache isn't stored in a layer" (from the docs). It has to be in the same `RUN`.
 - **`/var/cache/apt`** is already empty (12 kB): "Official Debian and Ubuntu images automatically run `apt-get clean`, so explicit invocation is not required" (from the docs). The image does it with a config file:
 
-```console
+```console runnable
 $ docker run --rm apt-a cat /etc/apt/apt.conf.d/docker-clean
 # Since for most Docker users, package installs happen in "docker build" steps,
 # they essentially become individual layers due to the way Docker handles
@@ -502,7 +502,7 @@ Dir::Cache::srcpkgcache "";
 
 - **`--no-install-recommends`** installs dependencies only, not the packages the author recommends: seven fewer packages. One of them is `ca-certificates`, and without it `curl` cannot check any HTTPS server:
 
-```console
+```console runnable
 $ docker run --rm apt-b curl -sSI https://deb.debian.org/ | head -1; echo "exit ${PIPESTATUS[0]}"
 curl: (77) error setting certificate file: /etc/ssl/certs/ca-certificates.crt
 exit 77
@@ -518,7 +518,7 @@ Also from the docs: "Always combine `RUN apt-get update` with `apt-get install` 
 
 pip keeps its downloads in `/root/.cache/pip`:
 
-```console
+```console runnable
 $ cat requirements.txt pip-a.Dockerfile
 requests==2.32.5
 FROM python:3.12-alpine
@@ -539,7 +539,7 @@ $ docker build -q -f pip-b.Dockerfile -t pip-b . > /dev/null && docker history -
 
 `--no-cache-dir` saves the 1.5 MB, and throws the downloads away, so the next build downloads again. A **cache mount** keeps them for the next build and out of the image, and a **bind mount** reads `requirements.txt` without a `COPY` layer. "Bind mounts are more efficient than `COPY` for including files from the build context in the container. Note that bind-mounted files are only added temporarily for a single `RUN` instruction, and don't persist in the final image" (from the docs):
 
-```console
+```console runnable
 $ cat pip-c.Dockerfile
 FROM python:3.12-alpine
 RUN --mount=type=bind,source=requirements.txt,target=/tmp/requirements.txt \
@@ -570,7 +570,7 @@ pip-a        99.3MB
 
 "Multi-stage builds let you reduce the size of your final image, by creating a cleaner separation between the building of your image and the final output. Split your Dockerfile instructions into distinct stages to make sure that the resulting output only contains the files that are needed to run the application" (from the docs). A Python package with a C extension, compiled from source (`--no-binary markupsafe`) so that it needs a compiler:
 
-```console
+```console runnable
 $ cat single.Dockerfile
 FROM python:3.12-alpine
 RUN apk add --no-cache build-base
@@ -589,7 +589,7 @@ gcc (Alpine 15.2.0) 15.2.0
 
 `build-base` (gcc, make, the C headers) is 256 MB, needed for one minute and shipped forever. Build into a virtual environment in one stage, and copy only the environment:
 
-```console
+```console runnable
 $ cat multi.Dockerfile
 FROM python:3.12-alpine AS build
 RUN apk add --no-cache build-base
@@ -619,7 +619,7 @@ $ docker run --rm ms-multi du -sh /venv/lib/python3.12/site-packages/pip /venv/l
 - Both stages start from the same `python:3.12-alpine`, so the extension finds the same Python and the same musl it was built against. Copying it into a glibc image would fail.
 - Most of the 13.7 MB is the copy of pip that `venv` puts in every environment. The environment does not need it: create it `--without-pip` and let the base image's pip install into it with `--python`:
 
-```console
+```console runnable
 $ cat nopip.Dockerfile
 FROM python:3.12-alpine AS build
 RUN apk add --no-cache build-base

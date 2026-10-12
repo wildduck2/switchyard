@@ -34,7 +34,7 @@ resources:
 
 Everything a project needs to be worked on, the language runtime, the tools, the environment variables and the setup commands, can be written down in `.devcontainer/devcontainer.json`. A tool that supports the [Development Containers specification](https://containers.dev/) reads it and gives you a container with all of that and your code mounted in it. VS Code's Dev Containers extension, JetBrains IDEs and GitHub Codespaces are such tools. The specification's reference implementation is a command-line tool, `devcontainer`, from the npm package `@devcontainers/cli`. It is what the sandbox has, version 0.89.0:
 
-```console
+```console runnable
 $ devcontainer --help
 devcontainer <command>
 
@@ -83,7 +83,7 @@ The smallest useful file names an image. In `/root/hello/.devcontainer/devcontai
 
 The file is JSON with comments: `//` and `/* */` comments and trailing commas are allowed. `devcontainer up` finds it through `--workspace-folder`, the folder that holds `.devcontainer/`:
 
-```console
+```console runnable
 $ cd /root/hello
 $ devcontainer up --workspace-folder .
 [2026-09-28T22:01:02.214Z] @devcontainers/cli 0.89.0. Node.js v24.18.1. linux 6.12.76-linuxkit arm64.
@@ -104,7 +104,7 @@ Read the `docker run` line piece by piece, because it is the whole trick:
 - `-l devcontainer.metadata=[…]` stores the configuration on the container, so a tool attaching later knows what to run.
 - `--entrypoint /bin/sh … -c echo Container started…` replaces the image's command.
 
-```console
+```console runnable
 $ id=$(docker ps -q --filter label=devcontainer.local_folder=/root/hello)
 $ docker inspect $id --format '{{json .Config.Entrypoint}} {{json .Config.Cmd}}'
 ["/bin/sh"] ["-c","echo Container started\ntrap \"exit 0\" 15\n\nexec \"$@\"\nwhile sleep 1 & wait $!; do :; done","-"]
@@ -116,7 +116,7 @@ stupefied_swirles python:3.14-slim [] Up 3 seconds
 
 The replaced command prints `Container started`, sets `trap "exit 0" 15` so SIGTERM ends it at once with status 0, runs the image's command if one was passed (`exec "$@"`, none here), and otherwise sleeps in a loop forever. A development container must stay up while nothing runs in it; the image's own command, `python3` here, would exit at once. This is `"overrideCommand": true`, the default for image and Dockerfile configurations; set it to `false` when the image's command is the service you want to run. `docker stop` on it takes a second and exits with 0:
 
-```console
+```console runnable
 $ docker stop $id >/dev/null
 $ docker ps -a --filter label=devcontainer.local_folder=/root/hello --format '{{.Names}} {{.Status}}'
 stupefied_swirles Exited (0) Less than a second ago
@@ -128,7 +128,7 @@ The Ports column is empty: **`forwardPorts` publishes nothing.** It is a request
 
 To work inside, `devcontainer exec` runs a command as the remote user, in the workspace folder, with the remote environment:
 
-```console
+```console runnable
 $ devcontainer exec --workspace-folder . sh -c 'pwd; ls; cat /tmp/created.txt; echo APP_ENV=$APP_ENV'
 /workspaces/hello
 up.err
@@ -140,7 +140,7 @@ APP_ENV=dev
 
 `read-configuration` prints the configuration as the CLI understood it, and where it will put the workspace:
 
-```console
+```console runnable
 $ devcontainer read-configuration --workspace-folder . 2>/dev/null | jq .workspace
 {
   "workspaceFolder": "/workspaces/hello",
@@ -150,7 +150,7 @@ $ devcontainer read-configuration --workspace-folder . 2>/dev/null | jq .workspa
 
 With `--include-merged-configuration` and a running container, it adds `mergedConfiguration`: this file merged with the metadata of the image and its Features, with every default filled in:
 
-```console
+```console runnable
 $ devcontainer read-configuration --workspace-folder . --include-merged-configuration 2>/dev/null | jq .mergedConfiguration
 {
   "name": "hello-python",
@@ -185,7 +185,7 @@ Lifecycle commands become lists, because the image and each Feature can bring th
 
 There is no `devcontainer down` or `stop`:
 
-```console
+```console runnable
 $ devcontainer down
 …
 Unknown argument: down
@@ -193,7 +193,7 @@ Unknown argument: down
 
 (the `…` is the help text it prints first; the exit status is 1). Stop or remove the container with Docker, found by its label:
 
-```sh
+```sh runnable
 docker rm -f -v $(docker ps -aq --filter label=devcontainer.local_folder=/root/hello)
 ```
 
@@ -222,7 +222,7 @@ A fuller file, in `/root/shop`, with every lifecycle command appending its name 
 
 The first `up`, on node1:
 
-```console
+```console runnable
 $ devcontainer up --workspace-folder . 2>/dev/null
 {"outcome":"success","containerId":"f873a49270614dcbb97d9fc74d832845b1e165c88724e275eac674893a6c1c37","remoteUser":"root",…}
 $ cat order.log
@@ -248,7 +248,7 @@ postAttach-b
 
 What runs on later `up`s, with the log emptied before each:
 
-```console
+```console runnable
 $ devcontainer up --workspace-folder . >/dev/null 2>&1; cat order.log   # container running
 initialize on node1
 postAttach-a
@@ -273,7 +273,7 @@ The create commands never run again for the same container; `postStart` runs aft
 
 The other properties, checked from outside and inside:
 
-```console
+```console runnable
 $ id=$(docker ps -q --filter label=devcontainer.local_folder=/root/shop)
 $ docker ps --filter id=$id --format '{{.Ports}}'
 0.0.0.0:8081->8000/tcp, [::]:8081->8000/tcp
@@ -448,7 +448,7 @@ chmod +x ./install.sh
 
 Inside, as the remote user:
 
-```console
+```console runnable
 $ devcontainer exec --workspace-folder . sh -c 'id; greet; echo GREETER_INSTALLED=$GREETER_INSTALLED; cat /tmp/started.txt; pwd'
 uid=1000(dev) gid=1000(dev) groups=1000(dev)
 hi from the greeter feature
@@ -461,7 +461,7 @@ GREETER_INSTALLED=yes
 
 The build left two images:
 
-```console
+```console runnable
 $ docker images --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}' | grep vsc
 vsc-dc2-b573010e50b2e8877481759ee530f16c3e7838b0e38ea0564f38a00567ad3618-uid:latest 8e826074b448 204MB
 vsc-dc2-b573010e50b2e8877481759ee530f16c3e7838b0e38ea0564f38a00567ad3618:latest ded7db4b08e0 204MB
@@ -489,7 +489,7 @@ fi; # buildkit
 
 (one line in the output, split at `;` here). It was run as root on node1, so `NEW_UID=0`; UID 0 already belongs to `root` in the image, so the script took the `User with UID exists` branch and changed nothing: `dev` stayed 1000, as `id` showed. The same configuration, copied to `/home/coder/dc3` and brought up by a user `coder` with UID 1500:
 
-```console
+```console runnable
 $ su coder -c 'cd /home/coder/dc3 && devcontainer up --workspace-folder . >/dev/null 2>&1 && devcontainer exec --workspace-folder . sh -c "id; ls -lan /workspaces/dc3; touch /workspaces/dc3/made-inside"'
 uid=1500(dev) gid=1500(dev) groups=1500(dev)
 total 4
@@ -517,7 +517,7 @@ A Feature published to a registry is referenced by its OCI address and a major v
 
 It is an OCI artifact, like the signatures and SBOMs in [[supply-chain-security]]: a manifest whose single layer is the Feature's folder as a tarball. `devcontainer features info` reads it (Node's `DEP0169` deprecation warning and the box drawing around the headings left out):
 
-```console
+```console runnable
 $ devcontainer features info manifest ghcr.io/devcontainers/features/git:1
 Manifest
 {
@@ -566,7 +566,7 @@ ghcr.io/devcontainers/features/git@sha256:fd75977de13a9979000e0e78baf949adb0ca71
 
 Committed, it pins `:1` to that digest for everyone, as a digest pins an image. The CLI writes it by default; `--frozen-lockfile` fails the `up` if it is missing or would change, which is what CI wants, and `--no-lockfile` turns it off. Local Features are not locked: the lockfile of `dc2` is `{"features": {}}`. To see what newer versions exist, and to update the lock:
 
-```console
+```console runnable
 $ devcontainer outdated --workspace-folder .
 …
 Feature                             Current  Wanted  Latest
@@ -653,7 +653,7 @@ while sleep 1 & wait $$!; do :; done", "-"]
 
 The same keep-alive entrypoint and labels, for the `app` service only (`$$` is Compose's escape for `$`). With the entrypoint replaced, the service's `command`, `sleep infinity`, is passed to it and run by `exec "$@"`. Both services run, and the dev container reaches the other one by its service name:
 
-```console
+```console runnable
 $ docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep dc5
 dc5_devcontainer-web-1 python:3.14-slim Up Less than a second
 dc5_devcontainer-app-1 python:3.14-slim Up Less than a second
@@ -668,7 +668,7 @@ Take it down as any project: `docker compose -p dc5_devcontainer down`.
 
 Building on every laptop is slow. `devcontainer build` builds the same image once, to push and share:
 
-```sh
+```sh runnable
 devcontainer build --workspace-folder . --image-name registry.example.com/team/dev:1 --push
 ```
 

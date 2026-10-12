@@ -57,7 +57,7 @@ USER 1000
 
 The kernel's `no_new_privs` flag is the brake. Once a process sets it, every child inherits it and nothing clears it, and from then on `execve` ignores setuid and setgid bits and file capabilities. The copied shell starts as UID 1000, never as its owner. `"no-new-privileges": true` sets that flag on the first process of every container the daemon starts. A fresh daemon does not:
 
-```console
+```console runnable
 $ docker info -f '{{json .SecurityOptions}}'; cat /etc/docker/daemon.json
 ["name=seccomp,profile=builtin","name=cgroupns"]
 {
@@ -68,7 +68,7 @@ $ docker info -f '{{json .SecurityOptions}}'; cat /etc/docker/daemon.json
 
 Merge the key in with `jq` — keeping the sandbox's socket and mirror, never replacing the file — and restart:
 
-```console
+```console runnable
 $ jq '. + {"no-new-privileges": true, "icc": false}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -86,14 +86,14 @@ $ sandbox-dockerd restart && docker info -f '{{json .SecurityOptions}}'
 
 `no-new-privileges` now appears in the daemon's security options, and the kernel flag is set for every container's first process:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 grep NoNewPrivs /proc/self/status
 NoNewPrivs:	1
 ```
 
 A container that really needs a setuid program turns it off for itself, with `--security-opt no-new-privileges=false`:
 
-```console
+```console runnable
 $ docker run --rm --security-opt no-new-privileges=false alpine:3.22 grep NoNewPrivs /proc/self/status
 NoNewPrivs:	0
 ```
@@ -110,7 +110,7 @@ services:
 
 The daemon's default is not part of a container's configuration. `docker inspect -f '{{.HostConfig.SecurityOpt}}'` shows `[]` for a container that asked for nothing and `[no-new-privileges=false]` only for one that opted out — in both the flag itself, never the daemon default. The real state is `NoNewPrivs` in the process's `/proc/<pid>/status`:
 
-```console
+```console runnable
 $ docker run -d --name plain alpine:3.22 sleep 600 >/dev/null && docker run -d --name optout --security-opt no-new-privileges=false alpine:3.22 sleep 600 >/dev/null && for c in plain optout; do echo "$c $(docker inspect -f '{{.HostConfig.SecurityOpt}}' $c) nnp=$(docker exec $c awk '/^NoNewPrivs/{print $2}' /proc/1/status)"; done
 plain [] nnp=1
 optout [no-new-privileges=false] nnp=0
@@ -137,7 +137,7 @@ Containers on the same bridge can open any port on each other. `"icc": false`, f
 
 With `icc` off, one container cannot reach another's own address:
 
-```console
+```console runnable
 $ docker run -d --name web1 nginx:alpine >/dev/null && docker run -d --name web2 -p 8081:80 nginx:alpine >/dev/null && ip2=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' web2) && echo "web2 at $ip2" && docker run --rm alpine:3.22 wget -qO- -T 3 http://$ip2 2>&1 | head -1
 web2 at 172.17.0.5
 wget: download timed out
@@ -145,7 +145,7 @@ wget: download timed out
 
 The setting lives on the default bridge, and shows there as a driver option. Under it, the node writes two rules into the `DOCKER-FORWARD` chain:
 
-```console
+```console runnable
 $ docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
 false
 $ iptables -S DOCKER-FORWARD | grep docker0
@@ -157,7 +157,7 @@ The first drops what goes from `docker0` back into `docker0`; the second lets co
 
 - **Published ports**, from other hosts and from containers too. A container that asks for the node's address and web2's published port reaches it through the DNAT rule, because that traffic goes to the host address, not container-to-container across `docker0`, so `icc` is no firewall between published services:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 wget -qO- -T 3 http://172.19.0.3:8081 2>&1 | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 ```
@@ -167,7 +167,7 @@ $ docker run --rm alpine:3.22 wget -qO- -T 3 http://172.19.0.3:8081 2>&1 | grep 
 
 `icc` is a setting of the default bridge. Networks you create, and so every Compose project, keep letting their containers talk, which is usually what they are for. A network that should not gets the same option when it is created:
 
-```console
+```console runnable
 $ docker network create -o com.docker.network.bridge.enable_icc=false locked >/dev/null && docker network inspect locked -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
 false
 ```
@@ -199,21 +199,21 @@ explain: "`icc` drops only traffic from one container on docker0 to another. Pub
 
 `-p 8081:80` publishes on every address of the host, `0.0.0.0` and `[::]`. `"ip": "127.0.0.1"` changes that default for the default bridge, so forgetting the address fails safe. It shows up as the bridge's `host_binding_ipv4` option:
 
-```console
+```console runnable
 $ jq '. + {"ip": "127.0.0.1"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}'
 127.0.0.1
 ```
 
 A port published with no address now binds to the loopback only:
 
-```console
+```console runnable
 $ docker run -d --name web -p 8081:80 nginx:alpine >/dev/null && docker port web
 80/tcp -> 127.0.0.1:8081
 ```
 
 The node reaches it on `127.0.0.1`, but nothing on the node's routable address does — so another container asking for the node's address is refused where, with the default `0.0.0.0`, it would have connected:
 
-```console
+```console runnable
 $ wget -qO- -T 3 http://127.0.0.1:8081 | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 $ docker run --rm alpine:3.22 wget -qO- -T 3 http://172.19.0.3:8081 2>&1 | head -1
@@ -222,14 +222,14 @@ wget: can't connect to remote host (172.19.0.3): Connection refused
 
 An address in the command still wins:
 
-```console
+```console runnable
 $ docker run -d --name public -p 0.0.0.0:8082:80 nginx:alpine >/dev/null && docker port public
 80/tcp -> 0.0.0.0:8082
 ```
 
 Like `icc`, the key does not reach networks you create or Compose's. A port on a user-defined network still publishes on every address:
 
-```console
+```console runnable
 $ docker network create pubnet >/dev/null && docker run -d --name web4 --network pubnet -p 8083:80 nginx:alpine >/dev/null && docker port web4
 80/tcp -> 0.0.0.0:8083
 80/tcp -> [::]:8083
@@ -237,7 +237,7 @@ $ docker network create pubnet >/dev/null && docker run -d --name web4 --network
 
 Such a network takes `-o com.docker.network.bridge.host_binding_ipv4=127.0.0.1`, as [[networking]] showed, to do the same:
 
-```console
+```console runnable
 $ docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 locked >/dev/null && docker run -d --name web5 --network locked -p 8084:80 nginx:alpine >/dev/null && docker port web5
 80/tcp -> 127.0.0.1:8084
 ```
@@ -248,7 +248,7 @@ In the sandbox, a port on `127.0.0.1` answers on the node but not in your browse
 
 `"seccomp-profile"` replaces the profile every container gets. Start from Docker's own, an allowlist that denies by default — `SCMP_ACT_ERRNO` — and allows the calls ordinary programs need, then take away what your workloads never use. Download it and count the names it allows:
 
-```console
+```console runnable
 $ mkdir -p /etc/docker/seccomp && cd /etc/docker/seccomp && curl -fsSLo default.json https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json && jq '.defaultAction' default.json && jq '[.syscalls[].names[]] | length' default.json
 "SCMP_ACT_ERRNO"
 469
@@ -256,7 +256,7 @@ $ mkdir -p /etc/docker/seccomp && cd /etc/docker/seccomp && curl -fsSLo default.
 
 Here `mkdir` goes, as in [[security]], only because the effect is easy to see — two names leave the allowlist:
 
-```console
+```console runnable
 $ cd /etc/docker/seccomp && jq '(.syscalls[].names) -= ["mkdir", "mkdirat"]' default.json > strict.json && jq '[.syscalls[].names[]] | length' strict.json && grep -c '"mkdir"' default.json strict.json
 467
 default.json:1
@@ -265,14 +265,14 @@ strict.json:0
 
 Point the daemon at the file and restart. The profile path, not `builtin`, now shows in the security options:
 
-```console
+```console runnable
 $ jq '. + {"seccomp-profile": "/etc/docker/seccomp/strict.json"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && docker info -f '{{json .SecurityOptions}}'
 ["name=seccomp,profile=/etc/docker/seccomp/strict.json","name=cgroupns"]
 ```
 
 Every container gets it. `mkdir` is refused; everything else the default allowed still works:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': Operation not permitted
 $ docker run --rm alpine:3.22 sh -c 'touch /tmp/f && echo touch-ok'
@@ -281,14 +281,14 @@ touch-ok
 
 A daemon-wide profile has to fit every workload on the host, and nginx creates folders when it starts, so it never comes up:
 
-```console
+```console runnable
 $ docker run -d --name web nginx:alpine >/dev/null; sleep 2; docker logs web 2>&1 | tail -1; docker rm -f -v web >/dev/null
 nginx: [emerg] mkdir() "/var/cache/nginx/client_temp" failed (1: Operation not permitted)
 ```
 
 `docker info` names the profile and warns about any that is not the builtin one:
 
-```console
+```console runnable
 $ docker info 2>&1 | grep -i 'seccomp'
   seccomp
    Profile: /etc/docker/seccomp/strict.json
@@ -306,7 +306,7 @@ A container the profile does not fit chooses another one:
 
 `seccomp=builtin` is the fix for a container the daemon's profile breaks — it gets Docker's default, with `mkdir` back and the rest of the default's protections intact:
 
-```console
+```console runnable
 $ docker run --rm --security-opt seccomp=builtin alpine:3.22 mkdir /tmp/x && echo builtin-made-dir
 builtin-made-dir
 ```
@@ -319,14 +319,14 @@ The daemon reads the file once, when it starts, and parses those bytes into a fi
 
 - **A missing file** stops the daemon from starting at all. Pointed at a path that does not exist, it logs the reason and exits:
 
-```console
+```console runnable
 $ sandbox-dockerd stop && dockerd
 failed to start daemon: opening seccomp profile (/etc/docker/seccomp/nope.json) failed: open /etc/docker/seccomp/nope.json: no such file or directory
 ```
 
 - **Broken JSON** is read as bytes at startup, so the daemon comes up — then every container fails when those bytes are parsed:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 echo hi
 docker: Error response from daemon: Decoding seccomp profile failed: invalid character 'o' in literal null (expecting 'u')
 ```

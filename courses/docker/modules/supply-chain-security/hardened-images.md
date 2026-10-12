@@ -133,7 +133,7 @@ docker scout attest get --verify \
 
 The VEX statements are also public, in the [advisories repository](https://github.com/docker-hardened-images/advisories), one document per image with a Sigstore bundle beside it:
 
-```console
+```console runnable
 $ B=https://raw.githubusercontent.com/docker-hardened-images/advisories/main/pkg/oci/dhi.io/static
 $ curl -fsSLO $B/dhi-static.vex.json
 $ curl -fsSLO $B/dhi-static.vex.json.sig
@@ -202,7 +202,7 @@ Everything above works on a DHI the way it works on any image: `docker pull`, a 
 organization, customizing them - is a separate CLI plugin, `docker dhi`, which Docker Desktop
 installs:
 
-```console
+```console runnable
 $ docker dhi --version
 dhi version v0.0.5
 $ docker dhi --help
@@ -228,7 +228,7 @@ where the images in the sections above come from in a company that uses them.
 
 - **`catalog`** has `get` and `list`. Its `list` is the one with filters worth remembering:
 
-  ```console
+  ```console runnable
   $ docker dhi catalog list --help
   Usage:  docker dhi catalog list
 
@@ -253,7 +253,7 @@ where the images in the sections above come from in a company that uses them.
 - **`mirror`** has `list`, `start` and `stop`, and `start` is where an image enters an
   organization's own registry. Its help spells out the mapping syntax and one flag:
 
-  ```console
+  ```console runnable
   $ docker dhi mirror start --help
   Repository mappings are specified as arguments. The following formats are supported:
 

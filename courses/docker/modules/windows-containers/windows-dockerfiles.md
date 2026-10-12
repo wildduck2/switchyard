@@ -36,7 +36,7 @@ A Windows Dockerfile has `FROM`, `RUN`, `COPY`, `CMD` and the rest, and `docker 
 
 This lesson's node is Linux, and BuildKit there can build a Windows image as long as no step has to run inside it. A `RUN` in a Windows stage cannot:
 
-```console
+```console runnable
 $ cat Dockerfile
 # escape=`
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2022
@@ -60,7 +60,7 @@ On Windows, a path that ends in `\` collides with that. The reference's example 
 
 **Without the directive, single backslashes.**
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2022
 COPY testfile.txt c:\
@@ -92,7 +92,7 @@ The `\` at the end of line 2 continues the line, so lines 2 and 3 are one instru
 
 **Without the directive, the reference's version.** The reference doubles the first backslash:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2022
 COPY testfile.txt c:\\
@@ -116,7 +116,7 @@ GetFileAttributesEx c:RUN: The system cannot find the file specified.
 
 **With the directive.** The directive must be the first line, as `` # escape=` ``:
 
-```console
+```console runnable
 $ cat Dockerfile
 # escape=`
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2022
@@ -223,7 +223,7 @@ Without `SHELL`, every PowerShell step starts `cmd.exe` first, which then starts
 
 Microsoft publishes two families of Nano Server images with `pwsh` in them. Compare their dates:
 
-```console
+```console runnable
 $ for r in mcr.microsoft.com/powershell:lts-nanoserver-ltsc2022 mcr.microsoft.com/dotnet/sdk:10.0-nanoserver-ltsc2022; do
 >   echo "$r $(docker buildx imagetools inspect $r --format '{{.Image.Created}} {{.Image.OSVersion}}')"
 > done
@@ -239,7 +239,7 @@ The third way is to put PowerShell in yourself: it ships as a zip for Windows. U
 
 The lab directory has a script:
 
-```console
+```console runnable
 $ cd /root/lab/win/ps
 $ cat hello.ps1
 Write-Host "$env:GREETING from PowerShell $($PSVersionTable.PSVersion)"
@@ -272,7 +272,7 @@ Line by line:
 
 The release's hash file is UTF-16 text, with a zero byte after each character, so strip those before `grep`:
 
-```console
+```console runnable
 $ curl -sL https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/hashes.sha256 | tr -d '\000\r' | grep win-x64.zip
 02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860 *PowerShell-7.6.6-win-x64.zip
 ```
@@ -287,7 +287,7 @@ The rest of the Dockerfile:
 - **`WORKDIR C:\app`**, **`COPY hello.ps1 .`** and **`ENV GREETING=hi`** set the directory, copy the script into it and set the variable it prints.
 - **`CMD .\hello.ps1`** is shell form, so it runs through the `SHELL`.
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --platform windows/amd64 -t win-ps .
 …
 #5 [pwsh 2/3] ADD --checksum=sha256:02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860     https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip /pwsh.zip
@@ -325,7 +325,7 @@ The `…` stand for the loading steps, the cached `FROM` steps of both stages an
 
 ### What was built
 
-```console
+```console runnable
 $ docker image inspect win-ps --format '{{json .Config}}'
 {"User":"ContainerUser","Env":["GREETING=hi"],"Cmd":["C:\\pwsh\\pwsh.exe","-NoLogo","-Command",".\\hello.ps1"],"WorkingDir":"\\app","ArgsEscaped":true,"Shell":["C:\\pwsh\\pwsh.exe","-NoLogo","-Command"]}
 ```
@@ -338,7 +338,7 @@ $ docker image inspect win-ps --format '{{json .Config}}'
 
 The history records each instruction:
 
-```console
+```console runnable
 $ docker history win-ps --no-trunc --format '{{.CreatedBy}}'
 CMD ["C:\\pwsh\\pwsh.exe" "-NoLogo" "-Command" ".\\hello.ps1"]
 ENV GREETING=hi
@@ -351,7 +351,7 @@ Apply image 10.0.20348.5622
 
 `WORKDIR /app` shows the stored form with forward slashes. The layers, from the saved image's manifest:
 
-```console
+```console runnable
 $ docker image save win-ps -o win-ps.tar && mkdir -p img && tar -xf win-ps.tar -C img
 $ idx=$(jq -r '.manifests[0].digest' img/index.json | cut -d: -f2)
 $ man=$(jq -r '.manifests[] | select(.platform.os=="windows") | .digest' img/blobs/sha256/$idx | cut -d: -f2)
@@ -368,7 +368,7 @@ $ jq -r '.layers[] | "\(.digest[7:19])  \(.size)"' img/blobs/sha256/$man
 
 Windows files carry ACLs, and `COPY` on Linux has no Windows ACLs to copy, so BuildKit writes one. List the start of the PowerShell layer:
 
-```console
+```console runnable
 $ tar -tzf img/blobs/sha256/7fd918f4bc1a* | head -4
 Hives
 Files
@@ -405,7 +405,7 @@ for m in tarfile.open(layer, "r:gz"):
 
 A security descriptor in binary starts with a header whose four 32-bit numbers, from byte 4, are the offsets of the owner, the group, the audit list and the access list. `sid` turns a security identifier into its `S-1-…` text form, and `names` maps the three well-known ones. The access list has a count of entries at offset 4 and the entries from offset 8, each with a type, flags, size, access mask and SID:
 
-```console
+```console runnable
 $ python3 sd.py img/blobs/sha256/7fd918f4bc1a* Files/pwsh/pwsh.exe
 owner Administrators group SYSTEM
 allow 0x1f01ff Administrators
@@ -419,7 +419,7 @@ allow 0x1200a9 Users
 
 On a Windows host, `docker run --rm win-ps` runs the script through `pwsh`. Here it stops at the user lookup, like every Windows image. Clean up the saved files:
 
-```console
+```console runnable
 $ rm -rf img win-ps.tar
 ```
 

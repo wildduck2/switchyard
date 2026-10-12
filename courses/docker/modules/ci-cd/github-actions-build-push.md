@@ -238,7 +238,7 @@ explain: "Moving tags is how the tj-actions/changed-files compromise reached tho
 
 act runs these actions too. The sandbox keeps login-action, setup-buildx-action, build-push-action, metadata-action and bake-action from pinned releases in `/opt/actions`, and `~/.actrc` maps them, by major tag, full tag or commit:
 
-```console
+```console runnable
 $ grep build-push ~/.actrc
 --local-repository docker/build-push-action@v7=/opt/actions/build-push-action
 --local-repository docker/build-push-action@v7.4.0=/opt/actions/build-push-action
@@ -247,7 +247,7 @@ $ grep build-push ~/.actrc
 
 Because act runs on the node, the Git context would be fetched from github.com, where the lab's repositories do not exist, so the workflows here use `context: .`. Pass variables and secrets on the command line:
 
-```console
+```console runnable
 $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass
 [release/docker] ⭐ Run Main docker/login-action@v4
 [release/docker]   ✅  Success - Main docker/login-action@v4 [486.582583ms]
@@ -262,7 +262,7 @@ $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass
 
 The list of steps is where the actions' tidying-up becomes visible. Every one of the three has a **post** step, and they run in reverse order after the job's own steps:
 
-```console
+```console runnable
 $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass 2>&1 | grep -E 'Run Main |Run Post |Job succeeded'
 [release/docker]  Run Main actions/checkout@v7
 [release/docker]  Run Main Log in to the registry
@@ -277,7 +277,7 @@ $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass 2>&1 | grep -E 'R
 
 That is where login-action signs out and setup-buildx-action removes the builder it made. The builder was a container, so it can be counted:
 
-```console
+```console runnable
 $ docker container ls -a --filter name=buildx --format '{{.Names}}' | wc -l
 0
 $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass >/dev/null 2>&1
@@ -289,7 +289,7 @@ None before, none after, and one in between — which matters on a self-hosted r
 
 The `call` input turns the same step into a check that publishes nothing. With a Dockerfile that has `FROM alpine:3.22 as build` and `ENV GREETING hello` in it:
 
-```console
+```console runnable
 $ act push -j lint
 [check/lint]   | Check complete, 2 warnings have been found!
 [check/lint]   | WARNING: FromAsCasing - https://docs.docker.com/go/dockerfile/rule/from-as-casing/

@@ -51,14 +51,14 @@ A **tmpfs mount** is a folder whose files are kept in the kernel's memory, in th
 
 Start a container with one:
 
-```console
+```console runnable
 $ docker run -d --name tm1 --tmpfs /scratch alpine:3.22 sleep 1d
 f736b6a3f0c7d3d12ee6c5d3aca3b62739fd63a0a825aad0d44306d865636556
 ```
 
 `--tmpfs /scratch` asks for an empty tmpfs at `/scratch`, with no options. The container sees it in `/proc/mounts`, the kernel's list of its mounts:
 
-```console
+```console runnable
 $ docker exec tm1 grep -E " /scratch | /dev/shm " /proc/mounts
 shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=65536k 0 0
 tmpfs /scratch tmpfs rw,nosuid,nodev,noexec,relatime 0 0
@@ -75,7 +75,7 @@ The first line is not yours: every container gets a tmpfs at `/dev/shm` for shar
 
 `df` shows the sizes:
 
-```console
+```console runnable
 $ docker exec tm1 df -h /scratch /dev/shm
 Filesystem                Size      Used Available Use% Mounted on
 tmpfs                   986.3M         0    986.3M   0% /scratch
@@ -84,7 +84,7 @@ shm                      64.0M         0     64.0M   0% /dev/shm
 
 `986.3M` is half of the VM's 1972 MB. That is the kernel's default for a tmpfs without `size=`, and the docs say so for `--mount` (from the docs): "If unset, the default maximum size of a tmpfs volume is 50% of the host's total RAM." Nothing is used yet (`Used 0`): a tmpfs takes memory only for the files in it, and its size is a ceiling, not a reservation.
 
-```console
+```console runnable
 $ docker exec tm1 stat -c "%a %U:%G %n" /scratch /tmp
 1777 root:root /scratch
 1777 root:root /tmp
@@ -94,14 +94,14 @@ The mount's top folder has mode `1777` and belongs to root, the same as `/tmp`: 
 
 Where does Docker record the mount?
 
-```console
+```console runnable
 $ docker inspect -f "{{json .HostConfig.Tmpfs}} {{json .HostConfig.Mounts}} {{json .Mounts}}" tm1
 {"/scratch":""} null []
 ```
 
 `--tmpfs` is stored in `HostConfig.Tmpfs`, a map from path to its option string (empty here). It is not in `HostConfig.Mounts`, where `--mount` goes, and not in `.Mounts`, the list most people look at. The docs' own example gets this wrong. They run nginx with `--tmpfs /app` and show `{"/app":""}` as the output of `docker inspect tmptest --format '{{ json .Mounts }}'`. Here is the real output of both of the docs' examples:
 
-```console
+```console runnable
 $ docker run -d -it --name tmptest --mount type=tmpfs,destination=/app nginx:latest
 ad073dff67a0955c6ff6980cb3d52abe96f1bbb00d7ef7b9164921db0fd3f988
 $ docker inspect tmptest --format "{{ json .Mounts }}"
@@ -126,7 +126,7 @@ With `--mount`, `.Mounts` lists the tmpfs (`"Source":""` because a tmpfs has non
 
 Write one file to the tmpfs and one to the writable layer:
 
-```console
+```console runnable
 $ docker exec tm1 sh -c "echo hi > /scratch/f; echo layer > /root/g; ls /scratch /root"
 /root:
 g
@@ -140,7 +140,7 @@ layer
 
 After `docker restart`, `/scratch` has `0` entries and `/root/g` is still there. A stop unmounts the tmpfs, which frees its memory and its files; the next start mounts a new, empty one. A stop and a start do the same:
 
-```console
+```console runnable
 $ docker exec tm1 sh -c "echo again > /scratch/f"; docker stop tm1 >/dev/null; docker start tm1 >/dev/null; docker exec tm1 ls -A /scratch | wc -l
 0
 ```
@@ -163,7 +163,7 @@ explain: "Every stop unmounts the tmpfs and every start mounts a new, empty one.
 
 The docs warn (from the docs): "Setting permissions on tmpfs may cause them to reset after container restart. In some cases setting the uid/gid can serve as a workaround." Here is what happens, starting with no `chmod` at all:
 
-```console
+```console runnable
 $ docker run -d --name m1 --tmpfs /scratch alpine:3.22 sleep 1d >/dev/null; docker exec m1 stat -c "%a %n" /scratch; docker restart m1 >/dev/null; docker exec m1 stat -c "%a %n" /scratch
 1777 /scratch
 755 /scratch
@@ -171,14 +171,14 @@ $ docker run -d --name m1 --tmpfs /scratch alpine:3.22 sleep 1d >/dev/null; dock
 
 `1777` on the first start, `755` after the restart, and nobody changed it. `docker diff` shows why:
 
-```console
+```console runnable
 $ docker diff m1
 A /scratch
 ```
 
 `A /scratch`: the image has no `/scratch`, so on the first start the runtime (runc) created the mount point in the writable layer, with mode `755`, and mounted the tmpfs on it. The tmpfs got the kernel's default, `1777`. On every later start, `/scratch` already exists underneath, and when the options have no `mode=`, runc gives the new tmpfs the mode of the directory it covers: `755`. The same thing undoes a `chmod` made inside the container, because the `chmod` changed the tmpfs, which is thrown away, and not the directory underneath:
 
-```console
+```console runnable
 $ docker exec tm1 sh -c "chmod 700 /scratch; stat -c %a /scratch"; docker restart tm1 >/dev/null; docker exec tm1 stat -c %a /scratch
 700
 755
@@ -186,7 +186,7 @@ $ docker exec tm1 sh -c "chmod 700 /scratch; stat -c %a /scratch"; docker restar
 
 An explicit `mode=` is kept on every start:
 
-```console
+```console runnable
 $ docker run -d --name m2 --tmpfs /scratch:mode=1777 alpine:3.22 sleep 1d >/dev/null; docker exec m2 stat -c "%a %n" /scratch; docker restart m2 >/dev/null; docker exec m2 stat -c "%a %n" /scratch
 1777 /scratch
 1777 /scratch
@@ -194,7 +194,7 @@ $ docker run -d --name m2 --tmpfs /scratch:mode=1777 alpine:3.22 sleep 1d >/dev/
 
 The docs' uid/gid workaround only fixes the owner. `uid=` and `gid=` survive the restart, the mode still drops to `755`:
 
-```console
+```console runnable
 $ docker run -d --name m3 --tmpfs /scratch:uid=1000,gid=1000 alpine:3.22 sleep 1d >/dev/null; docker exec m3 stat -c "%a %u:%g %n" /scratch; docker restart m3 >/dev/null; docker exec m3 stat -c "%a %u:%g %n" /scratch
 1777 1000:1000 /scratch
 755 1000:1000 /scratch
@@ -204,14 +204,14 @@ For a user 1000 that writes there, `755` with owner 1000 still works. For severa
 
 `mode=` also wins over a directory that exists in the image. Alpine's `/tmp` is `1777`, and the tmpfs gets what was asked:
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /tmp:mode=700 alpine:3.22 stat -c "%a %n" /tmp
 700 /tmp
 ```
 
 And without `mode=`, a directory made in the image passes on its mode, but not its owner or its files. This image makes `/data` with mode `700`, owner 1000 and one file:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 RUN mkdir -m 700 /data && echo baked > /data/baked.txt && chown 1000:1000 /data
@@ -239,14 +239,14 @@ explain: "The first start created `/cache` in the writable layer with `755`. Lat
 
 A tmpfs covers the directory it is mounted on, and tools that work on the container's filesystem from outside see that directory, not the tmpfs. Copy a file into `/scratch` while `tm1` is stopped:
 
-```console
+```console runnable
 $ docker stop tm1 >/dev/null; echo from-cp > /root/cp.txt; docker cp /root/cp.txt tm1:/scratch/cp.txt; docker start tm1 >/dev/null; docker exec tm1 ls -A /scratch | wc -l
 0
 ```
 
 The copy worked, and after the start `/scratch` is empty: `docker cp` into a stopped container writes to the writable layer, and the new tmpfs covers it. `docker diff` lists it:
 
-```console
+```console runnable
 $ docker diff tm1
 A /scratch
 A /scratch/cp.txt
@@ -256,7 +256,7 @@ A /root/g
 
 `A /scratch/cp.txt` is in the layer, under the mount. Now read it back while the container runs, and try a file written through the tmpfs:
 
-```console
+```console runnable
 $ docker cp tm1:/scratch/cp.txt - | tar -xO
 from-cp
 $ docker exec tm1 sh -c "echo live > /scratch/live.txt"; docker cp tm1:/scratch/live.txt - | tar -xO
@@ -268,7 +268,7 @@ tar: short read
 
 `docker commit` and `docker export` also leave tmpfs files out:
 
-```console
+```console runnable
 $ docker run -d --name c1 --tmpfs /scratch alpine:3.22 sleep 1d >/dev/null; docker exec c1 sh -c "echo secret > /scratch/token; echo kept > /root/note"; docker commit c1 tmlab:snap >/dev/null; docker run --rm tmlab:snap sh -c "ls -A /scratch | wc -l; cat /root/note"
 0
 kept
@@ -276,7 +276,7 @@ kept
 
 The committed image has `/root/note` and an empty `/scratch`. `docker export` shows the same for a container like `c1` (captured with the same two files):
 
-```console
+```console runnable
 $ docker export c1 | tar -t | grep -E "^(scratch|root)/"
 root/
 root/note
@@ -301,7 +301,7 @@ explain: "`docker cp` sees the container's layers, volumes and bind mounts, not 
 
 A tmpfs mounted on a directory that has files hides them, and starts empty. The docs compare it to a USB drive mounted on `/mnt`, and add (from the docs): "With containers, there's no straightforward way of removing a mount to reveal the obscured files again. Your best option is to recreate the container without the mount."
 
-```console
+```console runnable
 $ docker run --rm nginx:alpine ls /usr/share/nginx/html
 50x.html
 index.html
@@ -312,7 +312,7 @@ $ docker run -d --name tm2 -p 8090:80 --tmpfs /usr/share/nginx/html nginx:alpine
 
 The image has `50x.html` and `index.html`. With a tmpfs on the folder, it has `0` files, and nginx answers `403` because there is no index to serve. Over a folder the program needs to start, the container fails:
 
-```console
+```console runnable
 $ docker rm -f -v tm2 >/dev/null; docker run --rm --tmpfs /etc/nginx nginx:alpine 2>&1 | tail -n 2
 2026/09/30 14:00:22 [emerg] 1#1: open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)
 nginx: [emerg] open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)
@@ -320,7 +320,7 @@ nginx: [emerg] open() "/etc/nginx/nginx.conf" failed (2: No such file or directo
 
 And over a folder of optional configuration, it starts and serves nothing. nginx loads its servers from `/etc/nginx/conf.d`; with that folder empty, nothing listens on port 80 and `curl` gets no connection (`000`):
 
-```console
+```console runnable
 $ docker run -d --name ng -p 8092:80 --tmpfs /etc/nginx/conf.d nginx:alpine >/dev/null; sleep 2; curl -s -o /dev/null -w "%{http_code}\n" localhost:8092/; docker exec ng ls -A /etc/nginx/conf.d | wc -l
 000
 0
@@ -328,7 +328,7 @@ $ docker run -d --name ng -p 8092:80 --tmpfs /etc/nginx/conf.d nginx:alpine >/de
 
 A tmpfs also takes the place of a volume the image declares. This image has `VOLUME /vol`:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 VOLUME /vol
@@ -349,7 +349,7 @@ $ docker rm -f -v v0 v1 >/dev/null; docker volume ls -q | wc -l
 
 The docs (from the docs): "In general, `--mount` is preferred. The main difference is that the `--mount` flag is more explicit. On the other hand, `--tmpfs` is less verbose and gives you more flexibility as it lets you set more mount options." The same 16 MB tmpfs with mode `750`, both ways, with an owner added to the first:
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /x:size=16m,mode=750,uid=1000,gid=1000 alpine:3.22 sh -c "grep \" /x \" /proc/mounts; stat -c \"%a %u:%g\" /x"
 tmpfs /x tmpfs rw,nosuid,nodev,noexec,relatime,size=16384k,mode=750,uid=1000,gid=1000 0 0
 750 1000:1000
@@ -360,7 +360,7 @@ tmpfs /x tmpfs rw,nosuid,nodev,noexec,relatime,size=16384k,mode=750 0 0
 
 `--tmpfs PATH:OPTIONS` passes a comma-separated list of options that end up in the kernel's mount call, so `size=16m`, `mode=750`, `uid=1000` and `gid=1000` all show in the mount line. `--mount type=tmpfs` has exactly three keys for a tmpfs: the path (`destination`, `dst` or `target`), `tmpfs-size` and `tmpfs-mode`. There is no owner key, so the second mount belongs to `0:0`, and asking for one fails in the CLI:
 
-```console
+```console runnable
 $ docker run --rm --mount type=tmpfs,dst=/x,uid=1000 alpine:3.22 true
 invalid argument "type=tmpfs,dst=/x,uid=1000" for "--mount" flag: unknown option 'uid' in 'uid=1000'
 
@@ -371,7 +371,7 @@ Run 'docker run --help' for more information
 
 The docs describe `tmpfs-size` as the "Size of the tmpfs mount in bytes" (from the docs), and it accepts units as well: `16m`, `16777216` and even `1.5m` work. `tmpfs-mode` is octal, with or without a leading `0`:
 
-```console
+```console runnable
 $ docker run --rm --mount type=tmpfs,dst=/x,tmpfs-size=16777216 alpine:3.22 grep " /x " /proc/mounts
 tmpfs /x tmpfs rw,nosuid,nodev,noexec,relatime,size=16384k 0 0
 $ docker run --rm --mount type=tmpfs,dst=/x,tmpfs-size=1.5m,tmpfs-mode=0750 alpine:3.22 grep " /x " /proc/mounts
@@ -380,7 +380,7 @@ tmpfs /x tmpfs rw,nosuid,nodev,noexec,relatime,size=1536k,mode=750 0 0
 
 `docker inspect` stores `--mount` in `HostConfig.Mounts`, with the size in bytes and the mode as a plain number:
 
-```console
+```console runnable
 $ docker run -d --name i1 --mount type=tmpfs,dst=/x,tmpfs-size=16m,tmpfs-mode=750 alpine:3.22 sleep 1d >/dev/null; docker inspect -f "{{json .HostConfig.Mounts}}" i1; docker rm -f -v i1 >/dev/null
 [{"Type":"tmpfs","Target":"/x","TmpfsOptions":{"SizeBytes":16777216,"Mode":488}}]
 ```
@@ -389,7 +389,7 @@ $ docker run -d --name i1 --mount type=tmpfs,dst=/x,tmpfs-size=16m,tmpfs-mode=75
 
 The docs' two examples:
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /data:noexec,size=1024,mode=1777 alpine:3.22 grep " /data " /proc/mounts
 tmpfs /data tmpfs rw,nosuid,nodev,noexec,relatime,size=4k 0 0
 $ docker rm -f -v api2 api3 >/dev/null 2>&1; docker run --rm --mount type=tmpfs,dst=/x,tmpfs-mode=1770,tmpfs-size=21474836480 alpine:3.22 sh -c "grep \" /x \" /proc/mounts; df -h /x"
@@ -402,7 +402,7 @@ tmpfs                    20.0G         0     20.0G   0% /x
 
 Both flags accept `ro` (with `--mount`, the key is `readonly`):
 
-```console
+```console runnable
 $ docker run --rm --mount type=tmpfs,dst=/x,tmpfs-mode=1777,readonly alpine:3.22 sh -c "grep \" /x \" /proc/mounts; touch /x/f"
 touch: /x/f: Read-only file system
 tmpfs /x tmpfs ro,nosuid,nodev,noexec,relatime 0 0
@@ -415,7 +415,7 @@ tmpfs /x tmpfs ro,nosuid,nodev,noexec,relatime 0 0
 
 ### Errors, and who reports them
 
-```console
+```console runnable
 $ docker run --rm --tmpfs x alpine:3.22 true
 docker: Error response from daemon: invalid mount path: 'x' mount path must be absolute
 
@@ -446,7 +446,7 @@ Run 'docker run --help' for more information
 
 ### Two mounts at one path
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /x:size=1m --tmpfs /x:size=2m alpine:3.22 grep " /x " /proc/mounts
 tmpfs /x tmpfs rw,nosuid,nodev,noexec,relatime,size=2048k 0 0
 $ docker run --rm --tmpfs /x:size=1m --mount type=tmpfs,dst=/x,tmpfs-size=2m alpine:3.22 grep " /x " /proc/mounts
@@ -458,7 +458,7 @@ $ docker create --name d1 --tmpfs /x:size=1m --mount type=tmpfs,dst=/x,tmpfs-siz
 
 Two `--tmpfs` at the same path: the map keeps the last one, one mount of 2 MB. One `--tmpfs` and one `--mount` at the same path: no error, and the container gets **two tmpfs mounts stacked** at `/x`, the 2 MB one on top, because Docker keeps them in two different fields and never compares them. Against a volume, the daemon does compare:
 
-```console
+```console runnable
 $ docker run --rm -v lab-data:/x --tmpfs /x alpine:3.22 true; docker volume ls -q --filter name=lab-data
 docker: Error response from daemon: Duplicate mount point: /x
 
@@ -498,7 +498,7 @@ pattern: '^docker (container )?run -d --name worker --mount type=tmpfs,(dst|dest
 
 The docs' table for `--tmpfs` lists `suid`, `rw` and `async` as "(default behavior)". That is the kernel's default. Docker adds `nosuid`, `nodev` and `noexec` to every tmpfs it makes, as every mount line above shows, and an option you pass replaces its opposite:
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /x:rw,exec,suid,dev,sync,dirsync alpine:3.22 grep " /x " /proc/mounts
 tmpfs /x tmpfs rw,sync,dirsync,relatime 0 0
 ```
@@ -507,7 +507,7 @@ tmpfs /x tmpfs rw,sync,dirsync,relatime 0 0
 
 ### exec and noexec
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /work alpine:3.22 sh -c "printf \"#!/bin/sh\necho ran\n\" > /work/x.sh; chmod +x /work/x.sh; /work/x.sh; echo exit=\$?"
 sh: /work/x.sh: Permission denied
 exit=126
@@ -518,7 +518,7 @@ ran
 
 Under `noexec`, running the script fails with `Permission denied` and exit code `126` (found but not runnable), even with its execute bit set. With `exec`, it runs. The same holds for a binary. Here busybox is copied into the tmpfs as `bb`:
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /work alpine:3.22 sh -c "cp /bin/busybox /work/bb; /work/bb echo from-tmpfs"
 sh: /work/bb: Permission denied
 $ docker run --rm --tmpfs /work:exec alpine:3.22 sh -c "cp /bin/busybox /work/bb; /work/bb echo from-tmpfs"
@@ -529,7 +529,7 @@ Without `exec`: `Permission denied`. With it, the binary runs. `bb: applet not f
 
 `noexec` only stops the kernel from starting files on the mount. A program that reads a file and runs it itself is not stopped:
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /work alpine:3.22 sh -c "printf \"#!/bin/sh\necho ran\n\" > /work/x.sh; sh /work/x.sh"
 ran
 ```
@@ -538,7 +538,7 @@ ran
 
 `--mount` has no key for `exec`: the CLI knows only the three keys above.
 
-```console
+```console runnable
 $ docker run --rm --mount type=tmpfs,dst=/x,tmpfs-options=exec alpine:3.22 true
 invalid argument "type=tmpfs,dst=/x,tmpfs-options=exec" for "--mount" flag: unknown option 'tmpfs-options' in 'tmpfs-options=exec'
 
@@ -549,7 +549,7 @@ Run 'docker run --help' for more information
 
 The Engine API has one: `TmpfsOptions.Options`, a list of options, each a list of one or two strings (a flag, or a key and a value). Create a container with it directly on the socket:
 
-```console
+```console runnable
 $ cat body.json
 {"Image":"alpine:3.22","Cmd":["grep"," /x ","/proc/mounts"],
  "HostConfig":{"Mounts":[{"Type":"tmpfs","Target":"/x",
@@ -564,7 +564,7 @@ $ docker inspect -f "{{json .HostConfig.Mounts}}" api1
 
 `"Mode":448` is `0700` in decimal, and `[["exec"]]` removed `noexec` from the mount line. The daemon accepts only a short list of options there:
 
-```console
+```console runnable
 $ docker rm -f -v api1 >/dev/null; sed -i "s/\[\[\"exec\"\]\]/[[\"uid\",\"1000\"]]/" body.json; grep -o "Options.*" body.json; curl -s --unix-socket /var/run/docker.sock -H "Content-Type: application/json" -d @body.json "http://localhost/containers/create?name=api2"
 Options":{"SizeBytes":8388608,"Mode":448,"Options":[["uid","1000"]]}}]}}
 {"message":"invalid mount config for type \"tmpfs\": invalid option: uid"}
@@ -581,7 +581,7 @@ huge: {"message":"invalid mount config for type \"tmpfs\": invalid option: huge"
 
 The last command printed the results of a loop that sent one option at a time:
 
-```bash
+```bash runnable
 for o in noexec suid nosuid dev nodev noatime ro huge; do
   printf '{"Image":"alpine:3.22","HostConfig":{"Mounts":[{"Type":"tmpfs","Target":"/x","TmpfsOptions":{"Options":[["%s"]]}}]}}' "$o" > o.json
   echo "$o: $(curl -s --unix-socket /var/run/docker.sock -H 'Content-Type: application/json' -d @o.json 'http://localhost/containers/create' | cut -c1-90)"
@@ -592,7 +592,7 @@ done > opts.txt
 
 ### nodev
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /d alpine:3.22 sh -c "mknod /d/null c 1 3 && ls -l /d/null && echo x > /d/null"
 crw-r--r--    1 root     root        1,   3 Sep 30 14:03 /d/null
 sh: can't create /d/null: Permission denied
@@ -606,7 +606,7 @@ write-ok
 
 ### size, nr_inodes and nr_blocks
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /x:size=8m alpine:3.22 sh -c "dd if=/dev/zero of=/x/big bs=1M count=20 2>&1 | tail -n 2; df -h /x"
 8+0 records out
 8388608 bytes (8.0MB) copied, 0.005116 seconds, 1.5GB/s
@@ -616,7 +616,7 @@ tmpfs                     8.0M      8.0M         0 100% /x
 
 `dd` asked for 20 blocks of 1 MiB and wrote 8 (`8+0 records out`, 8388608 bytes) before the mount was full. The last two lines of its output are shown; the line before them was the `No space left on device` error. `df` shows the mount at `100%`. A full tmpfs behaves like a full disk.
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /x:size=10%,nr_inodes=400k,noatime alpine:3.22 grep " /x " /proc/mounts
 tmpfs /x tmpfs rw,nosuid,nodev,noexec,noatime,size=201992k,nr_inodes=409600 0 0
 $ docker run --rm --tmpfs /x:nr_blocks=1024 alpine:3.22 grep " /x " /proc/mounts
@@ -630,7 +630,7 @@ tmpfs /x tmpfs rw,nosuid,nodev,noexec,relatime,size=4096k 0 0
 
 A tmpfs can run out of inodes before it runs out of space:
 
-```console
+```console runnable
 $ docker run --rm --tmpfs /x:nr_inodes=5 alpine:3.22 sh -c "grep \" /x \" /proc/mounts; for i in 1 2 3 4 5 6; do touch /x/f\$i || break; done; ls /x; df -i /x"
 tmpfs /x tmpfs rw,nosuid,nodev,noexec,relatime,nr_inodes=5 0 0
 touch: /x/f5: No space left on device
@@ -662,7 +662,7 @@ The docs (from the docs): "Because tmpfs stores data in memory, that usage count
 
 A memory limit does not change the default size, which is still half of the VM's RAM:
 
-```console
+```console runnable
 $ docker run --rm --memory 64m --tmpfs /x alpine:3.22 df -h /x
 Filesystem                Size      Used Available Use% Mounted on
 tmpfs                   986.3M         0    986.3M   0% /x
@@ -670,7 +670,7 @@ tmpfs                   986.3M         0    986.3M   0% /x
 
 So the size of a tmpfs and the memory limit of its container are two separate ceilings, and the lower one wins. Give a container a 64 MB limit and no swap (`--memory-swap` equal to `--memory`), and a 200 MB tmpfs:
 
-```console
+```console runnable
 $ docker run -d --name tm5 --memory 64m --memory-swap 64m --tmpfs /x:size=200m alpine:3.22 sleep 1d
 4a383c8bb2b43917cfedfdb27a56ebccca4c8e1ec99c051e9fa56ed59c21b2e4
 $ docker exec tm5 sh -c "cat /sys/fs/cgroup/memory.max; dd if=/dev/zero of=/x/a bs=1M count=20 2>&1 | tail -n 1; grep -E \"^(anon|file|shmem) \" /sys/fs/cgroup/memory.stat"
@@ -683,7 +683,7 @@ shmem 20971520
 
 `memory.max` is the limit, 67108864 bytes (64 MiB), in the container's cgroup. After writing 20 MiB to the tmpfs, the cgroup's `memory.stat` counts them as `file` (page cache), and within that as `shmem`, the part of the page cache that belongs to tmpfs and shared memory. `anon`, the memory the processes themselves use, is only 94208 bytes. `docker stats` counts the same memory:
 
-```console
+```console runnable
 $ docker stats --no-stream --format "{{.Name}} {{.MemUsage}}" tm5
 tm5 20.57MiB / 64MiB
 $ docker exec tm5 sh -c "rm /x/a; grep -E \"^shmem \" /sys/fs/cgroup/memory.stat"
@@ -694,7 +694,7 @@ shmem 0
 
 Now write more than the limit:
 
-```console
+```console runnable
 $ docker run -d --name o1 --memory 64m --memory-swap 64m --tmpfs /x:size=200m alpine:3.22 sleep 1d >/dev/null; docker exec o1 sh -c "dd if=/dev/zero of=/x/b bs=1M count=100 2>/dev/null; echo exit=\$?; ls -l /x/b; grep -E \"^shmem \" /sys/fs/cgroup/memory.stat"
 exit=137
 -rw-rw-rw-    1 root     root      64712704 Sep 30 14:08 /x/b
@@ -703,7 +703,7 @@ shmem 64712704
 
 The kernel's OOM killer stopped `dd` with SIGKILL (exit code `137`, 128 + 9) when the cgroup reached its limit. The file stays: 64712704 bytes, and the same number in `shmem`. Killing a process frees that process's memory, not files in a tmpfs, and with no swap the kernel cannot move them anywhere.
 
-```console
+```console runnable
 $ docker inspect -f "{{.State.Status}} OOMKilled={{.State.OOMKilled}}" o1; docker top o1 -o pid,comm
 running OOMKilled=true
 PID                 COMMAND
@@ -712,14 +712,14 @@ PID                 COMMAND
 
 The container is still `running`, with `OOMKilled=true`: Docker sets the flag on any OOM kill in the container's cgroup, not only when the main process dies. `sleep` is alive. But the container is now almost useless:
 
-```console
+```console runnable
 $ docker exec o1 sh -c "rm /x/b; grep -E \"^shmem \" /sys/fs/cgroup/memory.stat"
 OCI runtime exec failed: exec failed: unable to start container process: procReady not received (possibly OOM-killed)
 ```
 
 Starting any new process in the cgroup needs memory it no longer has, so even the `rm` that would fix it cannot start: runc gave up waiting for the new process (`procReady not received (possibly OOM-killed)`). The only way out is to stop or remove the container, which unmounts the tmpfs. The daemon's events show the OOM kill (an excerpt, from the first container `tm5`, which hit its limit the same way; the `exec_create`, `exec_start` and `exec_die` lines are left out):
 
-```console
+```console runnable
 $ docker events --since 60s --until 0s --filter container=tm5 --format "{{.Action}}" | sort | uniq -c
       1 create
       1 oom
@@ -732,7 +732,7 @@ Set the size of a tmpfs **below** the container's memory limit, with room for th
 
 The docs warn (from the docs): "tmpfs mounts in Docker map directly to tmpfs in the Linux kernel. As such, the temporary data may be written to a swap file, and thereby persisted to the filesystem." Allow the same container 192 MB of swap (`--memory-swap 256m` is memory plus swap):
 
-```console
+```console runnable
 $ docker rm -f -v o1 >/dev/null; docker run -d --name o2 --memory 64m --memory-swap 256m --tmpfs /x:size=200m alpine:3.22 sleep 1d >/dev/null; docker exec o2 sh -c "dd if=/dev/zero of=/x/b bs=1M count=100 2>&1 | tail -n 1; cat /sys/fs/cgroup/memory.swap.max /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.swap.current; grep -E \"^(shmem|shmem_swapped) \" /sys/fs/cgroup/memory.stat"
 104857600 bytes (100.0MB) copied, 0.072007 seconds, 1.4GB/s
 201326592
@@ -768,7 +768,7 @@ explain: "The tmpfs allows 200 MB, but its pages count against the 64 MB cgroup 
 
 `--read-only` mounts the container's whole root filesystem read-only. Programs, libraries and configuration cannot be changed, not even by root in the container, and nothing written survives a restart. Most programs need a few writable folders, and a tmpfs for each is the usual answer.
 
-```console
+```console runnable
 $ docker run --rm --read-only alpine:3.22 sh -c "touch /etc/x; touch /tmp/x; touch /dev/shm/x && echo shm-ok; grep -E \" / | /dev/shm \" /proc/mounts"
 touch: /etc/x: Read-only file system
 touch: /tmp/x: Read-only file system
@@ -779,7 +779,7 @@ shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=65536k 0 0
 
 The overlay root is mounted `ro`, so `/etc` and `/tmp` refuse writes (`Read-only file system`). `/dev/shm` still works, because it is its own tmpfs. Add one for `/tmp`:
 
-```console
+```console runnable
 $ docker run --rm --read-only --tmpfs /tmp alpine:3.22 sh -c "touch /tmp/ok && echo tmp-ok; touch /etc/x"
 tmp-ok
 touch: /etc/x: Read-only file system
@@ -787,7 +787,7 @@ touch: /etc/x: Read-only file system
 
 A real program tells you what it needs. nginx, read-only:
 
-```console
+```console runnable
 $ docker run -d --name ro-nginx --read-only nginx:alpine >/dev/null; sleep 2; docker logs ro-nginx 2>&1 | tail -n 2; docker inspect -f "{{.State.Status}}" ro-nginx
 2026/09/30 14:03:21 [emerg] 1#1: mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
 nginx: [emerg] mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
@@ -796,7 +796,7 @@ exited
 
 nginx exits at start because it cannot create its temporary folders under `/var/cache/nginx`. It also writes its PID file to `/run`. Give it both:
 
-```console
+```console runnable
 $ docker run -d --name ro-nginx -p 8091:80 --read-only --tmpfs /var/cache/nginx --tmpfs /run nginx:alpine >/dev/null; sleep 2; docker logs ro-nginx 2>&1 | grep -E "read-only|start worker process" | head -n 2; curl -s -o /dev/null -w "%{http_code}\n" localhost:8091/
 10-listen-on-ipv6-by-default.sh: info: can not modify /etc/nginx/conf.d/default.conf (read-only file system?)
 2026/09/30 14:08:10 [notice] 1#1: start worker processes
@@ -805,7 +805,7 @@ $ docker run -d --name ro-nginx -p 8091:80 --read-only --tmpfs /var/cache/nginx 
 
 It answers `200`. The first log line is the image's entrypoint script noticing it cannot add IPv6 to `default.conf` and moving on, which is harmless. Inside:
 
-```console
+```console runnable
 $ docker exec ro-nginx sh -c "grep tmpfs /proc/mounts; ls /var/cache/nginx /run"
 tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755 0 0
 shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=65536k 0 0
@@ -834,7 +834,7 @@ The two mounts asked for have `mode=755`, taken from the image's own folders as 
 
 Compose has both forms. The service key `tmpfs:` is `--tmpfs` (a path with an optional option string). A `volumes:` entry with `type: tmpfs` is `--mount`, with `tmpfs.size` and `tmpfs.mode`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: tmc
 services:
@@ -888,7 +888,7 @@ networks:
 
 `docker compose config` shows what Compose will send. The `tmpfs:` strings pass through untouched. The sizes became bytes (`"8388608"`). The modes are a trap: `mode: 0750` is read by YAML as an octal number and becomes `488`, but `mode: 750` is the decimal number 750, sent as it is:
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | tail -n 1; docker compose exec app sh -c "grep -E \" /(run|tmp|cache|cache2) \" /proc/mounts"
  Container tmc-app-1 Started
 tmpfs /cache tmpfs rw,nosuid,nodev,noexec,relatime,size=8192k,mode=750 0 0
@@ -902,7 +902,7 @@ $ docker compose exec app stat -c "%a %n" /cache /cache2
 
 `/cache2` has mode `1356`, because decimal 750 is octal 1356 (sticky bit, then `356`: the owner cannot read, the group can write and run). Always write a Compose tmpfs mode with a leading `0`. The `tmpfs:` entries show the other rules of this lesson: `/tmp` asked for `mode=1777`, which the kernel does not print, and `/run` got `mode=755` from the image's `/run`. `read_only: true` is `--read-only`.
 
-```console
+```console runnable
 $ docker inspect -f "{{json .HostConfig.Tmpfs}}" tmc-app-1; docker inspect -f "{{json .HostConfig.Mounts}}" tmc-app-1
 {"/run":"","/tmp":"size=16m,mode=1777"}
 [{"Type":"tmpfs","Target":"/cache","TmpfsOptions":{"SizeBytes":8388608,"Mode":488}},{"Type":"tmpfs","Target":"/cache2","TmpfsOptions":{"SizeBytes":8388608,"Mode":750}}]
@@ -910,7 +910,7 @@ $ docker inspect -f "{{json .HostConfig.Tmpfs}}" tmc-app-1; docker inspect -f "{
 
 The same split as with `docker run`: `tmpfs:` in `HostConfig.Tmpfs`, `type: tmpfs` volumes in `HostConfig.Mounts`. A single path can be a string, and Compose turns it into a list:
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose config | grep -A1 tmpfs
 name: tmc
 services:
@@ -924,7 +924,7 @@ services:
 
 Three mistakes, and where each is caught:
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose config 2>&1 | sed -n "/volumes:/,/target/p"
 name: tmc
 services:
@@ -946,7 +946,7 @@ Error response from daemon: invalid mount config for type "tmpfs": field Source 
 
 A `source:` on a tmpfs entry passes `config` and is refused by the daemon at `up`, as with `docker run`.
 
-```console
+```console runnable
 $ grep -A2 "tmpfs:" compose.yaml; docker compose config 2>&1 | head -n 3
         tmpfs:
           size: 8m
@@ -956,7 +956,7 @@ validating /root/lab/tm/compose.yaml: services.app.volumes.0.tmpfs additional pr
 
 `exec` is not a field of Compose's `tmpfs:` block (only `size` and `mode` are), and the schema refuses it before anything runs. For an executable tmpfs in Compose, use the `tmpfs:` key: `tmpfs: ["/work:exec,size=64m"]`.
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose up -d 2>&1 | tail -n 2
 name: tmc
 services:
@@ -988,7 +988,7 @@ explain: "YAML reads `750` as decimal, and 750 in octal is 1356. Write `mode: 07
 
 The docs (from the docs): "Unlike volumes and bind mounts, you can't share tmpfs mounts between containers." `--volumes-from`, which copies another container's volumes, shows how:
 
-```console
+```console runnable
 $ docker run -d --name s1 --tmpfs /a alpine:3.22 sleep 1d >/dev/null; docker exec s1 sh -c "echo one > /a/f"; docker run --rm --volumes-from s1 alpine:3.22 sh -c "grep -c \" /a \" /proc/mounts; ls -A /a | wc -l"
 0
 0
@@ -997,7 +997,7 @@ ls: /a: No such file or directory
 
 A `--tmpfs` mount is not copied at all: the new container has no mount at `/a` and no `/a` (`No such file or directory`; `wc` counted nothing). A `--mount` tmpfs is worse:
 
-```console
+```console runnable
 $ docker run -d --name s2 --mount type=tmpfs,dst=/b alpine:3.22 sleep 1d >/dev/null; docker run --rm --volumes-from s2 alpine:3.22 true
 Unable to find image 'alpine:3.22' locally
 3.22: Pulling from library/alpine
@@ -1014,7 +1014,7 @@ The daemon tries to look up a volume for the tmpfs entry (its `Source` is empty)
 
 Swarm services have no `--tmpfs` flag, as the docs say (from the docs): "The `--tmpfs` flag cannot be used with swarm services. You must use `--mount`."
 
-```console
+```console runnable
 $ docker service create --tmpfs /x alpine:3.22 2>&1 | head -n 2
 unknown flag: --tmpfs
 $ docker service create -q -d --name tsvc --mount type=tmpfs,dst=/cache,tmpfs-size=8m alpine:3.22 sleep 1d >/dev/null; sleep 4; docker exec $(docker ps -q -f label=com.docker.swarm.service.name=tsvc) grep " /cache " /proc/mounts
@@ -1029,7 +1029,7 @@ $ docker service inspect -f "{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}" t
 
 The docs mention the manual way for options Docker does not pass: mount one yourself inside a privileged container. Without privileges, `mount` is not allowed:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c "mkdir /m && mount -t tmpfs -o size=8m tmpfs /m"
 mount: permission denied (are you root?)
 $ docker run --rm --privileged alpine:3.22 sh -c "mkdir /m && mount -t tmpfs -o size=8m tmpfs /m && grep \" /m \" /proc/mounts"
@@ -1040,7 +1040,7 @@ With `--privileged` it works, and the mount has none of Docker's `nosuid`, `node
 
 `/dev/shm` is the tmpfs every container already has. `--shm-size` sets its size:
 
-```console
+```console runnable
 $ docker run --rm --shm-size 256m alpine:3.22 df -h /dev/shm
 Filesystem                Size      Used Available Use% Mounted on
 shm                     256.0M         0    256.0M   0% /dev/shm

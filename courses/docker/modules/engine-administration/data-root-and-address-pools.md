@@ -24,7 +24,7 @@ resources:
 
 ## What the data root holds
 
-```console
+```console runnable
 $ docker info -f '{{.DockerRootDir}}'
 /var/lib/docker
 $ ls /var/lib/docker
@@ -45,7 +45,7 @@ containers
 
 Two of those are worth opening. A container's directory is named by its full ID, and holds the files the engine generates for it rather than anything from the image:
 
-```console
+```console runnable
 $ ls /var/lib/docker/containers/63ae1486458914fc5baa3a26a21f5b464aec82bb67b6b4bf877cb6a0653b2056
 63ae1486458914fc5baa3a26a21f5b464aec82bb67b6b4bf877cb6a0653b2056-json.log
 checkpoints
@@ -62,7 +62,7 @@ resolv.conf.hash
 
 A named volume is just a directory, with the data one level down in `_data`:
 
-```console
+```console runnable
 $ ls -a /var/lib/docker/volumes/probevol
 .  ..  _data
 $ ls /var/lib/docker/volumes
@@ -73,7 +73,7 @@ So a volume's contents are readable from the host at `volumes/<name>/_data`, wit
 
 Image layers and container filesystems are where the image store keeps them. Since Docker Engine 29 that is **containerd**, and on an installation from packages containerd runs as its own service with its own root, **`/var/lib/containerd`**. Moving Docker's data root leaves that directory where it is; to move it too, set `root` in `/etc/containerd/config.toml` and restart containerd. Your sandbox node is the exception: its dockerd starts a containerd of its own, whose root is the `containerd/` directory above, so there the data root holds everything. You can see both halves of that:
 
-```console
+```console runnable
 $ ps -o args= -C containerd
 /usr/local/bin/containerd --config /var/run/docker/containerd/containerd.toml
 $ du -sh /var/lib/docker/containerd /var/lib/docker/rootfs
@@ -99,7 +99,7 @@ Stop, copy, point, start: the daemon reads only the directory data-root names.
 
 Skip the copy and the daemon starts on an empty directory:
 
-```console
+```console runnable
 $ docker info -f '{{.DockerRootDir}} {{.Images}} images'
 /mnt/docker-data 0 images
 ```
@@ -110,7 +110,7 @@ Nothing is lost. It is all still in `/var/lib/docker`, which this daemon no long
 
 Run it with one image, one volume holding a file, and one running container, and watch each step:
 
-```console
+```console runnable
 $ docker info -f '{{.DockerRootDir}} / {{.Images}} images / {{.Containers}} containers'
 /var/lib/docker / 1 images / 1 containers
 $ docker run --rm -v notes:/n alpine:3.22 cat /n/f
@@ -124,7 +124,7 @@ failed to connect to the docker API at unix:///var/run/docker.sock; …
 
 The daemon being down is the point: copying a data root while the daemon is writing to it gives you a copy of a half-written database. Now the copy, with its exit status read rather than piped into something:
 
-```console
+```console runnable
 $ rsync -aHAX /var/lib/docker/ /mnt/docker-data/ > /tmp/r.log 2>&1; echo $?
 23
 $ head -1 /tmp/r.log
@@ -137,14 +137,14 @@ rsync: [generator] mknod "/mnt/docker-data/containerd/daemon/io.containerd.snaps
 
 The failing path is under the snapshotter, and the snapshotter sounds like a cache, so the tempting move is to leave it out:
 
-```console
+```console runnable
 $ rsync -aHAX --exclude 'containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots' /var/lib/docker/ /mnt/docker-data/; echo $?
 0
 ```
 
 Exit 0, the daemon starts, and everything looks right:
 
-```console
+```console runnable
 $ docker info -f '{{.DockerRootDir}} / {{.Images}} images'
 /mnt/docker-data / 1 images
 $ docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}'
@@ -155,7 +155,7 @@ $ docker image inspect alpine:3.22 -f '{{.Size}} bytes, {{len .RootFS.Layers}} l
 
 Then nothing runs:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 echo ok
 docker: Error response from daemon: failed to stat parent: stat /mnt/docker-data/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/778/fs: no such file or directory
 $ du -sh /var/lib/docker /mnt/docker-data
@@ -194,7 +194,7 @@ Those ranges are private addresses that offices, VPNs and cloud networks use too
 
 `base` is the range and `size` the prefix length of each network's subnet: here up to 256 networks of 254 addresses each, instead of fifteen /16s of 65,534. The option needs a restart, and then:
 
-```console
+```console runnable
 $ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
 10.201.0.0/24
 $ docker network create api && docker network inspect api -f '{{(index .IPAM.Config 0).Subnet}}'
@@ -211,7 +211,7 @@ Each new network takes the next free block of the pool.
 
 Make one deliberately small - `{ "base": "10.201.0.0/24", "size": 26 }` is four /26 blocks - and count the networks it can carry:
 
-```console
+```console runnable
 $ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
 10.201.0.0/26
 $ for n in n1 n2 n3 n4; do docker network create $n; done
@@ -232,7 +232,7 @@ Two pools are used in order, the second taking over when the first is gone:
 ]
 ```
 
-```console
+```console runnable
 $ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
 10.203.0.0/30
 $ for n in m1 m2 m3 m4 m5; do docker network create $n >/dev/null; docker network inspect $n -f '{{(index .IPAM.Config 0).Subnet}}'; done
@@ -245,7 +245,7 @@ $ for n in m1 m2 m3 m4 m5; do docker network create $n >/dev/null; docker networ
 
 A /30 is worth dwelling on, because `size` is easy to set too small. Four addresses: the network, the gateway, one container, and the broadcast.
 
-```console
+```console runnable
 $ docker network create --subnet 10.210.0.0/30 tiny
 $ docker network inspect tiny -f '{{(index .IPAM.Config 0).Gateway}}'
 10.210.0.1
@@ -260,7 +260,7 @@ One container per network. That error, with `bridge` in place of `tiny`, is what
 
 `size` has to be at least as long as the base's prefix - you cannot cut /8 blocks out of a /16. Get it backwards and the configuration checker is happy:
 
-```console
+```console runnable
 $ dockerd --validate --config-file /etc/docker/daemon.json
 configuration OK
 $ sandbox-dockerd restart; sandbox-dockerd status
@@ -279,7 +279,7 @@ prefix (/16) than the target size of that pool (/8)
 
 A subnet asked for by hand is not held to the pools at all, but it is held to not colliding:
 
-```console
+```console runnable
 $ docker network create --subnet 10.77.0.0/24 outside     # nowhere near the pool
 $ docker network create --subnet 10.77.0.0/24 outside2
 Error response from daemon: invalid pool request: Pool overlaps with other one on this address space
@@ -291,7 +291,7 @@ Error response from daemon: invalid pool request: Pool overlaps with other one o
 
 That last rule has a sting in it that is easy to meet by accident: the default bridge is an existing network too, as soon as the pool has renumbered it once. Take the option back out of `daemon.json` and restart, and the bridge does **not** go back:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -305,14 +305,14 @@ No pool in the configuration, and the bridge still has a subnet from one. `defau
 
 Putting it back takes more than it looks. The network cannot be removed:
 
-```console
+```console runnable
 $ docker network rm bridge
 Error response from daemon: bridge is a pre-defined network and cannot be removed
 ```
 
 Deleting the interface is not enough either. Stop the daemon, `ip link del docker0`, start it again, and the bridge comes back on the pool's subnet - because the subnet is recorded in the daemon's own network store, and the daemon rebuilds `docker0` from it. Nor is clearing the store enough on its own: with `docker0` still present, a daemon starting on an empty store adopts the address it finds on the interface and writes it back. The two have to go together:
 
-```console
+```console runnable
 $ sandbox-dockerd stop
 $ ip link del docker0
 $ mv /var/lib/docker/network/files/local-kv.db /root/kv-pool.db

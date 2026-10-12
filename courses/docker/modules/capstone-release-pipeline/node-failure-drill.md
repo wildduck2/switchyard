@@ -34,7 +34,7 @@ The drill stops node3, not node1, for the reason the brief gave: the registry ke
 
 Make node2 and node3 managers:
 
-```console
+```console runnable
 $ docker node promote node2 node3
 Node node2 promoted to a manager in the swarm.
 Node node3 promoted to a manager in the swarm.
@@ -53,14 +53,14 @@ manager null
 
 Here that took 30 seconds. Wait for it rather than guess:
 
-```sh
+```sh runnable
 until [ "$(docker node ls --filter role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ]; do sleep 1; done
 ```
 
 - **`--filter role=manager`** lists the managers, by their spec.
 - **`{{.ManagerStatus}}`** prints `Leader`, `Reachable`, `Unreachable` or nothing; the loop ends when both new managers are `Reachable`.
 
-```console
+```console runnable
 $ docker node ls
 ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
 5bjlqnyo5odvchkvygzrzx1f0 *   node1      Ready     Active         Leader           29.8.1
@@ -95,7 +95,7 @@ explain: "A promoted node counts once it is `Reachable`. That is why the drill w
 
 The watcher from the last lesson is the witness again. Start it, write down the time, and stop node3's Engine:
 
-```console
+```console runnable
 $ ./watch.sh start
 watching, pid 132590
 $ date -u +%Y-%m-%dT%H:%M:%S > .drill-start
@@ -116,7 +116,7 @@ Stopping an Engine stops its containers first, with SIGTERM, as `docker stop` wo
 
 After 11 seconds:
 
-```console
+```console runnable
 $ docker node ls
 ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
 5bjlqnyo5odvchkvygzrzx1f0 *   node1      Ready     Active         Leader           29.8.1
@@ -135,7 +135,7 @@ $ docker info --format '{{json .Swarm.Cluster.Spec.Dispatcher}}'
 
 The tasks, at the same moment:
 
-```console
+```console runnable
 $ docker service ls --filter name=status_status
 ID             NAME            MODE         REPLICAS   IMAGE                                                                                           PORTS
 obt0hlzyfi9w   status_status   replicated   3/3        127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc   *:8090->8080/tcp
@@ -155,7 +155,7 @@ qpgu93yby5dw status_status.3 node2 Running Running 2 minutes ago
 
 Seven seconds later, 18 after the stop, the new task runs:
 
-```console
+```console runnable
 $ docker service ls --filter name=status_status
 ID             NAME            MODE         REPLICAS   IMAGE                                                                                           PORTS
 obt0hlzyfi9w   status_status   replicated   4/3        127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc   *:8090->8080/tcp
@@ -175,7 +175,7 @@ $ docker service ps status_status --filter node=node3 --format '{{.ID}} {{.Name}
 
 node2 is a manager now, and answers the same:
 
-```console
+```console runnable
 $ ssh node2 docker service ls --filter name=status_status
 ID             NAME            MODE         REPLICAS   IMAGE                                                                                           PORTS
 obt0hlzyfi9w   status_status   replicated   4/3        127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc   *:8090->8080/tcp
@@ -183,7 +183,7 @@ obt0hlzyfi9w   status_status   replicated   4/3        127.0.0.1:5000/status@sha
 
 And the service answers, on node1 and node2, from the three tasks that run:
 
-```console
+```console runnable
 $ for n in node1 node2; do for i in 1 2 3; do echo "$n: $(ssh $n curl -s --max-time 1 127.0.0.1:8090/)"; done; done
 node1: release 2 from ebaaa919d00b
 node1: release 2 from dbb759f9de71
@@ -227,7 +227,7 @@ explain: "A worker can be Down; only a manager can be Unreachable. Both come fro
 
 ## node3 comes back
 
-```console
+```console runnable
 $ ssh node3 sandbox-dockerd start
 $ docker node ls
 ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
@@ -273,7 +273,7 @@ explain: "Moving a task means stopping one that works. The swarm leaves that cho
 
 A `--force` update can run into two different things here, and which one you get is not up to you. The first is a task node3 refuses to start. It does not happen on every drill -- the cause, below, is a leftover from the Engine's stop, and a clean stop usually leaves nothing behind -- so if your update simply completes, read this section for the diagnosis and skip the `ip link delete` at its end. What follows is a drill where it did happen:
 
-```console
+```console runnable
 $ docker service update -d=false --force status_status
 status_status
 overall progress: 0 out of 3 tasks
@@ -304,7 +304,7 @@ network sandbox join failed: subnet sandbox join failed for "10.0.1.0/24": error
 
 The error names the subnet of `status_default`, and an interface that already exists. An overlay network carries its traffic between nodes in **VXLAN**: a node that runs a task on an overlay network has one VXLAN interface for it, which wraps the packets of the network's subnet in UDP to the other nodes, tagged with the network's **VNI**, its VXLAN ID.
 
-```console
+```console runnable
 $ ssh node3 ip -o link show type vxlan
 141: vx-001002-3erg6: <BROADCAST,MULTICAST> mtu 1450 qdisc noop state DOWN mode DEFAULT group default \    link/ether 26:71:67:fb:8e:83 brd ff:ff:ff:ff:ff:ff
 $ ssh node3 ip -d -o link show vx-001002-3erg6 | grep -o 'vxlan id [0-9]*'
@@ -324,7 +324,7 @@ $ docker network ls --filter name=status_default --format '{{.ID}} {{.Name}} {{.
 
 The overlay driver creates that interface in the node's own namespace under that name, then moves it into the network's namespace and renames it. After a successful task start, it is there:
 
-```console
+```console runnable
 $ ssh node3 ls /var/run/docker/netns
 1-3erg6v3tj4
 1-ez6ncn95ab
@@ -347,13 +347,13 @@ $ ssh node3 ip -o link show type vxlan | wc -l
 
 So `vx-001002-3erg6` in node3's own namespace is left over from the Engine's stop or start: down, used by nothing, and in the way of the next task, whose create fails with `file exists`. How often it happens is worth being exact about, because it decides whether you should expect it. A clean stop cleans up after itself: `sandbox-dockerd stop` with a task running on the node was checked on Engine 29.8.1, and it left node3 with no VXLAN interface in its own namespace and nothing under `/var/run/docker/netns` at all. The leftover comes from a stop or start that did not finish its cleanup, and from a VNI being handed out again afterwards -- a network removed and recreated while the node was down, so the new `status_default` asks for the interface name the old one's is still using. That is why the name carries both the VNI and the network ID: the collision needs both to match. Expect the clean case; recognise this one. It is safe to delete, since nothing uses it:
 
-```console
+```console runnable
 $ ssh node3 ip link delete vx-001002-3erg6
 ```
 
 ### A try that completed, and left the spread uneven
 
-```console
+```console runnable
 $ docker service update -d=false --force status_status
 status_status
 overall progress: 0 out of 3 tasks
@@ -381,7 +381,7 @@ qosugdfahzxe   status_status.3   127.0.0.1:5000/status@sha256:84b718f5442fdbca8b
 - node3 runs a task again. **node1 runs none**, and node2 two.
 - **This outcome is not guaranteed either**, and the next section is why: where each new task lands depends on the counts at the instant it is created, and those change as the old tasks stop. Run the same drill twice and it can come out one task per node. That is the real lesson about `start-first` for a rebalance -- not that it always leaves a node empty, but that it *may*, because the scheduler is comparing nodes while the thing being moved still counts against its old one. A rebalance you cannot predict is not a rebalance.
 
-```console
+```console runnable
 $ ./watch.sh stop
 554 requests, 0 failed
     554 release 2
@@ -412,7 +412,7 @@ When slot 2's old task stopped, node1 had none left. With start-first, the slot 
 
 With `stop-first`, the old task's desired state becomes `Shutdown` before its replacement is placed, so it no longer counts. `--update-order` changes the order for this update and the ones after it:
 
-```console
+```console runnable
 $ ./watch.sh start
 watching, pid 135973
 $ docker service update -d=false --force --update-order stop-first status_status
@@ -457,7 +457,7 @@ $ ./watch.sh report
 
 `--update-order stop-first` is now in the service's spec, and every later update would stop a task before it starts the next one. The stack file says `start-first`, and deploying it again puts the spec back, with the digest that runs:
 
-```console
+```console runnable
 $ export DIGEST=$(docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' | cut -d@ -f2)
 $ echo $DIGEST
 sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc
@@ -487,7 +487,7 @@ mzds4hfagv4x node1 Running 49 seconds ago
 
 The Engine on node3 wrote its stop and its start to its log, `/var/log/dockerd.log` in this sandbox:
 
-```console
+```console runnable
 $ ssh node3 "awk -F'\"' -v t=$(cat .drill-start) '\$2 > t && /Daemon shutdown complete|API listen on/ {print \$2, \$4}' /var/log/dockerd.log"
 2026-09-28T19:55:13.685024261Z Daemon shutdown complete
 2026-09-28T19:55:35.736392132Z API listen on /var/run/docker.sock

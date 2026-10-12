@@ -47,7 +47,7 @@ Your nodes have the Python SDK installed; elsewhere, `pip install docker`. All t
 
 ### Connecting
 
-```console
+```console runnable
 $ cat hello.py
 import docker
 
@@ -71,7 +71,7 @@ b'hello world\n'
 
 ### A container in the background
 
-```console
+```console runnable
 $ cat detach.py
 import docker
 
@@ -101,7 +101,7 @@ b'err\n'
 
 ### Lists and filters
 
-```console
+```console runnable
 $ cat listing.py
 import docker
 
@@ -132,7 +132,7 @@ nightly-a exited 0 {'job': 'nightly'}
 
 The SDK raises exceptions, each carrying the API's status code and message:
 
-```console
+```console runnable
 $ cat errors.py
 import docker
 from docker.errors import APIError, ContainerError, ImageNotFound, NotFound
@@ -198,7 +198,7 @@ explain: "`containers.create` raises `ImageNotFound`; `containers.run` pulls fir
 
 `client.api` is an `APIClient`: a method per endpoint, taking and returning plain dictionaries.
 
-```console
+```console runnable
 $ cat lowlevel.py
 import docker
 
@@ -226,7 +226,7 @@ dict ['/sdk-low'] exited Exited
 
 ### Streams
 
-```console
+```console runnable
 $ cat stream.py
 import time
 import docker
@@ -255,7 +255,7 @@ container destroy sdk-ticker
 - The `result` line does nothing: `c.status` is still the cached `created`, so `exec_run` is never called.
 - `events()` with `since` and `until` returns the events in that window and stops. Without `until` it waits for new events forever, like `docker events`. `decode=True` turns each event into a dictionary; `filters` works as in `docker events --filter`.
 
-```console
+```console runnable
 $ cat execs.py
 import docker
 
@@ -277,7 +277,7 @@ ExecResult(exit_code=0, output=(b'3.22.6\n', None))
 
 ### API versions
 
-```console
+```console runnable
 $ cat versions.py
 import docker
 
@@ -298,7 +298,7 @@ b'old api\n'
 
 ### Other engines, and contexts
 
-```console
+```console runnable
 $ cat remote.py
 import docker
 
@@ -317,7 +317,7 @@ SSHException Server 'node2' not found in known_hosts
 - `use_ssh_client=True` runs your `ssh` command, with its keys, config and `known_hosts`. node2 answered: it has no containers.
 - Without it the SDK uses paramiko, an SSH library of its own, and paramiko looks up `known_hosts` by exact host name. Your nodes trust each other through one wildcard line:
 
-```console
+```console runnable
 $ cut -d" " -f1,2 /root/.ssh/known_hosts
 node* ssh-ed25519
 ```
@@ -326,7 +326,7 @@ node* ssh-ed25519
 
 The SDK does not follow `docker context use`, but it can read the contexts:
 
-```console
+```console runnable
 $ docker context create sdk-n2 --docker host=ssh://root@node2 >/dev/null && docker context use sdk-n2
 Successfully created context "sdk-n2"
 sdk-n2
@@ -559,7 +559,7 @@ The page gets the names wrong for Compose 5.5.1. It says `WithEventProcessor(pro
 
 The CLI's `--progress` flag picks one of these four (from the source, `selectEventProcessor`), always writing to the CLI's **stderr**: `tty` gets `Full`, `plain` gets `Plain`, `quiet` and `none` get `Quiet`, `json` gets `JSON` (and switches the log format to JSON), and the default `auto` picks `Full` when stderr is a terminal and `Plain` otherwise. So the CLI's output **is** what each processor writes. `display.JSON` writes one JSON object per event:
 
-```console
+```console runnable
 $ docker compose --progress json up -d
 {"id":"Image busybox:1.37","status":"Working","text":"Pulling"}
 {"id":"af820adcc158","parent_id":"Image busybox:1.37","status":"Working","text":"Pulling fs layer","details":"0B"}
@@ -589,7 +589,7 @@ $ docker compose --progress json up -d
 
 `WithDryRun` swaps the Engine client for one that pretends (from the source, `dryrun.NewDryRunClient`). The writers have a `dryRun` field for a `DRY-RUN MODE` prefix and a `"dry-run"` key, but nothing sets it in 5.5.1 (`// FIXME(ndeloof) (re)implement support for dry-run`), so a dry run prints the same events as a real one:
 
-```console
+```console runnable
 $ docker compose --dry-run up -d
  Network sdkdemo_default Creating 
  Network sdkdemo_default Creating 
@@ -616,7 +616,7 @@ $ docker compose ps -a --format "{{.Name}}" | wc -l
 
 Errors are not events: `Up` returns them to your program. With `--progress json`, the CLI itself turns the returned error and its log warnings into JSON (from the source, `makeJSONError` and logrus's JSON formatter):
 
-```console
+```console runnable
 $ cat compose.yaml
 version: "3.9"
 name: sdkdemo

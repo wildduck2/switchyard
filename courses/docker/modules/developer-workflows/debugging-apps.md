@@ -62,7 +62,7 @@ http.createServer((req, res) => {
 
 `node --inspect` starts the inspector on `127.0.0.1:9229`. Published as usual, it cannot be reached:
 
-```console
+```console runnable
 $ docker run -d --name dbg -p 127.0.0.1:9229:9229 -v /root/debug:/app:ro -w /app node:24-alpine node --inspect app.js
 758ede228662a3faa53aaa5dc08e3021db2525e62bd5a5909bd55b088242724a
 $ docker logs dbg
@@ -86,7 +86,7 @@ tcp        0      0 :::3000                 :::*                    LISTEN
 
 Listen on every address of the container, and publish on the host's loopback only. The container goes on a user-defined network, `apinet`, used again below:
 
-```console
+```console runnable
 $ docker rm -f -v dbg
 dbg
 $ docker network create apinet
@@ -108,7 +108,7 @@ $ docker port api
 
 The inspector answers two HTTP requests, which is how a debugger discovers it:
 
-```console
+```console runnable
 $ curl -s localhost:9229/json/list
 [ {
   "description": "node.js instance",
@@ -167,7 +167,7 @@ ws.onopen = async () => {
 
 Run with node1's own Node:
 
-```console
+```console runnable
 $ node client.mjs
 breakpoint 1:5:0:file:///app/app.js
 paused at line 6 in (anonymous)
@@ -186,7 +186,7 @@ Step by step:
 
 The container's log records the session, and the app keeps serving after the debugger leaves:
 
-```console
+```console runnable
 $ curl -s localhost:3000/again
 hit 2 on /again
 $ docker logs api
@@ -204,7 +204,7 @@ For help, see: https://nodejs.org/learn/getting-started/debugging
 
 A debugger in another container on the same network would use the service's name. The inspector refuses it:
 
-```console
+```console runnable
 $ docker run --rm --network apinet alpine:3.22 wget -qO- http://api:9229/json/version
 wget: server returned error: HTTP/1.0 400 Bad Request
 $ docker run --rm --network apinet alpine:3.22 wget -qO- --header "Host: localhost:9229" http://api:9229/json/version
@@ -251,7 +251,7 @@ explain: "Use `--inspect=0.0.0.0:9229` in the container, and keep the host side 
 
 A bug in startup code is over before you can attach. `--inspect-wait` starts the inspector and waits for a debugger before running the script; `--inspect-brk` also pauses on the script's first line.
 
-```console
+```console runnable
 $ docker rm -f -v api && docker network rm apinet
 api
 apinet
@@ -266,7 +266,7 @@ curl: (56) Recv failure: Connection reset by peer
 
 `listening on 3000` never appeared, and nothing listens on port 3000: the script has not started. A debugger that attaches sends `Runtime.runIfWaitingForDebugger` when it is ready. A five-line client can send just that (`--input-type=module` lets `-e` code use `await`):
 
-```console
+```console runnable
 $ node --input-type=module -e '
 const [t] = await (await fetch("http://localhost:9229/json/list")).json();
 const ws = new WebSocket(t.webSocketDebuggerUrl);
@@ -347,7 +347,7 @@ HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 
 Built with `docker build -t dbg-py -f Dockerfile.debug .` (its output left out):
 
-```console
+```console runnable
 $ docker run --rm dbg-py pip show debugpy
 Name: debugpy
 Version: 1.8.22
@@ -363,7 +363,7 @@ Required-by:
 
 `Requires:` is empty: debugpy has no dependencies. Run without `-Xfrozen_modules=off` and without waiting, it warns first:
 
-```console
+```console runnable
 $ docker run -d --name frozen dbg-py python -m debugpy --listen 0.0.0.0:5678 app.py
 …
 $ docker logs frozen
@@ -376,7 +376,7 @@ listening on 8000
 
 (the container's ID left out). Since Python 3.11, some standard modules load from bytecode frozen into the interpreter, which a debugger cannot map to source files; `-Xfrozen_modules=off` loads them from files. The warning is harmless for your own code, which is never frozen. Now the image's own command, which waits:
 
-```console
+```console runnable
 $ docker rm -f -v frozen
 frozen
 $ docker run -d --name dbgpy -p 127.0.0.1:5678:5678 -p 127.0.0.1:8000:8000 dbg-py
@@ -452,7 +452,7 @@ while "text" not in result:
 print("response:", result["text"].strip())
 ```
 
-```console
+```console runnable
 $ python3 dap.py
 breakpoint: verified = True line 10
 stopped: breakpoint thread 1
@@ -491,7 +491,7 @@ The log's `172.17.0.1` is the default bridge's gateway: the request came in thro
 
 With `--wait-for-client`, debugpy takes the **first** connection as its debugger. A readiness check that opens and closes a connection to port 5678 is that first connection:
 
-```console
+```console runnable
 $ docker rm -f -v dbgpy && docker run -d --name dbgpy -p 127.0.0.1:5678:5678 -p 127.0.0.1:8000:8000 dbg-py
 …
 $ until docker exec dbgpy grep -q ":162E 00000000:0000 0A" /proc/net/tcp; do sleep 0.2; done
@@ -578,7 +578,7 @@ services:
     ports: ["127.0.0.1:9229:9229"]
 ```
 
-```console
+```console runnable
 $ docker compose -f compose.yaml -f compose.debug.yaml config
 name: cdbg
 services:
@@ -615,7 +615,7 @@ networks:
 
 The merge **replaced** `command` and **added** to `ports`, exactly what a debug override needs. Run with both files, then with the main file alone:
 
-```console
+```console runnable
 $ docker compose -f compose.yaml -f compose.debug.yaml up -d
 …
 $ docker compose ps --format '{{.Name}} {{.Ports}}'

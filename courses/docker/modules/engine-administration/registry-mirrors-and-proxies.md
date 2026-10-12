@@ -31,7 +31,7 @@ resources:
 
 A **mirror** is a registry that caches Docker Hub: the first pull of an image fetches it from Hub, later pulls on any host get the copy. It saves bandwidth and Hub's pull limits, and keeps pulls working when Hub is slow. Your sandbox has one:
 
-```console
+```console runnable
 $ jq -c '."registry-mirrors"' /etc/docker/daemon.json
 ["http://mirror:5000"]
 $ docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -c '.["docker.io"].Mirrors'
@@ -40,7 +40,7 @@ $ docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -c '.["docker.io"]
 
 `docker info` prints the same thing in a form you can read at a glance, next to the other registry settings:
 
-```console
+```console runnable
 $ docker info | grep -A4 'Insecure Registries:'
  Insecure Registries:
   ::1/128
@@ -62,7 +62,7 @@ The daemon tries each mirror in turn for Docker Hub images, then Hub itself; oth
 
 Any registry can be a mirror. The `registry` image becomes one when `REGISTRY_PROXY_REMOTEURL` is set — `https://registry-1.docker.io` to cache Docker Hub, or any other registry's URL. Two of them, one in front of the other, show what the caching actually is. The upstream holds an image; the cache in front of it holds nothing:
 
-```console
+```console runnable
 $ docker run -d --name up-reg --network regdemo -p 127.0.0.1:5000:5000 registry:3
 $ docker run -d --name cache-reg --network regdemo -p 127.0.0.1:5001:5000 \
     -e REGISTRY_PROXY_REMOTEURL=http://up-reg:5000 registry:3
@@ -77,7 +77,7 @@ $ curl -s http://127.0.0.1:5001/v2/_catalog
 
 Pull from the cache and it fetches from the upstream, hands over the image, and keeps a copy:
 
-```console
+```console runnable
 $ docker pull 127.0.0.1:5001/demo/busybox:1
 1: Pulling from demo/busybox
 af820adcc158: Pulling fs layer
@@ -96,7 +96,7 @@ Both ports are on `127.0.0.1`, which is why plain HTTP works without any `insecu
 
 A proxy cache is read-only, and says so rather than quietly accepting writes:
 
-```console
+```console runnable
 $ docker push 127.0.0.1:5001/demo/other:1
 error from registry: unsupported
 $ curl -s -X DELETE -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5001/v2/demo/busybox/manifests/1
@@ -105,7 +105,7 @@ $ curl -s -X DELETE -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5001/v2/de
 
 Which is the concrete reason behind "only pulls" above. If you need somewhere to push, that is a second registry, not this one. Its own log says what it is:
 
-```console
+```console runnable
 $ docker logs cache-reg | head -1
 level=info msg="Registry configured as a proxy cache to http://up-reg:5000"
 ```
@@ -129,14 +129,14 @@ explain: "A short name like redis:7 means docker.io/library/redis:7, so it is a 
 
 The daemon talks to every registry over HTTPS and checks its certificate, with one exception, which it will tell you about:
 
-```console
+```console runnable
 $ docker info -f '{{json .RegistryConfig.InsecureRegistryCIDRs}}'
 ["::1/128","127.0.0.0/8"]
 ```
 
 Those two ranges are compiled in, not configured — nothing in `daemon.json` put them there. So a registry on `localhost:5000` works over plain HTTP; the same registry by another name does not:
 
-```console
+```console runnable
 $ docker push node1:5000/tools/alpine:1
 failed to do request: Head "https://node1:5000/v2/tools/alpine/blobs/sha256:33be…": http: server gave HTTP response to HTTPS client
 ```
@@ -146,7 +146,7 @@ There are two ways to use such a registry:
 - **Trust its certificate.** For a registry with HTTPS and a certificate from a private CA, put the CA's certificate in `/etc/docker/certs.d/<host>:<port>/ca.crt` on every host. Traffic stays encrypted and verified.
 - **List it in `insecure-registries`.** The daemon then accepts plain HTTP, or HTTPS without checking the certificate, for that registry. Entries are `host:port` names or CIDR ranges such as `10.0.0.0/8`. A reload applies it.
 
-```console
+```console runnable
 $ docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -c '.["node1:5000"]'
 {"Name":"node1:5000","Mirrors":[],"Secure":false,"Official":false}
 ```
@@ -164,7 +164,7 @@ Both settings in this lesson are edits to `daemon.json`, and a daemon that fails
 }
 ```
 
-```console
+```console runnable
 $ dockerd --validate --config-file /root/cfgtest/daemon.json
 configuration OK
 ```
@@ -177,7 +177,7 @@ It checks types, not just whether the JSON parses. Here the same setting is give
 }
 ```
 
-```console
+```console runnable
 $ dockerd --validate --config-file /root/cfgtest/bad.json
 unable to configure the Docker daemon with file /root/cfgtest/bad.json: invalid JSON: json: cannot unmarshal string into Go struct field Config.CommonConfig.ServiceOptions.registry-mirrors of type []string
 ```
@@ -218,7 +218,7 @@ The daemon's proxy:
 }
 ```
 
-```console
+```console runnable
 $ docker info -f '{{.HTTPProxy}} {{.NoProxy}}'
 http://proxy.lab:3128 localhost,127.0.0.0/8,mirror
 ```
@@ -239,7 +239,7 @@ The daemon's proxy never reaches a container. For those, the client adds proxy v
 }
 ```
 
-```console
+```console runnable
 $ docker run --rm alpine env | grep -i proxy | sort
 HTTPS_PROXY=http://proxy.lab:3128
 HTTP_PROXY=http://proxy.lab:3128

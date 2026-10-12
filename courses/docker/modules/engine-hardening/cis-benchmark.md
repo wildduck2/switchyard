@@ -101,7 +101,7 @@ A check with nothing to look at passes too: `-i` with a pattern that matches no 
 
 **Checks the script gets wrong.** On Engine 29 a run starts with lines like `error: no such object: 13.4MB`. The script takes image IDs from the third column of `docker images`, which Engine 29 turned into DISK USAGE. A plain run lists images with `docker images -q` and checks them properly; with `-i` or `-x` it reads the sizes and checks no image at all. The Docker CLI's `imagesFormat` setting gives it the old columns back, for one run:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cis/cli
 cat > /root/lab/cis/cli/config.json <<'EOF'
 { "imagesFormat": "table {{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.ID}}" }
@@ -116,7 +116,7 @@ DOCKER_CONFIG=/root/lab/cis/cli bash docker-bench-security.sh -b -c check_4_6 -i
 The claim is that the script reads image IDs from the third column of `docker images`. That column,
 on this Engine:
 
-```console
+```console runnable
 $ docker images
 IMAGE                           ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:latest                   294b683cb724       13.6MB         4.28MB
@@ -209,7 +209,7 @@ cis-plain  SecurityOpt=[]
 `cis-nnp` satisfied the check and is simply absent from the list - which is how a container with no
 SELinux anything on a kernel with no SELinux at all "passes" it:
 
-```console
+```console runnable
 $ docker info --format '{{.SecurityOptions}}'
 [name=seccomp,profile=builtin name=cgroupns]
 ```
@@ -292,7 +292,7 @@ On a fresh node the section scores −1, which is what seven warnings against el
 
 Seven warnings, and the table above says which lesson covers each. Merge four of the keys in, and run the four checks before restarting:
 
-```sh
+```sh runnable
 jq '. + {"icc": false, "no-new-privileges": true, "live-restore": true, "userland-proxy": false}' \
   /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
 ```

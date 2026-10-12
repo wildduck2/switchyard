@@ -94,7 +94,7 @@ llama.cpp is the default and needs no setup. Its GPU support per platform, from 
 
 The docs show `docker model run ai/smollm2 --backend llama.cpp` to name the engine. The plugin here, v1.2.6, has no such flag:
 
-```console
+```console runnable
 $ docker model run ai/smollm2:360M-Q4_K_M --backend llama.cpp
 unknown flag: --backend
 
@@ -124,7 +124,7 @@ explain: "Treat parameters × bits ÷ 8 as a floor for planning memory, not an e
 
 vLLM batches many requests together on a GPU, which gives it more throughput under load. From the docs: Linux x86_64 with NVIDIA CUDA, or Windows with WSL 2 on Docker Desktop 4.54 or later; not macOS, Linux ARM64 or AMD GPUs; never on the CPU alone. On an Engine it is a runner installed with that backend:
 
-```console
+```console runnable
 $ docker model install-runner --backend vllm --gpu cuda
 $ docker model status
 Docker Model Runner is running
@@ -136,7 +136,7 @@ vllm: running vllm version: 0.11.0
 
 (Output from the docs; a newer plugin prints the table the first lesson showed.) Then `docker model run ai/smollm2-vllm` runs the Safetensors variant, and its API path is `/engines/vllm/v1/chat/completions`. vLLM is configured through `--hf_overrides`, a JSON object of Hugging Face model settings, and `--gpu-memory-utilization`:
 
-```console
+```console runnable
 $ docker model configure --hf_overrides '{"max_model_len": 8192}' ai/model-vllm
 ```
 
@@ -173,7 +173,7 @@ explain: "These go through `docker model configure --hf_overrides '{\"max_model_
 
 Diffusers generates images. It needs an NVIDIA GPU with CUDA on Linux, x86_64 or ARM64. From the docs:
 
-```console
+```console runnable
 $ docker model reinstall-runner --backend diffusers --gpu cuda
 $ docker model pull stable-diffusion:Q4
 $ curl -s -X POST http://localhost:12434/engines/diffusers/v1/images/generations \
@@ -199,7 +199,7 @@ Their guidelines: 2,048 for simple queries (low memory), 4,096 for standard conv
 
 A model has a **maximum** it was trained for, in its GGUF metadata, and a **configured** size, the one the engine is started with, which must not exceed it. `inspect` shows the first; for the packaged model in the next lesson it prints `"llama.context_length": "8192"`. The docs say llama.cpp defaults to 4,096 tokens, vLLM to the model's maximum, and that "the actual default varies by model". Here, with nothing configured, the engine was started with no `--ctx-size` at all, and llama.cpp took the model's own 8,192:
 
-```console
+```console runnable
 $ docker model logs | grep -E 'backend args|n_ctx_slot' | tail -2
 time=2026-09-29T00:45:56.726Z level=INFO msg="backend args" backend=llama.cpp args="[-ngl 999 --metrics --threads 2 --model /models/bundles/sha256/354bf30d…/model/model.gguf --host inference-runner-0.sock --jinja]"
 time=2026-09-29T00:45:58.384Z level=INFO msg="0.01.641.968 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 8192, kv_unified = 'true'"
@@ -211,7 +211,7 @@ Read the logs rather than assume a default.
 
 `docker model configure` (alias `config`) stores settings for one model, which the runner applies every time it loads it:
 
-```console
+```console runnable
 $ docker model configure --context-size 2048 --keep-alive 10m ai/smollm2:360M-Q4_K_M -- --temp 0 --top-k 1
 $ docker model ps
 MODEL NAME           BACKEND    MODE        UNTIL
@@ -224,7 +224,7 @@ smollm2:360m-q4_k_m  llama.cpp  completion  Loading...
 
 The model was loaded when this ran, so the runner evicted it and loaded it again with the new arguments, hence `Loading...`. The log shows the engine's new command line:
 
-```console
+```console runnable
 $ docker model logs 2>&1 | grep 'backend args' | tail -1 | grep -o -- '--ctx-size.*--jinja'
 --ctx-size 2048 --temp 0 --top-k 1 --jinja
 $ docker model logs 2>&1 | grep n_ctx_slot | tail -1
@@ -233,7 +233,7 @@ time=2026-09-29T00:51:33.737Z level=INFO msg="0.00.403.203 I srv    load_model: 
 
 `configure show` prints what is stored, for one model or all:
 
-```console
+```console runnable
 $ docker model configure show ai/smollm2:360M-Q4_K_M
 [
   {
@@ -257,7 +257,7 @@ $ docker model configure show ai/smollm2:360M-Q4_K_M
 
 Each entry is one model in one **mode**. `--mode` picks it: `completion` (the default, for text), `embedding`, `reranking` (scoring how well documents match a query) or `image-generation`. A model used for two jobs has an entry for each:
 
-```console
+```console runnable
 $ docker model configure --mode embedding ai/smollm2:360M-Q4_K_M
 $ docker model configure show | jq -c '.[] | {Mode, Config}'
 {"Mode":"completion","Config":{"context-size":-1}}
@@ -270,7 +270,7 @@ Four behaviours to know, all seen here:
 2. **`-1` resets.** `--context-size -1` returns to the default, as the docs say, and is stored as `-1`.
 3. **The runner refuses flags it manages itself**, with an HTTP 500 from its API:
 
-   ```console
+   ```console runnable
    $ docker model configure ai/smollm2:360M-Q4_K_M -- --host 0.0.0.0
    runtime flag "--host" is not allowed for backend "llama.cpp"
     (500 Internal Server Error)
@@ -282,7 +282,7 @@ Four behaviours to know, all seen here:
    `--host` would open the engine's socket to the network and `--model` would load another file, past the runner's API and its store.
 4. **Configurations live in the runner, not on disk.** The docs say a configuration "persists until the model is removed", but restarting the runner emptied it here:
 
-   ```console
+   ```console runnable
    $ docker model configure --context-size 2048 ai/smollm2:360M-Q4_K_M; docker model restart-runner
    Removing container docker-model-runner (32af9b36277e)...
    Warning: render group not found, skipping group addition
@@ -354,7 +354,7 @@ explain: "So your flags after `--` are added to a command line that already has 
 
 A model stays loaded after its last request for its **keep-alive**, five minutes by default. `--keep-alive` takes a duration (`5m`, `1h`), `0` to unload as soon as a request ends, or `-1` to never unload. With 20 seconds:
 
-```console
+```console runnable
 $ docker model configure --keep-alive 20s ai/smollm2:360M-Q4_K_M
 $ docker model run ai/smollm2:360M-Q4_K_M 'Say ok.' </dev/null >/dev/null; docker model ps; date -u +%T
 MODEL NAME           BACKEND    MODE        UNTIL
@@ -374,7 +374,7 @@ Loaded at 01:55:33, evicted at 01:55:53, twenty seconds later. The trade-off: a 
 
 `docker model bench` measures tokens per second with 1, 2, 4 and 8 requests at once by default (`--concurrency`), each level for `--duration` (30 s), sending `--prompt` (a 100-word summary on whales) with a `--timeout` of 5 minutes per request; `--json` for scripts. Two levels, 10 seconds each:
 
-```console
+```console runnable
 $ docker model bench --concurrency 1,2 --duration 10s ai/smollm2:360M-Q4_K_M
 Prompt: Write a comprehensive 100 word summary on whales and their impact on society.
 Duration: 10s per concurrency level
@@ -435,7 +435,7 @@ On Docker Engine the runner is a container that the plugin manages; these comman
 
 All but `stop-runner` and `uninstall-runner` take the options the first lesson listed (`restart-runner` a shorter set: `--gpu`, `--host`, `--port`, `--proxy-cert`, `--debug`, `--do-not-track`). They are not remembered: each command creates the container from its own flags and the defaults. A runner moved to another port, then restarted:
 
-```console
+```console runnable
 $ docker model reinstall-runner --port 12500
 Removing container docker-model-runner (8dd15d19ddb3)...
 latest: Pulling from docker/model-runner
@@ -458,7 +458,7 @@ $ docker inspect docker-model-runner --format '{{json .HostConfig.PortBindings}}
 
 Stopping keeps both the image and the models:
 
-```console
+```console runnable
 $ docker model stop-runner
 Removing container docker-model-runner (028a7aa0125f)...
 $ docker ps -a --format '{{.Names}} {{.Status}}'; docker volume ls -q
@@ -469,7 +469,7 @@ docker-model-runner-models
 
 (The `registry` container and its anonymous volume belong to the next lesson.) There is no stopped container: `stop-runner` removed it, and `start-runner` creates a new one. Any command that needs the runner, such as `docker model ls`, installs it again first:
 
-```console
+```console runnable
 $ docker model ls
 latest: Pulling from docker/model-runner
 Digest: sha256:5bdc2bac71c1b70453f7dec5b527031bc6d8d99b8d1b2a10a8bcca073ae257a3
@@ -492,7 +492,7 @@ The TLS options on `install-runner`, `start-runner` and `reinstall-runner` serve
 
 A **Model Runner context** points the CLI at a runner somewhere else, much as a Docker context points `docker` at another Engine. They are separate from Docker contexts and stored in `~/.docker/model/contexts.json`:
 
-```console
+```console runnable
 $ docker model context create lab --host http://172.17.0.1:12434 --description 'the node over the bridge'
 Context "lab" created.
 $ docker model context ls
@@ -525,7 +525,7 @@ Context "lab" removed.
 
 With the runner on port 12500 from above, `status` failed on the default context and worked through one made for it:
 
-```console
+```console runnable
 $ docker model context create p12500 --host http://127.0.0.1:12500 && docker model context use p12500 && docker model status | head -1 && docker model ls -q
 Context "p12500" created.
 Current context is now "p12500".
@@ -556,7 +556,7 @@ general_settings:
 
 The released plugin does not include it:
 
-```console
+```console runnable
 $ GATEWAY_API_KEY=labkey docker model gateway --config config.yaml --port 4000
 gateway is not available in this build; rebuild with 'make build-cli'
 ```

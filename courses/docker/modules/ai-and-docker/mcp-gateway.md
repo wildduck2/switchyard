@@ -88,7 +88,7 @@ A profile is one way to tell the gateway which servers to run. The other is a ca
 
 The catalog file for this lesson has one server, `shout`, the server from the last lesson:
 
-```console
+```console runnable
 $ cat ~/.docker/mcp/catalogs/lab.yaml
 registry:
   shout:
@@ -122,7 +122,7 @@ registry:
 
 Catalog paths "must resolve under `~/.docker/mcp/catalogs/`" (from the docs), so `--catalog lab.yaml` means `~/.docker/mcp/catalogs/lab.yaml`. `--dry-run` starts everything but does not listen for clients, which makes it the first command to run on any new setup:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog lab.yaml --servers shout --dry-run
 - Reading configuration...
   - Reading catalog from [lab.yaml]
@@ -182,7 +182,7 @@ Missing from the line is just as telling: no `-v` (nothing of the host is mounte
 
 `docker mcp tools call` starts a gateway with any flags given to `--gateway-arg`. `whoami` reports what the server received:
 
-```console
+```console runnable
 $ docker mcp tools call whoami --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout
 Tool call took: 444.37075ms
 {"prefix": "", "token_length": 27, "user": 65534, "interfaces": ["lo"]}
@@ -196,7 +196,7 @@ Tool call took: 444.37075ms
 
 `--secrets` takes, in the flag reference's words, "Colon separated paths to search for secrets. Can be `docker-desktop` or a path to a .env file" (from the docs). A `.env` file has one `name=value` per line, with the secret's catalog name:
 
-```console
+```console runnable
 $ cat /root/lab/gw/shout.env
 shout.token=s3cr3t-lab-token
 $ docker mcp gateway run --catalog lab.yaml --servers shout --secrets /root/lab/gw/shout.env --dry-run --verbose 2>&1 | grep -E 'SHOUT|Running'
@@ -211,7 +211,7 @@ $ docker mcp tools call whoami --gateway-arg=--catalog=lab.yaml --gateway-arg=--
 
 The docs show a fallback chain: "lookup desktop secret first and the fallback to a local .env file" with `--secrets=docker-desktop:./.env` (from the docs). On this node, where Desktop's store does not exist, that chain did not reach the file:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog lab.yaml --servers shout --secrets docker-desktop:/root/lab/gw/shout.env --dry-run --verbose 2>&1 | grep SHOUT_TOKEN
     - SHOUT_TOKEN: se://docker/mcp/shout.token
 ```
@@ -222,7 +222,7 @@ So on Docker Engine, give the file alone. With Desktop, `docker mcp secret set` 
 
 The `{{shout.prefix}}` in `env` is read from `~/.docker/mcp/config.yaml`, keyed by server name:
 
-```console
+```console runnable
 $ cat ~/.docker/mcp/config.yaml
 shout:
   prefix: "LAB: "
@@ -237,7 +237,7 @@ With the setting present, the `Running` line gains `-e SHOUT_PREFIX`. With an em
 
 `--servers` picks servers; `--tools` picks tools within them. The docs' example: `--servers server1,server2 --tools server1:* --tools server2:tool2`, which is "all tools from server1 and just tool2 from server2" (from the docs).
 
-```console
+```console runnable
 $ docker mcp tools ls --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout
 2 tools:
  - shout - Return the text in upper case
@@ -257,7 +257,7 @@ $ docker mcp tools ls --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=s
 
 A misspelled server is not caught by a dry run:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog lab.yaml --servers shout,nosuch --dry-run
 …
 - Those servers are enabled: shout, nosuch
@@ -273,7 +273,7 @@ The dry run "enables" a server that does not exist and exits 0; a real client th
 
 `--enable-all-servers` enables every server of the catalog instead of a list:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog lab.yaml --enable-all-servers --dry-run 2>&1 | grep -E 'enabled|Note'
 - Those servers are enabled: shout
 - Adding internal tools (dynamic-tools feature enabled)
@@ -285,7 +285,7 @@ The second line is the next topic.
 
 With `--servers`, dynamic tools are off, and with `--verbose` the gateway says so: `Note: dynamic-tools disabled when using --servers flag`. Otherwise, while the `dynamic-tools` feature is enabled, the gateway adds its own tools next to the servers' tools. With the `lab_tools` profile from the last lesson (the `time` and `shout` servers):
 
-```console
+```console runnable
 $ docker mcp tools ls --gateway-arg=--profile=lab_tools
 12 tools:
  - code-mode - Create a JavaScript-enabled tool that combines multiple MCP server tools.
@@ -318,7 +318,7 @@ v0.44.1 has two more, `mcp-activate-profile` and `mcp-create-profile`, which loa
 
 With these, a model asked "What MCP servers can I use for working with SQL databases?" calls `mcp-find` itself, and "Add the postgres mcp server" makes it call `mcp-add` (both prompts from the docs). Calling them by hand:
 
-```console
+```console runnable
 $ docker mcp tools call mcp-find query=postgres --gateway-arg=--profile=lab_tools
 Tool call took: 55.643875ms
 {"prompt":"postgres","servers":[{"description":"Access PostgreSQL databases through Prisma's type-safe ORM with automated migrations and intuitive query building.","long_lived":false,"name":"prisma-postgres"},{"description":"Interact with your Render resources via LLMs.","long_lived":false,"name":"r…
@@ -330,7 +330,7 @@ calling tool: calling "tools/call": failed to parse arguments: json: cannot unma
 
 `mcp-add` did not add anything on this node:
 
-```console
+```console runnable
 $ docker mcp tools call mcp-add name=fetch --gateway-arg=--profile=lab_tools
 Tool call took: 1.188708ms
 error calling tool mcp-add: Error: server "fetch" is not enabled and no enforcing policy is available to authorize catalog access
@@ -340,7 +340,7 @@ Adding a server from the catalog needs a policy that allows it, which Desktop pr
 
 To keep the gateway to your own servers:
 
-```console
+```console runnable
 $ docker mcp feature disable dynamic-tools
 Feature 'dynamic-tools' disabled successfully.
 $ docker mcp tools count --gateway-arg=--profile=lab_tools
@@ -353,14 +353,14 @@ The docs add: "After changing this setting, you may need to restart any connecte
 
 `--cpus` and `--memory` apply to every server the gateway starts:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog lab.yaml --servers shout --cpus 2 --memory 512Mb --dry-run 2>&1 | grep Running
   - Running lab/shout-mcp:2 with [run --rm -i --init --security-opt no-new-privileges --cpus 2 --memory 512Mb --pull never … --network none -e SHOUT_TOKEN -e SHOUT_PREFIX]
 ```
 
 By default a server lives for one request: the gateway runs it for `tools/list`, and again for each `tools/call`, each time with `--rm`. That keeps servers stateless and costs about 0.4 s per call, the container start. `--long-lived` keeps a server's container until the gateway stops, "useful for stateful servers" (from the docs); an entry can ask for the same with `longLived: true`. From a gateway run with `--long-lived`, over HTTP (set up in the next section):
 
-```console
+```console runnable
 $ docker ps --format '{{.Names}} {{.Image}} {{.Status}}' --filter label=docker-mcp=true
 $ (the session's tool calls, shown in the next section)
 $ docker ps --format '{{.Names}} {{.Image}} {{.Status}}' --filter label=docker-mcp=true
@@ -375,7 +375,7 @@ The first `docker ps` is empty: listing tools does not keep a container. The log
 
 `--transport` is `stdio` (the default), `sse` or `streaming`. With stdio, one client starts one gateway as a child process, as `.mcp.json` did. With `streaming`, which is MCP's Streamable HTTP, the gateway is a server on a port that several clients can use.
 
-```console
+```console runnable
 $ export MCP_GATEWAY_AUTH_TOKEN=labtoken
 $ docker mcp gateway run --catalog lab.yaml --servers shout --secrets /root/lab/gw/shout.env --transport streaming --host 127.0.0.1 --port 8811 --long-lived > gw.log 2>&1 &
 $ sed -n '/Initialized/,$p' gw.log
@@ -393,7 +393,7 @@ LISTEN 0      4096       127.0.0.1:8811       0.0.0.0:*    users:(("docker-mcp",
 
 What the gateway lets in:
 
-```console
+```console runnable
 $ curl -s -i localhost:8811/health
 HTTP/1.1 200 OK
 Date: Tue, 29 Sep 2026 02:52:45 GMT
@@ -428,7 +428,7 @@ Forbidden: Origin, if set, must be localhost, 127.0.0.1, or ::1, got: https://ev
 
 Streamable HTTP is one URL that takes JSON-RPC in POST bodies. Every request sends the token, `Content-Type: application/json`, and `Accept: application/json, text/event-stream`, the two answer formats the client accepts. The first request is `initialize`:
 
-```console
+```console runnable
 $ curl -s -D hdr.txt localhost:8811/mcp -H 'Authorization: Bearer labtoken' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
 event: message
 data: {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"logging":{},"prompts":{"listChanged":true},"resources":{"listChanged":true,"subscribe":true},"tools":{"listChanged":true}},"protocolVersion":"2025-06-18","serverInfo":{"name":"Docker AI MCP Gateway","version":"2.0.1"}}}
@@ -449,7 +449,7 @@ Transfer-Encoding: chunked
 
 The rest of the session sends `-H "Mcp-Session-Id: $S"` with `S` read from `hdr.txt`, and prints the HTTP status after each answer:
 
-```console
+```console runnable
 $ curl … -H 'Mcp-Session-Id: …' -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 
 [202]
@@ -486,7 +486,7 @@ data: {"jsonrpc":"2.0","id":7,"error":{"code":0,"message":"method \"tools/list\"
 
 Request 5 is in the next section. The gateway's log for the session:
 
-```console
+```console runnable
 $ sed -n '/Start streaming/,$p' gw.log
 …
 - Client initialized curl@1 
@@ -511,7 +511,7 @@ $ sed -n '/Start streaming/,$p' gw.log
 
 `--block-secrets` is on by default and "scans tool-call arguments and text responses for secret-like values before and after tool execution" (from the docs). Two strings in well-known formats, a GitHub token (`ghp_` and 36 characters) and the example AWS key ID from AWS's own documentation:
 
-```console
+```console runnable
 $ docker mcp tools call shout text=ghp_abcdefghijklmnopqrstuvwxyz0123456789 --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout
 calling tool: calling "tools/call": a secret is being passed to tool shout
 $ docker mcp tools call shout text=AKIAIOSFODNN7EXAMPLE --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout
@@ -550,14 +550,14 @@ registry:
 
 Without `--block-network`, `allowHosts` does nothing:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog net.yaml --servers shoutnet --verbose --dry-run 2>&1 | grep -E 'proxy|Running lab'
   - Running lab/shout-mcp:2 with [run --rm -i --init --security-opt no-new-privileges --cpus 1 --memory 2Gb --pull never -l docker-mcp=true -l docker-mcp-tool-type=mcp -l docker-mcp-name=shoutnet -l docker-mcp-transport=stdio]
 ```
 
 No network flag at all: the default bridge. With `--block-network`:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog net.yaml --servers shoutnet --block-network --verbose --dry-run
 Note: dynamic-tools disabled when using --servers flag
 …
@@ -572,7 +572,7 @@ Note: dynamic-tools disabled when using --servers flag
 
 The first run pulled the proxy image, hence 6.6 s. The design:
 
-```console
+```console runnable
 $ docker network ls --format '{{.Name}} {{.Driver}} {{.Internal}}'
 bridge bridge false
 docker-mcp-proxies-ext bridge false
@@ -595,7 +595,7 @@ docker/mcp-l7proxy   <none>    sha256:ef8fd775fdf8ad060af897018c0db3c52229c493cf
 
 To test it, a gateway was left running with `--block-network` over streaming, and a curl container was put where the server would be: on the internal network, with the same link and proxy variable:
 
-```console
+```console runnable
 $ docker run --rm --network docker-mcp-proxies-int --link docker-mcp-l7proxy-GzOG9cO8bi5:example.com -e https_proxy=http://docker-mcp-l7proxy-GzOG9cO8bi5:8080 curlimages/curl:8.16.0 -sS -o /dev/null -w '%{http_code}\n' --max-time 20 https://example.com/
 200
 $ docker run --rm --network docker-mcp-proxies-int --link docker-mcp-l7proxy-GzOG9cO8bi5:example.com -e https_proxy=http://docker-mcp-l7proxy-GzOG9cO8bi5:8080 curlimages/curl:8.16.0 -sS -o /dev/null -w '%{http_code}\n' --max-time 20 https://www.docker.com/
@@ -616,7 +616,7 @@ Access DENIED to www.docker.com:443
 
 In v0.44.1 the proxy containers outlive the gateway: after `Stop watching for updates`, `docker ps` still showed `docker-mcp-l7proxy-GzOG9cO8bi5 Up 6 seconds`, and one `tools call` with `--block-network` left two of them, one for each time the server ran (once to list tools, once for the call). They carry a label, so one command removes them all:
 
-```console
+```console runnable
 $ docker rm -f $(docker ps -aq --filter label=docker-mcp-proxy=true)
 ```
 
@@ -632,7 +632,7 @@ An interceptor is your own code on the path of every `tools/call`. The flag is `
 
 Other `when` values and malformed specs stop the gateway at start-up:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog lab.yaml --servers shout --interceptor bad --dry-run 2>&1 | tail -1
 parsing interceptors: invalid interceptor spec 'bad', expected format is 'when:type:path'
 $ docker mcp gateway run --catalog lab.yaml --servers shout --interceptor around:exec:x --dry-run 2>&1 | tail -1
@@ -645,7 +645,7 @@ A valid one is listed at start-up as `- Interceptors enabled: before:exec:/root/
 
 Two interceptors that only save what they are given:
 
-```console
+```console runnable
 $ cat dump-before.sh
 #!/bin/sh
 cat > /root/lab/gw/before.json
@@ -700,7 +700,7 @@ fi
 - **The answer** is an MCP tool result with `isError: true`, the protocol's way of saying "the tool ran and failed", which a model reads as a refusal.
 - **Nothing is printed** for other calls, so they go through. The script exits 0 either way: the last command is the `if`, whose status is 0 when no branch ran.
 
-```console
+```console runnable
 $ docker mcp tools call shout 'text=rm -rf /' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh; echo "exit=$?"
 Tool call took: 4.123334ms
 error calling tool shout: blocked by guard.sh
@@ -714,7 +714,7 @@ LS -LA
 
 ### Changing a result after the call
 
-```console
+```console runnable
 $ cat trim.sh
 #!/bin/sh
 jq -c '.content[].text |= .[:3]'
@@ -726,7 +726,7 @@ LAB
 
 An interceptor that writes only to standard error watches without changing anything. `audit.sh` on a streaming gateway:
 
-```console
+```console runnable
 $ cat audit.sh
 #!/bin/sh
 # Writes each result's text to the gateway log and leaves the result alone.
@@ -739,7 +739,7 @@ $ grep result gw3.log
 
 ### When interceptors fail
 
-```console
+```console runnable
 $ docker mcp tools call shout text=hello --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:false 2>&1 | tail -2
 calling tool: calling "tools/call": executing interceptor: exit status 1
 $ docker mcp tools call shout text=hello --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout '--gateway-arg=--interceptor=after:exec:echo notjson' 2>&1 | tail -2
@@ -751,7 +751,7 @@ calling tool: calling "tools/call": unmarshalling interceptor response: invalid 
 
 One more, on the streaming transport in v0.44.1: every call through a `before` interceptor fails, whatever the script does:
 
-```console
+```console runnable
 $ (a tools/call of shout over HTTP, with --interceptor before:exec:/root/lab/gw/guard.sh)
 data: {"jsonrpc":"2.0","id":2,"error":{"code":0,"message":"marshalling request: json: unsupported type: func(mcp.CloseSSEStreamArgs)"}}
 ```
@@ -776,7 +776,7 @@ services:
 
 The image's entry point is the gateway itself:
 
-```console
+```console runnable
 $ docker image inspect docker/mcp-gateway:v0.44.1 --format '{{.Size}} {{json .Config.Entrypoint}} {{json .Config.Env}} {{.Os}}/{{.Architecture}}'
 138636155 ["/docker-mcp","gateway","run"] ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","DOCKER_MCP_IN_CONTAINER=1"] linux/arm64
 ```
@@ -820,7 +820,7 @@ secrets:
 - **A pinned tag.** `v0.44.1`, not `latest`: this lesson's outputs are that version's.
 - **`--catalog=lab.yaml` and the mount into `/root/.docker/mcp/catalogs/`.** The rule about catalog paths applies in the container too. Mounted anywhere else, it is refused:
 
-  ```console
+  ```console runnable
   $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /root/lab/gwc/lab.yaml:/mcp/lab.yaml:ro docker/mcp-gateway:v0.44.1 --catalog=/mcp/lab.yaml --servers=shout --dry-run
   Note: dynamic-tools disabled when using --servers flag
   - Reading configuration...
@@ -832,7 +832,7 @@ secrets:
 - **`127.0.0.1:8811:8811`.** The port is published on the host's loopback only. Inside the container the gateway listens on every address, which it must so that Docker can forward to it.
 - **`client`** is a curl container for trying the gateway from the Compose network. `profiles: [tools]` keeps it out of `docker compose up`.
 
-```console
+```console runnable
 $ docker compose up -d --wait
 …
 $ docker compose logs --no-log-prefix gateway
@@ -859,7 +859,7 @@ Note: dynamic-tools disabled when using --servers flag
 
 From the host, through the published port, a session as before (the curl function prints only the `data:` lines):
 
-```console
+```console runnable
 $ (initialize, notifications/initialized, then tools/list)
 ["shout"]
 $ (tools/call shout "from compose")
@@ -868,7 +868,7 @@ $ (tools/call shout "from compose")
 
 From another service, the gateway is `http://gateway:8811/mcp`, by its service name. `session.sh` sends the same three requests with `-H "Mcp-Session-Id: $S"`:
 
-```console
+```console runnable
 $ docker compose run --rm -T -v ./session.sh:/session.sh:ro client 'sh /session.sh'
 {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"FROM THE CLIENT SERVICE"}]}}
 $ docker compose logs --no-log-prefix gateway | grep 'Client initialized'
@@ -882,7 +882,7 @@ An agent service in the same Compose file connects the same way. `docker compose
 
 The plugin can start a server project:
 
-```console
+```console runnable
 $ docker mcp server init srv --template basic
 Successfully initialized MCP server project in srv (template: basic)
 Next steps:

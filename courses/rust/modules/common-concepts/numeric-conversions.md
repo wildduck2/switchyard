@@ -36,7 +36,7 @@ resources:
 
 Every `u8` fits in a `u32`, and still Rust will not add the two:
 
-```console
+```console runnable
 $ cd /root/lab/conversions
 $ cargo new casts
     Creating binary (application) `casts` package
@@ -78,7 +78,7 @@ Two errors for one `+`:
 
 Rust never widens or narrows a number by itself, not even when nothing could be lost. You convert it, and there are three ways to write that:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let small: u8 = 200;
@@ -104,7 +104,7 @@ They agree here. They differ when a value does not fit in the new type, and that
 
 ### Between integers
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let n: i32 = 300;
@@ -141,7 +141,7 @@ So a cast to a wider type of the same signedness keeps the value, and every othe
 
 Casting a literal is different, because rustc gives an unsuffixed literal the type it is cast to:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = 300 as u8;
@@ -163,7 +163,7 @@ error: could not compile `casts` (bin "casts") due to 1 previous error
 
 `300` is read as a `u8` and is out of range, the `overflowing_literals` lint from the Scalar types lesson. A negative literal fails earlier:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let b = -1 as u8;
@@ -192,7 +192,7 @@ error: could not compile `casts` (bin "casts") due to 1 previous error
 
 ### Floats
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{}", 42.9_f64 as i32);
@@ -226,7 +226,7 @@ $ cargo run -q
 
 ### `char` and `bool`
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{}", 'A' as u32);
@@ -259,7 +259,7 @@ Some('7') Some(7)
 
 Casts that are not in the table are errors, each with a help line for the right tool:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let code: u32 = 65;
@@ -305,7 +305,7 @@ error: could not compile `casts` (bin "casts") due to 2 previous errors
 
 `From` is a trait in the standard library, and `u32::from(small)` calls its conversion. Its documentation sets the rule: "**Note: This trait must not fail**. The `From` trait is intended for perfect conversions. If the conversion can fail or is not perfect, use [`TryFrom`]." So the standard library implements `From` between numbers only where every value of the old type fits in the new one:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let small: u8 = 200;
@@ -326,7 +326,7 @@ A `u8` converts to any wider integer, to `i16`, which holds 0 to 255 too, and to
 
 Where a value might not fit, there is no `From`:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let big: i32 = 300;
@@ -355,7 +355,7 @@ error: could not compile `casts` (bin "casts") due to 1 previous error
 
 The help lists what a `u8` can be made from: an ASCII character and a `bool`, and nothing wider. One case surprises:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let n: u32 = 5;
@@ -391,7 +391,7 @@ Every `u32` fits in the sandbox's 64-bit `usize`, but `From` must hold on every 
 
 "Simple and safe type conversions that may fail in a controlled way under some circumstances": `TryFrom` returns a `Result`, `Ok` with the value when it fits and `Err` when it does not.
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let big: i32 = 300;
@@ -426,7 +426,7 @@ error: number too large to fit in target type
 
 The Compound types lesson ended with an index of the wrong type. Here are both ways to convert one:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [1, 2, 3, 4, 5];
@@ -462,7 +462,7 @@ Prefer `from` and `try_from`. Reach for `as` when its rule is what you want, suc
 
 The guessing game turned a line of input into a number with `guess.trim().parse()`. `parse` reads a string as any type that implements the standard library's `FromStr` trait, and returns a `Result`, so it needs to know the type: from an annotation, or from the **turbofish**, `::<T>` after the method's name, which std's documentation calls "the syntax affectionately known as the 'turbofish'".
 
-```console
+```console runnable
 $ cd /root/lab/conversions
 $ cargo new parsing
     Creating binary (application) `parsing` package
@@ -500,7 +500,7 @@ $ cargo run -q
 
 Printed with `{}`, each error says what went wrong:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     for text in ["256", "-1", "", "4.5"] {
@@ -528,7 +528,7 @@ A `u8` takes whole numbers only, so `"4.5"` is an invalid digit too. Floats have
 
 `unwrap` on an `Err` panics with the error's `Debug` form:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let n: u32 = "abc".parse().unwrap();
@@ -545,7 +545,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 `parse` reads base 10. `from_str_radix` takes the base as its second argument, from 2 to 36, and the formatting specs print a number in base 16, 8 or 2:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{:?}", u8::from_str_radix("ff", 16));

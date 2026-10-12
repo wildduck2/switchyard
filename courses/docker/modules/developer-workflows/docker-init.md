@@ -33,7 +33,7 @@ resources:
 
 `docker init` is a CLI plugin that ships with Docker Desktop. Run in a project's folder, it asks what the project is and writes four files for it: a `Dockerfile`, a `compose.yaml`, a `.dockerignore` and a `README.Docker.md`. On the Mac this course was written on (the home folder shortened to `~`):
 
-```console
+```console runnable
 $ docker init --version
 Version:    v1.4.0
 Git commit: 9ccb7a9
@@ -43,7 +43,7 @@ $ docker info --format '{{range .ClientInfo.Plugins}}{{if eq .Name "init"}}{{.Pa
 
 That path is a link into the application, `/Applications/Docker.app/Contents/Resources/cli-plugins/docker-init`. An Engine installed without Docker Desktop does not have the plugin, which is why the sandbox's nodes answer:
 
-```console
+```console runnable
 $ docker init
 docker: unknown command: docker init
 
@@ -58,7 +58,7 @@ It offers eight templates: ASP.NET Core, Go, Java (Maven, packaged as an uber ja
 
 The project is one file, `app.py`, a web server from Python's standard library that answers `hello from python` on port 8000, and an empty `requirements.txt`. The whole run, shown once as its final screen (a terminal redraws each prompt as you type, which a recording shows twice):
 
-```console
+```console runnable
 $ docker init
 
 Welcome to the Docker Init CLI!
@@ -278,7 +278,7 @@ explain: "`.dockerignore` shapes the build context. The Dockerfile travels on it
 
 The files build and run. Copied into the sandbox, the project answers, and runs as `appuser`:
 
-```console
+```console runnable
 $ docker compose up -d --build
 …
  Container init-py-server-1 Started
@@ -293,7 +293,7 @@ init-py-server-1 0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
 
 (Here and below, `…` stands for build output left out.) The build checks from [[writing-dockerfiles]] find two problems:
 
-```console
+```console runnable
 $ docker build --check .
 …
 Check complete, 2 warnings have been found!
@@ -324,7 +324,7 @@ $ echo $?
 
 `--check` runs the checks without building, and exits with 1 when it finds anything, so it can fail a CI job. The first warning is cosmetic. The second one is real, and the `cmdline` above shows it: PID 1 is `/bin/sh -c python app.py`, a shell, and Python is its child. Stopping the container proves it:
 
-```console
+```console runnable
 $ s=$(date +%s); docker compose stop; echo "stop took $(( $(date +%s) - s ))s"
  Container init-py-server-1 Stopping
  Container init-py-server-1 Stopped
@@ -343,7 +343,7 @@ FROM python:${PYTHON_VERSION}-slim AS base
 CMD ["python", "app.py"]
 ```
 
-```console
+```console runnable
 $ docker build --check .
 …
 Check complete, no warnings found.
@@ -365,7 +365,7 @@ services:
     init: true
 ```
 
-```console
+```console runnable
 $ docker compose up -d
 …
 $ docker compose exec server sh -c 'tr "\0" " " < /proc/1/cmdline; echo'

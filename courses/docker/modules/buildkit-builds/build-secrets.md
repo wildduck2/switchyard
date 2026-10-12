@@ -78,7 +78,7 @@ Every run below used Docker Engine 29.8.1 with Buildx v0.37.1 and its embedded B
 
 This Dockerfile takes a token as a build argument and uses only its length:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ARG API_TOKEN
@@ -96,7 +96,7 @@ The file never held the token, yet the image does, twice:
 
 Anyone who can pull `leak:arg` can run that `history` command. The builder keeps its own copy too. `docker buildx history`, from the inspecting-and-debugging lesson of this module, records each build's arguments:
 
-```console
+```console runnable
 $ docker buildx history inspect --format json $(docker buildx history ls --format "{{.Ref}}" | head -1) 2>/dev/null | jq -c ".Config.BuildArgs // .BuildArgs" 2>/dev/null | head -1
 [{"Name":"API_TOKEN","Value":"s3cr3t-token-123"}]
 ```
@@ -105,7 +105,7 @@ $ docker buildx history inspect --format json $(docker buildx history ls --forma
 
 Pushed with its default provenance, the image's attestation holds no build arguments. With `--provenance=mode=max` it does. Here `registry:3` runs as `registry` on port 5000:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3 >/dev/null 2>&1; docker build -q --build-arg API_TOKEN=s3cr3t-token-123 -t localhost:5000/leak:arg --push . >/dev/null; docker buildx imagetools inspect localhost:5000/leak:arg --format "{{json .Provenance.SLSA}}" | jq -c ".invocation.parameters.args // .buildDefinition.externalParameters.request.args"
 null
 $ docker build -q --provenance=mode=max --build-arg API_TOKEN=s3cr3t-token-123 -t localhost:5000/leak:max --push . >/dev/null; docker buildx imagetools inspect localhost:5000/leak:max --format "{{json .Provenance.SLSA}}" | jq -c ".invocation.parameters.args // .buildDefinition.externalParameters.request.args"
@@ -118,7 +118,7 @@ The provenance docs say both halves (from the docs): "Values of build arguments,
 
 `ENV` is worse than `ARG`: the value lands in the image's configuration, and every container started from the image gets it:
 
-```console
+```console runnable
 $ cat Dockerfile.env
 FROM alpine:3.22
 ENV API_TOKEN=s3cr3t-token-123
@@ -132,7 +132,7 @@ API_TOKEN=s3cr3t-token-123
 
 Copying a token file in, using it and deleting it in the next step looks clean from inside the container:
 
-```console
+```console runnable
 $ cat Dockerfile.copy
 FROM alpine:3.22
 COPY token.txt /tmp/token.txt
@@ -142,7 +142,7 @@ $ docker build -q -f Dockerfile.copy -t leak:copy . >/dev/null; docker run --rm 
 
 `ls /tmp` printed nothing. But each instruction makes its own layer, and the `COPY` layer still holds the file. The `RUN` layer only adds a marker saying it was deleted. Save the image, walk its layers and read the file back:
 
-```console
+```console runnable
 $ docker save leak:copy -o copy.tar; for l in $(tar -xOf copy.tar manifest.json | jq -r ".[0].Layers[]"); do tar -xOf copy.tar $l | tar -tzf - 2>/dev/null | grep -q "tmp/token.txt" && echo "$l" && tar -xOf copy.tar $l | tar -xzOf - tmp/token.txt; echo; done | grep -v "^$"
 blobs/sha256/c535d9729f91766e1eb21a71024fa35de6a00a9decbb8adfbe645a44689b6b7f
 s3cr3t-token-123
@@ -157,7 +157,7 @@ The same trick finds a key that one stage copies in, even when a later `RUN rm` 
 
 Docker's build checks, from the build checks lesson of [[writing-dockerfiles]], include `SecretsUsedInArgOrEnv`. `docker build --check` runs them without building:
 
-```console
+```console runnable
 $ docker build --check . 2>&1 | grep -A4 -E "^WARNING|SecretsUsed" | head -12
 WARNING: SecretsUsedInArgOrEnv - https://docs.docker.com/go/dockerfile/rule/secrets-used-in-arg-or-env/
 Do not use ARG or ENV instructions for sensitive data (ARG "API_TOKEN")
@@ -192,7 +192,7 @@ pattern := `(?i)(?:_|^)(?:` + strings.Join(secretTokens, "|") + `)(?:_|$)`
 
 Then a second list lets names through that contain `public`, `file` or `version` as whole words, matched the same way. A word counts only when underscores or the ends of the name surround it, in any case. Here is a Dockerfile with ten names, checked:
 
-```console
+```console runnable
 $ cat Dockerfile.names
 FROM alpine:3.22
 ARG API_TOKEN
@@ -257,7 +257,7 @@ A secret mount has two halves. The **build command** passes the secret with `--s
 
 Here `token.txt` holds the 16 bytes `s3cr3t-token-123`, and the step lists the secrets folder and writes the token's length:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 RUN --mount=type=secret,id=api_token \
@@ -275,7 +275,7 @@ $ docker build --progress=plain --no-cache --secret id=api_token,src=token.txt -
 
 After the step, nothing of it is left:
 
-```console
+```console runnable
 $ docker run --rm sec:file sh -c "cat /token-length; ls -la /run/secrets 2>&1"
 16
 ls: /run/secrets: No such file or directory
@@ -357,7 +357,7 @@ A bare `id=API_TOKEN` reads the environment variable `API_TOKEN` if it is set, *
 
 Each rule, tried with a step that prints the secret. Printing is only for this demonstration; the Secrets in logs section below explains why real builds must not:
 
-```console
+```console runnable
 $ cat Dockerfile.id
 FROM alpine:3.22
 RUN --mount=type=secret,id=API_TOKEN cat /run/secrets/API_TOKEN; echo
@@ -383,7 +383,7 @@ To say what you mean, name the source: `src=path` or `env=NAME`.
 
 With an explicit `env=`, the variable is read without checking that it exists. An unset variable becomes an **empty** secret, and the build goes on:
 
-```console
+```console runnable
 $ unset NOPE; docker build --progress=plain --no-cache --secret id=api_token,env=NOPE . 2>&1 | grep -E "api_token$|ERROR" | head -2
 #5 0.173 -r--------    1 0        0                0 Sep 29 17:23 api_token
 ```
@@ -392,7 +392,7 @@ A zero-byte file. A step that must have a real value should test for one, for ex
 
 The other ways to get `--secret` wrong fail before the build starts:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -f Dockerfile.id --secret src=token.txt . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR" | head -3
 ERROR: failed to build: secret missing ID
 $ docker build --progress=plain --no-cache -f Dockerfile.id --secret id=API_TOKEN,src=nothere.txt . 2>&1 | grep -E "ERROR" | head -2
@@ -407,7 +407,7 @@ ERROR: invalid field 'api_token' must be a key=value pair
 
 A secret file is limited to 500 KiB, `MaxSecretSize = 500 * 1024` in BuildKit's source. 600,000 bytes fails, and exactly 512,000 is accepted:
 
-```console
+```console runnable
 $ head -c 600000 /dev/zero | tr "\0" a > big.txt; ls -l big.txt | awk "{print \$5}"
 600000
 $ docker build --progress=plain --no-cache --secret id=api_token,src=big.txt . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR" | head -2
@@ -420,7 +420,7 @@ For something bigger, such as a whole credentials folder, a secret is the wrong 
 
 Two `--secret` flags with the same id do not add up. The later one replaces the earlier one. Here `token2.txt` holds `a-much-longer-rotated-token`, and `Dockerfile.echo`, shown in the logs section below, prints the secret:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -f Dockerfile.echo --secret id=api_token,src=token.txt --secret id=api_token,src=token2.txt . 2>&1 | grep '0\.[0-9]* token is'
 #5 0.097 token is a-much-longer-rotated-token
 ```
@@ -453,7 +453,7 @@ The mount's options, from the Dockerfile reference:
 
 One Dockerfile uses most of them:
 
-```console
+```console runnable
 $ cat Dockerfile.opts
 FROM alpine:3.22
 RUN adduser -D -u 1000 app
@@ -476,7 +476,7 @@ $ docker build --progress=plain --no-cache -f Dockerfile.opts --secret id=tok,sr
 
 The relative path follows `WORKDIR`, and a mount with no `id` takes its id from the target's last path part:
 
-```console
+```console runnable
 $ cat Dockerfile.tgt
 FROM alpine:3.22
 WORKDIR /app
@@ -496,7 +496,7 @@ $ docker build --progress=plain --no-cache -f Dockerfile.tgt --secret id=api_tok
 
 A mount with neither an id nor a target has nothing to go on:
 
-```console
+```console runnable
 $ docker build -f Dockerfile.noid . 2>&1 | grep -E "ERROR|required" | head -2
 ERROR: failed to build: failed to solve: invalid secret mount. one of source, target required
 ```
@@ -505,7 +505,7 @@ ERROR: failed to build: failed to solve: invalid secret mount. one of source, ta
 
 By default a mount is optional. Build the first Dockerfile of this lesson without `--secret`, and the step runs with nothing mounted:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR" | head -4
 #5 0.096 ls: /run/secrets/: No such file or directory
 #5 ERROR: process "/bin/sh -c ls -ln /run/secrets/ && wc -c < /run/secrets/api_token > /token-length" did not complete successfully: exit code: 1
@@ -514,7 +514,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c ls -ln /run/secrets
 
 This one failed only because `ls` did. A step such as `npm ci` that treats a missing `.npmrc` as "no private registry" would carry on and fail later with a confusing error, or quietly produce a different image. `required=true` makes the builder check first:
 
-```console
+```console runnable
 $ cat Dockerfile.req
 FROM alpine:3.22
 RUN --mount=type=secret,id=api_token,required=true wc -c < /run/secrets/api_token
@@ -529,7 +529,7 @@ $ docker build --progress=plain --no-cache -f Dockerfile.req . 2>&1 | grep -E "E
 
 To learn which secrets a Dockerfile wants before you build it, ask for its outline, from the inspecting-and-debugging lesson of this module:
 
-```console
+```console runnable
 $ cat Dockerfile.outline
 FROM alpine:3.22
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true \
@@ -559,7 +559,7 @@ default
 
 With `format=json`, each entry also says which lines ask for it:
 
-```console
+```console runnable
 $ docker buildx build --call outline,format=json -f Dockerfile.outline . 2>/dev/null | jq -c ".secrets, .ssh"
 [{"name":"npmrc","required":true,"location":{"ranges":[{"start":{"line":2},"end":{"line":2}},{"start":{"line":3},"end":{"line":3}},{"start":{"line":4},"end":{"line":4}},{"start":{"line":5},"end":{"line":5}}]}},{"name":"sentry_token","location":{"ranges":[{"start":{"line":2},"end":{"line":2}},{"start":{"line":3},"end":{"line":3}},{"start":{"line":4},"end":{"line":4}},{"start":{"line":5},"end":{"line":5}}]}}]
 [{"name":"default","location":{"ranges":[{"start":{"line":2},"end":{"line":2}},{"start":{"line":3},"end":{"line":3}},{"start":{"line":4},"end":{"line":4}},{"start":{"line":5},"end":{"line":5}}]}}]
@@ -571,7 +571,7 @@ Lines 2 to 5 are the one `RUN` instruction, continued over four lines. Optional 
 
 A secret's value is not part of the step's cache key. Build, rotate the token and build again:
 
-```console
+```console runnable
 $ cat Dockerfile.cache
 FROM alpine:3.22
 RUN --mount=type=secret,id=api_token wc -c < /run/secrets/api_token > /token-length
@@ -590,7 +590,7 @@ The step was cached from an earlier run, and the new 27-byte token did not chang
 
 - **`--no-cache-filter <stage>`** reruns the named stage's steps. The stage needs a name, so here it is `AS build`:
 
-  ```console
+  ```console runnable
   $ cat Dockerfile.named
   FROM alpine:3.22 AS build
   RUN --mount=type=secret,id=api_token wc -c < /run/secrets/api_token > /token-length
@@ -608,7 +608,7 @@ The step was cached from an earlier run, and the new 27-byte token did not chang
 
 - **A build argument the step uses** changes its cache key. The cache invalidation docs suggest this, with a value that changes each time:
 
-  ```console
+  ```console runnable
   $ cat Dockerfile.bust
   FROM alpine:3.22
   ARG CACHEBUST
@@ -641,7 +641,7 @@ explain: Force a rerun with `--no-cache-filter` on the step's stage, or by chang
 
 A secret mount keeps the value out of the image. It does not stop the step from printing it:
 
-```console
+```console runnable
 $ cat Dockerfile.echo
 FROM alpine:3.22
 RUN --mount=type=secret,id=api_token echo "token is $(cat /run/secrets/api_token)"
@@ -659,7 +659,7 @@ What the builder's records do hold:
 
 - **The build history** keeps build arguments, as the first section showed. It keeps no secrets:
 
-  ```console
+  ```console runnable
   $ docker buildx history inspect --format json $(docker buildx history ls --format "{{.Ref}}" | head -1) | jq -c ".Config"
   {"ImageResolveMode":"local"}
   ```
@@ -668,7 +668,7 @@ What the builder's records do hold:
 
 - **Max-mode provenance** records which secrets the build asked for, never their values. `Dockerfile.prov` has the `npmrc` and `sentry_token` mounts of the outline example without the SSH one:
 
-  ```console
+  ```console runnable
   $ docker build -q --provenance=mode=max -f Dockerfile.prov --secret id=npmrc,src=token.txt --secret id=sentry_token,src=token.txt -t localhost:5000/sec:prov --push . >/dev/null; docker buildx imagetools inspect localhost:5000/sec:prov --format "{{json .Provenance.SLSA}}" | jq -c ".buildDefinition.internalParameters.secrets // .invocation.parameters.secrets"
   null
   $ docker buildx imagetools inspect localhost:5000/sec:prov --format "{{json .Provenance.SLSA}}" | jq -c ".buildDefinition.externalParameters.request.secrets"
@@ -695,7 +695,7 @@ The help describes `--ssh` like this (from the help):
 
 The runs below need a private repository behind SSH. This small image runs `sshd` with a `git` user that may only run Git commands, and one bare repository at `/srv/app.git` holding a `README` and a `Dockerfile`. It trusts one public key, `id_lab.pub`:
 
-```console
+```console runnable
 $ ssh-keygen -q -t ed25519 -N "" -C lab -f id_lab && ssh-keygen -q -t ed25519 -N hunter22 -C lab-pass -f id_pass && ls
 id_lab
 id_lab.pub
@@ -731,7 +731,7 @@ The lab node's address is `172.19.0.3`, from `hostname -i`. Steps in `RUN` reach
 
 Start an agent, add the key and try it:
 
-```console
+```console runnable
 $ eval "$(ssh-agent -s)" >/dev/null; echo "$SSH_AUTH_SOCK"
 /root/.ssh/agent/s.7YV0wBDIpd.agent.bEQoEfYUSX
 $ ssh-add id_lab; ssh-add -l
@@ -754,7 +754,7 @@ $ GIT_SSH_COMMAND='ssh -o UserKnownHostsFile=known_hosts' git ls-remote ssh://gi
 
 ### RUN --mount=type=ssh
 
-```console
+```console runnable
 $ cat Dockerfile.agent
 FROM alpine:3.22
 RUN apk add --no-cache openssh-client git >/dev/null
@@ -783,7 +783,7 @@ The mount options, from the Dockerfile reference:
 
 Without `--ssh`, an optional mount is skipped, like a missing secret. `required=true` stops the build instead:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -f Dockerfile.agent . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR' | head -4
 #6 0.132 ls: /run/buildkit/: No such file or directory
 #6 ERROR: process "/bin/sh -c ls -ln /run/buildkit/ && echo \"SSH_AUTH_SOCK=$SSH_AUTH_SOCK\" && ssh-add -l" did not complete successfully: exit code: 1
@@ -798,7 +798,7 @@ ERROR: failed to build: failed to solve: unset ssh forward key default
 
 Like a secret, the SSH mount is not part of the cache key. The build without `--ssh` above needed `--no-cache`. Without it, the step is simply reused from the run that had the agent:
 
-```console
+```console runnable
 $ docker build --progress=plain -f Dockerfile.agent . 2>&1 | grep -E "^#[0-9]+ \[|CACHED" | tail -3
 #5 CACHED
 #6 [stage-0 3/3] RUN --mount=type=ssh ls -ln /run/buildkit/ && echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" && ssh-add -l
@@ -809,7 +809,7 @@ $ docker build --progress=plain -f Dockerfile.agent . 2>&1 | grep -E "^#[0-9]+ \
 
 `Dockerfile.list` runs only `ssh-add -l` in its SSH step:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -f Dockerfile.list --ssh default=$SSH_AUTH_SOCK . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
 #6 0.158 256 SHA256:KPkceuySWtZSAIMFgDqsYw2WiShC3n1yu+8iy2zmwMg lab (ED25519)
 $ docker build --progress=plain --no-cache -f Dockerfile.list --ssh default=id_lab . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
@@ -834,7 +834,7 @@ ERROR: failed to build: failed to convert agent config {default [id_lab id_pass.
 
 An id lets one build use different keys in different steps. Step `#6` below asks for two ids, and step `#7` puts the socket where a non-root user can use it:
 
-```console
+```console runnable
 $ cat Dockerfile.ids
 FROM alpine:3.22
 RUN apk add --no-cache openssh-client >/dev/null && adduser -D -u 1000 app
@@ -858,7 +858,7 @@ $ docker build --progress=plain --no-cache -f Dockerfile.ids --ssh deploy=id_lab
 
 Now build it with only `--ssh default`:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -f Dockerfile.ids --ssh default . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR" | head -4
 #6 0.130 total 0
 #6 0.130 srw-------    1 0        0                0 Sep 29 17:27 ssh_agent.1
@@ -884,7 +884,7 @@ explain: "The variable names the first mount's socket. The optional `deploy` mou
 
 An agent proves who **you** are. The server's host key proves who **it** is, and `ssh` refuses a server it has no record of. A clone in a `RUN` step shows that:
 
-```console
+```console runnable
 $ cat Dockerfile.clone
 FROM alpine:3.22
 RUN apk add --no-cache openssh-client git >/dev/null
@@ -904,7 +904,7 @@ The agent was there. `Host key verification failed` means the build's `~/.ssh/kn
 
 The reference's GitLab example fixes it with `ssh-keyscan gitlab.com >> ~/.ssh/known_hosts` in a `RUN` step. That accepts whatever key answers at build time, and the cache keeps that answer. It is safer to fetch the key once, check its fingerprint against the one your Git host publishes, and keep the file with the Dockerfile:
 
-```console
+```console runnable
 $ ssh-keyscan -p 2222 -t ed25519 $(hostname -i) 2>/dev/null > known_hosts; cut -c1-60 known_hosts
 # 172.19.0.3:2222 SSH-2.0-OpenSSH_10.0
 [172.19.0.3]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILW1Ki
@@ -926,7 +926,7 @@ $ docker build --progress=plain --no-cache -f Dockerfile.clone2 --build-arg GIT_
 
 `ADD` clones a Git repository by itself, without `git` in the image (from the reference): "To add a repository via SSH, whether public or private, you must pass an SSH key for authentication." The address is either the short form `git@host:path.git`, which has no room for a port, or a full `ssh://` URL like this one:
 
-```console
+```console runnable
 $ cat Dockerfile.add
 FROM alpine:3.22
 ARG GIT_HOST
@@ -965,7 +965,7 @@ $ docker build --progress=plain -f Dockerfile.add --build-arg GIT_HOST=$(hostnam
 
 So who checked the host key? Nobody wrote a `known_hosts` for this build. The server's log for one run shows what happened:
 
-```console
+```console runnable
 $ docker logs --since 1790702940 gitssh 2>&1 | cut -c1-80
 Connection closed by 172.19.0.3 port 49844 [preauth]
 Accepted publickey for git from 172.19.0.3 port 49848 ssh2: ED25519 SHA256:KPkce
@@ -1019,7 +1019,7 @@ explain: "The scan is best effort and trusts whatever answers. To check the serv
 
 A private repository can be the whole build context. The repository above has its own Dockerfile:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -t sec:ctx ssh://git@$(hostname -i):2222/srv/app.git 2>&1 | grep -E '^#[0-9]+ \[|ERROR|DONE' | head -8
 #1 [internal] load git source ssh://git@172.19.0.3:2222/srv/app.git
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -1043,7 +1043,7 @@ if len(sshSpecs) == 0 && buildflags.IsGitSSH(in.ContextPath) {
 
 That forwards the agent in `SSH_AUTH_SOCK`, so with no agent it fails:
 
-```console
+```console runnable
 $ SSH_AUTH_SOCK= docker build -q -t sec:ctx ssh://git@$(hostname -i):2222/srv/app.git 2>&1 | tail -1
 ERROR: failed to build: failed to convert agent config {default [] false}: invalid empty ssh agent socket: make sure SSH_AUTH_SOCK is set
 ```
@@ -1076,7 +1076,7 @@ target "default" {
 
 `docker buildx bake --print` shows how Bake parsed the entries. This one sits in the SSH lab folder, next to `Dockerfile.list` and `id_lab`, with the agent running:
 
-```console
+```console runnable
 $ cat docker-bake.hcl
 target "default" {
   dockerfile = "Dockerfile.list"
@@ -1114,7 +1114,7 @@ $ GITHUB_TOKEN=labtoken docker buildx bake --print 2>/dev/null | jq ".target.def
 
 The printed definition holds the sources, `src` and `env`, never the values, so it is safe to share. `--print` still checks the SSH entries, so with no agent it fails like the Git context above:
 
-```console
+```console runnable
 $ SSH_AUTH_SOCK= docker buildx bake --print 2>&1 | tail -1
 ERROR: failed to convert agent config {default [] false}: invalid empty ssh agent socket: make sure SSH_AUTH_SOCK is set
 ```
@@ -1132,7 +1132,7 @@ They are used for a Git URL as the build context, and for `ADD` of a Git URL.
 
 This nginx server serves a bare repository over plain HTTP. It answers `401 Unauthorized` unless the `Authorization` header is one of two values, and logs each request's method, path, status and header:
 
-```console
+```console runnable
 $ cat nginx.conf
 map $http_authorization $authok {
     default 0;
@@ -1183,7 +1183,7 @@ The builder fetches from `127.0.0.1:8088` itself, in the node's network, so no `
 
 ### No credentials
 
-```console
+```console runnable
 $ docker build -q http://127.0.0.1:8088/private/app.git 2>&1 | tail -3
 ERROR: failed to build: failed to stat policy file Dockerfile.rego: failed to load cache key: error fetching default branch for repository http://127.0.0.1:8088/private/app.git: git stderr:
 fatal: could not read Username for 'http://127.0.0.1:8088': terminal prompts disabled
@@ -1201,7 +1201,7 @@ GET /private/app.git/info/refs 401 "-"
 
 ### GIT_AUTH_TOKEN
 
-```console
+```console runnable
 $ GIT_AUTH_TOKEN=s3cr3t-token-123 docker build -q --secret id=GIT_AUTH_TOKEN -t sec:http http://127.0.0.1:8088/private/app.git >/dev/null && docker run --rm sec:http
 private code
 $ docker logs --since 1790702994 gitweb 2>/dev/null | grep -E '^(GET|HEAD)' | head -4
@@ -1228,7 +1228,7 @@ x-access-token:s3cr3t-token-123
 
 The token is used exactly as given, including a newline at the end of a file:
 
-```console
+```console runnable
 $ echo s3cr3t-token-123 > token-nl.txt; wc -c token-nl.txt
 17 token-nl.txt
 $ docker build -q --no-cache --secret id=GIT_AUTH_TOKEN,src=token-nl.txt http://127.0.0.1:8088/private/app.git 2>&1 | tail -2
@@ -1247,7 +1247,7 @@ $ printf %s eC1hY2Nlc3MtdG9rZW46czNjcjN0LXRva2VuLTEyMwo= | base64 -d | od -c | t
 
 For a provider that does not accept `x-access-token`, pass the whole header value:
 
-```console
+```console runnable
 $ GIT_AUTH_HEADER="Bearer labtoken" docker build -q --no-cache --secret id=GIT_AUTH_HEADER -t sec:http http://127.0.0.1:8088/private/app.git >/dev/null && echo built
 built
 $ docker logs --since 1790702995 gitweb 2>/dev/null | grep -E '^(GET|HEAD)' | head -2
@@ -1278,7 +1278,7 @@ if gs.src.AuthTokenSecret != "" {
 
 So the order is `GIT_AUTH_HEADER.<host>`, `GIT_AUTH_TOKEN.<host>`, `GIT_AUTH_HEADER`, `GIT_AUTH_TOKEN`. The loop stops at the **first secret that exists**, whether or not it works. And `u.Host` is the URL's host **with its port**. Each rule, tried against the server:
 
-```console
+```console runnable
 $ GIT_AUTH_HEADER="Bearer wrong" GIT_AUTH_TOKEN=s3cr3t-token-123 docker build -q --no-cache --secret id=GIT_AUTH_HEADER --secret id=GIT_AUTH_TOKEN http://127.0.0.1:8088/private/app.git 2>&1 | tail -3
 ERROR: failed to build: failed to stat policy file Dockerfile.rego: failed to load cache key: error fetching default branch for repository http://127.0.0.1:8088/private/app.git: git stderr:
 fatal: could not read Username for 'http://127.0.0.1:8088': terminal prompts disabled
@@ -1328,7 +1328,7 @@ pattern: '^docker (buildx )?build --secret[ =]id=GIT_AUTH_TOKEN https://github\.
 
 The same secrets work for a Git URL in `ADD`:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ADD http://127.0.0.1:8088/private/app.git /src
@@ -1347,7 +1347,7 @@ $ GIT_AUTH_TOKEN=s3cr3t-token-123 docker build --progress=plain --secret id=GIT_
 
 For a file that `ADD` downloads over HTTP, the docs name two more secrets: "you can create `HTTP_AUTH_TOKEN_<host>` or `HTTP_AUTH_HEADER_<host>` secrets for use when accessing the specified host. For example `HTTP_AUTH_TOKEN_127.0.0.1=token` will make requests to `127.0.0.1` add a header `Authorization: Bearer token`" (from the docs). The docs say "`COPY` and `ADD`", but only `ADD` takes a URL.
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 ADD http://127.0.0.1:8088/private/tool.txt /tool.txt
@@ -1397,7 +1397,7 @@ Side by side with the Git rules:
 
 Both rules, tried after `tool.txt` was changed to `tool v2`:
 
-```console
+```console runnable
 $ HDR="Bearer wrong" TOK=labtoken docker build -q --no-cache --secret id=HTTP_AUTH_HEADER_127.0.0.1,env=HDR --secret id=HTTP_AUTH_TOKEN_127.0.0.1,env=TOK . >/dev/null && echo built
 built
 (server log)

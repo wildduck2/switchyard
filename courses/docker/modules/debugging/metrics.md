@@ -39,7 +39,7 @@ Metrics come from two places: the Engine counts its containers and what it does 
 
 `metrics-addr` in daemon.json makes dockerd serve its metrics in Prometheus's format. Until it is set nothing listens, and a reload does not pick it up; it takes a restart, which stops the containers that have no restart policy (see [[engine-administration]]):
 
-```console
+```console runnable
 $ curl -s localhost:9323/metrics; echo $?
 7
 $ jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
@@ -54,7 +54,7 @@ engine_daemon_container_states_containers{state="stopped"} 1
 
 Eighty-two metric families, and eleven of them are about Docker:
 
-```console
+```console runnable
 $ curl -s localhost:9323/metrics | grep -c '^# TYPE'
 82
 $ curl -s localhost:9323/metrics | awk '/^# TYPE/ {split($3, a, "_"); print a[1]}' | sort | uniq -c
@@ -71,7 +71,7 @@ $ curl -s localhost:9323/metrics | awk '/^# TYPE/ {split($3, a, "_"); print a[1]
 
 The 29 `go_*` and 9 `process_*` families come free with any Go program that uses the Prometheus client: heap, goroutines, file descriptors, CPU seconds. The 16 `swarm_*` and 8 `etcd_*` families are served on a node that has never been in a swarm, every one of them 0 - they are the manager's Raft store and its write-ahead log, waiting to mean something. That leaves eleven:
 
-```console
+```console runnable
 $ curl -s localhost:9323/metrics | grep '^engine_' | grep -v engine_info | sed 's/[{ ].*//' | sed 's/_\(count\|sum\|bucket\)$//' | sort -u
 engine_daemon_container_actions_seconds
 engine_daemon_container_states_containers
@@ -87,7 +87,7 @@ engine_daemon_host_info_functions_seconds
 
 The eleventh is pure labels:
 
-```console
+```console runnable
 $ curl -s localhost:9323/metrics | grep '^engine_daemon_engine_info'
 engine_daemon_engine_info{architecture="aarch64",commit="464cd50",daemon_id="2898e619-d566-4e28-bbca-caefe5df38ab",graphdriver="overlayfs",kernel="6.12.76-linuxkit",os="Alpine Linux v3.24 (containerized)",os_type="linux",os_version="3.24.2",version="29.8.1"} 1
 ```
@@ -96,7 +96,7 @@ A constant 1 whose labels carry the version, kernel and storage driver. Graphing
 
 The gauge moves as containers do:
 
-```console
+```console runnable
 $ docker run -d --name s1 alpine:3.22 sleep 300   # and s2, paused; and s3, which exited
 $ curl -s localhost:9323/metrics | grep '^engine_daemon_container_states'
 engine_daemon_container_states_containers{state="paused"} 1
@@ -120,7 +120,7 @@ engine_daemon_container_states_containers{state="stopped"} 1
 
 The two health-check counters sound like a total and a subset of it. They are not. Run a container whose check always fails, and another whose check names a program that does not exist:
 
-```console
+```console runnable
 $ docker run -d --name h1 --health-cmd 'exit 1'  --health-interval 1s alpine:3.22 sleep 120
 $ docker run -d --name h2 --health-cmd '/nope'   --health-interval 1s alpine:3.22 sleep 120
 $ docker inspect -f '{{.Name}} {{.State.Health.Status}} exit={{(index .State.Health.Log 0).ExitCode}}' h1 h2
@@ -135,7 +135,7 @@ Both containers are unhealthy and `failed_total` is still 0. `/nope` gives 127 b
 
 What counts as failed is a probe the daemon could not start. Build an image whose `/bin/sh` is somewhere else, give it a shell-form check, and the exec cannot be created:
 
-```console
+```console runnable
 $ docker inspect -f '{{.State.Health.Status}} exit={{(index .State.Health.Log 0).ExitCode}}' h4
 unhealthy exit=-1
 $ docker inspect -f '{{(index .State.Health.Log 0).Output}}' h4
@@ -149,7 +149,7 @@ Exit code **-1** is the daemon's marker for "no exit code was reported", and tho
 
 ### The build counters count the other builder
 
-```console
+```console runnable
 $ docker build -q -t bk1 .                      # BuildKit, the default
 $ curl -s localhost:9323/metrics | grep '^builder_builds_triggered_total'
 builder_builds_triggered_total 0
@@ -163,7 +163,7 @@ BuildKit does not report to the daemon's metrics at all, so on any current Engin
 
 ### What the endpoint is not
 
-```console
+```console runnable
 $ curl -s localhost:9323/metrics | grep -c '^container_memory\|^container_cpu'
 0
 $ curl -s -o /dev/null -w '%{http_code}\n' localhost:9323/
@@ -190,7 +190,7 @@ placeholder: curl …
 
 `docker stats` reads each container's cgroup, the files from [[under-the-hood]]. Beside the limits are counters you can read yourself:
 
-```console
+```console runnable
 $ docker run -d --name web -m 64m nginx:alpine
 808101c706c005052a8a04bb9b34c25afbb9c8da89079d5572ad0b3ec8bb9f19
 $ cd /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' web)
@@ -214,7 +214,7 @@ MEM USAGE is `memory.current` without `inactive_file`: 5009408 − 32768 = 49766
 
 The counters only grow. CPU % is how much `usage_usec` grew between two readings, as a share of one CPU's time over the same interval, so 100% is one busy core. Network traffic is not in the cgroup but in the container's network namespace, and the host can read it through any of the container's processes:
 
-```console
+```console runnable
 $ grep eth0 /proc/$(docker inspect -f '{{.State.Pid}}' web)/net/dev
   eth0:     876      10    0    0    0     0          0         0      126       3    0    0    0     0       0          0
 ```
@@ -225,7 +225,7 @@ $ grep eth0 /proc/$(docker inspect -f '{{.State.Pid}}' web)/net/dev
 
 At its memory limit, the kernel kills a process in the container. When that is PID 1, the container exits with 137 and `OOMKilled: true`. When it is another process, such as a worker or a command run with `docker exec`, the container keeps running, and `docker ps` says nothing:
 
-```console
+```console runnable
 $ docker run -d --name worker -m 32m --memory-swap 32m alpine:3.22 sleep 1d
 4aabe05e596b9c4dfa01f0b6a5ab495bbef1334d7370a61ab2c22db38faa97b7
 $ docker exec worker tail /dev/zero; echo $?
@@ -259,7 +259,7 @@ explain: "memory.events' oom_kill counts the kills; read it twice to see whether
 
 `docker stats` gets its numbers from `GET /containers/{id}/stats`. `stream=false` asks for a single reply, and `one-shot=true` sends it at once, instead of after the second reading it otherwise takes to fill `precpu_stats`:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock "http://localhost/containers/web/stats?stream=false&one-shot=true" | jq '{usage: .memory_stats.usage, inactive_file: .memory_stats.stats.inactive_file, limit: .memory_stats.limit, cpu_ns: .cpu_stats.cpu_usage.total_usage, pids: .pids_stats.current}'
 {
   "usage": 5009408,
@@ -276,7 +276,7 @@ These are the files again: `usage` is `memory.current`, and `cpu_ns` is `usage_u
 
 The files and the API show one container at a time, when you ask. cAdvisor reads every container's cgroup continuously, asks the runtime for their names and images, and serves the result on `/metrics`:
 
-```console
+```console runnable
 $ docker run -d --name cadvisor -p 8088:8080 --privileged --device /dev/kmsg \
     -v /:/rootfs:ro -v /var/run:/var/run:ro -v /sys:/sys:ro \
     -v /var/lib/docker:/var/lib/docker:ro -v /dev/disk:/dev/disk:ro \
@@ -310,7 +310,7 @@ scrape_configs:
       - targets: ["127.0.0.1:8088"]
 ```
 
-```console
+```console runnable
 $ docker run -d --name prom --network host -v ./prometheus.yml:/etc/prometheus/prometheus.yml:ro prom/prometheus:v3.15.0
 $ curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.health)"'
 cadvisor up

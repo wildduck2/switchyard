@@ -47,7 +47,7 @@ The lesson *Build policies* in this module wrote a first `Dockerfile.rego`, test
 
 The folder for the first part has two Dockerfiles, each with a policy next to it, and a third policy that nothing loads by name:
 
-```console
+```console runnable
 $ ls
 Dockerfile
 Dockerfile.rego
@@ -67,7 +67,7 @@ decision := {"allow": allow}
 
 The `Dockerfile` is `FROM alpine:3.22` and `RUN echo hello > /hello`. Build it with `--progress=plain`, which prints every step's log, and keep only step `#1`, the step Buildx opens for the policy:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain . 2>&1 | grep "^#1 "
 #1 loading policies Dockerfile.rego
 #1 ...
@@ -91,7 +91,7 @@ $ docker buildx build --progress=plain . 2>&1 | grep "^#1 "
 
 With `-f`, the policy is named after that file:
 
-```console
+```console runnable
 $ cat app.Dockerfile app.Dockerfile.rego
 FROM busybox:1.37
 package docker
@@ -126,7 +126,7 @@ exit=1
 
 `PIPESTATUS[0]` is the exit code of the build, the first command of the pipe: 1. `docker build` is the same command as `docker buildx build` in Engine 29 and loads policies the same way:
 
-```console
+```console runnable
 $ docker build --progress=plain -f app.Dockerfile . 2>&1 | grep -E "^#1 loading|ERROR"
 #1 loading policies app.Dockerfile.rego
 #1 ERROR: failed to solve: busybox:1.37: failed to resolve source metadata for docker.io/library/busybox:1.37: could not resolve image due to policy: source "docker-image://docker.io/library/busybox:1.37" not allowed by policy: action DENY
@@ -135,7 +135,7 @@ ERROR: failed to build: failed to solve: busybox:1.37: failed to resolve source 
 
 A Dockerfile in another folder gets the policy in its own folder, not in the context:
 
-```console
+```console runnable
 $ ls build
 Dockerfile
 Dockerfile.rego
@@ -151,7 +151,7 @@ ERROR: failed to build: failed to solve: alpine:3.22: failed to resolve source m
 
 Two builds that load nothing: a folder whose Dockerfile has no policy next to it (a policy in a parent folder is not searched for), and a Dockerfile read from standard input with `-f -`:
 
-```console
+```console runnable
 $ ls sub; docker buildx build --progress=plain sub 2>&1 | grep -c "loading policies"
 Dockerfile
 0
@@ -163,7 +163,7 @@ Both print 0: no `loading policies` line, so no policy ran.
 
 `input.env.filename` tells a policy which Dockerfile it is checking, and it holds only the file's **base name**. A policy that prints it, loaded for `build/Dockerfile`:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain -f build/Dockerfile . 2>&1 | grep -E "filename:"
 #1 0.001 build/Dockerfile.rego:7: filename: Dockerfile local: dockerfile
 #1 0.014 build/Dockerfile.rego:7: filename: Dockerfile local: context
@@ -175,7 +175,7 @@ The value is `Dockerfile`, as for the Dockerfile in the context's root: a rule o
 
 A build can take its context from a Git repository instead of a folder. A second repository on the lab's git daemon, `ctx.git`, holds a `Dockerfile`, an `app.txt`, a `Dockerfile.rego` and a `policy/strict.rego`:
 
-```console
+```console runnable
 $ git ls-remote git://localhost/ctx.git
 aefb53fc5b0c723b4830a46bbc2e9bb49a750c21	HEAD
 aefb53fc5b0c723b4830a46bbc2e9bb49a750c21	refs/heads/main
@@ -196,7 +196,7 @@ Buildx read `Dockerfile.rego` **from the repository**, at tag `v2`, and applied 
 
 A `filename=` in `--policy` (next section) is also read from the repository:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy reset=true,filename=policy/strict.rego git://localhost/ctx.git#v2 2>&1 | grep -E "loading policies|DENY|^ERROR"
 #2 loading policies policy/strict.rego
 #2 0.004 policy decision for source docker-image://docker.io/library/alpine:3.22 (linux/arm64): DENY
@@ -208,7 +208,7 @@ ERROR: failed to build: failed to solve: alpine:3.22: failed to resolve source m
 
 `policy/strict.rego` allows only Git and local sources, so it refused alpine. To judge a remote repository with a policy that you keep, and not with one inside the repository, point to a file on your machine with `cwd://` (below). `/root/lab/dp/Dockerfile.rego` allows only local inputs and images:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy reset=true,filename=cwd://dp/Dockerfile.rego git://localhost/ctx.git#v2 2>&1 | grep -E "loading policies|DENY|^ERROR"
 #1 loading policies cwd://dp/Dockerfile.rego
 #1 0.003 policy decision for source git://localhost/ctx.git#v2: DENY
@@ -224,7 +224,7 @@ The context itself, `git://localhost/ctx.git#v2`, is a source like any other, an
 
 `--policy` takes comma-separated keys. The build command's help lists them:
 
-```console
+```console runnable
 $ docker buildx build --help | grep -i -A1 policy
       --policy stringArray            Policy configuration (format:
                                       "filename=path[,filename=path][,reset=true|false][,disabled=true|false][,strict=true|false][,log-level=level]")
@@ -240,7 +240,7 @@ $ docker buildx build --help | grep -i -A1 policy
 
 Add `extra.rego`, which allows only images pinned by digest:
 
-```console
+```console runnable
 $ cat extra.rego
 package docker
 
@@ -277,7 +277,7 @@ ERROR: failed to build: failed to solve: alpine:3.22: failed to resolve source m
 
 `reset=true` leaves the automatic file out, and each `--policy` adds its files:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy reset=true,filename=extra.rego . 2>&1 | grep -E "^#1 loading|ERROR"
 #1 loading policies extra.rego
 #1 ERROR: failed to solve: alpine:3.22: failed to resolve source metadata for docker.io/library/alpine:3.22: could not resolve image due to policy: source "docker-image://docker.io/library/alpine:3.22" not allowed by policy: action DENY
@@ -294,7 +294,7 @@ ERROR: failed to build: failed to solve: alpine:3.22: failed to resolve source m
 
 A path is relative to the **build context**, `.` here, and must stay inside it:
 
-```console
+```console runnable
 $ docker buildx build --policy filename=missing.rego . 2>&1 | tail -n 1
 ERROR: failed to build: policy file missing.rego not found
 $ docker buildx build --policy filename=../extra.rego . 2>&1 | tail -n 1
@@ -307,7 +307,7 @@ ERROR: failed to build: policy file extra not found
 
 `invalid argument` is what Go's `os.Root` returns for a path that leaves its folder. The last command shows that `.rego` is not added for you. The absolute path failed because the context was given as `.`; Buildx turns an absolute path into one relative to the context only when the context is absolute too (`normalizeLocalPolicyPath`, from the source):
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy reset=true,filename=/root/lab/cw/app/release.rego /root/lab/cw/app 2>&1 | grep -E "loading policies|^ERROR"
 #1 loading policies /root/lab/cw/app/release.rego
  > loading policies /root/lab/cw/app/release.rego:
@@ -318,7 +318,7 @@ ERROR: failed to build: failed to solve: alpine:3.22: failed to resolve source m
 
 The docs do not mention this prefix; it is in `build/policy_loader.go` (from the source). `filename=cwd://PATH` reads the file relative to the folder you run the command from, not the context. It is the way to apply a CI policy kept next to, not inside, the application:
 
-```console
+```console runnable
 $ find . -type f | sort
 ./app/Dockerfile
 ./ci/release.rego
@@ -338,7 +338,7 @@ Without the prefix, `ci/release.rego` was looked for in `app`, the context. With
 
 A policy can be split over several files of the same package. `approved.rego` holds only a list, `main.rego` the rules that use it:
 
-```console
+```console runnable
 $ cat m/approved.rego m/main.rego
 package docker
 
@@ -369,7 +369,7 @@ ERROR: failed to build: failed to evaluate policy caps: 1 error occurred: main.r
 
 ### `reset`, `disabled` and `strict`
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy reset=true . 2>&1 | grep -c "loading policies"
 0
 $ docker buildx build --progress=plain --policy disabled=true -f app.Dockerfile . 2>&1 | grep -cE "loading policies|ERROR"
@@ -385,7 +385,7 @@ ERROR: failed to build: disabled policy cannot be combined with other policy fla
 
 `strict=true` in the folder `sub`, which has no policy:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy strict=true sub 2>&1 | grep -cE "loading policies|ERROR"; echo "exit=${PIPESTATUS[0]}"
 0
 exit=0
@@ -395,7 +395,7 @@ The build succeeded with no policy at all. The docs say strict mode "fails the b
 
 Values are checked before anything runs:
 
-```console
+```console runnable
 $ docker buildx build --policy strict . 2>&1 | tail -n 1
 ERROR: invalid value strict
 $ docker buildx build --policy disabled=yes . 2>&1 | tail -n 1
@@ -412,7 +412,7 @@ Every key needs `=`, booleans are what Go's `strconv.ParseBool` accepts (`true`,
 
 `log-level` takes `none`, `error`, `warn`, `info` (the default) or `debug`. Count the timed lines of step `#1` for the busybox build at each level:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy log-level=none -f app.Dockerfile . 2>&1 | grep -cE '^#1 [0-9]'
 0
 $ docker buildx build --progress=plain --policy log-level=error -f app.Dockerfile . 2>&1 | grep -cE '^#1 [0-9]'
@@ -427,7 +427,7 @@ $ docker buildx build --progress=plain --policy log-level=debug -f app.Dockerfil
 
 Below `info` the step shows nothing at all, not even the denial or the policy's message. The step does not even open, so `#1` becomes the next step:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy log-level=warn -f app.Dockerfile . 2>&1 | grep -E "^#1 |ERROR"
 #1 [internal] load build definition from app.Dockerfile
 #1 transferring dockerfile: 59B done
@@ -437,7 +437,7 @@ ERROR: failed to build: failed to solve: busybox:1.37: failed to resolve source 
 
 The build still fails: the level changes what is printed, never the decision. It is a logrus level, so `trace` is accepted too and prints the same as `debug`; when `log-level` is given twice, the last one wins:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy log-level=trace -f app.Dockerfile . 2>&1 | grep -cE "policy input"
 3
 $ docker buildx build --progress=plain --policy log-level=info --policy log-level=none -f app.Dockerfile . 2>&1 | grep -cE "^#1 [0-9]"
@@ -448,7 +448,7 @@ $ docker buildx build --progress=plain --policy log-level=info --policy log-leve
 
 Bake finds `<Dockerfile>.rego` the same way, and a target's `policy` attribute adds files. The docs show the attribute as a list of file names (from the docs):
 
-```console
+```console runnable
 $ cat docker-bake.hcl; docker buildx bake --progress=plain 2>&1 | grep -E "^#1 loading|ERROR"
 target "default" {
   dockerfile = "Dockerfile"
@@ -459,7 +459,7 @@ ERROR: docker-bake.hcl:3,12-13: Unsuitable value type; Unsuitable value: invalid
 
 Bake parses each string as the value of a `--policy` flag, so a bare file name is refused the way `--policy extra.rego` was. Write the key:
 
-```console
+```console runnable
 $ cat docker-bake.hcl; docker buildx bake --progress=plain 2>&1 | grep -E "^#1 loading|ERROR"
 target "default" {
   dockerfile = "Dockerfile"
@@ -471,7 +471,7 @@ ERROR: failed to solve: alpine:3.22: failed to resolve source metadata for docke
 
 `extra.rego` refused the unpinned alpine, so it was loaded. The step number differs in Bake (`#3`), so match on `loading policies` there. Objects hold the same keys, including `reset` and `disabled`, which the docs say Bake files cannot set (from the docs):
 
-```console
+```console runnable
 $ cat docker-bake.hcl
 target "default" {
   dockerfile = "Dockerfile"
@@ -562,7 +562,7 @@ ERROR: failed to solve: busybox:1.37: failed to resolve source metadata for dock
 
 `--set` sets the attribute from the command line, with the flag's syntax:
 
-```console
+```console runnable
 $ docker buildx bake --progress=plain --set app.policy=filename=extra.rego app 2>&1 | grep -E "loading policies|^ERROR"
 #3 loading policies app.Dockerfile.rego, extra.rego
  > loading policies app.Dockerfile.rego, extra.rego:
@@ -575,7 +575,7 @@ ERROR: failed to solve: busybox:1.37: failed to resolve source metadata for dock
 
 Bake's own `--policy` flag is narrower. It applies to every target, so it takes no files and no `reset`:
 
-```console
+```console runnable
 $ docker buildx bake --help | grep -A1 -- "--policy"
       --policy stringArray     Global policy evaluation options (format:
                                "[disabled=true|false][,strict=true|false][,log-level=level]")
@@ -603,7 +603,7 @@ Buildx reads one value from the policy: `data.docker.decision`, an object with u
 
 Five broken policies, each built in the folder `broken`:
 
-```console
+```console runnable
 $ cat broken/Dockerfile.rego; docker buildx build --progress=plain broken 2>&1 | grep -E "^#1 |ERROR"
 package build
 
@@ -661,7 +661,7 @@ ERROR: failed to build: failed to evaluate policy caps: invalid allowed property
 
 The error prefix `failed to evaluate policy caps` appears in every one of them because the caps request is the first time Buildx runs the policy. A parse error shows the file, line and a caret:
 
-```console
+```console runnable
 $ cat broken/Dockerfile.rego; docker buildx build broken 2>&1 | grep -A8 ERROR
 package docker
 
@@ -687,7 +687,7 @@ The second one is valid in older Rego: `allow { input.local }`. Build policies a
 
 This Dockerfile reads from all four kinds of source: an image, a download and a Git repository, plus the local context. The policy allows the download only with a known SHA-256, and the Git source only at tag `v1.0.1`:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM alpine:3.22
 ADD http://localhost:8000/app.txt /app.txt
@@ -706,7 +706,7 @@ decision := {"allow": allow}
 
 Build it with `--policy log-level=debug`. The output is 150 lines; here it is in order, in four parts. First, before any source:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy log-level=debug . 2>&1 | grep "^#1 "
 #1 loading policies Dockerfile.rego
 #1 ...
@@ -890,7 +890,7 @@ That run of checks and re-checks is why the docs' *Debugging* page says the same
 
 `input.env` describes the build, not the source. Build a two-stage Dockerfile with a target, build arguments and a label:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS base
 ARG MODE=dev
@@ -939,7 +939,7 @@ $ docker buildx build --progress=plain --policy log-level=debug --target release
 
 A `--build-arg NAME` without a value takes the value from the environment, and is left out when the variable is not set:
 
-```console
+```console runnable
 $ FROMENV=yes docker buildx build --progress=plain --policy log-level=debug -f build/Dockerfile --build-arg FROMENV --build-arg NOVAL . 2>&1 | grep -m1 -A7 "\"args\""
 #1 0.000     "args": {
 #1 0.000       "FROMENV": "yes"
@@ -953,7 +953,7 @@ $ FROMENV=yes docker buildx build --progress=plain --policy log-level=debug -f b
 
 `input.local.name` is `dockerfile` or `context`. The docs' input reference gives `input.local.name == "."` as an example (from the docs); no source has that name, so a policy written that way refuses the Dockerfile and nothing builds:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -975,7 +975,7 @@ ERROR: failed to build: failed to solve: failed to read dockerfile: failed to lo
 
 `print()` writes to the policy step's log at the default level, with the file and line in front:
 
-```console
+```console runnable
 $ cat Dockerfile.rego
 package docker
 
@@ -1025,7 +1025,7 @@ $ docker buildx build --progress=plain . 2>&1 | grep "^#1 "
 
 `docker buildx policy eval` never shows print output, with or without Buildx's `--debug` flag:
 
-```console
+```console runnable
 $ docker buildx policy eval -f Dockerfile http://localhost:8000/app.txt; echo "exit=$?"
 exit=0
 $ docker buildx --debug policy eval http://localhost:8000/app.txt 2>&1 | sed -E "s/^time=\"[^\"]*\" //" | head -n 20
@@ -1037,7 +1037,7 @@ Use a build with `--progress=plain` to see it.
 
 Buildx compiles policies with a fixed list of OPA's built-in functions (`builtins.go`, from the source): comparisons, arithmetic and bitwise operators, strings, regular expressions, globs, templates, sets, arrays and objects, JSON and YAML, Base64, hex and URL encoding, time, `semver`, `units.parse`, UUIDs, `rand.intn` and `print`. Nothing that reaches out is in it:
 
-```console
+```console runnable
 $ grep -n http.send r1/Dockerfile.rego; docker buildx build r1 2>&1 | grep ERROR
 9:	resp := http.send({"method": "GET", "url": "http://localhost:8000/approved.json"})
 ERROR: failed to build: failed to evaluate policy caps: 1 error occurred: r1/Dockerfile.rego:9: rego_type_error: undefined function http.send
@@ -1048,7 +1048,7 @@ ERROR: failed to build: failed to evaluate policy caps: 1 error occurred: r2/Doc
 
 `rego_type_error: undefined function` is a compile error, so the build stops before its first source. A policy's data comes from the input, from the files it is made of, or from `load_json`. Time functions are in the list, so a policy can depend on the clock:
 
-```console
+```console runnable
 $ cat r4/Dockerfile.rego
 package docker
 
@@ -1077,7 +1077,7 @@ Buildx adds its own functions. `load_json`, `verify_git_signature` and `pin_imag
 
 `load_json(PATH)` reads a JSON file and returns its value. It reads at most 4 MiB (`p.readFile(string(path), 4*1024*1024)` in `funcs.go`, from the source), so a bigger file is cut off and no longer parses:
 
-```console
+```console runnable
 $ cat j/approved.json j/Dockerfile.rego
 {"images": ["docker.io/library/alpine"], "hosts": ["localhost:8000"]}
 package docker
@@ -1101,7 +1101,7 @@ $ docker buildx build --progress=plain j 2>&1 | grep -E "policy decision|ERROR"
 
 The docs say paths are "relative to policy directory" (from the docs). They are relative to the **build context's root**, through the same file system as `filename=`. A policy in `policies/` next to its list:
 
-```console
+```console runnable
 $ ls j/policies; grep load_json j/policies/strict.rego
 list.json
 strict.rego
@@ -1122,7 +1122,7 @@ approved := load_json("broken.json")
 - **`policies/list.json`**, the path from the context's root, worked.
 - **`list.json`**, next to the policy, is not found, and **the build says nothing about it**: the image is simply refused. A built-in function that fails makes the expression undefined, the rules that use `approved` never match, and `default allow := false` decides. Even the debug log has no line about the file:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --policy reset=true,filename=policies/relative.rego,log-level=debug j 2>&1 | grep -iE "load_json|list.json|failed opening" | head -n 3
 ```
 
@@ -1130,7 +1130,7 @@ $ docker buildx build --progress=plain --policy reset=true,filename=policies/rel
 
 `docker buildx policy eval` reads the same paths from the **current folder**, so it agrees with a build only when you run it from the context's root:
 
-```console
+```console runnable
 $ cd j && docker buildx policy eval docker-image://alpine:3.22 && echo allowed; cd policies && docker buildx policy eval -f strict docker-image://alpine:3.22
 allowed
 ERROR: policy denied
@@ -1153,7 +1153,7 @@ From `j/policies`, `policies/list.json` does not exist, and `eval` refused alpin
 
 ### How it reads a source
 
-```console
+```console runnable
 $ docker buildx policy eval --print .
 {
   "local": {
@@ -1186,7 +1186,7 @@ INFO: unresolved fields: image.checksum, image.env, image.hasProvenance, image.l
 
 Only `docker-image://`, `git://`, `http://` and `https://` are sources; anything else is taken as a local path. Any existing path, even the file `Dockerfile`, is `local://context`, and a missing one is an error: an image reference needs the `docker-image://` prefix. Without a tag, `latest` is added, as Docker does. `INFO: unresolved fields` goes to standard error, which is why the next commands hide it with `2>/dev/null`.
 
-```console
+```console runnable
 $ docker buildx policy eval --print docker-image://alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 INFO: unresolved fields: image.env, image.hasProvenance, image.labels, image.provenance, image.signatures, image.user, image.volumes, image.workingDir
 {
@@ -1249,7 +1249,7 @@ $ docker buildx policy eval --print docker-image://ghcr.io/org/team/app:2.1 2>/d
 - **`repo`** is `alpine` for Docker Hub's official images and the full name everywhere else. The docs' input reference writes `input.image.repo == "library/alpine"` in one example (from the docs); no image has that value. Compare `fullRepo`.
 - **Nothing was fetched**: `localhost:5000` has no registry running, and `--print` did not need one.
 
-```console
+```console runnable
 $ docker buildx policy eval --print --platform linux/arm/v7 docker-image://alpine:3.22 2>/dev/null
 {
   "image": {
@@ -1275,7 +1275,7 @@ $ docker buildx policy eval --print --platform windows/amd64 docker-image://alpi
 
 Downloads:
 
-```console
+```console runnable
 $ docker buildx policy eval --print "http://localhost:8000/app.txt?arch=arm64&tag=a&tag=b"
 INFO: unresolved fields: http.checksum
 {
@@ -1335,7 +1335,7 @@ WARNING: invalid fields: image.checksum, http.size
 
 Git:
 
-```console
+```console runnable
 $ docker buildx policy eval --print https://github.com/moby/buildkit.git#v0.26.1:docs
 INFO: unresolved fields: git.branch, git.checksum, git.commit, git.commitChecksum, git.isAnnotatedTag, git.isSHA256, git.ref, git.tag, git.tagName
 {
@@ -1385,7 +1385,7 @@ INFO: unresolved fields: git.branch, git.checksum, git.commit, git.commitChecksu
 
 The folder's `Dockerfile.rego` allows local inputs and alpine, with a message for other images:
 
-```console
+```console runnable
 $ docker buildx policy eval .; echo "exit=$?"
 exit=0
 $ docker buildx policy eval docker-image://alpine:3.22; echo "exit=$?"
@@ -1400,7 +1400,7 @@ exit=1
 
 Allowed: nothing printed, exit 0. Refused: `ERROR: policy denied:` with the messages joined by `; `, exit 1, or `ERROR: policy denied` alone when the policy gives no message.
 
-```console
+```console runnable
 $ cat app.Dockerfile.rego
 package docker
 
@@ -1443,7 +1443,7 @@ exit=0
 
 The folder for this part:
 
-```console
+```console runnable
 $ ls -R
 .:
 Dockerfile.rego
@@ -1488,7 +1488,7 @@ exit=0
 - **`PASS (allow=…, deny_msg=…)`**: the test rule was true. Buildx also evaluated `decision` with the test's input and prints what it gave.
 - **Only 3 tests ran.** `tests/registries_test.rego` was skipped: `PATH` is one folder, read without its subfolders. The docs' testing page says "The test runner discovers all `*_test.rego` files recursively" (from the docs); `LoadTestModules` skips every directory (from the source).
 
-```console
+```console runnable
 $ docker buildx policy test --run denied .; echo "exit=$?"
 test_busybox_denied: PASS (allow=false, deny_msg=docker.io/library/busybox is not an approved image)
 exit=0
@@ -1504,7 +1504,7 @@ exit=1
 
 The subfolder, and one file in it:
 
-```console
+```console runnable
 $ docker buildx policy test tests; echo "exit=$?"
 test_forgot_field: FAIL (allow=true)
 input:
@@ -1556,7 +1556,7 @@ exit=1
 
 The same with a `ref`, completed the same way:
 
-```console
+```console runnable
 $ cat tests/registries_test.rego; docker buildx policy test tests; echo "exit=$?"
 package docker
 
@@ -1589,7 +1589,7 @@ So read a FAIL this way: the test itself used exactly the object after `with inp
 
 `--filename` tests another policy, and compiles every test file in `PATH` against it:
 
-```console
+```console runnable
 $ docker buildx policy test --filename app.Dockerfile --run context .; echo "exit=$?"
 ERROR: compile: 1 error occurred: Dockerfile_test.rego:10: rego_type_error: undefined ref: result.deny_msg
 	result.deny_msg
@@ -1601,7 +1601,7 @@ exit=1
 
 `Dockerfile_test.rego` uses `deny_msg`, which `app.Dockerfile.rego` does not define, so nothing ran, not even the one test `--run` selected. Keep the tests of each policy in a folder of their own. An absolute `PATH` is refused, because the runner reads from the current folder:
 
-```console
+```console runnable
 $ mkdir -p /root/lab/empty && docker buildx policy test /root/lab/empty; echo "exit=$?"
 ERROR: stat /root/lab/empty: stat /root/lab/empty: invalid argument
 exit=1
@@ -1613,7 +1613,7 @@ Everything so far checks what the Dockerfile names: images, `ADD` downloads, Git
 
 A policy turns it on by returning `caps: {"exec.proxy": true}` from the caps request. BuildKit then runs every `RUN` step with an HTTP(S) proxy of its own and asks the policy about each request. The node's address is used for the lab server, because the proxy runs in a network namespace of its own where `localhost` is not the node:
 
-```console
+```console runnable
 $ ip -4 -o addr show eth0 | awk "{print \$4}"
 172.19.0.3/16
 $ cat Dockerfile Dockerfile.rego
@@ -1662,7 +1662,7 @@ $ docker buildx build --no-cache --progress=plain . 2>&1 | grep -E "^#1 |^#6 "
 
 The same Dockerfile without `caps`:
 
-```console
+```console runnable
 $ docker buildx build --no-cache --progress=plain . 2>&1 | grep -E "^#1 [0-9.]+ (checking|policy)|^#6 [0-9]"
 #1 0.000 checking policy for source local://dockerfile
 #1 0.001 policy decision for source local://dockerfile: ALLOW
@@ -1679,7 +1679,7 @@ $ docker buildx build --no-cache --progress=plain . 2>&1 | grep -E "^#1 [0-9.]+ 
 
 No check for either request, and both files arrived. How the step reaches the proxy:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 RUN env | grep -i _proxy= | sort; grep -A1 "buildkit proxy CA begin" /etc/ssl/certs/ca-certificates.crt; wget -qO- http://localhost:8000/app.txt; wget -qO- http://127.0.0.1:8000/app.txt; true
@@ -1709,7 +1709,7 @@ $ docker buildx build --no-cache --progress=plain . 2>&1 | grep -E "^#[67] [0-9]
 
 The CA and the variables exist only while a step runs:
 
-```console
+```console runnable
 $ cat Dockerfile.rego Dockerfile
 package docker
 
@@ -1731,7 +1731,7 @@ Two marker lines during the step, none in the image.
 
 `apk add` fetches its index and packages over HTTPS. A policy that allows only Alpine's CDN, for Alpine 3.22:
 
-```console
+```console runnable
 $ cat Dockerfile Dockerfile.rego
 FROM alpine:3.22
 RUN apk add --no-cache jq >/dev/null && jq --version
@@ -1776,7 +1776,7 @@ $ docker buildx build --no-cache --progress=plain . 2>&1 | grep -E "^#6 [0-9]"
 
 The source the proxy checks always carries the port: `https://dl-cdn.alpinelinux.org:443/…`, so `input.http.host` is `dl-cdn.alpinelinux.org:443`, while `proxy network requests` prints the URL without it. With the host written without the port:
 
-```console
+```console runnable
 $ grep host Dockerfile.rego; docker buildx build --no-cache --progress=plain . 2>&1 | grep -E "^#6 [0-9]|^ERROR" | head -n 6
 	input.http.host == "dl-cdn.alpinelinux.org"
 #6 0.083 WARNING: fetching https://dl-cdn.alpinelinux.org/alpine/v3.22/main: Permission denied
@@ -1791,7 +1791,7 @@ Every request was refused, and `apk` reported it as `Permission denied` for each
 
 `caps` accepts only known names:
 
-```console
+```console runnable
 $ cat Dockerfile.rego; docker buildx build . 2>&1 | grep ERROR
 package docker
 
@@ -1805,7 +1805,7 @@ On a BuildKit older than 0.31 the build fails with `network proxy requested by p
 
 Buildx embeds one more policy, `default.rego` (from the source). It is off unless the environment variable `BUILDX_DEFAULT_POLICY` is true; a comment in `policy/default.go` says "It is opt-in for now; a future release may flip the default to on" (from the source). It checks only images that Docker publishes and that a build may pull on its own: `docker/dockerfile` and `docker/dockerfile-upstream` (the frontend from a `# syntax` line), `docker/buildkit-syft-scanner` (the SBOM scanner) and `moby/buildkit`. For their tagged releases it requires a verified signature from Docker's GitHub Actions builder; an image by digest, and every other image, passes through to your policies.
 
-```console
+```console runnable
 $ BUILDX_DEFAULT_POLICY=1 docker buildx build --progress=plain . 2>&1 | grep -E "^#1 "
 #1 loading policies buildx_default_policy.rego
 #1 0.000 checking policy for source local://dockerfile

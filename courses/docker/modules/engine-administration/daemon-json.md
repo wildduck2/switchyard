@@ -41,7 +41,7 @@ The file is `/etc/docker/daemon.json` on Linux, and `~/.config/docker/daemon.jso
 
 The two combine, with one rule: **an option may be set in one place only.** Set it in both, even to the same value, and the daemon refuses to start:
 
-```console
+```console runnable
 $ dockerd --validate -H unix:///tmp/x.sock
 unable to configure the Docker daemon with file /etc/docker/daemon.json: the following directives are specified both as a flag and in the configuration file: hosts: (from flag: [unix:///tmp/x.sock], from file: [unix:///var/run/docker.sock])
 ```
@@ -50,7 +50,7 @@ On a systemd host this bites with `hosts`, because `docker.service` already pass
 
 Your sandbox node's file is short:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"]}
 ```
@@ -59,14 +59,14 @@ $ cat /etc/docker/daemon.json
 
 `dockerd --validate` reads the file, reports the first problem and exits, without touching the running daemon:
 
-```console
+```console runnable
 $ dockerd --validate --config-file /etc/docker/daemon.json
 configuration OK
 ```
 
 The three mistakes it catches most:
 
-```console
+```console runnable
 $ dockerd --validate --config-file typo.json
 unable to configure the Docker daemon with file typo.json: the following directives don't match any configuration option: debgu
 $ dockerd --validate --config-file number.json
@@ -95,7 +95,7 @@ placeholder: dockerd …
 
 Keys whose spelling differs from the flag by a letter are the sharp edge. Two settings for containerd sit beside each other in the documentation, and only one of them tolerates the obvious spelling:
 
-```console
+```console runnable
 $ cd /root/djv
 $ dockerd --validate --config-file /root/djv/plugin-singular.json
 unable to configure the Docker daemon with file /root/djv/plugin-singular.json: the following directives don't match any configuration option: containerd-plugin-namespace
@@ -109,7 +109,7 @@ configuration OK
 
 Some keys answer to both spellings, because the flag was registered as a named option with an alias:
 
-```console
+```console runnable
 $ dockerd --validate --config-file /root/djv/labels.json
 configuration OK
 $ dockerd --validate --config-file /root/djv/label-singular.json
@@ -124,7 +124,7 @@ configuration OK
 
 And some keys are never checked at all, because no flag corresponds to them:
 
-```console
+```console runnable
 $ dockerd --validate --config-file /root/djv/features.json
 configuration OK
 $ dockerd --validate --config-file /root/djv/minapi.json
@@ -137,7 +137,7 @@ configuration OK
 
 A key the daemon has stopped using is still a key it recognises:
 
-```console
+```console runnable
 $ dockerd --validate --config-file /root/djv/nondist.json
 configuration OK
 ```
@@ -146,7 +146,7 @@ configuration OK
 
 What it does catch, it catches completely, listing every offender rather than stopping at the first:
 
-```console
+```console runnable
 $ dockerd --validate --config-file /root/djv/nosuch.json
 unable to configure the Docker daemon with file /root/djv/nosuch.json: the following directives don't match any configuration option: nosuchkey
 $ dockerd --validate --config-file /root/djv/two.json
@@ -191,7 +191,7 @@ A reload applies a short list of options in place; everything else waits for a r
 | `sandbox-dockerd reload` | `sudo systemctl reload docker` |
 | `sandbox-dockerd restart` | `sudo systemctl restart docker` |
 
-```console
+```console runnable
 $ jq '. + {"labels": ["env=lab"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
 $ sandbox-dockerd reload
 $ sandbox-dockerd logs 2
@@ -205,7 +205,7 @@ Three details a reload hides. Each one is worth doing once, because none of them
 
 **Options outside the list are ignored without a word.** `log-opts` changed from `5m` to `77m`, then a reload:
 
-```console
+```console runnable
 $ sandbox-dockerd reload
 $ sandbox-dockerd logs 3
 time="…" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
@@ -217,7 +217,7 @@ $ docker inspect -f '{{json .HostConfig.LogConfig}}' lt
 
 A container started *after* the reload still gets `5m`. Only a restart moves it:
 
-```console
+```console runnable
 $ sandbox-dockerd restart
 $ docker run -d --name lt alpine:3.22 sleep 30 >/dev/null
 $ docker inspect -f '{{json .HostConfig.LogConfig}}' lt
@@ -228,7 +228,7 @@ The one useful thing the log does give you is the whole merged configuration on 
 
 **Deleting a key keeps its current value.** A file with no `debug` and no `labels` in it at all:
 
-```console
+```console runnable
 $ grep -cE 'debug|labels' /etc/docker/daemon.json
 0
 $ sandbox-dockerd reload
@@ -238,7 +238,7 @@ true [env=lab]
 
 Both are still set, from the file that no longer mentions them. A reload applies what the file says and does not undo what it stopped saying. Writing the values out works:
 
-```console
+```console runnable
 $ sandbox-dockerd reload                       # with "debug": false, "labels": []
 $ docker info -f '{{.Debug}} {{.Labels}}'
 false []
@@ -248,7 +248,7 @@ So does a restart with the file that merely omits them - `false []` - which is t
 
 **A broken file changes nothing, and says so only in the log.**
 
-```console
+```console runnable
 $ sandbox-dockerd reload; echo $?
 0
 $ sandbox-dockerd logs
@@ -262,7 +262,7 @@ running, pid 760057
 
 And the list is real: `registry-mirrors` is on it, so the same change through a reload takes effect at once.
 
-```console
+```console runnable
 $ docker info -f '{{json .RegistryConfig.Mirrors}}'
 ["http://mirror:5000/"]
 $ sandbox-dockerd reload                       # after adding a second mirror
@@ -287,7 +287,7 @@ explain: "Check `docker info` after a reload instead of trusting the log."
 
 A restart with a broken file fails, and after three failures within a minute systemd stops trying:
 
-```console
+```console runnable
 $ sudo systemctl restart docker
 Job for docker.service failed because the control process exited with error code.
 See "systemctl status docker.service" and "journalctl -xeu docker.service" for details.
@@ -295,7 +295,7 @@ See "systemctl status docker.service" and "journalctl -xeu docker.service" for d
 
 The sandbox does the same, and its log has the reason on its last line:
 
-```console
+```console runnable
 $ sandbox-dockerd restart
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 $ sandbox-dockerd logs 1
@@ -304,7 +304,7 @@ unable to configure the Docker daemon with file /etc/docker/daemon.json: the fol
 
 While the daemon is down, no container is running and every `docker` command fails on the socket that is no longer there:
 
-```console
+```console runnable
 $ docker ps
 failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
 ```

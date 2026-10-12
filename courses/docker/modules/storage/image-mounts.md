@@ -38,7 +38,7 @@ What the docs list it for:
 
 All output here is from Docker Engine 29.8.1 on the containerd image store:
 
-```console
+```console runnable
 $ docker info -f '{{.Driver}} {{json .DriverStatus}}'
 overlayfs [["driver-type","io.containerd.snapshotter.v1"]]
 ```
@@ -47,7 +47,7 @@ overlayfs [["driver-type","io.containerd.snapshotter.v1"]]
 
 The docs' first example, before `busybox:musl` is pulled:
 
-```console
+```console runnable
 $ docker run --mount type=image,source=busybox:musl,destination=/dbg alpine:3.22; echo "exit $?"
 Unable to find image 'alpine:3.22' locally
 3.22: Pulling from library/alpine
@@ -98,7 +98,7 @@ The CLI's retry (from the source, `cli/command/container/create.go` in the Docke
 
 `errdefs.IsNotFound(err)` is true for any image the daemon can't find, the mount's included, and the pull is always of `config.Image`. "Docker doesn't pull the source image automatically when you create the mount" (from the docs). Pull it first:
 
-```console
+```console runnable
 $ docker pull -q busybox:musl; docker run -d -it --name imgtest --mount type=image,source=busybox:musl,destination=/dbg alpine:3.22 >/dev/null; docker exec imgtest /dbg/bin/echo "hello from busybox"
 docker.io/library/busybox:musl
 hello from busybox
@@ -109,7 +109,7 @@ hello from busybox
 
 ### What the daemon records
 
-```console
+```console runnable
 $ docker inspect imgtest --format '{{ json .Mounts }}' | jq; docker inspect imgtest --format '{{ json .HostConfig.Mounts }}'
 [
   {
@@ -139,7 +139,7 @@ In `.HostConfig.Mounts`, what you asked for: `Type`, `Source: busybox:musl` and 
 
 Inside the container:
 
-```console
+```console runnable
 $ docker exec imgtest sh -c 'grep " /dbg " /proc/self/mountinfo | cut -d" " -f5,6,9; ls /dbg; touch /dbg/x'
 /dbg ro,relatime overlay
 bin
@@ -205,7 +205,7 @@ Where `Source` comes from (from the source, `daemon/volumes.go`):
 
 The name, worked out by hand and looked up:
 
-```console
+```console runnable
 $ ID=$(docker inspect -f '{{.Id}}' imgtest); K=$(printf '%s' "$ID-src=busybox:musl-dst=/dbg" | sha256sum | cut -d' ' -f1); echo $K; ctr -n moby snapshots ls | grep -E "^$K" | tr -s ' '; ctr -n moby snapshots ls | grep -E "^$ID" | tr -s ' ' | cut -c1-90
 6327508f47dffd84025c88dfc01d40eff28e9551cce012f63be93ded5b276133
 6327508f47dffd84025c88dfc01d40eff28e9551cce012f63be93ded5b276133 sha256:5ca1bf3d6c800f3d34354908da0bb2d3c3b4d2bfeaa73cd7dcb3d453e7bafc41 Active
@@ -217,7 +217,7 @@ ff48766bce5ad1bd9a75f97b7312298af8254dc096a562847429a202fef23daf-init sha256:9fd
 - **Its snapshot**: `Active`, with `sha256:5ca1bf3d…` as its parent.
 - **The container's own**: `ff48766b…` and `ff48766b…-init`, whose parent `sha256:9fd9b324…` is `alpine:3.22`'s layer.
 
-```console
+```console runnable
 $ docker image inspect -f '{{.RootFS.Layers}}' busybox:musl
 [sha256:5ca1bf3d6c800f3d34354908da0bb2d3c3b4d2bfeaa73cd7dcb3d453e7bafc41]
 ```
@@ -226,7 +226,7 @@ $ docker image inspect -f '{{.RootFS.Layers}}' busybox:musl
 
 ### Read-only, and only with `--mount`
 
-```console
+```console runnable
 $ docker run --rm --mount type=image,source=busybox:musl,target=/dbg,readonly=false alpine:3.22 touch /dbg/x; docker run --rm -v busybox:musl:/dbg alpine:3.22 true
 touch: /dbg/x: Read-only file system
 docker: Error response from daemon: invalid mode: /dbg
@@ -241,7 +241,7 @@ Run 'docker run --help' for more information
 
 `image-subpath` mounts a path inside the image instead of its root:
 
-```console
+```console runnable
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=bin alpine:3.22 sh -c 'ls /tools | head -3; ls /tools | wc -l'
 [
 [[
@@ -252,7 +252,7 @@ acpid
 - **`[`**, **`[[`**, **`acpid`**: the first names in BusyBox's `bin`, now at `/tools`.
 - **`406`** entries.
 
-```console
+```console runnable
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=/bin alpine:3.22 true; docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=nope alpine:3.22 true
 docker: Error response from daemon: invalid mount config for type "image": subpath must be a relative path within the volume
 
@@ -267,7 +267,7 @@ Run 'docker run --help' for more information
 
 A subpath can name a file:
 
-```console
+```console runnable
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/tools,image-subpath=bin/ls alpine:3.22 sh -c 'ls -l /tools; /tools --help 2>&1 | head -1'
 -rwxr-xr-x  405 root     root       1378528 May 13 02:21 /tools
 tools: applet not found
@@ -282,7 +282,7 @@ tools: applet not found
 
 (from the docs). Over `/bin`, then a safer path:
 
-```console
+```console runnable
 $ docker run --rm --mount type=image,source=busybox:musl,destination=/bin alpine:3.22 sh -c 'ls /bin | head -2'; docker run --rm --mount type=image,source=nginx:alpine,target=/nginx alpine:3.22 ls /nginx/usr/share/nginx/html
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "sh": executable file not found in $PATH
 
@@ -300,7 +300,7 @@ index.html
 
 An image can hold data and nothing else. A website, as an image of its own:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t site:1 . | cut -c1-19; docker image ls site; docker image inspect -f '{{json .Config.Cmd}} {{.Os}}/{{.Architecture}} {{len .RootFS.Layers}}' site:1
 FROM scratch
 COPY site/ /
@@ -315,7 +315,7 @@ null linux/arm64 1
 - **`11kB`** on disk, **`2.77kB`** of blobs.
 - **`null linux/arm64 1`**: no command, the build's platform, one layer.
 
-```console
+```console runnable
 $ docker run --rm site:1
 docker: Error response from daemon: no command specified
 
@@ -324,7 +324,7 @@ Run 'docker run --help' for more information
 
 **`no command specified`**: it can't run. It doesn't have to:
 
-```console
+```console runnable
 $ docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/usr/share/nginx/html nginx:alpine >/dev/null; sleep 1; wget -qO- localhost:8080
 <h1>v1</h1>
 ```
@@ -336,7 +336,7 @@ A stock `nginx:alpine`, with `site:1` mounted over its web root, serves **`<h1>v
 
 The site and the server change separately: a new page is a new `site` image, with its own digest, through any registry, cache or signature check, and nginx stays the stock image.
 
-```console
+```console runnable
 $ docker image rm site:1; docker image prune -af | tail -1; docker image ls site -q
 Error response from daemon: conflict: unable to delete site:1 (must be forced) - container 5c7a8cca9ebb is using its referenced image 9292b51c1d9c
 Total reclaimed space: 8.967MB
@@ -349,7 +349,7 @@ Total reclaimed space: 8.967MB
 
 `site/index.html` now says `v2`. Build it as `site:1` again, and restart `web`:
 
-```console
+```console runnable
 $ docker build -q -t site:1 . | cut -c1-19; docker restart -t 0 web >/dev/null; sleep 1; wget -qO- localhost:8080; docker inspect web -f '{{range .Mounts}}{{.Name}}{{end}}'; docker image ls site
 sha256:1048f6d52f80
 <h1>v1</h1>
@@ -362,7 +362,7 @@ site:1   1048f6d52f80         11kB         2.77kB
 - **`<h1>v1</h1>`**: the restart mounted the same snapshot as before. The mount was resolved once, when `web` was created.
 - **`site:1`**: the name in `.Mounts` hasn't changed, though it names another image now.
 
-```console
+```console runnable
 $ docker rm -f web >/dev/null; docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/usr/share/nginx/html nginx:alpine >/dev/null; sleep 1; wget -qO- localhost:8080; docker image ls site
 <h1>v2</h1>
 IMAGE    ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -392,7 +392,7 @@ explain: "Remove web and run it again, or better, tag the new build site:2 and r
 
 The same site, from the start, and the two ways to remove an image:
 
-```console
+```console runnable
 $ docker image ls site; docker ps --format '{{.Names}} {{.Image}}'; docker image rm site:1
 IMAGE    ID             DISK USAGE   CONTENT SIZE   EXTRA
 site:1   b7da3713d2ff         11kB         2.77kB
@@ -403,7 +403,7 @@ Error response from daemon: conflict: unable to delete site:1 (must be forced) -
 - **`web nginx:alpine`**: the container's own image is `nginx:alpine`; `site:1` is only mounted.
 - **`conflict: … container b1567c5bf023 is using its referenced image b7da3713d2ff`**: `image rm` refuses.
 
-```console
+```console runnable
 $ docker image prune -af | grep -vE 'alpine|busybox' | cut -c1-90; docker image ls site -q | wc -l
 Deleted Images:
 deleted: sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
@@ -478,7 +478,7 @@ Why the two disagree. `image rm` checks every container's mounts (from the sourc
 
 What the running container makes of it:
 
-```console
+```console runnable
 $ docker restart -t 0 web >/dev/null; for i in 1 2 3 4; do wget -qO- localhost:8080 2>/dev/null && break; sleep 0.5; done; docker inspect web -f '{{range .Mounts}}{{.Name}}{{end}}'
 <h1>v1</h1>
 site:1
@@ -487,7 +487,7 @@ site:1
 - **`<h1>v1</h1>`** after a restart: the mount's snapshot and the layers under it are still there.
 - **`site:1`**: `.Mounts` still names it.
 
-```console
+```console runnable
 $ docker rm -f web >/dev/null; docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/usr/share/nginx/html nginx:alpine; echo "exit $?"
 Unable to find image 'nginx:alpine' locally
 alpine: Pulling from library/nginx
@@ -510,14 +510,14 @@ exit 125
 
 `traefik/whoami` is a single Go program on an empty base, with no shell. An image mount brings one in:
 
-```console
+```console runnable
 $ docker run -d --name who --mount type=image,source=busybox:1.37-musl,target=/tools traefik/whoami:v1.11 >/dev/null; docker exec who sh
 OCI runtime exec failed: exec failed: unable to start container process: exec: "sh": executable file not found in $PATH
 ```
 
 - **`exec: "sh": executable file not found in $PATH`**: there is no `sh` in `whoami`'s image.
 
-```console
+```console runnable
 $ docker exec -e PATH=/tools/bin who sh -c 'ls /; ps -o pid,comm | head -3'
 dev
 etc
@@ -537,7 +537,7 @@ PID   COMMAND
 
 `busybox:1.37-musl` works because its BusyBox is linked statically: it needs nothing from the container. The `glibc` variant:
 
-```console
+```console runnable
 $ docker run -d --name who2 --mount type=image,source=busybox:1.37-glibc,target=/tools traefik/whoami:v1.11 >/dev/null; docker exec who2 /tools/bin/sh; echo "exit $?"
 exec /tools/bin/sh: no such file or directory
 exit 255
@@ -545,7 +545,7 @@ exit 255
 
 - **`exec /tools/bin/sh: no such file or directory`**, **`exit 255`**: the file is there, as the next command shows; what is missing is something it needs.
 
-```console
+```console runnable
 $ S=$(docker inspect -f '{{range .Mounts}}{{.Source}}{{end}}' who2); ls -l $S/bin/sh | sed "s|$S|<mount>|"; ls $S/lib | head -3; docker run --rm --mount type=image,source=busybox:1.37-glibc,target=/g busybox:latest sh -c 'strings /g/bin/sh | grep -m1 ld-'; docker exec -e PATH=/tools/bin who ls /lib
 -rwxr-xr-x  406 root     root       1119808 Sep 26  2024 <mount>/bin/sh
 ld-linux-aarch64.so.1
@@ -566,7 +566,7 @@ ls: /lib: No such file or directory
 
 The long syntax of `volumes:`, with `type: image`, and `image.subpath` for a folder:
 
-```console
+```console runnable
 $ docker compose version; cat compose.yaml; docker image ls busybox:1.37-musl -q | wc -l; docker compose --progress quiet up -d; echo "exit $?"; docker image ls busybox:1.37-musl -q | wc -l; docker exec app-app-1 /tools/echo from the image
 Docker Compose version v5.5.1
 services:
@@ -589,7 +589,7 @@ from the image
 - **`0`**, then **`1`**: `busybox:1.37-musl` was not on the node; `docker compose up` pulled it, as it pulls the services' images. `docker run` doesn't.
 - **`exit 0`**, and **`from the image`**: `/tools/echo` is BusyBox's `bin/echo`.
 
-```console
+```console runnable
 $ docker compose config | sed -n '/volumes:/,/networks:/p'
     volumes:
       - type: image

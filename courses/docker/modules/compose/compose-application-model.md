@@ -55,7 +55,7 @@ services:
       - "8110:80"
 ```
 
-```console
+```console runnable
 $ cd /root/lab/m08/hello
 $ docker compose up -d
  Network hello_default Created
@@ -74,7 +74,7 @@ hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       2 seconds ago 
 
 `docker compose config` prints the file back after defaults, variables and short forms have been worked out. It starts nothing, so it is the first thing to run when a file does not do what you expected:
 
-```console
+```console runnable
 $ docker compose config
 name: hello
 services:
@@ -101,14 +101,14 @@ The file had five lines in it. Two things appeared that nobody wrote:
 
 `up -d` creates what is missing, changes what has changed, and leaves the rest alone. Running it a second time on an unchanged file does almost nothing, and says so:
 
-```console
+```console runnable
 $ docker compose up -d
  Container hello-web-1 Running
 ```
 
 Add `environment: {GREETING: hello}` to the service and run the same command. A container's environment cannot be changed after it is created, so this one cannot be reused:
 
-```console
+```console runnable
 $ docker compose up -d
  Container hello-web-1 Recreate
  Container hello-web-1 Recreated
@@ -135,7 +135,7 @@ Everything Compose creates belongs to a **project**. The project name prefixes e
 
 Four places can set it, and they are tried in this order: the `-p` flag, then `COMPOSE_PROJECT_NAME`, then the `name:` key in the file, then the name of the folder. The same service, started four ways:
 
-```console
+```console runnable
 $ docker compose up -d
  Container shop-web-1 Started
 $ docker compose ps --format '{{.Name}}'
@@ -144,7 +144,7 @@ shop-web-1
 
 No `name:` key, so the folder `/root/lab/m08/shop` named it. Set the environment variable and the folder stops mattering:
 
-```console
+```console runnable
 $ COMPOSE_PROJECT_NAME=fromenv docker compose up -d
  Container fromenv-web-1 Started
 $ COMPOSE_PROJECT_NAME=fromenv docker compose ps --format '{{.Name}}'
@@ -153,14 +153,14 @@ fromenv-web-1
 
 Now add `name: fromfile` to the file and keep the variable set. The variable still wins:
 
-```console
+```console runnable
 $ COMPOSE_PROJECT_NAME=fromenv docker compose up -d
  Container fromenv-web-1 Started
 ```
 
 Which is worth knowing, because it is the opposite of the usual rule that the file is the truth. A `name:` key makes the project predictable wherever the file is checked out, but it does not defend against an exported variable. `-p` beats both:
 
-```console
+```console runnable
 $ COMPOSE_PROJECT_NAME=fromenv docker compose -p fromflag up -d
  Container fromflag-web-1 Started
 ```
@@ -169,7 +169,7 @@ Note also that every command after `up` needs the same answer. `docker compose p
 
 The name is not free-form, since it becomes part of container, network and volume names:
 
-```console
+```console runnable
 $ docker compose -p Shop_Front up -d
 invalid project name "Shop_Front": must consist only of lowercase alphanumeric characters, hyphens, and underscores as well as start with a letter or number
 ```
@@ -178,7 +178,7 @@ invalid project name "Shop_Front": must consist only of lowercase alphanumeric c
 
 A project is not a thing the daemon knows about. It is a set of labels Compose writes on everything it creates, and reads back to work out what belongs to what:
 
-```console
+```console runnable
 $ docker inspect -f '{{range $k, $v := .Config.Labels}}{{$k}}={{$v}}{{println}}{{end}}' hello-web-1
 com.docker.compose.config-hash=13b7714de09f02e1d362de36afa25487b3b209f63533b12fb0063696e1a44fbe
 com.docker.compose.container-number=1
@@ -202,7 +202,7 @@ maintainer=NGINX Docker Maintainers <docker-maint@nginx.com>
 
 Anything you can filter on, you can find:
 
-```console
+```console runnable
 $ docker ps --filter label=com.docker.compose.project=shop --format '{{.Names}}\t{{.Image}}'
 shop-cache-1	redis:alpine
 shop-web-1	nginx:alpine
@@ -236,7 +236,7 @@ explain: The order is `-p`, then `COMPOSE_PROJECT_NAME`, then `name:`, then the 
 
 `docker compose` looks for `compose.yaml` in the current folder, then in each parent folder, which is why it works from anywhere inside a project:
 
-```console
+```console runnable
 $ pwd
 /root/lab/m08/hello/src/deep
 $ docker compose ps
@@ -246,7 +246,7 @@ hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       1 second ago  
 
 The older name `docker-compose.yml` still works. If both are present, Compose says which one it took rather than guessing silently:
 
-```console
+```console runnable
 $ docker compose config
 time="2026-10-08T11:24:45Z" level=warning msg="Found multiple config files with supported names: /root/lab/m08/both/compose.yaml, /root/lab/m08/both/docker-compose.yml"
 time="2026-10-08T11:24:45Z" level=warning msg="Using /root/lab/m08/both/compose.yaml"
@@ -268,7 +268,7 @@ name: fromcomposeyaml
 
 `docker compose ls` is the one command that does not need to be run inside a project, because the labels already say where each one came from:
 
-```console
+```console runnable
 $ docker compose ls
 NAME                STATUS              CONFIG FILES
 hello               running(1)          /root/lab/m08/hello/compose.yaml
@@ -277,7 +277,7 @@ shop                running(2)          /root/lab/m08/shop/compose.yaml
 
 `running(2)` is the number of containers, not services — a scaled service counts once per replica. Stopped projects are hidden unless asked for, which is how a project you forgot about goes unnoticed:
 
-```console
+```console runnable
 $ docker compose stop
 $ docker compose ls --all
 NAME                STATUS              CONFIG FILES
@@ -287,7 +287,7 @@ shop                exited(2)           /root/lab/m08/shop/compose.yaml
 
 `logs` prefixes every line with the service it came from, so one command can follow a whole application:
 
-```console
+```console runnable
 $ docker compose logs web
 web-1  | 2026/10/08 11:24:42 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1048576:1048576
 web-1  | 2026/10/08 11:24:42 [notice] 1#1: start worker processes
@@ -313,7 +313,7 @@ explain: Containers and networks are removed. Data in named volumes is kept.
 
 ## From docker run to Compose
 
-```sh
+```sh runnable
 docker network create shop
 docker run -d --name web --network shop -p 8080:80 nginx:alpine
 docker run -d --name cache --network shop -v cache-data:/data redis:alpine

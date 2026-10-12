@@ -55,7 +55,7 @@ Everything below ran on Docker Engine 29.8.1 with Buildx v0.37.1 and the embedde
 
 A variable written before a command applies to that command only. `export` sets it for every later command in the shell:
 
-```console
+```console runnable
 $ BUILDKIT_PROGRESS=plain docker build .
 $ export BUILDKIT_PROGRESS=plain
 $ docker build .
@@ -90,7 +90,7 @@ Many of these variables are Booleans:
 
 `ParseBool` "accepts 1, t, T, TRUE, true, True, 0, f, F, FALSE, false, False. Any other value returns an error" (from the Go docs). Buildx does not report that error. It ignores the variable, so the default applies. Here is `BUILDX_NO_DEFAULT_LOAD`, which stops a build from loading its image into the image store, set to eight values:
 
-```console
+```console runnable
 $ for v in 1 T true TRUE yes on 0 F; do BUILDX_NO_DEFAULT_LOAD=$v docker buildx build -q -t bool:$v . >/dev/null 2>&1; printf "%s: " "$v"; docker image inspect bool:$v >/dev/null 2>&1 && echo loaded || echo "not loaded"; done
 1: not loaded
 T: not loaded
@@ -127,7 +127,7 @@ RUN echo step two
 
 That list is right for the flag. For the variable, two values behave differently. Each command below is followed by `echo "exit=$?"`, which prints its exit status:
 
-```console
+```console runnable
 $ BUILDKIT_PROGRESS=quiet docker build --no-cache -t quiet:1 .; echo "exit=$?"
 exit=0
 $ docker build --progress=quiet --no-cache -t quiet:2 .; echo "exit=$?"
@@ -175,14 +175,14 @@ So a script that needs only the image ID should use `-q`. Setting the variable t
 
 `-q` cannot be combined with any other progress mode:
 
-```console
+```console runnable
 $ docker build -q --progress=plain .
 ERROR: progress=plain and quiet cannot be used together
 ```
 
 `tty` needs a terminal. Into a pipe it fails, while the default `auto` falls back to `plain`:
 
-```console
+```console runnable
 $ docker build --progress=tty --no-cache . 2>&1 | cat
 ERROR: failed to get console: provided file is not a console
 $ docker build --no-cache . 2>&1 | head -3
@@ -193,7 +193,7 @@ $ docker build --no-cache . 2>&1 | head -3
 
 Because the variable applies only when the flag is `auto`, **a flag always beats the variable**. Here the variable says `quiet` and the flag says `plain`, and the output is plain:
 
-```console
+```console runnable
 $ BUILDKIT_PROGRESS=quiet docker build --no-cache --progress=plain . 2>&1 | head -3
 #0 building with "default" instance using docker driver
 
@@ -202,7 +202,7 @@ $ BUILDKIT_PROGRESS=quiet docker build --no-cache --progress=plain . 2>&1 | head
 
 The help lists the values the flag takes. The `grep -A1` below cuts the list after its first line:
 
-```console
+```console runnable
 $ docker buildx build --help | grep -A1 -e '--progress'
       --progress string               Set type of progress output
                                       ("auto", "none",  "plain", "quiet",
@@ -210,7 +210,7 @@ $ docker buildx build --help | grep -A1 -e '--progress'
 
 `rawjson` prints one JSON object per line: `vertexes` describe steps, `statuses` report transfers, and `logs` carry a step's output:
 
-```console
+```console runnable
 $ BUILDKIT_PROGRESS=rawjson docker build --no-cache . 2>&1 | head -3 | cut -c1-240
 {"vertexes":[{"digest":"sha256:022fc64682af4a24b1f80d9d22aa070aac9b8f7f0a6cf010f46c787c2e58c15d","name":"[internal] load build definition from Dockerfile"}]}
 {"vertexes":[{"digest":"sha256:022fc64682af4a24b1f80d9d22aa070aac9b8f7f0a6cf010f46c787c2e58c15d","name":"[internal] load build definition from Dockerfile","started":"2026-09-29T15:56:49.351994177Z","completed":"2026-09-29T15:56:49.352012302
@@ -250,7 +250,7 @@ RUN echo about to fail; exit 3
 
 `grep -a -o` then cuts out every color code, an escape character followed by `[…m`, and counts each kind. `cat -v` shows the escape character as `^[`:
 
-```console
+```console runnable
 $ script -qec 'docker build --progress=tty --no-cache -f Dockerfile.fail .' /dev/null < /dev/null > tty-default.txt
 $ grep -a -o "$(printf '\033')\[[0-9;]*m" tty-default.txt | sort | uniq -c | cat -v
      15 ^[[0m
@@ -262,7 +262,7 @@ $ grep -a -o "$(printf '\033')\[[0-9;]*m" tty-default.txt | sort | uniq -c | cat
 
 Now with custom colors:
 
-```console
+```console runnable
 $ script -qec 'BUILDKIT_COLORS="error=yellow:cancel=blue:warning=white:run=123,20,245" docker build --progress=tty --no-cache -f Dockerfile.fail .' /dev/null < /dev/null > tty-colors.txt
 $ grep -a -o "$(printf '\033')\[[0-9;]*m" tty-colors.txt | sort | uniq -c | cat -v
      23 ^[[0m
@@ -279,7 +279,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c echo about to fail;
 
 The docs say a color value "can be any valid RGB hex code". That is not what the code accepts. A color is one of the names in BuildKit's list (`default`, `black`, `blue`, `cyan`, `green`, `magenta`, `red`, `white`, `yellow`, and `light-` in front of any of the last eight), or **three decimal numbers from 0 to 255** separated by commas (from the source). A hex code is rejected:
 
-```console
+```console runnable
 $ script -qec 'BUILDKIT_COLORS="run=#7b14f5" docker build --progress=tty --no-cache -f Dockerfile.fail .' /dev/null < /dev/null > tty-hex.txt
 $ sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' tty-hex.txt | tr '\r' '\n' | grep -a WARN | sort -u
 WARN[0000] Unknown color value found in BUILDKIT_COLORS: run=#7b14f5  error="colors must be a name from the pre-defined list or a valid 3-part RGB value"
@@ -287,7 +287,7 @@ WARN[0000] Unknown color value found in BUILDKIT_COLORS: run=#7b14f5  error="col
 
 The `sed` removes the escape codes and `tr` turns carriage returns into newlines, so `grep` can find the warning. A wrong name or an unknown key gets a warning too, and the rest of the value still applies:
 
-```console
+```console runnable
 $ script -qec 'BUILDKIT_COLORS="run=purple:oops=red" docker build --progress=tty --no-cache -f Dockerfile.fail .' /dev/null < /dev/null > tty-bad.txt
 $ grep -a -o "$(printf '\033')\[[0-9;]*m" tty-bad.txt | sort | uniq -c | cat -v
      25 ^[[0m
@@ -303,7 +303,7 @@ WARN[0000] Unknown key found in BUILDKIT_COLORS (expected: run, cancel, error, o
 
 "Setting `NO_COLOR` to anything turns off colorized output" (from the docs). The code checks for a non-empty value and returns before any color is set (from the source). No color codes remain:
 
-```console
+```console runnable
 $ script -qec 'NO_COLOR=1 docker build --progress=tty --no-cache -f Dockerfile.fail .' /dev/null < /dev/null > tty-nocolor.txt
 $ grep -a -c -e "$(printf '\033')\[3[0-9]m" -e "$(printf '\033')\[38;" tty-nocolor.txt
 0
@@ -324,7 +324,7 @@ RUN for i in 1 2 3 4 5 6 7 8 9 10; do echo line $i; sleep 0.3; done
 
 The TTY display redraws its frame many times. Each frame starts by hiding the cursor with the escape code `ESC[?25l`. This small script splits the recording at that code, strips the other codes, and prints the step's line and its log lines from the last frame that had any:
 
-```console
+```console runnable
 $ cat lastframe.py
 import re, sys
 data = open(sys.argv[1], 'rb').read().decode('utf-8', 'replace')
@@ -339,7 +339,7 @@ print('\n'.join(last or []))
 
 `stty rows 40 cols 100` gives the pseudo-terminal 40 rows, so the terminal has room for more lines:
 
-```console
+```console runnable
 $ script -qec 'stty rows 40 cols 100; BUILDKIT_TTY_LOG_LINES=3 docker build --progress=tty --no-cache -f Dockerfile.lines .' /dev/null < /dev/null > tty-3.txt
 $ python3 lastframe.py tty-3.txt
  => [2/2] RUN for i in 1 2 3 4 5 6 7 8 9 10; do echo line $i; sleep 0.3; done                  3.1s
@@ -371,7 +371,7 @@ $ python3 lastframe.py tty-default.txt
 
 `3`, `8` and the default all show **six** lines. Larger values do change it, with a 30-line step (`Dockerfile.long`) and a 60-row terminal. The `sed` drops the step's timer:
 
-```console
+```console runnable
 $ cat Dockerfile.long
 FROM alpine:3.22
 RUN for i in $(seq 1 30); do echo line $i; sleep 0.2; done
@@ -465,7 +465,7 @@ Both variables above change what the display shows. This one changes what the **
 it is the one variable in this lesson the client does not read at all. Setting it in front of
 `docker build` does nothing - the same 400-line step, twice:
 
-```console
+```console runnable
 $ docker build --no-cache --progress=plain -t slog:a . 2>&1 | grep -c '^#5 '
 402
 $ BUILDKIT_STEP_LOG_MAX_SIZE=1024 docker build --no-cache --progress=plain -t slog:b . 2>&1 | grep -c '^#5 '
@@ -476,7 +476,7 @@ No clip, no warning, no sign the variable was read, because it belongs to BuildK
 Buildx. To see it work it has to be in the environment of a **buildkitd**, which the `remote`
 driver makes easy - one daemon with the cap, one without:
 
-```console
+```console runnable
 $ docker run -d --name bk1 --privileged -e BUILDKIT_STEP_LOG_MAX_SIZE=1024 \
     -p 127.0.0.1:1251:1251 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1251
 $ docker run -d --name bk2 --privileged \
@@ -487,7 +487,7 @@ $ docker buildx create --name r2 --driver remote tcp://127.0.0.1:1252
 
 The capped daemon prints the step and then stops printing it:
 
-```console
+```console runnable
 $ docker buildx --builder r1 build --no-cache --progress=plain -t slog:c .
 #5 [2/2] RUN for i in $(seq 1 400); do echo "line $i padded out to make this log big enough to clip"; done
 #5 0.034 line 1 padded out to make this log big enough to clip
@@ -512,7 +512,7 @@ Three things in that tail are worth naming:
 
 The uncapped daemon, given the identical Dockerfile, prints all 400:
 
-```console
+```console runnable
 $ docker buildx --builder r2 build --no-cache --progress=plain -t slog:d . 2>&1 | grep -c '^#5 '
 402
 ```
@@ -520,7 +520,7 @@ $ docker buildx --builder r2 build --no-cache --progress=plain -t slog:d . 2>&1 
 And this is not a display filter. The log is never stored, so it is missing from the build record
 too, with the clip message sitting in it exactly as the build printed it:
 
-```console
+```console runnable
 $ docker buildx --builder r1 history logs ^0 | tail -2
 #5 0.034 [output clipped, log limit 1KiB reached]
 #5 DONE 0.0s
@@ -539,7 +539,7 @@ raising it on the daemon is the fix, not re-running the build with a flag.
 
 A `remote` builder is a BuildKit daemon that Buildx does not start or manage; it only connects to it. To have one, this run starts BuildKit in a container:
 
-```console
+```console runnable
 $ docker run -d --name remote-bk --privileged -p 127.0.0.1:1234:1234 moby/buildkit:buildx-stable-1 --addr tcp://0.0.0.0:1234 >/dev/null
 ```
 
@@ -550,7 +550,7 @@ $ docker run -d --name remote-bk --privileged -p 127.0.0.1:1234:1234 moby/buildk
 
 Now the builder, with the address in the variable:
 
-```console
+```console runnable
 $ BUILDKIT_HOST=tcp://127.0.0.1:1234 docker buildx create --name=remote --driver=remote
 remote
 $ docker buildx inspect --bootstrap remote | grep -E '^(Name|Driver|Endpoint|Status|BuildKit version)'
@@ -566,7 +566,7 @@ BuildKit version: v0.32.2
 
 "If you specify both the `BUILDKIT_HOST` environment variable and a positional argument, the argument takes priority" (from the docs). Here the variable points at port 9, where nothing listens, and the argument at the real daemon:
 
-```console
+```console runnable
 $ BUILDKIT_HOST=tcp://127.0.0.1:9 docker buildx create --name=remote2 --driver=remote tcp://127.0.0.1:1234
 remote2
 $ docker buildx inspect remote2 | grep Endpoint
@@ -575,14 +575,14 @@ Endpoint:         tcp://127.0.0.1:1234
 
 With neither, `create` fails:
 
-```console
+```console runnable
 $ env -u BUILDKIT_HOST docker buildx create --name=remote3 --driver=remote
 ERROR: no remote endpoint provided
 ```
 
 `env -u NAME` runs the command with that variable removed. A build on the remote builder works, and ends with a warning:
 
-```console
+```console runnable
 $ docker buildx build --builder remote --no-cache . 2>&1 | tail -2
 #6 DONE 0.0s
 WARNING: No output specified with remote driver. Build result will only remain in the build cache. To push result image into registry use --push or to load image into docker use --load
@@ -597,7 +597,7 @@ The warning means what it says: a remote BuildKit has no image store of its own 
 
 "Overrides the configured builder instance. Same as the `docker buildx --builder` CLI flag." (from the docs)
 
-```console
+```console runnable
 $ docker buildx create --name second --driver docker-container
 second
 $ BUILDX_BUILDER=second docker buildx inspect | head -3
@@ -613,7 +613,7 @@ Driver:        docker
 
 The variable does not change the saved default. `buildx ls` still marks `default` with `*`:
 
-```console
+```console runnable
 $ BUILDX_BUILDER=second docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT                   STATUS     BUILDKIT   PLATFORMS
 second        docker-container                                        
@@ -635,7 +635,7 @@ WARNING: No output specified with docker-container driver. Build result will onl
 
 The default directory holds this:
 
-```console
+```console runnable
 $ ls ~/.docker/buildx ~/.docker/buildx/instances
 /root/.docker/buildx:
 activity
@@ -658,7 +658,7 @@ $ cat ~/.docker/buildx/instances/second | jq -c "{Name, Driver, Nodes: [.Nodes[]
 
 Point the variable at an empty directory and the builders you created disappear from view:
 
-```console
+```console runnable
 $ BUILDX_CONFIG=/root/lab/bt/buildx-state docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker                                 
@@ -701,7 +701,7 @@ explain: "The lookup order is `$BUILDX_CONFIG`, then `$DOCKER_CONFIG/buildx`, th
 
 "Enables experimental build features" (from the docs). The difference shows in the help:
 
-```console
+```console runnable
 $ docker buildx --help > h0.txt; BUILDX_EXPERIMENTAL=1 docker buildx --help > h1.txt; diff h0.txt h1.txt
 --- h0.txt
 +++ h1.txt
@@ -728,7 +728,7 @@ A `+` line is only in the second file and a `-` line only in the first. With the
 
 Each writes a Go `pprof` profile of the Buildx client to the path you give:
 
-```console
+```console runnable
 $ BUILDX_CPU_PROFILE=/root/lab/bt/cpu.prof BUILDX_MEM_PROFILE=/root/lab/bt/mem.prof docker buildx build -q --no-cache .
 sha256:cb510b805a3fcb60c9940ff1b56f379943741908829f5206ba0b7370ff248163
 $ ls -l /root/lab/bt/*.prof | awk '{print $5, $9}'
@@ -752,7 +752,7 @@ The Inspecting and debugging builds lesson of this module shows where a build sp
 
 "When you build an image using the `docker` driver, the image is automatically loaded to the image store when the build finishes. Set `BUILDX_NO_DEFAULT_LOAD` to disable automatic loading" (from the docs):
 
-```console
+```console runnable
 $ BUILDX_NO_DEFAULT_LOAD=1 docker buildx build --no-cache -t noload:1 . 2>&1 | tail -4
 
 #6 [3/3] RUN echo step two
@@ -773,7 +773,7 @@ The build ran, but its output ends after the last step: there is no `exporting t
 
 To compare them, one image is pushed four ways to a local registry at `localhost:5000`. Three use a `docker-container` builder, created with `--driver-opt network=host` so that its container shares the machine's network and can reach `localhost:5000`. The fourth uses the default `docker` driver:
 
-```console
+```console runnable
 $ docker buildx create --name attest --driver docker-container --driver-opt network=host
 attest
 $ docker buildx build -q --builder attest -f build/Dockerfile -t localhost:5000/bt/att:default --push .
@@ -788,7 +788,7 @@ sha256:d83215cc0579edefc836733510ca5aa8ba26289db89ac669a0d5e4a73585a919
 
 `crane manifest` fetches what the registry stores under a tag. The `jq` filter prints its media type, and for an index the platform and the `vnd.docker.reference.type` annotation of each entry:
 
-```console
+```console runnable
 $ crane manifest --insecure localhost:5000/bt/att:default | jq -c '{mediaType, manifests: [.manifests[]? | {platform: (.platform.os + "/" + .platform.architecture), type: .annotations."vnd.docker.reference.type"}]}'
 {"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"platform":"linux/arm64","type":null},{"platform":"unknown/unknown","type":"attestation-manifest"}]}
 $ crane manifest --insecure localhost:5000/bt/att:legacy | jq -c '{mediaType, manifests: [.manifests[]? | {platform: (.platform.os + "/" + .platform.architecture), type: .annotations."vnd.docker.reference.type"}]}'
@@ -804,7 +804,7 @@ $ crane manifest --insecure localhost:5000/bt/att:engine | jq -c '{mediaType, ma
 
 The index entry says which image the attestation describes:
 
-```console
+```console runnable
 $ crane manifest --insecure localhost:5000/bt/att:default | jq -c '[.manifests[] | {digest: .digest[0:19], platform: .platform.architecture, annotations}]'
 [{"digest":"sha256:60fb490cb84d","platform":"arm64","annotations":null},{"digest":"sha256:cef02a4a829a","platform":"unknown","annotations":{"vnd.docker.reference.digest":"sha256:60fb490cb84d87eb26202c747876a98e8254beaa01fd300cca2657a59379f771","vnd.docker.reference.type":"attestation-manifest"}}]
 ```
@@ -813,7 +813,7 @@ $ crane manifest --insecure localhost:5000/bt/att:default | jq -c '[.manifests[]
 
 The difference between `default` and `legacy` is inside the attestation manifest itself:
 
-```console
+```console runnable
 $ a=$(crane manifest --insecure localhost:5000/bt/att:default | jq -r '.manifests[] | select(.annotations."vnd.docker.reference.type" == "attestation-manifest") | .digest'); crane manifest --insecure localhost:5000/bt/att@$a | jq -c '{artifactType, config: .config.mediaType, layers: [.layers[].mediaType], subject: .subject.digest}'
 {"artifactType":"application/vnd.docker.attestation.manifest.v1+json","config":"application/vnd.oci.empty.v1+json","layers":["application/vnd.in-toto+json"],"subject":"sha256:60fb490cb84d87eb26202c747876a98e8254beaa01fd300cca2657a59379f771"}
 $ a=$(crane manifest --insecure localhost:5000/bt/att:legacy | jq -r '.manifests[] | select(.annotations."vnd.docker.reference.type" == "attestation-manifest") | .digest'); crane manifest --insecure localhost:5000/bt/att@$a | jq -c '{artifactType, config: .config.mediaType, layers: [.layers[].mediaType], subject: .subject.digest}'
@@ -830,7 +830,7 @@ The first command stores the attestation manifest's digest in `a`, then fetches 
 
 The artifact form follows the OCI 1.1 way of attaching one thing to another: a registry that supports the referrers API can list everything whose `subject` is an image. The legacy form looks like an image with no runnable content, and only the index annotation links it to the image. Set `BUILDX_NO_DEFAULT_OCI_ARTIFACT=1` when a registry or tool you use cannot handle the artifact form. The Provenance attestations lesson of [[supply-chain-security]] reads what the attestation says.
 
-```console
+```console runnable
 $ docker buildx rm attest
 attest removed
 ```
@@ -863,7 +863,7 @@ explain: "Accepted values are `1`, `t`, `T`, `TRUE`, `true`, `True` and their fa
 
 When the build context is inside a Git repository, Buildx reads the commit and the remote. These captures use a repository at `/root/lab/bt/report` with one commit, a remote, and the Dockerfile in `build/`:
 
-```console
+```console runnable
 $ git log --oneline; git remote -v | head -1
 02bf249 first
 origin	https://github.com/acme-corp/report.git (fetch)
@@ -880,7 +880,7 @@ COPY build/Dockerfile /
 
 It "adds provenance labels, based on Git information, to images that you build" (from the docs):
 
-```console
+```console runnable
 $ BUILDX_GIT_LABELS=1 docker buildx build -q -f build/Dockerfile -t report:one .
 sha256:124d175b00f945a3902ba7fff00b15e5eb195c97ea2a602755c48848500950f0
 $ docker image inspect report:one --format '{{json .Config.Labels}}' | jq .
@@ -897,7 +897,7 @@ $ docker image inspect report:one --format '{{json .Config.Labels}}' | jq .
 
 The docs say `1` adds only the entrypoint and revision labels and `full` adds all three. In Buildx v0.37.1 they are the same:
 
-```console
+```console runnable
 $ BUILDX_GIT_LABELS=full docker buildx build -q -f build/Dockerfile -t report:full .
 sha256:a30ced80f04c5546d4fbb2a43992eddf0eaab4fdb994543b42f787bb3e8644ac
 $ docker image inspect report:full --format '{{json .Config.Labels}}' | jq -c .
@@ -924,7 +924,7 @@ if v == "full" { // backward compatibility with old "full" mode
 
 The docs say that "if the repository is in a dirty state, the `revision` gets a `-dirty` suffix". A dirty repository has uncommitted changes. That suffix needs a second variable:
 
-```console
+```console runnable
 $ echo "# note" >> build/Dockerfile && git status --short
  M build/Dockerfile
 $ BUILDX_GIT_LABELS=1 docker buildx build -q -f build/Dockerfile -t report:dirty .
@@ -948,7 +948,7 @@ Buildx also records the Git information in the build's **provenance**, whether o
 
 `--metadata-file` writes a JSON file about the build when it finishes:
 
-```console
+```console runnable
 $ docker buildx build -q -f build/Dockerfile --metadata-file ../meta/min.json . >/dev/null
 $ jq -c 'keys' ../meta/min.json
 ["buildx.build.provenance","buildx.build.ref","containerimage.descriptor","containerimage.digest","image.name"]
@@ -958,7 +958,7 @@ $ jq -c 'keys' ../meta/min.json
 - `buildx.build.ref` names the build record, in the form `builder/node/ref`, that `docker buildx history` finds.
 - `buildx.build.provenance` is a copy of the build's provenance.
 
-```console
+```console runnable
 $ jq -r '."buildx.build.ref"' ../meta/min.json
 default/default/6ucgwnwyu7p1jg5f1e509jhih
 ```
@@ -969,7 +969,7 @@ The build ran on the builder `default`, on its node `default`, and its record's 
 
 "By default, Buildx includes minimal provenance information in the metadata file" (from the docs). This is the whole of it:
 
-```console
+```console runnable
 $ jq '."buildx.build.provenance"' ../meta/min.json
 {
   "builder": {
@@ -1029,7 +1029,7 @@ $ jq '."buildx.build.provenance"' ../meta/min.json
 
 `max` "sets full provenance" and `disabled`, `false` or `0` "does not set any provenance" (from the docs):
 
-```console
+```console runnable
 $ BUILDX_METADATA_PROVENANCE=max docker buildx build -q -f build/Dockerfile --metadata-file ../meta/max.json . >/dev/null
 $ jq -c '."buildx.build.provenance" | keys' ../meta/max.json
 ["buildConfig","buildType","builder","invocation","materials","metadata"]
@@ -1044,7 +1044,7 @@ $ jq -c 'keys' ../meta/off.json
 
 Now `BUILDX_GIT_INFO=0` and `BUILDX_GIT_CHECK_DIRTY=1`, with the file changed again:
 
-```console
+```console runnable
 $ BUILDX_GIT_INFO=0 BUILDX_METADATA_PROVENANCE=max docker buildx build -q -f build/Dockerfile --metadata-file ../meta/nogit.json . >/dev/null
 $ jq -c '."buildx.build.provenance".metadata."https://mobyproject.org/buildkit@v1#metadata".vcs' ../meta/nogit.json
 null
@@ -1065,7 +1065,7 @@ from alpine:3.22 as base
 COPY build/Dockerfile /
 ```
 
-```console
+```console runnable
 $ docker buildx build -q -f ../meta/Dockerfile.warn --metadata-file ../meta/w-off.json . >/dev/null 2>&1; jq -c keys ../meta/w-off.json
 ["buildx.build.provenance","buildx.build.ref","containerimage.descriptor","containerimage.digest","image.name"]
 $ BUILDX_METADATA_WARNINGS=1 docker buildx build -q -f ../meta/Dockerfile.warn --metadata-file ../meta/w-on.json . >/dev/null 2>&1; jq -c keys ../meta/w-on.json
@@ -1101,7 +1101,7 @@ $ jq '."buildx.build.warnings"' ../meta/w-on.json
 
 Each warning has the `vertex` (step) that raised it, a `level`, the `url` of the rule, and the `range` of lines. `short`, `detail` and `sourceInfo.data` are base64:
 
-```console
+```console runnable
 $ jq -r '."buildx.build.warnings"[0].short' ../meta/w-on.json | base64 -d; echo
 ConsistentInstructionCasing: Command 'from' should match the case of the command majority (uppercase) (line 1)
 $ jq -r '."buildx.build.warnings"[0].detail[0]' ../meta/w-on.json | base64 -d; echo
@@ -1143,7 +1143,7 @@ explain: "The docs' sentence about the `-dirty` suffix assumes `BUILDX_GIT_CHECK
 
 `BUILDX_BAKE_FILE` names the files `docker buildx bake` reads, instead of `-f`. Several files are separated by `:` (`;` on Windows). These two files each define a target and the `default` group:
 
-```console
+```console runnable
 $ cat one.hcl two.hcl
 target "one" {
   dockerfile-inline = "FROM alpine:3.22\nRUN echo one"
@@ -1166,7 +1166,7 @@ Both files were read and merged: the later `default` group replaced the first. T
 
 The docs name the separator variable `BUILDX_BAKE_FILE_SEPARATOR`, but the example under that heading sets `BUILDX_BAKE_PATH_SEPARATOR`. Only the second works:
 
-```console
+```console runnable
 $ BUILDX_BAKE_FILE_SEPARATOR=@ BUILDX_BAKE_FILE=one.hcl@two.hcl docker buildx bake --print 2>&1 | tail -1
 ERROR: stat one.hcl@two.hcl: no such file or directory
 $ BUILDX_BAKE_PATH_SEPARATOR=@ BUILDX_BAKE_FILE=one.hcl@two.hcl docker buildx bake --print 2>/dev/null | jq -c '{group, targets: (.target | keys)}'
@@ -1177,7 +1177,7 @@ With the wrong name the value was not split, and Bake looked for one file called
 
 "If both `BUILDX_BAKE_FILE` and the `-f` flag are set, only the files provided via `-f` are used" and "if a listed file does not exist or is invalid, bake returns an error" (from the docs):
 
-```console
+```console runnable
 $ BUILDX_BAKE_FILE=one.hcl:two.hcl docker buildx bake -f one.hcl --print 2>/dev/null | jq -c '{group, targets: (.target | keys)}'
 {"group":{"default":{"targets":["one"]}},"targets":["one"]}
 $ BUILDX_BAKE_FILE=one.hcl:nope.hcl docker buildx bake --print 2>&1 | tail -1
@@ -1194,7 +1194,7 @@ Bake can read its definition from a Git repository, as in `docker buildx bake ht
 
 To see what is sent, this run serves a bare Git repository over plain HTTP with nginx, whose log records each request's method, path and `Authorization` header. The repository holds one `docker-bake.hcl` with a `default` target, and `git update-server-info` wrote the files a Git client needs to clone it without a Git server:
 
-```console
+```console runnable
 $ cat nginx.conf
 log_format auth '$request_method $uri auth="$http_authorization"';
 server { listen 80; root /usr/share/nginx/html; access_log /var/log/nginx/auth.log auth; }
@@ -1211,7 +1211,7 @@ The definition loaded. The target's `context` became the repository itself, beca
 
 With a token:
 
-```console
+```console runnable
 $ BUILDX_BAKE_GIT_AUTH_TOKEN=labtoken docker buildx bake 'http://127.0.0.1:8088/app.git#main' --print >/dev/null 2>&1
 $ docker exec gitweb cat /var/log/nginx/auth.log | sort | uniq -c | head -3
       1 GET /app.git/HEAD auth="basic eC1hY2Nlc3MtdG9rZW46bGFidG9rZW4="
@@ -1230,7 +1230,7 @@ Buildx passes the variable to BuildKit as a secret named `GIT_AUTH_TOKEN.<host>`
 
 The docs describe `BUILDX_BAKE_GIT_AUTH_HEADER` as the "HTTP authentication scheme", with "supported values are `bearer` (default) and `basic`". Set to `basic` next to a token:
 
-```console
+```console runnable
 $ BUILDX_BAKE_GIT_AUTH_HEADER=basic BUILDX_BAKE_GIT_AUTH_TOKEN=labtoken docker buildx bake 'http://127.0.0.1:8088/app.git#main' --print >/dev/null 2>&1
 $ docker exec gitweb cat /var/log/nginx/auth.log | sort | uniq -c | head -3
       1 GET /app.git/HEAD auth="basic"
@@ -1256,7 +1256,7 @@ For a repository reached over SSH, Bake uses your SSH agent:
 
 This run starts an SSH server in a container at `127.0.0.1:2222`, with a user `git`, a bare copy of the same repository in `/srv/git/app.git`, and one allowed key, `lab-key`. First with no agent:
 
-```console
+```console runnable
 $ env | grep -c SSH_AUTH_SOCK
 0
 $ docker buildx bake 'ssh://git@127.0.0.1:2222/srv/git/app.git#main' --print 2>&1 | tail -3
@@ -1270,7 +1270,7 @@ ERROR: couldn't find a bake definition
 
 BuildKit clones the repository and asks the client for the SSH key with the ID `default`. With no agent there is none. Now an agent on a socket of our choosing, with the key added:
 
-```console
+```console runnable
 $ ssh-agent -a /root/lab/bt/ssh/agent.sock > agent.env && . ./agent.env >/dev/null && ssh-add /root/lab/bt/ssh/id_ed25519
 Identity added: /root/lab/bt/ssh/id_ed25519 (lab-key)
 $ SSH_AUTH_SOCK=/root/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.0.1:2222/srv/git/app.git#main' --print 2>/dev/null | jq -c '.target.default'
@@ -1281,7 +1281,7 @@ $ SSH_AUTH_SOCK=/root/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.
 
 Now `BUILDX_BAKE_GIT_SSH` alone, with `SSH_AUTH_SOCK` removed:
 
-```console
+```console runnable
 $ env -u SSH_AUTH_SOCK BUILDX_BAKE_GIT_SSH=/root/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.0.1:2222/srv/git/app.git#main' --print 2>&1 | tail -12
 #0 building with "default" instance using docker driver
 
@@ -1295,7 +1295,7 @@ Step `#1` worked: it listed the branch `refs/heads/main` at commit `08e36f9…` 
 
 The SSH server's log shows each attempt:
 
-```console
+```console runnable
 $ docker logs gitssh 2>&1 | grep -E 'Accepted|Connection closed|invalid|failed' | sed -E 's/port [0-9]+/port …/' | head -6
 Connection closed by 172.17.0.1 port … [preauth]
 Connection closed by 172.17.0.1 port … [preauth]

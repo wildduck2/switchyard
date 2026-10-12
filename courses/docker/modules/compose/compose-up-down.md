@@ -43,7 +43,7 @@ Two things apply to every capture below:
 
 The help of `up`, which the sections below go through:
 
-```console
+```console runnable
 $ docker compose up --help
 Usage:  docker compose up [OPTIONS] [SERVICE...]
 
@@ -145,7 +145,7 @@ services:
 
 A plain `up`:
 
-```console
+```console runnable
 $ docker compose up; echo "exit $?"
  Network att_default Creating 
  Network att_default Creating 
@@ -193,7 +193,7 @@ Line by line:
 
 With services named on the command line, `up` still creates and starts their dependencies, but attaches only to the named ones:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up web; echo "exit $?"; docker compose ps -a --format "{{.Service}} {{.State}}"
  Network att_default Creating 
  Network att_default Creating 
@@ -224,7 +224,7 @@ web exited
 
 `--attach-dependencies` adds the dependencies of the named services to the list:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up --attach-dependencies web; echo "exit $?"
  Network att_default Creating 
  Network att_default Creating 
@@ -250,7 +250,7 @@ exit 0
 
 `--attach` replaces the list. It even attaches to a service with `attach: false`:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up --attach quiet; echo "exit $?"; docker compose ps -a --format "{{.Service}} {{.State}}"
  Network att_default Creating 
  Network att_default Creating 
@@ -281,7 +281,7 @@ All three services were created and started, but only `quiet` was watched. It ex
 
 `--no-attach` removes services from the list:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up --no-attach db; echo "exit $?"; docker compose ps -a --format "{{.Service}} {{.State}}"
  Network att_default Creating 
  Network att_default Creating 
@@ -349,7 +349,7 @@ attachSet.RemoveAll(upOptions.noAttach...)
 
 ### Attaching to a container that is already running
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up -d db 2>/dev/null; sleep 1; docker compose up --attach db; echo "exit $?"
  Container att-db-1 Running 
  Container att-web-1 Creating 
@@ -370,7 +370,7 @@ exit 0
 
 ### `--no-log-prefix`, `--timestamps` and `--no-color`
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up --no-log-prefix web 2>/dev/null; echo "exit $?"
 Attaching to web-1
 web started
@@ -400,7 +400,7 @@ web-1  | 2026-09-30T03:50:11.510480094Z web done
 
 On a terminal, the prefix is coloured. `script -q -c '…' /dev/null` runs a command on a pseudo-terminal, and `cat -v` shows the codes:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; script -q -c 'docker compose up web 2>/dev/null' /dev/null | cat -v
 Attaching to web-1^M
 ^[[36mweb-1  | ^[[0mweb started^M
@@ -446,7 +446,7 @@ explain: "`--attach` replaces the list and ignores `attach: false`. Naming the s
 
 The project `/root/lab/m08/ud/abort`:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   job:
@@ -464,7 +464,7 @@ services:
 
 `up` waits for **all** attached containers. When `job` exits, `web` still runs, so `up` goes on. Here a script sends SIGINT (what Ctrl-C sends) after 4 seconds:
 
-```console
+```console runnable
 $ docker compose up 2>/dev/null & pid=$!; sleep 4; kill -INT $pid; wait $pid; echo "exit $?"; docker compose ps -a --format "{{.Service}} {{.State}} {{.Status}}"
 Attaching to job-1, web-1
 job-1  | job working
@@ -481,7 +481,7 @@ web exited Exited (0) Less than a second ago
 
 ### `--abort-on-container-exit`
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up --abort-on-container-exit; echo "exit $?"
  Network abort_default Creating 
  Network abort_default Creating 
@@ -519,7 +519,7 @@ web exited Exited (0) Less than a second ago
 
 `--abort-on-container-failure` does the same, but only for a container that exits with a code other than 0:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; CODE=0 docker compose up --abort-on-container-failure 2>/dev/null & pid=$!; sleep 4; kill -INT $pid; wait $pid; echo "exit $?"
 Attaching to job-1, web-1
 job-1  | job working
@@ -542,7 +542,7 @@ With `CODE=0`, `job` exiting did nothing, and only the SIGINT after 4 seconds en
 
 `--exit-code-from SERVICE` returns the exit code of that service's container, and turns on `--abort-on-container-exit`:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up --exit-code-from job 2>/dev/null; echo "exit $?"
 Attaching to job-1, web-1
 web-1  | web up
@@ -577,7 +577,7 @@ exit 1
 
 The flags that cannot be combined:
 
-```console
+```console runnable
 $ docker compose up --abort-on-container-exit --abort-on-container-failure; echo "exit $?"
 --abort-on-container-failure cannot be combined with --abort-on-container-exit
 exit 1
@@ -606,7 +606,7 @@ if up.cascadeStop && up.cascadeFail {
 
 The abort flags do not watch every container, only the ones `up` watches:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up --abort-on-container-exit --no-attach job 2>/dev/null & pid=$!; sleep 4; kill -INT $pid; wait $pid; echo "exit $?"
 Attaching to web-1
 web-1  | web up
@@ -701,7 +701,7 @@ explain: "Compose ends with status 130 (128 + SIGINT) after stopping the contain
 
 The project `/root/lab/m08/ud/slow` has two containers that are slow to stop:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   stubborn:
@@ -722,7 +722,7 @@ A real Ctrl-C needs a terminal. `/root/ptykeys.py` is a small Python script used
 
 With `COMPOSE_MENU=0` and `--progress plain`, one Ctrl-C after 4 seconds:
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up' 30 4:^C | tr -d '\r'
  Network slow_default Creating 
  Network slow_default Creating 
@@ -758,7 +758,7 @@ stubborn Exited (137) Less than a second ago
 
 The message says a second Ctrl-C forces the stop. With the menu off, it does not:
 
-```console
+```console runnable
 $ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up' 30 4:^C 5:^C | tr -d '\r'
  Network slow_default Creating 
  Network slow_default Creating 
@@ -792,7 +792,7 @@ stubborn Exited (137) Less than a second ago
 
 The second Ctrl-C at 5.0 s changed nothing: `up` still ended at 14.2 s. The same happens with the normal display and `--menu=false`:
 
-```console
+```console runnable
 $ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'docker compose up --menu=false' 30 4:^C 5:^C | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b[78]//g' | grep -v '^\s*$' | tail -9
 Attaching to graceful-1, stubborn-1
 [ptykeys: typed ^C at 4.0 s]
@@ -811,7 +811,7 @@ Container slow-stubborn-1 Stopped
 
 With the menu on, the default on a terminal:
 
-```console
+```console runnable
 $ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'docker compose up' 30 4:^C 5:^C | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b[78]//g' | grep -v '^\s*$' | tail -12
 [ptykeys: typed ^C at 4.1 s]
 Gracefully Stopping... press Ctrl+C again to force
@@ -863,7 +863,7 @@ for {
 
 When the menu is on: stdout **and stdin** must be terminals, and the display must not be `plain`. Tested with the key `d` (Detach), which only the menu understands:
 
-```console
+```console runnable
 $ python3 /root/ptykeys.py 'docker compose up web' 8 4:d | tail -1
 [ptykeys: exit status 0 at 4.0 s]
 $ python3 /root/ptykeys.py 'docker compose --progress plain up web' 8 4:d | tail -1
@@ -878,7 +878,7 @@ $ python3 /root/ptykeys.py 'docker compose up web < /dev/null' 8 4:d | tail -1
 
 The help says `-t` is the "timeout in seconds for container shutdown when attached". It is not used for Ctrl-C:
 
-```console
+```console runnable
 $ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up -t 1' 30 4:^C | tr -d '\r' | grep -v 'Creat\|Start\|Network'
 Attaching to graceful-1, stubborn-1
 
@@ -910,7 +910,7 @@ func (u *upSession) stopApplication() {
 
 With no timeout, the daemon uses each container's own, stored at creation:
 
-```console
+```console runnable
 $ docker inspect -f "{{.Name}} StopTimeout={{.Config.StopTimeout}} StopSignal={{.Config.StopSignal}}" slow-stubborn-1 slow-graceful-1
 /slow-stubborn-1 StopTimeout=<nil> StopSignal=
 /slow-graceful-1 StopTimeout=2 StopSignal=
@@ -926,7 +926,7 @@ To make Ctrl-C faster, set `stop_grace_period` in the file. `-t` works for the o
 
 Without a terminal, a signal sent to `docker compose` goes to the `docker` command, which runs Compose as a separate process, the **plugin**:
 
-```console
+```console runnable
 $ docker compose down -t 0 >/dev/null 2>&1; docker compose up >/dev/null 2>&1 & pid=$!; sleep 3; ps -o pid,ppid,args | grep "[c]ompose up"; kill -INT $pid; sleep 1; kill -INT $pid; sleep 1; kill -INT $pid; wait $pid; echo "exit $?"; sleep 1; ps -o pid,args | grep "[c]ompose up"; docker compose ps -a --format "{{.Service}} {{.Status}}"
 …
 11898 11859 docker compose up
@@ -944,7 +944,7 @@ stubborn Up 5 seconds
 
 With the output shown:
 
-```console
+```console runnable
 $ docker compose down -t 0 >/dev/null 2>&1; docker compose up 2>&1 & pid=$!; sleep 3; kill -INT $pid; sleep 1; kill -INT $pid; sleep 1; kill -INT $pid; wait $pid; echo "exit $?"
  Network slow_default Creating 
  Network slow_default Creating 
@@ -1032,7 +1032,7 @@ go func() {
 
 Two signals, or SIGTERM instead of SIGINT:
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; docker compose up 2>&1 & pid=$!; sleep 3; t0=$EPOCHREALTIME; kill -INT $pid; sleep 1; kill -INT $pid; wait $pid; echo "exit $? after $(echo "$EPOCHREALTIME - $t0" | bc) s"; docker compose ps -a --format "{{.Service}} {{.Status}}"
  Network slow_default Creating 
  Network slow_default Creating 
@@ -1095,7 +1095,7 @@ explain: "The stop started by Ctrl-C passes no timeout, so the daemon uses the c
 
 `--wait` starts the project in the background, like `-d`, but returns only when every service is running, or healthy if it has a healthcheck. The project `/root/lab/m08/ud/wait`:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   api:
@@ -1122,7 +1122,7 @@ services:
 - `migrate` is a one-shot job: it prints and exits 0.
 - `app` starts only after `migrate` has completed successfully.
 
-```console
+```console runnable
 $ t0=$EPOCHREALTIME; docker compose up --wait; echo "exit $? after $(echo "$EPOCHREALTIME - $t0" | bc) s"
  Network wait_default Creating 
  Network wait_default Creating 
@@ -1180,7 +1180,7 @@ A service that some other service depends on with `service_completed_successfull
 
 ### `--wait-timeout`
 
-```console
+```console runnable
 $ docker compose down >/dev/null 2>&1; READY_AFTER=6 docker compose up --wait --wait-timeout 2; echo "exit $?"; docker compose ps -a --format "{{.Service}} {{.Status}}"
  Network wait_default Creating 
  Network wait_default Creating 
@@ -1221,7 +1221,7 @@ exit 1
 
 Run again with the default `READY_AFTER`:
 
-```console
+```console runnable
 $ t0=$EPOCHREALTIME; docker compose up --wait; echo "exit $? after $(echo "$EPOCHREALTIME - $t0" | bc) s"
  Container wait-app-1 Running 
  Container wait-api-1 Recreate 
@@ -1248,7 +1248,7 @@ exit 0 after 3.742308 s
 
 A one-shot service that nothing depends on:
 
-```console
+```console runnable
 $ cat oneshot.yaml
 services:
   api:
@@ -1298,7 +1298,7 @@ exit 0
 
 An unhealthy service fails as soon as its healthcheck says so, without waiting for the timeout:
 
-```console
+```console runnable
 $ cat sick.yaml
 services:
   api:
@@ -1327,7 +1327,7 @@ Two failed checks one second apart made it `unhealthy`, and `up` returned 1 afte
 
 A service without a healthcheck that crashes and restarts passes:
 
-```console
+```console runnable
 $ cat crash.yaml
 services:
   api:
@@ -1354,7 +1354,7 @@ api Up 1 second
 
 ### Flags `--wait` refuses, and `start --wait`
 
-```console
+```console runnable
 $ docker compose up --wait --attach api; echo "exit $?"
 --wait cannot be combined with --abort-on-container-exit, --attach or --attach-dependencies
 exit 1
@@ -1377,7 +1377,7 @@ Two messages for the same rule, because `validateFlags` checks twice: first the 
 
 `docker compose start` has `--wait` and `--wait-timeout` too:
 
-```console
+```console runnable
 $ docker compose stop 2>/dev/null; t0=$EPOCHREALTIME; docker compose start --wait; echo "exit $? after $(echo "$EPOCHREALTIME - $t0" | bc) s"
  Container wait-migrate-1 Starting 
  Container wait-api-1 Starting 
@@ -1426,7 +1426,7 @@ explain: "The timeout ends the wait with status 1 and leaves everything as it is
 
 Running `up` again on a running project does not restart everything. For each container, Compose decides: leave it, start it, or **recreate** it (create a new container from the current configuration and replace the old one). The project `/root/lab/m08/ud/rec`:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   db:
@@ -1477,7 +1477,7 @@ $ docker compose up -d
 
 Compose labels each container with a hash of its service's configuration, and `config --hash` computes the same hash from the file:
 
-```console
+```console runnable
 $ docker inspect -f "{{index .Config.Labels \"com.docker.compose.config-hash\"}}" rec-db-1; docker compose config --hash db
 edbb6fd1d82bef98dc4bc89e64081817aeb9be044c6526746ad801a1b0fd080a
 db edbb6fd1d82bef98dc4bc89e64081817aeb9be044c6526746ad801a1b0fd080a
@@ -1496,7 +1496,7 @@ db 90d553f8e10c5fdd395eebdcb67913fa63577d708863697932856c6a46857527
 
 `up` with `LEVEL=2`, with `docker events` recording the container events at the same time:
 
-```console
+```console runnable
 $ docker events --filter type=container --format "{{.Action}} {{.Actor.Attributes.name}}" > /tmp/ev.txt 2>&1 & e=$!; sleep 0.5; LEVEL=2 docker compose up -d; sleep 1; kill $e; grep -v "exec_\|top\|attach" /tmp/ev.txt
  Container rec-side-1 Running 
  Container rec-web-1 Stopping 
@@ -1567,7 +1567,7 @@ func ServiceHash(o types.ServiceConfig) (string, error) {
 
 The hash is the SHA-256 of the service's configuration as JSON, without `build`, `pull_policy`, `scale`, `deploy.replicas`, `depends_on` and `profiles`. Changing one of those never recreates a container. For example, adding `web` to `side`'s `depends_on`:
 
-```console
+```console runnable
 $ sed -i 's/depends_on: \[db\]/depends_on: [db, web]/' compose.yaml; LEVEL=2 docker compose up -d
  Container rec-db-1 Running 
  Container rec-web-1 Running 
@@ -1617,7 +1617,7 @@ An exited container that needs none of this is not recreated; `up` starts it.
 
 ### `--no-recreate`, `--force-recreate` and `--always-recreate-deps`
 
-```console
+```console runnable
 $ LEVEL=3 docker compose up -d --no-recreate; docker compose exec db printenv LEVEL
  Container rec-db-1 Running 
  Container rec-web-1 Running 
@@ -1627,7 +1627,7 @@ $ LEVEL=3 docker compose up -d --no-recreate; docker compose exec db printenv LE
 
 **`--no-recreate`**: existing containers are left as they are, even though `LEVEL=3` changed the hash. `db` still has `LEVEL=2`. New services would still be created.
 
-```console
+```console runnable
 $ LEVEL=2 docker compose up -d --force-recreate side
  Container rec-db-1 Running 
  Container rec-web-1 Running 
@@ -1654,7 +1654,7 @@ $ LEVEL=2 docker compose up -d --force-recreate
 
 **`--force-recreate`** recreates the services it applies to whether they changed or not. With `side` named, only `side`; its dependencies `db` and `web` stayed `Running`. With no service named, all three.
 
-```console
+```console runnable
 $ LEVEL=2 docker compose up -d --always-recreate-deps side
  Container rec-side-1 Running 
  Container rec-web-1 Stopping 
@@ -1705,7 +1705,7 @@ func (opts createOptions) dependenciesRecreateStrategy() string {
 
 The three flags that conflict with `--no-recreate`:
 
-```console
+```console runnable
 $ docker compose up -d --no-recreate --force-recreate; echo "exit $?"
 --force-recreate and --no-recreate are incompatible
 exit 1
@@ -1721,7 +1721,7 @@ exit 1
 
 `-V` (`--renew-anon-volumes`) recreates the containers with **new, empty** anonymous volumes instead of passing the old ones on:
 
-```console
+```console runnable
 $ docker volume ls -q | wc -l; docker compose exec db sh -c "ls /data"
 1
 f
@@ -1749,7 +1749,7 @@ $ docker compose exec db sh -c "ls /data | wc -l"; docker volume ls -q | wc -l
 - `/data` is empty in the new `db`.
 - There are now **two** volumes. The old one was not removed. On its own project, `/root/lab/m08/ud/leak`, with one service and one anonymous volume:
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose up -d 2>/dev/null; docker volume ls -q | wc -l
 services:
   db:
@@ -1771,7 +1771,7 @@ $ docker compose down -v 2>/dev/null; docker volume ls -q | wc -l
 
 ### `--no-deps` and `--no-start`
 
-```console
+```console runnable
 $ docker compose down -v >/dev/null 2>&1; docker compose up -d --no-deps web; docker compose ps -a --format "{{.Service}} {{.State}}"
  Network rec_default Creating 
  Network rec_default Creating 
@@ -1793,7 +1793,7 @@ $ docker compose up -d web 2>&1 | grep -v Network
 - **`--no-deps web`** created and started `web` alone, without `db`. `web` runs anyway: `depends_on` only orders the start, and `sleep infinity` does not need `db`.
 - A later `up -d web` without the flag created and started the missing `db`, and left `web` running. `db` was created, not recreated, so `restart: true` did not apply.
 
-```console
+```console runnable
 $ docker compose down -v >/dev/null 2>&1; docker compose up --no-start; docker compose ps -a --format "{{.Service}} {{.State}}"
  Network rec_default Creating 
  Network rec_default Creating 
@@ -1852,7 +1852,7 @@ explain: "`-V` creates new anonymous volumes and does not remove the old ones. `
 
 `-t` does apply when `up` replaces running containers. With `slow` running, recreating `stubborn`:
 
-```console
+```console runnable
 $ t0=$EPOCHREALTIME; docker compose up -d --force-recreate stubborn 2>/dev/null; echo "took $(echo "$EPOCHREALTIME - $t0" | bc) s"
 took 10.226253 s
 $ t0=$EPOCHREALTIME; docker compose up -d --force-recreate -t 1 stubborn 2>/dev/null; echo "took $(echo "$EPOCHREALTIME - $t0" | bc) s"
@@ -1866,7 +1866,7 @@ took 2.240853 s
 
 `--scale SERVICE=NUM` sets the number of containers for one service, overriding `scale:` or `deploy.replicas` in the file:
 
-```console
+```console runnable
 $ docker compose up -d --scale graceful=3 2>&1; docker compose ps --format "{{.Name}}"
  Container slow-stubborn-1 Running 
  Container slow-graceful-1 Running 
@@ -1916,7 +1916,7 @@ exit 1
 
 The project `/root/lab/m08/ud/pull` uses `busybox:1.36`, which is not on the machine yet:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   old:
@@ -1962,7 +1962,7 @@ var validPullPolicies = []string{
 
 Five values: `always`, `never`, `build`, `missing` and `if_not_present` (another name for `missing`). The help lists three. The value replaces `pull_policy` on **every** service.
 
-```console
+```console runnable
 $ docker compose up -d --pull missing; echo "exit $?"
  Image busybox:1.36 Pulling 
  821d9dafb26d Pulling fs layer 0B
@@ -1994,7 +1994,7 @@ exit 0
 
 `--quiet-pull` keeps the `Pulling` and `Pulled` lines and drops the per-layer lines. After removing the image:
 
-```console
+```console runnable
 $ docker compose up -d --quiet-pull; echo "exit $?"
  Image busybox:1.36 Pulling 
  Image busybox:1.36 Pulled 
@@ -2011,7 +2011,7 @@ exit 0
 
 `pull_policy: always` in the file, and `--pull` overriding it:
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose up -d; echo "exit $?"
 services:
   old:
@@ -2041,7 +2041,7 @@ With `pull_policy: always`, every `up` asks the registry. `--pull never` replace
 
 The project `/root/lab/m08/ud/bld` has a service with only a `build` section:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml
 FROM busybox:1.37
 RUN echo built > /built
@@ -2065,7 +2065,7 @@ exit 1
 
 The first plain `up` builds it (the `grep -v` removes the `sha256`, `DONE`, `transferring` and `CACHED` lines of the build):
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | grep -v "^#[0-9]* \(sha256\|DONE\|transferring\|CACHED\)"; echo "exit $?"
  Image bld-app Building 
 #1 [internal] load local bake definitions
@@ -2108,7 +2108,7 @@ exit 0
 - **`Image bld-app Building`** and **`Built`** frame the build.
 - The second `up` did not build: the image exists. A plain `up` builds only images that are missing.
 
-```console
+```console runnable
 $ docker compose up -d --build 2>&1 | grep -c "^#"; echo "exit $?"
 27
 exit 0
@@ -2130,7 +2130,7 @@ bld-app:latest
 
 `--quiet-pull` does not hide build output:
 
-```console
+```console runnable
 $ docker compose up -d --build --quiet-pull; echo "exit $?"
  Image bld-app Building 
 #1 [internal] load local bake definitions
@@ -2176,7 +2176,7 @@ exit 0
 
 The build output goes to **stdout**, the progress lines to stderr. With a project whose `web` is built and whose `tool` has both `build:` and `image: dn-tool:custom` (the `dn` project of the `down` section), after `down --rmi all`:
 
-```console
+```console runnable
 $ docker compose up -d > out.txt 2> err.txt; echo "exit $?"; grep -c "^#" out.txt; grep -v "^#\|^$" out.txt; grep -v "Creat\|Start\|Built\|Building" err.txt
 exit 0
 36
@@ -2191,7 +2191,7 @@ exit 0
 
 Some changes cannot be applied without losing data, and `up` asks first. The project `/root/lab/m08/ud/ask` has a named volume with a label:
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | tail -1; docker compose exec db sh -c "echo precious > /data/f"
  Container ask-db-1 Started 
 $ sed -i 's/tier: "1"/tier: "2"/' compose.yaml; docker compose up -d < /dev/null; echo "exit $?"
@@ -2207,7 +2207,7 @@ precious
 
 `-y` answers yes:
 
-```console
+```console runnable
 $ docker compose up -d -y; echo "exit $?"
  Container ask-db-1 Stopping 
  Container ask-db-1 Stopped 
@@ -2235,7 +2235,7 @@ map[com.docker.compose.config-hash:5de7f1263bebb041bd4f9cbc52013f3dfe8dda99f8747
 
 `--y`, with two dashes, is an old spelling:
 
-```console
+```console runnable
 $ sed -i 's/tier: "2"/tier: "3"/' compose.yaml; docker compose up -d --y 2>&1 | head -3; echo "exit $?"
 time="2026-09-30T03:58:16Z" level=warning msg="--y is deprecated, please use --yes instead"
 time="2026-09-30T03:58:16Z" level=warning msg="--y is deprecated, please use --yes instead"
@@ -2263,7 +2263,7 @@ explain: "Without a terminal, the question gets no answer, which counts as no. `
 
 ## `down`, flag by flag
 
-```console
+```console runnable
 $ docker compose down --help
 Usage:  docker compose down [OPTIONS] [SERVICES]
 
@@ -2284,7 +2284,7 @@ Options:
 
 The project `/root/lab/m08/ud/dn` has one of each kind of resource. The volume `dn-shared` is created beforehand with `docker volume create dn-shared`, and `Dockerfile` is `FROM busybox:1.37` with `CMD ["sleep", "infinity"]`:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   db:
@@ -2317,7 +2317,7 @@ volumes:
 - `web` is built, gets the image name `dn-web`, and joins the default network and `back`.
 - `tool` is built too, but named by its `image:`, `dn-tool:custom`.
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | grep -v "^#\|^$"
  Image dn-tool:custom Pulling 
  Image dn-tool:custom failed to resolve reference "docker.io/library/dn-tool:custom": docker.io/library/dn-tool:custom: not found 
@@ -2364,7 +2364,7 @@ Three volumes (external, named, and the anonymous one, its name cut to 20 charac
 
 ### A plain `down`
 
-```console
+```console runnable
 $ docker compose down
  Container dn-web-1 Stopping 
  Container dn-tool-1 Stopping 
@@ -2396,7 +2396,7 @@ exit 0
 
 ### `-v`
 
-```console
+```console runnable
 $ docker compose up -d 2>/dev/null; docker compose down -v
  Container dn-tool-1 Stopping 
  Container dn-web-1 Stopping 
@@ -2429,7 +2429,7 @@ So every plain `down` followed by `up` leaves one unused anonymous volume per an
 
 ### `--rmi`
 
-```console
+```console runnable
 $ docker compose up -d 2>/dev/null; docker compose down --rmi local 2>&1 | grep Image; docker image ls --format "{{.Repository}}:{{.Tag}}" | grep -E "dn-|busybox"
  Image dn-tool:custom Removing 
  Image dn-web:latest Removing 
@@ -2472,7 +2472,7 @@ projectImages, err := p.labeledLocalImages(ctx)
 
 ### Naming services
 
-```console
+```console runnable
 $ docker compose ps -a --format "{{.Service}} {{.State}}"
 db running
 tool running
@@ -2506,7 +2506,7 @@ tool running
 
 Unknown services, and `-p` without a file:
 
-```console
+```console runnable
 $ docker compose down nope; echo "exit $?"
 no such service: nope
 exit 1
@@ -2526,7 +2526,7 @@ exit 0
 
 Back in `slow`:
 
-```console
+```console runnable
 $ docker compose up -d 2>/dev/null; t0=$EPOCHREALTIME; docker compose down 2>/dev/null; echo "took $(echo "$EPOCHREALTIME - $t0" | bc) s"
 took 10.299253 s
 $ docker compose up -d 2>/dev/null; t0=$EPOCHREALTIME; docker compose down -t 1 2>/dev/null; echo "took $(echo "$EPOCHREALTIME - $t0" | bc) s"
@@ -2544,7 +2544,7 @@ stubborn Exited (137) Less than a second ago
 
 `docker compose run` makes **one-off** containers, labelled `com.docker.compose.oneoff=True`. With `dn` running:
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | tail -1; docker compose run -d --name dn-live db sleep 300; docker compose run --name dn-done db true; docker ps -a --filter label=com.docker.compose.oneoff=True --format "{{.Names}} {{.State}}"
  Container dn-web-1 Started 
  Container dn-live Creating 
@@ -2574,7 +2574,7 @@ dn-live running
 
 `down --remove-orphans` removes them, running or not (the same setup, run again):
 
-```console
+```console runnable
 $ docker compose up -d >/dev/null 2>&1; docker compose run -d --name dn-live db sleep 300 >/dev/null 2>&1; docker compose run --name dn-done db true >/dev/null 2>&1; docker compose down --remove-orphans 2>&1 | grep "dn-"; echo "exit ${PIPESTATUS[0]}"
  Container dn-tool-1 Stopping 
  Container dn-web-1 Stopping 
@@ -2652,7 +2652,7 @@ explain: "A plain `down` ignores one-off containers, and `up --remove-orphans` o
 
 These three work on containers that already exist. None of them creates, recreates or removes anything.
 
-```console
+```console runnable
 $ docker compose start --help
 Usage:  docker compose start [SERVICE...]
 
@@ -2710,7 +2710,7 @@ services:
 
 ### `stop` and `start`
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | tail -1
  Container ssr-side-1 Started 
 $ docker compose stop db; docker compose ps -a --format "{{.Service}} {{.State}}"
@@ -2750,7 +2750,7 @@ exit 1
 
 ### `restart`
 
-```console
+```console runnable
 $ docker compose start; docker compose restart db
  Container ssr-web-1 Starting 
  Container ssr-web-1 Started 
@@ -2808,7 +2808,7 @@ Only `depends_on` entries with `restart: true` are kept, then the named services
 
 `restart` also starts containers that are stopped:
 
-```console
+```console runnable
 $ docker compose stop side 2>/dev/null; docker compose restart side; docker compose ps -a --format "{{.Service}} {{.State}}"
  Container ssr-side-1 Restarting 
  Container ssr-side-1 Started 

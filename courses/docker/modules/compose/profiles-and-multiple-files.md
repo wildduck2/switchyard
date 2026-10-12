@@ -51,7 +51,7 @@ services:
 - Services with profiles start only when one of their profiles is **active**: `docker compose --profile debug up -d`, or `COMPOSE_PROFILES=debug`.
 - Naming a profiled service directly activates it: `docker compose run --rm debug sh` works without `--profile`.
 
-```console
+```console runnable
 $ docker compose up -d && docker compose ps --format '{{.Service}}'
 web
 $ docker compose --profile debug up -d && docker compose ps --format '{{.Service}}'
@@ -67,7 +67,7 @@ One trap: `docker compose down` without the profile leaves profiled containers r
 
 That trap is worth watching happen, because a successful-looking `down` is exactly what hides it:
 
-```sh
+```sh runnable
 cd /root/lab/m08/profiles
 docker compose --profile debug up -d            # both services running
 docker compose down                             # note: no --profile
@@ -148,7 +148,7 @@ services:
 The merge is easy to describe and easy to get wrong, so look at the result rather than the two
 inputs:
 
-```sh
+```sh runnable
 cd /root/lab/m08/override
 docker compose config --format json | jq -S '.services.web.environment'
 docker compose up -d
@@ -174,7 +174,7 @@ Compose might do differently at `up` time, it is the same merged model.
 
 `-f` names the files explicitly, merged left to right, and then `compose.override.yaml` is **not** loaded:
 
-```sh
+```sh runnable
 docker compose -f compose.yaml -f compose.prod.yaml up -d
 docker compose -f compose.yaml -f compose.prod.yaml config    # always check the result
 ```
@@ -201,7 +201,7 @@ services:
 Both tags are easier to trust once you have seen the unfixed version. Staying in the override
 directory, because `compose.override.yaml` being ignored is half of what this demonstrates:
 
-```sh
+```sh runnable
 cd /root/lab/m08/override
 cat > compose.prod.yaml <<'EOF'
 services:
@@ -240,7 +240,7 @@ The environment is the other half: it says `prod` and not `override`, which is h
 
 Now with the tags:
 
-```sh
+```sh runnable
 cat > compose.fix.yaml <<'EOF'
 services:
   web:

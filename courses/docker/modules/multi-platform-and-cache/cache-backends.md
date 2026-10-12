@@ -69,7 +69,7 @@ CMD ["cat", "/app.out"]
 
 Export the cache as a separate image, next to the application:
 
-```sh
+```sh runnable
 docker build -t learn/cached:1 \
   --cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max .
 ```
@@ -85,7 +85,7 @@ docker build -t learn/cached:1 \
 
 On another machine, or after `docker builder prune -af` here, import it. `app.txt` changed, so the last steps run again, but the slow one comes from the registry:
 
-```console
+```console runnable
 $ docker build --progress=plain -t learn/cached:1 \
     --cache-from type=registry,ref=localhost:5000/learn/cached:buildcache .
 #4 importing cache manifest from localhost:5000/learn/cached:buildcache
@@ -105,7 +105,7 @@ $ docker build --progress=plain -t learn/cached:1 \
 
 This is what a registry cache is for, and the three-way comparison is the whole argument. One builder exports; a second builder, created seconds earlier and holding nothing, imports; a third builds the same context with no cache at all:
 
-```console
+```console runnable
 $ docker buildx du --builder cb2 | tail -1
 Total:		0B
 ```
@@ -131,14 +131,14 @@ The import shows in the log as its own step, before anything is built:
 
 The cache image is not an image you can run. Its config is a BuildKit cache description, with the layers of each step:
 
-```console
+```console runnable
 $ crane manifest localhost:5000/learn/cached:bc | jq -c '{mediaType, blobs: (.layers|length), config: .config.mediaType}'
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","blobs":6,"config":"application/vnd.buildkit.cacheconfig.v0"}
 ```
 
 A registry serves it like any other manifest, and `docker buildx imagetools inspect` reads it:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/learn/cached:bc
 Name:      localhost:5000/learn/cached:bc
 MediaType: application/vnd.oci.image.manifest.v1+json
@@ -147,7 +147,7 @@ Digest:    sha256:077d114efdb44a9ed41b85d483303fd2f5a526ff2a890e705fadf0e416a7ea
 
 But the Engine cannot unpack it, because the config does not describe a root filesystem:
 
-```console
+```console runnable
 $ docker pull localhost:5000/learn/cached:bc
 4b0403f1e6de: Download complete
 failed to unpack image on snapshotter overlayfs: mismatched image rootfs and manifest layers
@@ -159,7 +159,7 @@ The blobs download and then the unpack fails - so a `docker pull` of a cache ref
 
 Advice written for older BuildKit tells you to add `image-manifest=true,oci-mediatypes=true`, for registries that reject a manifest **list** where they expect an image. Check before adding it, because on BuildKit v0.33 a plain export already is an image manifest:
 
-```console
+```console runnable
 $ crane manifest localhost:5000/learn/cached:bc | jq -r .mediaType
 application/vnd.oci.image.manifest.v1+json
 $ crane manifest localhost:5000/learn/cached:im | jq -r .mediaType
@@ -170,7 +170,7 @@ application/vnd.oci.image.manifest.v1+json
 
 In CI, a build usually does both, reading the last run's cache and writing its own back to the same ref:
 
-```sh
+```sh runnable
 docker build -t localhost:5000/learn/cached:1 --push \
   --cache-from type=registry,ref=localhost:5000/learn/cached:buildcache \
   --cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max .
@@ -178,7 +178,7 @@ docker build -t localhost:5000/learn/cached:1 --push \
 
 `--cache-from` can be given several times, for example the branch's cache and then `main`'s, and BuildKit uses whatever matches. A branch that has never been built is the normal case, and it costs nothing:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain \
     --cache-from type=registry,ref=localhost:5000/learn/cached:absent-branch \
     --cache-from type=registry,ref=localhost:5000/learn/cached:main -t learn/cached:1 .
@@ -196,7 +196,7 @@ The first import is logged as an error, the second supplies the cache, and the b
 
 Importing is best-effort. **Exporting is not.** Pointing `--cache-to` at a registry that is not there stops the build:
 
-```console
+```console runnable
 $ docker buildx build --cache-to type=registry,ref=localhost:5001/nope:bc,mode=max -t learn/cached:1 .
 … connection refused
 $ echo $?
@@ -205,7 +205,7 @@ $ echo $?
 
 The image was built and then thrown away over a cache write. `ignore-error=true` turns it back into a warning:
 
-```console
+```console runnable
 $ docker buildx build --cache-to type=registry,ref=localhost:5001/nope:bc,mode=max,ignore-error=true -t learn/cached:1 .
 $ echo $?
 0
@@ -222,7 +222,7 @@ The cache mode decides which steps are exported:
 
 In a multi-stage build the difference is large. The final stage above has no `RUN sleep`, so a `min` cache cannot skip it. Exporting the same build both ways, the two cache images differ in what they list:
 
-```console
+```console runnable
 $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/cached/manifests/bc-min | jq -c '{layers: (.layers | length), bytes: ([.layers[].size] | add)}'
 {"layers":2,"bytes":4123195}
 $ curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/cached/manifests/bc-max | jq -c '{layers: (.layers | length), bytes: ([.layers[].size] | add)}'
@@ -256,12 +256,12 @@ explain: With `mode=max` every stage's steps are exported, including the install
 
 `type=inline` writes the cache description into the image's own config, under `moby.buildkit.cache.v0`. Nothing else is stored, and the image itself is the cache source:
 
-```sh
+```sh runnable
 docker build -t localhost:5000/learn/cached:inline --push --cache-to type=inline .
 docker build -t learn/cached:1 --cache-from localhost:5000/learn/cached:inline .
 ```
 
-```console
+```console runnable
 $ m=$(docker buildx imagetools inspect localhost:5000/learn/cached:inline --raw | jq -r '.manifests[0].digest')
 $ c=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/cached/manifests/$m | jq -r .config.digest)
 $ curl -s localhost:5000/v2/learn/cached/blobs/$c | jq -r 'keys | join(" ")'
@@ -272,7 +272,7 @@ architecture config created history moby.buildkit.cache.v0 os rootfs
 
 Inline cache supports `mode=min` only, and asking for `mode=max` is accepted in silence - no warning, no error, exit 0:
 
-```console
+```console runnable
 $ docker buildx build --push -t localhost:5000/learn/cached:inline --cache-to type=inline,mode=max .
 $ echo $?
 0
@@ -288,12 +288,12 @@ $ docker buildx build --progress=plain --cache-from localhost:5000/learn/cached:
 
 `type=local` writes an OCI layout directory, for CI systems that save and restore directories between runs:
 
-```sh
+```sh runnable
 docker build -t learn/cached:1 --cache-to type=local,dest=/root/lab/mp/cache/.bk,mode=max .
 docker build -t learn/cached:1 --cache-from type=local,src=/root/lab/mp/cache/.bk .
 ```
 
-```console
+```console runnable
 $ ls /root/lab/mp/cache/.bk
 blobs  index.json  ingest  oci-layout
 $ jq -c '{mediaType: .manifests[0].mediaType, annotations: (.manifests[0].annotations | keys)}' .bk/index.json
@@ -311,7 +311,7 @@ Two things to know:
 
 The first build of a new branch has no cache yet. BuildKit logs the failed import and builds anyway:
 
-```console
+```console runnable
 $ docker build --progress=plain --cache-from type=registry,ref=localhost:5000/learn/cached:nope -t learn/cached:1 .
 #4 importing cache manifest from localhost:5000/learn/cached:nope
 #4 ERROR: failed to configure registry cache importer: localhost:5000/learn/cached:nope: not found
@@ -339,7 +339,7 @@ explain: A cache import that fails is logged and skipped, so the build succeeds,
 - **`gha`** stores cache in GitHub Actions' own cache service. In a workflow, with `docker/setup-buildx-action` and `docker/build-push-action`, it is `cache-from: type=gha` and `cache-to: type=gha,mode=max`. Buildx needs the runner's cache token and URL, which the actions provide. Outside Actions, `type=gha` is skipped without a word: no export step, no error. `scope=NAME` keeps the caches of several images apart. GitHub limits cache storage per repository and evicts old entries.
 - **`s3`** and **`azblob`** store cache in an Amazon S3 bucket or Azure Blob Storage, with `bucket`, `region` and `name`, or `account_url` and `name`, plus the cloud's credentials. The `docker` driver has neither, and the error says so in a way worth learning to read. The same two `--cache-to` values, with no options, on each driver:
 
-```console
+```console runnable
 $ docker buildx build --builder cb1 --cache-to type=s3 -t app:x .
 ERROR: failed to build: failed to solve: failed to configure s3 cache exporter: bucket ($AWS_BUCKET) not set for s3 cache
 $ docker buildx build --builder cb1 --cache-to type=azblob -t app:x .

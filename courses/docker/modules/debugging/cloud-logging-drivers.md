@@ -56,7 +56,7 @@ This lesson never contacts AWS, Splunk or Google. Two small Python programs stan
 
 The keys and tokens are made up. Each driver is available on Linux except `etwlogs`:
 
-```console
+```console runnable
 $ docker info --format '{{json .Plugins.Log}}'
 ["awslogs","fluentd","gcplogs","gelf","journald","json-file","local","splunk","syslog"]
 ```
@@ -69,7 +69,7 @@ $ docker info --format '{{json .Plugins.Log}}'
 
 The group is the only required option, and `awslogs` accepts only its own options and `tag`:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs busybox:1.37 true
 docker: Error response from daemon: must specify a value for log opt 'awslogs-group'
 
@@ -86,7 +86,7 @@ Run 'docker run --help' for more information
 
 Without `awslogs-region`, the driver uses the `AWS_REGION` variable **of the daemon**, and without that, it asks the EC2 instance metadata service at `169.254.169.254` (from the docs: "By default, if your Docker daemon is running on an EC2 instance and no region is set, the driver uses the instance's region"). This machine is not on EC2:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-group=lab-logs busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: cannot determine region for awslogs driver: operation error ec2imds: GetRegion, request canceled, context deadline exceeded
 
@@ -113,7 +113,7 @@ time="2026-09-29T23:26:57.161522880Z" level=error msg="Could not get region from
 
 The credentials come from the daemon's side too (from the docs): the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` variables of the daemon, the root user's `~/.aws/credentials`, or the EC2 instance profile. With none of them:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: failed to create Cloudwatch log stream: operation error CloudWatch Logs: CreateLogStream, exceeded maximum number of attempts, 3, get identity: get credentials: failed to refresh cached credentials, no EC2 IMDS role found, operation error ec2imds: GetMetadata, exceeded maximum number of attempts, 3, request send failed, Get "http://169.254.169.254/latest/meta-data/iam/security-credentials/": dial tcp 169.254.169.254:80: connect: connection refused
 
@@ -122,7 +122,7 @@ Run 'docker run --help' for more information
 
 This took 12 seconds, and nothing reached the stand-in: requests are signed before they are sent, so without credentials there is no request. A credentials file for the root user, whose home the daemon uses:
 
-```console
+```console runnable
 $ cat /root/.aws/credentials | sed 's/= .*secret.*/= <secret>/'
 [default]
 aws_access_key_id = LABKEYID0000000001
@@ -133,7 +133,7 @@ aws_secret_access_key = <secret>
 
 ### What CloudWatch receives
 
-```console
+```console runnable
 $ docker run --name a1 --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs busybox:1.37 sh -c 'echo to stdout; echo to stderr >&2'
 to stdout
 to stderr
@@ -160,7 +160,7 @@ $ cat cw.log
 
 `docker logs` reads the dual logging cache, as with the drivers of the previous lesson:
 
-```console
+```console runnable
 $ docker logs a1
 to stdout
 to stderr
@@ -172,7 +172,7 @@ $ docker inspect -f '{{json .HostConfig.LogConfig}}' a1
 
 But `a1` has stopped, so `docker logs` created the driver again, and the driver called `CreateLogStream` again:
 
-```console
+```console runnable
 $ docker run --name a2 --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs busybox:1.37 echo once
 once
 $ grep -E "^\[" cw.log
@@ -192,7 +192,7 @@ $ grep -E "^\[|->" cw.log
 
 A group that does not exist stops the container:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=team-logs busybox:1.37 echo first
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: failed to create Cloudwatch log stream: operation error CloudWatch Logs: CreateLogStream, https response error StatusCode: 400, RequestID: lab-request-5, ResourceNotFoundException: The specified log group does not exist.
 
@@ -207,7 +207,7 @@ time="2026-09-29T23:27:13.958350055Z" level=error msg="Failed to create log stre
 
 `awslogs-create-group=true` creates it, and the IAM policy then needs `logs:CreateLogGroup` (from the docs):
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=team-logs --log-opt awslogs-create-group=true busybox:1.37 echo created the group
 created the group
 $ cat cw.log
@@ -235,7 +235,7 @@ The driver always tries the stream first, and creates the group only when that f
 
 `awslogs-stream` names the stream. Two containers with the same name share it; the second one's `CreateLogStream` fails with `ResourceAlreadyExistsException`, which the driver accepts:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-stream=web busybox:1.37 echo first run
 first run
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-stream=web busybox:1.37 echo second run
@@ -252,7 +252,7 @@ The docs warn that a stream "should only be used by one container at a time": co
 
 `awslogs-create-stream=false` skips `CreateLogStream`, for when another process creates streams. If nobody did, the container runs normally and its lines are lost:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-stream=nobody-made-this --log-opt awslogs-create-stream=false busybox:1.37 echo lost
 lost
 $ cat cw.log
@@ -278,7 +278,7 @@ This is the "`Failed to put log events` error messages in daemon logs" the docs 
 
 `tag` is another way to name the stream, with the templates of the previous lessons. The docs point out that CloudWatch does not allow `:` in stream names, so an image name must be rewritten. Their example:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt tag='{{ with split .ImageName ":" }}{{join . "_"}}{{end}}-{{.ID}}' busybox:1.37 echo tagged
 tagged
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt tag='{{.Name}}' --log-opt awslogs-stream=wins --name loser busybox:1.37 echo stream wins
@@ -301,7 +301,7 @@ Each line waits in a queue, then in a batch that one PutLogEvents call sends.
 
 Lines are not sent one by one:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs busybox:1.37 sh -c 'for i in 1 2 3 4 5 6 7 8; do echo tick $i; sleep 1; done'
 tick 1
 tick 2
@@ -350,7 +350,7 @@ $ grep -E "^\[|event" cw.log
 
 ### Empty and long lines
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs busybox:1.37 sh -c 'echo; echo after-empty'
 
 after-empty
@@ -373,7 +373,7 @@ $ grep event cw.log
 
 A stack trace written as several lines becomes several events, unless the driver is told where an event starts. The docs' example stream starts each message with a date:
 
-```console
+```console runnable
 $ cat stack.sh
 echo "[May 01, 2017 19:00:01] A message was logged"
 echo "[May 01, 2017 19:00:04] Another multi-line message was logged"
@@ -411,7 +411,7 @@ $ grep event cw.log
 
 (The `,` inside some classes, such as `[0,1]`, also matches a comma: a quirk of the source.) `awslogs-multiline-pattern` takes a regular expression directly. The docs' second example:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-multiline-pattern='^INFO' busybox:1.37 sh -c 'echo INFO A message was logged; echo INFO Another multi-line message was logged; echo "     Some random message"; echo INFO Another message was logged'
 INFO A message was logged
 INFO Another multi-line message was logged
@@ -425,7 +425,7 @@ $ grep event cw.log
 
 Both streams feed one buffer, so a line from standard error joins whatever event is open:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-multiline-pattern='^INFO' busybox:1.37 sh -c 'echo INFO out; echo "  more out"; echo "  err line" >&2; echo INFO last'
 INFO out
   more out
@@ -442,7 +442,7 @@ An event is sent when the next matching line arrives, when the container stops, 
 
 The docs say that when both options are set, `awslogs-datetime-format` "always takes precedence". In fact the pair is refused:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-group=lab-logs --log-opt awslogs-datetime-format='%Y' --log-opt awslogs-multiline-pattern='^INFO' busybox:1.37 true
 docker: Error response from daemon: you cannot configure log opt 'awslogs-datetime-format' and 'awslogs-multiline-pattern' at the same time
 
@@ -461,7 +461,7 @@ Three sets of options are in the source but not on the docs page.
 
 **`awslogs-format=json/emf`** marks each request with the header `x-amzn-logs-format: json/emf`, so CloudWatch reads lines in the embedded metric format as metrics:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-format=json/emf busybox:1.37 echo '{"_aws":{"Timestamp":1790000000000,"CloudWatchMetrics":[{"Namespace":"lab","Dimensions":[["svc"]],"Metrics":[{"Name":"hits"}]}]},"svc":"web","hits":1}'
 {"_aws":{"Timestamp":1790000000000,"CloudWatchMetrics":[{"Namespace":"lab","Dimensions":[["svc"]],"Metrics":[{"Name":"hits"}]}]},"svc":"web","hits":1}
 $ cat cw.log
@@ -490,7 +490,7 @@ The line declares a metric `hits` in the namespace `lab` with the dimension `svc
 
 **`awslogs-entity-service-name`, `awslogs-entity-environment`** and **`awslogs-entity-attributes`** attach a CloudWatch *entity*, which links the logs to a service in CloudWatch's views. The first two take templates:
 
-```console
+```console runnable
 $ docker run --rm --name pay-api --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-entity-service-name='{{.Name}}' --log-opt awslogs-entity-environment=prod --log-opt awslogs-entity-attributes='team=payments,tier=1' busybox:1.37 echo with entity
 with entity
 $ grep -E "entity|event" cw.log
@@ -506,7 +506,7 @@ Run 'docker run --help' for more information
 
 **`awslogs-credentials-endpoint`** is what Amazon ECS uses: the value is a path, appended to `http://169.254.170.2`, where the ECS agent serves each task's credentials (from the source). With a stand-in at that address:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-credentials-endpoint=/v2/credentials/lab-task busybox:1.37 echo endpoint credentials
 endpoint credentials
 $ cat cred.log
@@ -522,7 +522,7 @@ The daemon fetched the credentials from the endpoint and signed with them, not w
 
 In the default blocking mode, the stream is created before the container starts, so an unreachable API stops it:
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4599 --log-opt awslogs-group=lab-logs busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: failed to create Cloudwatch log stream: operation error CloudWatch Logs: CreateLogStream, exceeded maximum number of attempts, 3, https response error StatusCode: 0, RequestID: , request send failed, Post "http://127.0.0.1:4599/": dial tcp 127.0.0.1:4599: connect: connection refused
 
@@ -531,7 +531,7 @@ Run 'docker run --help' for more information
 
 With `mode=non-blocking`, the stream is created in the background, and the container starts at once:
 
-```console
+```console runnable
 $ docker run -d --name nbw --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4599 --log-opt awslogs-group=lab-logs --log-opt mode=non-blocking busybox:1.37 sh -c 'echo started; sleep 1d'
 3f4aeb5a3fb0c72b355ed56b1fc26cedd3002e86f066e77bacb5cd8f2a460fd6
 $ docker inspect -f '{{.State.Status}}' nbw
@@ -569,7 +569,7 @@ time="2026-09-29T23:27:39.503925386Z" level=error msg="Error while trying to ini
 | `awslogs-entity-service-name`, `-environment`, `-attributes` | none; the first two together | at create (not in the docs) |
 | `tag` | `{{.FullID}}` | |
 
-```console
+```console runnable
 $ docker run --rm --log-driver awslogs --log-opt awslogs-group=lab-logs --log-opt awslogs-create-group=maybe busybox:1.37 true
 docker: Error response from daemon: must specify valid value for log opt 'awslogs-create-group': strconv.ParseBool: parsing "maybe": invalid syntax
 
@@ -633,7 +633,7 @@ explain: "Pick one. A format becomes a regular expression anyway."
 
 The `splunk` driver posts events to Splunk's **HTTP Event Collector** (HEC). It needs a URL and a token, and both are checked only when the container starts, as are the formats and levels:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: splunk: splunk-url is expected
 
@@ -662,7 +662,7 @@ Run 'docker run --help' for more information
 
 Before the container starts, the driver sends an `OPTIONS` request to the collector, unless `splunk-verify-connection=false`:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: Options "http://127.0.0.1:8088/services/collector/event/1.0": dial tcp 127.0.0.1:8088: connect: connection refused
 
@@ -671,7 +671,7 @@ Run 'docker run --help' for more information
 
 The request carries no token, so it proves only that the collector answers. A collector that answers with an error code stops the container too; the stand-in on port 8090 answers `403`:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8090 --log-opt splunk-token=wrong busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: splunk: failed to verify connection - 403 Forbidden - {"text": "Invalid token", "code": 4}
 
@@ -682,7 +682,7 @@ Run 'docker run --help' for more information
 
 With the stand-in on port 8088, a script writes to both streams, an empty line and a JSON line:
 
-```console
+```console runnable
 $ cat lines.sh
 echo to stdout
 echo to stderr >&2
@@ -765,7 +765,7 @@ node1
 
 `splunk-format=json` sends a line that parses as JSON as an object, and any other line as a string:
 
-```console
+```console runnable
 $ docker run --rm --name sp2 -v /root/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-format=json busybox:1.37 sh /lines.sh
 to stderr
 to stdout
@@ -794,7 +794,7 @@ Splunk can then search `line.level` as a field.
 
 `splunk-format=raw` sends each event as plain text: the tag, then each attribute as `key=value`, then the line:
 
-```console
+```console runnable
 $ docker run --rm --name sp3 -v /root/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-format=raw --label team=web --log-opt labels=team -e REGION=eu --log-opt env=REGION --log-opt tag='{{.Name}}' busybox:1.37 sh /lines.sh
 to stderr
 to stdout
@@ -829,7 +829,7 @@ $ cat hec.log
 
 `tag=` with an empty value removes the tag, and `splunk-source`, `splunk-sourcetype` and `splunk-index` become fields of the event, next to `host`:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt tag= --log-opt splunk-source=web --log-opt splunk-sourcetype=docker:web --log-opt splunk-index=main busybox:1.37 echo fields
 fields
 $ cat hec.log
@@ -855,7 +855,7 @@ There are now two `source` fields: the event's own, the stream, and Splunk's, `w
 
 ### Compression and channels
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-gzip=true --log-opt splunk-gzip-level=9 --log-opt splunk-index-acknowledgment=true busybox:1.37 sh -c 'for i in 1 2 3; do echo compressed line $i; done'
 compressed line 1
 compressed line 2
@@ -898,7 +898,7 @@ $ grep -E '^\[|^  ' hec.log
 
 The driver sends every 5 seconds, or as soon as 1,000 messages are waiting:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken busybox:1.37 sh -c 'for i in 1 2 3 4 5 6 7 8; do echo tick $i; sleep 1; done'
 tick 1
 tick 2
@@ -937,7 +937,7 @@ These numbers are not log options but variables of the **daemon's** environment 
 
 The stand-in now accepts `OPTIONS` but answers every `POST` with `503`:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken busybox:1.37 sh -c 'echo one; echo two'
 one
 two
@@ -959,7 +959,7 @@ Here the container had already stopped, so this was the driver's last attempt. W
 
 `splunk-verify-connection=false` lets a container start with no collector at all, and its lines end up there too:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-verify-connection=false busybox:1.37 echo into the void
 into the void
 ```
@@ -973,7 +973,7 @@ time="2026-09-29T23:29:39.176434011Z" level=error msg="Failed to send a message"
 
 And, as with every remote driver, `docker logs` on a stopped container starts the driver again, which verifies the connection:
 
-```console
+```console runnable
 $ docker run --name sp4 --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken busybox:1.37 echo cached copy
 cached copy
 $ docker logs sp4
@@ -990,7 +990,7 @@ The second `docker logs` ran after the collector stopped.
 
 Splunk ships with a certificate for the name `SplunkServerDefaultCert`, signed by its own CA, which is why the docs' example passes both `splunk-capath` and `splunk-caname`. A stand-in on port 8089 presents such a certificate:
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken busybox:1.37 echo no ca
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: Options "https://127.0.0.1:8089/services/collector/event/1.0": tls: failed to verify certificate: x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs
 
@@ -1028,7 +1028,7 @@ Run 'docker run --help' for more information
 | `splunk-index-acknowledgment` | `false` | a boolean, at start (not in the docs' table) |
 | `tag`, `labels`, `labels-regex`, `env`, `env-regex` | tag `{{.ID}}` | |
 
-```console
+```console runnable
 $ docker run --rm --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-verify-connection=false --log-opt splunk-format=xml busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: unknown format specified xml, supported formats are inline, json and raw
 
@@ -1077,7 +1077,7 @@ explain: "HEC refuses empty events, so the raw format leaves them out."
 
 `gcplogs` writes to Google Cloud Logging. On a Google Compute Engine machine, it reads the project, zone, instance name and ID from the metadata server; anywhere else, it needs `gcp-project` and credentials (from the docs). This machine has neither:
 
-```console
+```console runnable
 $ docker run --rm --log-driver gcplogs busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: No project was specified and couldn't read project from the metadata server. Please specify a project
 
@@ -1124,7 +1124,7 @@ Each line becomes one entry in the log `gcplogs-docker-driver`, with this payloa
 
 `etwlogs` exists only in Docker Engine for Windows. On Linux, Docker takes an unknown driver name for a logging plugin, the subject of the next lesson:
 
-```console
+```console runnable
 $ docker run --rm --log-driver etwlogs busybox:1.37 true
 docker: Error response from daemon: error looking up logging plugin etwlogs: plugin "etwlogs" not found
 

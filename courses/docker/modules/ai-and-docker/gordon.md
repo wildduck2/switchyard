@@ -111,7 +111,7 @@ If your network filters outbound traffic, Desktop's firewall allowlist has one e
 
 `docker ai` is a CLI plugin, like `buildx` and `compose`. Docker Desktop ships it inside the app and links it into your plugins directory. On a Mac with Desktop 4.83.0:
 
-```console
+```console runnable
 $ ls -l ~/.docker/cli-plugins/docker-ai
 lrwxr-xr-x@ 1 <user>  staff  65 Mar  5  2026 ~/.docker/cli-plugins/docker-ai -> /Applications/Docker.app/Contents/Resources/cli-plugins/docker-ai
 $ /Applications/Docker.app/Contents/Resources/cli-plugins/docker-ai docker-cli-plugin-metadata
@@ -132,7 +132,7 @@ $ docker version --format '{{.Client.Version}} / {{.Server.Platform.Name}}'
 
 Its help:
 
-```console
+```console runnable
 $ docker ai --help
 Usage:  docker ai [OPTIONS] COMMAND
 
@@ -200,7 +200,7 @@ explain: "Four surfaces: Desktop and `docker ai` reach your Docker environment a
 
 When Gordon asks, you can approve once or for the rest of the conversation. This is the docs' example:
 
-```console
+```console runnable
 $ docker ai "check my containers and clean up stopped ones"
 
 Gordon proposes:
@@ -329,7 +329,7 @@ Before a request leaves, "Gordon automatically detects and redacts secrets and o
 
 portcullis is a small Go library with two functions: "`func Contains(text string) bool // detect`" and "`func Redact(text string) string // scrub`" (from the README). It also has a command, `portcullis-scan`, which "walks a directory tree and prints every secret occurrence found in regular files" (from the source). Build both in the sandbox, from the commit this lesson was written against:
 
-```console
+```console runnable
 $ mkdir -p /root/lab/gordon/portcullis && cd /root/lab/gordon/portcullis
 $ curl -fsSL https://codeload.github.com/docker/portcullis/tar.gz/a2eb85db2b08ca2c73739d87df4de58e99fe1b86 | tar -xz --strip-components=1
 $ ls
@@ -400,7 +400,7 @@ ENTRYPOINT ["/portcullis-scan"]
 - **`-o /out/ ./cmd/...`**: with a directory as the output and a pattern that matches two commands, `go build` writes both, `/out/portcullis-scan` and `/out/redact`.
 - **`USER 65532`**: nothing in the image needs root.
 
-```console
+```console runnable
 $ docker build -q -t lab/portcullis:1 .
 sha256:76929e5c431b850f41c07c61ea5f3645d5d3f5e2c614157a21e2e7ff5bf36cd5
 $ docker image ls lab/portcullis
@@ -421,7 +421,7 @@ usage: portcullis-scan [flags] <path>
 
 Now a test file. Some of these values look exactly like real tokens, and a file that holds one verbatim can trip other scanners, like a Git host's push protection. portcullis's own tests build them from pieces for that reason: "Each value is split across string concatenation so the verbatim token never appears on a single source line in case downstream tooling scans the test file itself" (from the source). The shell can do the same:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/gordon/app && cd /root/lab/gordon/app
 A30=$(printf '%030d' 0 | tr 0 A)
 A27=$(printf '%027d' 0 | tr 0 A)
@@ -444,7 +444,7 @@ ENV
 
 What `Redact` does to it:
 
-```console
+```console runnable
 $ docker run --rm -i --entrypoint /redact lab/portcullis:1 < .env
 GITHUB_TOKEN=[REDACTED]
 README_TOKEN=ghp_1234567890abcdef1234567890abcdef1234
@@ -473,7 +473,7 @@ Line by line:
 
 The scanner reports the same findings with their places. Its output is `<path>:<line>:<col>: <value>`, and its exit status says what it found: "0 scan completed; no secrets found. 1 scan completed; at least one secret was found. 2 invocation error (bad flags, unreadable root, etc.) or one or more files could not be read" (from the source).
 
-```console
+```console runnable
 $ docker run --rm -v "$PWD:/scan:ro" lab/portcullis:1 /scan; echo "exit $?"
 .env:1:14: ghp_AAAA…0uCPlr
 .env:3:12: dckr_pat_AAAA…
@@ -498,7 +498,7 @@ exit 2
 
 One more property: "The default marker `[REDACTED]` is chosen so it does not match any built-in rule; redacting an already-redacted string is a no-op" (from the README). Sending a line through twice:
 
-```console
+```console runnable
 $ echo "token=ghp_${A30}0uCPlr, before: [REDACTED]" | docker run --rm -i --entrypoint /redact lab/portcullis:1 | tee /dev/stderr | docker run --rm -i --entrypoint /redact lab/portcullis:1
 token=[REDACTED], before: [REDACTED]
 token=[REDACTED], before: [REDACTED]
@@ -630,7 +630,7 @@ explain: "The monthly window is the one that actually binds: about 180 questions
 
 The docs' use cases are questions you can ask Gordon, from a view in Desktop or from the CLI. Gordon answers them the way you would: it proposes Docker commands, you approve them, it reads their output. Here are those commands, on the docs' own example, "why is my postgres container crashing on startup?"
 
-```console
+```console runnable
 $ docker run -d --name db -v db-data:/var/lib/postgresql/data postgres:16-alpine
 d3e1bba1fb88c05a5d77af62ec1c0e0fe0dadf9450ed41fadfcf26458fdadf68
 $ docker ps -a --filter name=^db$
@@ -640,7 +640,7 @@ d3e1bba1fb88   postgres:16-alpine   "docker-entrypoint.s…"   3 seconds ago   E
 
 **"Why did this container exit?"** Its state, then its log:
 
-```console
+```console runnable
 $ docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{printf "%q" .State.Error}} restarts={{.RestartCount}}' db
 status=exited exit=1 oom=false error="" restarts=0
 $ docker logs db
@@ -661,7 +661,7 @@ Error: Database is uninitialized and superuser password is not specified.
 
 **"How long did this container run?"**
 
-```console
+```console runnable
 $ docker inspect --format 'started={{.State.StartedAt}} finished={{.State.FinishedAt}}' db
 started=2026-09-29T08:05:12.837870629Z finished=2026-09-29T08:05:12.928114004Z
 ```
@@ -670,7 +670,7 @@ About a tenth of a second: it failed before doing anything.
 
 **"What environment variables are set in this container?"**
 
-```console
+```console runnable
 $ docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' db
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 GOSU_VERSION=1.19
@@ -687,7 +687,7 @@ All of them came from the image. None came from `docker run`, which is the probl
 
 **"What security settings are applied to this container?"**
 
-```console
+```console runnable
 $ docker inspect --format 'user={{printf "%q" .Config.User}} privileged={{.HostConfig.Privileged}} readonly={{.HostConfig.ReadonlyRootfs}} capadd={{.HostConfig.CapAdd}} capdrop={{.HostConfig.CapDrop}} secopt={{.HostConfig.SecurityOpt}}' db
 user="" privileged=false readonly=false capadd=[] capdrop=[] secopt=[]
 ```
@@ -696,14 +696,14 @@ The defaults: the image's user (root, which the entrypoint drops to `postgres` i
 
 **"What entrypoint is configured?"** and **"What's the base architecture of this image?"**
 
-```console
+```console runnable
 $ docker image inspect --format 'entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}} os/arch={{.Os}}/{{.Architecture}} size={{.Size}}' postgres:16-alpine
 entrypoint=["docker-entrypoint.sh"] cmd=["postgres"] os/arch=linux/arm64 size=410695345
 ```
 
 **"Which containers are using this volume?"**
 
-```console
+```console runnable
 $ docker ps -a --filter volume=db-data --format '{{.Names}} {{.Status}}'
 db Exited (1) 3 seconds ago
 ```
@@ -712,7 +712,7 @@ db Exited (1) 3 seconds ago
 
 **"How much disk space is Docker using?"**
 
-```console
+```console runnable
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          45        2         1.43GB    595.9MB (41%)
@@ -723,7 +723,7 @@ Build Cache     82        0         1.437GB   1.151GB
 
 **"List my images sorted by size"** `docker image ls` has no sort option, and its sizes are rounded, human-readable strings. `docker image inspect` gives bytes:
 
-```console
+```console runnable
 $ docker image ls --format '{{.ID}}' | sort -u | while read id; do docker image inspect --format '{{.Size}} {{index .RepoTags 0}}' "$id"; done | sort -rn | head -5
 410695345 postgres:16-alpine
 345901137 node:22-slim
@@ -736,7 +736,7 @@ $ docker image ls --format '{{.ID}}' | sort -u | while read id; do docker image 
 
 **"What build arguments were used?"** and **"Why did this build fail?"** come from the build history. After building the portcullis image with `--build-arg GOFLAGS=-mod=readonly`:
 
-```console
+```console runnable
 $ docker buildx history inspect tbpkpobjohmy7cvluzls1y1e9
 Name:		portcullis
 Context:	.
@@ -769,7 +769,7 @@ The ID comes from `docker buildx history ls`. For a failed build, the logs comma
 
 **"Clean up all unused Docker resources"** means `docker system prune`, and this is where the destructive-operations warning applies. Its own prompt says what it removes, answered here with `N`:
 
-```console
+```console runnable
 $ echo N | docker system prune
 WARNING! This will remove:
   - all stopped containers
@@ -795,7 +795,7 @@ Are you sure you want to continue? [y/N]
 
 The quickest fix is the one in the log: `-e POSTGRES_PASSWORD=password`. It works, and it puts the password in the container's configuration, where `docker inspect` shows it to anyone who can talk to the daemon, and where Gordon reads it, without asking and without redacting it. The image also reads the password from a file named by `POSTGRES_PASSWORD_FILE`. First, check that the failed start left the volume empty:
 
-```console
+```console runnable
 $ docker run --rm -v db-data:/d --entrypoint ls postgres:16-alpine -A /d
 $ docker rm db
 db
@@ -821,7 +821,7 @@ $ docker logs db 2>&1 | tail -5
 
 Where the password is now:
 
-```console
+```console runnable
 $ docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' db | grep POSTGRES
 POSTGRES_PASSWORD_FILE=/run/secrets/db-password
 $ docker exec db ls -l /run/secrets/db-password
@@ -853,7 +853,7 @@ volume /var/lib/docker/volumes/db-data/_data -> /var/lib/postgresql/data true
 
 It works, and the password is checked. Postgres's `pg_hba.conf` decides who needs a password:
 
-```console
+```console runnable
 $ docker exec db pg_isready -U postgres
 /var/run/postgresql:5432 - accepting connections
 $ docker exec db sh -c 'grep -v "^#" "$PGDATA/pg_hba.conf" | grep -v "^$"'
@@ -876,7 +876,7 @@ Inside the container, the socket and `127.0.0.1` are `trust`: no password is che
 
 One more thing the image does, which catches everyone once: it reads the password only when it creates the database. On a volume that already has one:
 
-```console
+```console runnable
 $ docker stop db && docker rm db
 db
 db

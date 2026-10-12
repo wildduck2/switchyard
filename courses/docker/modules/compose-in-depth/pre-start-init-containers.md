@@ -67,7 +67,7 @@ volumes:
 - **`command`** is what the step runs. Neither step names an `image`, so both run in `busybox:1.37`, the service's image.
 - `depends_on` still applies to the service as a whole. The steps run after `db` is healthy, so a real migration step could connect to the database.
 
-```console
+```console runnable
 $ docker compose up -d
  Network basic_default Creating 
  Network basic_default Creating 
@@ -91,7 +91,7 @@ $ docker compose up -d
 
 Nothing in this output mentions a step. The steps ran between ` Container basic-app-1 Starting ` and ` Container basic-app-1 Started `, but `up` prints no progress line for them. The Engine's events show them. `--since` is the Unix time taken just before the `up`, `--until $(date +%s)` makes the command stop at the current time instead of waiting for new events, and `grep -v exec_` hides the `exec_create`, `exec_start` and `exec_die` events of `db`'s healthcheck:
 
-```console
+```console runnable
 $ docker events --since 1790742107 --until $(date +%s) --filter type=container --format '{{.Action}} {{.Actor.Attributes.name}}' | grep -v exec_
 create basic-db-1
 create basic-app-1
@@ -118,7 +118,7 @@ Read it from the top:
 
 The steps are gone once they succeed, so the project looks like any other:
 
-```console
+```console runnable
 $ docker compose ps -a --format "{{.Name}} {{.Status}}"
 basic-app-1 Up 1 second
 basic-db-1 Up 2 seconds (healthy)
@@ -141,7 +141,7 @@ Every container is created first; the dependency conditions are met; then each s
 
 The steps also printed `migrated` and `seeded` on their standard output. Those two words appear nowhere above, and they do not appear in an attached `up` either:
 
-```console
+```console runnable
 $ cat /root/att.log
  Network basic_default Creating 
  Volume basic_data Creating 
@@ -183,7 +183,7 @@ Compose means to show the steps' output. From the source (`pkg/compose/pre_start
 
 and the same stream fills a buffer with the last lines of the step, which the error of a failing step should include (a comment in the source: "The log stream is always opened even when listener is nil, so the tail is populated in detached mode and can appear in error messages"). The stream is opened **before** the container is started, so that a step that exits fast cannot finish before Compose starts reading. The Engine does not follow the logs of a container that is not running when the request arrives; it sends what the container has printed so far, which is nothing, and closes the stream. The same thing, with the `docker` CLI:
 
-```console
+```console runnable
 $ docker create --name lf busybox:1.37 sh -c "echo line one; sleep 1; echo line two"
 136debc0d557c1f8ec412523a0e9b6cd317bc1d322981fcb106155be20fe7c92
 $ docker start lf
@@ -237,7 +237,7 @@ services:
     depends_on: [app]
 ```
 
-```console
+```console runnable
 $ docker compose up -d; echo "exit $?"
  Network fail_default Creating 
  Network fail_default Creating 
@@ -258,7 +258,7 @@ exit 1
 
 Neither service was started:
 
-```console
+```console runnable
 $ docker compose ps -a --format "{{.Name}} {{.State}}"
 fail-app-1 created
 fail-web-1 created
@@ -274,7 +274,7 @@ fail-app-1 Created
 
 The kept container is an ordinary stopped container, so the usual commands work on it:
 
-```console
+```console runnable
 $ docker logs 4c666bb1a46c
 checking schema
 schema is broken
@@ -295,7 +295,7 @@ false ["4feaafe5f83039ed9dd0235cff3dc7ee7452e0092ae8d1658ad64df4dc780ec2"] fail_
 
 A container to look at is useful, but nothing about it is permanent. Running `up` again removes it before the steps run again, and `docker compose down` removes it too:
 
-```console
+```console runnable
 $ docker compose up; echo "exit $?"
 Attaching to app-1, web-1
 service "app" pre_start[1] exited with code 3 (hook container 8045cdf7b4a9 retained for inspection)
@@ -353,7 +353,7 @@ services:
       - command: ["sh", "-c", "echo b failed; exit 5"]
 ```
 
-```console
+```console runnable
 $ docker compose up -d; echo "exit $?"
  Network keep_default Creating 
  Network keep_default Creating 
@@ -380,7 +380,7 @@ die zen_leakey 5
 
 Another run of the same project, after the same `up -d` had failed on `a`, shows which commands remove kept step containers:
 
-```console
+```console runnable
 $ docker compose up -d b; echo "exit $?"
 service "b" pre_start[0] exited with code 5 (hook container d4ab303df147 retained for inspection)
 exit 1
@@ -420,7 +420,7 @@ $ docker ps -a --format "{{.Names}} {{.Status}} {{.Label \"com.docker.compose.se
 
 The project in `/root/lab/ps/slow` has one step that sleeps for 6 seconds. `docker compose up -d` ran in the background, and while the step was running:
 
-```console
+```console runnable
 $ docker compose ps -a --format "{{.Name}} {{.State}}"
 slow-app-1 created
 $ docker ps --format "{{.Names}} {{.Status}} {{.Label \"com.docker.compose.hook\"}}"
@@ -429,7 +429,7 @@ musing_williams Up 1 second pre_start
 
 The service is `created` for as long as its steps run; the step's container is the only one running. Then the script sent SIGINT, the signal Ctrl-C sends, to the `docker` process running `up`:
 
-```console
+```console runnable
 $ cat /root/slow.log
  Network slow_back Creating 
  Network slow_back Creating 
@@ -497,7 +497,7 @@ From the reference, a step takes seven fields:
 
 To test each one, the project in `/root/lab/ps/fields` builds its own image. Its `WORKDIR` is `/img`, and its entrypoint script records who ran it in `/data/log` before running its arguments:
 
-```console
+```console runnable
 $ cat Dockerfile entry.sh
 FROM busybox:1.37
 WORKDIR /img
@@ -550,7 +550,7 @@ volumes:
 - **Step 3** is `privileged` and writes its effective capability set, the `CapEff` line of `/proc/self/status`.
 - **`$$`** is how a Compose file writes a literal `$`. With a single `$`, Compose would fill `$A` and `$(id -u)` in from the shell running `docker compose` when it reads the file, and warn that `A` is not set; the step would receive empty strings.
 
-```console
+```console runnable
 $ docker compose up -d --quiet-build; echo "exit $?"
  Image psimg:1 Pulling 
  Image psimg:1 failed to resolve reference "docker.io/library/psimg:1": docker.io/library/psimg:1: not found 
@@ -612,7 +612,7 @@ The source (`pkg/compose/pre_start.go`) shows why step 1 got root and `/img`. Th
 
 `docker compose config` shows the steps with one change: each step gets the service's image written in.
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c ".services.app.pre_start"
 [{"command":null,"image":"psimg:1","environment":{"C":"unused"}},{"command":["sh","-c","echo \"hook 1: user=$$(id -u) dir=$$(pwd) A=$$A B=$$B\" >> /data/log"],"image":"psimg:1"},{"command":["sh","-c","echo \"hook 2: user=$$(id -u) dir=$$(pwd) A=$$A B=$$B\" >> /data/log"],"image":"psimg:1","user":"42","working_dir":"/tmp","environment":{"B":"from-hook"}},{"command":["sh","-c","echo \"hook 3: CapEff=$$(grep CapEff /proc/self/status | cut -f2)\" >> /data/log"],"image":"psimg:1","privileged":true}]
 ```
@@ -647,7 +647,7 @@ services:
       - command: ["false"]
 ```
 
-```console
+```console runnable
 $ docker compose up -d; echo "exit $?"
  Network what_default Creating 
  Network what_default Creating 
@@ -669,7 +669,7 @@ Labels={"com.docker.compose.hook":"pre_start","com.docker.compose.project":"what
 
 The same three `inspect` commands on the service's container:
 
-```console
+```console runnable
 $ docker inspect -f 'Entrypoint={{json .Config.Entrypoint}} Cmd={{json .Config.Cmd}} Hostname={{.Config.Hostname}}' what-app-1
 Entrypoint=["sh","-c"] Cmd=["sleep infinity"] Hostname=apphost
 $ docker inspect -f 'Init={{.HostConfig.Init}} Restart={{.HostConfig.RestartPolicy.Name}} Ports={{json .HostConfig.PortBindings}} Memory={{.HostConfig.Memory}}' what-app-1
@@ -697,7 +697,7 @@ The pattern: a step takes its image, command, user, directory and privileges fro
 
 `per_replica: true` passes validation and fails at `up`, after the containers are created:
 
-```console
+```console runnable
 $ docker compose config -q; echo "exit $?"
 exit 0
 $ docker compose up -d; echo "exit $?"
@@ -717,7 +717,7 @@ rep-app-1 created
 
 Two mistakes the schema does catch, each with the message Compose prints:
 
-```console
+```console runnable
 $ docker compose config -q; echo "exit $?"
 validating /root/lab/ps/rep/compose.yaml: services.app.pre_start.0.command must be a null
 exit 1
@@ -807,7 +807,7 @@ secrets:
 - **The two secrets**: `from_file` is read from `./s.txt`; `from_env` is taken from the variable `TOKEN` in the shell that runs `docker compose`, which was exported as `TOKEN=from-env`.
 - **The step** writes `hook` into a file on each mount, then records its own IP address, what the names `app` and `db` resolve to, and which secrets it can see. The `awk` keeps the `Address` lines of `nslookup`'s answer and drops the DNS server's own address, which ends in `:53`.
 
-```console
+```console runnable
 $ docker compose up -d; echo "exit $?"
  Network share_back Creating 
  Network share_back Creating 
@@ -847,7 +847,7 @@ from_file
 
 Each replica then reads the four markers:
 
-```console
+```console runnable
 $ docker compose exec --index 1 app sh -c 'for d in /data /site /anon /scratch; do echo "$d: $(cat $d/marker 2>&1)"; done; hostname -i'
 /data: hook
 /site: hook
@@ -878,7 +878,7 @@ Replica 1 is not a coincidence. From the source (`pkg/compose/service_containers
 
 `hostname -i` printed one address. The inspect of a running step in `/root/lab/ps/slow`, whose service is on two networks, shows both, and the names the step answers to:
 
-```console
+```console runnable
 $ docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{json $v.Aliases}} {{json $v.DNSNames}}{{println}}{{end}}' 296ae9636251
 slow_back 172.18.0.2 ["slow-app-0","app"] ["musing_williams","slow-app-0","app","296ae9636251"]
 slow_front 172.20.0.2 ["slow-app-0","app"] ["musing_williams","slow-app-0","app","296ae9636251"]
@@ -933,7 +933,7 @@ volumes:
 
 After each command, `runs:` is the number of lines in `/data/runs`, read with a separate `docker run --rm -v again_data:/data busybox:1.37 wc -l /data/runs`:
 
-```console
+```console runnable
 $ docker compose up -d
  Network again_default Creating 
  Volume again_data Creating 
@@ -980,7 +980,7 @@ runs: 3
 - **`stop`, then `up -d`: `runs: 2`**. Nothing changed, the step succeeded last time, and `up` ran it again. **The docs are wrong here.**
 - **`stop`, then `start`: `runs: 3`**. `start` runs the steps too.
 
-```console
+```console runnable
 $ docker compose up -d --scale app=2
  Container again-app-1 Running 
  Container again-app-2 Creating 
@@ -1091,7 +1091,7 @@ volumes:
   data: {}
 ```
 
-```console
+```console runnable
 $ docker compose run --rm app cat /data/runs
  Volume runs_data Creating 
  Volume runs_data Creating 
@@ -1163,7 +1163,7 @@ services:
         command: ["true"]
 ```
 
-```console
+```console runnable
 $ docker image ls --format "{{.Repository}}:{{.Tag}}"
 busybox:1.37
 $ docker compose up -d; echo "exit $?"
@@ -1184,7 +1184,7 @@ busybox:1.37
 
 With `pull_policy: never`, neither `up` nor `pull` fetches anything. `pull` reports the service's image as `Skipped` and does not mention the step's image at all. Then with `pull_policy: missing`:
 
-```console
+```console runnable
 $ docker compose up -d; echo "exit $?"
  Image busybox:1.36-musl Pulling 
  Image busybox:1.36 Pulling 
@@ -1219,7 +1219,7 @@ exit 0
 
 With `pull_policy: always`, `pull` fetches both again:
 
-```console
+```console runnable
 $ docker compose pull; echo "exit $?"
  Image busybox:1.36 Pulling 
  Image busybox:1.36-musl Pulling 
@@ -1239,7 +1239,7 @@ One policy is translated. From the source (`pkg/compose/pull.go`): "Unlike the s
 
 `config --resolve-image-digests` pins the step's image along with the service's:
 
-```console
+```console runnable
 $ docker compose config --resolve-image-digests | sed -n "/image:/p"
     image: docker.io/library/busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
         image: docker.io/library/busybox:1.36-musl@sha256:3c6ae8008e2c2eedd141725c30b20d9c36b026eb796688f88205845ef17aa213
@@ -1255,7 +1255,7 @@ services:
 
 `down --rmi all` does not remove a hook image either:
 
-```console
+```console runnable
 $ docker compose down --rmi all
  Container pull-app-1 Stopping 
  Container pull-app-1 Stopped 
@@ -1304,7 +1304,7 @@ volumes:
   data: {}
 ```
 
-```console
+```console runnable
 $ docker compose logs app
 app-1  | sh: can't create /data/hello.txt: Permission denied
 $ docker compose ps -a --format "{{.Name}} {{.Status}}"
@@ -1318,7 +1318,7 @@ drwxr-xr-x    2 0        0             4096 Sep 30 04:26 /data
 
 A step running as root fixes the ownership before the service starts:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1370,7 +1370,7 @@ volumes:
   data: {}
 ```
 
-```console
+```console runnable
 $ docker compose up -d
  Network oneshot_default Creating 
  Network oneshot_default Creating 

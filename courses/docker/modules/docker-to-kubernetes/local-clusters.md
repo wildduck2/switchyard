@@ -52,7 +52,7 @@ The Kubernetes project uses kind to test Kubernetes itself, which is why it star
 
 ## Creating a cluster
 
-```console
+```console runnable
 $ kind create cluster --name dev
 Creating cluster "dev" ...
  ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
@@ -84,7 +84,7 @@ Without `--name`, the cluster is called `kind`. `--wait 90s` makes the command r
 
 The node is a container like any other:
 
-```console
+```console runnable
 $ docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}'
 NAMES               IMAGE                    PORTS
 dev-control-plane   kindest/node:v1.37.0     127.0.0.1:38115->6443/tcp
@@ -94,7 +94,7 @@ Port 6443 is the API server, published on a random port of `127.0.0.1` only. The
 
 kind also wrote a **context** into kubectl's configuration, `~/.kube/config`, and made it the current one:
 
-```console
+```console runnable
 $ kubectl config get-contexts
 CURRENT   NAME       CLUSTER    AUTHINFO   NAMESPACE
 *         kind-dev   kind-dev   kind-dev
@@ -127,7 +127,7 @@ A kubeconfig has three lists, like a Docker context split in parts:
 
 `--minify` shows only the current context's entries, and `DATA+OMITTED` hides the certificates; `--raw` would print them. `kubectl config use-context kind-dev` switches, `kind get kubeconfig --name dev` prints the cluster's kubeconfig, and `kind export kubeconfig --name dev` writes it into `~/.kube/config` again if it was lost.
 
-```console
+```console runnable
 $ kubectl cluster-info
 Kubernetes control plane is running at https://127.0.0.1:38115
 CoreDNS is running at https://127.0.0.1:38115/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
@@ -139,7 +139,7 @@ Two addresses, and a pointer: `kubectl cluster-info dump` writes the state of ev
 
 ## Inside the cluster
 
-```console
+```console runnable
 $ kubectl get nodes -o wide
 NAME                STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION             CONTAINER-RUNTIME
 dev-control-plane   Ready    control-plane   36s   v1.37.0   172.18.0.2    <none>        Debian GNU/Linux 13 (trixie)   6.12.76-linuxkit (arm64)   containerd://2.3.4
@@ -149,7 +149,7 @@ dev-control-plane   Ready    control-plane   36s   v1.37.0   172.18.0.2    <none
 - **OS-IMAGE** is the node image's Debian, but **KERNEL-VERSION** is the kernel of the machine running Docker, here Docker Desktop's VM: every node, and every Pod, shares it, as containers always do.
 - **CONTAINER-RUNTIME** is containerd 2.3 inside the node, not the Docker Engine.
 
-```console
+```console runnable
 $ kubectl get pods -A
 NAMESPACE            NAME                                        READY   STATUS    RESTARTS   AGE
 kube-system          coredns-559f6c778d-n7wfg                    1/1     Running   0          25s
@@ -167,7 +167,7 @@ local-path-storage   local-path-provisioner-75f7fc7dc5-6w5qt     1/1     Running
 
 Those Pods' containers are not Docker containers. `docker ps` shows only the node; the node's own containerd runs the rest, and `crictl`, the CRI's command-line client, lists them from inside it:
 
-```console
+```console runnable
 $ docker exec dev-control-plane crictl ps
 CONTAINER           IMAGE               CREATED             STATE               NAME                      ATTEMPT             POD ID              POD                                         NAMESPACE
 cedb8cca2853c       fbccbf70a429f       13 seconds ago      Running             coredns                   0                   7eece06351cbd       coredns-559f6c778d-n7wfg                    kube-system
@@ -219,7 +219,7 @@ nodes:
 - `nodes` lists the node containers, each with a `role`: `control-plane` or `worker`.
 - `extraPortMappings` publishes ports of the node container when kind creates it, like `docker run -p 8081:30080`. A Service of type **NodePort** with `nodePort: 30080` then answers on the host's port 8081. Docker cannot publish ports of a container that already runs, so the mappings must be decided before the cluster exists.
 
-```console
+```console runnable
 $ kind create cluster --name lab --config kind.yaml --wait 90s
 $ docker ps --format '{{.Names}} {{.Ports}}'
 lab-control-plane 127.0.0.1:39805->6443/tcp, 0.0.0.0:8081->30080/tcp
@@ -233,7 +233,7 @@ nodes:
   - role: worker
 ```
 
-```console
+```console runnable
 $ kind create cluster --name two --config two.yaml --wait 120s
  ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
  ✓ Preparing nodes 📦 📦
@@ -268,7 +268,7 @@ pattern: '^kind create cluster ((--name|-n) ci --config kind\.yaml|--config kind
 
 The node has its own containerd with its own images, so an image you build is not in the cluster until you copy it there:
 
-```console
+```console runnable
 $ docker build -t lab/hello:1 .
 $ kind load docker-image lab/hello:1 --name lab
 Image: "lab/hello:1" with ID "sha256:809278378d6d9167d61330866c46d3bf19b36f7e2ed872cfe3a02f64ac34eb00" not yet present on node "lab-control-plane", loading...
@@ -304,7 +304,7 @@ explain: "Images that do come from a registry are pulled by the node's own conta
 
 ## A first Deployment
 
-```console
+```console runnable
 $ kubectl create deployment hello --image=lab/hello:1 --port=8080
 deployment.apps/hello created
 $ kubectl create service nodeport hello --tcp=80:8080 --node-port=30080
@@ -361,7 +361,7 @@ explain: "Either way the context is `docker-desktop`. Two things to know afterwa
 
 `kind delete cluster --name dev` removes the node containers and the context; `kind get clusters` lists what is left:
 
-```console
+```console runnable
 $ kind delete cluster --name dev
 Deleting cluster "dev" ...
 Deleted nodes: ["dev-control-plane"]

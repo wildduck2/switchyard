@@ -73,7 +73,7 @@ secrets:
 
 Nobody types a Deployment from memory. `kubectl create` has generators, and `--dry-run=client -o yaml` prints the object instead of creating it:
 
-```console
+```console runnable
 $ kubectl create deployment api --image=registry.example.com/shop-api:1.4.2 --port=8080 \
     --dry-run=client -o yaml > api.yaml
 $ kubectl create service clusterip api --tcp=80:8080 --dry-run=client -o yaml >> api.yaml
@@ -183,7 +183,7 @@ The standalone `kustomize` command writes that entry for you with `kustomize edi
 
 Three commands use it. On the lab cluster, with a two-resource `kustomization.yaml` of the same shape pinning `localhost:5001/lab/private`, `kubectl kustomize .` prints what would be sent:
 
-```console
+```console runnable
 $ kubectl kustomize .
 apiVersion: v1
 kind: Namespace
@@ -220,7 +220,7 @@ Two changes were made without touching `api.yaml`: `namespace: shop` was added t
 
 Then apply it, change `replicas` to 3, and ask what that would do:
 
-```console
+```console runnable
 $ kubectl apply -k .
 namespace/shop created
 deployment.apps/api created
@@ -261,7 +261,7 @@ exit 0
 
 `kubectl apply --dry-run=server` runs every validation and admission check without changing anything. It reports the same verbs with `(server dry run)` after each:
 
-```console
+```console runnable
 $ kubectl apply -k . --dry-run=server
 namespace/shop unchanged (server dry run)
 deployment.apps/api configured (server dry run)

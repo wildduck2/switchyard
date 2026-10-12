@@ -54,7 +54,7 @@ RUN head -c 1000000 /dev/urandom > /b
 
 It has one of each kind of thing a build keeps: a `# syntax` line, a base image, a copied file, a cache mount and two steps that write 3 MB and 1 MB.
 
-```console
+```console runnable
 $ docker build -q -t gc:1 . >/dev/null; docker buildx du
 ID                           RECLAIMABLE   SIZE       LAST ACCESSED
 qlfi6frczk2cb2w6zfux5vf84*   true          4.096kB    Less than a second ago
@@ -93,7 +93,7 @@ The units are decimal: 1 kB is 1000 bytes and 1 MB is 1,000,000 bytes. Sizes cou
 
 `--format` takes a Go template with the fields `.ID`, `.Parents`, `.CreatedAt`, `.Mutable`, `.Reclaimable`, `.Shared`, `.Size`, `.Description`, `.UsageCount`, `.LastUsedAt` and `.Type`. Sorting by type shows what each record holds:
 
-```console
+```console runnable
 $ docker buildx du --format '{{.Type}}\t{{.Size}}\t{{.Shared}}\t{{.Mutable}}\t{{.UsageCount}}\t{{.Description}}' | sort
 exec.cachemount	2.007MB	false	true	2	cached mount /cache from exec /bin/sh -c head -c 2000000 /dev/urandom > /cache/blob with id "//cache"
 frontend	39.92MB	false	false	1	pulled from docker.io/docker/dockerfile:1@sha256:ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32
@@ -122,7 +122,7 @@ Notice that the `RUN` step with the cache mount wrote only 8.224kB into its laye
 
 One description above is worth reading twice, because it is the only one that depends on something other than the build. `pulled from docker.io/library/alpine:3.22@...` is there because *this* build pulled the image. The description records the pull, so once `alpine:3.22` sits in the image store a later build resolves it from there, has no pull to describe, and leaves the field empty:
 
-```console
+```console runnable
 $ docker buildx prune -af >/dev/null
 $ docker build -q -t gc:1 . >/dev/null
 $ docker buildx du --format '{{.Size}} | [{{.Description}}]' | grep 13.33
@@ -137,7 +137,7 @@ Do not reach for its size instead. That moves too: the same `alpine:3.22` layer 
 
 `--verbose` is short for `--format=pretty` and prints every field of every record:
 
-```console
+```console runnable
 $ docker buildx du --verbose | head -40
 ID:           qlfi6frczk2cb2w6zfux5vf84
 Created at:   2026-09-29 19:12:00.136089014 +0000 UTC
@@ -164,7 +164,7 @@ Shared:       true
 
 The JSON output is one object per line. Its `Size` and `LastUsedAt` are the same human-readable strings as the table, and `CreatedAt` is a Go time string:
 
-```console
+```console runnable
 $ docker buildx du --format json | head -1 | jq .
 {
   "CreatedAt": "2026-09-29 19:12:00.136089014 +0000 UTC",
@@ -187,7 +187,7 @@ The reference's example shows `"Size":"829889526"` and times like `"2025-07-29T1
 
 `docker system df` sums the same records in one line:
 
-```console
+```console runnable
 $ docker system df | head -1; docker system df | grep "Build Cache"
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Build Cache     10        0         63.32MB   41.95MB
@@ -199,7 +199,7 @@ Build Cache     10        0         63.32MB   41.95MB
 
 `docker system df -v` lists the records too, here after the same build made again:
 
-```console
+```console runnable
 $ docker system df -v | sed -n "/Build cache usage/,\$p" | cut -c1-110
 Build cache usage: 63.32MB
 
@@ -234,14 +234,14 @@ explain: "A `*` after the ID marks a mutable record; a `*` after the size marks 
 
 `docker buildx prune` deletes records of the selected builder now. `docker builder prune` runs the same command, but on the context's builder, `default`, unless you pass `--builder`: the Docker CLI forwards `docker builder` to Buildx and picks the builder, as [[buildkit-builds]] showed. Without `-f` it asks first:
 
-```console
+```console runnable
 $ printf 'n\n' | docker buildx prune
 WARNING! This will remove all dangling build cache. Are you sure you want to continue? [y/N]
 ```
 
 With `--all` the prompt changes to `WARNING! This will remove all build cache. Are you sure you want to continue?` (from the source). The options:
 
-```console
+```console runnable
 $ docker buildx prune --help | sed -n 1,20p
 Usage:  docker buildx prune
 
@@ -267,14 +267,14 @@ Options:
 
 Start from the ten records above. The first prune keeps anything used in the last hour, which is everything:
 
-```console
+```console runnable
 $ docker buildx prune -f --filter until=1h
 Total:	0B
 ```
 
 Without a filter, `--verbose` lists each record it deletes:
 
-```console
+```console runnable
 $ docker buildx prune -f --verbose 2>&1 | cut -c1-110
 ID:		wr742s4dgtea94lubbn2y9lcn
 Created at:	2026-09-29 19:11:57.963108263 +0000 UTC
@@ -299,7 +299,7 @@ Total:	2.028MB
 
 Only four records went: the Dockerfile, the two context records and the cache mount, 2.028MB in all. Six stayed. `d` here is a small shell function that prints each record's type, size, `Shared` and description, then the total:
 
-```console
+```console runnable
 $ d
 frontend	39.92MB	false	pulled from docker.io/docker/dockerfile:1@sha256:ecfaec9ed6d810b563
 regular	13.33MB	true	pulled from docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed8
@@ -312,7 +312,7 @@ Total:		61.29MB
 
 The five layers are shared with `gc:1`. Remove the image, and they stop being shared (no more `*`), and the next prune takes them:
 
-```console
+```console runnable
 $ docker rmi gc:1 >/dev/null; docker buildx du | tail -4
 47kxzchpvm2cb9nmkxej7wamu   true          13.33MB   14 seconds ago
 xzomptp1t9qusvn5xzqaie9uy   true          39.92MB   14 seconds ago
@@ -329,7 +329,7 @@ Total:		39.92MB
 
 The frontend record is neither shared nor in use, and still stayed. Only `--all` removes it:
 
-```console
+```console runnable
 $ docker buildx prune -af 2>&1 | tail -3
 ID						RECLAIMABLE	SIZE		LAST ACCESSED
 xzomptp1t9qusvn5xzqaie9uy               	true 		39.92MB   	15 seconds ago
@@ -365,7 +365,7 @@ The capture above unshares records by removing the image that held them. On a da
 **containerd image store** there is no image to remove: a record is shared with containerd's
 snapshot store, which is where the layer already lives. `docker info` names the store:
 
-```console
+```console runnable
 $ docker info -f 'Storage Driver: {{.Driver}}'
 Storage Driver: overlayfs
 $ docker info -f '{{json .DriverStatus}}'
@@ -375,7 +375,7 @@ $ docker info -f '{{json .DriverStatus}}'
 Build `Dockerfile.big` with `-o type=cacheonly`, so the build leaves cache records and **no
 image at all**, and every committed record still reports `shared=true`:
 
-```console
+```console runnable
 $ docker buildx prune -af >/dev/null
 $ docker build -q -f Dockerfile.big --build-arg X=$(cat /proc/sys/kernel/random/uuid) \
     --no-cache -o type=cacheonly . >/dev/null 2>&1
@@ -393,7 +393,7 @@ The last one, 4.123MB with no description, is the base image's record - blank fo
 given earlier. So a plain prune takes the two `source.local` records and nothing else, 12.29 kB
 out of 16,177,612 bytes:
 
-```console
+```console runnable
 $ docker buildx prune -f | tail -1
 Total:	12.29kB
 $ docker buildx du --format '{{.Type}}' | sort | uniq -c
@@ -420,7 +420,7 @@ records eligible. Only `--all` removes them.
 Records that nothing else holds still behave the way the flags promise. A `scratch` base with
 four `COPY` layers shares nothing:
 
-```console
+```console runnable
 $ docker buildx du --format '{{.Type}} shared={{.Shared}} {{.Size}} {{.Description}}'
 source.local shared=false 4.096kB local source for context
 source.local shared=false 8.192kB local source for dockerfile
@@ -444,7 +444,7 @@ still there afterwards.
 
 `docker system prune` removes build cache too, along with containers, networks and images:
 
-```console
+```console runnable
 $ printf 'n\n' | docker system prune; echo
 WARNING! This will remove:
   - all stopped containers
@@ -489,7 +489,7 @@ RUN head -c 3000000 /dev/urandom > /4
 
 `b` empties the cache and builds it from scratch. A new random `X` and `--no-cache` make every step run. `-o type=cacheonly` keeps only the cache, and no image, so nothing is shared. Then `b` prints the total:
 
-```console
+```console runnable
 $ b() { docker buildx prune -af >/dev/null; docker build -q -f Dockerfile.big --build-arg X=$(cat /proc/sys/kernel/random/uuid) --no-cache -o type=cacheonly . >/dev/null 2>&1; docker buildx du | tail -1; }
 $ b
 Total:		25.38MB
@@ -505,7 +505,7 @@ $ docker buildx du --format '{{.Size}}\t{{.Description}}' | cut -c1-80
 
 Two filters, both of which must match. Only the four `RUN` layers are `regular` and mention `urandom`:
 
-```console
+```console runnable
 $ docker buildx prune -f --filter type=regular --filter description~=urandom | tail -1; docker buildx du | tail -1
 Total:	12.04MB
 Total:		13.34MB
@@ -517,7 +517,7 @@ regular	13.33MB	pulled from docker.io/library/alpine:3.22@sha256:5291449c3df73ca
 
 `!=` keeps a type. After a new build, this prune deletes only the two `source.local` records:
 
-```console
+```console runnable
 $ b
 Total:		25.38MB
 $ docker buildx prune -f --filter "type!=regular" | tail -1
@@ -532,7 +532,7 @@ regular	pulled from docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e6
 
 `until` takes a Go duration such as `90m`, `24h` or `2s`, and deletes only records **not** used within it. Three seconds after the build, `until=2s` matches everything:
 
-```console
+```console runnable
 $ sleep 3; docker buildx prune -f --filter until=2s | tail -1; docker buildx du | tail -1
 Total:	25.37MB
 Total:		0B
@@ -540,7 +540,7 @@ Total:		0B
 
 `~=` is a regular expression, not a plain substring as the reference says. BuildKit's filter syntax (from containerd's `filters` package, which BuildKit uses) also reads a value that starts with `/` as the start of a quoted value, so a path fails until you put it in double quotes:
 
-```console
+```console runnable
 $ docker buildx du --filter 'description~=/3' --format '{{.Description}}' 2>&1 | tail -1
 ERROR: failed to call diskusage: failed to parse diskusage filters [description~=/3]: filters: parse error: [description~= >|/|< 3]: quoted literal not terminated: invalid argument
 $ docker buildx du --filter 'description~="/3"' --format '{{.Description}}' 2>&1
@@ -554,7 +554,7 @@ mount / from exec /bin/sh -c head -c 3000000 /dev/urandom > /3
 
 `id` becomes `~=`, so a few characters of an ID are enough. Make sure they match only one record:
 
-```console
+```console runnable
 $ docker buildx du --format '{{.ID}}' | grep -c '0z5dc6'
 1
 $ docker buildx prune -f --filter id=0z5dc6
@@ -565,7 +565,7 @@ Total:	3.011MB
 
 Mistakes in a filter mostly fail loudly:
 
-```console
+```console runnable
 $ docker buildx prune -f --filter until=soon 2>&1 | tail -1
 ERROR: "until" filter expects a duration (e.g., '24h'): time: invalid duration "soon"
 $ docker buildx prune -f --filter type=source.local --filter type=exec.cachemount 2>&1 | tail -1
@@ -582,7 +582,7 @@ ERROR: rpc error: code = Unknown desc = failed to parse prune filters [type===so
 
 An unknown key is not an error, though. It matches nothing, so nothing is deleted:
 
-```console
+```console runnable
 $ b
 Total:		25.38MB
 $ docker buildx prune -f --filter nope=1 2>&1 | tail -1; docker buildx du | tail -1
@@ -592,7 +592,7 @@ Total:		25.38MB
 
 **The value-less keys do not work from Buildx.** The reference lists `inuse`, `mutable`, `immutable`, `shared` and `private`. BuildKit tests these keys only for presence, and their value is always empty (from the source, `adaptUsageInfo`). Buildx's `--filter` insists on `KEY=VALUE`, so no spelling of them selects anything. The next commands ran with `gc:1` built again, so it has shared records:
 
-```console
+```console runnable
 $ docker buildx du --filter shared --format '{{.Size}}\t{{.Description}}' | cut -c1-80
 invalid argument "shared" for "--filter" flag: bad format of filter (expected name=value)
 
@@ -614,7 +614,7 @@ Total:	2.028MB
 
 BuildKit's own client, `buildctl`, sends a bare key. It is inside every `docker-container` builder, and there the keys work:
 
-```console
+```console runnable
 $ docker exec buildx_buildkit_gcb0 buildctl du --filter mutable
 ID									RECLAIMABLE	SIZE	LAST ACCESSED
 t8tx3c3k9a3tpbhlsn2cgtx1x*                                             	true       	4.10kB	
@@ -628,7 +628,7 @@ From Buildx, read the `.Shared` and `.Mutable` fields with `--format` instead, a
 
 Each layer holds on to its parent, and a record that another record holds is not deleted. The verbose view of the four-layer build shows the chain:
 
-```console
+```console runnable
 $ docker buildx du --verbose | grep -E '^(ID|Parents| - |Description)' | cut -c1-80
 ID:           rvavqbrbq2crnl34r8205qd43
 Description:  local source for context
@@ -656,7 +656,7 @@ Description:  pulled from docker.io/library/alpine:3.22@sha256:5291449c3df73caf6
 
 Follow the parents: `alpine` (`kllq…`) ← `/1` (`dibu…`) ← `/2` (`kx1v…`) ← `/3` (`ayoz…`) ← `/4` (`sacw…`). Now prune by ID:
 
-```console
+```console runnable
 $ docker buildx prune -f --filter id=kx1vf182y4jzgzghfmkgm9l7x | tail -1
 Total:	0B
 $ docker buildx prune -f --filter id=sacw69iz8izh8dziun0ng0yeu
@@ -673,7 +673,7 @@ Total:	0B
 
 `parents` works in `du`, and fails only in a prune:
 
-```console
+```console runnable
 $ docker buildx du --filter parents=lwxs512a1j65cgzq65upons7e --format '{{.Description}}'
 mount / from exec /bin/sh -c head -c 3000000 /dev/urandom > /3
 ```
@@ -748,7 +748,7 @@ The order comes from `sortDeleteRecords`. Each record is ranked by how long ago 
 
 Watch the limits on the 25.38MB four-layer cache. The node's disk is 223.6G, with 199.1G free (`df -h /var/lib/docker`):
 
-```console
+```console runnable
 $ b
 Total:		25.38MB
 $ docker buildx prune -f --max-used-space 5mb | tail -1; docker buildx du | tail -1
@@ -783,7 +783,7 @@ Total:		19.35MB
 
 `--reserved-space` on its own works like a maximum:
 
-```console
+```console runnable
 $ b
 Total:		25.38MB
 $ docker buildx prune -f --reserved-space 10mb | tail -1; docker buildx du | tail -1
@@ -795,7 +795,7 @@ The reference describes `--reserved-space` with the same sentence as `--min-free
 
 The hidden `--keep-storage` is the same setting:
 
-```console
+```console runnable
 $ docker buildx prune -f --keep-storage 1mb | tail -1; docker buildx du | tail -1
 Total:	22.37MB
 Total:		0B
@@ -803,7 +803,7 @@ Total:		0B
 
 The Engine API's `GET /system/df?type=build-cache` sends exact byte counts. It measures a 20 MiB cap:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://localhost/system/df?type=build-cache' | jq '[.BuildCache[].Size] | add'
 25381324
 $ docker buildx prune -f --max-used-space 20mb
@@ -840,7 +840,7 @@ explain: "On its own, `--reserved-space` becomes the target. Records go whole un
 
 From the docs: "While `docker builder prune` or `docker buildx prune` commands run at once, Garbage Collection (GC) runs periodically and follows an ordered list of prune policies." Every builder carries its **rules**, and `docker buildx inspect` prints them:
 
-```console
+```console runnable
 $ docker buildx inspect default | sed -n '/GC Policy/,$p'
 GC Policy rule#0:
  All:            false
@@ -889,7 +889,7 @@ Where do the numbers come from? For the `docker` driver they are in the Engine (
 
 A `docker-container` builder runs its own BuildKit, with its own defaults (from the source, `cmd/buildkitd/config` in BuildKit):
 
-```console
+```console runnable
 $ docker buildx inspect gcb | sed -n '/GC Policy/,$p'
 GC Policy rule#0:
  All:            false
@@ -932,7 +932,7 @@ The throttle runs GC at once, then waits a minute. Any calls during that minute 
 
 This builder has rules that allow at most 10 MB (`gc-a2.toml`, below). The script waits well past the startup run, builds the four layers, then prints `du` every 5 seconds:
 
-```bash
+```bash runnable
 docker buildx create --name gcb --buildkitd-config gc-a2.toml --buildkitd-flags '--debug' --bootstrap >/dev/null 2>&1
 t0=$(date +%s)
 sleep 150
@@ -972,7 +972,7 @@ A `docker-container` or `kubernetes` builder takes its GC settings from the Buil
 
 **The three limits.** `reservedSpace`, `maxUsedSpace` and `minFreeSpace` under `[worker.oci]` replace the disk-based numbers and keep the default rules:
 
-```console
+```console runnable
 $ cat gc-a.toml
 [worker.oci]
   gc = true
@@ -1021,7 +1021,7 @@ The timing test above used `gc-a2.toml`, the same file without the `minFreeSpace
 
 **Your own rules.** `[[worker.oci.gcpolicy]]` blocks replace all four default rules, and the global limits no longer apply to them (from the docs). Each block takes `all`, `filters`, `keepDuration`, `reservedSpace`, `maxUsedSpace` and `minFreeSpace`:
 
-```console
+```console runnable
 $ cat gc-b.toml
 [worker.oci]
   gc = true
@@ -1065,7 +1065,7 @@ File#buildkitd.toml:
 
 A build, then a failing build 70 seconds later to trigger a pass:
 
-```console
+```console runnable
 $ docker buildx build --builder gcb -q -f Dockerfile.big --build-arg X=2 . >/dev/null 2>&1; sleep 3; docker buildx du --builder gcb --format '{{.Type}}\t{{.Size}}\t{{.Description}}' | cut -c1-80
 source.local	4.096kB	local source for context
 source.local	8.192kB	local source for dockerfile
@@ -1091,7 +1091,7 @@ level=debug msg="gc cleaned up 6033408 bytes"
 
 **Turning it off.** `gc = false` gives a builder no rules at all, so only your prunes delete anything:
 
-```console
+```console runnable
 $ cat gc-c.toml
 [worker.oci]
   gc = false
@@ -1119,7 +1119,7 @@ Each change below was written to the node's `daemon.json`, followed by a restart
 
 **`defaultKeepStorage`**, the one setting in Docker Desktop's default `builder` section (with `20GB` there, from the docs):
 
-```console
+```console runnable
 $ jq .builder /etc/docker/daemon.json
 {
   "gc": {
@@ -1152,7 +1152,7 @@ GC Policy rule#3:
 
 **All three limits:**
 
-```console
+```console runnable
 $ jq .builder /etc/docker/daemon.json
 {
   "gc": {
@@ -1187,7 +1187,7 @@ This is the safe way to tune the default builder: the four rules stay, with your
 
 The docs show what the default rules "resolve to" for a 20GB `defaultKeepStorage`, as a `policy` list. Here it is with 20GB, as printed there:
 
-```console
+```console runnable
 $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"reservedSpace":"2.764GB","keepDuration":"48h","filter":["type=source.local,type=exec.cachemount,type=source.git.checkout"]}
 {"reservedSpace":"20GB","keepDuration":["1440h"]}
@@ -1217,7 +1217,7 @@ Two things went wrong, and the Engine said nothing about either.
 - **There is no `keepDuration` in `daemon.json`.** A rule has only `all`, `filter` and the limits, so the field is ignored and no rule has a `Keep Duration`. Rule 1 no longer waits 60 days.
 - **The filter cannot be parsed.** The Engine splits each filter item at its first `=`, and makes `==` of it: key `type`, value `source.local,type=exec.cachemount,type=source.git.checkout`. At the first GC pass, BuildKit fails on the second `=`:
 
-```console
+```console runnable
 $ docker build -q -t gc:1 . >/dev/null; sleep 3; sandbox-dockerd logs 40 | grep -i "gc error" | sed -E "s/^time=\"[^\"]+\" //" | cut -c1-260
 level=error msg="gc error: filters: parse error: [type==source.local,type >|=|< exec.cachemount,type=source.git.checkout]: unsupported operator \"=\": invalid argument\nfailed to parse prune filters [type==source.local,type=exec.cachemount,type=source.git.chec
 ```
@@ -1228,7 +1228,7 @@ A pass stops at the first rule that fails (from the source, `Prune` returns at t
 
 - **A keep duration** is an `until` filter. The Engine turns it into the rule's keep duration:
 
-```console
+```console runnable
 $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"filter":["type=source.local","until=48h"],"maxUsedSpace":"512MB"}
 {"filter":["until=1440h"],"reservedSpace":"20GB","maxUsedSpace":"50GB"}
@@ -1256,7 +1256,7 @@ The odd tails, like `0.00000525s`, come from how the Engine reads `until`. It ta
 
 - **One value per key.** All the items of a rule's `filter` are joined into one filter, and every part must match. A key given twice stops the Engine from starting at all:
 
-```console
+```console runnable
 $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"filter":["type=source.local","type=exec.cachemount"],"maxUsedSpace":"512MB"}
 $ sandbox-dockerd restart; sandbox-dockerd logs 5 | grep -iE "error|fail" | sed -E "s/^time=\"[^\"]+\" //" | cut -c1-200
@@ -1270,7 +1270,7 @@ So `daemon.json` cannot say "contexts or cache mounts" in one rule the way the b
 
 - **A single `=`.** The docs' note is right: `daemon.json` takes `type=source.local` where `buildkitd.toml` takes `type==source.local`. Writing `==` gives `type===source.local`, which BuildKit refuses at every pass, as the `docker buildx prune` above showed:
 
-```console
+```console runnable
 $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"filter":["type==source.local"],"maxUsedSpace":"512MB"}
 $ sandbox-dockerd restart && g
@@ -1284,7 +1284,7 @@ GC Policy rule#0:
 
 **Turning it off:**
 
-```console
+```console runnable
 $ jq -c .builder /etc/docker/daemon.json
 {"gc":{"enabled":false}}
 $ sandbox-dockerd restart && docker buildx inspect default | grep -c 'GC Policy'
@@ -1293,7 +1293,7 @@ $ sandbox-dockerd restart && docker buildx inspect default | grep -c 'GC Policy'
 
 The node's `daemon.json` was then put back:
 
-```console
+```console runnable
 $ sandbox-dockerd config-reset; jq -c . /etc/docker/daemon.json; docker buildx inspect default | grep -A4 "rule#0"
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"]}
 GC Policy rule#0:

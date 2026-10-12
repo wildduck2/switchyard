@@ -50,7 +50,7 @@ Two decisions happen before every container starts: **is the image pulled** (or 
 
 ### `never`
 
-```console
+```console runnable
 $ docker image ls busybox:1.36; docker run --rm --pull never busybox:1.36 true; echo "exit $?"
 IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
 docker: Error response from daemon: No such image: busybox:1.36
@@ -63,7 +63,7 @@ exit 125
 
 ### `missing`, the default
 
-```console
+```console runnable
 $ docker run --rm busybox:1.36 echo ran
 Unable to find image 'busybox:1.36' locally
 1.36: Pulling from library/busybox
@@ -82,7 +82,7 @@ A second `docker run busybox:1.36` would use the local copy without asking any r
 
 ### `always`
 
-```console
+```console runnable
 $ docker run --rm --pull always busybox:1.36 echo ran
 1.36: Pulling from library/busybox
 Digest: sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
@@ -94,7 +94,7 @@ ran
 
 `always` has a trap with images you built yourself and haven't pushed: "pulling the image overwrites the existing image in the image cache" (from the docs). Or the pull fails:
 
-```console
+```console runnable
 $ docker run --rm --pull always localhost:5000/learn/local:1; echo "exit $?"; docker run --rm localhost:5000/learn/local:1
 docker: Error response from daemon: failed to resolve reference "localhost:5000/learn/local:1": failed to do request: Head "https://localhost:5000/v2/learn/local/manifests/1": dial tcp [::1]:5000: connect: connection refused
 
@@ -107,7 +107,7 @@ local build
 
 ### Bad values and `docker create`
 
-```console
+```console runnable
 $ docker run --rm --pull sometimes busybox:1.36 true; echo "exit $?"
 docker: invalid pull option: 'sometimes': must be one of "always", "missing" or "never"
 
@@ -117,7 +117,7 @@ exit 125
 
 Only three values exist: `must be one of "always", "missing" or "never"`.
 
-```console
+```console runnable
 $ docker create --pull never --name pc busybox:1.36 >/dev/null && echo created; docker rm pc >/dev/null; docker rmi busybox:1.36 >/dev/null; docker create --pull never --name pc busybox:1.36; echo "exit $?"
 created
 Error response from daemon: No such image: busybox:1.36
@@ -139,7 +139,7 @@ A Compose service's `pull_policy` "defines the decisions Compose makes when it s
 
 Every one of them, with Compose v5.5.1:
 
-```console
+```console runnable
 $ cd /root/lab/pp && cat compose.yaml && docker compose up 2>&1 | tail -2; echo "exit ${PIPESTATUS[0]}"
 name: pp
 services:
@@ -154,7 +154,7 @@ exit 1
 
 `never`, with no `busybox:1.36` here: `No such image`, and `docker compose up` exits 1.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: never/pull_policy: missing/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
  Image busybox:1.36 Pulling
  821d9dafb26d Pulling fs layer 0B
@@ -172,7 +172,7 @@ never-1 exited with code 0
 
 `missing`: pulled (`Image busybox:1.36 Pulling`, then `Pulled`), then the container ran and printed `never` (the service is still called `never`, from the first test).
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: missing/pull_policy: always/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
  Image busybox:1.36 Pulling
  Image busybox:1.36 Pulled
@@ -186,7 +186,7 @@ never-1 exited with code 0
 
 `always`: `Pulling` and `Pulled` again, although the image was pulled seconds ago. No layer lines this time: the registry had nothing new.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: always/pull_policy: daily/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'; docker compose up 2>&1 | grep -E 'Pull|never-1'
 Attaching to never-1
  Container pp-never-1 Starting
@@ -204,14 +204,14 @@ never-1 exited with code 0
 
 `daily`, twice: no pull either time. The last pull was seconds ago, less than 24 hours.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: daily/pull_policy: sometimes/' compose.yaml && docker compose up 2>&1 | tail -1
 validating /root/lab/pp/compose.yaml: services.never.pull_policy 'sometimes' does not match pattern '^(always|never|build|if_not_present|missing|refresh|daily|weekly|every_([0-9]+[wdhms])+)$'
 ```
 
 `sometimes` isn't a value: Compose validates the file and prints the full list it accepts as a regular expression. Two values aren't in the docs' list: **`if_not_present`** (the alias) and **`refresh`**.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: refresh/pull_policy: every_5s/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'; sleep 6; echo '--- 6s later'; docker compose up 2>&1 | grep -E 'Pull|Image'
 ---
 --- 6s later
@@ -221,7 +221,7 @@ $ cd /root/lab/pp && sed -i 's/pull_policy: refresh/pull_policy: every_5s/' comp
 
 `refresh` pulled on both runs, like `always`.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: every_5s/pull_policy: build/' compose.yaml && docker compose up 2>&1 | tail -2
  Container pp-web-1 Started
 
@@ -230,7 +230,7 @@ web-1 exited with code 0
 
 `every_5s`: the first two runs didn't pull, because the `refresh` pull a moment ago was under 5 seconds old. Six seconds later it pulled. Compose remembers when it last pulled each image.
 
-```console
+```console runnable
 $ cd /root/lab/pp && docker compose down 2>&1 | tail -1; docker image ls --tree alpine:3.22 | grep -c s390x; docker pull -q --platform linux/s390x alpine:3.22; docker image inspect --platform linux/s390x -f '{{.Os}}/{{.Architecture}}' alpine:3.22; docker image ls --tree alpine:3.22 | grep -E 'arm64|s390x'
  Network pp_default Removed
 1
@@ -242,7 +242,7 @@ linux/s390x
 
 `build` on a service with no `build:` section: there's nothing to build, and Compose started the container from the local image.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: sometimes/pull_policy: never/' compose.yaml && docker compose up --pull always 2>&1 | grep -E 'Pull|never-1'; docker compose down 2>&1 | tail -1
  Image busybox:1.36 Pulling
  Image busybox:1.36 Pulled
@@ -261,7 +261,7 @@ never-1 exited with code 0
 
 The docs say "the `latest` tag is always pulled even when the `missing` pull policy is used". Tested:
 
-```console
+```console runnable
 $ cd /root/lab/pp && cat compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
 name: pp
 services:
@@ -274,7 +274,7 @@ services:
 
 `image: busybox` is `busybox:latest`, and `busybox:latest` is already here. Two runs with `pull_policy: missing`: no `Pulling` line either time. On Compose v5.5.1, `latest` isn't pulled when it's present.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/image: busybox/image: busybox:1.36/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
  Image busybox:1.36 Pulling
  821d9dafb26d Pulling fs layer 0B
@@ -325,7 +325,7 @@ explain: "Both print `No such image`. `docker run` uses 125 for its own errors; 
 
 A **platform** is an OS, an architecture and sometimes a variant: `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`. A multi-platform tag points to an index with one manifest per platform (*Names, tags, and digests*).
 
-```console
+```console runnable
 $ docker info -f '{{.OSType}}/{{.Architecture}}'; docker version -f '{{.Server.Os}}/{{.Server.Arch}}'
 linux/aarch64
 linux/arm64
@@ -340,7 +340,7 @@ Same CPU, two names. An image platform is always the Go name.
 
 ### What's on disk
 
-```console
+```console runnable
 $ docker image ls --tree alpine:3.22
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22             5291449c3df7       13.4MB         4.21MB
@@ -356,7 +356,7 @@ alpine:3.22             5291449c3df7       13.4MB         4.21MB
 
 Eight platforms in the index; only `linux/arm64/v8` has content here. When you pull without `--platform`, Docker pulls the daemon's own platform.
 
-```console
+```console runnable
 $ docker pull --platform linux/amd64 alpine:3.22
 3.22: Pulling from library/alpine
 53f8f5e03afd: Pulling fs layer
@@ -371,7 +371,7 @@ docker.io/library/alpine:3.22
 
 `--platform linux/amd64` pulls the amd64 manifest, config and layer (`53f8f5e03afd`). `Status: Image is up to date for alpine:3.22`: the *index* didn't change, so the tag is "up to date", even though a layer was downloaded.
 
-```console
+```console runnable
 $ docker image ls --tree alpine:3.22
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22             5291449c3df7       26.3MB         8.09MB
@@ -387,7 +387,7 @@ alpine:3.22             5291449c3df7       26.3MB         8.09MB
 
 Two platforms with content now: amd64 12.8MB on disk (3.79MB of content), arm64 13.3MB. The top line adds them up: 26.3MB on disk.
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Architecture}}' alpine:3.22; docker image inspect --platform linux/amd64 -f '{{.Architecture}} {{.Size}}' alpine:3.22
 arm64
 amd64 12759852
@@ -397,7 +397,7 @@ A plain `inspect` shows the daemon's platform, `arm64`. `--platform linux/amd64`
 
 ### Running another platform
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 uname -m; docker run --rm --platform linux/amd64 alpine:3.22 uname -m; echo "exit $?"
 aarch64
 x86_64
@@ -406,7 +406,7 @@ exit 0
 
 The default is the native image: `aarch64`. `--platform linux/amd64` runs the amd64 image: `x86_64`, on an arm64 CPU, and exit code 0. Docker Desktop sets up emulation of other architectures in its VM, so x86_64 programs run on this arm64 CPU, slower than native ones. [[multi-platform-and-cache]] shows how emulation works.
 
-```console
+```console runnable
 $ DOCKER_DEFAULT_PLATFORM=linux/amd64 docker run --rm alpine:3.22 uname -m; echo "exit $?"
 x86_64
 exit 0
@@ -414,7 +414,7 @@ exit 0
 
 `DOCKER_DEFAULT_PLATFORM` is an environment variable the CLI reads: the platform for every command that has a `--platform` flag and wasn't given one. Here `docker run` picked amd64 without a flag. Handy in a shell or CI job that must build or run another platform, and a surprise when it's set and forgotten.
 
-```console
+```console runnable
 $ docker run --rm --platform linux/s390x alpine:3.22 uname -m; echo "exit $?"
 Unable to find image 'alpine:3.22' locally
 3.22: Pulling from library/alpine
@@ -435,7 +435,7 @@ exit 0
 
 `docker image rm --platform` "allows you to specify which platform variants of the image to remove" (from the docs, *docker image rm*). And: "Removing a specific platform removes the image from all images that reference the same content, and requires the `--force` option to be used. Omitting the `--force` option produces a warning, and the remove is canceled" (from the docs).
 
-```console
+```console runnable
 $ docker image rm --platform linux/amd64 alpine:3.22; docker image ls --tree alpine:3.22
 Error response from daemon: Content will be removed from all images referencing this variant. Use —-force to force delete.
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -452,7 +452,7 @@ alpine:3.22             5291449c3df7         39MB         11.8MB
 
 Canceled, as documented, with the docs' own message, typo and all: `Use —-force` (an em dash and a hyphen). The tree shows three platforms with content: amd64, arm64 and s390x, 39MB.
 
-```console
+```console runnable
 $ docker image rm --platform linux/amd64 --force alpine:3.22 && docker image rm --platform linux/s390x --force alpine:3.22; docker image ls --tree alpine:3.22 | grep -E 'alpine|amd64|arm64|s390x'
 Deleted: sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
 Deleted: sha256:5fd1c1a839a5c24fe563cb20862fca94368fa229800ad960bdc22fe166b06d6c
@@ -471,7 +471,7 @@ parents". It is from the graph-driver era, when an image recorded a parent image
 could cascade into the untagged parents it had been built on. Build a parent and a child and the
 containerd store answers differently:
 
-```console
+```console runnable
 $ printf 'FROM alpine:3.22\nRUN echo from-parent > /1\n' > Dockerfile.par
 $ printf 'FROM par:1\nRUN echo from-child > /2\n' > Dockerfile.chi
 $ docker build -q -t par:1 -f Dockerfile.par . >/dev/null && docker build -q -t chi:1 -f Dockerfile.chi . >/dev/null
@@ -489,7 +489,7 @@ The parent's image record is **gone**, not kept around untagged - `dangling=true
 and the child still runs, including the file that came from the parent's own layer. Removing the
 child next, with the flag and without it, is the same both ways:
 
-```console
+```console runnable
 $ docker image rm chi:1; docker images -f dangling=true -q | wc -l
 Untagged: chi:1
 Deleted: sha256:c23ed50aa2d517189731e92c6944fcadc3ec7d491557452b66618b959151475f
@@ -509,7 +509,7 @@ deletion on their own account, with no parent chain in between - [[under-the-hoo
 store apart with `ctr`. The flag is accepted, changes nothing on this Engine, and is worth
 recognising as a graph-driver leftover rather than a knob to reach for.
 
-```console
+```console runnable
 $ cd /root/lab/pp && sed -i 's/pull_policy: missing/pull_policy: refresh/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
  Image busybox:1.36 Pulling
  Image busybox:1.36 Pulled

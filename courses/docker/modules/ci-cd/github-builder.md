@@ -108,7 +108,7 @@ Two entry points exist. `build.yml` takes Dockerfile inputs close to build-push-
 
 `@v1` is a Git tag in `docker/github-builder`, and it moves: each 1.x release points it at a new commit.
 
-```console
+```console runnable
 $ git ls-remote https://github.com/docker/github-builder.git refs/tags/v1 refs/tags/v1.17.0
 58cb9f5b71b1836d6f690c1e95effdeb9b98cb8a	refs/tags/v1
 58cb9f5b71b1836d6f690c1e95effdeb9b98cb8a	refs/tags/v1.17.0
@@ -188,7 +188,7 @@ act runs reusable workflows, but this one needs four workarounds, and each says 
 
 The repository at `/root/lab/ci/gb` holds a Dockerfile with three stages (a `build` stage writing `/out/app.txt` from `ARG VERSION` and `TARGETPLATFORM`, a `binaries` stage with only that file, and a `runtime` stage that prints it) and caller workflows in `wf/`. The first caller:
 
-```console
+```console runnable
 $ cat wf/image.yml
 name: ci
 
@@ -227,7 +227,7 @@ jobs:
 Your one job becomes four: registry-identities and prepare, one build job per platform, and finalize, which assembles the result and returns the outputs.
 ```
 
-```console
+```console runnable
 $ act-gb push -W wf/image.yml -s GITHUB_TOKEN=labtoken > ../image.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E 'Run Main|Job (succeeded|failed)' ../image.log
@@ -251,7 +251,7 @@ $ grep -E 'Run Main|Job (succeeded|failed)' ../image.log
 
 The first job is itself a reusable workflow, `setup-registry-identities.yml`, called with `registry-login: ${{ inputs.push && inputs.output == 'image' }}`. With `push: false` there is nothing to log in to:
 
-```console
+```console runnable
 $ grep -E 'registry-identities.*(Registry|skipping)' ../image.log
 [registry-identities/setup-registry-identities/setup-registry-identities]   | Registry authentication not required; skipping npm install
 [registry-identities/setup-registry-identities/setup-registry-identities]   | Registry authentication not required; skipping validation
@@ -301,7 +301,7 @@ It validates the `registry-identities` input (a later section), and its outputs 
 
 On the next run the binary is found where it was cached, and the third step checks three images:
 
-```console
+```console runnable
 $ grep -E 'prepare.*(\[command\]npm|added [0-9]+ packages|Downloading|Verifying|Fetching|Cosign binary|Cached to|Signature manifest verified)' ../runners.log
 [build/build/prepare            ]   | added 216 packages in 15s
 [build/build/prepare            ]   | Cosign binary found in /root/.bin/3.1.3/linux-arm64/cosign
@@ -319,7 +319,7 @@ $ grep -E 'prepare.*\[command\].*cosign verify' ../runners.log | head -1
 
 This step reads from Docker Hub without logging in. While this lesson was being written, the machine's address used up Docker Hub's anonymous pull limit, and the check stopped the whole workflow before any build:
 
-```console
+```console runnable
 $ act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/bake-default.yml > ../bake-default.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E 'prepare.*(Set bake source|git://|::error::|Job (succeeded|failed))' ../bake-default.log
@@ -331,7 +331,7 @@ $ grep -E 'prepare.*(Set bake source|git://|::error::|Job (succeeded|failed))' .
 
 The fourth step, **Set outputs**, parses your input and prints what it decided:
 
-```console
+```console runnable
 $ sed -n '/::group::Set runner config/,/::endgroup::/p' ../image.log
 [build/build/prepare            ]   ❓  ::group::Set runner config
 [build/build/prepare            ]   | {
@@ -379,7 +379,7 @@ $ grep -E '::set-output:: (privateRepo|metaImages|sign|ghaCacheSign)=' ../image.
 
 ### build: one job per platform
 
-```console
+```console runnable
 $ grep -E 'Matrix|GitHub-hosted' ../image.log
 [build/build/prepare            ] 🧪  Matrix: map[name:<nil>]
 [build/build/build-1            ] 🧪  Matrix: map[index:0 platform:linux/amd64 runner:ubuntu-24.04]
@@ -439,7 +439,7 @@ if (!match || specificity >= match.specificity) {
 
 A mapping with a `linux` rule, three platforms, and no `linux/arm64` line:
 
-```console
+```console runnable
 $ cat wf/runners.yml
 name: runners
 
@@ -504,7 +504,7 @@ explain: "`matchesPlatformPrefix` splits both on `/` and compares the parts, so 
 
 A mapping without `default`, and a deprecated single value:
 
-```console
+```console runnable
 $ sed -n '/with:/,$p' wf/no-default.yml
     with:
       output: image
@@ -576,7 +576,7 @@ if (inpOutput === 'image' && !inpPush && sign) {
 }
 ```
 
-```console
+```console runnable
 $ sed -n '/with:/,$p' wf/sign-without-push.yml
     with:
       output: image
@@ -629,7 +629,7 @@ explain: "Signatures are attached to attestation manifests in the registry, so a
 
 The lab copy of v1.17.0 drops the guard step and nothing else:
 
-```console
+```console runnable
 $ git -C /root/lab/ci/gbcache/github-builder-lab log --oneline -2
 803edf5 lab: drop the GitHub-hosted runner check
 58cb9f5 Merge pull request #276 from docker/dependabot/github_actions/crazy-max-dot-github-6f52f8ed50
@@ -662,7 +662,7 @@ index 1dd7b54..5bf7d1d 100644
 
 The Git server stand-in serves the lab repository, and a second caller builds both platforms in one job, since two build jobs on one machine collide (the last section shows how):
 
-```console
+```console runnable
 $ git ls-remote git://172.17.0.1:9418/lab/app.git
 7dc25ff33b5f0d7a25f118fd39236579b4cfbf4a	HEAD
 7dc25ff33b5f0d7a25f118fd39236579b4cfbf4a	refs/heads/main
@@ -753,7 +753,7 @@ Set up Docker Buildx is fixed (from the source):
 
 ### Prepare, and what it hands to build-push-action
 
-```console
+```console runnable
 $ grep -E 'build/build.*::set-output:: (context|output|platform|provenance|build-args|labels|annotations|sbom|cache-from|cache-to)=' ../image-one.log
 [build/build/build              ]   ⚙  ::set-output:: labels=org.opencontainers.image.created=2026-09-30T08:06:58.910Z
 [build/build/build              ]   ⚙  ::set-output:: annotations=manifest:org.opencontainers.image.created=2026-09-30T08:06:58.910Z
@@ -796,7 +796,7 @@ The tags come later: `finalize` puts them on the index it assembles. For `output
 
 ### The build
 
-```console
+```console runnable
 $ grep -E 'build/build.*\[command\].*buildx.* build ' ../image-one.log
 [build/build/build              ]   | [command]/usr/local/bin/docker buildx build --build-arg VERSION=main --secret id=GIT_AUTH_TOKEN,env=GIT_AUTH_TOKEN --iidfile /root/.cache/act/bc0e38c1912b260b/tmp/docker-actions-toolkit-CNiaLg/build-iidfile-5ac7b6f641.txt --output type=image,"name=localhost:5000/lab/app",oci-artifact=true,push-by-digest=true,name-canonical=true,push=false --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --attest type=sbom,disabled=true --target runtime --metadata-file /root/.cache/act/bc0e38c1912b260b/tmp/docker-actions-toolkit-CNiaLg/build-metadata-0bc9f2d62e.json git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=7dc25ff33b5f0d7a25f118fd39236579b4cfbf4a&fetch-by-commit=true
 $ grep -E 'build/build.*(load git source|\[build 2/2\] RUN|exporting manifest list|naming to)' ../image-one.log
@@ -818,7 +818,7 @@ build-push-action turns the inputs into one `docker buildx build`:
 
 The step also sets `BUILDKIT_MULTI_PLATFORM: 1` in its `env:`. Buildx does not read that name from the environment; it reads it from the build arguments (from the source: `opt.BuildArgs["BUILDKIT_MULTI_PLATFORM"]`), where it tells the frontend to wrap even one platform in an index. On this node, with a two-line Dockerfile and an OCI tarball as output:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM scratch
 COPY a /a
@@ -851,7 +851,7 @@ For a branch or pull request it is `<server>/<owner>/<repo>.git?ref=<the event's
 
 A commit that exists only on the runner therefore does not build. Commit in the lab repository without pushing, and run again:
 
-```console
+```console runnable
 $ sed -i 's/ARG VERSION=dev/ARG VERSION=unknown/' Dockerfile && git -c user.name=lab -c user.email=lab@example.com commit -qam 'default version' && git log --oneline -1
 3543816 default version
 $ git ls-remote git://172.17.0.1:9418/lab/app.git refs/heads/main
@@ -931,7 +931,7 @@ for (const imageName of inpImageNames) {
 
 Under act this step stops at the first line:
 
-```console
+```console runnable
 $ grep -E 'finalize.*(Run Main|::error::)' ../image-one.log
 [build/build/finalize           ] ⭐ Run Main Install dependencies
 [build/build/finalize           ] ⭐ Run Main Docker meta
@@ -990,7 +990,7 @@ jobs:
 
 `output: local` exports files instead of an image. The `binaries` stage holds only `app.txt`:
 
-```console
+```console runnable
 $ sed -n '/with:/,$p' wf/local.yml
     with:
       output: local
@@ -1060,7 +1060,7 @@ $ grep -E 'finalize.*(Run Main|::set-output:: (digest|output-type|signed|artifac
 
 The lab repository's definition:
 
-```console
+```console runnable
 $ cat docker-bake.hcl
 variable "VERSION" {
   default = "dev"
@@ -1086,7 +1086,7 @@ target "binaries" {
 
 `prepare` in `bake.yml` sets up Buildx too, because before anything is built it validates the definition by running Buildx on it. The runtime's `getDefinition()` builds the command (from the source): `docker buildx bake <Git source> --file <each file> --set <each override> --sbom <false or generator> --print <target>`, with the environment `vars` plus `BUILDKIT_MULTI_PLATFORM=1` and `BUILDX_BAKE_GIT_AUTH_TOKEN=<github token>`. The same command by hand, with the node's Buildx, for the default target:
 
-```console
+```console runnable
 $ git ls-remote git://172.17.0.1:9418/lab/app.git refs/heads/main
 354381676ff64031db637de3a665fc4e3114c46c	refs/heads/main
 $ BUILDKIT_MULTI_PLATFORM=1 docker buildx bake 'git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true' --sbom false --print default
@@ -1152,7 +1152,7 @@ $ BUILDKIT_MULTI_PLATFORM=1 docker buildx bake 'git://172.17.0.1:9418/lab/app.gi
 
 The validator then allows only that target and the targets it names in `contexts` as `target:<name>` (named contexts; an unknown one fails with `Target <a> uses unknown named context target <b>`); any other target in the output fails with `Only one target can be built at once, found unsupported targets: …`. A target that does not exist at all fails in Buildx first:
 
-```console
+```console runnable
 $ docker buildx bake 'git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true' --print release; echo "exit $?"
 #0 building with "default" instance using docker driver
 
@@ -1164,7 +1164,7 @@ exit 1
 
 `vars` and `set`, the docs' way to override values (`vars` as environment variables, so `VERSION=3543816` here), and a trap in one `set` line:
 
-```console
+```console runnable
 $ VERSION=3543816 BUILDKIT_MULTI_PLATFORM=1 docker buildx bake 'git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true' --set '*.args.BUILD_RUN_ID=1' --set 'image.platform=linux/amd64,linux/arm64,linux/riscv64' --sbom false --print image
 #0 building with "default" instance using docker driver
 
@@ -1203,7 +1203,7 @@ $ VERSION=3543816 BUILDKIT_MULTI_PLATFORM=1 docker buildx bake 'git://172.17.0.1
 
 `VERSION` from the environment replaced the variable's default `dev`, and `*.args.BUILD_RUN_ID=1` added a build argument to every target. But one `set` line with a comma-separated list gives `platforms` one entry, `"linux/amd64,linux/arm64,linux/riscv64"`:
 
-```console
+```console runnable
 $ docker buildx bake 'git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true' --set 'image.platform=linux/amd64' --set 'image.platform=linux/arm64' --set 'image.platform=linux/riscv64' --print image 2>/dev/null | jq -c '.target.image.platforms'
 ["linux/amd64","linux/arm64","linux/riscv64"]
 $ docker buildx bake 'git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true' --set 'image.platform=linux/amd64,linux/arm64,linux/riscv64' --print image 2>/dev/null | jq -c '.target.image.platforms'
@@ -1260,7 +1260,7 @@ jobs:
 
 **No target.** The first call leaves `target` out, so it asks for `default`:
 
-```console
+```console runnable
 $ sed -n '/with:/,$p' wf/bake-default.yml
     with:
       output: image
@@ -1279,7 +1279,7 @@ $ grep -E 'prepare.*(\[command\].*buildx bake|::error::|Job (succeeded|failed))'
 
 **A target, `vars` and `set`.** The second call names `image` and uses the `set` line from the quiz above:
 
-```console
+```console runnable
 $ sed -n '/with:/,$p' wf/bake-image.yml
     with:
       output: image
@@ -1329,7 +1329,7 @@ $ grep -E '::error::|Job (succeeded|failed)' ../bake-image.log
 
 **Local output, one job.** The third call uses the lab copy without the runner check (`GB_DIR`), builds `binaries` to files, and keeps both platforms in one job:
 
-```console
+```console runnable
 $ sed -n '/with:/,$p' wf/bake-local.yml
     with:
       output: local
@@ -1380,7 +1380,7 @@ The build job's Prepare step works out what bake-action gets:
 
 bake-action runs Buildx three times:
 
-```console
+```console runnable
 $ grep -E 'bake/build .*\[command\].*buildx bake' ../bake-local.log
 [bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --sbom false --print binaries
 [bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --allow fs=* --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --metadata-file /root/.cache/act/d15ca3d272c703f1/tmp/docker-actions-toolkit-eKlmkn/bake-metadata-c8038bb171.json --sbom false binaries --print
@@ -1391,7 +1391,7 @@ $ grep -E 'bake/build .*\[command\].*buildx bake' ../bake-local.log
 2. **Bake definition**: the real command with `--print` appended, logged so you can read the final definition. It adds `--allow fs=*` ("allow filesystem entitlements by default", from the source, with Buildx 0.18 or later) and `--metadata-file`, a temporary JSON file for the results.
 3. The build: the same command without `--print`.
 
-```console
+```console runnable
 $ grep -E 'bake/build .*#(0|6|7|10) ' ../bake-local.log
 [bake/bake/build              ]   | #0 building with "builder-c1a21620-1598-4218-b39b-272ca318d2f0" instance using docker-container driver
 [bake/bake/build              ]   | #0 building with "builder-c1a21620-1598-4218-b39b-272ca318d2f0" instance using docker-container driver
@@ -1463,7 +1463,7 @@ The token is minted inside each job that needs it; it "is not accepted as an inp
 
 The `registry-identities` job validates the list. Called directly, with `registry-login: true` as `build.yml` passes it for a push:
 
-```console
+```console runnable
 $ cat wf/ids-ok.yml
 name: ids-ok
 
@@ -1504,7 +1504,7 @@ $ grep -E 'set-output:: (dockerhub|aws-ecr)' ../ids-ok.log
 
 A valid list sets an `enabled` output and the values for each type. The mistakes it catches:
 
-```console
+```console runnable
 $ sed -n '/registry-login:/,$p' wf/ids-password.yml
       registry-login: true
       registry-identities: |
@@ -1592,7 +1592,7 @@ $ grep -E '(Registry|registry identit|Validating|Configured|::error::|Job (succe
 
 And when no login is needed, nothing is validated, even an unsupported type:
 
-```console
+```console runnable
 $ sed -n '/registry-login:/,$p' wf/ids-nologin.yml
       registry-login: false
       registry-identities: |
@@ -1639,7 +1639,7 @@ Three reasons show up in the source and in the runs.
 - **The trust story needs it.** The provenance and signatures say "built by this workflow on a GitHub-hosted runner"; the cache policy even requires `runnerEnvironment = "github-hosted"`. A self-hosted machine could carry state from other jobs.
 - **Jobs assume a fresh machine.** setup-buildx-action installs its Buildx into the user's `~/.docker/cli-plugins`. On GitHub each job gets a new VM; on one machine, two platform jobs overwrite each other. Run the first caller (two platforms, `distribute` on) against the lab copy:
 
-```console
+```console runnable
 $ GB_DIR=/root/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/image.yml > ../two-jobs.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E 'build-[12].*(Matrix|Plugin path|Copying .*docker-buildx|unknown command|ETXTBSY|::error::|Job (succeeded|failed))' ../two-jobs.log

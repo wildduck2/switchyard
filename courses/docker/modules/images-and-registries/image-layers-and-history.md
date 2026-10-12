@@ -44,7 +44,7 @@ An image is a stack of read-only **layers** plus a JSON **config**, tied togethe
 
 ## What `inspect` shows
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .RootFS}}' alpine:3.22 | jq .
 {
   "Type": "layers",
@@ -59,7 +59,7 @@ $ docker image inspect -f '{{json .RootFS}}' alpine:3.22 | jq .
 - **`Type: layers`**: the only type there is.
 - **`Layers`**: one **diff ID** per layer: the SHA-256 of the layer's *uncompressed* tar. `alpine:3.22` has exactly one layer.
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config}}' alpine:3.22 | jq .
 {
   "Env": [
@@ -74,7 +74,7 @@ $ docker image inspect -f '{{json .Config}}' alpine:3.22 | jq .
 
 `Config` is how a container starts: `Env` (just `PATH`), `Cmd` (`/bin/sh`) and `WorkingDir` (`/`). Fields that aren't set, like `Entrypoint`, `User` or `ExposedPorts`, aren't printed at all.
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Architecture}} {{.Os}} {{.Size}} {{.Created}}' alpine:3.22
 arm64 linux 13328448 2026-09-17T20:37:30.780047516Z
 ```
@@ -85,7 +85,7 @@ arm64 linux 13328448 2026-09-17T20:37:30.780047516Z
 
 ## `docker history`
 
-```console
+```console runnable
 $ docker history alpine:3.22
 IMAGE          CREATED       CREATED BY                                      SIZE      COMMENT
 5291449c3df7   2 weeks ago   CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
@@ -102,7 +102,7 @@ One row per build step, newest first:
 
 The base image is two steps: the publisher's Dockerfile was `ADD alpine-minirootfs-3.22.6-aarch64.tar.gz /` and `CMD ["/bin/sh"]`.
 
-```console
+```console runnable
 $ docker history --no-trunc --format '{{.CreatedBy}}' alpine:3.22
 CMD ["/bin/sh"]
 ADD alpine-minirootfs-3.22.6-aarch64.tar.gz / # buildkit
@@ -116,7 +116,7 @@ The options (from the docs, *docker image history*): `--format` (a template, or 
 
 A Dockerfile with every kind of step:
 
-```console
+```console runnable
 $ cd /root/lab/ly && cat Dockerfile && docker build -q -t learn/layers:1 . >/dev/null && docker history learn/layers:1
 FROM alpine:3.22
 RUN apk add --no-cache curl
@@ -145,7 +145,7 @@ Eight rows: two from alpine, six from this Dockerfile.
 - **`RUN dd ... && rm /app/big`**: wrote 8 MiB and deleted it **in the same step**. The layer records only the end result: 4.1kB, not 8 MiB.
 - **`CMD`**: `0B`, config only.
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .RootFS.Layers}}' learn/layers:1 | jq -r '.[]' | cut -c1-19
 sha256:9fd9b3248f2f
 sha256:784c885326a6
@@ -156,7 +156,7 @@ sha256:5f70bf18a086
 
 But only **five** layers: alpine's, then `apk`, `WORKDIR`, `COPY` and `RUN dd`. `ENV` and both `CMD`s have history rows and no layer.
 
-```console
+```console runnable
 $ docker history --format '{{.ID}} {{.Size}} {{.CreatedBy}}' learn/layers:1 | cut -c1-70
 7848f8668044 0B CMD ["cat" "/app/hello.txt"]
 <missing> 4.1kB RUN /bin/sh -c dd if=/dev/zero of=/app/big b…
@@ -172,7 +172,7 @@ The same, as a custom template: `{{.ID}}`, `{{.Size}}` and `{{.CreatedBy}}`.
 
 ### Exact sizes
 
-```console
+```console runnable
 $ docker history --human=false --format '{{.Size}}\t{{.CreatedBy}}' learn/layers:1 | cut -c1-60; stat -f -c 'block size %S' /var/lib/docker
 0	CMD ["cat" "/app/hello.txt"]
 4096	RUN /bin/sh -c dd if=/dev/zero of=/app/big b…
@@ -187,7 +187,7 @@ block size 4096
 
 `--human=false` prints bytes. `WORKDIR` 8192, `COPY` 12288 and `RUN dd` 4096 are exact multiples of 4096, this disk's block size (`stat -f` on `/var/lib/docker`): `SIZE` counts disk blocks used by the unpacked layer, not the bytes of its files. A layer that holds only a folder still takes a block.
 
-```console
+```console runnable
 $ docker history -q learn/layers:1; docker history --format json learn/layers:1 | head -1 | jq .
 6012341367e6
 <missing>
@@ -210,7 +210,7 @@ $ docker history -q learn/layers:1; docker history --format json learn/layers:1 
 - **`-q`**: one ID line per row: the image's ID on top, `<missing>` below.
 - **`--format json`**: one JSON object per row: `Comment`, `CreatedAt`, `CreatedBy`, `CreatedSince`, `ID` and `Size`.
 
-```console
+```console runnable
 $ docker history --platform linux/amd64 alpine:3.22; echo "exit $?"
 Error response from daemon: image with reference alpine:3.22 was found but does not provide the specified platform (linux/amd64)
 exit 1
@@ -222,7 +222,7 @@ exit 1
 
 How does Docker know which rows have a layer? The image config's `history` says so. Saving the image and reading the config blob:
 
-```console
+```console runnable
 $ rm -rf /root/lab/ly/out && mkdir /root/lab/ly/out && cd /root/lab/ly/out && docker save learn/layers:1 | tar -x && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && C=$(jq -r '.config.digest' blobs/sha256/$M | cut -d: -f2) && jq -c '.history[] | {created_by: .created_by[0:40], empty_layer}' blobs/sha256/$C && jq -c '.rootfs.diff_ids | map(.[7:19])' blobs/sha256/$C
 {"created_by":"ADD alpine-minirootfs-3.22.6-aarch64.tar","empty_layer":null}
 {"created_by":"CMD [\"/bin/sh\"]","empty_layer":true}
@@ -241,7 +241,7 @@ Eight history entries, and `"empty_layer": true` on `CMD`, `ENV` and `CMD`: no l
 
 `docker save` writes an image as an OCI image layout tar, the same objects a registry stores:
 
-```console
+```console runnable
 $ cd /root/lab/ly && rm -rf out && mkdir out && docker save learn/layers:1 -o out/img.tar && tar -xf out/img.tar -C out && ls out && cat out/index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], annotations}' && I=$(jq -r '.manifests[0].digest' out/index.json | cut -d: -f2) && jq -c '.manifests[] | {mediaType, digest: .digest[0:19], platform, type: .annotations["vnd.docker.reference.type"]}' out/blobs/sha256/$I
 blobs
 img.tar
@@ -260,7 +260,7 @@ oci-layout
 
 Inside that index, two manifests: the `arm64` image, and an `attestation-manifest` for platform `unknown/unknown`, the provenance BuildKit attaches by default (*Image provenance and scanning basics* in [[security]]).
 
-```console
+```console runnable
 $ cd /root/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && jq '{mediaType, config: {mediaType: .config.mediaType, digest: .config.digest[0:19], size: .config.size}, layers: [.layers[] | {mediaType, digest: .digest[0:19], size}]}' blobs/sha256/$M
 {
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
@@ -306,7 +306,7 @@ The **image manifest**:
 
 ### Two digests per layer
 
-```console
+```console runnable
 $ cd /root/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && L=$(jq -r '.layers[-1].digest' blobs/sha256/$M | cut -d: -f2) && echo "compressed:   sha256:$(sha256sum blobs/sha256/$L | cut -c1-12)" && echo "uncompressed: sha256:$(gunzip -c blobs/sha256/$L | sha256sum | cut -c1-12)" && gunzip -c blobs/sha256/$L | tar -tv
 compressed:   sha256:4f4fb700ef54
 uncompressed: sha256:5f70bf18a086
@@ -316,7 +316,7 @@ The manifest names a layer by the digest of its **compressed** blob (`4f4fb700ef
 
 And `tar -tv` printed nothing: the last layer, `RUN dd ... && rm`, is an empty tar.
 
-```console
+```console runnable
 $ cd /root/lab/ly/out && L=$(tar -xOf /dev/null 2>/dev/null; jq -r '.[0].Layers[-1]' manifest.json); ls -l $L | awk '{print $5}'; gunzip -c $L | wc -c; gunzip -c $L | od -A d -t x1 | sort -u -k2 | head -3; gunzip -c $L | tar -tv | wc -l
 32
 1024
@@ -327,7 +327,7 @@ $ cd /root/lab/ly/out && L=$(tar -xOf /dev/null 2>/dev/null; jq -r '.[0].Layers[
 
 The blob is 32 bytes; unpacked it's 1024 bytes, all zeros (`od` collapsed the repeats into `*`): two 512-byte end-of-archive blocks, an empty tar with `0` entries. An empty tar is always these 1024 bytes, so its diff ID is always `5f70bf18a086`, whatever image it's in.
 
-```console
+```console runnable
 $ cd /root/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && for L in $(jq -r '.layers[].digest' blobs/sha256/$M | cut -d: -f2); do echo "== $(echo $L | cut -c1-12)"; gunzip -c blobs/sha256/$L | tar -t | head -4; done
 == 16fc4f52163f
 bin/
@@ -359,7 +359,7 @@ What each layer holds, from the first 4 entries of each tar:
 
 "A whiteout file is an empty file with a special filename that signifies a path should be deleted. A whiteout filename consists of the prefix `.wh.` plus the basename of the path to be deleted" (from the OCI image spec, *layer.md*). The same 8 MiB file, created and deleted in two steps:
 
-```console
+```console runnable
 $ cd /root/lab/wh && cat Dockerfile && docker build -q -t learn/wh:1 . >/dev/null && docker history --format '{{.Size}}\t{{.CreatedBy}}' learn/wh:1 | head -2
 FROM alpine:3.22
 RUN dd if=/dev/zero of=/big bs=1M count=8
@@ -370,7 +370,7 @@ RUN rm /big /etc/motd
 
 The `dd` step's layer holds 8.39MB. The `rm` step's layer holds 8.19kB:
 
-```console
+```console runnable
 $ cd /root/lab/wh && rm -rf out && mkdir out && cd out && docker save learn/wh:1 | tar -x && L=$(jq -r '.[0].Layers[-1]' manifest.json) && gunzip -c $L | tar -tv
 ---------- 0/0         0 1970-01-01 00:00:00 .wh.big
 drwxr-xr-x 0/0         0 2026-10-05 02:28:56 etc/
@@ -379,7 +379,7 @@ drwxr-xr-x 0/0         0 2026-10-05 02:28:56 etc/
 
 Nothing but whiteouts: `.wh.big` deletes `/big`, `etc/.wh.motd` deletes `/etc/motd`. Each is an empty file (`----------`, size 0). When the layers are stacked, a whiteout hides that path in every layer below it. The 8 MiB are still in the `dd` layer:
 
-```console
+```console runnable
 $ docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E '^(alpine:3.22|learn/wh:1) '
 learn/wh:1 21.7MB
 alpine:3.22 13.6MB
@@ -389,7 +389,7 @@ alpine:3.22 13.6MB
 
 ## Layers are shared
 
-```console
+```console runnable
 $ cd /root/lab/ly && sed -i 's/ENV GREETING=hi/ENV GREETING=hello/' Dockerfile && docker build -q -t learn/layers:2 . >/dev/null && for t in 1 2; do docker image inspect -f '{{json .RootFS.Layers}}' learn/layers:$t | jq -r '.[]' | cut -c8-19 | paste -sd' '; done
 9fd9b3248f2f 784c885326a6 8828dd673e5f 49a0cbe4da2f 5f70bf18a086
 9fd9b3248f2f 784c885326a6 8828dd673e5f 49a0cbe4da2f 5f70bf18a086
@@ -397,7 +397,7 @@ $ cd /root/lab/ly && sed -i 's/ENV GREETING=hi/ENV GREETING=hello/' Dockerfile &
 
 `learn/layers:2` changed only `ENV`. Both images have the same five layers, so they share every one of them.
 
-```console
+```console runnable
 $ docker system df -v | sed -n '/^REPOSITORY/,/^$/p' | grep -E 'REPOSITORY|learn/layers|^alpine +3.22 '
 REPOSITORY     TAG       IMAGE ID       CREATED          SIZE      SHARED SIZE   UNIQUE SIZE   CONTAINERS
 learn/layers   1         7848f8668044   24 seconds ago   21.2MB    21.21MB       4.951kB       0
@@ -412,7 +412,7 @@ alpine         3.22      5291449c3df7   2 weeks ago      13.4MB    13.33MB      
 
 What does `SIZE` count? Take the single image built in *Exact sizes*:
 
-```console
+```console runnable
 $ cd /root/lab/ly/out && T=0; for f in blobs/sha256/*; do grep -q $(basename $f) manifest.json && jq -r '.[0].Layers[]' manifest.json | grep -q $(basename $f) && continue; T=$((T + $(stat -c %s $f))); done; echo "non-layer blobs: $T bytes"; docker system df -v | grep '^learn/layers'
 non-layer blobs: 5813 bytes
 learn/layers   1         6012341367e6   Less than a second ago   21.2MB    13.33MB       7.89MB        0
@@ -420,7 +420,7 @@ learn/layers   1         6012341367e6   Less than a second ago   21.2MB    13.33
 
 `learn/layers:1` alone: `SHARED SIZE` 13.33MB is alpine's layer. Unpacked it is 9,203,712 bytes (the `ADD` row in bytes), compressed 4,123,084: 9,203,712 + 4,123,084 = 13,326,796, 13.33MB. `UNIQUE SIZE` 7.89MB: the four new layers unpacked (5,447,680 + 8,192 + 12,288 + 4,096 = 5,472,256), plus compressed (2,412,164 + 93 + 143 + 32 = 2,412,432), plus the 5,813 bytes of other blobs = 7,890,501. **With the containerd image store, every layer is on disk twice**: the compressed blob in the content store and the unpacked snapshot.
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Id}}' learn/layers:1 learn/layers:2 | cut -c1-19; docker rmi learn/layers:1 learn/layers:2 | grep -c Deleted
 sha256:7848f8668044
 sha256:e1d8c515afd3
@@ -433,7 +433,7 @@ The two images have different IDs, because their configs differ (`ENV GREETING`)
 
 "When you run a container from an image, a union filesystem is created where layers are stacked on top of each other, creating a new and unified view... in addition to the image layers, a directory is created specifically for the running container" (from the docs, *Understanding the image layers*).
 
-```console
+```console runnable
 $ docker run -d --name lyc learn/layers:1 sleep 1d >/dev/null; docker inspect -f '{{json .GraphDriver.Name}}' lyc; grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | cut -d' ' -f1-3; docker exec lyc sh -c 'grep " / " /proc/mounts' | cut -d' ' -f1-3
 
 template parsing error: template: :1:19: executing "" at <.GraphDriver.Name>: map has no entry for key "GraphDriver"
@@ -445,7 +445,7 @@ overlay / overlay
 - **In the node's `/proc/mounts`**: an `overlay` filesystem mounted at `/var/lib/docker/rootfs/overlayfs/<container ID>`.
 - **In the container**: that mount is `/`.
 
-```console
+```console runnable
 $ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' '\n'); echo "$M" | grep -o '^lowerdir=.*' | tr ':' '\n' | wc -l; echo "$M" | grep -c -E '^(upperdir|workdir)='
 6
 2
@@ -453,7 +453,7 @@ $ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' 
 
 Six `lowerdir` entries, plus an `upperdir` and a `workdir`. Five image layers make five; the sixth:
 
-```console
+```console runnable
 $ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' '\n'); for d in $(echo "$M" | grep -o '^lowerdir=.*' | cut -d= -f2 | tr ':' ' '); do echo "$(echo $d | sed 's#/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/#snapshots/#'): $(ls -A $d | head -6 | tr '\n' ' ')"; done
 snapshots/225/fs: .dockerenv dev etc
 snapshots/224/fs:
@@ -471,7 +471,7 @@ Each `lowerdir` is a containerd snapshot, listed top first (the path is shortene
 - **`221`**: `etc`, `lib`, `usr`: curl.
 - **`63`**: alpine. An older, lower number: it was unpacked once, when alpine was pulled, and every image built on it reuses it.
 
-```console
+```console runnable
 $ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' '\n'); U=$(echo "$M" | grep '^upperdir=' | cut -d= -f2); echo $U | sed 's#/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/#snapshots/#'; docker exec lyc sh -c 'echo new > /app/new.txt'; ls -A $U $U/app
 snapshots/226/fs
 /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/226/fs:

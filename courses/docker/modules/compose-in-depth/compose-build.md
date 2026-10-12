@@ -58,7 +58,7 @@ Lines that start with a space, such as ` Image shop-web Building `, are Compose'
 
 This project has the three services from the docs' illustrative example, with a small change: the third builds from a Dockerfile written in the Compose file, and its name has a dot in it.
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   web:
@@ -77,7 +77,7 @@ services:
 
 Compose does not build images itself. It writes the build sections as a **Bake** file, the JSON form of what the Bake module writes in HCL, and runs `docker buildx bake` on it. `docker compose build --print` shows that file without building anything:
 
-```console
+```console runnable
 $ docker compose build --print
 {
   "group": {
@@ -152,7 +152,7 @@ time="2026-09-30T04:37:42Z" level=warning msg="No services to build"
 
 Now the real build:
 
-```console
+```console runnable
 $ docker compose build
  Image shop-web Building 
  Image example/database Building 
@@ -197,7 +197,7 @@ $ docker compose build
 
 The images and their labels:
 
-```console
+```console runnable
 $ docker image ls --format "{{.Repository}}:{{.Tag}}" | sort
 busybox:1.37
 example/database:latest
@@ -243,7 +243,7 @@ func buildWithBake(dockerCli command.Cli) (bool, error) {
 
 Compose uses Bake whenever BuildKit is on and the `buildx` plugin is installed. It uses the **classic builder**, the Engine's old builder from before BuildKit, in two cases: `DOCKER_BUILDKIT=0`, or no `buildx` plugin, with this warning (captured with the plugin moved out of the way for a moment):
 
-```console
+```console runnable
 $ docker compose build -q 2>&1 | head -4
 time="2026-09-30T05:03:14Z" level=warning msg="buildx Docker CLI plugin not found: falling back to the classic builder. BuildKit-only build features (multi-arch, secrets, ssh, additional contexts, ...) will not be available"
  Image classic-app Building 
@@ -255,7 +255,7 @@ The classic builder gets its own section at the end.
 
 Two settings in the docs no longer do anything. The "Build dependent images" page says to "run Compose with the `COMPOSE_BAKE=true` variable set in your environment", or to set `"build": "bake"` under `plugins.compose` in `~/.docker/config.json`. Compose v5.5.1 reads neither: `COMPOSE_BAKE` appears nowhere in its code, and its build code reads no `plugins` setting. With both set against Bake, it still loads a Bake definition:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/dcfg docker compose --progress plain build 2>&1 | sed -n 1,2p
  Image args-app Building 
 #1 [internal] load local bake definitions
@@ -295,7 +295,7 @@ Three rules, all from the `--print` output above:
 - A relative `dockerfile` is resolved from the context. No `dockerfile` means `Dockerfile` in the context.
 - A context that does not exist fails at build time, not when the file is loaded:
 
-```console
+```console runnable
 $ docker compose build; echo "exit $?"
  Image abs-a Building 
 #1 [internal] load local bake definitions
@@ -312,7 +312,7 @@ That project had `build: ./nothere`.
 
 The docs say twice that an absolute path makes Compose warn. For the context: "Compose warns you about the absolute path used to define the build context as those prevent the Compose file from being portable." Compose v5.5.1 does not. `config` and `build` ran without a word on `build: /root/lab/cb/abs/ctx`:
 
-```console
+```console runnable
 $ docker compose config
 name: abs
 services:
@@ -333,7 +333,7 @@ exit 0
 
 The docs' third example service, `build: ~/custom`, works too: `~` is your home folder, and there is no warning either.
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   custom:
@@ -355,7 +355,7 @@ A path that works on one machine can still be missing on the next, which is the 
 
 Bake guards what it reads from your disk: it reads files under the folder it runs in, the project folder, and any other path needs an `--allow fs.read=<path>` on its command line. Compose adds one for every local context, so a context anywhere works:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -368,7 +368,7 @@ exit 0
 
 A `dockerfile` outside the project folder gets no such permission. Inside the project folder, even outside the context, it works:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -383,7 +383,7 @@ exit 0
 
 One folder further out, the build stops:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -407,7 +407,7 @@ exit 1
 - `--allow fs.read=/root/lab/cb/proj/app`: the one permission Compose did add, for the context.
 - `BUILDX_BAKE_ENTITLEMENTS_FS=0`: turns the check off. Compose runs Bake with its own environment, so the variable reaches it:
 
-```console
+```console runnable
 $ BUILDX_BAKE_ENTITLEMENTS_FS=0 docker compose build -q; echo "exit $?"
  Image proj-app Building 
  Image proj-app Built 
@@ -434,7 +434,7 @@ CMD ["cat", "/tool.txt"]
 
 The address takes a fragment after `#`: a branch, tag or other reference, then optionally `:` and a folder inside the repository to use as the context.
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   tool:
@@ -460,7 +460,7 @@ $ docker compose config --format json | jq -c ".services | map_values(.build)"
 
 The `:sub` part matters. Pointing `dockerfile` into the folder is not the same thing, because the context is still the root of the repository:
 
-```console
+```console runnable
 $ docker compose build -q 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
  Image ctx-tool Building 
 sub/Dockerfile:2
@@ -497,7 +497,7 @@ explain: "Bake reads the project folder and the contexts Compose allows. A Docke
 
 `dockerfile_inline` holds the Dockerfile itself, in the Compose file. The context still applies: without `context`, it is the project folder. You cannot set both `dockerfile` and `dockerfile_inline`:
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
 service "app" declares mutualy exclusive dockerfile and dockerfile_inline: invalid compose project
 exit 1
@@ -507,7 +507,7 @@ exit 1
 
 The text goes through Compose's interpolation like every other value in the file, so a `$` means a Compose variable. A Dockerfile uses `$` too, for its own variables and for the shell in `RUN`. `$$` is how you write a `$` that Compose leaves alone:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -532,7 +532,7 @@ compose saw v2, dockerfile saw hi, shell saw Linux
 
 `config` prints the file with `$$` still in place, so its output stays a valid Compose file. `--print` shows what Bake gets, and Bake has escaping of its own: Compose turns every `${` into `$${` so that Bake does not treat it as one of its variables, and Bake turns it back.
 
-```console
+```console runnable
 $ docker compose config --format json | jq -r .services.app.build.dockerfile_inline
 FROM busybox:1.37
 ARG GREETING=hello
@@ -553,7 +553,7 @@ In the `--print` output, `$(uname -s)` has one `$` and `$${GREETING}` two: only 
 
 With one `$` where the Dockerfile needed two, nothing fails. Compose treats `${GREETING}` as its own variable, finds it unset in the shell and in `.env`, warns, and writes an empty string into the Dockerfile:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   hello:
@@ -604,7 +604,7 @@ explain: "In `dockerfile_inline`, write `$$` for every `$` that belongs to the D
 
 `args` sets the Dockerfile's build arguments, its `ARG` values. It takes a mapping (`GIT_COMMIT: cdc3b19`) or a list (`- GIT_COMMIT=cdc3b19`), and a list entry can leave out the value. This project tries every way a value can arrive:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml .env
 FROM busybox:1.37
 ARG GIT_COMMIT
@@ -641,7 +641,7 @@ The elided lines create the network and the one-off container. Each value:
 
 The shell beats `.env`, and `--build-arg` beats the file:
 
-```console
+```console runnable
 $ FROM_ENV=from-shell docker compose build -q && docker compose run --rm app
  Image args-app Building 
  Image args-app Built 
@@ -659,7 +659,7 @@ GIT_COMMIT=override STAGE=from-cli FROM_ENV=from-dotenv LITERAL=${HOME} UNSET=un
 
 The history of the image records every argument the `RUN` step used, with its value:
 
-```console
+```console runnable
 $ docker image history --no-trunc --format "{{.CreatedBy}}" args-app | sed -n 2p
 RUN |5 GIT_COMMIT=cdc3b19 STAGE=from-dockerfile FROM_ENV=from-dotenv LITERAL=${HOME} UNSET= /bin/sh -c echo "GIT_COMMIT=$GIT_COMMIT STAGE=$STAGE FROM_ENV=$FROM_ENV LITERAL=$LITERAL UNSET=${UNSET-unset} HTTP_PROXY=$HTTP_PROXY" > /args # buildkit
 ```
@@ -700,7 +700,7 @@ The proxy comes from `proxies` in the CLI's `config.json`. Here `DOCKER_CONFIG=/
 {"proxies": {"default": {"httpProxy": "http://proxy.example.com:3128", "noProxy": "localhost"}}}
 ```
 
-```console
+```console runnable
 $ docker compose build --print | jq -c .target.app.args
 time="2026-09-30T04:38:16Z" level=warning msg="No services to build"
 {"FROM_ENV":"from-dotenv","GIT_COMMIT":"cdc3b19","LITERAL":"$${HOME}"}
@@ -714,7 +714,7 @@ time="2026-09-30T04:38:16Z" level=warning msg="No services to build"
 
 Now build with the proxy. The image built a moment ago, without a proxy, is in the cache:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/dcfg docker compose --progress plain build 2>&1 | grep -E "^#[0-9]+ \[2/2\]|CACHED"
 #6 [2/2] RUN echo "GIT_COMMIT=cdc3b19 STAGE=from-dockerfile FROM_ENV=from-dotenv LITERAL=${HOME} UNSET=${UNSET-unset} HTTP_PROXY=$HTTP_PROXY" > /args
 #6 CACHED
@@ -732,7 +732,7 @@ GIT_COMMIT=cdc3b19 STAGE=from-dockerfile FROM_ENV=from-dotenv LITERAL=${HOME} UN
 
 It works the other way round too. A new proxy value, even from `--build-arg`, reuses the step built with the old one:
 
-```console
+```console runnable
 $ docker compose build -q --build-arg HTTP_PROXY=http://other.example.com:8080 && docker compose run --rm -q app
  Image args-app Building 
  Image args-app Built 
@@ -743,7 +743,7 @@ That is what you want from a proxy: it changes how a step downloads, not what it
 
 The history of an image built with the proxy has no trace of it, which keeps a proxy password out of the image. Here `config.json` held the proxy, and `--no-cache` made the step run with it:
 
-```console
+```console runnable
 $ DOCKER_CONFIG=/root/dcfg docker compose build -q --no-cache
  Image args-app Building 
  Image args-app Built 
@@ -806,7 +806,7 @@ CMD ["cat", "/stage"]
 
 With `target: dev`, BuildKit runs only the steps `dev` needs; `prod`'s step does not appear:
 
-```console
+```console runnable
 $ docker compose --progress plain build 2>&1 | grep -E "^#[0-9]+ \[" | sort -u
 #1 [internal] load local bake definitions
 #2 [internal] load build definition from Dockerfile
@@ -822,7 +822,7 @@ dev
 
 The service sets `command: ["cat", "/stage"]`, because the `dev` stage has no `CMD`. Then `prod`, then no `target` at all, then a stage that does not exist:
 
-```console
+```console runnable
 $ sed -i "s/target: dev/target: prod/" compose.yaml && docker compose build -q && docker compose run --rm -q app
  Image target-app Building 
  Image target-app Built 
@@ -846,7 +846,7 @@ Without `target`, the build makes the last stage in the file, here `prod`. A mis
 
 `tags` gives the built image more names, next to the one from `image`. This project also has a service with list-form labels, used below:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -888,7 +888,7 @@ $ docker compose build --print 2>/dev/null | jq -c ".target.app.tags, .target.wo
 
 `labels` puts labels on the image. It takes a mapping or a list, and a list entry without `=` gets an empty value:
 
-```console
+```console runnable
 $ docker image inspect -f '{{json .Config.Labels}}' lab/app:1.0 | jq -S .
 {
   "com.docker.compose.project": "tags",
@@ -910,7 +910,7 @@ $ docker compose config --format json | jq -c ".services.worker.build.labels"
 
 `build.labels` and the service's own `labels` are different things. The first goes on the image, the second on the container:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -934,7 +934,7 @@ A container shows its image's labels too, unless it sets the same key, as here.
 
 `down --rmi local` and `--rmi all` remove built images, but one name per image, not all of them:
 
-```console
+```console runnable
 $ docker compose down --rmi local 2>&1 | grep -i image
  Dangling images Removing 
  Image lab/app:1.0 Removing 
@@ -989,7 +989,7 @@ That rule is for `up`, `run` and `create`. `docker compose build` always builds.
 
 The project for this section:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1003,7 +1003,7 @@ The Dockerfile is `FROM busybox:1.37` and `CMD ["echo", "built here"]`.
 
 Someone pushed an image under the same name from another Dockerfile, whose `CMD` prints `from the registry`. Nothing is in the local image store:
 
-```console
+```console runnable
 $ docker compose up 2>&1
  Image localhost:5000/lab/upb:1 Pulling 
  44136fa355b3 Already exists 0B
@@ -1019,7 +1019,7 @@ app-1 exited with code 0
 
 `up` pulled the registry's image and ran it. Your Dockerfile was not used at all. `up --build` builds instead:
 
-```console
+```console runnable
 $ docker compose up --build 2>&1 | grep -v -E "Container|Attaching|exited|^$"
  Image localhost:5000/lab/upb:1 Building 
 #1 [internal] load local bake definitions
@@ -1037,7 +1037,7 @@ app-1  | built here
 
 With `image: localhost:5000/lab/upb:2`, a tag nobody pushed:
 
-```console
+```console runnable
 $ docker compose up 2>&1
  Image localhost:5000/lab/upb:2 Pulling 
  Image localhost:5000/lab/upb:2 failed to resolve reference "localhost:5000/lab/upb:2": localhost:5000/lab/upb:2: not found 
@@ -1055,7 +1055,7 @@ app-1  | built here
 
 With the registry stopped, the pull fails another way, and the build still runs:
 
-```console
+```console runnable
 $ docker compose up 2>&1 | head -3
  Image localhost:5000/lab/upb:2 Pulling 
  Image localhost:5000/lab/upb:2 failed to resolve reference "localhost:5000/lab/upb:2": failed to do request: Head "https://localhost:5000/v2/lab/upb/manifests/2": dial tcp [::1]:5000: connect: connection refused 
@@ -1077,7 +1077,7 @@ From the source (`pkg/compose/pull.go`), each failed pull:
 
 When the image exists locally, `up` neither pulls nor builds. Here the lab built the image and pushed it with `docker compose build --push` (the next lesson's flags table), so it is both in the local store and in the registry:
 
-```console
+```console runnable
 $ docker compose build -q --push && echo "exit $?"
  Image localhost:5000/lab/upb:1 Building 
  Image localhost:5000/lab/upb:1 Built 
@@ -1116,7 +1116,7 @@ services:
     build: .
 ```
 
-```console
+```console runnable
 $ docker compose up 2>&1 | grep -v -E "Network|^$"
  Image localhost:5000/lab/upb:1 Building 
 #1 [internal] load local bake definitions
@@ -1173,7 +1173,7 @@ The specification also lists `pull_refresh_after`, a duration that says how long
 be trusted before `pull_policy: always` should go and look again. On Compose 5.5.1 it validates and
 then disappears:
 
-```console
+```console runnable
 $ docker compose config | grep -n pull
 10:    pull_policy: always
 ```
@@ -1181,7 +1181,7 @@ $ docker compose config | grep -n pull
 `pull_policy` survives; `pull_refresh_after: 24h` is not in the rendered model at all. That is not
 how Compose treats a key it does not know, which a control shows:
 
-```console
+```console runnable
 $ docker compose config          # with totally_bogus_key: 42 on the service
 validating /root/lab/cid/pk/compose.yaml: services.app additional properties 'totally_bogus_key' not allowed
 ```
@@ -1195,7 +1195,7 @@ Check the rendered model for anything you are relying on.
 
 `image` is the name the built image gets, and a build does not check whether that name was already taken. Here the service names `busybox:1.36`, an image the lab machine had pulled:
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Id}}' busybox:1.36
 sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
 $ docker run --rm busybox:1.36 sh -c "busybox | head -1; cat /mine"
@@ -1241,7 +1241,7 @@ These two keys tell the builder to ignore what it already has.
 
 `pull: true` makes the builder fetch the image in `FROM` from its registry, even if the local store has an image of that name. To see the difference, the lab pushed a base image with `v1` in `/base` to the registry, then built a local image under the same name with `v2`:
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/lab/base:1 cat /base
 v2
 $ cat Dockerfile compose.yaml
@@ -1268,7 +1268,7 @@ v1
 
 The local image is untouched, and Bake got `pull` for one target only:
 
-```console
+```console runnable
 $ docker compose build --print 2>/dev/null | jq -c ".target | map_values(.pull)"
 {"fresh":true,"local":null}
 $ docker run --rm localhost:5000/lab/base:1 cat /base
@@ -1279,7 +1279,7 @@ v2
 
 `--pull` does the same for every service in one build:
 
-```console
+```console runnable
 $ docker compose build -q --pull local && docker compose run --rm -q local
  Image pull-local Building 
  Image pull-local Built 
@@ -1288,7 +1288,7 @@ v1
 
 `pull: true` also means the registry must be reachable. With it stopped, `fresh` fails and `local` still builds:
 
-```console
+```console runnable
 $ docker stop labreg >/dev/null && docker compose build -q fresh; echo "exit $?"
  Image pull-fresh Building 
 Dockerfile:1
@@ -1318,7 +1318,7 @@ exit 0
 
 `no_cache: true` runs every step of the Dockerfile again, instead of reusing the build cache. This Dockerfile writes a random number, so a step that ran again shows a new one:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml
 FROM busybox:1.37
 RUN echo "built with random number $RANDOM" > /stamp
@@ -1374,7 +1374,7 @@ services:
       no_cache_filter: [app]
 ```
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c .services.app.build
 {"context":"/root/lab/cb/ncf","dockerfile":"Dockerfile","no_cache_filter":["app"]}
 $ docker compose build -q && docker compose run --rm -q app
@@ -1419,7 +1419,7 @@ RUN echo "--- /etc/hosts"; cat /etc/hosts; echo "--- shm"; df -h /dev/shm | tail
 
 First with nothing set:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | sed -n "/--- ip/,/DONE/p"
 #6 [2/2] RUN echo "--- /etc/hosts"; cat /etc/hosts; echo "--- shm"; df -h /dev/shm | tail -1; echo "--- nofile $(ulimit -n) nproc $(ulimit -u)"; echo "--- ip"; ip -o addr | awk '{print $2, $4}'
 #6 0.067 --- /etc/hosts
@@ -1442,7 +1442,7 @@ $ docker compose --progress plain build --no-cache 2>&1 | sed -n "/--- ip/,/DONE
 
 Then with the three settings:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1483,7 +1483,7 @@ $ docker compose build --print 2>/dev/null | jq -c ".target.app | {\"extra-hosts
 
 For the `name:IP` form with an IPv6 address, the first `:` separates:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ "
 #6 0.149 10.0.0.9	myhost4
 #6 0.149 ::1	myhostv6
@@ -1497,7 +1497,7 @@ That project's Dockerfile ran `RUN grep myhost /etc/hosts`, and its `extra_hosts
 
 `network` sets the network of the `RUN` containers. The docs say it is "a mode (`default`, `none`, or `host`), not a network name". With `network: none`, the build container has only its loopback interface:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | sed -n "/--- ip/,/DONE/p"
 #6 [2/2] RUN echo "--- /etc/hosts"; cat /etc/hosts; echo "--- shm"; df -h /dev/shm | tail -1; echo "--- nofile $(ulimit -n) nproc $(ulimit -u)"; echo "--- ip"; ip -o addr | awk '{print $2, $4}'
 #6 0.034 --- /etc/hosts
@@ -1514,7 +1514,7 @@ $ docker compose --progress plain build --no-cache 2>&1 | sed -n "/--- ip/,/DONE
 
 A step that downloads fails with `none`, which makes it a good check that a build uses only its context. With `network: host`, the build container shares the network of the machine the Engine runs on:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | sed -n "/0.[0-9]* --- ip/,/DONE/p"
 #6 0.034 --- ip
 #6 0.035 lo 127.0.0.1/8
@@ -1535,7 +1535,7 @@ The same interfaces as the lab machine itself, including `docker0`. Use it to re
 
 A network name, here a user-defined network `labnet` made with `docker network create`, fails with BuildKit:
 
-```console
+```console runnable
 $ docker compose build -q --no-cache; echo "exit $?"
  Image runopts-app Building 
 network mode "labnet" not supported by buildkit - you can define a custom network for your builder using the network driver-opt in buildx create
@@ -1545,7 +1545,7 @@ exit 1
 
 The classic builder accepts it, and the build container joins that network; `eth0` is on `labnet`'s subnet, `172.18.0.0/16`:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker compose build --no-cache 2>&1 | sed -n "/--- ip/,/---> /p"
 Step 2/3 : RUN echo "--- /etc/hosts"; cat /etc/hosts; echo "--- shm"; df -h /dev/shm | tail -1; echo "--- nofile $(ulimit -n) nproc $(ulimit -u)"; echo "--- ip"; ip -o addr | awk '{print $2, $4}'
  ---> Running in c91e1e086e89
@@ -1562,7 +1562,7 @@ This `network` is never one of the project's Compose networks, from the top-leve
 
 `isolation` picks the container technology of the build, as the service key of the same name does; its values are for Windows (`process`, `hyperv`). Compose does not pass it to Bake at all:
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
  Image priv-app Building 
  Image priv-app Built 
@@ -1573,7 +1573,7 @@ $ docker compose build --print 2>/dev/null | jq -c ".target.app | keys"
 
 That project set `isolation: hyperv` on Linux, and the key is simply missing from the target. The classic builder passes it to the Engine, which refuses it on Linux:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker compose build -q 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
  Image priv-app Building 
  Image priv-app Building 
@@ -1603,7 +1603,7 @@ explain: "`host` shares the Engine machine's network with the `RUN` containers. 
 
 When BuildKit is off or Buildx is missing, Compose sends each build to the Engine's classic builder, one service at a time. Many keys behave differently. The project for this section:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml
 FROM busybox:1.37
 RUN echo "shm $(df -h /dev/shm | awk 'NR==2{print $2}') nofile $(ulimit -n) memory $(cat /sys/fs/cgroup/memory.max)" > /info
@@ -1621,7 +1621,7 @@ services:
 
 With Bake first, then the classic builder, both with `-m 64m`:
 
-```console
+```console runnable
 $ docker compose build -q -m 64m && docker compose run --rm -q app
  Image classic-app Building 
  Image classic-app Built 
@@ -1667,7 +1667,7 @@ $ docker image inspect -f '{{json .Config.Labels}}' classic-app | jq -c -S .
 
 `-q` does not hide the Engine's output. The `labnet` project of the network section, built with `-q`:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker compose build -q --no-cache; echo "exit $?"
  Image runopts-app Building 
  Image runopts-app Building 
@@ -1684,7 +1684,7 @@ exit 0
 
 The classic builder refuses five features outright, each with the same kind of message. With a build secret added to the `classic` project:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker compose build -q; echo "exit $?"
  Image classic-app Building 
 the classic builder doesn't support secrets; building with BuildKit requires the buildx Docker CLI plugin, and DOCKER_BUILDKIT must not be set to 0

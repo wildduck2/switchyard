@@ -76,7 +76,7 @@ Every build ends with an **exporter**, which decides what happens to the result.
 
 The flag behind all of them is `--output`, or `-o`, and its value is a comma-separated list of `key=value` pairs that starts with `type=`. The help shows its simplest form:
 
-```console
+```console runnable
 $ docker buildx build --help | grep -A1 -E "^ +-o, --output"
   -o, --output stringArray            Output destination (format:
                                       "type=local,dest=path")
@@ -94,7 +94,7 @@ $ docker buildx build --help | grep -A1 -E "^ +-o, --output"
 
 Everything below runs in `/root/lab/ex` on the lab node, with a registry on port 5000 (`docker run -d --name registry -p 5000:5000 registry:3`). The Dockerfile makes one big, very compressible layer: 400,000 lines of numbers.
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS gen
 RUN seq 1 400000 > /numbers.txt
@@ -105,7 +105,7 @@ COPY --from=gen /numbers.txt /numbers.txt
 
 The final image has two layers: alpine's own layer, pulled from Docker Hub as a gzip blob, and the layer the `COPY` adds. A small script prints each layer of an image in the registry:
 
-```console
+```console runnable
 $ cat lay.sh
 # print each layer of an image: media type without its common prefix, size in bytes, short digest
 crane manifest --insecure "$1" | jq -r '.layers[] | "\(.mediaType | sub("application/vnd.oci.image.layer.v1."; "")) \(.size) \(.digest[7:19])"'
@@ -117,7 +117,7 @@ crane manifest --insecure "$1" | jq -r '.layers[] | "\(.mediaType | sub("applica
 
 Some options only work on a builder that runs BuildKit in a container, so the lab also has one of those. `network=host` puts the BuildKit container on the node's network, so `localhost:5000` inside it is the lab registry and not the BuildKit container itself:
 
-```console
+```console runnable
 $ docker buildx create --name exb --driver docker-container --driver-opt network=host --bootstrap 2>&1 | tail -n 2
 #1 DONE 2.9s
 exb
@@ -129,7 +129,7 @@ exb
 
 With `--progress=plain`, the exporter is the last step of the build. Here is the whole of it for a plain `-t` build on the default builder:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain -t ex/app:1 . 2>&1 | sed -n "/exporting to image/,/DONE/p"
 #7 exporting to image
 #7 exporting layers
@@ -180,7 +180,7 @@ The first line disagrees with the docs too. They say that without an output Buil
 
 `--push` builds and pushes in one step. The name must start with the registry's host:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain -t localhost:5000/ex/app:1 --push . 2>&1 | sed -n "/exporting to image/,/DONE/p"
 #7 exporting to image
 #7 exporting layers done
@@ -210,7 +210,7 @@ The docs describe the same thing three ways: "Under the hood, this uses the `ima
 
 `name` takes several names, but the `--output` value is itself comma-separated, so the list must be quoted **inside** the value. The docs' form (from the docs), with the lab registry:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output 'type=image,"name=localhost:5000/ex/app:1.0,localhost:5000/ex/app:latest",push=true' .
 sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 $ crane ls --insecure localhost:5000/ex/app
@@ -221,14 +221,14 @@ latest
 
 The single quotes are for the shell; the double quotes are for the CSV parser, which then reads `"name=…,…"` as one field. Leave them out and the second name becomes a field of its own, which has no `=`:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=localhost:5000/ex/app:1.0,localhost:5000/ex/app:latest,push=true . 2>&1 | tail -1
 ERROR: invalid value localhost:5000/ex/app:latest
 ```
 
 The other way is to repeat `-t`. But `-t` and `name=` do not add up: when both are given, the tags win and `name=` is dropped without a word:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --provenance=false -t localhost:5000/ex/tagged:2 --output type=image,name=localhost:5000/ex/named:2,push=true . 2>&1 | grep -E "^#[0-9]+ (naming|pushing manifest)"
 #7 naming to localhost:5000/ex/tagged:2 done
 #7 pushing manifest for localhost:5000/ex/tagged:2@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925 0.0s done
@@ -239,7 +239,7 @@ Error: reading tags for localhost:5000/ex/named: GET http://localhost:5000/v2/ex
 
 Unknown keys are dropped just as quietly. `bogus=1` builds fine, and so does the `tag=` that the docs' "Multiple exporters" example uses, until the push finds it has no name:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=ex/bogus:1,bogus=1 . 2>&1 | tail -1
 sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 $ docker buildx build -q --provenance=false --output type=registry,tag=localhost:5000/ex/tagparam:1 . 2>&1 | tail -1
@@ -276,7 +276,7 @@ explain: "Buildx fills the exporter's name from `-t` when tags are given, so `na
 
 `compression` picks the algorithm for the layers the exporter writes: `uncompressed`, `gzip` (the default), `estargz` or `zstd`. `compression-level` picks how hard it tries: "0-9 for `gzip` and `estargz`" and "0-22 for `zstd`" (from the docs). To see what each setting really does, this script builds once per setting on `exb`, with the build cache emptied first so the layer is always compressed from scratch (the next section shows why that matters):
 
-```console
+```console runnable
 $ cat levels.sh
 # one build per setting, each with an empty cache, printing the layer this Dockerfile adds
 for c in uncompressed gzip,compression-level=0 gzip,compression-level=1 gzip gzip,compression-level=9 \
@@ -312,7 +312,7 @@ estargz                    tar+gzip 844707 7662e42e99f9
 
 **Uncompressed**, the layer is a 2,690,560-byte tar: the 2,688,895-byte file plus a tar header and padding. The gzip blob unpacks to exactly that tar:
 
-```console
+```console runnable
 $ crane blob --insecure localhost:5000/ex/c@$(crane manifest --insecure localhost:5000/ex/c:gzip | jq -r ".layers[1].digest") | gunzip | wc -c
 2690560
 $ crane blob --insecure localhost:5000/ex/c@$(crane manifest --insecure localhost:5000/ex/c:gzip | jq -r ".layers[1].digest") | gunzip | tar -tvf -
@@ -365,7 +365,7 @@ So 0 to 2 is the fastest speed, 3 to 5 the default, 6 to 9 better and 10 to 22 b
 
 The run also shows that a higher level is not always smaller. This file is one long, regular pattern, and the default speed happened to find it best: 116,720 bytes against 247,013 at level 22. alpine's layer, which is mostly binaries, behaves the way you would expect. This script does the same for that layer; `force-compression=true` is what makes BuildKit compress it at all, as the next section explains:
 
-```console
+```console runnable
 $ cat base.sh
 # the same, forcing the base image's layer to be compressed again, printing that layer
 for c in zstd,compression-level=0 zstd zstd,compression-level=6 zstd,compression-level=10 \
@@ -389,7 +389,7 @@ For binaries, each zstd speed is smaller than the one before. Measure on your ow
 
 **estargz** writes a gzip layer (`tar+gzip`) that ordinary clients pull like any other, plus a table of contents that lets a stargz snapshotter start a container before the whole layer is downloaded. The table is why the blob is a little bigger than plain gzip, and why the manifest carries two extra annotations for the layer:
 
-```console
+```console runnable
 $ crane manifest --insecure localhost:5000/ex/c:estargz | jq ".layers[1].annotations"
 {
   "containerd.io/snapshot/stargz/toc.digest": "sha256:abf104998a00b62eb8ae74e999dc3fe548305b07f5f45e7b74b79d7c2bcd8914",
@@ -415,7 +415,7 @@ explain: "`EncoderLevelFromZstd` maps below 3 to fastest, 3 to 5 to default, 6 t
 
 `compression=zstd` does not mean every layer in the image will be zstd. On `exb`, with an empty cache:
 
-```console
+```console runnable
 $ docker buildx prune --builder exb -af >/dev/null
 $ docker buildx build --builder exb -q --provenance=false --output type=image,name=localhost:5000/ex/r:gzip,push=true . >/dev/null; sh lay.sh localhost:5000/ex/r:gzip
 tar+gzip 4123084 16fc4f52163f
@@ -436,7 +436,7 @@ The docs describe the third case: "Use the `force-compression=true` option to fo
 
 The same rule works in the other direction, and it also ignores levels. Starting from an empty cache again:
 
-```console
+```console runnable
 $ docker buildx prune --builder exb -af >/dev/null
 $ docker buildx build --builder exb -q --provenance=false --output type=image,name=localhost:5000/ex/k:ten,push=true,compression=zstd,compression-level=10,force-compression=true . >/dev/null; sh lay.sh localhost:5000/ex/k:ten
 tar+zstd 3883364 36b1d86b234b
@@ -461,7 +461,7 @@ To get a level or an algorithm you can rely on, empty the builder's cache first 
 
 The default builder follows the same rule. Its cache has had gzip blobs for both layers since the first build of this lesson:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=localhost:5000/ex/r:engine,push=true,compression=zstd . >/dev/null; sh lay.sh localhost:5000/ex/r:engine
 tar+gzip 4123084 16fc4f52163f
 tar+gzip 844384 da76e50b0455
@@ -502,7 +502,7 @@ explain: "In `base.sh`, gzip levels 1 and 9 with `force-compression=true` both g
 
 The docs' tables give `oci-mediatypes` a default of `false` for the `image` exporter, and the overview says the exporters "support both Docker media types (default) and OCI media types" (from the docs). Every image in this lesson so far has OCI media types:
 
-```console
+```console runnable
 $ crane manifest --insecure localhost:5000/ex/app:1 | jq -r .mediaType
 application/vnd.oci.image.index.v1+json
 $ crane manifest --insecure --platform linux/arm64 localhost:5000/ex/app:1 | jq -r ".layers[].mediaType"
@@ -542,7 +542,7 @@ Builds run at compatibility version 30, which is BuildKit v0.31's behavior; the 
 
 Turning OCI media types off fails while there is an attestation, because Docker media types have no way to express one:
 
-```console
+```console runnable
 $ docker buildx build -q --output type=image,name=localhost:5000/ex/m:docker,push=true,oci-mediatypes=false . 2>&1 | tail -1
 ERROR: failed to build: failed to solve: cannot export attestations with "oci-mediatypes=false"
 $ docker buildx build -q --provenance=false --output type=image,name=localhost:5000/ex/m:docker,push=true,oci-mediatypes=false . >/dev/null; crane manifest --insecure localhost:5000/ex/m:docker | jq -c "{mediaType, config: .config.mediaType, layer: .layers[1].mediaType}"
@@ -553,7 +553,7 @@ With `--provenance=false` there is nothing to attest, and the image comes out wi
 
 `oci-artifact` decides the shape of the attestation manifest. The same build with it off and with the default, then each attestation manifest:
 
-```console
+```console runnable
 $ docker buildx build --builder exb -q --provenance=mode=min --output type=image,name=localhost:5000/ex/art:old,push=true,oci-artifact=false . >/dev/null
 $ a=$(crane manifest --insecure localhost:5000/ex/art:old | jq -r ".manifests[] | select(.annotations[\"vnd.docker.reference.type\"]) | .digest"); crane manifest --insecure localhost:5000/ex/art@$a | jq "{artifactType, config: .config.mediaType, subject, layers: [.layers[] | {mediaType, annotations}]}"
 {
@@ -598,7 +598,7 @@ $ a=$(crane manifest --insecure localhost:5000/ex/art:artifact | jq -r ".manifes
 
 In the index, the attestation's entry has the platform `unknown/unknown` and two annotations that point it at the image, which is how `docker image ls` and pullers know to skip it:
 
-```console
+```console runnable
 $ crane manifest --insecure localhost:5000/ex/art:artifact | jq -c ".manifests[] | {mediaType, digest: .digest[7:19], platform, annotations}"
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"bce50f65eaf5","platform":{"architecture":"arm64","os":"linux"},"annotations":null}
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"d74446c29f7b","platform":{"architecture":"unknown","os":"unknown"},"annotations":{"vnd.docker.reference.digest":"sha256:bce50f65eaf5ffa54bf3c47d86fcd6fdb07877c7ea6e7dcd5d459f05b5bb9d73","vnd.docker.reference.type":"attestation-manifest"}}
@@ -627,7 +627,7 @@ A label lives in the image config, so a tool has to download the config to read 
 
 `annotation.<key>=<value>` in the `--output` value adds one to the image manifest; the `--annotation` flag does the same with `-t` and `--push`:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=localhost:5000/ex/ann:1,push=true,annotation.org.opencontainers.image.title=Numbers,annotation.org.opencontainers.image.version=1.0 . >/dev/null; crane manifest --insecure localhost:5000/ex/ann:1 | jq -c .annotations
 {"org.opencontainers.image.title":"Numbers","org.opencontainers.image.version":"1.0"}
 $ docker buildx build -q --provenance=false --annotation org.opencontainers.image.title=Numbers -t localhost:5000/ex/ann:2 --push . >/dev/null; crane manifest --insecure localhost:5000/ex/ann:2 | jq -c .annotations
@@ -647,7 +647,7 @@ The `org.opencontainers.image.*` keys are the ones the OCI image spec predefines
 
 One build with the same key at three levels, then the index and the image manifest it points at, read with `docker buildx imagetools inspect --raw`:
 
-```console
+```console runnable
 $ docker buildx build -q -t localhost:5000/ex/lv:1 --push --annotation "foo=plain" --annotation "index:foo=index" --annotation "manifest-descriptor:foo=descriptor" . >/dev/null
 $ docker buildx imagetools inspect localhost:5000/ex/lv:1 --raw | jq "{annotations, manifests: [.manifests[] | {platform: \"\(.platform.os)/\(.platform.architecture)\", annotations}]}"
 {
@@ -680,7 +680,7 @@ $ docker buildx imagetools inspect localhost:5000/ex/lv:1 --raw | jq -r ".manife
 
 Types can be combined with commas, and the `--output` value has its own spelling, `annotation-<type>.<key>`:
 
-```console
+```console runnable
 $ docker buildx build -q -t localhost:5000/ex/lv:2 --push --annotation "index,manifest:org.opencontainers.image.vendor=Acme" . >/dev/null; docker buildx imagetools inspect localhost:5000/ex/lv:2 --raw | jq -c .annotations; docker buildx imagetools inspect localhost:5000/ex/lv@$(docker buildx imagetools inspect localhost:5000/ex/lv:2 --raw | jq -r ".manifests[0].digest") --raw | jq -c .annotations
 {"org.opencontainers.image.vendor":"Acme"}
 {"org.opencontainers.image.vendor":"Acme"}
@@ -701,7 +701,7 @@ and `docker buildx imagetools create --annotation` adds them to an index it make
 
 A platform in square brackets limits an annotation to that platform's manifest. With the two-platform Dockerfile from the files section below:
 
-```console
+```console runnable
 $ cd /root/lab/ex/plat && docker buildx build -q --platform linux/amd64,linux/arm64 -t localhost:5000/ex/lv:8 --push --annotation "manifest[linux/amd64]:foo=amd64-only" . >/dev/null; for p in linux/amd64 linux/arm64; do echo "$p $(crane manifest --insecure --platform $p localhost:5000/ex/lv:8 | jq -c .annotations)"; done
 linux/amd64 {"foo":"amd64-only"}
 linux/arm64 null
@@ -713,7 +713,7 @@ The second build is for linux/arm64 only, so the qualifier matched nothing, and 
 
 `index-descriptor` is for image layouts: it annotates the entry in the layout's own `index.json`, next to the name annotations the `oci` exporter writes (the section on OCI layouts below explains those). It needs an index to point at, so this build is for two platforms:
 
-```console
+```console runnable
 $ docker buildx build -q --platform linux/amd64,linux/arm64 --output type=oci,dest=lv7.tar,name=ex/lv:7 --annotation "index-descriptor:foo=layout" --annotation "index:foo=index" . ; tar -xOf lv7.tar index.json | jq -c ".manifests[0].annotations"
 sha256:464113299ed28d9d5d39f5cc193ee5af54b3b262efdb2b00b05861d8888257bd
 {"foo":"layout","io.containerd.image.name":"docker.io/ex/lv:7","org.opencontainers.image.created":"2026-09-29T17:09:58Z","org.opencontainers.image.ref.name":"7"}
@@ -725,7 +725,7 @@ $ d=$(tar -xOf lv7.tar index.json | jq -r ".manifests[0].digest[7:]"); tar -xOf 
 
 "The build must produce the component that you specify, or else the build will fail" (from the docs). A single-platform image with no attestation is a bare manifest, with no index to annotate:
 
-```console
+```console runnable
 $ docker buildx build -q --output type=docker,dest=lv5.tar --annotation "index:foo=bar" . 2>&1 | tail -1
 ERROR: failed to build: failed to solve: index annotations not supported for single platform export
 $ docker buildx build -q --provenance=false -t localhost:5000/ex/lv:11 --push --annotation "index:foo=bar" . 2>&1 | tail -1; crane manifest --insecure localhost:5000/ex/lv:11 | jq -c "{mediaType, annotations}"
@@ -743,7 +743,7 @@ ERROR: failed to build: parse annotations: unknown annotation type "idx"
 
 The docs warn: "The Docker Engine image store doesn't support loading images with annotations. To build with annotations, make sure to push the image directly to a registry" (from the docs). In practice nothing fails; the annotations are simply not kept. Two builds that only go to the image store:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false -t ex/lv:4 --annotation "index:foo=bar" . 2>&1 | tail -1
 sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 $ docker buildx build -q -t ex/ann:local --annotation "foo=bar" --annotation "index:foo=index" . >/dev/null; docker save ex/ann:local -o annlocal.tar; tar -xOf annlocal.tar index.json | jq -c ".manifests[0] | {mediaType, annotations}"
@@ -788,7 +788,7 @@ explain: "`docker save` of such an image shows `null` annotations on the index a
 
 Build with `--output type=image` and no name, and the image still needs some name in the containerd store. On the `docker` driver it gets `moby-dangling@<digest>`; `dangling-name-prefix` replaces `moby-dangling`:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --provenance=false --output type=image . 2>&1 | grep -E "^#[0-9]+ (naming|unpacking)"
 #7 naming to moby-dangling@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925 done
 #7 unpacking to moby-dangling@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925 done
@@ -803,7 +803,7 @@ $ docker image ls -a --format "{{.Repository}}|{{.Tag}}|{{.ID}}" | grep -c night
 
 `docker image ls` shows both as one untagged image. The names are there, one level down, in the containerd that the lab node's Engine runs (the `moby` namespace is the Engine's):
 
-```console
+```console runnable
 $ ctr --address /var/run/docker/containerd/containerd.sock -n moby images ls -q | grep -E "^(nightly|moby-dangling)"
 moby-dangling@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 nightly@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
@@ -811,7 +811,7 @@ nightly@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 
 `name-canonical=true` goes the other way: besides the name, it stores `name@<digest>` (from the docs: "Add additional canonical name `name@<digest>`"):
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=ex/canon:2.0,name-canonical=true .
 sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 $ docker image inspect ex/canon:2.0 --format "{{json .RepoTags}}" | jq -r ".[]" | grep canon
@@ -829,14 +829,14 @@ The second row is the canonical name. `docker image ls` shows it as another `2.0
 
 `push-by-digest=true` pushes the image without a tag. The `docker` driver refuses it:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=localhost:5000/ex/bydigest,push-by-digest=true,push=true . 2>&1 | tail -1
 ERROR: failed to build: push-by-digest is currently not implemented for docker driver, please create a new builder instance
 ```
 
 On `exb`, with `--metadata-file` to catch what was pushed:
 
-```console
+```console runnable
 $ docker buildx build --builder exb -q --provenance=false --metadata-file pbd.json --output type=image,name=localhost:5000/ex/bydigest,push-by-digest=true,push=true .
 sha256:af8974b197bbdbc35ca1b6869c0e76da6780f6cba2443ad439fd3a8f0ba3f7fb
 $ jq -S "del(.\"buildx.build.ref\")" pbd.json
@@ -874,7 +874,7 @@ The use is CI that builds each platform on its own machine, pushes each by diges
 
 `localhost:5000` works over plain HTTP because BuildKit, like the Engine, allows that for localhost. The same registry at the node's own address does not:
 
-```console
+```console runnable
 $ ip=$(hostname -i); echo $ip
 172.19.0.3
 $ docker buildx build --builder exb -q --provenance=false --output type=image,name=$ip:5000/ex/ins:1,push=true . 2>&1 | tail -1
@@ -891,7 +891,7 @@ The error names the problem: BuildKit tried `https://`, and the registry answere
 
 `store` and `unpack` decide what happens in the image store:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=ex/nostore:1,store=false .
 sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 $ docker image ls ex/nostore --format "{{.Repository}}:{{.Tag}} {{.ID}}"; docker image inspect ex/nostore:1 --format "{{.Id}}" 2>&1
@@ -910,7 +910,7 @@ $ docker run --rm ex/nounpack:1 wc -l /numbers.txt
 
 With `push=true`, `store=false` gives a push that leaves nothing behind in the image store:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=image,name=localhost:5000/ex/ps:1,push=true,store=false . ; crane ls --insecure localhost:5000/ex/ps; docker image ls localhost:5000/ex/ps --format "{{.Repository}}:{{.Tag}}" | wc -l
 sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 1
@@ -923,7 +923,7 @@ The tag `1` is in the registry, and no line matches in `docker image ls`.
 
 The `local` and `tar` exporters skip the image and write the result's **files**. Exported as it is, the result is the whole filesystem of the final stage. To export only what you made, end with a stage that contains nothing else:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS gen
 RUN echo "report generated in build" > /report.txt
@@ -946,7 +946,7 @@ $ docker build -q --target export -o - . > out.tar; tar -tvf out.tar
 - `-o -` is short for `type=tar,dest=-`: a tar file on standard output. `-o out`, with no `type=`, is short for `type=local,dest=out`.
 - The name does not change the type. `-o out.tar` is still `type=local`, so it makes a folder called `out.tar`. Here the Dockerfile is `FROM scratch` and `COPY hello.txt /`:
 
-```console
+```console runnable
 $ docker buildx build -q -o out.tar . ; ls -ld out.tar; ls out.tar
 
 drwx------    2 root     root          4096 Sep 29 17:18 out.tar
@@ -957,7 +957,7 @@ hello.txt
 
 Export the `gen` stage instead, and you get alpine's whole filesystem, 8.56 MB of it:
 
-```console
+```console runnable
 $ docker build --progress=plain --target gen -o type=local,dest=gen-out . 2>&1 | grep -E "copying files"; ls gen-out | tr "\n" " "; echo
 #6 copying files 8.56MB 0.0s done
 bin dev etc home lib media mnt opt proc report.txt root run sbin srv sys tmp usr var 
@@ -969,7 +969,7 @@ This pattern turns Docker into a build tool: compile a binary, generate docs or 
 
 An export folder inside the build context becomes part of the **next** build's context. This Dockerfile copies the whole context and lists it:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS gen
 COPY . /src
@@ -1006,7 +1006,7 @@ A Dockerfile that never copies the context, like the report example above, is no
 
 For a multi-platform build, the `local` exporter writes one folder per platform. The docs' example starts with `FROM busybox AS build` and a `RUN`, which for a foreign platform needs emulation. This version runs its `RUN` on the builder's own platform and only writes the file for each target, so it needs none:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM --platform=$BUILDPLATFORM busybox AS build
 ARG TARGETOS
@@ -1045,14 +1045,14 @@ onesplit/linux_amd64/hello-linux-amd64
 
 Merging fails when two platforms write the same file name. With `echo $TARGETARCH > /out/hello` instead:
 
-```console
+```console runnable
 $ docker buildx build -q --platform linux/amd64,linux/arm64 --output type=local,dest=./flat,platform-split=false . 2>&1 | tail -1; ls flat 2>&1
 ERROR: failed to build: failed to solve: cannot overwrite hello from linux/arm64 with linux/amd64 when split option is disabled
 ```
 
 The `tar` exporter always splits a multi-platform result. `platform-split` is marked "`local` exporter only" in the docs' table, and `platform-split=false` makes no difference:
 
-```console
+```console runnable
 $ docker buildx build -q --platform linux/amd64,linux/arm64 --output type=tar,dest=plat.tar .; tar -tvf plat.tar
 
 drwxr-xr-x 0/0         0 1970-01-01 00:00:00 linux_amd64/
@@ -1097,7 +1097,7 @@ explain: "The docs mark `platform-split` as `local` exporter only, and the tar l
 
 The `oci` and `docker` exporters write a whole image to a file instead of to a store. The docs say "The `docker` driver doesn't support these exporters" (from the docs); with the containerd image store, it does:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=oci,dest=img.tar,name=ex/app:oci . && tar -tvf img.tar
 sha256:d8c937727fdf77e3c8474b57f01407fd7a1e878880e9a638cf2b11333c8894a3
 drwxr-xr-x 0/0         0 1970-01-01 00:00:00 blobs/
@@ -1114,7 +1114,7 @@ drwxr-xr-x 0/0         0 1970-01-01 00:00:00 blobs/sha256/
 - `blobs/sha256/` holds four blobs, each named by its digest: alpine's layer (4,123,084 bytes), the config (821), the numbers layer (844,384) and the manifest (671).
 - `index.json` is the entry point, and `oci-layout` says which version of the layout this is.
 
-```console
+```console runnable
 $ tar -xOf img.tar oci-layout; echo; tar -xOf img.tar index.json | jq .
 {"imageLayoutVersion":"1.0.0"}
 {
@@ -1147,7 +1147,7 @@ tar: manifest.json: not found in archive
 
 `tar=false` writes the layout as a folder instead:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=oci,dest=imgdir,tar=false . && find imgdir | sort
 sha256:d8c937727fdf77e3c8474b57f01407fd7a1e878880e9a638cf2b11333c8894a3
 imgdir
@@ -1164,14 +1164,14 @@ imgdir/oci-layout
 
 The extra `ingest` folder is containerd's scratch space for blobs being written, and it is left behind empty (`find` counts only the folder itself):
 
-```console
+```console runnable
 $ find imgdir/ingest | wc -l
 1
 ```
 
 A layout folder is also something a later build can start from, as a named build context with the `oci-layout://` scheme and the manifest's digest:
 
-```console
+```console runnable
 $ cat Dockerfile.fromlayout
 FROM base
 RUN wc -l /numbers.txt
@@ -1188,7 +1188,7 @@ $ docker buildx build --progress=plain --no-cache -f Dockerfile.fromlayout --bui
 
 The `docker` exporter writes the same layout **plus** `manifest.json`, the file `docker load` reads:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=docker,dest=d.tar,name=ex/app:dock . && tar -tf d.tar
 sha256:d8c937727fdf77e3c8474b57f01407fd7a1e878880e9a638cf2b11333c8894a3
 blobs/
@@ -1223,7 +1223,7 @@ Loaded image: ex/app:dock
 
 The docs' table says `oci-mediatypes` defaults to `false` for `type=docker`. At compatibility version 30 it does not, and you have to ask for Docker media types:
 
-```console
+```console runnable
 $ tar -xOf d.tar index.json | jq -c ".manifests[] | {mediaType, annotations}"
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":{"io.containerd.image.name":"docker.io/ex/app:dock","org.opencontainers.image.created":"2026-09-29T16:52:58Z","org.opencontainers.image.ref.name":"dock"}}
 $ docker buildx build -q --provenance=false --output type=docker,dest=d2.tar,name=ex/app:dock2,oci-mediatypes=false . && tar -xOf d2.tar index.json | jq -r ".manifests[0].mediaType"
@@ -1233,7 +1233,7 @@ application/vnd.docker.distribution.manifest.v2+json
 
 Without `dest`, `type=docker` on the `docker` driver loads the image directly. Buildx swaps the exporter (from the source, `build/opt.go`: `if e.Output == nil { if nodeDriver.IsMobyDriver() { e.Type = "image" } …`), so the steps are the same as for `type=image`:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --provenance=false --output type=docker,name=ex/app:direct . 2>&1 | grep -E "^#[0-9]+ (exporting to|naming|unpacking|sending|importing)"; docker image ls ex/app --format "{{.Repository}}:{{.Tag}}"
 #7 exporting to image
 #7 naming to docker.io/ex/app:direct done
@@ -1261,7 +1261,7 @@ explain: "Both write an OCI layout. The `docker` exporter adds `manifest.json`; 
 
 `--output` can be given more than once (BuildKit and Buildx 0.13 and later, from the docs). The docs' example uses `tag=`, which is not a key, so it fails as it did above:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --output type=registry,tag=localhost:5000/ex/multi:1 --output type=local,dest=multi-out --load . 2>&1 | tail -1
 ERROR: failed to build: tag is needed when pushing to registry
 $ docker buildx build --progress=plain --provenance=false --output type=registry,name=localhost:5000/ex/multi:1 --output type=local,dest=multi-out --load . 2>&1 | grep -E "^#[0-9]+ (exporting to|naming|pushing manifest|copying|unpacking|DONE)|ERROR"
@@ -1296,7 +1296,7 @@ With `name=`, one build ran three exporters, each a step of its own:
 
 `--push` and a file output work together the same way, and so do `--load` and an OCI file on `exb`, where `-t` names the loaded image:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false -t localhost:5000/ex/multi:2 --push --output type=local,dest=multi2 . 2>&1 | tail -1; crane ls --insecure localhost:5000/ex/multi; ls multi2 2>&1 | head -2
 sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 1
@@ -1313,7 +1313,7 @@ ex/multi:3
 
 A `docker-container` builder has no image store the Engine can see, so with no output it keeps the result in its cache and says so:
 
-```console
+```console runnable
 $ docker buildx build --builder exb . 2>&1 | grep -A3 WARNING
 WARNING: No output specified with docker-container driver. Build result will only remain in the build cache. To push result image into registry use --push or to load image into docker use --load
 $ docker buildx build --builder exb --progress=plain -o type=cacheonly . 2>&1 | grep -c WARNING
@@ -1324,7 +1324,7 @@ The docs show the warning on four lines; this Buildx prints it on one. Asking fo
 
 A tag alone is not an output:
 
-```console
+```console runnable
 $ docker buildx build --builder exb --progress=plain --provenance=false -t ex/nowhere:1 . 2>&1 | grep -c "exporting to"; docker image ls ex/nowhere --format "{{.Repository}}:{{.Tag}}" | wc -l
 0
 0
@@ -1332,7 +1332,7 @@ $ docker buildx build --builder exb --progress=plain --provenance=false -t ex/no
 
 No export step ran and no image exists. `--load` makes the builder send a `docker` tar to the Engine:
 
-```console
+```console runnable
 $ docker image rm ex/loaded:1 >/dev/null; docker buildx build --builder exb --progress=plain --provenance=false -t ex/loaded:1 --load . 2>&1 | grep -E "^#[0-9]+ (exporting|sending|importing|naming|unpacking|writing|DONE)" | tail -n 8
 #7 importing to docker
 #7 DONE 0.0s
@@ -1350,7 +1350,7 @@ ex/loaded:1 bce50f65eaf5
 
 A builder created with `--driver-opt default-load=true` loads every build that has no other output, as if `--load` were always there:
 
-```console
+```console runnable
 $ docker buildx create --name exl --driver docker-container --driver-opt default-load=true --bootstrap >/dev/null 2>&1; docker buildx build --builder exl -q --provenance=false -t ex/autoload:1 . >/dev/null 2>&1; docker image ls ex/autoload --format "{{.Repository}}:{{.Tag}}"
 ex/autoload:1
 $ docker buildx rm exl
