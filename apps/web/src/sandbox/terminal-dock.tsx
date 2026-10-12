@@ -7,15 +7,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
 import { StateBadge, StateIcon } from "@/blocks/state-badge"
-import { type ProfileInfo, type SandboxReq, termId } from "@switchyard/kit/protocol"
+import { type ProfileInfo, type SandboxReq, type TermAs, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
 import { ConnectSteps, useRunnerLogs, useSandboxState } from "./sandbox-status"
 import { saveNode, savedNode } from "./dock-node"
+import { TAB_CLASS, TAB_ON } from "./dock-tabs"
+import { dockAs, saveAs, savedAs } from "./dock-user"
 import { editorStore, useEditor } from "./editor"
 import { EditorFrame, EditorTabLink } from "./editor-frame"
 import { dockView } from "./runner-state"
 import { SetupProgress } from "./setup-progress"
 import { lessonSandboxHref } from "./setup"
+import { TerminalUser } from "./terminal-user"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -50,9 +53,6 @@ function resetCopy(profile?: ProfileInfo) {
   }
 }
 
-const TAB_CLASS = "h-7 rounded px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-const TAB_ON = "bg-background text-foreground shadow-sm"
-
 /** the last lines of the runner's log while it has any: the one part of the dock's guide a line of log renders */
 function RecentLog() {
   const lines = useRunnerLogs()
@@ -70,7 +70,10 @@ function RecentLog() {
 }
 
 /**
- * Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear.
+ * Sandbox terminal with its toolbar: node tabs, status, the User/Admin switch, reset, recreate, clear.
+ *
+ * A profile with a user, such as Linux's learner, opens the user's terminal, and the switch opens
+ * root's beside it on the same node: each keeps its shell while the other shows.
  *
  * A profile with an editor adds an Editor tab: VS Code in node 1, in a frame made on first use and
  * then kept behind the terminals, so going back to it finds the open files as they were.
@@ -102,6 +105,10 @@ export function TerminalDock({
   const [tab, setTab] = useState(() => savedNode())
   const nodes = sb.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
+  const [picked, setPicked] = useState<TermAs>(() => savedAs())
+  const user = sb.profile?.user
+  const as = dockAs(user, picked)
+  const term = termId(node, as)
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
@@ -110,14 +117,20 @@ export function TerminalDock({
     saveNode(n)
     editorStore.hide()
   }
+  const pickAs = (a: TermAs) => {
+    setPicked(a)
+    saveAs(a)
+  }
 
-  // "Run" on a code block switches to the node it runs on
+  // "Run" on a code block switches to the node it runs on, in the user's terminal it types into
   useEffect(() => {
     const onRun = (e: Event) => {
       const d = (e as CustomEvent<{ node?: number }>).detail
       const n = d?.node ?? 1
       setTab(n)
       saveNode(n)
+      setPicked("user")
+      saveAs("user")
       editorStore.hide()
     }
     window.addEventListener("switchyard:terminal", onRun)
@@ -165,6 +178,7 @@ export function TerminalDock({
           <StateIcon tone={sb.tone} />
         )}
         <div className="ms-auto flex items-center">
+          {user && !showEditor && <TerminalUser user={user} as={as} onPick={pickAs} />}
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
             <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" disabled={!sb.ready}>
               <RotateCcwIcon className="size-3.5" />
@@ -181,7 +195,7 @@ export function TerminalDock({
           {showEditor && editor ? (
             <EditorTabLink editor={editor} folder={ed.folder} />
           ) : (
-            <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(termId(node))}>
+            <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(term)}>
               <EraserIcon className="size-3.5" />
             </IconAction>
           )}
@@ -201,7 +215,7 @@ export function TerminalDock({
         <div className="relative min-h-0 flex-1">
           <div className={cn("absolute inset-0", showEditor && "invisible")}>
             <Suspense fallback={<div className="h-full bg-card" />}>
-              <Terminal key={node} term={termId(node)} />
+              <Terminal key={term} term={term} />
             </Suspense>
           </div>
           {/* invisible, not unmounted, when a terminal shows: VS Code keeps its files and its language servers' state */}

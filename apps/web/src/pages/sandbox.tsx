@@ -308,7 +308,7 @@ function Machine() {
         )}
         <Confirm
           title="Reset the sandbox?"
-          description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
+          description="Empties the sandbox and the lab folder on every node. What the profile keeps between resets, like pulled images, stays."
           action="Reset"
           onConfirm={() => doReset("soft")}
         >
