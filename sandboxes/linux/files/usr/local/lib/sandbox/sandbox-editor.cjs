@@ -14,8 +14,9 @@
  * the page as `connectionToken`.
  *
  * VS Code runs in the learner's browser, which draws it with the browser's own fonts. The editor's
- * font is JetBrains Mono, which the browser's machine may not have, so the gate serves its four
- * faces from the node, at /<token>/switchyard/fonts/, and names them in the workbench page.
+ * font is the one VS Code uses on the browser's system, and JetBrains Mono where it has none of
+ * them, so the gate serves JetBrains Mono's four faces from the node, at
+ * /<token>/switchyard/fonts/, and names them in the workbench page.
  *
  * The token never reaches a log: the gate prints <token> in its place, in its own lines and
  * in VS Code's.
