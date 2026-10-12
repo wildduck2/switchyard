@@ -139,3 +139,47 @@ describe("the editor's gate", () => {
     expect(gate.redact(`GET /${TOKEN}/x for ${TOKEN}`, TOKEN)).toBe("GET /<token>/x for <token>")
   })
 })
+
+describe("the workbench page", () => {
+  /** the page as openvscode-server writes it: its configuration as JSON in an attribute, with &quot; for " */
+  const page = (settings: object) =>
+    `<!doctype html><html><head><meta id="vscode-workbench-web-configuration" data-settings="${JSON.stringify(settings).replace(/"/g, "&quot;")}"></head><body></body></html>`
+  const SETTINGS = { folderUri: { scheme: "vscode-remote", path: "/root/lab" }, productConfiguration: { nameShort: "code" } }
+  /** what VS Code was asked for its page, with the headers it got */
+  const asked: http.IncomingHttpHeaders[] = []
+  const vscode = http.createServer((req, res) => {
+    if (req.url === "/" || req.url?.startsWith("/?")) {
+      asked.push(req.headers)
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+      return res.end(page(SETTINGS))
+    }
+    res.writeHead(200, { "content-type": "text/plain" })
+    res.end("vscode")
+  })
+  let front: http.Server
+  let at = 0
+  beforeAll(async () => {
+    const up = await listen(vscode)
+    front = gate.createGate({ token: TOKEN, upstream: { host: "127.0.0.1", port: up } })
+    at = await listen(front)
+  })
+  afterAll(() => {
+    front.close()
+    vscode.close()
+  })
+
+  it("hands the workbench its connection token, which a frame from another site gets no cookie for", async () => {
+    const r = await get(`/${TOKEN}/?folder=/root/lab`, { "accept-encoding": "gzip, br" }, at)
+    expect(r.status).toBe(200)
+    const attr = r.body.match(/<meta id="vscode-workbench-web-configuration" data-settings="([^"]*)">/)?.[1] ?? ""
+    expect(JSON.parse(attr.replace(/&quot;/g, '"'))).toEqual({ ...SETTINGS, connectionToken: TOKEN })
+    expect(Number(r.headers["content-length"])).toBe(Buffer.byteLength(r.body))
+    // asked for plain bytes, which the gate can edit
+    expect(asked.at(-1)?.["accept-encoding"]).toBe("identity")
+  })
+
+  it("passes every other answer through as it came", async () => {
+    const r = await get(`/${TOKEN}/static/out/x.js`, { "accept-encoding": "gzip" }, at)
+    expect(r.body).toBe("vscode")
+  })
+})

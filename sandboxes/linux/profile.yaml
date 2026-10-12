@@ -19,9 +19,10 @@ prepare: |
   echo "Updating Ubuntu's package lists"
   apt-get update -q
   # GNU coreutils in place of the Rust ones 26.04 ships, so ls, cp and the rest behave and print
-  # as the lessons show them. The Rust ones are protected, so the switch has to allow that
+  # as the lessons show them. APT's solver removes nothing it was not asked to, so the switch
+  # names the Rust ones' removal (the trailing -), and they are protected, so it has to allow that
   echo "Installing GNU coreutils"
-  apt-get install -y -q --no-install-recommends --allow-remove-essential coreutils-from-gnu
+  apt-get install -y -q --no-install-recommends --allow-remove-essential coreutils-from-gnu coreutils-from-uutils-
   echo "Installing the everyday tools"
   apt-get install -y -q --no-install-recommends \
     ca-certificates curl wget git jq nano vim neovim less tree htop procps psmisc iproute2 iputils-ping \
