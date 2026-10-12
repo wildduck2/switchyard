@@ -77,7 +77,8 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.entrypoint).toEqual(["/usr/local/bin/sandbox-dockerd", "supervise"])
   expect(p.privileged).toBe(true)
   expect(p.shell).toEqual(["bash", "-l"])
-  expect(p.workdir).toBe("/root/lab")
+  expect(p.user).toBe("learner")
+  expect(p.workdir).toBe("/home/learner/lab")
   expect(p.volumes).toEqual(["/var/lib/docker"])
   expect(p.mirror).toBe(true)
   expect(p.editor).toEqual({ port: 8090 })
@@ -225,8 +226,8 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "/var/log",
     "/var/cache",
     "/var/lib/apt/lists",
-    "/root/.openvscode-server",
-    "/root/lab",
+    "/home/learner/.openvscode-server",
+    "/home/learner/lab",
     "/var/lib/docker",
   ])
   expect(text).toContain("-name *-old -o -regex /etc/[^/]*-")

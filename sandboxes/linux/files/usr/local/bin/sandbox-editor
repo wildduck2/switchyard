@@ -22,11 +22,12 @@ answers() {
 
 case "${1:-}" in
   "")
-    # the machine's settings: the base's and each add-on's, in name order, so an add-on turned
-    # on or off changes them when VS Code starts again
-    m=/root/.openvscode-server/data/Machine
-    mkdir -p "$m"
-    jq -s add /usr/local/share/sandbox/vscode/*.json >"$m/settings.json.new" && mv "$m/settings.json.new" "$m/settings.json"
+    # VS Code runs as the learner: the token is theirs to read, and the machine's settings, the
+    # base's and each add-on's in name order, go in their data folder, so an add-on turned on or
+    # off changes them when VS Code starts again
+    chown learner: "$TOKEN"
+    runuser -u learner -- sh -c 'm=$HOME/.openvscode-server/data/Machine && mkdir -p "$m" &&
+      jq -s add /usr/local/share/sandbox/vscode/*.json >"$m/settings.json.new" && mv "$m/settings.json.new" "$m/settings.json"'
     exec /opt/openvscode-server/node /usr/local/lib/sandbox/sandbox-editor.cjs
     ;;
   supervise)

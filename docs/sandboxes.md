@@ -115,7 +115,7 @@ prepare:
       f=$(get https://github.com/... <sha256>)
   - name: tidy                   # the last stage copies in every file no stage before it took
     run: |
-      mkdir -p /root/lab
+      install -d -o learner -g learner /home/learner/lab
 ```
 
 Each stage is committed as an image of its own, `switchyard-sandbox-<name>:<stage>-<hash>`, built on the one before it, and the last stage is the profile's image. A stage's hash covers the image below it, its name, its script and the files it copies in. A change therefore rebuilds from the stage it touches and reuses the ones before it, with what they installed, so the stage that changes least goes first. A failed stage is named in the error, and the next start builds from it. The runner removes the stages no profile has any more, as it does images.
@@ -156,6 +156,8 @@ The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/dock
 | `sandbox-dockerd status` | `running`, `starting`, `stopped` or `failed`, as `systemctl status docker` would say |
 | `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
 | `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
+
+In the Linux profile, where the learner is not root, `restart`, `stop`, `start`, `reload` and `config-reset` need `sudo`; without root they say so and change nothing.
 
 Like systemd's start limit, a `dockerd` that exits within 5 seconds of starting three times in a row is left stopped and marked failed, and `start` or `restart` returns an error within seconds. A broken `daemon.json` does that, so a lesson can have the learner repair one.
 

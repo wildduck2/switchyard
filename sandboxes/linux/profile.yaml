@@ -19,8 +19,8 @@ prepare:
       # nothing a package sets up starts as a service, here or when a lesson or an add-on installs one
       # in a node: the entrypoint starts what the machine runs
       printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d && chmod 755 /usr/sbin/policy-rc.d
-      # the image's own user goes: the machine starts with root alone, so the first user a lesson
-      # adds gets 1000, as on a fresh server
+      # the image's own user goes, so the learner below is 1000, the first user a fresh server's
+      # installer makes
       if id ubuntu >/dev/null 2>&1; then userdel ubuntu && rm -rf /home/ubuntu; fi
       echo "Updating Ubuntu's package lists"
       apt-get update -q
@@ -45,8 +45,17 @@ prepare:
       echo "Installing the everyday tools"
       apt-get install -y -q --no-install-recommends \
         ca-certificates curl wget git jq nano vim neovim less tree htop procps psmisc iproute2 iputils-ping \
-        bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion man-db manpages \
+        bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion man-db manpages sudo \
         fonts-jetbrains-mono
+      # the learner: uid 1000, in sudo, which asks them for no password in their own sandbox, and in
+      # docker, made here so a terminal opened before the Docker add-on comes on can use it: a
+      # process has only the groups it started with. Their .hushlogin keeps bash's sudo hint quiet,
+      # and their .cache is theirs before an add-on puts anything in it
+      groupadd --system docker
+      useradd --create-home --uid 1000 --shell /bin/bash --groups sudo,docker learner
+      printf 'learner ALL=(ALL:ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/learner
+      chmod 440 /etc/sudoers.d/learner
+      runuser -u learner -- sh -c 'touch ~/.hushlogin && mkdir -p ~/.cache'
       # packages no longer in the lists leave the cache
       apt-get autoclean -q
       # dpkg's list of available packages, which the Ubuntu image left from its own build and nothing
@@ -72,6 +81,8 @@ prepare:
       jq 'del(.extensionsGallery)' /opt/openvscode-server/product.json >/tmp/product.json
       cat /tmp/product.json >/opt/openvscode-server/product.json && rm /tmp/product.json
       echo "Installing the YAML extension and the Cursor Dark theme"
+      # VS Code runs as the learner, and rewrites its list of extensions as it runs
+      install -d -o learner -g learner /opt/vscode-extensions
       vsix https://open-vsx.org/api/redhat/vscode-yaml/1.25.0/file/redhat.vscode-yaml-1.25.0.vsix \
         2a833480d9754d83afb64df758c50735201d759b53cdb29be7b7a8114dca2ae4
       # Cursor's themes, ported under the MIT licence; the package carries 88 MB of node_modules that
@@ -80,10 +91,10 @@ prepare:
         3f3eab2e67a3233709b40d481172b6598ca6fdc4b256b751c2c82c4caf9bd8eb
       rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules
       # what installing them logged: VS Code starts logs of its own in each node
-      rm -rf /root/.openvscode-server/data/logs
+      rm -rf /home/learner/.openvscode-server/data/logs
   - name: tidy
     run: |
-      mkdir -p /root/lab
+      install -d -o learner -g learner /home/learner/lab
       # the Debian Rust image's leftovers in the build cache, which nothing builds from any more: its
       # apt folder, and its downloads by name, since the Docker course's downloads share that folder
       if [ -d "$SWITCHYARD_CACHE/apt" ]; then
@@ -97,7 +108,8 @@ files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
 shell: [bash, -l]
-workdir: /root/lab
+user: learner
+workdir: /home/learner/lab
 resources: { memory: 2048, cpus: 2 }
 nodes: { default: 1, max: 3 }
 ports: [8080-8089]

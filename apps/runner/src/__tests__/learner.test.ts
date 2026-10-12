@@ -1,0 +1,80 @@
+import { expect, it } from "bun:test"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+
+import { findRoot } from "@switchyard/kit/fs"
+import type { Profile } from "@switchyard/kit/profile"
+
+import { loadProfiles } from "../profiles"
+
+const linux = () => {
+  const lp = loadProfiles(findRoot(import.meta.dir)).get("linux")
+  if (!lp) throw new Error("the linux profile is missing")
+  return lp
+}
+/** the profile's prepare as one script: its stages' scripts, in order */
+const prepareScript = (p: Profile) => (typeof p.prepare === "string" ? p.prepare : p.prepare.map((s) => s.run).join("\n"))
+const text = (name: string) => new TextDecoder().decode(linux().files.find((f) => f.name === name)?.content ?? new Uint8Array())
+const fileAt = (name: string) => path.join(linux().dir, linux().profile.files ?? "", name)
+
+it("works as the learner, in their lab", () => {
+  expect(linux().profile.user).toBe("learner")
+  expect(linux().profile.workdir).toBe("/home/learner/lab")
+})
+
+it("makes the learner, with a sudo that asks no password, and the docker group before Docker comes", () => {
+  const s = prepareScript(linux().profile)
+  expect(s).toContain(" manpages sudo ")
+  expect(s).toContain("groupadd --system docker")
+  expect(s).toContain("useradd --create-home --uid 1000 --shell /bin/bash --groups sudo,docker learner")
+  expect(s).toContain("printf 'learner ALL=(ALL:ALL) NOPASSWD: ALL\\n' >/etc/sudoers.d/learner")
+  expect(s).toContain("chmod 440 /etc/sudoers.d/learner")
+  expect(s).toContain("install -d -o learner -g learner /home/learner/lab")
+})
+
+it("leaves no trace of root's lab in the base", () => {
+  const l = linux()
+  for (const f of l.files) expect(`${f.name} ${new TextDecoder().decode(f.content).includes("/root/lab")}`).toBe(`${f.name} false`)
+  expect(prepareScript(l.profile)).not.toContain("/root/lab")
+})
+
+it("prompts as Ubuntu does, with whoever is at it", () => {
+  const r = Bun.spawnSync(["/bin/sh", "-c", '. "$1"; printf %s "$PS1"', "sh", fileAt("etc/profile.d/switchyard.sh")], {
+    env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
+  })
+  expect(r.stdout.toString()).toBe("\\[\\e[01;32m\\]\\u@\\h\\[\\e[00m\\]:\\[\\e[01;34m\\]\\w\\[\\e[00m\\]\\$ ")
+})
+
+// these tests run as a user, never root: as root the script would go on to control a daemon
+it.skipIf(process.getuid?.() === 0)("tells the learner to use sudo to control Docker's daemon", () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "sy-dockerd-"))
+  try {
+    fs.writeFileSync(path.join(bin, "dockerd"), "#!/bin/sh\n", { mode: 0o755 })
+    for (const cmd of ["restart", "stop", "start", "reload", "config-reset", "supervise"]) {
+      const r = Bun.spawnSync(["/bin/sh", fileAt("usr/local/bin/sandbox-dockerd"), cmd], { env: { PATH: `${bin}:/usr/bin:/bin` }, stderr: "pipe" })
+      expect(`${r.exitCode} ${r.stderr.toString().trim()}`).toBe(`1 sandbox-dockerd ${cmd} needs root: sudo sandbox-dockerd ${cmd}`)
+    }
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true })
+  }
+})
+
+it("runs VS Code's extension CLI as the learner, and leaves its list theirs", () => {
+  const vsix = text("usr/local/lib/sandbox/vsix")
+  expect(vsix).toContain("runuser -u learner -- /opt/openvscode-server/bin/openvscode-server --extensions-dir /opt/vscode-extensions")
+  expect(vsix).toContain('mv "$l.new" "$l" && chown learner: "$l"')
+  expect(prepareScript(linux().profile)).toContain("install -d -o learner -g learner /opt/vscode-extensions")
+})
+
+it("starts VS Code's server with the token and the machine's settings the learner's", () => {
+  const editor = text("usr/local/bin/sandbox-editor")
+  expect(editor).toContain('chown learner: "$TOKEN"')
+  expect(editor).toContain("runuser -u learner -- sh -c 'm=$HOME/.openvscode-server/data/Machine")
+})
+
+it("empties the learner's lab on a reset, and gives it back to them", () => {
+  const reset = text("usr/local/bin/sandbox-reset")
+  expect(reset).toContain("find /home/learner/lab /tmp -mindepth 1 -delete")
+  expect(reset).toContain("install -d -o learner -g learner /home/learner/lab")
+})

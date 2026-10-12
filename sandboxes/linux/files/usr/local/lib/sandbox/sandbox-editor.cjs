@@ -33,18 +33,24 @@ const COOKIE = "vscode-tkn"
 const UPSTREAM = { host: "127.0.0.1", port: 8091 }
 const PORT = 8090
 /**
- * VS Code's server, run as its launcher bin/openvscode-server runs it. The launcher is a shell
- * script that starts node without exec, so a TERM sent to it ends the script alone and VS Code
- * stays, holding its port: the gate runs node itself, which the TERM reaches
+ * VS Code's server, run as its launcher bin/openvscode-server runs it, as the learner with the
+ * learner's groups, docker among them, which spawn's uid and gid alone would drop. The launcher is
+ * a shell script that starts node without exec, so a TERM sent to it ends the script alone and VS
+ * Code stays, holding its port: the gate runs node itself, through setpriv, which execs it, so the
+ * TERM reaches it
  */
 const VSCODE = {
-  command: "/opt/openvscode-server/node",
+  command: "/usr/bin/setpriv",
   args: [
+    ...["--reuid", "learner", "--regid", "learner", "--init-groups"],
+    "/opt/openvscode-server/node",
     "/opt/openvscode-server/out/server-main.js",
     ...["--host", UPSTREAM.host, "--port", String(UPSTREAM.port)],
-    ...["--connection-token-file", TOKEN_FILE, "--extensions-dir", "/opt/vscode-extensions", "--default-folder", "/root/lab"],
+    ...["--connection-token-file", TOKEN_FILE, "--extensions-dir", "/opt/vscode-extensions", "--default-folder", "/home/learner/lab"],
     ...["--disable-workspace-trust", "--telemetry-level", "off"],
   ],
+  /** what a login as the learner sets */
+  env: { HOME: "/home/learner", USER: "learner", LOGNAME: "learner", SHELL: "/bin/bash" },
 }
 /** the editor's font, from the node's fonts-jetbrains-mono: the faces the page names, and nothing else */
 const FONTS = "/usr/share/fonts/truetype/jetbrains-mono"
@@ -242,7 +248,7 @@ function main() {
     console.error(`sandbox-editor: ${TOKEN_FILE} holds no token`)
     process.exit(1)
   }
-  const code = spawn(VSCODE.command, VSCODE.args, { stdio: ["ignore", "pipe", "pipe"] })
+  const code = spawn(VSCODE.command, VSCODE.args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...VSCODE.env } })
   pipeRedacted(code.stdout, process.stdout, token)
   pipeRedacted(code.stderr, process.stderr, token)
   code.on("exit", (status, signal) => process.exit(status ?? (signal ? 1 : 0)))

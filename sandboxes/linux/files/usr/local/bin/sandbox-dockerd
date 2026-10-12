@@ -97,15 +97,19 @@ case "${1:-}" in
     ;;
 esac
 
+# the daemon is the machine's: the learner controls it with sudo
+case "${1:-}" in
+  supervise | restart | stop | start | reload | config-reset)
+    if [ "$(id -u)" != 0 ]; then
+      echo "sandbox-dockerd $1 needs root: sudo sandbox-dockerd $*" >&2
+      exit 1
+    fi
+    ;;
+esac
+
 case "${1:-}" in
   supervise)
     nest
-    # overlayfs cannot stack on the node's own overlay root, so a rootless daemon's data root,
-    # ~/.local/share/docker, would not work there: homes live on a tmpfs, with what the image had
-    if ! mountpoint -q /home; then
-      tar -C /home -cf /run/homes.tar . && mount -t tmpfs -o size=1g,mode=755 tmpfs /home && tar -C /home -xf /run/homes.tar
-      rm -f /run/homes.tar
-    fi
     echo $$ >"$PIDFILE"
     rm -f "$HOLD" "$FAILED"
     # node 1, the one the runner gives a token, runs VS Code, as this script's own child, so a
