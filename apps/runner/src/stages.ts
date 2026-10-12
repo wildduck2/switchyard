@@ -68,10 +68,16 @@ function stageHash(from: string, name: string, script: string, files: ProfileFil
  * used, those in $SANDBOX_CACHE/files that `get` touched since the mark, which the build cache
  * keeps under the stage's name. The last stage, which every build of the image runs, then drops
  * the lists of the stages the image no longer has, and every download no list names.
+ *
+ * The downloads, and then the mark, go back to 2000 before the stage runs: a file's time comes
+ * from a clock that can tick slower than a stage writes, and a download touched in the tick the
+ * mark was made in would have the mark's own time.
  */
 export function stageScript(names: readonly string[], i: number, run: string): string {
   const lines = [
-    'mkdir -p "$SANDBOX_CACHE/files" "$SANDBOX_CACHE/used" && touch "$SANDBOX_CACHE/used/.start"',
+    'mkdir -p "$SANDBOX_CACHE/files" "$SANDBOX_CACHE/used"',
+    'find "$SANDBOX_CACHE/files" -type f -exec touch -t 200001010000 {} +',
+    'touch -t 200001010001 "$SANDBOX_CACHE/used/.start"',
     run,
     `find "$SANDBOX_CACHE/files" -type f -newer "$SANDBOX_CACHE/used/.start" -exec basename {} \\; >"$SANDBOX_CACHE/used/${names[i]}"`,
   ]

@@ -261,7 +261,11 @@ it("builds a staged profile's image a stage at a time, each on the one below, it
   expect(imageOf(docker, 1)).toBe(image)
   expect(builders(docker).map((c) => c.archives.flatMap((a) => readTar(a)).map((f) => f.name))).toEqual([[], ["usr/local/lib/sandbox/get"], ["etc/motd"]])
   // each runs its own script, between the lines that keep its downloads in the cache
-  expect(builders(docker).map((c) => (c.body.Cmd as string[])[0].split("\n")[1])).toEqual(["echo system", "echo editor", "echo tidy"])
+  expect(builders(docker).map((c) => (c.body.Cmd as string[])[0].split("\n").find((l) => l.startsWith("echo ")))).toEqual([
+    "echo system",
+    "echo editor",
+    "echo tidy",
+  ])
   for (const c of builders(docker)) expect(c.body.Env).toContain("SANDBOX_CACHE=/var/cache/switchyard/linux")
   // a stage is an image the next build starts from, never a node: no volumes, and no add-ons to name
   for (const t of [system, editor]) {
