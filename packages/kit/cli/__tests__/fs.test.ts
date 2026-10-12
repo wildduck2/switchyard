@@ -42,3 +42,45 @@ describe("readProfiles", () => {
     expect(() => readProfiles(repo({ a: BASE("b") }))).toThrow('sandboxes/a/profile.yaml: name "b" must match its folder "a"')
   })
 })
+
+describe("add-ons", () => {
+  const PROFILE = (name: string) =>
+    `name: ${name}\ntitle: ${name}\ndescription: d\nbase: ubuntu:26.04\nprepare: "true"\nentrypoint: [sleep, infinity]\nshell: [bash]\nready: { run: "true" }\nreset: "true"\n`
+  const ADDON = (name: string) => `name: ${name}\ntitle: ${name}\ndescription: d\ninstall: "true"\nremove: "true"\nready: { run: "true" }\n`
+  let root = ""
+  afterEach(() => {
+    if (root) fs.rmSync(root, { recursive: true, force: true })
+    root = ""
+  })
+  /** a repo with these profiles and, for each, these add-on folders and their addon.yaml */
+  function repo(profiles: Record<string, Record<string, string>>) {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "sy-addons-"))
+    for (const [p, addons] of Object.entries(profiles)) {
+      fs.mkdirSync(path.join(root, "sandboxes", p), { recursive: true })
+      fs.writeFileSync(path.join(root, "sandboxes", p, "profile.yaml"), PROFILE(p))
+      for (const [folder, yaml] of Object.entries(addons)) {
+        fs.mkdirSync(path.join(root, "sandboxes", p, "addons", folder), { recursive: true })
+        fs.writeFileSync(path.join(root, "sandboxes", p, "addons", folder, "addon.yaml"), yaml)
+      }
+    }
+    return root
+  }
+
+  it("reads a profile's add-ons, sorted, each with its folder", () => {
+    const r = repo({ linux: { rust: ADDON("rust"), docker: ADDON("docker") } })
+    const addons = readProfiles(r).get("linux")?.addons ?? []
+    expect(addons.map((a) => a.name)).toEqual(["docker", "rust"])
+    expect(addons[0].dir).toBe(path.join(r, "sandboxes", "linux", "addons", "docker"))
+  })
+  it("gives a profile without an addons folder none", () => {
+    expect(readProfiles(repo({ linux: {} })).get("linux")?.addons).toEqual([])
+  })
+  it("refuses an add-on whose name is not its folder's", () => {
+    expect(() => readProfiles(repo({ linux: { docker: ADDON("dock") } }))).toThrow('name "dock" must match its folder "docker"')
+  })
+  it("refuses a name two profiles share", () => {
+    expect(() => readProfiles(repo({ a: { docker: ADDON("docker") }, b: { docker: ADDON("docker") } }))).toThrow(
+      'the add-on name "docker" is taken by the a profile\'s',
+    )
+  })
+})
