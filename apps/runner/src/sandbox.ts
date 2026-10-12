@@ -8,7 +8,7 @@ import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 
 import type { Profile } from "@switchyard/kit/profile"
-import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
+import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq, SetupStep } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
 import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
 import { editorHostPort, newEditorToken, portFree } from "./editor"
@@ -87,6 +87,8 @@ export class Sandbox extends EventEmitter {
   private nodes = new Map<number, { id: string; name: string }>()
   private nodeInfo = new Map<number, NodeInfo>()
   private status: { phase?: SandboxPhase; message?: string } = {}
+  /** the stages of the start in progress or the last one */
+  private setup: SetupStep[] = []
   private lastReq: SandboxReq | null = null
   private shells = new Set<Shell>()
   /** ensure, reset and destroy run one at a time; this never rejects */
@@ -125,8 +127,26 @@ export class Sandbox extends EventEmitter {
       ports: a?.ports ?? [],
       editor: a?.editor,
       startedAt: a?.startedAt,
+      // copies: a stage changes after it is sent
+      setup: this.setup.length ? this.setup.map((s) => ({ ...s })) : undefined,
     }
     this.emit("info", this.info)
+  }
+
+  /** finish the active stage and start `id`'s, and say so as the sandbox's phase and message */
+  private stage(id: string, phase: SandboxPhase) {
+    const next = this.setup.find((s) => s.id === id)
+    if (!next || next.state === "active") return
+    const now = Date.now()
+    for (const s of this.setup) if (s.state === "active") Object.assign(s, { state: "done", endedAt: now })
+    Object.assign(next, { state: "active", startedAt: now })
+    this.publish({ phase, message: next.label })
+  }
+
+  /** the start ended: its active stage is done, or failed */
+  private endStages(failed = false) {
+    const now = Date.now()
+    for (const s of this.setup) if (s.state === "active") Object.assign(s, { state: failed ? "failed" : "done", endedAt: now })
   }
 
   /** remove nodes, builders, caches and networks left behind by earlier runs */
@@ -177,22 +197,32 @@ export class Sandbox extends EventEmitter {
     const fresh = !this.active
     const added: number[] = []
     try {
-      if (!this.active) {
-        this.publish({ phase: "building", message: "Preparing the sandbox image" })
-        const image = await this.prepareImage(lp, await this.planImage(lp))
+      const plan = fresh ? await this.planImage(lp) : null
+      const waiting = (id: string, label: string): SetupStep => ({ id, label, state: "waiting" })
+      this.setup = [
+        ...(plan?.pull ? [waiting("pull", `Download ${refName(plan.pull)}`)] : []),
+        ...(plan?.build ?? []).map((x) => waiting(`build:${x.profile.name}`, `Build the ${x.profile.title} image`)),
+        ...Array.from({ length: Math.max(0, count - this.nodes.size) }, (_, i) => this.nodes.size + 1 + i).map((n) => waiting(`node:${n}`, `Start node ${n}`)),
+      ]
+      if (plan) {
+        const image = await this.prepareImage(lp, plan)
+        // the network and the Docker Hub cache are part of starting node 1
+        this.stage("node:1", "starting")
         const network = await this.ensureNetwork(p.name)
         const mirror = p.mirror ? await this.startMirror(p.name, network) : undefined
         this.active = { lp, image, network, mirror, memory, cpus: this.overrides.cpus ?? p.resources.cpus, ports: [], startedAt: Date.now() }
       }
       for (let n = this.nodes.size + 1; n <= count; n++) {
         added.push(n)
-        this.publish({ message: `Starting node ${n}` })
+        this.stage(`node:${n}`, "starting")
         await this.createNode(n)
         await this.waitReady(n)
       }
+      this.endStages()
       this.publish({})
       return this.info
     } catch (e) {
+      this.endStages(true)
       // a failed first start leaves nothing behind; a failed scale-up keeps the nodes that work
       if (fresh) await this.teardown()
       else for (const n of added) await this.removeNode(n)
@@ -243,8 +273,14 @@ export class Sandbox extends EventEmitter {
 
   /** pull and build what the plan says, the base first, and return the profile's image */
   private async prepareImage(lp: LoadedProfile, plan: ImagePlan) {
-    if (plan.pull) await this.pullBase(plan.pull)
-    for (const x of plan.build) await this.build(x)
+    if (plan.pull) {
+      this.stage("pull", "building")
+      await this.pullBase(plan.pull)
+    }
+    for (const x of plan.build) {
+      this.stage(`build:${x.profile.name}`, "building")
+      await this.build(x)
+    }
     if (plan.build.length) await this.removeOldImages(lp)
     return imageTag(lp)
   }
@@ -532,8 +568,12 @@ export class Sandbox extends EventEmitter {
       const req = this.lastReq
       this.publish({ phase: "resetting", message: "Recreating the sandbox" })
       await this.teardown()
-      this.publish({})
-      if (!req) return
+      // straight on to the start's own stages, so the app never sees a stopped sandbox on the way
+      if (!req) {
+        this.setup = []
+        this.publish({})
+        return
+      }
       await this.ensureNow(req, true)
       this.log("Sandbox recreated from scratch")
     })
@@ -570,6 +610,7 @@ export class Sandbox extends EventEmitter {
   destroy(): Promise<void> {
     return this.serial(async () => {
       await this.teardown()
+      this.setup = []
       this.publish({})
     })
   }

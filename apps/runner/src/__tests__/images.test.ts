@@ -3,6 +3,8 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import type { SandboxInfo } from "@switchyard/kit/protocol"
+
 import { imageTag, type LoadedProfile, loadProfiles } from "../profiles"
 import { Sandbox } from "../sandbox"
 import { FakeDocker, readTar } from "./fake-docker"
@@ -157,5 +159,84 @@ it("gives node 1 the editor's port on 127.0.0.1 and a new token, in a file only 
   await sandbox.reset("hard")
   expect(sandbox.info.editor?.token).toMatch(/^[A-Za-z0-9_-]{32}$/)
   expect(sandbox.info.editor?.token).not.toBe(editor.token)
+  await sandbox.destroy()
+})
+
+/** every state the sandbox published while `run` ran */
+async function watch(sandbox: Sandbox, run: () => Promise<unknown>) {
+  const seen: SandboxInfo[] = []
+  const on = (i: SandboxInfo) => seen.push(i)
+  sandbox.on("info", on)
+  try {
+    await run()
+  } finally {
+    sandbox.off("info", on)
+  }
+  return seen
+}
+const stages = (i: SandboxInfo | undefined) => i?.setup?.map((s) => `${s.id} | ${s.label} | ${s.state}`)
+
+it("reports a first start as stages with their times, and never says stopped on the way", async () => {
+  const { sandbox } = setup()
+  const seen = await watch(sandbox, () => sandbox.ensure({ profile: "rust", nodes: 1 }))
+  const last = seen.at(-1)
+  expect(last?.phase).toBe("ready")
+  expect(stages(last)).toEqual([
+    "pull | Download ubuntu:26.04 | done",
+    "build:linux | Build the Linux image | done",
+    "build:rust | Build the Rust image | done",
+    "node:1 | Start node 1 | done",
+  ])
+  for (const s of last?.setup ?? []) expect(s.endedAt).toBeGreaterThanOrEqual(s.startedAt ?? Number.NaN)
+  // each stage was the active one, in turn, and said so as the sandbox's message
+  const active = seen.flatMap((i) => i.setup?.filter((s) => s.state === "active").map((s) => s.label) ?? [])
+  expect([...new Set(active)]).toEqual(["Download ubuntu:26.04", "Build the Linux image", "Build the Rust image", "Start node 1"])
+  expect([...new Set(seen.slice(0, -1).map((i) => i.message))]).toEqual([
+    "Download ubuntu:26.04",
+    "Build the Linux image",
+    "Build the Rust image",
+    "Start node 1",
+  ])
+  expect([...new Set(seen.slice(0, -1).map((i) => i.phase))]).toEqual(["building", "starting"])
+})
+
+it("lists only the stages a start needs", async () => {
+  const { sandbox } = setup()
+  await sandbox.ensure({ profile: "linux", nodes: 1 })
+  await sandbox.destroy()
+  expect(sandbox.info.setup).toBeUndefined()
+  await sandbox.ensure({ profile: "rust", nodes: 1 })
+  expect(stages(sandbox.info)).toEqual(["build:rust | Build the Rust image | done", "node:1 | Start node 1 | done"])
+})
+
+it("marks the stage that failed, and leaves the ones after it waiting", async () => {
+  const { docker, sandbox, profiles } = setup()
+  const linux = tag(profiles, "linux")
+  docker.exitFor = (image) => (image === linux ? 1 : 0)
+  await expect(sandbox.ensure({ profile: "rust", nodes: 1 })).rejects.toThrow(/Preparing the Rust image failed/)
+  expect(sandbox.info.phase).toBe("error")
+  expect(stages(sandbox.info)).toEqual([
+    "pull | Download ubuntu:26.04 | done",
+    "build:linux | Build the Linux image | done",
+    "build:rust | Build the Rust image | failed",
+    "node:1 | Start node 1 | waiting",
+  ])
+})
+
+it("lists only the new nodes when a running sandbox grows", async () => {
+  const { sandbox } = setup()
+  await sandbox.ensure({ profile: "linux", nodes: 1 })
+  await sandbox.ensure({ profile: "linux", nodes: 3 })
+  expect(stages(sandbox.info)).toEqual(["node:2 | Start node 2 | done", "node:3 | Start node 3 | done"])
+  await sandbox.destroy()
+})
+
+it("goes from resetting straight to a recreate's stages, never through stopped", async () => {
+  const { sandbox } = setup()
+  await sandbox.ensure({ profile: "rust", nodes: 1 })
+  const seen = await watch(sandbox, () => sandbox.reset("hard"))
+  expect(seen.map((i) => i.phase)).not.toContain("stopped")
+  expect(seen[0]?.phase).toBe("resetting")
+  expect(stages(seen.at(-1))).toEqual(["node:1 | Start node 1 | done"])
   await sandbox.destroy()
 })

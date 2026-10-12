@@ -39,6 +39,17 @@ export interface NodeInfo {
   engine?: string
 }
 
+/** one stage of a sandbox's start, as the runner reports it */
+export interface SetupStep {
+  /** "pull", "build:<profile>" or "node:<n>" */
+  id: string
+  label: string
+  state: "waiting" | "active" | "done" | "failed"
+  /** milliseconds since the epoch, on the runner's clock */
+  startedAt?: number
+  endedAt?: number
+}
+
 export interface SandboxInfo {
   phase: SandboxPhase
   message?: string
@@ -51,6 +62,8 @@ export interface SandboxInfo {
   /** VS Code in node 1: its port on the learner's 127.0.0.1 and the token its address needs; sent only to paired pages */
   editor?: { port: number; token: string }
   startedAt?: number
+  /** the stages of the start in progress or the last one, failed or done, until the sandbox is removed */
+  setup?: SetupStep[]
 }
 
 export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile" | "too-many-nodes"
