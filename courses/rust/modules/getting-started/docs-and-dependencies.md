@@ -48,7 +48,7 @@ resources:
 
 In the guessing game you added `rand` by typing a line under `[dependencies]`, as the Book does. `cargo add` writes that line for you, after asking crates.io's index which versions of the crate exist and what features it has, and `cargo remove` takes it out again. This lesson tries both on a new package, `crates_tour`, with two crates: **serde**, a framework for turning Rust values into data formats and back, and **serde_json**, which does it for JSON. Then it builds the documentation of every crate the package uses with `cargo doc`, and installs std's own documentation to read offline with `rustup doc`.
 
-The practice tasks at the end follow the same steps, and the first three work in `~/lab/crates_tour`: their **Open in the editor** opens Neovim there.
+The practice tasks at the end follow the same steps, and the first three work in `~/lab/crates_tour`: their **Open in the editor** opens VS Code there.
 
 ```console runnable
 $ cd /home/learner/lab
@@ -639,7 +639,7 @@ The page for `Lesson` has the parts the rustdoc book describes. At the top, **St
 - **Auto Trait Implementations**: traits such as `Send` and `Sync` that the compiler implements by itself for a type whose fields have them. [[concurrency]] says what they mean.
 - **Blanket Implementations**: traits implemented for every type that meets a condition, such as `From<T> for T`, and serde's `DeserializeOwned` for every type that implements `Deserialize`.
 
-The left side has the crate's name and version, `crates_tour 0.1.0`, and links to the page's sections. The search bar is at the top: `S` jumps to it, and it takes paths, such as `serde_json::to_string` here or `Vec::new` in std's docs. `?` lists the other shortcuts. In Neovim, `K` on a name shows the same documentation, read from the source (lesson 4).
+The left side has the crate's name and version, `crates_tour 0.1.0`, and links to the page's sections. The search bar is at the top: `S` jumps to it, and it takes paths, such as `serde_json::to_string` here or `Vec::new` in std's docs. `?` lists the other shortcuts. In VS Code, pointing at a name shows the same documentation, read from the source (lesson 4).
 
 ### Only the package
 

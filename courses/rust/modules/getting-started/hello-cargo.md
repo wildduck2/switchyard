@@ -494,7 +494,7 @@ title: Hello, Cargo!
 goal: |
   Change `~/lab/hello_cargo` so that it prints `Hello, Cargo!`, and run it with Cargo.
 hints:
-  - "The text is in `src/main.rs`. `nano src/main.rs` is a simple editor: Ctrl-O saves, Ctrl-X quits. The next lesson's Neovim works too."
+  - "The text is in `src/main.rs`. `nano src/main.rs` is a simple editor: Ctrl-O saves, Ctrl-X quits. The next lesson's VS Code works too."
   - "`cargo run` rebuilds after the change."
 setup: "[ -d /home/learner/lab/hello_cargo ] || cargo new -q /home/learner/lab/hello_cargo"
 checks:
