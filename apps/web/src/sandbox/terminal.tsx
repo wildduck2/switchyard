@@ -9,6 +9,7 @@ import { termId } from "@switchyard/kit/protocol"
 
 import { cn } from "@/lib/utils"
 import { runner } from "@/sandbox/runner-client"
+import { XTERM_OPTIONS } from "@/sandbox/terminal-options"
 
 let probe: CanvasRenderingContext2D | null = null
 
@@ -78,17 +79,7 @@ function viewOf(term: string): View {
   if (had) return had
   const box = document.createElement("div")
   box.style.height = box.style.width = "100%"
-  const xterm = new XTerm({
-    fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace',
-    fontSize: 13,
-    lineHeight: 1.25,
-    cursorBlink: true,
-    scrollback: 5000,
-    allowProposedApi: false,
-    // Option-drag selects text on a Mac while a program such as vim has the mouse; Shift-drag does elsewhere
-    macOptionClickForcesSelection: true,
-    theme: theme(),
-  })
+  const xterm = new XTerm({ ...XTERM_OPTIONS, theme: theme() })
   const fit = new FitAddon()
   xterm.loadAddon(fit)
   xterm.loadAddon(new WebLinksAddon())
