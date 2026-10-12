@@ -42,10 +42,9 @@ remove: |
   awk '$2 ~ "^/(var/lib/docker|run/docker|run/containerd)/" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l 2>/dev/null || true
   find /var/lib/docker -mindepth 1 -delete
   rm -rf /etc/docker /var/lib/containerd /opt/containerd /run/docker /run/containerd /run/docker.sock /run/docker.pid \
-    /var/log/dockerd.log /root/.docker
-  # the group docker-ce made, which purging it leaves, and the folders its socket's links were in,
-  # which no unit of the base has
-  if getent group docker >/dev/null; then groupdel docker; fi
+    /var/log/dockerd.log /root/.docker /home/learner/.docker
+  # the folders its socket's links were in, which no unit of the base has. The group docker is the
+  # base's, made before docker-ce, which keeps it
   rmdir /etc/systemd/system/sockets.target.wants /var/lib/systemd/deb-systemd-helper-enabled/sockets.target.wants 2>/dev/null || true
   # the entrypoint starts dockerd again once a later install brings it back
   rm -f /run/sandbox-dockerd.stopped /run/sandbox-dockerd.failed
