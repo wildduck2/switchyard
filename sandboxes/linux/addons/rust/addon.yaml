@@ -3,6 +3,7 @@ title: Rust
 description: >-
   Rust 1.99.0 with rustup and Cargo, the nightly with Miri, the tools and crates the course uses,
   and rust-analyzer, CodeLLDB and Even Better TOML for VS Code.
+  About 3.7 GB on disk.
 install: |
   echo "Installing the compilers, debuggers and libraries the course uses"
   # build-essential's C toolchain without build-essential itself, which in 26.04 depends on the
