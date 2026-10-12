@@ -50,7 +50,7 @@ The `docker:dind` image runs a Docker daemon. As a service next to the job, it g
 
 With `DOCKER_TLS_CERTDIR=/certs`, the default, the daemon makes a certificate authority, a server certificate and a client certificate at start, and listens on port `2376` with TLS. A client that shares the `/certs/client` folder reaches it:
 
-```sh
+```sh runnable
 docker network create ci
 docker volume create ci-certs
 docker run -d --privileged --name dind --network ci --network-alias docker \
@@ -64,7 +64,7 @@ docker run --rm --network ci \
 Run, that is a daemon of version 29.8.2 answering over TLS, and a certificate authority the
 daemon generated for itself at start:
 
-```console
+```console runnable
 $ docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2376 -e DOCKER_TLS_VERIFY=1 \
     -e DOCKER_CERT_PATH=/certs/client -v ci-certs:/certs/client:ro docker:29-cli \
     docker version --format '{{.Server.Version}}'
@@ -113,7 +113,7 @@ Setting `DOCKER_TLS_CERTDIR` to an empty string turns TLS off and moves the daem
 With the default in place, both wrong ways in are refused. A client that reaches 2376 without the
 certificates is talking HTTP to an HTTPS listener, and 2375 is not open at all:
 
-```console
+```console runnable
 $ docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2376 docker:29-cli docker version
 Error response from daemon: Client sent an HTTP request to an HTTPS server.
 $ docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2375 docker:29-cli docker version
@@ -125,7 +125,7 @@ The costs: every job starts with an empty `/var/lib/docker`, so every base image
 That emptiness is literal. The daemon in the container has its own `/var/lib/docker`, and it starts
 with nothing in it, while the node it runs on has a full image store:
 
-```console
+```console runnable
 $ docker exec dind docker images -q | wc -l
 0
 $ docker exec dind docker buildx du | tail -1
@@ -168,7 +168,7 @@ explain: "That isolation is the feature and the bill: a daemon of its own that v
 
 Mounting `/var/run/docker.sock` into the job hands it the host's daemon:
 
-```console
+```console runnable
 $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock docker:29-cli docker ps --format '{{.Names}}'
 dind
 ```
@@ -182,7 +182,7 @@ Containers the job starts are **siblings** of the job, not children. The daemon 
 Worth doing once, because the failure is silent. The job below has the socket and a directory
 mounted at `/jobdir`; the node has a different directory, with a different file in it:
 
-```console
+```console runnable
 $ docker exec cli ls /jobdir
 job-file
 $ docker exec cli docker run --rm -v /jobdir:/src busybox:1.37 ls -A /src
@@ -197,7 +197,7 @@ node path works, which is the whole point: the path belongs to the daemon's mach
 
 The sibling relationship is just as visible from inside the job:
 
-```console
+```console runnable
 $ docker exec cli docker ps --format '{{.Names}}'
 cli
 dind
@@ -221,7 +221,7 @@ explain: "The containers are siblings started by the host's daemon, and a bind m
 
 A job that only builds and pushes needs no Docker daemon at all. `moby/buildkit:rootless` runs BuildKit as an ordinary user, uid 1000, and `buildctl-daemonless.sh` starts it for one build and stops it afterwards:
 
-```sh
+```sh runnable
 docker run --rm --network host \
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   -e BUILDKITD_FLAGS=--oci-worker-no-process-sandbox \
@@ -254,7 +254,7 @@ sight:
 rather than into a local store and then pushing it. There is no local store to write to. Afterwards
 the registry has the tag and the node has no container left:
 
-```console
+```console runnable
 $ curl -s localhost:5000/v2/lab/rootless/tags/list
 {"name":"lab/rootless","tags":["1"]}
 $ docker ps -aq --filter ancestor=moby/buildkit:rootless | wc -l
@@ -263,7 +263,7 @@ $ docker ps -aq --filter ancestor=moby/buildkit:rootless | wc -l
 
 In Kubernetes, the same image runs as a Deployment that every job shares, and jobs reach it as a **remote** Buildx builder, which also keeps its cache between jobs:
 
-```sh
+```sh runnable
 docker buildx create --name shared --driver remote tcp://buildkitd:1234
 docker buildx build --builder shared -t registry.example.com/app:1 --push .
 ```

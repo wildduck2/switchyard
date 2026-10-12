@@ -63,7 +63,7 @@ services:
 
 `<<: *hardening` copies the anchored keys into the service. `docker compose config` resolves the anchor and shows each service with the keys written out, which is the version to review:
 
-```console
+```console runnable
 $ docker compose config | head -20
 name: capstone
 services:
@@ -89,7 +89,7 @@ services:
 
 `mem_limit: 128m` comes out as `mem_limit: "134217728"`, and `depends_on` grows a `required: true` — resolving is also normalizing. The `x-hardening` block is still in the output, further down:
 
-```console
+```console runnable
 $ docker compose config | grep -n x-hardening
 120:x-hardening:
 ```
@@ -106,7 +106,7 @@ The merge is shallow, and this is the part that catches people. Give `web` its o
       - apparmor:unconfined
 ```
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services.web.security_opt, .services.api.security_opt'
 ["apparmor:unconfined"]
 ["no-new-privileges:true"]
@@ -151,7 +151,7 @@ The API already runs as user 10001, writes nothing, and needs no capability. The
 
 With the defaults alone it exits immediately, and the complaint is about writing, not privileges:
 
-```console
+```console runnable
 $ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
   --add-host api:127.0.0.1 nginx:alpine
@@ -161,7 +161,7 @@ nginx: [emerg] mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file
 
 That is `read_only: true` working as designed: nginx wants scratch directories for buffering request and response bodies, and the root filesystem will not take them. The fix is not to turn `read_only` off but to give it the two paths it writes as tmpfs mounts ([[security]]). Do only that, and a *second*, different error appears:
 
-```console
+```console runnable
 $ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   --tmpfs /var/cache/nginx --tmpfs /run \
   -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
@@ -172,7 +172,7 @@ nginx: [emerg] chown("/var/cache/nginx/client_temp", 101) failed (1: Operation n
 
 The directory can be created now, but not given away. nginx's master process starts as root, creates its temporary directories, hands them to the `nginx` user (UID 101), then starts workers as that user. That takes exactly three capabilities: `CHOWN` for the directories, `SETUID` and `SETGID` to switch users — and `cap_drop: [ALL]` took all three. Note what is *not* on the list: port 80 needs nothing. A server with no capabilities at all, not running as root, binds it:
 
-```console
+```console runnable
 $ docker run -d --name lowport --cap-drop ALL --user 10001 -p 8112:80 python:3.13-alpine python -m http.server 80
 $ docker exec lowport sh -c 'grep -E "^Cap(Eff|Prm)" /proc/self/status; id -u'
 CapPrm:	0000000000000000
@@ -186,7 +186,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' localhost:8112/
 
 Both capability sets are empty, the process is UID 10001, and it is listening on 80. The reason is one kernel setting, which Docker lowers inside every container's network namespace:
 
-```console
+```console runnable
 $ docker run --rm --cap-drop ALL alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start
 0
 ```
@@ -219,7 +219,7 @@ Two errors, two fixes, both named by the message itself:
 
 With the defaults alone, `cache` starts and then stops:
 
-```console
+```console runnable
 $ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -v cache-data:/data redis:alpine redis-server --appendonly yes
 1:M 08 Oct 2026 12:18:21.777 * Server initialized
@@ -232,7 +232,7 @@ Exit 1, not a crash and not a hang: Redis says what it could not do and gives up
 
 The `redis` image's entrypoint starts as root, fixes the ownership of `/data`, then switches to the `redis` user, but only when it has the `SETUID` and `SETGID` capabilities. Without them it carries on as root, and root without capabilities has no `DAC_OVERRIDE`: it cannot write into `/data`, which belongs to `redis`. Both halves of that are visible from inside:
 
-```console
+```console runnable
 $ docker run --rm --read-only --cap-drop ALL -v cache-data:/data --entrypoint sh redis:alpine -c 'id; ls -ld /data'
 uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 drwxr-xr-x    3 redis    redis         4096 Oct  8 12:16 /data
@@ -242,7 +242,7 @@ Running as `uid=0(root)`, which is the switch not happening, against a directory
 
 With `user: redis` there is no switch to make, and the same command writes:
 
-```console
+```console runnable
 $ docker run --rm --read-only --cap-drop ALL --user redis -v cache-data:/data --entrypoint sh redis:alpine \
   -c 'id; touch /data/probe && echo wrote && rm -f /data/probe'
 uid=999(redis) gid=1000(redis) groups=1000(redis),1000(redis)
@@ -301,7 +301,7 @@ explain: Keys set in the service win over merged ones, whole values at a time. C
 
 `docker compose up -d --wait` recreates all three containers, because their configuration changed. The volume stays, so the count continues:
 
-```console
+```console runnable
 $ docker compose up -d --wait
 $ curl -s localhost:8100/hits
 {"hits": 3}
@@ -325,7 +325,7 @@ capstone-cache-1   3.609MiB / 256MiB   6
 
 `read_only: true` is in force on all three, and the three writable paths the stack declares are the only ones that take a write:
 
-```console
+```console runnable
 $ docker compose exec api sh -c 'touch /tmp-probe'
 touch: /tmp-probe: Read-only file system
 $ docker compose exec cache sh -c 'touch /data/probe && echo wrote && rm -f /data/probe'

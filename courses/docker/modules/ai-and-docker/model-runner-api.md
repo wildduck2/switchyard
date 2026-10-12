@@ -83,7 +83,7 @@ explain: "A program on a Desktop host can also skip TCP entirely and go through 
 
 This is the request most apps send: a list of messages, each with a `role` (`system` for instructions, `user` for the person, `assistant` for the model's earlier answers) and `content`:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"system","content":"Answer in one short sentence."},{"role":"user","content":"What is Docker?"}],"max_tokens":40,"temperature":0}' | jq .
 {
   "choices": [
@@ -144,14 +144,14 @@ The docs list what differs from OpenAI's service: no API key is needed (the `Aut
 
 Other paths reach the same engine. `/v1/chat/completions` is an alias of `/engines/v1/chat/completions`, and `/engines/llama.cpp/v1/…` names the engine, which the docs suggest "when running multiple inference engines":
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/llama.cpp/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"user","content":"Say hi."}],"max_tokens":6,"temperature":0}' | jq -c '.choices[0].message'
 {"role":"assistant","content":"Hello, I'm here to"}
 ```
 
 The older **completions** endpoint takes raw text and continues it, with no chat template:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/v1/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","prompt":"The capital of France is","max_tokens":5,"temperature":0}' | jq -c '{object, text: .choices[0].text, finish_reason: .choices[0].finish_reason}'
 {"object":"text_completion","text":" Paris.\n\nParis","finish_reason":"length"}
 ```
@@ -160,7 +160,7 @@ Paris, this time: the same model that said Ottawa in a chat gets it right as a s
 
 Errors are plain. A model that is not pulled:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/nope","messages":[{"role":"user","content":"hi"}]}' -w '\n%{http_code}'
 error while getting model: get model '"ai/nope"': model not found
 
@@ -173,7 +173,7 @@ The API does not pull on demand; only the CLI's `run` does.
 
 With `"stream": true`, the answer arrives as it is generated, as server-sent events: lines that start with `data: `, each holding a JSON chunk, and a last `data: [DONE]`:
 
-```console
+```console runnable
 $ curl -sN http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"user","content":"Count to 3."}],"max_tokens":12,"temperature":0,"stream":true}'
 data: {"choices":[{"finish_reason":null,"index":0,"delta":{"role":"assistant","content":null}}],"created":1790642869,"id":"chatcmpl-WFnQrqZ6ZHW8No1x895GoC84EwGC2IxQ","model":"/models/bundles/sha256/354bf30d…/model/model.gguf","system_fingerprint":"b9879-72874f559","object":"chat.completion.chunk"}
 
@@ -194,7 +194,7 @@ data: [DONE]
 
 Asking a model to "reply in JSON" is a request, not a guarantee. `response_format` makes it one, but only in the form the engine enforces. With `{"type":"json_object"}`, as the docs show, neither this model nor a larger one (Qwen3 0.6B) returned JSON here; Qwen3 wrapped it in prose and a Markdown fence. A **JSON schema** did constrain the output:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"user","content":"Describe nginx."}],"response_format":{"type":"json_schema","json_schema":{"name":"tool","schema":{"type":"object","properties":{"name":{"type":"string"},"kind":{"type":"string"}},"required":["name","kind"]}}},"max_tokens":60,"temperature":0}' | jq -r '.choices[0].message.content'
 {
   "name": "nginx",
@@ -208,7 +208,7 @@ llama.cpp turns the schema into a grammar and allows only tokens that keep the o
 
 A **tool** is a function your program offers the model: a name, a description and a JSON schema of its arguments. The model does not run it; it answers with a request to run it, and your program calls the function and sends the result back as a message with the role `tool`. This is how agents work (this module's Docker Agent lesson builds one). The docs say function calling works "with llama.cpp for compatible models", and the model must have been trained for it. SmolLM2 was not, and answered in prose that it has no weather data. Qwen3 0.6B, 484 MB, was:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/qwen3:0.6B-Q4_K_M","messages":[{"role":"user","content":"What is the weather in Paris? /no_think"}],"tools":[{"type":"function","function":{"name":"get_weather","description":"Get the weather for a city","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}],"max_tokens":200,"temperature":0}' | jq '.choices[0] | {finish_reason, message}'
 {
   "finish_reason": "tool_calls",
@@ -238,7 +238,7 @@ With Qwen3 loaded, the runner container used 1.19 GiB of the node's 1.93, agains
 
 Log probabilities show how sure the model was of each token and what else it considered:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"user","content":"Say yes."}],"max_tokens":1,"temperature":0,"logprobs":true,"top_logprobs":3}' | jq -c '.choices[0].logprobs.content[0] | {token, logprob, top: [.top_logprobs[] | {token, logprob}]}'
 {"token":"I","logprob":-1.49563729763031,"top":[{"token":"I","logprob":-1.49563729763031},{"token":"Yes","logprob":-1.8391258716583252},{"token":"You","logprob":-2.9468865394592285}]}
 ```
@@ -264,7 +264,7 @@ explain: "With a schema, llama.cpp only lets the model produce tokens that keep 
 
 An **embedding** is a list of numbers that stands for the meaning of a text, so that similar texts get nearby lists. Search and RAG (retrieval-augmented generation: find the relevant documents, then give them to a chat model) are built on them. They need a model trained to make them; a chat model refuses:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/engines/v1/embeddings -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","input":"hello"}' -w '\n%{http_code}'
 {"error":{"code":400,"message":"Pooling type 'none' is not OAI compatible. Please use a different pooling type","type":"invalid_request_error"}}
 400
@@ -272,7 +272,7 @@ $ curl -s http://localhost:12434/engines/v1/embeddings -H 'Content-Type: applica
 
 **Pooling** is how per-token vectors become one vector per text; a chat model's file declares none. `ai/nomic-embed-text-v1.5` (274 MB) declares one, `nomic-bert.pooling_type: 1` (mean), and 768 numbers per text, `nomic-bert.embedding_length: 768`, as `docker model show --remote` printed in the last lesson:
 
-```console
+```console runnable
 $ docker model pull ai/nomic-embed-text-v1.5
 …
 Model pulled successfully
@@ -289,7 +289,7 @@ nomic-embed-text-v1.5  llama.cpp  embedding  4 minutes from now
 
 `/anthropic/v1/messages` and its alias `/v1/messages` take the Anthropic Messages shape: `max_tokens` is required, `system` is a top-level string rather than a message, and `stop_sequences` and `top_k` are accepted. The answer's `content` is a list of blocks:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/anthropic/v1/messages -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","max_tokens":30,"messages":[{"role":"user","content":"Say hi."}]}' | jq .
 {
   "id": "chatcmpl-3kR2jnSAuDGs1TEd0hnq7GLpvZm6dV8H",
@@ -320,7 +320,7 @@ $ curl -s http://localhost:12434/anthropic/v1/messages/count_tokens -H 'Content-
 
 Ollama's API lives under `/api`. Options go in an `options` object with Ollama's names (`num_predict` for `max_tokens`), and `"stream": false` asks for one JSON object, since Ollama streams by default:
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/api/chat -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"user","content":"Say hi."}],"stream":false,"options":{"temperature":0,"num_predict":20}}' | jq .
 {
   "model": "ai/smollm2:360M-Q4_K_M",
@@ -362,7 +362,7 @@ explain: "Two other Ollama-shaped details that do work: options go in an `option
 
 The CLI itself talks to these, and so can you (the docs list `POST /models/create`, `GET /models`, and `GET` and `DELETE /models/{namespace}/{name}`):
 
-```console
+```console runnable
 $ curl -s http://localhost:12434/models | jq -c '.[] | {id, tags}'
 {"id":"sha256:354bf30d0aa3af413d2aa5ae4f23c66d78980072d1e07a5b0d776e9606a2f0b9","tags":["docker.io/ai/smollm2:360M-Q4_K_M"]}
 $ curl -s http://localhost:12434/engines/v1/models/ai/smollm2:360M-Q4_K_M | jq -c .
@@ -396,7 +396,7 @@ explain: "So a runner reachable over a network answers anyone who can reach it. 
 
 On an Engine, containers on the default bridge reach the runner at the gateway's address, and not at `localhost`, which inside a container is the container itself:
 
-```console
+```console runnable
 $ docker run --rm curlimages/curl -s http://172.17.0.1:12434/engines/v1/models | head -c 120
 {"object":"list","data":[{"id":"docker.io/ai/smollm2:360M-Q4_K_M","object":"model","created":1742816981,"owned_by":"dock
 $ docker run --rm curlimages/curl -s -m 5 http://localhost:12434/engines/v1/models
@@ -406,7 +406,7 @@ $ echo $?
 
 Exit code 7 is curl's "failed to connect". An address in an app's configuration is brittle, so the docs suggest the Desktop name everywhere, made to work on an Engine with an extra hosts entry. `host-gateway` is the Engine's special value for "the host", which here resolves to the default bridge's gateway:
 
-```console
+```console runnable
 $ docker run --rm curlimages/curl -s -m 5 http://model-runner.docker.internal:12434/engines/v1/models
 $ echo $?
 6
@@ -481,7 +481,7 @@ The docs' tip on context: many models default to 4,096 tokens, "which is limitin
 
 `docker model launch` does the configuring for some apps. Without arguments it lists them; `--config` prints the settings it would use, and `--dry-run` the command:
 
-```console
+```console runnable
 $ docker model launch
 Supported apps:
 
@@ -516,7 +516,7 @@ Would run: docker run --rm -p 3000:8080 -v openwebui_data:/app/backend/data -e O
 
 `docker model skills` writes a skill (instructions an AI coding assistant reads) about Model Runner into Claude Code's, Codex's or OpenCode's skills folder with `--claude`, `--codex` or `--opencode`, or anywhere with `--dest`:
 
-```console
+```console runnable
 $ docker model skills --dest /root/dm/skills
 Installed Docker Model Runner skills to /root/dm/skills
 $ find /root/dm/skills

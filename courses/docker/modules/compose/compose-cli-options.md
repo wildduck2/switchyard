@@ -41,7 +41,7 @@ resources:
 
 Every `docker compose` command, from `up` to `version`, takes the same global options. They go between `compose` and the command:
 
-```console
+```console runnable
 $ docker compose --help
 …
 Options:
@@ -88,7 +88,7 @@ services:
 
 Run `config` two folders below it:
 
-```console
+```console runnable
 $ pwd
 /root/lab/m08/opts/find/sub/deeper
 $ docker compose config
@@ -117,7 +117,7 @@ So `docker compose ps`, `logs` or `down` work from any sub-folder of a project.
 
 Compose accepts four names. With several of them in one folder, it warns and picks one. Each step below adds a file whose only service is named after the file:
 
-```console
+```console runnable
 $ docker compose config --services
 old-yml
 $ docker compose config --services
@@ -143,7 +143,7 @@ The order is `compose.yaml`, `compose.yml`, `docker-compose.yml`, `docker-compos
 
 Override files have their own four names, and they are picked separately. In `/root/lab/m08/opts/mix` the main file is `docker-compose.yml`, and there are two override files:
 
-```console
+```console runnable
 $ docker compose config
 time="2026-09-30T03:14:54Z" level=warning msg="Found multiple override files with supported names: /root/lab/m08/opts/mix/compose.override.yaml, /root/lab/m08/opts/mix/docker-compose.override.yml"
 time="2026-09-30T03:14:54Z" level=warning msg="Using /root/lab/m08/opts/mix/compose.override.yaml"
@@ -178,7 +178,7 @@ explain: "The order is `compose.yaml`, `compose.yml`, `docker-compose.yml`, `doc
 
 In a folder with no Compose file in it or above it:
 
-```console
+```console runnable
 $ docker compose config; echo "exit $?"
 no configuration file provided: not found
 exit 1
@@ -195,7 +195,7 @@ Commands that work on one project need a file, or `-p` with the name of a projec
 
 `-` as the file name reads the Compose file from standard input:
 
-```console
+```console runnable
 $ cat ../find/compose.yaml | docker compose -f - config
 name: stdin
 services:
@@ -229,7 +229,7 @@ It is the same file as in `find`, but a file read from stdin has no folder. So t
 
 From `pd`, with `-f` and then with `--project-directory` added:
 
-```console
+```console runnable
 $ docker compose -f files/compose.yaml config
 name: files
 services:
@@ -266,7 +266,7 @@ networks:
 
 Without `-f`, the flag also tells Compose where to look for the file, but not in the way you might expect:
 
-```console
+```console runnable
 $ docker compose --project-directory files config
 name: files
 services:
@@ -280,7 +280,7 @@ exit 1
 
 The first worked: the search looked in `files`. The second failed: `work` has no Compose file, and neither have `pd` and the folders above it. Now put a `compose.yaml` with one service, `here`, in `pd`, and run the second command again:
 
-```console
+```console runnable
 $ docker compose --project-directory work config --services
 here
 $ docker compose --project-directory work config | head -1
@@ -324,7 +324,7 @@ func WithDefaultConfigPath(o *ProjectOptions) error {
 
 Changing folder instead of passing the flag gives a different result, because `-f` still sets the project directory:
 
-```console
+```console runnable
 $ cd work && docker compose -f ../files/compose.yaml config | grep image
     image: busybox:from-files
 $ docker compose --workdir work -f files/compose.yaml config | head -3
@@ -352,7 +352,7 @@ explain: "Without `-f`, the search starts at the project directory and goes up t
 
 With `-f` or `--project-directory`, only the project directory's `.env` is read, as above. Without them, there can be two. `/root/lab/m08/opts/dotfind` has a `compose.yaml` that uses `${TAG}` and `${ONLY_CWD}`, and a `.env`; its sub-folder `sub` has another `.env`:
 
-```console
+```console runnable
 $ cat .env ../.env
 TAG=from-cwd
 ONLY_CWD=yes
@@ -374,7 +374,7 @@ networks:
 
 The file was found one folder up, but every value came from `sub/.env`, the one in the current folder, including the project name. Rename `sub/.env` away, and the project's own `.env` is used:
 
-```console
+```console runnable
 $ mv .env cwd.env; docker compose config | grep -E "^name|image|ONLY"
 name: dotfind
       ONLY_CWD: unset
@@ -383,7 +383,7 @@ name: dotfind
 
 Put it back, add `ONLY_PROJECT=yes` to the project's `.env` only, and use it in the file:
 
-```console
+```console runnable
 $ mv cwd.env .env; printf "ONLY_PROJECT=yes\n" >> ../.env; sed -i "s/ONLY_CWD: /ONLY_PROJECT: \${ONLY_PROJECT:-unset}\n      ONLY_CWD: /" ../compose.yaml; cat ../compose.yaml; docker compose config | grep -E "^name|image|ONLY"
 services:
   web:
@@ -430,7 +430,7 @@ Both files were read. `TAG` is in both, and the current folder's value won; `ONL
 
 `COMPOSE_FILE` behaves like the search: in `/root/lab/m08/opts/dotb`, `.env` sets `COMPOSE_FILE=conf/compose.yaml` and `TAG=from-cwd`, and `conf/.env` sets `TAG=from-conf` and `ONLY_CONF=yes`:
 
-```console
+```console runnable
 $ printf "ONLY_CONF=yes\n" >> conf/.env; printf "services:\n  web:\n    image: busybox:\${TAG:-none}\n    environment:\n      ONLY_CONF: \${ONLY_CONF:-unset}\n" > conf/compose.yaml; docker compose config | grep -E "^name|image|ONLY"
 name: conf
       ONLY_CONF: 'yes'
@@ -465,7 +465,7 @@ explain: "Compose reads `.env` once before it knows which file it uses (from the
 
 `COMPOSE_FILE` lists files like repeated `-f` flags, separated by `:` on Linux and macOS and by `;` on Windows. `/root/lab/m08/opts/cf/conf` holds `base.yaml`, with the service `web`, and `extra.yaml`, which adds the variable `EXTRA` to it:
 
-```console
+```console runnable
 $ COMPOSE_FILE=conf/base.yaml:conf/extra.yaml docker compose config
 name: conf
 services:
@@ -482,7 +482,7 @@ networks:
 
 `COMPOSE_PATH_SEPARATOR` changes the separator, for a list written for Windows. Without it, the whole value is one file name:
 
-```console
+```console runnable
 $ COMPOSE_PATH_SEPARATOR=';' COMPOSE_FILE='conf/base.yaml;conf/extra.yaml' docker compose config --environment | grep -E '^COMPOSE' ; COMPOSE_PATH_SEPARATOR=';' COMPOSE_FILE='conf/base.yaml;conf/extra.yaml' docker compose config | grep -A1 environment
 COMPOSE_FILE=conf/base.yaml;conf/extra.yaml
 COMPOSE_PATH_SEPARATOR=;
@@ -498,7 +498,7 @@ exit 1
 
 Both variables also work from `.env` in the current folder, and `-f` replaces `COMPOSE_FILE` entirely:
 
-```console
+```console runnable
 $ docker compose config | head -2
 name: conf
 services:
@@ -513,7 +513,7 @@ Here `.env` held `COMPOSE_FILE=conf/base.yaml:conf/extra.yaml`. With `-f conf/ba
 
 `-f` also takes the address of a git repository. Compose clones it and reads the Compose file inside. To try it without a hosting service, serve a repository from the lab machine with `git daemon`, git's own read-only server on port 9418:
 
-```bash
+```bash runnable
 apk add git-daemon
 mkdir -p /root/lab/m08/opts/git/src /root/lab/m08/opts/git/srv
 cd /root/lab/m08/opts/git/src
@@ -543,7 +543,7 @@ git daemon --base-path=/root/lab/m08/opts/git/srv --export-all --reuseaddr --lis
 - The repository has a `compose.yaml` that reads `web.env`, a second project in `deploy/`, the tag `v1`, and a branch `next` whose file says `from next`.
 - `git clone --bare` makes the copy the server shares. `--base-path` maps `git://127.0.0.1/app.git` to `srv/app.git`, `--export-all` serves it without a `git-daemon-export-ok` file, `--listen=127.0.0.1` keeps it off the network, and `--detach` puts it in the background.
 
-```console
+```console runnable
 $ git ls-remote git://127.0.0.1/app.git
 1252a8ece9ca9aaf85bbebaec6c245bb1439eca8	HEAD
 1252a8ece9ca9aaf85bbebaec6c245bb1439eca8	refs/heads/main
@@ -555,7 +555,7 @@ $ git ls-remote git://127.0.0.1/app.git
 
 From an empty folder, `/root/lab/m08/opts/git/use`:
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git config
 name: use
 services:
@@ -614,7 +614,7 @@ The git commands run with `GIT_TERMINAL_PROMPT=0` and `GIT_SSH_COMMAND="ssh -o C
 
 The reference and the source use the same format: `#<ref>` after the address, and `:<path>` after the ref for a sub-folder or a file.
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git#next config | grep -A2 command
     command:
       - echo
@@ -646,7 +646,7 @@ api
 
 The reference also shows another form (from the reference): "`docker compose -f https://github.com/user/repo.git@main up`". It does not work in v5.5.1:
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git@next config; echo "exit $?"
 failed to access repository at git://127.0.0.1/app.git@next:
  fatal: remote error: access denied or repository not exported: /app.git@next
@@ -656,7 +656,7 @@ exit 1
 
 `@next` became part of the repository path, and the server has no repository called `app.git@next`. With `https://`, it is worse: an `https://` address counts as git only when its path ends in `.git`, so `…repo.git@main` is not recognised as git at all. `COMPOSE_EXPERIMENTAL_GIT_REMOTE=false` (below) shows which addresses Compose treats as git without contacting anything: the "disabled" error means *git*, a file error means *a local path*.
 
-```console
+```console runnable
 $ COMPOSE_EXPERIMENTAL_GIT_REMOTE=false docker compose -f https://example.com/x.git@main config; echo "exit $?"
 compose file "/root/lab/m08/opts/git/use/https:/example.com/x.git@main" is invalid: open /root/lab/m08/opts/git/use/https:/example.com/x.git@main: no such file or directory
 exit 1
@@ -688,7 +688,7 @@ Compose also accepts `github.com/<user>/<repo>` with no scheme (it gives the sam
 
 Bad refs and paths:
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git#nope config; echo "exit $?"
 repository does not contain ref git://127.0.0.1/app.git#nope, output: "": exit status 2
 exit 1
@@ -728,7 +728,7 @@ explain: "`#main` names the ref and `#main:path` a folder or a file in it. A loc
 
 A git address is one `-f` among others. In the current folder, `compose.override.yaml` adds `LOCAL: "yes"` to `web`'s `environment`, and it merges into the file from git as usual:
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git -f compose.override.yaml config | grep -B1 -A3 environment
       - from main
     environment:
@@ -739,7 +739,7 @@ $ docker compose -f git://127.0.0.1/app.git -f compose.override.yaml config | gr
 
 `COMPOSE_EXPERIMENTAL_GIT_REMOTE` turns git addresses off, and `XDG_CACHE_HOME` moves the cache:
 
-```console
+```console runnable
 $ COMPOSE_EXPERIMENTAL_GIT_REMOTE=false docker compose -f git://127.0.0.1/app.git config; echo "exit $?"
 git remote resource is disabled by "COMPOSE_EXPERIMENTAL_GIT_REMOTE"
 exit 1
@@ -758,7 +758,7 @@ web
 
 ### Commit IDs, new commits and the cache
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git#1252a8e config; echo "exit $?"
 repository does not contain ref git://127.0.0.1/app.git#1252a8e, output: "": exit status 2
 exit 1
@@ -771,7 +771,7 @@ A short commit ID is sent to `git ls-remote` as a ref name, and no ref has that 
 
 Now change `compose.yaml` in `src` (the command prints `second`, and a bind mount `./site:/srv` is added), commit, and push to the server's copy with `git push -q /root/lab/m08/opts/git/srv/app.git main`. Then load the default branch again:
 
-```console
+```console runnable
 $ git ls-remote git://127.0.0.1/app.git main
 adb2754d3fbee3c5ccff16df2baa811c632fb9ef	refs/heads/main
 $ docker compose -f git://127.0.0.1/app.git config | grep -A6 command
@@ -792,7 +792,7 @@ Every run asks the server where the branch is. The new commit got a new folder, 
 
 The new file has a bind mount, `./site:/srv`, and the source is inside the cache:
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git#adb2754d3fbee3c5ccff16df2baa811c632fb9ef config
 name: use
 services:
@@ -817,7 +817,7 @@ A bind mount from a git file mounts a folder of the clone, and a different folde
 
 Stop the server (`kill $(cat /root/lab/m08/opts/git/daemon.pid)`):
 
-```console
+```console runnable
 $ docker compose -f git://127.0.0.1/app.git config --services; echo "exit $?"
 failed to access repository at git://127.0.0.1/app.git:
  fatal: unable to connect to 127.0.0.1:
@@ -834,7 +834,7 @@ A branch or a tag needs the server every time, even when its commit is cached. A
 
 One more test while the server is down: can `.env` switch git addresses off? With a git (or OCI) address in `-f`, Compose skips the early reading of `.env` that copies `COMPOSE_*` keys into its environment (shown under *Environment files* below), so it cannot:
 
-```console
+```console runnable
 $ cat .env 2>/dev/null; echo COMPOSE_EXPERIMENTAL_GIT_REMOTE=false > .env; docker compose -f git://127.0.0.1/app.git config --services; echo "exit $?"; rm .env
 failed to access repository at git://127.0.0.1/app.git:
  fatal: unable to connect to 127.0.0.1:
@@ -859,7 +859,7 @@ services:
       B: ${B:-unset}
 ```
 
-```console
+```console runnable
 $ cat .env one.env two.env
 TAG=1.37
 A=dotenv
@@ -874,7 +874,7 @@ $ docker compose config | grep -E "image:|A:|B:"
 
 ### `--env-file`, once or several times
 
-```console
+```console runnable
 $ docker compose --env-file one.env config | grep -E 'image:|A:|B:'
       A: one
       B: one
@@ -913,7 +913,7 @@ explain: "Any `--env-file` (or `COMPOSE_ENV_FILES`) turns off the automatic `.en
 
 The variable is a comma-separated list used when there is no `--env-file` flag:
 
-```console
+```console runnable
 $ COMPOSE_ENV_FILES=one.env,two.env docker compose config | grep -E 'image:|A:|B:'
       A: one
       B: two
@@ -932,7 +932,7 @@ The flag does not add to the variable, it replaces it: `A` is `unset` because `o
 
 ### `COMPOSE_DISABLE_ENV_FILE`
 
-```console
+```console runnable
 $ COMPOSE_DISABLE_ENV_FILE=1 docker compose config | grep -E 'image:|A:|B:'
       A: unset
       B: unset
@@ -947,7 +947,7 @@ It stops the automatic `.env` only. Files named with `--env-file` (or `COMPOSE_E
 
 Written inside `.env` itself, it switches that file off, values and all:
 
-```console
+```console runnable
 $ cp .env saved.env; printf "COMPOSE_DISABLE_ENV_FILE=1\nTAG=1.37\nA=dotenv\n" > .env; docker compose config | grep -E "image:|A:|B:"; mv saved.env .env
       A: unset
       B: unset
@@ -958,7 +958,7 @@ Compose copies the `COMPOSE_*` keys of `.env` into its environment before loadin
 
 ### The shell wins, and missing files fail
 
-```console
+```console runnable
 $ A=shell docker compose --env-file one.env config | grep -E 'A:'
       A: shell
 $ docker compose --env-file nope.env config; echo "exit $?"
@@ -976,7 +976,7 @@ TAG=1.37
 
 The docs' page on these variables lists three ways to set them: `.env`, the shell, and (from the docs) "CLI: Passed with `--env` or `-e` flag at runtime." There is no such global flag:
 
-```console
+```console runnable
 $ docker compose --env COMPOSE_PROJECT_NAME=other config; echo "exit $?"
 unknown flag: --env
 exit 1
@@ -993,7 +993,7 @@ $ docker ps -a --filter label=com.docker.compose.project=other -q | wc -l
 
 A `.env` file can hold Compose's own variables. `/root/lab/m08/opts/dot/.env` sets five of them, for a project with a service `web` and a service `debug` in the profile `debug`:
 
-```console
+```console runnable
 $ cat .env
 COMPOSE_PROJECT_NAME=fromdotenv
 COMPOSE_PROFILES=debug
@@ -1059,7 +1059,7 @@ Compose reports what it does (creating a network, starting a container) as progr
 
 ### `plain`, the default when stderr is not a terminal
 
-```console
+```console runnable
 $ docker compose up -d
  Network prog_default Creating 
  Network prog_default Creating 
@@ -1088,7 +1088,7 @@ One line per event: a space, the resource, the status, and a trailing space. In 
 
 ### `json`, `quiet` and bad values
 
-```console
+```console runnable
 $ docker compose --progress json up -d
 {"id":"Network prog_default","status":"Working","text":"Creating"}
 {"id":"Network prog_default","status":"Working","text":"Creating"}
@@ -1116,7 +1116,7 @@ exit 1
 
 `COMPOSE_PROGRESS` sets the mode when the flag is absent:
 
-```console
+```console runnable
 $ COMPOSE_PROGRESS=json docker compose up -d 2>&1 | head -1
 {"id":"Network prog_default","status":"Working","text":"Creating"}
 $ COMPOSE_PROGRESS=json docker compose --progress quiet down; echo "exit $?"
@@ -1127,7 +1127,7 @@ exit 0
 
 `--progress tty` draws the progress as a block that is redrawn in place. Piped through `cat -v`, which shows control characters (`^[` is the escape character, `M-` a byte above 127), you see how:
 
-```console
+```console runnable
 $ docker compose --progress tty up -d 2>&1 | cat -v
 ^[[?25l^[[0G[+] up 2/2
  ^[[32mM-bM-^\M-^T^[[0m Network prog_default ^[[32mCreated^[[0m                                             ^[[34m0.0s^[[0m
@@ -1160,7 +1160,7 @@ $ docker compose --progress tty up -d 2>&1 | cat -v
 
 Under a pseudo-terminal (`script` runs a command with its output on one), `auto` picks this display by itself:
 
-```console
+```console runnable
 $ script -q -c 'docker compose up -d' /dev/null | cat -v
 ^[[?25l^[[0G[+] up 2/2^M
  ^[[32mM-bM-^\M-^T^[[0m Network prog_default ^[[32mCreated^[[0m                                             ^[[34m0.0s^[[0m^M
@@ -1186,7 +1186,7 @@ explain: "The default `--progress auto` checks stderr, where the progress goes. 
 
 `--ansi` takes `auto` (the default), `never` or `always`, and it must agree with `--progress`:
 
-```console
+```console runnable
 $ docker compose --ansi always --progress plain up -d; echo "exit $?"
 can't use --progress plain while ANSI support is forced
 exit 1
@@ -1207,7 +1207,7 @@ $ script -q -c 'docker compose --ansi never down' /dev/null | cat -v
 
 On a terminal, `--ansi never` switches the display to `plain`. Its other job is colour in `logs` and in attached `up`: the coloured `web-1  |` prefix. With `/root/lab/m08/opts/menu` running (one service, `web`, that prints `ready`):
 
-```console
+```console runnable
 $ docker compose logs | cat -v
 web-1  | ready
 $ docker compose --ansi always logs | cat -v
@@ -1233,14 +1233,14 @@ exit 1
 
 `COMPOSE_ANSI` is read after `.env` is loaded, so `.env` can set it:
 
-```console
+```console runnable
 $ echo COMPOSE_ANSI=always > .env; docker compose logs | cat -v; rm .env
 ^[[36mweb-1  | ^[[0mready
 ```
 
 `--no-ansi` is the old flag. It still works, hidden, with a warning, and cannot be combined with `--ansi`:
 
-```console
+```console runnable
 $ docker compose --no-ansi ps; echo "exit $?"
 option '--no-ansi' is DEPRECATED ! Please use '--ansi' instead.
 NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS
@@ -1252,7 +1252,7 @@ exit 1
 
 With colour off, the `tty` display loses its colours but keeps its layout:
 
-```console
+```console runnable
 $ script -q -c 'NO_COLOR=1 docker compose up -d' /dev/null | cat -v
 ^[[?25l^[[0G[+] up 2/2^M
  M-bM-^\M-^T Network prog_default Created                                             0.0s^M
@@ -1264,7 +1264,7 @@ $ script -q -c 'NO_COLOR=1 docker compose up -d' /dev/null | cat -v
 
 The docs describe it as (from the docs) "When enabled, Compose writes its internal status and progress messages to `stdout` instead of `stderr`." Try it with `down` on a terminal, stdout sent to a file:
 
-```console
+```console runnable
 $ script -q -c 'docker compose down >out.txt' /dev/null >/dev/null; cat -v out.txt; echo '(end of out.txt)'
 (end of out.txt)
 $ script -q -c 'COMPOSE_STATUS_STDOUT=1 docker compose up -d >out.txt' /dev/null >/dev/null; cat -v out.txt
@@ -1294,7 +1294,7 @@ and the `tty` display (the only one given that writer) uses it here:
 
 Events with the ID `Compose` are about the whole project, and v5.5.1 has two: `Gracefully Stopping... press Ctrl+C again to force` and `Aborting on container exit...`, both from an attached `up`. `/root/lab/m08/opts/abort` has a `job` that prints a line and exits after one second, and a `web` that runs forever. With `--abort-on-container-exit`, `up` stops everything when `job` exits:
 
-```console
+```console runnable
 $ docker compose up --abort-on-container-exit >out.txt 2>err.txt; echo "exit $?"; echo "--- stdout"; cat out.txt; echo "--- stderr"; cat err.txt
 exit 0
 --- stdout
@@ -1327,7 +1327,7 @@ web-1 exited with code 143
 
 On a terminal, with stdout in `out.txt` and the terminal's output in `tty.txt`:
 
-```console
+```console runnable
 $ script -q -c 'docker compose up --abort-on-container-exit >out.txt' /dev/null > tty.txt; echo '--- stdout'; cat out.txt; echo '--- terminal'; cat -v tty.txt
 --- stdout
 Attaching to job-1, web-1
@@ -1374,7 +1374,7 @@ explain: "`COMPOSE_STATUS_STDOUT` sends the `Compose` events (`Aborting on conta
 
 `--parallel` caps how many operations Compose runs at once. `-1`, the default, means no cap. The project in `/root/lab/m08/opts/par` has three services, `a`, `b` and `c`, each running `sleep infinity` without an init, so `SIGTERM` is ignored and each stop takes the whole `stop_grace_period: 2s`:
 
-```console
+```console runnable
 $ time docker compose stop
  Container par-b-1 Stopping 
  Container par-a-1 Stopping 
@@ -1417,7 +1417,7 @@ One at a time would take 6 seconds. It took 2.2 either way: all three stopped to
 
 With `pull`, it shows. Three services use images from a local registry on `localhost:5000`, deleted locally between runs:
 
-```console
+```console runnable
 $ docker compose pull
  Image localhost:5000/one:1 Pulling 
  Image localhost:5000/two:1 Pulling 
@@ -1448,7 +1448,7 @@ This is the use case the reference gives for the flag (from the reference): "`do
 
 The variable is checked, a flag beats it, and `.env` can set it:
 
-```console
+```console runnable
 $ COMPOSE_PARALLEL_LIMIT=one docker compose ps; echo "exit $?"
 COMPOSE_PARALLEL_LIMIT must be an integer (found: "one")
 exit 1
@@ -1479,7 +1479,7 @@ explain: "In v5.5.1 the limit applies to pulls, pushes, removing images with `do
 
 `--dry-run` runs a command without changing anything. With `par` stopped and removed:
 
-```console
+```console runnable
 $ docker compose --dry-run up -d
  Network par_default Creating 
  Network par_default Creating 
@@ -1503,7 +1503,7 @@ $ docker ps -aq --filter label=com.docker.compose.project=par | wc -l
 
 The output is the same as a real `up`, and nothing was created. The reference's example marks every line with `DRY-RUN MODE -`; v5.5.1 prints no marker, in `plain` mode or on a terminal:
 
-```console
+```console runnable
 $ script -q -c 'docker compose --dry-run up -d' /dev/null | cat -v
 ^[[?25l^[[0G[+] up 4/4^M
  ^[[32mM-bM-^\M-^T^[[0m Network par_default ^[[32mCreated^[[0m                                              ^[[34m0.0s^[[0m^M
@@ -1515,7 +1515,7 @@ $ script -q -c 'docker compose --dry-run up -d' /dev/null | cat -v
 
 Nothing on screen says it was a dry run. Now with the project really running:
 
-```console
+```console runnable
 $ docker compose --dry-run stop
  Container par-a-1 Stopping 
  Container par-a-1 Stopped 
@@ -1576,7 +1576,7 @@ par-c-1 running
 
 Commands that only read, and commands that need a process in a container:
 
-```console
+```console runnable
 $ docker compose --dry-run ps; echo "exit $?"
 NAME      IMAGE          COMMAND            SERVICE   CREATED                  STATUS                  PORTS
 par-a-1   busybox:1.37   "sleep infinity"   a         Less than a second ago   Up Less than a second   
@@ -1626,7 +1626,7 @@ explain: "The dry run reads the real state and pretends every change. A step tha
 
 An *orphan* is a container that has the project's label but belongs to a service that is no longer in the file, usually after a service was renamed or deleted. `/root/lab/m08/opts/orph` started with two services, `web` and `old`; then `old` was deleted from `compose.yaml`:
 
-```console
+```console runnable
 $ docker compose up -d
 time="2026-09-30T03:19:04Z" level=warning msg="Found orphan containers (orph-old-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
  Container orph-web-1 Running 
@@ -1642,7 +1642,7 @@ orph-web-1
 
 ### `COMPOSE_IGNORE_ORPHANS`
 
-```console
+```console runnable
 $ COMPOSE_IGNORE_ORPHANS=1 docker compose up -d
  Container orph-web-1 Running 
 $ echo COMPOSE_IGNORE_ORPHANS=true > .env; docker compose up -d
@@ -1658,7 +1658,7 @@ The warning is gone, from the shell or from `.env`: `up` reads it from the proje
 
 The docs: (from the docs) "When enabled, Compose automatically removes orphaned containers when updating a service or stack." It stands for `--remove-orphans`, and counts as the flag in the error:
 
-```console
+```console runnable
 $ rm .env; COMPOSE_IGNORE_ORPHANS=1 COMPOSE_REMOVE_ORPHANS=1 docker compose up -d; echo "exit $?"
 cannot combine COMPOSE_IGNORE_ORPHANS and --remove-orphans
 exit 1
@@ -1666,7 +1666,7 @@ exit 1
 
 Other commands see orphans too:
 
-```console
+```console runnable
 $ docker compose run --rm web true
 time="2026-09-30T03:19:05Z" level=warning msg="Found orphan containers (orph-old-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
  Container orph-web-run-6177e9aac2ad Creating 
@@ -1698,7 +1698,7 @@ orph-old-1 exited
 
 Now `down` with the variable, first from `.env`, then from the shell:
 
-```console
+```console runnable
 $ echo COMPOSE_REMOVE_ORPHANS=1 > .env; docker compose down
 $ COMPOSE_REMOVE_ORPHANS=1 docker compose down
  Container orph-old-1 Stopping 
@@ -1749,7 +1749,7 @@ volumes:
   scratch: {}
 ```
 
-```console
+```console runnable
 $ docker compose config --networks; docker compose config --volumes
 default
 $ docker compose --all-resources config --networks; docker compose --all-resources config --volumes
@@ -1771,7 +1771,7 @@ $ docker compose up -d
 
 Without the flag, the model has only `default`, the network `web` uses: `backoffice` and `archive` belong to an inactive profile, and `spare` and `scratch` to nobody. With it, everything declared is kept:
 
-```console
+```console runnable
 $ docker compose --all-resources up -d
  Network allres_backoffice Creating 
  Network allres_backoffice Creating 
@@ -1824,7 +1824,7 @@ $ docker compose --all-resources down -v
 
 A file whose services are all in inactive profiles, `only.yaml` (one service `batch` in the profile `nightly`, and a volume `keep`):
 
-```console
+```console runnable
 $ docker compose -f only.yaml up -d; echo "exit $?"
 no service selected
 exit 1
@@ -1866,7 +1866,7 @@ explain: "Without `--all-resources`, Compose drops unused networks and volumes f
 
 Compose v1 named containers with underscores. `--compatibility` brings that back:
 
-```console
+```console runnable
 $ docker compose --compatibility up -d
  Network compat_default Creating 
  Network compat_default Creating 
@@ -1892,7 +1892,7 @@ $ docker compose up -d --force-recreate
 
 One-off containers follow it too, and so does `COMPOSE_COMPATIBILITY`, which is not in the docs' list of variables but works from the shell and from `.env`:
 
-```console
+```console runnable
 $ docker compose --compatibility run --rm -T web hostname >/dev/null; docker compose --compatibility run -d web sleep 5; docker ps --format "{{.Names}}" | grep compat
  Container compat_web_run_7ac3ab8c0af6 Creating 
  Container compat_web_run_7ac3ab8c0af6 Created 
@@ -1941,7 +1941,7 @@ explain: "Compose finds its containers by label, so a plain `up` keeps `shop_web
 
 An attached `up` on a terminal shows a one-line menu at the bottom of the screen. Driven here through a pseudo-terminal of 24 lines by 100 columns, with `TERM=xterm` (without `TERM`, the menu fails to start with `could not start menu, an error occurred while starting: Error while reading terminfo data:terminfo: TERM environment variable not set`), and the key `d` pressed after 4 seconds:
 
-```console
+```console runnable
 $ python3 /root/ptydrive.py 'TERM=xterm docker compose up' d 4 20 | cat -v
 ^[[?25l^[[0G[+] up 2/2^M
  ^[[32mM-bM-^\M-^T^[[0m Network menu_default ^[[32mCreated^[[0m                                                                 ^[[34m0.0s^[[0m^M
@@ -1969,7 +1969,7 @@ The menu's entries, from the source (`cmd/formatter/shortcut.go`):
 
 This lab has no Docker Desktop, so only `w` and `d` appeared. The docs also mention Docker Debug in the menu; v5.5.1 has no such entry. `w` on a project without `develop.watch` prints an error:
 
-```console
+```console runnable
 $ python3 /root/ptydrive.py 'TERM=xterm docker compose up' w 4 8 | cat -v | grep -o 'watch is not yet configured[^^]*' | head -1
 watch is not yet configured. Learn more: 
 ```
@@ -1978,7 +1978,7 @@ watch is not yet configured. Learn more:
 
 Turning it off:
 
-```console
+```console runnable
 $ python3 /root/ptydrive.py 'TERM=xterm COMPOSE_MENU=0 docker compose up' d 4 8 | cat -v
 ^[[?25l^[[0G[+] up 1/1^M
  ^[[32mM-bM-^\M-^T^[[0m Container menu-web-1 ^[[32mRunning^[[0m                                                                 ^[[34m0.0s^[[0m^M
@@ -2020,7 +2020,7 @@ explain: "`resolveNavigationMenu` checks stdout first. When stdout is a terminal
 
 The docs: (from the docs) "When enabled, Compose performs path conversion from Windows-style to Unix-style in volume definitions." `/root/lab/m08/opts/win` mounts `C:\Users\lab\site` and `D:\data`:
 
-```console
+```console runnable
 $ docker compose config
 name: win
 services:
@@ -2082,7 +2082,7 @@ Go's `filepath.VolumeName` returns a drive letter such as `C:` only in a Windows
 
 The docs: (from the docs) "This is an opt-out variable. When turned off it deactivates the experimental features."
 
-```console
+```console runnable
 $ COMPOSE_EXPERIMENTAL=false docker compose alpha viz
 viz command is EXPERIMENTAL
 digraph "menu" {
@@ -2105,7 +2105,7 @@ The docs list six variables that (from the docs) "have no effect in Compose V2":
 
 Compose is a plugin of the Docker CLI and connects the way `docker` does: `-H`/`DOCKER_HOST`, then `--context`/`DOCKER_CONTEXT`, then the current context.
 
-```console
+```console runnable
 $ DOCKER_HOST=unix:///nope.sock docker compose ps; echo "exit $?"
 failed to connect to the docker API at unix:///nope.sock; check if the path is correct and if the daemon is running: dial unix /nope.sock: connect: no such file or directory
 exit 1

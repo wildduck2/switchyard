@@ -46,7 +46,7 @@ volumes:
   data:
 ```
 
-```console
+```console runnable
 $ docker compose bridge convert
 Kubernetes resource api-deployment.yaml created
 Kubernetes resource web-deployment.yaml created
@@ -126,7 +126,7 @@ spec:
 
 The claim and the rollout are worth reading, because both are decisions made for you:
 
-```console
+```console runnable
 $ grep -E 'storage:|accessModes' -A2 out/base/api-data-persistentVolumeClaim.yaml
     accessModes:
         # TODO would need to check which services use this volume
@@ -146,7 +146,7 @@ The `# TODO` is in the generated file, not something added here: the template kn
 
 The overlay in `out/overlays/desktop` patches the base for Docker Desktop's single-node Kubernetes. A patch holds only what changes, which makes the two files a short list of what Desktop needs:
 
-```console
+```console runnable
 $ cat out/overlays/desktop/web-service.yaml
 # check if there is at least one published port
 
@@ -196,7 +196,7 @@ The output is a starting point, not a production deployment. Before you apply it
 
 **Replicas.** The default templates take the count from `scale:`; `deploy.replicas` is ignored. The same service written both ways:
 
-```console
+```console runnable
 $ grep -E 'replicas|resources' out/base/web-deployment.yaml      # from deploy: {replicas: 3}
     replicas: 1
 $ grep replicas out/base/web-deployment.yaml                     # from scale: 3
@@ -207,7 +207,7 @@ That first file also had `deploy.resources.limits` set, and `resources` does not
 
 **Images.** A service with only `build:` becomes `<project>-<service>`, which no cluster can pull:
 
-```console
+```console runnable
 $ grep image: out/base/tool-deployment.yaml
                   image: bld-tool
 ```
@@ -216,7 +216,7 @@ Build it, push it to a registry, and set `image:`.
 
 **Health and order.** A `healthcheck` becomes a liveness probe, which restarts a failing container, and no readiness probe, which is the one that keeps traffic away until a pod is ready:
 
-```console
+```console runnable
 $ grep -E 'Probe|periodSeconds|failureThreshold' -A2 out/base/web-deployment.yaml
                   livenessProbe:
                     exec:
@@ -233,7 +233,7 @@ Look at that `command`. The Compose healthcheck was `["CMD", "wget", "-qO-", "ht
 
 **Secrets.** A secret's value is written into its Secret manifest, base64-encoded, which is an encoding and not encryption:
 
-```console
+```console runnable
 $ cat out/base/token-secret.yaml
 #! token-secret.yaml
 # Generated code, do not edit
@@ -254,7 +254,7 @@ Anyone who can read the file can read the secret. Keep the output out of version
 
 **Configs in short form.** A `configs:` entry written as a bare name, rather than the long form with a `target`, breaks the deployment template — and this is the one to watch, because it does not look like a failure:
 
-```console
+```console runnable
 $ docker compose bridge convert -y
 cannot execute template /templates/base/deployment.tmpl: template: deployment.tmpl:154:40: executing "deployment.tmpl" at <safe>: invalid value; expected string
 Kubernetes resource cfg2-configs.yaml created
@@ -293,7 +293,7 @@ explain: "Use scale: 3 in the Compose file, or change the template."
 
 `-t` picks another transformation. Docker publishes one that writes a Helm chart:
 
-```console
+```console runnable
 $ docker compose bridge convert -t docker/compose-bridge-helm -o helm -y
 $ find helm -type f | sort
 helm/Chart.yaml
@@ -310,7 +310,7 @@ helm/values.yaml
 
 The same objects, as templates, plus `values.yaml` — which holds what an operator changes per install:
 
-```console
+```console runnable
 $ cat helm/values.yaml
 #! values.yaml
 # Project Name
@@ -348,7 +348,7 @@ Every default this lesson listed as a shortcoming is a line in that file, which 
 
 The templates read those values the usual way:
 
-```console
+```console runnable
 $ grep -nE '\.Values' helm/templates/api-deployment.yaml | head -6
 7:    namespace: {{ .Values.namespace }}
 13:    replicas: {{ .Values.deployment.defaultReplicas }}
@@ -376,7 +376,7 @@ metadata:
 
 Start from the default one rather than from nothing:
 
-```sh
+```sh runnable
 docker compose bridge transformations create --from docker/compose-bridge-kubernetes transform
 ```
 
@@ -385,7 +385,7 @@ That writes `transform/Dockerfile` (`FROM docker/compose-bridge-transformer` and
 - **use the directory directly** while you work on it: `docker compose bridge convert --templates transform/templates`;
 - **build it as an image** to share it: `docker build -t lab/bridge transform`, then `docker compose bridge convert -t lab/bridge`. `docker compose bridge transformations list` shows the transformation images on the machine:
 
-```console
+```console runnable
 $ docker compose bridge transformations list
 IMAGE ID            REPO                               TAGS                SIZE
 c0bcc41282ad        docker/compose-bridge-helm         latest              7.71MB

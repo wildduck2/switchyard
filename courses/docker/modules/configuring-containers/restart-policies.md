@@ -78,7 +78,7 @@ The decision is a few lines in the daemon's restart manager:
 
 This lesson watches each rule with `docker events`. A small helper prints each exit and the delay before the next start:
 
-```console
+```console runnable
 $ cat /root/gaps.sh
 # usage: gaps.sh SINCE CONTAINER: prints each action, and the delay from die to the next start
 id=$(docker inspect -f '{{.Id}}' "$2")
@@ -88,7 +88,7 @@ awk '$1=="die"{d=$2; printf "die %s\n", $3} $1=="start"{ if (d) printf "start af
 
 ## on-failure, with a limit
 
-```console
+```console runnable
 $ docker run -d --name crashy --restart on-failure:3 busybox sh -c 'echo failing; exit 1' > /dev/null; sleep 3; docker logs crashy; docker inspect -f '{{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' crashy
 failing
 failing
@@ -100,7 +100,7 @@ failing
 - Four **`failing`** lines: the first run and three restarts.
 - **`3 exited 1`**: `RestartCount` reached the limit, so the container stayed down with its last exit code.
 
-```console
+```console runnable
 $ docker run -d --name ok --restart on-failure busybox true > /dev/null; docker run -d --name ok2 --restart always busybox true > /dev/null; sleep 2; docker inspect -f '{{.Name}} {{.RestartCount}} {{.State.Status}}' ok ok2
 /ok 0 exited
 /ok2 5 restarting
@@ -121,7 +121,7 @@ const (
 )
 ```
 
-```console
+```console runnable
 $ sleep 1; since=$(date +%s); docker run -d --name loop --restart always busybox sh -c 'exit 1' > /dev/null; sleep 0.5; docker ps -a --filter name=loop --format '{{.Names}}: {{.Status}}'; sleep 7; sh /root/gaps.sh $since loop
 loop: Up Less than a second
 start
@@ -141,7 +141,7 @@ die 1
 - **`loop: Up Less than a second`**: caught between two crashes. Between them, `docker ps` shows `Restarting (1)`.
 - **`start after 79 ms`**, **`193`**, **`420`**, **`820`**, **`1605`**: about 100, 200, 400, 800, 1600 ms. The delay doubles at each crash, up to one minute.
 
-```console
+```console runnable
 $ docker inspect -f '{{.RestartCount}} {{.State.Restarting}}' loop; docker stop loop > /dev/null; docker inspect -f '{{.RestartCount}} {{.State.Status}}' loop; sleep 3; docker inspect -f '{{.RestartCount}} {{.State.Status}}' loop
 7 true
 7 exited
@@ -173,7 +173,7 @@ $ docker inspect -f '{{.RestartCount}} {{.State.Restarting}}' loop; docker stop 
 
 ```
 
-```console
+```console runnable
 $ sleep 1; since=$(date +%s); docker run -d --name slow --restart always busybox sh -c 'sleep 11; exit 1' > /dev/null; sleep 24; sh /root/gaps.sh $since slow; docker rm -f -v slow > /dev/null
 start
 die 1
@@ -188,7 +188,7 @@ The docs also say "A restart policy only takes effect after a container starts s
 
 ## Options it refuses
 
-```console
+```console runnable
 $ docker run --rm --restart always busybox true; docker run -d --restart always:3 busybox true; docker run -d --restart sometimes busybox true; docker run -d --restart on-failure:-1 busybox true
 docker: conflicting options: cannot specify both --restart and --rm
 
@@ -226,7 +226,7 @@ explain: "`unless-stopped` restarts after crashes and at daemon start, except fo
 
 ## What counts as a manual stop
 
-```console
+```console runnable
 $ docker run -d --name hardkill --restart always busybox sleep 1d > /dev/null; sleep 1; kill -9 $(docker inspect -f '{{.State.Pid}}' hardkill); sleep 2; docker inspect -f '{{.RestartCount}} {{.State.Status}}' hardkill; docker kill hardkill > /dev/null; sleep 2; docker inspect -f '{{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' hardkill
 1 running
 1 exited 137
@@ -271,7 +271,7 @@ Inside `docker kill`, the daemon marks the container before it sends the signal:
 
 nginx's stop signal is SIGQUIT, and SIGHUP makes it reload its configuration ([[containers-from-zero]]):
 
-```console
+```console runnable
 $ for p in always unless-stopped; do docker run -d --name hup-$p --restart $p nginx:alpine > /dev/null; done; sleep 2; for p in always unless-stopped; do docker kill -s HUP hup-$p > /dev/null; kill -9 $(docker inspect -f '{{.State.Pid}}' hup-$p); done; sleep 3; docker inspect -f '{{.Name}} {{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' hup-always hup-unless-stopped
 /hup-always 1 running 0
 /hup-unless-stopped 0 exited 137
@@ -280,7 +280,7 @@ $ for p in always unless-stopped; do docker run -d --name hup-$p --restart $p ng
 - **`/hup-always 1 running 0`**: after `docker kill -s HUP` and then a real crash, `always` restarted it.
 - **`/hup-unless-stopped 0 exited 137`**: the same steps, and `unless-stopped` did **not**. The reload marked it as manually stopped, and it stays marked until it is started again.
 
-```console
+```console runnable
 $ docker start hup-unless-stopped > /dev/null; sleep 1; kill -9 $(docker inspect -f '{{.State.Pid}}' hup-unless-stopped); sleep 3; docker inspect -f '{{.Name}} {{.RestartCount}} {{.State.Status}}' hup-unless-stopped
 /hup-unless-stopped 1 running
 ```
@@ -291,7 +291,7 @@ $ docker start hup-unless-stopped > /dev/null; sleep 1; kill -9 $(docker inspect
 
 "When you run a container in the foreground, stopping a container causes the attached CLI to exit as well, regardless of the restart policy of the container" (from the docs):
 
-```console
+```console runnable
 $ docker run --restart always --name fg busybox sh -c 'echo run; sleep 2; exit 1'; echo "CLI exit $?"; sleep 1; docker ps -a --filter name=fg --format '{{.Names}}: {{.Status}}'; docker stop fg > /dev/null
 run
 CLI exit 1
@@ -303,7 +303,7 @@ fg: Up Less than a second
 
 ## docker restart is not a policy restart
 
-```console
+```console runnable
 $ sleep 1; since=$(date +%s); docker restart -t 1 hardkill > /dev/null; docker inspect -f '{{.RestartCount}}' hardkill; id=$(docker inspect -f '{{.Id}}' hardkill); sleep 1; docker events --since $since --until $(date +%s) --filter container=$id --format '{{.Action}}' | tr '\n' ' '; echo
 0
 start restart
@@ -316,7 +316,7 @@ start restart
 
 Six containers, all `sleep 1d` but `onfail-nginx`, with different policies; two stopped by hand:
 
-```console
+```console runnable
 $ docker rm -f -v $(docker ps -aq) > /dev/null; for c in none:no always:always always-stopped:always unless:unless-stopped unless-stopped:unless-stopped onfail:on-failure; do docker run -d --name ${c%%:*} --restart ${c#*:} busybox sleep 1d > /dev/null; done; docker run -d --name onfail-nginx --restart on-failure nginx:alpine > /dev/null; sleep 2; docker stop -t 1 always-stopped unless-stopped > /dev/null; docker ps -a --format '{{.Names}} {{.Status}}' | sort
 always Up 3 seconds
 always-stopped Exited (137) Less than a second ago
@@ -329,7 +329,7 @@ unless-stopped Exited (137) Less than a second ago
 
 Restarting the daemon (here with the node's `sandbox-dockerd restart`, a SIGTERM to dockerd, as `systemctl restart docker` would send):
 
-```console
+```console runnable
 $ since=$(date +%s); sandbox-dockerd restart > /dev/null 2>&1; for i in $(seq 1 30); do docker info > /dev/null 2>&1 && break; sleep 1; done; sleep 2; docker ps -a --format '{{.Names}} {{.Status}}' | sort; for c in onfail onfail-nginx; do docker events --since $since --until $(date +%s) --filter container=$c --format '{{.Actor.Attributes.name}} {{.Action}} {{index .Actor.Attributes "exitCode"}}' | tr '\n' ' '; echo; done; docker inspect -f '{{.Name}} {{.RestartCount}}' always onfail
 always Up 2 seconds
 always-stopped Up 2 seconds
@@ -396,7 +396,7 @@ Restart policies are different from live restore: "Using --live-restore lets you
 
 ## Changing the policy later
 
-```console
+```console runnable
 $ docker run -d --name live --restart no busybox sleep 1d > /dev/null; docker update --restart unless-stopped live; docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' live; docker run -d --rm --name tmp busybox sleep 1d > /dev/null; docker update --restart always tmp; echo "exit $?"
 live
 unless-stopped

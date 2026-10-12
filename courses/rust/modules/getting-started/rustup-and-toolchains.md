@@ -64,7 +64,7 @@ nightly-2026-10-11-aarch64-unknown-linux-gnu
 
 rustup is the program that installs toolchains, keeps several side by side, and picks one each time you run `rustc` or `cargo`.
 
-```console
+```console runnable
 $ rustup --version
 rustup 1.29.1 (d95a37b6a 2026-08-13)
 info: This is the version for the rustup toolchain manager, not the rustc compiler.
@@ -76,7 +76,7 @@ info: the currently active `rustc` version is `rustc 1.99.0 (b940084d7 2026-09-2
 
 ### What is installed
 
-```console
+```console runnable
 $ rustup show
 Default host: aarch64-unknown-linux-gnu
 rustup home:  /root/.rustup
@@ -103,7 +103,7 @@ installed targets:
 - **`active toolchain`** repeats the active one's name and says why it is active. This line changes in the sections below.
 - **`installed targets`** are the platforms this toolchain can build for (see Targets, below).
 
-```console
+```console runnable
 $ rustup toolchain list
 nightly-aarch64-unknown-linux-gnu
 1.99.0-aarch64-unknown-linux-gnu (active, default)
@@ -123,7 +123,7 @@ rustc 1.101.0-nightly (6f5da406b 2026-10-10)
 
 ### For one command
 
-```console
+```console runnable
 $ rustc +nightly --version
 rustc 1.101.0-nightly (6f5da406b 2026-10-10)
 $ cargo +nightly --version
@@ -143,13 +143,13 @@ $ rustup which rustc --toolchain nightly
 
 ### For a folder: directory overrides
 
-```sh
+```sh runnable
 mkdir -p /root/lab/pinned && cd /root/lab/pinned
 rustup override set nightly
 rustc --version
 ```
 
-```console
+```console runnable
 $ rustup override set nightly
 info: override toolchain for /root/lab/pinned set to nightly-aarch64-unknown-linux-gnu
 $ rustc --version
@@ -170,7 +170,7 @@ rustc 1.99.0 (b940084d7 2026-09-28)
 
 An override also covers every folder inside the one it was set on:
 
-```console
+```console runnable
 $ pwd
 /root/lab/pinned/deeper/still
 $ rustup show active-toolchain
@@ -179,7 +179,7 @@ nightly-aarch64-unknown-linux-gnu (directory override for '/root/lab/pinned')
 
 rustup keeps overrides in its own settings file, not in the folder:
 
-```console
+```console runnable
 $ cat /root/.rustup/settings.toml
 version = "12"
 default_toolchain = "1.99.0-aarch64-unknown-linux-gnu"
@@ -197,7 +197,7 @@ auto_self_update = "disable"
 
 So an override never leaves this machine: a teammate who clones the project gets their default toolchain. Removing one:
 
-```console
+```console runnable
 $ rustup override unset --path /root/lab/pinned
 info: override toolchain for '/root/lab/pinned' removed
 $ rustup override list
@@ -206,7 +206,7 @@ no overrides
 
 `rustup override unset` alone removes the override of the folder you are in; `--path` names another. Deleting the folder does not remove its override: `rustup override list` then marks it `(not a directory)` and suggests the cleanup command:
 
-```console
+```console runnable
 $ rustup override list
 /root/lab/zz (not a directory)          	nightly-aarch64-unknown-linux-gnu
 
@@ -222,7 +222,7 @@ The sandbox's reset runs that last command after it empties `/root/lab`.
 
 A project that needs a particular toolchain says so in a file it carries with it, `rust-toolchain.toml`, at its root:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/tc && cd /root/lab/tc
 cat > rust-toolchain.toml <<'EOF'
 [toolchain]
@@ -232,7 +232,7 @@ EOF
 rustup show active-toolchain
 ```
 
-```console
+```console runnable
 $ rustup show active-toolchain
 nightly-aarch64-unknown-linux-gnu (overridden by '/root/lab/tc/rust-toolchain.toml')
 $ rustc --version
@@ -249,7 +249,7 @@ rustc 1.99.0 (b940084d7 2026-09-28)
 
 `rustup show` says the same in its own words, and lists the active toolchain's targets, only the host one for the nightly:
 
-```console
+```console runnable
 $ rustup show
 Default host: aarch64-unknown-linux-gnu
 rustup home:  /root/.rustup
@@ -271,7 +271,7 @@ installed targets:
 
 If the file names a toolchain this machine does not have, rustup installs it the first time a proxy runs. Here the file says `channel = "1.80.0"`, and `RUSTUP_AUTO_INSTALL=0` turns that off:
 
-```console
+```console runnable
 $ RUSTUP_AUTO_INSTALL=0 rustc --version
 error: toolchain '1.80.0-aarch64-unknown-linux-gnu' is not installed
 help: run `rustup toolchain install` to install it
@@ -304,7 +304,7 @@ rustup looks for a toolchain in this order and takes the first it finds (from th
 
 With both a directory override (nightly) and a `rust-toolchain.toml` (1.99.0) in the same folder:
 
-```console
+```console runnable
 $ rustup show active-toolchain
 nightly-aarch64-unknown-linux-gnu (directory override for '/root/lab/pinned')
 $ RUSTUP_TOOLCHAIN=1.99.0 rustup show active-toolchain
@@ -317,7 +317,7 @@ $ rustup show active-toolchain
 
 The override beats the file, the variable beats the override, and with the override gone the file decides. There is one exception: rustup looks for overrides and files from the current folder upward, and the nearer one wins. With the override on `/root/lab/pinned` and a file in `/root/lab/pinned/inner`:
 
-```console
+```console runnable
 $ pwd
 /root/lab/pinned/inner
 $ rustup show active-toolchain
@@ -351,7 +351,7 @@ placeholder: rustc …
 
 A toolchain is made of **components**, each installed and updated on its own:
 
-```console
+```console runnable
 $ rustup component list --installed
 cargo-aarch64-unknown-linux-gnu
 clippy-aarch64-unknown-linux-gnu
@@ -373,7 +373,7 @@ Each name ends with the platform it is for; `rust-src` is source code, the same 
 - **`rust-src`** is the standard library's source code. rust-analyzer reads it to know std's types, and Miri builds its own std from it.
 - **`llvm-tools`** are LLVM's tools, such as `llvm-objdump`, for looking inside compiled programs ([[performance]]).
 
-```console
+```console runnable
 $ rustup component list | head -20
 cargo-aarch64-unknown-linux-gnu (installed)
 clippy-aarch64-unknown-linux-gnu (installed)
@@ -401,7 +401,7 @@ $ rustup component list | wc -l
 
 Without `--installed`, the list has every component this toolchain offers, 163 of them, with `(installed)` after the ones you have. Most are `rust-std` for some target. `rust-docs`, the offline copy of every Rust book and std's documentation, is not installed; lesson 7 adds it with `rustup component add rust-docs`. The nightly has only what its two tools need:
 
-```console
+```console runnable
 $ rustup component list --toolchain nightly --installed
 cargo-aarch64-unknown-linux-gnu
 miri-aarch64-unknown-linux-gnu
@@ -418,7 +418,7 @@ A **profile** is the set of components a new toolchain starts with:
 - **`default`**: those, plus rust-docs, rustfmt and clippy. The installer at rust-lang.org uses this one.
 - **`complete`**: every component there has ever been. The rustup book says it "should never be used": installing with it almost always fails.
 
-```console
+```console runnable
 $ rustup show profile
 minimal
 ```
@@ -442,7 +442,7 @@ explain: rust-src is the standard library's source code; rust-analyzer analyzes 
 
 A **target** is a platform to build for, named by a triple. rustc can build for many targets from one machine, **cross-compiling**, as long as the standard library is installed for that target:
 
-```console
+```console runnable
 $ rustup target list --installed
 aarch64-unknown-linux-gnu
 aarch64-unknown-linux-musl
@@ -461,7 +461,7 @@ On an Intel or AMD machine the first two start with `x86_64` instead. `rustup ta
 
 ### WebAssembly
 
-```sh
+```sh runnable
 mkdir -p /root/lab/wasm-hello && cd /root/lab/wasm-hello
 printf 'fn main() {\n    println!("Hello, world!");\n}\n' > main.rs
 rustc --target wasm32-wasip2 main.rs
@@ -470,7 +470,7 @@ ls -l
 
 `printf` writes the same three lines as lesson 1's heredoc, `\n` being a line break.
 
-```console
+```console runnable
 $ rustc --target wasm32-wasip2 main.rs
 $ ls -l
 total 2892
@@ -489,7 +489,7 @@ Hello, world!
 
 ### A static Linux program
 
-```console
+```console runnable
 $ rustc --target aarch64-unknown-linux-musl main.rs -o main-musl
 $ file main-musl
 main-musl: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, BuildID[sha1]=66780f1953f7a360e8b7569d8a9f72fffbd9dd71, with debug_info, not stripped
@@ -501,7 +501,7 @@ Compare this `file` line with lesson 1's: **`statically linked`** where that one
 
 ### A target that is not installed
 
-```console
+```console runnable
 $ rustc --target x86_64-unknown-linux-gnu main.rs
 error[E0463]: can't find crate for `std`
   |
@@ -530,7 +530,7 @@ explain: "`file` says `statically linked`: everything the program needs is in th
 
 ## rustup's commands
 
-```console
+```console runnable
 $ rustup --help | head -25
 rustup 1.29.1 (d95a37b6a 2026-08-13)
 
@@ -561,7 +561,7 @@ Commands:
 
 You have used `show`, `default`, `override`, `run`, `which`, `component` and `target`. Of the rest: `install`, `uninstall` and `update` manage toolchains; `self update` updates rustup; `doc` opens the offline documentation (lesson 7); `completions` prints Tab-completion scripts for a shell (the sandbox's bash has them); `check` asks the release servers what is new without installing anything:
 
-```console
+```console runnable
 $ rustup check
 nightly-aarch64-unknown-linux-gnu - up to date: 1.101.0-nightly (6f5da406b 2026-10-10)
 ```

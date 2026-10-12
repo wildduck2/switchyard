@@ -1,7 +1,7 @@
 import { FileCodeIcon, PlayIcon, SquareTerminalIcon } from "lucide-react"
 import { useContext, useMemo } from "react"
 
-import { consoleRuns } from "@/lib/console"
+import { consoleRuns, runnableCommand } from "@/lib/console"
 import { cn } from "@/lib/utils"
 import { useScrollable } from "@/lib/use-scrollable"
 import { Badge } from "@/ui/badge"
@@ -11,7 +11,8 @@ import { useHighlighted } from "./highlight"
 import { CopyButton, useSandboxReady } from "@/sandbox/sandbox-status"
 import { SandboxReqContext } from "@/sandbox/sandbox-gate"
 
-const RUNNABLE = new Set(["sh", "bash", "shell"])
+/** the languages a block of shell commands is written in, which frame it as a terminal */
+const SHELLS = new Set(["sh", "bash", "shell"])
 
 /**
  * One stretch of output, in a box that scrolls sideways on its own.
@@ -42,14 +43,35 @@ const FRAME = "relative my-6 overflow-hidden rounded-lg border bg-code text-sm t
 /** duck-ui's copy button on a code block: a small outlined square on the muted fill */
 const SQUARE = "rounded-sm border bg-muted shadow-none hover:bg-accent"
 
+/** whether the sandbox is up, and whether the node a block runs on is */
+type RunState = { up: boolean; ready: boolean }
+
+/** "Run": types `code` into the terminal of `node` and runs it, once that node is up */
+function RunButton({ code, node = 1, up, ready }: { code: string; node?: number } & RunState) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn(SQUARE, "h-7 shrink-0 gap-1.5 px-2.5 font-mono")}
+      disabled={!ready}
+      title={ready ? `Type this into the terminal of node ${node} and run it` : up ? `Node ${node} is not running` : "Connect the sandbox to run commands"}
+      onClick={() => runner.run(code, node)}
+    >
+      <PlayIcon className="size-3.5" />
+      Run
+    </Button>
+  )
+}
+
 /**
  * A terminal session, as one card per command.
  *
  * The command is the card's header, with its own copy button; what came back sits under the
  * divider. That attaches output to the command that produced it, instead of leaving a session of
- * several commands as one run of lines where it is unclear which output answers which.
+ * several commands as one run of lines where it is unclear which output answers which. With `run`
+ * (```console runnable), each `$` command that can be typed on its own also gets a Run button.
  */
-function ConsoleSession({ code, label, node }: { code: string; label: string; node?: number }) {
+function ConsoleSession({ code, label, node, run }: { code: string; label: string; node?: number; run?: RunState }) {
   const steps = useMemo(() => {
     const out: { prompt?: string; text?: string; lines?: string[] }[] = []
     for (const r of consoleRuns(code)) {
@@ -80,6 +102,7 @@ function ConsoleSession({ code, label, node }: { code: string; label: string; no
                 <span className="select-none text-success">{s.prompt} </span>
                 <code className="break-words whitespace-pre-wrap text-foreground">{s.text}</code>
               </span>
+              {run && s.prompt === "$" && s.text && runnableCommand(s.text) && <RunButton code={s.text} node={node} {...run} />}
               <CopyButton text={s.text ?? ""} label="Copy the command" className={SQUARE} />
             </figcaption>
           )}
@@ -97,49 +120,33 @@ function ConsoleSession({ code, label, node }: { code: string; label: string; no
 }
 
 /**
- * A code sample, framed as duck-ui frames one. A sample with a title, and a shell block that can
- * run, gets duck-ui's title row with its buttons in it; any other sample keeps only its copy
- * button, in the corner. `node` is the sandbox node a shell block runs on (```sh node=2).
+ * A code sample, framed as duck-ui frames one. A sample with a title, and a block that can run,
+ * gets duck-ui's title row with its buttons in it; any other sample keeps only its copy button, in
+ * the corner. `runnable` gives it a Run button, as the fence asks with ```sh runnable: a shell block
+ * runs whole, and a console session a command at a time. `node` is the sandbox node it runs on
+ * (```sh runnable node=2).
  */
 export function CodeBlock({ code, lang, title, runnable, node }: { code: string; lang: string; title?: string; runnable?: boolean; node?: number }) {
   const up = useSandboxReady()
   // a page without a sandbox has nothing to run commands in
   const noSandbox = useContext(SandboxReqContext) === null
   const isConsole = lang === "console" || lang === "shellsession"
-  const canRun = (runnable ?? RUNNABLE.has(lang)) && !isConsole && !noSandbox
+  const canRun = !!runnable && !noSandbox
   const ready = useSandboxReady(node ?? 1)
   const html = useHighlighted(code, isConsole ? "" : lang)
   // two, because only one of the two bodies is ever mounted and a ref cannot be typed for both
   const htmlBody = useScrollable<HTMLDivElement>("Code", html)
   const plainBody = useScrollable<HTMLPreElement>("Code", code)
-  const label = title ?? (isConsole ? "Terminal" : canRun ? "Shell" : lang || "Code")
+  const shell = canRun || SHELLS.has(lang)
+  const label = title ?? (isConsole ? "Terminal" : shell ? "Shell" : lang || "Code")
 
   // a transcript is a run of commands, each with what it printed; it gets a card apiece
-  if (isConsole) return <ConsoleSession code={code} label={label} node={node} />
+  if (isConsole) return <ConsoleSession code={code} label={label} node={node} run={canRun ? { up, ready } : undefined} />
 
-  const shell = canRun || RUNNABLE.has(lang)
   const Icon = shell ? SquareTerminalIcon : FileCodeIcon
   const buttons = (
     <>
-      {canRun && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn(SQUARE, "h-7 gap-1.5 px-2.5 font-mono")}
-          disabled={!ready}
-          title={
-            ready
-              ? `Type this into the terminal of node ${node ?? 1} and run it`
-              : up
-                ? `Node ${node ?? 1} is not running`
-                : "Connect the sandbox to run commands"
-          }
-          onClick={() => runner.run(code, node ?? 1)}
-        >
-          <PlayIcon className="size-3.5" />
-          Run
-        </Button>
-      )}
+      {canRun && <RunButton code={code} node={node} up={up} ready={ready} />}
       {code && <CopyButton text={code} label="Copy" className={SQUARE} />}
     </>
   )

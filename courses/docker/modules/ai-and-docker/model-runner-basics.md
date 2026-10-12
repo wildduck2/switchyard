@@ -68,7 +68,7 @@ Model Runner has the same CLI, `docker model`, on both Docker Desktop and Docker
 
 The same switch exists on the command line, `docker desktop enable model-runner`, with `--tcp` for the port and `--cors` for the origins. On macOS and Windows the engines run as host processes, not in a container, so that they can reach the GPU; the docs say Desktop sandboxes them with seatbelt (`sandbox-exec`) on macOS and Job Objects on Windows. Here is a Mac with Desktop running and Model Runner off:
 
-```console
+```console runnable
 $ docker model version
 Client:
  Version:    v1.2.6
@@ -124,7 +124,7 @@ explain: "The reason is hardware access, and the price is a weaker boundary - he
 
 On an Engine, the first `docker model` command that needs the runner installs it: the reference says `install-runner` "runs implicitly when a docker model command is executed". Here a `docker model ls` on a node with no runner:
 
-```console
+```console runnable
 $ docker model ls
 latest: Pulling from docker/model-runner
 Digest: sha256:5bdc2bac71c1b70453f7dec5b527031bc6d8d99b8d1b2a10a8bcca073ae257a3
@@ -142,7 +142,7 @@ MODEL NAME           PARAMETERS  QUANTIZATION    ARCHITECTURE  MODEL ID      CRE
 
 `docker model version` now has a server to talk to, and `docker model status` lists the engines:
 
-```console
+```console runnable
 $ docker model version
 Client:
  Version:    v1.2.6
@@ -164,14 +164,14 @@ vllm       Not Installed  binary not found
 
 Only llama.cpp is present, at build `72874f559`. The runner also knows two engines the docs do not describe: MLX, Apple's machine-learning framework, which it says runs only on Apple Silicon, and SGLang, another inference server, whose Python package is missing. `--json` gives the same and the API's addresses:
 
-```console
+```console runnable
 $ docker model status --json
 {"running":true,"backends":{"diffusers":"Not Installed","llama.cpp":"Running: llama.cpp 72874f559","mlx":"Not Installed: only supported on Apple Silicon","sglang":"Not Installed: package not installed","vllm":"Not Installed: binary not found"},"kind":"Docker Engine","endpoint":"http://172.17.0.1:12434/v1/","endpointHost":"http://127.0.0.1:12434/v1/"}
 ```
 
 `endpointHost` is the address for programs on the host, and `endpoint` the one for containers: `172.17.0.1` is the default bridge's gateway, the host as containers see it. The runner is a container like any other, so read it the usual way:
 
-```console
+```console runnable
 $ docker inspect docker-model-runner --format '{{json .Config.Env}}' | jq .
 [
   "MODEL_RUNNER_PORT=12434",
@@ -203,7 +203,7 @@ volume docker-model-runner-models /models
 
 `docker model install-runner` takes options for all of this: `--gpu` (`auto` by default; `none`, `cuda`, `rocm`, `musa` or `cann`), `--backend` (`llama.cpp`, `vllm` or `diffusers`), `--host`, `--port`, `--tls` with `--tls-port` (12444), `--tls-cert` and `--tls-key`, `--proxy-cert` for a proxy that inspects TLS, `--debug`, and `--do-not-track`. Run it on its own and, when a runner is already running, it changes nothing:
 
-```console
+```console runnable
 $ docker model install-runner
 Model Runner container docker-model-runner (c0880894a7c2) is already running
 ```
@@ -214,7 +214,7 @@ The rest of the runner's lifecycle is in the third lesson.
 
 `docker model search` looks in Docker Hub's `ai/` namespace and on Hugging Face (`--source` picks one, `all` by default; `-n` or `--limit` caps the results at 32 by default; `--json` for scripts):
 
-```console
+```console runnable
 $ docker model search --source=dockerhub --limit 8 embed
 NAME                                 DESCRIPTION                                         BACKEND    SIZE      DOWNLOADS  STARS  SOURCE
 ai/qwen3-embedding                                                                       llama.cpp  4.68GB    78.9K      1      Docker Hub
@@ -229,7 +229,7 @@ ai/snowflake-arctic-embed-l-v2-vllm  Snowflake’s Arctic-Embed v2.0 boosts mult
 
 **BACKEND** says which engine can run it: the `-vllm` repositories hold Safetensors for vLLM, the others GGUF for llama.cpp. On Hugging Face, the search shows models in both formats:
 
-```console
+```console runnable
 $ docker model search smollm2
 NAME                                                      DESCRIPTION                                         BACKEND    SIZE      DOWNLOADS  STARS  SOURCE
 ai/smollm2                                                                                                    llama.cpp  270.60MB  781.1K     39     Docker Hub
@@ -251,7 +251,7 @@ A model's **tag** names the variant. Docker Hub's `ai/smollm2` has tags such as 
 
 ## Pulling
 
-```console
+```console runnable
 $ time docker model pull ai/smollm2:360M-Q4_K_M
 Downloaded 3.67kB of 270.60MB
 Downloaded 11.36kB of 270.60MB
@@ -269,7 +269,7 @@ sys	0m0.027s
 
 (86 progress lines cut.) Three seconds, because it came from the sandbox's cache; the same pull straight from Docker Hub took 79 s. Pull it again and nothing moves:
 
-```console
+```console runnable
 $ docker model pull ai/smollm2:360M-Q4_K_M
 Using cached model: 256.35 MiB
 ```
@@ -278,7 +278,7 @@ Note the two sizes: 270.60 MB and 256.35 MiB are the same bytes, in powers of te
 
 ## Listing and inspecting
 
-```console
+```console runnable
 $ docker model ls
 MODEL NAME           PARAMETERS  QUANTIZATION    ARCHITECTURE  MODEL ID      CREATED        CONTEXT  SIZE
 smollm2:360M-Q4_K_M  361.82 M    IQ2_XXS/Q4_K_M  llama         354bf30d0aa3  18 months ago           256.35 MiB
@@ -294,7 +294,7 @@ smollm2:360M-Q4_K_M  361.82 M    IQ2_XXS/Q4_K_M  llama         354bf30d0aa3  18 
 
 `docker model list` is the same command. `-q` prints only IDs, `--json` everything, and `--openai` the list in the OpenAI API's shape (the next lesson's `/models` endpoint):
 
-```console
+```console runnable
 $ docker model ls -q
 354bf30d0aa3
 $ docker model list --json
@@ -336,7 +336,7 @@ $ docker model ls --openai
 
 Tags are stored in full, `docker.io/ai/…`, which matters when you filter them with `jq`. `docker model inspect` prints one model's JSON (the same object as in `--json`), and `docker model show` the same for people:
 
-```console
+```console runnable
 $ docker model show ai/smollm2:360M-Q4_K_M
 Model:       sha256:354bf30d0aa3af413d2aa5ae4f23c66d78980072d1e07a5b0d776e9606a2f0b9
 Tags:        docker.io/ai/smollm2:360M-Q4_K_M
@@ -351,7 +351,7 @@ Quantization: IQ2_XXS/Q4_K_M
 
 Both take `-r` or `--remote` to ask the registry about a model you have not pulled, and `show` then adds the context size and the GGUF file's metadata:
 
-```console
+```console runnable
 $ docker model show --remote ai/nomic-embed-text-v1.5
 Model:       sha256:653017dd060f5cd345118ff90382ceb213d383de2887820d2f303893d32ef40d
 Created:     2026-05-15T14:07:00Z
@@ -375,7 +375,7 @@ GGUF Metadata:
 
 (14 more metadata keys cut.) A name that does not exist gives an unhelpful error: `docker model show --remote ai/all-minilm` answered `failed to list models: 500 Internal Server Error`, because the Hub has no `ai/all-minilm`, only `ai/all-minilm-l6-v2-vllm`. `docker model df` shows the disk used:
 
-```console
+```console runnable
 $ docker model df
 TYPE              SIZE
 Models            270.60MB
@@ -386,7 +386,7 @@ Inference engine  90.45MB
 
 The store is the volume, and it is laid out like an OCI image store:
 
-```console
+```console runnable
 $ find /var/lib/docker/volumes/docker-model-runner-models/_data -maxdepth 5
 /var/lib/docker/volumes/docker-model-runner-models/_data
 /var/lib/docker/volumes/docker-model-runner-models/_data/layout.json
@@ -409,7 +409,7 @@ $ find /var/lib/docker/volumes/docker-model-runner-models/_data -maxdepth 5
 
 The manifest is an ordinary OCI image manifest with the model's own media types:
 
-```console
+```console runnable
 $ jq . /var/lib/docker/volumes/docker-model-runner-models/_data/manifests/sha256/354bf30d*
 {
   "schemaVersion": 2,
@@ -474,7 +474,7 @@ explain: "The three parts: a 375-byte config of type `application/vnd.docker.ai.
 
 `docker model run MODEL PROMPT` sends one prompt and prints the answer:
 
-```console
+```console runnable
 $ time docker model run ai/smollm2:360M-Q4_K_M 'What is the capital of France? Answer in one word.'
 Ottawa
 
@@ -494,7 +494,7 @@ Hi there! It's SmolLM, AI assistant. How can I help you today?
 
 When the input is a pipe or a file, it reads to the end and sends everything as **one** prompt:
 
-```console
+```console runnable
 $ echo 'Containers share the host kernel. Say that in five words.' | docker model run ai/smollm2:360M-Q4_K_M
 Containers share the host kernel, and they are lightweight containers that use the host kernel for resource allocation. They can be isolated from the host kernel and share the same IPC and memory spaces as the host.
 $ printf 'What is 2+2? Answer with one number.\n/bye\n' | docker model run ai/smollm2:360M-Q4_K_M
@@ -505,7 +505,7 @@ The second input was two lines, and the model got both as one message, `/bye` in
 
 The first run loaded the model; it stays in memory for a while. `docker model ps` lists what is loaded:
 
-```console
+```console runnable
 $ docker model ps
 MODEL NAME           BACKEND    MODE        UNTIL
 smollm2:360m-q4_k_m  llama.cpp  completion  4 minutes from now
@@ -517,7 +517,7 @@ smollm2:360m-q4_k_m  llama.cpp  completion  4 minutes from now
 
 The runner's log shows what loading meant: the engine started with the file from the bundle, and chose its own context size:
 
-```console
+```console runnable
 $ docker model logs | grep -E 'backend args|n_ctx_slot|model loaded'
 time=2026-09-29T00:45:56.726Z level=INFO msg="backend args" backend=llama.cpp args="[-ngl 999 --metrics --threads 2 --model /models/bundles/sha256/354bf30d0aa3af413d2aa5ae4f23c66d78980072d1e07a5b0d776e9606a2f0b9/model/model.gguf --host inference-runner-0.sock --jinja]"
 time=2026-09-29T00:45:58.384Z level=INFO msg="0.01.641.968 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 8192, kv_unified = 'true'"
@@ -534,7 +534,7 @@ time=2026-09-29T00:45:58.397Z level=INFO msg="0.01.655.593 I srv  llama_server: 
 
 `docker model run -d` (`--detach`) loads a model without asking it anything, so the first real request does not wait for the load; the docs call it pre-loading. `docker model unload` (alias `stop`) frees the memory without deleting anything, for one or more models, or all with `--all`; `--backend` targets one engine:
 
-```console
+```console runnable
 $ docker model unload ai/smollm2:360M-Q4_K_M
 Unloaded 1 model(s).
 $ docker model ps
@@ -566,7 +566,7 @@ explain: "`docker model requests` shows the one request, with `\\n` between the 
 
 The runner records each request and response for every loaded model. `docker model requests` prints them as JSON:
 
-```console
+```console runnable
 $ docker model requests --model ai/smollm2:360M-Q4_K_M | jq -r '.[0].records[] | .request'
 {"messages":[{"content":"What is the capital of France? Answer in one word.","role":"user"}],"model":"ai/smollm2:360M-Q4_K_M","stream":true}
 {"messages":[{"content":"Containers share the host kernel. Say that in five words.","role":"user"}],"model":"ai/smollm2:360M-Q4_K_M","stream":true}
@@ -585,7 +585,7 @@ So `docker model run` is a client of the OpenAI-style chat API, with `stream: tr
 
 `docker model tag` gives a model another name, as `docker tag` does for images:
 
-```console
+```console runnable
 $ docker model tag ai/smollm2:360M-Q4_K_M lab/smollm2:v1
 Model "ai/smollm2:360M-Q4_K_M" tagged successfully with "lab/smollm2:v1"
 $ docker model ls
@@ -596,7 +596,7 @@ smollm2:360M-Q4_K_M  361.82 M    IQ2_XXS/Q4_K_M  llama         354bf30d0aa3  18 
 
 One model, one ID, two names. `docker model rm` removes a name; the model goes with its last one:
 
-```console
+```console runnable
 $ docker model rm lab/smollm2:v1
 Untagged: docker.io/lab/smollm2:v1
 $ docker model rm ai/smollm2:360M-Q4_K_M
@@ -606,7 +606,7 @@ Deleted: sha256:354bf30d0aa3af413d2aa5ae4f23c66d78980072d1e07a5b0d776e9606a2f0b9
 
 `rm` does not check whether a model is loaded. Removed while loaded, it stays in memory until it is unloaded:
 
-```console
+```console runnable
 $ docker model run -d ai/smollm2:360M-Q4_K_M; docker model rm ai/smollm2:360M-Q4_K_M
 Untagged: docker.io/ai/smollm2:360M-Q4_K_M
 Deleted: sha256:354bf30d0aa3af413d2aa5ae4f23c66d78980072d1e07a5b0d776e9606a2f0b9
@@ -618,7 +618,7 @@ MODEL NAME  PARAMETERS  QUANTIZATION  ARCHITECTURE  MODEL ID  CREATED  CONTEXT  
 
 `docker model purge` removes every model, after asking; `-f` skips the question:
 
-```console
+```console runnable
 $ docker model purge </dev/null
 WARNING! This will remove the entire models directory.
 Are you sure you want to continue? [y/N] EOF

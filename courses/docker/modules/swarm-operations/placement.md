@@ -43,7 +43,7 @@ resources:
 
 The scheduler, a part of the leader manager, decides which node runs each new task ([[swarm-fundamentals]]). What it knows about each node comes from the node itself:
 
-```console
+```console runnable
 $ docker node ls --format '{{.Hostname}} {{.ManagerStatus}} {{.Availability}} {{.Status}}'; docker node inspect -f '{{.Description.Hostname}} {{.Description.Resources.NanoCPUs}} {{.Description.Resources.MemoryBytes}} {{.Description.Platform.OS}}/{{.Description.Platform.Architecture}}' node1 node2 node3
 node1 Leader Active Ready
 node2  Active Ready
@@ -140,7 +140,7 @@ Among the nodes that pass, the scheduler orders them (from the source, swarmkit 
 
 See both rules work. `busy` puts three tasks on node1, then `spread` starts:
 
-```console
+```console runnable
 $ docker service create -d -q --name busy --replicas 3 --constraint node.hostname==node1 busybox sleep infinity >/dev/null; docker service create --detach=false -q --name spread --replicas 2 busybox sleep infinity >/dev/null; docker service ps --no-trunc --format '{{.Name}} {{.Node}}' spread; docker service scale -d spread=6 >/dev/null; sleep 4; docker service ps -f desired-state=running --format '{{.Node}}' spread | sort | uniq -c
 spread.1 node2
 spread.2 node3
@@ -159,7 +159,7 @@ The scheduler does not look at how busy a node really is: the CPU or memory its 
 
 A **node label** is a key and a value that a manager attaches to a node in the swarm's records. Add some:
 
-```console
+```console runnable
 $ docker service rm busy spread >/dev/null; docker node update --label-add zone=a node1 >/dev/null; docker node update --label-add zone=a node2 >/dev/null; docker node update --label-add zone=b --label-add disk=ssd --label-add gpu node3; docker node inspect -f '{{.Description.Hostname}} {{json .Spec.Labels}}' node1 node2 node3; docker node ls --filter node.label=zone=b --format '{{.Hostname}}'; docker node inspect --pretty node3 | sed -n '/^Labels/,/^Hostname/p'
 node3
 node1 {"zone":"a"}
@@ -187,7 +187,7 @@ Hostname:              	node3
 
 A **constraint** is a rule each node must match to run the service's tasks. `--constraint` can be given several times, and a node must match **all** of them:
 
-```console
+```console runnable
 $ docker service create -d -q --name db --constraint node.labels.disk==ssd busybox sleep infinity >/dev/null; docker service create -d -q --name db2 --constraint 'node.labels.disk == SSD' busybox sleep infinity >/dev/null; docker service create -d -q --name db3 --constraint node.labels.DISK==ssd busybox sleep infinity >/dev/null; sleep 4; for s in db db2 db3; do docker service ps --no-trunc --format "$s {{.Node}} {{.CurrentState}} {{.Error}}" $s; done
 db node3 Running 5 seconds ago
 db2 node3 Running 4 seconds ago
@@ -260,7 +260,7 @@ func (c *Constraint) Match(whats ...string) bool {
 
 ### What the parser refuses, and what it lets through
 
-```console
+```console runnable
 $ docker service rm db db2 db3 >/dev/null; docker service create -d --name x --constraint 'node.labels.zone>a' busybox sleep infinity; docker service create -d --name x --constraint 'node.labels.zone==' busybox sleep infinity; docker service create -d --name x --constraint 'node.labels.zone==a>' busybox sleep infinity; docker service create -d --name x --constraint 'node labels==a' busybox sleep infinity; docker service create -d -q --name typo --constraint node.lables.zone==a busybox sleep infinity >/dev/null; sleep 3; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} {{.Error}}' typo; docker service rm typo >/dev/null
 Error response from daemon: rpc error: code = Unknown desc = constraint expected one operator from ==, !=
 Error response from daemon: rpc error: code = Unknown desc = value '' is invalid
@@ -287,7 +287,7 @@ A misspelled key gives no error. The service is created, and its tasks wait fore
 
 ### `!=` and missing labels
 
-```console
+```console runnable
 $ docker service create -d -q --name notssd --mode global --constraint node.labels.disk!=ssd busybox sleep infinity >/dev/null; docker service create -d -q --name nogpu --mode global --constraint node.labels.gpu!=yes busybox sleep infinity >/dev/null; sleep 4; for s in notssd nogpu; do echo "$s: $(docker service ps -f desired-state=running --format '{{.Node}}' $s | sort | tr '\n' ' ')"; done; docker service rm notssd nogpu >/dev/null
 notssd: node1 node2
 nogpu: node1 node2 node3
@@ -301,7 +301,7 @@ So `!=` also selects every node **without** the label. No constraint tests wheth
 
 ### Every key
 
-```console
+```console runnable
 $ ip2=$(docker node inspect -f '{{.Status.Addr}}' node2); echo "node2 is $ip2"; for c in node.role==worker node.platform.os==linux node.platform.arch==aarch64 node.platform.arch==arm64 "node.ip==$ip2" "node.ip!=${ip2%.*}.0/24"; do docker service create -d -q --name t --mode global --constraint "$c" busybox sleep infinity >/dev/null; sleep 3; echo "$c: $(docker service ps -f desired-state=running --format '{{.Node}}' t | sort | tr '\n' ' ')"; docker service rm t >/dev/null; sleep 1; done
 node2 is 172.19.0.4
 node.role==worker: node2 node3
@@ -358,7 +358,7 @@ placeholder: docker service update …
 
 A task waiting for a label:
 
-```console
+```console runnable
 $ docker service create -d -q --name east --constraint node.labels.region==east busybox sleep infinity >/dev/null; sleep 3; docker service ls --filter name=east --format '{{.Name}} {{.Replicas}}'; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} {{.Error}}' east; docker node update --label-add region=east node2 >/dev/null; sleep 4; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} {{.Error}}' east
 east 0/1
 east.1  Pending 3 seconds ago "no suitable node (scheduling constraints not satisfied on 3 nodes)"
@@ -370,7 +370,7 @@ east.1 node2 Running 3 seconds ago
 
 Now take the label away while the task runs:
 
-```console
+```console runnable
 $ docker node update --label-rm region node2 >/dev/null; sleep 4; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}} | {{.Error}}' east; docker inspect -f '{{.Status.Message}}' $(docker service ps -q -f desired-state=shutdown east | head -1); docker service rm east >/dev/null
 east.1  Ready Pending 3 seconds ago | "no suitable node (scheduling constraints not satisfied on 3 nodes)"
 east.1 node2 Shutdown Rejected 4 seconds ago | "assigned node no longer meets constraints"
@@ -440,7 +440,7 @@ explain: Compare the constraints in `docker service inspect` with the labels in 
 
 An **engine label** is set in a node's own Docker Engine, in `daemon.json` or with `dockerd --label`, and the node reports it to the managers. node3 gets one:
 
-```console
+```console runnable
 $ ssh -n node3 'cat > /etc/docker/daemon.json <<EOF
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -474,7 +474,7 @@ Any machine that joins the swarm can claim any engine label. Use node labels for
 
 A constraint says where tasks **may** run. A **placement preference** says how to divide them: `--placement-pref spread=node.labels.zone` splits the tasks evenly over the **values** of the label, then over the nodes inside each value. node1 and node2 are in zone `a`, node3 alone in zone `b`:
 
-```console
+```console runnable
 $ docker service create --detach=false -q --name zoned --replicas 4 --placement-pref spread=node.labels.zone busybox sleep infinity >/dev/null; docker service ps -f desired-state=running --format '{{.Node}}' zoned | sort | uniq -c; docker service inspect -f '{{json .Spec.TaskTemplate.Placement}}' zoned
       1 node1
       1 node2
@@ -512,7 +512,7 @@ The preferences build a tree of node groups (from the source, swarmkit `manager/
 
 A preference never leaves a task pending. It only orders the nodes the filters let through, and the filters still apply:
 
-```console
+```console runnable
 $ docker service update --detach=false -q --replicas 6 --replicas-max-per-node 2 zoned >/dev/null; docker service ps -f desired-state=running --format '{{.Node}}' zoned | sort | uniq -c
       2 node1
       2 node2
@@ -524,7 +524,7 @@ $ docker service update --detach=false -q --replicas 6 --replicas-max-per-node 2
 
 Change placement on a running service:
 
-```console
+```console runnable
 $ docker service update --detach=false -q --constraint-add node.role==worker --placement-pref-rm spread=node.labels.zone --replicas-max-per-node 0 zoned >/dev/null; docker service ps -f desired-state=running --format '{{.Node}}' zoned | sort | uniq -c; docker service inspect -f '{{json .Spec.TaskTemplate.Placement.Constraints}} {{json .Spec.TaskTemplate.Placement.Preferences}} {{.Spec.TaskTemplate.Placement.MaxReplicas}}' zoned; docker service rm zoned >/dev/null
       3 node2
       3 node3
@@ -541,7 +541,7 @@ $ docker service update --detach=false -q --constraint-add node.role==worker --p
 
 Take `zone` off node2:
 
-```console
+```console runnable
 $ docker node update --label-rm zone node2 >/dev/null; docker service create --detach=false -q --name nolabel --replicas 6 --placement-pref spread=node.labels.zone busybox sleep infinity >/dev/null; docker service ps -f desired-state=running --format '{{.Node}}' nolabel | sort | uniq -c; docker service rm nolabel >/dev/null; docker node update --label-add zone=a node2 >/dev/null
       2 node1
       2 node2
@@ -556,7 +556,7 @@ $ docker node update --label-rm zone node2 >/dev/null; docker service create --d
 
 `zone` back on node2, and a `rack` label on each node:
 
-```console
+```console runnable
 $ docker node update --label-add rack=r1 node1 >/dev/null; docker node update --label-add rack=r2 node2 >/dev/null; docker node update --label-add rack=r3 node3 >/dev/null; docker service create --detach=false -q --name two --replicas 8 --placement-pref spread=node.labels.zone --placement-pref spread=node.labels.rack busybox sleep infinity >/dev/null; docker service ps -f desired-state=running --format '{{.Node}}' two | sort | uniq -c; docker service rm two >/dev/null
       2 node1
       2 node2
@@ -569,7 +569,7 @@ $ docker node update --label-add rack=r1 node1 >/dev/null; docker node update --
 
 ### What the CLI checks
 
-```console
+```console runnable
 $ docker service create -d --name p --placement-pref pack=node.labels.zone busybox sleep infinity; docker service create -d --name p --placement-pref node.labels.zone busybox sleep infinity; docker service create -d -q --name p --placement-pref spread=node.hostname --placement-pref spread=whatever busybox sleep infinity >/dev/null && docker service inspect -f '{{json .Spec.TaskTemplate.Placement.Preferences}}' p; docker service rm p >/dev/null
 invalid argument "pack=node.labels.zone" for "--placement-pref" flag: unsupported placement preference pack (only spread is supported)
 
@@ -631,7 +631,7 @@ explain: The six tasks are split evenly over the two zones, three each. node1 is
 
 `--replicas-max-per-node` caps how many tasks of the service one node may run:
 
-```console
+```console runnable
 $ docker service create -d -q --name capped --replicas 4 --replicas-max-per-node 1 busybox sleep infinity >/dev/null; sleep 5; docker service ls --filter name=capped --format '{{.Name}} {{.Replicas}}'; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' capped; docker service scale -d capped=3 >/dev/null; sleep 2; docker service ls --filter name=capped --format '{{.Name}} {{.Replicas}}'; docker service rm capped >/dev/null
 capped 3/4 (max 1 per node)
 capped.1 node3 Running 4 seconds ago |
@@ -665,7 +665,7 @@ The docs pair it with a preference:
 
 A **reservation** is what a task needs: the scheduler places it only on a node that still has that much CPU or memory unreserved, and the task holds it for as long as it runs. A **limit** caps what the container may use, enforced by the kernel on the node ([[configuring-containers]]), and the scheduler ignores it.
 
-```console
+```console runnable
 $ docker service create -d -q --name big --replicas 4 --reserve-memory 1G busybox sleep infinity >/dev/null; sleep 5; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' big; docker service inspect -f '{{json .Spec.TaskTemplate.Resources}}' big
 big.1 node3 Running 4 seconds ago |
 big.2 node1 Running 4 seconds ago |
@@ -704,7 +704,7 @@ func (f *ResourceFilter) Check(n *NodeInfo) bool {
 
 - **`n.AvailableResources`**: the node's CPUs and memory **minus** the reservations of the tasks already on it. What the containers actually use never enters.
 
-```console
+```console runnable
 $ docker service create -d -q --name more --reserve-memory 512M busybox sleep infinity >/dev/null; docker service create -d -q --name cpus --reserve-cpu 5 busybox sleep infinity >/dev/null; docker service create -d -q --name limited --limit-memory 64G busybox sleep infinity >/dev/null; sleep 5; for s in more cpus limited; do docker service ps --no-trunc --format "$s {{.Node}} {{.CurrentState}} | {{.Error}}" $s; done; docker service rm more cpus limited >/dev/null
 more node1 Running 6 seconds ago |
 cpus  Pending 5 seconds ago | "no suitable node (insufficient resources on 3 nodes)"
@@ -717,7 +717,7 @@ limited node2 Running 4 seconds ago |
 
 A reservation is held until the task's container has stopped. Remove `big` and start the same reservation again right away:
 
-```console
+```console runnable
 $ docker service rm big >/dev/null; docker service create -d -q --name big2 --replicas 3 --reserve-memory 1G busybox sleep infinity >/dev/null; sleep 3; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' big2; ssh -n node1 "docker ps -a --format '{{.Names}} {{.Status}}'" | sed 's/\.[a-z0-9]* / /'; docker inspect -f '{{json .Config.Cmd}} {{.Config.StopSignal}}' busybox; sleep 12; ssh -n node1 "docker ps -a --format '{{.Names}} {{.Status}}'" | sed 's/\.[a-z0-9]* / /'; docker service ps --no-trunc -f desired-state=running --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' big2; docker service rm big2 >/dev/null
 big2.1  Pending 2 seconds ago | "no suitable node (insufficient resources on 3 nodes)"
 big2.2  Pending 2 seconds ago | "no suitable node (insufficient resources on 3 nodes)"
@@ -738,7 +738,7 @@ big2.3 node1 Running 4 seconds ago |
 
 `both` reserves 1500 MiB on each zone `a` node, then `filler` wants 1 GiB on node2:
 
-```console
+```console runnable
 $ docker service create -d -q --name both --replicas 2 --constraint node.labels.zone==a --reserve-memory 1500M busybox sleep infinity >/dev/null; sleep 3; docker service create -d -q --name filler --constraint node.hostname==node2 --reserve-memory 1G busybox sleep infinity >/dev/null; sleep 4; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' both filler; docker service rm both filler >/dev/null
 both.1 node1 Running 7 seconds ago |
 both.2 node2 Running 7 seconds ago |
@@ -794,7 +794,7 @@ The docs call reserving and limiting the same amount **conservative**, and reser
 `--limit-pids` stands alone: there is no reserving a number of processes. All three limits on one
 service, followed all the way down to the cgroup that enforces them:
 
-```console
+```console runnable
 $ docker service create --name lim --replicas 1 --limit-cpu 0.5 --limit-pids 100 --limit-memory 64M busybox:1.36 sleep 600
 $ docker service inspect lim -f '{{json .Spec.TaskTemplate.Resources.Limits}}'
 {"NanoCPUs":500000000,"MemoryBytes":67108864,"Pids":100}
@@ -820,7 +820,7 @@ The task scheduled and ran, because all three are upper bounds rather than needs
 rather than storing a zero. A **negative** value is accepted too, stored as given, and quietly
 produces no limit at all:
 
-```console
+```console runnable
 $ docker service update --limit-pids 0 lim >/dev/null; docker service inspect lim -f '{{json .Spec.TaskTemplate.Resources.Limits}}'
 {}
 $ docker service update --limit-pids -5 lim >/dev/null; echo "exit=$?"
@@ -842,7 +842,7 @@ unlimited - worth knowing before a `--limit-pids` is trusted to be holding anyth
 
 Only a value the CLI cannot parse is refused, and that happens before the daemon is involved:
 
-```console
+```console runnable
 $ docker service update --limit-cpu abc lim; echo "exit=$?"
 invalid argument "abc" for "--limit-cpu" flag: failed to parse abc as a rational number
 exit=125
@@ -854,7 +854,7 @@ Exit **125** is the CLI rejecting its own arguments, as against the daemon's exi
 
 Two filters come from the service itself rather than from flags about placement:
 
-```console
+```console runnable
 $ docker service create -d -q --name hostport --replicas 4 --publish mode=host,published=8090,target=80 nginx:alpine >/dev/null; sleep 6; docker service ps --no-trunc -f desired-state=running --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' hostport; docker service rm hostport >/dev/null
 hostport.1 node3 Running 5 seconds ago |
 hostport.2 node1 Running 5 seconds ago |
@@ -865,7 +865,7 @@ hostport.4 node2 Running 5 seconds ago |
 - **`--publish mode=host,published=8090,target=80`**: host mode binds port 8090 on the node running the task, with no routing mesh ([[swarm-fundamentals]]).
 - **`hostport.3  Pending … "no suitable node (host-mode port already in use on 3 nodes)"`**: four tasks, three nodes, one port 8090 each. The fourth waits.
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -H 'Content-Type: application/json' -d '{"Name":"amd","TaskTemplate":{"ContainerSpec":{"Image":"busybox","Command":["sleep","infinity"]},"Placement":{"Platforms":[{"Architecture":"amd64","OS":"linux"}]}}}' http://localhost/services/create; echo; sleep 4; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' amd; docker service rm amd >/dev/null; docker service create -d -q --name nores --no-resolve-image busybox sleep infinity >/dev/null; docker service inspect -f '{{json .Spec.TaskTemplate.Placement}} {{.Spec.TaskTemplate.ContainerSpec.Image}}' nores; docker service rm nores >/dev/null
 {"ID":"msw2b1lgasg6o2b9hf2nisarz","Warnings":null}
 
@@ -909,7 +909,7 @@ func (f *PlatformFilter) platformEqual(imgPlatform, nodePlatform api.Platform) b
 
 A node can advertise resources of its own, such as GPUs or disks, in `daemon.json`. node2 gets two `SSD` units and two named `GPU`s:
 
-```console
+```console runnable
 $ ssh -n node2 'cat > /etc/docker/daemon.json <<EOF
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -927,7 +927,7 @@ sandbox-dockerd restart >/dev/null'; for i in $(seq 60); do docker node inspect 
 
 The daemon flag is `--node-generic-resource`; the docs' text calls it `--node-generic-resources`, which is the `daemon.json` key.
 
-```console
+```console runnable
 $ docker service create -d -q --name ssd --replicas 3 --generic-resource SSD=1 busybox sleep infinity >/dev/null; sleep 6; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' ssd; docker service rm ssd >/dev/null; sleep 2
 ssd.1  Pending 5 seconds ago | "no suitable node (insufficient resources on 3 nodes)"
 ssd.2 node2 Running 5 seconds ago |
@@ -940,7 +940,7 @@ ssd.3 node2 Running 5 seconds ago |
 
 A service asks for a **number** of a named resource, and each task is given particular ones:
 
-```console
+```console runnable
 $ docker service create -d -q --name gpu --replicas 2 --generic-resource GPU=1 busybox sleep infinity >/dev/null; sleep 6; docker service ps --format '{{.Name}} {{.Node}} {{.CurrentState}}' gpu; docker service inspect -f '{{json .Spec.TaskTemplate.Resources.Reservations}}' gpu; ssh -n node2 'for c in $(docker ps -q -f label=com.docker.swarm.service.name=gpu); do docker exec $c env | grep DOCKER_RESOURCE; done'; for t in $(docker service ps -q gpu); do docker inspect -f '{{json .GenericResources}}' $t; done; docker service rm gpu >/dev/null
 gpu.1 node2 Running 5 seconds ago
 gpu.2 node2 Running 5 seconds ago
@@ -979,7 +979,7 @@ func EnvFormat(res []*api.GenericResource, prefix string) []string {
 
 - **`strings.ToUpper(prefix + "_" + k)`**: `DOCKER_RESOURCE_` and the kind in capitals; several items of one kind are joined with commas.
 
-```console
+```console runnable
 $ docker service create -d --name bad --generic-resource 'GPU=two' busybox sleep infinity; docker service create -d --name bad --generic-resource 'GPU' busybox sleep infinity 2>&1 | head -1
 invalid generic-resource request `GPU=two`, Named Generic Resources is not supported for service create or update
 invalid argument "GPU" for "--generic-resource" flag: invalid generic-resource format `GPU` expected `name=value`
@@ -1022,7 +1022,7 @@ Advertising a GPU does not make it reachable in the container. That still needs 
 
 The same settings live under `deploy` in a Compose file ([[swarm-fundamentals]]):
 
-```console
+```console runnable
 $ mkdir -p /root/lab/place && cd /root/lab/place && cat > place.yaml <<'EOF'
 services:
   web:
@@ -1062,7 +1062,7 @@ place_web.4 node2
 - **`["node.labels.zone == a"]`**: the constraint is stored as written, spaces included.
 - **`"NanoCPUs":500000000`**, **`"MemoryBytes":134217728`**: half a CPU and 128 MiB of limit; **`250000000`** and **`67108864`**: a quarter CPU and 64 MiB reserved.
 
-```console
+```console runnable
 $ cd /root/lab/place && docker node inspect -f '{{.Description.Hostname}} {{json .Spec.Labels}}' node1 node2 node3; docker stack rm place; for n in node1 node2 node3; do docker node update --label-rm zone --label-rm rack $n >/dev/null; done; docker node update --label-rm disk --label-rm gpu node3 >/dev/null; docker node inspect -f '{{.Description.Hostname}} {{json .Spec.Labels}}' node1 node2 node3; rm -rf /root/lab/place
 node1 {"rack":"r1","zone":"a"}
 node2 {"rack":"r2","zone":"a"}

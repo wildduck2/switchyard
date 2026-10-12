@@ -70,7 +70,7 @@ services:
       - .:/app
 ```
 
-```console
+```console runnable
 $ docker compose up -d --build
 …
 $ docker compose logs --no-log-prefix app
@@ -112,7 +112,7 @@ A second mount, deeper in the tree, puts the image's folder back:
 
 `/app/node_modules` with no source is an **anonymous volume**. A new, empty volume is filled with what the image has at that path, the copy-up from [[storage]], and mounted over the bind mount's subfolder:
 
-```console
+```console runnable
 $ docker compose up -d
 …
 $ curl localhost:3000
@@ -133,7 +133,7 @@ volume 75cf877b6d92469f01962c32645a4d9bcf128fc18163f1da01aea6b1d7d3a983 /var/lib
 
 Edit the code on the host, and the server restarts by itself:
 
-```console
+```console runnable
 $ sed -i 's/const msg = "v1"/const msg = "v2"/' server.js
 $ curl localhost:3000
 v2: greeting from the image
@@ -145,7 +145,7 @@ listening v2
 
 One side effect: to mount the volume at `/app/node_modules`, Docker created that folder in the bind-mounted source, on the host, empty and owned by root:
 
-```console
+```console runnable
 $ ls -la /root/lr | grep node_modules
 drwxr-xr-x    2 root     root          4096 Sep 28 21:49 node_modules
 $ ls -A /root/lr/node_modules | wc -l
@@ -158,7 +158,7 @@ Add it to `.gitignore` if your project does not already ignore it.
 
 Now change what the image installs, the greeting in the Dockerfile, and rebuild:
 
-```console
+```console runnable
 $ sed -i 's/greeting from the image/greeting from the NEW image/' Dockerfile
 $ docker compose up -d --build
 …
@@ -176,7 +176,7 @@ The image changed, the container was recreated, and the app still gets the **old
 
 `--renew-anon-volumes`, or `-V`, creates new anonymous volumes instead:
 
-```console
+```console runnable
 $ docker compose up -d --renew-anon-volumes
 …
 $ curl localhost:3000
@@ -191,7 +191,7 @@ $ docker volume ls -q
 
 (A volume of another project on the node is left out of both listings.) The old volume is not deleted; nothing uses it now. `docker compose down -v` removes the anonymous volumes of the project's current containers, and only those:
 
-```console
+```console runnable
 $ docker compose down -v
  Container lr-app-1 Stopping
  Container lr-app-1 Stopped
@@ -255,7 +255,7 @@ services:
 
 In a real Node project the `rebuild` rule watches `package.json`, and `node_modules` goes in `ignore` of the sync rule. Start the project, then watch it in the background, as [[compose-in-depth]] showed:
 
-```console
+```console runnable
 $ docker compose up -d --build
 …
 $ docker compose watch --no-up > watch.log 2>&1 &
@@ -275,7 +275,7 @@ listening v2
 
 The edit reached the app within a second (a loop polled `curl` until it saw `v2`, timed with `date`). Watch copied the file into the container, and `node --watch` noticed the copy as it noticed the mount before. Then a change to the Dockerfile:
 
-```console
+```console runnable
 $ sed -i 's/greeting from the NEW image/greeting after a rebuild/' Dockerfile
 $ curl localhost:3000
 v2: greeting after a rebuild
@@ -331,7 +331,7 @@ for d in sys.argv[1:]:
     print(f'{d:10} write 5000 files {a:5.2f}s  stat 5000 {b:5.2f}s  delete {c:5.2f}s')
 ```
 
-```console
+```console runnable
 $ docker volume create lr-perf >/dev/null
 $ docker run --rm --mount type=bind,source="$PWD",target=/bind --mount type=volume,source=lr-perf,target=/vol --entrypoint python3 IMAGE /bind/perf.py /bind /vol /tmp
 /bind      write 5000 files  0.95s  stat 5000  0.22s  delete  0.44s

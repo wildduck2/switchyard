@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { demux, streamDemux } from "../docker"
+import { demux, imageRef, pullParams, refName, streamDemux } from "../docker"
 
 /** one of Docker's stream frames: 1 byte stream type, 3 zero, 4 bytes big-endian length */
 function frame(type: 1 | 2, text: string): Buffer {
@@ -59,5 +59,23 @@ describe("streamDemux", () => {
     const whole = demux(buf)
     const streamed = streamDemux()
     expect(streamed.push(buf)).toEqual([...whole.stdout.trim().split("\n"), ...whole.stderr.trim().split("\n")].filter(Boolean))
+  })
+})
+
+describe("image references", () => {
+  test("pull a digest by the digest, and a tag by the tag", () => {
+    expect(pullParams("ubuntu:26.04@sha256:abc")).toEqual({ fromImage: "ubuntu", tag: "sha256:abc" })
+    expect(pullParams("docker:dind")).toEqual({ fromImage: "docker", tag: "dind" })
+    expect(pullParams("ghcr.io/distribution/distribution:3")).toEqual({ fromImage: "ghcr.io/distribution/distribution", tag: "3" })
+    expect(pullParams("registry:5000/x")).toEqual({ fromImage: "registry:5000/x", tag: "latest" })
+  })
+  test("find an image pinned by digest by its digest alone", () => {
+    expect(imageRef("ubuntu:26.04@sha256:abc")).toBe("ubuntu@sha256:abc")
+    expect(imageRef("registry:5000/ubuntu:26.04@sha256:abc")).toBe("registry:5000/ubuntu@sha256:abc")
+    expect(imageRef("docker:dind")).toBe("docker:dind")
+  })
+  test("name an image in the log without its digest", () => {
+    expect(refName("ubuntu:26.04@sha256:abc")).toBe("ubuntu:26.04")
+    expect(refName("docker:dind")).toBe("docker:dind")
   })
 })

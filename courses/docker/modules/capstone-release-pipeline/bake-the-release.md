@@ -197,7 +197,7 @@ It lives in `/root/lab/release`, outside `app/`, and Bake reads `docker-bake.hcl
 
 `--print` shows the result of reading the file, variables and inheritance included, and builds nothing:
 
-```console
+```console runnable
 $ cd /root/lab/release
 $ docker buildx bake --print
 #1 [internal] load local bake definitions
@@ -254,14 +254,14 @@ $ docker buildx bake --print
 
 With `VERSION=2` in the environment, the tag, the argument and the label follow:
 
-```console
+```console runnable
 $ VERSION=2 docker buildx bake --print 2>/dev/null | jq -c '.target.status | {tags, args, labels}'
 {"tags":["127.0.0.1:5000/status:2"],"args":{"VERSION":"2"},"labels":{"org.opencontainers.image.title":"status","org.opencontainers.image.version":"2"}}
 ```
 
 And `broken` has both arguments:
 
-```console
+```console runnable
 $ docker buildx bake --print broken 2>/dev/null | jq -c '.target.broken | {context, platforms, args}'
 {"context":"app","platforms":["linux/amd64","linux/arm64"],"args":{"HEALTHY":"false","VERSION":"1"}}
 ```
@@ -281,7 +281,7 @@ explain: "The variable comes from the environment, and the target name picks `br
 
 The sandbox's default builder uses the `docker` driver with the containerd image store, which builds several platforms and attaches attestations with no extra builder:
 
-```console
+```console runnable
 $ docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker
@@ -290,7 +290,7 @@ default*      docker
 
 `PLATFORMS` lists what the builder can run, natively or with an emulator. Thanks to the cross-compiling build stage, this build needs no emulator at all.
 
-```console
+```console runnable
 $ docker buildx bake --metadata-file meta.json
 …
 #12 [linux/arm64->amd64 build 4/4] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64     go build -trimpath -ldflags "-s -w -X main.version=1 -X main.healthy=true" -o /status .
@@ -349,7 +349,7 @@ The whole build took 17 seconds, and you can read each part of it:
 
 `--metadata-file meta.json` writes what the build produced, with one key per target:
 
-```console
+```console runnable
 $ jq -c '.status | keys' meta.json
 ["buildx.build.provenance/linux/amd64","buildx.build.provenance/linux/arm64","buildx.build.ref","containerimage.descriptor","containerimage.digest","image.name"]
 $ jq '.status | {"containerimage.digest", "image.name", "containerimage.descriptor"}' meta.json
@@ -374,7 +374,7 @@ A script reads the digest with `jq -r '.status["containerimage.digest"]' meta.js
 
 ### The index
 
-```console
+```console runnable
 $ docker buildx imagetools inspect 127.0.0.1:5000/status:1
 Name:      127.0.0.1:5000/status:1
 MediaType: application/vnd.oci.image.index.v1+json
@@ -414,7 +414,7 @@ imagetools reads all of this from the registry without pulling anything.
 
 `crane` reads one platform's manifest and config from the registry:
 
-```console
+```console runnable
 $ crane manifest 127.0.0.1:5000/status:1 --platform linux/amd64 | jq .
 {
   "schemaVersion": 2,
@@ -436,7 +436,7 @@ $ crane manifest 127.0.0.1:5000/status:1 --platform linux/amd64 | jq .
 
 One layer of 2.7 MB compressed: the binary and nothing else. `FROM scratch` adds no layer, and `USER`, `EXPOSE`, `HEALTHCHECK` and `ENTRYPOINT` only change the config.
 
-```console
+```console runnable
 $ crane config 127.0.0.1:5000/status:1 --platform linux/amd64 | jq .config
 {
   "User": "65532:65532",
@@ -476,7 +476,7 @@ $ crane config 127.0.0.1:5000/status:1 --platform linux/amd64 | jq .config
 
 ### The SBOM
 
-```console
+```console runnable
 $ docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .SBOM}}' | jq -c '."linux/arm64".SPDX | {spdxVersion, name, creators: .creationInfo.creators, files: (.files | length)}'
 {"spdxVersion":"SPDX-2.3","name":"sbom","creators":["Organization: Anchore, Inc","Tool: syft-v1.51.0","Tool: buildkit-v0.33.0"],"files":1}
 $ docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .SBOM}}' | jq -r '."linux/arm64".SPDX.packages[] | [.name, (.versionInfo // ""), .SPDXID] | @tsv'
@@ -494,7 +494,7 @@ sbom		SPDXRef-DocumentRoot-Directory-sbom
 
 ### The provenance
 
-```console
+```console runnable
 $ docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Provenance}}' | jq '."linux/amd64".SLSA | {buildType: .buildDefinition.buildType, dependencies: [.buildDefinition.resolvedDependencies[] | {uri, sha256: .digest.sha256}], args: .buildDefinition.externalParameters.request.args, metadata: (.runDetails.metadata | del(.buildkit_metadata))}'
 {
   "buildType": "https://github.com/moby/buildkit/blob/master/docs/attestations/slsa-definitions.md",
@@ -533,7 +533,7 @@ $ docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Pro
 
 `mode=max` adds `buildkit_metadata`, the part removed above:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Provenance}}' | jq -c '."linux/amd64".SLSA.runDetails.metadata.buildkit_metadata | {source: (.source.infos[0] | {filename, language}), layers: (.layers | keys)}'
 {"source":{"filename":"Dockerfile","language":"Dockerfile"},"layers":["step0:0","step5:0"]}
 ```
@@ -571,7 +571,7 @@ explain: "`ARG BUILDKIT_SBOM_SCAN_STAGE=true` in the build stage would add it. T
 
 Before anything signs or deploys it, the release should start, be healthy and answer:
 
-```console
+```console runnable
 $ docker run -d --rm --pull always --name status-check -p 127.0.0.1:18090:8080 127.0.0.1:5000/status:1
 1: Pulling from status
 aafbf43278fa: Pulling fs layer
@@ -602,7 +602,7 @@ $ docker inspect status-check --format '{{json .State.Health}}' | jq -c '{Status
 
 A stop sends SIGTERM, and the handler shuts the server down at once, without waiting for the 10-second timeout of `docker stop`:
 
-```console
+```console runnable
 $ docker stop status-check
 status-check
 ```

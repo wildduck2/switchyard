@@ -38,7 +38,7 @@ resources:
 
 ## A registry of your own
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3 >/dev/null && sleep 1 && curl -s -i localhost:5000/v2/ | tr -d '\r' | grep -E '^(HTTP|Docker-Distribution|Content-Length)|^\{'
 HTTP/1.1 200 OK
 Content-Length: 2
@@ -50,14 +50,14 @@ Docker-Distribution-Api-Version: registry/2.0
 
 ## Tag for the registry, then push
 
-```console
+```console runnable
 $ cd /root/lab/tp && docker build -q -t learn/app:1 . >/dev/null && docker image inspect -f {{.RepoTags}} learn/app:1
 [learn/app:1]
 ```
 
 `learn/app:1` is a local build. Pushed as it is, the name means `docker.io/learn/app`: Docker Hub. To go to `localhost:5000`, the image needs a name that starts with it:
 
-```console
+```console runnable
 $ docker tag learn/app:1 localhost:5000/learn/app:1 && docker push localhost:5000/learn/app:1
 The push refers to repository [localhost:5000/learn/app]
 015c1589d5f1: Pushed
@@ -77,7 +77,7 @@ The push refers to repository [localhost:5000/learn/app]
 
 ### Reading the registry with its API
 
-```console
+```console runnable
 $ curl -s localhost:5000/v2/_catalog; curl -s localhost:5000/v2/learn/app/tags/list
 {"repositories":["learn/app"]}
 {"name":"learn/app","tags":["1"]}
@@ -86,7 +86,7 @@ $ curl -s localhost:5000/v2/_catalog; curl -s localhost:5000/v2/learn/app/tags/l
 - **`/v2/_catalog`**: every repository in the registry: `learn/app`.
 - **`/v2/learn/app/tags/list`**: the tags of one repository: `1`.
 
-```console
+```console runnable
 $ curl -s -I -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/learn/app/manifests/1 | tr -d '\r' | grep -E '^(HTTP|Content-Type|Content-Length|Docker-Content-Digest)'
 HTTP/1.1 200 OK
 Content-Length: 855
@@ -100,7 +100,7 @@ Docker-Content-Digest: sha256:a7b105ee8ae5a55ef222c1f1fd729a43f6f3b183ebe1fa9edf
 - **`Content-Length`**: 855, the `size` from the push.
 - **`Docker-Content-Digest`**: `sha256:a7b105ee…`, the digest from the push. The registry computed it from the bytes it stored.
 
-```console
+```console runnable
 $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/learn/app/manifests/1 | jq -c '.mediaType, (.manifests[] | {platform, digest: .digest[0:19], type: .annotations["vnd.docker.reference.type"]})'
 "application/vnd.oci.image.index.v1+json"
 {"platform":{"architecture":"arm64","os":"linux"},"digest":"sha256:17695462b80b","type":null}
@@ -109,7 +109,7 @@ $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2
 
 The index itself: the `arm64` image manifest, and an `attestation-manifest` for platform `unknown/unknown`. A push sends the provenance attestation BuildKit attached to the build (*Image provenance and scanning basics* in [[security]]).
 
-```console
+```console runnable
 $ M=$(curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/learn/app/manifests/1 | jq -r '.manifests[0].digest'); curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/app/manifests/$M | jq -c '(.config | {mediaType, digest: .digest[0:19], size}), (.layers[] | {mediaType, digest: .digest[0:19], size})'
 {"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:d1c0ddb3b8f5","size":995}
 {"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sha256:16fc4f52163f","size":4123084}
@@ -118,7 +118,7 @@ $ M=$(curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:500
 
 The arm64 manifest, fetched by its digest: a config of 995 bytes and two layers: `16fc4f52163f`, alpine (4,123,084 bytes), and `54f87802de95`, the `RUN echo v1` layer (107 bytes).
 
-```console
+```console runnable
 $ M=$(curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:5000/v2/learn/app/manifests/1 | jq -r '.manifests[0].digest'); C=$(curl -s -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/app/manifests/$M | jq -r '.config.digest'); curl -s localhost:5000/v2/learn/app/blobs/$C | jq -c '{architecture, os, config: {Cmd: .config.Cmd}, history: [.history[].created_by]}'
 {"architecture":"arm64","os":"linux","config":{"Cmd":["cat","/version"]},"history":["ADD alpine-minirootfs-3.22.6-aarch64.tar.gz / # buildkit","CMD [\"/bin/sh\"]","RUN /bin/sh -c echo v1 > /version # buildkit","CMD [\"cat\" \"/version\"]"]}
 ```
@@ -129,7 +129,7 @@ $ M=$(curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' localhost:500
 
 The same build again, pushed to a fresh registry, with each pushed blob matched to the objects the index points to:
 
-```console
+```console runnable
 $ docker push localhost:5000/learn/app:1
 The push refers to repository [localhost:5000/learn/app]
 16fc4f52163f: Pushed
@@ -139,7 +139,7 @@ The push refers to repository [localhost:5000/learn/app]
 1: digest: sha256:8b18a50daea31ac2f06d013d9d84dab9b481a331c2bd341a3a4b72b948a7eb0e size: 855
 ```
 
-```console
+```console runnable
 $ R=localhost:5000/v2/learn/app; A='Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json'; for M in $(curl -s -H "$A" $R/manifests/1 | jq -r '.manifests[].digest'); do echo "manifest $(echo $M | cut -c8-19):"; curl -s -H "$A" $R/manifests/$M | jq -r '"  config " + .config.digest[7:19] + " " + .config.mediaType, (.layers[] | "  layer  " + .digest[7:19] + " " + .mediaType)'; done
 manifest 17695462b80b:
   config d1c0ddb3b8f5 application/vnd.oci.image.config.v1+json
@@ -156,7 +156,7 @@ manifest 4e15789c2212:
 
 The image config `d1c0ddb3b8f5`, the two manifests and the index have no line of their own, but they were sent: the registry serves each of them in the captures above.
 
-```console
+```console runnable
 $ docker tag localhost:5000/learn/app:1 localhost:5000/learn/app:again && docker push localhost:5000/learn/app:again
 The push refers to repository [localhost:5000/learn/app]
 97bfc6140ba9: Already exists
@@ -168,7 +168,7 @@ again: digest: sha256:8b18a50daea31ac2f06d013d9d84dab9b481a331c2bd341a3a4b72b948
 
 The same image under another tag: every blob is `Already exists` or `Layer already exists` in the repository, so nothing is uploaded. Only the new tag is written, with the **same digest**.
 
-```console
+```console runnable
 $ docker tag localhost:5000/learn/app:1 localhost:5000/other/copy:1 && docker push localhost:5000/other/copy:1
 The push refers to repository [localhost:5000/other/copy]
 44136fa355b3: Mounted from learn/app
@@ -180,7 +180,7 @@ The push refers to repository [localhost:5000/other/copy]
 
 Another repository on the same registry: `Mounted from learn/app`. The client asks the registry to link the blobs it already has into `other/copy` instead of uploading them again: a **cross-repository mount**. The digest is the same once more: same content, same digest, whatever the name.
 
-```console
+```console runnable
 $ docker image ls --tree localhost:5000/learn/app:1
 IMAGE                        ID             DISK USAGE   CONTENT SIZE   EXTRA
 localhost:5000/learn/app:1   8b18a50daea3       13.3MB         4.13MB
@@ -191,7 +191,7 @@ localhost:5000/learn/app:1   8b18a50daea3       13.3MB         4.13MB
 
 ## Several tags, moving tags, pulling back
 
-```console
+```console runnable
 $ docker tag learn/app:1 localhost:5000/learn/app:latest && docker tag learn/app:1 localhost:5000/learn/app:1.0 && docker push -q --all-tags localhost:5000/learn/app; curl -s localhost:5000/v2/learn/app/tags/list
 localhost:5000/learn/app
 {"name":"learn/app","tags":["1","1.0","latest"]}
@@ -199,7 +199,7 @@ localhost:5000/learn/app
 
 `--all-tags` (`-a`) "push all tags of an image to the repository" (from the docs): every local tag of `localhost:5000/learn/app`, here `1`, `1.0` and `latest`. `-q` (`--quiet`) prints only the repository name. The registry now has three tags.
 
-```console
+```console runnable
 $ cd /root/lab/tp && sed -i 's/v1/v2/' Dockerfile && docker build -q -t localhost:5000/learn/app:1 . >/dev/null && docker push -q localhost:5000/learn/app:1 && docker rmi localhost:5000/learn/app:1 learn/app:1 >/dev/null; docker run --rm localhost:5000/learn/app:1
 localhost:5000/learn/app:1
 Unable to find image 'localhost:5000/learn/app:1' locally
@@ -216,7 +216,7 @@ v2
 
 The `Dockerfile` now says `v2`; the build is tagged `localhost:5000/learn/app:1` and pushed, which **moves** tag `1` in the registry to the new build. Then both local names are removed, and `docker run` pulls tag `1` back from the registry and prints `v2`. Most of the content was still on disk from the build a moment ago, so the pull lists it as `Already exists`.
 
-```console
+```console runnable
 $ docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}' | grep localhost:5000 | cut -c1-60
 localhost:5000/learn/app:1 sha256:6600646888e10c7d86a0a9cad0
 localhost:5000/learn/app:1.0 sha256:a7b105ee8ae5a55ef222c1f1
@@ -225,7 +225,7 @@ localhost:5000/learn/app:latest sha256:a7b105ee8ae5a55ef222c
 
 Locally: tag `1` has the new digest; `1.0` and `latest` still point to the v1 build. Tags move one at a time: pushing `:1` didn't touch `:latest`. If `latest` should follow, push it too.
 
-```console
+```console runnable
 $ docker pull localhost:5000/learn/app:1.0 && docker run --rm localhost:5000/learn/app:1.0
 1.0: Pulling from learn/app
 Digest: sha256:a7b105ee8ae5a55ef222c1f1fd729a43f6f3b183ebe1fa9edf2c10e2c86b21b4
@@ -274,7 +274,7 @@ explain: Each tag is moved by pushing that tag. `latest` has no special meaning 
 
 ## Errors
 
-```console
+```console runnable
 $ docker pull localhost:5000/learn/nothere:1; docker pull localhost:5000/learn/app:9
 Error response from daemon: failed to resolve reference "localhost:5000/learn/nothere:1": localhost:5000/learn/nothere:1: not found
 Error response from daemon: failed to resolve reference "localhost:5000/learn/app:9": localhost:5000/learn/app:9: not found
@@ -282,7 +282,7 @@ Error response from daemon: failed to resolve reference "localhost:5000/learn/ap
 
 A repository that doesn't exist and a tag that doesn't exist look the same: `not found`.
 
-```console
+```console runnable
 $ docker push localhost:5000/learn/none:1; echo "exit $?"
 The push refers to repository [localhost:5000/learn/none]
 tag does not exist: localhost:5000/learn/none:1
@@ -295,14 +295,14 @@ Pushing a name that isn't on this machine: `tag does not exist`, exit 1. `docker
 
 `registry:3` speaks plain HTTP. Docker uses HTTPS for every registry, with two exceptions:
 
-```console
+```console runnable
 $ IP=$(hostname -i | cut -d' ' -f1); docker tag alpine:3.22 $IP:5000/learn/alpine:1 && docker push $IP:5000/learn/alpine:1 2>&1 | tail -1 | sed "s/$IP/<node-ip>/g"; docker rmi $IP:5000/learn/alpine:1 >/dev/null
 failed to do request: Head "https://<node-ip>:5000/v2/learn/alpine/blobs/sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306": http: server gave HTTP response to HTTPS client
 ```
 
 The node's own IP address instead of `localhost` (`sed` replaced it with `<node-ip>`): Docker tried `https://`, and the registry answered in HTTP: `http: server gave HTTP response to HTTPS client`. The same registry, the same port.
 
-```console
+```console runnable
 $ docker info -f '{{json .RegistryConfig.InsecureRegistryCIDRs}}{{println}}{{json .RegistryConfig.IndexConfigs}}' | sed 's/,"mirror:5000":{[^}]*}//'
 ["::1/128","127.0.0.0/8"]
 {"docker.io":{"Name":"docker.io","Mirrors":["http://mirror:5000/"],"Secure":true,"Official":true}}
@@ -319,14 +319,14 @@ To allow plain HTTP for another address, add it to `insecure-registries` in the 
 
 `--platform` "push a platform-specific manifest as a single-platform image to the registry. Image index won't be pushed, meaning that other manifests, including attestations won't be preserved" (from the docs).
 
-```console
+```console runnable
 $ docker push --platform linux/amd64 localhost:5000/learn/app:1.0 2>&1 | tail -1
 image with reference localhost:5000/learn/app:1.0 was found but does not provide the specified platform (linux/amd64)
 ```
 
 `learn/app:1.0` has content for arm64 only: an amd64 push fails, `does not provide the specified platform`.
 
-```console
+```console runnable
 $ docker push --platform linux/arm64 localhost:5000/learn/one:1
 
  Info -> Using --platform pushes only the specified platform manifest of a multi-platform image index.
@@ -341,7 +341,7 @@ The push refers to repository [localhost:5000/learn/one]
 
 `--platform linux/arm64` prints an `Info` box saying the same as the docs, then pushes **two** blobs: the two layers. No attestation. The digest, `sha256:17695462b80b…`, size 668, is the arm64 manifest, not an index.
 
-```console
+```console runnable
 $ curl -s -I -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/one/manifests/1 | tr -d '\r' | grep -E '^(Content-Type|Docker-Content-Digest)'; docker image inspect --platform linux/arm64 -f '{{.Descriptor.Digest}}' localhost:5000/learn/one:1
 Content-Type: application/vnd.oci.image.manifest.v1+json
 Docker-Content-Digest: sha256:17695462b80b38b53b1174f8165c860a76a3ee9531f8f73f83ae66ef8cdb04ed
@@ -350,7 +350,7 @@ sha256:17695462b80b38b53b1174f8165c860a76a3ee9531f8f73f83ae66ef8cdb04ed
 
 The registry's tag now points to an image manifest (`Content-Type` `...manifest.v1+json`), and its digest is the local arm64 manifest's digest.
 
-```console
+```console runnable
 $ docker push -q localhost:5000/learn/one:1; curl -s -I -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/one/manifests/1 | tr -d '\r' | grep -E '^Content-Type'
 localhost:5000/learn/one:1
 Content-Type: application/vnd.oci.image.index.v1+json

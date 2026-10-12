@@ -95,7 +95,7 @@ COPY --from=build /out.txt /out.txt
 
 `--call=targets` lists the stages you can pass to `--target`:
 
-```console
+```console runnable
 $ docker build --call=targets . 2>/dev/null
 TARGET            DESCRIPTION
 base              
@@ -108,7 +108,7 @@ release (default) is the final image
 
 `--call=outline` describes one target: its build arguments and the secrets it asks for.
 
-```console
+```console runnable
 $ docker build --call=outline . 2>/dev/null
 TARGET:      release
 DESCRIPTION: is the final image
@@ -127,7 +127,7 @@ npmrc
 
 The progress lines of the build go to standard error, hence `2>/dev/null`. `--call=check` runs the build checks of the lesson on build checks (`--check` is its shorthand) and prints `Check complete, no warnings found.` for this file. Add `,format=json` to any of the three for scripts:
 
-```console
+```console runnable
 $ docker build --call=targets,format=json . 2>/dev/null | jq -r '.targets[] | "\(.name) \(.default // false)"'
 base false
 build false
@@ -142,7 +142,7 @@ The JSON gives more than the table: `location` is the line of the Dockerfile tha
 
 `--progress` chooses how a build reports. The help lists the values (from the help):
 
-```console
+```console runnable
 $ docker build --help | grep -A1 -- "--progress"
       --progress string               Set type of progress output
                                       ("auto", "none",  "plain", "quiet",
@@ -169,7 +169,7 @@ RUN for i in 1 2 3; do echo "line $i"; done
 
 In a terminal, the view redraws in place. This is its last screen, with the terminal's control codes removed:
 
-```console
+```console runnable
 $ docker build --no-cache --progress=tty -t dbg .
 [+] Building 0.9s (7/7) FINISHED                                 docker:default
  => [internal] load build definition from Dockerfile                       0.0s
@@ -203,7 +203,7 @@ What the `RUN` steps printed is gone. The view shows the last few lines of a ste
 
 `plain` prints everything and never redraws, which is what logs and CI need:
 
-```console
+```console runnable
 $ docker build --no-cache --progress=plain -t dbg .
 #0 building with "default" instance using docker driver
 
@@ -251,7 +251,7 @@ $ docker build --no-cache --progress=plain -t dbg .
 
 `auto` is `plain` whenever standard error is not a terminal, which includes a pipe:
 
-```console
+```console runnable
 $ docker build --no-cache --progress=auto -t dbg . 2>&1 | head -5
 #0 building with "default" instance using docker driver
 
@@ -262,7 +262,7 @@ $ docker build --no-cache --progress=auto -t dbg . 2>&1 | head -5
 
 ### quiet and none
 
-```console
+```console runnable
 $ docker build --no-cache --progress=quiet -t dbg . 2>&1
 sha256:e0c22eab2bead80f9db4d6442cef42a2156396ba128c973b8dfd7bef96389719
 $ docker build --no-cache --progress=none -t dbg . 2>&1; echo "exit $?"
@@ -275,7 +275,7 @@ exit 0
 
 `rawjson` prints BuildKit's own status messages, one JSON object per line. Each object has up to three arrays: **`vertexes`** (steps starting or finishing, with their names and times), **`statuses`** (sub-tasks and their progress), and **`logs`** (what the commands printed):
 
-```console
+```console runnable
 $ docker build --no-cache --progress=rawjson -t dbg . 2>&1 | head -c 1500; echo
 {"vertexes":[{"digest":"sha256:fa6ac8c1f035cfe568b962e67e7bf93afc57ea2c29ec3bcb231025db30690b3e","name":"[internal] load build definition from Dockerfile"}]}
 {"vertexes":[{"digest":"sha256:fa6ac8c1f035cfe568b962e67e7bf93afc57ea2c29ec3bcb231025db30690b3e","name":"[internal] load build definition from Dockerfile","started":"2026-09-29T20:17:35.335916668Z","completed":"2026-09-29T20:17:35.335942543Z"},{"digest":"sha256:fa6ac8c1f035cfe568b962e67e7bf93afc57ea2c29ec3bcb231025db30690b3e","name":"[internal] load build definition from Dockerfile","started":"2026-09-29T20:17:35.336008793Z"}]}
@@ -291,7 +291,7 @@ $ docker build --no-cache --progress=rawjson -t dbg . 2>&1 | jq -c "keys" | sort
 
 A vertex is identified by its `digest`; a status or a log points at its vertex with `vertex`. `current` counts the bytes sent so far: 0, then 29, then all 126 of the Dockerfile. In a log, `data` is base64, which jq's `@base64d` decodes:
 
-```console
+```console runnable
 $ docker build --no-cache --progress=rawjson -t dbg . 2>&1 | jq -c "select(.logs) | .logs[] | {vertex: .vertex[7:19], data: (.data | @base64d)}"
 {"vertex":"0938259dac38","data":"step one says hi\n"}
 {"vertex":"77357001819b","data":"line 1\nline 2\nline 3\n"}
@@ -303,7 +303,7 @@ This is what tools such as editors and dashboards read. The environment variable
 
 In any mode, a cached step prints `CACHED` and none of its output, since it did not run. To see a step's output again, rebuild without the cache: `--no-cache` for every step, or `--no-cache-filter` with stage names. Back on the three-stage Dockerfile from the `--call` section:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache-filter build . 2>&1 | grep -E '^#[0-9]+ (\[|CACHED)'
 #1 [internal] load build definition from Dockerfile
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -344,7 +344,7 @@ RUN echo about to fail && ls /nope
 
 ### history ls
 
-```console
+```console runnable
 $ docker build -q -t dbg . >/dev/null 2>&1; docker build -q -f Dockerfile.fail . >/dev/null 2>&1; docker build -q --target nosuch . >/dev/null 2>&1; docker build -q -t dbg:2 --build-arg X=1 . >/dev/null 2>&1; echo built
 built
 $ docker buildx history ls
@@ -366,7 +366,7 @@ The newest build comes first, and running builds come before all others (from th
 
 Names longer than 36 characters are cut from the front, and `--no-trunc` shows them whole:
 
-```console
+```console runnable
 $ docker buildx history ls --format "table {{.Name}}\t{{.Status}}" | head -2
 NAME                                   STATUS
 ..r-this-build/Dockerfile.production   Completed
@@ -377,7 +377,7 @@ a-very-long-directory-name-for-this-build/Dockerfile.production   Completed
 
 `--format json` prints one JSON object per line, not the array the reference shows:
 
-```console
+```console runnable
 $ docker buildx history ls --format json | head -9
 {"cached_steps":2,"completed_at":"2026-09-29T20:18:03.487234959Z","completed_steps":7,"created_at":"2026-09-29T20:18:03.267265917Z","name":"dbg","ref":"default/default/wmm2lnez5xuwrmjh64k7p7u0d","status":"Completed","total_steps":7}
 {"cached_steps":0,"completed_at":"2026-09-29T20:18:03.086429875Z","completed_steps":1,"created_at":"2026-09-29T20:18:03.073336459Z","name":"dbg (nosuch)","ref":"default/default/u50nqmbj1pmxle8t874lgyrzq","status":"Error","total_steps":1}
@@ -387,7 +387,7 @@ $ docker buildx history ls --format json | head -9
 
 The reference's example shows `[ { "ID": …, "Name": …, "Status": …, "CreatedAt": …, "Duration": … } ]` (from the reference). The real keys are lower case, `ref` is the full reference `builder/node/ID`, and the step counts that the table leaves out are there: `total_steps`, `completed_steps` and `cached_steps`. There is no duration; subtract `created_at` from `completed_at`. Read the lines with `jq -s` if you need an array. A running build has no `completed_at`, and its step counts stay 0 until it ends:
 
-```console
+```console runnable
 $ docker buildx history ls --format json | head -1
 {"cached_steps":0,"completed_steps":0,"created_at":"2026-09-29T20:54:55.568519719Z","name":"dbg/Dockerfile.slow","ref":"default/default/j0vu69i6wabd377v8t56i85e5","status":"Running","total_steps":0}
 $ docker buildx history ls --format json | head -1 | jq -c "{name, status, completed_at}"
@@ -398,7 +398,7 @@ The second command ran after the build's six seconds were over.
 
 A Go template can use `.Ref`, `.FullRef`, `.Name`, `.Status`, `.CreatedAt`, `.Duration` and `.Link`, and nothing else:
 
-```console
+```console runnable
 $ docker buildx history ls --format '{{.FullRef}}' | head -2
 default/default/wmm2lnez5xuwrmjh64k7p7u0d
 default/default/u50nqmbj1pmxle8t874lgyrzq
@@ -414,7 +414,7 @@ ERROR: template parsing error: template: :1:47: executing "" at <.NumCompletedSt
 
 A build shows up while it runs. This one sleeps for six seconds, and `ls` ran 2.5 seconds in:
 
-```console
+```console runnable
 $ docker buildx history ls --format 'table {{.Name}}\t{{.Status}}\t{{.Duration}}' | head -2
 NAME                  STATUS      DURATION
 dbg/Dockerfile.slow   Running     2.5s+
@@ -424,7 +424,7 @@ dbg/Dockerfile.slow
 
 Stopping a second run with Ctrl-C (SIGINT) leaves a record whose table status is `Error`, although a filter and `inspect` know better:
 
-```console
+```console runnable
 $ docker buildx history ls --format 'table {{.Name}}\t{{.Status}}\t{{.Duration}}' | head -2
 NAME                  STATUS      DURATION
 dbg/Dockerfile.slow   Error       2.4s
@@ -456,7 +456,7 @@ The filter calls a failed build `canceled` when its error message contains `cont
 | `startedAt`, `completedAt` | `<`, `>` | a duration back from now, such as `1h`, or an RFC 3339 time |
 | `duration` | `<`, `>` | a duration, such as `30s` |
 
-```console
+```console runnable
 $ docker buildx history ls --filter status=error --format '{{.Ref}} {{.Name}}'
 u50nqmbj1pmxle8t874lgyrzq dbg (nosuch)
 3oetsekqja3vsyu9vryy44fpq dbg/Dockerfile.fail
@@ -477,7 +477,7 @@ $ docker buildx history ls --filter 'startedAt<1h' --format '{{.Name}}' | wc -l
 
 The value is compared as written, so case matters, and the reference's own example compares with a status that does not exist:
 
-```console
+```console runnable
 $ docker buildx history ls --filter status=Error --format '{{.Ref}}' | wc -l
 0
 $ docker buildx history ls --filter 'status!=success' --format '{{.Status}}' | sort | uniq -c
@@ -489,7 +489,7 @@ $ docker buildx history ls --filter 'status!=success' --format '{{.Status}}' | s
 
 The other mistakes are errors:
 
-```console
+```console runnable
 $ docker buildx history ls --filter 'status>error' 2>&1 | tail -1
 ERROR: invalid separator for "status>error", expected = or !=
 $ docker buildx history ls --filter 'duration=1s' 2>&1 | tail -1
@@ -512,7 +512,7 @@ key, value, sep, found := cutAny(f, "!=", "=", "<=", "<", ">=", ">")
 
 `--local` keeps the builds of the Git repository you are in. BuildKit records the repository of every build whose context is a Git working tree, and `inspect` shows it, taken from the remote and the commit:
 
-```console
+```console runnable
 $ git remote get-url origin; git rev-parse HEAD
 https://github.com/acme-corp/app.git
 7df101a16e5ca2e16c61308d17e9de538b53202a
@@ -537,7 +537,7 @@ gitapp
 
 `--local` reads the `origin` remote (or `upstream`) and adds `repository=<that URL>` to the filters. Outside a repository with a remote, it fails:
 
-```console
+```console runnable
 $ docker buildx history ls --local 2>&1 | tail -1
 ERROR: could not get remote URL for local filter: no remote URL found for either origin or upstream
 ```
@@ -548,7 +548,7 @@ The revision is the commit, even when the files are not: after an edit that was 
 
 Every subcommand but `ls` takes a build: its ID, or an offset. `^0`, or no reference at all, is the latest build, `^1` the one before it, and so on (from the reference). `inspect` accepts both:
 
-```console
+```console runnable
 $ docker buildx history inspect ^1
 Name:		dbg (nosuch)
 Context:	.
@@ -575,7 +575,7 @@ With four records, `^9` fails, and the number in the message is how many steps b
 
 `inspect` summarizes one record. For the latest, successful build:
 
-```console
+```console runnable
 $ docker buildx history inspect
 Name:		dbg
 Ref:		wmm2lnez5xuwrmjh64k7p7u0d
@@ -615,7 +615,7 @@ View build in Docker Desktop: docker-desktop://dashboard/build/default/default/w
 
 For a failed build, the record also keeps the error, the line of the Dockerfile that failed, and the last lines the step printed. Here `Dockerfile.fail` is built once more and the latest record inspected:
 
-```console
+```console runnable
 $ docker build -q -f Dockerfile.fail . 2>/dev/null; docker buildx history inspect
 Name:		dbg/Dockerfile.fail
 Ref:		6jwm4w9t8fhhs1xit1geowl1o
@@ -654,7 +654,7 @@ View build in Docker Desktop: docker-desktop://dashboard/build/default/default/6
 
 Every option of a build shows up in its record. This build uses most of them:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 AS base
 ARG MODE
@@ -710,7 +710,7 @@ Each flag has its line: `--target` is **Target**, `--platform` is **Platforms**,
 
 `--format json` gives the same record with its own keys, and a template can pick fields:
 
-```console
+```console runnable
 $ docker buildx history inspect --format json | jq -c 'keys'
 ["Attachments","BuildArgs","CompletedAt","Config","Context","Dockerfile","Duration","Materials","Name","NumCachedSteps","NumCompletedSteps","NumTotalSteps","Ref","StartedAt","Status"]
 $ docker buildx history inspect --format json | jq '{Status, NumCompletedSteps, NumTotalSteps, NumCachedSteps, Duration}'
@@ -731,7 +731,7 @@ dbg completed 2
 
 `history inspect attachment` prints one attachment's content, chosen by `--type`, `--platform` or its digest. On the `cfg` record:
 
-```console
+```console runnable
 $ docker buildx history inspect attachment --type index | jq -c '.manifests[] | {digest: .digest[7:19], platform, type: .annotations["vnd.docker.reference.type"]}'
 {"digest":"4eee9339cf92","platform":{"architecture":"arm64","os":"linux"},"type":null}
 {"digest":"46e958024179","platform":{"architecture":"unknown","os":"unknown"},"type":"attestation-manifest"}
@@ -745,7 +745,7 @@ The index holds the image's manifest and an attestation manifest whose platform 
 
 The provenance is the SLSA document of the lesson on attestations, with every option of the request:
 
-```console
+```console runnable
 $ docker buildx history inspect attachment --type provenance | jq -c 'keys'
 ["buildDefinition","runDetails"]
 $ docker buildx history inspect attachment --type provenance | jq '.buildDefinition.externalParameters.request.args'
@@ -770,7 +770,7 @@ $ docker buildx history inspect attachment --type provenance | jq -c '.buildDefi
 
 The reference lists the types `index`, `manifest`, `image`, `provenance` and `sbom` (from the reference). Two of them found nothing here, and so do a platform the build did not make, and a type that is not a name:
 
-```console
+```console runnable
 $ docker buildx history inspect attachment --type image | jq -c '{architecture, os, cmd: .config.Cmd, labels: .config.Labels, history: [.history[].created_by]}'
 ERROR: no matching attachment found for ref ""
 $ docker buildx history inspect attachment --type sbom 2>&1 | tail -1
@@ -785,7 +785,7 @@ There is no SBOM because the build did not ask for one. `image` means the image'
 
 A digest must be whole:
 
-```console
+```console runnable
 $ docker buildx history inspect attachment 2>&1 | tail -1
 ERROR: at least one of --type, --platform or DIGEST must be specified
 $ docker buildx history inspect attachment ^0 sha256:89e1aa6d9e93… 2>&1 | head -1
@@ -798,7 +798,7 @@ https://github.com/moby/buildkit/blob/master/docs/attestations/slsa-definitions.
 
 `logs` prints a record's whole log, as plain progress, however the build displayed it at the time. It is how you read a build that ran in someone else's terminal on this builder:
 
-```console
+```console runnable
 $ docker buildx history logs 3oetsekqja3vsyu9vryy44fpq 2>&1 | head -20
 #1 [internal] load build definition from Dockerfile.fail
 #1 transferring dockerfile: 112B done
@@ -824,7 +824,7 @@ $ docker buildx history logs 3oetsekqja3vsyu9vryy44fpq 2>&1 | head -20
 
 Like a build's progress, all of it goes to standard error:
 
-```console
+```console runnable
 $ docker buildx history logs 3oetsekqja3vsyu9vryy44fpq > out.log 2>err.log; wc -l < out.log; wc -l < err.log
 0
 28
@@ -832,7 +832,7 @@ $ docker buildx history logs 3oetsekqja3vsyu9vryy44fpq > out.log 2>err.log; wc -
 
 So `> file` saves nothing; use `2> file`, or `> file 2>&1`. `--progress` changes the form: `rawjson` gives the JSON lines, with each step's `inputs`, the steps it depended on; `quiet` prints nothing at all (`docker buildx history logs --progress quiet 2>&1 | wc -l` counts `0`); `tty` needs a terminal:
 
-```console
+```console runnable
 $ docker buildx history logs 3oetsekqja3vsyu9vryy44fpq --progress rawjson 2>&1 | head -c 400; echo
 {"vertexes":[{"digest":"sha256:c86def77d960ab094bbfaad3c6710e846964762084beed407d416995508eba74","inputs":["sha256:fffcea1d336817146740253bd5024ca74441703b7f30c4483dd711dcab43bc2a"],"name":"[2/3] RUN echo step one"},{"digest":"sha256:1252a6…
 $ docker buildx history logs 3oetsekqja3vsyu9vryy44fpq --progress rawjson 2>&1 | jq -c 'select(.logs) | .logs[] | (.data | @base64d)'
@@ -872,7 +872,7 @@ placeholder: docker buildx history logs …
 
 The records live in the builder, not in your terminal, and cleaning the build cache leaves them:
 
-```console
+```console runnable
 $ docker buildx history ls --format '{{.Ref}}' | wc -l
 9
 $ docker builder prune -af >/dev/null; docker buildx history ls --format '{{.Ref}}' | wc -l
@@ -881,7 +881,7 @@ $ docker builder prune -af >/dev/null; docker buildx history ls --format '{{.Ref
 
 `docker buildx history rm` removes them, by ID, several IDs, or `--all`. Offsets, which the reference shows as `docker buildx history rm ^1 ^2` (from the reference), fail:
 
-```console
+```console runnable
 $ docker buildx history rm 3oetsekqja3vsyu9vryy44fpq; docker buildx history ls --format '{{.Ref}}' | grep -c 3oetsekqja3vsyu9vryy44fpq
 0
 $ docker buildx history rm ^0 ^1; docker buildx history ls --format '{{.Ref}}' | wc -l
@@ -894,7 +894,7 @@ exit 0
 
 `rm` passes `^0` to BuildKit as if it were an ID, and BuildKit finds no record called that. An ID that does not exist, or no longer does, is removed without a word and exit status 0, so a typo goes unnoticed; check with `ls` afterwards. To remove all failed builds, give `rm` the IDs that `ls` finds:
 
-```sh
+```sh runnable
 docker buildx history rm $(docker buildx history ls --filter status=error --format '{{.Ref}}')
 ```
 
@@ -902,7 +902,7 @@ docker buildx history rm $(docker buildx history ls --filter status=error --form
 
 `export` writes records to a `.dockerbuild` file, which Docker Desktop's Builds view can import:
 
-```console
+```console runnable
 $ docker buildx history export 3oetsekqja3vsyu9vryy44fpq -o fail.dockerbuild; ls -l fail.dockerbuild | awk '{print $5, $9}'
 7957 fail.dockerbuild
 $ od -A d -t x1 fail.dockerbuild | head -1
@@ -921,7 +921,7 @@ drwxr-xr-x 0/0         0 1970-01-01 00:00:00 blobs/sha256/
 
 `1f 8b` are the first bytes of every gzip file, and inside is an OCI layout, the same format as an image exported with `type=oci`. Its one manifest describes a history record, not an image:
 
-```console
+```console runnable
 $ mkdir -p x && tar -xf fail.dockerbuild -C x && cat x/oci-layout; echo; jq -c '.manifests[] | {mediaType, size, annotations}' x/index.json
 {"imageLayoutVersion":"1.0.0"}
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","size":849,"annotations":null}
@@ -931,7 +931,7 @@ $ jq -c '{mediaType, artifactType, config: .config.mediaType, layers: [.layers[]
 
 The config is the record itself (`historyrecord`), and the layers are the build's OpenTelemetry trace (`otlp.json`, the largest at 84,016 bytes), its progress log (`status`), and, for a failed build, its error as a Google RPC status. Several IDs, or `--all`, go into one file; the index then points at a nested index with one manifest per record, each annotated with its build ID in `vnd.buildkit.history.reference`:
 
-```console
+```console runnable
 $ docker buildx history export --all -o all.dockerbuild; ls -l all.dockerbuild | awk '{print $5, $9}'
 72353 all.dockerbuild
 ```
@@ -943,7 +943,7 @@ finishes, and an export taken in the same breath leaves the trace out of it. `--
 build records are finalized before exporting" - is what waits for it. Both of these ran
 immediately after the same build, with nothing in between:
 
-```console
+```console runnable
 $ docker buildx history export ^0 -o plain.dockerbuild; stat -c %s plain.dockerbuild
 5633
 $ docker buildx history export --finalize ^0 -o fin.dockerbuild; stat -c %s fin.dockerbuild
@@ -966,7 +966,7 @@ timings in it.
 Finalizing changes the **record**, not the export, and it sticks. A third export of the same
 record, passing no flag at all, now matches the finalized file byte for byte:
 
-```console
+```console runnable
 $ docker buildx history export ^0 -o after.dockerbuild; stat -c %s after.dockerbuild
 9938
 $ cmp -s fin.dockerbuild after.dockerbuild && echo identical
@@ -979,7 +979,7 @@ On a record that is already finalized the flag is a no-op - `history inspect` re
 before and after - and it combines with `--all` (212,824 bytes here). An unknown reference fails
 the way every other `history` command does:
 
-```console
+```console runnable
 $ docker buildx history export --finalize nosuchref -o /dev/null
 ERROR: no record found for ref "nosuchref"
 ```
@@ -990,7 +990,7 @@ export runs in the same script as the build, which in practice means CI.
 
 Without `-o`, `export` writes to standard output, but not to a terminal:
 
-```console
+```console runnable
 $ docker buildx history export ^0
 ERROR: refusing to write to console, use --output to specify a file
 $ docker buildx history export ^0 > last.dockerbuild; ls -l last.dockerbuild | awk '{print $5}'
@@ -999,7 +999,7 @@ $ docker buildx history export ^0 > last.dockerbuild; ls -l last.dockerbuild | a
 
 `import` and `open` are for Docker Desktop, and fail without it, as on this Linux machine:
 
-```console
+```console runnable
 $ docker buildx history import --file fail.dockerbuild 2>&1 | tail -1
 ERROR: failed to send request, check if Docker Desktop is running: Post "http://docker-desktop/upload": dial unix /root/.docker/desktop/docker-desktop-build.sock: connect: no such file or directory
 $ docker buildx history open 3oetsekqja3vsyu9vryy44fpq 2>&1 | tail -2
@@ -1016,7 +1016,7 @@ Each record also holds the build's trace: timed spans for every step and every c
 
 When standard output is not a terminal, `trace` prints the trace as JSON, in the format Jaeger's API uses:
 
-```console
+```console runnable
 $ docker buildx history trace | jq -c '.data[0] | {traceID, spans: (.spans | length), services: ([.processes[].serviceName] | unique)}'
 {"traceID":"3cd0e2bf523b40665d3a06f41d0799cb","spans":48,"services":["buildx","dockerd"]}
 $ docker buildx history trace | jq -r '.data[0].spans | sort_by(-.duration) | .[0:12][] | "\(.duration)us \(.operationName)"'
@@ -1038,14 +1038,14 @@ $ docker buildx history trace | jq -r '.data[0].spans | sort_by(-.duration) | .[
 
 In a terminal, `trace` serves a Jaeger UI instead, on `--addr` (by default `127.0.0.1:0`, a free port), and tries to open a browser:
 
-```console
+```console runnable
 $ docker buildx history trace --addr 127.0.0.1:16686
 Trace available at http://127.0.0.1:16686/trace/3cd0e2bf523b40665d3a06f41d0799cb
 ```
 
 The server answers like Jaeger: its page's title is `Jaeger UI`, and `/api/traces/3cd0e2bf523b40665d3a06f41d0799cb` returns the same 48 spans. It runs until Ctrl-C. `--compare` loads a second record and opens Jaeger's comparison view, with the other build first:
 
-```console
+```console runnable
 $ docker buildx history trace --addr 127.0.0.1:16687 --compare ^1
 Trace available at http://127.0.0.1:16687/trace/79af5793a7b8993049fd05cd941c28a6...3cd0e2bf523b40665d3a06f41d0799cb
 ```
@@ -1060,7 +1060,7 @@ A builder can also send its traces, as they happen, to a tracing server. The Ope
 $ docker run -d --name jaeger -p "6831:6831/udp" -p "16686:16686" --restart unless-stopped jaegertracing/all-in-one
 ```
 
-```console
+```console runnable
 $ docker buildx create --use \
   --name mybuilder \
   --driver docker-container \
@@ -1070,7 +1070,7 @@ $ docker buildx create --use \
 
 `env.JAEGER_TRACE` sets that variable in the BuildKit container, and `network=host` lets it reach Jaeger's published port on `localhost`. Run as written today, it collects nothing. After `docker buildx inspect --bootstrap` and a build on `mybuilder`, Jaeger knows only itself:
 
-```console
+```console runnable
 $ curl -s localhost:16686/api/services | jq -c .
 {"data":["jaeger-all-in-one"],"total":1,"limit":0,"offset":0,"errors":null}
 $ docker exec buildx_buildkit_mybuilder0 env | grep -i -e jaeger -e otel
@@ -1097,7 +1097,7 @@ A `host:port` sends spans over UDP to a Jaeger agent on that port; a URL sends t
 
 Two settings work with it. The collector's HTTP endpoint on port 14268, or BuildKit's standard OpenTelemetry exporter, OTLP, on port 4317:
 
-```console
+```console runnable
 $ docker run -d --name jaeger -p "6831:6831/udp" -p "16686:16686" -p "14268:14268" -p "4317:4317" jaegertracing/all-in-one >/dev/null
 $ docker buildx create --name jhttp --driver docker-container --driver-opt network=host --driver-opt "env.JAEGER_TRACE=http://localhost:14268/api/traces" --bootstrap 2>&1 | tail -1
 jhttp
@@ -1120,7 +1120,7 @@ $ curl -s 'localhost:16686/api/traces?service=buildx&limit=20' | jq -c '.data[] 
 
 `OTEL_EXPORTER_OTLP_ENDPOINT` is the standard OpenTelemetry variable; BuildKit also reads `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_TRACES_EXPORTER` and the protocol variables, and with no protocol set it uses gRPC (from the source). The longest spans of one of those traces:
 
-```console
+```console runnable
 $ curl -s 'localhost:16686/api/traces?service=buildx&limit=1' | jq -r '.data[0] as $t | $t.spans | sort_by(-.duration) | .[:8][] | "\(.duration)us \($t.processes[.processID].serviceName) \(.operationName)"' | cut -c1-110
 3700257us buildx build .
 3599071us buildx build
@@ -1153,7 +1153,7 @@ explain: "A host:port value sends UDP to an agent, and Jaeger 1.76's image liste
 
 `--metadata-file` writes what the build produced to a JSON file, for the next step of a pipeline:
 
-```console
+```console runnable
 $ docker build -q -t dbg:md --metadata-file md.json . >/dev/null 2>&1; jq -c keys md.json
 ["buildx.build.provenance","buildx.build.ref","containerimage.descriptor","containerimage.digest","image.name"]
 $ jq 'del(."buildx.build.provenance")' md.json
@@ -1176,7 +1176,7 @@ $ jq 'del(."buildx.build.provenance")' md.json
 
 Other outputs write other keys. With `-o type=local,dest=outdir`, there is no image, and the file holds only `buildx.build.provenance` and `buildx.build.ref`. A failed build writes no file at all:
 
-```console
+```console runnable
 $ rm -f fail.json; docker build -q -f Dockerfile.fail --metadata-file fail.json . >/dev/null 2>&1; echo "exit $?"; ls fail.json 2>&1
 exit 1
 ls: fail.json: No such file or directory
@@ -1184,7 +1184,7 @@ ls: fail.json: No such file or directory
 
 A `--call` writes its answer instead of an image's:
 
-```console
+```console runnable
 $ docker build -q --metadata-file outline.json --call=outline . >/dev/null 2>&1; jq -r ".version, .\"result.txt\"" outline.json; jq -c ".\"result.json\" | fromjson? // . | keys" outline.json
 1.0.0
 
@@ -1197,7 +1197,7 @@ The keys are `version`, `result.txt` and `result.json`. For the three-line Docke
 
 `buildx.build.provenance` is a summary of the build's provenance:
 
-```console
+```console runnable
 $ jq '."buildx.build.provenance"' md.json | head -60
 {
   "builder": {
@@ -1238,7 +1238,7 @@ $ jq '."buildx.build.provenance"' md.json | head -60
 
 Unlike the attestation, the summary uses the SLSA v0.2 shape: `materials` are the base images by digest, `invocation.configSource.entryPoint` the Dockerfile, `parameters` the frontend and the local folders it read, and `environment` the Dockerfile frontend's version and the platform. `BUILDX_METADATA_PROVENANCE` changes it:
 
-```console
+```console runnable
 $ BUILDX_METADATA_PROVENANCE=max docker build -q -t dbg:md --metadata-file max.json . >/dev/null 2>&1; jq -c ".\"buildx.build.provenance\" | keys" max.json
 ["buildConfig","buildType","builder","invocation","materials","metadata"]
 $ wc -c md.json max.json
@@ -1261,7 +1261,7 @@ ENV key=val
 RUN echo hi
 ```
 
-```console
+```console runnable
 $ BUILDX_METADATA_WARNINGS=1 docker build -q -f Dockerfile.warn --metadata-file warn.json . >/dev/null 2>&1; jq -c keys warn.json
 ["buildx.build.provenance","buildx.build.ref","buildx.build.warnings","containerimage.descriptor","containerimage.digest","image.name"]
 $ jq ".\"buildx.build.warnings\"[0]" warn.json
@@ -1315,7 +1315,7 @@ explain: "Delete the file before the build, or stop the pipeline when the build 
 
 A failed `RUN` leaves no container to look into. `docker buildx debug` runs the build and, when a step fails, opens a shell in that step's filesystem, as the failed command left it. It is experimental and hidden until `BUILDX_EXPERIMENTAL=1` is set:
 
-```console
+```console runnable
 $ docker buildx --help | grep -e debug -e dap
   -D, --debug            Enable debug logging
   dap         Start debug adapter protocol compatible debugger
@@ -1345,7 +1345,7 @@ RUN echo partial > /partial && false
 
 `debug` takes its own options first, then `build` and the usual build options. The shell opens after the error:
 
-```console
+```console runnable
 $ export BUILDX_EXPERIMENTAL=1
 $ docker buildx debug --on=error build --progress=plain -f Dockerfile.partial .
 #0 building with "default" instance using docker driver
@@ -1482,7 +1482,7 @@ WORKDIR /srv
 RUN echo done > /done
 ```
 
-```console
+```console runnable
 $ docker buildx debug --on=always build --progress=quiet -f Dockerfile.ok .
 Launching interactive container. Press Ctrl-a-c to switch to monitor console
 Interactive container was restarted with process "cdhjbn9aql5i7o3g5cbxwp822". Press Ctrl-a-c to switch to the new container
@@ -1501,7 +1501,7 @@ The image's `ENV` is set, but the shell starts in `/`, not in the `WORKDIR /srv`
 
 `--invoke` runs something other than a shell. A single word is the command:
 
-```console
+```console runnable
 $ docker buildx debug --on=always --invoke env build --progress=quiet -f Dockerfile.ok .
 Launching interactive container. Press Ctrl-a-c to switch to monitor console
 Interactive container was restarted with process "fpj6crv8h8nk8ynjmg7pncvno". Press Ctrl-a-c to switch to the new container
@@ -1515,7 +1515,7 @@ Switched IO
 
 Anything longer is a comma-separated list of `key=value` fields (from the source): `entrypoint`, `args`, `env`, `user`, `cwd` and `tty`. `args`, `entrypoint` and `env` can repeat, or take a JSON array:
 
-```console
+```console runnable
 $ docker buildx debug --on=always --invoke 'entrypoint=cat,args=/etc/alpine-release' build --progress=quiet -f Dockerfile.ok .
 …
 3.22.6
@@ -1546,7 +1546,7 @@ ERROR: unknown key "bogus"
 
 The monitor reads your keys from a terminal. Without one, as in CI, a failing build crashes it:
 
-```console
+```console runnable
 $ docker buildx debug build --progress=quiet -f Dockerfile.partial . < /dev/null > panic.out 2>&1; echo "exit $?"
 exit 2
 $ grep -v '^\s' panic.out | head -12

@@ -54,7 +54,7 @@ Add **`docker node ls`** whenever tasks are missing: a node that is `Down`, drai
 
 ## Pending: no node will take it
 
-```console
+```console runnable
 $ docker service create -d -q --name reports --replicas 2 --constraint node.labels.teir==backend nginx:alpine >/dev/null; sleep 3; docker service ls; docker service ps reports; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' reports
 ID             NAME      MODE         REPLICAS   IMAGE          PORTS
 ob7ofennwmcm   reports   replicated   0/2        nginx:alpine
@@ -72,7 +72,7 @@ reports.2 Pending 3 seconds ago | "no suitable node (scheduling constraints not 
 
 The service's own description:
 
-```console
+```console runnable
 $ docker service inspect --pretty reports; docker node inspect -f '{{.Description.Hostname}} {{.Spec.Labels}}' node1 node2 node3
 
 ID:		ob7ofennwmcm577v9sdq5kcuy
@@ -111,7 +111,7 @@ node3 map[]
 
 Fix the service, not the nodes:
 
-```console
+```console runnable
 $ docker service update -d -q --constraint-rm node.labels.teir==backend --constraint-add node.labels.tier==backend reports >/dev/null; sleep 6; docker service ps --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}}' reports
 reports.1 node2 Running Running 5 seconds ago
 reports.1  Shutdown Shutdown 5 seconds ago
@@ -212,7 +212,7 @@ func (p *Pipeline) Explain() string {
 
 The other filters in action:
 
-```console
+```console runnable
 $ docker service create -d -q --name big --reserve-memory 500G nginx:alpine >/dev/null; docker service create -d -q --name spread --replicas 4 --replicas-max-per-node 1 nginx:alpine >/dev/null; sleep 6; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' big spread | sort
 big.1 Pending 6 seconds ago | "no suitable node (insufficient resources on 3 nodes)"
 spread.1 Running 5 seconds ago |
@@ -226,7 +226,7 @@ spread.4 Running 5 seconds ago |
 
 And a swarm with nowhere to go:
 
-```console
+```console runnable
 $ docker service rm big spread reports >/dev/null; for n in node1 node2 node3; do docker node update --availability drain $n >/dev/null; done; docker service create -d -q --name waiting --replicas 3 nginx:alpine >/dev/null; sleep 3; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' waiting; docker node update --availability active node2 >/dev/null; sleep 8; docker service ps --format '{{.Name}} {{.Node}} {{.CurrentState}}' waiting; for n in node1 node3; do docker node update --availability active $n >/dev/null; done; sleep 5; docker service ps --format '{{.Name}} {{.Node}}' waiting
 waiting.1 Pending 2 seconds ago | "no suitable node (3 nodes not available for new tasks)"
 waiting.2 Pending 2 seconds ago | "no suitable node (3 nodes not available for new tasks)"
@@ -266,7 +266,7 @@ The docs' own tip: "If your only intention is to prevent a service from being de
 
 A typo in an image name, in a registry nobody runs. `localhost:5000` means each node itself, and no node runs a registry:
 
-```console
+```console runnable
 $ docker service create -d --name ghost localhost:5000/nope:1; sleep 20; docker service ls --filter name=ghost; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}} | {{.Error}}' ghost
 image localhost:5000/nope:1 could not be accessed on a registry to record
 its digest. Each node will access localhost:5000/nope:1 independently,
@@ -381,7 +381,7 @@ The swarm tries again after a delay. From swarmkit `manager/orchestrator/restart
 
 One task, in full, from any manager:
 
-```console
+```console runnable
 $ t=$(docker service ps -q ghost | head -1); docker inspect -f '{{.Status.State}} | {{.Status.Message}} | {{.Status.Err}}' $t; docker inspect -f '{{json .Status}}' $t; docker inspect -f '{{.DesiredState}} {{.Slot}} {{.NodeID}}' $t
 rejected | preparing | failed to resolve reference "localhost:5000/nope:1": failed to do request: Head "https://localhost:5000/v2/nope/manifests/1": dial tcp [::1]:5000: connect: connection refused
 {"Timestamp":"2026-10-05T21:57:36.704093004Z","State":"rejected","Message":"preparing","Err":"failed to resolve reference \"localhost:5000/nope:1\": failed to do request: Head \"https://localhost:5000/v2/nope/manifests/1\": dial tcp [::1]:5000: connect: connection refused","ContainerStatus":{"ContainerID":"","PID":0,"ExitCode":0},"PortStatus":{}}
@@ -394,7 +394,7 @@ ready 1 sdpt8pxnsz1gxyg128d2en9lf
 
 The same `Rejected`, with a bind mount whose source is not on the node:
 
-```console
+```console runnable
 $ docker service create -d -q --name files --mount type=bind,source=/srv/nope,target=/data nginx:alpine >/dev/null; sleep 8; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.CurrentState}} | {{.Error}}' files | head -3
 files.1 node1 Rejected 2 seconds ago | "invalid mount config for type "bind": bind source path does not exist: /srv/nope"
 files.1 node1 Rejected 7 seconds ago | "invalid mount config for type "bind": bind source path does not exist: /srv/nope"
@@ -407,7 +407,7 @@ files.1 node3 Rejected 7 seconds ago | "invalid mount config for type "bind": bi
 
 A typo in the command:
 
-```console
+```console runnable
 $ docker service create -d -q --name typo busybox slep 1000 >/dev/null; sleep 8; docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} | {{.Error}}' typo | head -3
 typo.1 Ready 2 seconds ago |
 typo.1 Failed 2 seconds ago | "starting container failed: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "slep": executable file not found in $PATH"
@@ -419,7 +419,7 @@ typo.1 Failed 7 seconds ago | "starting container failed: failed to create task 
 
 A program that exits with an error:
 
-```console
+```console runnable
 $ docker service create -d -q --name worker --replicas 2 busybox sh -c '[ -n "$QUEUE_URL" ] || { echo "error: QUEUE_URL is not set" >&2; exit 1; }; echo "connected to $QUEUE_URL"; exec sleep 86400' >/dev/null; sleep 15; docker service ls --filter name=worker; docker service ps --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}} | {{.Error}}' worker
 ID             NAME      MODE         REPLICAS   IMAGE            PORTS
 wmbjs24v54bb   worker    replicated   0/2        busybox:latest
@@ -459,7 +459,7 @@ func (e *exitError) Error() string {
 
 `docker service logs` runs on a manager and gathers what every task printed, on every node, including the tasks that already failed:
 
-```console
+```console runnable
 $ docker service logs worker 2>&1 | head -4; docker service logs --no-task-ids --tail 2 worker 2>&1; docker service logs -t --tail 1 --no-trunc worker 2>&1; docker service logs --raw --tail 2 worker 2>&1; docker service logs --details --tail 1 worker 2>&1; docker service logs $(docker service ps -q worker | head -1) 2>&1 | head -2
 worker.2.xecqk59lg5c3@node1    | error: QUEUE_URL is not set
 worker.2.1mndyfk0v2po@node1    | error: QUEUE_URL is not set
@@ -501,7 +501,7 @@ worker.1.nncgtzllawud@node2    |  error: QUEUE_URL is not set
 
 A task ID instead of a service shows one task only:
 
-```console
+```console runnable
 $ t=$(docker service ps -q -f desired-state=shutdown worker | head -1); echo $t; docker service ps -f id=$t --format '{{.Name}} {{.Node}} {{.CurrentState}}' worker; docker service logs $t
 1fzvqo3d9f32hz9xwcamjvo9r
 worker.1 node1 Failed 1 second ago
@@ -514,7 +514,7 @@ worker.1.1fzvqo3d9f32@node1    | error: QUEUE_URL is not set
 
 The logs named the missing variable. The fix, and the logs after it:
 
-```console
+```console runnable
 $ docker service update -d -q --env-add QUEUE_URL=redis://queue:6379 worker >/dev/null; sleep 10; docker service ls --filter name=worker; docker service logs --no-task-ids worker 2>&1 | sort | uniq -c
 ID             NAME      MODE         REPLICAS   IMAGE            PORTS
 wrrm8d5avem7   worker    replicated   2/2        busybox:latest
@@ -543,7 +543,7 @@ From the docs: "This command is only functional for services that are started wi
 
 `--details`, from the docs, "will add on extra attributes, such as environment variables and labels, provided to `--log-opt` when creating the service". A label passed on to the logs, first without a log driver, then with one:
 
-```console
+```console runnable
 $ docker service create -d -q --name det --container-label team=blue --log-opt labels=team busybox sh -c 'echo hello; exec sleep 1000' >/dev/null; sleep 5; docker service logs --details det; docker service logs --raw --details det; docker service logs --no-task-ids det
 det.1.yggpvlunj782@node1    |  hello
 com.docker.swarm.node.id=qx9ftchxb07a5gplejr92smrv,com.docker.swarm.service.id=yibyapm618nycwslc5zmdl26b,com.docker.swarm.task.id=yggpvlunj782yjmrvjvokwq9j hello
@@ -556,7 +556,7 @@ det.1@node1    | hello
 
 There is no `team=blue`. The service never got the option:
 
-```console
+```console runnable
 $ docker service create -d -q --name det --container-label team=blue --log-opt labels=team busybox sh -c 'echo hello; exec sleep 1000' >/dev/null; docker service inspect -f '{{json .Spec.TaskTemplate.LogDriver}}' det; docker service create -d -q --name det2 --container-label team=blue --log-driver json-file --log-opt labels=team busybox sh -c 'echo hello; exec sleep 1000' >/dev/null; docker service inspect -f '{{json .Spec.TaskTemplate.LogDriver}}' det2; sleep 5; docker service logs --details det2
 null
 {"Name":"json-file","Options":{"labels":"team"}}
@@ -587,7 +587,7 @@ func (ldo *logDriverOptions) toLogDriver() *swarm.Driver {
 
 ## Task names and filters
 
-```console
+```console runnable
 $ docker service ps --format '{{.ID}} {{.Name}} {{.DesiredState}}' w; docker service ps -f name=w.1 --format '{{.ID}} {{.Name}} {{.DesiredState}}' w; docker service ps -f name=w --format '{{.ID}} {{.Name}}' w | wc -l; docker inspect -f '{{.Name}}|{{.Slot}}' $(docker service ps -q w)
 k5vbsoqw9qqv w.1 Ready
 ktvsief10m3w w.1 Shutdown
@@ -623,7 +623,7 @@ The other filters: `id=`, `node=` (a name or an ID), `label=`, and `desired-stat
 
 A task that exits 0 is `Complete`. By default it is restarted all the same:
 
-```console
+```console runnable
 $ docker service create -d -q --name once busybox echo done >/dev/null; sleep 12; docker service ls --filter name=once; docker service ps --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' once; docker service update -d -q --restart-condition on-failure once >/dev/null; sleep 12; docker service ls --filter name=once; docker service ps --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' once
 ID             NAME      MODE         REPLICAS   IMAGE            PORTS
 7nc8pzg6ickr   once      replicated   0/1        busybox:latest
@@ -646,7 +646,7 @@ once.1 Shutdown Complete 23 seconds ago
 
 A cap on the tries:
 
-```console
+```console runnable
 $ docker service create -d -q --name flaky --restart-max-attempts 2 --restart-delay 1s busybox false >/dev/null; sleep 20; docker service ls --filter name=flaky; docker service ps --format '{{.Name}} {{.DesiredState}} {{.CurrentState}} | {{.Error}}' flaky; docker service inspect -f '{{json .Spec.TaskTemplate.RestartPolicy}}' flaky
 ID             NAME      MODE         REPLICAS   IMAGE            PORTS
 vth9512t2ljn   flaky     replicated   0/1        busybox:latest
@@ -729,7 +729,7 @@ func (r *Supervisor) shouldRestart(ctx context.Context, t *api.Task, service *ap
 
 A task with a health check is not `Running` until the check passes:
 
-```console
+```console runnable
 $ docker service create -d -q --name sick --health-cmd false --health-interval 2s --health-retries 2 nginx:alpine >/dev/null; sleep 3; docker service ps --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' sick; sleep 12; docker service ps --no-trunc --format '{{.Name}} {{.DesiredState}} {{.CurrentState}} | {{.Error}}' sick | head -3
 sick.1 Running Starting 2 seconds ago
 sick.1 Ready Ready less than a second ago |
@@ -742,7 +742,7 @@ sick.1 Shutdown Complete 10 seconds ago |
 
 `Complete` for an unhealthy container is surprising. What happened on the node, with a check that fails for a reason:
 
-```console
+```console runnable
 $ docker service create -d -q --name sick --health-cmd 'wget -qO- http://localhost:81/' --health-interval 2s --health-retries 2 nginx:alpine >/dev/null; sleep 15; docker service ps --no-trunc --format '{{.Name}} {{.Node}} {{.DesiredState}} {{.CurrentState}} | {{.Error}}' sick | head -3
 sick.1 node1 Ready Ready less than a second ago |
 sick.1 node2 Shutdown Complete less than a second ago |
@@ -751,7 +751,7 @@ sick.1 node1 Shutdown Complete 10 seconds ago |
 
 - **`Complete`**, no error, again.
 
-```console
+```console runnable
 $ t=$(docker service ps -q -f desired-state=shutdown sick | head -1); n=$(docker node inspect -f '{{.Description.Hostname}}' $(docker inspect -f '{{.NodeID}}' $t)); c=$(docker inspect -f '{{.Status.ContainerStatus.ContainerID}}' $t); echo $n; ssh -n $n "docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} {{.State.Health.Status}} streak={{.State.Health.FailingStreak}}' $c; docker inspect -f '{{(index .State.Health.Log 0).ExitCode}} {{(index .State.Health.Log 0).Output}}' $c; docker inspect -f '{{.Config.StopSignal}}' $c"
 node2
 exited exit=0 unhealthy streak=2
@@ -822,7 +822,7 @@ Why that hides the cause (from `daemon/cluster/executor/container/controller.go`
 
 A program that does not exit on the stop signal, like `sleep` as PID 1, which ignores SIGTERM:
 
-```console
+```console runnable
 $ docker service create -d -q --name stuck --health-cmd false --health-interval 2s --health-retries 2 --stop-grace-period 2s busybox sleep 1000 >/dev/null; sleep 18; docker service ps --no-trunc --format '{{.Name}} {{.DesiredState}} {{.CurrentState}} | {{.Error}}' stuck | head -3
 stuck.1 Ready Assigned less than a second ago |
 stuck.1 Shutdown Failed less than a second ago | "task: non-zero exit (137): dockerexec: unhealthy container"
@@ -836,7 +836,7 @@ stuck.1 Shutdown Failed 11 seconds ago | "task: non-zero exit (137): dockerexec:
 
 `2/2` says the containers run, not that they serve anything:
 
-```console
+```console runnable
 $ docker service create -d -q --name shopfront --replicas 2 --publish 8090:8080 nginx:alpine >/dev/null; sleep 8; docker service ls --filter name=shopfront; wget -qO- -T 3 http://node1:8090; echo "wget: exit $?"; docker service inspect --pretty shopfront | sed -n '/^Ports:/,$p'
 ID             NAME        MODE         REPLICAS   IMAGE          PORTS
 69oc2t96hjhp   shopfront   replicated   2/2        nginx:alpine   *:8090->8080/tcp
@@ -857,7 +857,7 @@ Ports:
 
 Fix a service with `docker service update`, rather than removing and creating it again. The service keeps its ID, its virtual IP and its task history, the update rolls out like any other, and `docker service rollback` can undo it. Most settings have an `-add` and a `-rm` option. Ports, the wrong way and the right way:
 
-```console
+```console runnable
 $ docker service create -d -q --name shopfront --publish 8090:8080 nginx:alpine >/dev/null; sleep 3; docker service update -d -q --publish-rm 8090 --publish-add 8090:80 shopfront; docker service inspect -f '{{json .Spec.EndpointSpec.Ports}}' shopfront; docker service update -d -q --publish-rm 8080 --publish-add 8090:80 shopfront; docker service inspect -f '{{json .Spec.EndpointSpec.Ports}}' shopfront
 Error response from daemon: rpc error: code = InvalidArgument desc = EndpointSpec: duplicate published ports provided
 [{"Protocol":"tcp","TargetPort":8080,"PublishedPort":8090,"PublishMode":"ingress"}]
@@ -871,7 +871,7 @@ shopfront
 
 The original shopfront, fixed the same way:
 
-```console
+```console runnable
 $ docker service update -d -q --publish-rm 8080 --publish-add 8090:80 shopfront >/dev/null; sleep 8; docker service inspect -f '{{json .Spec.EndpointSpec.Ports}}' shopfront; wget -qO- -T 3 http://node1:8090 | grep '<title>'
 [{"Protocol":"tcp","TargetPort":80,"PublishedPort":8090,"PublishMode":"ingress"}]
 <title>Welcome to nginx!</title>
@@ -913,7 +913,7 @@ took. Each row below was measured the same way: add two values, remove one, read
 The label rows are the ones that bite, because `key=value` is the obvious guess - it mirrors the
 `-add` - and it fails without saying anything:
 
-```console
+```console runnable
 $ docker service update -d --container-label-add cl1=one --container-label-add cl2=two arm >/dev/null; docker service inspect arm -f '{{json .Spec.TaskTemplate.ContainerSpec.Labels}}'
 {"cl1":"one","cl2":"two"}
 $ docker service update -d --container-label-rm 'cl1=one' arm >/dev/null; echo "exit=$?"; docker service inspect arm -f '{{json .Spec.TaskTemplate.ContainerSpec.Labels}}'
@@ -928,7 +928,7 @@ Exit 0 both times. The first did nothing, the second worked, and nothing in the 
 them. That is the general rule worth carrying away: **a `-rm` that matches nothing is a silent
 success**, even for a value that was never there:
 
-```console
+```console runnable
 $ docker service update -d --host-rm nosuch.test arm; echo "exit=$?"
 arm
 exit=0
@@ -937,7 +937,7 @@ exit=0
 `--network-rm` is the one exception, because it has to resolve the network before it can look for
 it in the spec:
 
-```console
+```console runnable
 $ docker service update -d --network-rm nosuchnet arm; echo "exit=$?"
 Error response from daemon: network nosuchnet not found
 exit=1
@@ -951,7 +951,7 @@ which is what every example in this section does, and why.
 
 `docker events` on a manager reports services, nodes, secrets, configs and networks of the swarm, besides this node's own containers:
 
-```console
+```console runnable
 $ s=$(date +%s); docker service update -d -q --force shopfront >/dev/null; sleep 15; docker events --since $s --until $(date +%s) -f type=service -f service=shopfront --format '{{.Action}} {{json .Actor.Attributes}}'
 update {"name":"shopfront"}
 update {"name":"shopfront"}
@@ -972,7 +972,7 @@ Container events are each daemon's own: the containers of node2's tasks show up 
 
 When the swarm's view is not enough, go to the container itself:
 
-```console
+```console runnable
 $ t=$(docker service ps -q -f desired-state=running worker | head -1); n=$(docker inspect -f '{{.NodeID}}' $t); c=$(docker inspect -f '{{.Status.ContainerStatus.ContainerID}}' $t); h=$(docker node inspect -f '{{.Description.Hostname}}' $n); echo "$h ${c:0:12}"; ssh -n $h docker ps --filter id=$c --format '{{.Names}}'; ssh -n $h "docker inspect -f '{{json .Config.Labels}}' $c"
 node1 56a88f0a69d9
 worker.1.rwip2g9ujox55e1l2mli4frzz

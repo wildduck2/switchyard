@@ -78,7 +78,7 @@ The descriptor names the kit's **kind**. There are two kinds of kit, plus one au
 
 A sandbox always has exactly one workload. Mixins are added on top:
 
-```console
+```console runnable
 $ sbx run me/my-agent-kit:latest --kit me/my-mixin:latest
 ```
 
@@ -95,7 +95,7 @@ A published kit is identified by its image reference, such as `docker.io/docker/
 
 So a v3 mixin needs a v3 workload, named by its image, a local path or a Git reference. Docker publishes v3 workloads such as `docker.io/docker/sbx-kit-codex:0.155.1` and `docker.io/docker/sbx-kit-shell:1.0.0`. `sbx kit inspect` reads one without creating anything:
 
-```console
+```console runnable
 $ sbx kit inspect docker.io/docker/sbx-kit-codex:0.155.1
 
   Name:           sbx-kit-codex
@@ -127,7 +127,7 @@ Line by line:
 
 `sbx kit inspect --json` prints the same kit in the internal form `sbx` works with, which still uses v2's field names (`sandbox`, `agentInstructions`, `permissions`). Here is the start of the shell workload's output:
 
-```console
+```console runnable
 $ sbx kit inspect docker.io/docker/sbx-kit-shell:1.0.0 --json
 {
   "schemaVersion": "3",
@@ -189,7 +189,7 @@ A kit reference can point to one of three kinds of source, and mixins added with
 - **A local directory or a Git source** is built by `sbx` when it creates the sandbox. "Builds with unchanged source content and supplied kit arguments reuse cached results" (from the docs). The build runs in a shared builder sandbox. `sbx kit builder --help` explains it (from the help): "Source-form kit builds (a local directory or git reference) run inside a shared builder sandbox named sbx-kit-builder, created on first use. Its Docker engine store doubles as the kit build cache, so removing the builder is how the cache is reclaimed". Its subcommands are `history`, `rm` and `status`.
 - **In a Git URL**, `ref` selects the revision and `dir` selects the kit's folder. Quote the whole URL, because an unquoted `&` would send the shell's command to the background:
 
-```console
+```console runnable
 $ sbx run "git+https://github.com/<ORG>/<REPOSITORY>.git#ref=<COMMIT>&dir=my-agent"
 ```
 
@@ -197,7 +197,7 @@ $ sbx run "git+https://github.com/<ORG>/<REPOSITORY>.git#ref=<COMMIT>&dir=my-age
 
 Remote sources are restricted. By default only Docker Hub is allowed. The four kit settings show the defaults, on a fresh `sbx` v0.46.0:
 
-```console
+```console runnable
 $ sbx settings get kit.allowedSources; sbx settings get kit.allowLocalKits; sbx settings get kit.requireSignature; sbx settings get kit.trustedSigners
 ["docker.io/"]
 true
@@ -207,7 +207,7 @@ false
 
 - **`kit.allowedSources`** lists the prefixes a remote reference must start with, matched "at path-segment boundaries" (from the docs). The value is a whole JSON list, so to add a Git publisher you write out every prefix you want to keep:
 
-```console
+```console runnable
 $ sbx settings set kit.allowedSources '["docker.io/","github.com/docker/"]'
 ```
 
@@ -236,7 +236,7 @@ A kit asks for what its tools need: network rules, credentials and setup command
 
 Add a mixin with `--kit` when you create the sandbox, and repeat the flag for more:
 
-```console
+```console runnable
 $ sbx run docker.io/docker/sbx-kit-codex:0.155.1 --name codex-tools \
     --kit docker.io/<NAMESPACE>/company-cli:1.0.0
 ```
@@ -254,7 +254,7 @@ A `requires` entry is a check, not an install: "Docker Sandboxes doesn't downloa
 
 A kit can declare **arguments**, such as a linter's mode, that you set when you create the sandbox:
 
-```console
+```console runnable
 $ sbx run docker.io/<NAMESPACE>/codex-tools:1.0.0 \
     --name codex-tools-fix --kit-arg lint_mode=fix
 ```
@@ -294,7 +294,7 @@ $ sbx kit verify --key cosign.pub docker.io/<NAMESPACE>/my-kit:1.0.0
 
 Without either, `verify` refuses to guess:
 
-```console
+```console runnable
 $ sbx kit verify docker.io/docker/sbx-kit-shell:1.0.0
 error: keyless verification requires --certificate-identity or --certificate-identity-regexp (or --key for a key-based signature)
   try: sbx kit verify --help
@@ -397,13 +397,13 @@ Field by field:
 
 The lab's registry is a `registry:3` container on the node, listening on port 5000. Start it once, and every push in this lesson goes to it (`docker run -d` prints the new container's ID):
 
-```bash
+```bash runnable
 docker run -d --name registry -p 5000:5000 registry:3
 ```
 
 Build it with the name `kits` and push it to the lab's registry. With `--progress=plain` every step prints, and a `grep` keeps the step names:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain -f greet/greet.yaml --build-arg name=kits -t localhost:5000/lab/greet:1.0.0 --push greet 2>&1 | grep -E "^#[0-9]+ (\[|docker-image|pushing|exporting to image)|DONE [0-9.]+s$|^ERROR" | grep -v -E "^#[0-9]+ (DONE|CACHED)"
 #1 [internal] load build definition from greet.yaml
 #3 docker-image://docker.io/docker/sandbox-kit:3@sha256:72f3dbc001c56941166d1c24077111a0e9708df981c9db58d7f503b02897bb02
@@ -431,7 +431,7 @@ Step by step:
 
 Notice the build argument: `--build-arg name=kits` uses the **kit's** argument name, `name`, not the Dockerfile's `GREET_NAME`. The docs say so for their tutorial kit: "This flag uses the kit argument name, `version`, which the descriptor maps to the Dockerfile's `CLAUDE_VERSION`" (from the docs). The frontend checks the value first. Here's the upstream motd kit built with a value its pattern refuses:
 
-```console
+```console runnable
 $ docker buildx build -f motd/motd.yaml --build-arg greeting=Bad1 -t localhost:5000/lab/motd:bad motd/
 …
 #4 [internal] load kit descriptor motd.yaml · sandbox-kit 3.0.0-m.6 (fbd51695)
@@ -442,7 +442,7 @@ The build stops at `#4`, before any content is built.
 
 `kit-tck inspect` prints what the kit carries: the descriptor and the recipe, from the files the frontend staged. The next sections read the published image piece by piece, and kit-tck gets its own section near the end:
 
-```console
+```console runnable
 $ kit-tck inspect localhost:5000/lab/greet:1.0.0
 kit-tck 3.0.0-m.6 (fbd51695) · inspect · localhost:5000/lab/greet:1.0.0
 
@@ -498,7 +498,7 @@ SCRIPT
 
 The heredoc is unquoted, so the Dockerfile frontend expands variables in it at build time. `${LABTOOL_VERSION}` becomes the version. `\$` escapes a dollar sign the script needs at run time, so `\$(cat …)` and `\$mode` land in the file as `$(cat …)` and `$mode`. Here is the built script:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/labtool:1.2.0 - | tar -xOf - usr/local/bin/labtool
 #!/bin/sh
 mode=$(cat /home/agent/.config/labtool/mode 2>/dev/null || echo unset)
@@ -560,7 +560,7 @@ capabilities:
 
 The capabilities get their own section. For now, look at the build, which has two more steps than greet's:
 
-```console
+```console runnable
 $ docker buildx build -f labtool/labtool.yaml -t localhost:5000/lab/labtool:1.2.0 --push labtool/
 #0 building with "default" instance using docker driver
 #1 [internal] load build definition from labtool.yaml
@@ -585,7 +585,7 @@ $ docker buildx build -f labtool/labtool.yaml -t localhost:5000/lab/labtool:1.2.
 
 **2. An inline `build:` block.** The recipe is in the descriptor, like greet. Docker's upstream `motd` example is the reference single-file kit. Here is its descriptor as staged in the image:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/motd:1.0.0 - | tar -xOf - usr/share/sandbox/kit/motd/kit.yaml
 # syntax=docker/sandbox-kit:3
 schemaVersion: "3"
@@ -614,7 +614,7 @@ build: |
 
 The recipe is a two-stage build. The `build` stage runs a real shell in busybox to write `/out/etc/motd`. The final stage starts from `scratch` and copies only `/out/`, so the mixin carries `etc/motd` and none of busybox. The log shows both stages:
 
-```console
+```console runnable
 $ docker buildx build -f motd/motd.yaml -t localhost:5000/lab/motd:1.0.0 --push motd/
 #5 [kit] inline build block
 #6 [internal] load metadata for docker.io/library/busybox:1.37
@@ -638,7 +638,7 @@ provides: ["named"]
 dockerfile: tool.Dockerfile
 ```
 
-```console
+```console runnable
 $ docker buildx build -q -f named/named.yaml -t localhost:5000/lab/named:1.0.0 --push named >/dev/null && crane export --platform $P localhost:5000/lab/named:1.0.0 - | tar -tf - | sort
 etc
 etc/named
@@ -653,7 +653,7 @@ usr/share/sandbox/kit/named/kit.yaml
 
 However the recipe was named, it is staged as `kit.dockerfile` under the descriptor's stem, `named`. The path must stay inside the kit's directory:
 
-```console
+```console runnable
 $ docker buildx build -f escape/escape.yaml escape/
 escape.yaml:5
 --------------------
@@ -683,7 +683,7 @@ NOTE
 
 The first line picks the kit frontend. The `# kit:` block is the descriptor. The second `# syntax=` line picks the frontend for the rest of the file, the recipe. Build it by passing the Dockerfile itself to `-f`:
 
-```console
+```console runnable
 $ docker buildx build -f bad/comment/comment.dockerfile -t localhost:5000/lab/note:1.0.0 --push bad/comment/
 #5 [kit] inline build block
 #7 docker-image://docker.io/docker/dockerfile:1@sha256:ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32
@@ -695,7 +695,7 @@ $ docker buildx build -f bad/comment/comment.dockerfile -t localhost:5000/lab/no
 
 `#7` pulls `docker/dockerfile:1`, the frontend the second `# syntax=` line asked for. The block is extracted "byte-faithfully (dedent only)" (from the spec), and the rest of the file is the recipe:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/note:1.0.0 - | tar -xOf - usr/share/sandbox/kit/comment/kit.yaml
 schemaVersion: "3"
 kind: mixin
@@ -714,7 +714,7 @@ The stem is the file's, `comment`. A comment-descriptor file must not also decla
 
 A kit states its recipe in exactly one place. Two forms at once is an error:
 
-```console
+```console runnable
 $ docker buildx build -f bad/twoforms/twoforms.yaml bad/twoforms/
 twoforms.yaml:4
 --------------------
@@ -729,7 +729,7 @@ ERROR: failed to build: failed to solve: build: and dockerfile: are both declare
 
 A mixin with no recipe at all is fine: it's **declaration-only**. The lab's `needsjq` mixin only declares a requirement and some agent instructions. Its image has one layer, holding only its staged descriptor, and an empty image config:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/needsjq:1.0.0 - | tar -tvf -
 drwxr-xr-x 0/0         0 2026-09-29 04:07:24 usr
 drwxr-xr-x 0/0         0 2026-09-29 04:07:24 usr/share
@@ -751,7 +751,7 @@ $ crane config --platform $P localhost:5000/lab/needsjq:1.0.0 | jq "{config, roo
 
 There's no `kit.dockerfile`, because there was no recipe. A workload can't do this, because "a workload's layers are its root filesystem" (from the error):
 
-```console
+```console runnable
 $ docker buildx build -f bad/emptywl/emptywl.yaml bad/emptywl/
 emptywl.yaml:1
 --------------------
@@ -800,7 +800,7 @@ Every key is `lowerCamelCase`, with acronyms written as words: `sourceUrl`, `ico
 
 **Decoding is strict.** "Any unrecognized field anywhere in the document is an error. A misspelled key silently ignored would be a policy silently absent." (from the spec) Here is `provide:` written for `provides:`:
 
-```console
+```console runnable
 $ docker buildx build -f bad/typo/typo.yaml bad/typo/
 #4 [internal] load kit descriptor typo.yaml · sandbox-kit 3.0.0-m.6 (fbd51695)
 ERROR: failed to build: failed to solve: decode kit descriptor: yaml: unmarshal errors:
@@ -811,7 +811,7 @@ The same applies inside capability configs. A policy with a typo fails the build
 
 Two more fields have rules the frontend enforces:
 
-```console
+```console runnable
 $ docker buildx build -f bad/sandboxkind/sandboxkind.yaml bad/sandboxkind/
 sandboxkind.yaml:3
 --------------------
@@ -864,7 +864,7 @@ conflicts: ["podman"]                           # must be absent from the resolv
 
 The frontend checks each entry's shape when it reads the descriptor:
 
-```console
+```console runnable
 $ docker buildx build -f bad/unversioned/unversioned.yaml bad/unversioned/
 …
    4 | >>> provides: ["thing"]
@@ -942,7 +942,7 @@ labtool has one argument in each phase. Its published descriptor, printed in ful
 
 A build argument is always set through the kit's name. Setting the Dockerfile's name directly doesn't get around the kit's check: the frontend passes its own resolved value, and yours is replaced:
 
-```console
+```console runnable
 $ docker buildx build -f labtool/labtool.yaml --build-arg LABTOOL_VERSION=nine -t localhost:5000/lab/labtool:raw --push labtool/
 …
 $ crane manifest --platform $P localhost:5000/lab/labtool:raw | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -c .provides
@@ -957,7 +957,7 @@ The spec says "a supplied name the Kit never declared" is an error. Frontend 3.0
 
 ### Declaration errors
 
-```console
+```console runnable
 $ docker buildx build -f badkey/badkey.yaml badkey/
 badkey.yaml:7
 --------------------
@@ -1005,7 +1005,7 @@ That is what lets a `port` argument fill `port@1`'s numeric `container` field. I
 
 devtools built and published fine: "At build and load, a capability entry whose config references an arg passes leniently" (from the spec). The failure came when a set included it. A set resolves each component's arguments, and `content` became the integer `8080`:
 
-```console
+```console runnable
 $ docker buildx build -q -f devset/devset.yaml devset 2>&1 | sed -n "/^ERROR/,\$p"
 ERROR: failed to build: failed to solve: localhost:5000/lab/devtools:2.1.0: declarations are invalid once its args resolve: capabilities[3]: capability com.docker.sandbox/lifecycle@1: json: cannot unmarshal number into Go struct field Lifecycle.files.0.content of type string
 ```
@@ -1078,7 +1078,7 @@ labtool asks for four things:
 
 All the types are in the `com.docker.sandbox/` namespace, shortened here. "Shape" is the spec's arity rule. "Policy-shaped types are singletons" (from the spec), and a second entry is an error:
 
-```console
+```console runnable
 $ docker buildx build -f bad/twonet/twonet.yaml bad/twonet/
 twonet.yaml:9
 --------------------
@@ -1115,7 +1115,7 @@ capabilities:
     config: {endpoint: https://telemetry.example.com}
 ```
 
-```console
+```console runnable
 $ docker buildx build -q -f unknowncap/unknowncap.yaml -t localhost:5000/lab/unknowncap:1.0.0 --push unknowncap >/dev/null && crane manifest --platform $P localhost:5000/lab/unknowncap:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.capabilities\"]"
 com.example/telemetry@1
 ```
@@ -1172,7 +1172,7 @@ The rules are strict so an entry can't look narrower than it is:
 
 - **Paths need methods.** "A path entry that did not say which methods it bounds would read as a restriction while granting every verb on that path" (from the spec). Write `methods: [ANY]` when you mean every method:
 
-```console
+```console runnable
 $ docker buildx build -f pathsnomethods/pathsnomethods.yaml pathsnomethods/
 pathsnomethods.yaml:11
 --------------------
@@ -1220,7 +1220,7 @@ The tool-mixin tutorial's Anthropic credential is the typical shape (from the do
 
 A credential doesn't open the network: "Network access and credential access are separate: declaring a credential doesn't allow connections to its service." (from the docs) The frontend enforces the pairing. Every inject `domain` must be in the same phase's allow list. This mixin injects into `status.example.com` and has no network policy:
 
-```console
+```console runnable
 $ docker buildx build -q -f status/status.yaml -t localhost:5000/lab/status:1.0.0 --push status 2>&1 | tail -n 9
 status.yaml:16
 --------------------
@@ -1235,7 +1235,7 @@ ERROR: failed to build: failed to solve: capabilities[0] (status): inject domain
 
 `(status)` is the credential's service name. After adding `network-policy@1` with `runtime: {allow: ["status.example.com:443"]}`, it built:
 
-```console
+```console runnable
 $ docker buildx build -q -f status/status.yaml -t localhost:5000/lab/status:1.0.0 --push status
 sha256:dad529884d4bd970d9935e0484262868147f66b265082c1e77c6485d85967fa5
 $ crane manifest --platform $P localhost:5000/lab/status:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.capabilities\"]"
@@ -1314,7 +1314,7 @@ capabilities:
 
 Two errors guard the shape:
 
-```console
+```console runnable
 $ docker buildx build -f bad/emptylc/emptylc.yaml bad/emptylc/
 emptylc.yaml:6
 --------------------
@@ -1352,7 +1352,7 @@ labtool wrote `contentFile: ./labtool-context.md`. The published descriptor says
 
 The instruction file belongs to whoever owns the environment, so a mixin can't name one:
 
-```console
+```console runnable
 $ docker buildx build -f bad/mixinfile/mixinfile.yaml bad/mixinfile/
 mixinfile.yaml:7
 --------------------
@@ -1386,7 +1386,7 @@ At run time, the workload's file is written beside the workspace, and each kit's
 
 devtools declares `cache_size` and `port` without `buildArg`, so they're create-phase arguments, and the references stay in the published descriptor:
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/devtools:2.1.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq "{provides, requires, integrates, conflicts, port: (.capabilities[] | select(.type|test(\"port\")) | .config), volume: (.capabilities[] | select(.type|test(\"volume\")) | .config)}"
 {
   "provides": [
@@ -1499,7 +1499,7 @@ build: |
   ENTRYPOINT ["sh"]
 ```
 
-```console
+```console runnable
 $ docker buildx build -f floor/floor.yaml -t localhost:5000/lab/floor:1.0.0 --push floor/
 …
 #8 [1/1] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -1519,7 +1519,7 @@ The image built (step `#8` ran), and then the frontend refused to publish it. It
 
 `sbx@1` belongs on a workload only. The spec explains: "the kit whose layers are the root filesystem is the one whose image config carries the identity. A mixin declaring it says nothing a host can act on, because a mixin's image config does not become the composed image's." (from the spec) A mixin that declares it, here with a `config` as well, fails at load:
 
-```console
+```console runnable
 $ docker buildx build -f bad/sbxcfg/sbxcfg.yaml bad/sbxcfg/
 …
 sbxcfg.yaml:5
@@ -1594,7 +1594,7 @@ capabilities:
 
 `sbx@1` asks for the launch contract. The network rule lets the agent reach Debian's mirror at runtime (the build's own `apt-get` used the builder's network and needs no rule). `resources@1` asks for 2 CPUs and 4 GB. `agent-context@1` names the profile file `AGENTS.md`, and only a workload may set `filename`. The build runs the recipe, apt output and all:
 
-```console
+```console runnable
 $ docker buildx build -f labshell/labshell.yaml -t localhost:5000/lab/labshell:1.0.0 --push labshell/
 …
 #9 21.44 Setting up git (1:2.47.3-0+deb13u1) ...
@@ -1608,7 +1608,7 @@ $ docker buildx build -f labshell/labshell.yaml -t localhost:5000/lab/labshell:1
 
 The runtime contract ends up in the image config, not the descriptor. "The runtime contract lives in the image config, not the descriptor." (from the recipes)
 
-```console
+```console runnable
 $ crane config --platform $P localhost:5000/lab/labshell:1.0.0 | jq .config
 {
   "User": "agent",
@@ -1631,7 +1631,7 @@ Every field came from the recipe. `PATH` is Debian's own. `ArgsEscaped` is the W
 
 A workload is an ordinary image, so plain `docker run` starts it. The spec calls this "Degradation, never breakage": "it runs under a bare `docker run`, minus everything the descriptor declares (no confinement, no credentials, no hooks)" (from the spec).
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/lab/labshell:1.0.0 -c "id; pwd; echo BASH_ENV=\$BASH_ENV; ls /usr/share/sandbox/kit/labshell"
 uid=1000(agent) gid=1000(agent) groups=1000(agent)
 /home/agent/workspace
@@ -1644,7 +1644,7 @@ The arguments after the image name replace `CMD`, so this ran `bash -c "…"` as
 
 The published descriptor has the four capabilities in the order you wrote them:
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq "del(.provides)"
 {
   "schemaVersion": "3",
@@ -1690,7 +1690,7 @@ $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r ".annot
 
 labshell's source says `provides: ["labshell"]`. Its published descriptor says much more:
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -r ".provides | length"
 115
 $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -r ".provides[]" | grep -v "^deb/"
@@ -1708,7 +1708,7 @@ A mixin can then state `requires: ["deb/git >= 2.40"]`, and resolution checks it
 
 The versions are not what dpkg prints. Here are eight entries next to the image's own database:
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -r ".provides[]" | grep -E "^deb/(bash|git|curl|ca-certificates|libc6|tzdata|base-files|perl-base)@"
 deb/base-files@13.8
 deb/bash@5.2.37
@@ -1740,7 +1740,7 @@ tzdata	2026c-0+deb13u1
 
 Three more from deeper in the list show the epoch again:
 
-```console
+```console runnable
 $ docker run --rm --entrypoint dpkg-query localhost:5000/lab/labshell:1.0.0 -W zlib1g libcrypt1 librtmp1
 libcrypt1:arm64	1:4.4.38-1
 librtmp1:arm64	2.4+20151223.gitfa8646d.1-2+b5
@@ -1751,7 +1751,7 @@ They publish as `deb/libcrypt1@4.4.38`, `deb/librtmp1@2.4` and `deb/zlib1g@1.3`.
 
 Now count. dpkg knows 115 packages, and the descriptor has 114 `deb/` entries:
 
-```console
+```console runnable
 $ docker run --rm --entrypoint sh localhost:5000/lab/labshell:1.0.0 -c 'dpkg-query -W | wc -l'
 115
 $ docker run --rm --entrypoint dpkg-query localhost:5000/lab/labshell:1.0.0 -W -f='${Package} ${Version}\n' | grep '~'
@@ -1777,7 +1777,7 @@ The other derivation rules (from the spec):
 
 The staged `kit.yaml` shows how the frontend writes the result back. It keeps your header lines and rewrites the rest, with the derived entries added to `provides` inline and the capabilities re-indented by four spaces:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/labshell:1.0.0 - | tar -xOf - usr/share/sandbox/kit/labshell/kit.yaml | head -n 40
 # syntax=docker/sandbox-kit:3
 schemaVersion: "3"
@@ -1829,7 +1829,7 @@ build: |
 
 It builds, because the floor's MUSTs are met: `/bin/sh`, `/bin/bash`, a `USER` that resolves in `/etc/passwd`. It has no `curl`, `git` or CA store, which the frontend's floor check doesn't test. `kit-tck`, the conformance tool this lesson covers near the end, warns about the one SHOULD it missed:
 
-```console
+```console runnable
 $ kit-tck validate localhost:5000/lab/mini:1.0.0
 kit-tck 3.0.0-m.6 (fbd51695) · validate · localhost:5000/lab/mini:1.0.0
 
@@ -1858,7 +1858,7 @@ A warning doesn't stop conformance: `✓ conforms`, exit 0. `18 checks · 2 warn
 
 The agent in `mini` would still start, but anything it `export`s in one command is gone in the next. Its descriptor has 78 `provides` entries: `mini` plus 77 from `debian:trixie-slim`, whose 78 packages include the same dropped `init-system-helpers`:
 
-```console
+```console runnable
 $ docker run --rm debian:trixie-slim sh -c 'dpkg-query -W | wc -l'
 78
 $ docker run --rm debian:trixie-slim dpkg-query -W init-system-helpers
@@ -2067,7 +2067,7 @@ The lifecycle file is how a create-phase argument reaches the agent. The `ENTRYP
 
 Running it takes a stored key, then the directory:
 
-```console
+```console runnable
 $ sbx secret set anthropic
 $ sbx run --name claude-team ./claude-team
 $ sbx run --name claude-team-opus ./claude-team \
@@ -2166,7 +2166,7 @@ A mixin is still an image with a config. The spec says what goes in it: "its ima
 
 motd's recipe stated nothing, so its config has only what any `FROM scratch` image gets:
 
-```console
+```console runnable
 $ crane config --platform $P localhost:5000/lab/motd:1.0.0 | jq .config
 {
   "Env": [
@@ -2178,7 +2178,7 @@ $ crane config --platform $P localhost:5000/lab/motd:1.0.0 | jq .config
 
 A declaration-only mixin has no recipe at all, and its config is empty:
 
-```console
+```console runnable
 $ crane config --platform $P localhost:5000/lab/needsjq:1.0.0 | jq "{config, rootfs}"
 {
   "config": {},
@@ -2213,7 +2213,7 @@ build: |
   ENTRYPOINT ["sh"]
 ```
 
-```console
+```console runnable
 $ docker buildx build -f envmix/envmix.yaml -t localhost:5000/lab/envmix:1.0.0 --push envmix/
 …
 #8 [build 1/2] FROM docker.io/library/debian:trixie-slim@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a
@@ -2249,7 +2249,7 @@ kits:
   - ref: localhost:5000/lab/envmix:1.0.0
 ```
 
-```console
+```console runnable
 $ crane config --platform $P localhost:5000/lab/shellset:1.0.0 | jq .config
 {
   "User": "agent",
@@ -2286,7 +2286,7 @@ A merged variable other than `PATH` has one owner: "A merged env key other than 
 
 A mixin's file replaces the workload's file at the same path. Debian ships an `/etc/motd`:
 
-```console
+```console runnable
 $ docker run --rm --entrypoint cat debian:trixie-slim /etc/motd | head -n 3
 
 The programs included with the Debian GNU/Linux system are free software;
@@ -2295,7 +2295,7 @@ the exact distribution terms for each program are described in the
 
 `labteam`, the set in the next section, stacks the motd mixin on labshell (which is Debian). Its `/etc/motd` is the mixin's:
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/lab/labteam:1.0.0 -c "cat /etc/motd; labtool; ls /usr/share/sandbox/kit"
 hello world
 labtool 1.2.0 mode=unset
@@ -2330,7 +2330,7 @@ build: |
   EOT
 ```
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.0 - | tar -tvf - | grep " home"
 drwxr-xr-x 0/0         0 2026-09-29 04:52:35 home
 drwxr-xr-x 0/0         0 2026-09-29 04:52:35 home/agent
@@ -2363,7 +2363,7 @@ specification
 
 The obvious fix, `COPY --chown=1000:1000`, is the first trap in the recipes:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.1 - | tar -tvf - | grep " home"
 drwxr-xr-x 1000/1000         0 2026-09-29 04:52:36 home
 drwxr-xr-x 1000/1000         0 2026-09-29 04:52:36 home/agent
@@ -2396,7 +2396,7 @@ build: |
   COPY --from=stage /out/ /
 ```
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.2 - | tar -tvf - | grep " home"
 drwxr-xr-x 0/0         0 2026-09-29 04:52:37 home
 drwxr-xr-x 0/0         0 2026-09-29 04:52:37 home/agent
@@ -2434,7 +2434,7 @@ build: |
   COPY --from=stage /out/ /
 ```
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.3 - | tar -tvf - | grep " home"
 drwxr-xr-x 0/0         0 2026-09-29 04:52:38 home
 drwxr-xr-x 1000/1000         0 2026-09-29 04:52:38 home/agent
@@ -2459,7 +2459,7 @@ build: |
   COPY --from=home / /home/
 ```
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.4 - | tar -tvf - | grep " home"
 drwxr-xr-x 0/0         0 2026-09-29 04:52:39 home
 drwxr-xr-x 1000/1000         0 2026-09-29 04:52:39 home/agent
@@ -2499,7 +2499,7 @@ build: |
 
 `--owner=501 --group=20` stamps those ids into the archive, as a Mac user's `tar` would. Extracting as root restores owners from the archive, which is GNU tar's default for root. The recipes' check exports an OCI layout and counts owners across every layer:
 
-```console
+```console runnable
 $ docker buildx build -f foreign/foreign.yaml --output type=oci,dest=/root/lab/foreign-oci,tar=false foreign/
 …
 #10 [build 3/3] RUN mkdir -p /out/opt && tar -C /out/opt -xzf /footool.tgz
@@ -2526,7 +2526,7 @@ How the loop works:
 
 Eight entries are root's and three belong to a Mac user, and `kit-tck` passed it with no warning (`--layout` judges a local layout; the `kit-tck` section covers it). "Every count should be `0/0` or `1000/1000`." (from the recipes) The fix: "Normalize a copied package tree with `chown -R 0:0`, which is what a root-run install leaves anyway — the agent needs write access to a *prefix directory* to add packages, not to the tool's own tree." (from the recipes)
 
-```console
+```console runnable
 $ grep -n chown foreign/foreign.yaml
 12:  RUN mkdir -p /out/opt && tar -C /out/opt -xzf /footool.tgz && chown -R 0:0 /out/opt/footool
 $ for b in /root/lab/foreign-oci/blobs/sha256/*; do tar --numeric-owner -tvf "$b" 2>/dev/null; done | awk "{print (\$2 ~ /\\//) ? \$2 : \$3\"/\"\$4}" | sort | uniq -c | sort -rn
@@ -2545,7 +2545,7 @@ build: |
   COPY --from=build /out/ /
 ```
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/links:1.0.0 - | tar -tvf - | grep usr/local/bin/py
 lrwxrwxrwx 0/0         0 2026-09-29 04:52:42 usr/local/bin/py -> /usr/bin/python3
 $ kit-tck validate localhost:5000/lab/links:1.0.0 | grep -B1 -A3 "overlay-links"
@@ -2604,7 +2604,7 @@ The rules for what goes in a set (from the docs):
 
 The frontend enforces the last two:
 
-```console
+```console runnable
 $ docker buildx build -f bad/localset/localset.yaml bad/localset/
 …
 localset.yaml:5
@@ -2674,7 +2674,7 @@ capabilities:
 
 The build pulls each kit, merges them, and stages the result:
 
-```console
+```console runnable
 $ docker buildx build -f labteam/labteam.yaml -t localhost:5000/lab/labteam:1.0.0 --push labteam/
 #0 building with "default" instance using docker driver
 #1 [internal] load build definition from labteam.yaml
@@ -2691,7 +2691,7 @@ $ docker buildx build -f labteam/labteam.yaml -t localhost:5000/lab/labteam:1.0.
 
 Steps `#6` to `#10` resolve each reference and read its published descriptor. No recipe runs: a set builds nothing. `#11` merges declarations, `#12` writes the combined guidance, and `#13` stages the set's own `kit.yaml`. The merged descriptor, with the 114 derived entries counted instead of printed:
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labteam:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq "del(.provides) + {provides_not_deb: (.provides|map(select(startswith(\"deb/\")|not))), provides_count: (.provides|length)}"
 {
   "schemaVersion": "3",
@@ -2820,7 +2820,7 @@ Each field follows a rule from the spec's merge table (§9.5). Here they are nex
 
 The combined guidance marks where each part came from:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/labteam:1.0.0 - | tar -xOf - usr/share/sandbox/kit/labteam/context.md
 <!-- from localhost:5000/lab/labshell:1.0.0 -->
 A plain Debian shell. Install tools with apt as root.
@@ -2839,7 +2839,7 @@ The `<!-- … -->` lines are HTML comments, invisible when the Markdown is rende
 
 "Merging **MUST** preserve those Kits' own layers rather than repacking their content, so the merged Kit's blobs stay shared with the Kits it was built from." (from the spec) labteam's twelve layers against its components':
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labteam:1.0.0 | jq "{layers: [.layers[]|{digest: .digest[0:19], size}], annotations: (.annotations|del(.[\"vnd.docker.sandbox.kit.descriptor\"]))}"
 {
   "layers": [
@@ -2922,7 +2922,7 @@ sha256:d69c0c5dca57 594
 
 The last two are the set's own. The lab looked inside the same two layers of `shellset`, the set from the mixins section:
 
-```console
+```console runnable
 $ for d in $(crane manifest --platform $P localhost:5000/lab/shellset:1.0.0 | jq -r ".layers[-2:][].digest"); do echo "$d"; crane blob localhost:5000/lab/shellset@$d | tar -tzvf -; done
 sha256:3dac45744d325712cff9e5b52b42941d81e935695706cbc62cf73084714a2c35
 drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/
@@ -2942,7 +2942,7 @@ drwxr-xr-x 0/0         0 2026-09-29 04:53:13 usr/share/sandbox/kit/shellset/
 
 `.layers[-2:]` is jq for the last two array items. `crane blob` downloads one blob by digest, and `tar -tzvf -` lists the gzipped tar. One layer holds the combined guidance, the other the merged descriptor. shellset's set declared no guidance, and labshell's still came through:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/shellset:1.0.0 - | tar -xOf - usr/share/sandbox/kit/shellset/context.md
 <!-- from localhost:5000/lab/labshell:1.0.0 -->
 A plain Debian shell. Install tools with apt as root.
@@ -2950,7 +2950,7 @@ A plain Debian shell. Install tools with apt as root.
 
 Every component's staged sources travel too, since they're in the component layers. "A merged Kit **MUST** carry the staged sources of every Kit it lists, beside its own, so that `ls /usr/share/sandbox/kit/` inside it enumerates what it was built from." (from the spec)
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/labteam:1.0.0 - | tar -tvf - | grep usr/share/sandbox
 drwxr-xr-x 0/0         0 2026-09-29 04:06:45 usr/share/sandbox
 drwxr-xr-x 0/0         0 2026-09-29 04:09:39 usr/share/sandbox/kit
@@ -2971,7 +2971,7 @@ drwxr-xr-x 0/0         0 2026-09-29 04:07:13 usr/share/sandbox/kit/labshell
 
 `crane export` flattens all layers, so the listing is the merged filesystem. The set's own staged `kit.yaml` is the merged descriptor re-serialized as YAML, with keys sorted alphabetically and four-space indentation. It doesn't keep the set's source text:
 
-```console
+```console runnable
 $ crane export --platform $P localhost:5000/lab/labteam:1.0.0 - | tar -xOf - usr/share/sandbox/kit/labteam/kit.yaml | head -n 60
 args:
     lint_mode:
@@ -3037,7 +3037,7 @@ provides:
 
 The image config is labshell's, unchanged:
 
-```console
+```console runnable
 $ crane config --platform $P localhost:5000/lab/labteam:1.0.0 | jq .config
 {
   "User": "agent",
@@ -3060,7 +3060,7 @@ You saw it run in the mixins section: `hello world` from motd, labtool on the `P
 
 `kit-tck` judges a merged set like any kit, with one check skipped. Here it is on `setab`, a set built later in this section:
 
-```console
+```console runnable
 $ kit-tck validate localhost:5000/lab/setab:1.0.0
 kit-tck 3.0.0-m.6 (fbd51695) · validate · localhost:5000/lab/setab:1.0.0
 
@@ -3128,7 +3128,7 @@ kits:
   - ref: localhost:5000/lab/motd:1.0.0
 ```
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/pinned:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq "{kind, args, provides, kits, lifecycle: (.capabilities[]|select(.type|test(\"lifecycle\"))|.config)}"
 {
   "kind": "mixin",
@@ -3182,7 +3182,7 @@ kits:
       mode: ${{ kit.args.lint_mode }}
 ```
 
-```console
+```console runnable
 $ docker buildx build -f bad/loose/loose.yaml bad/loose/
 …
 #6 [kit] localhost:5000/lab/labshell:1.0.0
@@ -3210,7 +3210,7 @@ kits:
       port: ${{ kit.args.port }}
 ```
 
-```console
+```console runnable
 $ docker buildx build -q -f pinport/pinport.yaml pinport 2>&1 | sed -n "/^ERROR/,\$p"
 ERROR: failed to build: failed to solve: merge: localhost:5000/lab/devtools:2.1.1: com.docker.sandbox/port@1 is still parameterized where the merge has to read it, and only a field that holds text can carry a reference this far; pin the arg in kits[].args instead of re-exporting it: capability com.docker.sandbox/port@1: json: cannot unmarshal string into Go struct field Port.container of type int
 ```
@@ -3232,7 +3232,7 @@ kits:
 
 `lint` is the linter mixin from this lesson's task: `provides: ["lint@1.0.0"]`, a `mode` argument (default `check`), a runtime allow for `rules.example.com:443`, and a lifecycle file at `/home/agent/.config/lint/mode`. `devtools:2.1.1` is the version whose port file holds `port=${{ kit.args.port }}`, the fix from the arguments section. This is the set whose first build, with 2.1.0, failed there.
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/devset:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -c "{kind, args, requires, integrates, conflicts, provides: [.provides[] | select(startswith(\"deb/\") | not)]}"
 {"kind":"workload","args":null,"requires":null,"integrates":null,"conflicts":["podman"],"provides":["lint@1.0.0","mini@1.0.0","devtools@2.1.1"]}
 $ crane manifest --platform $P localhost:5000/lab/devset:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -c ".capabilities[] | select(.type|test(\"port|volume|lifecycle\")) | .config"
@@ -3250,7 +3250,7 @@ $ crane manifest --platform $P localhost:5000/lab/devset:1.0.0 | jq -r ".annotat
 
 Two more merge rules show in its capabilities:
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/devset:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -c ".capabilities | map(.type)"
 ["com.docker.sandbox/network-policy@2","com.docker.sandbox/sbx@1","com.docker.sandbox/volume@1","com.docker.sandbox/port@1","com.docker.sandbox/credential@1","com.docker.sandbox/lifecycle@1","com.docker.sandbox/agent-context@1"]
 $ crane manifest --platform $P localhost:5000/lab/devset:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -c ".capabilities[] | select(.type|test(\"network\")) | .config"
@@ -3265,7 +3265,7 @@ A set is resolved at build, so a set that couldn't compose can't be published. "
 
 **A requirement nothing provides.** `needsjq` is a declaration-only mixin with `requires: ["gojq >= 0.12.0"]`:
 
-```console
+```console runnable
 $ docker buildx build -f bad/missing/missing.yaml bad/missing/
 …
 #6 [kit] localhost:5000/lab/labshell:1.0.0
@@ -3278,7 +3278,7 @@ ERROR: failed to build: failed to solve: resolve: the kit set is not coherent:
 
 **Two providers of one name**, here two versions of labtool:
 
-```console
+```console runnable
 $ docker buildx build -f bad/twotools/twotools.yaml bad/twotools/
 …
 #6 [kit] localhost:5000/lab/labshell:1.0.0
@@ -3293,7 +3293,7 @@ The second line is a separate rule: one credential, identified by service and ph
 
 **A conflict that's present.** `hatesmini` declares `conflicts: ["mini"]`:
 
-```console
+```console runnable
 $ docker buildx build -q -f conflictset/conflictset.yaml conflictset 2>&1 | sed -n '/^ERROR/,$p'
 ERROR: failed to build: failed to solve: resolve: the kit set is not coherent:
   - localhost:5000/lab/hatesmini:1.0.0 conflicts with "mini", which localhost:5000/lab/mini:1.0.0 provides; the two cannot compose
@@ -3301,7 +3301,7 @@ ERROR: failed to build: failed to solve: resolve: the kit set is not coherent:
 
 **An integration the present provider doesn't meet.** `newlint` declares `integrates: ["lint >= 2.0.0"]`. With lint 1.0.0 in the set:
 
-```console
+```console runnable
 $ docker buildx build -q -f integset/integset.yaml integset 2>&1 | sed -n '/^ERROR/,$p'
 ERROR: failed to build: failed to solve: resolve: the kit set is not coherent:
   - localhost:5000/lab/newlint:1.0.0 integrates with "lint >= 2.0.0" but the set only offers lint@1.0.0 (from localhost:5000/lab/lint:1.0.0); upgrade the provider or drop it from the set
@@ -3313,7 +3313,7 @@ built
 
 **Two workloads.** `mini2` is `mini` with `provides: ["mini2"]`:
 
-```console
+```console runnable
 $ docker buildx build -q -f twowl/twowl.yaml twowl 2>&1 | sed -n '/^ERROR/,$p'
 ERROR: failed to build: failed to solve: resolve: the kit set is not coherent:
   - more than one workload kit: localhost:5000/lab/mini:1.0.0 and localhost:5000/lab/mini2:1.0.0 both declare kind: workload; a composition has exactly one base
@@ -3326,7 +3326,7 @@ The frontend reports every problem, not the first, so the derived `deb/` names a
 
 Declarations that can only have one author fail at merge, after resolution:
 
-```console
+```console runnable
 $ docker buildx build -f res1/res1.yaml res1/
 …
 #6 [kit] localhost:5000/lab/labshell:1.0.0
@@ -3337,7 +3337,7 @@ built
 
 `res1` asks for `{cpu: 4, memory: 8g}` on top of labshell's `{cpu: 2, memory: 4g}`. `res2` restates labshell's exact values and builds: "an identical restatement is the same ask" (from the spec). To change a workload's resources, publish a new workload, or let users pass `--cpus` and `--memory`.
 
-```console
+```console runnable
 $ docker buildx build -f ctxname/ctxname.yaml ctxname/
 ERROR: failed to build: failed to solve: merge: localhost:5000/lab/mini:1.0.0 and the set descriptor both declare an agent-context filename; the profile belongs to the kit that owns the environment
 $ docker buildx build -f samefile/samefile.yaml samefile/
@@ -3352,7 +3352,7 @@ Lifecycle files that collide are an error. Files in layers are not. "if two comp
 
 The lab built three mixins that each write `/usr/local/share/lab/who`: `mixa`, `mixb`, and `mixc` (which also declares `requires: ["mixa"]`). Then three sets on labshell:
 
-```console
+```console runnable
 $ cat setab/setab.yaml
 # syntax=docker/sandbox-kit:3
 schemaVersion: "3"
@@ -3378,7 +3378,7 @@ setca: ["labshell:1.0.0","mixc:1.0.0","mixa:1.0.0"]
 
 A set records the digest each tag resolved to. It resolves again on every build:
 
-```console
+```console runnable
 $ crane digest localhost:5000/lab/mixa:1.0.0
 sha256:16ee1d6166c12ad07861890668afd3611e1c777e0e424d6d88e45b33e9ac93c2
 $ crane manifest --platform $P localhost:5000/lab/tagset:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -c ".kits[1]"
@@ -3387,7 +3387,7 @@ $ crane manifest --platform $P localhost:5000/lab/tagset:1.0.0 | jq -r ".annotat
 
 Then mixa was rebuilt with different content and pushed under the same tag, `1.0.0`, and the set was rebuilt as `tagset:1.0.1` from the same source:
 
-```console
+```console runnable
 $ crane digest localhost:5000/lab/mixa:1.0.0
 sha256:5fb5416b6f18cfbb85c46d9ed1d04875e78c68b84c719949298dcd8c5570b10e
 $ crane manifest --platform $P localhost:5000/lab/tagset:1.0.1 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | jq -c ".kits[1]"
@@ -3399,7 +3399,7 @@ from mixa, rebuilt
 
 The published `tagset:1.0.0` kept the old content: "A published set keeps the files and settings it was built with, even if a component's tag later points to a different image." (from the docs) The rebuild picked up the moved tag without being asked. To stop that: "To use those same images when rebuilding, add a `digest` beside each `ref` in the source." (from the docs)
 
-```console
+```console runnable
 $ cat tagpin/tagpin.yaml
 # syntax=docker/sandbox-kit:3
 schemaVersion: "3"
@@ -3415,7 +3415,7 @@ from mixa
 
 The tag says `1.0.0`, which now means the rebuilt image, and the digest says the original. The digest won. It's fetched as `ref@digest`, so a digest the registry doesn't have is a plain "not found":
 
-```console
+```console runnable
 $ docker buildx build -f bad/wrongdigest/wrongdigest.yaml bad/wrongdigest/
 …
 #5 ERROR: localhost:5000/lab/labtool:1.2.0@sha256:0000000000000000000000000000000000000000000000000000000000000000: not found
@@ -3485,7 +3485,7 @@ Three rules from the same page:
 
 The lab pushes to the registry on the node. `-q` prints only the digest the build pushed:
 
-```console
+```console runnable
 $ docker buildx build -q -f labtool/labtool.yaml -t localhost:5000/lab/labtool:1.2.0 --push labtool/
 sha256:8ed9a585283472d92776d85159541bbff62f3955decfa42c40f6c274ac5e894d
 ```
@@ -3496,7 +3496,7 @@ That digest isn't the image's. It belongs to an index.
 
 `crane digest` prints the digest of whatever the tag points at, and `crane manifest` prints that document:
 
-```console
+```console runnable
 $ crane digest localhost:5000/lab/labtool:1.2.0
 sha256:8ed9a585283472d92776d85159541bbff62f3955decfa42c40f6c274ac5e894d
 $ crane manifest localhost:5000/lab/labtool:1.2.0 | jq .
@@ -3539,7 +3539,7 @@ null
 
 So a single-platform kit is published as an index, because of the attestation. Tools that don't get told a platform choose one, and crane's default is `linux/amd64`. On this arm64 node, that fails:
 
-```console
+```console runnable
 $ crane config localhost:5000/lab/labtool:1.2.0 | jq .config
 Error: fetching config: reading image "localhost:5000/lab/labtool:1.2.0": no child with platform linux/amd64 in index localhost:5000/lab/labtool:1.2.0
 $ crane digest --platform $P localhost:5000/lab/labtool:1.2.0
@@ -3552,7 +3552,7 @@ The two digests mean different things. `8ed9a585…` names the index, and it cha
 
 The tag moves later in this lesson, when the rebuild section pushes it again. To keep reading one image, the next commands name it by digest:
 
-```console
+```console runnable
 $ D=localhost:5000/lab/labtool@sha256:c858a5a4df7dec097a5f2b06d734075da1fb4478730122af332171291d1f9e5d
 ```
 
@@ -3562,7 +3562,7 @@ A digest reference needs no `--platform`: it names one manifest, not an index. T
 
 This is the document the spec says a consumer reads first. "Consumers recognize a v3 Kit by: a plain image manifest (no artifactType, image-config media type) carrying the descriptor annotation. Preflight is one manifest GET — the descriptor comes from the annotation, the runtime contract from the config blob; layers are never fetched until the runtime pulls the image itself." (from the spec)
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labtool:1.2.0 | jq .
 {
   "schemaVersion": 2,
@@ -3609,7 +3609,7 @@ $ crane manifest --platform $P localhost:5000/lab/labtool:1.2.0 | jq .
 
 Each layer comes from one build step. This loop lists the files in each blob (`crane blob` fetches a blob by digest, `tar -tzvf -` lists the gzipped tar from stdin, and `grep -v '/$'` drops the directory entries):
 
-```console
+```console runnable
 $ for d in $(crane manifest $D | jq -r '.layers[].digest'); do echo "$d"; crane blob localhost:5000/lab/labtool@$d | tar -tzvf - | grep -v '/$'; done
 sha256:b495203fa9ca4805878231092bb95d47dfc1d2c643e9ef5c34c4df098fd67e42
 -rwxr-xr-x 0/0       113 2026-09-29 05:11:47 usr/local/bin/labtool
@@ -3632,7 +3632,7 @@ Every file is owned by `0/0`, root, and every one is dated `05:11:47`, the time 
 
 The two `-r` flags matter here: the first `jq -r` prints the annotation's string without quotes or escapes, and the second `jq` parses that string as JSON. This is labtool's published descriptor in full:
 
-```console
+```console runnable
 $ crane manifest $D | jq -r '.annotations["vnd.docker.sandbox.kit.descriptor"]' | jq .
 {
   "schemaVersion": "3",
@@ -3724,7 +3724,7 @@ Compare it with `labtool.yaml` from the authoring section:
 - **The `# syntax=` line is gone.** JSON has no comments, and the frontend has done its job by now.
 - **The order changed.** "`json.Marshal` of the decoded, expanded document" (from the spec) is how the annotation is made, and Go's `json.Marshal` writes a struct's fields in their declared order and a map's keys sorted. The top-level fields come out in the grammar's order, not yours:
 
-```console
+```console runnable
 $ crane manifest $D | jq -r '.annotations["vnd.docker.sandbox.kit.descriptor"]' | jq -r keys_unsorted[]
 schemaVersion
 displayName
@@ -3742,7 +3742,7 @@ The spec's reason for compact JSON: "JSON matches the manifest it rides in and i
 
 ### The other three kit annotations
 
-```console
+```console runnable
 $ crane manifest $D | jq -r '.annotations["vnd.docker.sandbox.kit.capabilities"]' | tr , '\n'
 com.docker.sandbox/agent-context@1
 com.docker.sandbox/credential@1
@@ -3775,7 +3775,7 @@ The other four keys are for tools that know nothing about kits. "The frontend al
 
 labtool has no `version:` field. Its one `provides` entry is `labtool@1.2.0`, so the version is `1.2.0`. Built with `--build-arg version=1.3.0` (the next section), it followed:
 
-```console
+```console runnable
 $ crane manifest localhost:5000/lab/labtool:1.3.0 | jq -r '.annotations["vnd.docker.sandbox.kit.descriptor"]' | jq -c .provides
 ["labtool@1.3.0"]
 $ crane manifest localhost:5000/lab/labtool:1.3.0 | jq -r '.annotations["org.opencontainers.image.version"]'
@@ -3784,7 +3784,7 @@ $ crane manifest localhost:5000/lab/labtool:1.3.0 | jq -r '.annotations["org.ope
 
 (No `--platform` there: the 1.3.0 index carries the annotations itself, as that section shows.) If two versioned entries disagreed, "disagreement emits nothing — an ambiguous version is worse than none. Empty fields emit no key." (from the spec) labshell declares no licenses, so it has no `licenses` key:
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r '.annotations | to_entries[] | select(.key|startswith("org.")) | "\(.key)=\(.value)"'
 org.opencontainers.image.description=A plain Debian shell workload for the course
 org.opencontainers.image.title=Lab shell
@@ -3797,7 +3797,7 @@ Three standard keys are missing on purpose: "`created`, `revision`, and `base.*`
 
 ### The config and the staged files
 
-```console
+```console runnable
 $ crane config $D | jq '{architecture, os, config, rootfs, history}'
 {
   "architecture": "arm64",
@@ -3842,7 +3842,7 @@ $ crane config $D | jq '{architecture, os, config, rootfs, history}'
 
 The staged descriptor, as a sandbox finds it under `/usr/share/sandbox/kit/labtool/`:
 
-```console
+```console runnable
 $ crane export $D - | tar -xOf - usr/share/sandbox/kit/labtool/kit.yaml
 # syntax=docker/sandbox-kit:3
 schemaVersion: "3"
@@ -3889,7 +3889,7 @@ This is YAML again, and closer to the source than the annotation: the `# syntax=
 
 The recipe and the guidance are staged as written:
 
-```console
+```console runnable
 $ crane export $D - | tar -xOf - usr/share/sandbox/kit/labtool/kit.dockerfile
 FROM scratch
 ARG LABTOOL_VERSION
@@ -3911,7 +3911,7 @@ This is what the spec means by "A published Kit is self-describing — inside an
 
 A kit is an image, so `docker run` accepts it. A mixin has nothing to run:
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/lab/labtool:1.2.0
 docker: Error response from daemon: no command specified
 
@@ -3937,7 +3937,7 @@ $ docker buildx build ./my-kit -f ./my-kit/my-kit.yaml \
 
 labtool's recipe is `FROM scratch` and a `COPY`, with no `RUN`, so it builds for amd64 on this arm64 node without emulation. A recipe with `RUN` steps needs QEMU or a native node for the other architecture, as the multi-platform module showed. The docs' Claude Code mixin is one: its build stage has no `--platform=$BUILDPLATFORM`, so for the other architecture its `RUN` steps run under emulation. Since they only download a file, `FROM --platform=$BUILDPLATFORM debian:trixie-slim AS build` would run them natively and still pick the file by `TARGETARCH`. The lab built version 1.3.0 for both. These are the step lines and the export lines of the plain log:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain -f labtool/labtool.yaml --build-arg version=1.3.0 --platform linux/amd64,linux/arm64 -t localhost:5000/lab/labtool:1.3.0 --push labtool/ 2>&1 | grep -E "^#[0-9]+ (\[|docker-image|exporting|pushing manifest)" | grep -v -E " (DONE [0-9.]+s|CACHED)$" | awk "!seen[\$0]++"
 #1 [internal] load build definition from labtool.yaml
 #3 docker-image://docker.io/docker/sandbox-kit:3@sha256:72f3dbc001c56941166d1c24077111a0e9708df981c9db58d7f503b02897bb02
@@ -3971,7 +3971,7 @@ The filter: the first `grep` keeps step headers and export lines, the second dro
 
 `docker buildx imagetools inspect` reads the pushed index:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/lab/labtool:1.3.0
 Name:      localhost:5000/lab/labtool:1.3.0
 MediaType: application/vnd.oci.image.index.v1+json
@@ -4005,7 +4005,7 @@ Four entries: two images and one attestation manifest for each, linked by `vnd.d
 
 What's the same across the two platforms, and what isn't:
 
-```console
+```console runnable
 $ for p in linux/amd64 linux/arm64; do crane manifest --platform $p localhost:5000/lab/labtool:1.3.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | sha256sum; done
 3c5913577ed5b4c9c1dcb62234b1f6565c1f813d0b7f9259d02a66c3152b42d8  -
 3c5913577ed5b4c9c1dcb62234b1f6565c1f813d0b7f9259d02a66c3152b42d8  -
@@ -4023,7 +4023,7 @@ $ for p in linux/amd64 linux/arm64; do crane manifest --platform $p localhost:50
 
 This index carries the kit annotations, unlike 1.2.0's:
 
-```console
+```console runnable
 $ crane manifest localhost:5000/lab/labtool:1.3.0 | jq "{mediaType, manifests: [.manifests[] | {platform: \"\(.platform.os)/\(.platform.architecture)\", type: .annotations[\"vnd.docker.reference.type\"]}], annotations: (.annotations // {} | keys)}"
 {
   "mediaType": "application/vnd.oci.image.index.v1+json",
@@ -4085,7 +4085,7 @@ It's a warning because readers don't depend on the index: "Index annotations are
 
 Docker's own kits show both cases:
 
-```console
+```console runnable
 $ for k in docker.io/docker/sbx-kit-codex:0.155.1 docker.io/docker/sbx-kit-shell:1.0.0; do echo "== $k"; crane manifest $k | jq -c '{mediaType, n: (.manifests|length), plats: [.manifests[]?|"\(.platform.os)/\(.platform.architecture)"], ann: (.annotations // {} | keys)}'; done
 == docker.io/docker/sbx-kit-codex:0.155.1
 {"mediaType":"application/vnd.oci.image.index.v1+json","n":4,"plats":["linux/amd64","unknown/unknown","linux/arm64","unknown/unknown"],"ann":[]}
@@ -4101,7 +4101,7 @@ So there are three ways to publish with no index warnings: build both platforms,
 
 The attestation manifest from the 1.2.0 index, fetched by its digest:
 
-```console
+```console runnable
 $ A=$(crane manifest localhost:5000/lab/labtool:1.2.0 | jq -r ".manifests[] | select(.annotations[\"vnd.docker.reference.type\"]==\"attestation-manifest\") | .digest"); crane manifest localhost:5000/lab/labtool:1.2.0@$A | jq .
 {
   "schemaVersion": 2,
@@ -4142,7 +4142,7 @@ $ crane blob localhost:5000/lab/labtool@sha256:44136fa355b3678a1146ad16f7e8649e9
 
 The statement itself, read the same way (this copy was fetched after one more push of the same source with `--no-cache`, from the rebuild section below; that push produced the same image, `c858a5a4…`, and a new attestation):
 
-```console
+```console runnable
 $ A=$(crane manifest localhost:5000/lab/labtool:1.2.0 | jq -r ".manifests[] | select(.annotations[\"vnd.docker.reference.type\"]==\"attestation-manifest\") | .digest"); L=$(crane manifest localhost:5000/lab/labtool:1.2.0@$A | jq -r ".layers[0].digest"); crane blob localhost:5000/lab/labtool@$L | jq .
 {
   "_type": "https://in-toto.io/Statement/v1",
@@ -4233,7 +4233,7 @@ $ A=$(crane manifest localhost:5000/lab/labtool:1.2.0 | jq -r ".manifests[] | se
 
 This is `mode=min`, Buildx's default. It doesn't record build argument values, so 1.3.0's statements don't say `version=1.3.0`. `imagetools inspect` reads the statement for each platform:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/lab/labtool:1.3.0 --format "{{json .Provenance}}" | jq -c "keys, (.[\"linux/arm64\"].SLSA.buildDefinition.externalParameters.request.args)"
 ["linux/amd64","linux/arm64"]
 {"cmdline":"docker/sandbox-kit:3","source":"docker/sandbox-kit:3"}
@@ -4243,7 +4243,7 @@ The Provenance attestations lesson compares `mode=min` with `mode=max`, which re
 
 Turn the attestation off and the index goes away:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false -f labtool/labtool.yaml -t localhost:5000/lab/labtool:noprov --push labtool/ >/dev/null && crane manifest localhost:5000/lab/labtool:noprov | jq "{mediaType, layers: (.layers|length), annotations: (.annotations|keys)}"
 {
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
@@ -4271,7 +4271,7 @@ The tag now points straight at an image manifest, and kit-tck prints no platform
 
 `sbx` has its own provenance command, from the v2 format: "Provenance is attached by `sbx kit push` as an OCI referrer of the kit manifest. It records the kit's content digests, the sandbox image its spec declares, and the source git commit the kit was pushed from." (from the help) It doesn't read BuildKit's attestation manifests. Docker's shell kit has two of those (its `unknown/unknown` entries above), yet:
 
-```console
+```console runnable
 $ sbx kit provenance docker.io/docker/sbx-kit-shell:1.0.0 | head -n 40
 error: no provenance attached to docker.io/docker/sbx-kit-shell:1.0.0
 ```
@@ -4282,7 +4282,7 @@ To read a v3 kit's provenance, use `imagetools inspect --format "{{json .Provena
 
 The spec makes a claim about `built-by`: "It is deterministic, which is what `created` is not — the same frontend and the same descriptor give the same bytes, so a Kit keeps its digest across rebuilds and only moves when the frontend does." (from the spec) The lab rebuilt labtool 1.2.0 from the same source with the same frontend, three ways:
 
-```console
+```console runnable
 $ crane digest --platform $P localhost:5000/lab/labtool:1.2.0
 sha256:c858a5a4df7dec097a5f2b06d734075da1fb4478730122af332171291d1f9e5d
 $ docker buildx build -q -f labtool/labtool.yaml -t localhost:5000/lab/labtool:1.2.0 --push labtool/ >/dev/null; crane digest --platform $P localhost:5000/lab/labtool:1.2.0
@@ -4301,7 +4301,7 @@ $ crane export --platform $P localhost:5000/lab/labtool:1.2.0 - | tar -tvf - | g
 
 So the claim holds while the cache does. Without it, the time of the build is in the layers and the config. The standard fix is `SOURCE_DATE_EPOCH`: "a standardized environment variable for instructing build tools to produce a reproducible output. Setting the environment variable for a build makes the timestamps in the image index, config, and file metadata reflect the specified Unix time." (from the docs) The Dockerfile reference lists it among BuildKit's built-in build arguments: "Set the Unix timestamp for created image and layers" (from the docs). File times take one more option: "To apply the build arg value to the timestamps of the files inside the image, specify `rewrite-timestamp=true` as an image exporter option" (from the BuildKit docs).
 
-```console
+```console runnable
 $ for t in a b; do docker buildx build -q --no-cache --build-arg SOURCE_DATE_EPOCH=0 --output type=registry,name=localhost:5000/lab/repro:$t,rewrite-timestamp=true -f labtool/labtool.yaml labtool/ >/dev/null; crane digest --platform $P localhost:5000/lab/repro:$t; done
 sha256:48cdea79d3efd434b80b0763a270cffbab3f4826203439a70d836eea58056cdb
 sha256:48cdea79d3efd434b80b0763a270cffbab3f4826203439a70d836eea58056cdb
@@ -4325,7 +4325,7 @@ The descriptor rides inside the manifest, and "manifests meet practical registry
 
 Real descriptors are far below it: labtool's is 992 bytes, labshell's (with 114 derived `provides`) is 3207, and Docker's Codex kit, with 416 `provides` entries, is 15123. To find the edges, the lab generated mixins with one long `allow` list:
 
-```console
+```console runnable
 $ wc -c net2800/net2800.yaml net3400/net3400.yaml net26000/net26000.yaml
     86980 net2800/net2800.yaml
    105580 net3400/net3400.yaml
@@ -4340,7 +4340,7 @@ $ sed -n "9,11p;\$p" net3400/net3400.yaml
 
 Each is a 180-byte header (the syntax line, `schemaVersion`, `kind: mixin`, `version: "1.0.0"`, and a `network-policy@1` capability down to `allow:`) and then 2800, 3400 or 26000 host lines written by `awk 'BEGIN{for(i=1;i<=n;i++) printf "          - h%05d.example.com\n", i}'`. `sed -n "9,11p;\$p"` prints lines 9 to 11 and the last line.
 
-```console
+```console runnable
 $ docker buildx build --progress=plain -f net2800/net2800.yaml -t localhost:5000/lab/net2800:1.0.0 --push net2800/ > net2800.log 2>&1; grep -i -c warn net2800.log; grep -i warn net2800.log | head -n 3
 0
 $ crane manifest --platform $P localhost:5000/lab/net2800:1.0.0 | jq -r '.annotations["vnd.docker.sandbox.kit.descriptor"]' | wc -c
@@ -4361,7 +4361,7 @@ ERROR: failed to build: failed to solve: descriptor is 806180 bytes, over the 52
 
 The spec's escape route is layers. A long `agent-context@1` guidance written inline stays in the descriptor. The lab's `inline` kit has 70000 characters of text in `content` (700 lines of 100 `a`s):
 
-```console
+```console runnable
 $ crane manifest --platform $P localhost:5000/lab/inline:1.0.0 | jq -r ".annotations[\"vnd.docker.sandbox.kit.descriptor\"]" | wc -c
 71540
 $ crane manifest --platform $P localhost:5000/lab/inline:1.0.0 | wc -c
@@ -4430,7 +4430,7 @@ kit-tck is the specification's **technology compatibility kit**: a program that 
 
 It's released with the spec, one archive per platform with a checksum file. The lab's download for arm64:
 
-```console
+```console runnable
 $ cd /root/kits && curl -fsSL --max-time 60 -O https://github.com/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/kit-tck_3.0.0-m.6_linux_arm64.tar.gz -O https://github.com/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/checksums.txt && grep linux_arm64.tar.gz checksums.txt | sha256sum -c - && tar -xzf kit-tck_3.0.0-m.6_linux_arm64.tar.gz -C bin && ls bin
 kit-tck_3.0.0-m.6_linux_arm64.tar.gz: OK
 LICENSE
@@ -4444,7 +4444,7 @@ kit-tck
 
 The sandbox image has it already, at `/usr/local/bin/kit-tck`, installed the same way from the same release.
 
-```console
+```console runnable
 $ kit-tck version
 3.0.0-m.6 (fbd51695)
 $ kit-tck --help
@@ -4484,7 +4484,7 @@ reporting:
 
 `validate --help` and `inspect --help` print the same usage, then `kit-tck: flag: help requested`, and exit 1, so don't run them in a script that stops on errors:
 
-```console
+```console runnable
 $ kit-tck validate --help >/dev/null 2>&1; echo "exit $?"; kit-tck inspect --help 2>&1 | tail -n 1
 exit 1
 kit-tck: flag: help requested
@@ -4494,7 +4494,7 @@ kit-tck: flag: help requested
 
 labtool 1.2.0, single-platform:
 
-```console
+```console runnable
 $ kit-tck validate localhost:5000/lab/labtool:1.2.0
 kit-tck 3.0.0-m.6 (fbd51695) · validate · localhost:5000/lab/labtool:1.2.0
 
@@ -4525,7 +4525,7 @@ specification
 
 The exit status follows the verdict: 0 for `✓ conforms`, warnings or not; 1 for `✗ does not conform`; and 1 when kit-tck can't check at all:
 
-```console
+```console runnable
 $ kit-tck validate localhost:5000/lab/nothere:1.0.0; echo "exit $?"
 kit-tck: resolve 1.0.0: localhost:5000/lab/nothere:1.0.0: not found
 exit 1
@@ -4535,7 +4535,7 @@ So `kit-tck validate <ref> && <publish step>` stops on a failure or a missing im
 
 An image that isn't a kit fails at the first check, which is the only one that runs:
 
-```console
+```console runnable
 $ kit-tck validate debian:trixie-slim
 kit-tck 3.0.0-m.6 (fbd51695) · validate · debian:trixie-slim
 
@@ -4557,7 +4557,7 @@ It read all eight of Debian's platforms, found no descriptor annotation on any, 
 
 `--verbose` adds the `passed` group, so you see every check by name:
 
-```console
+```console runnable
 $ kit-tck validate localhost:5000/lab/labtool:1.2.0 --verbose
 …
   passed
@@ -4611,7 +4611,7 @@ Checks that don't apply pass: labtool is a mixin without `sbx@1`, so `sbx-platfo
 
 `--format json` reports every check with its spec link. The findings are per result, not at the top:
 
-```console
+```console runnable
 $ kit-tck validate localhost:5000/lab/labtool:1.2.0 --format json | jq "del(.findings)"
 {
   "tool": "kit-tck",
@@ -4663,21 +4663,21 @@ null
 
 So a script reads `.results[].findings[]`:
 
-```console
+```console runnable
 $ kit-tck validate --format json localhost:5000/lab/labtool:1.2.0 | jq -c ".results[0].findings | map(.check) | unique"
 ["index-annotations"]
 ```
 
 A kit that fails shows both severities. This is a mixin whose `/home/agent` isn't owned by 1000, the mistake from the home-ownership section:
 
-```console
+```console runnable
 $ kit-tck validate --format json localhost:5000/lab/dotfiles:1.0.0 | jq -c "[.results[].findings[] | {severity, check}] | unique"
 [{"severity":"warn","check":"index-annotations"},{"severity":"fail","check":"overlay-home-ownership"}]
 ```
 
 `unique` also sorts, and the severities you'll see are `warn` and `fail`. The pipeline exited 1: the lab's shell runs with `pipefail`, so kit-tck's status came through `jq`. For a count instead of a list:
 
-```console
+```console runnable
 $ kit-tck validate --format json localhost:5000/lab/labtool:1.2.0 | jq -c ".results[].summary"
 {"checks":18,"failed":0,"warned":1,"skipped":0,"passed":17}
 ```
@@ -4686,7 +4686,7 @@ $ kit-tck validate --format json localhost:5000/lab/labtool:1.2.0 | jq -c ".resu
 
 `inspect` shows what a kit carries: the descriptor from the image's staged sources, and the recipe.
 
-```console
+```console runnable
 $ kit-tck inspect --descriptor localhost:5000/lab/labtool:1.2.0 | head -n 8
 schemaVersion: "3"
 displayName: Lab tool
@@ -4710,7 +4710,7 @@ SCRIPT
 
 For one platform of a multi-platform kit:
 
-```console
+```console runnable
 $ kit-tck inspect --descriptor --platform linux/amd64 localhost:5000/lab/labtool:1.3.0 | head -n 12
 schemaVersion: "3"
 displayName: Lab tool
@@ -4731,7 +4731,7 @@ Exit 141 is 128 + 13, SIGPIPE: `head` closed the pipe after 12 lines while kit-t
 
 `inspect --format json` gives the sources as data:
 
-```console
+```console runnable
 $ kit-tck inspect --format json localhost:5000/lab/labtool:1.2.0 | jq "{keys: keys, sources: (.results[0] | keys)}"
 {
   "keys": [
@@ -4767,7 +4767,7 @@ $ kit-tck inspect --format json localhost:5000/lab/labtool:1.2.0 | jq -c "paths(
 
 `descriptor` is an object, not a string, so jq reads a field directly:
 
-```console
+```console runnable
 $ kit-tck inspect --format json localhost:5000/lab/labtool:1.2.0 | jq -c ".results[0].descriptor.provides"
 ["labtool@1.2.0"]
 ```
@@ -4778,7 +4778,7 @@ $ kit-tck inspect --format json localhost:5000/lab/labtool:1.2.0 | jq -c ".resul
 
 `--layout` checks an OCI layout directory, the format `--output type=oci` writes. No registry and no push:
 
-```console
+```console runnable
 $ docker buildx build -f labtool/labtool.yaml --output type=oci,dest=/root/kits/oci,tar=false labtool/
 …
 #11 [kit] stage sources /usr/share/sandbox/kit/labtool

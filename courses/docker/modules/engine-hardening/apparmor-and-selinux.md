@@ -47,7 +47,7 @@ A container's process is checked more than once on its way into the kernel. Secc
 
 The kernel lists the modules it runs, and `docker info` names the one Docker uses as `name=apparmor` or `name=selinux`. The sandbox's kernel, Docker Desktop's, has neither:
 
-```console
+```console runnable
 $ cat /sys/kernel/security/lsm
 capability,bpf,landlock
 $ docker info -f '{{json .SecurityOptions}}'
@@ -81,7 +81,7 @@ In Compose the option goes under `security_opt: ["apparmor=docker-nginx"]`. On a
 
 Since Engine 29.8, `apparmor-profile` in `daemon.json` points the daemon at a template of your own to render as `docker-default`. It is the way to take something away from every container that the daemon has no option for. Docker's default capabilities include `NET_RAW`, raw sockets that can forge packets on the bridge, and `dockerd` cannot drop a capability for everyone; one AppArmor rule can refuse the sockets:
 
-```sh
+```sh runnable
 f=/etc/docker/apparmor/docker-default
 src=https://raw.githubusercontent.com/moby/profiles/61eaf32614c7/apparmor
 mkdir -p /etc/docker/apparmor
@@ -99,7 +99,7 @@ cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart
 
 The sandbox's daemon reads and parses the template even without AppArmor, so it catches two mistakes, and both stop it from starting:
 
-```console
+```console runnable
 $ sandbox-dockerd logs | tail -1
 failed to start daemon: opening AppArmor profile (/etc/docker/apparmor/docker-default) failed: open /etc/docker/apparmor/docker-default: no such file or directory
 $ sandbox-dockerd logs | tail -1
@@ -185,7 +185,7 @@ explain: "`:Z` relabels the folder with one container's categories, so whichever
 
 On a kernel without AppArmor or SELinux, Docker stores these options and applies none of them. Every one of these starts in the sandbox:
 
-```console
+```console runnable
 $ docker run --rm --security-opt apparmor=no-such-profile alpine:3.22 true; echo $?
 0
 $ docker run --rm --security-opt label=bogus alpine:3.22 true; echo $?
@@ -200,7 +200,7 @@ Only the CLI's own syntax check fails, as `invalid --security-opt: "apparmor"` f
 
 Two fields tell you what happened, and they are not the same field. `HostConfig.SecurityOpt` is what was **asked for**; `.AppArmorProfile` and `.ProcessLabel` are what the container **got**:
 
-```console
+```console runnable
 $ docker run -d --name aa2 --security-opt apparmor=docker-nginx alpine:3.22 sleep 300
 $ docker inspect -f '{{json .HostConfig.SecurityOpt}} AppArmorProfile=[{{.AppArmorProfile}}]' aa2
 ["apparmor=docker-nginx"] AppArmorProfile=[]
@@ -210,7 +210,7 @@ The request is recorded, the result is empty. That pair is the check worth putti
 
 It also settles what `--privileged` does to labelling, which is otherwise a claim about a host nobody has handy:
 
-```console
+```console runnable
 $ docker run -d --name aa4 --privileged alpine:3.22 sleep 300
 $ docker inspect -f 'Privileged={{.HostConfig.Privileged}} SecurityOpt={{json .HostConfig.SecurityOpt}}' aa4
 Privileged=true SecurityOpt=["label=disable"]
@@ -220,7 +220,7 @@ Nobody wrote `label=disable`; the daemon added it. A policy that looks for `labe
 
 From inside a container, the file that names the profile is the quickest way to tell which kind of host you are on:
 
-```console
+```console runnable
 $ docker exec aa1 cat /proc/self/attr/current
 cat: read error: Invalid argument
 ```
@@ -229,7 +229,7 @@ On a host with AppArmor that prints `docker-default (enforce)`, and under SELinu
 
 `"selinux-enabled": true` does not stop the daemon either. It starts, logs one warning, and `SecurityOptions` is unchanged:
 
-```console
+```console runnable
 $ sandbox-dockerd status
 running, pid 755322
 $ sandbox-dockerd logs | grep -i selinux

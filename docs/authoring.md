@@ -99,15 +99,15 @@ To point at another module, write its id in double brackets: `[[networking]]` be
 
 The body is plain Markdown. Fenced blocks with these languages become something else.
 
-**Shell** (`sh`, `bash`, `shell`) gets a Run button that types the command into the sandbox terminal. Add `node=N` to send it to another node's terminal:
+**Run buttons** are asked for with `runnable` after the language. A shell block (`sh`, `bash`, `shell`) with it gets a Run button that types the whole block into the sandbox terminal, and a `console` session gets one on each `$` command. Add `node=N` to send it to another node's terminal:
 
 ````md
-```sh node=2
+```sh runnable node=2
 docker swarm join --token … node1:2377
 ```
 ````
 
-`console` blocks render a sample session with no Run button.
+A block without `runnable` has only its copy button, so leave it off what a learner should not run in the sandbox: a command for their own machine or a lesson with `sandbox: none`, a script's contents or an excerpt of one, and a template from the docs with names to fill in. A `console` session shows each command as a card with what it printed under it. A command there that goes on past its line without a backslash, a heredoc or a quote left open, gets no Run button, as typing its first line alone would leave the shell waiting: put such a command in a `sh runnable` block of its own. Nor does one with a `<NAME>` outside quotes, a placeholder the learner has to fill in first.
 
 **Callouts** are `note`, `tip`, `warning` and `mistakes`, with an optional title after the language:
 

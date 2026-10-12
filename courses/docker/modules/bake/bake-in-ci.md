@@ -71,7 +71,7 @@ Three commands cost almost nothing and catch most mistakes before a runner spend
 
 `--call check` runs the Dockerfile build checks on every target without building it. The output names the rule, links to it, and points at the line:
 
-```console
+```console runnable
 $ docker buildx bake --call check app
 app
 Check complete, 2 warnings have been found!
@@ -97,7 +97,7 @@ app/Dockerfile:3
 
 On its own that exits 0 — warnings are printed and the job carries on. `--check` is what turns them into a failure, which is the form a CI step wants:
 
-```console
+```console runnable
 $ docker buildx bake --call check --check app
 Check complete, 2 warnings have been found!
 $ echo $?
@@ -106,7 +106,7 @@ $ echo $?
 
 Two flags with almost the same name doing different jobs: `--call check` chooses what to ask the build for, and `--check` decides whether a warning is fatal.
 
-```console
+```console runnable
 $ docker buildx bake --call outline app 2>/dev/null
 app
 
@@ -120,7 +120,7 @@ MSG         hello
 
 `--push` adds a registry output to every target; its help calls it a shorthand for `--set=*.output=type=registry`. `--metadata-file` writes what each build produced:
 
-```console
+```console runnable
 $ TAG=1.0.0 docker buildx bake --push --metadata-file md.json
 $ jq -r 'to_entries[] | "\(.key) \(.value["image.name"]) \(.value["containerimage.digest"][0:19])"' md.json
 api localhost:5000/ci/api:1.0.0 sha256:44a72e1d3d0d
@@ -140,7 +140,7 @@ The file has one object per target, keyed by the target's name:
 
 Asking the file rather than trusting the table is one command, and the two switches above are visible in it:
 
-```console
+```console runnable
 $ jq -r '.app | keys[]' md.json
 buildx.build.provenance
 buildx.build.ref
@@ -176,14 +176,14 @@ target "app" {
 
 `--print` is enough to check that each target got its own ref:
 
-```console
+```console runnable
 $ docker buildx bake --print 2>/dev/null | jq -c '.target | map_values(."cache-to")'
 {"api":[{"mode":"max","ref":"localhost:5000/ci/cache:api","type":"registry"}],"app":[{"mode":"max","ref":"localhost:5000/ci/cache:app","type":"registry"}]}
 ```
 
 Or from the job, for one target: `--set 'app.cache-to=type=registry,ref=localhost:5000/ci/cache:app,mode=max'`. A `--set '*.cache-to=…'` with one `ref` for every target is the mistake to avoid, and it is worth seeing what it actually does, because nothing complains:
 
-```console
+```console runnable
 $ docker buildx bake --print --set '*.cache-to=type=registry,ref=localhost:5000/ci/cache,mode=max' 2>/dev/null | jq -c '.target | map_values(."cache-to"[0])'
 {"api":{"mode":"max","ref":"localhost:5000/ci/cache","type":"registry"},"app":{"mode":"max","ref":"localhost:5000/ci/cache","type":"registry"}}
 ```
@@ -205,14 +205,14 @@ target "app" {
 
 The action's file is passed after the project's, so its tags and labels fill the placeholder and `app` inherits them. Simulated with a `meta.json` like the one the action writes:
 
-```console
+```console runnable
 $ docker buildx bake -f docker-bake.hcl -f meta.json --print app 2>/dev/null | jq -c '.target.app.tags'
 ["localhost:5000/meta/app:1.2.3","localhost:5000/meta/app:1.2","localhost:5000/meta/app:latest"]
 ```
 
 If `app` keeps a `tags` line of its own, that line wins over the inherited tags, as the inheritance lesson showed, and the metadata tags are silently ignored while the labels still arrive. The same `meta.json`, against a target with `tags = ["app:dev"]`:
 
-```console
+```console runnable
 $ docker buildx bake -f own.hcl -f meta.json --print app 2>/dev/null | jq -c '.target.app | {tags, labels}'
 {"tags":["app:dev"],"labels":{"org.opencontainers.image.version":"1.2.3"}}
 ```
@@ -235,7 +235,7 @@ explain: "The metadata file changes the placeholder target, not `app`. `app` inh
 
 Bake can read its files from a Git repository instead of the working directory:
 
-```console
+```console runnable
 $ docker buildx bake --list targets "https://github.com/docker/buildx.git#v0.37.1" 2>/dev/null | head -4
 TARGET          DESCRIPTION
 binaries
@@ -245,7 +245,7 @@ default         binaries
 
 The files come from the repository at that ref, and so does every context: the target's `context` becomes the Git URL. Nothing needs to be checked out. A local file is added with `cwd://`, which reads it from the working directory:
 
-```console
+```console runnable
 $ docker buildx bake --print "https://github.com/docker/buildx.git#v0.37.1" -f cwd://local.hcl binaries 2>/dev/null | jq -c '.target.binaries | {context, tags}'
 {"context":"https://github.com/docker/buildx.git#v0.37.1","tags":["local/override:1"]}
 ```

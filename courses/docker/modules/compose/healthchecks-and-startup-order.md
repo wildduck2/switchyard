@@ -46,7 +46,7 @@ resources:
 
 `/root/lab/m08/hc` has one service that becomes ready after five seconds, when it creates `/tmp/ready`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: hc
 services:
@@ -65,7 +65,7 @@ services:
 - `interval: 2s` runs it every two seconds. `timeout: 1s` fails a check that takes longer. `retries: 3` needs three failures in a row to call the container unhealthy.
 - `stop_grace_period: 1s` only makes `down` fast: `sleep` as PID 1 ignores `SIGTERM`.
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | grep -v "^ *$"
  Network hc_default Creating 
  Network hc_default Creating 
@@ -83,7 +83,7 @@ hc-web-1 Up 1 second (health: starting)
 
 Three seconds later, the health record in `docker inspect`:
 
-```console
+```console runnable
 $ docker inspect --format "{{json .State.Health}}" hc-web-1 | jq .
 {
   "Status": "starting",
@@ -111,7 +111,7 @@ $ docker inspect --format "{{json .State.Health}}" hc-web-1 | jq .
 
 Four seconds later the file exists:
 
-```console
+```console runnable
 $ docker compose ps --format "{{.Name}} {{.Status}}"
 hc-web-1 Up 8 seconds (healthy)
 $ docker inspect --format "{{json .State.Health}}" hc-web-1 | jq -c "{Status, FailingStreak, Log: [.Log[] | [.ExitCode, .Output]]}"
@@ -122,7 +122,7 @@ One passing check made it `healthy` and reset `FailingStreak` to 0.
 
 What Compose sent to the Engine, and how `config` prints it:
 
-```console
+```console runnable
 $ docker inspect --format "{{json .Config.Healthcheck}}" hc-web-1
 {"Test":["CMD","test","-f","/tmp/ready"],"Interval":2000000000,"Timeout":1000000000,"Retries":3}
 $ docker compose config | grep -A8 healthcheck
@@ -141,7 +141,7 @@ The Engine stores durations in nanoseconds: `2000000000` is 2 s. Fields that wer
 
 ### Unhealthy, and back
 
-```console
+```console runnable
 $ docker compose exec web rm /tmp/ready
 $ docker compose ps --format "{{.Name}} {{.Status}}"
 hc-web-1 Up 15 seconds (unhealthy)
@@ -167,7 +167,7 @@ caption: "starting until a check passes (healthy) or `retries` checks fail in a 
 
 Each check is an `exec` into the container, and each one is an event:
 
-```console
+```console runnable
 $ docker events --since 1790749177 --until 1790749196 --filter container=hc-web-1 --filter event=health_status --format '{{.Action}}'
 health_status: healthy
 health_status: unhealthy
@@ -189,7 +189,7 @@ exec_start: test -f /tmp/ready {"com.docker.compose.config-hash":"804d36550c52e3
 
 The state is also a column and a filter:
 
-```console
+```console runnable
 $ docker compose ps -a --format "{{.Name}} {{.Health}}"
 hc-web-1 healthy
 $ docker ps --filter health=healthy --format "{{.Names}}"
@@ -211,7 +211,7 @@ hc-web-1
 
 Durations are strings with units, like everywhere in Compose:
 
-```console
+```console runnable
 $ docker compose config | grep -A6 healthcheck
     healthcheck:
       timeout: 1.5s
@@ -229,7 +229,7 @@ The second file had `interval: 5`, a number. `5s` works; a bare number is refuse
 
 The Engine has a lower limit that Compose does not check:
 
-```console
+```console runnable
 $ docker compose config | grep -A3 healthcheck
     healthcheck:
       interval: 500µs
@@ -250,7 +250,7 @@ exit 1
 
 `retries` must be a whole number, and `0` does not mean zero:
 
-```console
+```console runnable
 $ docker compose config; echo "exit $?"
 decoding failed due to the following error(s):
 
@@ -275,7 +275,7 @@ $ docker compose up -d 2>&1 | grep -c Started; sleep 3; docker inspect --format 
 
 Anything else is refused, by `config` and `up` alike:
 
-```console
+```console runnable
 $ docker compose config; echo "exit $?"
 healthcheck.test must start either by "CMD", "CMD-SHELL" or "NONE"
 exit 1
@@ -287,7 +287,7 @@ That file had `test: ["FOO", "true"]`.
 
 (from the reference) "Your Compose file can override the values set in the Dockerfile." `lab/hcimg` has its own check:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml
 FROM busybox:1.37
 HEALTHCHECK --interval=3s --timeout=2s --retries=2 CMD true
@@ -341,7 +341,7 @@ $ docker compose config --format json | jq -c ".services | to_entries[] | [.key,
 
 Five seconds after `up`, what each container got:
 
-```console
+```console runnable
 $ docker inspect --format '{{json .Config.Healthcheck}} {{if .State.Health}}{{.State.Health.Status}}{{else}}no health{{end}}' forms-inherit-1
 {"Test":["CMD-SHELL","true"],"Interval":3000000000,"Timeout":2000000000,"Retries":2} healthy
 $ docker inspect --format '{{json .Config.Healthcheck}} {{if .State.Health}}{{.State.Health.Status}}{{else}}no health{{end}}' forms-none_list-1
@@ -372,7 +372,7 @@ string: Up 5 seconds (healthy)
 
 Two edge cases. `test: []` is dropped (`config` prints `healthcheck: {}`), so the image's check stays. `test` together with `disable: true` is accepted, and `disable` wins:
 
-```console
+```console runnable
 $ docker inspect --format '{{json .Config.Healthcheck}}' fail-both-1 fail-cmd_only-1
 {"Test":["NONE"],"Interval":3000000000,"Timeout":2000000000,"Retries":2}
 {"Test":["CMD"],"Interval":1000000000,"Timeout":2000000000,"Retries":2}
@@ -387,7 +387,7 @@ no health
 
 (from the Dockerfile reference) "0: success … 1: unhealthy … 2: reserved - don't use this exit code". Every check below runs every second with `retries: 2`, eight seconds after `up`:
 
-```console
+```console runnable
 $ docker inspect --format '{{json .State.Health}}' fail-missing-1 | jq -c '{Status, FailingStreak, last: .Log[-1] | {ExitCode, Output}}'
 {"Status":"unhealthy","FailingStreak":8,"last":{"ExitCode":-1,"Output":"OCI runtime exec failed: exec failed: unable to start container process: exec: \"curl\": executable file not found in $PATH"}}
 $ docker inspect --format '{{json .State.Health}}' fail-exit2-1 | jq -c '{Status, FailingStreak, last: .Log[-1] | {ExitCode, Output}}'
@@ -407,7 +407,7 @@ $ docker inspect --format '{{json .State.Health}}' fail-slow-1 | jq -c '.Log[-1]
 
 (from the Dockerfile reference) "only the first 4096 bytes are stored currently". A check that prints 5000 `x`:
 
-```console
+```console runnable
 $ docker inspect --format '{{json .State.Health}}' start-chatty-1 | jq -c '.Log[-1].Output | [length, .[0:5], .[-8:]]'
 [4099,"xxxxx","xxxxx..."]
 ```
@@ -418,7 +418,7 @@ $ docker inspect --format '{{json .State.Health}}' start-chatty-1 | jq -c '.Log[
 
 The check is part of the Compose file, so Compose interpolates it first. The two services here set `READY_FILE: /nonexistent` in `environment`, and check for it:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: start
 services:
@@ -462,7 +462,7 @@ $ docker inspect --format '{{json .Config.Healthcheck.Test}} {{.State.Health.Sta
 
 With `CMD` there is no shell to read the variable at all. `cmd_no_shell` had `test: ["CMD", "test", "-f", "$$READY_FILE"]` and `READY_FILE: /etc/hostname`, a file that exists:
 
-```console
+```console runnable
 $ docker inspect --format '{{json .State.Health}}' fail-cmd_no_shell-1 | jq -c '{Status, FailingStreak, last: .Log[-1] | {ExitCode, Output}}'
 {"Status":"unhealthy","FailingStreak":8,"last":{"ExitCode":1,"Output":""}}
 ```
@@ -485,7 +485,7 @@ explain: "The healthcheck is interpolated from Compose's environment before the 
 
 (from the Dockerfile reference) "Probe failure during that period will not be counted towards the maximum number of retries. However, if a health check succeeds during the start period, the container is considered started and all consecutive failures will be counted towards the maximum number of retries." Three services become ready after six seconds, with `retries: 1`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: start
 x-base: &base
@@ -518,7 +518,7 @@ services:
 
 All three started at 06:21:37. Nine seconds later, each state with the time and exit code of every check:
 
-```console
+```console runnable
 $ docker compose ps --format "{{.Service}}: {{.Status}}"
 fast_grace: Up 9 seconds (healthy)
 grace: Up 9 seconds (health: starting)
@@ -537,7 +537,7 @@ healthy streak 0: 06:21:39=1 06:21:40=1 06:21:42=1 06:21:43=1 06:21:44=0
 
 After the first success, the start period is over for that container:
 
-```console
+```console runnable
 $ docker compose exec fast_grace rm /tmp/ready
 $ docker inspect --format '{{.State.Health.Status}} {{.State.Health.FailingStreak}}' start-fast_grace-1
 healthy 0
@@ -575,7 +575,7 @@ The short syntax is a list of names. It means (from the reference) "Compose guar
 
 `/root/lab/m08/order` uses all three conditions:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: order
 services:
@@ -614,7 +614,7 @@ services:
 
 ### The order of a real `up`
 
-```console
+```console runnable
 $ docker compose up -d
  Network order_default Creating 
  Network order_default Creating 
@@ -650,7 +650,7 @@ $ docker compose up -d
 
 The Engine's events show the same:
 
-```console
+```console runnable
 $ docker events --since 1790749355 --until 1790749361 --filter type=container --format '{{.Actor.Attributes.name}} {{.Action}}' | grep -v exec_
 order-cache-1 create
 order-db-1 create
@@ -671,7 +671,7 @@ The reference says (from the reference) "Compose waits for healthchecks to pass 
 caption: "Every container is created first. Then db starts, migrate starts when db is healthy, and app starts when db is healthy and migrate has exited with 0."
 ```
 
-```console
+```console runnable
 $ docker compose ps -a --format "{{.Service}} {{.Status}}"
 cache Up 5 seconds
 db Up 5 seconds (healthy)
@@ -683,7 +683,7 @@ migrate-1  | migrated
 
 Compose records the dependencies on each container, as `service:condition:restart`:
 
-```console
+```console runnable
 $ docker inspect --format '{{index .Config.Labels "com.docker.compose.depends_on"}}' order-web-1 order-migrate-1 order-db-1
 migrate:service_completed_successfully:false,db:service_healthy:false,cache:service_started:false
 db:service_healthy:false
@@ -700,7 +700,7 @@ $ docker compose config --format json | jq -c ".services.web.depends_on"
 
 (from the docs) "Compose also removes services in dependency order. `web` is removed before `db` and `redis`." Stopping works the same way, dependents first:
 
-```console
+```console runnable
 $ docker compose stop
  Container order-web-1 Stopping 
  Container order-web-1 Stopped 
@@ -739,7 +739,7 @@ $ docker compose down
 
 Naming a service starts its dependencies too, with their conditions:
 
-```console
+```console runnable
 $ docker compose up -d web 2>&1 | grep -E "Started|Healthy|Exited|Waiting" 
  Container order-cache-1 Started 
  Container order-db-1 Started 
@@ -760,7 +760,7 @@ web running
 
 `--no-deps` starts only the named service, and checks no condition:
 
-```console
+```console runnable
 $ docker compose up -d --no-deps web 2>&1 | grep -E "Started|Healthy|Exited"
  Container order-web-1 Started 
 $ docker compose ps -a --format "{{.Service}} {{.State}}"
@@ -769,7 +769,7 @@ web running
 
 `run` starts the dependencies of a one-off container the same way, and leaves them running:
 
-```console
+```console runnable
 $ docker compose run --rm web echo one-off 2>&1 | grep -v "^ *$"
  Network order_default Creating 
  Network order_default Creating 
@@ -808,7 +808,7 @@ migrate exited
 
 (from the docs) "Compose always starts and stops containers in dependency order, where dependencies are determined by `depends_on`, `links`, `volumes_from`, and `network_mode: "service:..."`."
 
-```console
+```console runnable
 $ cat compose.yaml
 name: implicit
 services:
@@ -845,7 +845,7 @@ $ docker compose config --format json | jq -c ".services | to_entries[] | [.key,
 - Compose writes a real `depends_on` entry for each of them, visible in `config`.
 - `links` and `network_mode: service:` also get `restart: true`: when `base` is restarted, `netns` must follow, because it lives in `base`'s network namespace. `volumes_from` does not.
 
-```console
+```console runnable
 $ docker compose up -d linked 2>&1 | grep -E "Started"
  Container implicit-base-1 Started 
  Container implicit-linked-1 Started 
@@ -886,7 +886,7 @@ explain: "`up` creates every container first, in dependency order, and then star
 
 A `service_healthy` dependency without a healthcheck:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: deps
 services:
@@ -925,7 +925,7 @@ Compose finds out only at run time, after it has started `db`. `web` stays `crea
 
 A dependency that becomes unhealthy (its check is `["CMD", "false"]`, every second, `retries: 2`) fails the same way, as soon as it is unhealthy:
 
-```console
+```console runnable
 $ docker compose up -d; echo "exit $?"
  Network deps_default Creating 
  Network deps_default Creating 
@@ -950,7 +950,7 @@ Compose does not wait for `retries` on its side: the Engine decides `unhealthy`,
 
 A job that exits with a code other than 0 (`migrate` runs `echo migration failed >&2; exit 3`):
 
-```console
+```console runnable
 $ docker compose up -d; echo "exit $?"
  Network deps_default Creating 
  Network deps_default Creating 
@@ -983,7 +983,7 @@ exit 1
 
 `service_completed_successfully` on a service that never exits waits forever. Here `timeout 8` sent `SIGTERM` to Compose after eight seconds:
 
-```console
+```console runnable
 $ timeout 8 docker compose up -d; echo "exit $?"
  Network deps_default Creating 
  Network deps_default Creating 
@@ -1010,7 +1010,7 @@ There is no timeout in `depends_on`. `web` printed `Starting` as Compose was int
 
 These are found when the file is loaded, before anything runs:
 
-```console
+```console runnable
 $ docker compose config; echo "exit $?"
 service "web" depends on undefined service "dbb": invalid compose project
 exit 1
@@ -1031,7 +1031,7 @@ The files had `depends_on: [dbb]` (a typo), a cycle `a` → `b` → `c` → `a`,
 
 (from the reference) "`required`: When set to `false` Compose only warns you when the dependency service isn't started or available." The usual case is a dependency in a profile that is not active:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: deps
 services:
@@ -1056,7 +1056,7 @@ exit 1
 
 Without the `debug` profile, the `debug` service is removed from the model, and `web`'s dependency points at nothing. With `required: false`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: deps
 services:
@@ -1094,7 +1094,7 @@ Without the profile the dependency is simply gone. The reference says Compose "o
 
 `required: false` also lets a dependent start when a condition fails:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: deps
 services:
@@ -1169,7 +1169,7 @@ explain: "Without `required: false` the same file fails to load. With it, a depe
 
 (from the reference) "`restart`: When set to `true` Compose restarts this service after it updates the dependency service. This applies to an explicit restart controlled by a Compose operation, and excludes automated restart by the container runtime after the container dies." A project with a `db` that crashes when `/tmp/crash` appears, `web` with `restart: true`, and `side` with the short syntax:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: rst
 services:
@@ -1196,7 +1196,7 @@ services:
 
 All three started at 06:24:27. The lines below print, for each container, the name, `.State.StartedAt` cut to the second, and `.RestartCount` (the restarts done by the Engine's restart policy), before and after each step. `docker compose restart db`:
 
-```console
+```console runnable
 $ docker compose restart db
  Container rst-db-1 Restarting 
  Container rst-db-1 Started 
@@ -1231,7 +1231,7 @@ after restart:   /rst-db-1 started 06:24:30 restarts 0
 
 A crash, restarted by the `restart: always` policy:
 
-```console
+```console runnable
 $ docker compose exec db touch /tmp/crash
 $ docker events --since 1790749475 --until 1790749479 --filter type=container --format '{{.Actor.Attributes.name}} {{.Action}}' | grep -v exec_
 rst-db-1 die
@@ -1248,7 +1248,7 @@ after crash:     /rst-db-1 started 06:24:36 restarts 1
 
 `stop` and `start` do not count either, and `stop db` leaves its dependents running:
 
-```console
+```console runnable
 $ docker compose stop db
  Container rst-db-1 Stopping 
  Container rst-db-1 Stopped 
@@ -1269,7 +1269,7 @@ rst-db-1 start
 
 `restart --no-deps` restarts only the named service:
 
-```console
+```console runnable
 $ docker compose restart --no-deps db
  Container rst-db-1 Restarting 
  Container rst-db-1 Started 
@@ -1284,7 +1284,7 @@ rst-db-1 restart
 
 An `up` that recreates `db` (here after `environment: VERSION: "2"` was added to it) stops `web` first and starts it again after `db`:
 
-```console
+```console runnable
 $ docker compose up -d
  Container rst-side-1 Running 
  Container rst-web-1 Stopping 
@@ -1323,7 +1323,7 @@ explain: "The reference excludes restarts by the container runtime. `docker comp
 
 The same ideas with PostgreSQL. `pg_isready` is PostgreSQL's own readiness tool:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: ordered
 services:
@@ -1400,7 +1400,7 @@ app Up Less than a second
 
 The PostgreSQL image initializes a new database with a temporary server, then restarts it:
 
-```console
+```console runnable
 $ docker compose logs db | grep -E "listening on|ready to accept|shut down|PostgreSQL init process complete"
 db-1  | 2026-09-30 06:25:34.854 UTC [41] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
 db-1  | 2026-09-30 06:25:34.856 UTC [44] LOG:  database system was shut down at 2026-09-30 06:25:34 UTC
@@ -1420,7 +1420,7 @@ db-1  | 2026-09-30 06:25:35.072 UTC [1] LOG:  database system is ready to accept
 
 A plain `pg_isready -U postgres` uses the socket, so it can pass during that first window, when other containers still cannot connect over the network. `-h 127.0.0.1` tests TCP, the way `migrate` and `app` will connect. Its output lands in the health log:
 
-```console
+```console runnable
 $ docker inspect --format '{{json .State.Health}}' ordered-db-1 | jq -c '[.Log[] | [.ExitCode, .Output]]'
 [[0,"127.0.0.1:5432 - accepting connections\n"]]
 $ docker compose exec db pg_isready -h 127.0.0.1 -U postgres; echo "exit $?"
@@ -1435,7 +1435,7 @@ exit 2
 
 `restart: true` together with `service_healthy`: `docker compose restart db` waits for `db` to be healthy again before it restarts `app`:
 
-```console
+```console runnable
 $ docker compose restart db 2>&1 | grep -v "^ *$"
  Container ordered-db-1 Restarting 
  Container ordered-db-1 Started 
@@ -1676,7 +1676,7 @@ solution: |
 
 With the solution, `init` connects once, after `db` is healthy:
 
-```console
+```console runnable
 $ docker compose logs init
 init-1  | CREATE TABLE
 ```

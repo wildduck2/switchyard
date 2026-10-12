@@ -33,7 +33,7 @@ The client only needs an address to talk to. `-H`, or the `DOCKER_HOST` variable
 | `ssh://root@node2` | node2's socket, through SSH |
 | `tcp://node2:2376` | a daemon listening on TCP, which must use TLS, as the next lesson shows |
 
-```console
+```console runnable
 $ docker -H ssh://node2 info -f '{{.Name}}'
 node2
 $ DOCKER_HOST=ssh://root@node2 docker ps --format '{{.Names}}'
@@ -64,7 +64,7 @@ About 80ms a command on a connection to a container on the same machine. Across 
 
 Typing `-H ssh://…` every time gets old, and a TLS endpoint needs three certificate paths too. A **context** saves an endpoint under a name:
 
-```console
+```console runnable
 $ docker context create node2 --description "the second node" --docker host=ssh://root@node2
 node2
 Successfully created context "node2"
@@ -93,7 +93,7 @@ The `*` marks the current context. `docker context use` writes `currentContext` 
 
 Contexts live in `~/.docker/contexts/meta/<sha256 of the name>/meta.json`, and their certificates in `~/.docker/contexts/tls/`. There is not much to a context:
 
-```console
+```console runnable
 $ docker context inspect node2 | jq -c '.[0] | {Name, Metadata, Endpoints, TLSMaterial: (.TLSMaterial|keys), Storage}'
 {"Name":"node2","Metadata":{"Description":"the second node"},"Endpoints":{"docker":{"Host":"ssh://root@node2","SkipTLSVerify":false}},"TLSMaterial":[],"Storage":{"MetadataPath":"/root/.docker/contexts/meta/15b18a72…","TLSPath":"/root/.docker/contexts/tls/15b18a72…"}}
 $ cat $(docker context inspect node2 -f '{{.Storage.MetadataPath}}')/meta.json
@@ -104,7 +104,7 @@ An `ssh://` context is that one line of JSON - no secret in it, because the secr
 
 The two commands in that table that have something to say for themselves:
 
-```console
+```console runnable
 $ docker context rm staging
 context "staging" is in use, set -f flag to force remove
 $ docker context rm -f staging
@@ -115,7 +115,7 @@ default
 
 Forcing the removal of the *current* context leaves you on `default`, rather than on nothing. And `--from` copies an endpoint without retyping it:
 
-```console
+```console runnable
 $ docker context create node2b --from node2 --description "a copy"
 node2b
 $ docker context ls --format '{{.Name}}	{{.Description}}	{{.DockerEndpoint}}'
@@ -128,7 +128,7 @@ node2b   a copy                                   ssh://root@node2
 something you can email or something you have to treat as a secret. Exporting a mutual-TLS
 context of the kind the socket lesson builds later in this module:
 
-```sh
+```sh runnable
 docker context export node2-tls /root/lab/tls/ctx.tar
 tar -tvf /root/lab/tls/ctx.tar | awk '{print "   " $1, $3, $NF}'
 docker context import node2-copy /root/lab/tls/ctx.tar
@@ -179,7 +179,7 @@ The client takes the engine from the first setting it finds, from the command li
 
 Every row of that table, measured against three engines - the current context set to `staging`, which points at node3, a context `node2`, and node1's own socket:
 
-```console
+```console runnable
 $ docker info -f '{{.Name}}'
 node3
 $ DOCKER_CONTEXT=node2 docker info -f '{{.Name}}'
@@ -196,7 +196,7 @@ Three different engines from the same command, decided entirely by what was set.
 
 `--context` and `-H` are the two that cannot be combined, and the client refuses rather than choosing:
 
-```console
+```console runnable
 $ docker --context node2 -H ssh://root@node2 ps
 conflicting options: cannot specify both --host and --context
 ```
@@ -211,14 +211,14 @@ DOCKER_HOST set         default
 
 With `DOCKER_HOST` set it prints `default`, not `staging` - the context is not being used, so the client reports the one that reads `DOCKER_HOST`. And a `DOCKER_CONTEXT` naming something that does not exist fails every command, with the hashed path it looked in:
 
-```console
+```console runnable
 $ DOCKER_CONTEXT=nosuch docker info
 Failed to initialize: unable to resolve docker endpoint: context "nosuch": context not found: open /root/.docker/contexts/meta/9e62f93e…/meta.json: no such file or directory
 ```
 
 `DOCKER_HOST` beats the current context, and the client says so when you switch:
 
-```console
+```console runnable
 $ DOCKER_HOST=unix:///var/run/docker.sock docker context use node2
 Warning: DOCKER_HOST environment variable overrides the active context. To use "node2", either set the global --context flag, or unset DOCKER_HOST environment variable.
 ```
@@ -255,7 +255,7 @@ Every tool built on the client follows the context: `docker --context node2 comp
 
 That one is worth seeing, because nothing about it looks wrong. A project on node1 with a `./data` directory that has a file in it, brought up through a context pointing at node2:
 
-```console
+```console runnable
 $ ls ./data
 from-node1.txt
 $ docker --context node2 compose up -d

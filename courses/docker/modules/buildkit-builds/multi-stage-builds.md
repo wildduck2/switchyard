@@ -104,7 +104,7 @@ Line by line:
 
 "You only need the single Dockerfile. No need for a separate build script. Just run `docker build`." (from the docs). The plain progress, filtered to the step lines (the `internal` steps and exporter details are cut):
 
-```console
+```console runnable
 $ docker build --progress=plain -t hello .
 …
 #7 [stage-0 1/4] FROM docker.io/library/golang:1.25-alpine@sha256:1ae0735f00da…
@@ -132,7 +132,7 @@ How to read a step line:
 
 The result runs, and it is small:
 
-```console
+```console runnable
 $ docker run --rm hello
 hello, world
 $ docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' hello
@@ -149,7 +149,7 @@ $ docker image inspect -f '{{len .RootFS.Layers}} {{.Config.Cmd}}' hello
 
 To see what was left behind, build the first stage on its own. `--target` needs a stage name, so give the stage one with `AS build` and copy `--from=build` (the next section explains names):
 
-```console
+```console runnable
 $ diff Dockerfile Dockerfile.named
 --- Dockerfile
 +++ Dockerfile.named
@@ -206,7 +206,7 @@ var validStageName = regexp.MustCompile("^[a-z][a-z0-9-_.]*$")
 
 So a name starts with a letter, and then has only letters, digits, `-`, `_` and `.`. Real builds:
 
-```console
+```console runnable
 $ head -1 Dockerfile; docker build -q . 2>&1 | tail -1
 FROM alpine:3.22 AS my-stage_1.x
 sha256:6406e79adcf87e00261b756bca458af3d1b351bc054aebd5f984b00541800795
@@ -236,7 +236,7 @@ COPY --from=0 /x /y
 RUN cat /x /y
 ```
 
-```console
+```console runnable
 $ docker build -q . 2>&1 | tail -2
 sha256:188e41e2c1126cd08dfd005e9e62889ab00357bdd9a80073f236efdcf330d5a0
 ```
@@ -250,7 +250,7 @@ FROM scratch AS final
 COPY --from=Build /x /x
 ```
 
-```console
+```console runnable
 $ docker build --check .
 …
 Check complete, 2 warnings have been found!
@@ -293,7 +293,7 @@ COPY --from=build /x /x
 RUN cat /x
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache . 2>&1 | grep -E "^#[0-9]+ \[|^#[0-9]+ [0-9.]+ "
 #1 [internal] load build definition from Dockerfile
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -307,7 +307,7 @@ $ docker build --progress=plain --no-cache . 2>&1 | grep -E "^#[0-9]+ \[|^#[0-9]
 
 `--from=build` found the **second** stage called `build`, and the first one never ran (there is no `RUN echo first` step). `--target build` also builds the second one. The build does not fail; only the linter says something:
 
-```console
+```console runnable
 $ docker build --check .
 …
 WARNING: DuplicateStageName - https://docs.docker.com/go/dockerfile/rule/duplicate-stage-name/
@@ -330,7 +330,7 @@ FROM scratch
 COPY --from=scratch /x /x
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -t sc . 2>&1 | grep -E "^#[0-9]+ \[|ERROR" | grep -v internal
 #4 [scratch 1/2] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 #5 [scratch 2/2] RUN echo hi > /x
@@ -341,7 +341,7 @@ $ docker image inspect -f '{{len .RootFS.Layers}}' sc
 
 An image built `FROM` the empty image with one `COPY` would have 1 layer. This one has 3: Alpine's layer, the `RUN` and the `COPY`, because the second stage started from the `scratch` stage. The linter flags the name:
 
-```console
+```console runnable
 $ docker build --check .
 …
 WARNING: ReservedStageName - https://docs.docker.com/go/dockerfile/rule/reserved-stage-name/
@@ -360,7 +360,7 @@ FROM stage-1 AS next
 RUN echo next
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache .
 …
 ERROR: failed to build: failed to solve: stage-1: failed to resolve source metadata for docker.io/library/stage-1:latest: docker.io/library/stage-1:latest: not found
@@ -368,7 +368,7 @@ ERROR: failed to build: failed to solve: stage-1: failed to resolve source metad
 
 `stage-1` is not a stage name, so `FROM stage-1` is read as an image on Docker Hub, which does not exist. To refer to an unnamed stage, use its number in `COPY --from=1`. `FROM` does not take numbers either:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q . 2>&1 | tail -1
 FROM alpine:3.22
 RUN echo zero > /z
@@ -396,7 +396,7 @@ BuildKit decides what `--from` means in this order:
 
 ### Numbers
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22
 COPY --from=5 /x /x
@@ -415,7 +415,7 @@ FROM alpine:3.22 AS later
 RUN echo hi > /x
 ```
 
-```console
+```console runnable
 $ docker build -q --target first . 2>&1 | tail -2
 --------------------
 ERROR: failed to build: failed to solve: cannot copy from stage "later", it needs to be defined before current stage "first"
@@ -428,7 +428,7 @@ FROM b AS a
 FROM a AS b
 ```
 
-```console
+```console runnable
 $ docker build -q --target a . 2>&1 | tail -2
 --------------------
 ERROR: failed to build: failed to solve: b: failed to resolve source metadata for docker.io/library/b:latest: docker.io/library/b:latest: not found
@@ -449,7 +449,7 @@ COPY --from=build /app /app
 
 Rebuilt with Alpine and `echo` in place of the packages, it fails the way the rules predict:
 
-```console
+```console runnable
 $ docker build -q . 2>&1 | tail -1
 ERROR: failed to build: failed to solve: build: failed to resolve source metadata for docker.io/library/build:latest: docker.io/library/build:latest: not found
 ```
@@ -467,7 +467,7 @@ COPY --from=hello /bin/hello /hello
 RUN head -3 /nginx.conf && ls -l /hello
 ```
 
-```console
+```console runnable
 $ docker build --no-cache --progress=plain . 2>&1 | grep -E "^#[0-9]+ \[|^#[0-9]+ [0-9.]+ |ERROR"
 #1 [internal] load build definition from Dockerfile
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -493,7 +493,7 @@ $ docker build --no-cache --progress=plain . 2>&1 | grep -E "^#[0-9]+ \[|^#[0-9]
 
 The docs page says `COPY --from` can use "the local image name, a tag available locally or on a Docker registry, or a tag ID" (from the docs). An image ID does not work with BuildKit, with or without the `sha256:` prefix:
 
-```console
+```console runnable
 $ cat Dockerfile.id
 FROM alpine:3.22
 COPY --from=sha256:16bfb3a67b6fca311f8e8c6ae7812714be742d056b0054a54a71d3bcddaca902 /bin/hello /hello
@@ -521,7 +521,7 @@ COPY --from=build /out.txt /out.txt
 RUN cat /out.txt
 ```
 
-```console
+```console runnable
 $ cat override/out.txt
 came from --build-context
 $ docker build --no-cache --progress=plain . 2>&1 | grep -E "^#[0-9]+ \[|^#[0-9]+ [0-9.]+ "
@@ -559,14 +559,14 @@ WORKDIR /app
 COPY --from=build main.go .
 ```
 
-```console
+```console runnable
 $ docker build -q . 2>&1 | tail -1
 ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref tfak5mrpxenc39csveli0mrzl::qlhcsehh4hg88r5nmwro8c0zo: "/main.go": not found
 ```
 
 The error names `/main.go`: the relative source was read from `/`. The destination is different: `.` is relative to the **current** stage's `WORKDIR`, `/app`. Fixed with the full source path, `src/main.go` (or `/src/main.go`):
 
-```console
+```console runnable
 $ tail -2 Dockerfile
 COPY --from=build src/main.go .
 RUN ls -l /app
@@ -591,7 +591,7 @@ COPY --from=${FLAVOR} /which /which
 RUN cat /which
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache . 2>&1 | tail -1
 ERROR: failed to build: failed to solve: variable expansion is not supported for --from, define a new stage with FROM using ARG from global scope as a workaround
 ```
@@ -613,7 +613,7 @@ COPY --from=chosen /which /which
 RUN cat /which
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache . 2>&1 | grep -E "^#[0-9]+ \[|^#[0-9]+ [0-9.]+ " | grep -v internal | sed -E "s/@sha256:[0-9a-f]+//"
 #4 [slim 1/2] FROM docker.io/library/alpine:3.22
 #5 [slim 2/2] RUN echo "the slim build" > /which
@@ -662,7 +662,7 @@ FROM alpine:3.22 AS other
 RUN echo "other sees APP_HOME=[$APP_HOME] pwd=$(pwd) user=$(id -un)"
 ```
 
-```console
+```console runnable
 $ docker build --no-cache --progress=plain --target child . 2>&1 | grep -E "sees"
 #6 [base 3/3] RUN echo "base sees VERSION=1.0"
 #6 0.108 base sees VERSION=1.0
@@ -698,7 +698,7 @@ RUN g++ -o /binary source.cpp
 
 With two small programs that print `one` and `two`:
 
-```console
+```console runnable
 $ cat source1.cpp
 #include <iostream>
 int main() { std::cout << "one\n"; }
@@ -723,7 +723,7 @@ two
 
 Building the other program now reuses the `builder` stage from the cache:
 
-```console
+```console runnable
 $ docker build --progress=plain --target build1 -t cpp:1 . 2>&1 | grep -E "^#[0-9]+ (\[|DONE|CACHED)" | grep -v internal | sed -E "s/@sha256:[0-9a-f]+//"
 …
 #6 [builder 1/2] FROM docker.io/library/alpine:latest
@@ -751,7 +751,7 @@ Both images are 358 MB, because each is a child of `builder` and carries the com
 
 A target must be a stage name. Numbers and unknown names fail the same way:
 
-```console
+```console runnable
 $ docker build -q --target nosuch . 2>&1 | tail -2
 ERROR: failed to build: failed to solve: target stage "nosuch" could not be found
 $ docker build -q --target 0 . 2>&1 | tail -1
@@ -773,7 +773,7 @@ FROM scratch
 COPY --from=good /ok /ok
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain -t broken-ok . 2>&1 | grep -E "^#[0-9]+ \[|ERROR|naming"
 #1 [internal] load build definition from Dockerfile
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -812,7 +812,7 @@ RUN echo "stage2"
 
 With BuildKit, `--target stage2` runs `base` and `stage2`:
 
-```console
+```console runnable
 $ docker build --no-cache --progress=plain --target stage2 . 2>&1 | grep -E "^#[0-9]+ \[|^#[0-9]+ [0-9.]+ (base|stage)"
 #1 [internal] load build definition from Dockerfile
 #4 [internal] load metadata for docker.io/library/ubuntu:latest
@@ -826,7 +826,7 @@ $ docker build --no-cache --progress=plain --target stage2 . 2>&1 | grep -E "^#[
 
 `DOCKER_BUILDKIT=0` switches the `docker build` command to the legacy builder, which is deprecated and prints a notice first:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker build --no-cache --target stage2 . 2>&1
 DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
             BuildKit is currently disabled; enable it by removing the DOCKER_BUILDKIT=0
@@ -864,7 +864,7 @@ How to read it:
 - Each `RUN` runs in a container (`Running in 655b81395b21`), which is then removed, and commits an image (`---> 3ae0e3cf0f84`). `FROM base` reuses the ID of `base`'s last image.
 - The build was not tagged, so the result is only an ID. Untagged images are left behind as dangling images:
 
-```console
+```console runnable
 $ docker image ls --filter dangling=true --format "{{.ID}} {{.Size}}" | head
 f85a88faba70 176MB
 ca90d84e0f4e 176MB
@@ -891,7 +891,7 @@ COPY --from=a /a /a
 COPY --from=b /b /b
 ```
 
-```console
+```console runnable
 $ s=$EPOCHREALTIME; docker build --no-cache --progress=plain -t par . 2>&1 | grep -E "^#[0-9]+ (\[|DONE)"; e=$EPOCHREALTIME; echo "took $(echo "$e - $s" | bc) s"
 #1 [internal] load build definition from Dockerfile
 #1 DONE 0.1s
@@ -968,7 +968,7 @@ CMD ["cat", "/app.out", "/docs.out"]
 
 A first build, then a change to `app.txt` only:
 
-```console
+```console runnable
 $ docker build -q -t cachedemo . >/dev/null 2>&1; docker run --rm cachedemo
 installed libfoo 1.0
 app v1
@@ -1000,7 +1000,7 @@ $ docker build --progress=plain -t cachedemo . 2>&1 | grep -E "^#[0-9]+ (\[|CACH
 
 Now change `deps.txt`, and keep the `DONE` lines this time to see the timings:
 
-```console
+```console runnable
 $ echo "libfoo 1.1" > deps.txt
 $ docker build --progress=plain -t cachedemo . 2>&1 | grep -E "^#[0-9]+ (\[|CACHED$|DONE [0-9.]+s$)" | grep -v internal | sed -E "s/@sha256:[0-9a-f]+//"
 #1 DONE 0.0s
@@ -1067,7 +1067,7 @@ COPY --from=build /bin/hello /bin/hello
 CMD ["/bin/hello"]
 ```
 
-```console
+```console runnable
 $ docker build --target export -o out . 2>&1 | tail -4
 
 #12 exporting to client directory
@@ -1109,7 +1109,7 @@ FROM base AS release
 CMD ["echo", "release"]
 ```
 
-```console
+```console runnable
 $ docker build --call targets .
 …
 TARGET            DESCRIPTION
@@ -1148,7 +1148,7 @@ FROM alpine:3.22 AS test
 FROM alpine:3.22 AS release
 ```
 
-```console
+```console runnable
 $ docker build --call targets . 2>/dev/null
 TARGET        DESCRIPTION
 test          
@@ -1158,7 +1158,7 @@ gap (default)
 
 The experimental rule **InvalidDefinitionDescription** reports these comments. Enable it with a `check` directive under the `syntax` line:
 
-```console
+```console runnable
 $ head -3 Dockerfile
 # syntax=docker/dockerfile:1
 # check=experimental=InvalidDefinitionDescription
@@ -1181,7 +1181,7 @@ Dockerfile:5
 
 `--call outline` shows one target's description and its build arguments:
 
-```console
+```console runnable
 $ docker build --call outline --target test . 2>/dev/null
 TARGET:      test
 DESCRIPTION: runs the test suite
@@ -1198,7 +1198,7 @@ COPY --from=busybox:musl /bin/busybox /busybox
 ENTRYPOINT ["/busybox", "echo", "from scratch"]
 ```
 
-```console
+```console runnable
 $ docker build -q -t tiny:1.0 . 2>&1 | tail -1
 sha256:ef1d63c11652d6ce9cd4ab88805b0f5b87fa9ba02b1407d423e4a5c76f02890d
 $ docker run --rm tiny:1.0; docker run --rm tiny:1.0 hi there
@@ -1225,7 +1225,7 @@ docker: Error response from daemon: failed to create task for container: failed 
 
 A stage `FROM scratch` with no files at all is valid too, and builds an image with **no layers**:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM scratch
 CMD ["/bin/hello"]
@@ -1255,7 +1255,7 @@ FROM nginx:alpine
 COPY --from=build /out/index.html /usr/share/nginx/html/
 ```
 
-```console
+```console runnable
 $ docker build -t site:1.0 . 2>&1 | tail -1
 #9 DONE 0.1s
 $ docker run --rm site:1.0 sh -c 'cat /usr/share/nginx/html/index.html; command -v node || echo no-node'

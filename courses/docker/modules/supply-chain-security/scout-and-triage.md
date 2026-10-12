@@ -31,7 +31,7 @@ resources:
 
 A scanner lists the packages in an image, the way the SBOM in the first lesson did, and looks each one up in a database of advisories: the distributions' own security trackers, such as Alpine's and Debian's, GitHub's advisory database for language packages, and the NVD. Trivy downloads its database on the first scan, 118 MiB from `mirror.gcr.io`, which takes about a minute, and again once it is a day old. After that a scan takes a second or two.
 
-```console
+```console runnable
 $ trivy image -q --scanners vuln alpine:3.19.0
 ...
 alpine:3.19.0 (alpine 3.19.0)
@@ -47,7 +47,7 @@ Total: 48 (UNKNOWN: 0, LOW: 19, MEDIUM: 23, HIGH: 6, CRITICAL: 0)
 
 `-q` hides the log, and `--scanners vuln` leaves out the secret scanner that `trivy image` also runs. The table is wide; `-f json` and jq give one line per finding:
 
-```console
+```console runnable
 $ trivy image -q --scanners vuln -f json alpine:3.19.0 > report.json
 $ jq -r '.Results[].Vulnerabilities[] | select(.Severity == "HIGH") | "\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) -> \(.FixedVersion)"' report.json
 CVE-2024-6119 libcrypto3 3.1.4-r2 -> 3.1.7-r0
@@ -228,14 +228,14 @@ organization, so what follows is read from the plugin's help except where output
 Three commands touch nothing but your own machine. The version, which also prints a large ASCII
 logo above the line that matters:
 
-```console
+```console runnable
 $ docker scout version | grep version:
 version: v1.23.1 (go1.26.3 - darwin/arm64)
 ```
 
 `cache df` names two separate stores and the variable that moves one of them:
 
-```console
+```console runnable
 $ docker scout cache df
 Docker Scout temporary directory to generate SBOMs is located at:
    <tmp>/docker-scout
@@ -256,7 +256,7 @@ only place it turns up.
 
 `config` keeps two keys, and says so when it holds neither:
 
-```console
+```console runnable
 $ docker scout config
 Configuration empty. See docker scout config --help for details.
 ```
@@ -313,7 +313,7 @@ then consumes.
   everything rather than only what appeared while it ran, and `--refresh-registry` to re-list
   repositories each pass. Its own example watches two registries at once:
 
-  ```console
+  ```console runnable
   $ docker scout watch --org my-org --repository registry-1.example.com/repo-1 --repository registry-2.example.com/repo-2
   ```
 

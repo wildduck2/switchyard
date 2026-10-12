@@ -6,7 +6,7 @@
 import crypto from "node:crypto"
 import type { Server, ServerWebSocket } from "bun"
 
-import { EDITOR_TERM, nodeOfTerm, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
+import { nodeOfTerm, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
 import { parseClientMsg } from "./messages"
 import { type Sandbox, SandboxError, type Shell } from "./sandbox"
 
@@ -91,12 +91,18 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       }
     }
   })
-  const logLine = (line: string) => {
-    log(line)
+  // a line every page gets: sent to those connected, and kept for one that connects later
+  const remember = (line: string) => {
     recentLogs.push(line)
     if (recentLogs.length > RECENT_LOGS) recentLogs.shift()
     broadcast({ t: "log", line })
   }
+  const logLine = (line: string) => {
+    log(line)
+    remember(line)
+  }
+  // what the sandbox logs, an image's prepare among it: its own logger has printed it already
+  sandbox.on("log", remember)
 
   const reply = async (ws: ServerWebSocket<Session>, id: number, fn: () => Promise<unknown>) => {
     try {
@@ -107,12 +113,12 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
     }
   }
 
-  const startTerm = async (ws: ServerWebSocket<Session>, term: string, node: number, cols: number, rows: number, folder?: string) => {
+  const startTerm = async (ws: ServerWebSocket<Session>, term: string, node: number, cols: number, rows: number) => {
     const s = ws.data
     if (s.shells.has(term) || s.starting.has(term)) return
     s.starting.add(term)
     try {
-      const shell = await sandbox.openShell(node, cols, rows, term === EDITOR_TERM ? { folder } : undefined)
+      const shell = await sandbox.openShell(node, cols, rows)
       if (ws.readyState !== WebSocket.OPEN) return shell.close()
       if (s.closing.has(term)) {
         // the app closed it while it opened, and may already be waiting to open another
@@ -165,7 +171,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       case "sandbox.ensure":
         return void reply(ws, m.id, () => sandbox.ensure(m.req, m.replace))
       case "term.start":
-        return void startTerm(ws, m.term, m.node, m.cols, m.rows, m.folder)
+        return void startTerm(ws, m.term, m.node, m.cols, m.rows)
       case "term.input": {
         const shell = s.shells.get(m.term)
         if (shell) shell.write(m.data)

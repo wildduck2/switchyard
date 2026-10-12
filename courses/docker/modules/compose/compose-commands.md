@@ -102,7 +102,7 @@ It also has `image: ops-app:dev`, so the image it builds is called `ops-app:dev`
 
 ## version
 
-```console
+```console runnable
 $ docker compose version
 Docker Compose version v5.5.1
 $ docker compose version --short
@@ -123,7 +123,7 @@ $ docker compose version --format json
 
 `pull` downloads the image of every service, without creating anything. In this project, that fails:
 
-```console
+```console runnable
 $ docker compose pull; echo "exit status $?"
  Image ops-app:dev Pulling 
  Image busybox:1.37 Pulling 
@@ -156,7 +156,7 @@ Line by line:
 
 Two flags deal with this:
 
-```console
+```console runnable
 $ docker compose pull --ignore-buildable; echo "exit status $?"
  Image ops-app:dev Skipped Image can be built
  Image alpine:3.22 Pulling 
@@ -180,7 +180,7 @@ exit status 1
 
 `-q` removes the per-layer lines (from the source, the layer events are sent only `if !quietPull`). The per-image lines stay, even with `-q`:
 
-```console
+```console runnable
 $ docker compose pull -q --ignore-buildable; echo "exit status $?"
  Image ops-app:dev Skipped Image can be built
  Image busybox:1.37 Pulling 
@@ -192,7 +192,7 @@ exit status 0
 
 With service names, `pull` pulls only those services' images. `--include-deps` adds the services they depend on:
 
-```console
+```console runnable
 $ docker compose pull worker; echo "exit status $?"
  Image alpine:3.22 Pulling 
  Image alpine:3.22 Pulled 
@@ -211,7 +211,7 @@ exit status 0
 
 `push` is the other direction: it pushes the images of the services you build. The lab runs a registry on `localhost:5000` and a second project in `/root/lab/m08/push`:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: pushdemo
 services:
@@ -238,7 +238,7 @@ services:
 
 Pushing before building:
 
-```console
+```console runnable
 $ docker compose push; echo "exit status $?"
  cache Skipped 
  tool Skipped 
@@ -264,7 +264,7 @@ exit status 1
 
 After `docker compose build`, the images exist:
 
-```console
+```console runnable
 $ docker images --format "{{.Repository}}:{{.Tag}}" | grep -E "ops|pushdemo" | sort
 localhost:5000/ops/api:1.0
 localhost:5000/ops/api:latest
@@ -300,7 +300,7 @@ The hex IDs are the blobs of each image (two layers and the config), printed wit
 
 `-q` hides the blob lines, and service names push only those services:
 
-```console
+```console runnable
 $ docker compose push -q; echo "exit status $?"
  tool Skipped 
  cache Skipped 
@@ -322,7 +322,7 @@ exit status 0
 
 `--include-deps front` also pushes the images of the services `front` depends on, here both names of `api`:
 
-```console
+```console runnable
 $ docker compose push --include-deps front; echo "exit status $?"
  localhost:5000/ops/front:1.0 Pushing 
  localhost:5000/ops/api:1.0 Pushing 
@@ -344,7 +344,7 @@ exit status 0
 
 When one registry is down, one failed push stops the whole command. Here `front` is renamed to `localhost:5999/ops/front:1.0`, a port nothing listens on:
 
-```console
+```console runnable
 $ docker tag localhost:5000/ops/api:1.0 localhost:5999/ops/api:1.0; sed -i "s|image: localhost:5000/ops/front:1.0|image: localhost:5999/ops/front:1.0|" compose.yaml; docker compose build front >/dev/null 2>&1; docker compose push; echo "exit status $?"
  cache Skipped 
  tool Skipped 
@@ -384,7 +384,7 @@ exit status 0
 
 `--dry-run` does not push, but it asks the registry about each name first, and fails for names the registry has never seen. Against a fresh registry, with the images built and all three names on `localhost:5000`:
 
-```console
+```console runnable
 $ docker compose push --dry-run; echo "exit status $?"; crane ls localhost:5000/ops/api
  tool Skipped 
  cache Skipped 
@@ -401,7 +401,7 @@ Error: reading tags for localhost:5000/ops/api: GET http://localhost:5000/v2/ops
 
 The request in the error is `GET /distribution/<name>/json`, the Engine API call that asks the daemon to look a name up in its registry. The dry run makes it for each name, and the registry answers `manifest unknown`. `crane ls` confirms the registry is still empty. After a real push, the same dry run passes, and prints a made-up progress line:
 
-```console
+```console runnable
 $ docker compose push -q >/dev/null 2>&1; docker compose push --dry-run; echo "exit status $?"
  cache Skipped 
  tool Skipped 
@@ -423,7 +423,7 @@ So a dry run of a first push always fails, and a passing dry run only proves the
 
 `images` lists the image each container uses, one row per container:
 
-```console
+```console runnable
 $ docker compose images
 CONTAINER           REPOSITORY          TAG                 PLATFORM            IMAGE ID            SIZE                CREATED
 ops-app-1           ops-app             dev                 linux/arm64         9d0e28512f86        6.14MB              2 years ago
@@ -440,7 +440,7 @@ ops-worker-1        alpine              3.22                linux/arm64/v8      
 
 `-q` prints the full IDs (in a different order), `--format json` prints every field, and a service name narrows the list:
 
-```console
+```console runnable
 $ docker compose images -q
 bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
 9d0e28512f86f633fc519209a5b7b79cfc921ba441be557364637b0904fb5742
@@ -484,7 +484,7 @@ explain: "`pull` tries every image unless `--ignore-buildable` is set. `push` pu
 
 `up` does four things: build or pull images, create the network and volumes, create the containers, start them. `create` stops after the containers:
 
-```console
+```console runnable
 $ docker compose build -q app; docker compose create; echo "exit status $?"
  Image ops-app:dev Building 
  Image ops-app:dev Built 
@@ -519,7 +519,7 @@ ops-worker-1   created   Created
 
 `start` starts containers that exist, and creates nothing:
 
-```console
+```console runnable
 $ docker compose start; echo "exit status $?"
  Container ops-web-1 Starting 
  Container ops-app-1 Starting 
@@ -543,7 +543,7 @@ Why split `up` in two? `create` checks that everything can be created (names, ne
 
 `pause` freezes every process of the service's containers with the cgroup freezer. The processes stay in memory but get no CPU time:
 
-```console
+```console runnable
 $ docker compose pause web; echo "exit status $?"
  Container ops-web-1 Paused 
 exit status 0
@@ -560,7 +560,7 @@ curl exit 28
 
 Pausing twice is an error, and so is `unpause` with no service when one running container is not paused:
 
-```console
+```console runnable
 $ docker compose pause web; echo "exit status $?"
 Error response from daemon: container 776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94 is already paused
 exit status 1
@@ -571,7 +571,7 @@ exit status 1
 
 The ID `c6429112…` is `ops-worker-1`, which was never paused. The events from that moment (shown in the events section below) have an `unpause` for `ops-web-1`: `web` was unpaused even though the command failed and exited 1. With no service, `pause` and `unpause` act on every running container, and they work when all of them are in the right state:
 
-```console
+```console runnable
 $ docker compose pause; echo "exit status $?"
  Container ops-worker-1 Paused 
  Container ops-web-1 Paused 
@@ -588,7 +588,7 @@ So in scripts, name the services: `docker compose unpause web`.
 
 `kill` sends a signal to the main process of each container, which is PID 1 inside it. The default is `SIGKILL`; `-s` picks another:
 
-```console
+```console runnable
 $ docker compose kill -s HUP worker; echo "exit status $?"
  Container ops-worker-1 Killing 
  Container ops-worker-1 Killed 
@@ -608,7 +608,7 @@ ops-worker-1 running Up 32 seconds
 
 Without `-s`, `SIGKILL` cannot be caught or ignored, even by PID 1:
 
-```console
+```console runnable
 $ docker compose up -d worker; docker compose kill worker; echo "exit status $?"
  Container ops-web-1 Running 
  Container ops-worker-1 Running 
@@ -623,7 +623,7 @@ ops-worker-1 exited Exited (137) Less than a second ago
 
 The errors:
 
-```console
+```console runnable
 $ docker compose kill -s BOGUS web; echo "exit status $?"
  Container ops-web-1 Killing 
  Container ops-web-1 Error Error while Killing
@@ -640,7 +640,7 @@ The signal name is checked by the daemon, not by Compose. `app` has already exit
 
 `rm` removes stopped containers. It asks first:
 
-```console
+```console runnable
 $ docker compose stop worker; docker volume ls -q | sort
  Container ops-worker-1 Stopping 
  Container ops-worker-1 Stopped 
@@ -660,7 +660,7 @@ exit status 0
 
 `-f` skips the question, `-s` stops running containers first, and `-v` also removes their anonymous volumes:
 
-```console
+```console runnable
 $ docker compose rm -f web; echo "exit status $?"
 No stopped containers
 exit status 0
@@ -685,7 +685,7 @@ The reference also says (from the reference):
 
 That is not what happens. From the source, `rm` lists containers with `oneOffExclude`. A one-off container that has exited is left alone:
 
-```console
+```console runnable
 $ docker compose run --no-deps worker echo one-off done
 …
  Container ops-worker-run-58c3a4856ee8 Creating 
@@ -717,7 +717,7 @@ services:
     command: sleep infinity
 ```
 
-```console
+```console runnable
 $ docker compose -f wait.yaml up -d; docker compose -f wait.yaml wait job; echo "exit status $?"
  Network waitdemo_default Creating 
 …
@@ -731,7 +731,7 @@ exit status 3
 
 Three things differ from what the help text suggests:
 
-```console
+```console runnable
 $ docker compose -f wait.yaml wait job; echo "exit status $?"
 no containers for project "waitdemo"
 exit status 1
@@ -753,7 +753,7 @@ took .014s
 
 The third is `--down-project`, which the help describes as "Drops project when the first container stops". A third project, `wait2`, has two jobs, one exiting 3 after 2 seconds and one exiting 5 after 6 seconds, plus a `side` service that runs `sleep infinity`:
 
-```console
+```console runnable
 $ cat wait2.yaml
 name: wait2
 services:
@@ -810,7 +810,7 @@ explain: "`wait` waits for every container it was given and exits with the statu
 Every state this chapter produced can be selected rather than picked out by eye. `--status` takes a
 container state and may be repeated. A project with `web` running and `side` long since exited:
 
-```console
+```console runnable
 $ docker compose ps -a --format '{{.Name}} {{.State}}'
 cmdf-side-1 exited
 cmdf-web-1 running
@@ -825,7 +825,7 @@ cmdf-web-1 running
 
 Repeating it is an OR, not an AND. The help names every value it takes:
 
-```console
+```console runnable
 $ docker compose ps --help | grep -A3 'status stringArray'
       --status stringArray   Filter services by status. Values: [paused |
                              restarting | removing | running | dead |
@@ -834,7 +834,7 @@ $ docker compose ps --help | grep -A3 'status stringArray'
 
 A value outside that list is not an error. It matches nothing, and the command still succeeds:
 
-```console
+```console runnable
 $ docker compose ps -a --status nosuchstate --format '{{.Name}} {{.State}}'; echo "exit=$?"
 exit=0
 $ docker compose ps -a --status nosuchstate; echo "exit=$?"
@@ -854,7 +854,7 @@ what is left.
 
 `port` prints the host address that a container port is published on. `web` publishes `"8080"` on a port the daemon picks, which changes every time the container is created, so scripts ask for it:
 
-```console
+```console runnable
 $ docker compose ps web --format "{{.Ports}}"
 0.0.0.0:5353->5353/udp, [::]:5353->5353/udp, 0.0.0.0:32768->8080/tcp, [::]:32768->8080/tcp
 $ docker compose port web 8080
@@ -870,7 +870,7 @@ $ docker compose port --protocol udp web 5353
 
 The errors print what is published instead:
 
-```console
+```console runnable
 $ docker compose port web 5353; echo "exit status $?"
 no port 5353/tcp for container ops-web-1: 5353/udp, 5353/udp, 8080/tcp, 8080/tcp
 exit status 1
@@ -886,7 +886,7 @@ Each port appears twice in the list, once per IP family. `5353/tcp` does not exi
 
 To use the port in a command, cut the address off:
 
-```console
+```console runnable
 $ curl -s localhost:$(docker compose port web 8080 | cut -d: -f2)
 <h1>hello</h1>
 ```
@@ -897,7 +897,7 @@ $ curl -s localhost:$(docker compose port web 8080 | cut -d: -f2)
 
 `volumes` lists the volumes the project's containers use:
 
-```console
+```console runnable
 $ docker compose volumes
 DRIVER    VOLUME NAME
 local     ops_pages
@@ -918,7 +918,7 @@ local     ops_pages
 
 `stats` is `docker stats` for the project's containers:
 
-```console
+```console runnable
 $ docker compose stats --no-stream
 CONTAINER ID   NAME           CPU %     MEM USAGE / LIMIT   MEM %     NET I/O         BLOCK I/O   PIDS
 c6429112097b   ops-worker-1   0.16%     672KiB / 1.926GiB   0.03%     1.07kB / 126B   0B / 0B     2
@@ -935,7 +935,7 @@ c6429112097b   ops-worker-1   0.16%     672KiB / 1.926GiB   0.03%     1.07kB / 1
 
 `--format` takes a template, `-a` adds stopped containers, and `--format json` prints every field:
 
-```console
+```console runnable
 $ docker compose stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.PIDs}}'
 NAME           CPU %     MEM USAGE / LIMIT   PIDS
 ops-worker-1   0.12%     672KiB / 1.926GiB   2
@@ -964,7 +964,7 @@ $ docker compose stats --no-stream --format json web | jq .
 
 `top` runs `ps` inside each container and prints one table for the project:
 
-```console
+```console runnable
 $ docker compose top
 SERVICE  #   UID   PID    PPID   C   STIME  TTY  TIME      CMD
 web      1   root  11739  11714  0   02:50  ?    00:00:00  httpd -f -p 8080 -h /www
@@ -981,7 +981,7 @@ The reference's example prints a container name and then a table without the SER
 
 A paused container's processes are still listed. A stopped project prints nothing and exits 0:
 
-```console
+```console runnable
 $ docker compose pause web; docker compose top web; docker compose unpause web
  Container ops-web-1 Paused 
 SERVICE  #   UID   PID    PPID   C   STIME  TTY  TIME      CMD
@@ -999,14 +999,14 @@ exit status 0
 
 `events` streams the daemon's container events for the project's containers. It was started in the background before the `pause` and `kill` commands above:
 
-```console
+```console runnable
 $ docker compose events > /root/lab/m08/ev.txt 2>&1 &
 $ docker compose events --json > /root/lab/m08/ev.json 2>&1 &
 ```
 
 What the first one wrote:
 
-```console
+```console runnable
 $ cat /root/lab/m08/ev.txt
 2026-09-30 02:37:15.828597 container pause 776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94 (image=busybox:1.37, name=ops-web-1)
 
@@ -1044,7 +1044,7 @@ Each event is a line followed by an empty line:
 
 `--json` prints one object per line, with the service name added:
 
-```console
+```console runnable
 $ head -3 /root/lab/m08/ev.json
 {"action":"pause","attributes":{"image":"busybox:1.37","name":"ops-web-1"},"id":"776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94","service":"web","time":"2026-09-30T02:37:15.828597304Z","type":"container"}
 {"action":"unpause","attributes":{"image":"busybox:1.37","name":"ops-web-1"},"id":"776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94","service":"web","time":"2026-09-30T02:37:17.991573555Z","type":"container"}
@@ -1062,7 +1062,7 @@ The fields are `action`, `attributes`, `id`, `service`, `time` (with nanoseconds
 
 `--since` replays past events, and `--until` ends the stream instead of following it:
 
-```console
+```console runnable
 $ docker compose events --since 30s --until 0s | awk '{print $2, $3, $4}'
 02:37:15.828597 container pause
   
@@ -1083,7 +1083,7 @@ EOF
 - **`--until 0s`** means now: replay, then stop.
 - **`EOF`** is an error message, and it is on standard error, not in the event stream. The `awk` did not see it. With `--until`, `events` always ends that way:
 
-```console
+```console runnable
 $ docker compose up -d web; docker compose restart web >/dev/null 2>&1; docker compose events --since 1m --until 0s > ev.out 2> ev.err; echo "exit status $?"; wc -l < ev.out; cat ev.err
 …
 exit status 1
@@ -1111,7 +1111,7 @@ explain: "`port` looks for TCP unless `--protocol udp` is given. The list after 
 
 `cp` copies between a service container and the host, like `docker cp`, with `SERVICE:PATH` in place of `CONTAINER:PATH`:
 
-```console
+```console runnable
 $ docker compose cp web:/etc/hostname ./hostname.txt; echo "exit status $?"; cat hostname.txt
  ops-web-1 Copying ops-web-1:/etc/hostname to ./hostname.txt
  ops-web-1 Copied ops-web-1:/etc/hostname to ./hostname.txt
@@ -1131,7 +1131,7 @@ $ docker compose exec web cat /www/index.html
 
 A directory is copied with its content, and the errors are:
 
-```console
+```console runnable
 $ docker compose cp web:/www ./www-copy; ls -la www-copy
  ops-web-1 Copying ops-web-1:/www to ./www-copy
  ops-web-1 Copied ops-web-1:/www to ./www-copy
@@ -1153,7 +1153,7 @@ Copying between two services (`web:/a worker:/b`) is refused with `copying betwe
 `-L`, spelled `--follow-link` in full, follows a symbolic link in the source instead of copying
 the link itself:
 
-```console
+```console runnable
 $ docker compose exec web ln -s /etc/hostname /tmp/link; docker compose cp web:/tmp/link ./link1; ls -l link1; docker compose cp -L web:/tmp/link ./link2; ls -l link2
  ops-web-1 Copying ops-web-1:/tmp/link to ./link1
  ops-web-1 Copied ops-web-1:/tmp/link to ./link1
@@ -1167,7 +1167,7 @@ lrwxrwxrwx    1 root     root            13 Sep 30 02:50 link1 -> /etc/hostname
 
 `-a`, or `--archive`, keeps the file's user and group IDs. Without it, files copied into a container belong to root. Here both give `0 0`, because the file on the host belongs to root too:
 
-```console
+```console runnable
 $ docker compose cp -a index.html web:/tmp/a.html; docker compose exec web ls -ln /tmp/a.html
  ops-web-1 Copying index.html to ops-web-1:/tmp/a.html
  ops-web-1 Copied index.html to ops-web-1:/tmp/a.html
@@ -1184,7 +1184,7 @@ $ ls -ln index.html
 
 With several containers per service, the two directions behave differently. The lab asks for a second `web`:
 
-```console
+```console runnable
 $ docker compose up -d --scale web=2 web 2>&1 | tail -3
  Container ops-web-2 Created 
  Container ops-web-2 Starting 
@@ -1193,7 +1193,7 @@ Error response from daemon: failed to set up container networking: driver failed
 
 `ops-web-2` was created but cannot start: `"5353:5353/udp"` publishes a fixed host port, and `ops-web-1` already has it. So `web` now has one running container and one in the `created` state. `cp` copies into both:
 
-```console
+```console runnable
 $ docker compose cp index.html web:/tmp/c.html; echo "exit status $?"
  ops-web-1 Copying index.html to ops-web-1:/tmp/c.html
  ops-web-2 Copying index.html to ops-web-2:/tmp/c.html
@@ -1211,7 +1211,7 @@ exit status 0
 
 Out of the service, `cp` takes one container, and it is not number 1:
 
-```console
+```console runnable
 $ docker compose cp web:/etc/hostname ./h2.txt; echo "exit status $?"; cat h2.txt
  ops-web-2 Copying ops-web-2:/etc/hostname to ./h2.txt
  ops-web-2 Copied ops-web-2:/etc/hostname to ./h2.txt
@@ -1234,7 +1234,7 @@ if direction == fromService {
 
 One-off containers from `run` are left out unless you pass `--all`:
 
-```console
+```console runnable
 $ docker compose run -d --name ops-oneoff web sleep 300 >/dev/null 2>&1; docker compose cp index.html web:/tmp/e.html; echo "exit status $?"; docker exec ops-oneoff ls /tmp
  ops-web-1 Copying index.html to ops-web-1:/tmp/e.html
  ops-web-2 Copying index.html to ops-web-2:/tmp/e.html
@@ -1270,7 +1270,7 @@ explain: "Out of a service, `cp` takes the first container of the daemon's list,
 
 `commit` makes an image from a service container, as `docker commit` does. First, a change inside `web`:
 
-```console
+```console runnable
 $ docker compose exec web sh -c "echo patched > /etc/motd"
 $ docker compose commit web ops-web:patched; echo "exit status $?"
  ops-web-1 Committing 
@@ -1282,14 +1282,14 @@ patched
 
 The image has the container's file system changes as a new layer, and the container's configuration, including its command:
 
-```console
+```console runnable
 $ docker image inspect ops-web:patched --format "{{json .Comment}} {{json .Author}} {{json .Config.Cmd}}"
 "" "" ["httpd","-f","-p","8080","-h","/www"]
 ```
 
 The flags set the image's metadata:
 
-```console
+```console runnable
 $ docker compose commit -m "add motd" -a "Ops Team <ops@example.com>" -c "ENV STAGE=patched" -c "EXPOSE 9090" web ops-web:patched2
  ops-web-1 Committing 
  ops-web-1 Committed as sha256:461fa73d71179a825a772263a8765e414a2b21a50bf6de5d98305b22f55b0d38 
@@ -1307,7 +1307,7 @@ BusyBox 1.37.0 (glibc), Debian 13 |
 
 Without a name, the image is untagged:
 
-```console
+```console runnable
 $ docker compose commit web; echo "exit status $?"
  ops-web-1 Committing 
  ops-web-1 Committed as sha256:00f450f9b97641126a188872d46b518aae7a699bd6ec697a882155fa39d93ab2 
@@ -1318,7 +1318,7 @@ $ docker images --filter dangling=true --format "{{.Repository}} {{.Tag}} {{.ID}
 
 `-p` (pause) is on by default: the container is paused while the image is written, so no process changes files halfway. The events show it:
 
-```console
+```console runnable
 $ (docker compose events --json > /root/lab/m08/ev.json &) ; sleep 1; docker compose commit web ops-web:p3 >/dev/null 2>&1; docker compose commit -p=false web ops-web:p4 >/dev/null 2>&1; sleep 1; pkill -x docker-compose; jq -r "select(.service==\"web\") | .action" /root/lab/m08/ev.json
 
 pause
@@ -1331,7 +1331,7 @@ The first commit is wrapped in `pause` and `unpause`. The second, with `-p=false
 
 Which container, and the errors:
 
-```console
+```console runnable
 $ docker compose commit --index 2 web x:y; echo "exit status $?"
 service "web" is not running container #2
 exit status 1
@@ -1354,7 +1354,7 @@ exit status 1
 
 `--dry-run` prints `Committed` without an ID, and makes no image:
 
-```console
+```console runnable
 $ docker compose commit --dry-run web ops-web:dry; echo "exit status $?"; docker image inspect ops-web:dry >/dev/null 2>&1 || echo "no ops-web:dry image"
  ops-web-1 Committing 
  ops-web-1 Committed 
@@ -1366,7 +1366,7 @@ no ops-web:dry image
 
 Volumes and the files Docker mounts are not part of the container's file system, so they are not in the image:
 
-```console
+```console runnable
 $ docker compose exec web sh -c "echo patched > /etc/motd; echo page > /www/index.html; echo c > /cache/c.txt"
 $ docker compose commit web ops-web:patched
  ops-web-1 Committing 
@@ -1392,7 +1392,7 @@ Committing a service is a way to keep a debugging state or hand a broken contain
 
 `export` writes the container's file system as a tar archive:
 
-```console
+```console runnable
 $ docker compose export -o web.tar web; echo "exit status $?"; ls -l web.tar
  ops-web-1 Exporting 
 exit status 0
@@ -1419,7 +1419,7 @@ bin/arp
 
 The same mounts are missing as in a commit, and the files Docker bind-mounts (`/etc/hostname`, `/etc/hosts`, `/etc/resolv.conf`) are empty placeholders:
 
-```console
+```console runnable
 $ docker compose export -o web.tar web; tar -tf web.tar | grep -E "^(www|cache|etc/motd|etc/hostname|etc/hosts|etc/resolv.conf)"
  ops-web-1 Exporting 
 cache/
@@ -1436,7 +1436,7 @@ $ tar -tvf web.tar etc/hostname etc/hosts etc/resolv.conf
 
 Without `-o`, the archive goes to standard output, which is useful in a pipe. A terminal is refused (`output option is required when exporting to terminal`, from the source):
 
-```console
+```console runnable
 $ docker compose export web | tar -t | wc -l
  ops-web-1 Exporting 
 455
@@ -1449,7 +1449,7 @@ The `Exporting` line goes to standard error, so it does not end up in the archiv
 
 `export` also takes running containers only, with `--index` for a replica. A folder that does not exist is refused, and `--dry-run` writes nothing:
 
-```console
+```console runnable
 $ docker compose export -o /nope/dir/web.tar web; echo "exit status $?"
 failed to export container: invalid output path: directory "/nope/dir" does not exist
 exit status 1
@@ -1483,7 +1483,7 @@ explain: "`export` and `commit` read the container's own file system. Mount poin
 
 `scale` sets the number of containers of one or more services, as `up --scale` does, without touching the others. It fails on `web`, for the reason `cp` showed:
 
-```console
+```console runnable
 $ docker compose scale web=3; echo "exit status $?"
  Container ops-web-1 Running 
  Container ops-web-3 Creating 
@@ -1500,7 +1500,7 @@ Only one container can own host port 5353. A service that you scale must publish
 
 Scaling down removes the highest-numbered containers:
 
-```console
+```console runnable
 $ docker compose scale web=1; echo "exit status $?"
  Container ops-web-1 Running 
  Container ops-web-2 Stopping 
@@ -1516,7 +1516,7 @@ exit status 0
 
 `scale` does more than count. From the source, it runs `create` and then `start` for the services named, so stopped containers of the service are started, and so are the services it depends on:
 
-```console
+```console runnable
 $ docker compose stop; docker compose scale worker=2; echo "exit status $?"
  Container ops-worker-1 Stopping 
  Container ops-worker-1 Stopped 
@@ -1545,7 +1545,7 @@ ops-worker-2 running
 
 `--no-deps` leaves the dependencies alone. On an empty project, it creates the network, the volumes and the named service only:
 
-```console
+```console runnable
 $ docker compose down -v --remove-orphans >/dev/null 2>&1; docker compose scale --no-deps worker=1; echo "exit status $?"
  Network ops_default Creating 
  Network ops_default Creating 
@@ -1566,7 +1566,7 @@ ops-worker-1 running
 
 The arguments are `SERVICE=NUMBER`, and anything else is refused before any work:
 
-```console
+```console runnable
 $ docker compose scale web; echo "exit status $?"
 invalid scale specifier: web
 exit status 1
@@ -1582,7 +1582,7 @@ exit status 1
 
 A second project, `sc`, has one service with an ephemeral port and an anonymous volume, so it scales:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: sc
 services:
@@ -1614,7 +1614,7 @@ $ docker volume ls -q --filter label=com.docker.volume.anonymous | wc -l
 
 Three containers, three host ports, and three anonymous volumes, one per container. Now back to one:
 
-```console
+```console runnable
 $ docker compose scale api=1; echo "exit status $?"
  Container sc-api-1 Running 
  Container sc-api-2 Stopping 
@@ -1634,7 +1634,7 @@ $ docker volume ls -q --filter dangling=true | wc -l
 
 The two containers are gone and their two volumes are not. They are dangling: no container uses them. `up` does the same when it scales down:
 
-```console
+```console runnable
 $ docker compose up -d --scale api=3 2>&1 | tail -2; docker compose up -d 2>&1 | tail -3; docker volume ls -q --filter dangling=true | wc -l
  Container sc-api-3 Starting 
  Container sc-api-3 Started 
@@ -1646,7 +1646,7 @@ $ docker compose up -d --scale api=3 2>&1 | tail -2; docker compose up -d 2>&1 |
 
 `--scale` is not remembered, so the plain `up -d` went back to the one container in the file and left two more volumes. And `down -v` does not find them, because they no longer belong to any of the project's containers:
 
-```console
+```console runnable
 $ docker compose down -v; docker volume ls -q | wc -l
  Container sc-api-1 Stopping 
  Container sc-api-1 Stopped 
@@ -1695,7 +1695,7 @@ services:
 
 To reproduce a Ctrl-C without a terminal, the attach runs in its own process group, and `kill -INT -- -$P` signals the whole group, as the terminal does:
 
-```console
+```console runnable
 $ docker compose -f att.yaml up -d >/dev/null 2>&1; sleep 2
 $ setsid docker compose -f att.yaml attach --no-stdin ticker > /root/lab/m08/att.txt 2>&1 < /dev/null &
 $ P=$!; sleep 2.5; kill -INT -- -$P; wait $P; echo "exit status $?" >> /root/lab/m08/att.txt
@@ -1718,7 +1718,7 @@ att-ticker-2 running
 
 With `--sig-proxy=false`, signals are not passed on. The first one is ignored, and the second ends `attach` with status 255. This script sends `SIGINT` up to three times, 2 seconds apart:
 
-```bash
+```bash runnable
 setsid docker compose -f att.yaml attach --no-stdin --sig-proxy=false ticker > /root/lab/m08/att.txt 2>&1 < /dev/null &
 P=$!; sleep 2.5
 for n in 1 2 3; do
@@ -1757,7 +1757,7 @@ att-ticker-2 running Up 20 seconds
 
 `--index` picks the replica, and a missing one is an error:
 
-```console
+```console runnable
 $ docker compose -f att.yaml attach --index 3 ticker; echo "exit status $?"
 service "ticker" is not running container #3
 exit status 1
@@ -1781,7 +1781,7 @@ explain: "`--sig-proxy` is on by default. Use `--sig-proxy=false` or `docker com
 
 `docker compose run` makes one-off containers, named `<project>-<service>-run-<id>`, or as `--name` says. They carry the label `com.docker.compose.oneoff=True`, and most commands in this lesson skip them. Three were running here:
 
-```console
+```console runnable
 $ docker compose ps --format '{{.Name}} {{.State}}'
 $ docker compose ps -a --format '{{.Name}} {{.State}}'
 ops-oneoff running
@@ -1800,7 +1800,7 @@ ops-worker-run-455b771d7bea
 
 `ps` hid them although they were running, and `ps -a` showed them. `stop` stopped nothing. `down` leaves them running too, and then cannot remove the network they use:
 
-```console
+```console runnable
 $ docker compose down; echo "exit status $?"; docker ps -a --format "{{.Names}}" | sort
  Container ops-web-1 Stopping 
  Container ops-web-1 Stopped 
@@ -1816,7 +1816,7 @@ ops-worker-run-455b771d7bea
 
 `Resource is still in use` and still exit 0. `down --remove-orphans` is what removes them:
 
-```console
+```console runnable
 $ docker compose down --remove-orphans; echo "exit status $?"; docker ps -a --format "{{.Names}}" | sort
  Container ops-oneoff Stopping 
  Container ops-worker-run-455b771d7bea Stopping 
@@ -1861,7 +1861,7 @@ to it.
 nothing of it is reachable from outside the network. `--service-ports` applies them. With the
 service stopped so that 8081 is free:
 
-```console
+```console runnable
 $ docker compose run -d --name c-no --no-deps web sleep 300
 $ docker port c-no
 $ docker compose run -d --name c-sp --service-ports --no-deps web sleep 300
@@ -1874,7 +1874,7 @@ Nothing at all for the first, the service's own mapping for the second. The defa
 is because a published port belongs to one container at a time, which the next command shows by
 asking for a mapping the running service already holds:
 
-```console
+```console runnable
 $ docker compose up -d web >/dev/null
 $ docker compose run -d --name c-clash --service-ports --no-deps web sleep 300; echo "exit=$?"
  Container c-clash Creating 
@@ -1887,7 +1887,7 @@ exit=1
 Exit 1, and the two progress lines before the error are not decoration - the container was created
 and only then failed to start, so it is still there afterwards:
 
-```console
+```console runnable
 $ docker inspect c-clash -f '{{.State.Status}}'
 created
 $ docker compose ps -a --format '{{.Name}} {{.State}}'
@@ -1903,7 +1903,7 @@ beside the live service rather than instead of it, give `run` its own `-p` on a 
 own container name as an alias, so the service's name and each `networks.aliases` entry stay
 unresolvable through it. `--use-aliases` hands it all of them:
 
-```console
+```console runnable
 $ docker inspect c-na -f '{{range .NetworkSettings.Networks}}{{.Aliases}}{{end}}'
 [c-na]
 $ docker inspect c-ua -f '{{range .NetworkSettings.Networks}}{{.Aliases}}{{end}}'
@@ -1913,7 +1913,7 @@ $ docker inspect c-ua -f '{{range .NetworkSettings.Networks}}{{.Aliases}}{{end}}
 `c-na` answers to one name, `c-ua` to four. What that means from elsewhere on the network, read
 from a plain container attached to it - first with only the ordinary one-off running:
 
-```console
+```console runnable
 $ for n in web web-alias second-alias; do printf '%s ' "$n"; nslookup $n 2>&1 | grep -A1 "^Name:" | grep "^Address:" || echo "no record"; done
 web no record
 web-alias no record
@@ -1922,7 +1922,7 @@ second-alias no record
 
 then with that one stopped and the `--use-aliases` one started in its place:
 
-```console
+```console runnable
 $ for n in web web-alias second-alias; do printf '%s ' "$n"; nslookup $n 2>&1 | grep -A1 "^Name:" | grep "^Address:" || echo "no record"; done
 web Address: 172.20.0.3
 web-alias Address: 172.20.0.3
@@ -1943,7 +1943,7 @@ says `no record` rather than printing an error.
 
 `docker compose alpha` holds commands that may change or disappear:
 
-```console
+```console runnable
 $ docker compose alpha --help
 Usage:  docker compose alpha [OPTIONS] COMMAND
 
@@ -1973,7 +1973,7 @@ Run 'docker compose alpha COMMAND --help' for more information on a command.
 
 `viz` prints the project as a graph in Graphviz's `dot` language, one node per service and one arrow per `depends_on`:
 
-```console
+```console runnable
 $ docker compose alpha viz --ports 2>/dev/null
 digraph "ops" {
 	layout=dot;
@@ -1993,7 +1993,7 @@ digraph "ops" {
 
 `--spaces` and `--indentation-size` change the indentation from one tab:
 
-```console
+```console runnable
 $ docker compose alpha viz --spaces --indentation-size 2 2>/dev/null | head -4
 digraph "ops" {
   layout=dot;
@@ -2007,7 +2007,7 @@ With Graphviz installed, `docker compose alpha viz | dot -Tpng -o ops.png` draws
 
 `generate` goes the other way: it writes a Compose file from containers that exist.
 
-```console
+```console runnable
 $ docker compose alpha generate ops-web-1 ops-worker-1
 generate command is EXPERIMENTAL
 services:
@@ -2063,7 +2063,7 @@ What it got right and wrong, compared with `compose.yaml`:
 
 The last one stops the file from loading at all. A plain container, run with `docker run -d --name loner -p 9080:80 -e MODE=demo -v loner-data:/data --restart unless-stopped nginx:alpine`, gives the same:
 
-```console
+```console runnable
 $ mkdir -p /root/lab/m08/gen && cd /root/lab/m08/gen && docker compose alpha generate --name gen loner > compose.yaml; docker rm -f loner >/dev/null; docker compose up -d; echo "exit status $?"; docker compose ps --format "{{.Name}} {{.Ports}}"; docker compose down -v >/dev/null 2>&1
 generate command is EXPERIMENTAL
 services.loner.ports.[]: invalid ip address: invalid IP
@@ -2073,7 +2073,7 @@ services.loner.ports.[]: invalid ip address: invalid IP
 
 `--name gen` put `name: gen` at the top of the file. The generated `loner` service also has every `ENV` of the `nginx` image (`NGINX_VERSION`, `NJS_VERSION` and more) and its `maintainer` label, and is on the network `bridge`, but has no `restart:`. Treat the output as a draft: delete the `host_ip` lines and the image's variables, and add the command, the restart policy and the dependencies yourself. With no container, or a name that does not exist, it refuses:
 
-```console
+```console runnable
 $ docker compose alpha generate; echo "exit status $?"
 generate command is EXPERIMENTAL
 at least one container must be specified

@@ -74,7 +74,7 @@ The last line matters because the packaged `docker.service` starts dockerd with 
 
 The Engine runs inside Desktop's VM, and the docs say its lines go into `init.log` as JSON, one object per line, with a `"component"` field naming the service, and filter for `"component":"dockerd"` (from the docs). Check the names your version uses before you rely on that filter. On the Mac used for this course, counting components over the current and rotated files:
 
-```console
+```console runnable
 $ docker version --format '{{.Server.Platform.Name}}'
 Docker Desktop 4.83.0 (234302)
 $ cat ~/Library/Containers/com.docker.docker/Data/log/vm/init.log* | grep -o '"component":"[a-z-]*"' | sort | uniq -c | sort -rn
@@ -88,7 +88,7 @@ $ cat ~/Library/Containers/com.docker.docker/Data/log/vm/init.log* | grep -o '"c
 
 There is no `dockerd` component at all. The Engine's lines are there under `command`:
 
-```console
+```console runnable
 $ cat ~/Library/Containers/com.docker.docker/Data/log/vm/init.log* | grep -m1 '"msg":"received task-delete event from containerd"'
 {"component":"command","container":"d50414fd91d427a84103fa8a5a031db22003bd891882094a431cee608dca7b9f","level":"info","module":"libcontainerd","msg":"received task-delete event from containerd","namespace":"moby","time":"2026-09-30T17:22:10.361604889Z","topic":"/tasks/delete","type":{}}
 ```
@@ -99,7 +99,7 @@ That is a dockerd message (you'll see it in the sandbox's log below), with the c
 
 Your node has no systemd either. A script, `sandbox-dockerd`, plays its part: it starts dockerd and sends its output to `/var/log/dockerd.log`. The process tree shows who started whom:
 
-```console
+```console runnable
 $ cat /var/run/docker.pid; echo; ps -o pid,ppid,args | grep -E '[d]ockerd|[c]ontainerd --config'
 67
     1     0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
@@ -111,7 +111,7 @@ $ cat /var/run/docker.pid; echo; ps -o pid,ppid,args | grep -E '[d]ockerd|[c]ont
 
 `/var/run/docker.pid` holds dockerd's PID, `67`. Its parent is `docker-init`, a small init that the entrypoint uses, started by `sandbox-dockerd supervise`. dockerd itself started containerd (PID 119, parent 67): with no containerd running, dockerd runs its own "managed" containerd. Where each process's output goes is visible in `/proc`:
 
-```console
+```console runnable
 $ ls -l /proc/$(cat /var/run/docker.pid)/fd/1 /proc/$(cat /var/run/docker.pid)/fd/2 /proc/$(pidof containerd)/fd/2
 l-wx------    1 root     root            64 Sep 30 17:49 /proc/119/fd/2 -> /var/log/dockerd.log
 l-wx------    1 root     root            64 Sep 30 17:49 /proc/67/fd/1 -> /var/log/dockerd.log
@@ -120,7 +120,7 @@ l-wx------    1 root     root            64 Sep 30 17:49 /proc/67/fd/2 -> /var/l
 
 File descriptors 1 and 2 are standard output and standard error. dockerd's both point at `/var/log/dockerd.log`, and containerd inherited the same file, so **the two daemons share one log**. `sandbox-dockerd logs N` prints its last N lines:
 
-```console
+```console runnable
 $ sandbox-dockerd logs 3
 time="2026-09-30T17:49:32.003744676Z" level=info msg="cleaning up dead shim" id=f5fc2fb7fd36a4edc6f7c6925e11f21b8de9a34812de84b594aac256659fdaa3 namespace=moby
 time="2026-09-30T17:49:32.230592343Z" level=error msg="Handler for POST /swarm/leave returned error" error-response="This node is not part of a swarm" method=POST module=api request-url="/v1.56/swarm/leave?force=1" status=503 vars="map[version:1.56]"
@@ -133,7 +133,7 @@ time="2026-09-30T17:58:28.226920883Z" level=info msg="image pulled" digest="sha2
 
 Four lines mark a normal start:
 
-```console
+```console runnable
 $ grep -E 'msg="(Starting up|Docker daemon|Daemon has completed initialization|API listen on /var/run/docker.sock)"' /var/log/dockerd.log
 time="2026-09-30T17:49:23.444014172Z" level=info msg="Starting up"
 time="2026-09-30T17:49:23.590657422Z" level=info msg="Docker daemon" commit=464cd50 containerd-snapshotter=true storage-driver=overlayfs version=29.8.1
@@ -154,7 +154,7 @@ Each line is `key=value` pairs in the text format:
 
 Not everything in the file is dockerd's. The first lines come from the scripts that start it, before dockerd runs:
 
-```console
+```console runnable
 $ head -5 /var/log/dockerd.log
 iptables v1.8.13 (nf_tables)
 sed: write error
@@ -165,7 +165,7 @@ To fix the problem, use the -s option or set the environment variable TINI_SUBRE
 
 The `iptables` version line and `sed: write error` come from the entrypoint script, and the `[WARN  tini (21)]` warning from `docker-init` (which is tini) about not being PID 1. None of them is a problem with the daemon. Only lines that start with `time=` are log lines, so count levels with `grep -o`, which skips the rest:
 
-```console
+```console runnable
 $ grep -o 'level=[a-z]*' /var/log/dockerd.log | sort | uniq -c
       4 level=error
     117 level=info
@@ -174,7 +174,7 @@ $ grep -o 'level=[a-z]*' /var/log/dockerd.log | sort | uniq -c
 
 Most of those 117 `info` lines are containerd's. Its start is in the same file:
 
-```console
+```console runnable
 $ grep -m2 -E 'msg="(starting containerd|containerd successfully booted in [0-9.]*s)"' /var/log/dockerd.log; grep -c 'msg="loading plugin"' /var/log/dockerd.log
 time="2026-09-30T17:49:23.454197797Z" level=info msg="starting containerd" revision=1294c24a7da8e5a793ed378161673abe94118892 version=v2.3.5
 time="2026-09-30T17:49:23.463280964Z" level=info msg="containerd successfully booted in 0.010828s"
@@ -183,7 +183,7 @@ time="2026-09-30T17:49:23.463280964Z" level=info msg="containerd successfully bo
 
 containerd v2.3.5 logged a `loading plugin` line for each of its 63 plugins (some followed by `skip loading plugin` with the reason) and booted in 11 ms. The warnings are all from this startup:
 
-```console
+```console runnable
 $ grep 'level=warning' /var/log/dockerd.log | cut -c1-200
 time="2026-09-30T17:49:23Z" level=warning msg="Configuration migrated from version 2, use `containerd config migrate` to avoid migration" t="13.083µs"
 time="2026-09-30T17:49:23.454430297Z" level=warning msg="failed check for fsverity support" error="enable fsverity failed: operation not supported" path=/var/lib/docker/containerd/daemon/io.containerd
@@ -196,7 +196,7 @@ The first is containerd saying the configuration file dockerd wrote for it is in
 
 An API request that fails with a 5xx status is logged at `error` level. This node isn't in a swarm, so leaving one fails with 503:
 
-```console
+```console runnable
 $ docker swarm leave --force; echo rc=$?; tail -n 1 /var/log/dockerd.log
 Error response from daemon: This node is not part of a swarm
 rc=1
@@ -207,7 +207,7 @@ The line is `Handler for <method> <route> returned error`, and its fields give t
 
 A 4xx error, which means the request was wrong, isn't logged at all at the default level:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); docker inspect nosuch-container > /dev/null; echo rc=$?; tail -n +$((n+1)) /var/log/dockerd.log | wc -l
 error: no such object: nosuch-container
 rc=1
@@ -231,7 +231,7 @@ The trick in that command, `n=$(wc -l < file)` then `tail -n +$((n+1))`, prints 
 
 A failed pull is a 5xx, and the daemon logs what it tried:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); docker pull 127.0.0.1:5999/nothing:1; echo rc=$?; tail -n +$((n+1)) /var/log/dockerd.log
 Error response from daemon: failed to resolve reference "127.0.0.1:5999/nothing:1": failed to do request: Head "https://127.0.0.1:5999/v2/nothing/manifests/1": dial tcp 127.0.0.1:5999: connect: connection refused
 rc=1
@@ -265,7 +265,7 @@ The same file has a line for requests the client gave up on, at `info` level, wi
 
 It appears only when the handler returns an error after the client left. It didn't appear for the three ways tried here: stopping `docker logs -f` after 2 seconds, and cutting off `POST /containers/dl-w/wait` and `POST /containers/dl-w/stop?t=10` after 2 seconds with `curl --max-time 2`. Those handlers returned no error. The stop even carried on without its client (debug mode, covered next, was on for this test, which is why the request itself is logged):
 
-```console
+```console runnable
 $ curl -s --max-time 2 --unix-socket /var/run/docker.sock -X POST 'http://localhost/v1.56/containers/dl-w/stop?t=10'; echo rc=$?; sleep 1; grep -E 'dl-w/stop' /var/log/dockerd.log | cut -c1-260
 rc=28
 time="2026-09-30T18:00:15.009993085Z" level=debug msg="handling POST request" method=POST module=api request-url="/v1.56/containers/dl-w/stop?t=10" vars="map[name:dl-w version:1.56]"
@@ -308,7 +308,7 @@ explain: "The pull failed with a 500, so `Handler for POST /images/create return
 
 Debug mode adds the `debug` level to the log: every API request, and many details of what the daemon does for each. It's off by default:
 
-```console
+```console runnable
 $ docker info -f '{{.Debug}} {{.LoggingDriver}}'; grep -c debug /etc/docker/daemon.json
 false json-file
 0
@@ -323,7 +323,7 @@ $ docker info | grep -E '^ ?Debug Mode'
 
 The docs' way is `"debug": true` in `daemon.json` and a SIGHUP, which makes dockerd reload its configuration (from the docs). `debug` is one of the settings a reload applies (see *daemon.json*), so no container stops. `jq` adds the key; `sandbox-dockerd reload` is `kill -HUP` to the PID in `/var/run/docker.pid`:
 
-```console
+```console runnable
 $ jq '. + {"debug": true}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -341,7 +341,7 @@ time="2026-09-30T17:58:28.580671925Z" level=info msg="Reloaded configuration" co
 
 The second line is cut here; it goes on to print the daemon's whole configuration after the reload, as JSON inside the `config` field. `sed` can take it out for `jq`:
 
-```console
+```console runnable
 $ sandbox-dockerd reload; sleep 1; tail -n 1 /var/log/dockerd.log | sed 's/.*config="//; s/"$//; s/\\"/"/g' | jq -c 'keys | length'
 46
 $ tail -n 1 /var/log/dockerd.log | sed 's/.*config="//; s/"$//; s/\\"/"/g' | jq '{debug, "log-level", "log-format", "exec-root", "registry-mirrors"}'
@@ -358,14 +358,14 @@ $ tail -n 1 /var/log/dockerd.log | sed 's/.*config="//; s/"$//; s/\\"/"/g' | jq 
 
 46 top-level keys, with `debug` now `true`. The daemon also sends a `reload` event, with the reloadable settings as attributes:
 
-```console
+```console runnable
 $ docker events --since 30s --until "$(date +%s)" --filter type=daemon --format '{{.Action}} debug={{.Actor.Attributes.debug}} name={{.Actor.Attributes.name}}'
 reload debug=true name=node1
 ```
 
 The same process, now in debug mode:
 
-```console
+```console runnable
 $ docker info -f '{{.Debug}}'; cat /var/run/docker.pid
 true
 67
@@ -373,7 +373,7 @@ true
 
 Still PID 67. In debug mode, `docker info`'s Server section prints four more lines (the Client section printed `Debug Mode: false` before them; this is the server's part of the output):
 
-```console
+```console runnable
 $ docker info | grep -E -A4 '^ ?Debug Mode'
  Debug Mode: true
   File Descriptors: 28
@@ -391,7 +391,7 @@ $ docker info | grep -E -A4 '^ ?Debug Mode'
 
 Now each request is logged before it's handled:
 
-```console
+```console runnable
 $ docker ps > /dev/null; tail -n 2 /var/log/dockerd.log
 time="2026-09-30T17:58:29.762696592Z" level=debug msg="handling HEAD request" method=HEAD module=api request-url=/_ping vars="map[]"
 time="2026-09-30T17:58:29.763441717Z" level=debug msg="handling GET request" method=GET module=api request-url=/v1.56/containers/json vars="map[version:1.56]"
@@ -406,7 +406,7 @@ Every command starts with `HEAD /_ping`, which asks the daemon which API version
 
 Failed requests get a second line, `error response for ... request`, with the status. `docker inspect` of an unknown name shows how the client searches:
 
-```console
+```console runnable
 $ docker inspect nosuch-container > /dev/null; tail -n 3 /var/log/dockerd.log
 error: no such object: nosuch-container
 time="2026-09-30T17:58:29.800143092Z" level=debug msg="handling GET request" method=GET module=api request-url=/v1.56/info vars="map[version:1.56]"
@@ -433,7 +433,7 @@ In the second block, the first four paths are earlier requests, ending with the 
 
 Debug mode logs much more than requests. The messages from one `docker run`, counted in order:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); docker run --name dl-a -e DB_PASSWORD=labsecret alpine:3.22 true; tail -n +$((n+1)) /var/log/dockerd.log | grep -o 'msg="[^"]*"' | uniq -c
       2 msg="handling HEAD request"
       1 msg="handling POST request"
@@ -484,7 +484,7 @@ Read down the list and you have the whole run: the API requests (ping, create, a
 
 For a POST with a JSON body, the first line also has a `form-data` field with the body. The create request from that `docker run`, reduced with `jq` to its top-level keys and three of them:
 
-```console
+```console runnable
 $ grep 'request-url="/v1.56/containers/create?name=dl-a"' /var/log/dockerd.log | grep -o 'form-data="[^ ]*' | sed 's/^form-data="//; s/"$//; s/\\"/"/g' | jq -c 'keys, {Image, Cmd, Env}'
 ["AttachStderr","AttachStdin","AttachStdout","Cmd","Domainname","Entrypoint","Env","HostConfig","Hostname","Image","Labels","NetworkingConfig","OpenStdin","StdinOnce","Tty","User","Volumes","WorkingDir"]
 {"Image":"alpine:3.22","Cmd":["true"],"Env":["DB_PASSWORD=labsecret"]}
@@ -522,7 +522,7 @@ This is the whole container configuration the CLI sent, and **`DB_PASSWORD=labse
 
 `Env` is a list of `NAME=value` strings, not keys, so nothing in it is hidden. A label map shows the rule:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -H 'Content-Type: application/json' -d '{"Image":"alpine:3.22","Labels":{"Password":"labsecret","db.password":"labsecret","SECRET":"labsecret"}}' 'http://localhost/v1.56/containers/create?name=dl-m'; echo; grep 'name=dl-m' /var/log/dockerd.log | grep -o 'form-data="[^ ]*'
 {"Id":"a8c9bd5481d80662bc17e20a5a9f70065c16d0e23be8e5a81b83f2c0be71fd10","Warnings":[]}
 
@@ -558,7 +558,7 @@ Not every body is logged. The rules come before the body is read:
 
 Only POST requests with a JSON Content-Type qualify, and only if the body fits in the 4096-byte buffer with room to spare: `Peek(4096)` must reach the end (`io.EOF`), which means at most 4095 bytes. Two bodies either side of the limit:
 
-```console
+```console runnable
 $ python3 -c 'import json; print(json.dumps({"Image":"alpine:3.22","Labels":{"big":"x"*4048}}), end="")' > b4095.json; python3 -c 'import json; print(json.dumps({"Image":"alpine:3.22","Labels":{"big":"x"*4049}}), end="")' > b4096.json; wc -c b4095.json b4096.json
      4095 b4095.json
      4096 b4096.json
@@ -570,7 +570,7 @@ msg="handling POST request" method=POST
 
 Both containers were created. The 4095-byte request (first line) was logged with its body; the 4096-byte one (second line) without. A body sent without the JSON Content-Type isn't logged either, and here the API refused it too (`curl -d` sends `application/x-www-form-urlencoded`):
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -d '{"Image":"alpine:3.22"}' 'http://localhost/v1.56/containers/create?name=dl-d'; echo; tail -n 2 /var/log/dockerd.log
 {"message":"unsupported Content-Type header (application/x-www-form-urlencoded): must be 'application/json'"}
 
@@ -582,7 +582,7 @@ time="2026-09-30T17:58:30.140384634Z" level=debug msg="error response for POST r
 
 Debug mode is also how you see which registry a pull really used. With the node's mirror configured:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); docker pull -q busybox:1.37; tail -n +$((n+1)) /var/log/dockerd.log | grep -E 'msg=resolv'
 docker.io/library/busybox:1.37
 time="2026-09-30T18:04:33.938670719Z" level=debug msg=resolving host="mirror:5000" method=HEAD url="http://mirror:5000/v2/library/busybox/manifests/1.37?ns=docker.io"
@@ -591,7 +591,7 @@ time="2026-09-30T18:04:34.336202135Z" level=debug msg=resolved desc.digest="sha2
 
 `resolving` and `resolved` name `host="mirror:5000"`: the tag was resolved through the mirror, and `?ns=docker.io` tells the mirror which registry the image belongs to. When you're not sure whether a mirror or a proxy is being used, this answers it. The steps of a failed pull, message by message:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); docker pull 127.0.0.1:5999/nothing:1 > /dev/null 2>&1; tail -n +$((n+1)) /var/log/dockerd.log | grep -o 'msg="[^"]*"' | cut -c1-160
 msg="handling HEAD request"
 msg="handling POST request"
@@ -611,7 +611,7 @@ msg="Handler for POST /images/create returned error"
 
 `docker -D` (or `--debug`) is a different thing: it turns on debug output in the client, not the daemon:
 
-```console
+```console runnable
 $ docker -D info 2>&1 | head -4
 Client:
  Version:    29.8.1
@@ -628,7 +628,7 @@ The client reports `Debug Mode: true`; for this failed `rm` it printed nothing m
 
 Removing the key isn't enough:
 
-```console
+```console runnable
 $ jq 'del(.debug)' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'; docker ps > /dev/null; tail -n 1 /var/log/dockerd.log | cut -c1-120
 true
 time="2026-09-30T17:58:39.271315471Z" level=debug msg="handling GET request" method=GET module=api request-url=/v1.56/co
@@ -650,7 +650,7 @@ Still `true`, and still logging requests. A reload changes only the settings the
 
 Set it to `false`:
 
-```console
+```console runnable
 $ jq '. + {"debug": false}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'; n=$(wc -l < /var/log/dockerd.log); docker ps > /dev/null; tail -n +$((n+1)) /var/log/dockerd.log | wc -l
 false
 0
@@ -690,7 +690,7 @@ explain: "The key must equal a name on the list, in any case: `Password` and `SE
 
 Three settings control the log. From `dockerd --help`:
 
-```console
+```console runnable
 $ dockerd --help | grep -E -A1 -- '--(debug|log-level|log-format|raw-logs|validate) '
   -D, --debug                                 Enable debug mode
       --default-address-pool pool-options     Default address pools for
@@ -740,7 +740,7 @@ func validateDaemonLogConfig(cfg DaemonLogConfig) error {
 
 Put `"log-level": "warn"` in the file and reload:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -794,7 +794,7 @@ func configureDaemonLogs(ctx context.Context, conf config.DaemonLogConfig) error
 
 It's only read at start, so restart:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); sandbox-dockerd restart; tail -n +$((n+1)) /var/log/dockerd.log | cut -c1-160
 time="2026-09-30T18:00:29.369658716Z" level=info msg="Processing signal 'terminated'"
 time="2026-09-30T18:00:29.372537008Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
@@ -812,7 +812,7 @@ time="2026-09-30T18:00:31.065304592Z" level=warning msg="failed check for fsveri
 
 The old process logged its shutdown at `info` (`Processing signal 'terminated'` is the SIGTERM it got, and `Daemon shutdown complete` its last line). The new one printed no `Starting up` and no `API listen on`: those are `info` too. Only the script output and three warnings. The same level reached containerd, through the configuration file dockerd writes for it:
 
-```console
+```console runnable
 $ grep -A2 '^\[debug\]' /var/run/docker/containerd/containerd.toml
 [debug]
 level = 'warn'
@@ -821,7 +821,7 @@ format = 'text'
 
 At `warn`, a container run is silent, and errors still get through:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); docker run --rm alpine:3.22 true; docker swarm leave --force 2>/dev/null; tail -n +$((n+1)) /var/log/dockerd.log | cut -c1-120
 time="2026-09-30T18:00:32.128067718Z" level=error msg="Handler for POST /swarm/leave returned error" error-response="Thi
 ```
@@ -830,7 +830,7 @@ time="2026-09-30T18:00:32.128067718Z" level=error msg="Handler for POST /swarm/l
 
 The docs tell you to check that `log-level` is `info` or `debug` before you turn debug on (from the docs). With `"debug": true` and `"log-level": "warn"` in the file, a reload turns it on anyway:
 
-```console
+```console runnable
 $ sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'; docker ps > /dev/null; tail -n 2 /var/log/dockerd.log | cut -c1-150
 true
 time="2026-09-30T18:00:33.391267760Z" level=debug msg="handling HEAD request" method=HEAD module=api request-url=/_ping vars="map[]"
@@ -839,7 +839,7 @@ time="2026-09-30T18:00:33.391520635Z" level=debug msg="handling GET request" met
 
 The catch is turning it off. Back to `"debug": false`, still with `"log-level": "warn"`, and reload:
 
-```console
+```console runnable
 $ sandbox-dockerd reload; sleep 1; n=$(wc -l < /var/log/dockerd.log); docker run --rm alpine:3.22 true; tail -n +$((n+1)) /var/log/dockerd.log | cut -c1-140
 time="2026-09-30T18:00:34.511166552Z" level=info msg="No non-localhost DNS nameservers are left in resolv.conf. Using default external serve
 time="2026-09-30T18:00:34.512817552Z" level=info msg="sbJoin: gwep4 ''->'4341ab93fa41', gwep6 ''->''" eid=4341ab93fa41 ep=adoring_bell net=b
@@ -871,7 +871,7 @@ func IsEnabled() bool {
 
 A restart brings `warn` back. The lines above are all dockerd's: there's no `connecting to shim` or `shim disconnected`, which containerd logs at `info`. containerd never changed level:
 
-```console
+```console runnable
 $ grep -A2 '^\[debug\]' /var/run/docker/containerd/containerd.toml
 [debug]
 level = 'warn'
@@ -896,7 +896,7 @@ func supervisorOpts(cfg *config.Config) []supervisor.DaemonOpt {
 
 So a reload changes dockerd's level and never containerd's. To get containerd's debug lines, start with `"debug": true`:
 
-```console
+```console runnable
 $ sandbox-dockerd restart; grep -A2 '^\[debug\]' /var/run/docker/containerd/containerd.toml
 [debug]
 level = 'debug'
@@ -924,7 +924,7 @@ With a daemon on a systemd host, `-D` on the command line has the same effect as
 
 `"log-format": "json"` writes each line as a JSON object, for log collectors. It needs a restart too:
 
-```console
+```console runnable
 $ sandbox-dockerd restart; grep -E '"msg":"(Starting up|API listen on /var/run/docker.sock|starting containerd)"' /var/log/dockerd.log
 {"level":"info","msg":"Starting up","time":"2026-09-30T18:00:39.006831679Z"}
 {"level":"info","msg":"starting containerd","revision":"1294c24a7da8e5a793ed378161673abe94118892","time":"2026-09-30T18:00:39.014812346Z","version":"v2.3.5"}
@@ -937,7 +937,7 @@ format = 'json'
 
 The same fields, as JSON keys, in alphabetical order, and containerd switched format with it. With JSON, a request body is logged as an object instead of a string:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock -H 'Content-Type: application/json' -d '{"Image":"alpine:3.22","Labels":{"Password":"labsecret"}}' 'http://localhost/v1.56/containers/create?name=dl-j' > /dev/null; grep 'name=dl-j' /var/log/dockerd.log | head -n 1 | jq .
 {
   "form-data": {
@@ -960,7 +960,7 @@ $ curl -s --unix-socket /var/run/docker.sock -H 'Content-Type: application/json'
 
 The file now mixes older text lines, script output and JSON. `jq -R` reads each line as a string, and `fromjson?` parses it or quietly skips it:
 
-```console
+```console runnable
 $ jq -R -c 'fromjson? | select(.level == "error" or .level == "warning") | {time, level, msg}' /var/log/dockerd.log | tail -n 4
 {"time":"2026-09-30T18:00:39.015436971Z","level":"warning","msg":"failed check for fsverity support"}
 {"time":"2026-09-30T18:00:39.046847721Z","level":"warning","msg":"failed check for fsverity support"}
@@ -974,7 +974,7 @@ Only two lines matched, the two fs-verity warnings from this start. Every older 
 
 `dockerd --validate` reads the configuration, checks it and exits, without touching the running daemon:
 
-```console
+```console runnable
 $ docker rm -f -v dl-j > /dev/null; dockerd --validate; echo rc=$?
 configuration OK
 rc=0
@@ -988,7 +988,7 @@ rc=0
 
 The file sets `log-format` (json at this point), so the flag `--log-format` conflicts with it; the docs say using both "produces an error" (from the docs). `--log-level` isn't in the file, so the flag is fine. `--config-file` checks another file:
 
-```console
+```console runnable
 $ echo '{"log-level": "verbose"}' > /root/lab/dl/a.json; dockerd --validate --config-file /root/lab/dl/a.json; echo rc=$?
 unable to configure the Docker daemon with file /root/lab/dl/a.json: merged configuration validation from file and command line flags failed: invalid logging level: verbose
 rc=1
@@ -1008,7 +1008,7 @@ rc=1
 
 Levels are compared in lower case, so `TRACE` passes; formats aren't, so `JSON` fails. The last command adds a bad flag to that bad file: flags and file are merged and then checked, and only the first problem found is reported, the level, which is checked before the format. What a bad value does to a running daemon depends on how it arrives. A reload with `"log-level": "verbose"` is refused as a whole, and nothing changes:
 
-```console
+```console runnable
 $ sandbox-dockerd reload; sleep 1; tail -n 2 /var/log/dockerd.log | cut -c1-240; docker info -f '{{.Debug}}'
 {"config-file":"/etc/docker/daemon.json","level":"info","msg":"Got signal to reload configuration","time":"2026-09-30T18:00:40.214146847Z"}
 {"error":"file configuration validation failed: invalid logging level: verbose","level":"error","msg":"Error reloading configuration","time":"2026-09-30T18:00:40.214251888Z"}
@@ -1017,7 +1017,7 @@ true
 
 (`debug` stays `true`, from the previous start.) A restart with `"log-format": "yaml"` doesn't start at all:
 
-```console
+```console runnable
 $ sandbox-dockerd restart; echo rc=$?; sandbox-dockerd status
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 rc=1
@@ -1031,7 +1031,7 @@ unable to configure the Docker daemon with file /etc/docker/daemon.json: merged 
 
 The error isn't a log line (no `time=`, no `level=`): logging isn't set up yet when the configuration is checked, so dockerd prints it plainly and exits. Like systemd, `sandbox-dockerd` gave up after three quick failures. On a systemd host this same line is in `journalctl -u docker.service`. Fixing the file brings it back:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json; sandbox-dockerd start; echo rc=$?; sandbox-dockerd status
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1085,7 +1085,7 @@ sudo kill -SIGUSR1 $(pidof dockerd)
 
 To have something stuck to find, one container runs `sleep 1d`, and `docker wait dl-w &` waits for it in the background: a request that won't return until the container stops. Then the signal (debug mode was on for this part):
 
-```console
+```console runnable
 $ docker rm -f -v dl-m > /dev/null; docker run -d --name dl-w alpine:3.22 sleep 1d
 fe2317ed1098e42975da1c8e46581a605c5b6ad915bd0773b86f18c74d50e364
 $ cat /var/run/docker.pid; kill -USR1 $(cat /var/run/docker.pid); sleep 1; tail -n 1 /var/log/dockerd.log
@@ -1095,7 +1095,7 @@ time="2026-09-30T18:01:40.548774847Z" level=debug msg="Sending unsolicited ARP/N
 
 With debug on, other lines followed within the second, so the last line isn't the dump's. The file is in dockerd's exec root, `/var/run/docker`:
 
-```console
+```console runnable
 $ ls -l /var/run/docker/goroutine-stacks-*.log
 -rw-r--r--    1 root     root         48140 Sep 30 18:01 /var/run/docker/goroutine-stacks-2026-09-30T180139Z.log
 ```
@@ -1140,7 +1140,7 @@ The directory is the daemon's exec root, or its data root if there's none (from 
 
 A second dump, a minute later, printed its line where you expect it:
 
-```console
+```console runnable
 $ kill -USR1 $(cat /var/run/docker.pid); sleep 1; tail -n 1 /var/log/dockerd.log
 time="2026-09-30T18:02:42.614839333Z" level=info msg="goroutine stacks written to /var/run/docker/goroutine-stacks-2026-09-30T180242Z.log"
 $ ls /var/run/docker/goroutine-stacks-*.log | wc -l; docker info -f '{{.Debug}}'; cat /var/run/docker.pid
@@ -1153,7 +1153,7 @@ Two files, and the same daemon (PID 5704) still answering. Dump files are never 
 
 ### Reading it
 
-```console
+```console runnable
 $ head -n 12 /var/run/docker/goroutine-stacks-2026-09-30T180139Z.log
 goroutine 77 [running]:
 github.com/moby/moby/v2/daemon/internal/stack.dump(0x5ae8d5e8aec0)
@@ -1171,7 +1171,7 @@ sync.runtime_SemacquireWaitGroup(0x5ae8d66b7748?, 0x40?)
 
 Each goroutine is a paragraph: a header `goroutine <number> [<state>]:`, then the calls on its stack, newest first, each function followed by its file and line. Goroutine 77 is `running`: it's the one writing the dump (`stack.dump`, called from the SIGUSR1 handler in `debugtrap_unix.go`). Goroutine 1, the program's first, is waiting on a `sync.WaitGroup`. How many, and in what states:
 
-```console
+```console runnable
 $ grep -c '^goroutine ' /var/run/docker/goroutine-stacks-2026-09-30T180139Z.log; wc -l < /var/run/docker/goroutine-stacks-2026-09-30T180139Z.log
 63
 767
@@ -1189,7 +1189,7 @@ $ grep -o '^goroutine [0-9]* \[[^],]*' /var/run/docker/goroutine-stacks-2026-09-
 
 A healthy daemon is mostly waiting: `select` and `chan receive` (waiting on Go channels), `IO wait` (on a socket), `sync.Cond.Wait`. That's normal. What you look for is a request that should have finished. `docker wait` is `POST /containers/{name}/wait`, handled by `postContainersWait`:
 
-```console
+```console runnable
 $ grep -n 'postContainersWait' /var/run/docker/goroutine-stacks-2026-09-30T180139Z.log
 710:github.com/moby/moby/v2/daemon/server/router/container.(*containerRouter).postContainersWait(0x5ae8d67111a0, {0x31ce2b8, 0x5ae8d68e7140}, {0x31c88e0, 0x5ae8d675b900}, 0x5ae8d64848c0, 0x5ae8d68e6f30)
 $ awk -v RS= '/postContainersWait/' /var/run/docker/goroutine-stacks-2026-09-30T180139Z.log | grep -E '^goroutine|^github.com/moby/moby/v2/daemon' | head -n 6
@@ -1205,7 +1205,7 @@ github.com/moby/moby/v2/daemon/server.(*Server).handlerWithGlobalMiddlewares.Deb
 
 Once a goroutine has waited long, its header says for how long. Sixty-two seconds after the first dump:
 
-```console
+```console runnable
 $ awk -v RS= '/postContainersWait/' /var/run/docker/goroutine-stacks-2026-09-30T180242Z.log | head -n 1
 goroutine 364 [chan receive]:
 $ grep -c 'minutes\]:$' /var/run/docker/goroutine-stacks-2026-09-30T180242Z.log; grep -o '^goroutine [0-9]* \[[^]]*minutes\]' /var/run/docker/goroutine-stacks-2026-09-30T180242Z.log | head -n 3
@@ -1219,7 +1219,7 @@ goroutine 46 [select, 1 minutes]
 
 The wait was still pending, and ended when its container did:
 
-```console
+```console runnable
 $ docker info -f '{{.ContainersRunning}}'; cat /root/lab/dl/wait.out
 1
 $ docker rm -f -v dl-w > /dev/null; sleep 1; cat /root/lab/dl/wait.out
@@ -1232,7 +1232,7 @@ $ docker rm -f -v dl-w > /dev/null; sleep 1; cat /root/lab/dl/wait.out
 
 Three signals sent at once gave one dump (the count of `goroutine stacks written` lines went from 6 to 7):
 
-```console
+```console runnable
 $ P=$(cat /var/run/docker.pid); grep -c 'goroutine stacks written' /var/log/dockerd.log; kill -USR1 $P; kill -USR1 $P; kill -USR1 $P; sleep 2; grep -c 'goroutine stacks written' /var/log/dockerd.log; ls /var/run/docker/goroutine-stacks-*.log
 6
 7
@@ -1260,7 +1260,7 @@ func (daemon *Daemon) setupDumpStackTrap(root string) {
 
 Spaced by 1.2 seconds, two dumps and two files (the first file is from an earlier signal):
 
-```console
+```console runnable
 $ P=$(cat /var/run/docker.pid); kill -USR1 $P; sleep 1.2; kill -USR1 $P; sleep 1; grep 'goroutine stacks written' /var/log/dockerd.log | tail -n 2; ls /var/run/docker/goroutine-stacks-*.log
 time="2026-09-30T18:03:24.638374381Z" level=info msg="goroutine stacks written to /var/run/docker/goroutine-stacks-2026-09-30T180324Z.log"
 time="2026-09-30T18:03:25.840820423Z" level=info msg="goroutine stacks written to /var/run/docker/goroutine-stacks-2026-09-30T180325Z.log"
@@ -1273,7 +1273,7 @@ Two dumps in the same second would get the same name, and the file is opened wit
 
 `goroutine stacks written` is an `info` line. At `"log-level": "error"`, there's no line at all, but the file is still written:
 
-```console
+```console runnable
 $ grep log-level /etc/docker/daemon.json; n=$(wc -l < /var/log/dockerd.log); kill -USR1 $(cat /var/run/docker.pid); sleep 1; tail -n +$((n+1)) /var/log/dockerd.log | wc -l; ls /var/run/docker/goroutine-stacks-*.log
   "log-level": "error"
 0
@@ -1288,7 +1288,7 @@ $ ls -t /var/run/docker/goroutine-stacks-*.log | head -n 1
 
 When containers hang in `docker stop` or `docker rm`, the problem may be in containerd. It takes SIGUSR1 too, and does it differently:
 
-```console
+```console runnable
 $ n=$(wc -l < /var/log/dockerd.log); kill -USR1 $(pidof containerd); sleep 1; tail -n +$((n+1)) /var/log/dockerd.log | cut -c1-150 | head -n 4; tail -n +$((n+1)) /var/log/dockerd.log | grep -c '^goroutine '
 time="2026-09-30T18:02:44.796894834Z" level=info msg="=== BEGIN goroutine stack dump ===\ngoroutine 50 [running]:\ngithub.com/containerd/containerd/v2
 time="2026-09-30T18:02:44.797777501Z" level=info msg="goroutine stack dump written to /tmp/containerd.5712.stacks.log"

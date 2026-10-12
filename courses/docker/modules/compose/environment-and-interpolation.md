@@ -48,7 +48,7 @@ resources:
 
 A first project, `/root/lab/m08/env`:
 
-```console
+```console runnable
 $ cat .env app.env compose.yaml
 APP_TAG=3.22
 GREETING=hello-from-dotenv
@@ -75,7 +75,7 @@ services:
 
 After `docker compose up -d`:
 
-```console
+```console runnable
 $ docker compose exec app sh -c 'echo $GREETING $MODE $LOG_LEVEL'
 hello-from-dotenv dev debug
 $ docker compose exec app env | sort
@@ -97,7 +97,7 @@ not set in the container
 
 `docker compose config` prints the file after interpolation, with `env_file` already merged into `environment`:
 
-```console
+```console runnable
 $ docker compose config
 name: envdemo
 services:
@@ -125,7 +125,7 @@ $ MODE=prod docker compose config | grep MODE
 
 `--no-interpolate` prints the same model without filling anything in:
 
-```console
+```console runnable
 $ docker compose config --no-interpolate
 name: envdemo
 networks:
@@ -152,7 +152,7 @@ services:
 
 `--environment` prints the variables Compose had for interpolation, which is the whole shell environment plus `.env`:
 
-```console
+```console runnable
 $ docker compose config --environment | grep -E "^(APP_TAG|GREETING|MODE|LOG_LEVEL|HOME|PATH)="
 APP_TAG=3.22
 GREETING=hello-from-dotenv
@@ -184,7 +184,7 @@ explain: 'To pass it on, write `environment: { API_KEY: "${API_KEY}" }`, or put 
 interpolation instead of performing it. This file exercises all of them - a variable, an
 `env_file`, a relative bind mount and a short-form port:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: cfgf
 services:
@@ -233,7 +233,7 @@ output, captured with the baseline in `/tmp/base.yml` and the flag's output in `
 **`--no-normalize`** leaves out what Compose adds but the file never wrote - the implicit default
 network, both on the service and at the top level:
 
-```console
+```console runnable
 $ docker compose config > /tmp/base.yml
 $ docker compose config --no-normalize > /tmp/var.yml; diff /tmp/base.yml /tmp/var.yml
 --- /tmp/base.yml
@@ -259,7 +259,7 @@ $ docker compose config --no-normalize > /tmp/var.yml; diff /tmp/base.yml /tmp/v
 **`--no-path-resolution`** leaves relative paths relative instead of resolving them against the
 project directory:
 
-```console
+```console runnable
 $ docker compose config --no-path-resolution > /tmp/var.yml; diff /tmp/base.yml /tmp/var.yml
 --- /tmp/base.yml
 +++ /tmp/var.yml
@@ -280,7 +280,7 @@ an unresolved one still names the project.
 **`--no-env-resolution`** stops `env_file` being read and folded into `environment`, keeping the
 `env_file` key instead:
 
-```console
+```console runnable
 $ docker compose config --no-env-resolution > /tmp/var.yml; diff /tmp/base.yml /tmp/var.yml
 --- /tmp/base.yml
 +++ /tmp/var.yml
@@ -303,7 +303,7 @@ separate steps, and this flag turns off only the second.
 **`--no-consistency`** skips validation, and it is the one of the four with a visible exit status.
 A file whose `depends_on` names a service that does not exist:
 
-```console
+```console runnable
 $ docker compose -f bad.yaml config; echo "exit=$?"
 service "web" depends on undefined service "nosuchservice": invalid compose project
 exit=1
@@ -329,7 +329,7 @@ in. The flag is for reading a file you cannot run yet, not for running it.
 
 **`--variables`** answers a different question: not what the file means, but what it needs.
 
-```console
+```console runnable
 $ docker compose config --variables
 NAME                REQUIRED            DEFAULT VALUE       ALTERNATE VALUE
 WEB_IMAGE           false               busybox:1.36
@@ -358,7 +358,7 @@ you have not configured yet.
 
 The first five, run against one file in `/root/lab/m08/forms`:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -387,7 +387,7 @@ time="2026-09-30T06:04:19Z" level=warning msg="The \"V\" variable is not set. De
 
 ### Required values: `:?` and `?`
 
-```console
+```console runnable
 $ V=value docker compose config --format json | jq -c .services.app.labels
 {"q_colon":"[value]"}
 $ V= docker compose config --format json | jq -c .services.app.labels
@@ -403,7 +403,7 @@ The label was `q_colon: "[${V:?V must be set and not empty}]"`.
 
 Without the colon, an empty value passes:
 
-```console
+```console runnable
 $ V= docker compose config --format json | jq -c .services.app.labels
 {"q":"[]"}
 $ env -u V docker compose config --format json | jq -c .services.app.labels
@@ -412,7 +412,7 @@ error while interpolating services.app.labels.q: required variable V is missing 
 
 With no message at all, `${V:?}`, the error stops after the variable's name:
 
-```console
+```console runnable
 $ env -u V docker compose config --format json | jq -c .services.app.labels
 error while interpolating services.app.labels.q_bare: required variable V is missing a value
 ```
@@ -421,7 +421,7 @@ error while interpolating services.app.labels.q_bare: required variable V is mis
 
 (from the reference) "Interpolation can also be nested". The default can itself be a variable:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -443,7 +443,7 @@ time="2026-09-30T06:06:44Z" level=warning msg="The \"FOO\" variable is not set. 
 
 The message of `?` can be a variable as well, the reference's `${VARIABLE?$FOO}`:
 
-```console
+```console runnable
 $ env -u V FOO="set FOO to explain" docker compose config 2>&1
 error while interpolating services.app.labels.q_nested: required variable V is missing a value: set FOO to explain
 ```
@@ -452,7 +452,7 @@ error while interpolating services.app.labels.q_nested: required variable V is m
 
 (from the reference) "Other extended shell-style features, such as `${VARIABLE/foo/bar}`, are not supported by Compose." They are an error, not a warning:
 
-```console
+```console runnable
 $ V=foofoo docker compose config 2>&1; echo "exit $?"
 invalid interpolation format for services.app.labels.replace.
 You may need to escape any $ with another $.
@@ -471,7 +471,7 @@ The shell's substring form `${V:0:2}` fails the same way. The last line of the e
 
 (from the reference) "Compose processes any string following a `$` sign as long as it makes it a valid variable definition - either an alphanumeric name (`[_a-zA-Z][_a-zA-Z0-9]*`) or a braced string starting with `${`. In other circumstances, it will be preserved without attempting to interpolate a value."
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -508,7 +508,7 @@ time="2026-09-30T06:06:44Z" level=warning msg="The \"V_txt\" variable is not set
 
 (from the reference) "You can use a `$$` (double-dollar sign) when your configuration needs a literal dollar sign." It matters most in `command`, where the container's shell should do the expanding:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -532,7 +532,7 @@ compose=from-shell shell=in-container home=/root
 
 Without the escape, a variable that only exists in the container is lost:
 
-```console
+```console runnable
 $ env -u V docker compose run --rm -q app; echo "exit $?"
 time="2026-09-30T06:06:47Z" level=warning msg="The \"V\" variable is not set. Defaulting to a blank string."
 
@@ -545,7 +545,7 @@ The command here was `["sh", "-c", "echo $V"]`. Compose turned `$V` into an empt
 
 The docs' interpolation page says (from the docs) "Interpolation is applied for unquoted and double-quoted values." That rule is true of `.env` files (below). In `compose.yaml` the YAML parser removes the quotes first, and single-quoted values are interpolated too:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -564,7 +564,7 @@ The only way to keep a `$` in `compose.yaml` is `$$`.
 
 (from the reference) "Interpolation applies only to YAML values, not to keys." For the maps whose keys are free text, like `labels` and `environment`, the list form puts the key inside a value:
 
-```console
+```console runnable
 $ KEY=team docker compose config --format json 2>&1 | jq -c .services.app.labels
 {"$$KEY":"map-form","$${KEY}_braced":"map-form-braced"}
 $ KEY=team docker compose config --format json 2>&1 | jq -c ".services.app | {labels, environment}"
@@ -576,7 +576,7 @@ $ KEY=team docker compose config --format json 2>&1 | jq -c ".services.app | {la
 
 A service name is a key too, so it cannot come from a variable:
 
-```console
+```console runnable
 $ SVC=web TAG=1.37 docker compose config 2>&1
 validating /root/lab/m08/forms/compose.yaml: services additional properties '${SVC}' not allowed
 ```
@@ -587,7 +587,7 @@ The file had `services: ${SVC}: image: busybox:${TAG}`. The schema check sees a 
 
 (from the reference) "If Compose can't resolve a substituted variable and no default value is defined, it displays a warning and substitutes the variable with an empty string."
 
-```console
+```console runnable
 $ env -u UNSET_TAG docker compose config 2>&1; echo "exit $?"
 time="2026-09-30T06:04:20Z" level=warning msg="The \"UNSET_TAG\" variable is not set. Defaulting to a blank string."
 name: forms
@@ -613,7 +613,7 @@ exit 1
 
 (from the reference) "interpolation is applied before a merge on a per-file basis." So a later file cannot rescue a variable that an earlier file requires:
 
-```console
+```console runnable
 $ cat base.yaml override.yaml
 services:
   web:
@@ -628,7 +628,7 @@ exit 1
 
 `override.yaml` replaces the image, but `base.yaml` is interpolated on its own first, and fails. With a plain `${TAG}` the warning appears for a value that the merge then throws away:
 
-```console
+```console runnable
 $ cat base.yaml
 services:
   web:
@@ -643,7 +643,7 @@ time="2026-09-30T06:08:34Z" level=warning msg="The \"TAG\" variable is not set. 
 
 Interpolation also runs before short forms are turned into long ones. The reference says why: (from the reference) "any values in a Compose file can be interpolated with variable substitution, including compact string notation for complex elements". With `--no-interpolate`, the port stays a string that nothing has parsed yet:
 
-```console
+```console runnable
 $ env -u TAG docker compose -f base.yaml config --no-interpolate 2>&1 | grep -E -A6 "ports|image"; echo "exit $?"
     image: busybox:${TAG}
     networks:
@@ -687,7 +687,7 @@ The docs' order, highest first:
 2. (from the docs) "Variables from a file set by `--env-file`"
 3. (from the docs) "If `--env-file` is not set, variables from an `.env` file in the project directory"
 
-```console
+```console runnable
 $ cat .env config/.env.dev .env.override compose.yaml
 TAG=v1.5
 ONLY_IN_DOTENV=yes
@@ -722,7 +722,7 @@ $ TAG=v2.0 docker compose --env-file ./config/.env.dev config | grep -E "image"
 
 The path of `--env-file` is relative to the folder you run the command in, not to the Compose file:
 
-```console
+```console runnable
 $ cd config && docker compose -f ../compose.yaml --env-file .env.dev config | grep -E "image|ONLY"
       ONLY_IN_DOTENV: unset
     image: webapp:v1.6
@@ -730,7 +730,7 @@ $ cd config && docker compose -f ../compose.yaml --env-file .env.dev config | gr
 
 A missing file stops Compose:
 
-```console
+```console runnable
 $ docker compose --env-file ./doesnotexist/.env.dev config; echo "exit $?"
 couldn't find env file: /root/lab/m08/prec/doesnotexist/.env.dev
 exit 1
@@ -753,7 +753,7 @@ pattern: '^docker compose --env-file[ =]staging\.env config$'
 
 The same rules apply to `.env`, to `--env-file` files and to files named by `env_file`. One `.env` in `/root/lab/m08/syntax` tries each rule from the docs. `cat -A` shows every line end as `$`, so trailing spaces are visible:
 
-```console
+```console runnable
 $ cat -A .env | head -40
 # a comment line$
 $
@@ -786,7 +786,7 @@ Y2=${PLAIN:+set}$
 
 The Compose file copies each one into `environment` as `NAME: ${NAME}` (with brackets around `SPACES`, `INLINE` and `EMPTY` to show their edges), so `config` prints what each line became:
 
-```console
+```console runnable
 $ docker compose config
 name: syntax
 services:
@@ -846,14 +846,14 @@ Rule by rule:
 
 The docs' example of a variable used inside `.env`, run with the `DEFAULTED` line:
 
-```console
+```console runnable
 $ DEV_MODE=true docker compose config | grep DEFAULTED
       DEFAULTED: "true"
 ```
 
 `config --environment` shows the same values before they reach the Compose file:
 
-```console
+```console runnable
 $ docker compose config --environment | grep -E "^(PLAIN|SPACES|MULTI|EMPTY|EXPORTED|DEFAULTED)="
 DEFAULTED=false
 EMPTY=
@@ -869,7 +869,7 @@ SPACES=VAL
 
 A line that is not a key and a value stops Compose, with the line number:
 
-```console
+```console runnable
 $ docker compose config 2>&1; echo "exit $?"
 failed to read /root/lab/m08/syntax/.env: line 2: key cannot contain a space
 exit 1
@@ -887,7 +887,7 @@ exit 1
 
 A key given twice keeps its last value:
 
-```console
+```console runnable
 $ cat .env; docker compose config --environment | grep "^A="
 A=1
 A=2
@@ -899,7 +899,7 @@ A=2
 
 A line can use variables from the lines above it, and from the shell, but not from lines below it:
 
-```console
+```console runnable
 $ cat .env; docker compose config --environment 2>&1 | grep -E "^(LATER|EARLIER)=|level"
 LATER=${EARLIER}
 EARLIER=first
@@ -921,7 +921,7 @@ FROMSHELL=/root
 
 (from the docs) "It supports both list and mapping syntax". The list form is `NAME=value`, or a bare `NAME`:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -958,7 +958,7 @@ LIST_SET=1
 
 ### `environment`, map form
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -989,7 +989,7 @@ MAP_EMPTY=
 
 The reference says: (from the reference) "If the value is not resolved, the variable is unset and is removed from the service container environment." That includes a value set by the image's `ENV`. `lab/envimg` is `FROM busybox:1.37` plus `ENV VALUE=1.5`:
 
-```console
+```console runnable
 $ cat compose.yaml bare.env
 services:
   from_environment:
@@ -1017,7 +1017,7 @@ $ docker image inspect --format "{{json .Config.Env}}" lab/envimg
 
 A one-off container of `from_environment`, started before the `up`, shows the variable missing:
 
-```console
+```console runnable
 $ env -u VALUE docker compose run --rm -q from_environment printenv VALUE; echo "exit $?"
 
 exit 1
@@ -1043,7 +1043,7 @@ explain: "Compose passes the bare name to the Engine, which removes that variabl
 
 `env_file` names one file or a list of them. Each line becomes a container variable:
 
-```console
+```console runnable
 $ cat conf/a.env conf/b.env compose.yaml
 FROM_A=a
 SHARED=from-a
@@ -1082,7 +1082,7 @@ $ docker compose config | grep -A5 environment
 - `environment` beat both.
 - The paths are relative to the Compose file's folder. `config --no-interpolate` shows them made absolute. From another folder the result is the same:
 
-```console
+```console runnable
 $ cd /root && docker compose -f /root/lab/m08/ef/compose.yaml run --rm -q app env | grep -E "^(FROM_|SHARED)" | sort
 FROM_A=a
 FROM_B=b
@@ -1091,7 +1091,7 @@ SHARED=from-environment
 
 The reference also says (from the reference) "As absolute paths prevent the Compose file from being portable, Compose warns you when such a path is used to set `env_file`." With `env_file: /root/lab/m08/ef/conf/a.env`, Compose v5.5.1 printed no warning:
 
-```console
+```console runnable
 $ docker compose config 2>&1 | head -8
 name: ef
 services:
@@ -1107,7 +1107,7 @@ services:
 
 (from the reference) "Environment variables declared in the `environment` section override these values. This holds true even if those values are empty or undefined."
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1132,7 +1132,7 @@ $ env -u FROM_A docker compose config | grep -A4 environment
 
 (from the reference) "The `required` attribute defaults to `true`. When `required` is set to `false` and the `.env` file is missing, Compose silently ignores the entry." It needs the long form, a `path` and a `required` key:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1157,7 +1157,7 @@ Between the two runs, `conf/local.env` was created with `LOCAL=yes`. This is the
 
 With `required: true` (or the short form) and no file, every command that builds the model fails:
 
-```console
+```console runnable
 $ docker compose run --rm -q app env; echo "exit $?"
 env file /root/lab/m08/ef/conf/local.env not found: stat /root/lab/m08/ef/conf/local.env: no such file or directory
 exit 1
@@ -1183,7 +1183,7 @@ p, _, err := o.ToProject(ctx, dockerCli, backend, services, cli.WithDiscardEnvFi
 
 `ps`, `logs`, `down`, `stop`, `start`, `restart`, `kill`, `pause`, `rm`, `exec`, `cp`, `top`, `port`, `images`, `events`, `stats`, `wait`, `attach`, `commit`, `export` and `volumes` load the project this way. So after an env file disappears, a project can still be listed and removed, but not started again:
 
-```console
+```console runnable
 $ docker compose ps --format "{{.Service}} {{.State}}"; echo "exit $?"
 from_env_file running
 from_environment running
@@ -1202,7 +1202,7 @@ exit 0
 
 (from the docs) "Interpolation in `.env` files is a Docker Compose CLI feature. It is not supported when running `docker run --env-file ...`." The same file, read both ways:
 
-```console
+```console runnable
 $ cat conf/i.env .env
 PLAIN_REF=${HOME}
 DQ_REF="${TAG:-none}"
@@ -1241,7 +1241,7 @@ SQ_REF='${TAG}'
 dotenv.RegisterFormat("raw", rawEnv)
 ```
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1273,7 +1273,7 @@ $ docker compose config | grep -A8 environment
 
 `raw` is the only other format. Anything else fails, and an empty `format` means the default:
 
-```console
+```console runnable
 $ docker compose config; echo "exit $?"
 unsupported env_file format "yaml"
 exit 1
@@ -1304,7 +1304,7 @@ explain: "By default an env file is interpolated like `.env`, so `$t` is read as
 
 The reference's env file rules end with (from the reference) "`VAL` may be omitted, in such cases the variable value is an empty string. `=VAL` may be omitted, in such cases the variable is unset." The precedence page says instead that a bare `VALUE` line in an env file takes its value from the shell or `.env`. The precedence page is right:
 
-```console
+```console runnable
 $ cat conf/bare.env
 VALUE
 EMPTYVAL=
@@ -1330,7 +1330,7 @@ VALUE=from-shell
 
 Only the one-off commands take variables on the command line:
 
-```console
+```console runnable
 $ docker compose run --help | grep -E -- "-e, --env|--env-from-file|--no-deps"
   -e, --env stringArray             Set environment variables
       --env-from-file stringArray   Set environment variables from file
@@ -1349,7 +1349,7 @@ The docs' interpolation page shows `docker compose --env-file .env.dev up -e DAT
 
 `--env-from-file` reads a file for one `run`, and `-e` beats it:
 
-```console
+```console runnable
 $ docker compose run --rm -q --env-from-file run.env image_only printenv VALUE
 from-file
 $ docker compose run --rm -q --env-from-file run.env -e VALUE=from-flag image_only printenv VALUE
@@ -1360,7 +1360,7 @@ from-flag
 
 `exec -e` sets a variable for the one process it starts. The container's own environment does not change:
 
-```console
+```console runnable
 $ docker compose exec web printenv VALUE
 1.7
 $ docker compose exec -e VALUE=exec-only web printenv VALUE
@@ -1379,7 +1379,7 @@ $ docker compose exec web printenv VALUE
 
 The docs back it with a table of fifteen cases for a variable `VALUE`. Here they all are, against one project:
 
-```console
+```console runnable
 $ cat Dockerfile .env vals.env bare.env compose.yaml
 FROM busybox:1.37
 ENV VALUE=1.5
@@ -1415,7 +1415,7 @@ services:
 - The image `lab/envimg` sets `VALUE=1.5`. `.env` sets `1.3`, `vals.env` sets `1.6`, and `bare.env` is the bare name `VALUE`.
 - The shell sets `1.4` (`VALUE=1.4 docker compose …`) or nothing (`env -u VALUE docker compose …`).
 
-```console
+```console runnable
 $ VALUE=1.4 docker compose run --rm -q plain printenv VALUE || echo "(not set)"
 
 (not set)
@@ -1471,7 +1471,7 @@ All fifteen match the docs' table. Row 1's `printenv` printed nothing and exited
 
 Rule 2 puts an interpolated value in `env_file` above a literal value in `environment`. It is not:
 
-```console
+```console runnable
 $ cat interp.env compose.yaml
 VALUE=${FROM_SHELL}
 services:
@@ -1494,7 +1494,7 @@ Interpolation happens first and only produces a value. After that, Compose puts 
 
 When nothing resolves a bare name, each of the three places behaves differently. The first command below still had `.env`. Before the other four, `.env` was moved away, and the shell has no `VALUE`:
 
-```console
+```console runnable
 $ VALUE=1.4 docker compose run --rm -q both printenv VALUE
 1.7
 $ env -u VALUE docker compose run --rm -q environment_bare printenv VALUE
@@ -1650,7 +1650,7 @@ solution: |
 
 The refusal the first check looks for:
 
-```console
+```console runnable
 $ env -u DB_PASSWORD docker compose config; echo "exit $?"
 error while interpolating services.app.environment.DB_PASSWORD: required variable DB_PASSWORD is missing a value: DB_PASSWORD must be set
 exit 1

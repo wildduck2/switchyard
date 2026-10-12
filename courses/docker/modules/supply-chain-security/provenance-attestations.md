@@ -33,7 +33,7 @@ resources:
 
 This build pushes an image from a folder that is a Git checkout:
 
-```sh
+```sh runnable
 docker buildx build --build-arg VERSION=1.4.0 -t localhost:5000/prov:min --push .
 docker buildx imagetools inspect localhost:5000/prov:min --format '{{json .Provenance.SLSA}}' > prov.json
 ```
@@ -49,7 +49,7 @@ docker buildx imagetools inspect localhost:5000/prov:min --format '{{json .Prove
 
 `resolvedDependencies` answers a question that a tag cannot: which `alpine:3.22` was this built on?
 
-```console
+```console runnable
 $ jq -r '.buildDefinition.resolvedDependencies[] | "\(.uri) \(.digest.sha256)"' prov.json
 pkg:docker/alpine@3.22?platform=linux%2Farm64 5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 ```
@@ -60,14 +60,14 @@ The tag moves with every Alpine release; the digest stays what the build used. W
 
 Building a folder that is a Git checkout, Buildx reads the remote and the commit and sends them along, and the provenance records them in `runDetails.metadata.buildkit_metadata.vcs`:
 
-```console
+```console runnable
 $ jq -c '.runDetails.metadata.buildkit_metadata.vcs' prov.json
 {"localdir:context":".","localdir:dockerfile":".","revision":"430fc1f9dbaed8c041a70872ac0f34800d70318e","source":"https://github.com/example/app.git"}
 ```
 
 **Credentials are masked.** The remote in that checkout has a token in it, and the provenance does not:
 
-```console
+```console runnable
 $ git remote get-url origin
 https://ci-bot:labtoken@github.com/example/app.git
 $ jq -c '.runDetails.metadata.buildkit_metadata.vcs' min.json
@@ -78,7 +78,7 @@ Both halves are replaced, so the user name goes too. The URL is no longer one yo
 
 **Uncommitted changes are not.** Edit a file without committing, build, and the revision is the last commit, with nothing in the record to say the files differed:
 
-```console
+```console runnable
 $ git rev-parse HEAD
 9d1683e2fcdeba8125d98f2ad8cbd32dca33443f
 $ git status --porcelain
@@ -92,7 +92,7 @@ The image was built from a modified `Dockerfile` and its provenance names a comm
 
 `BUILDX_GIT_INFO=0` leaves the Git source out. `BUILDX_GIT_LABELS=1` also writes it into the image as labels, which `docker inspect` shows without any attestation tooling at all:
 
-```console
+```console runnable
 $ docker buildx build --load -t prov/labels:1 .
 $ docker image inspect prov/labels:1 -f '{{json .Config.Labels}}'
 null
@@ -105,7 +105,7 @@ Three labels, not two: the path of the Dockerfile inside the repository comes wi
 
 That record is only what Buildx found in `.git`. The files BuildKit read came from a folder, which has no digest, so the provenance cannot pin them: `buildkit_completeness` says `"resolvedDependencies": false`. Give BuildKit a Git URL instead, and it fetches the commit itself and records it with its hash. Here from a repository served on the node:
 
-```console
+```console runnable
 $ docker buildx build -t localhost:5000/prov:git --push "http://127.0.0.1:8088/app.git#master"
 $ docker buildx imagetools inspect localhost:5000/prov:git --format '{{json .Provenance.SLSA}}' |
     jq -c '.buildDefinition.externalParameters.configSource, .buildDefinition.resolvedDependencies[1], .runDetails.metadata.buildkit_completeness'
@@ -132,7 +132,7 @@ explain: "Buildx still records the checkout's remote and commit in `buildkit_met
 
 `--provenance=mode=max`, short for `--attest type=provenance,mode=max`, records much more. Built with `--build-arg VERSION=1.4.0` and a secret mount for a token, the same two-step build's provenance grows four times over:
 
-```console
+```console runnable
 $ wc -c min.json max.json
      1852 min.json
      7608 max.json
@@ -154,7 +154,7 @@ The gap widens with the number of build steps, because most of what `max` adds i
 
 In that `max` provenance, the build argument's value is there and the secret's is not:
 
-```console
+```console runnable
 $ jq -c '.buildDefinition.externalParameters.request.args' max.json
 {"build-arg:VERSION":"1.4.0"}
 $ jq -c '.buildDefinition.externalParameters.request.secrets' max.json
@@ -165,7 +165,7 @@ $ grep -c labtoken max.json
 
 The secret is named, never quoted: its ID, and whether the build required it. Not one byte of its value is in the record. Build the same thing with the token as a build argument instead, and ask the provenance where that string appears:
 
-```console
+```console runnable
 $ docker buildx build --provenance=mode=max --build-arg NPM_TOKEN=labtoken -t localhost:5000/prov:leak --push .
 $ jq -r 'paths(scalars) as $p | select(getpath($p) | tostring | test("labtoken")) | $p | map(tostring) | join(".")' leak.json
 buildDefinition.externalParameters.request.args.build-arg:NPM_TOKEN
@@ -175,7 +175,7 @@ buildDefinition.internalParameters.buildConfig.llbDefinition.1.op.Op.exec.meta.e
 
 Three places, from one flag. The first two are the request as the client sent it, recorded twice because `max` keeps the frontend's own request as well. The third is the worst of them — the environment of a build step:
 
-```console
+```console runnable
 $ jq -r '.buildDefinition.internalParameters.buildConfig.llbDefinition[1].op.Op.exec.meta.env[]' leak.json
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 NPM_TOKEN=labtoken
@@ -194,7 +194,7 @@ Other options of `--attest type=provenance`:
 
 The docs still name v0.2 as the default; the sandbox's Buildx writes v1. `imagetools` reports both under the key `SLSA`, so to see which was written you have to read the attestation itself — find the manifest the index marks as one, and fetch the blob it points at:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/prov:min --raw | jq -r '.manifests[] | select(.annotations) | .annotations'
 {
   "vnd.docker.reference.digest": "sha256:30eb1e1a7c0e5082d9c425d225621e587eba9b09b585f489d782f7cfceec9ce1",
@@ -206,7 +206,7 @@ https://slsa.dev/provenance/v1
 
 `vnd.docker.reference.digest` is the image manifest this attestation is about, which is how a verifier knows the two belong together. Built with `version=v0.2`, the same blob says `https://slsa.dev/provenance/v0.2`, and the predicate underneath is a different shape:
 
-```console
+```console runnable
 $ curl -s "http://localhost:5000/v2/prov/blobs/$BLOB_V02" | jq -r '.predicate | keys[]'
 buildType
 builder
@@ -222,7 +222,7 @@ So a tool written against v0.2 looks for `materials` and `invocation`, and finds
 
 `--provenance=false`, or `BUILDX_NO_DEFAULT_ATTESTATIONS=1` in the environment, pushes a plain image manifest with no index at all, as some older registries and tools expect:
 
-```console
+```console runnable
 $ docker buildx build --provenance=false -t localhost:5000/prov:none --push .
 $ docker buildx imagetools inspect localhost:5000/prov:none --raw | jq -r .mediaType
 application/vnd.oci.image.manifest.v1+json
@@ -258,7 +258,7 @@ explain: "`max` records build argument values, and the environment of each `RUN`
 
 BuildKit keeps a record of every build, provenance included, whether or not the build attached one:
 
-```console
+```console runnable
 $ docker buildx history inspect
 Name:           prov
 ...

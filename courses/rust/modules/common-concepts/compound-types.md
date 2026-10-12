@@ -40,7 +40,7 @@ resources:
 
 "A _tuple_ is a general way of grouping together a number of values with a variety of types into one compound type. Tuples have a fixed length: Once declared, they cannot grow or shrink in size." The Book's tuple, and the two ways to get its values out:
 
-```console
+```console runnable
 $ cd /root/lab/compound
 $ cargo new tuples
     Creating binary (application) `tuples` package
@@ -78,7 +78,7 @@ the whole tuple: (500, 6.4, 1)
 
 A field that does not exist is a compile error, and the note lists the ones that do:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let tup: (i32, f64, u8) = (500, 6.4, 1);
@@ -100,7 +100,7 @@ error: could not compile `tuples` (bin "tuples") due to 1 previous error
 
 A pattern must have as many parts as the tuple:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let tup: (i32, f64, u8) = (500, 6.4, 1);
@@ -126,7 +126,7 @@ error: could not compile `tuples` (bin "tuples") due to 1 previous error
 
 [E0308](https://doc.rust-lang.org/error_codes/E0308.html), mismatched types: a tuple's length is part of its type, so a two-part pattern cannot match a three-part tuple. The note writes the pattern's type as `(_, _)`: two of anything, but two. When you need fewer names, say so in the pattern:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let tup = (500, 6.4, 1);
@@ -157,7 +157,7 @@ $ cargo run -q
 - A tuple declared `mut` can have its fields assigned: `point.0 = 5;`.
 - `(5,)` is a tuple with one field, and its comma makes it one. Without the comma, parentheses only group, as in arithmetic:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let five = (5);
@@ -188,7 +188,7 @@ warning: `tuples` (bin "tuples") generated 1 warning (run `cargo fix --bin "tupl
 
 "The tuple without any values has a special name, _unit_. This value and its corresponding type are both written `()` and represent an empty value or an empty return type. Expressions implicitly return the unit value if they don’t return any other value."
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let nothing = ();
@@ -212,7 +212,7 @@ The last line is a surprise: a tuple of an `i32`, an `f64` and a `u8`, 4 + 8 + 1
 
 "Unlike a tuple, every element of an array must have the same type. Unlike arrays in some other languages, arrays in Rust have a fixed length."
 
-```console
+```console runnable
 $ cd /root/lab/compound
 $ cargo new arrays
     Creating binary (application) `arrays` package
@@ -253,7 +253,7 @@ A list of twelve months is the Book's example of when an array fits: "you know i
 
 Every element must have the type of the first:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mixed = [1, "two", 3];
@@ -273,7 +273,7 @@ error: could not compile `arrays` (bin "arrays") due to 1 previous error
 
 And the length in the type must match the list:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let b: [i32; 3] = [1, 2, 3, 4];
@@ -303,7 +303,7 @@ An `[i32; 3]` and an `[i32; 4]` are different types, as a two-part and a three-p
 
 Arrays take patterns too, and copy like numbers do:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [1, 2, 3, 4, 5];
@@ -331,7 +331,7 @@ $ cargo run -q
 
 A pattern with a different number of elements fails, unless `..` takes up the rest:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [1, 2, 3, 4, 5];
@@ -354,7 +354,7 @@ error: could not compile `arrays` (bin "arrays") due to 1 previous error
 
 Indexing checks the index against the length. When the index is a constant the compiler can see, it checks while compiling:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [1, 2, 3, 4, 5];
@@ -376,7 +376,7 @@ error: could not compile `arrays` (bin "arrays") due to 1 previous error
 
 The `deny` lint `unconditional_panic` again, as for a division by zero in this module's Scalar types lesson: this line would panic every time it ran. When the index is only known as the program runs, the check runs with it. The Book's program reads an index from standard input:
 
-```console
+```console runnable
 $ cat src/main.rs
 use std::io;
 
@@ -417,7 +417,7 @@ The Book says what the panic is worth: "This is an example of Rust’s memory sa
 
 A program that should carry on instead asks first. `get` returns the element if the index is in range, as an `Option`:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [1, 2, 3, 4, 5];
@@ -437,7 +437,7 @@ a has no element 10
 
 An index must also be a `usize`, the type for sizes and positions:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [1, 2, 3, 4, 5];

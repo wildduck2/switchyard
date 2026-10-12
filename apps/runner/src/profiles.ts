@@ -21,19 +21,28 @@ export interface LoadedProfile {
   profile: Profile
   dir: string
   files: ProfileFile[]
+  /** what the image is built from: the base image's reference, or the parent profile's image tag */
+  from: string
+  /** the profile this one extends, loaded */
+  parent?: LoadedProfile
   hash: string
 }
 
-/** sha256 over base, prepare, entrypoint and every file (sorted by name); first 12 hex chars */
-export function profileHash(p: Profile, files: ProfileFile[]): string {
+/** sha256 over what the image is built from, prepare, entrypoint, volumes and every file (sorted by name); first 12 hex chars */
+export function profileHash(p: Profile, files: ProfileFile[], from: string): string {
   const h = crypto.createHash("sha256")
-  h.update(`${p.base}\0${p.prepare}\0${JSON.stringify(p.entrypoint)}\0`)
+  h.update(`${from}\0${p.prepare}\0${JSON.stringify(p.entrypoint)}\0`)
+  // only when there are any, so a profile without volumes keeps the hash it had before they existed
+  if (p.volumes.length) h.update(`volumes\0${JSON.stringify(p.volumes)}\0`)
   for (const f of [...files].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     h.update(`${f.name}\0${f.mode.toString(8)}\0${f.content.length}\0`)
     h.update(f.content)
   }
   return h.digest("hex").slice(0, 12)
 }
+
+/** the tag of a profile's image: its name and its hash */
+export const imageTag = (lp: Pick<LoadedProfile, "profile" | "hash">) => `switchyard-sandbox-${lp.profile.name}:${lp.hash}`
 
 function readFiles(dir: string): ProfileFile[] {
   if (!fs.existsSync(dir)) throw new Error(`${dir}: the profile's files folder does not exist`)
@@ -48,11 +57,23 @@ function readFiles(dir: string): ProfileFile[] {
   return out.sort((a, b) => (a.name < b.name ? -1 : 1))
 }
 
+/** the repo's profiles, each with its files and hash; a layer's hash covers its parent's, through `from` */
 export function loadProfiles(root: string): Map<string, LoadedProfile> {
+  const read = readProfiles(root)
   const out = new Map<string, LoadedProfile>()
-  for (const [name, { dir, ...profile }] of readProfiles(root)) {
+  const load = (name: string): LoadedProfile => {
+    const have = out.get(name)
+    if (have) return have
+    const r = read.get(name)
+    if (!r) throw new Error(`no profile named ${name}`)
+    const { dir, ...profile } = r
+    const parent = profile.extends ? load(profile.extends) : undefined
     const files = profile.files ? readFiles(path.resolve(dir, profile.files)) : []
-    out.set(name, { profile, dir, files, hash: profileHash(profile, files) })
+    const from = parent ? imageTag(parent) : (profile.base ?? "")
+    const lp: LoadedProfile = { profile, dir, files, from, parent, hash: profileHash(profile, files, from) }
+    out.set(name, lp)
+    return lp
   }
-  return out
+  for (const name of read.keys()) load(name)
+  return new Map([...out].sort(([a], [b]) => (a < b ? -1 : 1)))
 }

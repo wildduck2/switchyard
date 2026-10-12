@@ -41,7 +41,7 @@ resources:
 
 Every Docker Engine starts with three networks, and you cannot add or remove any of them:
 
-```console
+```console runnable
 $ docker network ls
 NETWORK ID     NAME      DRIVER    SCOPE
 03b9b839a661   bridge    bridge    local
@@ -64,7 +64,7 @@ The "host" in this sandbox is the node: a Docker Engine that itself runs in a co
 
 "If you use the `host` network mode for a container, that container's network stack isn't isolated from the Docker host (the container shares the host's networking namespace), and the container doesn't get its own IP-address allocated" (from the docs). Every network namespace has an inode number, and `/proc/self/ns/net` names the one a process is in:
 
-```console
+```console runnable
 $ readlink /proc/self/ns/net
 net:[4026533106]
 $ docker run --rm --network host alpine:3.22 readlink /proc/self/ns/net
@@ -75,7 +75,7 @@ net:[4026533243]
 
 The host-mode container is in namespace `4026533106`, the node's own. The default container got a new one, `4026533243`. So the host-mode container sees exactly the node's interfaces and addresses:
 
-```console
+```console runnable
 $ ip -o link | awk -F': ' '{print $2}' | sort | tr '\n' ' '; echo
 docker0 erspan0@NONE eth0@if125 gre0@NONE gretap0@NONE ip6_vti0@NONE ip6gre0@NONE ip6tnl0@NONE ip_vti0@NONE lo sit0@NONE tunl0@NONE
 $ docker run --rm --network host alpine:3.22 sh -c "ip -o link | awk -F': ' '{print \$2}' | sort | tr '\\n' ' '; echo"
@@ -98,7 +98,7 @@ eth0 172.17.0.2/16
 
 ### A server on the host's port
 
-```console
+```console runnable
 $ docker run -d --name hostnet --network host httpd:alpine
 870878acf080df2119d84dc5ca0a87b73b66be44c7d00470ec602dd1562e0d29
 $ curl -s localhost:80
@@ -127,7 +127,7 @@ PID                 COMMAND
 
 Docker's own view of it:
 
-```console
+```console runnable
 $ docker inspect -f '{{.HostConfig.NetworkMode}}' hostnet
 host
 $ docker inspect -f '{{json .NetworkSettings.Networks}}' hostnet | jq .
@@ -162,7 +162,7 @@ lines: 0
 
 The docs' step 3 says to "verify that no new interface was created". A bridge container, by contrast, adds a `veth` interface on the host:
 
-```console
+```console runnable
 $ ip -br link | awk '{print $1}' | sort | tr '\n' ' '; echo
 docker0 erspan0@NONE eth0@if125 gre0@NONE gretap0@NONE ip6_vti0@NONE ip6gre0@NONE ip6tnl0@NONE ip_vti0@NONE lo sit0@NONE tunl0@NONE
 $ docker run -d --name web httpd:alpine >/dev/null; ip -br link | awk '{print $1}' | sort | tr '\n' ' '; echo
@@ -176,7 +176,7 @@ With `hostnet` running, the node's list is the same as before. Starting `web` on
 
 "It doesn't require network address translation (NAT), and no "userland-proxy" is created for each port" (from the docs). The proxy is a real process. Publish a port on the bridge and look:
 
-```console
+```console runnable
 $ docker run -d --name web -p 8081:80 httpd:alpine >/dev/null; ps -o pid,args | grep [d]ocker-proxy
  2822 /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
  2829 /usr/local/bin/docker-proxy -proto tcp -host-ip :: -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
@@ -191,7 +191,7 @@ $ docker rm -f web >/dev/null; ps -o pid,args | grep -c [d]ocker-proxy
 
 Only the network namespace is the host's. "The container remains isolated in all other aspects (storage, process namespace, user namespace)" (from the docs):
 
-```console
+```console runnable
 $ readlink /proc/self/ns/uts; readlink /proc/self/ns/pid; readlink /proc/self/ns/mnt
 uts:[4026533102]
 pid:[4026533104]
@@ -213,7 +213,7 @@ The UTS namespace (hostname), the PID namespace and the mount namespace all have
 
 ### The hostname
 
-```console
+```console runnable
 $ hostname
 node1
 $ docker run --rm --network host alpine:3.22 hostname
@@ -229,7 +229,7 @@ lab
 
 "By default, all containers, including those with `--network=host`, have their own UTS namespace. Setting `--uts` to `host` results in the container using the same UTS namespace as the host" (from the reference):
 
-```console
+```console runnable
 $ docker run --rm --network host --uts host alpine:3.22 readlink /proc/self/ns/uts
 uts:[4026533102]
 $ docker run --rm --network host --uts host alpine:3.22 hostname
@@ -245,7 +245,7 @@ With `--uts host` the namespace is the node's own (`4026533102`), and `--hostnam
 
 ### /etc/hosts and /etc/resolv.conf
 
-```console
+```console runnable
 $ cat /etc/hosts
 127.0.0.1	localhost
 ::1	localhost ip6-localhost ip6-loopback
@@ -275,7 +275,7 @@ ff02::2	ip6-allrouters
 - Without options the container gets a copy of the host's `/etc/hosts`, including the node's own line, `172.19.0.3 node1`.
 - With `--add-host`, Docker writes the file itself: the standard `localhost` and IPv6 lines, then `192.0.2.10 db.lab`. The node's own line is gone.
 
-```console
+```console runnable
 $ grep -v '^#' /etc/resolv.conf
 
 nameserver 127.0.0.11
@@ -295,7 +295,7 @@ options ndots:0
 
 The host's listening sockets are all visible from inside, because they are in the same namespace:
 
-```console
+```console runnable
 $ docker exec hostnet ss -tlnp 2>&1 | head -3; docker exec hostnet netstat -tln
 OCI runtime exec failed: exec failed: unable to start container process: exec: "ss": executable file not found in $PATH
 Active Internet connections (only servers)
@@ -314,7 +314,7 @@ tcp        0      0 :::22                   :::*                    LISTEN
 
 "Given that the container does not have its own IP-address when using `host` mode networking, port mapping doesn't take effect, and the `-p`, `--publish`, `-P`, and `--publish-all` options are ignored, producing a warning instead" (from the docs). With `hostnet` still holding port 80:
 
-```console
+```console runnable
 $ docker run -d --name hostnet2 --network host -p 8080:80 httpd:alpine
 WARNING: Published ports are discarded when using host network mode
 1fbaaa2d45e0d1dbde555d463ed706d3862bd982cfc33b440c46515fd30d3ddc
@@ -342,7 +342,7 @@ $ docker rm -f hostnet2 >/dev/null
 
 `-P` behaves the same, but on this Engine it prints no warning:
 
-```console
+```console runnable
 $ docker run -d --name hostnet2 --network host -P httpd:alpine
 99bdb75e3ac897e08536beff6300dee8877b22610444fc5ebefa3ff7144e04eb
 $ docker inspect -f '{{.HostConfig.PublishAllPorts}} {{.State.Status}} {{.State.ExitCode}}' hostnet2
@@ -372,7 +372,7 @@ explain: "In host mode the app binds the host's ports itself. `-p` is dropped wi
 
 From another container, through the host's address on the bridge:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 wget -qO- -T 2 http://172.17.0.1:80
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
 <html>
@@ -389,7 +389,7 @@ $ docker run --rm alpine:3.22 wget -qO- -T 2 http://172.17.0.1:80
 
 Not by name, though:
 
-```console
+```console runnable
 $ docker network create labnet >/dev/null; docker run -d --name web --network labnet httpd:alpine >/dev/null
 $ docker run --rm --network labnet alpine:3.22 ping -c 1 -W 1 web | head -2
 PING web (172.18.0.2): 56 data bytes
@@ -403,7 +403,7 @@ On `labnet`, the embedded DNS server answers `web` with its address, `172.18.0.2
 
 The other way round, the host-mode container reaches any container by IP, because the host has a route to every bridge:
 
-```console
+```console runnable
 $ docker run -d --name web httpd:alpine >/dev/null; docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' web
 172.17.0.2
 $ docker exec hostnet wget -qO- -T 2 http://$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' web)
@@ -421,7 +421,7 @@ $ docker rm -f web >/dev/null
 
 ## What host mode refuses
 
-```console
+```console runnable
 $ docker network connect bridge hostnet
 Error response from daemon: container sharing network namespace with another container or host cannot be connected to any other network
 $ docker network disconnect host hostnet
@@ -449,14 +449,14 @@ Run 'docker run --help' for more information
 
 `--mac-address` is accepted and stored, but there is no interface of the container's own to take it:
 
-```console
+```console runnable
 $ docker run -d --name hostnet2 --network host --mac-address 02:42:ac:11:00:99 alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{json .NetworkSettings.Networks.host.MacAddress}}' hostnet2; docker rm -f hostnet2 >/dev/null
 "02:42:ac:11:00:99"
 ```
 
 And the predefined networks stay as they are:
 
-```console
+```console runnable
 $ docker network create -d host host2
 Error response from daemon: only one instance of "host" network is allowed
 $ docker network rm host
@@ -501,7 +501,7 @@ Platform support (from the docs):
 
 "If you want to completely isolate the networking stack of a container, you can use the `--network none` flag when starting the container. Within the container, only the loopback device is created" (from the docs). The docs' example with `ip link show` shows only `lo`. On this node:
 
-```console
+```console runnable
 $ docker run --rm --network none alpine:3.22 ip link show
 1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN qlen 1000
     link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
@@ -534,7 +534,7 @@ $ docker run --rm --network none alpine:3.22 ip link show up
 
 The docs add: "No IPv6 loopback address is configured for containers using the `none` driver." On Docker Engine 29.8.1 it is:
 
-```console
+```console runnable
 $ docker run --rm --network none alpine:3.22 ip addr show lo
 1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN qlen 1000
     link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
@@ -556,7 +556,7 @@ net.ipv6.conf.all.disable_ipv6 = 0
 
 Loopback has `127.0.0.1/8` and `::1/128` in a `none` container, exactly as in a default container, and IPv6 is not disabled (`disable_ipv6 = 0`).
 
-```console
+```console runnable
 $ docker run -d --name isolated --network none alpine:3.22 sleep 1d
 55c767cc4cc9874511026432c47b328c5701e93bb1a95d26c53430b9cfc7054f
 $ docker inspect -f '{{.HostConfig.NetworkMode}}' isolated
@@ -594,7 +594,7 @@ exit 1
 
 ### Name resolution, and loopback
 
-```console
+```console runnable
 $ docker exec isolated cat /etc/resolv.conf
 # Generated by Docker Engine.
 # This file can be edited; Docker Engine will not make further changes once it
@@ -626,7 +626,7 @@ exit 1
 
 Loopback itself works, so programs inside the container can still talk to each other:
 
-```console
+```console runnable
 $ docker exec -d isolated sh -c 'echo hello from loopback | nc -l -p 8081 -s 127.0.0.1'
 $ docker exec isolated nc 127.0.0.1 8081
 hello from loopback
@@ -636,7 +636,7 @@ hello from loopback
 
 ### -p with none
 
-```console
+```console runnable
 $ docker run --rm --network none -p 8080:80 alpine:3.22 true; echo "exit $?"
 exit 0
 $ docker run -d --name np --network none -p 8080:80 alpine:3.22 sleep 1d; docker inspect -f '{{json .HostConfig.PortBindings}} {{json .NetworkSettings.Ports}}' np; docker port np; docker rm -f np >/dev/null
@@ -648,7 +648,7 @@ No warning and no error: the mapping is stored in `PortBindings`, and nothing is
 
 ### Leaving none
 
-```console
+```console runnable
 $ docker network connect bridge isolated
 Error response from daemon: container cannot be connected to multiple networks with one of the networks in private (none) mode
 $ docker network disconnect none isolated
@@ -674,7 +674,7 @@ $ docker rm -f isolated >/dev/null
 
 Use `none` for jobs that only transform files, such as converting documents or checking uploads, so that even a compromised job cannot phone home or attack other services:
 
-```console
+```console runnable
 $ docker volume create uploads >/dev/null; docker run --rm -v uploads:/data alpine:3.22 sh -c 'printf "a,b\n1,2\n" > /data/in.csv'
 $ docker run --rm --network none -v uploads:/data alpine:3.22 sh -c 'tr , "\t" < /data/in.csv > /data/out.tsv && cat /data/out.tsv'
 a	b
@@ -726,7 +726,7 @@ pattern: '^docker (container )?run --rm (--network|--net)[ =]none alpine:3\.22 i
 
 "In addition to user-defined networks, you can attach a container to another container's networking stack directly, using the `--network container:<name|id>` flag format" (from the docs). The docs' example is a Redis server that listens only on `127.0.0.1`, and a client in its namespace:
 
-```console
+```console runnable
 $ docker run -d --name redis redis:alpine --bind 127.0.0.1
 e1e63b2888e9a7a399ab13a76e93869137ec2f981a3051f96f1ed2657b55e087
 $ docker run --rm --network container:redis redis:alpine redis-cli -h 127.0.0.1 ping
@@ -741,7 +741,7 @@ Could not connect to Redis at 172.17.0.2:6379: Connection refused
 
 This is the sidecar pattern, and how the containers of a Kubernetes Pod share one network. What the second container shares:
 
-```console
+```console runnable
 $ docker run -d --name cli --network container:redis alpine:3.22 sleep 1d
 e73e60f3c75a37cf36eaa3b7fd11b04363ddf80c2db2007c22904d7e173301b8
 $ docker inspect -f '{{.HostConfig.NetworkMode}}' cli
@@ -767,7 +767,7 @@ PID   COMMAND
 
 The same pair once more, recreated, so the IDs differ from above:
 
-```console
+```console runnable
 $ docker run -d --name redis redis:alpine --bind 127.0.0.1
 9140562b38949e6cba3af4a3ac8e1f05982366ca59608a00a7030eb6802b1acf
 $ docker run -d --name cli --network container:redis alpine:3.22 sleep 1d
@@ -791,7 +791,7 @@ $ docker inspect -f '{{.HostnamePath}} {{.ResolvConfPath}} {{.HostsPath}}' redis
 
 "The following flags aren't supported for containers using the `container:` networking mode: `--add-host`, `--hostname`, `--dns`, `--dns-search`, `--dns-option`, `--mac-address`, `--publish`, `--publish-all`, `--expose`" (from the docs). Six are refused:
 
-```console
+```console runnable
 $ docker run --rm --network container:redis --hostname x alpine:3.22 true
 docker: Error response from daemon: conflicting options: hostname and the network mode
 
@@ -822,7 +822,7 @@ Error response from daemon: container sharing network namespace with another con
 
 The other three are accepted and do nothing:
 
-```console
+```console runnable
 $ docker run --rm --network container:redis --dns-search lab --dns-option ndots:2 alpine:3.22 grep -v '^#' /etc/resolv.conf
 
 nameserver 8.8.8.8
@@ -840,7 +840,7 @@ The `resolv.conf` is Redis's, with no `search lab` and `ndots:0`, and `eth0` kee
 
 The namespace belongs to the first container's running process:
 
-```console
+```console runnable
 $ docker restart redis >/dev/null; docker exec cli sh -c "ip -o -4 addr | awk '{print \$2, \$4}'"
 lo 127.0.0.1/8
 $ docker restart cli >/dev/null; docker exec cli sh -c "ip -o -4 addr | awk '{print \$2, \$4}'"
@@ -887,7 +887,7 @@ pattern: '^docker (container )?run --rm (--network|--net)[ =]container:redis red
 
 Compose writes all of these with `network_mode`: `host`, `none`, `service:{name}` for another service of the project, and `container:{name}` for any container.
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   cache:
@@ -913,7 +913,7 @@ $ docker compose config --format json | jq -c '.services | to_entries[] | {(.key
 
 `config` fills in `networks: {default}` only for `cache`, the one service without `network_mode`. The other three get no networks.
 
-```console
+```console runnable
 $ docker compose up -d
  Network nm_default Creating
  Network nm_default Creating
@@ -981,7 +981,7 @@ $ docker compose down
 
 `network_mode` and `networks` exclude each other, and `ports` with `host` gets the same warning as `-p`:
 
-```console
+```console runnable
 $ cat bad.yaml
 services:
   web:

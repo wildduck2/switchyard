@@ -71,7 +71,7 @@ The button of this lesson's practice writes it for you.
 
 A release is five commands, run in `/root/lab/release`:
 
-```console
+```console runnable
 $ export COSIGN_PASSWORD=lab-pass
 $ ./watch.sh start
 watching, pid 120912
@@ -100,7 +100,7 @@ The deploy took 42 seconds, and the watcher saw **226 requests, none failed**: 9
 
 ### Slot by slot
 
-```console
+```console runnable
 $ docker service ps status_status
 ID             NAME                  IMAGE                                                                                           NODE      DESIRED STATE   CURRENT STATE             ERROR     PORTS
 byxwmh2ag268   status_status.1       127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc   node3     Running         Running 38 seconds ago
@@ -121,7 +121,7 @@ A slot's new task need not run where the old one did: the scheduler places it li
 
 During those 20 seconds, both releases were answering. The first `release 2` in the log came 5 seconds after the update began:
 
-```console
+```console runnable
 $ head -3 watch.log
 19:44:08 release 1 from 63f00b0c5d37
 19:44:08 release 1 from 257d965067fa
@@ -136,14 +136,14 @@ A rolling update always has this window. Two releases that serve side by side mu
 
 `-d=false` returned once the tasks ran. The swarm, though, watches the last task for `monitor: 15s` before it calls the update complete:
 
-```console
+```console runnable
 $ docker service inspect status_status --format '{{json .UpdateStatus}}'
 {"State":"updating","StartedAt":"2026-09-28T19:44:12.372312135Z","Message":"update in progress"}
 ```
 
 About 15 seconds later, `State` is `completed`, with a `CompletedAt`. A manager emits an event for each change of a service's update state:
 
-```console
+```console runnable
 $ docker events --since 2m --until 0s --filter type=service --format '{{.Action}} {{json .Actor.Attributes}}'
 update {"image.new":"127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc","image.old":"127.0.0.1:5000/status@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550","name":"status_status"}
 update {"name":"status_status","updatestate.new":"updating"}
@@ -157,7 +157,7 @@ update {"name":"status_status","updatestate.new":"completed","updatestate.old":"
 
 The swarm also keeps the spec it replaced:
 
-```console
+```console runnable
 $ docker service inspect status_status --format '{{.PreviousSpec.TaskTemplate.ContainerSpec.Image}}'
 127.0.0.1:5000/status@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550
 ```
@@ -166,7 +166,7 @@ $ docker service inspect status_status --format '{{.PreviousSpec.TaskTemplate.Co
 
 The `broken` target builds the same image with `-X main.healthy=false`: it starts, answers `/`, and fails every health check. It stands for any release that does not work, a missing configuration or a database it cannot reach.
 
-```console
+```console runnable
 $ ./watch.sh start
 watching, pid 122302
 $ export VERSION=3
@@ -203,7 +203,7 @@ $ ./watch.sh stop
 
 The failed task ran on node2. Its container is still there, stopped:
 
-```console
+```console runnable
 $ ssh node2 "docker ps -a --filter name=status_status.2.sjv0i6hlosrk --format '{{.Names}} {{.Status}}'"
 status_status.2.sjv0i6hlosrki3n835260q9wb Exited (0) 32 seconds ago
 $ ssh node2 "docker inspect \$(docker ps -aq --filter name=status_status.2.sjv0i6hlosrk) --format '{{json .State.Health}}'" | jq .
@@ -241,7 +241,7 @@ $ ssh node2 "docker events --since 10m --until 0s --filter event=health_status -
 
 `docker service ps` shows the rest of slot 2:
 
-```console
+```console runnable
 $ docker service ps status_status --filter name=status_status.2
 ID             NAME                  IMAGE                                                                                           NODE      DESIRED STATE   CURRENT STATE                 ERROR     PORTS
 p1dgrnlv1v4w   status_status.2       127.0.0.1:5000/status@sha256:b0a0f9f4448b268fbb83e7f976c7de457e5d03f05db5fd00eda32c05fadf62fd   node2     Shutdown        Shutdown 15 seconds ago
@@ -256,7 +256,7 @@ atlfdvzw6b4u    \_ status_status.2   127.0.0.1:5000/status@sha256:f6bab195f0b80d
 
 And the service's own record:
 
-```console
+```console runnable
 $ docker service inspect status_status --format '{{json .UpdateStatus}}'
 {"State":"rollback_completed","StartedAt":"2026-09-28T19:44:59.03740842Z","CompletedAt":"2026-09-28T19:45:16.576617345Z","Message":"rollback completed"}
 $ docker events --since 2m --until 0s --filter type=service --format '{{.Action}} {{json .Actor.Attributes}}'
@@ -272,7 +272,7 @@ From the start of the update to the end of the rollback: 17 seconds.
 
 Since `docker stack deploy` exits `0` either way, the pipeline's last step reads `UpdateStatus` until the swarm has decided:
 
-```sh
+```sh runnable
 state=
 for i in $(seq 1 60); do
   state=$(docker service inspect status_status --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}')
@@ -293,7 +293,7 @@ echo "status_status: ${state:-no update}"
 
 The spec is release 2's again, and the swarm keeps no previous spec after a rollback:
 
-```console
+```console runnable
 $ docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}} prev={{json .PreviousSpec}}'
 127.0.0.1:5000/status@sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc prev=null
 $ docker service rollback status_status
@@ -304,7 +304,7 @@ Error response from daemon: rpc error: code = FailedPrecondition desc = service 
 
 Two things are now out of step. The swarm runs release 2, and the environment of the pipeline still says `DIGEST=` release 3: the next `docker stack deploy` with that digest would try release 3 again. The stack file and its digest are the record of what should run, so put them back in step by deploying what runs, or by shipping release 4 with the fix:
 
-```console
+```console runnable
 $ export DIGEST=sha256:84b718f5442fdbca8befe86ac7402ec79ef75822a36d007a4c04e0de40e428cc
 $ docker stack deploy -c stack.yaml status
 Since --detach=false was not specified, tasks will be created in the background.

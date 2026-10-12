@@ -196,7 +196,7 @@ Each job starts on a fresh runner, so the deploy job cannot see the build job's 
 
 In Docker 29's containerd image store, an image's ID is the digest of its index, and `docker push` keeps it. So `docker image inspect --format '{{.Id}}'` after the push gives the digest the registry now has. That is the hinge the whole pipeline turns on, so it is worth checking rather than believing:
 
-```console
+```console runnable
 $ docker info -f '{{.DriverStatus}}'
 [[driver-type io.containerd.snapshotter.v1]]
 $ docker push -q localhost:5000/lab/anat:1
@@ -211,7 +211,7 @@ The same string on both sides. The first command is the precondition: `io.contai
 
 The deploy job then runs `localhost:5000/lab/web@sha256:…`, the same bytes the test step ran. Through a three-job workflow it looks like this:
 
-```console
+```console runnable
 $ act push
 [ci/build]     ::set-output:: digest=sha256:c1a58909b1af65a8ac2662cebf1cacc1539b68798c64da478ff41879f9e6f536
 [ci/build]   Job succeeded
@@ -236,7 +236,7 @@ explain: "A step output needs a step `id`, and a job output needs an `outputs:` 
 
 Worth seeing what "empty, not an error" costs. Take the workflow above and delete one line, the push step's `id: push`:
 
-```console
+```console runnable
 $ actionlint
 .github/workflows/ci.yml:11:19: property "push" is not defined in object type {} [expression]
    |
@@ -258,7 +258,7 @@ A mistake in a workflow usually shows up only after a push, as a failed or silen
 
 With `needs: biuld` typed in the deploy job:
 
-```console
+```console runnable
 $ actionlint
 .github/workflows/ci.yml:46:3: job "deploy" needs job "biuld" which does not exist in this workflow [job-needs]
    |
@@ -284,7 +284,7 @@ GitHub runs the workflow when you push. **act** runs it on your machine instead:
 - Docker's actions come from copies of pinned releases in `/opt/actions`, instead of being cloned from GitHub.
 - `actions/checkout` copies your working tree, including changes you have not committed.
 
-```console
+```console runnable
 $ act -l
 Stage  Job ID  Job name  Workflow name  Workflow file  Events
 0      lint    lint      ci             ci.yml         push,pull_request
@@ -294,7 +294,7 @@ Stage  Job ID  Job name  Workflow name  Workflow file  Events
 
 `-l` lists what an event would run without running it. **Stage** is the order that `needs` gives: `build` needs `lint`, so it is in stage 1, and `deploy` needs `build`, so it is in stage 2. Jobs in one stage run at the same time.
 
-```console
+```console runnable
 $ act push
 [ci/lint] ⭐ Run Set up job
 [ci/lint]   ✅  Success - Set up job

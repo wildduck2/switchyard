@@ -37,7 +37,7 @@ resources:
 
 A project with two images needs two build commands, each with its own options:
 
-```sh
+```sh runnable
 docker build -t bake/app:1 --build-arg MSG="hello from bake" app
 docker build -t bake/api:1 --target release api
 ```
@@ -66,7 +66,7 @@ target "api" {
 
 A **target** is one build. A **group** names several targets, and `default` is the one Bake builds when you name none. `docker buildx bake`, or its shorthand `docker bake`, then does both builds at once, on one builder, and the progress prefixes each step with its target:
 
-```console
+```console runnable
 $ docker buildx bake --progress=plain
 #8 [app 2/2] RUN echo "hello from bake" > /msg
 #9 [api base 2/2] RUN echo base > /msg
@@ -105,7 +105,7 @@ A target's attributes are the options of `docker build`:
 
 The lower half of that table is worth seeing resolved, because the shapes differ and `--print` is the only thing that will tell you whether you guessed right:
 
-```console
+```console runnable
 $ docker buildx bake --print app
 #1 [internal] load local bake definitions
 #1 reading docker-bake.hcl 342B / 342B done
@@ -155,7 +155,7 @@ Three of those repay a closer look.
 
 `entitlements` is the Bake file's `--allow`, and the one field here that loosens what a build may do:
 
-```console
+```console runnable
 $ docker buildx bake -f e.hcl --print app
 {
   "group": {
@@ -181,7 +181,7 @@ Writing it in the file does not grant it. The builder must also have been create
 
 `policy` is expanded rather than passed through, which is the clearest sign that `--print` resolves rather than echoes:
 
-```console
+```console runnable
 $ docker buildx bake -f p.hcl --print app
       "policy": [
         {
@@ -205,7 +205,7 @@ $ docker buildx bake -f p.hcl --print app
 
 This is the one to carry away, because nothing announces it:
 
-```console
+```console runnable
 $ cat bad.hcl
 target "app" {
   context     = "."
@@ -246,7 +246,7 @@ $ echo $?
 
 `--print` is the way to see what Bake will do, after every file, variable and override is applied. `dockerfile` appears even where the file never set it:
 
-```console
+```console runnable
 $ docker buildx bake --print api 2>/dev/null
 {
   "group": {
@@ -303,7 +303,7 @@ target "app" {
 
 the `app` target keeps its context and argument and gets the new tag:
 
-```console
+```console runnable
 $ docker buildx bake --print app 2>/dev/null | jq -c .target.app
 {"context":"app","dockerfile":"Dockerfile","args":{"MSG":"hello from bake"},"tags":["bake/app:override"]}
 ```
@@ -347,7 +347,7 @@ services:
 
 `x-bake` holds Bake attributes that Compose has no field for, such as several platforms or tags. Compose ignores it:
 
-```console
+```console runnable
 $ docker buildx bake -f compose.yaml --print 2>/dev/null | jq -c .target.web
 {"context":"app","dockerfile":"Dockerfile","args":{"MSG":"from compose"},"tags":["bake/web:1","bake/web:latest"],"platforms":["linux/amd64","linux/arm64"]}
 ```
@@ -358,7 +358,7 @@ When a `compose.yaml` and a `docker-bake.hcl` sit side by side, both are read. T
 
 Bake does not read or write outside the working directory unless you allow it. A target whose context is `/root/lab/outside`, run from `/root/lab/bake`:
 
-```console
+```console runnable
 $ docker buildx bake -f /tmp/o.hcl out
 #0 building with "default" instance using docker driver
 

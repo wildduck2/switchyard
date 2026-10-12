@@ -48,7 +48,7 @@ resources:
 
 A device is a special file in `/dev` with a type, `c` for character or `b` for block, and two numbers, **major** and **minor**, that name its driver and unit. A container's `/dev` has only a few:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'echo $(ls /dev)'; ls -l /dev/fuse /dev/hwrng /dev/net/tun
 core fd full mqueue null ptmx pts random shm stderr stdin stdout tty urandom zero
 crw-rw-rw-    1 root     root       10, 229 Oct  5 02:14 /dev/fuse
@@ -61,7 +61,7 @@ crw-rw-rw-    1 root     root       10, 200 Oct  5 02:14 /dev/net/tun
 
 Two things must be true for a process to open a device: the node exists in the container, and the container's **device cgroup** allows that type and those numbers. The rules are in the container's OCI spec, the `config.json` Docker hands to runc ([[under-the-hood]], *The OCI specs, by hand*):
 
-```console
+```console runnable
 $ id=$(docker run -d --name plain alpine:3.22 sleep 1d); jq -c '.linux.devices'  /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; jq '.linux.resources.devices | length' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; jq -c '.linux.resources.devices[:8][]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 null
 16
@@ -87,7 +87,7 @@ The node alone is refused; --device adds the cgroup rule; a CDI name applies wha
 
 ### The node is not enough
 
-```console
+```console runnable
 $ docker run --rm -v /dev/fuse:/dev/fuse alpine:3.22 sh -c 'ls -l /dev/fuse; exec 3<>/dev/fuse && echo opened'; docker run --rm --device /dev/fuse alpine:3.22 sh -c 'ls -l /dev/fuse; exec 3<>/dev/fuse && echo opened'
 crw-rw-rw-    1 root     root       10, 229 Oct  5 02:14 /dev/fuse
 sh: can't create /dev/fuse: Operation not permitted
@@ -100,7 +100,7 @@ opened
 
 `exec 3<>` opens the file for reading and writing, which is the moment the kernel checks the rule.
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'mknod /tmp/f c 10 229 && ls -l /tmp/f; exec 3<>/tmp/f && echo opened'
 crw-r--r--    1 root     root       10, 229 Oct  5 18:13 /tmp/f
 sh: can't create /tmp/f: Operation not permitted
@@ -156,7 +156,7 @@ var AllowedDevices = []*devices.Device{
 
 The full form is `--device HOST[:CONTAINER[:PERMISSIONS]]`, where the permissions are `r` to read, `w` to write and `m` to create nodes, all three by default:
 
-```console
+```console runnable
 $ docker run --rm --device /dev/fuse:/dev/fuse:r alpine:3.22 sh -c 'exec 3</dev/fuse && echo opened for reading; exec 4>/dev/fuse && echo opened for writing'
 opened for reading
 sh: can't create /dev/fuse: Operation not permitted
@@ -164,7 +164,7 @@ sh: can't create /dev/fuse: Operation not permitted
 
 - **`opened for reading`**, then **`Operation not permitted`** for writing: `:r` allows reading only.
 
-```console
+```console runnable
 $ id=$(docker run -d --name devs --device /dev/fuse:/dev/fuse:rw --device /dev/hwrng:/dev/rng:r alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.Devices}}' devs; jq -c '.linux.resources.devices[-2:][]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; docker exec devs sh -c 'ls -l /dev/rng; head -c 16 /dev/rng | wc -c'
 [{"PathOnHost":"/dev/fuse","PathInContainer":"/dev/fuse","CgroupPermissions":"rw"},{"PathOnHost":"/dev/hwrng","PathInContainer":"/dev/rng","CgroupPermissions":"r"}]
 {"allow":true,"type":"c","major":10,"minor":229,"access":"rw"}
@@ -250,7 +250,7 @@ func DevicesFromPath(pathOnHost, pathInContainer, cgroupPermissions string) (dev
 }
 ```
 
-```console
+```console runnable
 $ docker run --rm --device /dev/net alpine:3.22 ls -l /dev/net; docker run --rm --device /dev/nope alpine:3.22 true; docker run --rm --device /dev/fuse:/dev/fuse:x alpine:3.22 true; docker run --rm --device /dev/fuse:fuse alpine:3.22 true
 total 0
 crw-rw-rw-    1 root     root       10, 200 Oct  5 18:13 tun
@@ -290,7 +290,7 @@ Run 'docker run --help' for more information
 
 A device that appears after the container starts, such as a USB adapter plugged in later, cannot be named at `docker run`. `--device-cgroup-rule` allows a type and numbers in advance, and a bind mount brings the nodes in, usually of a directory such as `/dev/bus/usb`:
 
-```console
+```console runnable
 $ docker run --rm --device-cgroup-rule 'c 10:229 rw' -v /dev/fuse:/dev/fuse alpine:3.22 sh -c 'exec 3<>/dev/fuse && echo opened'; docker run --rm --device-cgroup-rule 'c 10:229 rwx' alpine:3.22 true
 opened
 invalid argument "c 10:229 rwx" for "--device-cgroup-rule" flag: invalid device cgroup format 'c 10:229 rwx'
@@ -320,7 +320,7 @@ func AppendDevicePermissionsFromCgroupRules(devPermissions []specs.LinuxDeviceCg
 
 `--privileged` would also open `/dev/fuse`, along with every other device on the host:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'ls /dev | wc -l'; docker run --rm --privileged alpine:3.22 sh -c 'ls /dev | wc -l; ls -l /dev/fuse /dev/vda'
 15
 167
@@ -332,7 +332,7 @@ brw-rw-rw-    1 root     root      254,   0 Oct  5 18:13 /dev/vda
 
 Name the device, and add only what else the program needs. A FUSE filesystem also has to be mounted, which takes `CAP_SYS_ADMIN`. A bare FUSE mount (no filesystem daemon behind it, unmounted at once) shows that each part alone fails:
 
-```console
+```console runnable
 $ for o in '--device /dev/fuse' '--cap-add SYS_ADMIN' '--device /dev/fuse --cap-add SYS_ADMIN'; do echo "== $o"; docker run --rm $o alpine:3.22 sh -c '[ -c /dev/fuse ] || { echo no /dev/fuse; exit 1; }; mkdir /mnt/f; exec 3<>/dev/fuse; mount -t fuse lab /mnt/f -o fd=3,rootmode=40000,user_id=0,group_id=0 && grep /mnt/f /proc/mounts && umount /mnt/f && echo unmounted'; done
 == --device /dev/fuse
 mount: permission denied (are you root?)
@@ -376,7 +376,7 @@ placeholder: docker run …
 
 A GPU needs more than a device node: driver libraries mounted from the host, environment variables, sometimes a hook that runs before the container starts. The **Container Device Interface** (CDI) puts that in a spec file, which the vendor's tools write to `/etc/cdi` or `/var/run/cdi`. NVIDIA's is made with `nvidia-ctk cdi generate`.
 
-```console
+```console runnable
 $ docker info | grep -A2 'CDI spec'; docker info -f '{{json .DiscoveredDevices}}'; ls /etc/cdi /var/run/cdi
  CDI spec directories:
   /etc/cdi
@@ -391,7 +391,7 @@ ls: /var/run/cdi: No such file or directory
 
 A spec names a **kind**, `vendor/class`, and its devices; each device lists the **container edits** it brings. This one, written by hand, describes `/dev/fuse`:
 
-```console
+```console runnable
 $ cat /etc/cdi/lab.yaml; sleep 1; docker info -f '{{json .DiscoveredDevices}}'
 cdiVersion: "0.6.0"
 kind: lab.example/fuse
@@ -409,7 +409,7 @@ devices:
 
 `--device` takes the fully qualified name, `kind=name`:
 
-```console
+```console runnable
 $ docker run --rm --device lab.example/fuse=fuse alpine:3.22 sh -c 'echo $FUSE_DEVICE; ls -l /dev/fuse; exec 3<>/dev/fuse && echo opened'; docker run --rm --device lab.example/fuse=nope alpine:3.22 true
 /dev/fuse
 crw-rw-rw-    1 root     root       10, 229 Oct  5 18:13 /dev/fuse
@@ -457,7 +457,7 @@ func (c *cdiHandler) injectCDIDevices(s *specs.Spec, dev *deviceInstance) error 
 
 ### What the container keeps
 
-```console
+```console runnable
 $ id=$(docker run -d --name cdi1 --device lab.example/fuse=fuse alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.DeviceRequests}} {{json .HostConfig.Devices}}' cdi1; jq -c '[.process.env[] | select(startswith("FUSE"))], .linux.devices, .linux.resources.devices[-1]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 [{"Driver":"cdi","Count":0,"DeviceIDs":["lab.example/fuse=fuse"],"Capabilities":null,"Options":null}] []
 ["FUSE_DEVICE=/dev/fuse"]
@@ -468,7 +468,7 @@ $ id=$(docker run -d --name cdi1 --device lab.example/fuse=fuse alpine:3.22 slee
 - **`"Driver":"cdi"`**, **`"DeviceIDs":["lab.example/fuse=fuse"]`**: the container records the request as a **device request**, not under `Devices` (**`[]`**).
 - In `config.json`: **`FUSE_DEVICE=/dev/fuse`** in the process environment, the node in **`linux.devices`** (`fileMode` 438 is 0666), and the rule **`10:229 "rwm"`**.
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Env}}' cdi1; docker exec cdi1 sh -c 'env | grep -c FUSE; xargs -0 -n1 < /proc/1/environ | grep FUSE'
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 0
@@ -480,7 +480,7 @@ FUSE_DEVICE=/dev/fuse
 
 Since the request is stored, not the edits, the spec is read again at each start:
 
-```console
+```console runnable
 $ sed -i 's|FUSE_DEVICE=/dev/fuse|FUSE_DEVICE=/dev/fuse (v2)|' /etc/cdi/lab.yaml; sleep 1; docker exec cdi1 sh -c 'xargs -0 -n1 < /proc/1/environ | grep FUSE'; docker restart -t 0 cdi1 > /dev/null; docker exec cdi1 sh -c 'xargs -0 -n1 < /proc/1/environ | grep FUSE'
 FUSE_DEVICE=/dev/fuse
 FUSE_DEVICE=/dev/fuse (v2)
@@ -489,7 +489,7 @@ FUSE_DEVICE=/dev/fuse (v2)
 - **`FUSE_DEVICE=/dev/fuse`**: the running process kept its environment after the spec changed.
 - **`FUSE_DEVICE=/dev/fuse (v2)`**: after `docker restart`, the new spec applied.
 
-```console
+```console runnable
 $ docker stop -t 0 cdi1 > /dev/null; mv /etc/cdi/lab.yaml /root/lab/; sleep 1; docker start cdi1; mv /root/lab/lab.yaml /etc/cdi/; sleep 1; docker start cdi1
 Error response from daemon: CDI device injection failed: unresolvable CDI devices lab.example/fuse=fuse
 failed to start containers: cdi1
@@ -499,7 +499,7 @@ cdi1
 - **`unresolvable CDI devices lab.example/fuse=fuse`**, **`failed to start containers: cdi1`**: with the spec gone, the container cannot start.
 - **`cdi1`**: back again, and it starts.
 
-```console
+```console runnable
 $ cat /etc/cdi/broken.yaml; sleep 1; docker info 2>&1 | grep -i 'cdi:'; docker info -f '{{json .DiscoveredDevices}}'
 cdiVersion: "0.6.0"
 kind: broken
@@ -530,7 +530,7 @@ explain: "The name is kind=device, looked up in the spec files when the containe
 
 `--gpus` asks for GPUs: `--gpus all`, a number such as `--gpus 2`, or particular ones with `--gpus '"device=0,2"'`. The host needs the vendor's driver and, for NVIDIA, the **NVIDIA Container Toolkit**. On this node there is no GPU:
 
-```console
+```console runnable
 $ docker run --rm --gpus all alpine:3.22 true
 docker: Error response from daemon: failed to discover GPU vendor from CDI: no known GPU vendor found
 
@@ -539,7 +539,7 @@ Run 'docker run --help' for more information
 
 What the CLI stores for each form:
 
-```console
+```console runnable
 $ docker create --name g1 --gpus all alpine:3.22 true > /dev/null; docker create --name g2 --gpus 2 alpine:3.22 true > /dev/null; docker create --name g3 --gpus '"device=0,2"' alpine:3.22 true > /dev/null; docker create --name g4 --gpus 'count=1,capabilities=compute' alpine:3.22 true > /dev/null; for c in g1 g2 g3 g4; do docker inspect -f '{{.Name}} {{json .HostConfig.DeviceRequests}}' $c; done
 /g1 [{"Driver":"","Count":-1,"DeviceIDs":null,"Capabilities":[["gpu"]],"Options":{}}]
 /g2 [{"Driver":"","Count":2,"DeviceIDs":null,"Capabilities":[["gpu"]],"Options":{}}]
@@ -601,7 +601,7 @@ func (o *GpuOpts) Set(value string) error {
 			req.Options = ConvertKVStringsToMap(optFields)
 ```
 
-```console
+```console runnable
 $ docker start g2; docker run --rm --gpus 'count=1,device=0' alpine:3.22 true; docker rm -v g1 g2 g3 g4 > /dev/null
 Error response from daemon: failed to discover GPU vendor from CDI: no known GPU vendor found
 failed to start containers: g2
@@ -769,7 +769,7 @@ func (i *cdiDeviceInjector) normalizeDeviceID(deviceID string) string {
 
 A stand-in spec that claims the `amd.com/gpu` kind, with no GPU behind it, shows the mapping:
 
-```console
+```console runnable
 $ cat /etc/cdi/gpu-lab.yaml; sleep 1; docker run --rm --gpus 1 alpine:3.22 sh -c 'echo $GPU_LAB'; docker run --rm --gpus all alpine:3.22 true
 cdiVersion: "0.6.0"
 kind: amd.com/gpu
@@ -789,7 +789,7 @@ Run 'docker run --help' for more information
 
 On a host with an NVIDIA GPU and the toolkit, `docker run --rm --gpus all ubuntu nvidia-smi` lists the GPUs the container sees, and `--device nvidia.com/gpu=all` is the CDI way of asking for the same thing. Compose asks for GPUs under `deploy.resources.reservations.devices`, and Docker Desktop on Windows passes NVIDIA GPUs through WSL 2.
 
-```console
+```console runnable
 $ docker rm -f -v cdi1 > /dev/null; rm -rf /etc/cdi; sleep 1; docker info -f '{{json .DiscoveredDevices}}'
 null
 ```
@@ -800,7 +800,7 @@ null
 
 Ulimits are the kernel's per-process limits (`getrlimit(2)`), which `ulimit` shows in a shell: open files, processes, core dump size, locked memory. Each has a **soft** limit, which applies, and a **hard** limit, up to which a process may raise its soft one.
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'ulimit -n; ulimit -Hn; ulimit -c; ulimit -u'; grep -E 'open files|processes|core' /proc/$(pidof dockerd)/limits
 1048576
 1048576
@@ -814,7 +814,7 @@ Max open files            1048576              1048576              files
 - **`1048576`** open files, soft and hard; core dumps **`0`**; processes **`unlimited`**.
 - The same numbers as dockerd's own **`Max open files 1048576 1048576`**.
 
-```console
+```console runnable
 $ id=$(docker run -d --name plain alpine:3.22 sleep 1d); jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; for p in $(pidof containerd) $(docker inspect -f '{{.State.Pid}}' plain); do grep 'open files' /proc/$p/limits; done
 null
 Max open files            1048576              1048576              files
@@ -823,7 +823,7 @@ Max open files            1048576              1048576              files
 
 - **`null`**: Docker sets no rlimits in the spec, so the container inherits them from containerd and the shim: **`1048576`** for containerd and for the container's process.
 
-```console
+```console runnable
 $ docker run --rm --ulimit nofile=1024:2048 alpine:3.22 sh -c 'exec 2>&1; ulimit -n; ulimit -Hn; ulimit -n 2048 && echo raised to 2048; ulimit -n 4096'
 1024
 2048
@@ -835,7 +835,7 @@ sh: error setting limit: Operation not permitted
 - **`raised to 2048`**: up to the hard limit, a process raises its own soft limit.
 - **`error setting limit: Operation not permitted`** for 4096: past the hard limit takes `CAP_SYS_RESOURCE`, which containers do not have. Even root in the container stops here.
 
-```console
+```console runnable
 $ docker run --rm --ulimit nofile=4096:1024 alpine:3.22 true; docker run --rm --ulimit files=10 alpine:3.22 true; docker run --rm --ulimit nofile=64 alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'; docker run --rm --ulimit nofile=10 alpine:3.22 true
 invalid argument "nofile=4096:1024" for "--ulimit" flag: ulimit soft limit must be less than or equal to hard limit: 4096 > 1024
 
@@ -882,7 +882,7 @@ var ulimitNameMapping = map[string]int{
 - **`64`**, **`64`**: a single number sets both.
 - **`procReady not received`**: with only 10 open files, runc's own setup in the container fails. Limits apply from the very start of the container's init.
 
-```console
+```console runnable
 $ id=$(docker run -d --name lim --ulimit nofile=1024:2048 --ulimit core=-1 alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.Ulimits}}' lim; jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 [{"Name":"core","Hard":-1,"Soft":-1},{"Name":"nofile","Hard":2048,"Soft":1024}]
 [{"type":"RLIMIT_CORE","hard":18446744073709551615,"soft":18446744073709551615},{"type":"RLIMIT_NOFILE","hard":2048,"soft":1024}]
@@ -921,7 +921,7 @@ func withRlimits(daemon *Daemon, daemonCfg *dconfig.Config, c *container.Contain
 
 **`nproc` is not a per-container limit.** It counts every process and thread of the user ID, in all containers and on the host, which is why containers with the same `--user` affect each other:
 
-```console
+```console runnable
 $ docker run -d --name crowd --user 12345 alpine:3.22 sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1d & done; wait' > /dev/null; sleep 1; ps -u 12345 -o pid= | wc -l; docker run --rm --user 12345 --ulimit nproc=8 alpine:3.22 echo started; docker run --rm --user 12346 --ulimit nproc=8 alpine:3.22 echo started
 11
 exec /bin/echo: resource temporarily unavailable
@@ -938,7 +938,7 @@ To cap a container's processes, use `--pids-limit` from *Resource limits*, which
 
 The daemon's defaults come from `default-ulimits` in `/etc/docker/daemon.json`, the daemon's configuration file that [[engine-administration]] covers:
 
-```console
+```console runnable
 $ docker rm -f -v crowd lim plain > /dev/null; docker run -d --name before alpine:3.22 sleep 1d > /dev/null; jq '. + {"default-ulimits": {"nofile": {"Name": "nofile", "Soft": 4096, "Hard": 65536}}}' /etc/docker/daemon.json > /root/lab/d.json && cp /root/lab/d.json /etc/docker/daemon.json && rm /root/lab/d.json; cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -957,7 +957,7 @@ $ docker rm -f -v crowd lim plain > /dev/null; docker run -d --name before alpin
 }
 ```
 
-```console
+```console runnable
 $ sandbox-dockerd reload; sleep 1; docker run --rm alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'
 1048576
 1048576
@@ -984,7 +984,7 @@ $ sandbox-dockerd reload; sleep 1; docker run --rm alpine:3.22 sh -c 'ulimit -n;
 	} {
 ```
 
-```console
+```console runnable
 $ sandbox-dockerd restart > /dev/null 2>&1; docker run --rm alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'; docker run --rm --ulimit nofile=1024 alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'
 4096
 65536
@@ -1015,7 +1015,7 @@ func (daemon *Daemon) mergeUlimits(c *containertypes.HostConfig, daemonCfg *dcon
 }
 ```
 
-```console
+```console runnable
 $ docker ps -a --filter name=before --format '{{.Names}}: {{.Status}}'; docker start before > /dev/null; docker exec before sh -c 'ulimit -n'; docker inspect -f '{{json .HostConfig.Ulimits}}' before; jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' before)/config.json
 before: Exited (137) 2 seconds ago
 4096
@@ -1043,7 +1043,7 @@ func (daemon *Daemon) getInspectData(daemonCfg *config.Config, ctr *container.Co
 	daemon.mergeUlimits(&hostConfig, daemonCfg)
 ```
 
-```console
+```console runnable
 $ sandbox-dockerd config-reset > /dev/null 2>&1; cat /etc/docker/daemon.json; docker run --rm alpine:3.22 sh -c 'ulimit -n'; docker rm -f -v before > /dev/null
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1073,7 +1073,7 @@ explain: "--pids-limit counts per container, which is what you want."
 
 `--device-read-bps` and `--device-write-bps` throttle bytes per second; `--device-read-iops` and `--device-write-iops` throttle operations per second. All four take one block device, the disk that holds the data. On this node it is `/dev/vda`; `df` shows yours.
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=direct; docker run --rm --device-write-bps /dev/vda:2mb alpine:3.22 sh -c 'cat /sys/fs/cgroup/io.max; dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=direct'
 20+0 records in
 20+0 records out
@@ -1088,7 +1088,7 @@ $ docker run --rm alpine:3.22 dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=dir
 - **`254:0 rbps=max wbps=2097152 riops=max wiops=max`**: the container's `io.max`, `2mb` as 2097152 bytes per second for device 254:0, `/dev/vda`.
 - **`9.994153 seconds, 2.0MB/s`**: 20 MB at 2 MB/s.
 
-```console
+```console runnable
 $ docker run --rm --device-write-iops /dev/vda:50 alpine:3.22 sh -c 'cat /sys/fs/cgroup/io.max; dd if=/dev/zero of=/tmp/f bs=4k count=200 oflag=direct'; docker run --rm --device-write-bps /dev/nope:1mb alpine:3.22 true; docker run --rm --device-write-bps /dev/vda:fast alpine:3.22 true
 254:0 rbps=max wbps=max riops=max wiops=50
 200+0 records in
@@ -1110,7 +1110,7 @@ Run 'docker run --help' for more information
 The read twin throttles the same way, on `riops`. The file is written first and `sync`ed, then read
 back with `iflag=direct` so the reads really reach the disk:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'dd if=/dev/zero of=/tmp/f bs=1M count=20 oflag=direct 2>/dev/null; sync; dd if=/tmp/f of=/dev/null bs=4k count=200 iflag=direct'
 200+0 records in
 200+0 records out
@@ -1130,7 +1130,7 @@ have a byte limit, an operation limit, both, or neither.
 *Resource limits* showed it failing on this node. Its per-device form, `--blkio-weight-device`,
 fails *differently*, and the difference matters more than either flag:
 
-```console
+```console runnable
 $ docker run --rm --blkio-weight 500 alpine:3.22 true; echo "exit=$?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error setting cgroup config for procHooks process: openat2 /sys/fs/cgroup/docker/<id>/io.weight: no such file or directory
 exit=127
@@ -1145,7 +1145,7 @@ exit **0**, and writes nothing at all: `io.max` is empty and there is no `io.wei
 limit you asked for, did not get, and were not told about - harder to find than the one that fails
 loudly. The CLI still checks the value's shape before the daemon sees it:
 
-```console
+```console runnable
 $ docker run --rm --blkio-weight-device /dev/vda:9999 alpine:3.22 true
 invalid argument "/dev/vda:9999" for "--blkio-weight-device" flag: invalid weight for device: /dev/vda:9999
 $ docker run --rm --blkio-weight-device /dev/nope:500 alpine:3.22 true
@@ -1157,7 +1157,7 @@ The range check is the CLI's, the missing device is the daemon's - the same spli
 
 ## What docker update changes
 
-```console
+```console runnable
 $ docker update --help | sed -n '/Options:/,$p'
 Options:
       --blkio-weight uint16        Block IO (relative weight), between 10
@@ -1186,7 +1186,7 @@ Options:
 
 `docker update` changes CPU, memory and process limits, the block I/O weight, and the restart policy of a running container, with no restart:
 
-```console
+```console runnable
 $ docker run -d --name app alpine:3.22 sleep 1d > /dev/null; docker update --pids-limit 50 --cpus 0.5 app; docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.NanoCpus}}' app; docker update --ulimit nofile=10 app; docker update --device /dev/fuse app
 app
 50 500000000

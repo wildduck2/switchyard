@@ -61,7 +61,7 @@ The swarm cluster lesson in [[swarm-fundamentals]] read a node's certificate fro
 
 A fresh swarm: node1 is the manager, node2 and node3 are workers. `openssl s_client` connects to node1's port 2377 the way a new node does, with no certificate of its own:
 
-```console
+```console runnable
 $ openssl s_client -connect node1:2377 -alpn h2 </dev/null 2>/dev/null | grep -E '^ [0-9] s:|^   [iav]:|^Acceptable|^CN=|^New,|^ALPN|^Verify return'
  0 s:O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-manager, CN=yt5znk4mksorl61vf65ph78zs
    i:CN=swarm-ca
@@ -86,7 +86,7 @@ Verify return code: 21 (unable to verify the first certificate)
 
 With the swarm's root certificate as the trust anchor, then with TLS 1.2 forced:
 
-```console
+```console runnable
 $ openssl s_client -connect node1:2377 -alpn h2 -CAfile /var/lib/docker/swarm/certificates/swarm-root-ca.crt </dev/null 2>/dev/null | grep '^Verify return'; openssl s_client -connect node1:2377 -tls1_2 -CAfile /var/lib/docker/swarm/certificates/swarm-root-ca.crt </dev/null 2>/dev/null | grep -E '^New,|^Verify return'
 Verify return code: 0 (ok)
 New, TLSv1.2, Cipher is ECDHE-ECDSA-AES128-GCM-SHA256
@@ -98,7 +98,7 @@ New, TLSv1.2, Cipher is ECDHE-ECDSA-AES128-GCM-SHA256
 
 Anything older is refused:
 
-```console
+```console runnable
 $ openssl s_client -connect node1:2377 -max_protocol TLSv1.1 -cipher 'DEFAULT@SECLEVEL=0' </dev/null 2>&1 | grep -E 'error|^New,'
 283DD3B9FFFF0000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:918:SSL alert number 70
 New, (NONE), Cipher is (NONE)
@@ -207,7 +207,7 @@ func authorizeOrg(certSubj pkix.Name, org string, blacklistedCerts map[string]*a
 
 Which node listens on 2377, and the role in each node's certificate:
 
-```console
+```console runnable
 $ for n in node1 node2 node3; do echo "$n $(ssh -n $n "ss -ltn | grep -c ':2377 '") $(ssh -n $n openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject)"; done
 node1 1 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-manager, CN=yt5znk4mksorl61vf65ph78zs
 node2 0 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-worker, CN=5rxle7ildc6ij85c0bfr25lrg
@@ -219,7 +219,7 @@ node3 0 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-worker, CN=xyzw9ye9pcbh9pp
 
 A worker's own engine will not act on the swarm:
 
-```console
+```console runnable
 $ ssh -n node2 docker node ls; ssh -n node2 docker service create -d --name x nginx:alpine; ssh -n node2 docker swarm join-token worker
 Error response from daemon: This node is not a swarm manager. Worker nodes can't be used to view or modify cluster state. Please run this command on a manager node or promote the current node to a manager.
 Error response from daemon: This node is not a swarm manager. Worker nodes can't be used to view or modify cluster state. Please run this command on a manager node or promote the current node to a manager.
@@ -230,7 +230,7 @@ Error response from daemon: This node is not a swarm manager. Worker nodes can't
 
 The role lives in the certificate, so changing a role means a new certificate. Promote node2, and wait until its certificate file says `manager`:
 
-```console
+```console runnable
 $ docker node promote node2; for i in $(seq 60); do ssh -n node2 openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject | grep -q manager && break; sleep 1; done; echo "after $i s"; ssh -n node2 "openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject -ext subjectAltName; ss -ltn | grep ':2377 '; ls /var/lib/docker/swarm/certificates"
 Node node2 promoted to a manager in the swarm.
 after 2 s
@@ -251,7 +251,7 @@ swarm-root-ca.crt
 
 And back:
 
-```console
+```console runnable
 $ docker node demote node2; for i in $(seq 60); do ssh -n node2 openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject | grep -q worker && break; sleep 1; done; echo "after $i s"; ssh -n node2 "openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject -ext subjectAltName; ss -ltn | grep -c ':2377 '; ls /var/lib/docker/swarm/certificates"
 Manager node2 demoted in the swarm.
 after 2 s
@@ -271,7 +271,7 @@ swarm-root-ca.crt
 
 Port 7946 carries the nodes' gossip: who is alive, and the table of every endpoint on each overlay network, with service names and addresses. Capture it on node1 while a global service called `gossipmarker` starts on a new overlay, `markernet`, on all three nodes (the capture runs `tcpdump -i eth0 -U -w /root/g.pcap 'port 7946'` in the background, from just before this command to just after it):
 
-```console
+```console runnable
 $ docker service create -d -q --name gossipmarker --network markernet --mode global busybox sleep 1d >/dev/null; sleep 12; docker network inspect --verbose -f '{{range $k, $v := .Services}}{{$k}} {{len $v.Tasks}} tasks{{end}}' markernet
 gossipmarker 3 tasks
 ```
@@ -280,7 +280,7 @@ gossipmarker 3 tasks
 
 What crossed the wire in those 14 or so seconds:
 
-```console
+```console runnable
 $ tcpdump -r /root/g.pcap -nn 2>/dev/null | wc -l; tcpdump -r /root/g.pcap -nn -A 2>/dev/null | grep -c gossipmarker; tcpdump -r /root/g.pcap -nn 2>/dev/null | awk '{print $4, $5, $6, $7}' | sort | uniq -c | sort -rn | head -6
 94
 0
@@ -295,7 +295,7 @@ $ tcpdump -r /root/g.pcap -nn 2>/dev/null | wc -l; tcpdump -r /root/g.pcap -nn -
 
 One packet in full:
 
-```console
+```console runnable
 $ tcpdump -r /root/g.pcap -nn -X -c 1 udp 2>/dev/null | head -5
 22:25:43.733878 IP 172.19.0.3.7946 > 172.19.0.4.7946: UDP, length 110
 	0x0000:  4500 008a 23e6 4000 4011 be4f ac13 0003  E...#.@.@..O....
@@ -384,7 +384,7 @@ A token is `SWMTKN-1-<digest>-<secret>`. The docs: "When a node joins the swarm,
 
 The first check is the joining node's. On a new swarm, take the worker token, change the last character of its digest part, and join node3 with it:
 
-```console
+```console runnable
 $ t=$(docker swarm join-token -q worker); d=$(echo $t | cut -d- -f3); case $d in *0) b=${d%?}1;; *) b=${d%?}0;; esac; bad=$(echo $t | sed "s/$d/$b/"); ssh -n node3 docker swarm leave; ssh -n node3 docker swarm join --token $bad node1:2377
 Node left the swarm.
 Error response from daemon: remote CA does not match fingerprint. Expected: 940cb5101b7cc8d2a63d2c40c350f18a1028a9dbeda9a63f6bfdbeee0b2f3f08
@@ -452,7 +452,7 @@ The second check is the manager's (from the source, swarmkit `ca/server.go`, in 
 
 Join node3 again, this time with the manager token, and look around from it (the capture removed node3's old, down entry first):
 
-```console
+```console runnable
 $ ssh -n node3 docker swarm join --token $(docker swarm join-token -q manager) node1:2377; ssh -n node3 "docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'; docker secret ls --format '{{.Name}}'; ls /var/lib/docker/swarm/raft"
 This node joined a swarm as a manager.
 node1 Leader
@@ -474,7 +474,7 @@ A leaked worker token is less, but not nothing: the new worker gets tasks, and w
 
 The response: find the manager you did not add, demote it, remove it, and change the token it used:
 
-```console
+```console runnable
 $ docker node ls -f role=manager --format '{{.ID}} {{.Hostname}} {{.ManagerStatus}}'; docker node demote node3; for i in $(seq 30); do [ "$(docker node inspect -f '{{.ManagerStatus}}' node3)" = '<nil>' ] && break; sleep 1; done; docker node rm --force node3; docker swarm join-token --rotate manager | head -1; docker node ls --format '{{.Hostname}} {{.Status}}'
 nvgzkihmzvw2hom1th2q4j4vc node1 Leader
 7p9b4wkao0h8gi40961sjgg6y node3 Reachable
@@ -493,7 +493,7 @@ node2 Ready
 
 What node3 thinks of it, 25 seconds later:
 
-```console
+```console runnable
 $ ssh -n node3 "docker info -f '{{.Swarm.LocalNodeState}} {{.Swarm.NodeID}}'; ls /var/lib/docker/swarm; find /var/lib/docker/swarm/raft -type f"
 active 7p9b4wkao0h8gi40961sjgg6y
 certificates
@@ -548,7 +548,7 @@ An honest node cleans up after itself. An intruder's machine does what its owner
 
 And its log (6794 is the length of node3's log just before the removal, taken by the capture; `sed` keeps the time and the error):
 
-```console
+```console runnable
 $ ssh -n node3 "tail -n +6794 /var/log/dockerd.log | grep 'session failed' | tail -2" | sed 's/.*time="\([^.]*\).*error="\(.*\)" module.*/\1 \2/'
 2026-10-05T22:31:49 rpc error: code = PermissionDenied desc = Permission denied: unauthorized peer role: rpc error: code = PermissionDenied desc = Permission denied: node 7p9b4wkao0h8gi40961sjgg6y was removed from swarm
 2026-10-05T22:31:51 rpc error: code = PermissionDenied desc = Permission denied: unauthorized peer role: rpc error: code = PermissionDenied desc = Permission denied: node 7p9b4wkao0h8gi40961sjgg6y was removed from swarm
@@ -592,7 +592,7 @@ explain: The removal puts the node ID on the cluster's blacklist. The node is re
 
 Node certificates last 90 days unless the swarm says otherwise. On a new swarm, try half an hour, then 30 days:
 
-```console
+```console runnable
 $ docker swarm update --cert-expiry 30m; docker swarm update --cert-expiry 720h; docker info -f '{{.Swarm.Cluster.Spec.CAConfig.NodeCertExpiry}}'; date -u; openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -enddate
 Error response from daemon: rpc error: code = InvalidArgument desc = minimum certificate expiry time is: 1h0m0s
 Swarm updated.
@@ -607,7 +607,7 @@ notAfter=Jan  3 22:42:00 2027 GMT
 
 `docker swarm ca` has a `--cert-expiry` flag too, and prints the current root:
 
-```console
+```console runnable
 $ docker swarm ca --cert-expiry 720h; docker swarm ca | head -2; docker swarm ca > old-root.pem; openssl x509 -in old-root.pem -noout -subject -enddate -ext subjectKeyIdentifier
 `--cert-expiry` flag requires the `--rotate` flag to update the CA
 -----BEGIN CERTIFICATE-----
@@ -647,7 +647,7 @@ If a manager or the CA key may have leaked, replace the root. The docs list what
 
 To watch the middle of it, keep one node from finishing: save both join tokens, and stop node3's engine (`sandbox-dockerd stop` is this lab's way; on a host it would be `systemctl stop docker`):
 
-```console
+```console runnable
 $ docker swarm join-token -q worker > old-worker; docker swarm join-token -q manager > old-manager; ssh -n node3 sandbox-dockerd stop; for i in $(seq 60); do [ "$(docker node inspect -f '{{.Status.State}}' node3)" = down ] && break; sleep 1; done; docker node ls --format '{{.Hostname}} {{.Status}} {{.TLSStatus}}'
 node1 Ready Ready
 node2 Ready Ready
@@ -658,7 +658,7 @@ node3 Down Ready
 
 Start the rotation in the background, and look 10 seconds in:
 
-```console
+```console runnable
 $ docker swarm ca --rotate > rot.txt 2>&1 & echo $! > rot.pid; sleep 10; docker node ls --format '{{.Hostname}} {{.Status}} {{.TLSStatus}}'; docker info -f '{{.Swarm.Cluster.RootRotationInProgress}}'; tail -n 3 rot.txt
 node1 Ready Ready
 node2 Ready Ready
@@ -723,7 +723,7 @@ func IssuerFromAPIRootCA(rootCA *api.RootCA) (*IssuerInfo, error) {
 
 node2's certificate file, split into its certificates:
 
-```console
+```console runnable
 $ ssh -n node2 cat /var/lib/docker/swarm/certificates/swarm-node.crt > n2.crt; grep -c 'BEGIN CERT' n2.crt; awk '/BEGIN/{n++} {print > ("c" n ".pem")}' n2.crt; for f in c1.pem c2.pem; do echo "$f:"; openssl x509 -in $f -noout -subject -issuer -enddate -ext subjectKeyIdentifier,authorityKeyIdentifier; done
 2
 c1.pem:
@@ -749,7 +749,7 @@ X509v3 Subject Key Identifier:
 
 Subject and issuer are both `CN=swarm-ca`, so `openssl verify` takes `c2.pem` for a self-signed certificate and stops. A short Python script with the `cryptography` package checks each signature directly instead:
 
-```console
+```console runnable
 $ cat issued.py; python3 issued.py c1.pem old-root.pem c2.pem; python3 issued.py c2.pem old-root.pem c2.pem
 import sys
 from cryptography import x509
@@ -778,7 +778,7 @@ A node that still trusts only the old root can follow node2's chain: `c1` → `c
 
 Start node3's engine again, and wait for the `docker swarm ca --rotate` process to end:
 
-```console
+```console runnable
 $ ssh -n node3 sandbox-dockerd start; while kill -0 $(cat rot.pid) 2>/dev/null; do sleep 1; done; wc -l < rot.txt; uniq -c rot.txt | head -20
 88
       1 desired root digest:
@@ -846,7 +846,7 @@ func updateProgress(progressOut progress.Output, desiredTLSInfo swarm.TLSInfo, n
 
 The end of the output, the root, and the nodes:
 
-```console
+```console runnable
 $ tail -n 4 rot.txt; docker swarm ca | openssl x509 -noout -subject -enddate -ext subjectKeyIdentifier; docker node ls --format '{{.Hostname}} {{.Status}} {{.TLSStatus}}'
 Af8EBTADAQH/MB0GA1UdDgQWBBSPBWxFpXwMmWMYhtkyFfM4E5KE3TAKBggqhkjO
 PQQDAgNHADBEAiBlOESCIhYnpaWJ46ZNhrhNi9ue7Dhqgyhoi8OcVwnRWAIgWh3c
@@ -868,7 +868,7 @@ node3 Ready Ready
 
 node2's certificate now:
 
-```console
+```console runnable
 $ ssh -n node2 cat /var/lib/docker/swarm/certificates/swarm-node.crt > n2.crt; grep -c 'BEGIN CERT' n2.crt; openssl x509 -in n2.crt -noout -subject -issuer -startdate -enddate -ext authorityKeyIdentifier
 2
 subject=O=3qr12a46qwpedrr8ux4msh8ok, OU=swarm-worker, CN=w267c46ks4pbj55gdjjgq13mq
@@ -885,7 +885,7 @@ X509v3 Authority Key Identifier:
 
 The new root against the old:
 
-```console
+```console runnable
 $ docker swarm ca > new-root.pem; python3 issued.py new-root.pem new-root.pem old-root.pem; python3 issued.py c2.pem new-root.pem; openssl x509 -in new-root.pem -noout -pubkey | sha256sum; openssl x509 -in c2.pem -noout -pubkey | sha256sum
 new-root.pem is signed by new-root.pem
 new-root.pem is not signed by old-root.pem - InvalidSignature
@@ -900,7 +900,7 @@ b6f128740e86167447ef6fa1e55c4935aa0f0709e3daa1e5e9ba9197156aed05  -
 
 The join tokens:
 
-```console
+```console runnable
 $ for r in worker manager; do o=$(cat old-$r); n=$(docker swarm join-token -q $r); [ $(echo $o | cut -d- -f3) = $(echo $n | cut -d- -f3) ] && d=same || d=changed; [ $(echo $o | cut -d- -f4) = $(echo $n | cut -d- -f4) ] && s=same || s=changed; echo "$r: digest $d, secret $s"; done
 worker: digest changed, secret changed
 manager: digest changed, secret changed
@@ -928,7 +928,7 @@ From the source (swarmkit `ca/reconciler.go`, `finishRootRotation`):
 
 And a node trying an old token:
 
-```console
+```console runnable
 $ ssh -n node3 docker swarm leave; ssh -n node3 docker swarm join --token $(cat old-worker) node1:2377; ssh -n node3 docker swarm join --token $(docker swarm join-token -q worker) node1:2377
 Node left the swarm.
 Error response from daemon: remote CA does not match fingerprint. Expected: bd15f996404d8e0c98cb6be448db69e6235436679f42afb30cb8624cfaea0fcc
@@ -974,7 +974,7 @@ func updateSwarmSpec(spec *swarm.Spec, flags *pflag.FlagSet, opts caOptions) {
 
 `--ca-cert` and `--ca-key` rotate to a root you made, for instance one kept offline with your other CAs. Make a key and a 30-day root with OpenSSL:
 
-```console
+```console runnable
 $ openssl ecparam -name prime256v1 -genkey -noout -out ca.key; openssl req -x509 -new -key ca.key -subj /CN=lab-root-ca -days 30 -out short.crt; openssl x509 -in short.crt -noout -subject -enddate -ext basicConstraints,keyUsage
 subject=CN=lab-root-ca
 notAfter=Nov  4 22:42:30 2026 GMT
@@ -988,7 +988,7 @@ X509v3 Basic Constraints: critical
 
 Four tries, each wrong in a different way:
 
-```console
+```console runnable
 $ docker swarm ca --rotate --ca-cert short.crt; docker swarm ca --ca-cert short.crt --ca-key ca.key; docker swarm ca --rotate --ca-key ca.key; docker swarm ca --rotate --ca-cert short.crt --ca-key ca.key
 the --ca-cert flag requires that a --ca-key flag and/or --external-ca flag be provided as well
 `--ca-cert` flag requires the `--rotate` flag to update the CA
@@ -1035,7 +1035,7 @@ The managers' (from the source, swarmkit `manager/controlapi/ca_rotation.go`, `v
 
 A certificate and a key that do not belong together:
 
-```console
+```console runnable
 $ openssl ecparam -name prime256v1 -genkey -noout -out other.key; openssl req -x509 -new -key other.key -subj /CN=other-ca -days 3650 -out other.crt; docker swarm ca --rotate --ca-cert other.crt --ca-key ca.key
 Error response from daemon: rpc error: code = InvalidArgument desc = certificate key mismatch
 ```
@@ -1045,7 +1045,7 @@ Error response from daemon: rpc error: code = InvalidArgument desc = certificate
 
 Now a 10-year root with the same key, and a rotation that does not wait (`-d`). node3 had left and joined again at the end of the last section, so the swarm still lists its old entry:
 
-```console
+```console runnable
 $ openssl req -x509 -new -key ca.key -subj /CN=lab-root-ca -days 3650 -out ca.crt; docker swarm ca --rotate -d --ca-cert ca.crt --ca-key ca.key; sleep 20; docker node ls --format '{{.ID}} {{.Hostname}} {{.Status}} {{.TLSStatus}}'; docker info -f '{{.Swarm.Cluster.RootRotationInProgress}}'
 3zze0db9wt195cy5p55zrt1t8 node1 Ready Ready
 w267c46ks4pbj55gdjjgq13mq node2 Ready Ready
@@ -1106,7 +1106,7 @@ explain: The rotation finishes only when every registered node has a certificate
 
 Remove the down entry, and run the same rotation again, this time waiting:
 
-```console
+```console runnable
 $ docker node rm $(docker node ls --format '{{.ID}} {{.Status}}' | awk '$2 == "Down" {print $1}'); docker swarm ca --rotate -q --ca-cert ca.crt --ca-key ca.key; echo "exit $?"; docker swarm ca | diff - ca.crt && echo 'the root is ca.crt'
 mqk8vc5zdn5pggrpxbk9al9sl
 exit 0
@@ -1120,7 +1120,7 @@ the root is ca.crt
 
 Every node's certificate now:
 
-```console
+```console runnable
 $ for n in node1 node2 node3; do echo "$n $(ssh -n $n openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -issuer -enddate | tr '\n' ' ')"; done; docker info -f '{{json .Swarm.Cluster.Spec.CAConfig}}'
 node1 issuer=CN=lab-root-ca notAfter=Nov  4 22:43:00 2026 GMT
 node2 issuer=CN=lab-root-ca notAfter=Nov  4 22:43:00 2026 GMT
@@ -1153,7 +1153,7 @@ The managers strip them before answering (from the source, swarmkit `manager/con
 
 A new certificate on the same key is refused:
 
-```console
+```console runnable
 $ openssl req -x509 -new -key ca.key -subj /CN=lab-root-ca-2 -days 3650 -out same-key.crt; docker swarm ca --rotate --ca-cert same-key.crt --ca-key ca.key
 Error response from daemon: rpc error: code = InvalidArgument desc = Cannot update to a cert with an identical key
 ```
@@ -1197,7 +1197,7 @@ The managers' order of checks, once a certificate is given (from the source, the
 
 An external CA, a CFSSL server that signs node certificates so the key never sits in the swarm:
 
-```console
+```console runnable
 $ docker swarm ca --rotate --external-ca protocol=cfssl,url=https://127.0.0.1:8888; docker swarm ca --rotate --ca-cert other.crt --external-ca protocol=cfssl,url=https://127.0.0.1:8888
 rotating to an external CA requires the `--ca-cert` flag to specify the external CA's cert - to add an external CA with the current root CA certificate, use the `update` command instead
 Error response from daemon: rpc error: code = InvalidArgument desc = there must be at least one valid, reachable external CA corresponding to the desired CA certificate
@@ -1208,7 +1208,7 @@ Error response from daemon: rpc error: code = InvalidArgument desc = there must 
 
 Back to a root the swarm makes:
 
-```console
+```console runnable
 $ docker swarm ca --rotate -q; docker swarm ca | openssl x509 -noout -subject; docker info -f '{{json .Swarm.Cluster.Spec.CAConfig}}'
 subject=CN=swarm-ca
 {"NodeCertExpiry":2592000000000000,"ForceRotate":2}

@@ -1,4 +1,4 @@
-import { Loader2Icon, WrenchIcon } from "lucide-react"
+import { WrenchIcon } from "lucide-react"
 import { useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -70,8 +70,7 @@ export function Practical({ exam, examId }: { exam: Exam; examId: string }) {
         </div>
         {!started && (
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={start} disabled={!ready || busy}>
-              {busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
+            <Button onClick={start} disabled={!ready} loading={busy} icon={<WrenchIcon />}>
               Reset the sandbox and start
             </Button>
             {busy && <span className="text-sm text-muted-foreground tabular-nums">{clock(now - since)}</span>}

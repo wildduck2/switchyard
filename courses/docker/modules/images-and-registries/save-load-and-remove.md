@@ -44,7 +44,7 @@ Sometimes there is no registry in reach: an offline machine, a customer's networ
 
 `docker save` "produces a tarred repository to the standard output stream. Contains all parent layers, and all tags + versions, or specified `repo:tag`, for each argument provided" (from the docs). With `-o` (`--output`) it writes to a file instead.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker save alpine:3.22 -o alpine.tar && tar -tf alpine.tar | grep -v '^blobs/sha256/.'; tar -tf alpine.tar | grep -c '^blobs/sha256/.'
 blobs/
 blobs/sha256/
@@ -56,7 +56,7 @@ oci-layout
 
 The archive is an **OCI image layout**: three files and a `blobs/sha256/` folder that holds 8 blobs, each named by its digest. Here is each blob, with its size and the `mediaType` field when the blob is JSON that has one:
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker save alpine:3.22 -o alpine.tar && mkdir x && tar -xf alpine.tar -C x && for f in x/blobs/sha256/*; do t=$(jq -r '.mediaType // "(no mediaType)"' $f 2>/dev/null) || t='(not JSON)'; echo "$(basename $f | cut -c1-12) $(stat -c %s $f) $t"; done
 16fc4f52163f 4123084 (not JSON)
 237cf59f8e65 80407 (no mediaType)
@@ -68,7 +68,7 @@ $ cd /root/lab/sv && docker save alpine:3.22 -o alpine.tar && mkdir x && tar -xf
 e09dd31eab4f 627 (no mediaType)
 ```
 
-```console
+```console runnable
 $ cd /root/lab/sv && jq -c '.manifests[] | {digest: .digest[7:19], platform: "\(.platform.os)/\(.platform.architecture)", type: .annotations["vnd.docker.reference.type"]}' x/blobs/sha256/5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 {"digest":"3e9b4b680bfc","platform":"linux/amd64","type":null}
 {"digest":"136a7e91b81e","platform":"unknown/unknown","type":"attestation-manifest"}
@@ -90,7 +90,7 @@ $ cd /root/lab/sv && jq -c '.manifests[] | {digest: .digest[7:19], platform: "\(
 
 The `9218`-byte blob, `5291449c3df7`, is the image index: the image ID. It lists 16 manifests: 8 platforms, each followed by its attestation manifest (`unknown/unknown`, type `attestation-manifest`). Only 3 of those 16 are in the archive. `docker save` writes what the store **has**, and this store has one platform:
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker image ls --tree alpine:3.22
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22             5291449c3df7       13.4MB         4.21MB
@@ -119,7 +119,7 @@ alpine:3.22             5291449c3df7       13.4MB         4.21MB
 
 What the two attestation layers are:
 
-```console
+```console runnable
 $ cd /root/lab/sv && jq -c '{config: .config.digest[7:19], configType: .config.mediaType}, (.layers[] | {digest: .digest[7:19], size, mediaType, predicate: .annotations["in-toto.io/predicate-type"]})' x/blobs/sha256/5c31d531*
 {"config":"979cef6b79af","configType":"application/vnd.oci.image.config.v1+json"}
 {"digest":"237cf59f8e65","size":80407,"mediaType":"application/vnd.in-toto+json","predicate":"https://spdx.dev/Document"}
@@ -133,7 +133,7 @@ Both came with the pull, and both stay with the image in the file (*Image proven
 
 ### index.json, manifest.json, oci-layout
 
-```console
+```console runnable
 $ cd /root/lab/sv && tar -xOf alpine.tar index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], size, annotations}'
 {"mediaType":"application/vnd.oci.image.index.v1+json","digest":"sha256:5291449c3df7","size":9218,"annotations":{"containerd.io/distribution.source.docker.io":"library/alpine","io.containerd.image.name":"docker.io/library/alpine:3.22","org.opencontainers.image.ref.name":"3.22"}}
 ```
@@ -144,7 +144,7 @@ $ cd /root/lab/sv && tar -xOf alpine.tar index.json | jq -c '.manifests[] | {med
 - **`org.opencontainers.image.ref.name`**: `3.22`, the tag, the annotation the OCI image layout uses for names.
 - **`containerd.io/distribution.source.docker.io`**: `library/alpine`, the repository the content came from.
 
-```console
+```console runnable
 $ cd /root/lab/sv && tar -xOf alpine.tar manifest.json | jq -c '.[] | {Config: .Config[0:25], RepoTags, Layers: [.Layers[] | .[0:25]]}'; tar -xOf alpine.tar oci-layout; echo
 {"Config":"blobs/sha256/e09dd31eab4f","RepoTags":["alpine:3.22"],"Layers":["blobs/sha256/16fc4f52163f"]}
 {"imageLayoutVersion":"1.0.0"}
@@ -155,7 +155,7 @@ $ cd /root/lab/sv && tar -xOf alpine.tar manifest.json | jq -c '.[] | {Config: .
 
 ### Compressed
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker save alpine:3.22 | gzip > alpine.tar.gz && ls -l alpine.tar alpine.tar.gz | awk '{print $5, $NF}'
 4232192 alpine.tar
 4129951 alpine.tar.gz
@@ -167,7 +167,7 @@ $ cd /root/lab/sv && docker save alpine:3.22 | gzip > alpine.tar.gz && ls -l alp
 
 `docker load` will "load an image or repository from a tar archive (even if compressed with gzip, bzip2, xz or zstd) from a file or STDIN. It restores both images and tags" (from the docs).
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker rmi alpine:3.22 && docker load -i alpine.tar.gz && docker image ls alpine:3.22
 Untagged: alpine:3.22
 Deleted: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
@@ -178,7 +178,7 @@ alpine:3.22   5291449c3df7       13.4MB         4.21MB
 
 `docker rmi` deletes `alpine:3.22` from the store. `docker load -i` (`--input`) reads the gzip file without being told it is compressed, and prints `Loaded image: alpine:3.22`. The ID is `5291449c3df7` again: same content, same digest.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker load < alpine.tar
 Loaded image: alpine:3.22
 ```
@@ -187,21 +187,21 @@ Without `-i`, `docker load` reads the archive from standard input.
 
 ### By ID, by repository, several at once
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker save $(docker image inspect -f '{{.Id}}' alpine:3.22) -o byid.tar && tar -xOf byid.tar manifest.json | jq -c '.[].RepoTags'
 null
 ```
 
 Saved **by ID**, the archive has no names: `RepoTags` is `null`.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker save $(docker image inspect -f '{{.Id}}' alpine:3.22) -o byid.tar && docker load -i byid.tar
 Loaded image ID: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 ```
 
 And `docker load` says `Loaded image ID:`, not `Loaded image:`. Load an archive saved by ID somewhere else, and the image arrives with no name: tag it yourself.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker tag alpine:3.22 learn/a:1 && docker tag alpine:3.22 learn/a:2 && docker save learn/a -o repo.tar && tar -xOf repo.tar manifest.json | jq -c '.[].RepoTags'; tar -xOf repo.tar index.json | jq -r '.manifests[].annotations["io.containerd.image.name"]'
 ["learn/a:1","learn/a:2"]
 docker.io/learn/a:1
@@ -210,7 +210,7 @@ docker.io/learn/a:2
 
 Saved by **repository** (`learn/a`, no tag), the archive holds every tag of it: `learn/a:1` and `learn/a:2`, both in `manifest.json` and as two entries in `index.json`.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker rmi learn/a:1 learn/a:2 >/dev/null && docker load -q -i repo.tar
 Loaded image: learn/a:1
 Loaded image: learn/a:2
@@ -218,7 +218,7 @@ Loaded image: learn/a:2
 
 `-q` (`--quiet`) "suppress the load output" (from the docs): the progress output. The `Loaded image` lines are still printed, one per tag.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker tag alpine:3.22 learn/a:1 && docker tag busybox learn/b:1 && docker save learn/a:1 learn/b:1 -o two.tar && docker rmi learn/a:1 learn/b:1 && docker load -i two.tar
 Untagged: learn/a:1
 Untagged: learn/b:1
@@ -232,7 +232,7 @@ Several images in one archive: list them all after `docker save`. `docker load` 
 
 "By default, `docker save` saves all platform variants that are present in the daemon's image store. Use the `--platform` option to specify which platform variant of the image to save. An error is produced if the given platform is not present in the local image store" (from the docs).
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker save --platform linux/amd64 alpine:3.22 -o amd.tar; echo "exit $?"
 Error response from daemon: no suitable export target found: image with reference alpine:3.22 was found but does not provide the specified platform (linux/amd64)
 exit 1
@@ -240,7 +240,7 @@ exit 1
 
 `linux/amd64` is in alpine's index, but not in this store: `does not provide the specified platform`, exit 1.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker save --platform linux/arm64 alpine:3.22 -o arm.tar && tar -tf arm.tar | grep '^blobs/sha256/.' | cut -c1-25; tar -xOf arm.tar index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], size}'
 blobs/sha256/16fc4f52163f
 blobs/sha256/237cf59f8e65
@@ -255,7 +255,7 @@ blobs/sha256/e09dd31eab4f
 
 With `--platform linux/arm64`: 7 blobs, not 8. The index `5291449c3df7` is gone, and `index.json` lists the arm64 image manifest and its attestation manifest directly. Unlike `docker push --platform` (*Tagging and pushing to a registry*), the attestation is kept.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker load --platform linux/amd64 -i alpine.tar; echo "exit $?"
 requested platform(s) ([linux/amd64]) found, but some content is missing: NotFound: content digest sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764: not found
 exit 1
@@ -265,7 +265,7 @@ exit 1
 
 ### export is not save
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker run --rm alpine:3.22 true && docker export $(docker create alpine:3.22) -o rootfs.tar && ls -l rootfs.tar | awk '{print $5, $NF}' && tar -tf rootfs.tar | head -5 && docker load -i rootfs.tar; docker container prune -f >/dev/null
 8825856 rootfs.tar
 .dockerenv
@@ -327,14 +327,14 @@ pattern: '^docker (image )?save alpine:3\.22 \| gzip( -[0-9])? > alpine\.tar\.gz
 
 "If an image has multiple tags, using this command with the tag as a parameter only removes the tag. If the tag is the only one for the image, both the image and the tag are removed. This does not remove images from a registry. You cannot remove an image of a running container unless you use the `-f` option" (from the docs, *docker image rm*).
 
-```console
+```console runnable
 $ docker tag alpine:3.22 learn/base:1 && docker rmi learn/base:1
 Untagged: learn/base:1
 ```
 
 `learn/base:1` is a second name for alpine's image. Removing it prints only `Untagged`: the image still has `alpine:3.22`.
 
-```console
+```console runnable
 $ docker tag alpine:3.22 learn/base:1 && docker rmi $(docker image inspect -f '{{.Id}}' alpine:3.22 | cut -c8-19)
 Error response from daemon: conflict: unable to delete 5291449c3df7 (must be forced) - image is referenced in multiple repositories
 ```
@@ -359,7 +359,7 @@ const (
 
 A running container is a **hard** conflict. A second name and a stopped container are **soft** ones: `-f` (`--force`) overrides those.
 
-```console
+```console runnable
 $ ID=$(docker image inspect -f '{{.Id}}' learn/holdme:1); echo $ID | cut -c1-19; docker rmi learn/holdme:1; echo "exit $?"; docker image inspect -f '{{.Id}} {{json .RepoTags}}' $ID | cut -c1-19,72-; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -E '^(alpine|busybox|registry):'; docker ps --format '{{.Names}} {{.Image}}'
 sha256:e427d03c013c
 Error response from daemon: conflict: unable to delete learn/holdme:1 (must be forced) - container 94d92dfd6747 is using its referenced image e427d03c013c
@@ -371,7 +371,7 @@ holder learn/holdme:1
 
 `learn/holdme:1` is the only name of the image `holder` runs. `docker rmi` refuses, exit 1: `container 94d92dfd6747 is using its referenced image e427d03c013c`. The name and the image are untouched.
 
-```console
+```console runnable
 $ docker rmi learn/held:1; echo "exit $?"; docker ps -a --format '{{.Names}} {{.Image}}'
 Error response from daemon: conflict: unable to delete learn/held:1 (must be forced) - container fffdc6c72f51 is using its referenced image daf31a7023bc
 exit 1
@@ -380,7 +380,7 @@ stopped learn/held:1
 
 A **stopped** container, `stopped`, gives the same conflict.
 
-```console
+```console runnable
 $ docker rmi -f learn/held:1; echo "exit $?"; docker ps -a --format '{{.Names}} {{.Image}}'; docker start -a stopped; echo "exit $?"
 Untagged: learn/held:1
 exit 0
@@ -420,7 +420,7 @@ With `-f`, the name goes (`Untagged`), and that's all: no `Deleted`. `docker ps 
 
 Without `force`: the conflict. With it: `softImageDelete` and an `Untagged` response, never a `Deleted` one. The name goes, the image stays. What happens to it:
 
-```console
+```console runnable
 $ docker rmi -f learn/holdme:1; echo "exit $?"; docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | sed 's/Up .*/Up/'
 Untagged: learn/holdme:1
 exit 0
@@ -429,7 +429,7 @@ holder 0f124aad87b5 Up
 
 The same with a **running** container: `Untagged`, exit 0, and `holder` keeps running from `0f124aad87b5`.
 
-```console
+```console runnable
 $ docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}'; echo --; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}'
 registry:3 ddf754342cfc
 alpine:3.22 5291449c3df7
@@ -443,7 +443,7 @@ busybox:latest fd7dc98638c8
 
 Plain `docker image ls` doesn't show the image any more. `-a` (`--all`) does: `<none>:<none>`, a **dangling** image, an image with no name.
 
-```console
+```console runnable
 $ ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q
 docker.io/library/alpine:3.22
 docker.io/library/busybox:latest
@@ -453,7 +453,7 @@ moby-dangling@sha256:0f124aad87b5a73152bab950b286ee951d8c2ec3ad370c36d9f57ddfd86
 
 In containerd's own list (`ctr`, containerd's client, on the daemon's socket, namespace `moby`), the image has a name after all: `moby-dangling@sha256:0f124aad...`. An image in the containerd store is a name pointing to an index or manifest, so Docker keeps a nameless image under a placeholder name.
 
-```console
+```console runnable
 $ ID=$(docker ps --format '{{.Image}}' --filter name=^holder$); docker rmi $ID; docker rmi -f $ID; echo "exit $?"
 Error response from daemon: conflict: unable to delete 0f124aad87b5 (cannot be forced) - image is being used by running container a5c8676b2183
 Error response from daemon: conflict: unable to delete 0f124aad87b5 (cannot be forced) - image is being used by running container a5c8676b2183
@@ -462,7 +462,7 @@ exit 1
 
 By ID, while `holder` runs: `cannot be forced`, the **hard** conflict. `-f` changes nothing.
 
-```console
+```console runnable
 $ docker image prune -f; docker stop -t 0 holder >/dev/null; docker image prune -f
 Total reclaimed space: 0B
 Total reclaimed space: 0B
@@ -470,7 +470,7 @@ Total reclaimed space: 0B
 
 `docker image prune` (next section) skips an image a container uses, running or stopped.
 
-```console
+```console runnable
 $ docker rm holder >/dev/null; docker image prune -f
 Deleted Images:
 untagged: sha256:0f124aad87b5a73152bab950b286ee951d8c2ec3ad370c36d9f57ddfd861b389
@@ -483,7 +483,7 @@ Once the container is gone, `prune` deletes the image.
 
 ### The right order
 
-```console
+```console runnable
 $ docker ps -a --filter ancestor=learn/holdme:1 --format '{{.Names}}'; docker rm -f holder >/dev/null; docker rmi learn/holdme:1
 holder
 Untagged: learn/holdme:1
@@ -492,7 +492,7 @@ Deleted: sha256:4b04093d0461977717bfe558e5e5b23c0f5669c76854f67a0789998fa8987aea
 
 `--filter ancestor=` finds every container created from an image. Remove them first, then the image: `Untagged`, then `Deleted`, no `-f`.
 
-```console
+```console runnable
 $ docker events --since 1791167832 --until $(($(date +%s) + 1)) --filter type=image --format '{{.Action}} {{printf "%.19s" .Actor.ID}} {{.Actor.Attributes.name}}'
 create sha256:4b04093d0461 sha256:4b04093d0461977717bfe558e5e5b23c0f5669c76854f67a0789998fa8987aea
 tag sha256:4b04093d0461 learn/holdme:1
@@ -530,7 +530,7 @@ explain: "With `-f`, a name is removed even while a container uses it. The image
 
 A **dangling** image has no name: `<none>:<none>` in `docker image ls -a`, and listed by `--filter dangling=true`. "These images occur when a new build of an image takes the `repo:tag` away from the image ID, leaving it as `<none>:<none>` or untagged" (from the docs, *docker image ls*). On the containerd store, that isn't what a build does:
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker build -q -t learn/p:1 . | cut -c1-19; sed -i 's/one/two/' Dockerfile && docker build -q -t learn/p:1 . | cut -c1-19; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -E '^(busybox|alpine):'
 sha256:4ba05e882b00
 sha256:68b367407ca6
@@ -540,7 +540,7 @@ registry:3 ddf754342cfc
 
 Two builds, both tagged `learn/p:1`: `4ba05e882b00`, then `68b367407ca6`. `docker image ls -a` has the second only. The first isn't dangling: it's **gone**.
 
-```console
+```console runnable
 $ docker image ls --filter dangling=true; docker image ls --filter dangling=true -q | wc -l
 IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
 0
@@ -548,7 +548,7 @@ IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
 
 No dangling images at all.
 
-```console
+```console runnable
 $ docker run --name holder learn/p:1 true; sed -i 's/three/four/' /root/lab/sv/Dockerfile; cd /root/lab/sv && docker build -q -t learn/p:1 . >/dev/null; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -E '^(busybox|alpine):'; docker ps -a --format '{{.Names}} {{.Image}}'
 learn/p:1 eb6c823c616a
 learn/p:keep beb73e4a518f
@@ -568,7 +568,7 @@ Not even while a container uses the old build: `holder` runs `learn/p:1`, the ne
 func (i *ImageService) createOrReplaceImage(ctx context.Context, newImg c8dimages.Image) error {
 ```
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker build -q -t learn/x:1 . | cut -c1-19; docker image ls --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -c ''
 sha256:c61505dce7d9
 0
@@ -576,7 +576,7 @@ sha256:c61505dce7d9
 
 A build of `learn/x:1`: `c61505dce7d9`. No dangling images.
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker tag alpine:3.22 learn/x:1; docker image ls --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}}'
 <none>:<none> c61505dce7d9
 ```
@@ -587,7 +587,7 @@ $ cd /root/lab/sv && docker tag alpine:3.22 learn/x:1; docker image ls --filter 
 
 "Remove all dangling images. If `-a` is specified, also remove all images not referenced by any container" (from the docs).
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker build -q -t learn/z:1 . | cut -c1-19 && docker save learn/z:1 -o z.tar && tar -xOf z.tar blobs/sha256/$(docker image inspect -f '{{.Id}}' learn/z:1 | cut -c8-) | jq -c '.manifests[] | {digest: .digest[7:19], mediaType, type: .annotations["vnd.docker.reference.type"]}'
 sha256:44c409a502e0
 {"digest":"91500b65b959","mediaType":"application/vnd.oci.image.manifest.v1+json","type":null}
@@ -596,7 +596,7 @@ sha256:44c409a502e0
 
 A build, `learn/z:1`, and what its index holds: the image manifest `91500b65b959` and the attestation manifest `5e8cb1bd2b21`.
 
-```console
+```console runnable
 $ docker tag alpine:3.22 learn/z:1 && docker image prune -f
 Deleted Images:
 untagged: sha256:44c409a502e0b6b471321d5f67130da3c48ae3317146506e85fcd0a1b676537b
@@ -615,20 +615,20 @@ Total reclaimed space: 12.46kB
 
 ### -a and filters
 
-```console
+```console runnable
 $ cd /root/lab/sv && docker build -q -t learn/p:1 . >/dev/null && sed -i 's/one/two/' Dockerfile && docker build -q -t learn/p:1 . >/dev/null && docker image ls -a --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}'
 ```
 
 `learn/p:1`, built twice from a `Dockerfile` with `LABEL lab=prune`. No dangling images, as above.
 
-```console
+```console runnable
 $ docker image prune -f --filter label=lab=prune
 Total reclaimed space: 0B
 ```
 
 `--filter label=lab=prune` limits the prune to images with that label. Without `-a`, only dangling images are candidates: none.
 
-```console
+```console runnable
 $ docker tag learn/p:1 learn/p:old && docker rmi learn/p:1 >/dev/null && docker image prune -f --filter label=lab=prune; docker image prune -a -f --filter label=lab=prune
 Total reclaimed space: 0B
 Deleted Images:
@@ -642,7 +642,7 @@ Total reclaimed space: 12.61kB
 
 `learn/p:old` is a second name for the build, and `docker rmi learn/p:1` leaves it the only one. The dangling-only prune removes nothing: the image has a name. With `-a`, every image no container uses is a candidate, and the label filter picks the one with `lab=prune`: `learn/p:old` is untagged and its three objects deleted.
 
-```console
+```console runnable
 $ docker image prune -a -f --filter label=lab=prune | grep -c -E '^(untagged|deleted)'; docker image ls --format '{{.Repository}}:{{.Tag}}'
 8
 registry:3
@@ -654,7 +654,7 @@ Another round: `-a` with `--filter label=lab=prune` removes 8 objects (two image
 
 "The `until` filter can be Unix timestamps, date formatted timestamps, or Go duration strings ... computed relative to the daemon machine's time" and it will "only remove images created before given timestamp" (from the docs). **Created** when?
 
-```console
+```console runnable
 $ docker pull -q busybox:1.36 >/dev/null; docker image ls --format '{{.Repository}}:{{.Tag}} {{.CreatedSince}}' busybox:1.36; docker image prune -a -f --filter until=1m --filter label!=lab=prune | grep -E '^(untagged|Total)'; docker image ls -q busybox:1.36 | wc -l
 busybox:1.36 3 years ago
 untagged: busybox:latest
@@ -664,7 +664,7 @@ Total reclaimed space: 6.234MB
 
 `busybox:1.36` was built 3 years ago (`CreatedSince`), and pulled a second ago. `--filter until=1m` doesn't remove it. It does remove `busybox:latest`, which has been in the store for longer than a minute. (`--filter label!=lab=prune` keeps the prune to images **without** that label.)
 
-```console
+```console runnable
 $ sleep 65; docker image prune -a -f --filter until=1m --filter label!=lab=prune | grep -E '^(untagged|Total)'
 untagged: alpine:3.22
 untagged: busybox:1.36
@@ -696,7 +696,7 @@ The docs warn about negative filters: "`docker image ls` doesn't support negativ
 
 ## How much space
 
-```console
+```console runnable
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          3         0         102.2MB   102.2MB (99%)

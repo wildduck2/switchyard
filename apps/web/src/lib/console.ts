@@ -55,6 +55,32 @@ export function consoleCommandList(code: string): string[] {
 
 export const consoleCommands = (code: string): string => consoleCommandList(code).join("\n")
 
+/**
+ * Whether a session's command can be typed into a shell on its own, which is what its Run button does.
+ *
+ * A heredoc (`cat > f <<'EOF'`) or a quote left open goes on in the lines the session shows after
+ * the command, as though they were output, so typing the command alone would leave the shell
+ * waiting for the rest. A `<NAME>` outside quotes is a placeholder the docs leave to fill in, which
+ * the shell would read as redirections. A `#` that starts a word begins a comment, and a quote
+ * after it is text.
+ */
+export function runnableCommand(text: string): boolean {
+  if (!text.trim() || /(^|[^<])<<-?\s*(['"]?)[A-Za-z_]\w*\2(?!\w)/.test(text)) return false
+  let quote = ""
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote === "'") {
+      if (c === "'") quote = ""
+    } else if (c === "\\") i++
+    else if (quote === '"') {
+      if (c === '"') quote = ""
+    } else if (c === "'" || c === '"') quote = c
+    else if (c === "#" && (i === 0 || /[\s;&|(]/.test(text[i - 1]))) break
+    else if (c === "<" && /^<[A-Za-z][\w.-]*>/.test(text.slice(i))) return false
+  }
+  return quote === ""
+}
+
 export type ConsoleRun = { kind: "command"; prompt: string; text: string } | { kind: "output"; lines: string[] }
 
 /**

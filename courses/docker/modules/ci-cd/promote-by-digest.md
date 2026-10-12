@@ -55,7 +55,7 @@ There are two common shapes:
 Two of those rows are worth running, because "moves no data" and "keeps the digest" are easy to say
 and hard to believe. A two-platform image pushed to the lab registry, then promoted two ways:
 
-```sh
+```sh runnable
 crane manifest localhost:5000/lab/app:staging | jq -r '.mediaType, (.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.mediaType)")'
 D=$(crane digest localhost:5000/lab/app:staging)
 curl -s localhost:5000/v2/lab/app/tags/list | jq -r '.tags | sort | join(",")'
@@ -98,7 +98,7 @@ BuildKit's provenance and SBOM live in the index, so every tool that copies the 
 That paragraph has a measurable half, so here it is - signed offline with a local key, against the
 lab registry:
 
-```sh
+```sh runnable
 cosign signing-config create --out sc.json          # names no services: nothing is contacted
 cosign sign --signing-config sc.json --key cosign.key -y --allow-http-registry localhost:5000/lab/app@$D
 curl -s localhost:5000/v2/lab/app/tags/list | jq -r '.tags | sort | join(" ")'
@@ -123,7 +123,7 @@ answers `404` for the OCI referrers API, so on it the tag *is* the whole mechani
 Now promote the digest three ways and ask the only question that settles it - does the copy still
 verify?
 
-```sh
+```sh runnable
 crane copy localhost:5000/lab/app@$D localhost:5000/prod/web:1.0
 curl -s localhost:5000/v2/prod/web/tags/list | jq -r '.tags | sort | join(" ")'
 cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/prod/web:1.0; echo "verify exit: $?"
@@ -167,7 +167,7 @@ regardless. Two signals pointing the same way, both easy to scroll past in a pip
 `crane copy` is recoverable, because it changed nothing - it simply copied no referrers. Copying
 the fallback tag by name afterwards completes the promotion:
 
-```sh
+```sh runnable
 crane copy localhost:5000/lab/app:sha256-${D#sha256:} localhost:5000/prod/web:sha256-${D#sha256:}
 cosign verify --key cosign.pub --insecure-ignore-tlog=true --allow-http-registry localhost:5000/prod/web:1.0
 ```
@@ -184,7 +184,7 @@ something checks.
 It is worth seeing how badly, since this node runs the containerd image store and the sentence
 above only promises a new digest on the classic one:
 
-```sh
+```sh runnable
 docker info -f 'driver={{.Driver}}'
 docker pull -q localhost:5000/lab/app:staging
 docker buildx imagetools inspect --raw localhost:5000/lab/app:staging | jq -r .mediaType
@@ -298,7 +298,7 @@ jobs:
 
 With act, `--input` sets an input:
 
-```console
+```console runnable
 $ act workflow_dispatch --input digest=sha256:3f1c9a4be2d7…
 ```
 

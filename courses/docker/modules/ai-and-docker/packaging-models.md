@@ -60,7 +60,7 @@ and what it can add:
 
 Every path must be absolute. The reference says each flag takes an "absolute path", and the command checks:
 
-```console
+```console runnable
 $ docker model package --gguf smollm2.gguf lab/smollm2:rel
 GGUF path must be absolute.
 
@@ -90,7 +90,7 @@ explain: "Each file flag is checked separately, so the second message names the 
 
 The GGUF file here is SmolLM2's, copied out of the store: the 270,590,624-byte blob from the first lesson, now `/root/dm/smollm2.gguf`.
 
-```console
+```console runnable
 $ docker model package --gguf /root/dm/smollm2.gguf --context-size 2048 lab/smollm2:ctx2k
 Adding GGUF file from "/root/dm/smollm2.gguf"
 Setting context size 2048
@@ -113,7 +113,7 @@ smollm2:360M-Q4_K_M    361.82 M    IQ2_XXS/Q4_K_M  llama         354bf30d0aa3  1
 
 `inspect` shows the config, with the GGUF file's own metadata now included:
 
-```console
+```console runnable
 $ docker model inspect lab/smollm2:ctx2k
 {
     "id": "sha256:149c3129ef91396f79a0c477fe8193fa82b78adc2e30bc62335ae768d94043e2",
@@ -163,7 +163,7 @@ $ docker model inspect lab/smollm2:ctx2k
 
 Both become layers. A package with a license, a template and a 4,096-token default, tagged and pushed to a registry, looks like this there:
 
-```console
+```console runnable
 $ docker model package --gguf /root/dm/smollm2.gguf --chat-template /root/dm/chat.jinja --license /root/dm/LICENSE --context-size 4096 lab/smollm2:tmpl
 Adding GGUF file from "/root/dm/smollm2.gguf"
 Setting context size 4096
@@ -192,7 +192,7 @@ $ crane manifest --insecure 172.17.0.2:5000/lab/smollm2:tmpl | jq '.layers[] | {
 
 (How the model got into that registry comes later in this lesson.) One layer per file, each with its own media type, and each named by its file name in an annotation. The config lists all three in `rootfs.diff_ids`, as an image config lists its layers:
 
-```console
+```console runnable
 $ crane config --insecure 172.17.0.2:5000/lab/smollm2:tmpl | jq 'del(.config.gguf)'
 {
   "config": {
@@ -238,7 +238,7 @@ explain: "Each file becomes its own layer with its own media type - `application
 
 `--from` repackages a model already in the store, changing only what you pass:
 
-```console
+```console runnable
 $ docker model package --from ai/smollm2:360M-Q4_K_M --context-size 1024 lab/smollm2:1k
 Reading model from daemon: "ai/smollm2:360M-Q4_K_M"
 Setting context size 1024
@@ -263,7 +263,7 @@ $ docker model inspect lab/smollm2:1k | jq '{id, tags, config: (.config | del(.g
 
 A **lightweight variant** is a new config pointing at the original's layers: the quantization and sizes are copied from the Hub's artifact as they were, `ls` shows it as created "18 months ago" like the original, and only `context_size` is new. Three models over the same weights now (the Hub's, the packaged one and the variant), and the difference between counting and measuring:
 
-```console
+```console runnable
 $ docker model df
 TYPE              SIZE
 Models            811.79MB
@@ -277,7 +277,7 @@ $ find /var/lib/docker/volumes/docker-model-runner-models/_data/blobs -type f | 
 
 Two forms of `--from` do nothing in v1.2.6, while saying they worked. Without `--context-size`, and with `--push`, the command opens a store of its own in `~/.docker/models`, writes the variant there and prints `Model variant created successfully`:
 
-```console
+```console runnable
 $ docker model package --from ai/smollm2:360M-Q4_K_M lab/smollm2:same
 2026/09/29 02:22:16 INFO Successfully initialized store
 Reading model from store: "ai/smollm2:360M-Q4_K_M"
@@ -333,7 +333,7 @@ Two commands send models to a registry, from two different places:
 
 The difference decides what `localhost` means. A registry published on the node's port 5000:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3
 $ docker model package --gguf /root/dm/smollm2.gguf --context-size 2048 --push localhost:5000/lab/smollm2:pushed
 Adding GGUF file from "/root/dm/smollm2.gguf"
@@ -363,7 +363,7 @@ Failed to push model: Error: write to registry "172.17.0.1:5000/lab/smollm2:ctx2
 
 A real registry has TLS, so both commands work against Docker Hub or a company registry: `docker login` first, then, as in the docs, `docker model tag ai/smollm2 myorg/smollm2` and `docker model push myorg/smollm2`, or `docker model package --gguf "$(pwd)/model.gguf" --push myorg/mistral-7b-v0.1:Q4_K_M`. For a plain-HTTP lab registry, the runner needs a registry at its own `localhost`. A container can join another container's network namespace, so it can:
 
-```console
+```console runnable
 $ docker run -d --name registry --network container:docker-model-runner registry:3
 $ docker inspect docker-model-runner --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
 172.17.0.2
@@ -375,7 +375,7 @@ $ docker inspect docker-model-runner --format '{{range .NetworkSettings.Networks
 
 With that registry, the runner can push and pull:
 
-```console
+```console runnable
 $ docker model tag lab/smollm2:ctx2k localhost:5000/lab/smollm2:ctx2k && docker model push localhost:5000/lab/smollm2:ctx2k
 Model "lab/smollm2:ctx2k" tagged successfully with "localhost:5000/lab/smollm2:ctx2k"
 Downloaded 32.77kB of 270.59MB
@@ -411,7 +411,7 @@ $ docker model logs 2>&1 | grep 'backend args' | tail -1 | grep -o -- '--ctx-siz
 
 `--format cncf` writes the same files in the **ModelPack** format, a vendor-neutral specification for models in OCI registries:
 
-```console
+```console runnable
 $ docker model package --gguf /root/dm/smollm2.gguf --format cncf --push localhost:5000/lab/smollm2:cncf
 Adding GGUF file from "/root/dm/smollm2.gguf"
 Pushing model to registry...

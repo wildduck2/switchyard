@@ -47,7 +47,7 @@ Everything below runs with act in `/root/lab/ci/rec`, a Git repository on node1.
 
 ## Into the image store: `load`
 
-```console
+```console runnable
 $ cat Dockerfile .github/workflows/load.yml
 FROM alpine:3.22
 RUN echo "built in CI" > /msg
@@ -81,7 +81,7 @@ jobs:
 
 The last step needs the image in the runner's Docker. Run it and read what the actions did:
 
-```console
+```console runnable
 $ act push -W .github/workflows/load.yml > load.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run Main|Success - Main|Job " load.log
@@ -105,7 +105,7 @@ docker buildx build --iidfile /root/.cache/act/caca7fa6dd446f50/tmp/docker-actio
 
 The build's own output shows what `--load` means with that driver:
 
-```console
+```console runnable
 $ sed -n "/Run Main Build/,/Success - Main Build/p" load.log | grep -E "\| #[0-9]"
 [load/docker]   | #0 building with "builder-0deb8a5a-9e8b-42ea-8451-dd9089ede560" instance using docker-container driver
 [load/docker]   | #1 [internal] load build definition from Dockerfile
@@ -138,7 +138,7 @@ $ sed -n "/Run Main Build/,/Success - Main Build/p" load.log | grep -E "\| #[0-9
 - The builder runs in its own container with its own storage, so the result has to be sent back: `exporting to oci image format` packs it as a tarball, `sending tarball` streams it to buildx, and `importing to docker` hands it to the Engine, which loads it as `docker load` would.
 - `#8 resolving provenance for metadata file` fills the provenance part of the metadata file; nothing is attached to the image.
 
-```console
+```console runnable
 $ grep -A3 "Run Main Inspect" load.log
 [load/docker] ⭐ Run Main Inspect
 [load/docker]   | sha256:97716f8d561861e3c4dc3edee6de136b77f4a122d53f2c8c78b9ac1ca2f67096 [cat /msg]
@@ -155,7 +155,7 @@ lab/myimage:latest 97716f8d5618
 
 Without `load` (or `push`, or `outputs`), a docker-container builder keeps the result in its cache only:
 
-```console
+```console runnable
 $ docker buildx create --name nooutput >/dev/null && docker buildx build --builder nooutput -t lab/nothing . 2>&1 | grep -A1 WARNING; docker image ls -q lab/nothing | wc -l; docker buildx rm nooutput
 WARNING: No output specified with docker-container driver. Build result will only remain in the build cache. To push result image into registry use --push or to load image into docker use --load
 0
@@ -203,7 +203,7 @@ caption: "A docker-container builder sends its result somewhere only when told t
 
 The artifact actions need GitHub's artifact service, and the sandbox does not carry them. Both of act's jobs run on node1, so the lab hands the file over through a folder instead; the Docker side is the same:
 
-```console
+```console runnable
 $ cat .github/workflows/share.yml
 name: share
 
@@ -244,7 +244,7 @@ jobs:
           docker image ls lab/shared
 ```
 
-```console
+```console runnable
 $ act push -W .github/workflows/share.yml > share.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run Main|Success - Main|Job |runner.temp is|-rw-|\| 0|Loaded image|\| .*lab/shared:latest" share.log | grep -v image.name
@@ -275,7 +275,7 @@ $ grep -E "Run Main|Success - Main|Job |runner.temp is|-rw-|\| 0|Loaded image|\|
 
 The file holds the image twice over:
 
-```console
+```console runnable
 $ tar -tf /root/lab/ci/artifacts/myimage.tar | sort
 blobs/
 blobs/sha256/
@@ -305,7 +305,7 @@ $ tar -xOf /root/lab/ci/artifacts/myimage.tar manifest.json | jq .
 
 (from the docs) "This workflow supports only single-platform images because the Docker exporter doesn't support manifest lists." Asking it for two platforms:
 
-```console
+```console runnable
 $ docker buildx create --name twoplat --driver docker-container >/dev/null && docker buildx build --builder twoplat --platform linux/amd64,linux/arm64 -o type=docker,dest=/root/lab/ci/two.tar -f- . <<< "FROM alpine:3.22"; echo "exit $?"
 #0 building with "twoplat" instance using docker-container driver
 
@@ -360,7 +360,7 @@ A **named context** is an extra build context with a name. A `FROM` or `COPY --f
 
 ### Pinning an image
 
-```console
+```console runnable
 $ cat pin/Dockerfile .github/workflows/pin.yml
 # syntax=docker/dockerfile:1
 FROM alpine
@@ -393,7 +393,7 @@ jobs:
         run: docker run --rm lab/pinned:latest
 ```
 
-```console
+```console runnable
 $ act push -W .github/workflows/pin.yml > pin.log 2>&1; echo "exit $?"
 exit 0
 $ grep -o "docker buildx build .*" pin.log
@@ -419,7 +419,7 @@ $ grep -A1 "Run Main Run" pin.log
 
 The docs' second recipe builds a base image and uses it in the next step. The base image's source is `{{defaultContext}}:base` in the docs, the `base` folder of the Git context; here it is `context: base`:
 
-```console
+```console runnable
 $ cat base/Dockerfile Dockerfile.app .github/workflows/base.yml
 FROM alpine:3.22
 RUN echo "from my base" > /base
@@ -463,7 +463,7 @@ jobs:
         run: docker run --rm lab/myapp:latest
 ```
 
-```console
+```console runnable
 $ act push -W .github/workflows/base.yml > base.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run Main|Success - Main|Job |building with" base.log
@@ -495,7 +495,7 @@ $ grep -A1 "Run Main Run" base.log
 
 The docs explain why they switched the driver: (from the docs) "this driver can't load an image from the Docker store as it's isolated." Only the driver line changes:
 
-```console
+```console runnable
 $ diff .github/workflows/base.yml .github/workflows/base-container.yml
 --- .github/workflows/base.yml
 +++ .github/workflows/base-container.yml
@@ -538,7 +538,7 @@ Error: Job 'docker' failed
 
 A docker-container builder can reach a registry. The docs' third recipe runs one next to the job as a **service container**, pushes the base image there, and names it in `build-contexts`:
 
-```console
+```console runnable
 $ cat .github/workflows/localreg.yml
 name: localreg
 
@@ -585,7 +585,7 @@ jobs:
 
 - `driver-opts: network=host` runs the BuildKit container in the host's network, so that `localhost:5000` in the builder is the runner's port 5000, where the service listens. In its own network namespace, the builder's `localhost` would be itself.
 
-```console
+```console runnable
 $ act push -W .github/workflows/localreg.yml > localreg.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E "Run Main|Success - Main|Failure - Main|Job " localreg.log
@@ -603,7 +603,7 @@ dial tcp [::1]:5000: connect: connection refused
 
 The push found nothing on port 5000. act runs these jobs on node1 itself (the `-self-hosted` platform in `~/.actrc`), and it started no service container for this job. On GitHub the `services:` block starts `registry:3` before the steps; here, start it by hand and run again:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; sleep 1; curl -s localhost:5000/v2/_catalog
 …
 {"repositories":[]}
@@ -611,7 +611,7 @@ $ docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; sleep 1; cur
 
 (The pull of `registry:3` is left out.)
 
-```console
+```console runnable
 $ act push -W .github/workflows/localreg.yml > localreg2.log 2>&1; echo "exit $?"
 exit 0
 $ grep -o "docker buildx create .*" localreg2.log
@@ -672,7 +672,7 @@ explain: "With the host's network, the builder's `localhost:5000` is the runner'
 
 Build checks read the Dockerfile and report problems without building, as `--call check`:
 
-```console
+```console runnable
 $ cat Dockerfile
 FROM alpine:3.22 as base
 ENV MODE prod
@@ -729,7 +729,7 @@ exit 1
 
 `call: check` makes build-push-action run the check instead of the build:
 
-```console
+```console runnable
 $ cat .github/workflows/check.yml
 name: check
 
@@ -785,7 +785,7 @@ $ grep -E "\"result\.(statuscode|txt)\"" check.log | head -2 | cut -c1-120
 
 After fixing the three lines (the repository has one more commit since, for the Bake example below, so the fixed file is at `HEAD~1`):
 
-```console
+```console runnable
 $ git show HEAD~1:Dockerfile
 FROM alpine:3.22 AS base
 ENV MODE=prod
@@ -809,7 +809,7 @@ $ grep -E "Run Main|Success - Main|Failure - Main|Job |Check complete" check2.lo
 
 With Bake, the docs put the check in the Bake file, as a target that inherits the build and sets `call = "check"`:
 
-```console
+```console runnable
 $ cat Dockerfile docker-bake.hcl .github/workflows/bake-check.yml
 FROM alpine:3.22 as base
 ARG FOO
@@ -876,7 +876,7 @@ docker buildx bake --allow fs=* --metadata-file /root/.cache/act/d86515902d12621
 
 The docs' other form passes `call` to the action, which is `--call` on the command line, and needs no extra target:
 
-```console
+```console runnable
 $ sed -n "/name: Validate/,\$p" .github/workflows/bake-call.yml
       - name: Validate build configuration
         uses: docker/bake-action@v7

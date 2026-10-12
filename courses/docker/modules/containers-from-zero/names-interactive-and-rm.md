@@ -38,7 +38,7 @@ resources:
 
 ### Names Docker makes up
 
-```console
+```console runnable
 $ docker run -d alpine sleep 300; docker run -d alpine sleep 300; docker ps --format '{{.ID}} {{.Names}}'
 e7817084b23132d439be3dcbf764c41cf307bd3aeff7508feeeb77b6e15526ac
 2491fc9d0663b6fcd4506b4a05f79fc0751f54c829077a241a359f14192401a5
@@ -107,7 +107,7 @@ func (daemon *Daemon) reserveName(id, name string) (string, error) {
 
 The name is stored with a `/` in front, which is why `docker inspect` showed `/practical_leavitt` in lesson 2. Three names that fail:
 
-```console
+```console runnable
 $ docker run --name "my web" alpine true; echo "exit $?"
 docker: Error response from daemon: Invalid container name (my web), only [a-zA-Z0-9][a-zA-Z0-9_.-] are allowed
 
@@ -117,7 +117,7 @@ exit 125
 
 A space: `Invalid container name (my web), only [a-zA-Z0-9][a-zA-Z0-9_.-] are allowed`, exit 125.
 
-```console
+```console runnable
 $ docker run --name w alpine true; echo "exit $?"
 docker: Error response from daemon: Invalid container name (w), only [a-zA-Z0-9][a-zA-Z0-9_.-] are allowed
 
@@ -127,7 +127,7 @@ exit 125
 
 One character: the same error, though the message seems to allow it. The message prints `RestrictedNameChars`, without the `+` of the pattern.
 
-```console
+```console runnable
 $ docker run --name=-web alpine true; echo "exit $?"
 docker: Error response from daemon: Invalid container name (-web), only [a-zA-Z0-9][a-zA-Z0-9_.-] are allowed
 
@@ -137,7 +137,7 @@ exit 125
 
 A `-` first: refused. (`--name=-web`, with `=`, hands `-web` to Docker as the value.)
 
-```console
+```console runnable
 $ docker run --name web.1_a-B alpine true; docker ps -a -l --format '{{.Names}}'
 web.1_a-B
 ```
@@ -146,7 +146,7 @@ Everything allowed at once: `.`, `_`, `-`, digits and capitals.
 
 ### One name, one container
 
-```console
+```console runnable
 $ docker run -d --name web nginx:alpine; docker run -d --name web nginx:alpine; echo "exit $?"
 603605e6f6321b0e5627aefc71746476affc0ab989ee75f3e8e04e88b0020c4e
 docker: Error response from daemon: Conflict. The container name "/web" is already in use by container "603605e6f6321b0e5627aefc71746476affc0ab989ee75f3e8e04e88b0020c4e". You have to remove (or rename) that container to be able to reuse that name.
@@ -174,14 +174,14 @@ explain: Letters, digits, `_`, `.` and `-`, starting with a letter or digit, at 
 
 ### Renaming
 
-```console
+```console runnable
 $ docker rename web site; docker ps --filter name=site --format '{{.Names}} {{.Status}}'
 site Up Less than a second
 ```
 
 `docker rename OLD NEW` renames a container, running or not: `site` is still `Up`. Nothing about the container changes but its name.
 
-```console
+```console runnable
 $ docker rename site site; echo "exit $?"; docker rename site web.1_a-B; echo "exit $?"; docker rename nothing-here x2; echo "exit $?"
 failed to rename container: Error response from daemon: Renaming a container with the same name as its current name
 exit 1
@@ -195,7 +195,7 @@ Three ways it fails, each exit 1: the same name (`Renaming a container with the 
 
 ### A name is not a host name
 
-```console
+```console runnable
 $ docker run --name named alpine hostname; docker inspect -f '{{.Name}} {{.Config.Hostname}} {{.Id}}' named | cut -c1-40
 9fe69f2a1720
 /named 9fe69f2a1720 9fe69f2a17200728c0c7
@@ -207,7 +207,7 @@ $ docker run --name named alpine hostname; docker inspect -f '{{.Name}} {{.Confi
 
 "To help with automation, you can have Docker write the container ID out to a file of your choosing ... If the file exists already, Docker returns an error" (from the docs, *docker container run*).
 
-```console
+```console runnable
 $ mkdir -p /root/lab/m05; docker run -d --cidfile /root/lab/m05/app.cid alpine sleep 300 >/dev/null; cat /root/lab/m05/app.cid; echo; docker run -d --cidfile /root/lab/m05/app.cid alpine sleep 300; echo "exit $?"
 c668a4b420de73396e10133a2bf4647383bc81a0d857d695af605300d9c975a0
 docker: container ID file found, make sure the other container isn't running or delete /root/lab/m05/app.cid
@@ -227,7 +227,7 @@ Two flags, two separate things:
 
 ### -i: input
 
-```console
+```console runnable
 $ echo 'echo hello from stdin' | docker run alpine sh; echo "exit $?"; echo 'echo hello from stdin' | docker run -i alpine sh; echo "exit $?"
 exit 0
 hello from stdin
@@ -238,7 +238,7 @@ Without `-i`, the piped text never reaches the container. `sh` reads no commands
 
 "Using the `-i` flag on its own allows for composition, such as piping input to containers" (from the docs):
 
-```console
+```console runnable
 $ docker run --rm -i busybox echo "foo bar baz" | docker run --rm -i busybox awk '{ print $2 }' | docker run --rm -i busybox rev
 rab
 ```
@@ -247,7 +247,7 @@ Three containers in a pipeline, like three programs: `echo` prints `foo bar baz`
 
 ### -t: a terminal
 
-```console
+```console runnable
 $ docker run alpine tty; echo "exit $?"; docker run -t alpine tty
 not a tty
 exit 1
@@ -258,7 +258,7 @@ exit 1
 
 A terminal changes the output too:
 
-```console
+```console runnable
 $ docker run -t alpine echo hi | od -c; docker run alpine echo hi | od -c
 0000000   h   i  \r  \n
 0000004
@@ -268,7 +268,7 @@ $ docker run -t alpine echo hi | od -c; docker run alpine echo hi | od -c
 
 `od -c` prints every byte. With `-t`, `hi` ends in `\r \n`: the terminal turns every newline into carriage return plus newline, as terminals do. Without it, just `\n`. Output from a `-t` container isn't byte-for-byte what the program wrote.
 
-```console
+```console runnable
 $ docker run -t alpine sh -c 'echo out; echo err >&2' 2>/dev/null; echo ---; docker run alpine sh -c 'echo out; echo err >&2' 2>/dev/null
 out
 err
@@ -278,7 +278,7 @@ out
 
 With `-t`, the program's output and errors go through one terminal, so they reach you as **one** stream: `2>/dev/null` can't separate them, and `err` shows. Without `-t`, Docker keeps the two streams apart, and `err` goes to `/dev/null`. Scripts that read a container's output should not use `-t`.
 
-```console
+```console runnable
 $ docker run -it alpine true < /dev/null; echo "exit $?"
 cannot attach stdin to a TTY-enabled container because stdin is not a terminal
 exit 1
@@ -302,7 +302,7 @@ explain: A pseudo-terminal has one output stream. Without `-t`, Docker keeps std
 
 "The `-i` flag is most often used together with the `--tty` flag to bind the I/O streams of the container to a pseudo terminal, creating an interactive terminal session for the container" (from the docs). Here is a session, typed into a terminal:
 
-```console
+```console runnable
 $ docker run -it --name shell alpine sh
 / # cat /etc/alpine-release
 3.24.2
@@ -316,7 +316,7 @@ PID   USER     TIME  COMMAND
 
 `/ # ` is the shell's prompt: `/` is the current directory, and `#` means root. The shell is PID 1, and `ps` sees only itself and `ps`. `exit` ends the shell, and with it the container:
 
-```console
+```console runnable
 $ docker inspect -f '{{.State.Status}} {{.State.ExitCode}} tty={{.Config.Tty}} stdin={{.Config.OpenStdin}}' shell
 exited 0 tty=true stdin=true
 ```
@@ -354,7 +354,7 @@ explain: The shell was the main process. When it ends, the container stops, and 
 
 "If the container was run with `-i` and `-t`, you can detach from a container and leave it running using the `CTRL-p CTRL-q` key sequence" (from the docs, *docker container attach*).
 
-```console
+```console runnable
 $ docker run -it --name det alpine sh
 / # echo before > /f
 / #
@@ -364,7 +364,7 @@ det Up 3 seconds
 
 A file is written, then `Ctrl-p` `Ctrl-q`: the client returns and the shell keeps running, `Up 3 seconds`. `docker attach` connects your terminal to it again:
 
-```console
+```console runnable
 $ docker attach det
 / # cat /f
 before
@@ -375,7 +375,7 @@ det Exited (0) Less than a second ago
 
 The same shell: `cat /f` prints `before`. This time `exit` ends the shell, and the container: `Exited (0)`.
 
-```console
+```console runnable
 $ docker run -it --detach-keys ctrl-x --name dk alpine sh
 / #
 $ docker ps --filter name=dk --format '{{.Names}} {{.Status}}'
@@ -400,7 +400,7 @@ explain: "`Ctrl-p Ctrl-q` is the default detach sequence for containers started 
 
 The attach docs say: "To stop a container, use `CTRL-c`. This key sequence sends `SIGKILL` to the container. If `--sig-proxy` is true (the default), `CTRL-c` sends a `SIGINT` to the container." And then: "A process running as PID 1 inside a container is treated specially by Linux: it ignores any signal with the default action." Here is what Ctrl-C really does, three ways:
 
-```console
+```console runnable
 $ docker run -it --name c1 alpine sleep 300
 ^C
 $ docker inspect -f '{{.State.Status}}' c1
@@ -409,7 +409,7 @@ running
 
 With `-it`, the client passes `Ctrl-C` into the container as a keystroke (`^C` is its echo). The container's terminal turns it into `SIGINT` for `sleep`, which is PID 1 and has no handler: ignored. The container is still `running`, 300 seconds to go.
 
-```console
+```console runnable
 $ docker run -it --init --name c2 alpine sleep 300
 ^C
 $ docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' c2
@@ -418,7 +418,7 @@ exited 130
 
 With `--init`, `sleep` isn't PID 1 any more. `SIGINT` kills it, and `docker-init` exits with its code: **130**, 128 + 2, the number of `SIGINT`.
 
-```console
+```console runnable
 $ docker run --name c3 alpine sleep 300
 ^C^C^C
 got 3 SIGTERM/SIGINTs, forcefully exiting
@@ -444,7 +444,7 @@ explain: Run it with `--init` and Ctrl-C works, exit code 130. Or use `docker st
 
 "By default, a container's file system persists even after the container exits. This makes debugging a lot easier, since you can inspect the container's final state and you retain all your data. If you are running short-term **foreground** processes, these container file systems can start to pile up" (from the docs). `--rm`: "Automatically remove the container and its associated anonymous volumes when it exits."
 
-```console
+```console runnable
 $ docker run --rm --name gone alpine echo bye; docker ps -a -q --filter name=gone | wc -l
 bye
 0
@@ -452,7 +452,7 @@ bye
 
 `bye`, and then nothing is left: `0` containers named `gone`.
 
-```console
+```console runnable
 $ docker run --rm -v /data alpine true; docker volume ls -q | wc -l; docker run -v /data --name keepvol alpine true; docker volume ls -q | wc -l; docker rm -v keepvol; docker volume ls -q | wc -l
 0
 1
@@ -462,7 +462,7 @@ keepvol
 
 `-v /data` gives the container an **anonymous volume**, storage with no name ([[storage]]). With `--rm`, the volume goes with the container: `0` volumes. Without `--rm`, it stays after the container exits: `1`. `docker rm -v` removes it with the container, like `--rm` does: `0` again. "Only volumes that are specified without a name are removed" (from the docs): a named volume, `-v mydata:/data`, is kept.
 
-```console
+```console runnable
 $ docker run -d --rm --name bg alpine sleep 2 >/dev/null; sleep 3; docker ps -a -q --filter name=bg | wc -l; docker run -d --rm --name bg2 alpine sleep 300 >/dev/null; docker stop -t 1 bg2; docker ps -a -q --filter name=bg2 | wc -l
 0
 bg2
@@ -471,7 +471,7 @@ bg2
 
 `--rm` works with `-d` too: the container removes itself when its command ends (`bg`, gone after 2 seconds), or when it's stopped (`bg2`, gone right after `docker stop`).
 
-```console
+```console runnable
 $ docker run --rm --restart always alpine true; echo "exit $?"; docker run --rm --restart no alpine true; echo "exit $?"
 docker: conflicting options: cannot specify both --restart and --rm
 
@@ -482,7 +482,7 @@ exit 0
 
 `--rm` and a restart policy contradict each other: `conflicting options: cannot specify both --restart and --rm`, exit 125. `--restart no`, the default, is fine.
 
-```console
+```console runnable
 $ docker run --rm --name nope1 alpine nope; echo "exit $?"; docker ps -a -q --filter name=nope1 | wc -l
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "nope": executable file not found in $PATH
 

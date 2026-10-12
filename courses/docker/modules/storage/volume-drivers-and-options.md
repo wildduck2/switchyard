@@ -33,7 +33,7 @@ resources:
 
 Every volume has a **driver**. `local` is the default, and the only one a fresh daemon has:
 
-```console
+```console runnable
 $ docker info -f '{{json .Plugins.Volume}}'; docker volume create -d nosuch x
 ["local"]
 Error response from daemon: create x: error looking up volume plugin nosuch: plugin "nosuch" not found
@@ -60,7 +60,7 @@ mount -t <type> <device> <mountpoint> -o <o>
 
 When you create the volume, the daemon checks the option names, and nothing else:
 
-```console
+```console runnable
 $ docker volume create -o foo=bar bad; docker volume create -o type=tmpfs half; docker volume create -o o=size=1m half2; docker volume create -o size=10m sized
 Error response from daemon: create bad: invalid option: "foo"
 Error response from daemon: create half: missing required option: "device"
@@ -72,7 +72,7 @@ Error response from daemon: create sized: quota size requested but no quota supp
 - **`missing required option: "device"`**: `type` needs `device`, and `o` needs both.
 - **`quota size requested but no quota support`**: `size` needs Docker's data root on XFS mounted with project quotas. node1's is ext4.
 
-```console
+```console runnable
 $ docker volume ls -q | wc -l
 0
 ```
@@ -114,7 +114,7 @@ explain: "The source lists four valid options and the companions each requires: 
 
 A tmpfs volume, 64 MB, owned by uid 1000, mode `0700`:
 
-```console
+```console runnable
 $ docker volume create -o type=tmpfs -o device=tmpfs -o o=size=64m,uid=1000,mode=0700 scratch; docker volume inspect scratch
 scratch
 [
@@ -136,7 +136,7 @@ scratch
 
 **`Options`** holds the three options as given. Nothing is mounted yet:
 
-```console
+```console runnable
 $ grep -c volumes/scratch /proc/mounts; docker run -d --name t1 -v scratch:/s alpine:3.22 sleep 1d >/dev/null; docker run -d --name t2 -v scratch:/s alpine:3.22 sleep 1d >/dev/null; grep volumes/scratch /proc/mounts
 0
 tmpfs /var/lib/docker/volumes/scratch/_data tmpfs rw,relatime,size=65536k,mode=700,uid=1000 0 0
@@ -145,7 +145,7 @@ tmpfs /var/lib/docker/volumes/scratch/_data tmpfs rw,relatime,size=65536k,mode=7
 - **`0`** before any container: creating mounts nothing.
 - **One** mount for two containers: `tmpfs` at `_data`, with `size=65536k,mode=700,uid=1000`, the options as the kernel reports them.
 
-```console
+```console runnable
 $ docker exec t1 sh -c 'echo kept > /s/f'; docker exec t2 cat /s/f; docker exec t1 stat -c '%u %a' /s; docker exec t1 df -h /s
 kept
 1000 700
@@ -156,7 +156,7 @@ tmpfs                    64.0M      4.0K     64.0M   0% /s
 - **`kept`**: one tmpfs, shared by `t1` and `t2`. `--tmpfs` would have given each container its own (*tmpfs mounts*).
 - **`1000 700`**, **`64.0M`**: the options took effect.
 
-```console
+```console runnable
 $ docker rm -f t2 >/dev/null; grep -c volumes/scratch /proc/mounts; docker stop -t 0 t1 >/dev/null; grep -c volumes/scratch /proc/mounts; docker start t1 >/dev/null; docker exec t1 ls -A /s | wc -l
 1
 0
@@ -229,7 +229,7 @@ func (v *localVolume) Unmount(id string) error {
 
 `Mount` mounts on the first reference and counts; `Unmount` counts down and unmounts at zero.
 
-```console
+```console runnable
 $ docker run --rm -v scratch:/usr/share/nginx/html nginx:alpine ls -A /usr/share/nginx/html | wc -l; docker run --rm -v plain:/usr/share/nginx/html nginx:alpine ls -A /usr/share/nginx/html
 0
 50x.html
@@ -242,7 +242,7 @@ The copy rule never fills a tmpfs volume: the daemon copies the image's files wh
 
 `type=none` with `o=bind` makes a volume of a host directory:
 
-```console
+```console runnable
 $ docker volume create -o type=none -o o=bind -o device=/root/lab/d/site site; docker run --rm -v site:/usr/share/nginx/html nginx:alpine true
 site
 docker: Error response from daemon: failed to populate volume: error while mounting volume '/var/lib/docker/volumes/site/_data': failed to mount local volume: mount /root/lab/d/site:/var/lib/docker/volumes/site/_data, flags: 0x1000: no such file or directory
@@ -253,7 +253,7 @@ Run 'docker run --help' for more information
 - **Created without a check**: `device` names a directory that doesn't exist.
 - **At `docker run`**: **`failed to populate volume`**, from the copy rule, which mounted it first: `mount /root/lab/d/site:…/_data, flags: 0x1000: no such file or directory`. `0x1000` is `MS_BIND`.
 
-```console
+```console runnable
 $ mkdir -p /root/lab/d/site; docker run --rm -v site:/usr/share/nginx/html nginx:alpine true; ls /root/lab/d/site; docker volume inspect -f '{{.Mountpoint}} {{json .Options}}' site
 50x.html
 index.html
@@ -262,7 +262,7 @@ index.html
 
 With the directory there, it works, and it is still a **volume**: it has a name, and the copy rule filled it with nginx's files, which a bind mount never does.
 
-```console
+```console runnable
 $ docker volume rm site; ls /root/lab/d/site
 site
 50x.html
@@ -290,7 +290,7 @@ explain: "So this form gives a named, inspectable, `docker volume ls`-able handl
 
 SMB shares use `type=cifs`, with the user name and password in `o`:
 
-```console
+```console runnable
 $ docker volume create -o type=cifs -o device=//127.0.0.1/share -o o=addr=127.0.0.1,username=lab,password=labpass smb; docker volume inspect -f '{{json .Options}}' smb; docker run --rm -v smb:/data alpine:3.22 true
 smb
 {"device":"//127.0.0.1/share","o":"addr=127.0.0.1,username=lab,password=labpass","type":"cifs"}
@@ -340,7 +340,7 @@ explain: "The daemon masks the password in the error specifically - a string rep
 
 An NFS server in a container, with the kernel's `nfsd`, serving its `/export` as `/`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker run -d --name nfs --privileged -p 2049:2049 nfs-server >/dev/null; sleep 2; docker logs nfs; docker exec nfs mkdir -p /export/media
 FROM alpine:3.22
 RUN apk add --no-cache nfs-utils
@@ -355,7 +355,7 @@ serving /export over NFSv4 on port 2049
 
 The volume names the export in `device`, and the server in `o`:
 
-```console
+```console runnable
 $ docker volume create -o type=nfs -o o=addr=127.0.0.1,nfsvers=4.2 -o device=:/media media; docker volume inspect media -f '{{.Driver}} {{json .Options}}'; grep -c volumes/media /proc/mounts
 media
 local {"device":":/media","o":"addr=127.0.0.1,nfsvers=4.2","type":"nfs"}
@@ -364,11 +364,11 @@ local {"device":":/media","o":"addr=127.0.0.1,nfsvers=4.2","type":"nfs"}
 
 `device=:/media`: no host before the colon, because `addr` gives the address. No mount yet.
 
-```bash
+```bash runnable
 docker run -d --name gallery -v media:/usr/share/nginx/html nginx:alpine
 ```
 
-```console
+```console runnable
 $ docker run -d --name gallery -v media:/usr/share/nginx/html nginx:alpine >/dev/null; grep volumes/media /proc/mounts | cut -d' ' -f1-3; grep volumes/media /proc/mounts | cut -d' ' -f4 | tr , '\n' | grep -E '^(vers|hard|soft|proto|timeo|retrans|addr|clientaddr)='
 :/media /var/lib/docker/volumes/media/_data nfs4
 vers=4.2
@@ -383,7 +383,7 @@ addr=127.0.0.1
 - **`vers=4.2`**, **`proto=tcp`**: from `nfsvers=4.2`.
 - **`timeo=600`**, **`retrans=2`**: the kernel's defaults for TCP, 60 seconds and 2 retries. No `soft` in the list: the mount is **hard**, the default.
 
-```console
+```console runnable
 $ docker exec nfs ls -l /export/media
 total 8
 -rw-r--r--    1 root     root           497 Sep 15 14:18 50x.html
@@ -392,7 +392,7 @@ total 8
 
 The copy rule held: the volume was empty, so nginx's files were copied into it, onto the server. The mount is the daemon's, made on node1, so `addr` must be reachable from the host, not from the container.
 
-```console
+```console runnable
 $ docker volume create -o type=nfs -o o=addr=localhost,nfsvers=4.2 -o device=:/media byname >/dev/null; docker run --rm -v byname:/data alpine:3.22 sh -c 'grep " /data " /proc/mounts | cut -d" " -f4 | tr , "\n" | grep ^addr='
 addr=127.0.0.1
 ```
@@ -423,7 +423,7 @@ func getMountOptions(opts *optsConfig, resolveIP func(string, string) (*net.IPAd
 
 A wrong option shows up when a container starts, as the kernel's answer:
 
-```console
+```console runnable
 $ docker volume create -o type=nfs -o o=addr=127.0.0.1,nfsvers=4.2 -o device=:/nope wrong; docker run --rm -v wrong:/data alpine:3.22 true
 wrong
 docker: Error response from daemon: error while mounting volume '/var/lib/docker/volumes/wrong/_data': failed to mount local volume: mount :/nope:/var/lib/docker/volumes/wrong/_data, data: addr=127.0.0.1,nfsvers=4.2: no such file or directory
@@ -433,7 +433,7 @@ Run 'docker run --help' for more information
 
 Created without complaint, and **`no such file or directory`** from the mount at `docker run`: the server has no `/nope`.
 
-```console
+```console runnable
 $ docker run --rm --mount 'type=volume,src=media2,dst=/data,volume-opt=type=nfs,volume-opt=device=:/media,"volume-opt=o=addr=127.0.0.1,nfsvers=4.2"' alpine:3.22 ls /data
 50x.html
 index.html
@@ -441,7 +441,7 @@ index.html
 
 `--mount` creates a volume with options on first use, with `volume-opt` for each option. The `o` value holds commas, so it goes in double quotes, inside single quotes that keep the shell away. The same with a tmpfs volume, quoted:
 
-```console
+```console runnable
 $ docker run --rm --mount 'type=volume,src=viamount,dst=/data,volume-opt=type=tmpfs,volume-opt=device=tmpfs,"volume-opt=o=size=16m,mode=0750"' alpine:3.22 sh -c 'df -h /data | tail -1; stat -c %a /data'; docker volume inspect -f '{{json .Options}}' viamount
 tmpfs                    16.0M         0     16.0M   0% /data
 750
@@ -450,7 +450,7 @@ tmpfs                    16.0M         0     16.0M   0% /data
 
 16 MB, mode `750`, and the options recorded on the new volume `viamount`. Unquoted:
 
-```console
+```console runnable
 $ docker run --rm --mount type=volume,src=viamount2,dst=/data,volume-opt=type=tmpfs,volume-opt=device=tmpfs,volume-opt=o=size=16m,mode=0750 alpine:3.22 true
 invalid argument "type=volume,src=viamount2,dst=/data,volume-opt=type=tmpfs,volume-opt=device=tmpfs,volume-opt=o=size=16m,mode=0750" for "--mount" flag: unknown option 'mode' in 'mode=0750'
 
@@ -461,7 +461,7 @@ Run 'docker run --help' for more information
 
 **`unknown option 'mode' in 'mode=0750'`**: the CLI split the value at the comma and read `mode=0750` as a key of `--mount`. "If your volume driver accepts a comma-separated list as an option, you must escape the value from the outer CSV parser. To escape a `volume-opt`, surround it with double quotes (`"`) and surround the entire mount parameter with single quotes (`'`)" (from the docs).
 
-```console
+```console runnable
 $ docker rm -f gallery >/dev/null; docker volume rm media; docker exec nfs ls /export/media
 media
 50x.html
@@ -474,7 +474,7 @@ Removing an NFS volume forgets it. The files stay on the server.
 
 Two volumes on the same export: `hardvol` with the defaults, and `softvol` with `soft,timeo=20,retrans=2`. First, the server is stopped when a container starts:
 
-```console
+```console runnable
 $ docker stop nfs >/dev/null; s=$(date +%s); docker run --rm -v hardvol:/data alpine:3.22 true; echo "exit $? after $(($(date +%s)-s)) s"; docker start nfs >/dev/null
 docker: Error response from daemon: error while mounting volume '/var/lib/docker/volumes/hardvol/_data': failed to mount local volume: mount :/media:/var/lib/docker/volumes/hardvol/_data, data: addr=127.0.0.1,nfsvers=4.2: connection refused
 
@@ -486,7 +486,7 @@ exit 125 after 0 s
 
 The server is started again, and two containers mount the volumes:
 
-```console
+```console runnable
 $ docker run -d --name hard -v hardvol:/data alpine:3.22 sleep 1d >/dev/null; docker run -d --name soft -v softvol:/data alpine:3.22 sleep 1d >/dev/null; docker exec hard cat /data/note.txt; docker exec soft cat /data/note.txt; grep -E 'hardvol|softvol' /proc/mounts | cut -d' ' -f2,4 | tr , '\n' | grep -E '^/|^(hard|soft|timeo|retrans)'
 hello
 hello
@@ -511,7 +511,7 @@ What the recovery is, from the same page (from the docs, `nfs(5)`):
 
 The server is stopped, and the `soft` container writes a file, then reads the one it read before:
 
-```console
+```console runnable
 $ docker stop nfs >/dev/null; s=$(date +%s); docker exec soft sh -c 'echo x > /data/soft.txt'; echo "exit $? after $(($(date +%s)-s)) s"; s=$(date +%s); docker exec soft cat /data/note.txt; echo "exit $? after $(($(date +%s)-s)) s"
 sh: can't create /data/soft.txt: I/O error
 exit 1 after 6 s
@@ -521,7 +521,7 @@ exit 1 after 6 s
 
 **`I/O error`**, which is `EIO`, after **6 s** each time, and exit 1. The program gets an error it can handle, and the container keeps running. The same, in the `hard` container, in the background:
 
-```console
+```console runnable
 $ s=$(date +%s); (docker exec hard sh -c 'echo x > /data/hard.txt && echo written' > /root/lab/hard.out 2>&1 &); sleep 30; echo "after $(($(date +%s)-s)) s: [$(cat /root/lab/hard.out)]"; ps -eo stat,wchan:24,args | grep '[h]ard.txt'; docker ps --format '{{.Names}} {{.Status}}'
 after 30 s: []
 S    do_wait                  bash -c s=$(date +%s); (docker exec hard sh -c 'echo x > /data/hard.txt && echo written' > /root/lab/hard.out 2>&1 &); sleep 30; echo "after $(($(date +%s)-s)) s: [$(cat /root/lab/hard.out)]"; ps -eo stat,wchan:24,args | grep '[h]ard.txt'; docker ps --format '{{.Names}} {{.Status}}'
@@ -535,7 +535,7 @@ After 30 s, **`[]`**: nothing written, no error. Of the three processes `ps` fou
 
 The server comes back:
 
-```console
+```console runnable
 $ docker start nfs >/dev/null; s=$(date +%s); for i in $(seq 300); do grep -q written /root/lab/hard.out && break; sleep 1; done; echo "after $(($(date +%s)-s)) s: [$(cat /root/lab/hard.out)]"; docker exec nfs ls /export/media
 after 104 s: [written]
 hard.txt
@@ -544,7 +544,7 @@ note.txt
 
 The write finishes, **`after 104 s`**, and `hard.txt` is on the server: no error, no lost write, just a long wait. Why 104 seconds and not one: an NFSv4 server that starts again gives its clients a **grace period** to reclaim the files and locks they held before it accepts new opens. The server's settings, and a read right after a restart:
 
-```console
+```console runnable
 $ docker exec nfs sh -c 'cd /proc/fs/nfsd; head nfsv4gracetime nfsv4leasetime'
 ==> nfsv4gracetime <==
 90
@@ -553,7 +553,7 @@ $ docker exec nfs sh -c 'cd /proc/fs/nfsd; head nfsv4gracetime nfsv4leasetime'
 90
 ```
 
-```console
+```console runnable
 $ docker restart -t 1 nfs >/dev/null; s=$(date +%s); docker exec hard cat /data/note.txt; echo "after $(($(date +%s)-s)) s"; s=$(date +%s); docker exec hard cat /data/note.txt; echo "after $(($(date +%s)-s)) s"
 hello
 after 105 s
@@ -563,7 +563,7 @@ after 0 s
 
 The grace time is **`90`** seconds; the first read after the restart waited **105 s**, and the next one **0 s**. Once the grace period is over, `soft` works again too:
 
-```console
+```console runnable
 $ s=$(date +%s); docker exec soft sh -c 'echo y > /data/soft.txt && echo written'; echo "exit $? after $(($(date +%s)-s)) s"
 written
 exit 0 after 0 s
@@ -573,7 +573,7 @@ exit 0 after 0 s
 
 A third run, with only the `hard` container, a write stuck as before, and then `docker rm -f`:
 
-```console
+```console runnable
 $ docker stop nfs >/dev/null; (docker exec hard sh -c 'echo z > /data/stuck.txt' >/dev/null 2>&1 &); sleep 5; ps -eo pid,stat,wchan:24,args | grep '[s]tuck.txt'
 12048 S    do_wait                  bash -c docker stop nfs >/dev/null; (docker exec hard sh -c 'echo z > /data/stuck.txt' >/dev/null 2>&1 &); sleep 5; ps -eo pid,stat,wchan:24,args | grep '[s]tuck.txt'
 12098 Sl   futex_wait_queue         docker exec hard sh -c echo z > /data/stuck.txt
@@ -582,7 +582,7 @@ $ docker stop nfs >/dev/null; (docker exec hard sh -c 'echo z > /data/stuck.txt'
 
 Below the command line itself: the `docker exec` client, and the stuck shell, **`Ds`** in **`rpc_wait_bit_killable`**. `docker rm -f hard` didn't return. Four minutes later, the container is still listed, and one thread of `dockerd` is stuck in the kernel:
 
-```console
+```console runnable
 $ docker ps -a --format '{{.Names}} {{.Status}}'; ps -eo etime,args | grep -E '^ *[0-9:]+ docker rm'; grep -c hardvol /proc/mounts; for t in /proc/$(pidof dockerd)/task/*; do grep -q rpc_wait $t/wchan && cat $t/syscall $t/stack; done | cut -d' ' -f1-3 | head -12
 hard Up 4 minutes
 nfs Exited (0) 4 minutes ago
@@ -618,7 +618,7 @@ func Unmount(target string) error {
 
 The container's processes were killed, and the daemon is waiting for a server that isn't there. Starting the server ends it:
 
-```console
+```console runnable
 $ s=$(date +%s); docker start nfs >/dev/null; p=$(ps -eo pid,args | awk '/^ *[0-9]+ docker rm -f hard$/ {print $1}'); while kill -0 $p 2>/dev/null; do sleep 1; done; echo "docker rm returned $(($(date +%s)-s)) s after the server came back"; docker ps -a --format '{{.Names}} {{.Status}}'
 docker rm returned 3 s after the server came back
 nfs Up 3 seconds
@@ -651,7 +651,7 @@ explain: "The error is the kernel's answer to the mount, here `no such file or d
 
 The options are `driver_opts`:
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose --progress quiet up -d; docker volume inspect app_site -f '{{json .Options}}'
 services:
   web:
@@ -673,7 +673,7 @@ The volume `app_site`, with the three options.
 
 Options are fixed when the volume is created. Creating it again under the same name doesn't change them, and doesn't complain:
 
-```console
+```console runnable
 $ docker volume create -o type=tmpfs -o device=tmpfs -o o=size=8m same; docker volume create -o type=tmpfs -o device=tmpfs -o o=size=99m same; docker volume inspect -f '{{.Options.o}}' same
 same
 same
@@ -682,7 +682,7 @@ size=8m
 
 `size=8m`, still. To change them, remove the containers that use the volume, remove the volume, and create both again. Compose notices the difference:
 
-```console
+```console runnable
 $ grep 'o:' compose.yaml; docker compose --progress quiet up -d; echo "exit $?"; docker volume inspect app_site -f '{{.Options.o}}'
       o: addr=127.0.0.1,nfsvers=4.2,soft
 Volume "app_site" exists but doesn't match configuration in compose file. Recreate (data will be lost)?exit 0
@@ -692,7 +692,7 @@ addr=127.0.0.1,nfsvers=4.2
 - **`Volume "app_site" exists but doesn't match configuration in compose file. Recreate (data will be lost)?`**: the question, with no newline, so `exit 0` lands right after it.
 - With no terminal to answer, the answer is **no**: exit 0, and the options are unchanged.
 
-```console
+```console runnable
 $ docker compose --progress quiet up -d -y; echo "exit $?"; docker volume inspect app_site -f '{{.Options.o}}'; docker exec app-web-1 ls /usr/share/nginx/html
 exit 0
 addr=127.0.0.1,nfsvers=4.2,soft

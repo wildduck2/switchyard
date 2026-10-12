@@ -38,14 +38,14 @@ resources:
 
 Here two images were built and pushed one platform at a time, as two machines would, from a Dockerfile with `FROM alpine:3.22` and `CMD ["uname", "-m"]`:
 
-```sh
+```sh runnable
 docker build --platform linux/amd64 -t localhost:5000/learn/hi:amd64 --push .
 docker build --platform linux/arm64 -t localhost:5000/learn/hi:arm64 --push .
 ```
 
 `inspect` shows what the registry holds for a name. Each push is an index of its own, holding the image and its attestation:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/learn/hi:amd64
 Name:      localhost:5000/learn/hi:amd64
 MediaType: application/vnd.oci.image.index.v1+json
@@ -63,7 +63,7 @@ Manifests:
 
 `--raw` prints the index's JSON, as the previous lesson did with `jq`. `--format` takes a Go template over the index and the configs of its images, with `.Manifest` for the index and `.Image` for the configs, keyed by platform:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect alpine:3.22 --format '{{json .Image}}' | jq -c keys
 ["linux/386","linux/amd64","linux/arm/v6","linux/arm/v7","linux/arm64","linux/ppc64le","linux/riscv64","linux/s390x"]
 $ docker buildx imagetools inspect alpine:3.22 --format '{{(index .Image "linux/arm64").Config.Cmd}}'
@@ -75,7 +75,7 @@ $ docker buildx imagetools inspect alpine:3.22 --format '{{(index .Image "linux/
 `imagetools` is not the only way to build an index by hand. The Engine CLI has carried
 `docker manifest` since before Buildx existed, and it is still there:
 
-```console
+```console runnable
 $ docker manifest --help
 Usage:  docker manifest COMMAND
 
@@ -117,7 +117,7 @@ Five subcommands, and the shape of the work is different from `imagetools`:
   Every one exited 0, which is what makes the zeros worth anything - a command that errors may
   never reach the point of printing a banner. `inspect` opens with the JSON and nothing else:
 
-  ```console
+  ```console runnable
   $ docker manifest inspect --insecure localhost:5000/lab/mf:multi | head -2
   {
      "schemaVersion": 2,
@@ -134,7 +134,7 @@ Five subcommands, and the shape of the work is different from `imagetools`:
 Two single-platform images in a registry, and `create` on them. Note what the registry has
 afterwards, which is the whole point of the word "local":
 
-```console
+```console runnable
 $ docker manifest create --insecure localhost:5000/lab/mf:multi \
     localhost:5000/lab/mf:amd64 localhost:5000/lab/mf:arm64
 Created manifest list localhost:5000/lab/mf:multi
@@ -147,7 +147,7 @@ $ curl -s http://localhost:5000/v2/lab/mf/tags/list | jq -c '.tags | sort'
 The list exists and the registry has never heard of it. It is on the client, in files named after
 the reference:
 
-```console
+```console runnable
 $ find <HOME>/.docker/manifests -type f
 <HOME>/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-amd64
 <HOME>/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-arm64
@@ -163,7 +163,7 @@ $ find <HOME>/.docker/manifests -type f
 Nothing has reached the registry yet. `push` is what does, and the variant typed in by hand is
 what a different tool reads back out:
 
-```console
+```console runnable
 $ docker manifest push --insecure localhost:5000/lab/mf:multi
 sha256:83f623112b7bf4d5b601eb7a24bc94f1c705b78ae7ed5c7bf8394b89bd1c62ae
 $ crane manifest --insecure localhost:5000/lab/mf:multi | jq -c '{mediaType, entries: [.manifests[] | "\(.platform.os)/\(.platform.architecture)\(if .platform.variant then "/" + .platform.variant else "" end)"]}'
@@ -172,7 +172,7 @@ $ crane manifest --insecure localhost:5000/lab/mf:multi | jq -c '{mediaType, ent
 
 And `rm` takes away the local copy only - the pushed index is not its business:
 
-```console
+```console runnable
 $ docker manifest rm localhost:5000/lab/mf:multi      # local lists: 1 -> 0
 $ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5000/v2/lab/mf/manifests/multi
 200
@@ -194,7 +194,7 @@ for.
 
 `create` will not touch a list that already exists, and the refusal names the flag that lets it:
 
-```console
+```console runnable
 $ docker manifest create --insecure localhost:5000/lab/mf:multi localhost:5000/lab/mf:amd64
 Created manifest list localhost:5000/lab/mf:multi
 $ docker manifest create --insecure localhost:5000/lab/mf:multi localhost:5000/lab/mf:arm64; echo "exit=$?"
@@ -217,7 +217,7 @@ now holds both.
 That "local storage" has a shape on disk worth seeing: one directory per list, one file per source
 manifest, each named after its reference with `:` and `/` flattened to `-` and `_`:
 
-```console
+```console runnable
 $ find /root/.docker/manifests -type f | sort
 /root/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-amd64
 /root/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-arm64
@@ -225,7 +225,7 @@ $ find /root/.docker/manifests -type f | sort
 
 Which is what makes `--purge` concrete - `-p, --purge  Remove the local manifest list after push`:
 
-```console
+```console runnable
 $ docker manifest push --insecure --purge localhost:5000/lab/mf:multi
 sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
 $ find /root/.docker/manifests -type f | wc -l
@@ -243,7 +243,7 @@ The push worked, the registry holds both architectures, and the local copy is go
 too, not only the files inside it. A second push has nothing left to send and says so at exit 1.
 Without the flag the local list survives its own push, and the push can be repeated:
 
-```console
+```console runnable
 $ docker manifest push --insecure localhost:5000/lab/mf:keep
 sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
 $ find /root/.docker/manifests -type f | wc -l
@@ -266,7 +266,7 @@ forgotten.
 
 While a list is still local, `annotate` edits the platform block of one entry in it:
 
-```console
+```console runnable
 $ docker manifest annotate --help
 Usage:  docker manifest annotate [OPTIONS] MANIFEST_LIST MANIFEST
 
@@ -283,7 +283,7 @@ Options:
 Two references, the list first and then the entry inside it. A freshly created list carries only
 what the source manifests declared, which is an architecture and an OS:
 
-```console
+```console runnable
 $ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A5 '"platform"'
          "platform": {
             "architecture": "amd64",
@@ -294,7 +294,7 @@ $ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A5 '"p
 
 `--variant` fills in the field `arm64` images often leave out:
 
-```console
+```console runnable
 $ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:arm64 \
     --os linux --arch arm64 --variant v8
 $ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A6 '"platform"'
@@ -309,7 +309,7 @@ Nothing is printed on success, and no `--insecure` is needed — the list it edi
 this command talks to no registry at all. The other two fields land under names that are not quite
 the flags that set them:
 
-```console
+```console runnable
 $ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:amd64 \
     --os linux --arch amd64 --os-version 5.15 --os-features labfeature
 $ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep -A8 '"architecture": "amd64"'
@@ -328,7 +328,7 @@ and repeats.
 
 Both references have to be right, and there is only one message for getting either of them wrong:
 
-```console
+```console runnable
 $ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:nosuch --arch s390x
 manifest for image localhost:5000/lab/ann:nosuch does not exist in localhost:5000/lab/ann:multi
 $ echo $?
@@ -347,7 +347,7 @@ first, since a typo there is the one that produces this while looking fine.
 
 This is the part to be careful with. Nothing checks the annotation against the image:
 
-```console
+```console runnable
 $ docker manifest annotate localhost:5000/lab/ann:multi localhost:5000/lab/ann:amd64 --os linux --arch s390x
 $ echo $?
 0
@@ -359,7 +359,7 @@ $ docker manifest inspect --insecure localhost:5000/lab/ann:multi | grep '"archi
 An `amd64` image is now listed as `s390x`, at exit 0 and with no warning. The annotation is
 metadata in the index, not anything read out of the image, and `push` sends it as given:
 
-```console
+```console runnable
 $ docker manifest push --insecure localhost:5000/lab/ann:multi
 sha256:9531d152df1a0d9a27f5baa5d17c84c749189f17abb519a91aab16aec0a38b26
 $ docker buildx imagetools inspect localhost:5000/lab/ann:multi
@@ -377,7 +377,7 @@ real. The failure surfaces on someone else's machine, long after the push.
 The edit lives in the local file until then, which is where to look if you are unsure what a list
 is about to carry:
 
-```console
+```console runnable
 $ grep -o '"architecture":"[a-z0-9]*"' /root/.docker/manifests/localhost-5000_lab_ann-two/localhost-5000_lab_ann-amd64
 "architecture":"s390x"
 ```
@@ -396,7 +396,7 @@ and platform data that cannot disagree with the image it describes.
 
 `imagetools create` writes a new index from the images it is given, and pushes it under each `-t`:
 
-```console
+```console runnable
 $ docker buildx imagetools create -t localhost:5000/learn/hi:1 localhost:5000/learn/hi:amd64 localhost:5000/learn/hi:arm64
 #1 0.000 copying sha256:53dcc4af078907fad7d930fa71230e582571641422b5716f86244bbf770832d5 from localhost:5000/learn/hi:amd64 to localhost:5000/learn/hi
 #1 0.000 copying sha256:cab6bbd83517d080ac26fa31cdd02682535d1346b6bf29d7d1ce650a742679fb from localhost:5000/learn/hi:amd64 to localhost:5000/learn/hi
@@ -433,7 +433,7 @@ Three options change what goes into the new index:
 
 - **`--append`** adds the sources to what the `-t` tag already holds, instead of replacing it:
 
-  ```console
+  ```console runnable
   $ docker buildx imagetools create --append -t localhost:5000/learn/hi:1 localhost:5000/learn/hi:armv7
   $ docker buildx imagetools inspect localhost:5000/learn/hi:1 | awk '/Platform:/ {print $2}'
   linux/amd64
@@ -447,7 +447,7 @@ Three options change what goes into the new index:
 - **`-p` / `--platform`** keeps only the platforms you name, with their attestations. `-p linux/arm64` on `hi:1` gives back an index with the same digest as `hi:arm64`, because it is the same index.
 - **`--annotation 'index:KEY=VALUE'`** writes an annotation on the new index. The `index:` prefix is required; without it, `imagetools` answers `ERROR: "" annotations are not supported yet`.
 
-```console
+```console runnable
 $ docker buildx imagetools create -p linux/amd64 -p linux/arm64 \
     --annotation 'index:org.opencontainers.image.source=https://github.com/example/hi' \
     -t localhost:5000/prod/hi:2 localhost:5000/learn/hi:1
@@ -461,7 +461,7 @@ $ docker buildx imagetools inspect --raw localhost:5000/prod/hi:2 | jq -c .annot
 
 With one source and no filter, `create` copies the index as it is, so the copy has the same digest. That is how an image is **promoted**, from a test repository to a production one, or from Docker Hub into your own registry, with all its platforms and attestations:
 
-```console
+```console runnable
 $ docker buildx imagetools create -t localhost:5000/prod/hi:1 localhost:5000/learn/hi:1
 $ docker buildx imagetools create -t localhost:5000/mirror/alpine:3.22 alpine:3.22
 #1 0.000 copying sha256:d66f3df088e46ca480666689c2011bbf82726fd784997d4c0c31693d0e726105 from docker.io/library/alpine:3.22 to localhost:5000/mirror/alpine
@@ -473,7 +473,7 @@ The mirror's `alpine:3.22` has the index digest Docker Hub's has, `5291449c3df7�
 
 Doing the same with `pull`, `tag` and `push` goes through the image store, which holds only some platforms. Docker then pushes the one for its own platform, as a plain manifest with that image's digest, and says so:
 
-```console
+```console runnable
 $ docker pull -q localhost:5000/mirror/alpine:3.22
 $ docker tag localhost:5000/mirror/alpine:3.22 localhost:5000/prod/alpine:3.22
 $ docker push localhost:5000/prod/alpine:3.22
@@ -496,7 +496,7 @@ placeholder: docker buildx imagetools …
 
 Big multi-platform builds often run each platform on a machine of that platform, such as one CI runner per architecture, then merge the results. Each runner pushes its image **by digest**, without a tag, so that no runner's push overwrites another's, and writes the digest to a metadata file:
 
-```sh
+```sh runnable
 docker buildx build --builder ci --platform linux/amd64 \
   --output type=image,name=localhost:5000/learn/app,push-by-digest=true,name-canonical=true,push=true \
   --metadata-file amd64.json .
@@ -505,7 +505,7 @@ jq -r '."containerimage.digest"' amd64.json
 
 One last job merges the digests into the tag:
 
-```sh
+```sh runnable
 docker buildx imagetools create -t localhost:5000/learn/app:1 \
   localhost:5000/learn/app@sha256:e4314a66cccb… localhost:5000/learn/app@sha256:ad2e1284995c…
 ```

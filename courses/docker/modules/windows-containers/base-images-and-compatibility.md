@@ -58,7 +58,7 @@ The page's guidelines, in short: the full .NET Framework means Server Core; .NET
 
 The registry records each layer's compressed size, so a short script can compare the images without pulling any of them:
 
-```sh
+```sh runnable
 for t in nanoserver:ltsc2022 nanoserver:ltsc2025 servercore:ltsc2022 servercore:ltsc2025 server:ltsc2022 server:ltsc2025; do
   ref=mcr.microsoft.com/windows/$t
   idx=$(docker buildx imagetools inspect --raw "$ref")
@@ -71,7 +71,7 @@ done
 
 For each tag, `imagetools inspect --raw` prints the manifest list as the registry stores it. `jq` takes the first entry's `os.version` and digest, the script fetches that entry's manifest, and a second `jq` counts its layers and adds up their `size` fields, in megabytes:
 
-```console
+```console runnable
 $ sh sizes.sh
 nanoserver:ltsc2022  10.0.20348.5622  1 layers  120 MB
 nanoserver:ltsc2025  10.0.26100.33438  1 layers  191 MB
@@ -83,7 +83,7 @@ server:ltsc2025  10.0.26100.33438  2 layers  6654 MB
 
 These are download sizes; unpacked they grow, as the previous lesson's 121 MB Nano Server took 428 MB of disk. Nano Server is one layer. Server Core and Windows Server are two:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect mcr.microsoft.com/windows/servercore:ltsc2025 --format '{{json .Image}}' | jq -c '{user: .config.User, cmd: .config.Cmd}, (.history[] | {created, created_by})'
 {"user":null,"cmd":["c:\\windows\\system32\\cmd.exe"]}
 {"created":"2026-01-11T09:57:36.1927464Z","created_by":"Apply image 10.0.26100.32230"}
@@ -94,7 +94,7 @@ With `--format '{{json .Image}}'`, `imagetools inspect` prints the image config 
 
 The same inspection without `--format` shows one more field:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect mcr.microsoft.com/windows/servercore:ltsc2025
 Name:      mcr.microsoft.com/windows/servercore:ltsc2025
 MediaType: application/vnd.docker.distribution.manifest.list.v2+json
@@ -129,14 +129,14 @@ Mainstream support for the 2022 images ends on October 13, 2026, two weeks after
 
 MCR publishes a lot of tags for each repository. The registry's tag list API returns them all:
 
-```console
+```console runnable
 $ curl -s https://mcr.microsoft.com/v2/windows/nanoserver/tags/list | jq '.tags | length'
 1817
 ```
 
 Several of them name the same image. Ask for each tag's digest:
 
-```console
+```console runnable
 $ for t in ltsc2022 ltsc2022-KB5122882 10.0.20348.5622 ltsc2022-amd64 10.0.20348.5622-amd64; do
 >   echo "$t $(docker buildx imagetools inspect mcr.microsoft.com/windows/nanoserver:$t --format '{{.Manifest.Digest}}')"
 > done
@@ -159,7 +159,7 @@ The tags ending in `-amd64` skip the list and point straight at the one manifest
 
 Some tags end in `-arm64`:
 
-```console
+```console runnable
 $ curl -s https://mcr.microsoft.com/v2/windows/nanoserver/tags/list | jq -r '.tags[]' | grep -E '^ltsc2025-(KB5122871-)?arm64$'
 ltsc2025-KB5122871-arm64
 ltsc2025-arm64
@@ -224,7 +224,7 @@ Windows Server also has an Annual Channel for Containers, a host edition made fo
 
 On Linux, an Engine picks a list entry by operating system, architecture and variant. A Windows Engine also reads `os.version`, and prefers an entry whose build matches its own. `hello-world` shows a list built for that:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw hello-world:latest | jq -r '.manifests[] | select(.platform.os != "unknown") | [.platform.os, .platform.architecture, (.platform.variant // "-"), (.platform["os.version"] // "-")] | @tsv'
 linux	amd64	-	-
 linux	arm	v5	-
@@ -245,7 +245,7 @@ The `jq` program skips the attestation entries, whose platform is `unknown/unkno
 
 A Windows image cannot run `RUN` on Linux, as the Dockerfile lesson shows, but BuildKit can still build one that only copies files onto a base. That is enough to build a single tag that has both Linux and Windows entries. The Dockerfile picks its base by the target OS:
 
-```console
+```console runnable
 $ cd /root/lab/win/multi
 $ cat Dockerfile
 FROM alpine:3.22 AS base-linux
@@ -262,7 +262,7 @@ hello from one tag
 
 Build it for the node's own platform and for Windows:
 
-```console
+```console runnable
 $ docker buildx build --progress=plain --platform local,windows/amd64 -t hello-multi .
 #0 building with "default" instance using docker driver
 
@@ -310,7 +310,7 @@ The `…` stands for steps 4 and 5, which load `.dockerignore` and the build con
 - **Each step is labelled with its platform**: `[linux/arm64 …]` and `[windows/amd64 …]` run side by side.
 - **The export** writes a manifest, a config and an attestation manifest for each platform, then a manifest list over them, and unpacks it into the image store. With two platforms, the image store must be containerd's, as on this node.
 
-```console
+```console runnable
 $ docker image ls --tree hello-multi
 IMAGE                  ID             DISK USAGE   CONTENT SIZE   EXTRA
 hello-multi:latest     4ee3e0752664        134MB          125MB
@@ -320,7 +320,7 @@ hello-multi:latest     4ee3e0752664        134MB          125MB
 
 `--tree` lists the entries under the tag. The Windows entry is the Nano Server base plus the small `COPY` layer. Check each side:
 
-```console
+```console runnable
 $ docker image inspect --platform windows/amd64 hello-multi --format '{{len .RootFS.Layers}} {{.Os}}/{{.Architecture}} {{.OsVersion}}'
 2 windows/amd64 10.0.20348.5622
 $ docker image inspect hello-multi --format '{{.Os}}/{{.Architecture}}'
@@ -335,7 +335,7 @@ hello from one tag
 
 The same trick with a different build argument builds for two Windows releases. `buildx` accepts an OS version inside the platform, as `os(version)/arch`:
 
-```console
+```console runnable
 $ cd /root/lab/win/two
 $ cat Dockerfile
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS base-10.0.20348
@@ -370,7 +370,7 @@ The first `…` stands for steps 0 to 5, the same loading steps as before; the s
 
 The index records the versions:
 
-```console
+```console runnable
 $ docker image save two -o two.tar
 $ tar -xOf two.tar blobs/sha256/385670fcebeab88813d600839a020447b93a07b4198467835904d91d05199678 | jq -c '.manifests[].platform'
 {"architecture":"amd64","os":"windows","os.version":"10.0.20348"}
@@ -383,7 +383,7 @@ $ tar -xOf two.tar blobs/sha256/385670fcebeab88813d600839a020447b93a07b419846783
 
 A Linux Engine does not use `os.version` at all:
 
-```console
+```console runnable
 $ docker image inspect --platform "windows(10.0.26100)/amd64" two --format '{{.OsVersion}}'
 10.0.20348
 ```

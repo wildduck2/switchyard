@@ -50,7 +50,7 @@ In the guessing game you added `rand` by typing a line under `[dependencies]`, a
 
 The practice tasks at the end follow the same steps, and the first three work in `/root/lab/crates_tour`: their **Open in the editor** opens Neovim there.
 
-```console
+```console runnable
 $ cd /root/lab
 $ cargo new crates_tour
     Creating binary (application) `crates_tour` package
@@ -71,7 +71,7 @@ The new package's `[dependencies]` table is empty. Lesson 3 read the rest of thi
 
 `cargo add` takes the names of one or more crates:
 
-```console
+```console runnable
 $ cargo add serde serde_json
     Updating crates.io index
       Adding serde v1.0.229 to dependencies
@@ -104,7 +104,7 @@ Line by line:
 - **`Adding serde_json v1.0.153`** and its features: the same, for the second crate.
 - **`Locking 11 packages to highest Rust 1.99.0 compatible versions`**: Cargo picked a version of the two crates and of everything they depend on, and wrote them to `Cargo.lock`, as the first `cargo build` did in the guessing game. The index was read again for the crates they depend on.
 
-```console
+```console runnable
 $ cat Cargo.toml
 [package]
 name = "crates_tour"
@@ -150,7 +150,7 @@ fn main() {
 
 Run it:
 
-```console
+```console runnable
 $ cargo run
  Downloading crates ...
   Downloaded serde_json v1.0.153
@@ -186,7 +186,7 @@ The `help:` line is worth reading with care: implementing `Serialize` for `Lesso
 
 `cargo add` on a crate that is already in `Cargo.toml` changes its entry. The Cargo book: "When you add a package that is already present, the existing entry will be updated with the flags specified."
 
-```console
+```console runnable
 $ cargo add serde --features derive
     Updating crates.io index
       Adding serde v1.0.229 to dependencies
@@ -201,7 +201,7 @@ $ cargo add serde --features derive
 
 `+ derive` is on now, and so is `+ serde_derive`: the `derive` feature switches on serde's optional dependency `serde_derive`, the crate that has the macros. There is no `Locking` line, because `Cargo.lock` had `serde_derive` and the four crates it uses from the start. Here is the lock right after `cargo add serde serde_json`, 12 packages, `crates_tour` and the 11 that `Locking` counted:
 
-```console
+```console runnable
 $ grep '^name = ' Cargo.lock
 name = "crates_tour"
 name = "itoa"
@@ -219,7 +219,7 @@ name = "zmij"
 
 `Cargo.lock` lists the dependencies of every platform, not just this one, and `serde_core` names `serde_derive` as a dependency on a platform that never exists, `cfg(any())`, to keep the two crates at the same version. So it is always locked, and only built when something needs it.
 
-```console
+```console runnable
 $ cat Cargo.toml
 [package]
 name = "crates_tour"
@@ -233,7 +233,7 @@ serde_json = "1.0.153"
 
 The entry is an inline table now, the form the Cargo book's own example uses: `# Enables the derive feature of serde.` above `serde = { version = "1.0.118", features = ["derive"] }`.
 
-```console
+```console runnable
 $ cargo run
    Compiling proc-macro2 v1.0.107
    Compiling unicode-ident v1.0.26
@@ -250,7 +250,7 @@ Lesson { title: "Docs and dependencies", minutes: 45 }
 
 Five crates compile that did not before. `serde_derive` is a **procedural macro**: a crate the compiler loads and runs while it compiles yours, and `proc-macro2`, `quote`, `syn` and `unicode-ident` are what it uses to read and write Rust code. `serde` compiles again, with the feature on. The program prints the lesson as JSON, with the field names as keys, then the `Lesson` it read back, as `Debug` shows it.
 
-```console
+```console runnable
 $ cargo tree
 crates_tour v0.1.0 (/root/lab/crates_tour)
 ├── serde v1.0.229
@@ -277,7 +277,7 @@ crates_tour v0.1.0 (/root/lab/crates_tour)
 
 `crate@version` sets the requirement, instead of the newest version:
 
-```console
+```console runnable
 $ cargo add rand@0.8
     Updating crates.io index
       Adding rand v0.8 to dependencies
@@ -317,7 +317,7 @@ $ cargo add rand@0.8
 - **`syn v2.0.119`**, beside the `syn` 3.0.7 that serde_derive uses: to Cargo, two major versions of a crate are two different crates, and one build can have both.
 - **`wasi v0.11.1+wasi-snapshot-preview1`** is a dependency of `getrandom` on WebAssembly's WASI platform only. It is in `Cargo.lock` for the same reason as `serde_derive`, and is never built here.
 
-```console
+```console runnable
 $ grep -A4 '^\[dependencies\]' Cargo.toml
 [dependencies]
 rand = "0.8"
@@ -336,7 +336,7 @@ $ grep -c '^name = ' Cargo.lock
 
 ## cargo remove
 
-```console
+```console runnable
 $ cargo remove rand
     Removing rand from dependencies
 $ grep -A4 '^\[dependencies\]' Cargo.toml
@@ -353,7 +353,7 @@ $ grep -c '^name = "rand' Cargo.lock
 
 Removing a crate that is not there, or adding one that does not exist, is an error:
 
-```console
+```console runnable
 $ cargo remove rand
     Removing rand from dependencies
 error: the dependency `rand` could not be found in `dependencies`
@@ -368,7 +368,7 @@ error: the crate `serde_jsonn` could not be found in registry index.
 
 Crates that only tests, examples and benchmarks use go under `[dev-dependencies]`, with `--dev`. `--dry-run` shows what `cargo add` would do, and writes nothing:
 
-```console
+```console runnable
 $ cargo add --dev tempfile --dry-run
     Updating crates.io index
       Adding tempfile v3.27.0 to dev-dependencies
@@ -384,7 +384,7 @@ $ grep -c tempfile Cargo.toml
 
 ## Finding a crate
 
-```console
+```console runnable
 $ cargo search serde_json --limit 3
 serde_json = "1.0.153"                # A JSON serialization file format
 serde_json_borrow = "0.9.0"           # Provides JSON deserialization into a borrowed DOM
@@ -395,7 +395,7 @@ note: to learn more about a package, run `cargo info <name>`
 
 `cargo search` asks crates.io. Each line is a crate with its newest version, in the form of a line for `[dependencies]`, and its description; the count of crates more grows as crates are published. `cargo info` shows one crate:
 
-```console
+```console runnable
 $ cargo info serde_json
 serde_json #json #serde #serialization
 A JSON serialization file format
@@ -427,7 +427,7 @@ note: to see how you depend on serde_json, run `cargo tree --invert serde_json@1
 
 The index is a file per crate on index.crates.io, with a line of JSON per version:
 
-```console
+```console runnable
 $ curl -s https://index.crates.io/se/rd/serde_json | wc -l
 185
 $ curl -s https://index.crates.io/se/rd/serde_json | tail -n 1 | jq -r '.name, .vers, .rust_version, .yanked'
@@ -455,7 +455,7 @@ normal zmij ^1.0
 
 185 versions of serde_json today. The last line is 1.0.153: its `rust_version`, `yanked` (true for a version taken back by its authors, which Cargo no longer picks for a new lock), and its dependencies. Those marked `dev` are for serde_json's own tests, and Cargo never gets them for you; `indexmap` is the optional one behind a feature, and `serde ... for cfg(any())` is the same trick as `serde_derive`'s. Cargo reads these lines when it prints `Updating crates.io index`, and keeps them, with the crates it downloads, in `~/.cargo/registry`:
 
-```console
+```console runnable
 $ ls ~/.cargo/registry
 CACHEDIR.TAG
 cache
@@ -481,7 +481,7 @@ serde_json-1.0.64
 
 `cargo add` reads the index every time, so with no network it fails. A proxy that refuses every connection plays the part here:
 
-```console
+```console runnable
 $ cargo add rand@0.8 --config 'http.proxy="http://127.0.0.1:9"' --config 'net.retry=0'
     Updating crates.io index
 error: failed to load source for dependency `rand`
@@ -498,7 +498,7 @@ Caused by:
 
 `--offline` makes Cargo use only what it has, the crates the sandbox came with among them:
 
-```console
+```console runnable
 $ cargo add rand@0.8 --offline
       Adding rand v0.8 to dependencies
              Features as of v0.8.8:
@@ -524,7 +524,7 @@ The features listed are those of v0.8.8, the 0.8 version the sandbox has. `Locki
 
 The Book, in the guessing game chapter: "Another neat feature of Cargo is that running the `cargo doc --open` command will build documentation provided by all your dependencies locally and open it in your browser."
 
-```console
+```console runnable
 $ cargo doc
     Checking unicode-ident v1.0.26
  Documenting unicode-ident v1.0.26
@@ -554,7 +554,7 @@ $ cargo doc
 
 `cargo doc` runs rustdoc on every crate the package uses, then on the package. Each dependency gets two lines: `Checking`, which compiles it as `cargo check` does, because documenting a crate needs what the compiler knows about the crates it uses, and `Documenting`, which writes its pages. The order of the lines changes from run to run: Cargo does several at once. `Generated` names the package's first page.
 
-```console
+```console runnable
 $ ls target/doc
 crates.js
 crates_tour
@@ -581,7 +581,7 @@ zmij
 
 A folder per crate, named as the crate is in code: `proc_macro2`, with an underscore where the package's name has a dash. Beside them, `search.index` for the search bar, `src` with each crate's source as pages, and `static.files` with the pages' styles, scripts and fonts.
 
-```console
+```console runnable
 $ ls target/doc/crates_tour
 all.html
 fn.main.html
@@ -594,7 +594,7 @@ A page per item, named `<kind>.<name>.html`: `struct.Lesson.html`, `fn.main.html
 
 ### Opening the docs
 
-```console
+```console runnable
 $ cargo doc --open
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
      Opening /root/lab/crates_tour/target/doc/crates_tour/index.html
@@ -602,7 +602,7 @@ $ cargo doc --open
 
 `--open` builds, then opens the first page in a browser, but the sandbox has no browser, so nothing opens. The Cargo book: "This will use your default browser unless you define another one in the `BROWSER` environment variable or use the `doc.browser` configuration option." With `BROWSER=echo`, the browser is `echo`, which prints the path it is given:
 
-```console
+```console runnable
 $ BROWSER=echo cargo doc --open
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
      Opening /root/lab/crates_tour/target/doc/crates_tour/index.html
@@ -611,7 +611,7 @@ $ BROWSER=echo cargo doc --open
 
 To read the pages in your own browser, serve `target/doc` over HTTP on a port the sandbox publishes. The Sandbox page lists them under **Ports on localhost**: 8080 to 8089, each one passed to the same port in the sandbox. Python's built-in server will do, run in the package's folder:
 
-```console
+```console runnable
 $ python3 -m http.server 8080 -d target/doc
 Serving HTTP on 0.0.0.0 port 8080 (http://0.0.0.0:8080/) ...
 172.19.0.1 - - [11/Oct/2026 14:55:11] "GET /crates_tour/index.html HTTP/1.1" 200 -
@@ -624,7 +624,7 @@ Then open <http://localhost:8080/crates_tour/index.html> on your machine.
 
 The server runs until you stop it, so start it in a second terminal, or stop it with Ctrl-C when you are done:
 
-```console
+```console runnable
 $ python3 -m http.server 8080 -d target/doc
 Serving HTTP on 0.0.0.0 port 8080 (http://0.0.0.0:8080/) ...
 ^C
@@ -645,7 +645,7 @@ The left side has the crate's name and version, `crates_tour 0.1.0`, and links t
 
 The Cargo book: "Documentation generation is cumulative: existing doc files in the target directory are preserved across different `cargo doc` invocations. To remove existing generated docs, pass `--doc` to cargo-clean(1)."
 
-```console
+```console runnable
 $ cargo clean --doc
      Removed 1228 files, 40.7MiB total
 $ cargo doc --no-deps
@@ -670,7 +670,7 @@ trait.impl
 
 The Book's installation chapter: "The installation of Rust also includes a local copy of the documentation so that you can read it offline. Run `rustup doc` to open the local documentation in your browser." That copy is the `rust-docs` component, and lesson 2 found it missing from the sandbox:
 
-```console
+```console runnable
 $ rustup component list --installed | grep -c docs
 0
 $ rustup doc --path std::vec::Vec
@@ -685,7 +685,7 @@ error: unable to view documentation which is not installed
 
 The rustup book's list of components says of it: "This is a local copy of the Rust documentation. Use the `rustup doc` command to open the documentation in a web browser."
 
-```console
+```console runnable
 $ rustup component add rust-docs
 info: downloading component rust-docs
     rust-docs installed                       23.16 MiB
@@ -695,7 +695,7 @@ rust-docs-aarch64-unknown-linux-gnu
 
 The download is 23 MiB, compressed. Unpacked, it is much more, which is why the sandbox does not come with it:
 
-```console
+```console runnable
 $ du -sh $(rustc --print sysroot)/share/doc/rust/html
 914M	/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html
 $ find $(rustc --print sysroot)/share/doc/rust/html -type f | wc -l
@@ -708,7 +708,7 @@ $ find $(rustc --print sysroot)/share/doc/rust/html -type f | wc -l
 
 `rustup doc` opens a page in a browser, and `--path` prints the page's file instead:
 
-```console
+```console runnable
 $ rustup doc --path
 /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/index.html
 $ rustup doc --path --std
@@ -719,7 +719,7 @@ $ rustup doc --path --book
 
 With no topic, the index of all of it; `--std`, std's first page; `--book`, the Book. `rustup doc --help` has a flag for each book. A topic is the path of an item:
 
-```console
+```console runnable
 $ rustup doc --path std::vec::Vec
 /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/vec/struct.Vec.html
 $ rustup doc --path std::collections::HashMap
@@ -740,7 +740,7 @@ $ rustup doc --path std::iter::Iterator
 
 The files are named as in `target/doc`: `struct.Vec.html`; `primitive.usize.html` for a type built into the language; `keyword.fn.html`, a page about the keyword; `macro.println!.html`, a short page that sends you on to `macro.println.html`; `fn.read_to_string.html`; `trait.Iterator.html`; and `index.html` for a module. Two topics that fail:
 
-```console
+```console runnable
 $ rustup doc --path Vec
 error: No document for 'Vec'
 $ rustup doc --path std::iter::Iterator::map
@@ -751,7 +751,7 @@ A topic needs its whole path: `Vec` alone is not one. And methods are not topics
 
 ### Reading it in your browser
 
-```console
+```console runnable
 $ rustup doc --std
 info: opening docs named `std` in your browser
 $ rustup doc --serve --std
@@ -760,7 +760,7 @@ info: serving docs at http://127.0.0.1:34873/std/index.html (press Ctrl-C to sto
 
 `rustup doc --std` "opens" std's page in the browser the sandbox does not have. `--serve` runs a server, but it listens on `127.0.0.1` inside the sandbox, on a port picked at random, and your browser cannot reach it: only ports 8080 to 8089 are published, and a server must listen on `0.0.0.0` to be reached through them. Ctrl-C stops it. Serve the folder with Python instead, on another free port:
 
-```console
+```console runnable
 $ python3 -m http.server 8081 -d "$(rustc --print sysroot)/share/doc/rust/html"
 Serving HTTP on 0.0.0.0 port 8081 (http://0.0.0.0:8081/) ...
 172.19.0.1 - - [11/Oct/2026 14:55:11] "GET /std/index.html HTTP/1.1" 200 -
@@ -772,7 +772,7 @@ Serving HTTP on 0.0.0.0 port 8081 (http://0.0.0.0:8081/) ...
 
 Say you want to know what `std::env::args` does:
 
-```console
+```console runnable
 $ rustup doc --path std::env::args
 /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/env/fn.args.html
 ```

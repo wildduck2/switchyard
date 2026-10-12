@@ -47,7 +47,7 @@ A few words first:
 
 `otel/opentelemetry-collector` is the collector's core distribution. It runs `/otelcol` as user 10001 and declares the OTLP ports:
 
-```console
+```console runnable
 $ docker run --rm otel/opentelemetry-collector --version
 otelcol version 0.162.0
 $ docker image inspect -f "{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{json .Config.ExposedPorts}} {{json .Config.User}}" otel/opentelemetry-collector
@@ -56,7 +56,7 @@ $ docker image inspect -f "{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{js
 
 It reads `/etc/otelcol/config.yaml`. This one writes everything it receives to the collector's log:
 
-```console
+```console runnable
 $ cat /root/lab/otel/otelcol.yaml
 receivers:
   otlp:
@@ -95,7 +95,7 @@ service:
 
 Start it with both ports published and the config and socket folder mounted:
 
-```console
+```console runnable
 $ docker run -d --name otel -p 4317:4317 -p 4318:4318 -v /root/lab/otel/otelcol.yaml:/etc/otelcol/config.yaml -v /root/lab/otel/sock:/sock otel/opentelemetry-collector:0.162.0
 113cb279333e6c4ecdd3e2816eb5bd595f02922515447768fd04c28525622105
 $ docker logs otel 2>&1 | grep -o -E 'Starting [A-Z]+ server|"otelcol.component.id": "[^"]+"|"endpoint": "[^"]+"|Everything is ready'
@@ -117,7 +117,7 @@ Everything is ready
 
 With no variable set and the default context, a command sends nothing:
 
-```console
+```console runnable
 $ env | grep -c OTEL; docker version --format "{{.Server.Version}}"
 0
 29.8.1
@@ -129,14 +129,14 @@ $ docker logs otel 2>&1 | grep -c ResourceMetrics
 
 Set `DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT` for one command. `http://` means plain gRPC, without TLS:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker version --format "{{.Server.Version}}"
 29.8.1
 ```
 
 The command's output is the same, and it prints nothing about telemetry. The collector's log now holds one `ResourceMetrics`: everything this run of the CLI sent. Read it from a shell without the variable, or the `docker logs` command reports itself too.
 
-```console
+```console runnable
 $ docker logs otel 2>&1 | sed -n '/ResourceMetrics #0/,$p'
 2026-09-30T01:45:07.717Z	info	ResourceMetrics #0
 Resource SchemaURL: https://opentelemetry.io/schemas/1.37.0
@@ -204,7 +204,7 @@ The timer covers the command's own work, not the whole process. The CLI wraps ea
 
 The docs (from the docs): "Docker CLI exports a single metric, `command.time`". The same `ResourceMetrics` goes on with a second scope:
 
-```console
+```console runnable
 $ docker logs otel 2>&1 | sed -n '/ResourceMetrics #0/,$p'
 …
 ScopeMetrics #1
@@ -243,7 +243,7 @@ The Engine API client inside the CLI is wrapped by `otelhttp`, OpenTelemetry's i
 
 The second metric is the time each request took:
 
-```console
+```console runnable
 $ docker logs otel 2>&1 | sed -n '/ResourceMetrics #0/,$p'
 …
 Metric #1
@@ -285,7 +285,7 @@ Exemplar #0
 
 Run the same command again and list the instance IDs, metric names and values in the log:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker version --format "{{.Server.Version}}"
 29.8.1
 $ docker logs otel 2>&1 | grep -E "service.instance.id: |-> Name: command.time|^Value:"
@@ -310,7 +310,7 @@ The CLI does not send on a timer. From the source (`telemetry.go`, `telemetry_ut
 
 So a collector that is down costs at most two waits of 50 ms. This loop times `docker version` five times for each endpoint: none, the running collector, a port with nothing listening, and an address that never answers:
 
-```bash
+```bash runnable
 for ep in "" http://localhost:4317 http://localhost:4999 http://10.255.255.1:4317; do
   echo "endpoint=[$ep]"
   for i in 1 2 3 4 5; do t0=$EPOCHREALTIME; DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=$ep docker version --format '{{.Client.Version}}' >/dev/null 2>&1; t1=$EPOCHREALTIME; printf '%s ' "$(echo "($t1 - $t0)*1000" | bc | awk '{printf "%d", $1}')"; done; echo ms
@@ -334,7 +334,7 @@ endpoint=[http://10.255.255.1:4317]
 
 **Every failure is silent.** The command's output and exit status do not change. The CLI hands OTel errors to a handler that logs them at debug level (from the source, `cli/debug/debug.go`): "The default is to log to the debug level which is only enabled when debugging is enabled." `docker -D` turns debug on:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4999 docker -D version --format '{{.Client.Version}}' 2>&1 | sort -u
 29.8.1
 time="2026-09-30T01:41:18Z" level=debug msg="otel error" error="failed to upload metrics: context deadline exceeded: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp [::1]:4999: connect: connection refused\""
@@ -355,7 +355,7 @@ With neither, the CLI makes no exporter at all.
 
 OpenTelemetry SDKs read `OTEL_EXPORTER_OTLP_ENDPOINT`. The CLI finds its collector only through the two places above:
 
-```console
+```console runnable
 $ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker -D version --format '{{.Client.Version}}'
 29.8.1
 $ got
@@ -372,7 +372,7 @@ $ got
 
 A context is stored as `meta.json` in a folder named after the SHA-256 of the context's name:
 
-```console
+```console runnable
 $ docker context create lab-otel --docker host=unix:///var/run/docker.sock
 lab-otel
 Successfully created context "lab-otel"
@@ -385,7 +385,7 @@ $ cat ~/.docker/contexts/meta/374050d3ffa0484ee58596f709aae94df9c3884b0e83e8d5f8
 
 `docker context create` and `docker context update` have no flag for `otel`, so write the field into `Metadata` with `jq`:
 
-```console
+```console runnable
 $ M=~/.docker/contexts/meta/$(printf lab-otel | sha256sum | cut -d' ' -f1)/meta.json && jq '.Metadata.otel = {"OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4317"}' $M > $M.new && mv $M.new $M
 $ docker context inspect lab-otel | jq '.[0].Metadata'
 {
@@ -397,7 +397,7 @@ $ docker context inspect lab-otel | jq '.[0].Metadata'
 
 Now every command that uses this context reports itself, with no variable:
 
-```console
+```console runnable
 $ docker --context lab-otel version --format "{{.Client.Version}}"
 29.8.1
 $ got
@@ -418,7 +418,7 @@ $ got; since | grep -E "command.name"
 
 The variable beats the context, and an empty variable does not:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT= docker --context lab-otel version --format "{{.Client.Version}}"
 29.8.1
 $ got
@@ -436,7 +436,7 @@ $ got
 
 A wrong shape is skipped with a debug message. Here `otel` is a string instead of an object:
 
-```console
+```console runnable
 $ M=~/.docker/contexts/meta/$(printf lab-otel | sha256sum | cut -d" " -f1)/meta.json; jq -c ".Metadata.otel = \"http://localhost:4317\"" $M > $M.new && mv $M.new $M && cat $M; echo
 {"Name":"lab-otel","Metadata":{"otel":"http://localhost:4317"},"Endpoints":{"docker":{"Host":"unix:///var/run/docker.sock","SkipTLSVerify":false}}}
 
@@ -456,7 +456,7 @@ The lookup runs twice, once for the metric exporter and once for the trace expor
 
 This is the `desktop-linux` context that Docker Desktop creates on a Mac (the home folder replaced by `<HOME>`):
 
-```console
+```console runnable
 $ docker context inspect desktop-linux | jq '.[0].Metadata'
 {
   "Description": "Docker Desktop",
@@ -495,7 +495,7 @@ Each form was tried with `docker -D version` against the collector above:
 
 The two that work without a scheme, `localhost:4317` and the socket:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=localhost:4317 docker -D version --format '{{.Client.Version}}' 2>&1 | sort -u
 29.8.1
 $ got
@@ -508,7 +508,7 @@ $ got
 
 The socket belongs to the collector's user, 10001, and its folder had to be writable for that user (`chmod 777` on `/root/lab/otel/sock`). It also outlives the collector. Remove the container and start a new one with the same folder, and the new one stops at once:
 
-```console
+```console runnable
 $ ls -l /root/lab/otel/sock
 total 0
 srwxr-xr-x    1 10001    10001            0 Sep 30 01:44 otlp.sock
@@ -528,7 +528,7 @@ For each command below, the collector's part shows the resource and the `command
 
 ### Exit statuses
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker run --rm busybox:1.37 sh -c "exit 3"; echo "exit status $?"
 exit status 3
 ## collector
@@ -565,7 +565,7 @@ The shell got **3**; the metric says **1**. It also has an attribute the docs do
 | `timeout -s INT 2 docker events` (Ctrl-C) | 130 | 1 | `generic` |
 | `docker image ls --badflag` | 125 | nothing sent | |
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 timeout -s INT 2 docker events; echo "exit status $?"
 exit status 130
 ## collector
@@ -591,7 +591,7 @@ So `command.status.code` tells you "worked" (0) or "failed" (1), no more. Count 
 
 ### Command names
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker nosuchcmd; echo "exit status $?"
 docker: unknown command: docker nosuchcmd
 
@@ -689,7 +689,7 @@ All three `false`, as in every script run in this lesson, means a script or CI j
 
 The CLI builds its resource with the SDK's standard environment reader, so the two standard variables work:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 OTEL_RESOURCE_ATTRIBUTES="team=platform,docker.cli.fake=yes" OTEL_SERVICE_NAME=labcli docker version --format "{{.Client.Version}}"
 29.8.1
 ## collector
@@ -715,7 +715,7 @@ Value: 30.045958
 
 Without `OTEL_SERVICE_NAME`, the name is whatever the program was called:
 
-```console
+```console runnable
 $ ln -s "$(command -v docker)" /usr/local/bin/dk && DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dk version --format "{{.Client.Version}}"; rm -f /usr/local/bin/dk
 29.8.1
 $ since | grep "service.name: Str(d"
@@ -724,7 +724,7 @@ $ since | grep "service.name: Str(d"
 
 A pair without `=` is reported, with `-D` only, and the rest is sent as usual:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 OTEL_RESOURCE_ATTRIBUTES=bad docker -D version --format "{{.Client.Version}}"
 time="2026-09-30T01:39:49Z" level=debug msg="otel error" error="error detecting resource: partial resource: missing value: [bad]"
 time="2026-09-30T01:39:49Z" level=debug msg="otel error" error="error detecting resource: partial resource: missing value: [bad]"
@@ -737,7 +737,7 @@ time="2026-09-30T01:39:49Z" level=debug msg="otel error" error="partial resource
 
 The exemplars earlier held trace and span IDs: the CLI makes a span for every API request. The collector's `traces` pipeline had received nothing after all the commands so far. A command that runs longer than five seconds changes that:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker run --rm busybox:1.37 sleep 7
 (took 7.46 s)
 $ since | grep -E "info\s+(Metrics|Traces)" | cut -c26-60
@@ -780,7 +780,7 @@ The reason is in the source. The trace provider sends spans through a **batcher*
 
 `docker buildx`, `docker compose` and other CLI plugins are separate programs. The CLI starts them with extra variables. A plugin that prints them:
 
-```console
+```console runnable
 $ cat ~/.docker/cli-plugins/docker-envdump
 #!/bin/sh
 # docker-envdump: a CLI plugin that prints the variables the docker CLI gives it
@@ -804,7 +804,7 @@ OTEL_RESOURCE_ATTRIBUTES=team=platform,docker.cli.cobra.command_path=docker%20en
 
 The CLI does not time a plugin command itself. The plugin reports on its own, if it knows how:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker envdump
 DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker
@@ -922,7 +922,7 @@ And `prom.yml`: fetch `otelcol:8889/metrics` every second, and label what is fet
 
 The docs run `docker compose up` in the foreground; `-d` gives the terminal back:
 
-```console
+```console runnable
 $ docker compose up -d 2>&1 | tail -5
  Container cli-otel-otelcol-1 Created 
  Container cli-otel-prometheus-1 Starting 
@@ -940,7 +940,7 @@ prometheus   Up 4 seconds   0.0.0.0:9091->9090/tcp, [::]:9091->9090/tcp
 
 Both services are up, 4317 is published, and Prometheus's image adds 357 MB to the disk. Now steps 2 and 3 of the docs:
 
-```console
+```console runnable
 $ export DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317; docker version --format "{{.Client.Version}}"
 29.8.1
 $ curl -s "localhost:9091/api/v1/query?query=command_time_milliseconds_total" | jq -c .
@@ -949,7 +949,7 @@ $ curl -s "localhost:9091/api/v1/query?query=command_time_milliseconds_total" | 
 
 The `curl` asks Prometheus's HTTP API the query the docs type into the web page, `command_time_milliseconds_total`: an empty `result`. Nothing arrived. The CLI said nothing, as usual; `-D` shows why:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker -D version --format "{{.Client.Version}}"
 29.8.1
 time="2026-09-30T01:36:09Z" level=debug msg="otel error" error="failed to upload metrics: context deadline exceeded: rpc error: code = Unavailable desc = write tcp [::1]:60804->[::1]:4317: write: broken pipe"
@@ -958,7 +958,7 @@ time="2026-09-30T01:36:09Z" level=debug msg="otel error" error="failed to upload
 
 The CLI connected to `[::1]:4317`, the published port, and the connection was closed under it: **broken pipe**, once for the flush and once for the shutdown. The collector's own sockets show where it listens:
 
-```console
+```console runnable
 $ nsenter -t $(docker inspect -f "{{.State.Pid}}" cli-otel-otelcol-1) -n netstat -ltn
 Active Internet connections (only servers)
 Proto Recv-Q Send-Q Local Address           Foreign Address         State       
@@ -977,7 +977,7 @@ tcp        0      0 :::8889                 :::*                    LISTEN
 
 An empty `grpc:` block means the receiver's default endpoint, `localhost:4317`. The image's own config file sets it explicitly, with a warning about why the default is local:
 
-```console
+```console runnable
 $ docker create --name cfg otel/opentelemetry-collector >/dev/null && docker cp cfg:/etc/otelcol/config.yaml /root/lab/otel/default.yaml && docker rm cfg >/dev/null && cat /root/lab/otel/default.yaml
 # To limit exposure to denial of service attacks, change the host in endpoints below from 0.0.0.0 to a specific network interface.
 # See https://github.com/open-telemetry/opentelemetry-collector/blob/main/docs/security-best-practices.md#safeguards-against-denial-of-service-attacks
@@ -998,7 +998,7 @@ The docs' file replaces that one, and loses the two endpoints.
 
 Give both receivers an endpoint on every address:
 
-```console
+```console runnable
 $ cat otelcol.yml
 # Receive signals over gRPC and HTTP
 receivers:
@@ -1028,7 +1028,7 @@ $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker -D version
 
 `docker compose restart` is enough here: the file is bind-mounted and was rewritten in place (`cat >` keeps the same inode), so the container already sees the new content, and the collector reads it at start. An editor that saves by writing a new file and renaming it leaves the container with the old one, since a single-file bind mount follows the inode; then recreate the service with `docker compose up -d --force-recreate otelcol`. The debug lines are gone. Three more commands, one of them failing:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker ps -q
 ae0c8e76ed6f
 6f2f870a2597
@@ -1044,7 +1044,7 @@ Error response from daemon: No such image: nothing-here:latest
 
 Port 8889 is not published, so read it from inside the collector's network namespace, like `netstat` above. `wget` is busybox's, the node's:
 
-```console
+```console runnable
 $ curl -s localhost:8889/metrics 2>&1 | head -3; nsenter -t $(docker inspect -f "{{.State.Pid}}" cli-otel-otelcol-1) -n wget -qO- localhost:8889/metrics | grep -v "^#" | head -40
 command_time_milliseconds_total{command_name="container ls",command_status_code="0",command_stderr_isatty="false",command_stdin_isatty="false",command_stdout_isatty="false",instance="5eac1efd-477c-4449-a06d-d71f6184fd06",job="docker",otel_scope_name="github.com/docker/cli",otel_scope_schema_url="",otel_scope_version="29.8.1"} 20.281625
 command_time_milliseconds_total{command_name="ps",command_status_code="0",command_stderr_isatty="false",command_stdin_isatty="false",command_stdout_isatty="false",instance="21a01758-a9de-4b5c-a617-8a9b56594138",job="docker",otel_scope_name="github.com/docker/cli",otel_scope_schema_url="",otel_scope_version="29.8.1"} 12.682958
@@ -1068,7 +1068,7 @@ And `ps` and `container ls` are separate series, as the Terminals section said.
 
 ### What Prometheus stores
 
-```console
+```console runnable
 $ curl -s "localhost:9091/api/v1/label/__name__/values" | jq -c .
 {"status":"success","data":["command_time_milliseconds_total","http_client_request_body_size_bytes_bucket","http_client_request_body_size_bytes_count","http_client_request_body_size_bytes_sum","http_client_request_duration_seconds_bucket","http_client_request_duration_seconds_count","http_client_request_duration_seconds_sum","scrape_duration_seconds","scrape_samples_post_metric_relabeling","scrape_samples_scraped","scrape_series_added","target_info","up"]}
 ```
@@ -1077,7 +1077,7 @@ $ curl -s "localhost:9091/api/v1/label/__name__/values" | jq -c .
 
 The same stack again after a clean start, with five commands: `docker version` three times, `docker ps` and a failing `docker image inspect`. `curl --data-urlencode` sends the query encoded, spaces and braces included:
 
-```console
+```console runnable
 $ export DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317; for i in 1 2 3; do docker version --format '{{.Client.Version}}'; done; docker ps -q | wc -l; docker image inspect nothing-here >/dev/null
 29.8.1
 29.8.1
@@ -1105,7 +1105,7 @@ $ curl -s localhost:9091/api/v1/query --data-urlencode 'query=command_time_milli
 - **`exported_job` and `exported_instance`** are the collector's `job` and `instance`. They clashed with Prometheus's own, so Prometheus kept both and renamed the scraped ones with `exported_`. `exported_instance` is the run's `service.instance.id`.
 - **`otel_scope_schema_url`** is missing: Prometheus drops empty labels.
 
-```console
+```console runnable
 $ curl -s localhost:9091/api/v1/query --data-urlencode 'query=count by (command_name) (command_time_milliseconds_total)' | jq -c '.data.result[] | [.metric.command_name, .value[1]]'
 ["ps","1"]
 ["version","3"]
@@ -1129,7 +1129,7 @@ The exporter does not keep them forever. From its README (`exporter/prometheusex
 
 A run's series disappears from port 8889 five minutes after it arrived, so `count` without a time range counts about the last five minutes. With `metric_expiration: 10s`:
 
-```console
+```console runnable
 $ grep -n expiration otelcol.yml
 9:    metric_expiration: 10s
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 docker version --format "{{.Client.Version}}"
@@ -1146,7 +1146,7 @@ For longer windows, ask Prometheus about its history, `count_over_time` for exam
 
 `OTEL_RESOURCE_ATTRIBUTES` added resource attributes, like `team`. They are not labels of `command_time_milliseconds_total`:
 
-```console
+```console runnable
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 OTEL_RESOURCE_ATTRIBUTES=team=platform docker version --format '{{.Client.Version}}'
 29.8.1
 $ DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 OTEL_RESOURCE_ATTRIBUTES=team=platform docker ps -q | wc -l
@@ -1173,7 +1173,7 @@ $ curl -s localhost:9091/api/v1/query --data-urlencode 'query=target_info' | jq 
 
 The exporter puts the rest of a run's resource on a separate series, **`target_info`**, one per run, with value 1 and the same `exported_instance`. From the README: "By default, resource attributes are added to a special metric called `target_info`. To select and group by metrics by resource attributes, you need to do join on `target_info`." Joined on `exported_instance`:
 
-```console
+```console runnable
 $ curl -s localhost:9091/api/v1/query --data-urlencode 'query=sum by (team) (command_time_milliseconds_total * on (exported_instance) group_left(team) target_info)' | jq -c '.data.result[] | [.metric.team, .value[1]]'
 ["platform","136.192709"]
 ["data","6.5255"]
@@ -1190,7 +1190,7 @@ $ curl -s localhost:9091/api/v1/query --data-urlencode 'query=count by (team, co
 
 `otelcol validate` reads a config and checks it without starting anything:
 
-```console
+```console runnable
 $ docker run --rm -v /root/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml 2>&1 && echo valid
 valid
 $ grep -n exporters bad.yml; docker run --rm -v ./bad.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml; echo "exit status $?"
@@ -1213,7 +1213,7 @@ Up 3 seconds
 
 When you are done, `docker compose down -v` removes the two containers, the network and the `prom_data` volume:
 
-```console
+```console runnable
 $ docker compose down -v 2>&1 | tail -3
  Network cli-otel_default Removing 
  Volume cli-otel_prom_data Removed 

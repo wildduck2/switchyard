@@ -53,7 +53,7 @@ BuildKit can review a Dockerfile before it builds anything. "Build checks are a 
 
 The checks run on every build, without any flag. A Dockerfile with four mistakes, the same one the practice exercise starts from:
 
-```console
+```console runnable
 $ cat -n Dockerfile
      1	FROM alpine:3.22 as base
      2	ENV APP_HOME /app
@@ -62,7 +62,7 @@ $ cat -n Dockerfile
      5	CMD echo "lint me"
 ```
 
-```console
+```console runnable
 $ docker build -t lint-demo . 2>&1 | tail -n 6; echo "exit ${PIPESTATUS[0]}"
 
  4 warnings found (use docker --debug to expand):
@@ -80,7 +80,7 @@ The build worked and exited **`0`**, and the end of its output listed the warnin
 
 With `--progress=plain`, the warnings also appear in the progress, under the step that loads the Dockerfile:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -t lint-demo . 2>&1 | grep WARN
 #1 WARN: FromAsCasing: 'as' and 'FROM' keywords' casing do not match (line 1)
 #1 WARN: LegacyKeyValueFormat: "ENV key=value" should be used instead of legacy "ENV key value" format (line 2)
@@ -92,7 +92,7 @@ $ docker build --progress=plain --no-cache -t lint-demo . 2>&1 | grep WARN
 
 A quiet build hides them completely:
 
-```console
+```console runnable
 $ docker build -q -t lint-demo .; echo "exit $?"
 sha256:ff7574580f7454543e635220d432c82436ebd34ad944a781fdec949a82c59dd1
 exit 0
@@ -100,7 +100,7 @@ exit 0
 
 Only the image ID, and **`exit 0`**. A pipeline that builds with `-q` never shows a warning. `--debug` goes the other way and expands each one:
 
-```console
+```console runnable
 $ docker --debug build -t lint-demo . 2>&1 | sed -n '/warnings found/,/^ - LegacyKeyValueFormat/p'
  4 warnings found:
  - SecretsUsedInArgOrEnv: Do not use ARG or ENV instructions for sensitive data (ARG "DB_PASSWORD") (line 3)
@@ -145,7 +145,7 @@ Each warning now has the rule's description (**`The 'as' keyword should match th
 
 "To run build checks without actually building, you can use the `docker build` command as you typically would, but with the addition of the `--check` flag" (from the docs):
 
-```console
+```console runnable
 $ docker build --check .; echo "exit $?"
 #0 building with "default" instance using docker driver
 
@@ -209,7 +209,7 @@ exit 1
 
 The report goes to standard output and the progress to standard error, and `-q` hides only the progress:
 
-```console
+```console runnable
 $ docker build -q --check . 2>/dev/null | grep '^WARNING'
 WARNING: FromAsCasing - https://docs.docker.com/go/dockerfile/rule/from-as-casing/
 WARNING: LegacyKeyValueFormat - https://docs.docker.com/go/dockerfile/rule/legacy-key-value-format/
@@ -219,7 +219,7 @@ WARNING: JSONArgsRecommended - https://docs.docker.com/go/dockerfile/rule/json-a
 
 `--check` is "a convenient shorthand for `--call=check`" (from the docs), and `--call` takes a format. As JSON, each warning is an object:
 
-```console
+```console runnable
 $ docker build --call=check,format=json . 2>/dev/null | jq '.warnings[0]'
 {
   "ruleName": "FromAsCasing",
@@ -247,7 +247,7 @@ $ docker build --call=check,format=json . 2>/dev/null | jq '.warnings[0]'
 
 The document also has a `sources` list with the Dockerfile's content in base64. With `jq`, a pipeline can turn the warnings into one line each, or into annotations for a pull request:
 
-```console
+```console runnable
 $ docker build --call=check,format=json . 2>/dev/null | jq -r ".warnings[] | \"\(.location.ranges[0].start.line): \(.ruleName): \(.detail)\""; echo "exit ${PIPESTATUS[0]}"
 1: FromAsCasing: 'as' and 'FROM' keywords' casing do not match
 2: LegacyKeyValueFormat: "ENV key=value" should be used instead of legacy "ENV key value" format
@@ -260,7 +260,7 @@ The exit code is **`1`** in JSON too. `--call` has other methods, `targets` and 
 
 Because `--check` runs no step, a `RUN` that would fail does not fail it:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 FROM alpine:3.22
 RUN echo "this step runs" && false
@@ -271,14 +271,14 @@ exit 0
 
 **`Check complete, no warnings found.`** and **`exit 0`**, although the `RUN` ends with `false`. Building it runs the step:
 
-```console
+```console runnable
 $ docker build -q . 2>&1 | tail -n 1
 ERROR: failed to build: failed to solve: process "/bin/sh -c echo \"this step runs\" && false" did not complete successfully: exit code: 1
 ```
 
 A clean check means the Dockerfile follows the rules, not that it builds. The fixed version of the first Dockerfile:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 FROM alpine:3.22 AS base
 ENV APP_HOME=/app
@@ -288,7 +288,7 @@ Check complete, no warnings found.
 exit 0
 ```
 
-```console
+```console runnable
 $ docker build -q -t lint-demo . >/dev/null && docker run --rm lint-demo
 lint me
 ```
@@ -304,7 +304,7 @@ BuildKit v0.33 has 22 rules: 21 run by default and one, `InvalidDefinitionDescri
 
 ### Stages and FROM
 
-```console
+```console runnable
 $ cat -n Dockerfile
      1	ARG BASE_TAG
      2	FROM alpine:${BASE_TAG} AS Build
@@ -319,7 +319,7 @@ $ cat -n Dockerfile
 
 Line 2 uses a build argument without a default, and the check stops there:
 
-```console
+```console runnable
 $ docker build --check . 2>&1 | sed -n '/^ERROR/,$p'; echo "exit ${PIPESTATUS[0]}"
 ERROR: failed to parse stage name "alpine:": invalid reference format
 Dockerfile:2
@@ -335,7 +335,7 @@ exit 1
 
 **`ERROR: failed to parse stage name "alpine:": invalid reference format`**: with `BASE_TAG` empty, the image name is `alpine:`, which is not a name at all. That is an error, not a warning, and no rule ran. With a value for `BASE_TAG`, the list:
 
-```console
+```console runnable
 $ docker build --call=check,format=json --build-arg BASE_TAG=3.22 . 2>/dev/null | jq -r ".warnings[] | \"\(.location.ranges[0].start.line): \(.ruleName): \(.detail)\""
 2: StageNameCasing: Stage name 'Build' should be lowercase
 3: FromAsCasing: 'as' and 'FROM' keywords' casing do not match
@@ -379,7 +379,7 @@ The list is not in line order: rules that only need the parsed Dockerfile come f
 
 ### Instructions
 
-```console
+```console runnable
 $ cat -n Dockerfile
      1	FROM alpine:3.22
      2	MAINTAINER lab@example.com
@@ -400,7 +400,7 @@ $ cat -n Dockerfile
     17	CMD echo hello
 ```
 
-```console
+```console runnable
 $ docker build --call=check,format=json . 2>/dev/null | jq -r ".warnings[] | \"\(.location.ranges[0].start.line): \(.ruleName): \(.detail)\""
 14: NoEmptyContinuation: Empty continuation line
 2: MaintainerDeprecated: Maintainer instruction is deprecated in favor of using label
@@ -477,7 +477,7 @@ Only the last `CMD`, `ENTRYPOINT` or `HEALTHCHECK` of a stage counts, so the fir
 
 Two cases that look like mistakes and pass:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 FROM alpine:3.22
 SHELL ["/bin/ash", "-c"]
@@ -508,7 +508,7 @@ The rule only fires when the image has no shell set. Setting it "indicates that 
 
 ### A file the context does not have
 
-```console
+```console runnable
 $ cat .dockerignore Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 secret.txt
 FROM alpine:3.22
@@ -528,7 +528,7 @@ exit 1
 
 **`CopyIgnoredFile`**: `secret.txt` matches the `.dockerignore`, so the builder never receives it. The check warns; the build fails:
 
-```console
+```console runnable
 $ docker build -q . 2>&1 | tail -n 1
 ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref lkbcaf8myp7a0fbygjixvz7oq::xkld2n40e1od76l9x6ra8quk7: "/secret.txt": not found
 ```
@@ -539,7 +539,7 @@ ERROR: failed to build: failed to solve: failed to compute cache key: failed to 
 
 `InvalidBaseImagePlatform` needs an image built for another platform. This node is `linux/arm64`; an image built for `linux/amd64` only, from `scratch` so that nothing has to run:
 
-```console
+```console runnable
 $ docker build -q --platform linux/amd64 --provenance=false -t amd64-only . >/dev/null; docker image ls --tree amd64-only
 IMAGE                ID             DISK USAGE   CONTENT SIZE   EXTRA
 amd64-only:latest    de0484d4ca75       1.03kB         1.03kB
@@ -548,7 +548,7 @@ amd64-only:latest    de0484d4ca75       1.03kB         1.03kB
 
 **`└─ linux/amd64`**: one platform. A Dockerfile that uses it:
 
-```console
+```console runnable
 $ docker build --check . 2>/dev/null; echo "exit $?"
 Check complete, 1 warning has been found!
 
@@ -577,7 +577,7 @@ exit 1
 
 There is no `URL` field. The message says what happened: **`pulled with platform "linux/amd64", expected "linux/arm64"`**. A real build goes through:
 
-```console
+```console runnable
 $ docker build -t on-amd . 2>&1 | tail -n 2; docker image inspect -f '{{.Architecture}}' on-amd
  1 warning found (use docker --debug to expand):
  - InvalidBaseImagePlatform: Base image amd64-only was pulled with platform "linux/amd64", expected "linux/arm64" for current build (line 1)
@@ -590,7 +590,7 @@ The build passed with the warning, and **`amd64`** is the image's architecture: 
 
 "`check`: Evaluate build checks for the either the entire Dockerfile or the selected target, without executing a build" (from the docs):
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null | grep '^WARNING'; docker build --check --target clean . 2>/dev/null
 FROM alpine:3.22 AS loose
 CMD echo loose
@@ -606,7 +606,7 @@ The whole Dockerfile has one warning, for `CMD echo loose` in the stage `loose`.
 
 A Dockerfile BuildKit cannot read fails before any rule:
 
-```console
+```console runnable
 $ docker build --check . 2>&1 | grep ERROR; echo "exit ${PIPESTATUS[0]}"
 ERROR: dockerfile parse error on line 3: unknown instruction: COPYY (did you mean COPY?)
 exit 1
@@ -618,7 +618,7 @@ exit 1
 
 The `check` parser directive, on the first lines of the Dockerfile, applies to everyone who builds it. `error=true` turns warnings into a failure:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache -t strict . > build.log 2>&1; echo "exit $?"; grep -c 'step ran' build.log; tail -n 3 build.log
 # check=error=true
 FROM alpine:3.22
@@ -637,7 +637,7 @@ ERROR: failed to build: failed to solve: lint violation found for rules: JSONArg
 
 The same setting can come from the command line, as the build argument `BUILDKIT_DOCKERFILE_CHECK`, without touching the Dockerfile:
 
-```console
+```console runnable
 $ docker build -q --build-arg BUILDKIT_DOCKERFILE_CHECK=error=true -t strict . 2>&1 | tail -n 1; echo "exit ${PIPESTATUS[0]}"
 ERROR: failed to build: failed to solve: lint violation found for rules: JSONArgsRecommended
 exit 1
@@ -647,7 +647,7 @@ exit 1
 
 A directive is only read at the very top. "Once a comment, empty line or builder instruction has been processed, BuildKit no longer looks for parser directives. Instead it treats anything formatted as a parser directive as a comment" (from the docs). An empty line first:
 
-```console
+```console runnable
 $ cat -n Dockerfile; docker build -q -t strict .; echo "exit $?"
      1
      2	# check=error=true
@@ -659,7 +659,7 @@ exit 0
 
 A comment first:
 
-```console
+```console runnable
 $ cat -n Dockerfile; docker build -q -t strict .; echo "exit $?"
      1	# Lab image
      2	# check=error=true
@@ -675,7 +675,7 @@ Both built, exit **`0`**: `# check=error=true` was an ordinary comment. Nothing 
 
 `skip=` takes a comma-separated list of rules. The docs' example:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 # check=skip=JSONArgsRecommended,StageNameCasing
 FROM alpine:3.22 AS BASE_STAGE
@@ -686,7 +686,7 @@ exit 0
 
 The stage name `BASE_STAGE` and the shell-form `CMD` would both warn; **`no warnings found`**. `skip=all` turns every rule off:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 # check=skip=all
 FROM alpine:3.22 AS BASE_STAGE
@@ -699,7 +699,7 @@ exit 0
 
 The comment `# version of the app` before `ARG VERSION` breaks the experimental rule `InvalidDefinitionDescription`, which is off by default. `experimental=` turns it on, even with `skip=all`: "the `experimental` directive takes precedence over the `skip` directive" (from the docs):
 
-```console
+```console runnable
 $ head -n 1 Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 # check=skip=all;experimental=all
 Check complete, 1 warning has been found!
@@ -718,7 +718,7 @@ exit 1
 
 The rule wants a comment before an `ARG` or a `FROM` to start with the argument or stage name, because that comment becomes its description in `--call=outline` and `--call=targets`. One experimental rule can be enabled by name, here from the command line:
 
-```console
+```console runnable
 $ docker build --check --build-arg BUILDKIT_DOCKERFILE_CHECK=experimental=InvalidDefinitionDescription . 2>/dev/null | sed -n 3,4p
 WARNING: InvalidDefinitionDescription - https://docs.docker.com/go/dockerfile/rule/invalid-definition-description/
 Comment for ARG should follow the format: `# VERSION <description>`
@@ -726,7 +726,7 @@ Comment for ARG should follow the format: `# VERSION <description>`
 
 A comment in the expected form passes every rule, experimental ones included:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check --build-arg BUILDKIT_DOCKERFILE_CHECK=experimental=all . 2>/dev/null
 FROM alpine:3.22
 # VERSION is the version of the app
@@ -738,7 +738,7 @@ Check complete, no warnings found.
 
 The two settings are not merged. A Dockerfile that skips `JSONArgsRecommended`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null; echo "exit $?"
 # check=skip=JSONArgsRecommended
 FROM alpine:3.22
@@ -749,7 +749,7 @@ exit 0
 
 The same check, with `BUILDKIT_DOCKERFILE_CHECK=error=true` on the command line:
 
-```console
+```console runnable
 $ docker build --check --build-arg BUILDKIT_DOCKERFILE_CHECK=error=true . 2>/dev/null | sed -n 1,4p
 Check complete, 1 warning has been found!
 
@@ -848,7 +848,7 @@ var (
 
 Eight `RUN` heredocs, each writing a file:
 
-```console
+```console runnable
 $ cat -n Dockerfile
      1	FROM alpine:3.22
      2	ARG WHO=build
@@ -887,7 +887,7 @@ $ cat -n Dockerfile
     35	CMD ["sh", "-c", "head /*.txt /file1 /file2"]
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain -t hd . 2>&1 | grep -E '^#[0-9]+ \[' | awk '!seen[$1]++' | cut -c1-90
 #1 [internal] load build definition from Dockerfile
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -907,7 +907,7 @@ $ docker build --progress=plain -t hd . 2>&1 | grep -E '^#[0-9]+ \[' | awk '!see
 
 Each `<<WORD … WORD` block is one instruction and one step: **`[2/9]`** to **`[9/9]`**, eight steps for eight `RUN`s. **`#4`** and **`#5 [internal] preparing inline document`** are two extra steps, which the two scripts starting with `#!` needed. The image prints its files:
 
-```console
+```console runnable
 $ docker run --rm hd
 ==> /awk.txt <==
 awk says who=build
@@ -997,7 +997,7 @@ Line 24 is the docs' example: `<<FILE1 cat > /file1 && <<FILE2 cat > /file2`. Th
 
 **`still ran after false`**: line 32's `false` failed, and the script went on, because a script stops at a failing command only with `set -e`. The step's exit code is the last command's, `0`. A chain of `&&` stops at the first failure; a heredoc needs `set -e` for the same effect:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q . 2>&1 | tail -n 1
 FROM alpine:3.22
 RUN <<EOF
@@ -1014,7 +1014,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c set -e\nfalse\necho
 
 "With `COPY` instructions, you can replace the source parameter with a here-doc indicator to write the contents of the here-document directly to a file" (from the docs):
 
-```console
+```console runnable
 $ cat -n Dockerfile
      1	FROM alpine:3.22
      2	ENV NAME=docker
@@ -1050,7 +1050,7 @@ $ cat -n Dockerfile
     32	EOF
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain -t hd2 . 2>&1 | grep -E '^#[0-9]+ \[' | awk '!seen[$1]++' | cut -c1-90
 #1 [internal] load build definition from Dockerfile
 #2 [internal] load metadata for docker.io/library/alpine:3.22
@@ -1077,7 +1077,7 @@ $ docker build --progress=plain -t hd2 . 2>&1 | grep -E '^#[0-9]+ \[' | awk '!se
 
 Nine **`preparing inline document`** steps: one per heredoc, and `COPY <<one.txt <<two.txt` on line 19 has two. Each one writes the text to a file that the `COPY` then copies, so a heredoc file needs nothing from the build context. **`#15 [3/9] COPY <<EOF /out/quoted.conf`** shows the delimiter without its quotes. The result:
 
-```console
+```console runnable
 $ docker run --rm -w /out hd2 sh -c 'find . -mindepth 1 | sort | xargs stat -c "%A %3s %n"; head *.conf *.txt; cat -A chomp.txt notchomp.txt'
 -rw-r--r--   6 ./added.txt
 -rw-r--r--  32 ./chomp.txt
@@ -1143,7 +1143,7 @@ func ChompHeredocContent(src string) string {
 
 The reference creates a script with `COPY <<-EOT` and runs it:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -t heredoc . 2>&1 | tail -n 2; docker run --rm heredoc
 FROM alpine:3.22
 ARG FOO=bar
@@ -1162,7 +1162,7 @@ hello bar
 
 With the delimiter quoted, "the variable would not be expanded at build-time" (from the docs):
 
-```console
+```console runnable
 $ sed -n 3p Dockerfile; docker build -q -t heredoc . >/dev/null; docker run --rm heredoc; docker run --rm -e FOO=world heredoc
 COPY <<-"EOT" /script.sh
 hello
@@ -1202,7 +1202,7 @@ explain: "A RUN made only of a heredoc passes its text to `/bin/sh -c` and ignor
 
 The images and the build cache were removed:
 
-```console
+```console runnable
 $ docker image ls --format '{{.Repository}}:{{.Tag}}'
 nginx:alpine
 alpine:3.22

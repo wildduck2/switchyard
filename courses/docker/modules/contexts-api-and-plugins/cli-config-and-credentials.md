@@ -37,7 +37,7 @@ Everything so far configured the daemon. The `docker` command, the client, reads
 | `cliPluginsExtraDirs` | more directories to look for CLI plugins in, from this module's CLI plugins lesson |
 | `HttpHeaders` | extra headers on every request the client sends to the engine |
 
-```console
+```console runnable
 $ cat ~/.docker/config.json
 {
   "psFormat": "table {{.Names}}\t{{.Image}}\t{{.Status}}",
@@ -52,7 +52,7 @@ web
 
 A default, not a lock: an explicit `--format` on the command line still wins. The three format keys work the same way, on the three commands whose output is widest:
 
-```console
+```console runnable
 $ cat ~/.docker/config.json
 {"imagesFormat": "table {{.Repository}}\t{{.Size}}", "statsFormat": "table {{.Name}}\t{{.MemUsage}}"}
 $ docker images
@@ -67,7 +67,7 @@ Note what the first example does **not** print. `nosuchkey` is not a key of this
 
 A file that is not valid JSON is the other way round - it says so, on every command, and carries on:
 
-```console
+```console runnable
 $ cat ~/.docker/config.json
 { "psFormat":
 $ docker ps
@@ -85,7 +85,7 @@ Exit `0`, the whole file ignored, defaults used, and the warning on **stderr** -
 
 `DOCKER_CONFIG=/some/dir` or `docker --config /some/dir` points one command at another **directory** - the file inside it is always `config.json` - which CI jobs use to keep each job's logins apart:
 
-```console
+```console runnable
 $ docker ps | head -1                              # ~/.docker/config.json: psFormat {{.Names}}
 NAMES
 $ DOCKER_CONFIG=/root/lab/alt docker ps | head -1   # alt/config.json: {{.ID}}\t{{.Names}}
@@ -112,7 +112,7 @@ A directory with no `config.json` in it is not an error either: the client uses 
 
 With a listener standing in for the daemon, `docker version` shows both of its requests carrying it:
 
-```console
+```console runnable
 $ DOCKER_HOST=tcp://127.0.0.1:PORT docker version
 HEAD /_ping HTTP/1.1
 Host: 127.0.0.1:PORT
@@ -130,7 +130,7 @@ Two requests, because the client pings before it asks anything: `HEAD /_ping` is
 
 **`DOCKER_CUSTOM_HEADERS`** is the same thing without a file, as `name=value` pairs separated by commas:
 
-```console
+```console runnable
 $ DOCKER_CUSTOM_HEADERS="X-Lab=1,X-Two=two" docker version
 HEAD /_ping HTTP/1.1
 Host: 127.0.0.1:PORT
@@ -141,7 +141,7 @@ X-Two: two
 
 A pair with no `=` stops the client before it connects to anything:
 
-```console
+```console runnable
 $ DOCKER_CUSTOM_HEADERS="justaname" docker version
 Failed to initialize: failed to set custom headers from DOCKER_CUSTOM_HEADERS environment variable: missing "=" in key=value pair: 'justaname'
 $ echo $?
@@ -152,7 +152,7 @@ $ echo $?
 
 This is the part worth knowing, because the opposite is the natural guess. With `X-From-Config` in `config.json` and a different header in the variable, only the variable's survives:
 
-```console
+```console runnable
 $ DOCKER_CUSTOM_HEADERS="X-From-Env=yes" docker version
 HEAD /_ping HTTP/1.1
 Host: 127.0.0.1:PORT
@@ -166,7 +166,7 @@ X-From-Env: yes
 
 Two of them it writes itself, and asking for them changes nothing:
 
-```console
+```console runnable
 $ DOCKER_CUSTOM_HEADERS="User-Agent=lab/1.0" docker version
 HEAD /_ping HTTP/1.1
 Host: 127.0.0.1:PORT
@@ -185,7 +185,7 @@ User-Agent: Docker-Client/29.8.1 (linux)
 
 Here is the whole of it against a registry that actually requires a login - `registry:3` with `REGISTRY_AUTH=htpasswd`. Before logging in, it refuses, and the refusal is worth recognising:
 
-```console
+```console runnable
 $ curl -si http://127.0.0.1:5100/v2/ | head -4
 HTTP/1.1 401 Unauthorized
 Content-Type: application/json
@@ -202,7 +202,7 @@ $ echo $?
 
 Then the login, with the password on standard input so it stays out of your shell history:
 
-```console
+```console runnable
 $ cat password.txt | docker login 127.0.0.1:5100 -u ada --password-stdin
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
@@ -224,7 +224,7 @@ The warning means it. `auth` is base64, which anyone who can read the file decod
 
 Two details of the storage are worth knowing before you script around it. A **failed** login does not disturb a stored one:
 
-```console
+```console runnable
 $ echo wrongpass | docker login 127.0.0.1:5100 -u ada --password-stdin
 Error response from daemon: login attempt to http://127.0.0.1:5100/v2/ failed with status: 401 Unauthorized
 $ echo $?
@@ -235,7 +235,7 @@ $ jq -r '.auths | keys | join(",")' ~/.docker/config.json
 
 The entry from the successful login is still there, so a typo in a CI secret fails the login step and leaves the job pushing with the previous credentials - green where you would want red. And `logout` really does remove it, which you can see in the push that follows:
 
-```console
+```console runnable
 $ docker logout 127.0.0.1:5100
 Removing login credentials for 127.0.0.1:5100
 $ jq -c .auths ~/.docker/config.json
@@ -298,7 +298,7 @@ esac
 
 `docker login` calls `store`, and every push or pull to that registry calls `get`. With `"credsStore": "file"` in place, the same login writes its secret somewhere else entirely:
 
-```console
+```console runnable
 $ cat password.txt | docker login 127.0.0.1:5100 -u ada --password-stdin
 Login Succeeded
 $ cat ~/.docker/config.json
@@ -322,7 +322,7 @@ There is the empty entry the text above promised: `"127.0.0.1:5100": {}` with no
 
 Watching the helper's own arguments shows the protocol at work. Adding one line to the script - `echo "$(date +%T) called with: $1" >> /root/.docker/helper.log` - and then logging in, pushing, and logging out:
 
-```console
+```console runnable
 $ docker push 127.0.0.1:5100/lab/n:1
 1: digest: sha256:84dd96a0337a… size: 1778
 $ docker logout 127.0.0.1:5100
@@ -341,7 +341,7 @@ $ cat ~/.docker/file-creds.json
 
 That script's first line says "keeps credentials in a file only root can read", and it is wrong after the first store. Check it twice:
 
-```console
+```console runnable
 $ ls -l ~/.docker/file-creds.json          # just created, before anything is stored
 -rw-------  /root/.docker/file-creds.json
 $ echo '{"ServerURL":"127.0.0.1:5100","Username":"ada","Secret":"labpass"}' | docker-credential-file store
@@ -360,7 +360,7 @@ store) jq --argjson c "$(cat)" '.[$c.ServerURL] = $c' "$f" > "$f.new" \
          && mv "$f.new" "$f" && chmod 600 "$f" ;;
 ```
 
-```console
+```console runnable
 $ echo '{"ServerURL":"x","Username":"u","Secret":"s"}' | docker-credential-file2 store
 $ ls -l ~/.docker/f2.json
 -rw-------  /root/.docker/f2.json
@@ -372,7 +372,7 @@ Which is the real lesson of writing your own helper: the protocol is four verbs 
 
 `credHelpers` before `credsStore` is easy to assert and easy to prove. Two helpers that record their own name, `credsStore: one` with `credHelpers: {"127.0.0.1:5100": "two"}`:
 
-```console
+```console runnable
 $ docker push 127.0.0.1:5100/lab/n:1          # the registry credHelpers names
 $ cat ~/.docker/which.log
 15:30:47 helper-two ran: get
@@ -387,7 +387,7 @@ One entry each, and the right one every time. Note the second case: `credsStore`
 
 A config.json copied from a laptop with Docker Desktop brings `"credsStore": "desktop"` along. Where `docker-credential-desktop` does not exist, every pull fails, even of public images, because the client asks the helper before it pulls anything:
 
-```console
+```console runnable
 $ docker pull busybox
 error getting credentials - err: exec: "docker-credential-desktop": executable file not found in $PATH, out: ``
 $ echo $?
@@ -396,7 +396,7 @@ $ echo $?
 
 Remove the key, or install the helper it names. `docker logout` keeps working while it is missing - it has nothing to ask the helper for - so you can clean up a config you cannot pull with:
 
-```console
+```console runnable
 $ docker logout 127.0.0.1:5100
 Removing login credentials for 127.0.0.1:5100
 ```

@@ -43,7 +43,7 @@ volumes:
   site:
 ```
 
-```console
+```console runnable
 $ docker compose up -d
  Container t7-seed-1 Started
  Container t7-seed-1 Waiting
@@ -63,7 +63,7 @@ Two things to know about init services:
 - **They run on every `up`.** An exited container is a stopped container, so the next `docker compose up -d` or `start` runs `seed` again, even when nothing changed. Write init services so a second run is harmless: create the table only if it is missing, skip the download if the file exists.
 - **A failure stops the services that wait for it.** If `seed` exits with anything but 0, `up` fails and `web` stays created but not started:
 
-```console
+```console runnable
 $ docker compose up -d
  Container t7-seed-1 Error service "seed" didn't complete successfully: exit 3
 service "seed" didn't complete successfully: exit 3
@@ -112,7 +112,7 @@ Each hook takes `command` and, optionally, `user`, `privileged`, `working_dir` a
 
 ## When hooks run, and when they fail
 
-```console
+```console runnable
 $ docker compose restart web
  Container t7-web-1 Restarting
  Container t7-web-1 Started
@@ -132,7 +132,7 @@ Hooks belong to Compose, not the Engine. A container stopped with plain `docker 
 A hook that fails does **not** stop the container - but it does fail the command. On Compose 5.5.1 a
 `post_start` hook that exits 4 leaves the service running and `up` returning 1:
 
-```console
+```console runnable
 $ docker compose up -d
  Container caphook-app-1 Starting
 app hook exited with status 4: on the hook stdout
@@ -195,7 +195,7 @@ Each row below is one command against a service whose `post_start` and `pre_stop
 to a file in a named volume, and whose main process appends one of its own. The main-process line is
 the control: it says whether the container really started again.
 
-```console
+```console runnable
 $ docker compose up -d       # then: read the log, empty it, run the next command
 main-process started
 post_start ran
@@ -221,7 +221,7 @@ not trigger it - the Engine does not restart a container the user stopped or kil
 to let the process exit on its own. With `restart: always` and a command that sleeps and then exits
 7:
 
-```console
+```console runnable
 $ docker inspect $(docker compose ps -aq app) -f '{{.RestartCount}}'
 3
 $ # and the log:
@@ -263,7 +263,7 @@ ever sees it**. Writing `${REASON:-unset}` there does not read the hook's enviro
 Compose's, at the moment the file is parsed, and substitutes the result into the command.
 `docker compose config` shows what is really being sent:
 
-```console
+```console runnable
 $ docker compose config | sed -n '/post_start/,/environment/p'
     post_start:
       - command:

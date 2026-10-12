@@ -48,7 +48,7 @@ The rest of this lesson makes that concrete: one program built with nothing but 
 
 Every lesson in this course works in `/root/lab`, a folder the sandbox empties when you reset it. Make a folder for the program and write the Book's Listing 1-1 into `main.rs`:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/hello && cd /root/lab/hello
 cat > main.rs <<'EOF'
 fn main() {
@@ -67,7 +67,7 @@ Rust files end in `.rs`, and a name of several words is joined with underscores:
 
 ### Compile, then run
 
-```console
+```console runnable
 $ rustc main.rs
 $ ls -l
 total 4508
@@ -89,7 +89,7 @@ What runs when you type `cargo build`: lesson 2 follows the proxy and rustup's c
 
 ### What came out
 
-```console
+```console runnable
 $ file main
 main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=a4a38fd6c2e4b003d668ea9e680abc8ee7231b02, for GNU/Linux 3.7.0, with debug_info, not stripped
 ```
@@ -101,7 +101,7 @@ main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically 
 - **`dynamically linked, interpreter /lib/ld-linux-aarch64.so.1`**: it loads some libraries when it starts, through Linux's dynamic loader.
 - **`with debug_info, not stripped`**: it carries debugging information and its symbol names. That is most of the 4.6 MB.
 
-```console
+```console runnable
 $ ldd ./main
 	linux-vdso.so.1 (0x0000ffffa017a000)
 	libgcc_s.so.1 => /lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000ffffa0080000)
@@ -117,7 +117,7 @@ $ ldd ./main
 
 The addresses in parentheses change on every run: the loader places libraries at random addresses. Rust's own standard library is not on the list because rustc copied the parts the program uses into `main` itself. That is why the program runs on a machine without Rust, and part of why it is large.
 
-```console
+```console runnable
 $ rustc -O main.rs -o main-opt
 $ ls -l main main-opt
 -rwxr-xr-x 1 root root 4621248 Oct 11 12:41 main
@@ -132,7 +132,7 @@ $ ls -l main-stripped
 
 ### Which compiler
 
-```console
+```console runnable
 $ rustc --version --verbose
 rustc 1.99.0 (b940084d7 2026-09-28)
 binary: rustc
@@ -176,7 +176,7 @@ rustc is one tool of several. The sandbox has all of them, installed the way you
 
 ### Where they are
 
-```console
+```console runnable
 $ which rustc cargo rustup
 /root/.cargo/bin/rustc
 /root/.cargo/bin/cargo
@@ -185,7 +185,7 @@ $ which rustc cargo rustup
 
 All three are in `~/.cargo/bin`, the folder rustup adds to your `PATH` (`~` is your home folder, `/root` in the sandbox).
 
-```console
+```console runnable
 $ ls -li /root/.cargo/bin
 total 43652
 449380 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo -> rustup
@@ -215,7 +215,7 @@ total 43652
 - **`rls`** is the proxy for the Rust Language Server the Book's introduction mentions. rust-analyzer replaced it, and the link is left over.
 - **`cargo-expand`**, **`cbindgen`** and the two **`mini-redis`** programs are real programs (no arrow) that the course installed with `cargo install` for later modules.
 
-```console
+```console runnable
 $ rustup which rustc
 /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/rustc
 $ rustc --print sysroot
@@ -225,7 +225,7 @@ $ rustc --print sysroot
 - **`rustup which rustc`** prints the real compiler the proxy runs, inside a toolchain folder named after its version and host.
 - **`rustc --print sysroot`** prints the compiler's **sysroot**, the folder it looks in for its own libraries. It is the same toolchain folder.
 
-```console
+```console runnable
 $ ls $(rustc --print sysroot)/lib/rustlib/
 aarch64-unknown-linux-gnu
 aarch64-unknown-linux-musl
@@ -254,7 +254,7 @@ wasm32-wasip2
 - **`manifest-…`** files list the files of each installed **component**: `cargo`, `clippy-preview`, `rust-std` once per target, and so on. `components` lists the components themselves.
 - **`src`** holds the standard library's source code (the `rust-src` component), which rust-analyzer reads to show you its documentation and types.
 
-```console
+```console runnable
 $ ls $(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/lib | grep -E '^lib(std|core|alloc)-'
 liballoc-a8b6f96fb79be7f1.rlib
 liballoc-a8b6f96fb79be7f1.rmeta
@@ -272,7 +272,7 @@ Here is the standard library, compiled ahead of time:
 - **`libstd-….so`** is a shared copy of std for programs built with `-C prefer-dynamic`, which almost no one uses.
 - The hex after each name keeps different builds of the same library apart.
 
-```console
+```console runnable
 $ du -sh /root/.rustup /root/.cargo
 1.7G	/root/.rustup
 805M	/root/.cargo
@@ -310,7 +310,7 @@ Most languages that keep memory safe do it with a **garbage collector**, which f
 
 ### Refused at compile time: a dangling reference
 
-```sh
+```sh runnable
 mkdir -p /root/lab/safe1 && cd /root/lab/safe1
 cat > main.rs <<'EOF'
 fn main() {
@@ -327,7 +327,7 @@ rustc main.rs
 
 `String::from("hello")` makes a string on the heap. `r = &s` makes `r` a **reference** to it, a pointer that does not own the string. The inner `{ … }` block ends before `println!` uses `r`, and the string is freed when `s`, its owner, goes out of scope at that `}`:
 
-```console
+```console runnable
 $ rustc main.rs
 error[E0597]: `s` does not live long enough
  --> main.rs:5:13
@@ -352,7 +352,7 @@ Lesson 5 reads messages like this one part by part. For now, follow the labels d
 
 Some mistakes depend on values the compiler cannot know. Rust checks those while the program runs:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/safe2 && cd /root/lab/safe2
 cat > main.rs <<'EOF'
 fn main() {
@@ -366,7 +366,7 @@ rustc main.rs && ./main; echo "exit code: $?"
 
 `vec![10, 20, 30]` makes a vector, a growable array, of three numbers. `i` is computed: 3 + 7 = 10. rustc compiles this without a word, and the program stops itself:
 
-```console
+```console runnable
 $ ./main
 
 thread 'main' (2174) panicked at main.rs:4:21:
@@ -382,7 +382,7 @@ $ echo $?
 - **`note: run with RUST_BACKTRACE=1`**: how to see which functions were running.
 - **`101`** is the exit code of a program that panicked, so a script can tell a panic from an ordinary failure.
 
-```console
+```console runnable
 $ RUST_BACKTRACE=1 ./main
 
 thread 'main' (2175) panicked at main.rs:4:21:

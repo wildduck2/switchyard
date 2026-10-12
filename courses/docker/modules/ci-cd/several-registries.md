@@ -57,7 +57,7 @@ Each page is a single workflow with no explanation. This lesson runs each one wi
 
 Both are `registry:3` with htpasswd authentication, so an anonymous request gets `401`:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w "%{http_code}\n" localhost:5000/v2/
 401
 $ curl -s -o /dev/null -w "%{http_code}\n" localhost:5001/v2/
@@ -125,7 +125,7 @@ Step by step:
 
 Here the workflow gets `actions/checkout` and `context: .`, the two logins point at `localhost:5000` and `localhost:5001`, and the builder gets `driver-opts: network=host` so it can reach them. There is no QEMU step:
 
-```console
+```console runnable
 $ docker buildx inspect default | grep -i platforms
 Platforms:        linux/arm64, linux/amd64, linux/amd64/v2, linux/riscv64, linux/ppc64le, linux/s390x, linux/386
 $ docker run --rm --platform linux/amd64 alpine:3.22 uname -m
@@ -186,7 +186,7 @@ jobs:
 
 act takes repository variables with `--var` and secrets with `-s`:
 
-```console
+```console runnable
 $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass --var MIRROR_USER=mirror -s MIRROR_PASSWORD=mirror-pass > ../push.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run (Main|Post)|Logging into|Login Succeeded|Logout from|Job " ../push.log
@@ -215,7 +215,7 @@ $ grep -E "Run (Main|Post)|Logging into|Login Succeeded|Logout from|Job " ../pus
 
 build-push-action ran one build, with every tag:
 
-```console
+```console runnable
 $ grep -o "docker buildx build .*" ../push.log
 docker buildx build --iidfile /root/.cache/act/d79c56bd0840779d/tmp/docker-actions-toolkit-BhmoNL/build-iidfile-1a5c10d2aa.txt --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,builder-id=https://github.com/lab/app/actions/runs/1/attempts/1 --tag localhost:5000/lab/app:latest --tag localhost:5000/lab/app:1.0.0 --tag localhost:5001/lab/app:latest --tag localhost:5001/lab/app:1.0.0 --metadata-file /root/.cache/act/d79c56bd0840779d/tmp/docker-actions-toolkit-BhmoNL/build-metadata-866111bdf7.json --push .
 ```
@@ -224,7 +224,7 @@ The four `tags` lines became four `--tag` flags, `platforms` became `--platform 
 
 BuildKit runs in the builder container, but the credentials are in the runner's `~/.docker/config.json`. It asks the client, `docker buildx build`, for them over the build session, once per registry:
 
-```console
+```console runnable
 $ grep -E "sharing credentials|pushing (layers|manifest)" ../push.log
 [ci/docker]   | #10 [auth] sharing credentials for localhost:5000
 [ci/docker]   | #9 pushing layers 0.1s done
@@ -243,7 +243,7 @@ $ grep -E "sharing credentials|pushing (layers|manifest)" ../push.log
 
 While the job runs, both logins are in `config.json`; after the job they are gone:
 
-```console
+```console runnable
 $ grep -A5 "Run Main Show the logins" ../push.log
 [ci/docker] ⭐ Run Main Show the logins
 [ci/docker]   | [
@@ -259,7 +259,7 @@ act runs the job on node1 itself (`ubuntu-latest` is mapped to `-self-hosted`), 
 
 To read the registries now, log in again:
 
-```console
+```console runnable
 $ echo ci-pass | docker login -u ci --password-stdin localhost:5000
 
 WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
@@ -356,7 +356,7 @@ The second page pushes to Docker Hub only, then copies the result to GHCR (from 
 
 The rest of the workflow is the same as the first page's. `docker buildx imagetools create` takes the source, `user/app:latest`, and writes it under each `--tag`. The lab's version tags only `localhost:5000` in build-push-action and copies to `localhost:5001` the same way:
 
-```console
+```console runnable
 $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass --var MIRROR_USER=mirror -s MIRROR_PASSWORD=mirror-pass > ../copy.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run Main|Job " ../copy.log
@@ -383,7 +383,7 @@ $ grep -A5 "Run Main Push image to the second registry" ../copy.log
 
 After the job, the login-action post steps have logged out again, so checking needs a login. With only `localhost:5000` logged in, the second registry answers `401`:
 
-```console
+```console runnable
 $ for ref in localhost:5000/lab/app:latest localhost:5000/lab/app:1.0.0 localhost:5001/lab/app:latest localhost:5001/lab/app:1.0.0; do echo "$ref"; docker buildx imagetools inspect "$ref" | grep "^Digest"; done
 localhost:5000/lab/app:latest
 Digest:    sha256:68c58e056eb2fcbbe589d3a35b4c87b85747481d324d5955448116e1b9278618
@@ -399,7 +399,7 @@ The digest is `68c58e…`, not the `bb0518…` of the first run. setup-buildx-ac
 
 A copy without a login to the destination fails the same way, and shows how the copy works:
 
-```console
+```console runnable
 $ docker buildx imagetools create --tag localhost:5001/lab/app:copy localhost:5000/lab/app:latest; echo "exit $?"
 #1 [internal] pushing localhost:5001/lab/app
 #1 0.000 copying sha256:f50af943e76ec1e93962ad50acefd41a4264730e0df608955f5bcda790c1f7ad from localhost:5000/lab/app:latest to localhost:5001/lab/app
@@ -424,7 +424,7 @@ exit 1
 
 After logging in to `localhost:5001`, the copy works, and the copies have the source's digest:
 
-```console
+```console runnable
 $ echo mirror-pass | docker login -u mirror --password-stdin localhost:5001 2>/dev/null
 Login Succeeded
 $ for ref in localhost:5000/lab/app:latest localhost:5000/lab/app:1.0.0 localhost:5001/lab/app:latest localhost:5001/lab/app:1.0.0; do echo "$ref"; docker buildx imagetools inspect "$ref" | grep "^Digest"; done
@@ -453,7 +453,7 @@ $ docker buildx imagetools create --tag localhost:5001/lab/app:copy localhost:50
 
 ### The options of `imagetools create`
 
-```console
+```console runnable
 $ docker buildx imagetools create --help
 Usage:  docker buildx imagetools create [OPTIONS] [SOURCE...]
 
@@ -483,7 +483,7 @@ The promote-by-digest lesson used it to merge digests and to add tags. For copyi
 
 `--dry-run` prints the index it would push, and pushes nothing:
 
-```console
+```console runnable
 $ docker buildx imagetools create --dry-run --tag localhost:5001/lab/app:copy localhost:5000/lab/app:latest
 {
   "schemaVersion": 2,
@@ -541,7 +541,7 @@ Each entry is a descriptor: the manifest's `mediaType`, `digest` and `size` in b
 
 **`--prefer-index`** matters when the source is a single manifest, not an index. A one-platform image built without provenance is one:
 
-```console
+```console runnable
 $ docker buildx build -q --provenance=false --platform linux/arm64 -t localhost:5000/lab/one:1 --push .
 sha256:0cbbf8637b56689b5c0ec95e5a44381fe1cf284306f72bdb83468e82c46b2068
 $ docker buildx imagetools create --tag localhost:5001/lab/one:1 localhost:5000/lab/one:1
@@ -561,7 +561,7 @@ Digest:    sha256:c4a83a33ff1d1f14a04ee067bb5f58559edcb744649590e95788dcea2cc54b
 
 The source is an image manifest (`…image.manifest.v1+json`, `0cbbf8…`). The copy is an index (`…image.index.v1+json`) with a new digest, `c4a83a…`, that holds that manifest as its only entry. `--prefer-index` defaults to `true`, so a single manifest gets wrapped. A deployment pinned to `@sha256:0cbbf8…` still finds the manifest inside, but the tag's digest is not the source's. `--prefer-index=false` makes a carbon copy:
 
-```console
+```console runnable
 $ docker buildx imagetools create --prefer-index=false --tag localhost:5001/lab/one:carbon localhost:5000/lab/one:1
 #1 [internal] pushing localhost:5001/lab/one
 #1 0.000 copying sha256:0cbbf8637b56689b5c0ec95e5a44381fe1cf284306f72bdb83468e82c46b2068 from localhost:5000/lab/one:1 to localhost:5001/lab/one
@@ -575,7 +575,7 @@ Digest:    sha256:0cbbf8637b56689b5c0ec95e5a44381fe1cf284306f72bdb83468e82c46b20
 
 `--platform` keeps only some platforms, and `--metadata-file` writes what was pushed:
 
-```console
+```console runnable
 $ docker buildx imagetools create --platform linux/arm64 --metadata-file ../meta.json --tag localhost:5001/lab/app:arm64 localhost:5000/lab/app:latest
 #1 [internal] pushing localhost:5001/lab/app
 #1 0.000 copying sha256:f50af943e76ec1e93962ad50acefd41a4264730e0df608955f5bcda790c1f7ad from localhost:5000/lab/app:latest to localhost:5001/lab/app
@@ -656,7 +656,7 @@ var supportedArtifactTypes = map[string]struct{}{
 
 The three types are `application/vnd.docker.attestation.manifest.v1+json`, `application/vnd.dev.cosign.artifact.sig.v1+json` and `application/vnd.dev.sigstore.bundle.v0.3+json`. For every manifest it copies, it asks for referrers and keeps those whose `artifactType` is in the list. Whether a cosign signature makes it across depends on details, so here is the test, on the lab's two registries. First, an image with the default builder (the docker driver can push to `localhost`), its index digest and its arm64 digest, and a signature on each. The key pair comes from `cosign generate-key-pair`, and `offline.json` from `cosign signing-config create` with every `--no-default-…` flag, so nothing is sent to Sigstore's public services:
 
-```console
+```console runnable
 $ docker buildx build -q --platform linux/amd64,linux/arm64 -t localhost:5000/lab/app:1.0.0 --push . > /dev/null; echo "exit $?"
 exit 0
 $ docker buildx imagetools inspect localhost:5000/lab/app:1.0.0 --format "{{json .Manifest}}" | jq -r .digest | tee index
@@ -673,7 +673,7 @@ The arm64 digest is `0cbbf8…` again, the same as `lab/one:1` above: both were 
 
 `registry:3` has no referrers API, so cosign used the tag schema:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w "%{http_code}\n" -u ci:ci-pass localhost:5000/v2/lab/app/referrers/$(cat index)
 404
 $ curl -s -u ci:ci-pass localhost:5000/v2/lab/app/tags/list | jq -c .tags
@@ -690,7 +690,7 @@ $ crane manifest localhost:5000/lab/app@$(crane manifest localhost:5000/lab/app:
 
 Now the copy, and what Buildx asked the source registry (its log, filtered to requests from Buildx's registry client, which identifies as `containerd`):
 
-```console
+```console runnable
 $ docker buildx imagetools create --tag localhost:5001/lab/app:1.0.0 localhost:5000/lab/app:1.0.0 2>&1 | grep -c copying
 4
 $ docker logs registry 2>&1 | grep containerd | grep -o "GET /v2/lab/app/[a-z]*/sha256.\{13\}" | sort -u
@@ -727,7 +727,7 @@ sha256:0cbbf8637b56 exit 10
 
 What if the fallback entry had the right type? Rewriting it by hand shows the second half of the problem:
 
-```console
+```console runnable
 $ crane manifest localhost:5000/lab/app:sha256-$(cut -d: -f2 arm64) | jq -c ".manifests[0].artifactType = \"application/vnd.dev.sigstore.bundle.v0.3+json\"" > fixed.json && oras manifest push localhost:5000/lab/app:sha256-$(cut -d: -f2 arm64) fixed.json --media-type application/vnd.oci.image.index.v1+json | tail -1
 Digest: sha256:3619352ba46ad3c231f6f6d709dc2372d5f5e82d904e75124c90269cadaacb9d
 $ docker buildx imagetools create --tag localhost:5001/lab/app:1.0.0 localhost:5000/lab/app:1.0.0 2>&1 | grep -c copying
@@ -750,7 +750,7 @@ exit 10
 
 So on registries without the referrers API, `imagetools create` does not carry signatures, and on any registry it never looks at the index's own. oras does both halves for the digest you give it:
 
-```console
+```console runnable
 $ oras cp -r localhost:5000/lab/app:1.0.0 localhost:5001/lab/app:1.0.0 | tail -1
 Digest: sha256:31bb5078172ee41d1d07851d8148a505472340227d9298e4f565f1c5f87c93d1
 $ curl -s -u mirror:mirror-pass localhost:5001/v2/lab/app/tags/list | jq -c .tags
@@ -815,7 +815,7 @@ login-action's inputs (from the source, `action.yml`):
 
 Each list entry takes `registry`, `username`, `password`, and also `scope` and `ecr` (from the source; `registry` defaults to `docker.io` there too). The value is a block scalar (`|`), so the list is text that login-action parses as YAML after GitHub has filled in the `${{ }}` expressions. `logout: false` keeps the logins after the job:
 
-```console
+```console runnable
 $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass --var MIRROR_USER=mirror -s MIRROR_PASSWORD=mirror-pass > ../auth.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run (Main|Post)|group::Login|Logging into|Login Succeeded|Job " ../auth.log
@@ -856,7 +856,7 @@ Removing login credentials for localhost:5001
               password: ${{ secrets.MIRROR_PASSWORD }}
 ```
 
-```console
+```console runnable
 $ act push --var MIRROR_USER=mirror -s MIRROR_PASSWORD=mirror-pass > ../mixed.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E "Run Main|error|Job " ../mixed.log
@@ -870,7 +870,7 @@ The check covers `registry`, `username`, `password`, `scope` and `ecr` (from the
 
 Four more errors, from four steps with `continue-on-error: true` on the first three: `scope: lab/app@Push`, `scope: ../../../../etc@push`, `password: ${{ secrets.MISSING }}` with no such secret, and a wrong password for `localhost:5000`:
 
-```console
+```console runnable
 $ act push > ../errors.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E "Run Main|Logging into|error|Job " ../errors.log
@@ -909,7 +909,7 @@ USERS = {"reader": ("reader-pass", ["pull"], "*"), "pusher": ("pusher-pass", ["p
 
 `reader` may pull everything, and `pusher` may pull and push `lab/app`. The token server grants only what the user may do, and logs each request:
 
-```console
+```console runnable
 $ curl -si localhost:5002/v2/ | grep -i -E "^HTTP|www-auth"
 HTTP/1.1 401 Unauthorized
 Www-Authenticate: Bearer realm="http://localhost:5555/token",service="lab-registry"
@@ -952,7 +952,7 @@ The workflow logs in twice to the same registry, once plainly as `reader` and on
         run: docker tag alpine:3.22 localhost:5002/lab/app:cli && docker push -q localhost:5002/lab/app:cli
 ```
 
-```console
+```console runnable
 $ act push --var READ_USER=reader -s READ_TOKEN=reader-pass --var PUSH_USER=pusher -s PUSH_TOKEN=pusher-pass > ../scope.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E "Run (Main|Post)|Logging into|Alternative config dir|\[auth\]|pushing manifest|denied|Job " ../scope.log
@@ -991,7 +991,7 @@ $ grep -A3 "Run Main Show the config files" ../scope.log
 
 The token server's log shows who asked for what:
 
-```console
+```console runnable
 $ docker logs tokensrv
 token for reader: (no scope) -> nothing
 token for pusher: (no scope) -> nothing
@@ -1027,7 +1027,7 @@ The first rule has a consequence. A registry with Basic authentication, like `lo
           scope: lab/app@push
 ```
 
-```console
+```console runnable
 $ act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass > ../scope-basic.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E "Logging into|ERROR: failed to build|Job " ../scope-basic.log
@@ -1080,7 +1080,7 @@ Each input also has an environment variable alternative: `DOCKERHUB_USERNAME` or
 
 The action talks to `https://hub.docker.com`. To run it without Docker Hub, node1 points `hub.docker.com` to `127.0.0.1` for the run, where a small HTTPS server with a lab certificate answers and logs each request with the secrets replaced by `<redacted>`. act passes the lab CA to the action's Node.js with `--env NODE_EXTRA_CA_CERTS=…`. The README has an image, two relative links and an anchor:
 
-```console
+```console runnable
 $ grep hub.docker.com /etc/hosts
 127.0.0.1 hub.docker.com
 $ cat README.md
@@ -1099,7 +1099,7 @@ Read [the usage notes](docs/usage.md) or jump to [running it](#running-it).
 
 The workflow is the docs' step with `repository: lab/app` and `short-description: A tiny image that says which architecture it was built for`:
 
-```console
+```console runnable
 $ act push --env NODE_EXTRA_CA_CERTS=/root/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run Main|GoGitActionCache fetch|  \| |Job " ../hub.log
@@ -1143,7 +1143,7 @@ PATCH /v2/repositories/lab/app
 
 The Docker Hub API reference marks `POST /v2/users/login` as deprecated: "Deprecated: Use [Create access token] instead", which is `POST /v2/auth/token` with `identifier` and `secret`. The newer release of the action uses it. Pinned to v5.0.0, with `enable-url-completion: false` added:
 
-```console
+```console runnable
 $ tail -8 .github/workflows/ci.yml
       - name: Update repo description
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
@@ -1197,7 +1197,7 @@ What completion does, from the source: the prefix is `${GITHUB_SERVER_URL}/${GIT
 
 A wrong token fails at the first request:
 
-```console
+```console runnable
 $ act push --env NODE_EXTRA_CA_CERTS=/root/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=wrong > ../hub-wrong.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E "Run Main|  \| |error|Job " ../hub-wrong.log
@@ -1216,7 +1216,7 @@ POST /v2/auth/token
 
 And the limits, from the source: the short description is cut to 100 bytes and the README to 25,000 bytes, each with a warning, and the step still succeeds:
 
-```console
+```console runnable
 $ grep -o "short-description: .*" .github/workflows/ci.yml | cut -d" " -f2- | wc -c
 104
 $ act push --env NODE_EXTRA_CA_CERTS=/root/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub-long.log 2>&1; echo "exit $?"
@@ -1232,7 +1232,7 @@ $ grep "  description:" ../requests.log
 
 Afterwards `hub.docker.com` goes back to normal on node1:
 
-```console
+```console runnable
 $ grep -c hub.docker.com /etc/hosts
 0
 ```

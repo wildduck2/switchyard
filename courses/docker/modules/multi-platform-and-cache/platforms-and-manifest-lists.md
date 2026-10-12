@@ -49,7 +49,7 @@ A platform is written `OS/ARCHITECTURE[/VARIANT]`:
 
 Inside a container, `uname -m` uses the kernel's names instead. Every platform of `alpine:3.22`, run on an arm64 host that can emulate the rest:
 
-```console
+```console runnable
 $ docker version -f '{{.Server.Os}}/{{.Server.Arch}}'
 linux/arm64
 $ for p in linux/amd64 linux/arm64 linux/arm/v7 linux/arm/v6 linux/386 linux/ppc64le linux/s390x linux/riscv64; do
@@ -71,7 +71,7 @@ Note `arm/v6` and `arm/v7` both answer `armv7l`: the variant distinguishes the i
 
 `docker buildx imagetools inspect` asks the registry for the index and prints every entry, with its annotations. `--raw` gives the JSON itself, which `jq` shortens to what matters here:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw alpine:3.22 | jq -c '.manifests[] | {platform, type: .annotations["vnd.docker.reference.type"]}'
 {"platform":{"architecture":"amd64","os":"linux"},"type":null}
 {"platform":{"architecture":"unknown","os":"unknown"},"type":"attestation-manifest"}
@@ -109,7 +109,7 @@ Unless told otherwise, Docker pulls and runs the image for **the Engine's own pl
 
 Here `amd-only` was built from a Dockerfile with `FROM alpine:3.22` and `CMD ["uname", "-m"]`, for amd64 only:
 
-```console
+```console runnable
 $ DOCKER_DEFAULT_PLATFORM=linux/amd64 docker run --rm alpine:3.22 uname -m
 x86_64
 $ docker build -q --platform linux/amd64 -t amd-only .
@@ -122,7 +122,7 @@ Both ran because this host can **emulate** amd64, which the next lesson looks at
 
 Two details in that output are worth separating. The warning went to **stderr**, not stdout, so a script that captures only stdout never sees it:
 
-```console
+```console runnable
 $ docker run --rm amd-only > out 2> err
 $ cat out
 x86_64
@@ -132,7 +132,7 @@ WARNING: The requested image's platform (linux/amd64) does not match the detecte
 
 And it is tied to this image being a plain single-platform image, not to running something foreign. Save one foreign platform of an index to an archive, load it into an engine that holds nothing else, and the same mismatch is silent:
 
-```console
+```console runnable
 $ docker load -i armv7.tar
 Loaded image: alpine:3.22
 $ docker image ls --tree alpine:3.22
@@ -150,7 +150,7 @@ armv7l
 
 "This host can emulate the rest" hides a 9× range. The same counting loop in each platform's `alpine:3.22`, best of three:
 
-```console
+```console runnable
 $ docker run --rm --platform $p alpine:3.22 sh -c 'i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done'
 linux/arm64     0.55s    1.0x native
 linux/amd64     0.68s    1.2x native
@@ -168,14 +168,14 @@ It also refines a claim that is easy to make about compatible platforms: an arm6
 
 Pulling is stricter. If the index has no image for the platform you ask for, the pull fails:
 
-```console
+```console runnable
 $ docker pull --platform linux/mips64le alpine:3.22
 Error response from daemon: no matching manifest for linux/mips64le in the manifest list entries: no match for platform in manifest: not found
 ```
 
 That goes for one-platform builds too. Docker 29 pushes them as an index, holding the image and its attestation, so once `amd-only` has gone through a registry, a host of another platform finds no entry for itself:
 
-```console
+```console runnable
 $ docker tag amd-only localhost:5000/learn/amd-only:1
 $ docker push -q localhost:5000/learn/amd-only:1
 localhost:5000/learn/amd-only:1
@@ -211,7 +211,7 @@ explain: "The pushed index holds the amd64 image and its attestation. Build for 
 
 The containerd image store keeps any number of platforms of one image. `docker image ls --tree` shows them all, with `0B` for platforms the index lists but this host has not downloaded:
 
-```console
+```console runnable
 $ docker pull -q --platform linux/amd64 alpine:3.22
 docker.io/library/alpine:3.22
 $ docker image ls --tree alpine:3.22
@@ -229,7 +229,7 @@ alpine:3.22             5291449c3df7       26.3MB         8.09MB
 
 Pull them all and every row has a size, with the tag's row showing the total:
 
-```console
+```console runnable
 $ for p in amd64 arm/v6 arm/v7 arm64 386 ppc64le s390x riscv64; do docker pull -q --platform linux/$p alpine:3.22 >/dev/null; done
 $ docker image ls --tree alpine:3.22
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -248,7 +248,7 @@ alpine:3.22             5291449c3df7       95.6MB         29.7MB
 
 `U` in `EXTRA` marks a platform a container uses, which is also what stops it being pruned:
 
-```console
+```console runnable
 $ docker run -d --name pin --platform linux/amd64 alpine:3.22 sleep 120
 $ docker image ls --tree alpine:3.22
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
@@ -258,7 +258,7 @@ IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 
 `docker run --platform` pulls a platform it does not have yet, and `history` and `image inspect` take `--platform` to show one. Each really is a different image:
 
-```console
+```console runnable
 $ docker history --platform linux/amd64 alpine:3.22
 IMAGE          CREATED       CREATED BY                                      SIZE      COMMENT
 5291449c3df7   10 days ago   CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
@@ -287,7 +287,7 @@ placeholder: docker image ls …
 
 `docker image rm --platform` frees one platform and keeps the tag. It refuses without `--force`, because content shared by other tags would go too, and it takes a comma-separated list:
 
-```console
+```console runnable
 $ docker image rm --platform linux/riscv64 alpine:3.22
 Error response from daemon: Content will be removed from all images referencing this variant. Use —-force to force delete.
 $ docker image rm --force --platform linux/riscv64,linux/s390x alpine:3.22
@@ -299,7 +299,7 @@ The rows stay in the tree, back at `0B`, because the index still lists them.
 
 `docker save` writes every platform the host holds. `--platform` writes one, which is what a device without internet access needs:
 
-```console
+```console runnable
 $ docker save --platform linux/arm/v7 -o alpine-armv7.tar alpine:3.22
 $ du -h alpine-armv7.tar
 3.2M	alpine-armv7.tar
@@ -309,7 +309,7 @@ Error response from daemon: no suitable export target found: image with referenc
 
 A platform must be pulled before it can be saved. What is in the archive is an OCI layout:
 
-```console
+```console runnable
 $ tar tf armv7.tar | head -4
 blobs/
 blobs/sha256/

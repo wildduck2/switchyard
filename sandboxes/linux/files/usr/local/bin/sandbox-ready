@@ -1,0 +1,5 @@
+#!/bin/sh
+# passes once this node's Docker answers and, in node 1, VS Code answers behind its gate;
+# prints nothing, so the profile's ready command says what the node runs
+docker info >/dev/null 2>&1 || exit 1
+sandbox-editor status >/dev/null

@@ -36,7 +36,7 @@ resources:
 
 `let` makes a **variable**: it binds a name to a value. Make the Book's `variables` package in the sandbox's terminal and try changing one:
 
-```console
+```console runnable
 $ cd /root/lab
 $ cargo new variables
     Creating binary (application) `variables` package
@@ -77,7 +77,7 @@ Nothing ran: the program was never built. An immutable variable is a promise the
 
 The help gives the fix: `mut` after `let` makes a **mutable** variable.
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut x = 5;
@@ -99,7 +99,7 @@ The value of x is: 6
 
 The compiler also tells you when you say more than you need. Here `width` is `mut` but never changes, and `depth` is never read:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut width = 30;
@@ -138,7 +138,7 @@ Two **warnings**, and the build still finishes. Each is a **lint**, a check rust
 
 Both lints are `part of #[warn(unused)]`, a group of lints for code that does nothing. Cargo's summary line counts the warnings and offers to apply the two suggestions with `cargo fix`. Make the changes by hand instead, `let width` and `let _depth`, and build again:
 
-```console
+```console runnable
 $ sed -i 's/let mut width/let width/; s/let depth/let _depth/' src/main.rs
 $ cargo build
    Compiling variables v0.1.0 (/root/lab/variables)
@@ -151,7 +151,7 @@ A clean build prints nothing between `Compiling` and `Finished`. Keep yours that
 
 `let` does not need a value. A variable declared without one has a type, here `i32`, and no value yet:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let total: i32;
@@ -180,7 +180,7 @@ error: could not compile `variables` (bin "variables") due to 1 previous error
 
 A value given later is fine, as long as every path through the code gives one before the variable is read. The Reference's rule: "Local variables can be used only after they have been initialized through all reachable control flow paths."
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let temperature = 31;
@@ -203,7 +203,7 @@ Wear shorts.
 
 All paths means every path the compiler can see, including ones that never run. Take the `else` away:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let temperature = 31;
@@ -238,7 +238,7 @@ error: could not compile `variables` (bin "variables") due to 1 previous error
 
 The variable is still immutable: it gets one value, once. Put the `else` back, give `advice` another value after the `if`, and see:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let temperature = 31;
@@ -298,7 +298,7 @@ E0384 again, now with a first assignment on line 5 instead of a `let`. Whichever
 
 A **constant** is a name for a value that never changes, computed while the program is compiled. The Book's example:
 
-```console
+```console runnable
 $ cat src/main.rs
 const THREE_HOURS_IN_SECONDS: u32 = 60 * 60 * 3;
 
@@ -316,7 +316,7 @@ Three hours is 10800 seconds
 
 **A constant always has a type.** `let` can infer one; `const` cannot:
 
-```console
+```console runnable
 $ cat src/main.rs
 const MAX_POINTS = 100_000;
 
@@ -338,7 +338,7 @@ There is no code in brackets this time: this error comes from the parser, the fi
 
 **A constant's value is computed at compile time**, so it may use only what the compiler can run: literals, operators, other constants and **const functions**, functions marked `const fn`. Parsing a string is not one of them:
 
-```console
+```console runnable
 $ cat src/main.rs
 const PORT: u16 = "8080".parse().unwrap();
 
@@ -371,7 +371,7 @@ error: could not compile `variables` (bin "variables") due to 2 previous errors
 
 Because the compiler computes the value, a mistake in it stops the build, not the program. A year has more seconds than a `u16`, a 16-bit integer, can hold:
 
-```console
+```console runnable
 $ cat src/main.rs
 const SECONDS_PER_YEAR: u16 = 60 * 60 * 24 * 365;
 
@@ -400,7 +400,7 @@ error: could not compile `variables` (bin "variables") due to 1 previous error
 
 **A constant is named in upper case**, by convention: "Rust’s naming convention for constants is to use all uppercase with underscores between words". The compiler checks the convention with a lint:
 
-```console
+```console runnable
 $ cat src/main.rs
 const max_points: u32 = 100_000;
 
@@ -430,7 +430,7 @@ A warning, from `non_upper_case_globals`, and the help shows the change: a line 
 
 **A constant may be declared anywhere**, including outside every function, where a `let` may not:
 
-```console
+```console runnable
 $ cat src/main.rs
 let limit = 5;
 
@@ -457,7 +457,7 @@ The labels say it: "`let` cannot be used for global variables", and the help sug
 
 **A constant is never mutable**:
 
-```console
+```console runnable
 $ cat src/main.rs
 const mut LIMIT: u32 = 5;
 
@@ -485,7 +485,7 @@ The help suggests a `static`, the subject of the next section.
 
 One more difference shows up only when a `let` uses a constant's name. A constant's name is a value wherever it appears, and on the left of `let` that makes it a pattern, not a new variable:
 
-```console
+```console runnable
 $ cat src/main.rs
 const LIMIT: u32 = 5;
 
@@ -525,7 +525,7 @@ error: could not compile `variables` (bin "variables") due to 1 previous error
 
 A **static** looks like a constant: it is declared with `static`, needs a type, and its value is computed at compile time:
 
-```console
+```console runnable
 $ cargo build
    Compiling variables v0.1.0 (/root/lab/variables)
 error: missing type for `static` item
@@ -541,7 +541,7 @@ The difference is in memory. The Reference: "Constants are essentially inlined w
 
 One place for the whole program means a static can be mutable, as `static mut`. Changing one is **unsafe**:
 
-```console
+```console runnable
 $ cat src/main.rs
 static GREETING: &str = "Hello";
 static mut VISITS: u32 = 0;
@@ -566,7 +566,7 @@ error: could not compile `variables` (bin "variables") due to 1 previous error
 
 [E0133](https://doc.rust-lang.org/error_codes/E0133.html). The note gives the reason: a program can run several threads, and two that change `VISITS` at the same moment would corrupt it. The compiler cannot check that they do not, so it asks you to promise it, in an `unsafe` block:
 
-```console
+```console runnable
 $ cat src/main.rs
 static GREETING: &str = "Hello";
 static mut VISITS: u32 = 0;
@@ -602,7 +602,7 @@ The three side by side:
 
 A second `let` with a name already in use makes a new variable that **shadows** the first: from there on, the name means the new one. The Book's example:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let x = 5;
@@ -635,7 +635,7 @@ None of the three changed: each `x` holds its one value. "Shadowing is different
 
 The new variable may have another type, which `mut` cannot do: "because we’re effectively creating a new variable when we use the `let` keyword again, we can change the type of the value but reuse the same name."
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let spaces = "   ";
@@ -648,7 +648,7 @@ $ cargo run -q
 
 The first `spaces` is the text `"   "`, a `&str`; the second is its length, 3, a `usize`. Try it with `mut` and one variable:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut spaces = "   ";
@@ -673,7 +673,7 @@ E0308, mismatched types: a variable has one type for its whole life. The first v
 
 Shadowing is not free of mistakes either. A variable that is shadowed before anything reads it was never needed:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let x = 5;
@@ -700,7 +700,7 @@ The first `x` is unused: `println!` reads the second.
 
 A variable lives until the end of the block it was declared in. After that its name means nothing, or the variable it shadowed:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     {

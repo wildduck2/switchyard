@@ -44,7 +44,7 @@ resources:
 
 A container started with no options, and the fields this lesson will change:
 
-```console
+```console runnable
 $ docker run -d --name plain redis:alpine
 233dc3a92335fb014d8cdbf7d49a4a39820e8b2c510ecae54bf09731a299016f
 $ docker inspect plain | jq '.[0] | {Restart: .HostConfig.RestartPolicy.Name, Memory: .HostConfig.Memory, NanoCpus: .HostConfig.NanoCpus, PidsLimit: .HostConfig.PidsLimit, Log: .HostConfig.LogConfig, ReadonlyRootfs: .HostConfig.ReadonlyRootfs, User: .Config.User, CapDrop: .HostConfig.CapDrop, SecurityOpt: .HostConfig.SecurityOpt, Init: .HostConfig.Init, StopTimeout: .Config.StopTimeout, Ports: .HostConfig.PortBindings, Health: .State.Health}'
@@ -78,7 +78,7 @@ $ docker inspect plain | jq '.[0] | {Restart: .HostConfig.RestartPolicy.Name, Me
 
 The same from inside, for a process started in the container:
 
-```console
+```console runnable
 $ docker exec plain sh -c 'id; grep -E "^(CapEff|NoNewPrivs)" /proc/self/status; cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max; touch /x && echo root filesystem writable'
 uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
 CapEff:	00000000a80425fb
@@ -111,7 +111,7 @@ plain
 
 ## One command
 
-```console
+```console runnable
 $ docker run -d --name prod-redis \
   --restart unless-stopped \
   -m 128m --memory-swap 128m --cpus 0.5 --pids-limit 100 \
@@ -141,7 +141,7 @@ Line by line:
 
 ### Reading it back
 
-```console
+```console runnable
 $ docker ps --filter name=prod-redis --format '{{.Names}} | {{.Status}} | {{.Ports}}'
 prod-redis | Up 4 seconds (healthy) | 127.0.0.1:6379->6379/tcp
 $ docker inspect prod-redis | jq '.[0] | {Restart: .HostConfig.RestartPolicy.Name, Memory: .HostConfig.Memory, MemorySwap: .HostConfig.MemorySwap, NanoCpus: .HostConfig.NanoCpus, PidsLimit: .HostConfig.PidsLimit, Log: .HostConfig.LogConfig, ReadonlyRootfs: .HostConfig.ReadonlyRootfs, Tmpfs: .HostConfig.Tmpfs, User: .Config.User, CapDrop: .HostConfig.CapDrop, SecurityOpt: .HostConfig.SecurityOpt, Init: .HostConfig.Init, StopTimeout: .Config.StopTimeout, Ports: .HostConfig.PortBindings, Health: .State.Health.Status}'
@@ -187,7 +187,7 @@ $ docker inspect prod-redis | jq '.[0] | {Restart: .HostConfig.RestartPolicy.Nam
 
 And from inside:
 
-```console
+```console runnable
 $ docker exec prod-redis sh -c 'id; grep -E "^(CapEff|NoNewPrivs)" /proc/self/status; cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max /sys/fs/cgroup/pids.max /sys/fs/cgroup/cpu.max; touch /x; touch /tmp/x && echo /tmp writable; ps -o pid,user,args'
 touch: /x: Read-only file system
 uid=999(redis) gid=1000(redis) groups=1000(redis)
@@ -213,7 +213,7 @@ PID   USER     COMMAND
 
 Data in the volume, a crash-like exit, and a stop:
 
-```console
+```console runnable
 $ docker exec prod-redis sh -c 'redis-cli set visits 41 && redis-cli incr visits && redis-cli save && ls -l /data'
 OK
 42
@@ -240,7 +240,7 @@ prod-redis
 
 The log shows both endings, `User requested shutdown` for the first and `Received SIGTERM` for the second:
 
-```console
+```console runnable
 $ docker logs prod-redis 2>&1 | grep -E 'Received SIGTERM|User requested shutdown|DB saved on disk|Ready to accept|exiting now'
 6:M 30 Sep 2026 09:27:34.751 * Ready to accept connections tcp
 6:M 30 Sep 2026 09:27:39.010 * DB saved on disk
@@ -255,7 +255,7 @@ $ docker logs prod-redis 2>&1 | grep -E 'Received SIGTERM|User requested shutdow
 
 With the `local` driver, `LogPath` is empty and the files are Docker's own format, which "are designed to be exclusively accessed by the Docker daemon" (from the docs). Read them with `docker logs`:
 
-```console
+```console runnable
 $ docker inspect -f '{{printf "%q" .LogPath}}' prod-redis
 ""
 $ ls -l /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' prod-redis)/local-logs
@@ -267,7 +267,7 @@ total 24
 
 `docker update` "dynamically updates container configuration" (from the reference), without a restart:
 
-```console
+```console runnable
 $ docker update --memory 256m --memory-swap 256m --pids-limit 200 prod-redis && docker exec prod-redis cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max
 prod-redis
 268435456
@@ -286,7 +286,7 @@ The cgroup files changed at once. But `docker update` only has the resource flag
 
 The docs suggest "defining an additional Compose file, for example `compose.production.yaml`, with production-specific configuration details. This configuration file only needs to include the changes you want to make from the original Compose file". The development file and the production additions:
 
-```console
+```console runnable
 $ cat compose.yaml compose.production.yaml
 name: prodstack
 services:
@@ -331,7 +331,7 @@ services:
 
 Most keys are the `docker run` flags with underscores: `mem_limit`, `memswap_limit`, `cpus`, `pids_limit`, `read_only`, `cap_drop`, `security_opt`, `init`, `stop_grace_period` (`--stop-timeout`), `logging` and `healthcheck`. The merged result:
 
-```console
+```console runnable
 $ docker compose -f compose.yaml -f compose.production.yaml config
 name: prodstack
 services:
@@ -389,7 +389,7 @@ volumes:
 - Sizes became bytes (`mem_limit: "134217728"`), the healthcheck test a list, and the port the long syntax.
 - **`ports: !override`** replaced the development port list. Without it, Compose merges `ports` lists and keeps both bindings, the one on every address included:
 
-```console
+```console runnable
 $ cat ports-only.yaml && docker compose -f compose.yaml -f ports-only.yaml config --format json | jq -c '.services.cache.ports[] | {host_ip, published, target}'
 services:
   cache:
@@ -401,7 +401,7 @@ services:
 
 Starting it, with `COMPOSE_FILE` so the files do not have to be repeated:
 
-```console
+```console runnable
 $ docker compose -f compose.yaml -f compose.production.yaml up -d --wait
  Network prodstack_default Creating
  Volume prodstack_cache-data Creating
@@ -436,7 +436,7 @@ docker compose up --no-deps -d web
 
 "The `--no-deps` flag prevents Compose from also recreating any services that `web` depends on" (from the docs). Compose recreates a container only when its configuration or image changed. Unchanged, then with the memory raised to 192m in `compose.production.yaml`:
 
-```console
+```console runnable
 $ export COMPOSE_FILE=compose.yaml:compose.production.yaml; docker compose up -d --no-deps cache
  Container prodstack-cache-1 Running
 $ export COMPOSE_FILE=compose.yaml:compose.production.yaml; docker compose up -d --no-deps --wait cache && docker inspect -f '{{.HostConfig.Memory}}' prodstack-cache-1
@@ -455,7 +455,7 @@ The named volume is kept across the recreate, since only the container is replac
 
 Some defaults are better set once for the host, so they apply even to containers people start by hand. This node's current ones:
 
-```console
+```console runnable
 $ docker info --format '{{.LoggingDriver}} {{.LiveRestoreEnabled}} {{.CgroupDriver}} {{.CgroupVersion}}'
 json-file false cgroupfs 2
 ```

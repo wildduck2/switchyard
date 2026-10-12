@@ -124,7 +124,7 @@ The label `io.docker.server.metadata` describes the server for the toolkit. It i
 
 Build it and hold a whole session with a pipe: `initialize`, the `initialized` notification, `tools/list`, one call to each tool, and a method the server does not have:
 
-```console
+```console runnable
 $ docker build -q -t lab/shout-mcp:2 .
 sha256:a65948ed5b563a2d102b240db75ec2696cd321307904abf786571b1b86bb9615
 $ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"sh","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"shout","arguments":{"text":"hello"}}}' '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"whoami","arguments":{}}}' '{"jsonrpc":"2.0","id":5,"method":"resources/list"}' | docker run --rm -i lab/shout-mcp:2
@@ -153,7 +153,7 @@ The same features come in two front ends:
 - The **MCP Toolkit** in Docker Desktop: a beta feature, turned on under **Settings** > **Beta features** > **Enable Docker MCP Toolkit**, with **Catalog**, **Profiles**, **Clients** and **OAuth** views. The docs describe the interface of Desktop 4.62 and later.
 - The **`docker mcp`** CLI plugin. Desktop ships it; on a machine without Desktop it comes from the releases of `docker/mcp-gateway` on GitHub, as a single binary put into a CLI plugin folder. The sandbox has it:
 
-```console
+```console runnable
 $ docker mcp version
 v0.44.1
 $ docker mcp --help
@@ -180,7 +180,7 @@ Available Commands:
 
 Two of these need Docker Desktop. Secrets are kept by Desktop, and OAuth sign-ins go through Desktop's socket. In the sandbox, without Desktop:
 
-```console
+```console runnable
 $ docker mcp secret ls
 docker pass has not been installed
 $ echo s3cr3t | docker mcp secret set LAB_TOKEN
@@ -232,7 +232,7 @@ explain: "`docker pass` is the secret store's own CLI plugin, which Desktop inst
 
 Some parts are switched on one by one:
 
-```console
+```console runnable
 $ docker mcp feature ls
 Available experimental features:
 
@@ -298,7 +298,7 @@ The catalog "is a curated collection of verified MCP servers, packaged as Docker
 
 For the CLI, the catalog is itself an artifact in a registry, `mcp/docker-mcp-catalog`. A new install has none:
 
-```console
+```console runnable
 $ docker mcp catalog list
 No catalogs found. Use `docker mcp catalog create` or `docker mcp catalog pull <oci-reference>` to create a catalog.
 $ time docker mcp catalog pull mcp/docker-mcp-catalog
@@ -318,7 +318,7 @@ $ docker mcp catalog show mcp/docker-mcp-catalog --format json | jq '.servers | 
 
 Three seconds, because a catalog is one JSON document, not images: no server is downloaded yet. The digest identifies this version of the catalog. `show` prints it all; `--format` takes `json`, `yaml` or `human`, and `--yq` runs a yq expression on it:
 
-```console
+```console runnable
 $ docker mcp catalog show mcp/docker-mcp-catalog --yq '.servers[] | select(.snapshot.server.name == "time") | .snapshot.server.tools[].name'
 convert_time
 get_current_time
@@ -326,7 +326,7 @@ get_current_time
 
 `server ls` lists every server, `server inspect` shows one:
 
-```console
+```console runnable
 $ docker mcp catalog server ls mcp/docker-mcp-catalog
 Catalog: mcp/docker-mcp-catalog:latest
 Title: Docker MCP Catalog
@@ -399,7 +399,7 @@ The name, `time`, is the **server ID**. The docs: "The name (for example, `playw
 
 `show` also takes `--pull` with `missing`, `never` (the default), `always`, `initial`, `exists` or a duration such as `1d`, meaning "pull again if the copy is older than this". The FAQ's advice for a catalog that is missing remote servers is `docker mcp catalog update`; v0.44.1 has no such subcommand and prints the `catalog` help. Pulling again does the update:
 
-```console
+```console runnable
 $ docker mcp catalog update
 Docker MCP Toolkit's CLI - Manage your MCP servers and clients.
 
@@ -415,7 +415,7 @@ Servers are proposed as pull requests to `github.com/docker/mcp-registry`; once 
 
 ### Where the state lives
 
-```console
+```console runnable
 $ ls -la ~/.docker/mcp
 total 9628
 drwxr-xr-x    3 root     root          4096 Sep 29 02:34 .
@@ -441,7 +441,7 @@ When no profile is named, "Docker MCP uses a profile named `default`, or an empt
 
 ### Creating one
 
-```console
+```console runnable
 $ docker mcp profile create --name 'Lab tools' --server catalog://mcp/docker-mcp-catalog/time
 Created profile lab_tools with 1 servers
 $ docker mcp profile remove lab-tools
@@ -461,7 +461,7 @@ A server is named by a URI (the table is from the docs):
 
 `catalog://mcp/docker-mcp-catalog/time` is the catalog `mcp/docker-mcp-catalog` and the server ID `time`. Several servers from one catalog can be joined with `+`: `catalog://mcp/docker-mcp-catalog/github+obsidian` (from the command's help).
 
-```console
+```console runnable
 $ docker mcp profile show lab_tools
 version: 1
 id: lab_tools
@@ -500,7 +500,7 @@ secrets:
 
 In JSON the field names change case: `catalog_ref` in YAML is `catalogRef` in JSON. A `jq` filter written from the YAML finds nothing:
 
-```console
+```console runnable
 $ docker mcp profile show lab_tools --format json | jq -c '{id, name, servers: [.servers[] | {type, image, catalog_ref, secrets}]}'
 {"id":"lab_tools","name":"Lab tools","servers":[{"type":"image","image":"mcp/time@sha256:9c46a918633fb474bf8035e3ee90ebac6bcf2b18ccb00679ac4c179cba0ebfcf","catalog_ref":null,"secrets":"default"}]}
 ```
@@ -511,7 +511,7 @@ $ docker mcp profile show lab_tools --format json | jq -c '{id, name, servers: [
 
 `docker mcp tools` starts a gateway for one command and talks to it as a client would. `--gateway-arg=` passes a flag to that gateway:
 
-```console
+```console runnable
 $ docker mcp tools ls --gateway-arg=--profile=lab_tools
 10 tools:
  - code-mode - Create a JavaScript-enabled tool that combines multiple MCP server tools.
@@ -545,7 +545,7 @@ Two tools come from `time`; the other eight are the gateway's own, the `dynamic-
 
 What happened underneath shows with `gateway run --dry-run`, which starts the gateway, lists the tools and stops before serving anyone. The first run on a new machine:
 
-```console
+```console runnable
 $ docker mcp gateway run --profile lab_tools --dry-run
 - Reading profile configuration...
 Warning: Failed to fetch secrets from secrets engine: secrets engine is not available: unavailable: dial unix /root/.cache/docker-secrets-engine/engine.sock: connect: no such file or directory
@@ -608,7 +608,7 @@ These are the docs' "active security" measures made concrete: "MCP tools are run
 
 `docker://` adds an image by its name. The toolkit reads the image's `io.docker.server.metadata` label for the snapshot:
 
-```console
+```console runnable
 $ docker mcp profile create --name shouty --server docker://lab/shout-mcp:2
 Created profile shouty with 1 servers
 $ docker mcp profile show shouty
@@ -676,7 +676,7 @@ config:
 
 The file must be under `~/.docker/mcp/catalogs`:
 
-```console
+```console runnable
 $ docker mcp profile server add lab_tools --server file:///root/dm/shout/shout-entry.yaml
 invalid server value: local file path must resolve within Docker MCP catalogs directory
 $ docker mcp profile server add lab_tools --server file://shout.yaml
@@ -696,7 +696,7 @@ A relative `file://` path is resolved inside that folder. Now the server has onl
 
 `profile config` sets, reads and deletes configuration as `<server-id>.<key>=<value>`:
 
-```console
+```console runnable
 $ docker mcp profile config lab_tools --set 'shout.prefix=LAB: '
 shout.prefix=LAB: 
 $ docker mcp profile config lab_tools --get-all
@@ -722,7 +722,7 @@ and the gateway now runs the server with `… --network none -e SHOUT_PREFIX`: t
 
 Every tool an agent can see is one it may call, and each tool's description takes room in the model's context. `profile tools` keeps an allowlist per server, with tools named `<server>.<tool>`:
 
-```console
+```console runnable
 $ docker mcp profile tools lab_tools --disable time.convert_time
 Updated profile lab_tools: 0 tool(s) enabled, 1 tool(s) disabled
 $ docker mcp profile show lab_tools --format json | jq -c '.servers[] | {name: .snapshot.server.name, tools}'
@@ -747,7 +747,7 @@ $ docker mcp profile show lab_tools --format json | jq -c '.servers[] | {name: .
 
 `export` writes the profile as JSON and `import` reads it back, for a profile kept in a repository next to the code (the docs suggest `.docker/mcp-profile.json`):
 
-```console
+```console runnable
 $ docker mcp profile export lab_tools /root/dm/lab_tools.json && jq -c 'keys, [.servers[] | keys]' /root/dm/lab_tools.json
 Exported profile lab_tools to /root/dm/lab_tools.json
 ["id","name","secrets","servers","version"]
@@ -765,7 +765,7 @@ The server configuration travels with the file. An import onto an ID that alread
 
 `push` sends a profile to any OCI registry as an artifact, `pull` brings it back:
 
-```console
+```console runnable
 $ docker mcp profile push lab_tools localhost:5000/lab/profiles/lab_tools:v1
 Pushed profile to localhost:5000/lab/profiles/lab_tools:v1@sha256:3bcdcd61dcde66f6201072db9c9c3c002dbb32c428fd75fac1afeb850808fd5c
 $ crane manifest --insecure localhost:5000/lab/profiles/lab_tools:v1 | jq .
@@ -792,7 +792,7 @@ $ crane manifest --insecure localhost:5000/lab/profiles/lab_tools:v1 | jq .
 - **`config`** is the OCI empty descriptor: the two bytes `{}`, the same digest in every such artifact.
 - The one **layer** is the profile as JSON, 2427 bytes. The server images are not in it; a gateway pulls them when it first runs the profile.
 
-```console
+```console runnable
 $ crane blob --insecure localhost:5000/lab/profiles/lab_tools@sha256:8425e1f74967dda5e6c92e892d2115656665f7152e8ccd6bec4ebf0f272cd4c4 | jq -c 'keys, .id, .name, [.servers[].snapshot.server.name], (.servers[] | select(.snapshot.server.name == "shout") | .config)'
 ["id","name","secrets","servers","version"]
 "lab_tools"
@@ -815,7 +815,7 @@ The layer is the exported JSON, configuration included. What does not travel: "C
 
 Templates are ready-made profiles:
 
-```console
+```console runnable
 $ docker mcp template list
 ID	Title	Servers	Description
 ----	----	----	----
@@ -848,7 +848,7 @@ Catalogs are named by OCI references and are built with the CLI. There are two w
 
 **Start from Docker's and edit it.** `catalog tag` copies a catalog under a new reference; `catalog server remove` and `add` edit the copy:
 
-```console
+```console runnable
 $ docker mcp catalog tag mcp/docker-mcp-catalog localhost:5000/lab/company:1
 Tagged catalog mcp/docker-mcp-catalog:latest as localhost:5000/lab/company:1
 $ docker mcp catalog server remove localhost:5000/lab/company:1 --name SQLite
@@ -867,7 +867,7 @@ One out, one in: still 314. The copy keeps the original's title. Right after `ta
 
 **Build one from scratch** with `catalog create`, from server references or from a profile:
 
-```console
+```console runnable
 $ docker mcp catalog create localhost:5000/lab/catalog:1 --title 'Lab catalog' --server docker://lab/shout-mcp:2 --server catalog://mcp/docker-mcp-catalog/time
 Catalog localhost:5000/lab/catalog:1 created
 $ docker mcp catalog server ls localhost:5000/lab/catalog:1
@@ -910,7 +910,7 @@ From the profile, `shout` has no `Tools:` line: its entry file lists no tools, a
 
 **Distribute it** with `push`; teammates `pull` it, or import it in Desktop under **Catalog** > **Import catalog**:
 
-```console
+```console runnable
 $ docker mcp catalog push localhost:5000/lab/catalog:1
 Pushed catalog to localhost:5000/lab/catalog:1@sha256:133327523f2f1877371101425815a0ec82130030466219f8ea0cc4246fce6cf6
 $ crane manifest --insecure localhost:5000/lab/catalog:1 | jq .
@@ -943,7 +943,7 @@ mcp/docker-mcp-catalog:latest	| 68b8daf2710e7af5f05b4c0a03c46a0f8fefee7b05d73bc4
 
 **Use it.** Servers in a custom catalog are added like any other, with `catalog://<catalog-ref>/<server-id>`. A gateway for that profile then searches both catalogs with its dynamic tools:
 
-```console
+```console runnable
 $ docker mcp profile create --name team --server catalog://localhost:5000/lab/team:1/shout
 Created profile team with 1 servers
 $ docker mcp gateway run --profile team --dry-run
@@ -961,7 +961,7 @@ $ docker mcp gateway run --profile team --dry-run
 
 (315: `shout` is in both.) The docs also show `docker mcp gateway run --catalog <oci-reference>`. In v0.44.1 that flag reads a catalog *file*; given the reference, the gateway enabled `shout` and found nothing to run:
 
-```console
+```console runnable
 $ docker mcp gateway run --catalog localhost:5000/lab/team:1 --servers shout --dry-run
 - Reading configuration...
   - Reading catalog from [localhost:5000/lab/team:1]
@@ -978,14 +978,14 @@ No error, zero tools. Reach a pulled catalog's servers through a profile; catalo
 
 In Desktop, **MCP Toolkit** > **Clients** lists the supported applications with a **Connect** button each. The CLI's `client connect` writes the same configuration. Without `--global` it writes the project's file, and the project is the Git repository you are in:
 
-```console
+```console runnable
 $ docker mcp client connect vscode --profile lab_tools
 could not find root project root (use --global flag to update global configuration)
 ```
 
 Inside a repository:
 
-```console
+```console runnable
 $ docker mcp client connect claude-code --profile lab_tools; cat .mcp.json
 === Project-wide MCP Configurations (/root/dm/proj2) ===
  ● claude-code: connected
@@ -1030,7 +1030,7 @@ and Claude Desktop's, with `mcpServers` and no `type`. The docs' note for Mistra
 
 To check a connection, each client has its own way; for Claude Code, from the docs:
 
-```console
+```console runnable
 $ claude mcp list
 Checking MCP server health...
 MCP_DOCKER: docker mcp gateway run - ✓ Connected

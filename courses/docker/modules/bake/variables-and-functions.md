@@ -54,7 +54,7 @@ target "app" {
 
 The default is used until something sets the variable. The quickest way is an environment variable **of the same name**:
 
-```console
+```console runnable
 $ docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
 ["app:dev"]
 $ TAG=1.2.0 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
@@ -65,7 +65,7 @@ $ docker buildx bake --var TAG=2.0 --print app 2>/dev/null | jq -c .target.app.t
 
 `--list variables` shows every variable, with its type, current value and description:
 
-```console
+```console runnable
 $ docker buildx bake --list variables 2>/dev/null
 VARIABLE  TYPE  VALUE  DESCRIPTION
 TAG             dev    Image tag
@@ -73,7 +73,7 @@ TAG             dev    Image tag
 
 With a `type`, the TYPE column fills in:
 
-```console
+```console runnable
 $ docker buildx bake --list variables
 VARIABLE     TYPE            VALUE             DESCRIPTION
 PLATFORMS    list of string  ["linux/amd64"]   Platforms to build
@@ -100,7 +100,7 @@ The override file can set a variable with a bare `TAG = "mine"` line, or with a 
 ```diagram bake-variables
 ```
 
-```console
+```console runnable
 $ cat docker-bake.override.hcl
 TAG = "mine"
 $ docker buildx bake --print app | jq -c .target.app.tags
@@ -113,7 +113,7 @@ $ TAG=env docker buildx bake --var TAG=flag --print app | jq -c .target.app.tags
 
 The file beats the default, the environment beats the file, the flag beats the environment. Three things about the environment catch people out, and each is one line:
 
-```console
+```console runnable
 $ tag=9 docker buildx bake --print app | jq -c .target.app.tags
 ["app:dev"]
 $ TAG= docker buildx bake --print app | jq -c .target.app.tags
@@ -128,7 +128,7 @@ $ docker buildx bake --var NOPE=x --print app | jq -c .target.app.tags
 
 And the one that is hardest to debug, because the file looks right: **every name is looked up in the environment**, including names the shell already uses.
 
-```console
+```console runnable
 $ cat home.hcl
 variable "HOME" {
   default = "unset"
@@ -180,7 +180,7 @@ target "app" {
 }
 ```
 
-```console
+```console runnable
 $ PUSH_LATEST=1 docker buildx bake --print app | jq -c .target.app.tags
 ["app:latest"]
 $ PUSH_LATEST=yes docker buildx bake --print app
@@ -204,7 +204,7 @@ ERROR: docker-bake.hcl:18,22-22: Invalid value; failed to convert variable PLATF
 
 A list default **needs** `type = list(string)` before the environment can set it:
 
-```console
+```console runnable
 $ PLATFORMS=linux/amd64,linux/arm64 docker buildx bake -f notype.hcl --print app
 ERROR: notype.hcl:1,22-22: Invalid value; unsupported type tuple for variable PLATFORMS
 $ docker buildx bake -f notype.hcl --print app | jq -c .target.app.platforms
@@ -239,7 +239,7 @@ variable "TAG" {
 }
 ```
 
-```console
+```console runnable
 $ TAG=latest docker buildx bake --print app
 ERROR: docker-bake.hcl:4,21-82: Validation failed; TAG must be dev or a version like 1.2.3.
 $ TAG=1.2.3 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
@@ -250,7 +250,7 @@ $ TAG=1.2.3 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
 
 A variable can have several `validation` blocks. Bake reports the **first** that fails and counts the others rather than listing them — three blocks checking that a tag is non-empty, lowercase and free of spaces:
 
-```console
+```console runnable
 $ TAG="Big Tag" docker buildx bake -f val.hcl --print app
 ERROR: val.hcl:8,21-38: Validation failed; TAG must be lowercase., and 1 other diagnostic(s)
 $ TAG="Big" docker buildx bake -f val.hcl --print app
@@ -294,7 +294,7 @@ target "app" {
 }
 ```
 
-```console
+```console runnable
 $ docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
 ["app:1.4.2","app:1"]
 $ VERSION=2.0.1 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
@@ -303,14 +303,14 @@ $ VERSION=2.0.1 docker buildx bake --print app 2>/dev/null | jq -c .target.app.t
 
 An argument whose value is `null` is left out, so `EXTRA = null` passes no `EXTRA` at all and the Dockerfile's own default applies:
 
-```console
+```console runnable
 $ docker buildx bake -f nul.hcl --print app | jq -c .target.app.args
 {"MSG":"set"}
 ```
 
 `EXTRA` is not in the result — not an empty string, not `null`, absent. A name that is not a variable stops Bake instead:
 
-```console
+```console runnable
 $ docker buildx bake -f nope.hcl --print app
 ERROR: nope.hcl:3,21-25: Unknown variable; There is no variable named "NOPE"., and 1 other diagnostic(s)
 ```
@@ -332,7 +332,7 @@ Bake has dozens of built-in functions. These cover most tag and label work:
 
 Every row of that table, as one target's build arguments, so none of it has to be taken on trust:
 
-```console
+```console runnable
 $ docker buildx bake -f fn.hcl --print app | jq -r '.target.app.args | to_entries[] | "\(.key) = \(.value)"'
 CONCAT = a,b
 DATE = 2026-10-08
@@ -351,7 +351,7 @@ UPPER = ABC
 
 Two notes on reading that. `NOTEQUAL` is `false` because `REGISTRY` defaults to `""`, which is the idiom's whole point — `notequal("", REGISTRY)` is a "has a registry been set" test, and it flips when one is:
 
-```console
+```console runnable
 $ REGISTRY=localhost:5000 docker buildx bake -f fn.hcl --print app | jq -r .target.app.args.NOTEQUAL
 true
 ```
@@ -383,7 +383,7 @@ target "app" {
 }
 ```
 
-```console
+```console runnable
 $ docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
 ["app:1","app:1.4","app:1.4.2"]
 $ VERSION=2.10.0 docker buildx bake --print app 2>/dev/null | jq -c .target.app.tags
@@ -407,7 +407,7 @@ function "tagall" {
 }
 ```
 
-```console
+```console runnable
 $ docker buildx bake -f var.hcl --print one many none | jq -c '[.target | to_entries[] | {(.key): .value.tags}]'
 [{"many":["app:1","app:1.4","app:1.4.2","app:latest"]},{"none":null},{"one":["app:1"]}]
 ```
@@ -416,7 +416,7 @@ One, four, or none: `tagall("app")` with nothing variadic gives `null` rather th
 
 A function can use variables and other functions. It cannot read a target:
 
-```console
+```console runnable
 $ docker buildx bake -f ft.hcl --print app
 ERROR: ft.hcl:3,12-30: Invalid expression; variable "target" does not exist: undefined
 ```
@@ -430,7 +430,7 @@ Bake also sets two variables of its own:
 
 Passing both through as build arguments shows what they hold:
 
-```console
+```console runnable
 $ docker buildx bake --print app 2>/dev/null | jq -c '.target.app.args'
 {"CTX":"cwd://","PLAT":"linux/arm64/v8"}
 ```

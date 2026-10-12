@@ -57,7 +57,7 @@ The `default` builder uses the `docker` driver, and for everyday builds it is th
 
 The `docker` driver's local, registry and gha cache need the containerd image store, which Engine 29 uses by default - and with that store it does more than the driver used to. Both of these work on the default builder:
 
-```console
+```console runnable
 $ docker info -f '{{json .DriverStatus}}'
 [["driver-type","io.containerd.snapshotter.v1"]]
 $ docker buildx build --platform linux/amd64,linux/arm64 -t drv:multi .
@@ -77,7 +77,7 @@ A multi-platform build and a push whose digest comes back in the metadata, both 
 
 What the driver cannot do is anything that needs a different BuildKit or a second instance of this one:
 
-```console
+```console runnable
 $ docker buildx build --cache-to type=s3,region=us-east-1,bucket=learn -t app .
 ERROR: failed to build: failed to solve: unknown cache exporter: "s3"
 $ docker buildx build --cache-to type=azblob,account_url=…,name=c -t app .
@@ -104,7 +104,7 @@ explain: The `docker` driver has no s3 or azblob exporter, with either image sto
 
 `docker buildx create` takes the driver's settings as `--driver-opt KEY=VALUE`, one per flag or comma-separated:
 
-```sh
+```sh runnable
 docker buildx create --name small --driver docker-container \
   --driver-opt image=moby/buildkit:v0.33.0 \
   --driver-opt memory=1g \
@@ -121,7 +121,7 @@ docker buildx create --name small --driver docker-container \
 
 `docker buildx inspect` shows the options, and the container shows their effect:
 
-```console
+```console runnable
 $ docker buildx inspect small
 Name:          small
 Driver:        docker-container
@@ -141,7 +141,7 @@ moby/buildkit:v0.33.0 1073741824
 
 Those last two are worth seeing from the other side. A second builder, created with the loading and the limit but no pinned image:
 
-```console
+```console runnable
 $ docker buildx create --name dl --driver docker-container \
     --driver-opt default-load=true --driver-opt memory=1g --bootstrap
 $ docker buildx inspect dl | grep -E 'Driver Options|Status|BuildKit version'
@@ -157,7 +157,7 @@ Three things in that output:
 - **`buildx-stable-1` resolved to `v0.33.1`.** Without `image=` you get whatever that tag points at the day the builder is created, and the tag moves. A pipeline that must not have BuildKit change under it pins `image=`.
 - **`memory=1g` is a cgroup**, not a smaller machine. BuildKit still reads the host's `MemTotal`, and is killed if it crosses the limit:
 
-  ```console
+  ```console runnable
   $ docker exec buildx_buildkit_dl0 sh -c 'grep MemTotal /proc/meminfo; cat /sys/fs/cgroup/memory.max'
   MemTotal:        2019912 kB
   1073741824
@@ -169,7 +169,7 @@ Three things in that output:
 
 The `docker-container` driver builds into its own cache and nowhere else, and says so:
 
-```console
+```console runnable
 $ docker buildx build --builder small -t app:1 .
 WARNING: No output specified with docker-container driver. Build result will only remain in the build cache. To push result image into registry use --push or to load image into docker use --load
 $ docker image ls -q app:1
@@ -184,7 +184,7 @@ One caution when comparing builders: the same `Dockerfile`, loaded from a contai
 
 Here `s:fromc` was loaded from the container builder and `s:fromd` built on the default one, from the same directory, seconds apart:
 
-```console
+```console runnable
 $ docker image inspect s:fromc -f '{{.Id}} {{index .RootFS.Layers 1}}'
 sha256:085c39863720… sha256:4d5a786d7e7d…
 $ docker image inspect s:fromd -f '{{.Id}} {{index .RootFS.Layers 1}}'
@@ -195,7 +195,7 @@ Three layers each, four history rows each, different digests. Compare builders b
 
 Options are fixed when the builder is created. Creating it again under the same name fails, so to change one, remove the builder and create it anew:
 
-```console
+```console runnable
 $ docker buildx create --name small --driver docker-container --driver-opt memory=2g
 ERROR: existing instance for "small" but no append mode, specify the node name to make changes for existing instances
 ```
@@ -204,7 +204,7 @@ ERROR: existing instance for "small" but no append mode, specify the node name t
 
 This is the cost of a second builder, and the reason not to create one per build. The same context, never built before, through three builders:
 
-```console
+```console runnable
 $ docker buildx build --builder bk2 -t s:1 .      # 7s, no CACHED steps
 $ docker buildx build --builder bk2 -t s:1 .      # 1s, 2 CACHED
 $ docker buildx build -t s:2 .                    # 4s, no CACHED  ← the default builder
@@ -222,7 +222,7 @@ $ docker buildx build --builder bk3 -t s:3 .      # 8s, no CACHED  ← a second 
 
 Nothing crosses. Run 3 is the one to notice: `bk2` had just built those exact layers and the default builder still started from nothing. Each holds its own copy:
 
-```console
+```console runnable
 $ docker buildx du --builder bk2 | tail -1
 Total:		13.36MB
 $ docker buildx du --builder bk3 | tail -1
@@ -233,7 +233,7 @@ Total:		8.342MB
 
 And a prune reaches exactly one of them:
 
-```console
+```console runnable
 $ docker buildx prune --builder bk2 -af
 Total:	13.36MB
 $ docker buildx du --builder bk2 | tail -1
@@ -246,7 +246,7 @@ So `docker buildx prune -af` is not "empty the build cache" - it empties **the c
 
 `du --verbose` says what each record is, which is how you tell a context upload from a layer:
 
-```console
+```console runnable
 $ docker buildx du --builder bk2 --verbose | head -10
 ID:           yzfc2snfmrefx31u02d8jyw82
 Created at:   2026-10-08 15:51:21.50986418 +0000 UTC
@@ -274,7 +274,7 @@ Driver options set up the container. BuildKit's own settings live in a **`buildk
   http = true
 ```
 
-```sh
+```sh runnable
 docker buildx create --name fast --driver docker-container \
   --driver-opt network=host \
   --buildkitd-config buildkitd.toml --bootstrap
@@ -282,7 +282,7 @@ docker buildx create --name fast --driver docker-container \
 
 Buildx copies the file into the builder. `docker buildx inspect` prints the copy at the end:
 
-```console
+```console runnable
 $ docker buildx inspect fast | sed -n '/^File#/,$p'
 File#buildkitd.toml:
  > [registry]
@@ -298,14 +298,14 @@ A copy means that editing the file later changes nothing: remove the builder and
 
 A mirror that does not work **never fails the build**. BuildKit logs the error, tries the next host, which is Docker Hub itself, and the build succeeds as before, only without the mirror. The builder's log is the only place that shows it. Without `http = true`, BuildKit speaks HTTPS to a plain-HTTP mirror:
 
-```console
+```console runnable
 $ docker logs buildx_buildkit_nohttp0 2>&1 | grep -o 'trying next host.*HTTPS client'
 trying next host" error="failed to do request: Head \"https://mirror:5000/v2/library/busybox/manifests/1.36?ns=docker.io\": http: server gave HTTP response to HTTPS client
 ```
 
 And without `network=host`, the BuildKit container asks a public DNS server for a name only the host knows:
 
-```console
+```console runnable
 $ docker logs buildx_buildkit_nohost0 2>&1 | grep -o 'trying next host.*no such host'
 trying next host" error="failed to do request: Head \"http://mirror:5000/v2/library/busybox/manifests/1.36?ns=docker.io\": dial tcp: lookup mirror on 8.8.8.8:53: no such host
 ```
@@ -326,7 +326,7 @@ explain: A mirror that cannot be reached is skipped in silence. Inspect only pro
 
 A `docker-container` builder moves through three states, and `docker buildx ls` shows which:
 
-```console
+```console runnable
 $ docker buildx create --name idle --driver docker-container
 idle
 $ docker buildx ls
@@ -339,7 +339,7 @@ default*      docker
 
 - **inactive**: created, but nothing runs yet. There is no container at all - `docker ps -a` has no `buildx_buildkit_idle0` - and anything that needs BuildKit fails:
 
-  ```console
+  ```console runnable
   $ docker buildx du --builder idle
   ERROR: driver not running
   $ echo $?
@@ -350,7 +350,7 @@ default*      docker
 - **running**: the container `buildx_buildkit_idle0` is up, and `docker buildx ls` says `running`.
 - **stopped**: after `docker buildx stop idle`, where `ls` says `stopped` and `docker inspect buildx_buildkit_idle0 -f '{{.State.Status}}'` says `exited`. The next build starts it again, with its cache intact:
 
-  ```console
+  ```console runnable
   $ docker buildx stop idle
   $ docker buildx build --builder idle -t app:1 .
   $ docker inspect buildx_buildkit_idle0 -f '{{.State.Status}}'
@@ -370,7 +370,7 @@ The builder's cache lives in a volume named after the node, `buildx_buildkit_idl
 | `docker buildx rm idle` | removes the container and the volume, and forgets the builder |
 | `docker buildx rm --keep-state idle` | keeps the volume, so a builder created again under that name starts with a warm cache |
 
-```console
+```console runnable
 $ docker buildx du --builder lab | tail -1
 Total:		6.168MB
 $ docker buildx rm --keep-state lab
@@ -403,13 +403,13 @@ pattern: '^docker (buildx|builder) rm (--keep-state lab|lab --keep-state)$'
 
 The **remote** driver connects to a BuildKit daemon that you start and look after. It can run anywhere: on this host, a bigger machine, or a service in your CI. Here it is a container listening on a TCP port:
 
-```sh
+```sh runnable
 docker run -d --name remote-bk --privileged --network host \
   moby/buildkit:v0.33.0 --addr tcp://127.0.0.1:1234
 docker buildx create --name remote --driver remote tcp://127.0.0.1:1234 --bootstrap
 ```
 
-```console
+```console runnable
 $ docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT            STATUS    BUILDKIT   PLATFORMS
 remote        remote
@@ -420,7 +420,7 @@ default*      docker
 
 A `remote` builder behaves like a container one for everything that matters, including `--load` back into this Engine, its own `du`, and a build history:
 
-```console
+```console runnable
 $ docker buildx build --builder remote -t app:1 .
 $ docker image ls -q app:1 | wc -l
 0
@@ -439,7 +439,7 @@ The result travels back over the same connection `--load` would use locally, so 
 
 - Buildx only knows the address, so removing the builder does not touch the daemon:
 
-  ```console
+  ```console runnable
   $ docker buildx rm remote
   $ docker inspect remote-bk -f '{{.State.Status}}'
   running
@@ -451,7 +451,7 @@ The result travels back over the same connection `--load` would use locally, so 
 
 The **kubernetes** driver runs BuildKit as a Deployment in a cluster, found through your kubeconfig. `--driver-opt namespace=build,replicas=3` picks the namespace and the number of pods. By default a build goes to the pod its context path hashes to, so builds of one project keep hitting the same cache (`loadbalance=sticky`). Without a cluster, creating one fails right away:
 
-```console
+```console runnable
 $ docker buildx create --name kube --driver kubernetes
 ERROR: failed to initialize builder kube (kube0): cannot determine Kubernetes namespace, specify manually: invalid configuration: no configuration has been provided, try setting KUBERNETES_MASTER environment variable
 ```
@@ -460,14 +460,14 @@ ERROR: failed to initialize builder kube (kube0): cannot determine Kubernetes na
 
 A builder can have several **nodes**, each on its own endpoint: another Docker context, or another address. Give each node the platforms it builds natively, and a multi-platform build sends every platform to its own machine, with no emulation:
 
-```sh
+```sh runnable
 docker buildx create --name multi --node amd --platform linux/amd64 amd-host
 docker buildx create --name multi --append --node arm --platform linux/arm64 arm-host
 ```
 
 Here `amd-host` and `arm-host` are Docker contexts, which [[contexts-api-and-plugins]] shows how to create. Platforms set with `--platform` get a `*` in `docker buildx ls`. Two nodes cannot share an endpoint, and the failed append leaves the first node in place:
 
-```console
+```console runnable
 $ docker buildx create --name multi --node a --driver docker-container --platform linux/amd64
 multi
 $ docker buildx create --name multi --append --node b --driver docker-container --platform linux/arm64

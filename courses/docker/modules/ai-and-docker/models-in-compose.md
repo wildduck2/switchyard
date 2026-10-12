@@ -73,7 +73,7 @@ models:
 
 `docker compose config` shows how Compose reads the file:
 
-```console
+```console runnable
 $ docker compose config
 name: ai
 services:
@@ -128,7 +128,7 @@ explain: "\"A list of raw command-line flags passed to the inference engine when
 
 ## What up does
 
-```console
+```console runnable
 $ docker compose up -d
  embedder Pulling
  llm Pulling
@@ -157,14 +157,14 @@ AI_URL=http://172.17.0.1:12434/v1/
 - **`app` got `LLM_*` and `EMBEDDER_*`**, the short syntax's names, and **`app2` only `AI_URL` and `AI_NAME`**.
 - The variables are ordinary environment in the container's configuration:
 
-  ```console
+  ```console runnable
   $ docker inspect ai-app-1 --format '{{json .Config.Env}}'
   ["LLM_MODEL=ai/smollm2:360M-Q4_K_M","LLM_URL=http://172.17.0.1:12434/v1/","EMBEDDER_MODEL=ai/nomic-embed-text-v1.5","EMBEDDER_URL=http://172.17.0.1:12434/v1/","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
   ```
 
 "Configuring" is `docker model configure`, done by Compose:
 
-```console
+```console runnable
 $ docker model configure show | jq -c '.[] | {Model, Mode, Config}'
 {"Model":"docker.io/ai/smollm2:360M-Q4_K_M","Mode":"completion","Config":{"context-size":2048,"runtime-flags":["--temp","0"]}}
 {"Model":"docker.io/ai/nomic-embed-text-v1.5:latest","Mode":"completion","Config":{}}
@@ -172,7 +172,7 @@ $ docker model configure show | jq -c '.[] | {Model, Mode, Config}'
 
 The same configuration a `docker model configure --context-size 2048 ai/smollm2:360M-Q4_K_M -- --temp 0` makes, and it replaces whatever was there. Because the runner forgets configurations when it restarts (the third lesson), letting Compose set them on every `up` is the reliable way to keep them. From inside a container, the URL answers as the API lesson showed:
 
-```console
+```console runnable
 $ docker compose exec app sh -c 'wget -qO- $LLM_URL/models' | head -c 300
 {"object":"list","data":[{"id":"docker.io/ai/smollm2:360M-Q4_K_M","object":"model","created":1742816981,"owned_by":"docker","dmr":{"architecture":"llama","parameters":"361.82 M","quantization":"IQ2_XXS/Q4_K_M","size":"256.35 MiB"}},{"id":"docker.io/ai/nomic-embed-text-v1.5:latest","object":"model","
 ```
@@ -271,7 +271,7 @@ models:
     context_size: 2048
 ```
 
-```console
+```console runnable
 $ docker compose bridge convert -y
 …
 Kubernetes resource model-runner-configmap.yaml created
@@ -330,7 +330,7 @@ out/overlays/desktop/bot-deployment.yaml-15-                      value: "http:/
 
 `context_size: 2048` appears nowhere in the output: `grep -rn 2048 out` finds nothing and exits with status 1. The runner in the cluster starts the model with its defaults. The Helm transformation (`-t docker/compose-bridge-helm`) makes the choice a value, as the docs describe:
 
-```console
+```console runnable
 $ grep -n -A6 '^modelRunner' helm/values.yaml
 23:modelRunner:
 24-    # Set to false for Docker Desktop (uses host instance)
@@ -369,7 +369,7 @@ services:
     depends_on: [llm]
 ```
 
-```console
+```console runnable
 $ docker compose up -d
  …
  llm Creating
@@ -419,7 +419,7 @@ services:
     depends_on: [store, llm]
 ```
 
-```console
+```console runnable
 $ docker compose up -d
  Network prov_default Creating
  …
@@ -465,7 +465,7 @@ That is the protocol, which Compose's extension documentation specifies:
 
 Failures, with a provider that reports one and exits 1:
 
-```console
+```console runnable
 $ cat labprov2
 #!/bin/sh
 echo '{"type":"info","message":"checking quota"}'

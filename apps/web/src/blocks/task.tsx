@@ -1,4 +1,4 @@
-import { CodeIcon, Loader2Icon, PlayIcon, SkipForwardIcon, WrenchIcon } from "lucide-react"
+import { CodeIcon, PlayIcon, SkipForwardIcon, WrenchIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/ui/button"
@@ -63,12 +63,11 @@ export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) 
       {!exam && !state?.ok && <Hints hints={item.hints} />}
       {item.solution && (
         <Collapse open={showSolution} gap={ITEM_GAP}>
-          <CodeBlock code={item.solution} lang="sh" title="One way to do it" node={item.node} />
+          <CodeBlock code={item.solution} lang="sh" title="One way to do it" runnable node={item.node} />
         </Collapse>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={check} disabled={!ready || busy}>
-          {busy ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
+        <Button onClick={check} disabled={!ready} loading={busy} icon={<PlayIcon />}>
           {busy ? "Checking" : runs.length ? "Check again" : "Check my work"}
         </Button>
         {!exam && item.solution && !showSolution && state?.ok && (

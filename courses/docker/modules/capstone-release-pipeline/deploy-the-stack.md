@@ -55,7 +55,7 @@ services:
 
 **`image: 127.0.0.1:5000/status@${DIGEST:?…}`** takes the digest from the environment variable `DIGEST`. In Compose interpolation, `${VAR:?message}` stops with `message` when the variable is unset or empty, so the file cannot be deployed without a digest:
 
-```console
+```console runnable
 $ docker stack deploy -c stack.yaml status
 invalid interpolation format for services.status.image: "required variable DIGEST is missing a value: set DIGEST to the digest the gate passed"; you may need to escape any $ with another $
 $ echo $?
@@ -66,7 +66,7 @@ The last part of the error, about escaping `$`, is a generic hint: here the file
 
 Why go to this trouble, when a swarm pins images on its own? `docker stack deploy` and `docker service create` ask the registry what a tag points to, and store the digest with it:
 
-```console
+```console runnable
 $ docker service create -q -d --name tagtest 127.0.0.1:5000/status:1
 $ docker service inspect tagtest --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}'
 127.0.0.1:5000/status:1@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550
@@ -109,7 +109,7 @@ There is no `healthcheck:` in the file: the service uses the image's `HEALTHCHEC
 
 `docker stack config` prints the file as `docker stack deploy` will read it, with the variables replaced:
 
-```console
+```console runnable
 $ DIGEST=sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550 docker stack config -c stack.yaml
 version: "3.13"
 services:
@@ -142,7 +142,7 @@ services:
 
 ## Deploying
 
-```console
+```console runnable
 $ cd /root/lab/release
 $ export DIGEST=$(jq -r '.status["containerimage.digest"]' meta.json)
 $ ./gate.sh 127.0.0.1:5000/status@$DIGEST && docker stack deploy -d=false -c stack.yaml status
@@ -174,7 +174,7 @@ It took 25 seconds. Run again with the same file and digest, `docker stack deplo
 
 ## What runs
 
-```console
+```console runnable
 $ docker stack services status
 ID             NAME            MODE         REPLICAS   IMAGE                                                                                           PORTS
 obt0hlzyfi9w   status_status   replicated   3/3        127.0.0.1:5000/status@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550   *:8090->8080/tcp
@@ -191,7 +191,7 @@ b2skburt1j9m   status_status.3   127.0.0.1:5000/status@sha256:f6bab195f0b80dcdc4
 
 The settings as the swarm stores them, with durations in nanoseconds:
 
-```console
+```console runnable
 $ docker service inspect status_status --format '{{json .Spec.UpdateConfig}}'
 {"Parallelism":1,"Delay":5000000000,"FailureAction":"rollback","Monitor":15000000000,"MaxFailureRatio":0,"Order":"start-first"}
 $ docker service inspect status_status --format '{{json .Spec.RollbackConfig}}'
@@ -208,7 +208,7 @@ $ docker service inspect status_status --format '{{json .Spec.Labels}}'
 
 Each node runs one healthy task:
 
-```console
+```console runnable
 $ for n in node1 node2 node3; do ssh -n $n "docker ps --filter name=status_status --format '{{.Names}} {{.Status}}'" | sed "s/^/$n /"; done
 node1 status_status.1.8ws8rsuedso97h7vhh2p018o5 Up 24 seconds (healthy)
 node2 status_status.3.b2skburt1j9minkaakd57kcb4 Up 20 seconds (healthy)
@@ -220,7 +220,7 @@ node3 status_status.2.atlfdvzw6b4uui4o9mh8mv0hx Up 20 seconds (healthy)
 
 And every node answers on port 8090:
 
-```console
+```console runnable
 $ for n in node1 node2 node3; do echo "$n: $(ssh -n $n curl -s 127.0.0.1:8090/)"; done
 node1: release 1 from b5e0afa82345
 node2: release 1 from b5e0afa82345

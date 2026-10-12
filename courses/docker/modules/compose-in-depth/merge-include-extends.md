@@ -42,7 +42,7 @@ Each attribute merges according to its kind; `docker compose config` shows the r
 
 Two files show all four:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cid/merge && cd /root/lab/cid/merge
 cat > compose.yaml <<'EOF'
 services:
@@ -106,7 +106,7 @@ Each of those four claims is one `config` away from being checked, and the detai
 
 **A sequence does not gain a duplicate.** Merging a file with *itself* changes nothing at all:
 
-```console
+```console runnable
 $ docker compose -f a.yaml -f a.yaml config --format json | jq -c '{ports: [.services.web.ports[].published], expose: .services.web.expose, dns: .services.web.dns, extra_hosts: .services.web.extra_hosts}'
 {"ports":["8080"],"expose":["9000"],"dns":["1.1.1.1"],"extra_hosts":["lab=10.0.0.9"]}
 ```
@@ -115,7 +115,7 @@ One of each. So "appended" means appended if different, and `extra_hosts` is nor
 
 **What counts as the same port** is the whole address, not the number. One file publishing `8080:80`, merged with a file publishing `8080:80/udp`, `9090:80` and `127.0.0.1:8080:80`, gives four entries, not two:
 
-```console
+```console runnable
 $ docker compose -f p1.yaml -f p2.yaml config --format json | jq -c '[.services.web.ports[] | {host_ip, published, target, protocol}]'
 [{"host_ip":null,"published":"8080","target":80,"protocol":"tcp"},
  {"host_ip":null,"published":"8080","target":80,"protocol":"udp"},
@@ -127,7 +127,7 @@ Only the first entry matched and merged. A different protocol is a different por
 
 **Mappings merge however deep they go, except the three replaced attributes.** `healthcheck` and `deploy` in one file, two keys each changed in another:
 
-```console
+```console runnable
 $ docker compose -f h1.yaml -f h2.yaml config --format json | jq -c '.services.web | {healthcheck, deploy}'
 {"healthcheck":{"test":["CMD","true"],"timeout":"3s","interval":"10s","retries":2},
  "deploy":{"replicas":2,"resources":{"limits":{"cpus":0.5,"memory":"268435456"},"placement":{}}}}
@@ -137,14 +137,14 @@ $ docker compose -f h1.yaml -f h2.yaml config --format json | jq -c '.services.w
 
 **A list and a mapping are the same thing to Compose.** `environment` and `labels` written as lists in one file and mappings in the other still merge by key:
 
-```console
+```console runnable
 $ docker compose -f e1.yaml -f e2.yaml config --format json | jq -c '.services.web | {environment, labels}'
 {"environment":{"DEBUG":"1","MODE":"prod"},"labels":{"owner":"platform","tier":"front"}}
 ```
 
 **`secrets` and `configs` merge by their target path**, like volumes:
 
-```console
+```console runnable
 $ docker compose -f x1.yaml -f x2.yaml config --format json | jq -c '.services.web | {secrets, configs}'
 {"secrets":[{"source":"b","target":"/run/secrets/token"}],
  "configs":[{"source":"ca","target":"/etc/app.conf"},{"source":"cb","target":"/etc/other.conf"}]}
@@ -154,14 +154,14 @@ Two secrets written, one survives: both wanted `/run/secrets/token`, so the late
 
 When a rule gives the wrong answer, the tags from the [[compose]] module change it: `!override` replaces the whole attribute, `!reset` removes it.
 
-```console
+```console runnable
 $ docker compose -f a.yaml -f o2.yaml config --format json | jq -c '.services.web | {ports: [.ports[].published], environment, dns}'
 {"ports":["80"],"environment":null,"dns":null}
 ```
 
 One thing those tags do **not** do is reach inside a mapping. `DEBUG: !reset null` in the overriding file, next to `MODE: prod`:
 
-```console
+```console runnable
 $ docker compose -f e1.yaml -f o3.yaml config --format json | jq -c '.services.web.environment'
 {"DEBUG":"1","MODE":"prod"}
 ```
@@ -187,7 +187,7 @@ explain: "Sequences append and mappings merge by key. Only command, entrypoint a
 
 Stacking with `-f` has a weakness: every relative path is resolved against the first file's directory, so a file written for its own folder breaks when it is merged from somewhere else. `include` fixes that. Each included file is loaded as a Compose application of its own, with its own directory for relative paths and its own `.env`, and its services, networks and volumes then join the project:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cid/inc/db && cd /root/lab/cid/inc
 cat > db/compose.yaml <<'EOF'
 services:
@@ -235,7 +235,7 @@ That `-f` resolves every relative path against the **first** file's directory is
 `include` exists, and it takes two directories to see. Each gets its own `index.html` and its own
 `.env`:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cid/merge/child/html /root/lab/cid/merge/html && cd /root/lab/cid/merge
 printf 'PARENT html\n' > html/index.html
 printf 'CHILD html\n'  > child/html/index.html
@@ -246,7 +246,7 @@ printf 'PORT=8521\n' > child/.env
 `child/compose.yaml` mounts `./html` and publishes `${PORT}`, written to work from its own folder.
 Stack it with `-f` and ask Compose what it resolved:
 
-```console
+```console runnable
 $ docker compose -f compose.yaml -f child/compose.yaml config --format json | jq -r '.services.api.volumes[0].source'
 /root/lab/cid/merge/html
 $ curl -s localhost:8520
@@ -259,7 +259,7 @@ wrong directory is not an error, it is wrong content.
 
 Through `include`, the same file keeps its own directory, and the including file keeps its own:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -r '.services.api.volumes[0].source'
 /root/lab/cid/merge/child/html
 $ curl -s localhost:8520
@@ -273,7 +273,7 @@ PARENT html
 The directory half of that promise holds exactly. The `.env` half is narrower than it sounds. The
 child publishes `${PORT}`, the parent's `.env` says 8520 and the child's says 8521:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -r '.services.api.ports[0].published'
 8520
 ```
@@ -281,7 +281,7 @@ $ docker compose config --format json | jq -r '.services.api.ports[0].published'
 The including project's value wins. Remove the parent's `.env` and the child's turns out to be read
 after all:
 
-```console
+```console runnable
 $ rm .env && docker compose config --format json | jq -r '.services.api.ports[0].published'
 8521
 ```
@@ -290,7 +290,7 @@ So the included file's `.env` is not ignored - it fills in the keys the includin
 define. Naming it explicitly does not change that order either, which is the part most likely to
 surprise you:
 
-```console
+```console runnable
 $ cat compose.yaml
 name: merge
 include:
@@ -308,7 +308,7 @@ also defines as the including project's to set.
 The warning above stands for other versions. On Compose 5.5.1 the answer is measurable, and it
 merges by the four rules at the top of this lesson rather than rejecting:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services.api | {image, env: .environment, published: .ports[0].published, source: .volumes[0].source}'
 {"image":"nginx:alpine","env":{"ADDED_BY_PARENT":"yes"},"published":"8520","source":"/root/lab/cid/merge/child/html"}
 ```
@@ -321,7 +321,7 @@ on it is still what the warning is about.
 
 `extends` works on a single service. It copies another service's definition, from the same file or another one, and applies the local attributes on top with the same merge rules:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cid/ext/common && cd /root/lab/cid/ext
 cat > common/worker.yaml <<'EOF'
 services:
@@ -368,7 +368,7 @@ extending project must define whatever they name. All three fail the same way wh
 and `links` and `volumes_from` are both reported as a *depends*, which is the detail that makes
 the error hard to recognise:
 
-```console
+```console runnable
 $ docker compose config          # the base has links: [helper]; this project has no helper
 service "child" depends on undefined service "helper": invalid compose project
 $ docker compose config          # the base has volumes_from: [datavol] instead
@@ -377,7 +377,7 @@ service "child" depends on undefined service "datavol": invalid compose project
 
 Define the service it names and the copy is plain:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c '.services.child | {depends_on}'
 {"depends_on":{"helper":{"condition":"service_started","required":true}}}
 ```

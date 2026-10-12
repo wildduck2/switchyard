@@ -39,7 +39,7 @@ resources:
 
 "Keep in mind that Rust is a _statically typed_ language, which means that it must know the types of all variables at compile time. The compiler can usually infer what type we want to use based on the value and how we use it." When it cannot, it asks. The programs in this lesson are in packages under `/root/lab/scalars`; make one, `types`, with `cargo new types` there, and try the line from the guessing game without its type:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let guess = "42".parse().expect("Not a number!");
@@ -77,7 +77,7 @@ error: could not compile `types` (bin "types") due to 1 previous error
 
 An **integer** is a number without a fractional part. Rust has twelve integer types, named by sign and size: `i` for **signed**, which can be negative, `u` for **unsigned**, which cannot, and the number of bits. Each type has its smallest and largest values as constants, `MIN` and `MAX`, and its size in bits as `BITS`:
 
-```console
+```console runnable
 $ cd /root/lab/scalars/types
 $ cat src/main.rs
 fn main() {
@@ -117,7 +117,7 @@ usize   64                                        0                    184467440
 - A signed type holds as many values, half of them negative. "Each signed variant can store numbers from −(2<sup>n − 1</sup>) to 2<sup>n − 1</sup> − 1 inclusive, where _n_ is the number of bits that variant uses": `i8` holds −128 to 127. There is one more negative number than positive, because 0 takes one of the non-negative places. Signed integers are stored as **two's complement**, the encoding nearly every processor uses.
 - `isize` and `usize` have the size of a memory address on the machine the program is built for. "64 bits if you’re on a 64-bit architecture and 32 bits if you’re on a 32-bit architecture." The sandbox is a 64-bit ARM machine:
 
-```console
+```console runnable
 $ uname -m
 aarch64
 ```
@@ -132,7 +132,7 @@ Each width holds 2ⁿ values. A signed type puts half of them below zero; an uns
 
 A **literal** is a value written in the code. Integer literals come in four bases, and `_` may separate digits anywhere, for reading. Every line below prints a literal in decimal:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{}", 98_222);
@@ -173,7 +173,7 @@ The last line is the Reference's own warning: `0x01_f32` is "integer 7986, not f
 
 Without a suffix, a literal's type is inferred, and when nothing decides it, an integer gets `i32` and a decimal number `f64`. `std::any::type_name_of_val` prints the type a value has:
 
-```console
+```console runnable
 $ cat src/main.rs
 use std::any::type_name_of_val;
 
@@ -204,7 +204,7 @@ f: i32
 
 A literal must fit its type. Unlike the arithmetic further down, this is checked even before the build makes a program:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let level: u8 = 256;
@@ -232,7 +232,7 @@ Rust has two **floating-point** types, for numbers with a fractional part: `f32`
 
 A floating-point number is a binary fraction, so most decimal fractions can only be approximated:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{}", 0.1 + 0.2);
@@ -289,7 +289,7 @@ The build printed a warning first, and then the program ran. Line by line:
 
 The Book's example of each operator, with a line that prints the results:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     // addition
@@ -316,7 +316,7 @@ $ cargo run -q
 
 `95.5 - 4.3` is `91.2` and `56.7 / 32.2` is `1.7608695652173911`: those are `f64`s. The integer division `-5 / 3` gives `-1`: it "truncates toward zero to the nearest integer". The remainder `%` follows from it. In full:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{} {}", 7 / 2, 7 % 2);
@@ -339,7 +339,7 @@ $ cargo run -q
 
 Both operands of an arithmetic operator must have the same type. Rust does not convert one for you:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let total = 5 + 2.5;
@@ -373,7 +373,7 @@ error: could not compile `types` (bin "types") due to 1 previous error
 
 Integer division by zero is a panic, not `inf`:
 
-```console
+```console runnable
 $ cat src/main.rs
 use std::env;
 
@@ -392,7 +392,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 `cargo run -q -- 0` builds quietly and passes `0` to the program: the arguments after `--` are the program's, not Cargo's. The program stopped at line 5 with `attempt to divide by zero`; [[error-handling]] covers panics. When the divisor is a constant the compiler can see, it does not wait for the program to run:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{}", 100 / 0);
@@ -416,7 +416,7 @@ Another `deny` lint, `unconditional_panic`: the program would panic every time i
 
 An integer **overflows** when a result does not fit its type. Write a program in a second package, `overflow`, that adds 10 to a `u8` from its first argument:
 
-```console
+```console runnable
 $ cd /root/lab/scalars
 $ cargo new -q overflow
 $ cd overflow
@@ -440,7 +440,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 260 does not fit in a `u8`. "When you’re compiling in debug mode, Rust includes checks for integer overflow that cause your program to _panic_ at runtime if this behavior occurs": `attempt to add with overflow`, at line 6, column 16, the `+`. Now the same in a release build:
 
-```console
+```console runnable
 $ cargo run -q --release -- 250
 250 + 10 = 4
 $ cargo run -q --release -- 255
@@ -451,7 +451,7 @@ No panic: "When you’re compiling in release mode with the `--release` flag, Ru
 
 The checks are a setting of Cargo's profiles, `overflow-checks`, on in `dev` and off in `release` by default. Turn them on for release builds, for a program where a wrong number is worse than a stop:
 
-```console
+```console runnable
 $ printf '\n[profile.release]\noverflow-checks = true\n' >> Cargo.toml
 $ cat Cargo.toml
 [package]
@@ -472,7 +472,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 Take the two lines out of `Cargo.toml` again. When the numbers are constants, the compiler does the sum itself, and an overflow is an error in any profile:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let level: u8 = 250 + 10;
@@ -497,7 +497,7 @@ The `deny` lint `arithmetic_overflow` names the sum that overflows: `250_u8 + 10
 
 When overflow is possible, say what should happen. "To explicitly handle the possibility of overflow, you can use these families of methods provided by the standard library for primitive numeric types":
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let level: u8 = 250;
@@ -524,7 +524,7 @@ overflowing: (255, false)
 
 The same families cover the other operations, with `_sub`, `_mul`, `_div`, `_pow`, `_neg` and more in their names:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("3 - 5 wrapping:       {}", 3_u8.wrapping_sub(5));
@@ -560,7 +560,7 @@ i32::MAX * 2 checked: None
 
 A `bool` is `true` or `false`, one byte in size. Comparisons produce one, and `&&`, `||` and `!` combine them:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let t = true;
@@ -583,7 +583,7 @@ true false
 
 A `char` is one Unicode character, written in single quotes. The Book's examples, and what each holds:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let c = 'z';
@@ -619,7 +619,7 @@ Q
 
 Single quotes hold exactly one character:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let letters = 'ab';

@@ -29,7 +29,7 @@ The Engine API can listen on TCP as well as on its Unix socket: `-H tcp://0.0.0.
 
 Engine 29 still allows it, reluctantly:
 
-```console
+```console runnable
 $ sandbox-dockerd logs 30 | grep -o 'msg="[^"]*"' | head -3
 msg="Binding to an IP address without --tlsverify is deprecated. Startup is intentionally being slowed down to show this message"
 msg="Please consider generating tls certificates with client validation to prevent exposing unauthenticated root access to your network"
@@ -92,7 +92,7 @@ explain: "The daemon cannot refuse to start without breaking existing setups, so
 
 Everything here is made on node1 with openssl. The CA's key signs certificates, so it stays where you made it; node2 gets the CA's certificate, never its key.
 
-```sh
+```sh runnable
 mkdir -p /root/lab/tls && cd /root/lab/tls
 # the CA: a key, and a certificate that may sign others
 openssl genrsa -out ca-key.pem 4096
@@ -115,7 +115,7 @@ chmod 0400 ca-key.pem server-key.pem key.pem
 
 That leaves six files, three of them keys that nothing else may read:
 
-```console
+```console runnable
 $ ls -l *.pem
 -r--------   3272   ca-key.pem
 -rw-r--r--   1822   ca.pem
@@ -127,7 +127,7 @@ $ ls -l *.pem
 
 The three certificates differ only in their extensions, and those extensions are the whole design. Read them back rather than trusting the recipe:
 
-```console
+```console runnable
 $ for f in ca server-cert cert; do openssl x509 -in $f.pem -noout -subject -issuer \
     -ext keyUsage,extendedKeyUsage,subjectAltName,basicConstraints; done
 subject=CN=lab CA
@@ -159,7 +159,7 @@ Three details decide whether this works later:
 The middle one is easy to check, and so are the daemon's other refusals. With node2 configured for
 mutual TLS, these are the four ways to get it wrong:
 
-```sh
+```sh runnable
 curl -sk --max-time 5 -o /dev/null https://node2:2376/_ping; echo "curl exit: $?"
 docker -H tcp://node2:2376 info -f '{{.Name}}'
 docker -H tcp://node2:2376 --tlsverify --tlscacert ca.pem --tlscert server-cert.pem --tlskey server-key.pem info
@@ -210,7 +210,7 @@ explain: "Three fields decide whether this setup works: `extendedKeyUsage` separ
 
 Copy the CA certificate and node2's certificate and key to node2, and tell the daemon to require client certificates:
 
-```sh
+```sh runnable
 ssh node2 mkdir -p /etc/docker/tls
 scp ca.pem server-cert.pem server-key.pem node2:/etc/docker/tls/
 ```
@@ -263,7 +263,7 @@ docker context create node2-tls \
 All three work, and the lesson is more convincing once you have seen the successful call rather
 than only the failures:
 
-```sh
+```sh runnable
 docker --context node2-tls info -f 'Name={{.Name}} ServerVersion={{.ServerVersion}} Containers={{.Containers}} Driver={{.Driver}}'
 docker -H tcp://node2:2376 --tlsverify --tlscacert ca.pem --tlscert cert.pem --tlskey key.pem info -f '{{.Name}}'
 DOCKER_HOST=tcp://node2:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/root/lab/tls docker info -f '{{.Name}}'
@@ -275,7 +275,7 @@ node2
 node2
 ```
 
-```console
+```console runnable
 $ docker context ls --format '{{.Name}}  {{.DockerEndpoint}}'
 default  unix:///var/run/docker.sock
 node2-tls  tcp://node2:2376
@@ -305,7 +305,7 @@ Each missing piece has its own error, measured on your nodes:
 
 The last two are worth seeing whole, because the first half of each line is the same and the diagnosis is in the tail:
 
-```console
+```console runnable
 $ docker -H tcp://172.19.0.4:2376 --tlsverify --tlscacert ca.pem --tlscert cert.pem --tlskey key.pem info
 error during connect: Get "https://172.19.0.4:2376/v1.56/info": tls: failed to verify certificate: x509: cannot validate certificate for 172.19.0.4 because it doesn't contain any IP SANs
 $ docker -H tcp://node2:2376 --tlsverify --tlscacert other/ca.pem --tlscert cert.pem --tlskey key.pem info

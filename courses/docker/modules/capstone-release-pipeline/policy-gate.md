@@ -108,7 +108,7 @@ cosign verify --key "$key" --insecure-ignore-tlog=true "$ref" >/dev/null 2>&1 ||
 
 `{{json .SBOM}}` has two shapes, and `jq 'length'` counts right in both:
 
-```console
+```console runnable
 $ for r in status old nosbom; do echo "$r $(docker buildx imagetools inspect 127.0.0.1:5000/$r:1 --format '{{json .SBOM}}' | jq -c 'keys') $(docker buildx imagetools inspect 127.0.0.1:5000/$r:1 --format '{{json .SBOM}}' | jq length)"; done
 status ["linux/amd64","linux/arm64"] 2
 old ["SPDX"] 1
@@ -130,7 +130,7 @@ for platform in $(docker buildx imagetools inspect "$ref" --format '{{json .Mani
 
 `{{json .Manifest}}` is the index. The loop takes each manifest's platform, leaves out the attestation manifests, whose platform is `unknown/unknown`, and writes `os/architecture`:
 
-```console
+```console runnable
 $ for r in status old; do echo "$r: $(docker buildx imagetools inspect 127.0.0.1:5000/$r:1 --format '{{json .Manifest}}' | jq -r '.manifests[] | select(.platform.os != "unknown") | .platform.os + "/" + .platform.architecture' | tr '\n' ' ')"; done
 status: linux/amd64 linux/arm64
 old: linux/arm64
@@ -168,7 +168,7 @@ Four images in the registry must be refused, and release 1 must pass. The button
 | `nosbom:1` | BusyBox, signed, built with `--sbom=false --provenance=false` | no SBOM |
 | `old:1` | Alpine 3.19.0, signed, with an SBOM | fixable vulnerabilities |
 
-```console
+```console runnable
 $ cd /root/lab/release
 $ d1=$(crane digest 127.0.0.1:5000/status:1)
 $ ./gate.sh 127.0.0.1:5000/status:1; echo "exit $?"
@@ -197,7 +197,7 @@ exit 0
 
 `forged@sha256:f6bab195…` has the **same digest** as release 1: the same bytes, SBOM and provenance included. It even has a signature. cosign says what is wrong with it:
 
-```console
+```console runnable
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5000/forged@$d1
 WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
 Error: no matching attestations: failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1
@@ -211,7 +211,7 @@ The team's signature of this digest is in the `status` repository. A signature b
 
 And for an image with no signature at all:
 
-```console
+```console runnable
 $ cosign verify --key cosign.pub --insecure-ignore-tlog=true 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1)
 WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
 Error: no signatures found
@@ -222,7 +222,7 @@ error during command execution: no signatures found
 
 For release 1, Trivy found the Go binary and its standard library, with nothing to report:
 
-```console
+```console runnable
 $ trivy image -q --skip-db-update --image-src remote --platform linux/arm64 --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed 127.0.0.1:5000/status@$d1
 
 Report Summary
@@ -242,7 +242,7 @@ Legend:
 
 For `old`, Alpine 3.19.0's packages:
 
-```console
+```console runnable
 $ trivy image -q --skip-db-update --image-src remote --platform linux/arm64 --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1)
 …
 127.0.0.1:5000/old@sha256:78d2f46320f92438cfd268761071fb695b0731be06a71eebabf931f4761a434e (alpine 3.19.0)
@@ -282,7 +282,7 @@ Three CVEs, six findings, every one of them fixed upstream: the gate refuses it.
 
 `--skip-db-update` needs a database already there. The pipeline downloads it in a step of its own, before any gate runs:
 
-```console
+```console runnable
 $ trivy image -q --download-db-only
 $ trivy --version
 Version: 0.74.0

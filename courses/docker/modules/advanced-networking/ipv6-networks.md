@@ -55,7 +55,7 @@ The docs start with one limit (from the docs):
 
 ## The node before IPv6
 
-```console
+```console runnable
 $ ip -6 addr show eth0; ip -6 route; cat /proc/sys/net/ipv6/conf/eth0/disable_ipv6
 fe80::/64 dev docker0 proto kernel metric 256 linkdown pref medium
 1
@@ -69,7 +69,7 @@ None of that stops containers from using IPv6. A Docker network's IPv6 lives on 
 
 `--ipv6` asks for an IPv6 subnet next to the IPv4 one. This is the docs' first example, word for word:
 
-```console
+```console runnable
 $ docker network create --ipv6 ip6net; docker network inspect -f '{{json .IPAM.Config}} {{.EnableIPv4}} {{.EnableIPv6}}' ip6net
 27363a38ea347f6c86eb67e21f3fe86cbe1060b04a48de0f17a0408ab8051106
 [{"Subnet":"172.18.0.0/16","Gateway":"172.18.0.1"},{"Subnet":"fdc5:4d9d:f7ae::/64","Gateway":"fdc5:4d9d:f7ae::1"}] true true
@@ -171,7 +171,7 @@ func LoadOrCreateID(root string) (string, error) {
 
 On the first start there is no file, so the daemon generates a UUID and writes it, with no newline. On every later start it reads the file back. The same ID shows in `docker info`:
 
-```console
+```console runnable
 $ cat /var/lib/docker/engine-id; echo; docker info -f '{{.ID}}'
 9e7b90e1-1703-4814-a497-4a9a68a3bf00
 9e7b90e1-1703-4814-a497-4a9a68a3bf00
@@ -179,7 +179,7 @@ $ cat /var/lib/docker/engine-id; echo; docker info -f '{{.ID}}'
 
 The file's contents (the `echo` only adds the missing newline) and `docker info`'s `ID` are the same UUID. Recompute the prefix from it with the same four steps in Python:
 
-```console
+```console runnable
 $ python3 -c "import hashlib, ipaddress; sha = hashlib.sha256(open('/var/lib/docker/engine-id', 'rb').read()).digest(); gid = int.from_bytes(sha[:8], 'big') & (2**40 - 1); print(ipaddress.IPv6Network((int(ipaddress.IPv6Address('fd00::')) + (gid << 80), 48)))"
 fdc5:4d9d:f7ae::/48
 ```
@@ -197,7 +197,7 @@ fdc5:4d9d:f7ae::/48
 
 ### One /64 per network
 
-```console
+```console runnable
 $ docker network create --ipv6 ip6net2; docker network create --ipv6 ip6net3; docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' ip6net2 ip6net3
 91658b1e5b87d277c594b4c4e522b689d48a21c730d471d0695bb193df5cb38d
 9a8ee0f84c39dba0cc3323a4fa0ce7d2a678ee2498d32e261c0ba145670ddc91
@@ -207,7 +207,7 @@ ip6net3 172.21.0.0/16 fdc5:4d9d:f7ae:2::/64
 
 Each network takes the next `/64` of the `/48`: `fdc5:4d9d:f7ae:1::/64`, then `:2::/64`. The IPv4 subnets advance the same way.
 
-```console
+```console runnable
 $ docker network rm ip6net2 >/dev/null; docker network create --ipv6 ip6net4; docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' ip6net4
 9013cdcb3c580249fe7c78ade59fd61c4f7ae837108a46f4047679af46d8622a
 ip6net4 172.20.0.0/16 fdc5:4d9d:f7ae:1::/64
@@ -217,7 +217,7 @@ With ip6net2 gone, the next network got both of its subnets: `172.20.0.0/16` and
 
 ## The bridge
 
-```console
+```console runnable
 $ br=br-$(docker network inspect -f '{{.Id}}' ip6net | cut -c1-12); ip addr show $br; cat /proc/sys/net/ipv6/conf/$br/disable_ipv6
 519: br-27363a38ea34: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default
     link/ether 86:03:bb:b8:3f:bf brd ff:ff:ff:ff:ff:ff
@@ -274,7 +274,7 @@ func setupBridgeIPv6(config *networkConfiguration, i *bridgeInterface) error {
 
 In gateway mode `isolated` (an `--internal` network whose bridge gets no address) it writes `1`, so the bridge doesn't even get a link-local address. Otherwise it writes `0` if needed and programs the gateway address.
 
-```console
+```console runnable
 $ docker network inspect -f '{{json .Options}}' ip6net
 {}
 ```
@@ -283,7 +283,7 @@ The options are empty. `--ipv6` isn't stored as a driver option; it's the networ
 
 The missing link-local address appears once something is plugged in. A fresh network, its bridge before and after a container joins:
 
-```console
+```console runnable
 $ docker network create --ipv6 fresh6 >/dev/null; br=br-$(docker network inspect -f '{{.Id}}' fresh6 | cut -c1-12); ip -6 addr show $br | grep inet6; docker run -d --name ll1 --network fresh6 alpine:3.22 sleep 1d >/dev/null; sleep 3; ip -6 addr show $br | grep inet6
     inet6 fdc5:4d9d:f7ae::1/64 scope global nodad
     inet6 fdc5:4d9d:f7ae::1/64 scope global nodad
@@ -296,13 +296,13 @@ Before: only the global address. After: `fe80::e880:76ff:fe46:922/64 scope link 
 
 Two containers: nginx to talk to, and Alpine to talk from.
 
-```console
+```console runnable
 $ docker run -d --name web6 --network ip6net nginx:alpine; docker run -d --name c6 --network ip6net alpine:3.22 sleep 1d
 10bbc81ae49fe77336b7618152b98a10cc8075b2e6dd45b1a2ffc9d831d5a345
 00cae0fe38153a30c1c8d626ae77b4affd3e598c830fac626c933fa4d636fd10
 ```
 
-```console
+```console runnable
 $ docker inspect -f '{{json .NetworkSettings.Networks.ip6net}}' c6 | python3 -m json.tool
 {
     "IPAMConfig": null,
@@ -339,7 +339,7 @@ $ docker inspect -f '{{json .NetworkSettings.Networks.ip6net}}' c6 | python3 -m 
 
 "Global" in `GlobalIPv6Address` means global scope, as on the bridge, not "public".
 
-```console
+```console runnable
 $ docker exec c6 ip addr show eth0; docker exec c6 ip -6 route; docker exec c6 ip -4 route
 11: eth0@if524: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
     link/ether ba:88:7e:85:b7:8e brd ff:ff:ff:ff:ff:ff
@@ -363,7 +363,7 @@ default via 172.18.0.1 dev eth0
 
 Three seconds after its start, a container's link-local address has passed the check:
 
-```console
+```console runnable
 $ docker exec ll1 ip -6 addr show eth0 | grep inet6
     inet6 fdc5:4d9d:f7ae::2/64 scope global flags 02
     inet6 fe80::4cf3:c8ff:feed:6aa4/64 scope link
@@ -409,7 +409,7 @@ The routes, IPv6 first:
 
 Then IPv4, as on any network: `default via 172.18.0.1` and the `/16` on the link.
 
-```console
+```console runnable
 $ docker exec c6 cat /proc/sys/net/ipv6/conf/all/disable_ipv6 /proc/sys/net/ipv6/conf/eth0/disable_ipv6 /proc/sys/net/ipv6/conf/eth0/accept_ra /proc/sys/net/ipv6/conf/eth0/autoconf
 0
 0
@@ -419,7 +419,7 @@ $ docker exec c6 cat /proc/sys/net/ipv6/conf/all/disable_ipv6 /proc/sys/net/ipv6
 
 `net.ipv6.conf.all.disable_ipv6` and `eth0`'s are both `0`: IPv6 is on. `accept_ra 1` and `autoconf 1` mean eth0 would accept Router Advertisements and build addresses from them with SLAAC. Docker sends none on its bridges, so the address Docker assigned is the only global one. The macvlan and ipvlan lessons later in this module put a real router advertisement on the wire and watch SLAAC at work.
 
-```console
+```console runnable
 $ docker exec c6 cat /etc/hosts
 127.0.0.1	localhost
 ::1	localhost ip6-localhost ip6-loopback
@@ -433,7 +433,7 @@ fdc5:4d9d:f7ae::3	00cae0fe3815
 
 On an IPv6 network, the hosts file gets the standard IPv6 lines (`::1` for localhost, then `ip6-localnet`, `ip6-mcastprefix`, and the all-nodes and all-routers multicast groups `ff02::1` and `ff02::2`) and one line per address for the container's own hostname, the short ID.
 
-```console
+```console runnable
 $ docker exec c6 getent hosts web6; docker exec c6 getent ahosts web6 | head -3
 fdc5:4d9d:f7ae::2  web6  web6
 172.18.0.2      STREAM web6
@@ -444,7 +444,7 @@ fdc5:4d9d:f7ae::2 STREAM web6
 - `getent hosts web6` printed one address, the IPv6 one.
 - `getent ahosts web6` lists every address with a socket type, in the order `getaddrinfo` returns them. That order is the order a client tries them, and here IPv4 comes first. *Which address a client tries first* explains why.
 
-```console
+```console runnable
 $ ip6=$(docker inspect -f '{{.NetworkSettings.Networks.ip6net.GlobalIPv6Address}}' web6); curl -s -o /dev/null -w '%{http_code} %{remote_ip}\n' "http://[$ip6]/"; docker exec c6 wget -qO /dev/null "http://[$ip6]/" && echo fetched; docker logs web6 2>/dev/null | cut -d' ' -f1-4
 200 fdc5:4d9d:f7ae::2
 fetched
@@ -470,7 +470,7 @@ fdc5:4d9d:f7ae::3 - - [30/Sep/2026:22:59:22
 
 A plain network, with no `--ipv6`:
 
-```console
+```console runnable
 $ docker network create v4only; docker run -d --name c4 --network v4only alpine:3.22 sleep 1d; docker exec c4 ip addr show eth0
 a826edc3910f536dfd515767caa9868e6c35233b44e0d8cd176964895d5f36fe
 6ba46cbc5601a479addd73bd47314fa3462cfada4c5bfafc5309430cb5937695
@@ -482,7 +482,7 @@ a826edc3910f536dfd515767caa9868e6c35233b44e0d8cd176964895d5f36fe
 
 c4's eth0 has an IPv4 address and nothing else: no IPv6 address, not even a link-local one.
 
-```console
+```console runnable
 $ docker exec c4 cat /proc/sys/net/ipv6/conf/all/disable_ipv6 /proc/sys/net/ipv6/conf/eth0/disable_ipv6 /proc/sys/net/ipv6/conf/lo/disable_ipv6; docker exec c4 cat /etc/hosts
 0
 1
@@ -498,7 +498,7 @@ ff02::2	ip6-allrouters
 
 `all` is `0`, eth0 is `1` and `lo` is `0`. Docker turned IPv6 off on eth0 only, which `setInterfaceIPv6` above does for an interface with no IPv6 address, to keep it out of IPv6 multicast groups. Loopback keeps IPv6, so `::1` still works and the hosts file keeps its IPv6 lines.
 
-```console
+```console runnable
 $ docker network connect ip6net c4; docker exec c4 ip -6 addr show; docker exec c4 cat /proc/sys/net/ipv6/conf/all/disable_ipv6; docker exec c4 grep -v '^#' /etc/hosts
 1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN qlen 1000
     inet6 ::1/128 scope host
@@ -543,7 +543,7 @@ The docs' example publishes port 80 and says (from the docs):
 
 > This publishes port 80 on both IPv6 and IPv4.
 
-```console
+```console runnable
 $ docker run -d --name pub6 --network ip6net -p 8086:80 nginx:alpine; docker port pub6
 35ba4359ad2eb76a75195d1fc69efe69c9471fa1bfffe674d3a2a3ad60d0b06d
 80/tcp -> 0.0.0.0:8086
@@ -552,7 +552,7 @@ $ docker run -d --name pub6 --network ip6net -p 8086:80 nginx:alpine; docker por
 
 `docker port` confirms: `0.0.0.0:8086` for IPv4 and `[::]:8086` for IPv6.
 
-```console
+```console runnable
 $ ps -o pid,args | grep '[d]ocker-proxy'
 41117 /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8086 -container-ip 172.18.0.4 -container-port 80 -use-listen-fd
 41123 /usr/local/bin/docker-proxy -proto tcp -host-ip :: -host-port 8086 -container-ip fdc5:4d9d:f7ae::4 -container-port 80 -use-listen-fd
@@ -564,7 +564,7 @@ Two proxies, one per family:
 - `-container-ip 172.18.0.4` or `-container-ip fdc5:4d9d:f7ae::4`, and `-container-port 80`: where it forwards to, the container's address in the same family.
 - `-use-listen-fd`: dockerd opened the listening socket itself and passed it to the proxy.
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' 'http://[::1]:8086/'; curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8086/; docker logs pub6 2>/dev/null | grep HTTP | cut -d' ' -f1
 200
 200
@@ -576,7 +576,7 @@ Both families answer. nginx saw the IPv6 request come from `fdc5:4d9d:f7ae::1` a
 
 ### The ip6tables rules
 
-```console
+```console runnable
 $ ip6tables -t nat -S
 -P PREROUTING ACCEPT
 -P INPUT ACCEPT
@@ -594,7 +594,7 @@ $ ip6tables -t nat -S
 - `-A POSTROUTING -s fdc5:4d9d:f7ae::/64 ! -o br-27363a38ea34 -j MASQUERADE`: a packet from the subnet that leaves through any interface other than its own bridge gets the outgoing interface's address as its source. IPv6 is masqueraded by default, like IPv4.
 - `-A DOCKER ! -s fe80::/10 ! -i br-27363a38ea34 -p tcp -m tcp --dport 8086 -j DNAT --to-destination [fdc5:4d9d:f7ae::4]:80`: TCP to port 8086, not from a link-local source address and not arriving from the bridge itself, has its destination rewritten to the container.
 
-```console
+```console runnable
 $ ip6tables -S | grep -v '^-P'
 -N DOCKER
 -N DOCKER-BRIDGE
@@ -620,7 +620,7 @@ The filter table has the same layout as IPv4's, which *Filtering traffic to cont
 - `DOCKER-FORWARD` runs `DOCKER-CT` (replies to connections the containers made are accepted), `DOCKER-INTERNAL` (empty: no internal network), `DOCKER-BRIDGE` (one jump to `DOCKER` per bridge), and finally accepts anything coming out of the bridge.
 - `DOCKER` accepts TCP port 80 to `fdc5:4d9d:f7ae::4` from outside the bridge, and drops everything else going into the bridge from outside.
 
-```console
+```console runnable
 $ ip6tables -t raw -S
 -P PREROUTING ACCEPT
 -P OUTPUT ACCEPT
@@ -637,7 +637,7 @@ The raw table has one rule per container address: drop a packet for that address
 
 The sandbox's LAN has no IPv6, so switch it on for this section. Each node is a container with its own network namespace, so the sysctl below changes only that node:
 
-```console
+```console runnable
 $ sysctl -w net.ipv6.conf.eth0.disable_ipv6=0; ip -6 addr add fd99::1/64 dev eth0 nodad; ssh node2 'sysctl -w net.ipv6.conf.eth0.disable_ipv6=0; ip -6 addr add fd99::2/64 dev eth0 nodad'; ping -c1 -W2 fd99::2 | head -2
 net.ipv6.conf.eth0.disable_ipv6 = 0
 net.ipv6.conf.eth0.disable_ipv6 = 0
@@ -651,7 +651,7 @@ PING fd99::2 (fd99::2): 56 data bytes
 
 A web server on node2 that logs each client:
 
-```console
+```console runnable
 $ ssh node2 'setsid -f python3 -m http.server 8000 --bind :: --directory /tmp > /tmp/h.log 2>&1 < /dev/null'; sleep 1; ssh node2 'ss -lnt | grep 8000'
 LISTEN 0      5                  *:8000             *:*
 ```
@@ -660,7 +660,7 @@ LISTEN 0      5                  *:8000             *:*
 
 ### Masquerading
 
-```console
+```console runnable
 $ docker exec c6 wget -qO /dev/null 'http://[fd99::2]:8000/' && echo fetched; ssh node2 'cat /tmp/h.log'
 fetched
 fd99::1 - - [30/Sep/2026 23:00:24] "GET / HTTP/1.1" 200 -
@@ -668,7 +668,7 @@ fd99::1 - - [30/Sep/2026 23:00:24] "GET / HTTP/1.1" 200 -
 
 c6 fetched the page, and node2 logged the client as `fd99::1`, node1's LAN address, not c6's `fdc5:4d9d:f7ae::3`. That's the MASQUERADE rule. conntrack shows the translation:
 
-```console
+```console runnable
 $ conntrack -L -f ipv6 -p tcp --dport 8000 2>/dev/null
 tcp      6 119 TIME_WAIT src=fdc5:4d9d:f7ae::3 dst=fd99::2 sport=43872 dport=8000 src=fd99::2 dst=fd99::1 sport=8000 dport=43872 [ASSURED] mark=0 use=1
 ```
@@ -679,7 +679,7 @@ tcp      6 119 TIME_WAIT src=fdc5:4d9d:f7ae::3 dst=fd99::2 sport=43872 dport=800
 
 Docker also turned on forwarding for both families when it started; without it nothing would pass between eth0 and a bridge:
 
-```console
+```console runnable
 $ cat /proc/sys/net/ipv6/conf/all/forwarding /proc/sys/net/ipv4/ip_forward
 1
 1
@@ -689,7 +689,7 @@ $ cat /proc/sys/net/ipv6/conf/all/forwarding /proc/sys/net/ipv4/ip_forward
 
 ### The published port from the LAN
 
-```console
+```console runnable
 $ ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' 'http://[fd99::1]:8086/'"; docker logs pub6 2>/dev/null | grep HTTP | tail -1 | cut -d' ' -f1
 200
 fd99::2
@@ -701,7 +701,7 @@ node2 reached the published port at node1's LAN address, `[fd99::1]:8086`, and n
 
 Give node2 a route to the container subnet through node1, and try the container's own address:
 
-```console
+```console runnable
 $ ssh node2 'ip -6 route add fdc5:4d9d:f7ae::/64 via fd99::1'; ip6=$(docker inspect -f '{{.NetworkSettings.Networks.ip6net.GlobalIPv6Address}}' pub6); ssh node2 "curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 'http://[$ip6]/'"; ip6tables -t raw -S PREROUTING -v | grep DROP
 000
 -A PREROUTING -d fdc5:4d9d:f7ae::2/128 ! -i br-27363a38ea34 -c 0 0 -j DROP
@@ -742,7 +742,7 @@ With IPv6 there are enough addresses to give every container a real one, so NAT 
 
 The docs' example uses routed mode for IPv6 and keeps `nat` for IPv4. The same network with a ULA subnet:
 
-```console
+```console runnable
 $ docker network create --ipv6 --subnet fd00:db8:9::/64 -o com.docker.network.bridge.gateway_mode_ipv6=routed r6; docker network inspect -f '{{json .Options}} {{json .IPAM.Config}}' r6
 4a0a780d0df5aadda5d9779a53c98f46dd3f3ebc55c907486cc4aa4d4bd40ebb
 {"com.docker.network.bridge.gateway_mode_ipv6":"routed"} [{"Subnet":"fd00:db8:9::/64","Gateway":"fd00:db8:9::1"},{"Subnet":"172.20.0.0/16","Gateway":"172.20.0.1"}]
@@ -753,7 +753,7 @@ $ docker network create --ipv6 --subnet fd00:db8:9::/64 -o com.docker.network.br
 
 Two web servers: rweb publishes port 80, rclosed publishes nothing.
 
-```console
+```console runnable
 $ docker run -d --name rweb --network r6 -p 8080:80 nginx:alpine; docker run -d --name rclosed --network r6 nginx:alpine; docker port rweb; docker inspect -f '{{json .NetworkSettings.Ports}}' rweb
 eae0a1f5d4a42e8323c149aba3fee53ccd5926acaa17676019255d47f9b75683
 c19ebc352131c33e233ef6f4e0964f61f497aa7b8b3eb8682abad62c8dd69775
@@ -772,7 +772,7 @@ So `-p 8080:80` means two things here: port 8080 on the node's IPv4 addresses (t
 
 In routed mode, the other machine must know where the subnet is. node2 gets a route to `fd00:db8:9::/64` through node1:
 
-```console
+```console runnable
 $ ssh node2 'ip -6 route add fd00:db8:9::/64 via fd99::1; ip -6 route show dev eth0'
 fd00:db8:9::/64 via fd99::1 metric 1024 pref medium
 fd99::/64 proto kernel metric 256 pref medium
@@ -785,7 +785,7 @@ fe80::/64 proto kernel metric 256 pref medium
 
 On a real network the route would come from a router, a static route or BGP, as the docs put it: "static routes, Border Gateway Protocol (BGP), or any other means appropriate for your network".
 
-```console
+```console runnable
 $ for u in 'http://[fd00:db8:9::2]/' 'http://[fd00:db8:9::3]/' 'http://[fd99::1]:8080/' 'http://172.19.0.3:8080/'; do ssh node2 "curl -s -o /dev/null -w '%{http_code} $u\n' --max-time 3 '$u'"; done
 200 http://[fd00:db8:9::2]/
 000 http://[fd00:db8:9::3]/
@@ -800,7 +800,7 @@ $ for u in 'http://[fd00:db8:9::2]/' 'http://[fd00:db8:9::3]/' 'http://[fd99::1]
 | `[fd99::1]:8080/` | `000` | The host port isn't used for IPv6 in routed mode: nothing listens there. |
 | `172.19.0.3:8080/` | `200` | IPv4 is still `nat`: the host port works. |
 
-```console
+```console runnable
 $ docker logs rweb 2>/dev/null | grep HTTP | cut -d' ' -f1
 fd99::2
 172.19.0.4
@@ -808,7 +808,7 @@ fd99::2
 
 nginx logged `fd99::2` for the IPv6 request, node2's real address, and `172.19.0.4` for the IPv4 one: DNAT keeps the client's address too.
 
-```console
+```console runnable
 $ ssh node2 'ping -c1 -W2 fd00:db8:9::3; ping -c1 -W2 fd00:db8:9::2' | grep -E '^PING|transmitted'
 PING fd00:db8:9::3 (fd00:db8:9::3): 56 data bytes
 1 packets transmitted, 1 packets received, 0% packet loss
@@ -818,7 +818,7 @@ PING fd00:db8:9::2 (fd00:db8:9::2): 56 data bytes
 
 Both containers answer ping, rclosed included. The rules show why:
 
-```console
+```console runnable
 $ br=br-$(docker network inspect -f '{{.Id}}' r6 | cut -c1-12); ip6tables -S | grep $br; ip6tables -t raw -S | grep -c $br
 -A DOCKER -d fd00:db8:9::2/128 ! -i br-4a0a780d0df5 -o br-4a0a780d0df5 -p tcp -m tcp --dport 80 -j ACCEPT
 -A DOCKER -o br-4a0a780d0df5 -p ipv6-icmp -j ACCEPT
@@ -837,7 +837,7 @@ $ br=br-$(docker network inspect -f '{{.Id}}' r6 | cut -c1-12); ip6tables -S | g
 
 ### Outgoing traffic
 
-```console
+```console runnable
 $ docker exec rweb wget -qO /dev/null 'http://[fd99::2]:8000/' && echo fetched; ssh node2 'tail -1 /tmp/h.log'; ip6tables -t nat -S POSTROUTING
 fetched
 fd00:db8:9::2 - - [30/Sep/2026 23:01:12] "GET / HTTP/1.1" 200 -
@@ -853,7 +853,7 @@ The docs' last trick (from the docs):
 
 > Alternatively, to make the mapping IPv6-only, disabling IPv4 access to the container's port 80, use the unspecified IPv6 address `[::]` and do not include a host port number
 
-```console
+```console runnable
 $ docker run -d --name r6only --network r6 -p '[::]::80' nginx:alpine; docker inspect -f '{{json .NetworkSettings.Ports}}' r6only; docker port r6only
 8709136d87cdee1b40fcfd53ea6079bb8a9fc0677daccd3352febc5f947d13b2
 {"80/tcp":[{"HostIp":"::","HostPort":""}]}
@@ -899,7 +899,7 @@ And one limit (from the docs): "IPv4 address configuration cannot be disabled in
 
 The starting point:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; ip -6 addr show docker0
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -915,14 +915,14 @@ The node's daemon.json has only the sandbox's settings; the default bridge has `
 
 ### ipv6 and fixed-cidr-v6
 
-```console
+```console runnable
 $ jq '. + {"ipv6": true, "fixed-cidr-v6": "fd00:b1::/64"}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge
 true [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"fd00:b1::/64","IPRange":"fd00:b1::/64","Gateway":"fd00:b1::1"}]
 ```
 
 `jq '. + {…}'` adds the two keys to the file, and `sandbox-dockerd restart` restarts the daemon, which reads daemon.json only when it starts. Now there's a second IPAM entry: `Subnet` and `IPRange` are both `fd00:b1::/64`. `IPRange` is `fixed-cidr-v6`, the range containers get addresses from; with no `bip6`, it's also the subnet.
 
-```console
+```console runnable
 $ ip -6 addr show docker0
 12: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default
     inet6 fd00:b1::1/64 scope global nodad
@@ -933,7 +933,7 @@ $ ip -6 addr show docker0
 
 docker0 got `fd00:b1::1/64`, the first address in the range, with `nodad`, next to its link-local address.
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'ip -6 addr show eth0; ip -6 route'
 11: eth0@if548: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 state UP
     inet6 fd00:b1::2/64 scope global flags 02
@@ -947,7 +947,7 @@ default via fd00:b1::1 dev eth0  metric 1024
 
 A container on the default bridge got `fd00:b1::2` and a default route via `fd00:b1::1`. The docs' sample output shows `IP: 2001:db8:1::242:ac12:2`, an address built from the MAC address `02:42:ac:12:00:02`. In 29.8.1 the address is simply the next free one, and MAC addresses are random.
 
-```console
+```console runnable
 $ docker run -d --name b1 -p 8089:80 nginx:alpine; docker port b1; docker inspect -f '{{.NetworkSettings.Networks.bridge.GlobalIPv6Address}} {{.NetworkSettings.Networks.bridge.IPv6Gateway}}' b1; curl -s -o /dev/null -w '%{http_code}\n' 'http://[::1]:8089/'; docker rm -f -v b1 >/dev/null
 c0d897ecc768d62876f6af38401ccf937f7cba9de2c4708a30351ee52b7430b1
 80/tcp -> 0.0.0.0:8089
@@ -962,7 +962,7 @@ Publishing on the default bridge works in both families too: `[::]:8089`, and a 
 
 Now delete `fixed-cidr-v6` and restart:
 
-```console
+```console runnable
 $ jq 'del(.["fixed-cidr-v6"])' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; docker network create --ipv6 after; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' after; docker network rm after
 true [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"fd00:b1::/64","Gateway":"fd00:b1::1"}]
 fa6a0443441e0a7d8623b6b2d5a8073f399a6a7afa8c2fea7dfb6cff0a11f869
@@ -1028,7 +1028,7 @@ func selectBIP(
 
 The docs' daemon.json example, with documentation addresses:
 
-```console
+```console runnable
 $ jq '. + {"bip6": "2001:db8::1111/64", "fixed-cidr-v6": "2001:db8::/64", "default-gateway-v6": "2001:db8:abcd::89"}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && jq -c . /etc/docker/daemon.json; dockerd --validate --config-file /etc/docker/daemon.json
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"],"ipv6":true,"bip6":"2001:db8::1111/64","fixed-cidr-v6":"2001:db8::/64","default-gateway-v6":"2001:db8:abcd::89"}
 configuration OK
@@ -1036,7 +1036,7 @@ configuration OK
 
 `jq -c .` prints the merged file on one line, and `dockerd --validate` says `configuration OK`. Restart:
 
-```console
+```console runnable
 $ sandbox-dockerd restart; echo "exit $?"; grep -E 'level=(error|fatal)|failed to start' /var/log/dockerd.log | tail -2
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 exit 1
@@ -1079,7 +1079,7 @@ and every auxiliary address must be inside the network's subnet (from the source
 
 `bip6` makes the subnet `2001:db8::/64`, and `2001:db8:abcd::89` isn't in it. `dockerd --validate` checks the file's syntax and each value, not this, because this is only checked when the bridge network is built. Move the gateway inside the subnet:
 
-```console
+```console runnable
 $ jq '.["default-gateway-v6"] = "2001:db8::89"' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; ip -6 addr show docker0 | grep inet6
 true [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"2001:db8::/64","IPRange":"2001:db8::/64","Gateway":"2001:db8::1111","AuxiliaryAddresses":{"DefaultGatewayIPv6":"2001:db8::89"}}]
     inet6 2001:db8::1111/64 scope global nodad
@@ -1093,7 +1093,7 @@ The daemon starts. The IPAM entry now has everything:
 - `Gateway` `2001:db8::1111`: `bip6`'s address, the bridge's own. docker0 has it.
 - `AuxiliaryAddresses` `{"DefaultGatewayIPv6":"2001:db8::89"}`: reserved, so no container gets it.
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'ip -6 addr show eth0 | grep global; ip -6 route; ping -c1 -W2 2001:db8::89 | grep transmitted; ip -6 neigh'
     inet6 2001:db8::1/64 scope global flags 02
 2001:db8::/64 dev eth0  metric 256
@@ -1111,7 +1111,7 @@ default via 2001:db8::89 dev eth0  metric 1024
 
 ### ipv6 off wins
 
-```console
+```console runnable
 $ jq '. + {"ipv6": false, "fixed-cidr-v6": "fd00:b1::/64"} | del(.bip6, .["default-gateway-v6"])' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && jq -c . /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"],"ipv6":false,"fixed-cidr-v6":"fd00:b1::/64"}
 false [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"}]
@@ -1119,7 +1119,7 @@ false [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"}]
 
 `fixed-cidr-v6` without `"ipv6": true` is ignored without a word: the default bridge stays IPv4-only.
 
-```console
+```console runnable
 $ sandbox-dockerd config-reset; cat /etc/docker/daemon.json; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1132,7 +1132,7 @@ false [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"}]
 
 ### A clean docker0
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json; docker network inspect -f '{{.EnableIPv6}}' bridge; ip -6 addr show docker0 | grep inet6; cat /proc/sys/net/ipv6/conf/docker0/disable_ipv6
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1144,14 +1144,14 @@ false
 
 The original file, `EnableIPv6` false, no IPv6 address at all on docker0 (the `grep inet6` printed nothing), and `disable_ipv6` `0`. Now `"ipv6": true` on its own:
 
-```console
+```console runnable
 $ jq '. + {"ipv6": true}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect -f '{{json .IPAM.Config}}' bridge
 [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"fdc5:4d9d:f7ae::/64","Gateway":"fdc5:4d9d:f7ae::1"}]
 ```
 
 With no `bip6`, no `fixed-cidr-v6` and no address on docker0, the default bridge takes the first `/64` of the ULA pool. The docs say it (from the docs): "If no `bip6` or `fixed-cidr-v6` is specified, a ULA prefix will be chosen."
 
-```console
+```console runnable
 $ sandbox-dockerd stop; ip link delete docker0; sandbox-dockerd start; docker network inspect -f '{{json .IPAM.Config}}' bridge; ip -6 addr show docker0 | grep inet6
 [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"fdc5:4d9d:f7ae::/64","Gateway":"fdc5:4d9d:f7ae::1"}]
     inet6 fdc5:4d9d:f7ae::1/64 scope global nodad
@@ -1159,7 +1159,7 @@ $ sandbox-dockerd stop; ip link delete docker0; sandbox-dockerd start; docker ne
 
 `sandbox-dockerd stop`, then `ip link delete docker0` while the daemon is down, then `start`: the same `/64`, because the prefix comes from the engine ID and `::/64` is the pool's first free piece.
 
-```console
+```console runnable
 $ docker network create --ipv6 after; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' after; docker network rm after
 e35623677c6487f42b51324dc01fd16bd3a01b056bb160f30a085b1fafa1efad
 172.18.0.0/16 fdc5:4d9d:f7ae:1::/64
@@ -1168,7 +1168,7 @@ after
 
 A new network now starts at `:1::/64`: the default bridge holds the first one.
 
-```console
+```console runnable
 $ sandbox-dockerd config-reset; sandbox-dockerd stop; ip link delete docker0; sandbox-dockerd start; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; ip -6 addr show docker0 | grep -c global
 false [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"}]
 0
@@ -1202,7 +1202,7 @@ To choose where subnets come from, the docs say (from the docs):
 
 Their example, one IPv4 pool and one IPv6 pool, each giving 256 subnets:
 
-```console
+```console runnable
 $ jq '. + {"default-address-pools": [{"base": "172.17.0.0/16", "size": 24}, {"base": "2001:db8::/56", "size": 64}]}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect -f '{{json .IPAM.Config}}' bridge; for n in p1 p2 p3; do docker network create --ipv6 $n >/dev/null; docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' $n; done; docker network rm p1 p2 p3
 [{"Subnet":"172.17.0.0/24","Gateway":"172.17.0.1"}]
 p1 172.17.1.0/24 2001:db8::/64
@@ -1219,7 +1219,7 @@ p3
 
 What if you forget the IPv4 pools?
 
-```console
+```console runnable
 $ jq '.["default-address-pools"] = [{"base": "fd00:77::/56", "size": 64}]' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && jq -c '.["default-address-pools"]' /etc/docker/daemon.json; sandbox-dockerd restart; grep 'failed to start' /var/log/dockerd.log | tail -1
 [{"base":"fd00:77::/56","size":64}]
 dockerd exited as it started, three times. See: sandbox-dockerd logs
@@ -1232,7 +1232,7 @@ The daemon won't start: `error creating default "bridge" network: invalid addres
 
 `default-network-opts` in daemon.json sets driver options for every new network of a driver. `com.docker.network.enable_ipv6` is the option behind `--ipv6`:
 
-```console
+```console runnable
 $ sandbox-dockerd config-reset; jq '. + {"default-network-opts": {"bridge": {"com.docker.network.enable_ipv6": "true"}}}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network create dn1 >/dev/null; docker network create --ipv6=false dn2 >/dev/null; docker network inspect -f '{{.Name}} {{.EnableIPv6}} {{json .Options}}' dn1 dn2; docker network inspect -f '{{.EnableIPv6}}' bridge; docker network rm dn1 dn2
 dn1 true {"com.docker.network.enable_ipv6":"true"}
 dn2 false {}
@@ -1255,13 +1255,13 @@ The docs warn (from the docs):
 
 Try it on IPv6 only:
 
-```console
+```console runnable
 $ sandbox-dockerd config-reset; jq '. + {"ip6tables": false}' /etc/docker/daemon.json > /root/d.json && cp /root/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network create --ipv6 n6 >/dev/null; docker run -d --name p6 --network n6 -p 8090:80 nginx:alpine >/dev/null; sleep 1; docker port p6
 80/tcp -> 0.0.0.0:8090
 80/tcp -> [::]:8090
 ```
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' 'http://[::1]:8090/'; curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/; docker logs p6 2>/dev/null | grep HTTP | cut -d' ' -f1
 200
 200
@@ -1271,7 +1271,7 @@ fdc5:4d9d:f7ae::1
 
 The published port still works in both families, and nginx saw the bridge's addresses: `docker-proxy` is doing all the IPv6 work on its own.
 
-```console
+```console runnable
 $ ip6tables -t nat -S; ip6tables -t raw -S; ip6tables -S | grep -c br-
 -P PREROUTING ACCEPT
 -P INPUT ACCEPT
@@ -1289,7 +1289,7 @@ $ ip6tables -t nat -S; ip6tables -t raw -S; ip6tables -S | grep -c br-
 - The raw table is empty: nothing blocks direct access to container addresses.
 - `0`: no filter rule mentions a bridge.
 
-```console
+```console runnable
 $ iptables -t nat -S | grep -c 'br-'
 2
 ```
@@ -1302,7 +1302,7 @@ The docs mention `ip6tables` once more, for Docker in Docker (from the docs):
 >
 > However, if you running Docker in Docker that is not based on a recent version of the official `docker` image, you may need to run `modprobe ip6_tables` on your host. Alternatively, use daemon option `--ip6tables=false` to disable `ip6tables` for the containerized Docker Engine.
 
-```console
+```console runnable
 $ ip6tables -V; iptables -V
 ip6tables v1.8.13 (nf_tables)
 iptables v1.8.13 (nf_tables)
@@ -1316,7 +1316,7 @@ One more sentence from the docs (from the docs):
 
 > Ports on the host's IPv6 addresses will map to the container's IPv4 address if no host IP is given in a port mapping, the bridge network is IPv4-only, and `--userland-proxy=true` (default).
 
-```console
+```console runnable
 $ docker network create v4net >/dev/null; docker run -d --name w4 --network v4net -p 8091:80 nginx:alpine >/dev/null; sleep 1; docker port w4; ps -o args | grep '[d]ocker-proxy.*8091'
 80/tcp -> 0.0.0.0:8091
 80/tcp -> [::]:8091
@@ -1326,7 +1326,7 @@ $ docker network create v4net >/dev/null; docker run -d --name w4 --network v4ne
 
 An IPv4-only network, yet `docker port` shows `[::]:8091` too, and both proxies forward to `172.18.0.2`.
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' 'http://[::1]:8091/'; docker logs w4 2>/dev/null | grep HTTP | cut -d' ' -f1; ip6tables -t nat -S | grep -c 8091
 200
 172.18.0.1
@@ -1343,7 +1343,7 @@ The docs (from the docs):
 
 Forget `--ipv6`:
 
-```console
+```console runnable
 $ docker network create --ipv4=false only6x
 Error response from daemon: IPv4 or IPv6 must be enabled
 ```
@@ -1370,7 +1370,7 @@ A network needs at least one family (from the source, `bridge_linux.go`):
 
 The same check refuses an enabled family with no pool (`ipv4 pool is empty`, `ipv6 pool is empty`).
 
-```console
+```console runnable
 $ docker network create --ipv6 --ipv4=false only6; docker network inspect -f '{{.EnableIPv4}} {{.EnableIPv6}} {{json .IPAM.Config}}' only6; br=br-$(docker network inspect -f '{{.Id}}' only6 | cut -c1-12); ip addr show $br | grep inet
 255923f30d5aee5c2e72c5cfda19f967f8a6f861b367d7ab1f791b2e665bfc14
 false true [{"Subnet":"fdc5:4d9d:f7ae::/64","Gateway":"fdc5:4d9d:f7ae::1"}]
@@ -1379,7 +1379,7 @@ false true [{"Subnet":"fdc5:4d9d:f7ae::/64","Gateway":"fdc5:4d9d:f7ae::1"}]
 
 `false true`, one subnet, and the bridge has an `inet6` address and no `inet` one.
 
-```console
+```console runnable
 $ docker run -d --name solo --network only6 -p 8087:80 nginx:alpine; docker run -d --name soloc --network only6 alpine:3.22 sleep 1d; sleep 1; docker port solo; docker inspect -f '{{json .NetworkSettings.Networks.only6}}' solo | python3 -m json.tool | grep -E 'IPAddress|Gateway|IPv6'
 67cd4adec8b9c6f609b45cfda7b837157fffb19bb341e96712e45cff36db6fe3
 40a0184bb4a860ec239a9617fa855cebffc5405653e99c2070ebe53dc723acb2
@@ -1394,7 +1394,7 @@ $ docker run -d --name solo --network only6 -p 8087:80 nginx:alpine; docker run 
 - `docker port solo` shows only `[::]:8087`.
 - `Gateway` and `IPAddress` are empty strings: no IPv4. The IPv6 fields are filled in as usual.
 
-```console
+```console runnable
 $ docker exec soloc ip addr show eth0; docker exec soloc ip -4 route | wc -l; docker exec soloc wget -qO /dev/null --timeout 3 http://172.19.0.2:5000/v2/; docker exec soloc wget -qO /dev/null --timeout 3 http://mirror:5000/v2/
 11: eth0@if585: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
     link/ether 7a:65:0a:ab:a2:ed brd ff:ff:ff:ff:ff:ff
@@ -1414,7 +1414,7 @@ wget: bad address 'mirror:5000'
 
 The embedded server itself still works: it's at `127.0.0.11` on the container's loopback interface, which has IPv4 even here.
 
-```console
+```console runnable
 $ docker exec soloc cat /etc/hosts; docker exec soloc wget -qO /dev/null --timeout 3 http://172.19.0.2:5000/v2/; docker exec soloc ping -c1 -W2 fdc5:4d9d:f7ae::1 | grep transmitted
 127.0.0.1	localhost
 ::1	localhost ip6-localhost ip6-loopback
@@ -1429,7 +1429,7 @@ wget: can't connect to remote host (172.19.0.2): Network unreachable
 
 The hosts file has the IPv6 lines and one line for the container's own IPv6 address, and no IPv4 line for it. IPv6 to the gateway works.
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8087/; curl -s -o /dev/null -w '%{http_code}\n' 'http://[::1]:8087/'; ps -o args | grep '[d]ocker-proxy'; docker logs solo 2>/dev/null | grep HTTP | cut -d' ' -f1
 000
 200
@@ -1462,14 +1462,14 @@ explain: "`docker port` shows only `80/tcp -> [::]:8087`, and one docker-proxy r
 
 `--ip6` chooses a container's IPv6 address, as `--ip` does for IPv4. It works on a subnet Docker picked:
 
-```console
+```console runnable
 $ docker network create --ipv6 auto6; docker run --rm --network auto6 --ip6 fdc5:4d9d:f7ae:1::99 alpine:3.22 true
 a921f2d9d71d760d3a908ea7dcc4be0771ab641ac52f0c886f7a8feb7ecd32fe
 ```
 
 No error: the container ran and exited. As a long-running container:
 
-```console
+```console runnable
 $ docker run -d --name fixed --network auto6 --ip6 fdc5:4d9d:f7ae:1::99 alpine:3.22 sleep 1d; docker inspect -f '{{.NetworkSettings.Networks.auto6.GlobalIPv6Address}} {{json .NetworkSettings.Networks.auto6.IPAMConfig}}' fixed; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' auto6
 3ab7671fbcbb43523ad0a3ce7c541c3d8e24b1854a7e51d55573bf6ae6e0fb33
 fdc5:4d9d:f7ae:1::99 {"IPv6Address":"fdc5:4d9d:f7ae:1::99"}
@@ -1480,7 +1480,7 @@ fdc5:4d9d:f7ae:1::99 {"IPv6Address":"fdc5:4d9d:f7ae:1::99"}
 
 An address outside every subnet:
 
-```console
+```console runnable
 $ docker network create --ipv6 --subnet fd00:db8:5::/64 v6; docker run --rm --network v6 --ip6 fd00:db8:6::10 alpine:3.22 true
 2c9b42789f333633c18be6f4b1b8c5b331dfcdfd22575e96fcbac4bc99f742a2
 docker: Error response from daemon: invalid config for network v6: invalid endpoint settings:
@@ -1509,7 +1509,7 @@ func validateEndpointIPAddress(epAddr netip.Addr, ipamInfo []*libnetwork.IpamInf
 
 The address only has to be inside one of the network's subnets.
 
-```console
+```console runnable
 $ docker run -d --name web6 --network v6 --ip6 fd00:db8:5::10 nginx:alpine; docker run -d --name other --network v6 alpine:3.22 sleep 1d; docker network create --ipv6 --subnet fd00:db8:8::/64 v6b; docker network connect --ip6 fd00:db8:8::20 v6b other; docker inspect -f '{{range $n, $e := .NetworkSettings.Networks}}{{$n}} {{$e.GlobalIPv6Address}} {{end}}' web6 other
 1651db9a7c04cb89e0090e89da52cdea64a5c934e683d1181c76dcca1461ac85
 5c8a945b4c72105a7825e1748c6329924e5bd2af7fc7ba61ed040178132beef9
@@ -1523,7 +1523,7 @@ v6 fd00:db8:5::2 v6b fd00:db8:8::20
 
 ### Subnets you give, subnets you don't
 
-```console
+```console runnable
 $ docker network create --ipv6 --subnet 10.10.0.0/24 v4given; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' v4given; docker network create --ipv6 --subnet fd00:db8:7::/120 small; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' small
 dbd647c0e6ac0e05de812b7914f0f40ca4b5ea9b6f2dcd42d287e9e36fd3172d
 10.10.0.0/24 fdc5:4d9d:f7ae:2::/64
@@ -1535,7 +1535,7 @@ fd00:db8:7::/120 172.22.0.0/16
 - `--ipv6 --subnet fd00:db8:7::/120`: an IPv6 subnet can be smaller than a `/64` (256 addresses here). Addresses and routes work the same; only SLAAC needs a `/64`.
 - In both, the subnets you gave come first in `.IPAM.Config`.
 
-```console
+```console runnable
 $ docker network create --subnet fd00:db8:3::/64 nov6flag; docker network inspect -f '{{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' nov6flag
 34a735919107a4f6a54875659a0bfa67debf8f1c881eae27b7ba70e9b5e3e8e0
 false 172.23.0.0/16
@@ -1543,7 +1543,7 @@ false 172.23.0.0/16
 
 An IPv6 `--subnet` without `--ipv6`: `EnableIPv6` is false and the IPv6 subnet is simply gone. Only the IPv4 subnet from the pool is left, and the command succeeded.
 
-```console
+```console runnable
 $ grep -c 'fd00:db8:3' /var/log/dockerd.log
 0
 ```
@@ -1563,13 +1563,13 @@ placeholder: docker run …
 
 A container can refuse IPv6 on an IPv6 network with a per-namespace sysctl:
 
-```console
+```console runnable
 $ docker run --rm --network v6 --sysctl net.ipv6.conf.all.disable_ipv6=1 alpine:3.22 ip -6 addr show eth0
 ```
 
 `ip -6 addr show eth0` printed nothing: no global address, no link-local address.
 
-```console
+```console runnable
 $ docker run -d --name noip6 --network v6 --sysctl net.ipv6.conf.all.disable_ipv6=1 alpine:3.22 sleep 1d; docker inspect -f '{{.NetworkSettings.Networks.v6.GlobalIPv6Address}}' noip6; docker exec noip6 ip -6 addr; docker exec noip6 cat /etc/hosts
 3f12eb86073d28074c68e5de8b04d7be3531455b1d2de541991633e4cefa3b7e
 invalid IP
@@ -1581,7 +1581,7 @@ invalid IP
 - `ip -6 addr` prints nothing at all: `all.disable_ipv6=1` removed IPv6 from loopback too.
 - The hosts file has no IPv6 lines, and only its IPv4 address for the hostname.
 
-```console
+```console runnable
 $ docker exec other getent hosts noip6; docker exec other ping -c1 -W2 noip6 | head -1
 172.20.0.4        noip6  noip6
 PING noip6 (172.20.0.4): 56 data bytes
@@ -1593,7 +1593,7 @@ Other containers resolve noip6 to its IPv4 address only. The embedded DNS server
 
 A dual-stack name has two addresses, and a client connects to whichever comes first in `getaddrinfo`'s answer, falling back to the next one if that fails. On ip6net, c6 listed IPv4 first. Two more networks, a ULA one (`v6`) and one with a global-looking subnet from the documentation range (`docnet`), asked from Alpine:
 
-```console
+```console runnable
 $ docker network create --ipv6 --subnet 2001:db8:5::/64 docnet; docker run -d --name gweb --network docnet nginx:alpine >/dev/null; docker run --rm --network docnet alpine:3.22 getent ahosts gweb; docker run --rm --network v6 alpine:3.22 getent ahosts web6
 fa05cfca2b99f2b0e3cc8ea3d7603abb7542b2a8151d117852f7923877019a75
 2001:db8:5::2   STREAM gweb
@@ -1698,7 +1698,7 @@ On both networks both addresses are usable, with matching scope and label, so pr
 
 Debian's glibc, on the same two networks:
 
-```console
+```console runnable
 $ docker run --rm --network docnet debian:bookworm-slim getent ahosts gweb; docker run --rm --network v6 debian:bookworm-slim getent ahosts web6
 2001:db8:5::2   STREAM gweb
 2001:db8:5::2   DGRAM
@@ -1716,7 +1716,7 @@ fd00:db8:5::10  RAW
 
 IPv6 first on both, the ULA included. glibc uses the older RFC 3484 table, which Debian's `/etc/gai.conf` lists in comments:
 
-```console
+```console runnable
 $ docker run --rm debian:bookworm-slim grep -E '^#(precedence|label)' /etc/gai.conf
 #label ::1/128       0
 #label ::/0          1
@@ -1734,7 +1734,7 @@ $ docker run --rm debian:bookworm-slim grep -E '^#(precedence|label)' /etc/gai.c
 #precedence ::ffff:0:0/96  100
 ```
 
-```console
+```console runnable
 $ docker run --rm debian:bookworm-slim grep -n -B9 '^#precedence  ::1/128' /etc/gai.conf
 37-#    see the IPv6 be preferred.  The result is a long delay because the
 38-#    site-local IPv6 addresses cannot be used while the IPv4 address is
@@ -1750,7 +1750,7 @@ $ docker run --rm debian:bookworm-slim grep -n -B9 '^#precedence  ::1/128' /etc/
 
 "The default is:" and then the table: `::/0` has precedence 40 and `::ffff:0:0/96`, IPv4, has 10, and there's no line for `fc00::/7`, so a ULA counts as `::/0`. The label table has the same comment:
 
-```console
+```console runnable
 $ docker run --rm debian:bookworm-slim grep -n -B4 '^#label ::1/128' /etc/gai.conf
 18-# label   <mask>   <value>
 19-#    Add another rule to the RFC 3484 label table.  See section 2.1 in
@@ -1761,7 +1761,7 @@ $ docker run --rm debian:bookworm-slim grep -n -B4 '^#label ::1/128' /etc/gai.co
 
 To make a glibc container prefer IPv4, the file's comments suggest one change:
 
-```console
+```console runnable
 $ docker run --rm debian:bookworm-slim grep -B3 'precedence ::ffff:0:0/96  100' /etc/gai.conf
 #
 #    For sites which prefer IPv4 connections change the last line to
@@ -1792,7 +1792,7 @@ explain: "musl's table (RFC 6724) ranks ULAs below IPv4; glibc's default (RFC 34
 
 The docs' Compose example, with a ULA subnet:
 
-```console
+```console runnable
 $ cd /root/v6c && cat compose.yaml && docker compose up -d 2>&1 | tail -2 && docker network inspect -f '{{.Name}} {{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' v6c_ip6net && docker compose exec web ip -6 addr show eth0 | grep global; docker compose down 2>&1 | tail -1
 services:
   web:

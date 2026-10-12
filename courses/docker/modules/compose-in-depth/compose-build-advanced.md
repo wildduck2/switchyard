@@ -39,7 +39,7 @@ A build secret is a file or a value that one `RUN` step can read while it runs, 
 
 This project gives its build three secrets, two from files and one from an environment variable:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml
 FROM busybox:1.37
 RUN --mount=type=secret,id=token ls -ln /run/secrets/ && cat /run/secrets/token
@@ -98,7 +98,7 @@ Compose passes each secret to Bake as a string. From the source (`pkg/compose/bu
 		}
 ```
 
-```console
+```console runnable
 $ API_KEY=lab-key-123 docker compose build --print 2>/dev/null | jq -c .target.app.secret
 ["id=token,type=file,src=/root/lab/cb/sec/token.txt","id=cert,type=file,src=/root/lab/cb/sec/server.cert","id=api_key,type=env,env=API_KEY"]
 ```
@@ -111,7 +111,7 @@ $ API_KEY=lab-key-123 docker compose build --print 2>/dev/null | jq -c .target.a
 
 The secret is not in the image or its history:
 
-```console
+```console runnable
 $ API_KEY=lab-key-123 docker compose build -q && docker image history --no-trunc --format "{{.CreatedBy}}" sec-app | grep -c labtoken
  Image sec-app Building 
  Image sec-app Built 
@@ -145,7 +145,7 @@ secrets:
 
 `.env` has one line, `API_KEY=from-dotenv`.
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
 #6 0.092 API_KEY=[from-dotenv]
 $ API_KEY=from-shell docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
@@ -154,7 +154,7 @@ $ API_KEY=from-shell docker compose --progress plain build --no-cache 2>&1 | gre
 
 With `.env` removed and nothing in the shell:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR|rror"
 #6 0.070 API_KEY=[]
 ```
@@ -166,7 +166,7 @@ FROM busybox:1.37
 RUN --mount=type=secret,id=api_key,env=API_KEY,required=true echo "API_KEY=[$API_KEY]"
 ```
 
-```console
+```console runnable
 $ docker compose build -q --no-cache 2>&1 | grep -E "failed|exit"; echo "exit ${PIPESTATUS[0]}"
 exit 0
 ```
@@ -190,7 +190,7 @@ secrets:
     file: ./token.txt
 ```
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
 service "app" refers to undefined build secret nothere: invalid compose project
 exit 1
@@ -215,7 +215,7 @@ secrets:
     external: true
 ```
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR|rror"; echo "exit ${PIPESTATUS[0]}"
 #6 0.056 cat: can't open '/run/secrets/token': No such file or directory
 #6 0.056 no secret
@@ -245,7 +245,7 @@ secrets:
     external: true
 ```
 
-```console
+```console runnable
 $ docker compose build -q 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
  Image sec2-frontend Building 
 Dockerfile:2
@@ -280,7 +280,7 @@ secrets:
     file: ./token.txt
 ```
 
-```console
+```console runnable
 $ docker compose build -q 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
  Image sec-app Building 
 Dockerfile:2
@@ -295,7 +295,7 @@ exit 1
 
 A file secret must also be inside the project folder, or Bake refuses to read it, like the Dockerfile in the previous lesson:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -361,7 +361,7 @@ Each entry is `ID=path` or `default`:
 
 This project uses both. `alpine/git` has `ssh-add`, which lists the keys the step can use:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml
 FROM alpine/git:v2.49.1
 RUN --mount=type=ssh echo "default: $SSH_AUTH_SOCK" && ssh-add -l
@@ -392,7 +392,7 @@ $ docker compose build --print 2>/dev/null | jq -c .target.app.ssh
 
 Compose v5.5.1 cannot print `ssh` as JSON:
 
-```console
+```console runnable
 $ docker compose config --format json | jq -c .services.app.build.ssh
 json: error calling MarshalJSON for type types.SSHKey: invalid character ':' after top-level value
 $ docker compose config | sed -n "/ssh:/,/^[^ ]/p"
@@ -420,7 +420,7 @@ services:
 
 The Dockerfile has one `RUN --mount=type=ssh,id=…,required=true ssh-add -l` step for each ID.
 
-```console
+```console runnable
 $ head -1 /root/.ssh/myproject.pem
 -----BEGIN RSA PRIVATE KEY-----
 $ docker compose config | sed -n "/ssh:/,/networks:/p"
@@ -440,7 +440,7 @@ $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9
 
 `default` with no agent running fails before the build starts:
 
-```console
+```console runnable
 $ env -u SSH_AUTH_SOCK docker compose build -q 2>&1; echo "exit $?"
  Image ssh-app Building 
 failed to convert agent config {default [] false}: invalid empty ssh agent socket: make sure SSH_AUTH_SOCK is set
@@ -459,7 +459,7 @@ services:
       context: .
 ```
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR|rror" | head -4
 #6 0.053 default: /run/buildkit/ssh_agent.0
 #6 0.054 Error connecting to agent: No such file or directory
@@ -474,7 +474,7 @@ FROM alpine/git:v2.49.1
 RUN --mount=type=ssh,required=true ssh-add -l
 ```
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR" | head -3
 #6 ERROR: unset ssh forward key default
 ```
@@ -483,7 +483,7 @@ $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9
 
 `docker compose build --ssh` adds a key for one build, without editing the file:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache --ssh default 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
 #6 0.052 256 SHA256:O2HZAp5X3k6y7xJW7TlsBDdCm+MOAIHMVG0g4mjAGgo lab-agent-key (ED25519)
 $ docker compose --progress plain build --no-cache --ssh= 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
@@ -492,7 +492,7 @@ $ docker compose --progress plain build --no-cache --ssh= 2>&1 | grep -E "^#[0-9
 
 (The agent key differs from the ones above because this capture made new keys.) `--ssh=`, with an empty value, means `default` too. Unlike `--build-arg`, the flag takes one value only; given twice, the last one wins:
 
-```console
+```console runnable
 $ docker compose build --print --ssh default --ssh myproject=./deploy_key 2>/dev/null | jq -c .target.app.ssh
 ["myproject=./deploy_key"]
 $ docker compose build -q --ssh "a b" 2>&1; echo "exit $?"
@@ -562,7 +562,7 @@ services:
         - type=inline
 ```
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
  Image localhost:5000/lab/cached:1 Building 
  Image localhost:5000/lab/cached:1 Built 
@@ -593,7 +593,7 @@ services:
         - type=gha
 ```
 
-```console
+```console runnable
 $ docker compose --progress plain build 2>&1 | grep -E "importing cache|CACHED|RUN echo|ERROR|WARN|rror"
 #5 importing cache manifest from localhost:5000/lab/cached:1
 #7 [2/2] RUN echo "layer $RANDOM" > /layer
@@ -612,7 +612,7 @@ $ docker compose build --print 2>/dev/null | jq -c ".target.app | {\"cache-from\
 
 `cache_to` takes several exports. This file writes the cache to a folder and to a registry tag:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -660,7 +660,7 @@ $ docker compose --progress plain build 2>&1 | grep -v -E "^#[0-9]+ (sha256|tran
 
 What each export left:
 
-```console
+```console runnable
 $ ls buildcache; cat buildcache/index.json | jq -c ".manifests[0].annotations"
 blobs
 index.json
@@ -676,7 +676,7 @@ $ curl -s localhost:5000/v2/lab/cached/tags/list
 
 After `docker compose down --rmi local` and `docker builder prune -af` again, a file with `cache_from: [type=local,src=./buildcache]`:
 
-```console
+```console runnable
 $ docker compose --progress plain build 2>&1 | grep -v -E "^#[0-9]+ (sha256|transferring|DONE|resolve)|^$"
  Image localhost:5000/lab/cached:2 Building 
 #1 [internal] load local bake definitions
@@ -701,7 +701,7 @@ layer 15589
 
 And the same once more with `cache_from: [localhost:5000/lab/cached:buildcache]`, the registry export by name:
 
-```console
+```console runnable
 $ docker compose --progress plain build 2>&1 | grep -E "importing|CACHED|RUN|ERROR"
 #5 importing cache manifest from localhost:5000/lab/cached:buildcache
 #7 [2/2] RUN echo "layer $RANDOM" > /layer
@@ -740,7 +740,7 @@ A build has one context, the folder or repository in `context`. `additional_cont
 
 This project uses three of them. The lab runs a git server on `127.0.0.1` with `git daemon` (the global options lesson did the same), serving a repository `tools` whose `main` branch has two commits, with the tag `v1` on the first:
 
-```console
+```console runnable
 $ cat app/Dockerfile compose.yaml
 FROM busybox:1.37
 COPY --from=resources data.txt /data.txt
@@ -781,7 +781,7 @@ The list form is `- NAME=VALUE`. Here with the git context pinned to the tag `v1
         - base=docker-image://busybox:1.37
 ```
 
-```console
+```console runnable
 $ docker compose build -q && docker compose run --rm -q app
  Image ctx-app Building 
  Image ctx-app Built 
@@ -798,7 +798,7 @@ The classic builder has no named contexts at all. The docs say that "Compose war
 
 The "Build dependent images" page describes a common pattern: service `a` builds a base image, and service `b`'s Dockerfile starts `FROM` it. Its first version, run as written with a busybox base:
 
-```console
+```console runnable
 $ cat a.Dockerfile b.Dockerfile compose.yaml
 FROM busybox:1.37
 RUN echo "shared v1" > /shared
@@ -851,7 +851,7 @@ exit 1
 
 The page says Compose v1 built one service after another, which made this work. In v5.5.1 it works only by accident, once `service_a` is in the image store. Running the same build again, then changing `a.Dockerfile` to write `shared v2` and building twice:
 
-```console
+```console runnable
 $ docker compose build -q && docker compose run --rm -q b
  Image service_b Building 
  Image service_a Building 
@@ -894,7 +894,7 @@ services:
 
 With `a.Dockerfile` changed to `v3`:
 
-```console
+```console runnable
 $ docker compose --progress plain build 2>&1 | grep -E "^#[0-9]+ \[|Image"
  Image service_a Building 
  Image service_b Building 
@@ -923,7 +923,7 @@ shared v3
 
 What Compose gives Bake, and what it does when you build `b` alone (after changing `a` to `v4`):
 
-```console
+```console runnable
 $ docker compose build b 2>&1 | grep Image; docker compose run --rm -q b
  Image service_b Building 
  Image service_a Building 
@@ -950,7 +950,7 @@ $ docker compose build --print b 2>/dev/null | jq -c "{group: .group.default.tar
 
 The classic builder builds `a`, then refuses `b`:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker compose build -q b; echo "exit $?"
  Image service_a Building 
  Image service_a Building 
@@ -992,7 +992,7 @@ services:
 
 `b.Dockerfile` starts `FROM base_image`. The project folder is `dep`:
 
-```console
+```console runnable
 $ docker compose build -q && docker compose run --rm -q b
  Image dep-a Building 
  Image dep-b Building 
@@ -1031,7 +1031,7 @@ explain: "Declare the dependency with `additional_contexts: { service_a: \"servi
 
 `platforms` lists the platforms to build the image for, in the `os/arch[/variant]` form of the platforms lesson. The node is `linux/arm64`, and Docker Desktop's emulation lets it build and run `linux/amd64` too. The Dockerfile prints what BuildKit tells it:
 
-```console
+```console runnable
 $ cat Dockerfile compose.yaml
 FROM busybox:1.37
 ARG TARGETPLATFORM BUILDPLATFORM
@@ -1069,7 +1069,7 @@ built on linux/arm64 for linux/amd64, uname x86_64
 
 What Compose asked Bake for, and what `--push` sends:
 
-```console
+```console runnable
 $ docker compose build --print 2>/dev/null | jq -c ".target.app | {platforms, output}"
 {"platforms":["linux/amd64","linux/arm64"],"output":["type=image,push=false"]}
 $ docker compose build -q --push; echo "exit $?"
@@ -1113,7 +1113,7 @@ services:
       context: .
 ```
 
-```console
+```console runnable
 $ docker compose build --print 2>/dev/null | jq -c ".target.app.platforms"
 ["linux/amd64"]
 $ docker compose build -q && docker compose run --rm -q app
@@ -1124,7 +1124,7 @@ built on linux/arm64 for linux/amd64, uname x86_64
 
 The docs say both "When the `platforms` attribute is defined, Compose includes the service's platform", and that Compose reports an error "When the list is non-empty and does not contain the service's platform". The second is what happens. With the docs' own example, `platform: linux/amd64` and `platforms: [linux/arm64]`:
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
 service.build.platforms MUST include service.platform "linux/amd64": invalid compose project
 exit 1
@@ -1132,7 +1132,7 @@ exit 1
 
 The docs' other error example, a platform that does not exist, `platforms: [linux/amd64, unsupported/unsupported]`:
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
  Image localhost:5000/lab/multi:2 Building 
 Dockerfile:1
@@ -1156,7 +1156,7 @@ Compose checks nothing here. The error is BuildKit's, when it looks for an `unsu
 
 The classic builder has no multi-platform builds. With `platforms: [linux/amd64, linux/arm64]`:
 
-```console
+```console runnable
 $ DOCKER_BUILDKIT=0 docker compose build -q; echo "exit $?"
  Image plat-app Building 
 the classic builder doesn't support multi-arch build; building with BuildKit requires the buildx Docker CLI plugin, and DOCKER_BUILDKIT must not be set to 0
@@ -1165,7 +1165,7 @@ exit 1
 
 `DOCKER_DEFAULT_PLATFORM`, the variable that sets `docker run`'s default `--platform`, counts as a service `platform` when the service has none. It changes nothing when `build.platforms` is set, first command, and becomes the build's platform when it is not, the next two:
 
-```console
+```console runnable
 $ DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build --print 2>/dev/null | jq -c ".target.app.platforms"
 ["linux/amd64","linux/arm64"]
 $ DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build --print 2>/dev/null | jq -c ".target.app.platforms"
@@ -1211,7 +1211,7 @@ RUN --security=insecure grep CapEff /proc/self/status
 
 Without `privileged`, BuildKit refuses the step before running anything:
 
-```console
+```console runnable
 $ docker compose --progress plain build 2>&1 | grep -v -E "^#[0-9]+ (sha256|transferring|DONE|resolve)|^$"; echo "exit ${PIPESTATUS[0]}"
  Image priv-app Building 
 #1 [internal] load local bake definitions
@@ -1227,7 +1227,7 @@ LLB is BuildKit's build graph. The step in it wants `security.insecure`, and the
 
 With `privileged: true` in `build`:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -v -E "^#[0-9]+ (sha256|transferring|DONE|resolve)|^$"; echo "exit ${PIPESTATUS[0]}"
  Image priv-app Building 
 #1 [internal] load local bake definitions
@@ -1271,7 +1271,7 @@ A privileged build step needs two things: the build asks for the entitlement, an
 
 The Engine's builder is configured in `daemon.json`, under `builder.entitlements`. Its keys are `network-host`, `security-insecure` and `device` (from the source of `moby`'s `BuilderEntitlements`). With `security-insecure` turned on, and the Engine restarted (`sandbox-dockerd` is this course's helper that restarts the node's Engine, as in the build garbage collection lesson):
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -1285,7 +1285,7 @@ exit 0
 
 `000001ffffffffff` has 41 bits set: every capability of this kernel, the 41st being `CAP_CHECKPOINT_RESTORE`. For comparison, a normal step (`RUN grep CapEff /proc/self/status`, no `--security`), then a normal and a privileged container:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
 #6 0.215 CapEff:	00000000a80425fb
 $ docker run --rm busybox:1.37 grep CapEff /proc/self/status; docker run --rm --privileged busybox:1.37 grep CapEff /proc/self/status
@@ -1301,7 +1301,7 @@ A normal build step has the same 14 capabilities as a normal container, `0000000
 
 The builder's permission alone is not enough. Without `privileged` in `compose.yaml`, on the same Engine:
 
-```console
+```console runnable
 $ docker compose build -q 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
  Image priv-app Building 
 failed to solve: failed to load LLB: security.insecure is not allowed
@@ -1310,7 +1310,7 @@ exit 1
 
 The other way is a builder of your own. A `docker-container` builder takes BuildKit's flags at creation, and `--allow-insecure-entitlement` allows an entitlement (the builders lesson):
 
-```console
+```console runnable
 $ docker buildx create --name labbuilder --driver docker-container --buildkitd-flags '--allow-insecure-entitlement security.insecure --allow-insecure-entitlement network.host'
 labbuilder
 $ docker buildx inspect --bootstrap labbuilder 2>&1 | grep -E "^Name|^Driver|Status|BuildKit|Platforms"
@@ -1349,7 +1349,7 @@ RUN --network=host ip -o addr | awk "{print \$2}" | sort -u | tr "\n" " "
 
 Without `entitlements`, the build fails like the insecure step did:
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
  Image priv-app Building 
 failed to solve: failed to load LLB: network.host is not allowed
@@ -1359,14 +1359,14 @@ exit 1
 
 With `entitlements: [network.host]`, the step runs on the node's network, with its interfaces: `docker0`, the node's `eth0`, and a container's `veth` end:
 
-```console
+```console runnable
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR" | head -4
 #6 0.040 docker0 eth0 lo veth255eb6f 
 ```
 
 Unlike `security.insecure`, the Engine's builder allows `network.host` by default, and Compose passes no `--allow network.host` to Bake. Bake checks what the builder allows; when the Engine sets `"network-host": false`, Bake stops and asks for its own permission, which Compose never gives:
 
-```console
+```console runnable
 $ sandbox-dockerd restart && docker compose build -q --no-cache 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
  Image priv-app Building 
 Your build is requesting privileges for following possibly insecure capabilities:
@@ -1383,7 +1383,7 @@ exit 1
 
 A name that is not an entitlement, `entitlements: [nothing.real]`:
 
-```console
+```console runnable
 $ docker compose build -q; echo "exit $?"
  Image priv-app Building 
 failed to solve: unknown entitlement nothing.real
@@ -1431,7 +1431,7 @@ services:
     build: .
 ```
 
-```console
+```console runnable
 $ docker compose build --print 2>/dev/null | jq -c ".target | map_values(.attest)"
 {"none":null,"p_false":["type=provenance,disabled=true"],"p_min":["type=provenance,mode=min"],"p_true":["type=provenance"],"s_false":["type=sbom,disabled=true"],"s_true":["type=sbom"]}
 ```
@@ -1457,7 +1457,7 @@ func appendAttest(attests []string, attestType, value string) []string {
 - `false` does not leave the attestation out; it asks for it with `disabled=true`, which is the only way to switch off the default provenance.
 - Any other string is passed after `type=provenance,` or `type=sbom,`. The docs' `sbom: generator=docker/scout-sbom-indexer:latest` becomes `type=sbom,generator=docker/scout-sbom-indexer:latest`: BuildKit would run that image to make the SBOM, instead of its own scanner. From `--print`, with services `default` (no key), `max` (`sbom: true`) and `scout` (the docs' generator):
 
-```console
+```console runnable
 $ docker compose build --print 2>/dev/null | jq -c ".target | map_values(.attest)"
 {"default":null,"max":["type=sbom"],"scout":["type=sbom,generator=docker/scout-sbom-indexer:latest"]}
 ```
@@ -1466,7 +1466,7 @@ $ docker compose build --print 2>/dev/null | jq -c ".target | map_values(.attest
 
 Three services, each pushed to the lab registry:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   default:
@@ -1503,11 +1503,11 @@ pushed
 
 `att` is a shell function of this lab. It reads a tag's index with `crane`, finds the manifests marked `attestation-manifest`, and prints the predicate type of each of their layers, which says what kind of statement the layer holds:
 
-```bash
+```bash runnable
 att() { crane manifest localhost:5000/lab/att:$1 | jq -r '.manifests[] | select(.annotations["vnd.docker.reference.type"]=="attestation-manifest") | .digest' | while read d; do crane manifest localhost:5000/lab/att@$d | jq -r '.layers[].annotations["in-toto.io/predicate-type"]'; done; }
 ```
 
-```console
+```console runnable
 $ for t in default off max; do echo "== $t: $(crane manifest localhost:5000/lab/att:$t | jq -r .mediaType)"; att $t; done
 == default: application/vnd.oci.image.index.v1+json
 https://slsa.dev/provenance/v1
@@ -1524,7 +1524,7 @@ https://slsa.dev/provenance/v1
 
 What is in the SBOM, read with `imagetools inspect`, whose `.SBOM.SPDX` is the SPDX document (the imagetools lesson). This `max` has `sbom: true` alone, and still gets its default provenance:
 
-```console
+```console runnable
 $ docker compose build -q max && docker compose push -q max && att max
  Image localhost:5000/lab/att:max Building 
  Image localhost:5000/lab/att:max Built 
@@ -1570,11 +1570,11 @@ services:
 
 `prov` is `att`'s sibling: it downloads the provenance layer's blob, the JSON statement itself:
 
-```bash
+```bash runnable
 prov() { crane manifest localhost:5000/lab/att:$1 | jq -r '.manifests[] | select(.annotations["vnd.docker.reference.type"]=="attestation-manifest") | .digest' | while read d; do crane manifest localhost:5000/lab/att@$d | jq -r '.layers[] | select(.annotations["in-toto.io/predicate-type"]=="https://slsa.dev/provenance/v1") | .digest' | while read l; do crane blob localhost:5000/lab/att@$l; done; done; }
 ```
 
-```console
+```console runnable
 $ prov default | jq -c '.predicate.buildDefinition.externalParameters.request.args, (.predicate.buildDefinition | keys), (.predicate.runDetails.metadata | keys)'
 {"local-sessionid:context":"vafsbf5s4i525u558sv5uxmzj","local-sessionid:dockerfile":"vafsbf5s4i525u558sv5uxmzj"}
 ["buildType","externalParameters","internalParameters","resolvedDependencies"]
@@ -1596,14 +1596,14 @@ $ prov max | jq -c '.predicate.buildDefinition.internalParameters | keys'
 
 `docker compose build` has both, with the same values. They go to Bake's command line, not into the Bake file, so `--print` does not show them:
 
-```console
+```console runnable
 $ docker compose build --print --provenance=false --sbom=true 2>/dev/null | jq -c ".target | map_values(.attest)"
 {"default":null,"max":["type=provenance,mode=max","type=sbom"],"off":["type=provenance,disabled=true"]}
 ```
 
 They win over the file. `--provenance=false` on the service whose file says `mode=max`:
 
-```console
+```console runnable
 $ docker compose build -q --provenance=false max && docker compose push -q max && crane manifest localhost:5000/lab/att:max | jq -r .mediaType
  Image localhost:5000/lab/att:max Building 
  Image localhost:5000/lab/att:max Built 
@@ -1614,7 +1614,7 @@ application/vnd.oci.image.manifest.v1+json
 
 A plain manifest: no provenance at all. And `--sbom=true` on a service with no `sbom` key adds an SBOM that `--print` does not show:
 
-```console
+```console runnable
 $ docker compose build -q --sbom=true default && docker compose push -q default && att default
  Image localhost:5000/lab/att:default Building 
  Image localhost:5000/lab/att:default Built 
@@ -1645,7 +1645,7 @@ explain: "`attest: null` in `--print` means the builder's defaults. Only `false`
 
 `docker compose build --help` lists 14 flags. `grep` keeps the first line of each, so two descriptions are cut short:
 
-```console
+```console runnable
 $ docker compose build --help | grep -E "^ +-"
       --build-arg stringArray   Set build-time variables for services
       --builder string          Set builder to use
@@ -1681,7 +1681,7 @@ $ docker compose build --help | grep -E "^ +-"
 
 The rest of this section runs the ones no other section ran, in this project:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   web:
@@ -1701,7 +1701,7 @@ services:
 
 ### --with-dependencies
 
-```console
+```console runnable
 $ docker compose build web 2>&1 | grep Image
  Image flags-web Building 
  Image flags-web Built 
@@ -1733,7 +1733,7 @@ COPY nothere /x
 
 A build fails on the missing file. `--check` does not build, it only runs the checks (the build checks lesson):
 
-```console
+```console runnable
 $ docker compose build lint 2>&1 | grep -v "^ *$" | tail -3
    4 |     
 --------------------
@@ -1791,7 +1791,7 @@ $ docker compose build --print --check lint 2>/dev/null | jq -c .target.lint.cal
 
 ### --dry-run
 
-```console
+```console runnable
 $ docker compose --dry-run build web 2>&1; echo "exit $?"
  Image flags-web Building 
  api ==> ==> writing image dryRun-a033a528b603fed46f861d4b3542c417b99d41c8 
@@ -1821,7 +1821,7 @@ Four flags of Compose v1 are still accepted and do nothing: `--parallel`, `--com
 `--no-rm` is the same, a few lines below. The global `docker compose --parallel`, which limits parallel work, is another flag; `build --parallel` does not set it.
 
 
-```console
+```console runnable
 $ docker compose build -q --parallel --compress --force-rm --no-rm web; echo "exit $?"
  Image flags-web Building 
  Image flags-web Built 
@@ -1832,7 +1832,7 @@ exit 0
 
 `--push` sends each built image to its registry, and keeps it in the image store too:
 
-```console
+```console runnable
 $ cat compose.yaml
 services:
   app:
@@ -1849,7 +1849,7 @@ localhost:5000/lab/upb:1
 
 A service without `image` has no name to push to. The docs say that Compose skips it and "warns you about the missing `image` attribute". It skips it, without a warning. With `withimg` naming `localhost:5000/lab/pushx:1` and `noimg` having only `build`:
 
-```console
+```console runnable
 $ docker compose build --print --push 2>/dev/null | jq -c ".target | map_values(.output)"
 {"noimg":["type=docker"],"withimg":["type=registry"]}
 $ docker compose build --push 2>&1 | grep -v -E "^#|^$"; echo "exit ${PIPESTATUS[0]}"

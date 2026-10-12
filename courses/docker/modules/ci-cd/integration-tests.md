@@ -130,7 +130,7 @@ Every claim above turns on an exit code, which is the one thing a CI lesson has 
 of them fit on one small stack: an `api` service, and a `tests` service in a profile whose tests
 exit 3.
 
-```console
+```console runnable
 $ docker compose run --rm tests; echo "exit: $?"
 tests ran
 exit: 3
@@ -141,7 +141,7 @@ api
 The tests' code comes through, and the profile does keep the tests out of a plain `up`. The
 one-command form carries it too, and says what it is doing as it goes:
 
-```console
+```console runnable
 $ docker compose up --abort-on-container-exit --exit-code-from tests; echo "exit: $?"
 tests-1  | tests ran
 tests-1 exited with code 3
@@ -154,7 +154,7 @@ exit: 3
 `--exit-code-from` also carries the code **without** `--abort-on-container-exit` beside it, which
 is worth knowing before you debug a workflow that only passes one of the two:
 
-```console
+```console runnable
 $ docker compose up --exit-code-from tests; echo "exit: $?"
 exit: 3
 ```
@@ -163,7 +163,7 @@ exit: 3
 
 With a health check that passes, `--wait` returns 0 and the service really is healthy:
 
-```console
+```console runnable
 $ docker compose up -d --wait; echo "exit: $?"
 exit: 0
 $ docker compose ps --format '{{.Service}} {{.Health}}'
@@ -173,7 +173,7 @@ api healthy
 With a health check that can never pass, it fails instead of hanging - after about three seconds
 here, as soon as the check has failed enough times:
 
-```console
+```console runnable
 $ docker compose up -d --wait; echo "exit: $?"
 container it-api-1 is unhealthy
 exit: 1
@@ -184,7 +184,7 @@ unhealthy FailingStreak=2
 Now the case the quiz below asks about. The same api with its `healthcheck` **removed**, and a
 server that takes five seconds to bind its port:
 
-```console
+```console runnable
 $ docker compose up -d --wait; echo "exit: $?"
 exit: 0
 $ docker compose exec api wget -qO- -T 2 http://localhost:8080 >/dev/null; echo "exit: $?"
@@ -198,7 +198,7 @@ a process that has not finished starting already is - so the step passes and the
 
 Jobs that share a self-hosted runner's Docker also share its container names and ports. `docker compose -p ci-${{ github.run_id }}`, or `COMPOSE_PROJECT_NAME` in the job's `env`, gives each run its own project, and publishing no ports keeps them from colliding: the tests reach the api over the project's network. Two runs of the same stack, at the same time, on one daemon:
 
-```console
+```console runnable
 $ docker compose -p ci-101 up -d --wait; echo "exit=$?"
 exit=0
 $ docker compose -p ci-102 up -d --wait; echo "exit=$?"
@@ -248,7 +248,7 @@ def test_health():
 
 That test as written has the same hole as `--wait` without a health check, and it fails the same way:
 
-```console
+```console runnable
 $ python3 -m pytest -q t_naive.py
 E               ConnectionRefusedError: [Errno 111] Connection refused
 ```
@@ -263,7 +263,7 @@ with DockerContainer("lab/web:ci").with_exposed_ports(8080) as web:
     host, port = web.get_container_host_ip(), web.get_exposed_port(8080)
 ```
 
-```console
+```console runnable
 $ python3 -m pytest -q -s t_wait.py
 reaching it at 172.17.0.1:32778
 1 passed, 1 warning in 1.58s
@@ -300,7 +300,7 @@ testcontainers.CleanupContainer(t, ctr)
 
 A test that crashes, or a runner that cancels a job, never reaches the code that removes its containers. So the first time a test process starts a container, Testcontainers also starts **Ryuk**, `testcontainers/ryuk`, which holds a connection to the test process and labels what it should reap. When that connection closes, for any reason, Ryuk waits a few seconds and removes every container, network and volume with the session's label, then exits.
 
-```console
+```console runnable
 $ docker ps --format '{{.Image}}  {{.Ports}}'
 lab/web:ci  0.0.0.0:32783->8080/tcp, [::]:32783->8080/tcp
 testcontainers/ryuk:0.8.1  0.0.0.0:32782->8080/tcp, [::]:32782->8080/tcp
@@ -313,7 +313,7 @@ with `ryuk:0.8.1`.
 
 What it reaps by is labels, which every container the session creates carries:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Labels}}' <the test's container>
 org.testcontainers=true
 org.testcontainers.lang=python
@@ -327,7 +327,7 @@ processes on one runner do not reap each other's containers.
 The claim worth testing is the hard case - not a test that fails, but a process that never gets to
 run any cleanup code at all. Start a container, then `kill -9` the Python process:
 
-```console
+```console runnable
 $ docker ps --format '{{.Image}}'          # while the test process lives
 lab/web:ci
 testcontainers/ryuk:0.8.1
@@ -343,7 +343,7 @@ all Ryuk needs.
 
 Ryuk mounts the Docker socket, and some CI systems forbid that or run without a privileged container. `TESTCONTAINERS_RYUK_DISABLED=true` turns it off, and then it really is absent:
 
-```console
+```console runnable
 $ TESTCONTAINERS_RYUK_DISABLED=true python3 ryuk.py
 $ docker ps --format '{{.Image}}'
 lab/web:ci

@@ -44,7 +44,7 @@ resources:
 
 "When you use a bind mount, a file or directory on the host machine is mounted from the host into a container. By contrast, when you use a volume, a new directory is created within Docker's storage directory on the host machine" (from the docs, *Bind mounts*). There is no copy: the container sees the host's directory itself. The docs' example, with `alpine` and a `sleep` instead of nginx, run from a folder `source` with a build output folder `target`:
 
-```console
+```console runnable
 $ docker run -d --name devtest --mount type=bind,source="$(pwd)"/target,target=/app alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{json .Mounts}}' devtest | jq
 [
   {
@@ -67,7 +67,7 @@ $ docker run -d --name devtest --mount type=bind,source="$(pwd)"/target,target=/
 
 There is no `Name` and no `Driver`: no volume is involved. Both sides see the same files, live:
 
-```console
+```console runnable
 $ echo 'from the host' > target/new.txt; docker exec devtest ls /app; docker exec devtest sh -c 'echo from the container > /app/back.txt'; ls -ln target
 index.html
 new.txt
@@ -82,7 +82,7 @@ total 12
 
 From inside, the mount is one line of `/proc/self/mountinfo`:
 
-```console
+```console runnable
 $ docker exec devtest grep ' /app ' /proc/self/mountinfo | cut -d' ' -f4- | cut -c1-90
 /root/lab/b/source/target /app rw,relatime - overlay overlay rw,lowerdir=/var/lib/desktop-
 ```
@@ -96,7 +96,7 @@ $ docker exec devtest grep ' /app ' /proc/self/mountinfo | cut -d' ' -f4- | cut 
 
 The docs list three uses: "Sharing source code or build artifacts between a development environment on the Docker host and a container", files a container generates that should land "onto the host's filesystem", and "Sharing configuration files from the host machine to containers. This is how Docker provides DNS resolution to containers by default, by mounting `/etc/resolv.conf` from the host machine into each container." Docker's own bind mounts:
 
-```console
+```console runnable
 $ docker exec devtest grep -E ' /etc/(resolv.conf|hostname|hosts) ' /proc/self/mountinfo | cut -d' ' -f4,5 | sed 's|/docker/volumes/[^ ]*/_data/containers/|.../containers/|'
 .../containers/9d1ffe6bfeedd66107df1c6ff743e47dc5fc79f3010d6e713e7f4dab8cef1b5b/hostname /etc/hostname
 .../containers/9d1ffe6bfeedd66107df1c6ff743e47dc5fc79f3010d6e713e7f4dab8cef1b5b/hosts /etc/hosts
@@ -127,7 +127,7 @@ The keys of `--mount type=bind` (from the docs):
 
 The options of `-v`, in its third field, separated by commas: `ro` or `readonly` (and `rw`), `z` or `Z`, and one propagation mode. `-v` decides between a volume and a bind mount by the first field:
 
-```console
+```console runnable
 $ docker run --rm -v ./target:/app alpine:3.22 ls /app; docker run --rm --mount type=bind,src=./target,dst=/app alpine:3.22 ls /app; docker run --rm --mount type=bind,src=target,dst=/app alpine:3.22 ls /app
 back.txt
 index.html
@@ -144,7 +144,7 @@ Run 'docker run --help' for more information
 - **`--mount src=./target`**: the same.
 - **`--mount src=target`**: **`mount path must be absolute`**. The docs say the source "can be an absolute or relative path", and the CLI resolves it only when it starts with `.` or `/`.
 
-```console
+```console runnable
 $ docker run --rm -v target:/app alpine:3.22 ls -A /app; docker volume ls
 DRIVER    VOLUME NAME
 local     target
@@ -156,14 +156,14 @@ local     target
 
 "If you use `--volume` to bind-mount a file or directory that does not yet exist on the Docker host, Docker automatically creates the directory on the host for you. It's always created as a directory" (from the docs).
 
-```console
+```console runnable
 $ docker run --rm -v /root/lab/b/nope:/x alpine:3.22 true; ls -ld /root/lab/b/nope
 drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /root/lab/b/nope
 ```
 
 `nope` didn't exist. The daemon created it, owned by root, mode `755`. `--mount` refuses, unless asked:
 
-```console
+```console runnable
 $ docker run --rm --mount type=bind,src=/root/lab/b/nope2,dst=/x alpine:3.22 true; docker run --rm --mount type=bind,src=/root/lab/b/nope2,dst=/x,bind-create-src alpine:3.22 true; ls -ld /root/lab/b/nope2
 docker: Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /root/lab/b/nope2
 
@@ -212,7 +212,7 @@ The check, in the parser of `--mount` (from the source, `daemon/volume/mounts/li
 
 "It's always created as a directory." A missing **file**:
 
-```console
+```console runnable
 $ docker run --rm -v /root/lab/b/app.conf:/etc/app.conf alpine:3.22 ls -ld /etc/app.conf; ls -ld /root/lab/b/app.conf
 drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /etc/app.conf
 drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /root/lab/b/app.conf
@@ -239,7 +239,7 @@ explain: "`-v` creates missing host paths as directories. `--mount` fails with a
 
 "Bind mounts have write access to files on the host by default. One side effect of using bind mounts is that you can change the host filesystem via processes running in a container, including creating, modifying, or deleting important system files or directories" (from the docs).
 
-```console
+```console runnable
 $ docker create --name rotest -v "$(pwd)"/target:/app:ro alpine:3.22 >/dev/null; docker create --name rotest2 --mount type=bind,src="$(pwd)"/target,dst=/app,readonly alpine:3.22 >/dev/null; docker inspect -f '{{.Name}} {{range .Mounts}}Mode={{.Mode}} RW={{.RW}} Propagation={{.Propagation}}{{end}}' rotest rotest2
 /rotest Mode=ro RW=false Propagation=rprivate
 /rotest2 Mode= RW=false Propagation=rprivate
@@ -247,7 +247,7 @@ $ docker create --name rotest -v "$(pwd)"/target:/app:ro alpine:3.22 >/dev/null;
 
 Both read-only: **`RW=false`**. `-v …:ro` also records **`Mode=ro`**; `--mount …,readonly` leaves `Mode` empty, so check `RW`, not `Mode`.
 
-```console
+```console runnable
 $ docker run --rm -v "$(pwd)"/target:/app:ro alpine:3.22 sh -c 'cat /app/index.html; rm /app/index.html'; echo "exit $?"
 v1
 rm: can't remove '/app/index.html': Read-only file system
@@ -260,7 +260,7 @@ The container reads the file and can't remove it: **`Read-only file system`**, e
 
 "If you bind mount file or directory into a directory in the container in which files or directories exist, the pre-existing files are obscured by the mount" (from the docs). The docs' extreme example mounts a host directory over `/usr`. Over `/bin` of `alpine`, where the shell lives:
 
-```console
+```console runnable
 $ docker run --name broken -v /root/lab/b/empty:/bin alpine:3.22 sh; echo "exit $?"; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' broken
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "sh": executable file not found in $PATH
 
@@ -293,12 +293,12 @@ explain: Bind mounts always show the host's contents.
 
 A single file can be bind-mounted too. A config file, read-only:
 
-```bash
+```bash runnable
 echo 'port=1' > /root/lab/b/cfg.conf
 docker run -d --name cfg -v /root/lab/b/cfg.conf:/etc/cfg.conf:ro alpine:3.22 sleep 1d
 ```
 
-```console
+```console runnable
 $ echo 'debug=0' >> /root/lab/b/cfg.conf; docker exec cfg cat /etc/cfg.conf
 port=1
 debug=0
@@ -306,7 +306,7 @@ debug=0
 
 An append on the host shows up in the container. Now edit it the way `sed -i` and most editors do, by writing a new file and renaming it over the old one:
 
-```console
+```console runnable
 $ ls -i /root/lab/b/cfg.conf; sed -i 's/port=1/port=3/' /root/lab/b/cfg.conf; ls -i /root/lab/b/cfg.conf; cat /root/lab/b/cfg.conf; docker exec cfg cat /etc/cfg.conf
   13911 /root/lab/b/cfg.conf
   13936 /root/lab/b/cfg.conf
@@ -319,7 +319,7 @@ debug=0
 - **`13911`, then `13936`**: `ls -i` prints the inode number. After `sed -i`, the name points to a new inode.
 - **The container still reads `port=1`**: the mount holds the **old inode**, which no longer has a name on the host.
 
-```console
+```console runnable
 $ docker restart -t 0 cfg >/dev/null; docker exec cfg cat /etc/cfg.conf
 port=3
 debug=0
@@ -331,7 +331,7 @@ A restart mounts the file again, and the container sees `port=3`. Bind-mount the
 
 "Bind mounts are created to the Docker daemon host, not the client. If you're using a remote Docker daemon, you can't create a bind mount to access files on the client machine in a container" (from the docs). A client in a container, with the daemon's socket:
 
-```console
+```console runnable
 $ docker run --rm -v /usr/local/bin/docker:/usr/local/bin/docker:ro -v /var/run/docker.sock:/var/run/docker.sock alpine:3.22 sh -c 'mkdir /clientdir && echo on the client > /clientdir/f && ls /clientdir && docker run --rm -v /clientdir:/x alpine:3.22 ls -la /x'; ls -ld /clientdir
 f
 total 8
@@ -352,14 +352,14 @@ drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /clientdir
 
 "When you bind mount a path that itself contains mounts, those submounts are also included in the bind mount by default. This behavior is configurable, using the `bind-recursive` option for `--mount`" (from the docs). A host directory `tree` with a tmpfs mounted at `tree/inner`:
 
-```console
+```console runnable
 $ grep subtmp /proc/self/mountinfo | cut -d' ' -f5,6,9
 /root/lab/b/tree/inner rw,relatime tmpfs
 ```
 
 Six containers mount `tree` at `/t`, five of them read-only:
 
-```bash
+```bash runnable
 docker run -d --name r-v -v /root/lab/b/tree:/t:ro alpine:3.22 sleep 1d
 docker run -d --name r-enabled --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=enabled alpine:3.22 sleep 1d
 docker run -d --name r-disabled --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=disabled alpine:3.22 sleep 1d
@@ -368,7 +368,7 @@ docker run -d --name r-readonly --mount type=bind,src=/root/lab/b/tree,dst=/t,ro
 docker run -d --name r-rw --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=disabled alpine:3.22 sleep 1d
 ```
 
-```console
+```console runnable
 $ for c in r-v r-enabled r-disabled r-writable r-readonly r-rw; do printf '%-11s ' $c; docker exec $c sh -c 'touch /t/inner/w 2>/dev/null && echo -n "inner writable  " || echo -n "inner read-only "; grep -q " /t/inner " /proc/self/mountinfo && echo submount || echo "no submount"'; done
 r-v         inner read-only submount
 r-enabled   inner read-only submount
@@ -386,7 +386,7 @@ r-rw        inner writable  no submount
 
 The options Docker hands runc:
 
-```console
+```console runnable
 $ for c in r-v r-enabled r-writable r-disabled; do C=$(docker inspect -f '{{.Id}}' $c); echo "$c $(jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json)"; done
 r-v ["rbind","rro","rprivate"]
 r-enabled ["rbind","rro","rprivate"]
@@ -433,7 +433,7 @@ From the source, `daemon/oci_linux.go`:
 
 `supportsRecursivelyReadOnly` checks the kernel and the runtime. With `enabled`, an old kernel gives `ro`, silently; with `readonly`, it is an error. `docker inspect` records the choice in **`BindOptions`**:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .HostConfig.Mounts}}' r-writable | jq -c '.[0].BindOptions'; docker inspect -f '{{json .HostConfig.Mounts}}' r-disabled | jq -c '.[0].BindOptions'
 {"ReadOnlyNonRecursive":true}
 {"NonRecursive":true}
@@ -441,7 +441,7 @@ $ docker inspect -f '{{json .HostConfig.Mounts}}' r-writable | jq -c '.[0].BindO
 
 `ReadOnlyNonRecursive` for `writable`, `NonRecursive` for `disabled`. And `readonly`:
 
-```console
+```console runnable
 $ docker exec r-readonly sh -c 'touch /t/inner/w'; C=$(docker inspect -f '{{.Id}}' r-readonly); jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; docker inspect -f '{{json .HostConfig.Mounts}}' r-readonly | jq -c '.[0].BindOptions'
 touch: /t/inner/w: Read-only file system
 ["rbind","rro","rprivate"]
@@ -450,7 +450,7 @@ touch: /t/inner/w: Read-only file system
 
 **`ReadOnlyForceRecursive`**, `rro`, and the write fails. The CLI checks the combination:
 
-```console
+```console runnable
 $ docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=readonly alpine:3.22 true
 invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'bind-propagation=rprivate' to be specified in conjunction
 
@@ -461,7 +461,7 @@ Run 'docker run --help' for more information
 
 `bind-recursive=readonly` needs **`bind-propagation=rprivate`** as well, which the docs don't mention.
 
-```console
+```console runnable
 $ docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly alpine:3.22 true; docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-nonrecursive alpine:3.22 sh -c 'grep -c " /t/inner " /proc/self/mountinfo'
 invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'readonly' to be specified in conjunction
 
@@ -480,7 +480,7 @@ Run 'docker run --help' for more information
 
 What `r-rw` wrote went under the host's submount:
 
-```console
+```console runnable
 $ docker exec r-rw sh -c 'echo under the mount > /t/inner/hidden.txt'; ls /root/lab/b/tree/inner; umount /root/lab/b/tree/inner; ls /root/lab/b/tree/inner
 hidden.txt
 ```
@@ -500,14 +500,14 @@ hidden.txt
 
 (from the docs). On node1 it does. Three containers mount the same host directory:
 
-```bash
+```bash runnable
 H=/root/lab/b/host
 docker run -d --name pdefault -v $H:/data alpine:3.22 sleep 1d
 docker run -d --name pslave -v $H:/data:rslave alpine:3.22 sleep 1d
 docker run -d --name pshared --privileged --mount type=bind,src=$H,dst=/data,bind-propagation=rshared alpine:3.22 sleep 1d
 ```
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}} Mode={{range .Mounts}}{{.Mode}} Propagation={{.Propagation}}{{end}}' pdefault pslave pshared
 /pdefault Mode= Propagation=rprivate
 /pslave Mode=rslave Propagation=rslave
@@ -516,7 +516,7 @@ $ docker inspect -f '{{.Name}} Mode={{range .Mounts}}{{.Mode}} Propagation={{.Pr
 
 `-v …:rslave` puts the mode in **`Mode`** and **`Propagation`**; `--mount` only in `Propagation`.
 
-```console
+```console runnable
 $ C=$(docker inspect -f '{{.Id}}' pdefault); jq -c '.mounts[] | select(.destination=="/data")' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; jq -r .linux.rootfsPropagation /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json
 {"destination":"/data","type":"bind","source":"/root/lab/b/host","options":["rbind","rprivate"]}
 null
@@ -524,7 +524,7 @@ null
 
 **`["rbind","rprivate"]`** for the default, and `rootfsPropagation` unset.
 
-```console
+```console runnable
 $ C=$(docker inspect -f '{{.Id}}' pshared); jq -c '.mounts[] | select(.destination=="/data")' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; jq -r .linux.rootfsPropagation /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json
 {"destination":"/data","type":"bind","source":"/root/lab/b/host","options":["rbind","rshared"]}
 shared
@@ -552,7 +552,7 @@ shared
 
 A mount made on the host, under the source:
 
-```console
+```console runnable
 $ mount -t tmpfs -o size=1m labtmp /root/lab/b/host/sub && echo 'on the host tmpfs' > /root/lab/b/host/sub/note; for c in pdefault pslave pshared; do echo "$c: $(docker exec $c cat /data/sub/note 2>&1)"; done
 pdefault: cat: can't open '/data/sub/note': No such file or directory
 pslave: on the host tmpfs
@@ -564,7 +564,7 @@ pshared: on the host tmpfs
 
 A mount made in `pshared`, which has `CAP_SYS_ADMIN` from `--privileged`:
 
-```console
+```console runnable
 $ docker exec pshared sh -c 'mount -t tmpfs -o size=1m ctrtmp /data/fromctr && echo from the container > /data/fromctr/x'; grep ctrtmp /proc/self/mountinfo | cut -d' ' -f5,7-; cat /root/lab/b/host/fromctr/x; for c in pdefault pslave; do echo "$c: $(docker exec $c cat /data/fromctr/x 2>&1)"; done
 /root/lab/b/host/fromctr shared:33 - tmpfs ctrtmp rw,size=1024k
 from the container
@@ -576,7 +576,7 @@ pslave: from the container
 - **`pslave`** sees it too: it went from the container to the host, then from the host to the slave.
 - **`pdefault`**: no.
 
-```console
+```console runnable
 $ docker exec pslave sh -c 'mount -t tmpfs none /data/fromctr' ; echo "exit $?"
 mount: permission denied (are you root?)
 exit 1
@@ -586,7 +586,7 @@ exit 1
 
 The docs' examples:
 
-```console
+```console runnable
 $ docker run --rm --mount type=bind,src=.,dst=/project,ro,bind-propagation=rshared alpine:3.22 sh -c 'ls /project; grep " /project " /proc/self/mountinfo | cut -d" " -f5-7'
 readme
 /project ro,relatime shared:9
@@ -596,7 +596,7 @@ readme
 
 Both work, on node1, with `.` as the source. The docs' other example mounts `target` at `/app` and again at `/app2` with `ro,rslave`, then says: "Now if you create `/app/foo/`, `/app2/foo/` also exists." That is true for any two mounts of the same directory, as the first section showed; propagation is about **mounts** created under them.
 
-```console
+```console runnable
 $ docker run --rm --mount type=bind,src=/root/lab/b/proj,dst=/p,bind-propagation=rshared,ro alpine:3.22 true; docker run --rm -v /root/lab/b/proj:/p:shared,rslave alpine:3.22 true
 docker: Error response from daemon: invalid mode: shared,rslave
 
@@ -632,7 +632,7 @@ pattern: '^docker (container )?run -d -v /media:/media:(rslave|slave|rshared) al
 
 A bind mount from Docker's own directory is treated apart:
 
-```console
+```console runnable
 $ docker run -d --name inroot -v /var/lib/docker/volumes:/vols:ro alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{range .Mounts}}{{.Source}} Propagation={{.Propagation}}{{end}}' inroot; docker run --rm --mount type=bind,src=/var/lib/docker/volumes,dst=/vols,bind-propagation=rprivate alpine:3.22 true
 /var/lib/docker/volumes Propagation=rslave
 docker: Error response from daemon: invalid mount config: must use either propagation mode "rslave" or "rshared" when mount source is within the daemon root, daemon root: "/var/lib/docker", bind mount source: "/var/lib/docker/volumes", propagation: "rprivate"
@@ -703,7 +703,7 @@ The comment says why: a private copy of a mount from the daemon's root would hol
 
 (from the docs). node1 has no SELinux:
 
-```console
+```console runnable
 $ docker run --rm -v /root/lab/b/proj:/p:z alpine:3.22 true && docker create --name zz -v /root/lab/b/proj:/p:Z alpine:3.22 >/dev/null && docker inspect -f '{{range .Mounts}}Mode={{.Mode}}{{end}}' zz; docker run --rm --mount type=bind,src=/root/lab/b/proj,dst=/p,z alpine:3.22 true
 Mode=Z
 invalid argument "type=bind,src=/root/lab/b/proj,dst=/p,z" for "--mount" flag: invalid field 'z' must be a key=value pair
@@ -720,7 +720,7 @@ Run 'docker run --help' for more information
 
 The short syntax is `-v`'s; the long syntax has `--mount`'s keys and a `bind` block:
 
-```console
+```console runnable
 $ cat compose.yaml; ls
 services:
   frontend:
@@ -748,7 +748,7 @@ compose.yaml
 
 Neither `static` nor `src` exists yet.
 
-```console
+```console runnable
 $ docker compose config | sed -n '/volumes:/,$p'
     volumes:
       - type: bind
@@ -771,7 +771,7 @@ networks:
 
 `docker compose config` turns every mount into the long syntax, with absolute paths. **`create_host_path: true`** is gone: it is the default.
 
-```console
+```console runnable
 $ docker compose --progress quiet up -d; ls; docker inspect -f '{{range .Mounts}}{{.Source}} -> {{.Destination}} RW={{.RW}} Propagation={{.Propagation}}{{println}}{{end}}' app-frontend-1
 app.conf
 compose.yaml
@@ -787,7 +787,7 @@ static
 
 A long-syntax bind with a missing source, no `bind` block:
 
-```console
+```console runnable
 $ docker compose --progress quiet up -d; echo "exit $?"; ls
 exit 0
 app.conf
@@ -799,7 +799,7 @@ static
 
 Exit 0, and **`missing`** was created. The Compose reference: "`create_host_path`: Creates a directory at the source path on host if there is nothing present. Defaults to `true`." Unlike `--mount`, a long-syntax bind in Compose creates the source unless told not to:
 
-```console
+```console runnable
 $ cat compose.yaml; docker compose config | sed -n '/volumes:/,/networks:/p'
 services:
   frontend:
@@ -822,7 +822,7 @@ services:
 networks:
 ```
 
-```console
+```console runnable
 $ docker compose --progress quiet up -d; echo "exit $?"; ls
 Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /root/lab/b/app/absent
 exit 1

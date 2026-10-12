@@ -75,7 +75,7 @@ The lab has no subscription and signs in to nothing. So this lesson works like t
 
 The node doesn't have `sbx`. The lab adds it in a small image. The CLI stays in an unprivileged container with no network, so nothing it does reaches your machine or Docker's servers. These commands build the image. They're also the setup of this lesson's tasks, so you can skip this if a task has already run:
 
-```console
+```console runnable
 $ docker image inspect lab/sbx:0.46.0 >/dev/null 2>&1 || {
   d=$(mktemp -d) && cd "$d" &&
   case $(uname -m) in aarch64) a=arm64 s=b20da2e5e2ba7a67151a19821960c657c08d8fa8dcfdf5e9751f284d6e55ffa8 ;; *) a=amd64 s=edd86e2f21559e190723fd884c3a1dced161a555afdff85c5921ed45e7d6d56e ;; esac &&
@@ -101,7 +101,7 @@ Line by line:
 
 Now give yourself an `sbx` command that runs the image:
 
-```console
+```console runnable
 $ sbx() { docker run --rm -i --network none -v "$PWD":/w -w /w lab/sbx:0.46.0 sbx "$@"; }
 $ sbx version
 sbx version: v0.46.0 991967dc90ce0d9a440cd1df1bdf3e395c5a2693
@@ -125,7 +125,7 @@ Flags:
 
 `sbx --cloud --help` lists the commands that work in cloud mode. Compare it with `sbx --help`:
 
-```console
+```console runnable
 $ sbx --cloud --help
 …
 Sandbox Commands:
@@ -160,7 +160,7 @@ Experimental Commands:
 
 Four commands in `sbx --help` are missing here: `prune`, `daemon`, `settings` and `skills`. Those only make sense on your machine. `prune` explains itself when you try:
 
-```console
+```console runnable
 $ sbx --cloud prune
 error: 'sbx prune' is not yet supported in --cloud mode; see help for the current set of cloud-supported verbs
   try: sbx --cloud --help
@@ -168,7 +168,7 @@ error: 'sbx prune' is not yet supported in --cloud mode; see help for the curren
 
 It works the other way too. Three commands exist only for the cloud, and they say so without `--cloud`:
 
-```console
+```console runnable
 $ sbx volume ls
 error: volume commands require --cloud; volumes are a cloud-only feature
   try: sbx --cloud volume --help
@@ -196,7 +196,7 @@ A cloud sandbox also can't see your machine at all: "A cloud sandbox has no path
 
 "The CLI rejects local-only flags used with `--cloud` instead of ignoring them." (from the docs) Each error says why:
 
-```console
+```console runnable
 $ sbx --cloud run --clone shell
 error: --clone is not supported with --cloud; the in-container git clone depends on the local git daemon and a host repository to clone from; cloud has no host filesystem (repo provisioning for cloud sandboxes is not yet supported)
   try: sbx --cloud run --help
@@ -213,7 +213,7 @@ error: workspace paths are not supported in --cloud mode (workspaces don't apply
 
 `sbx --cloud run claude .` is refused too. With `run`, the words after the agent would be the agent's own arguments, so the error suggests `--`:
 
-```console
+```console runnable
 $ sbx --cloud run claude .
 error: trailing positional arguments are not supported in --cloud mode (workspaces don't apply); pass agent args after `--`, e.g.
   try: sbx --cloud run claude -- .
@@ -262,14 +262,14 @@ Before any cloud command, you need a Docker account with an active Docker Agenti
 
 Then sign in with the account you subscribed with, and check:
 
-```console
+```console runnable
 $ sbx login
 $ sbx --cloud diagnose
 ```
 
 Without a sign-in, every command that needs the service stops at the same place:
 
-```console
+```console runnable
 $ sbx --cloud ls
 error: Not authenticated to Docker
   try: sbx login
@@ -277,7 +277,7 @@ error: Not authenticated to Docker
 
 `diagnose` shows what's missing. Here it is in the lab, with no network and no sign-in:
 
-```console
+```console runnable
 $ sbx --cloud diagnose
 
 sbx diagnose
@@ -310,7 +310,7 @@ The docs say what to do when entitlement fails: "If the check reports that your 
 
 `--json` gives the same checks for a script. `status` is `pass`, `warn`, `fail` or `skip`:
 
-```console
+```console runnable
 $ sbx --cloud diagnose --json
 {
   "version": "1.0",
@@ -368,7 +368,7 @@ That run came from a container with a network and `sbx` in `/opt/sbx`, so the ve
 
 This is the docs' walkthrough. It creates a Claude Code sandbox that can reach GitHub, clones a public repository inside it, runs the agent, copies a file back and removes the sandbox:
 
-```console
+```console runnable
 $ sbx --cloud secret set anthropic
 $ sbx --cloud create --name cloud-project --allow-network github.com:443 claude
 $ sbx --cloud exec cloud-project git clone \
@@ -412,7 +412,7 @@ The agents are subcommands, the same eight as for local sandboxes: `claude`, `co
 
 `--name` has stricter rules in the cloud. From the help: "Name for the cloud sandbox: at least two characters, starting with a letter or number, letters, numbers and hyphens only (no periods)". The CLI checks each rule before it needs an account:
 
-```console
+```console runnable
 $ sbx --cloud create --name a.b shell
 error: --name "a.b": invalid sandbox name: cloud sandbox names cannot contain periods
   try: sbx --cloud create --help
@@ -442,7 +442,7 @@ error: --name "x": invalid sandbox name: name must be at least 2 characters
 
 You choose one with `--cpus` and `--memory`:
 
-```console
+```console runnable
 $ sbx --cloud create --name cloud-project --cpus 4 --memory 8g claude
 ```
 
@@ -530,7 +530,7 @@ You set two things at creation:
 
 For example:
 
-```console
+```console runnable
 $ sbx --cloud create --name cloud-project --ttl 2h --on-timeout delete claude
 ```
 
@@ -546,7 +546,7 @@ Without `--on-timeout`, the server picks `stop` when the sandbox can be stopped 
 
 `--ttl 0` doesn't mean "never expire". The CLI refuses it:
 
-```console
+```console runnable
 $ sbx --cloud create --ttl 0 shell
 error: --ttl must be a positive duration (e.g. 30m, 2h), got 0s; omit it for the server default
   try: sbx --cloud create --help
@@ -554,7 +554,7 @@ error: --ttl must be a positive duration (e.g. 30m, 2h), got 0s; omit it for the
 
 ### Check and extend: `sbx --cloud ttl`
 
-```console
+```console runnable
 $ sbx --cloud ttl cloud-project
 $ sbx --cloud ttl +30m cloud-project
 ```
@@ -580,7 +580,7 @@ Three rules come out of that:
 - You can only **extend**, never shorten.
 - The duration needs a **`+`**. Without one, the CLI stops you:
 
-```console
+```console runnable
 $ sbx --cloud ttl 30m cloud-project
 error: first argument must be a duration prefixed with '+' (got "30m")
   try: sbx --cloud ttl --help
@@ -607,7 +607,7 @@ explain: "A TTL always ends in an action, the server's default when you don't ch
 
 ### List: `ls`
 
-```console
+```console runnable
 $ sbx --cloud ls
 ```
 
@@ -615,7 +615,7 @@ Cloud sandboxes are listed apart from local ones. The flags are the local ones: 
 
 ### Run commands: `exec`
 
-```console
+```console runnable
 $ sbx --cloud exec cloud-project pwd
 $ sbx --cloud exec -it cloud-project bash
 ```
@@ -633,7 +633,7 @@ are not supported with --cloud and are rejected rather than silently ignored.
 
 Each one has its own error:
 
-```console
+```console runnable
 $ sbx --cloud exec -d cloud-project ls
 error: --detach is not supported for exec; omit -d to run the command in the foreground
   try: sbx exec --help
@@ -651,7 +651,7 @@ The flags that remain: `-e`/`--env` and `--env-file` for variables, `-w`/`--work
 
 ### Copy files: `cp`
 
-```console
+```console runnable
 $ sbx --cloud cp ./src cloud-project:/home/agent/workspace/src
 $ sbx --cloud cp cloud-project:/home/agent/workspace/result.json ./result.json
 ```
@@ -660,7 +660,7 @@ $ sbx --cloud cp cloud-project:/home/agent/workspace/result.json ./result.json
 
 One side is `SANDBOX:PATH`, where SANDBOX is a name or `sbx_` ID, and the other is a path on your machine. "Copying between two sandboxes is not supported." (from the help) Without a sandbox on either side:
 
-```console
+```console runnable
 $ sbx --cloud cp a b
 error: one of SRC or DST must reference a sandbox (SANDBOX:PATH)
   try: sbx --cloud cp --help
@@ -672,7 +672,7 @@ The docs add two rules: use **absolute** sandbox paths, and remember that "Copyi
 
 ### SSH: `setup ssh`
 
-```console
+```console runnable
 $ sbx --cloud setup ssh
 SSH configured. Connect with: ssh sbx_<id>@sbx_cloud
 $ ssh sbx_01abc123@sbx_cloud
@@ -680,7 +680,7 @@ $ ssh sbx_01abc123@sbx_cloud
 
 The first command worked in the lab, since it only writes files. The **user** in `ssh USER@HOST` is the sandbox ID, and the host is always `sbx_cloud`. Here's what it wrote:
 
-```console
+```console runnable
 $ ls -la ~/.ssh
 total 16
 drwx------ 3 root root 4096 Sep 29 06:58 .
@@ -711,7 +711,7 @@ Your own `~/.ssh/config` gets one line, `Include ~/.ssh/sandboxes/config`. Every
 - **`HostName sbx_gateway`** and **`HostKeyAlias sbx_gateway`**. Every connection goes to one gateway, not to a sandbox's own address. The host key is saved and checked under that name, in its own **`UserKnownHostsFile`**, so it doesn't mix with your other known hosts.
 - **`ProxyCommand "/usr/local/bin/sbx" --cloud ssh-connect '%r' %h %p`** is how the connection gets there. SSH runs this command instead of opening a TCP connection, and talks through its standard input and output. The path is wherever `sbx` was when you ran `setup ssh`. The helper's help explains what it does:
 
-```console
+```console runnable
 $ sbx --cloud ssh-connect --help
 Internal ProxyCommand helper: mint a cert if needed and pipe to the gateway
 
@@ -730,7 +730,7 @@ Flags:
 
 The help of `setup ssh` describes the **local** flow: "Write a generated SSH config + known_hosts and include it from ~/.ssh/config so "ssh <name>.sbx" connects with no prompts." (from the help) With `--cloud`, the command wrote the `sbx_cloud` block above instead. The local flow needs the daemon's SSH endpoint turned on, and the lab doesn't have it:
 
-```console
+```console runnable
 $ sbx setup ssh
 error: the sandboxd SSH endpoint is disabled; restart sandboxd after enabling it
   try: sbx settings set feature.ssh true && sbx daemon stop && sbx daemon start
@@ -738,7 +738,7 @@ error: the sandboxd SSH endpoint is disabled; restart sandboxd after enabling it
 
 There's no cloud `remove`. The subcommand's help reads "Remove SSH client config for the current local app instance", and with `--cloud` it refuses:
 
-```console
+```console runnable
 $ sbx --cloud setup ssh remove
 error: ssh config removal applies to local setup only; omit --cloud
   try: sbx setup ssh remove --help
@@ -748,7 +748,7 @@ To undo the cloud setup, delete the block between the markers in `~/.ssh/sandbox
 
 ### Public ports: `ports`
 
-```console
+```console runnable
 $ sbx --cloud ports cloud-project --publish 8080
 $ sbx --cloud ports cloud-project
 $ sbx --cloud ports cloud-project --unpublish 8080
@@ -772,7 +772,7 @@ So `8080` and `8080/tcp` work, and `53/udp` or `127.0.0.1:8080:8080` don't. The 
 
 ### Stop
 
-```console
+```console runnable
 $ sbx --cloud stop cloud-project
 ```
 
@@ -796,7 +796,7 @@ Two cases where stop doesn't work:
 
 Any of these starts a stopped sandbox again, with the same ID:
 
-```console
+```console runnable
 $ sbx --cloud attach cloud-project
 $ sbx --cloud run --name cloud-project claude
 $ sbx --cloud run --detached --name cloud-project claude
@@ -808,7 +808,7 @@ Or run the agent without `--name` and pick the sandbox from the prompt. `exec` a
 
 ### Remove
 
-```console
+```console runnable
 $ sbx --cloud rm cloud-project
 $ sbx --cloud rm --force cloud-project cloud-copy
 ```
@@ -817,7 +817,7 @@ From the help: "With --cloud, deletes the sandbox in Docker Sandboxes Cloud. Thi
 
 `rm` asks first. With no terminal to ask on, it stops before it does anything:
 
-```console
+```console runnable
 $ sbx --cloud rm cloud-project cloud-copy
 error: stdin is not a terminal; use --force to skip confirmation
 ```
@@ -826,7 +826,7 @@ error: stdin is not a terminal; use --force to skip confirmation
 
 `--all` works for local sandboxes and is refused for cloud ones:
 
-```console
+```console runnable
 $ sbx --cloud rm --all
 error: bulk cloud deletion is intentionally disabled; pass sandbox IDs explicitly
   try: sbx --cloud ls
@@ -849,7 +849,7 @@ last sandbox to exit wins — its snapshot overwrites the others.
 
 Create one, then attach it when you create a sandbox:
 
-```console
+```console runnable
 $ sbx --cloud volume create dependency-cache
 $ sbx --cloud create --name cloud-project \
     --volume dependency-cache:/workspace/cache claude
@@ -861,7 +861,7 @@ $ sbx --cloud exec cloud-project sudo chown agent:agent /workspace/cache
 - **`volume create NAME`**. "The volume name must be unique per account; an attempt to create a volume with a name already in use is rejected." (from the help)
 - **`--volume NAME:MOUNTPATH`** attaches it, and you can repeat the flag. The path must be absolute. The CLI checks the format itself:
 
-```console
+```console runnable
 $ sbx --cloud create --volume dependency-cache shell
 error: invalid --volume "dependency-cache": expected NAME:/absolute/path
   try: sbx --cloud create --help
@@ -898,7 +898,7 @@ $ sbx --cloud create --name cloud-copy --template cloud-template
 
 `template save SANDBOX TAG` takes a running sandbox and a name. It's slow, and the CLI says so before it starts:
 
-```console
+```console runnable
 $ sbx --cloud template save cloud-project cloud-template --capture-mode all
 Cloud template snapshot/load can take several minutes and produce multi-GB artifacts.
 See https://docs.docker.com/ai/sandboxes/ for the snapshot/load model.
@@ -921,7 +921,7 @@ The template decides the size, so an agent, `--cpus` and `--memory` don't go wit
 
 ### An image instead of a template
 
-```console
+```console runnable
 $ sbx --cloud create --name tools --image-ref ubuntu:24.04 --cpus 2 --memory 4g
 ```
 
@@ -1004,7 +1004,7 @@ The services and what the cloud store accepts for each:
 
 The CLI has its own list, which it prints when you name a service it doesn't know:
 
-```console
+```console runnable
 $ sbx --cloud secret set nosuchservice
 error: unknown service "nosuchservice"; known services: anthropic, aws, cursor, droid, github, google, groq, mistral, nebius, openai, xai
   try: sbx --cloud secret set --help
@@ -1016,7 +1016,7 @@ That's the table without `openrouter`, which needs a custom secret, plus `aws`, 
 
 `--oauth` runs a browser sign-in and stores the tokens in the cloud. The docs mention OpenAI only. The help of sbx 0.46.0 says more: "With --cloud: openai or anthropic, stored only in the cloud (never the local secrets-engine)". Either way, OAuth is **account-scoped only**:
 
-```console
+```console runnable
 $ sbx --cloud secret set openai --oauth --sandbox cloud-project
 error: --oauth with --cloud is account-scoped only; do not set a sandbox scope
   try: sbx --cloud secret set --help
@@ -1040,7 +1040,7 @@ For scripts, pipe the value in, as locally: `echo "$ANTHROPIC_API_KEY" | sbx --c
 
 Two local features are missing. **Registry credentials** are refused outright:
 
-```console
+```console runnable
 $ sbx --cloud secret set --registry ghcr.io --password-stdin
 error: --registry is not supported with --cloud (local-only feature)
   try: sbx --cloud secret set --help
@@ -1048,7 +1048,7 @@ error: --registry is not supported with --cloud (local-only feature)
 
 **Dynamic sources**, `--ref` and `--command`, aren't supported either: "The cloud secret commands don't support registry credentials or dynamic `--ref` and `--command` resolvers." (from the docs) sbx 0.46.0 doesn't refuse them, though. It asks for a value as if you hadn't passed them:
 
-```console
+```console runnable
 $ echo tok | sbx --cloud secret set github --command "gh auth token"
 Enter secret: error: Not authenticated to Docker
   try: sbx login
@@ -1060,7 +1060,7 @@ So don't rely on them. To resolve a command or a vault reference **once** and up
 
 For an API that isn't a built-in service:
 
-```console
+```console runnable
 $ sbx --cloud secret set-custom --name project-api \
     --host api.example.com --env PROJECT_API_TOKEN
 ```
@@ -1091,7 +1091,7 @@ The flags that shape the header, from the help:
 
 **Hosts** are stricter than locally. "Each `--host` must be an exact DNS name without a scheme, port, or path. Repeat the flag for multiple hosts. IP addresses and wildcards aren't supported." (from the docs) The CLI checks all of that before it needs an account:
 
-```console
+```console runnable
 $ sbx --cloud secret set-custom --name p --host "*.example.com" --env X --token abc
 error: wildcard host "*.example.com" is not supported with --cloud yet; name each exact host with a separate --host
   try: sbx --cloud secret set-custom --help
@@ -1108,7 +1108,7 @@ error: --host "api.example.com:8443" must be a bare host name without scheme, po
 
 A custom name can't be a service name: "A custom secret name can't match a built-in service name." (from the docs)
 
-```console
+```console runnable
 $ sbx --cloud secret set-custom --name anthropic --host api.example.com --token abc
 error: secret name "anthropic" belongs to the managed anthropic integration; choose another --name
   try: sbx --cloud secret set-custom --help
@@ -1118,7 +1118,7 @@ error: secret name "anthropic" belongs to the managed anthropic integration; cho
 
 ### List and remove
 
-```console
+```console runnable
 $ sbx --cloud secret ls
 $ sbx --cloud secret rm github
 $ sbx --cloud secret rm openai --sandbox cloud-project
@@ -1130,7 +1130,7 @@ $ sbx --cloud secret rm --host api.example.com
 
 `ls` shows names and scopes, never values. `rm` takes a service, a custom secret's name, or `--host` for the custom secret that serves a host. It asks first, and `--force` skips the question. Bulk removal is refused, as for sandboxes:
 
-```console
+```console runnable
 $ sbx --cloud secret rm --all
 error: bulk cloud secret deletion is intentionally disabled; remove secrets individually with `sbx --cloud secret rm <service>`
   try: sbx --cloud secret ls
@@ -1168,7 +1168,7 @@ Cloud sandboxes have their own policy store, and it covers the network only. "Lo
 
 ### Set the default: `init`
 
-```console
+```console runnable
 $ sbx --cloud policy init deny-all
 $ sbx --cloud policy init balanced
 $ sbx --cloud policy init deny-all --sandbox cloud-project
@@ -1184,7 +1184,7 @@ The three presets are the local ones:
 
 From the help: "There is no one-time setup: init sets the default mode for the account, or for one sandbox with --sandbox, keeps the existing allow and deny rules, and can be run again." Running `init` again changes the default and **keeps** your rules. To start clean, `reset` first. "A deny-all default still permits destinations allowed by applicable sandbox or agent-kit rules." (from the docs) The CLI checks the name:
 
-```console
+```console runnable
 $ sbx --cloud policy init open
 error: invalid policy "open": must be one of "allow-all", "balanced", or "deny-all"
   try: sbx --cloud policy init --help
@@ -1194,7 +1194,7 @@ The Console, at the end of this lesson, has a preset called **Open** that allows
 
 ### Allow and deny
 
-```console
+```console runnable
 $ sbx --cloud policy allow network api.github.com:443
 $ sbx --cloud policy allow network api.anthropic.com:443 --sandbox cloud-project
 $ sbx --cloud policy deny network example.com
@@ -1204,7 +1204,7 @@ $ sbx --cloud policy deny network example.com
 
 Without `--sandbox`, a rule goes on the account policy. The patterns are the local ones. From the help of `allow network`: "exact domains (example.com), wildcard subdomains (*.example.com), multi-label wildcards (**.example.com), single-character globs (api?.example.com), character classes (api[12].example.com, api[!1].example.com), and optional port suffixes (example.com:443)", plus IPs and CIDR prefixes. A bare `*` is refused:
 
-```console
+```console runnable
 $ sbx --cloud policy allow network '*'
 error: invalid network pattern "*": use "**" to match all hosts, or "*.example.com" for wildcard subdomains
   try: sbx --cloud policy allow network --help
@@ -1212,7 +1212,7 @@ error: invalid network pattern "*": use "**" to match all hosts, or "*.example.c
 
 Three local features don't exist in the cloud: "HTTP method and path restrictions, `--protocol`, and local governance profiles aren't supported." (from the docs)
 
-```console
+```console runnable
 $ sbx --cloud policy allow network registry.npmjs.org:443 --protocol tcp
 error: --protocol is not supported with cloud policy
   try: sbx --cloud policy allow network --help
@@ -1225,7 +1225,7 @@ The second error depends on your local settings. The lab's `sbx` has HTTP rules 
 
 You can also add rules for one sandbox as you create it. `--allow-network` and `--deny-network` can be repeated:
 
-```console
+```console runnable
 $ sbx --cloud create --name cloud-project \
     --allow-network api.github.com:443 \
     --deny-network example.com claude
@@ -1235,7 +1235,7 @@ $ sbx --cloud create --name cloud-project \
 
 ### Inspect and verify
 
-```console
+```console runnable
 $ sbx --cloud policy ls
 $ sbx --cloud policy ls cloud-project
 $ sbx --cloud exec cloud-project curl -I https://api.github.com
@@ -1248,7 +1248,7 @@ The sandbox view of `ls` "shows its policy document, or your account default whe
 
 ### Remove and reset
 
-```console
+```console runnable
 $ sbx --cloud policy rm network --resource api.github.com:443
 $ sbx --cloud policy rm network --sandbox cloud-project --resource api.anthropic.com:443
 $ sbx --cloud policy reset
@@ -1260,13 +1260,13 @@ $ sbx --cloud policy reset
 
 Cloud sandboxes don't use your local MCP servers. "Cloud sandboxes don't use servers registered in the local MCP store with `sbx mcp add`." (from the docs) You connect servers in the Agentic Platform Console, under **MCP**, with the same Docker account, and then load one into a running sandbox:
 
-```console
+```console runnable
 $ sbx --cloud mcp load <server-name> --sandbox cloud-project
 ```
 
 From the help: "There is no local registration: the cloud gateway resolves the server name itself, and the sandbox may be given by name or sbx_ ID. Connected agents see the new server's tools immediately." `--sandbox` is required:
 
-```console
+```console runnable
 $ sbx --cloud mcp load notion
 error: required flag(s) "sandbox" not set
   try: sbx --cloud mcp load --help
@@ -1276,7 +1276,7 @@ To choose servers at creation instead, use `--static-mcp`: "Cloud sandboxes reso
 
 `mcp ls` reads what the gateways report:
 
-```console
+```console runnable
 $ sbx --cloud mcp ls
 $ sbx --cloud mcp ls cloud-project
 ```
@@ -1300,7 +1300,7 @@ sandboxOptions:
   memory: 4g
 ```
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 $ sbx --cloud env run --detached ./cloud.sbxenv.yaml
 $ sbx --cloud env exec ./cloud.sbxenv.yaml -- printenv PROJECT_NAME
@@ -1341,7 +1341,7 @@ sandboxOptions:
 
 Plan it for the cloud, fix what the error names, and plan again. The errors come one at a time, in this order:
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: workspace is not supported by sbx --cloud env; remove 'workspace:' from /w/cloud.sbxenv.yaml: a cloud sandbox cannot mount a host directory, so clone the project inside the sandbox from a kit instead
   try: sbx --cloud env --help
@@ -1349,7 +1349,7 @@ error: workspace is not supported by sbx --cloud env; remove 'workspace:' from /
 
 Remove `workspace:`. The files arrive another way: `sbx --cloud cp`, or a clone inside the sandbox.
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: ports (host bindings) is not supported by sbx --cloud env
   try: sbx --cloud env --help
@@ -1357,7 +1357,7 @@ error: ports (host bindings) is not supported by sbx --cloud env
 
 Remove `ports:`. Publish the port with `sbx --cloud ports` after creation. "Kits can publish TCP ports through cloud endpoints." (from the help)
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: mcp.servers is not supported by sbx --cloud env
   try: sbx --cloud env --help
@@ -1365,7 +1365,7 @@ error: mcp.servers is not supported by sbx --cloud env
 
 Remove `mcp:`. Connect the server in the Console and use `sbx --cloud mcp load`.
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: secrets.github source is not supported by cloud env; use value, or set snapshot: true on ref/command for creation-time resolution
   try: sbx --cloud env --help
@@ -1382,7 +1382,7 @@ secrets:
 
 From the docs: "The command runs on the host after plan approval. The resolved value is stored as a literal secret and doesn't refresh. Recreate the environment to rotate it. Snapshots also work with local environments. A snapshot can't set `refresh` or `noVerify`." A `value:` works too, but then the secret is in the file.
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: --name "web.project": invalid sandbox name: cloud sandbox names cannot contain periods
   try: sbx --cloud env --help
@@ -1390,7 +1390,7 @@ error: --name "web.project": invalid sandbox name: cloud sandbox names cannot co
 
 Rename it to `web-project`.
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: sandboxOptions: 3 vCPU / 6144 MiB is not a billable sandbox shape; use one of: micro (1 vCPU / 2048 MiB), small (2 vCPU / 4096 MiB), medium (4 vCPU / 8192 MiB), large (8 vCPU / 16384 MiB), xl (16 vCPU / 32768 MiB)
   try: sbx --cloud env --help
@@ -1404,7 +1404,7 @@ sandboxOptions:
   memory: 8g
 ```
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: Not authenticated to Docker
   try: sbx login
@@ -1429,7 +1429,7 @@ sandboxOptions:
 
 Three more results from the lab. `cpus: 8` alone passes, because the CLI picks the matching memory. `cpus: 4` with `memory: 4g` fails with `4 vCPU / 4096 MiB is not a billable sandbox shape`. And a snapshot with a refresh fails before any of this:
 
-```console
+```console runnable
 $ sbx --cloud env plan ./cloud.sbxenv.yaml
 error: invalid /w/cloud.sbxenv.yaml: secret "github": snapshot cannot be combined with refresh
   try: sbx --cloud env --help
@@ -1450,7 +1450,7 @@ The rest of the cloud rules come from `sbx --cloud env --help`:
 
 `sbx move` copies a sandbox's filesystem to the other side:
 
-```console
+```console runnable
 $ sbx move local-project --to cloud
 $ sbx move cloud-project --to local --name local-copy
 ```
@@ -1512,7 +1512,7 @@ $ sbx move local-project --to cloud --ttl 2h --on-timeout stop
 
 The CLI checks these before it needs an account:
 
-```console
+```console runnable
 $ sbx move cloud-project --to mars
 error: unknown --to value "mars" (expected 'local' or 'cloud')
   try: sbx move --help

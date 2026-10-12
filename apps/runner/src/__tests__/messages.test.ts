@@ -14,19 +14,16 @@ describe("parseClientMsg", () => {
     expect(p(Buffer.from(j({ t: "reset", id: 6, mode: "hard" })))).toEqual({ t: "reset", id: 6, mode: "hard" })
   })
 
-  it("takes the editor on node 1, and a folder for the editor only", () => {
-    const m = { t: "term.start" as const, term: "editor", node: 1, cols: 80, rows: 24, folder: "/root/lab/minigrep" }
-    expect(p(j(m))).toEqual(m)
-    expect(p(j({ ...m, folder: undefined }))).toEqual({ t: "term.start", term: "editor", node: 1, cols: 80, rows: 24 })
-    for (const bad of [
-      { ...m, node: 2 },
-      { ...m, folder: "lab/minigrep" },
-      { ...m, term: "node1" },
-      { ...m, folder: 5 },
-      { ...m, folder: "/root/lab/\0x" },
-      { ...m, folder: `/${"a".repeat(4096)}` },
-    ])
-      expect(p(j(bad))).toBeNull()
+  it("opens a shell on its own node only, with nothing but its size", () => {
+    expect(p(j({ t: "term.start", term: "editor", node: 1, cols: 80, rows: 24 }))).toBeNull()
+    expect(p(j({ t: "term.start", term: "node1", node: 2, cols: 80, rows: 24 }))).toBeNull()
+    expect(p(j({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24, folder: "/root/lab/a" }))).toEqual({
+      t: "term.start",
+      term: "node1",
+      node: 1,
+      cols: 80,
+      rows: 24,
+    })
   })
 
   it("drops unknown keys", () => {

@@ -51,7 +51,7 @@ resources:
 
 ## Everything about an object
 
-```console
+```console runnable
 $ docker inspect --help
 Usage:  docker inspect [OPTIONS] NAME|ID [NAME|ID...]
 
@@ -77,14 +77,14 @@ Options:
 
 `NAME|ID` can be repeated: one call inspects several objects. A container to inspect, with a published port, an environment variable, two labels and a volume:
 
-```console
+```console runnable
 $ docker run -d --name probe -p 8120:80 -e MODE=test -l tier=web -l com.example.team=shop -v probedata:/data busybox httpd -f -p 80
 38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e
 ```
 
 `busybox httpd -f -p 80` runs BusyBox's web server in the foreground (`-f`) on port 80 (`-p 80`). `-p 8120:80` publishes it on the node's port 8120. The whole document:
 
-```console
+```console runnable
 $ docker inspect probe
 [
     {
@@ -407,7 +407,7 @@ A JSON array, `[` to `]`, with one object per name you gave, indented by four sp
 
 An image:
 
-```console
+```console runnable
 $ docker inspect busybox | jq '.[0] | keys_unsorted'
 [
   "Id",
@@ -426,7 +426,7 @@ $ docker inspect busybox | jq '.[0] | keys_unsorted'
 ]
 ```
 
-```console
+```console runnable
 $ docker inspect busybox | jq '.[0] | del(.RootFS.Layers) | .Config.Env |= .[0:1]'
 {
   "Id": "sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e",
@@ -472,7 +472,7 @@ $ docker inspect busybox | jq '.[0] | del(.RootFS.Layers) | .Config.Env |= .[0:1
 
 `del(.RootFS.Layers)` left out the list of layer digests, and `.Config.Env |= .[0:1]` kept one variable. On the containerd image store, `Id` is the digest of the image index, the same as in `RepoDigests`. `Config` has only what the image sets: `Env` and `Cmd` here. `Size` is in bytes. `Metadata.LastTagTime` is the last time a tag was put on it, `Descriptor` describes the index, and `Identity.Pull` records where it was pulled from. A volume:
 
-```console
+```console runnable
 $ docker volume inspect probedata
 [
     {
@@ -489,7 +489,7 @@ $ docker volume inspect probedata
 
 `Mountpoint` is the folder on the node that holds the data; `Options` and `Labels` are `null` because `docker run -v` created the volume with none (*Named volumes*). A network, with each container's entry cut down to its name:
 
-```console
+```console runnable
 $ docker network inspect bridge | jq '.[0] | .Containers |= map_values(.Name)'
 {
   "Name": "bridge",
@@ -545,7 +545,7 @@ $ docker network inspect bridge | jq '.[0] | .Containers |= map_values(.Name)'
 
 ### Compact JSON
 
-```console
+```console runnable
 $ docker inspect -f json probe | wc -l; docker inspect -f json probe | cut -c1-150
 1
 [{"Id":"38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e","Created":"2026-10-05T00:47:20.722516625Z","Path":"httpd","Args":["-f","-p",
@@ -614,7 +614,7 @@ No format: `json.Indent` with four spaces. `json`: `json.Compact`. Anything else
 
 Four names of four types in one call, with `jq` printing the first three keys of each object:
 
-```console
+```console runnable
 $ docker inspect probe busybox probedata bridge | jq -r '.[] | keys_unsorted[0:3] | join(" ")'
 Id Created Path
 Id RepoTags RepoDigests
@@ -624,14 +624,14 @@ Name Id Created
 
 A container (`Id Created Path`), an image (`Id RepoTags RepoDigests`), a volume (`CreatedAt Driver Labels`) and a network (`Name Id Created`), in the order given, in one array. A name that doesn't exist:
 
-```console
+```console runnable
 $ docker inspect probe nosuch > /root/lab/out.json; echo exit $?; jq length /root/lab/out.json
 error: no such object: nosuch
 exit 1
 1
 ```
 
-```console
+```console runnable
 $ docker inspect nosuch; echo exit $?
 []
 error: no such object: nosuch
@@ -679,7 +679,7 @@ func Inspect(out io.Writer, references []string, tmplStr string, getRef GetRefFu
 
 `errors.Join` puts every error together, and the status is 1 if there was any. A template that can't be parsed fails earlier, with status 64. With a template and nothing found, the output is one empty line:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}}' nosuch 2>/dev/null | od -c
 0000000  \n
 0000001
@@ -701,33 +701,33 @@ func (i *TemplateInspector) Flush() error {
 
 A volume, a network, a container and an image tag, all called `same`:
 
-```console
+```console runnable
 $ docker volume create same; docker network create same; docker run -d --name same busybox sleep 1d; docker tag busybox same
 same
 08c349eb33525b0d696941acfbb99e72e5d80100bb1b64eed175fcb1d1bab8f7
 e59571252e6ef5e4e1f2d9441832e46d366a90cddcda5f1f1a8bde282f19e38f
 ```
 
-```console
+```console runnable
 $ docker inspect same | jq -r '.[] | keys_unsorted[0:3] | join(" ")'
 Id Created Path
 ```
 
 The container won. Remove it, then the others one by one:
 
-```console
+```console runnable
 $ docker rm -f same; docker inspect same | jq -r '.[] | keys_unsorted[0:3] | join(" ")'
 same
 Id RepoTags RepoDigests
 ```
 
-```console
+```console runnable
 $ docker rmi same; docker inspect same | jq -r '.[] | keys_unsorted[0:3] | join(" ")'
 Untagged: same:latest
 Name Id Created
 ```
 
-```console
+```console runnable
 $ docker network rm same; docker inspect same | jq -r '.[] | keys_unsorted[0:3] | join(" ")'
 same
 CreatedAt Driver Labels
@@ -801,7 +801,7 @@ The list it walks:
 
 A "not found" error, "not supported" or "invalid reference format" moves on to the next type; any other error stops the search. `--type` asks for one type only:
 
-```console
+```console runnable
 $ docker run -d --name same busybox sleep 1d >/dev/null; docker inspect --type volume -f '{{.Mountpoint}}' same; docker inspect --type=container -f '{{.Name}}' same
 /var/lib/docker/volumes/same/_data
 /same
@@ -848,7 +848,7 @@ while True:
 
 `docker -H unix:///tmp/tap.sock` sends the CLI through it. A name that is nothing:
 
-```console
+```console runnable
 $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect nosuch >/dev/null 2>&1; cat /root/lab/tap.log
 HEAD /_ping HTTP/1.1
 GET /v1.56/containers/nosuch/json HTTP/1.1
@@ -861,13 +861,13 @@ GET /v1.56/plugins/nosuch/json HTTP/1.1
 
 `HEAD /_ping` first, to learn the API version. Then the container, image, network and volume endpoints, all 404. Then `GET /info`: the next types are swarm types, and `isSwarmManager` asks whether this daemon is a manager. It isn't, so services, tasks and nodes are skipped without a call, then plugins, then secrets and configs skipped again. A name that is a container costs one call; with `--type`, one call to the right endpoint:
 
-```console
+```console runnable
 $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect same >/dev/null; cat /root/lab/tap.log
 HEAD /_ping HTTP/1.1
 GET /v1.56/containers/same/json HTTP/1.1
 ```
 
-```console
+```console runnable
 $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect --type volume same >/dev/null; cat /root/lab/tap.log
 HEAD /_ping HTTP/1.1
 GET /v1.56/volumes/same HTTP/1.1
@@ -875,7 +875,7 @@ GET /v1.56/volumes/same HTTP/1.1
 
 Image names can't have capital letters:
 
-```console
+```console runnable
 $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect Same; echo exit $?; cat /root/lab/tap.log
 []
 error: no such object: Same
@@ -893,7 +893,7 @@ GET /v1.56/plugins/Same/json HTTP/1.1
 
 ### --type, and the commands of one type
 
-```console
+```console runnable
 $ docker inspect --type '' same; echo exit $?; docker inspect --type box same; echo exit $?
 type is empty: must be one of "config", "container", "image", "network", "node", "plugin", "secret", "service", "task", "volume"
 exit 1
@@ -903,7 +903,7 @@ exit 1
 
 An empty `--type` and an unknown one both fail before anything is sent. With `--type image`, the error is the daemon's own:
 
-```console
+```console runnable
 $ docker inspect --type image same; echo exit $?
 []
 Error response from daemon: No such image: same:latest
@@ -912,7 +912,7 @@ exit 1
 
 `docker container inspect`, `docker image inspect`, `docker volume inspect`, `docker network inspect` and the others are the same thing with the type fixed:
 
-```console
+```console runnable
 $ docker container inspect -f '{{.Name}}' same; docker volume inspect -f '{{.Name}}' same; docker image inspect same; echo exit $?
 /same
 same
@@ -923,7 +923,7 @@ exit 1
 
 `docker image inspect same` added `:latest`, the default tag, and found no image. Each of them takes `-f`:
 
-```console
+```console runnable
 $ docker container inspect -f '{{.Name}}' probe bare; docker image inspect -f '{{.Id}} {{.Size}}' busybox; docker volume inspect -f '{{.Mountpoint}}' probedata; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' bridge
 /probe
 /bare
@@ -934,7 +934,7 @@ sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e 6221373
 
 Two containers, an image's ID and size in bytes, a volume's folder, and the subnet of `bridge`, read from the list in `IPAM.Config`. A container can also be named by the beginning of its ID:
 
-```console
+```console runnable
 $ id=$(docker inspect -f '{{.Id}}' same); echo $id; docker inspect -f '{{.Name}}' ${id:0:3}; docker inspect -f '{{.Name}}' ${id:0:1}; echo exit $?
 cdf7e7fa10d4f750553a281606268fb946505dd36edfc54b72c571fcd299406d
 /same
@@ -946,7 +946,7 @@ Three characters, then one, found it: `same` was the only container whose ID beg
 
 ### Sizes
 
-```console
+```console runnable
 $ docker inspect -s -f '{{.Name}} {{.SizeRw}} {{.SizeRootFs}}' same; docker inspect -f '{{.Name}} {{.SizeRw}} {{.SizeRootFs}}' same
 /same 4096 4337664
 /same <nil> <nil>
@@ -954,7 +954,7 @@ $ docker inspect -s -f '{{.Name}} {{.SizeRw}} {{.SizeRootFs}}' same; docker insp
 
 `SizeRw` is what the container wrote, `SizeRootFs` everything it sees, in bytes, and computing them takes time, so only `-s` asks for them. Without `-s` the fields are missing, and the template printed `<nil>`. `-s` on anything else:
 
-```console
+```console runnable
 $ docker inspect -s -f '{{.Id}}' busybox; docker inspect -s -f '{{.Name}}' same
 WARNING: --size ignored for image
 sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
@@ -963,7 +963,7 @@ sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
 
 The docs' example, writing 1000 bytes:
 
-```console
+```console runnable
 $ docker inspect -s same | jq '.[0] | {SizeRw, SizeRootFs}'; docker exec same dd if=/dev/zero of=/newfile bs=1000 count=1 2>/dev/null; docker inspect -s -f '{{.SizeRw}}' same
 {
   "SizeRw": 4096,
@@ -994,29 +994,29 @@ explain: "The CLI stops at the first type that answers. Use `--type network` or 
 
 "For the most part, you can pick out any field from the JSON in a fairly straightforward manner" (from the docs). The docs' examples, on `probe`:
 
-```console
+```console runnable
 $ docker inspect --format='{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' probe
 172.17.0.2
 ```
 
-```console
+```console runnable
 $ docker inspect --format='{{range .NetworkSettings.Networks}}{{.MacAddress}}{{end}}' probe
 ae:0a:43:40:80:d2
 ```
 
-```console
+```console runnable
 $ docker inspect --format='{{.LogPath}}' probe
 /var/lib/docker/containers/38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e/38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e-json.log
 ```
 
-```console
+```console runnable
 $ docker inspect --format='{{.Config.Image}}' probe
 busybox
 ```
 
 `range` walks `Networks`, one entry per network, and inside it `.` is that network's entry: one network, one address. "You can loop over arrays and maps in the results to produce simple text output" (from the docs):
 
-```console
+```console runnable
 $ docker inspect --format='{{range $p, $conf := .NetworkSettings.Ports}} {{$p}} -> {{with $conf}}{{(index . 0).HostPort}}{{else}}none{{end}} {{end}}' probe
  80/tcp -> 8120
 ```
@@ -1025,21 +1025,21 @@ $ docker inspect --format='{{range $p, $conf := .NetworkSettings.Ports}} {{$p}} 
 
 "The `.Field` syntax doesn't work when the field name begins with a number, but the template language's `index` function does" (from the docs):
 
-```console
+```console runnable
 $ docker inspect --format='{{(index (index .NetworkSettings.Ports "80/tcp") 0).HostPort}}' probe
 8120
 ```
 
 `index .NetworkSettings.Ports "80/tcp"` looks the key up in the map; `index … 0` takes the first element of the list. "If you request a field which is itself a structure containing other fields, by default you get a Go-style dump of the inner values. Docker adds a template function, `json`, which can be applied to get results in JSON format" (from the docs):
 
-```console
+```console runnable
 $ docker inspect --format='{{json .Config}}' probe
 {"Hostname":"38d4e604b632","Domainname":"","User":"","AttachStdin":false,"AttachStdout":false,"AttachStderr":false,"ExposedPorts":{"80/tcp":{}},"Tty":false,"OpenStdin":false,"StdinOnce":false,"Env":["MODE=test","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],"Cmd":["httpd","-f","-p","80"],"Image":"busybox","Volumes":null,"WorkingDir":"","Entrypoint":null,"Labels":{"com.example.team":"shop","tier":"web"}}
 ```
 
 ### Go values and JSON
 
-```console
+```console runnable
 $ docker inspect -f '{{.State}}' probe; docker inspect -f '{{.Config.Env}}' probe; docker inspect -f '{{.Config.Labels}}' probe; docker inspect -f '{{.NetworkSettings.Ports}}' probe
 {running true false false false false 3552 0  2026-10-05T00:47:20.740652Z 0001-01-01T00:00:00Z <nil>}
 [MODE=test PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin]
@@ -1049,7 +1049,7 @@ map[80/tcp:[{0.0.0.0 8120} {:: 8120}]]
 
 A structure prints as its values in braces, without names: `{running true false false false false 3552 0  2026-10-05… 0001-01-01… <nil>}`, `Status` to `Health`, two spaces where `Error` is empty and `<nil>` for the missing `Health`. A list prints in brackets, separated by spaces, a map as `map[key:value …]` with its keys sorted. `json` gives the same values as JSON:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Labels}} {{json .Config.Env}} {{json .State.Pid}} {{json .Name}}' probe
 {"com.example.team":"shop","tier":"web"} ["MODE=test","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"] 3552 "/probe"
 ```
@@ -1103,7 +1103,7 @@ func (i *TemplateInspector) tryRawInspectFallback(rawElement []byte) error {
 
 The two passes use different names:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Id}}' probe; docker inspect -f '{{.ID}}' probe; docker inspect -f '{{.ID}} {{.Id}}' probe; echo exit $?
 38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e
 38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e
@@ -1114,7 +1114,7 @@ exit 1
 
 The Go type calls the field `ID`, the JSON `Id`. `{{.Id}}` failed on the Go value and worked on the JSON; `{{.ID}}` worked on the Go value. Together, each pass fails on one of them, and the error comes from the second pass, the JSON, which has no `ID`. The same with the DNS servers:
 
-```console
+```console runnable
 $ docker inspect -f '{{printf "%T" .HostConfig.DNS}} [{{.HostConfig.DNS}}]' bare; docker inspect -f '{{printf "%T" .HostConfig.Dns}} [{{.HostConfig.Dns}}]' bare; echo exit $?
 []netip.Addr [[]]
 <nil> [<no value>]
@@ -1123,7 +1123,7 @@ exit 0
 
 On the Go value `DNS` is a list of addresses, `[]netip.Addr`, empty: `[]`. On the JSON, `Dns` is `null`, which prints as `<no value>`. And what the values are:
 
-```console
+```console runnable
 $ docker inspect -f '{{printf "%T" .State.Pid}}' probe; docker inspect -f '{{printf "%T" .State.Pid}} {{.Id}}' probe
 int
 json.Number 38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e
@@ -1131,7 +1131,7 @@ json.Number 38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e
 
 `Pid` is a Go `int` in the first pass, a `json.Number` in the second: `{{.Id}}` in the same template forced the JSON pass. The JSON pass sets `missingkey=error`, so a key that isn't there is an error, not an empty value:
 
-```console
+```console runnable
 $ docker inspect -f '{{.state.status}}' probe; echo exit $?
 
 template parsing error: template: :1:8: executing "" at <.state.status>: map has no entry for key "state"
@@ -1142,7 +1142,7 @@ exit 1
 
 One template runs on every object, whatever its type:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}}' probe probedata bridge; echo exit $?
 /probe
 probedata
@@ -1150,7 +1150,7 @@ bridge
 exit 0
 ```
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}}' probe busybox bridge; echo exit $?
 /probe
 bridge
@@ -1162,7 +1162,7 @@ Containers, volumes and networks all have a `Name`; an image has none. The image
 
 ### Maps and missing keys
 
-```console
+```console runnable
 $ docker inspect -f '{{.Config.Labels.tier}} [{{.Config.Labels.nosuch}}]' probe; docker inspect -f '{{.Config.Labels.com.example.team}}' probe; echo exit $?
 web [<no value>]
 <no value>
@@ -1171,28 +1171,28 @@ exit 0
 
 On the Go value, `Labels` is a `map[string]string` (`printf "%T"` printed the types):
 
-```console
+```console runnable
 $ docker inspect -f '{{printf "%T" .Config.Labels}} {{printf "%T" .NetworkSettings.Ports}} {{printf "%T" .State.Pid}}' probe
 map[string]string map[network.Port][]network.PortBinding int
 ```
 
 A key that is a plain word works with a dot: `.Config.Labels.tier` is `web`. A key that isn't in the map prints `<no value>`. `.Config.Labels.com.example.team` reads `com`, a key that doesn't exist, then `example` on nothing, and prints `<no value>` with status 0: no error tells you the key has dots. `index` takes the key as one string:
 
-```console
+```console runnable
 $ docker inspect -f '{{index .Config.Labels "com.example.team"}} [{{index .Config.Labels "nosuch"}}]' probe
 shop []
 ```
 
 `index` returned an empty string for the missing key, not `<no value>`. A container without labels:
 
-```console
+```console runnable
 $ docker run -d --name bare busybox sleep 1d >/dev/null; docker inspect -f '[{{.Config.Labels.tier}}] [{{index .Config.Labels "tier"}}] [{{.HostConfig.Dns}}]' bare; docker inspect -f '{{.Config.Labels}} {{json .Config.Labels}}' bare
 
 template parsing error: template: :1:10: executing "" at <.Config.Labels.tier>: map has no entry for key "tier"
 map[] {}
 ```
 
-```console
+```console runnable
 $ docker inspect -f '[{{.Config.Labels.tier}}]' bare; docker inspect -f '[{{index .Config.Labels "tier"}}]' bare; docker inspect -f '[{{.HostConfig.Dns}}]' bare
 [<no value>]
 []
@@ -1203,14 +1203,14 @@ Alone, `.Config.Labels.tier` printed `<no value>`. In a template with `.HostConf
 
 A healthcheck exists only when the container has one:
 
-```console
+```console runnable
 $ docker inspect -f '{{.State.Health.Status}}' probe; echo exit $?
 
 template parsing error: template: :1:8: executing "" at <.State.Health.Status>: map has no entry for key "Health"
 exit 1
 ```
 
-```console
+```console runnable
 $ docker run -d --name doc --health-cmd true --health-interval 1s busybox sleep 1d >/dev/null; sleep 3; docker inspect -f '{{.State.Health.Status}} {{len .State.Health.Log}} {{(index .State.Health.Log 0).ExitCode}}' doc; docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}no healthcheck{{end}}' doc probe
 healthy 2 0
 healthy
@@ -1266,12 +1266,12 @@ var basicFunctions = template.FuncMap{
 
 "`json` encodes an element as a json string" (from the docs):
 
-```console
+```console runnable
 $ docker inspect --format '{{json .Mounts}}' probe
 [{"Type":"volume","Name":"probedata","Source":"/var/lib/docker/volumes/probedata/_data","Destination":"/data","Driver":"local","Mode":"z","RW":true,"Propagation":""}]
 ```
 
-```console
+```console runnable
 $ docker inspect -f '{{json .}}' probe bare | cut -c1-70; docker inspect -f '{{json .}}' probe bare | jq -r .Name
 {"Id":"38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5
 {"Id":"8412e37e93bccc3a1a01852f94bb5f87d3de5389fe88b37aa62100433334e43
@@ -1300,7 +1300,7 @@ func formatJSON(v any) string {
 
 "`join` concatenates a list of strings to create a single string. It puts a separator between each element in the list" (from the docs):
 
-```console
+```console runnable
 $ docker inspect -f '{{join .Config.Env " , "}}' probe; docker inspect -f '{{join .Config.Labels "+"}}' probe; docker inspect -f '{{join .Config.Cmd " "}}' probe; docker inspect -f '{{join .Name ","}}' probe; echo exit $?
 MODE=test , PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 shop+web
@@ -1310,7 +1310,7 @@ template parsing error: template: :1:2: executing "" at <join .Name ",">: error 
 exit 1
 ```
 
-```console
+```console runnable
 $ docker inspect --format '{{join .Args " , "}}' probe
 -f , -p , 80
 ```
@@ -1360,7 +1360,7 @@ func joinElements(elems any, sep string) (string, error) {
 
 "`split` slices a string into a list of strings separated by a separator" (from the docs):
 
-```console
+```console runnable
 $ docker inspect --format '{{split .Image ":"}}' probe; docker inspect --format '{{index (split .Image ":") 1}}' probe; docker inspect -f '{{split .Config.Image ":"}} {{len (split .Config.Image ":")}}' probe
 [sha256 fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e]
 fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
@@ -1371,7 +1371,7 @@ The docs' `{{split .Image ":"}}` on a container splits the image **ID**, `sha256
 
 ### lower, upper, title
 
-```console
+```console runnable
 $ docker inspect --format '{{lower .Name}} {{upper .Name}} {{title .Name}} {{title "hello wide-world"}} {{upper .State.Status}}' probe
 /probe /PROBE /Probe Hello Wide-World RUNNING
 ```
@@ -1382,7 +1382,7 @@ $ docker inspect --format '{{lower .Name}} {{upper .Name}} {{title .Name}} {{tit
 
 "`pad` adds whitespace padding to a string. You can specify the number of spaces to add before and after the string." "`truncate` shortens a string to a specified length" (from the docs):
 
-```console
+```console runnable
 $ docker inspect -f '[{{pad .Name 5 10}}] [{{pad .Config.User 5 10}}] [{{truncate .Id 12}}] [{{truncate .Name 50}}]' probe
 [     /probe          ] [] [38d4e604b632] [/probe]
 ```
@@ -1413,7 +1413,7 @@ func truncateWithLength(source string, length int) string {
 
 "`println` prints each value on a new line" (from the docs):
 
-```console
+```console runnable
 $ docker inspect --format='{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' probe | od -c | head -3
 0000000   1   7   2   .   1   7   .   0   .   2  \n  \n
 0000014
@@ -1427,7 +1427,7 @@ The rest is Go's `text/template`, the same in every Docker command that takes a 
 
 ### Lengths, slices and printf
 
-```console
+```console runnable
 $ docker inspect -f '{{len .Config.Env}} {{len .Config.Labels}} {{len .Name}} {{slice .Id 0 12}} {{slice .Name 1}} {{index .Config.Cmd 0}} {{index .Args 2}}' probe
 2 2 6 38d4e604b632 probe httpd 80
 ```
@@ -1438,7 +1438,7 @@ $ docker inspect -f '{{len .Config.Env}} {{len .Config.Labels}} {{len .Name}} {{
 | `slice` | `.Id 0 12`, `.Name 1` | the short ID; the name from position 1, without `/` |
 | `index` | `.Config.Cmd 0`, `.Args 2` | the first element of `Cmd`, the third of `Args` |
 
-```console
+```console runnable
 $ docker inspect -f '{{printf "%-8s|%5d|%q" .State.Status .State.Pid .Name}}' probe; docker inspect -f '{{print .State.Pid .State.Status}} {{print "a" "b"}}' probe
 running | 3552|"/probe"
 3552running ab
@@ -1448,7 +1448,7 @@ running | 3552|"/probe"
 
 ### Conditions
 
-```console
+```console runnable
 $ docker inspect -f '{{if .State.Running}}up{{else}}down{{end}} {{if eq .State.Status "exited" "dead"}}gone{{else if eq .State.Status "running"}}alive{{end}} {{if and .State.Running (not .State.Paused)}}serving{{end}} {{if or .HostConfig.Privileged .HostConfig.CapAdd}}risky{{else}}plain{{end}}' probe
 up alive serving plain
 ```
@@ -1463,14 +1463,14 @@ up alive serving plain
 
 `false`, `0`, `""`, `nil` and empty lists and maps count as false.
 
-```console
+```console runnable
 $ docker inspect -f '{{if gt .State.Pid 0}}pid {{.State.Pid}}{{end}} {{if lt (len .Config.Env) 3}}few env{{end}} {{if ne .HostConfig.RestartPolicy.Name "no"}}restarts{{else}}no restart{{end}}' probe
 pid 3552 few env no restart
 ```
 
 `gt`, `lt` and `ne` compare: `ge`, `le` too. `(len .Config.Env)` in parentheses passes a result as an argument.
 
-```console
+```console runnable
 $ docker inspect -f '{{with .Config.Labels.tier}}tier={{.}}{{end}} {{with .HostConfig.CapAdd}}caps={{.}}{{else}}no caps{{end}}' probe
 tier=web no caps
 ```
@@ -1479,7 +1479,7 @@ tier=web no caps
 
 ### Loops
 
-```console
+```console runnable
 $ docker inspect -f '{{range $i, $e := .Config.Env}}{{$i}}:{{$e}} {{end}}' probe; docker inspect -f '{{range $k, $v := .Config.Labels}}{{$k}}={{$v}};{{end}}' probe; docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Source}} -> {{.Destination}} rw={{.RW}}{{end}}' probe
 0:MODE=test 1:PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 com.example.team=shop;tier=web;
@@ -1488,7 +1488,7 @@ volume probedata /var/lib/docker/volumes/probedata/_data -> /data rw=true
 
 `range $i, $e := list` gives the position and the element; on a map, `$k, $v` are the key and the value, in sorted key order. Without variables, `.` is each element: each mount's `Type`, `Name`, `Source`, `Destination` and `RW`.
 
-```console
+```console runnable
 $ docker inspect -f '{{range .Config.Env}}{{if eq . "MODE=test"}}{{continue}}{{end}}{{.}}{{end}}' probe; docker inspect -f '{{range .Config.Cmd}}{{if eq . "-p"}}{{break}}{{end}}{{.}} {{end}}' probe; docker inspect -f '{{range 3}}{{.}} {{end}}' probe; docker inspect -f '{{range .HostConfig.CapAdd}}{{.}}{{else}}none{{end}}' probe
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 httpd -f
@@ -1505,7 +1505,7 @@ none
 
 ### Variables
 
-```console
+```console runnable
 $ docker inspect -f '{{$n := .Name}}{{range .Config.Env}}{{$n}} {{.}} {{$.State.Status}}; {{end}}' probe
 /probe MODE=test running; /probe PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin running;
 ```
@@ -1514,14 +1514,14 @@ $ docker inspect -f '{{$n := .Name}}{{range .Config.Env}}{{$n}} {{.}} {{$.State.
 
 ### Comments, spaces and named templates
 
-```console
+```console runnable
 $ docker inspect -f '{{/* a comment */}}a {{- " b " -}} c {{.Name -}}   !' probe
 a b c /probe!
 ```
 
 `{{/* … */}}` prints nothing. `{{-` removes the spaces before it and `-}}` the spaces after it: `a {{- " b " -}} c` printed `a b c`, the spaces coming from the string `" b "`. `{{.Name -}}   !` lost the three spaces before `!`.
 
-```console
+```console runnable
 $ docker inspect -f '{{define "net"}}{{.IPAddress}}/{{.IPPrefixLen}}{{end}}{{range .NetworkSettings.Networks}}{{template "net" .}}{{end}}' probe
 172.17.0.2/16
 ```
@@ -1530,7 +1530,7 @@ $ docker inspect -f '{{define "net"}}{{.IPAddress}}/{{.IPPrefixLen}}{{end}}{{ran
 
 ### Escaping
 
-```console
+```console runnable
 $ docker inspect -f '{{html "<b>&"}} {{js "it'\''s"}} {{urlquery "a b&c"}} {{len "héllo"}} {{truncate "héllo" 2}}' probe | od -c | head -3
 0000000   &   l   t   ;   b   &   g   t   ;   &   a   m   p   ;       i
 0000020   t   \   '   s       a   +   b   %   2   6   c       6       h
@@ -1543,7 +1543,7 @@ $ docker inspect -f '{{html "<b>&"}} {{js "it'\''s"}} {{urlquery "a b&c"}} {{len
 
 A template that can't be parsed:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name' probe; echo exit $?; docker inspect -f '{{nosuch .Name}}' probe; echo exit $?; docker inspect -f '{{end}}' probe; echo exit $?
 template parsing error: template: :1: unclosed action
 exit 64
@@ -1555,7 +1555,7 @@ exit 64
 
 `unclosed action`, a function that doesn't exist, an `{{end}}` with nothing to end: all found before any request, all status 64. A template that parses but fails on the object:
 
-```console
+```console runnable
 $ docker inspect -f '{{slice .Name 10}}' probe; echo exit $?; docker inspect -f '{{index .Config.Cmd 9}}' probe; echo exit $?
 
 template parsing error: template: :1:2: executing "" at <slice .Name 10>: error calling slice: index out of range: 10
@@ -1567,7 +1567,7 @@ exit 1
 
 `slice` and `index` out of range fail while running: status 1, after an empty line. The other objects still print:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}}' probe nosuch bare; echo exit $?
 /probe
 /bare
@@ -1577,7 +1577,7 @@ exit 1
 
 `probe` and `bare` printed; `nosuch` gave the error and status 1. Templates in `docker inspect` take `\t` as two characters:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}}\t{{.State.Status}}' probe | od -c | head -2
 0000000   /   p   r   o   b   e   \   t   r   u   n   n   i   n   g  \n
 0000020
@@ -1585,7 +1585,7 @@ $ docker inspect -f '{{.Name}}\t{{.State.Status}}' probe | od -c | head -2
 
 `od -c` shows `\` and `t`, not a tab: `docker inspect` passes the template to Go as it is. `docker ps` and the other list commands turn `\t` and `\n` into a tab and a newline (below). For a tab in `docker inspect`, put it in a Go string:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}}{{"\t"}}{{.State.Status}}' probe | od -c | head -2; docker inspect -f '{{printf "%s\t%s" .Name .State.Status}}' probe | od -c | head -2
 0000000   /   p   r   o   b   e  \t   r   u   n   n   i   n   g  \n
 0000017
@@ -1611,7 +1611,7 @@ explain: "Parse errors are found before any request and return 64. Errors while 
 
 "Many other CLI commands have a `--format` flag" (from the docs): `docker ps`, `docker images`, `docker volume ls`, `docker network ls`, `docker stats` and more. Their templates don't run on the API's objects but on a small object the CLI builds for each line, with its own fields, called placeholders. `docker ps` is the example here; every list command works the same way. Three more containers ran by now: `same`, `bare`, and a short-lived `longmount`.
 
-```console
+```console runnable
 $ docker ps
 CONTAINER ID   IMAGE     COMMAND            CREATED              STATUS              PORTS                                     NAMES
 8412e37e93bc   busybox   "sleep 1d"         About a minute ago   Up About a minute                                             bare
@@ -1665,7 +1665,7 @@ ports: {{- pad .Ports 1 0}}
 
 ### Every placeholder of docker ps
 
-```console
+```console runnable
 $ docker ps --format 'ID={{.ID}}\nImage={{.Image}}\nCommand={{.Command}}\nCreatedAt={{.CreatedAt}}\nRunningFor={{.RunningFor}}\nPorts={{.Ports}}\nState={{.State}}\nStatus={{.Status}}\nSize={{.Size}}\nNames={{.Names}}\nLabels={{.Labels}}\nLabel={{.Label "com.example.team"}}\nMounts={{.Mounts}}\nLocalVolumes={{.LocalVolumes}}\nNetworks={{.Networks}}\nPlatform={{.Platform}}\nHealthStatus={{.HealthStatus}}' --filter name=probe
 ID=38d4e604b632
 Image=busybox
@@ -1743,13 +1743,13 @@ func (c *ContainerContext) HealthStatus() string {
 
 With a healthcheck, and the time zone:
 
-```console
+```console runnable
 $ docker ps --format '{{.Names}}: {{.Status}} | {{.HealthStatus}}'
 doc: Up 3 seconds (healthy) | healthy
 probe: Up 3 seconds | none
 ```
 
-```console
+```console runnable
 $ docker ps --filter name=doc --format '{{.CreatedAt}}'; TZ=Asia/Tokyo docker ps --filter name=doc --format '{{.CreatedAt}}'
 2026-10-05 00:54:35 +0000 UTC
 2026-10-05 09:54:35 +0900 JST
@@ -1759,12 +1759,12 @@ $ docker ps --filter name=doc --format '{{.CreatedAt}}'; TZ=Asia/Tokyo docker ps
 
 Truncation:
 
-```console
+```console runnable
 $ docker ps --no-trunc --format '{{.ID}} {{.Command}} {{.Mounts}}' --filter name=probe
 38d4e604b632ed9b3da001999038520dec6be4273e59a0a76e0b70194e5bfa5e "httpd -f -p 80" probedata
 ```
 
-```console
+```console runnable
 $ docker run -d --name longmount -v a-volume-with-a-long-name:/x busybox sh -c 'sleep 1d' >/dev/null; docker ps --format '{{.Names}}|{{.Command}}|{{.Mounts}}' --filter name=longmount; docker ps --no-trunc --format '{{.Names}}|{{.Command}}|{{.Mounts}}' --filter name=longmount
 longmount|"sh -c 'sleep 1d'"|a-volume-with-…
 longmount|"sh -c 'sleep 1d'"|a-volume-with-a-long-name
@@ -1809,7 +1809,7 @@ func (c *ContainerContext) Mounts() string {
 
 "`table` specifies which fields you want to see its output" (from the docs):
 
-```console
+```console runnable
 $ docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 NAMES       STATUS                  PORTS
 longmount   Up Less than a second
@@ -1869,7 +1869,7 @@ func (c *Context) postFormat(tmpl *template.Template, subContext SubContext) {
 
 `table` is cut off, the spaces around the rest are trimmed, and `\t` and `\n` become a tab and a newline. With `table`, the lines go through a `tabwriter`: each tab-separated cell is padded to the widest cell of its column plus 3 spaces, and a column is at least 10 wide. The header is the same template run on a map of column names, `FullHeader()`. Without `table`, a tab stays a tab:
 
-```console
+```console runnable
 $ docker ps --format '{{.Names}}\t{{.Status}}' | od -c | head -3
 0000000   l   o   n   g   m   o   u   n   t  \t   U   p       L   e   s
 0000020   s       t   h   a   n       a       s   e   c   o   n   d  \n
@@ -1878,7 +1878,7 @@ $ docker ps --format '{{.Names}}\t{{.Status}}' | od -c | head -3
 
 The header with functions:
 
-```console
+```console runnable
 $ docker ps --format 'table {{upper .Names}}\t{{pad .State 2 2}}\t{{.Label "com.example.team"}}\t{{json .Networks}}'
 NAMES         STATE       team      NETWORKS
 LONGMOUNT     running               "bridge"
@@ -1940,7 +1940,7 @@ func (SubHeaderContext) Label(name string) string {
 
 `table` alone is the default table:
 
-```console
+```console runnable
 $ docker ps --format 'table'; docker ps --format table | head -1
 CONTAINER ID   IMAGE     COMMAND              CREATED                  STATUS                  PORTS                                     NAMES
 2aecbb5f94c9   busybox   "sh -c 'sleep 1d'"   Less than a second ago   Up Less than a second                                             longmount
@@ -1952,7 +1952,7 @@ CONTAINER ID   IMAGE     COMMAND              CREATED                  STATUS   
 
 Spaces around a format are trimmed:
 
-```console
+```console runnable
 $ docker ps --format '   {{.Names}}   ' | od -c | head -2
 0000000   l   o   n   g   m   o   u   n   t  \n   b   a   r   e  \n   s
 0000020   a   m   e  \n   p   r   o   b   e  \n
@@ -1960,12 +1960,12 @@ $ docker ps --format '   {{.Names}}   ' | od -c | head -2
 
 ### JSON
 
-```console
+```console runnable
 $ docker ps --filter name=probe --format json
 {"Command":"\"httpd -f -p 80\"","CreatedAt":"2026-10-05 00:47:20 +0000 UTC","HealthStatus":"none","ID":"38d4e604b632","Image":"busybox","Labels":"com.example.team=shop,tier=web","LocalVolumes":"1","Mounts":"probedata","Names":"probe","Networks":"bridge","Platform":{"architecture":"arm64","os":"linux","variant":"v8"},"Ports":"0.0.0.0:8120-\u003e80/tcp, [::]:8120-\u003e80/tcp","RunningFor":"About a minute ago","Size":"0B","State":"running","Status":"Up About a minute"}
 ```
 
-```console
+```console runnable
 $ docker ps --filter name=probe --format json | jq -r '.Names + " " + .State'; docker ps --filter name=probe --format '{{json .}}' | jq -c 'keys'
 probe running
 ["Command","CreatedAt","HealthStatus","ID","Image","Labels","LocalVolumes","Mounts","Names","Networks","Platform","Ports","RunningFor","Size","State","Status"]
@@ -2008,7 +2008,7 @@ Every exported method without arguments becomes a key: that's why `Label`, which
 
 `"Size":"0B"` above is wrong: `probe` had written 8.19kB. The docs' hint, `--format='{{json .}}'`, and `--format json` look the same, but:
 
-```console
+```console runnable
 $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock ps --filter name=probe --format json | jq -r .Size; docker -H unix:///tmp/tap.sock ps --filter name=probe --format '{{json .}}' | jq -r .Size; docker -H unix:///tmp/tap.sock ps -s --filter name=probe --format json | jq -r .Size; cat /root/lab/tap.log | grep -v _ping
 0B
 8.19kB (virtual 4.34MB)
@@ -2018,7 +2018,7 @@ GET /v1.56/containers/json?filters=%7B%22name%22%3A%7B%22probe%22%3Atrue%7D%7D&s
 GET /v1.56/containers/json?filters=%7B%22name%22%3A%7B%22probe%22%3Atrue%7D%7D&size=1 HTTP/1.1
 ```
 
-```console
+```console runnable
 $ docker container ls --format='{{json .}}' --filter name=bare
 {"Command":"\"sleep 1d\"","CreatedAt":"2026-10-05 00:47:51 +0000 UTC","HealthStatus":"none","ID":"8412e37e93bc","Image":"busybox","Labels":"","LocalVolumes":"0","Mounts":"","Names":"bare","Networks":"bridge","Platform":{"architecture":"arm64","os":"linux","variant":"v8"},"Ports":"","RunningFor":"About a minute ago","Size":"4.1kB (virtual 4.34MB)","State":"running","Status":"Up About a minute"}
 ```
@@ -2059,7 +2059,7 @@ $ docker container ls --format='{{json .}}' --filter name=bare
 
 `{{json .}}` calls every method, `Size` among them, so the size is requested. The word `json` isn't a template at that point, nothing is called, and `Size` prints as `0B`. Sizes are slow to compute on a busy node; ask for them on purpose:
 
-```console
+```console runnable
 $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock ps --format '{{.Names}}' >/dev/null; docker -H unix:///tmp/tap.sock ps --format '{{.Names}} {{.Size}}' --filter name=probe; docker -H unix:///tmp/tap.sock ps --size=false --format '{{.Names}} {{.Size}}' --filter name=probe; cat /root/lab/tap.log
 probe 8.19kB (virtual 4.34MB)
 probe 0B
@@ -2075,7 +2075,7 @@ GET /v1.56/containers/json?filters=%7B%22name%22%3A%7B%22probe%22%3Atrue%7D%7D H
 
 ### raw, quiet and errors
 
-```console
+```console runnable
 $ docker ps --filter name=probe --format raw
 container_id: 38d4e604b632
 image: busybox
@@ -2090,7 +2090,7 @@ ports: 0.0.0.0:8120->80/tcp, [::]:8120->80/tcp
 
 `--format raw` is a fixed list of `key: value` lines per container, with an empty line after each: not in the help, but accepted by `docker ps`.
 
-```console
+```console runnable
 $ docker ps -q --format '{{.Names}}'
 WARNING: Ignoring custom format, because both --format and --quiet are set.
 2aecbb5f94c9
@@ -2111,7 +2111,7 @@ func runPs(ctx context.Context, dockerCLI command.Cli, options *psOptions) error
 	}
 ```
 
-```console
+```console runnable
 $ docker ps --format '{{.Nope}}'; echo exit $?; docker ps --format '{{.Names'; echo exit $?
 failed to execute template: template: :1:2: executing "" at <.Nope>: can't evaluate field Nope in type *formatter.ContainerContext
 exit 1
@@ -2123,7 +2123,7 @@ A placeholder that doesn't exist and a template that can't be parsed both fail b
 
 ### A default format in config.json
 
-```console
+```console runnable
 $ mkdir -p /root/lab/cfg; echo '{"psFormat": "table {{.Names}}\\t{{.State}}", "imagesFormat": "{{.Repository}}:{{.Tag}}"}' > /root/lab/cfg/config.json; cat /root/lab/cfg/config.json; DOCKER_CONFIG=/root/lab/cfg docker ps; DOCKER_CONFIG=/root/lab/cfg docker images; DOCKER_CONFIG=/root/lab/cfg docker ps --format '{{.ID}}' --filter name=probe
 {"psFormat": "table {{.Names}}\\t{{.State}}", "imagesFormat": "{{.Repository}}:{{.Tag}}"}
 NAMES       STATE
@@ -2139,7 +2139,7 @@ busybox:latest
 
 ### docker images
 
-```console
+```console runnable
 $ docker images
 IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22      5291449c3df7       13.4MB         4.21MB
@@ -2151,7 +2151,7 @@ busybox:latest   fd7dc98638c8       6.22MB         1.92MB   U
 
 Docker 29.8.1's default `docker images` lists `IMAGE`, `ID`, `DISK USAGE`, `CONTENT SIZE` and `EXTRA` (`U`: used by a container). The docs' example output, with `REPOSITORY TAG IMAGE ID CREATED SIZE`, is the older layout. A `--format` brings placeholders back:
 
-```console
+```console runnable
 $ docker image list --format "table {{.ID}}\t{{.Repository}}\t{{.Tag}}\t{{.Size}}"
 IMAGE ID       REPOSITORY   TAG       SIZE
 5291449c3df7   alpine       3.22      13.4MB
@@ -2161,7 +2161,7 @@ bdf57e528e45   busybox      1.37      6.14MB
 73aaf090f3d8   busybox      1.36      6.14MB
 ```
 
-```console
+```console runnable
 $ docker image list --format '[{{pad .Repository 5 10}}]'
 [     alpine          ]
 [     alpine          ]
@@ -2170,7 +2170,7 @@ $ docker image list --format '[{{pad .Repository 5 10}}]'
 [     busybox          ]
 ```
 
-```console
+```console runnable
 $ docker image list --format '{{truncate .Repository 4}} {{truncate .ID 5}}'
 alpi 52914
 alpi 294b6
@@ -2181,7 +2181,7 @@ busy 73aaf
 
 `pad .Repository 5 10` and `truncate .Repository 4` from the docs, and `truncate .ID 5`. The placeholders of `docker images`:
 
-```console
+```console runnable
 $ docker images --format json | head -1
 {"Containers":"0","CreatedAt":"2026-09-17 20:37:30 +0000 UTC","CreatedSince":"2 weeks ago","Digest":"\u003cnone\u003e","ID":"5291449c3df7","Repository":"alpine","SharedSize":"N/A","Size":"13.4MB","Tag":"3.22","UniqueSize":"N/A"}
 ```
@@ -2253,7 +2253,7 @@ func (o *FilterOpt) Set(value string) error {
 
 The text is cut at the first `=`. The key is trimmed and lowercased, the value trimmed, and an empty `--filter ''` is ignored:
 
-```console
+```console runnable
 $ docker ps --filter name; echo exit $?
 invalid argument "name" for "-f, --filter" flag: bad format of filter (expected name=value)
 
@@ -2263,7 +2263,7 @@ Run 'docker ps --help' for more information
 exit 125
 ```
 
-```console
+```console runnable
 $ docker ps --filter 'NAME=api' --filter ' label = team=a ' --format '{{.Names}}'; docker ps --filter '' --format '{{.Names}}' | wc -l
 api
 6
@@ -2271,7 +2271,7 @@ api
 
 `NAME=api` worked as `name=api`, and `' label = team=a '` as `label=team=a`. There is no separate `!=` operator in the CLI: `label!=foo` is cut at the `=` into the key `label!` and the value `foo`, and the daemon decides whether it knows a key called `label!`. On the wire, each key carries a set of values:
 
-```console
+```console runnable
 $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock ps --filter name=web --filter name=api --filter label=team=a --format '{{.Names}}' >/dev/null; grep containers /root/lab/tap.log | sed 's/.*filters=//; s/ HTTP.*//' | python3 -c 'import sys,urllib.parse; print(urllib.parse.unquote(sys.stdin.read().strip()))'
 {"label":{"team=a":true},"name":{"api":true,"web":true}}
 ```
@@ -2282,14 +2282,14 @@ $ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock ps --filter name=web --f
 
 The docs' example, with this node's images:
 
-```console
+```console runnable
 $ docker images --filter reference=alpine
 IMAGE           ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22     5291449c3df7       13.4MB         4.21MB
 alpine:latest   294b683cb724       13.6MB         4.28MB
 ```
 
-```console
+```console runnable
 $ docker images --filter reference=alpine:latest --filter=reference=busybox
 IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:latest    294b683cb724       13.6MB         4.28MB
@@ -2300,7 +2300,7 @@ busybox:latest   fd7dc98638c8       6.22MB         1.92MB   U
 
 "The following example shows how to print all images that match `alpine:latest` or `busybox` - a logical `OR`" (from the docs). `reference=busybox` matched every `busybox` tag. The value is a pattern:
 
-```console
+```console runnable
 $ docker images --filter 'reference=busybox:1.*'; docker images --filter 'reference=*:latest' --format '{{.Repository}}:{{.Tag}}'; docker images --filter 'reference=busy' --format '{{.Repository}}:{{.Tag}}'; echo end
 IMAGE          ID             DISK USAGE   CONTENT SIZE   EXTRA
 busybox:1.36   73aaf090f3d8       6.14MB          1.9MB
@@ -2316,7 +2316,7 @@ end
 
 "Some filters expect an exact match. Others handle partial matches. Some filters let you use regular expressions" (from the docs). Containers to filter:
 
-```console
+```console runnable
 $ docker ps -a --format 'table {{.Names}}\t{{.State}}\t{{.Labels}}'
 NAMES     STATE     LABELS
 job       exited    team=b
@@ -2365,13 +2365,13 @@ func (args Args) ExactMatch(key, source string) bool {
 
 `Match` tries each value as a regular expression, without anchors: a match anywhere in the text counts, and a value that isn't a valid expression is skipped.
 
-```console
+```console runnable
 $ docker ps --filter name=web --format '{{.Names}}'
 myweb2
 web
 ```
 
-```console
+```console runnable
 $ docker ps --filter name=web --filter name=api --format '{{.Names}}'
 api
 myweb2
@@ -2380,7 +2380,7 @@ web
 
 `name=web` matched `myweb2` too. Two `name` values: either one. `^` and `$` anchor it, `.` is any character:
 
-```console
+```console runnable
 $ docker ps --filter 'name=^web$' --format '{{.Names}}'; docker ps --filter 'name=^/web$' --format '{{.Names}}'; docker ps --filter 'name=w.b' --format '{{.Names}}'
 web
 web
@@ -2390,14 +2390,14 @@ web
 
 The daemon tries the name with and without its `/`, so `^/web$` works too. An invalid expression:
 
-```console
+```console runnable
 $ docker ps --filter 'name=[' --format '{{.Names}}'; echo exit $?
 exit 0
 ```
 
 `name=[` listed nothing, with status 0: no error.
 
-```console
+```console runnable
 $ docker ps --filter label=tier=front --filter name=web --format '{{.Names}}'
 myweb2
 web
@@ -2436,7 +2436,7 @@ func (args Args) MatchKVList(key string, sources map[string]string) bool {
 
 `MatchKVList` returns `false` as soon as **one** `label` value doesn't match: several `label` values must all match.
 
-```console
+```console runnable
 $ docker ps --filter label=team=a --filter label=team=b --format '{{.Names}}'; echo none above; docker ps --filter label=team=a --filter label=tier=front --format '{{.Names}}'; docker ps --filter label=team --filter label=tier --format '{{.Names}}'
 none above
 web
@@ -2449,7 +2449,7 @@ web
 
 ### The keys of docker ps
 
-```console
+```console runnable
 $ docker ps -a --filter status=exited --filter status=running --format '{{.Names}} {{.State}}'; docker ps --filter status=exited --format '{{.Names}} {{.State}}'; docker ps -a --filter exited=3 --format '{{.Names}} {{.Status}}'
 job exited
 api running
@@ -2464,7 +2464,7 @@ job Exited (3) Less than a second ago
 
 `status=exited` or `status=running`: both kinds. A `status` filter shows stopped containers without `-a`. `exited=3` matched the exit code.
 
-```console
+```console runnable
 $ docker ps --filter status=up; echo exit $?
 Error response from daemon: invalid filter 'status=up': invalid value for state (up): must be one of created, running, paused, restarting, removing, exited, dead
 exit 1
@@ -2472,14 +2472,14 @@ exit 1
 
 `status` values are checked first: one of `created`, `running`, `paused`, `restarting`, `removing`, `exited`, `dead`. IDs:
 
-```console
+```console runnable
 $ id=$(docker inspect -f '{{.Id}}' web); echo "substring ${id:20:4}:"; docker ps --filter id=${id:20:4} --format '{{.Names}}'; echo "prefix ${id:0:4}:"; docker ps --filter id=${id:0:4} --format '{{.Names}}'
 substring 178f:
 prefix 6959:
 web
 ```
 
-```console
+```console runnable
 $ for c in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do n=$(docker ps -q --no-trunc | grep -c ^$c); [ $n -gt 0 ] && echo "$c: $n containers start with it, the filter lists $(docker ps -q --filter id=$c | wc -l)"; done
 2: 1 containers start with it, the filter lists 1
 3: 1 containers start with it, the filter lists 1
@@ -2501,7 +2501,7 @@ c: 1 containers start with it, the filter lists 1
 	}
 ```
 
-```console
+```console runnable
 $ docker ps --filter ancestor=busybox --format '{{.Names}} {{.Image}}' | sort; echo; docker ps --filter ancestor=busybox:1.36 --format '{{.Names}} {{.Image}}'; docker ps --filter ancestor=nosuch --format '{{.Names}}'; echo exit $?
 bare busybox
 net busybox
@@ -2516,7 +2516,7 @@ exit 0
 
 `ancestor=busybox` matched the containers of `busybox`, which is `busybox:latest`, and not `old`, from `busybox:1.36`: the name is resolved to one image, and the containers of that image and of images built on it match. An image that doesn't exist matched nothing, with status 0.
 
-```console
+```console runnable
 $ docker ps --filter volume=probedata --format '{{.Names}}' | sort; docker ps --filter volume=/data --format '{{.Names}}' | sort; docker ps --filter volume=probe --format '{{.Names}}'; echo end
 probe
 vol
@@ -2527,7 +2527,7 @@ end
 
 `volume` matches a volume name or a mount destination, exactly: `probe` isn't `probedata`.
 
-```console
+```console runnable
 $ nid=$(docker network inspect -f '{{.Id}}' backnet); docker ps --filter network=backnet --format '{{.Names}}'; docker ps --filter network=${nid:0:6} --format '{{.Names}}'; docker ps --filter network=back --format '{{.Names}}'; echo end
 net
 net
@@ -2536,7 +2536,7 @@ end
 
 `network` matches a network name exactly, or the beginning of a network ID: `back` isn't a name, and isn't an ID prefix.
 
-```console
+```console runnable
 $ docker ps --format '{{.Names}}'; echo; docker ps --filter before=vol --format '{{.Names}}'; echo; docker ps --filter since=vol --format '{{.Names}}'; echo; docker ps --filter since=nosuch; echo exit $?
 net
 vol
@@ -2560,7 +2560,7 @@ exit 1
 
 Containers come newest first. `before=vol` lists the ones created before `vol`, `since=vol` the ones created after it; the name must exist.
 
-```console
+```console runnable
 $ docker ps --filter health=none --format '{{.Names}}' | wc -l; docker ps --filter health=healthy --format '{{.Names}}' | wc -l; docker ps --filter health=sick; echo exit $?
 7
 0
@@ -2570,7 +2570,7 @@ exit 1
 
 `health` is checked against `none`, `starting`, `healthy`, `unhealthy`; `none` means no healthcheck. With a healthcheck:
 
-```console
+```console runnable
 $ docker ps --filter health=healthy --format '{{.Names}}'; docker ps --filter health=none --format '{{.Names}}'
 doc
 probe
@@ -2618,7 +2618,7 @@ var acceptedPsFilterTags = map[string]bool{
 
 ### Unknown keys are errors
 
-```console
+```console runnable
 $ docker ps --filter foo=bar; echo exit $?; docker ps --filter label!=team=a; echo exit $?
 Error response from daemon: invalid filter 'foo'
 exit 1
@@ -2663,7 +2663,7 @@ func matchLabels(pruneFilters filters.Args, labels map[string]string) bool {
 
 "There's a catch in combining multiple negated label filters. Multiple negated filters create a single negative constraint - a logical `AND`" (from the docs). Four stopped containers:
 
-```console
+```console runnable
 $ docker ps -a --filter name=c- --format '{{.Names}} {{.Labels}}'
 c-none
 c-both bar=1,foo=1
@@ -2673,7 +2673,7 @@ c-foo foo=1
 
 The docs' command:
 
-```console
+```console runnable
 $ docker container prune -f --filter label!=foo --filter label!=bar; docker ps -a --filter name=c- --format '{{.Names}} {{.Labels}}'
 Deleted Containers:
 b4071cd1df74ec01e5f4db21ae53631867baa4bf05c7650fc667d7fdea9d98e5
@@ -2686,7 +2686,7 @@ c-both bar=1,foo=1
 
 `label!=foo` and `label!=bar` kept only `c-both`. `MatchKVList("label!", …)` is true only when **all** the `label!` values match, so the containers excluded from pruning are those with both labels. `c-foo`, with only one of them, was pruned. The four again, with one negated filter:
 
-```console
+```console runnable
 $ docker container prune -f --filter label!=foo; docker ps -a --filter name=c- --format '{{.Names}} {{.Labels}}'
 Deleted Containers:
 9c28d6a0a603db241922a916a4715fb814cbf80ab95b0f7166834cda6c060d5b
@@ -2699,7 +2699,7 @@ c-foo foo=1
 
 `label!=foo` kept the two with `foo` and pruned `c-bar` and `c-none`. Plain `label` values, also ANDed:
 
-```console
+```console runnable
 $ docker container prune -f --filter label=foo --filter label=bar; docker ps -a --filter name=c- --format '{{.Names}} {{.Labels}}'
 Deleted Containers:
 c29a8a027ecef18a15b3dbc21f627014a171e070986a227074c6c10f1f139847

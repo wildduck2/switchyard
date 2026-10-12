@@ -43,7 +43,7 @@ Until now `compose.yaml` said `build: ./api`: whoever ran it built the image on 
 
 The registry at `localhost:5000` is the same `registry:3` as in [[images-and-registries]]:
 
-```console
+```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3
 $ docker tag capstone/api:1.0.0 localhost:5000/capstone/api:1.0.0
 $ docker push localhost:5000/capstone/api:1.0.0
@@ -58,7 +58,7 @@ d2f05272023c: Pushed
 
 `push` prints the digest. When you need it later, or in a script, ask the registry, which is what every server will do when it pulls:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}'
 sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
 ```
@@ -75,7 +75,7 @@ In `compose.yaml`, the `api` service loses its `build:` line and names the relea
 
 Or, in one step:
 
-```sh
+```sh runnable
 digest=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}')
 sed -i -e '/^    build: \.\/api$/d' -e "s#image: capstone/api:1.0.0#image: localhost:5000/capstone/api@$digest#" compose.yaml
 ```
@@ -87,7 +87,7 @@ Two things changed, and both matter:
 
 `docker compose config --images` shows what the project will run, after merging and interpolation:
 
-```console
+```console runnable
 $ docker compose config --images
 nginx:alpine
 localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
@@ -120,7 +120,7 @@ pattern: '^docker compose config --images$'
 
 That first bullet is worth proving rather than believing, because "a tag should never move" is a convention and conventions get broken by a tired person with push access. Push something else under the same tag:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}'
 sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
 $ docker tag redis:alpine localhost:5000/capstone/api:1.0.0
@@ -131,7 +131,7 @@ sha256:41a10b18bd238fa7837b1615b2b5b113edff1654233238ac82d87e6fb5531f44
 
 The registry accepted it without a word. `1.0.0` now means a Redis. Anything deploying that tag would have picked it up on its next pull, and nothing in the file that asked for `1.0.0` changed. The digest, meanwhile, is untouched and still there:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 --format '{{.Manifest.Digest}}'
 sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3
 $ docker run --rm --entrypoint sh localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 -c 'grep -c hits /app/app.py'
@@ -142,14 +142,14 @@ A digest is the hash of the manifest, so asking for one either returns those exa
 
 The other half of the guarantee is the failure. Ask for a digest the registry does not have and the pull stops before anything runs:
 
-```console
+```console runnable
 $ docker pull localhost:5000/capstone/api@sha256:0000000000000000000000000000000000000000000000000000000000000000
 Error response from daemon: failed to resolve reference "localhost:5000/capstone/api@sha256:0000…0000": localhost:5000/capstone/api@sha256:0000…0000: not found
 ```
 
 A deployment that names a digest therefore fails loudly on a bad release instead of silently running the wrong thing. On the server, the pull is its own step, which is where that failure surfaces:
 
-```console
+```console runnable
 $ docker compose pull api
  Image localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 Pulling
  Image localhost:5000/capstone/api@sha256:24d6637e6278db34f56b92122007e0b334f37199916905d1f96fb494d659d2c3 Pulled
@@ -157,7 +157,7 @@ $ docker compose pull api
 
 And the registry's own API answers the two questions a human asks while debugging a release, without pulling anything:
 
-```console
+```console runnable
 $ curl -s localhost:5000/v2/_catalog
 {"repositories":["capstone/api"]}
 $ curl -s localhost:5000/v2/capstone/api/tags/list
@@ -180,7 +180,7 @@ explain: A digest is the hash of the manifest, so it either returns those exact 
 
 `docker compose down` removes the containers and networks, but not named volumes ([[compose]]). Bringing the stack back from the digest should find every hit where it was:
 
-```console
+```console runnable
 $ curl -s localhost:8100/hits
 {"hits": 42}
 $ docker compose down
@@ -213,7 +213,7 @@ Deployments need a yes-or-no answer. A **smoke test** is a short script that exe
 
 Stop the cache and `/hits` answers 503 while the API itself is fine. The same URL, four ways:
 
-```console
+```console runnable
 $ curl -s -m 5 localhost:8100/hits; echo "exit=$?"
 {"error": "cache unavailable: [Errno -5] Name has no usable address"}
 exit=0
@@ -228,7 +228,7 @@ exit=22
 
 `-m` is what bounds the test, and the reason is not what you would expect. Stop the `api` service and nginx loses the name entirely:
 
-```console
+```console runnable
 $ docker compose exec web getent hosts api        # while it is up
 172.20.0.2        api  api
 $ docker compose stop api
@@ -238,7 +238,7 @@ $ docker compose exec web getent hosts api; echo $?
 
 A 502 would be reasonable here. What happens instead is nothing at all:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -m 10 -w '%{http_code} in %{time_total}s\n' localhost:8100/healthz
 000 in 10.002963s
 $ curl -fsS -m 5 localhost:8100/healthz
@@ -259,7 +259,7 @@ x=$(curl -fsS -m 5 http://localhost:8100/hits | jq -r .hits)
 echo "still running, x=[$x]"
 ```
 
-```console
+```console runnable
 $ sh p1.sh; echo "exit=$?"
 curl: (22) The requested URL returned error: 503
 still running, x=[]
@@ -268,7 +268,7 @@ exit=0
 
 `set -e` did not fire, because a pipeline's status is its **last** command's, and `jq` was perfectly happy to read nothing and print nothing. Remove the pipe and the same `set -e` works as intended:
 
-```console
+```console runnable
 $ sh p2.sh; echo "exit=$?"            # x=$(curl -fsS -m 5 …)
 curl: (22) The requested URL returned error: 503
 exit=22

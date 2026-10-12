@@ -49,7 +49,7 @@ Every image the build pulls gets one: the frontend in the `# syntax` line, each 
 
 The digest to pin is the image index's, the one the tag points to:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect alpine:3.22 --format '{{.Manifest.Digest}}'
 sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 $ crane digest alpine:3.22
@@ -60,7 +60,7 @@ Two things about a pin are never checked, and both fail silently. Both are worth
 
 **The tag.** With a digest present, pull, run and build ignore it. Take the index digests of two Alpine tags:
 
-```console
+```console runnable
 $ docker pull -q alpine:3.20 && docker image inspect --format '{{.Id}}' alpine:3.20
 sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 $ docker run --rm alpine:3.20 cat /etc/alpine-release
@@ -77,7 +77,7 @@ RUN cat /etc/alpine-release > /built-on
 CMD ["cat", "/built-on"]
 ```
 
-```console
+```console runnable
 $ docker build -t pin/wrong:1 .
 $ echo $?
 0
@@ -87,21 +87,21 @@ $ docker run --rm pin/wrong:1
 
 A clean build, status 0, no warning, and an image built on 3.20 by a Dockerfile that says 3.22. The tag is not consulted, so it cannot disagree — it is a comment that happens to sit in a position where it looks like an instruction. It does not even have to exist:
 
-```console
+```console runnable
 $ docker run --rm alpine:nonesuch@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc cat /etc/alpine-release
 3.20.10
 ```
 
 Only the tools that write pins keep the two in step, which is the real argument for letting Renovate or Dependabot edit them rather than doing it by hand. When you need to know what an image was actually built on, the layer history still has it:
 
-```console
+```console runnable
 $ docker history --no-trunc --format '{{.CreatedBy}}' pin/wrong:1 | tail -1
 ADD alpine-minirootfs-3.20.10-aarch64.tar.gz / # buildkit
 ```
 
 **The platform.** A tag points at an index, and the index lists one manifest per platform:
 
-```console
+```console runnable
 $ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' http://mirror:5000/v2/library/alpine/manifests/3.22 | jq -r '.manifests[] | select(.platform.os=="linux") | "\(.platform.architecture)\(.platform.variant // "") \(.digest)"'
 amd64 sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
 armv6 sha256:450c744b1ef46c709ee72b733c54813f149999273fffb17f2097f79160aba27a
@@ -115,7 +115,7 @@ s390x sha256:5fd1c1a839a5c24fe563cb20862fca94368fa229800ad960bdc22fe166b06d6c
 
 Pin one of those instead of the index, and that manifest is the only image there is. On this node, which is `aarch64`, asking for arm64 by the amd64 manifest's digest succeeds:
 
-```console
+```console runnable
 $ docker pull --platform linux/arm64 alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
 Digest: sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
 Status: Downloaded newer image for alpine@sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764
@@ -208,7 +208,7 @@ It keeps a tag's precision and suffix: `3.22` is offered `3.24`, never `3.24.1`,
 
 The `local` platform runs Renovate against the current folder, with no Git host: it only looks updates up and changes nothing. That is how to test a configuration. With debug logs as JSON, `jq` pulls out what it would propose:
 
-```console
+```console runnable
 $ docker run --rm -v "$PWD:/usr/src/app" -w /usr/src/app \
     -e LOG_LEVEL=debug -e LOG_FORMAT=json \
     renovate/renovate:44.116.1 --platform=local > renovate.log
@@ -226,7 +226,7 @@ ghcr.io/jqlang/jq pinDigest 1.8.1
 
 That is the configuration above on the app from this lesson's practice, with a Compose file that adds `postgres:17.6`. The image is large, about 415 MB, so the first pull takes a few minutes. It also carries `renovate-config-validator`, which catches misspelt options and wrong types before Renovate ever runs:
 
-```console
+```console runnable
 $ docker run --rm -v "$PWD:/usr/src/app" -w /usr/src/app \
     --entrypoint renovate-config-validator renovate/renovate:44.116.1 --strict
  INFO: Validating renovate.json

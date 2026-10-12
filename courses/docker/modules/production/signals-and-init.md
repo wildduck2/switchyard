@@ -97,7 +97,7 @@ Then it sends the signal (`// 1. Send a stop signal`), waits for the container t
 
 A container whose only process is `sleep 300`, with no options:
 
-```console
+```console runnable
 $ docker run -d --name no-init alpine:3.22 sleep 300
 847662db0b73fc79ea1fa2f0b6f61b60c4efb804e853685d6d6f887193197d15
 $ docker exec no-init ps -o pid,args
@@ -108,7 +108,7 @@ PID   COMMAND
 
 `sleep` is PID 1: the first process in the container's PID namespace. `ps` itself is PID 7, started by `docker exec` inside the same namespace. Now stop it, and time it with the shell's `time` keyword:
 
-```console
+```console runnable
 $ time docker stop no-init
 no-init
 
@@ -120,14 +120,14 @@ sys	0m0.007s
 - `no-init` is what `docker stop` prints for each container it stopped.
 - `real` is wall-clock time: **10.285 seconds**. `user` and `sys` are the CPU time of the `docker` client itself, almost nothing, because the client only waited for the daemon's answer.
 
-```console
+```console runnable
 $ docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' no-init
 137 false
 ```
 
 Exit code **137**, and `OOMKilled` is `false`, so the memory limit had nothing to do with it. The daemon's events show what happened in those ten seconds. `--since` and `--until` are Unix times taken with `date +%s` just before and after the stop, and the template prints each event's action plus its `signal` or `exitCode` attribute:
 
-```console
+```console runnable
 $ docker events --since 1790760820 --until 1790760831 --filter container=no-init --format '{{.Action}} {{range $k, $v := .Actor.Attributes}}{{if or (eq $k "signal") (eq $k "exitCode")}}{{$k}}={{$v}} {{end}}{{end}}'
 exec_create: sh -c sleep 100 & p=$!; kill -TERM $p; wait $p; echo "exit $?"
 exec_start: sh -c sleep 100 & p=$!; kill -TERM $p; wait $p; echo "exit $?"
@@ -146,7 +146,7 @@ die exitCode=137
 
 The daemon also writes the line from the source above to its log. In this lab node, the daemon logs to `/var/log/dockerd.log` (on a systemd host it is `journalctl -u docker`). A second container stopped the same way, with the container ID cut off by `sed`:
 
-```console
+```console runnable
 $ docker run -d --name dst alpine:3.22 sleep 300 >/dev/null && docker stop dst && grep 'failed to exit' /var/log/dockerd.log | tail -1 | sed 's/container=.*/container=.../'
 dst
 time="2026-09-30T09:43:12.425199094Z" level=info msg="Container failed to exit within 10s of signal 15 - using the force" container=...
@@ -158,7 +158,7 @@ time="2026-09-30T09:43:12.425199094Z" level=info msg="Container failed to exit w
 
 When a process dies from signal *n*, Docker reports exit code **128 + n**. The numbers come from the kernel; BusyBox's `kill -l` lists them:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 kill -l
  1) HUP
  2) INT
@@ -216,7 +216,7 @@ Every process's signal state is in `/proc/<pid>/status`, as three hexadecimal bi
 
 Bit *n − 1* stands for signal *n*: `0000000000004000` is bit 14, signal 15, SIGTERM. For the `sleep` above:
 
-```console
+```console runnable
 $ docker exec no-init grep -E '^Sig(Cgt|Ign)' /proc/1/status
 SigIgn:	0000000000000000
 SigCgt:	0000000000000000
@@ -224,14 +224,14 @@ SigCgt:	0000000000000000
 
 All zero: `sleep` neither ignores nor catches anything, so every signal has its default action, and SIGTERM's default action is to terminate. Yet sending SIGTERM to PID 1 from inside the container does nothing:
 
-```console
+```console runnable
 $ docker exec no-init kill -TERM 1; sleep 1; docker inspect -f '{{.State.Status}}' no-init
 running
 ```
 
 The same signal to a `sleep` that is *not* PID 1, started in the background by a shell in the same container, kills it at once:
 
-```console
+```console runnable
 $ docker exec no-init sh -c 'sleep 100 & p=$!; kill -TERM $p; wait $p; echo "exit $?"'
 exit 143
 Terminated
@@ -261,7 +261,7 @@ What becomes PID 1 is the first program the container runs: the entrypoint, or t
 
 BusyBox `sh`, the shell of Alpine, replaces itself with the last command of the string when nothing is left to do after it:
 
-```console
+```console runnable
 $ docker run -d --name sh-list alpine:3.22 sh -c 'echo starting; sleep 300'
 6700cfcc257deac47b3df5dec1b853fd624e36d72562924fe0b4b4bea9526fc3
 $ docker run -d --name sh-after alpine:3.22 sh -c 'sleep 300; echo done'
@@ -282,7 +282,7 @@ PID   COMMAND
 
 The shell as PID 1 has its own masks:
 
-```console
+```console runnable
 $ docker exec sh-after grep -E '^Sig(Ign|Cgt)' /proc/1/status
 SigIgn:	0000000000000004
 SigCgt:	0000000000010002
@@ -293,7 +293,7 @@ SigCgt:	0000000000010002
 
 SIGTERM is in neither, so as PID 1 it is dropped, and `sleep` never hears of it:
 
-```console
+```console runnable
 $ time docker stop sh-after
 sh-after
 
@@ -306,7 +306,7 @@ $ docker inspect -f '{{.State.ExitCode}}' sh-after
 
 A shell-form `CMD` in a Dockerfile is the same `sh -c`, stored in the image as three strings:
 
-```console
+```console runnable
 $ cat Dockerfile.cmd
 FROM alpine:3.22
 CMD echo starting; sleep 300
@@ -322,7 +322,7 @@ PID   COMMAND
 
 On Alpine, `sleep` again ended up as PID 1. Debian is different, because its `/bin/sh` is dash. Debian slim images have no `ps`, so these commands read PID 1's command line from `/proc/1/cmdline`, where the arguments are separated by NUL bytes that `tr` turns into spaces:
 
-```console
+```console runnable
 $ docker run -d --name deb-one debian:bookworm-slim sh -c 'sleep 300'
 4a5993ae8da66e78076d843c9c286c3ee3305e249111999b81b0547823934d3f
 $ docker run -d --name deb-list debian:bookworm-slim sh -c 'echo starting; sleep 300'
@@ -344,7 +344,7 @@ sleep 300
 
 `docker top` shows the tree from the host's side. It runs `ps` on the Docker host, so the PIDs are the host's, not the container's:
 
-```console
+```console runnable
 $ docker top deb-list
 UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
 root                3695                3668                0                   09:38               ?                   00:00:00            sh -c echo starting; sleep 300
@@ -353,7 +353,7 @@ root                3710                3695                0                   
 
 The `sleep` (host PID 3710) is a child of `sh` (3695). In a second run of the same container, `docker top` takes `ps` options to pick the columns, and the parent of `sh` can be looked up on the host:
 
-```console
+```console runnable
 $ docker top deb-list -o pid,ppid,args
 PID                 PPID                COMMAND
 10103               10077               sh -c echo starting; sleep 300
@@ -372,7 +372,7 @@ That is exactly what dash does. BusyBox and bash happen to skip the extra shell 
 
 The nginx image says how it wants to be stopped:
 
-```console
+```console runnable
 $ docker image inspect -f '{{.Config.StopSignal}} {{json .Config.Entrypoint}} {{json .Config.Cmd}}' nginx:alpine
 SIGQUIT ["/docker-entrypoint.sh"] ["nginx","-g","daemon off;"]
 ```
@@ -381,7 +381,7 @@ SIGQUIT ["/docker-entrypoint.sh"] ["nginx","-g","daemon off;"]
 
 A common wrapper writes a page from an environment variable and then starts nginx. This one forgets `exec`:
 
-```console
+```console runnable
 $ cat start.sh
 #!/bin/sh
 echo "rendering config for $SITE_NAME"
@@ -403,7 +403,7 @@ PID   PPID  COMMAND
 - PID 1 is the shell running the script. BusyBox `ps` shows the kernel's name for a process in braces when it differs from the command line: the kernel names the process after the file it executed, `start.sh`, while the command line starts with the interpreter from its `#!` line, `/bin/sh /start.sh`.
 - The nginx master is PID 7, a child of the shell; `head -4` cuts the list after the first worker.
 
-```console
+```console runnable
 $ docker exec wrapped-bad grep -E '^Sig(Ign|Cgt)' /proc/1/status
 SigIgn:	0000000000000004
 SigCgt:	0000000000010002
@@ -413,7 +413,7 @@ SIGQUIT
 
 The shell's masks are the ones from the previous section: SIGQUIT is even *ignored* (bit 2). The container still inherited `SIGQUIT` as its stop signal from the base image, so `docker stop` sends SIGQUIT to a shell that ignores it:
 
-```console
+```console runnable
 $ time docker stop wrapped-bad
 wrapped-bad
 
@@ -433,7 +433,7 @@ $ docker logs wrapped-bad 2>&1 | grep -c 'shutting down'
 
 `kill signal=3`, ten seconds of nothing, `kill signal=9`, exit 137. nginx never logged a single `shutting down` line: it was killed in the middle of whatever it was doing. The fix is one word:
 
-```console
+```console runnable
 $ tail -1 start.sh
 exec nginx -g 'daemon off;'
 $ docker build -q -t sg-wrapped:good . >/dev/null && docker run -d --name wrapped-good -e SITE_NAME=demo sg-wrapped:good
@@ -447,7 +447,7 @@ PID   PPID  COMMAND
 
 `exec` replaced the shell with nginx: the master is PID 1 and its workers are its children. nginx installs handlers for the signals it uses:
 
-```console
+```console runnable
 $ docker exec wrapped-good grep -E '^Sig(Ign|Cgt)' /proc/1/status
 SigIgn:	0000000040001000
 SigCgt:	0000000018016a07
@@ -458,7 +458,7 @@ SigCgt:	0000000018016a07
 
 Because HUP is caught, `docker kill` can send it to reload the configuration without stopping anything. The kill reference says (from the reference) "the `SIGHUP` signal in most cases will be non-terminal, and the container will continue running after receiving the signal":
 
-```console
+```console runnable
 $ docker kill -s HUP wrapped-good && sleep 1 && docker inspect -f '{{.State.Status}}' wrapped-good
 wrapped-good
 running
@@ -469,7 +469,7 @@ $ docker logs wrapped-good 2>&1 | grep -E 'SIGHUP|reconfiguring'
 
 `1#1` is nginx's `pid#thread` prefix: the master, PID 1, received signal 1. And the stop:
 
-```console
+```console runnable
 $ time docker stop wrapped-good
 wrapped-good
 
@@ -520,7 +520,7 @@ $ docker logs wrapped-good 2>&1 | grep -E 'SIGQUIT|gracefully|exiting|exit$'
 
 When PID 1 has to be your own shell script, give it a handler with `trap`:
 
-```console
+```console runnable
 $ cat entrypoint.sh
 #!/bin/sh
 trap 'echo "got TERM, cleaning up"; exit 0' TERM
@@ -533,7 +533,7 @@ while true; do sleep 1 & wait $!; done
 
 A second version, `slow.sh`, differs in one line: `sleep 5` in the foreground.
 
-```console
+```console runnable
 $ diff entrypoint.sh slow.sh
 --- entrypoint.sh
 +++ slow.sh
@@ -558,7 +558,7 @@ SigCgt:	0000000000014002
 
 `SigCgt` is now `0000000000014002`: the same INT and CHLD as a plain shell, plus bit 14, signal 15. That handler is what the pid_namespaces rule asks for, so SIGTERM reaches PID 1:
 
-```console
+```console runnable
 $ time docker stop graceful-app
 graceful-app
 
@@ -593,7 +593,7 @@ The slow script was inside a `sleep 5` when SIGTERM arrived, so its trap ran onl
 
 > The default init process used is the first `docker-init` executable found in the system path of the Docker daemon process. This `docker-init` binary, included in the default installation, is backed by [tini](https://github.com/krallin/tini).
 
-```console
+```console runnable
 $ docker run -d --name with-init --init alpine:3.22 sleep 300
 a33b0899780713672feef68018dbe2c5896c31e7dc424509c9ce04ddf4ece289
 $ docker exec with-init ps -o pid,args
@@ -631,7 +631,7 @@ die exitCode=143
 
 The image has no `/sbin/docker-init`; the daemon mounts its own binary there. Fields 4 to 6 of the container's mount table are the source path, the mount point and the options:
 
-```console
+```console runnable
 $ docker exec with-init grep docker-init /proc/1/mountinfo | cut -d' ' -f4-6
 /usr/local/bin/docker-init /sbin/docker-init ro,relatime
 $ ls -l /usr/local/bin/docker-init
@@ -680,7 +680,7 @@ So the signal is queued, and tini's main loop collects it with `sigtimedwait` an
 
 Hence 143. The masks of both processes, read with `SigBlk` too:
 
-```console
+```console runnable
 $ docker run -d --name with-init --init alpine:3.22 sleep 300
 a95a9943d572153039a6f0c91665793ce286458a4204788dc70db189be9ec235
 $ docker exec with-init ps -o pid,ppid,args
@@ -712,7 +712,7 @@ tini's `SigBlk` reads zero because `/proc` caught it sleeping inside `sigtimedwa
 
 The `real_blocked` check in `sig_ignored` above covers exactly this moment. The child `sleep` (PID 7) has all three masks at zero because tini restores the original mask in the child before `execvp` (its `restore_signals` function). And since the signal is blocked rather than ignored, the pid_namespaces rule no longer drops it even when it comes from *inside* the container:
 
-```console
+```console runnable
 $ docker exec with-init kill -TERM 1; sleep 1; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' with-init
 exited 143
 ```
@@ -727,7 +727,7 @@ A process that exits stays in the process table as a **zombie** until its parent
 
 In the container, that is PID 1. This command starts `sleep 1` from a subshell that exits at once, so the `sleep` is orphaned, then `exec`s `sleep 300` as PID 1:
 
-```console
+```console runnable
 $ docker run -d --name zombie alpine:3.22 sh -c '(sleep 1 &); exec sleep 300'
 41c240b781b8882ecfda8d0ecdd9ebca74ef86b11e6862f5ecba5696addae3d8
 $ docker exec zombie ps -o pid,ppid,stat,args
@@ -739,7 +739,7 @@ PID   PPID  STAT COMMAND
 
 PID 8, parent 1, state `Z`, shown in brackets because a zombie has no command line left. `sleep 300` never calls `wait`, so the zombie stays until the container ends. One is harmless; a program that keeps forking helpers can fill the PID limit with them. The same command with `--init`:
 
-```console
+```console runnable
 $ docker run -d --name zi --init alpine:3.22 sh -c '(sleep 1 &); exec sleep 300'
 d2e2e08a17c6c9c479166a05e5ef66eadba9516b2ac93a7bac3b272adfe4b066
 $ docker exec zi ps -o pid,ppid,stat,args
@@ -769,7 +769,7 @@ For an image, `STOPSIGNAL` in the Dockerfile (from the reference):
 
 For a container, `--stop-signal`, which overrides the image. For one stop, `docker stop -s`, which overrides both:
 
-```console
+```console runnable
 $ docker run -d --name sigs --init --stop-signal SIGINT alpine:3.22 sleep 300
 ecca7e548008956b6f3a824db6c076473f0ab6f05a545b8b320fcd94369d5d24
 $ docker inspect -f '{{.Config.StopSignal}}' sigs
@@ -789,7 +789,7 @@ With `--init`, tini forwarded whichever signal arrived: SIGINT gave 130 (128 + 2
 
 `--stop-timeout` stores a timeout in the container, `Config.StopTimeout`:
 
-```console
+```console runnable
 $ docker run -d --name st --stop-timeout 2 alpine:3.22 sleep 300
 8aabffd12ef6279c431483879f7e6112f654f933ec046a45dfbe61af564a66b3
 $ docker inspect -f '{{.Config.StopTimeout}} {{.Config.StopSignal}}' st
@@ -806,7 +806,7 @@ $ docker inspect -f '{{.State.ExitCode}}' st
 
 2 seconds and SIGKILL, instead of 10. `docker stop -t` overrides it for one stop, and `-t 0` means no wait at all:
 
-```console
+```console runnable
 $ docker run -d --name st alpine:3.22 sleep 300
 d63bf0ca7a9f1522af55418861f575bff664fa3a8203f64640db977470ce1e4e
 $ time docker stop -t 0 st
@@ -824,7 +824,7 @@ die exitCode=137
 
 The stop signal is still sent first; SIGKILL follows immediately. At the other end, `-1` (from the reference): "If you set `--timeout` to `-1`, no timeout is applied, and the daemon waits indefinitely for the container to exit." Here a `docker stop -t -1` was started in the background, writing its output to `forever.log`, and checked 15 seconds later:
 
-```console
+```console runnable
 $ docker run -d --name forever alpine:3.22 sleep 300
 a55d55193cc67498a18c954f0c89324275c3a601db703d64cfb4ce1da673f5b1
 $ docker inspect -f '{{.State.Status}}' forever; cat /root/lab/sg/forever.log
@@ -840,7 +840,7 @@ After 15 seconds the container was still running and the stop had printed nothin
 
 Stopping a container that is not running is not an error:
 
-```console
+```console runnable
 $ docker run -d --name stopped alpine:3.22 true && sleep 1 && docker stop stopped; echo "exit $?"
 7c930b6cd9a4dadc94b1e1bd33790ad3ac9b4686138898cf6bf1b6a6b9dadcff
 stopped
@@ -864,7 +864,7 @@ The reference gives the daemon's default as "10 seconds for Linux containers, an
 
 `docker kill` sends one signal and does not wait. Without `-s` it is SIGKILL:
 
-```console
+```console runnable
 $ docker run -d --name k1 alpine:3.22 sleep 300
 88b06d96b76a67fb29e9def784773e0a6cdc866543d24b0da7ccb3128ae0ec70
 $ time docker kill k1
@@ -901,7 +901,7 @@ From the dockerd reference:
 
 The daemon reloads its configuration file on SIGHUP. In the lab node:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -926,7 +926,7 @@ sys	0m0.006s
 - The reload produced a daemon event, `reload`, whose attributes list the reloadable settings, here `default-stop-timeout=3` and `shutdown-timeout=15` (how long the daemon itself waits for containers when it shuts down).
 - The same container now stopped in 3.3 seconds. It has no timeout of its own, and the daemon reads its default at the moment of the stop, so it applies to existing containers too:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Config.StopTimeout}}' dst
 <nil>
 $ docker start dst && time docker stop -t 1 dst
@@ -940,7 +940,7 @@ sys	0m0.004s
 
 `<nil>`: no container timeout. `-t 1` still overrides the daemon default. Now remove the key and reload again:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -969,7 +969,7 @@ func (daemon *Daemon) reloadDefaultStopTimeout(_ *reloadTxn, newCfg *configStore
 
 Deleting a key keeps the last value until the daemon restarts. To go back without a restart, write the default explicitly and reload with `kill -HUP` as before:
 
-```console
+```console runnable
 $ cat /etc/docker/daemon.json
 {
   "hosts": ["unix:///var/run/docker.sock"],
@@ -992,7 +992,7 @@ Three service keys (from the Compose reference):
 - `stop_signal`: "defines the signal that Compose uses to stop the service containers. If unset containers are stopped by Compose by sending `SIGTERM`."
 - `stop_grace_period`: "specifies how long Compose must wait when attempting to stop a container if it doesn't handle SIGTERM (or whichever stop signal has been specified with `stop_signal`), before sending SIGKILL. It's specified as a duration." And: "Default value is 10 seconds".
 
-```console
+```console runnable
 $ cat compose.yaml
 name: sgdemo
 services:
@@ -1069,7 +1069,7 @@ $ docker compose up -d
 
 `docker compose config` turned `command: sleep 300` into a list and kept the three keys as written. The network lines appear twice in this Compose version's plain output; there is one network. Each key becomes a container field:
 
-```console
+```console runnable
 $ docker inspect -f '{{.Name}} init={{.HostConfig.Init}} timeout={{.Config.StopTimeout}} signal={{.Config.StopSignal}}' sgdemo-plain-1 sgdemo-withinit-1 sgdemo-quick-1 sgdemo-web-1
 /sgdemo-plain-1 init=<nil> timeout=<nil> signal=
 /sgdemo-withinit-1 init=true timeout=<nil> signal=
@@ -1083,7 +1083,7 @@ $ docker inspect -f '{{.Name}} init={{.HostConfig.Init}} timeout={{.Config.StopT
 
 Stop them one at a time:
 
-```console
+```console runnable
 $ time docker compose stop quick
  Container sgdemo-quick-1 Stopping
  Container sgdemo-quick-1 Stopped
@@ -1126,7 +1126,7 @@ withinit exited 143
 
 `-t` overrides the grace period for one command, and `docker compose kill -s` sends any signal:
 
-```console
+```console runnable
 $ docker compose start plain && time docker compose stop -t 1 plain
  Container sgdemo-plain-1 Starting
  Container sgdemo-plain-1 Started
@@ -1179,7 +1179,7 @@ sys	0m0.014s
 
 The docs recommend one service per container, and say (from the docs): "The container's main process is responsible for managing all processes that it starts." When you do need more than one, they show three ways. The examples below follow them on `alpine:3.22` with `bash` and `supervisor` installed, instead of `ubuntu:latest`. Two stand-in processes: one works forever, the other gives up after `SECOND_SECONDS` seconds (default 3) with exit code 3:
 
-```console
+```console runnable
 $ cat my_first_process my_second_process
 #!/bin/sh
 while true; do echo "first: working"; sleep 2; done
@@ -1194,7 +1194,7 @@ exit 3
 
 The docs' wrapper, unchanged:
 
-```console
+```console runnable
 $ cat my_wrapper_script.sh
 #!/bin/bash
 
@@ -1233,7 +1233,7 @@ PID   PPID  COMMAND
 
 `wait -n` returns when the first background job ends, and `exit $?` passes on its status:
 
-```console
+```console runnable
 $ docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' wrapper; docker logs wrapper
 exited 3
 first: working
@@ -1244,7 +1244,7 @@ second: giving up
 
 The second process gave up, so the whole container exited with its code, 3, and the first process died with it. That is the point of the pattern: a restart policy sees the failure. Stopping it is another matter, because bash as PID 1 has no SIGTERM handler:
 
-```console
+```console runnable
 $ docker run -d --name wrapper-long -e SECOND_SECONDS=300 sg-multi && sleep 1 && time docker stop wrapper-long
 bb84aadcb35c03d72463e2c81bf2a207bfa9c5b6e2658ea4e666ea62b7d3deba
 wrapper-long
@@ -1282,7 +1282,7 @@ But tini forwards the signal only to its own child, bash. Bash died from it, tin
 
 The docs' second pattern starts the main process in the background, runs a helper, then brings the main process back with `fg`:
 
-```console
+```console runnable
 $ cat my_helper_process my_job_script.sh
 #!/bin/sh
 echo "helper: priming"
@@ -1321,7 +1321,7 @@ first: working
 - `set -m` turns on job control, which puts each job in its own **process group**: the first process has `PGID` 7, its own PID, while bash stays in group 1.
 - The log shows the helper's two lines between the first process's, then `./my_first_process`: that is `fg %1` printing the job it brings to the foreground.
 
-```console
+```console runnable
 $ time docker stop jobs
 jobs
 
@@ -1338,7 +1338,7 @@ Bash is still PID 1 without a SIGTERM handler: 10 seconds, 137.
 
 The third pattern hands PID 1 to `supervisord`. The docs' configuration sends supervisord's own log file to `/dev/null` and each program's output to the container's stdout (`/dev/fd/1`), with `…_maxbytes=0`, which turns off log rotation for a stream that is not a file. Here it is with one `[program:x]` section per process, each with its `command`:
 
-```console
+```console runnable
 $ cat supervisord.conf
 [supervisord]
 nodaemon=true
@@ -1397,7 +1397,7 @@ Line by line:
 
 supervisord handles SIGTERM itself and passes it on to every program:
 
-```console
+```console runnable
 $ time docker stop supervisor
 supervisor
 
@@ -1416,7 +1416,7 @@ $ docker inspect -f '{{.State.ExitCode}}' supervisor; docker logs supervisor 2>&
 
 1.3 seconds, exit 0. It sent SIGTERM to both programs, waited for them, and as PID 1 also reaped their orphaned `sleep` processes (`reaped unknown pid 14` and `15`). The docs' snippet is only the logging part of a configuration; used alone, supervisord refuses it:
 
-```console
+```console runnable
 $ cat docs.conf
 [supervisord]
 nodaemon=true

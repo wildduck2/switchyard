@@ -63,14 +63,14 @@ This one, `plugin.py`, handles the three calls a plugin gets: `Plugin.Activate`,
 
 The task below writes both to `/root/lab/authz`. The socket's name, `no-privileged.sock`, is the plugin's name:
 
-```sh
+```sh runnable
 cd /root/lab/authz
 nohup python3 plugin.py >> plugin.log 2>&1 &
 jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
 sandbox-dockerd restart
 ```
 
-```console
+```console runnable
 $ docker info -f '{{json .Plugins.Authorization}}'
 ["no-privileged"]
 $ docker run --rm --privileged alpine:3.22 true
@@ -81,7 +81,7 @@ Run 'docker run --help' for more information
 
 A reload applies the list as well, but `docker info` shows it only after a restart. The log shows how many requests one command makes, each checked on its own:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 true
 $ grep -v _ping plugin.log | sed -E 's/[0-9a-f]{64}/<id>/'
 POST /v1.56/containers/create allowed
@@ -123,7 +123,7 @@ def decide(method, path, body):
 
 Then run one command for each way to the host — an ordinary container, `exec --privileged`, `--privileged`, `-v /:/host`, `--mount`, `--cap-add`, `--pid host`, `--network host` — and read the file:
 
-```console
+```console runnable
 $ jq -c 'select(.host != {} or .top != {})' seen.jsonl
 {"m":"POST","p":"/containers/create","top":{},"host":{"NetworkMode":"default"}}
 {"m":"POST","p":"/containers/app/exec","top":{"Privileged":true},"host":{}}
@@ -145,7 +145,7 @@ Five things in there will decide how a policy has to be written:
 
 The `exec` command also makes three requests, only the first of which carries the flag:
 
-```console
+```console runnable
 $ jq -c 'select(.p | test("exec"))' seen.jsonl
 {"m":"POST","p":"/containers/app/exec","top":{"Privileged":true},"host":{}}
 {"m":"POST","p":"/exec/34a4bf4accb143026c6522af02a73a9b324cee7498b062fc64db3c48580287fc/start","top":{},"host":{}}
@@ -156,7 +156,7 @@ Refusing `/exec/<id>/start` is too late to be a policy and too early to be usefu
 
 And a build shows the plugin almost nothing:
 
-```console
+```console runnable
 $ docker build -q -t authz/b b
 $ jq -r '.m + " " + .p' seen.jsonl | sort -u | grep -vE '_ping|version'
 POST /grpc
@@ -205,7 +205,7 @@ def decide(method, path, body):
     return None
 ```
 
-```console
+```console runnable
 $ docker run --rm --privileged alpine:3.22 true
 authorization denied by plugin no-privileged: HostConfig.Privileged is set: True
 $ docker run --rm -v /:/host alpine:3.22 true
@@ -246,7 +246,7 @@ The daemon cannot check a request without the plugin, so it refuses it:
 
 **A running daemon** retries the plugin with a growing backoff, up to the 30-second timeout (`defaultTimeOut` in `pkg/plugins`), then fails the request. A plugin that dies leaves its socket behind, so the dial is refused:
 
-```console
+```console runnable
 $ ls -l /run/docker/plugins/
 total 0
 srwxr-xr-x    1 root     root             0 Oct  8 12:07 no-privileged.sock
@@ -256,7 +256,7 @@ Error response from daemon: plugin no-privileged failed with error: Post "http:/
 
 The socket is still there — `s` in the mode, so a socket, with nothing listening on the other end. Remove it too and only the last few words change:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 true
 Error response from daemon: plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: no such file or directory
 ```
@@ -265,7 +265,7 @@ Nothing runs. That is the right behaviour — a check that cannot be made is not
 
 **A starting daemon** does not start at all, and `--validate` will not warn you first:
 
-```console
+```console runnable
 $ dockerd --config-file /etc/docker/daemon.json --validate
 configuration OK
 $ dockerd --config-file /etc/docker/daemon.json
@@ -277,7 +277,7 @@ failed to validate authorization plugin: plugin "no-privileged" not found
 
 **A plugin that crashes on a request** gives `... AuthZPlugin.AuthZReq": EOF`. `plugin.py` catches its own errors and refuses instead, so a mistake in `policy.py` — here a missing colon on the `def` line — shows up at once, on the next command, as a refusal rather than a crash:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 true
 authorization denied by plugin no-privileged: policy error: SyntaxError("expected ':'", ('<string>', 1, 31, 'def decide(method, path, body)\n', 1, 32))
 ```

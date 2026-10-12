@@ -107,7 +107,7 @@ The rules, from the docs:
 
 "The `escape` directive sets the character used to escape characters in a Dockerfile. If not specified, the default escape character is `\`" (from the docs). Here it becomes the backtick, which Windows Dockerfiles use because `\` separates their paths:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep ' one'
 # escape=`
 FROM alpine:3.22
@@ -124,7 +124,7 @@ RUN echo one `
 
 The same file with a comment added above the directive:
 
-```console
+```console runnable
 $ head -n 2 Dockerfile; docker build . 2>&1 | tail -n 1
 # a comment first
 # escape=`
@@ -137,7 +137,7 @@ ERROR: failed to build: failed to solve: dockerfile parse error on line 5: unkno
 
 Case and whitespace:
 
-```console
+```console runnable
 $ head -n 1 Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep ' one'
 #  ESCAPE = `
 #5 [2/2] RUN echo one   two
@@ -148,7 +148,7 @@ $ head -n 1 Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep '
 
 A directive given twice:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 # escape=`
 # escape=\\
@@ -162,7 +162,7 @@ ERROR: failed to build: failed to solve: only one escape parser directive can be
 
 The key ignores case; the value does not. The docs give this exact example as invalid, because "the check name must use Pascal case, not lowercase":
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --check . 2>/dev/null | grep WARNING
 # check=skip=jsonargsrecommended
 FROM alpine:3.22
@@ -177,7 +177,7 @@ WARNING: JSONArgsRecommended - https://docs.docker.com/go/dockerfile/rule/json-a
 
 "The escape character is used both to escape characters in a line, and to escape a newline. [...] Note that regardless of whether the `escape` parser directive is included in a Dockerfile, escaping is not performed in a `RUN` command, except at the end of a line" (from the docs):
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ [AB]='
 FROM alpine:3.22
 ENV A=one\ two
@@ -227,7 +227,7 @@ The docs' advice is to use `COPY` for ordinary files and keep `ADD` for what onl
 
 "When using a local tar archive as the source for `ADD`, and the archive is in a recognized compression format (`gzip`, `bzip2`, `xz` or `zstd`, or uncompressed), the archive is decompressed and extracted into the specified destination" (from the docs). The test makes one archive in every format, plus three that are not what their names say. `od -c` prints each file's first six bytes:
 
-```console
+```console runnable
 $ for f in tool.tar tool.tar.gz tool.tar.bz2 tool.tar.xz tool.tar.zst data.bin empty.tar.gz; do printf '%-13s %5s ' $f $(stat -c %s $f); od -An -c -N6 $f | tr -s ' ' | head -n 1; [ -s $f ] || echo; done
 tool.tar       2560  b i n / \0 \0
 tool.tar.gz     147  037 213 \b \0 \0 \0
@@ -250,7 +250,7 @@ Each format begins with its own magic bytes, and those are what BuildKit reads:
 
 Each one `ADD`ed, plus an `ADD --unpack=false` and a `COPY`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t arch . >/dev/null && docker run --rm arch sh -c 'find /x -type f | sort | xargs stat -c "%A %u:%g %n"'
 FROM alpine:3.22
 ADD tool.tar /x/tar/
@@ -288,7 +288,7 @@ Read it by directory:
 
 The test runs nginx on the node at `localhost:8000`, serving a folder that has `note.txt`, last modified on 2021-03-04. Its response headers first:
 
-```console
+```console runnable
 $ curl -sI http://localhost:8000/note.txt | grep -iE '^(last-modified|etag)'
 Last-Modified: Thu, 04 Mar 2021 05:06:07 GMT
 ETag: "60406abf-9"
@@ -299,7 +299,7 @@ ETag: "60406abf-9"
 
 Four downloads:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t url . >/dev/null && docker run --rm url sh -c 'find /dl -type f | sort | xargs stat -c "%A %4s %y %n"'
 FROM alpine:3.22
 ADD http://localhost:8000/note.txt /dl/
@@ -320,7 +320,7 @@ ADD --unpack=true http://localhost:8000/tool-1.2.tar.gz /dl/unpacked/
 
 Where the name comes from, tested on two URLs. The server sends `/download` with a `Content-Disposition` header that names it `report.txt`, the header a browser uses to name a download:
 
-```console
+```console runnable
 $ curl -sI http://localhost:8000/download | grep -i disposition; cat Dockerfile; docker build -q -t url2 . >/dev/null && docker run --rm url2 sh -c 'ls /root /dl'
 Content-Disposition: attachment; filename="report.txt"
 FROM alpine:3.22
@@ -366,7 +366,7 @@ URLs that need a login use a build secret: "You can use the `HTTP_AUTH_HEADER_<h
 
 A URL can change between builds, so BuildKit checks it every time. The nginx log shows each request; the `awk` prints the method, the path and the status of the lines for `note.txt`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q . >/dev/null; docker logs files 2>/dev/null | awk '$7=="/note.txt" {print $6, $7, $9}' | tr -d '"'
 FROM alpine:3.22
 ADD http://localhost:8000/note.txt /n/
@@ -383,7 +383,7 @@ The log holds every request since nginx started, so the lines add up:
 
 Again, without changes:
 
-```console
+```console runnable
 $ docker build -q . >/dev/null; docker logs files 2>/dev/null | awk '$7=="/note.txt" {print $6, $7, $9}' | tr -d '"'
 HEAD /note.txt 200
 GET /note.txt 200
@@ -393,7 +393,7 @@ HEAD /note.txt 304
 
 One more **`HEAD /note.txt 304`**, and the step came from the cache. Now the file changes on the server:
 
-```console
+```console runnable
 $ echo 'hello v2' > /root/lab/m04/rest/www/note.txt; docker build -q . >/dev/null; docker logs files 2>/dev/null | awk '$7=="/note.txt" {print $6, $7, $9}' | tr -d '"'
 HEAD /note.txt 200
 GET /note.txt 200
@@ -428,14 +428,14 @@ The `HEAD` is BuildKit's choice (from the source, `source/http/source.go`):
 
 Without a checksum, a build uses whatever the server sends that day. "The `--checksum` flag lets you verify the checksum of a remote Git or HTTP resource" (from the docs); for HTTP, "the checksum is the SHA-256 content digest, formatted as `sha256:<hash>`. SHA-256 is the only supported hash algorithm." The digest of the release:
 
-```console
+```console runnable
 $ sha256sum /root/lab/m04/rest/www/tool-1.2.tar.gz
 e91624b9f7a45ba89a7ee5631f59b6e70383a031b409f7259499327fba5d1ad4  /root/lab/m04/rest/www/tool-1.2.tar.gz
 ```
 
 Pinned in the Dockerfile:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t tool:1.2 . >/dev/null && docker run --rm tool:1.2
 FROM alpine:3.22
 ADD --unpack=true --checksum=sha256:e91624b9f7a45ba89a7ee5631f59b6e70383a031b409f7259499327fba5d1ad4 \
@@ -450,7 +450,7 @@ tool 1.2
 
 Someone now replaces the file on the server, here by appending one byte:
 
-```console
+```console runnable
 $ printf x >> /root/lab/m04/rest/www/tool-1.2.tar.gz; docker build -q -t tool:1.2 . >/dev/null && echo built
 built
 ```
@@ -471,7 +471,7 @@ With `hs.src.Checksum` set, the metadata is the checksum and a name, made withou
 
 `--no-cache` does not change that:
 
-```console
+```console runnable
 $ docker build --no-cache -q -t tool:1.2 . >/dev/null && docker run --rm tool:1.2; docker logs files 2>/dev/null | grep -c 'GET /tool-1.2.tar.gz'
 tool 1.2
 2
@@ -482,7 +482,7 @@ tool 1.2
 
 After `docker builder prune` removes everything BuildKit stored, the build must download:
 
-```console
+```console runnable
 $ docker builder prune -af >/dev/null; docker build . 2>&1 | tail -n 1
 ERROR: failed to build: failed to solve: digest mismatch sha256:1dcc823a160c5ab748694feb19fb23f28b53501932f9dc260af81d2a76e7f3ae: sha256:e91624b9f7a45ba89a7ee5631f59b6e70383a031b409f7259499327fba5d1ad4
 ```
@@ -498,7 +498,7 @@ ERROR: failed to build: failed to solve: digest mismatch sha256:1dcc823a160c5ab7
 
 The file is restored, and the Dockerfile pinned with the SHA-512 digest instead:
 
-```console
+```console runnable
 $ head -n 2 Dockerfile | cut -c1-40; docker build . 2>&1 | tail -n 1 | cut -c1-150
 FROM alpine:3.22
 ADD --checksum=sha512:0f00e1db89f404fa0e
@@ -509,7 +509,7 @@ ERROR: failed to build: failed to solve: digest mismatch sha256:e91624b9f7a45ba8
 
 Three more mistakes, in three Dockerfiles:
 
-```console
+```console runnable
 $ for f in a b c; do sed -n 2p Dockerfile.$f | cut -c1-34; docker build -f Dockerfile.$f . 2>&1 | tail -n 1; done
 COPY http://localhost:8000/note.tx
 ERROR: failed to build: failed to solve: source can't be a URL for COPY
@@ -575,7 +575,7 @@ explain: "The checksum is the cache key and the identity of the file. A mismatch
 
 "To use a Git repository as the source for `ADD`, you can reference the repository's HTTP or SSH address as the source. The repository is cloned to the specified destination in the image" (from the docs). The test serves a bare repository from the same nginx, using Git's plain HTTP protocol. It has two commits, tagged `v1` and `v2`:
 
-```console
+```console runnable
 $ git ls-remote http://localhost:8000/site.git
 942001eaf517ffb9a040d4a90b5c1d28edc68d48	HEAD
 942001eaf517ffb9a040d4a90b5c1d28edc68d48	refs/heads/main
@@ -588,7 +588,7 @@ $ git ls-remote http://localhost:8000/site.git
 
 Four checkouts:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t git-demo . >/dev/null && docker run --rm git-demo sh -c 'cat /g/v1/VERSION /g/head/VERSION /g/sub/info.txt; find /g -maxdepth 2 | sort; stat -c "%A %n" /g/v1/run.sh /g/v1/private.txt /g/v1/sub'
 FROM alpine:3.22
 ADD http://localhost:8000/site.git#v1 /g/v1
@@ -631,7 +631,7 @@ drwxr-xr-x /g/v1/sub
 
 A tag can be moved to another commit. "For Git sources, the checksum is the commit SHA. It can be the full commit SHA or match on the prefix (1 or more characters)" (from the docs):
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t site:v1 . >/dev/null && docker run --rm site:v1 cat /srv/VERSION
 FROM alpine:3.22
 ADD --checksum=09ac641057bf196c636cea46dfc663fcf94758f1 http://localhost:8000/site.git#v1 /srv
@@ -640,7 +640,7 @@ v1
 
 **`v1`**: the tag still points at `09ac6410…`, so the build went on. The first seven characters:
 
-```console
+```console runnable
 $ sed -n 2p Dockerfile; docker build -q -t site:v1 . >/dev/null && echo built
 ADD --checksum=09ac641 http://localhost:8000/site.git#v1 /srv
 built
@@ -648,7 +648,7 @@ built
 
 **`built`**. A wrong commit:
 
-```console
+```console runnable
 $ sed -n 2p Dockerfile; docker build . 2>&1 | tail -n 1
 ADD --checksum=0123456 http://localhost:8000/site.git#v1 /srv
 ERROR: failed to build: failed to solve: failed to load cache key: expected checksum to match 0123456, got 09ac641057bf196c636cea46dfc663fcf94758f1
@@ -665,21 +665,21 @@ Two more ways to write a Git source:
 
 "If you pass a Dockerfile through stdin to the build (`docker build - < Dockerfile`), there is no build context. In this case, you can only use the `ADD` instruction to copy remote files" (from the docs):
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache - < Dockerfile 2>&1 | grep -E '^#[0-9]+ [0-9.]+ '
 #7 0.165 hello v2
 ```
 
 **`#7 0.165 hello v2`**: the download worked, with nothing sent from the folder. The same with a local file:
 
-```console
+```console runnable
 $ docker build - < Dockerfile 2>&1 | tail -n 1
 ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref lkbcaf8myp7a0fbygjixvz7oq::kjcb1iahww3lshs7uysxebizd: "/a.txt": not found
 ```
 
 **`"/a.txt": not found`**: `a.txt` is in the folder, but the folder was never sent. The other form sends a tar archive on stdin, and its contents become the context:
 
-```console
+```console runnable
 $ tar -tf ctx.tar; docker build -q -t ctx - < ctx.tar >/dev/null && docker run --rm ctx cat /a.txt
 Dockerfile
 a.txt
@@ -693,7 +693,7 @@ a
 
 These rules are the same for `ADD` and `COPY`. A context with `a.txt`, `b.txt`, `index.js`, `index.ts`, a file named `arr[0].txt` and a folder `dir`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t dest . >/dev/null && docker run --rm dest sh -c 'ls -ld /abs /absdir /etc/a.txt; find /absdir /w /up /q /br /d -type f | sort'
 FROM alpine:3.22
 WORKDIR /w
@@ -730,7 +730,7 @@ Line by line:
 
 Two sources and no trailing slash:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t dest . >/dev/null && docker run --rm dest sh -c 'ls -l /multi; cat /multi'
 FROM alpine:3.22
 COPY a.txt b.txt /multi
@@ -745,7 +745,7 @@ The docs say "If you specify multiple source files, either directly or using a w
 
 A directory onto a file:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 FROM alpine:3.22
 COPY a.txt /target
@@ -757,7 +757,7 @@ ERROR: failed to build: failed to solve: cannot copy to non-directory: /var/lib/
 
 A file onto a directory with the same name:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 FROM alpine:3.22
 RUN mkdir -p /x/a.txt
@@ -786,14 +786,14 @@ ERROR: failed to build: failed to solve: cannot replace to directory /var/lib/do
 
 A context with nested files:
 
-```console
+```console runnable
 $ find . -type f ! -name Dockerfile | sort | tr '\n' ' '; echo
 ./src/a.txt ./src/top.md ./src/x/b.txt ./src/x/notes.md ./src/x/y/c.txt ./x/a.txt ./x/y/a.txt ./x/y/b.txt ./y/a.txt
 ```
 
 Four copies, the first three from the docs' examples:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t par . >/dev/null && docker run --rm par sh -c 'cat /no_parents/a.txt; find /no_parents /parents /pivot /star -type f | sort'
 FROM alpine:3.22
 COPY ./x/a.txt ./y/a.txt /no_parents/
@@ -831,7 +831,7 @@ placeholder: COPY …
 
 "The `--exclude` flag lets you specify a path expression for files to be excluded. The path expression follows the same format as `<src>`" (from the docs). Four patterns on the same `src/` folder:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t par . >/dev/null && docker run --rm par sh -c 'find /ex1 /ex2 /ex3 /ex4 -type f | sort'
 FROM alpine:3.22
 COPY --exclude=*.md src/ /ex1/
@@ -867,7 +867,7 @@ COPY --exclude=*.md --exclude=x/y src/ /ex4/
 
 That changes two things. First, a plain `COPY` into a symlink and into `/tmp`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t lnk . >/dev/null && docker run --rm lnk sh -c 'ls -ld /app /tmp; ls /srv/real'
 FROM alpine:3.22
 RUN mkdir /srv/real && ln -s /srv/real /app
@@ -883,7 +883,7 @@ a.txt
 
 The same lines with `--link`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t lnk . >/dev/null && docker run --rm lnk sh -c 'ls -ld /app /tmp; ls /app /srv/real'
 FROM alpine:3.22
 RUN mkdir /srv/real && ln -s /srv/real /app
@@ -902,7 +902,7 @@ a.txt
 
 The gain is in the cache. A Dockerfile with a step that changes, then a plain and a linked copy of the same file:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --build-arg V=1 . 2>&1 | grep -E '^#[0-9]+ \[[0-9]' | awk '!seen[$1]++'
 FROM alpine:3.22
 ARG V=1
@@ -917,7 +917,7 @@ COPY --link a.txt /linked/
 
 Built again with `V=2`, so the `RUN` changes:
 
-```console
+```console runnable
 $ docker build --progress=plain --build-arg V=2 . 2>&1 | grep -E '^#[0-9]+ (\[[0-9]|CACHED)'
 #5 [1/4] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 #5 CACHED
@@ -931,7 +931,7 @@ $ docker build --progress=plain --build-arg V=2 . 2>&1 | grep -E '^#[0-9]+ (\[[0
 
 The raw progress as JSON, one line per step with its digest and whether it came from the cache, built with `V=3`:
 
-```console
+```console runnable
 $ docker build --progress=rawjson --build-arg V=3 . 2>&1 | jq -rc 'select(.vertexes) | .vertexes[] | select(.completed and (.name|test("COPY|RUN"))) | [.digest[7:19], .name, (.cached // false)] | @tsv' | sort -u
 27b4970dd24c	[4/4] LINK COPY --link a.txt /linked/	false
 2ac9ef9870d7	[2/4] RUN echo 3 > /v	false
@@ -945,7 +945,7 @@ a31d0323b535	[3/4] COPY a.txt /plain/	false
 
 The image does not show the difference:
 
-```console
+```console runnable
 $ docker history --no-trunc --format '{{.CreatedBy}}' $(docker build -q --build-arg V=3 .) | head -n 3
 COPY a.txt /linked/ # buildkit
 COPY a.txt /plain/ # buildkit
@@ -956,7 +956,7 @@ RUN |1 V=3 /bin/sh -c echo $V > /v # buildkit
 
 `--link` and a user name:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 FROM alpine:3.22
 COPY --link --chown=nobody a.txt /x/
@@ -969,7 +969,7 @@ ERROR: failed to build: failed to solve: invalid user index: -1
 
 "The `--chmod` flag supports octal notation (e.g., `755`, `644`) and symbolic notation (e.g., `+x`, `g=u`)" (from the docs). Symbolic notation came in Dockerfile 1.14. The modes in the context first:
 
-```console
+```console runnable
 $ find run.sh plain.txt conf | sort | xargs stat -c '%A %n'
 drwxr-xr-x conf
 -rw-r----- conf/app.conf
@@ -981,7 +981,7 @@ drwxr-xr-x conf/sub
 
 Six copies:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t mode . >/dev/null && docker run --rm mode sh -c 'find /o /sym /gu | sort | xargs stat -c "%A %n"'
 FROM alpine:3.22
 ARG MODE=440
@@ -1022,7 +1022,7 @@ drwxr-xr-x /sym/conf/sub
 
 A copy creates every missing directory in its destination. The docs do not say what mode or owner those directories get. Six copies into new paths, three of them under `/etc`, where `/etc/fix1` is made first with `mkdir`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t dirs . >/dev/null && docker run --rm dirs sh -c 'find /new1 /new2 /new3 /etc/app /etc/fix1 /etc/fix2 | sort | xargs stat -c "%A %u:%g %n"'
 FROM alpine:3.22
 RUN adduser -D -u 1000 app && mkdir /etc/fix1
@@ -1058,7 +1058,7 @@ drwxr-xr-x 1000:1000 /new3/deep
 
 The user `app` reading each file:
 
-```console
+```console runnable
 $ for d in app fix1 fix2; do docker run --rm -u app dirs cat /etc/$d/app.conf; done
 cat: can't open '/etc/app/app.conf': Permission denied
 listen=8080
@@ -1096,7 +1096,7 @@ Three safe ways: create the directory first (`/etc/fix1`), use a symbolic mode w
 
 "Sets ownership of copied files. Without this flag, files are created with UID and GID of 0" (from the docs). Eleven forms, on an image where the build adds a user `app` (1000) and a group `web` (2000):
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache -t own . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ '; docker run --rm own sh -c 'cd /c && stat -c "%u:%g %A %n" *'
 FROM alpine:3.22
 RUN adduser -D -u 1000 app && addgroup -g 2000 web && grep -E '^(bin|app):' /etc/passwd
@@ -1213,7 +1213,7 @@ When no line of `/etc/passwd` matches, `users` is empty and `us` keeps its zero 
 
 Without any filesystem below, a name fails:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 FROM scratch
 COPY --chown=bin plain.txt /c
@@ -1249,7 +1249,7 @@ ERROR: failed to build: failed to solve: invalid user index: -1
 
 "`RUN --network` allows control over which networking environment the command is run in" (from the docs). The types are `default`, `none` and `host`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ '
 FROM alpine:3.22
 RUN --network=none ip -4 -o addr | awk '{print "none:", $2, $4}'
@@ -1266,7 +1266,7 @@ RUN ip -4 -o addr | awk '{print "default:", $2, $4}'
 
 `host` puts the step in the node's own network namespace, where Docker's `docker0` bridge lives:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 FROM alpine:3.22
 RUN --network=host ip -o link show docker0 | cut -d" " -f2
@@ -1275,7 +1275,7 @@ ERROR: failed to build: failed to solve: failed to load LLB: network.host is not
 
 **`network.host is not allowed`**: `host` is an entitlement, a privilege the build must ask for. "The use of `--network=host` is protected by the `network.host` entitlement" (from the docs). With `--allow`:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache --allow network.host . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 #5 0.026 docker0:
 ```
@@ -1284,7 +1284,7 @@ $ docker build --progress=plain --no-cache --allow network.host . 2>&1 | grep -E
 
 Any other type:
 
-```console
+```console runnable
 $ docker build . 2>&1 | tail -n 1
 ERROR: failed to build: failed to solve: dockerfile parse error on line 2: invalid network mode "bridge"
 ```
@@ -1310,7 +1310,7 @@ ERROR: failed to build: failed to solve: dockerfile parse error on line 2: inval
 
 "With `--security=insecure`, the builder runs the command without sandbox in insecure mode, which allows to run flows requiring elevated privileges (e.g. containerd). This is equivalent to running `docker run --privileged`" (from the docs). The docs' check reads the capabilities of the step's process:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 FROM alpine:3.22
 RUN grep CapEff /proc/self/status
@@ -1320,14 +1320,14 @@ ERROR: failed to build: failed to solve: failed to load LLB: security.insecure i
 
 **`security.insecure is not allowed`**: an entitlement again, and the whole build was refused before the first step. Asked with `--allow`:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache --allow security.insecure . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 ERROR: failed to build: failed to solve: granting entitlement security.insecure is not allowed by build daemon configuration
 ```
 
 **`granting entitlement security.insecure is not allowed by build daemon configuration`**: unlike `network.host`, Docker's daemon refuses this one unless its configuration allows it. The setting is `builder.entitlements.security-insecure` in `daemon.json`. With it, and the daemon restarted:
 
-```console
+```console runnable
 $ jq -c .builder /etc/docker/daemon.json; docker build --progress=plain --no-cache --allow security.insecure . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 {"entitlements":{"security-insecure":true}}
 #5 0.059 CapEff:	00000000a80425fb
@@ -1344,7 +1344,7 @@ The test put `daemon.json` back afterwards. "Default sandbox mode can be activat
 
 "`RUN --device` allows build to request CDI devices to be available to the build step" (from the docs). CDI, the Container Device Interface, describes a device in a YAML or JSON file: which device nodes, mounts and environment variables a container needs to use it. The node has no GPU, so the test writes the docs' example with three devices that each set one variable:
 
-```console
+```console runnable
 $ cat /etc/cdi/vendor1.yaml; docker info --format '{{json .CDISpecDirs}} {{json .DiscoveredDevices}}'
 cdiVersion: "0.6.0"
 kind: "vendor1.com/device"
@@ -1376,7 +1376,7 @@ devices:
 
 A build that asks for `foo`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 FROM alpine:3.22
 RUN --device=vendor1.com/device=foo env | grep -E "^(FOO|BAR|BAZ)="
@@ -1385,14 +1385,14 @@ ERROR: failed to build: failed to solve: failed to load LLB: device vendor1.com/
 
 **`device vendor1.com/device=foo is requested by the build but not allowed`**: `device` is an entitlement too. "The use of `--device` is protected by the `device` entitlement" (from the docs). With `--allow device`:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache --allow device . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 #5 0.059 FOO=injected
 ```
 
 **`FOO=injected`**: the device's edit was applied to the step. The ways to name a device, one build each:
 
-```console
+```console runnable
 $ for f in Dockerfile.*; do printf '%-34s ' $(sed -n 's/^RUN --device=\([^ ]*\).*/\1/p' $f); docker build --allow device --progress=plain --no-cache -f $f . 2>&1 | grep -E '^#5 [0-9.]+ |^ERROR' | sed -e 's/^#5 [0-9.]* //' -e 's/^ERROR: .*: CDI/ERROR: ...: CDI/'; done
 class1                             BAR=injected BAZ=injected
 vendor1.com/device                 BAR=injected
@@ -1425,7 +1425,7 @@ The syntax is `RUN --device=name,[required]`, and the frontend marks every devic
 
 A spec can let builds use its devices without `--allow`. "To automatically allow all devices registered in the CDI specification, you can set the `org.mobyproject.buildkit.device.autoallow` annotation" (from the docs):
 
-```console
+```console runnable
 $ tail -n 2 /etc/cdi/vendor1.yaml; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |ERROR'
 annotations:
   org.mobyproject.buildkit.device.autoallow: true
@@ -1434,7 +1434,7 @@ annotations:
 
 **`FOO=injected`**, with no `--allow device`. The same spec works for containers, with `docker run --device`:
 
-```console
+```console runnable
 $ docker run --rm --device vendor1.com/device=foo alpine:3.22 sh -c 'echo $FOO'
 injected
 ```
@@ -1445,7 +1445,7 @@ injected
 
 "The `SHELL` instruction allows the default shell used for the shell form of commands to be overridden. The default shell on Linux is `["/bin/sh", "-c"]`" (from the docs). The common reason on Linux is `pipefail`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ |^ERROR'
 FROM alpine:3.22
 RUN false | echo piped; echo "status $?"
@@ -1463,7 +1463,7 @@ ERROR: failed to build: failed to solve: process "/bin/ash -eo pipefail -c false
 
 `SHELL` changes every shell-form instruction after it, not only `RUN`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache -t sh1 . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ '; docker image inspect sh1 --format '{{json .Config.Shell}} {{json .Config.Cmd}} {{json .Config.Entrypoint}}'
 FROM alpine:3.22
 SHELL ["/bin/sh", "-xc"]
@@ -1481,7 +1481,7 @@ ENTRYPOINT echo entry
 
 `Config.Shell` is part of the image, so images built on it inherit it:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ '
 FROM sh1
 RUN echo child
@@ -1493,7 +1493,7 @@ RUN echo child
 
 Shell form for `SHELL` itself:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 FROM alpine:3.22
 SHELL /bin/sh -c
@@ -1506,7 +1506,7 @@ ERROR: failed to build: failed to solve: dockerfile parse error on line 2: SHELL
 
 "The `VOLUME` instruction creates a mount point with the specified name and marks it as holding externally mounted volumes from native host or other containers" (from the docs). Three forms, and a write after the first:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t vol . >/dev/null && docker image inspect vol --format '{{json .Config.Volumes}}'
 FROM alpine:3.22
 RUN mkdir /myvol && echo "hello world" > /myvol/greeting
@@ -1521,7 +1521,7 @@ VOLUME /c /d
 
 A container from it:
 
-```console
+```console runnable
 $ docker run --name volc vol ls /myvol; docker inspect volc --format '{{range .Mounts}}{{.Destination}} {{.Type}} {{.Name | printf "%.12s"}}{{println}}{{end}}'
 greeting
 later
@@ -1538,7 +1538,7 @@ later
 
 Removed with `-v`:
 
-```console
+```console runnable
 $ docker rm -v volc >/dev/null; docker volume ls -q | wc -l
 0
 ```
@@ -1547,7 +1547,7 @@ $ docker rm -v volc >/dev/null; docker volume ls -q | wc -l
 
 The JSON form needs double quotes:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t vol2 . >/dev/null && docker image inspect vol2 --format '{{json .Config.Volumes}}'; docker run --rm vol2 ls -d '/[/data]'
 FROM alpine:3.22
 VOLUME ['/data']
@@ -1581,7 +1581,7 @@ explain: "docker volume prune removes unused anonymous volumes."
 
 "The `STOPSIGNAL` instruction sets the system call signal that will be sent to the container to exit. This signal can be a signal name in the format `SIG<NAME>`, for instance `SIGKILL`, or an unsigned number that matches a position in the kernel's syscall table, for instance `9`. The default is `SIGTERM` if not defined" (from the docs). An image whose program says which signal it got:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t sig . >/dev/null && docker image inspect sig --format '{{.Config.StopSignal}}'
 FROM alpine:3.22
 STOPSIGNAL SIGUSR1
@@ -1602,7 +1602,7 @@ SIGUSR1
 
 `docker stop`:
 
-```console
+```console runnable
 $ docker run -d --name sig1 sig >/dev/null; sleep 1; docker stop sig1 >/dev/null; docker logs sig1; docker inspect sig1 --format '{{.Config.StopSignal}} {{.State.ExitCode}}'
 ready
 got USR1
@@ -1614,7 +1614,7 @@ SIGUSR1 0
 
 "The image's default stopsignal can be overridden per container, using the `--stop-signal` flag on `docker run` and `docker create`" (from the docs):
 
-```console
+```console runnable
 $ docker run -d --name sig2 --stop-signal TERM sig >/dev/null; sleep 1; docker stop sig2 >/dev/null; docker logs sig2; docker inspect sig2 --format '{{.Config.StopSignal}} {{.State.ExitCode}}'
 ready
 got TERM
@@ -1625,7 +1625,7 @@ TERM 0
 
 A number, and a name that does not exist:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t sig3 . >/dev/null && docker image inspect sig3 --format '{{.Config.StopSignal}}'
 FROM alpine:3.22
 STOPSIGNAL 10
@@ -1634,7 +1634,7 @@ STOPSIGNAL 10
 
 **`10`**: stored as written. 10 is `SIGUSR1` on x86 and arm Linux.
 
-```console
+```console runnable
 $ docker build . 2>&1 | tail -n 1
 ERROR: failed to build: failed to solve: invalid signal: SIGFOO
 ```
@@ -1647,7 +1647,7 @@ ERROR: failed to build: failed to solve: invalid signal: SIGFOO
 
 `HEALTHCHECK` tells Docker how to test that a container still works. *Healthchecks* in [[production]] runs it in full; here is what it stores, next to `MAINTAINER`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t hc . >/dev/null && docker image inspect hc --format '{{.Author}} {{json .Config.Healthcheck}}'
 FROM alpine:3.22
 MAINTAINER lab@example.com
@@ -1662,7 +1662,7 @@ lab@example.com {"Test":["CMD-SHELL","test -f /tmp/ok"],"Interval":5000000000,"T
 
 An image inherits its base's health check. `HEALTHCHECK NONE` turns it off:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t hc2 . >/dev/null && docker image inspect hc2 --format '{{json .Config.Healthcheck}}'
 FROM hc
 HEALTHCHECK NONE
@@ -1675,7 +1675,7 @@ HEALTHCHECK NONE
 
 `ONBUILD` stores an instruction to run in another build: "The trigger will be executed in the context of the downstream build, as if it had been inserted immediately after the `FROM` instruction in the downstream Dockerfile" (from the docs). A base image for applications:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain -t lab/base:1 . 2>&1 | grep -E '^#[0-9]+ \[[0-9]' | awk '!seen[$1]++'; docker image inspect lab/base:1 --format '{{json .Config.OnBuild}}'
 FROM alpine:3.22
 RUN mkdir -p /app/src
@@ -1693,7 +1693,7 @@ WORKDIR /app
 
 An application built on it, with its own context of a `Dockerfile` and `hello.txt`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache -t lab/child . 2>&1 | grep -E '^#[0-9]+ (\[[0-9]|[0-9.]+ )' | awk '!seen[$0]++'; docker image inspect lab/child --format '{{json .Config.OnBuild}}'
 FROM lab/base:1
 RUN cat /app/manifest.txt
@@ -1715,7 +1715,7 @@ null
 
 The child's history:
 
-```console
+```console runnable
 $ docker history lab/child --format '{{.CreatedBy}}' | head -n 4
 RUN /bin/sh -c cat /app/manifest.txt # build…
 RUN /bin/sh -c ls /app/src > /app/manifest.t…
@@ -1725,7 +1725,7 @@ WORKDIR /app
 
 **`COPY . /app/src`** and **`RUN /bin/sh -c ls /app/src ...`**: the triggers became ordinary layers of the child, without the word `ONBUILD`. Building on the child:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ (\[[0-9]|[0-9.]+ )' | awk '!seen[$0]++'
 FROM lab/child
 RUN ls /app/src
@@ -1739,7 +1739,7 @@ RUN ls /app/src
 
 What a trigger cannot be:
 
-```console
+```console runnable
 $ for n in 1 2 3; do sed -n 2p Dockerfile.$n; docker build -f Dockerfile.$n . 2>&1 | tail -n 1; done
 ONBUILD ONBUILD RUN true
 ERROR: failed to build: failed to solve: dockerfile parse error on line 2: Chaining ONBUILD via `ONBUILD ONBUILD` isn't allowed
@@ -1755,7 +1755,7 @@ ERROR: failed to build: failed to solve: dockerfile parse error on line 2: MAINT
 
 All three are parse errors in the base's own build. A trigger that fails:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain . 2>&1 | grep -E '^#[0-9]+ \[[0-9]|ERROR' | awk '!seen[$0]++'
 FROM lab/fail
 RUN echo never
@@ -1769,7 +1769,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c exit 3" did not com
 
 Since Dockerfile 1.11 a trigger can copy from a stage. "If the source of `from` is a build stage, the stage must be defined in the Dockerfile where `ONBUILD` gets triggered" (from the docs). A base with `ONBUILD COPY --from=build /out /out`, used without a stage called `build`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build . 2>&1 | tail -n 1
 FROM lab/fromstage
 ERROR: failed to build: failed to solve: build: failed to resolve source metadata for docker.io/library/build:latest: docker.io/library/build:latest: not found
@@ -1777,7 +1777,7 @@ ERROR: failed to build: failed to solve: build: failed to resolve source metadat
 
 **`failed to resolve source metadata for docker.io/library/build:latest`**: with no stage of that name, `build` was read as an image name, `docker.io/library/build`, and the registry has no such image. With the stage:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ (\[[a-z0-9]|[0-9.]+ )' | awk '!seen[$0]++'
 FROM alpine:3.22 AS build
 RUN echo made > /out

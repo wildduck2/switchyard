@@ -38,7 +38,7 @@ The lessons so far used the terminal and `nano`. From here on, you write most co
 
 rust-analyzer "is a language server that provides IDE functionality for writing Rust programs" (from the rust-analyzer manual's introduction). A **language server** is a program that runs beside the editor and answers its questions: what type is this, where is that defined, what is wrong on this line, what may come next. The editor and the server speak the Language Server Protocol, so one server works with every editor that has a client for it, and Neovim has one built in. rust-analyzer is a rustup component of the toolchain, built from the same commit as the compiler (lesson 1's `rustc -vV` showed `b940084d7`):
 
-```console
+```console runnable
 $ rust-analyzer --version
 rust-analyzer 1.99.0 (b940084 2026-09-28)
 $ nvim --version | head -n 1
@@ -51,7 +51,7 @@ Neovim runs in a terminal. The sandbox panel has two tabs, **Terminal** and **Ed
 
 Make a small package to work on, with one mistake in `main.rs` and a `shapes.rs` laid out badly on purpose:
 
-```sh
+```sh runnable
 cd /root/lab
 cargo new editor_tour
 cd editor_tour
@@ -303,7 +303,7 @@ New Name: calc
 
 `C` is the mode: you are typing on the command line. `Ctrl-U` clears the name, then type `area` and press `Enter`. The call in line 6 now reads `shapes::area(w: width, h: height)`, and `shapes.rs` changed too. The editor saved both files a second later, so the terminal sees them:
 
-```console
+```console runnable
 $ grep -n -w -e area -e calc src/*.rs
 src/main.rs:6:    let total = shapes::area(width, height);
 src/main.rs:7:    println!("The area is {total} square pixels.");
@@ -562,7 +562,7 @@ One action of the four is left, `1|1|4`. Press `Enter`:
 
 Line 9 now declares `let mut visits = 0;`, the `: i32` being a hint as before. The diagnostics are gone: the status line has no `Diag` part. The editor saved the file a second later, and the program builds and runs:
 
-```console
+```console runnable
 $ cargo run -q
 The area is 1500 square pixels.
 Visits: 1

@@ -42,7 +42,7 @@ services:
     command: sleep 1d
 ```
 
-```console
+```console runnable
 $ docker compose ps --format '{{.Name}} {{.Ports}}'
 t5-api-1 0.0.0.0:8100->80/tcp, [::]:8100->80/tcp
 t5-api-2 0.0.0.0:8102->80/tcp, [::]:8102->80/tcp
@@ -66,7 +66,7 @@ Three things follow from it:
 A fourth replica has no port left, and the whole message is worth seeing, because the part that
 names the cause is at the end of a long one:
 
-```console
+```console runnable
 $ docker compose up -d --scale api=4
  Container myproj-api-4 Creating
  Container myproj-api-4 Created
@@ -86,7 +86,7 @@ will run, or publish only on a proxy in front.
 A **fixed** port on a replicated service fails differently, and the difference tells you which
 mistake you made:
 
-```console
+```console runnable
 $ docker compose up -d        # ports: ["8465:80"], replicas: 2
  Container two-api-1 Started
  Container two-api-2 Starting
@@ -103,7 +103,7 @@ the second cannot.
 is reported against `deploy.replicas` and quotes the service name where you might expect the
 container name:
 
-```console
+```console runnable
 $ docker compose config
 services.deploy.replicas: can't set container_name and api as container name must be unique: invalid compose project
 ```
@@ -111,7 +111,7 @@ services.deploy.replicas: can't set container_name and api as container name mus
 Scaling down removes the highest-numbered replicas first, and `replicas` in the file wins again
 on the next plain `up`:
 
-```console
+```console runnable
 $ docker compose up -d --scale api=2
 $ docker compose ps --format '{{.Name}}' api
 myproj-api-1
@@ -187,7 +187,7 @@ services:
         max_attempts: 3
 ```
 
-```console
+```console runnable
 $ docker inspect t5-api-1 -f '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.HostConfig.MemoryReservation}} {{.HostConfig.PidsLimit}} {{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}}'
 500000000 134217728 67108864 100 on-failure:3
 ```
@@ -196,7 +196,7 @@ These are the same settings as `docker run --cpus 0.5 --memory 128m --memory-res
 
 The older service-level keys `cpus`, `mem_limit`, `pids_limit` and `restart` set the same things. Use one style per service: once a service has `deploy.resources.limits`, a service-level limit beside it is an error unless `limits` sets the same value, even when `limits` does not mention that resource at all:
 
-```console
+```console runnable
 $ docker compose config
 services.a: can't set distinct values on 'cpus' and 'deploy.resources.limits.cpus': invalid compose project
 ```
@@ -212,7 +212,7 @@ file, and which of them still work.
 The honest test is not whether `up` succeeds. It is whether the Engine received the value, which
 `docker inspect` answers:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cid/legacy && cd /root/lab/cid/legacy
 cat > compose.yaml <<'EOF'
 name: legacy
@@ -266,7 +266,7 @@ which one you are getting.
 
 **Accepted and delivered.** Besides the ten above:
 
-```sh
+```sh runnable
 cat > compose.yaml <<'EOF'
 name: legacy
 services:
@@ -297,7 +297,7 @@ OomKillDisable=<nil>
 another silently dropped key, like `mem_swappiness`. `storage_opt` lands too, and on this node's
 containerd image store it is accepted rather than refused:
 
-```sh
+```sh runnable
 # storage_opt: {size: "2G"}
 docker inspect legacy-app-1 --format '{{.HostConfig.StorageOpt}}'    # -> map[size:2G]
 ```
@@ -350,7 +350,7 @@ Not everything under `deploy` applies to one Engine. Compose ignores, without a 
 `update_config` and `endpoint_mode: dnsrr` all at once comes up with nothing said about any of
 them, and `docker inspect` shows only the memory limit landed:
 
-```console
+```console runnable
 $ docker compose up -d
  Network demo_default Created
  Container demo-a-1 Creating
@@ -403,7 +403,7 @@ services:
 `capabilities` is required; without it the file does not validate, and the message names the
 entry by index:
 
-```console
+```console runnable
 $ docker compose config
 validating compose.yaml: services.train.deploy.resources.reservations.devices.0 missing property 'capabilities'
 ```
@@ -411,7 +411,7 @@ validating compose.yaml: services.train.deploy.resources.reservations.devices.0 
 The sandbox has no GPU, and a container that asks for one there does not start. Which error you
 get depends on **which syntax you used**, and the two are not interchangeable:
 
-```console
+```console runnable
 $ docker compose up -d train            # deploy.resources.reservations.devices, driver: nvidia
  Container train-1 Starting
 Error response from daemon: could not select device driver "nvidia" with capabilities:
@@ -421,7 +421,7 @@ The message ends with the capability list, printed the way Go prints a slice of 
 single `gpu` you asked for comes back nested inside two sets of brackets. That is one list of
 device requests, each with its own list of capabilities.
 
-```console
+```console runnable
 $ docker compose up -d train            # the short form: gpus: all
  Container train-1 Starting
 Error response from daemon: failed to discover GPU vendor from CDI: no known GPU vendor found

@@ -36,7 +36,7 @@ Compose finds a project's containers by that label, not by a file. So the name d
 
 That one label is the one you look things up by, but it is not the only one Compose writes. A container carries ten:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Labels}}' myshop-web-1 | jq
 {
   "com.docker.compose.config-hash": "cb40bfea310bd94b42edd6455a9032ea4b2b6a7b7c62d9bcbacb92f0607fe3e3",
@@ -64,7 +64,7 @@ Each one is load-bearing somewhere:
 
 A network and a volume carry a smaller set, with the object's own name in place of `service`:
 
-```console
+```console runnable
 $ docker network inspect -f '{{json .Labels}}' myshop_default | jq
 {
   "com.docker.compose.config-hash": "9243016e8303bfc596bb28551c2296e1c560d65ddfd137d279a126ae4f8fe476",
@@ -87,7 +87,7 @@ Note that the network's label is `network: default` and the volume's is `volume:
 
 The table above covers containers `up` creates. `docker compose run` creates one of its own, and it is named differently:
 
-```console
+```console runnable
 $ docker compose run -d --name "" web sleep 30
  Container myshop-web-run-e7cfb3d0518d Created
 3aeb3038aedc32676b3b2dcbb11702205a31d7c912b1c7db493373f739667e31
@@ -98,7 +98,7 @@ myshop-web-1
 
 `myshop-web-run-<hash>` instead of a container number, because a one-off is not the first or second instance of anything - you can start ten without them colliding. Its labels say so:
 
-```console
+```console runnable
 $ docker inspect -f '{{json .Config.Labels}}' myshop-web-run-e7cfb3d0518d |
     jq '{oneoff: ."com.docker.compose.oneoff", service: ."com.docker.compose.service"}'
 {
@@ -109,7 +109,7 @@ $ docker inspect -f '{{json .Config.Labels}}' myshop-web-run-e7cfb3d0518d |
 
 The `oneoff=True` is the part that matters, because `docker compose ps` filters on it:
 
-```console
+```console runnable
 $ docker compose ps -a --format '{{.Name}}\t{{.Service}}'
 myshop-web-1	web
 ```
@@ -131,7 +131,7 @@ From highest to lowest:
 
 `docker compose config --format json | jq -r .name` answers the question without starting anything, which makes the whole hierarchy checkable in one directory. Each line below adds one source to the one above it:
 
-```console
+```console runnable
 $ cd /root/lab/proj/My.Shop                                    # directory only
 $ docker compose config --format json | jq -r .name
 myshop
@@ -150,7 +150,7 @@ Five sources, five answers, in the order the list gives. The third line is the o
 
 A directory name is lowercased and stripped of characters a project name cannot have, so `My.Shop` becomes `myshop`. A name you *give* must already be valid, and the rule is narrower than it looks:
 
-```console
+```console runnable
 $ for n in Bad.Name 9lives _lead ok-name ok_name a; do
     printf '%-10s ' "$n"; docker compose -p "$n" config --format json 2>&1 | jq -r .name 2>/dev/null \
       || docker compose -p "$n" config 2>&1 | head -1
@@ -184,7 +184,7 @@ explain: "Only -p on the command line would win over COMPOSE_PROJECT_NAME."
 
 `docker compose ls` lists the running projects and the files they came from; `-a` adds stopped ones:
 
-```console
+```console runnable
 $ docker compose ls
 NAME                STATUS              CONFIG FILES
 site-blue           running(1)          /root/lab/proj/My.Shop/compose.yaml
@@ -199,14 +199,14 @@ Three columns, and the two projects above show what each one is for:
 
 The label is the whole of that mechanism, and you can read it the same way `ls` does:
 
-```console
+```console runnable
 $ docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' myshop-web-1
 /root/lab/proj/My.Shop/compose.yaml
 ```
 
 That is one of ten. Everything Compose knows about a container is on the container, because Compose keeps no state of its own anywhere:
 
-```console
+```console runnable
 $ docker inspect site-blue-web-1 -f '{{json .Config.Labels}}' | jq -r 'to_entries[] | "\(.key) = \(.value)"' | sort
 com.docker.compose.config-hash = 4047570e22661a25ab3cf1d35724009ac56bc53206177227b500e263af1f03aa
 com.docker.compose.container-number = 1
@@ -230,7 +230,7 @@ maintainer = NGINX Docker Maintainers <docker-maint@nginx.com>
 
 Networks and volumes carry a smaller set of the same thing:
 
-```console
+```console runnable
 $ docker network inspect site-blue_front -f '{{json .Labels}}' | jq -r 'to_entries[] | "\(.key) = \(.value)"'
 com.docker.compose.config-hash = 863c033d9153d9e03ae56847525530430a66527548551dda3bb7422577b898ae
 com.docker.compose.network = front
@@ -249,7 +249,7 @@ Delete the file and the column still shows its path, because the path is on the 
 
 STATUS summarises every container in the project, so a project that is partly up names both states with a count each:
 
-```console
+```console runnable
 $ docker compose ls -a
 NAME                STATUS                  CONFIG FILES
 myshop              exited(1), running(1)   /root/lab/proj/My.Shop/compose.yaml
@@ -259,7 +259,7 @@ One container exited and one is running - one project, one row, both states. Thi
 
 For anything that has to parse this, ask for JSON instead of the columns:
 
-```console
+```console runnable
 $ docker compose ls --format json | jq
 [
   {
@@ -274,7 +274,7 @@ Three keys matching the three columns, with `ConfigFiles` as one string - it is 
 
 Because Compose finds containers by label, commands that act on what exists work from any directory once you name the project:
 
-```console
+```console runnable
 $ cd /
 $ docker compose -p site-blue ps --format '{{.Name}} {{.State}}'
 site-blue-web-1 running
@@ -286,7 +286,7 @@ $ docker compose -p site-blue down -v
 
 Commands that create things, such as `up` and `run`, still need the file - and say so, with a status worth checking:
 
-```console
+```console runnable
 $ docker compose -p nofile up -d
 no configuration file provided: not found
 $ echo $?
@@ -303,7 +303,7 @@ $ docker inspect withf-web-1 -f '{{index .Config.Labels "com.docker.compose.proj
 
 Two commands do *not* fail on a project that does not exist, which is worth knowing before you write a script around them:
 
-```console
+```console runnable
 $ docker compose -p nothere ps
 NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS
 $ echo $?
@@ -350,7 +350,7 @@ networks:
   front:
 ```
 
-```console
+```console runnable
 $ WEB_PORT=8171 docker compose -p site-blue up -d
 $ WEB_PORT=8172 docker compose -p site-green up -d
 $ docker ps --format '{{.Names}}  {{.Ports}}'
@@ -375,7 +375,7 @@ For instances you keep, write each one's values to its own file and pass it with
 
 **A host port that is taken** fails at the last possible moment - after the network and the container already exist:
 
-```console
+```console runnable
 $ WEB_PORT=8171 docker compose -p site-third up -d
  Network site-third_default  Created
  Container site-third-web-1  Created
@@ -393,7 +393,7 @@ site-third-web-1 created
 
 Read those last two commands together. `ps` shows nothing and `ps -a` shows a container in state **`created`** - made, never started, invisible to the command you would naturally run to see what happened. The project is now half-built: a network, and a container that has never run. Free the port and the next `up` does not create anything, it just starts what is there:
 
-```console
+```console runnable
 $ docker compose -p site-blue down -v
 $ WEB_PORT=8171 docker compose -p site-third up -d
  Container site-third-web-1  Starting
@@ -406,7 +406,7 @@ No `Creating` line - the container from the failed attempt was reused. Which is 
 
 **A `container_name`** fails earlier, and leaves something different behind:
 
-```console
+```console runnable
 $ docker compose -f cn.yaml -p cn-one up -d
  Container fixed-web  Started
 $ docker compose -f cn.yaml -p cn-two up -d
@@ -430,7 +430,7 @@ And the container that does exist belongs to `cn-one`. `container_name` takes th
 
 **An external volume** does not collide at all; it is shared, which is either the point or a surprise:
 
-```console
+```console runnable
 $ docker volume create shared-data
 $ docker compose -f ext.yaml -p ext-a up -d        # both append to /d/log.txt
 $ docker compose -f ext.yaml -p ext-b up -d
@@ -441,7 +441,7 @@ written by f8d595f30fd8
 
 Two projects, one file, each writing its own hostname - and both lines are in one file, because `external: true` means "this volume is not mine, use the one that exists". No prefix, no isolation. `down -v` then does the other half of the surprise:
 
-```console
+```console runnable
 $ docker compose -f ext.yaml -p ext-a down -v
  Network ext-a_default  Removed
 $ docker volume ls -q | grep shared-data

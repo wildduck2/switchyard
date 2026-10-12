@@ -47,7 +47,7 @@ resources:
 
 [[security]] kept secrets out of images and out of `docker inspect`. A swarm has a store built for them. A **secret** is a named blob of data, such as a password, a key or a certificate, kept by the managers and handed to the tasks that ask for it. Create one from standard input with `-`:
 
-```console
+```console runnable
 $ printf 'labpass' | docker secret create db_password -; docker secret ls; docker secret inspect db_password
 co5y0z0jg9mwtgvvr3aqlr4ar
 ID                          NAME          DRIVER    CREATED                  UPDATED
@@ -79,7 +79,7 @@ What the managers do with it (from the docs):
 
 ## What a secret may be
 
-```console
+```console runnable
 $ printf '' | docker secret create empty -; printf x | docker secret create 'bad/name' -; printf x | docker secret create db_password -; head -c 512000 /dev/zero | docker secret create big -; head -c 511999 /dev/zero | docker secret create big - >/dev/null && docker secret ls --format '{{.Name}}'; docker secret create nofile; docker secret rm big
 error reading from STDIN: data is empty
 Error response from daemon: rpc error: code = InvalidArgument desc = invalid name, only 64 [a-zA-Z0-9-_.] characters allowed, and the start and end character must be [a-zA-Z0-9]
@@ -140,7 +140,7 @@ func validateConfigOrSecretAnnotations(m api.Annotations) error {
 
 Give the secret to a service with `--secret`. The service is held on node1 here, so that `docker exec` can look inside its container:
 
-```console
+```console runnable
 $ docker service create -d -q --name app --constraint node.hostname==node1 --secret db_password busybox sleep infinity >/dev/null; until [ -n "$(docker ps -q -f label=com.docker.swarm.service.name=app)" ]; do sleep 1; done; c=$(docker ps -q -f label=com.docker.swarm.service.name=app); docker exec $c ls -l /run/secrets; docker exec $c cat /run/secrets/db_password; echo; docker exec $c sh -c 'echo x > /run/secrets/db_password'; docker exec $c grep secrets /proc/self/mountinfo
 total 4
 -r--r--r--    1 root     root             7 Oct  5 20:08 db_password
@@ -156,7 +156,7 @@ sh: line 0: can't create /run/secrets/db_password: Read-only file system
 
 The service holds a reference, and the container holds nothing:
 
-```console
+```console runnable
 $ docker service inspect -f '{{json .Spec.TaskTemplate.ContainerSpec.Secrets}}' app; docker secret inspect -f '{{.ID}}' db_password; c=$(docker ps -q -f label=com.docker.swarm.service.name=app); docker inspect -f '{{json .Config.Env}} {{json .Mounts}}' $c
 [{"File":{"Name":"db_password","UID":"0","GID":"0","Mode":292},"SecretID":"co5y0z0jg9mwtgvvr3aqlr4ar","SecretName":"db_password"}]
 co5y0z0jg9mwtgvvr3aqlr4ar
@@ -171,7 +171,7 @@ co5y0z0jg9mwtgvvr3aqlr4ar
 
 On node1, the Engine keeps a small tmpfs per container for its secrets and configs:
 
-```console
+```console runnable
 $ c=$(docker ps -q --no-trunc -f label=com.docker.swarm.service.name=app); grep mounts/secrets /proc/self/mountinfo | sed "s/$c/<container-id>/"; ls -l /var/lib/docker/containers/$c/mounts/secrets; cat /var/lib/docker/containers/$c/mounts/secrets/*; echo; ls /var/lib/docker/swarm/raft; grep -rl labpass /var/lib/docker/swarm || echo 'labpass: not found under /var/lib/docker/swarm'
 405 404 0:142 / /var/lib/docker/containers/<container-id>/mounts/secrets ro,relatime shared:66 - tmpfs tmpfs ro
 total 4
@@ -242,7 +242,7 @@ func getSecretTargetPath(r *swarmtypes.SecretReference) string {
 
 When the task goes, so does the tmpfs:
 
-```console
+```console runnable
 $ c=$(docker ps -q --no-trunc -f label=com.docker.swarm.service.name=app); docker service rm app; while docker inspect $c >/dev/null 2>&1; do sleep 1; done; grep -c mounts/secrets /proc/self/mountinfo; ls /var/lib/docker/containers/$c
 app
 0
@@ -258,7 +258,7 @@ The docs:
 
 ## What a secret never reaches
 
-```console
+```console runnable
 $ c=$(docker ps -q -f label=com.docker.swarm.service.name=app); docker commit $c snap >/dev/null; docker run --rm snap ls -l /run/secrets; docker run --rm snap wc -c /run/secrets/db_password; docker rmi -f snap >/dev/null; ssh -n node2 docker secret ls
 total 0
 -rw-r--r--    1 root     root             0 Oct  5 20:08 db_password
@@ -288,7 +288,7 @@ explain: The managers keep secrets encrypted. A node gets one only for a task th
 
 The long form of `--secret` sets the file:
 
-```console
+```console runnable
 $ docker service create -d -q --name opts --constraint node.hostname==node1 --secret source=db_password,target=db.pw,uid=1000,gid=1000,mode=0400 --secret source=db_password,target=/etc/app/password busybox sleep infinity >/dev/null; until [ -n "$(docker ps -q -f label=com.docker.swarm.service.name=opts)" ]; do sleep 1; done; c=$(docker ps -q -f label=com.docker.swarm.service.name=opts); docker exec $c ls -ln /run/secrets/db.pw /etc/app/password; docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{.File.Name}} {{.File.UID}}:{{.File.GID}} {{.File.Mode}}{{println}}{{end}}' opts
 -r--r--r--    1 0        0                7 Oct  5 20:08 /etc/app/password
 -r--r--r--    1 0        0                7 Oct  5 20:08 /run/secrets/db.pw
@@ -354,7 +354,7 @@ The `mode` is read as a number in Go syntax (from the source, docker/cli `opts/s
 - **`UID: "0"`**, **`GID: "0"`**, **`Mode: 0o444`**: the defaults.
 - **`strconv.ParseUint(val, 0, 32)`**: base `0` means a leading `0` makes the number octal. Without it, the number is decimal:
 
-```console
+```console runnable
 $ docker service create -d -q --name dec --constraint node.hostname==node1 --secret source=db_password,target=dec.pw,mode=400 busybox sleep infinity >/dev/null; until [ -n "$(docker ps -q -f label=com.docker.swarm.service.name=dec)" ]; do sleep 1; done; c=$(docker ps -q -f label=com.docker.swarm.service.name=dec); docker exec $c ls -l /run/secrets/dec.pw; docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{printf "%d %o" .File.Mode .File.Mode}}{{end}}' dec; docker service rm dec >/dev/null
 -rw--w----    1 root     root             7 Oct  5 20:08 /run/secrets/dec.pw
 400 620
@@ -364,7 +364,7 @@ $ docker service create -d -q --name dec --constraint node.hostname==node1 --sec
 
 ## Mistakes caught early, and late
 
-```console
+```console runnable
 $ docker service create -d --name bad --secret nope busybox sleep infinity; docker service create -d --name bad --secret db_password --secret source=db_password,target=db_password busybox sleep infinity; docker service create -d --name bad --secret source=db_password,mode=rw busybox sleep infinity; docker service create -d --name bad --secret source=db_password,where=x busybox sleep infinity
 secret not found: nope
 duplicate secret target for db_password not allowed
@@ -387,7 +387,7 @@ Run 'docker service create --help' for more information
 
 One mistake gets through:
 
-```console
+```console runnable
 $ docker service create -d -q --name byname --secret source=db_password,uid=nobody busybox sleep infinity >/dev/null; for i in $(seq 30); do docker service ps --format '{{.Error}}' byname | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' byname | grep -m1 -v '| $'; docker service rm byname >/dev/null
 Failed less than a second ago | "starting container failed: strconv.Atoi: parsing "nobody": invalid syntax"
 ```
@@ -397,7 +397,7 @@ Failed less than a second ago | "starting container failed: strconv.Atoi: parsin
 
 ## A secret in use
 
-```console
+```console runnable
 $ docker secret rm db_password; docker secret ls --format '{{.Name}}'
 Error response from daemon: rpc error: code = InvalidArgument desc = secret 'db_password' is in use by the following services: opts, app
 db_password
@@ -424,7 +424,7 @@ explain: The CLI parses the mode with Go's base-0 rules. A leading `0` makes it 
 
 A **config** is the same thing for data that is not secret: a configuration file kept by the managers and mounted into the tasks that use it, so the image can stay generic. An nginx site:
 
-```console
+```console runnable
 $ cd /root/lab/sec && cat site.conf && docker config create site_conf site.conf && docker config ls && docker config inspect --pretty site_conf
 server {
   listen 80;
@@ -450,7 +450,7 @@ server {
 
 Use it in a service, twice:
 
-```console
+```console runnable
 $ docker service create -d -q --name proxy --constraint node.hostname==node1 --config source=site_conf,target=/etc/nginx/conf.d/default.conf --config site_conf --publish 8084:80 nginx:alpine >/dev/null; until wget -qO- -T 2 http://node3:8084 2>/dev/null; do sleep 1; done; c=$(docker ps -q -f label=com.docker.swarm.service.name=proxy); docker exec $c ls -l /etc/nginx/conf.d/default.conf /site_conf; docker exec $c grep -e conf.d -e site_conf /proc/self/mountinfo; docker config inspect -f '{{.ID}}' site_conf
 configured v1
 -r--r--r--    1 root     root            71 Oct  5 20:08 /etc/nginx/conf.d/default.conf
@@ -481,7 +481,7 @@ func (container *Container) ConfigFilePath(configRef swarmtypes.ConfigReference)
 
 The same owner rules as secrets, too:
 
-```console
+```console runnable
 $ docker service create -d -q --name cfgname --config source=site_conf,target=/x.conf,uid=nginx nginx:alpine >/dev/null; for i in $(seq 30); do docker service ps --format '{{.Error}}' cfgname | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' cfgname | grep -m1 -v '| $'; docker service rm cfgname >/dev/null; docker config rm site_conf
 Failed less than a second ago | "starting container failed: strconv.Atoi: parsing "nginx": invalid syntax"
 Error response from daemon: rpc error: code = InvalidArgument desc = config 'site_conf' is in use by the following service: proxy
@@ -498,7 +498,7 @@ Error response from daemon: rpc error: code = InvalidArgument desc = config 'sit
 
 A secret or config created with **`--template-driver golang`** is a Go template, filled in on the node for each task:
 
-```console
+```console runnable
 $ cd /root/lab/sec && cat hello.tmpl && docker config create --template-driver golang hello hello.tmpl && printf 'user-{{ .Service.Name }}' | docker secret create --template-driver golang tsec - && docker config inspect -f '{{json .Spec.Templating}}' hello
 service={{ .Service.Name }} slot={{ .Task.Slot }}
 node={{ .Node.Hostname }} {{ .Node.Platform.OS }}/{{ .Node.Platform.Architecture }}
@@ -518,7 +518,7 @@ wsa2uf6k0g5utmohay2rri3lt
 
 A global service, so that each node fills in its own copy:
 
-```console
+```console runnable
 $ docker service create -d -q --name tpl --mode global -e GREETING=hi -e 'NODE={{.Node.Hostname}}' --secret db_password --secret tsec --config source=hello,target=/hello.txt busybox sleep infinity >/dev/null; sleep 8; for n in node1 node2; do ssh -n $n 'c=$(docker ps -q -f label=com.docker.swarm.service.name=tpl); docker exec $c cat /hello.txt; docker exec $c printenv NODE; docker exec $c cat /run/secrets/tsec; echo'; done; docker node ls --format '{{.ID}} {{.Hostname}}' | head -2
 service=tpl slot=z0djvpele5zjuehtynuqebn5n
 node= /
@@ -603,7 +603,7 @@ func (ctx *PayloadContext) Expand(s string) (string, error) {
 
 Failures happen on the node, when the task starts:
 
-```console
+```console runnable
 $ docker service create -d -q --name nosec --config source=hello,target=/hello.txt busybox sleep infinity >/dev/null; docker config create --template-driver jinja jcfg /root/lab/sec/hello.tmpl >/dev/null && docker service create -d -q --name jinja --config source=jcfg,target=/j.txt busybox sleep infinity >/dev/null; for i in $(seq 30); do docker service ps --format '{{.Error}}' nosec | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' nosec | grep -m1 -v '| $'; for i in $(seq 30); do docker service ps --format '{{.Error}}' jinja | grep -q . && break; sleep 1; done; docker service ps --no-trunc --format '{{.CurrentState}} | {{.Error}}' jinja | grep -m1 -v '| $'; docker service rm nosec jinja >/dev/null; sleep 2; docker config rm jcfg >/dev/null
 Failed less than a second ago | "starting container failed: unable to get config from config store: failed to expand templated config 268oeyx5k2n0mcy966dwt6pmp: template: expansion:4:12: executing "expansion" at <secret "db_password">: error calling secret: secret target db_password not found"
 Failed less than a second ago | "starting container failed: unable to get config from config store: failed to expand templated config kom2sz804xewsam4ef7lzblwx: unrecognized template type"
@@ -616,7 +616,7 @@ Failed less than a second ago | "starting container failed: unable to get config
 
 A secret cannot be changed. To rotate one, create a new secret and swap it in under the **same target**, so the application reads the same path:
 
-```console
+```console runnable
 $ printf 'labpass2' | docker secret create db_password_v2 - >/dev/null; docker service update -d --secret-add source=db_password_v2,target=db_password app; docker service update --detach=false -q --secret-rm db_password --secret-add source=db_password_v2,target=db_password app >/dev/null; c=$(docker ps -q -f label=com.docker.swarm.service.name=app); docker exec $c cat /run/secrets/db_password; echo; docker service ps app --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}'
 Error response from daemon: rpc error: code = InvalidArgument desc = secret references 'db_password' and 'db_password_v2' have a conflicting target: 'db_password'
 labpass2
@@ -657,7 +657,7 @@ func getUpdatedSecrets(ctx context.Context, apiClient client.SecretAPIClient, fl
 
 Then remove the old secret, once nothing uses it:
 
-```console
+```console runnable
 $ docker secret rm db_password; docker service rm opts tpl >/dev/null; sleep 2; docker secret rm db_password tsec; docker config rm hello
 Error response from daemon: rpc error: code = InvalidArgument desc = secret 'db_password' is in use by the following services: opts, tpl
 db_password
@@ -674,7 +674,7 @@ The docs' rotation of a database password adds a step in the middle: give the se
 
 The same way, with `--config-rm` and `--config-add`:
 
-```console
+```console runnable
 $ cd /root/lab/sec && sed -i 's/v1/v2/' site.conf && docker config create site_conf_v2 site.conf >/dev/null && docker service update --detach=false -q --config-rm site_conf --config-add source=site_conf_v2,target=/etc/nginx/conf.d/default.conf proxy >/dev/null; wget -qO- http://node3:8084; docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Configs}}{{.ConfigName}} -> {{.File.Name}}{{println}}{{end}}' proxy; docker service rm proxy app >/dev/null; sleep 2; docker config rm site_conf site_conf_v2; docker secret rm db_password_v2
 configured v2
 site_conf_v2 -> /etc/nginx/conf.d/default.conf
@@ -699,7 +699,7 @@ placeholder: docker service update …
 
 A stack file declares them at the top level and gives them to services:
 
-```console
+```console runnable
 $ cd /root/lab/sec && sed -i 's/v2/v1/' site.conf && printf 'LABKEYID0001' | docker secret create api_key - >/dev/null && cat compose.yaml && docker stack deploy --detach=false -q -c compose.yaml stk; docker secret ls --format '{{.Name}} {{.Labels}}'; docker config ls --format '{{.Name}}'
 services:
   web:
@@ -746,7 +746,7 @@ stk_site
 - **`external: true`**: the secret must already exist (`api_key`, created first). The stack only uses it.
 - **`Creating secret stk_db_password`**, **`Creating config stk_site`**: the stack's own secrets and configs get its prefix and its label, **`com.docker.stack.namespace=stk`**. **`api_key`** keeps its name and has no label.
 
-```console
+```console runnable
 $ cd /root/lab/sec && docker stack config -c compose.yaml | sed -n '/secrets:/,/^[a-z]/p' | head -12; docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Secrets}}{{.SecretName}} -> {{.File.Name}} {{.File.UID}}:{{.File.GID}} {{.File.Mode}}{{println}}{{end}}' stk_web
     secrets:
       - source: db_password
@@ -780,7 +780,7 @@ stk_db_password -> db_password 0:0 -r--r--r--
 	}
 ```
 
-```console
+```console runnable
 $ n=$(docker service ps -f desired-state=running --format '{{.Node}}' stk_web); ssh -n $n 'c=$(docker ps -q -f label=com.docker.swarm.service.name=stk_web); docker exec $c ls -ln /run/secrets; docker exec $c sh -c "cat \$DB_PASSWORD_FILE"; echo'; wget -qO- http://node1:8085
 total 8
 -r--------    1 101      101             12 Oct  5 20:09 api.key
@@ -795,7 +795,7 @@ configured v1
 
 Now change the password in the file and deploy again:
 
-```console
+```console runnable
 $ cd /root/lab/sec && printf 'labpass2' > db_password.txt && docker stack deploy -q -c compose.yaml stk
 Since --detach=false was not specified, tasks will be created in the background.
 In a future release, --detach=false will become the default.
@@ -821,7 +821,7 @@ failed to update secret stk_db_password: Error response from daemon: rpc error: 
 
 So give a changed secret a **new name** with `name:`:
 
-```console
+```console runnable
 $ cd /root/lab/sec && sed -i 's|    file: ./db_password.txt|    name: stk_db_password_v2\n    file: ./db_password.txt|' compose.yaml && sed -n '/^secrets:/,/^configs:/p' compose.yaml && docker stack deploy --detach=false -q -c compose.yaml stk; docker secret ls --format '{{.Name}}'
 secrets:
   db_password:
@@ -844,7 +844,7 @@ stk_db_password_v2
 
 A common way is a variable, `name: stk_db_password_${PW_VERSION}`, set in the shell when deploying (stacks read no `.env` file, the previous lesson).
 
-```console
+```console runnable
 $ docker stack rm --detach=false stk; docker secret ls --format '{{.Name}}'; docker config ls --format '{{.Name}}'; docker secret rm api_key
 Removing service stk_web
 Removing secret stk_db_password_v2
@@ -875,7 +875,7 @@ explain: The stack sends the new data as an update, and the managers refuse any 
 
 ## Drivers, and why not environment variables
 
-```console
+```console runnable
 $ printf x | docker secret create --driver nope s2 -; docker secret create --driver nope s2; docker service create -d -q --name envpw -e DB_PASSWORD=labpass busybox sleep infinity >/dev/null; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Env}}' envpw; docker service rm envpw >/dev/null
 when using secret driver secret data must be empty
 Error response from daemon: rpc error: code = Unknown desc = plugin "nope" not found

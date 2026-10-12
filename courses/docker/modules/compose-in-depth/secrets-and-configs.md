@@ -42,7 +42,7 @@ A **secret** is a file instead. Compose puts it at `/run/secrets/<name>` in the 
 
 A project declares its secrets at the top level, each from a file or from an environment variable of the shell running Compose. A service lists the ones it may read:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cid/sec && cd /root/lab/cid/sec
 printf 's3cret-pw' > db_password.txt
 export API_TOKEN=tok-123
@@ -103,7 +103,7 @@ That first bullet is the one that catches people, so here it is on the nodes wit
 generously as possible. `db_password.txt` is mode `600` owned by root, the service runs as user
 1000, and the secret asks for `uid: "1000"` and `mode: 0444`:
 
-```sh
+```sh runnable
 cd /root/lab/cid/sec
 printf 'file-secret-val\n' > db_password.txt
 chmod 600 db_password.txt
@@ -155,7 +155,7 @@ Because a copied secret is written at creation, changing its value does not upda
 Compose says as much itself. With an environment-sourced secret in place, change the variable and
 run a plain `up -d`:
 
-```sh
+```sh runnable
 docker compose exec app sh -c 'cat /run/secrets/token; echo'
 export API_TOKEN=CHANGED-value
 docker compose up -d
@@ -260,7 +260,7 @@ configs:
 Both halves of that paragraph are worth seeing. First the copied kind, with one config targeted and
 one not:
 
-```sh
+```sh runnable
 mkdir -p /root/lab/cid/cfg && cd /root/lab/cid/cfg
 echo 'STAGE=staging' > .env
 cat > compose.yaml <<'EOF'
@@ -311,7 +311,7 @@ variable at `up` time, nginx expanded the other per request.
 
 Now the bind-mounted kind, and the trap in it:
 
-```sh
+```sh runnable
 cd /root/lab/cid/cfg
 printf 'first-version\n' > site.txt
 cat > bind.yaml <<'EOF'

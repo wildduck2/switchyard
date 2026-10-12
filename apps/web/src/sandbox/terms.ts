@@ -1,14 +1,12 @@
 /**
- * The terminals' half of the runner connection: one session per term, a node's shell or the
- * editor, with the output it has had and when to start it. RunnerClient hands it the runner's
- * terminal messages and the sandbox's state; it talks back through `send`.
+ * The terminals' half of the runner connection: one session per term, a node's shell, with the
+ * output it has had and when to start it. RunnerClient hands it the runner's terminal messages
+ * and the sandbox's state; it talks back through `send`.
  */
-import { type ClientMsg, EDITOR_TERM, nodeOfTerm, type SandboxInfo } from "@switchyard/kit/protocol"
+import { type ClientMsg, nodeOfTerm, type SandboxInfo } from "@switchyard/kit/protocol"
 
 /** output kept per term, for a view made after it arrived */
 const MAX_BUFFER = 256 * 1024
-/** a full terminal reset: a program that died may have left the alternate screen, mouse and focus reports on */
-const RESET = "\x1bc"
 const note = (s: string) => `\r\n\x1b[2m[${s}]\x1b[0m\r\n`
 
 interface Term {
@@ -22,10 +20,6 @@ interface Term {
   /** recent output, replayed when a view is made */
   buffer: string
   listeners: Set<(d: string) => void>
-  /** the editor: the folder it opens in */
-  folder?: string
-  /** the editor: the session on the old folder is closing, and the next one starts when it has */
-  restart?: boolean
 }
 
 export class Terms {
@@ -79,7 +73,7 @@ export class Terms {
     const node = nodeOfTerm(term)
     if (t.started || node === null || !this.ready(node)) return
     t.started = true
-    this.send({ t: "term.start", term, node, ...t.size, ...(term === EDITOR_TERM && t.folder ? { folder: t.folder } : {}) })
+    this.send({ t: "term.start", term, node, ...t.size })
   }
 
   /** a view was made: its session starts, unless the last one exited and waits for Enter */
@@ -106,41 +100,18 @@ export class Terms {
     if (t.started) this.send({ t: "term.resize", term, cols, rows })
   }
 
-  /**
-   * Open the editor on `folder`. A session on another folder is closed, and the new one starts
-   * when the runner says the old one has exited, so the two never overlap. An editor that exited
-   * opens again.
-   */
-  editorFolder(folder: string) {
-    const t = this.get(EDITOR_TERM)
-    const moved = t.folder !== folder
-    t.folder = folder
-    if (t.closed) return this.start(EDITOR_TERM)
-    if (!moved || !t.started || t.restart) return
-    t.restart = true
-    this.send({ t: "term.close", term: EDITOR_TERM })
-  }
-
   /* ---------- from the runner ---------- */
 
   data(term: string, d: string) {
-    const t = this.terms.get(term)
-    if (t && !t.restart) this.emit(term, d)
+    if (this.terms.has(term)) this.emit(term, d)
   }
 
   exit(term: string) {
     const t = this.terms.get(term)
     if (!t?.started) return
     t.started = false
-    if (t.restart) {
-      t.restart = false
-      t.buffer = ""
-      this.emit(term, RESET)
-      this.start(term)
-      return
-    }
     t.closed = true
-    this.emit(term, term === EDITOR_TERM ? RESET + note("the editor closed, press Enter to open it again") : note("shell exited, press Enter for a new one"))
+    this.emit(term, note("shell exited, press Enter for a new one"))
   }
 
   /** sessions on nodes that are gone end; the ones views want start on nodes that are ready, unless they exited */
@@ -149,17 +120,13 @@ export class Terms {
       const node = nodeOfTerm(term)
       if (!t.started || info.nodes.some((n) => n.n === node)) continue
       t.started = false
-      t.restart = false
-      this.emit(term, term === EDITOR_TERM ? RESET + note("the sandbox stopped, press Enter to open the editor again") : note(`node ${node} was removed`))
+      this.emit(term, note(`node ${node} was removed`))
     }
     for (const [term, t] of this.terms) if (t.wanted && !t.started && !t.closed) this.start(term)
   }
 
   /** the connection closed, and every session with it */
   disconnected() {
-    for (const t of this.terms.values()) {
-      t.started = false
-      t.restart = false
-    }
+    for (const t of this.terms.values()) t.started = false
   }
 }

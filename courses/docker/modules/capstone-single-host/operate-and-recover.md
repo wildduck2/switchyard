@@ -49,7 +49,7 @@ Here is what each looks like.
 
 **The cache is down.** The API stays healthy, as designed in Lesson 1, and reports the problem precisely:
 
-```console
+```console runnable
 $ curl -s -w ' %{http_code}\n' localhost:8100/hits
 {"error": "cache unavailable: [Errno -5] Name has no usable address"} 503
 $ docker compose ps --format '{{.Service}} {{.Status}}'
@@ -61,7 +61,7 @@ web Up 3 minutes
 
 **The API crashes.** nginx answers for it:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' localhost:8100/hits
 502
 $ docker compose ps --format '{{.Service}} {{.Status}}'
@@ -79,7 +79,7 @@ api-1  | KeyError: 'CACHE_PORT'
 
 Repeat that `curl` a few times and the code moves between `502` and `504`. Both mean "the proxy could not get an answer from `api`", and nginx's own error log says which happened:
 
-```console
+```console runnable
 $ docker compose logs web | grep -oE '\[error\].*while connecting to upstream' | sed 's/.*\[error\] //' | sort -u
 22#22: *11 connect() failed (111: Connection refused) while connecting to upstream
 22#22: *15 upstream timed out (110: Operation timed out) while connecting to upstream
@@ -89,7 +89,7 @@ $ docker compose logs web | grep -oE '\[error\].*while connecting to upstream' |
 
 Run `docker compose ps` twice and the `api` row will often disagree with itself, which is the symptom rather than a glitch. `unless-stopped` keeps restarting a container that exits, and Docker waits longer before each attempt:
 
-```console
+```console runnable
 $ for i in 1 2 3 4; do docker compose ps --format '{{.Service}} {{.Status}}' | grep '^api'; sleep 2; done
 api Restarting (1) 13 seconds ago
 api Restarting (1) 15 seconds ago
@@ -103,7 +103,7 @@ Most of the time the container is not running at all; it is waiting out a backof
 
 There is one more thing worth knowing about this failure, because it decides whether a deployment script notices it. The `depends_on` condition from Lesson 3 means `web` refuses to start until `api` is healthy, so the deployment that rolled this release out *already failed*, with no `--wait` anywhere:
 
-```console
+```console runnable
 $ docker compose up -d
  Container capstone-api-1 Waiting
  Container capstone-api-1 Error dependency api failed to start
@@ -116,7 +116,7 @@ $ echo $?
 
 **web cannot find the API.** nginx resolves `api` once, at startup. If `api` does not exist at that moment, for example after `docker compose rm api` followed by a restart of `web`, nginx refuses to start, and `unless-stopped` keeps retrying:
 
-```console
+```console runnable
 $ docker compose ps -a --format '{{.Service}} {{.Status}}'
 cache Up 13 seconds (healthy)
 web Restarting (1) Less than a second ago
@@ -152,7 +152,7 @@ pattern: '^docker compose logs (--tail[ =]20|-n 20) api$'
 
 A backup is a copy you have **restored** at least once. For a volume, the approach from [[storage]] works: a throwaway container mounts the volume read-only and writes an archive to the host. Stop the writer first, so no file changes halfway through the copy:
 
-```console
+```console runnable
 $ cd /root/lab/m12 && mkdir -p backup
 $ docker compose stop cache
 $ docker run --rm -v capstone_cache-data:/data:ro -v "$PWD/backup":/backup alpine:3.22 tar czf /backup/cache-data.tar.gz -C /data .
@@ -170,7 +170,7 @@ drwx------ 999/1000          0 2026-09-27 18:12 ./appendonlydir/
 
 Now prove it restores, into a scratch volume and a scratch Redis:
 
-```console
+```console runnable
 $ docker volume create restore-test
 $ docker run --rm -v restore-test:/data -v "$PWD/backup":/backup:ro alpine:3.22 tar xzf /backup/cache-data.tar.gz -C /data
 $ docker run -d --name restore-check --user redis -v restore-test:/data redis:alpine redis-server --appendonly yes
@@ -195,7 +195,7 @@ explain: Stopping the writer gives a consistent copy. Databases also offer onlin
 
 Someone released `1.0.1`, deployed it by digest, and the API crashes: it now requires a `CACHE_PORT` variable the Compose file does not set. The fix will come in `1.0.2`; right now, users need the counter back. Because every deployment names a digest, the rollback is one line:
 
-```sh
+```sh runnable
 cd /root/lab/m12
 good=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}')
 sed -i "s#image: localhost:5000/capstone/api@sha256:[0-9a-f]*#image: localhost:5000/capstone/api@$good#" compose.yaml
@@ -204,7 +204,7 @@ docker compose up -d --wait
 
 Here it is, run against the broken release. The deployment that put it there had already failed - `up -d --wait` exits 1 in two seconds, because `web` waits on `api` and `api` never becomes healthy:
 
-```console
+```console runnable
 $ docker compose up -d --wait
  Container capstone-api-1 Waiting
  Container capstone-api-1 Error dependency api failed to start
@@ -219,7 +219,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' localhost:8100/hits
 
 Now the two lines of the rollback, and what Compose does with them:
 
-```console
+```console runnable
 $ docker compose config --images | grep api
 localhost:5000/capstone/api@sha256:3b0e905c947184a804119bb55744dae7ddb0b19e4ddbecdf14024d81578721c0
 $ sed -i "s#image: localhost:5000/capstone/api@sha256:[0-9a-f]*#image: localhost:5000/capstone/api@$good#" compose.yaml
@@ -240,7 +240,7 @@ $ echo $?
 
 Three seconds, and read the first three lines again: **`Running`, `Running`, `Recreate`.** Compose compares each service against the file and touches only what differs, so `web` and `cache` are left exactly as they were - no restart, no dropped connections, no lost Redis data. The counter proves it:
 
-```console
+```console runnable
 $ curl -s localhost:8100/hits
 {"hits": 42}
 ```
@@ -255,7 +255,7 @@ Change the **file**, not just the containers. The reason is worth measuring, bec
 
 **Reusing the service's container name wedges the project.** Remove `capstone-api-1`, start the good digest under that same name, and users are served - by a container Compose did not create and does not recognise. Every deployment after that fails before it starts:
 
-```console
+```console runnable
 $ docker compose up -d
  Container capstone-api-1 Creating
 Error response from daemon: Conflict. The container name "/capstone-api-1" is already in use by container "198184faf2f6…"
@@ -267,7 +267,7 @@ That is not a transient failure. It happens again on the next deployment, and on
 
 **Using a different name leaves the file lying.** Start the good digest as `api-hotfix` instead, and Compose simply does not see it:
 
-```console
+```console runnable
 $ docker compose ps --format '{{.Service}} {{.Status}}'
 cache Up 2 minutes (healthy)
 web Up 2 minutes
@@ -277,7 +277,7 @@ api-hotfix  Up 2 minutes (healthy)
 
 A stack whose own tooling reports two of its three services. Then the next routine deployment - a colleague adding an unrelated environment variable, a CI job on a schedule - reads the file and does what it says:
 
-```console
+```console runnable
 $ docker compose up -d --wait
  Container capstone-api-1 Started
  Container capstone-api-1 Error dependency api failed to start
@@ -288,7 +288,7 @@ $ echo $?
 
 The broken digest is back, because that is what the file said all along. And now two containers answer to the alias `api` on that network, so the proxy's answers depend on which one DNS hands it:
 
-```console
+```console runnable
 $ curl -s -o /dev/null -w '%{http_code}\n' localhost:8100/hits
 502
 $ docker compose logs --tail 40 web | grep -c upstream

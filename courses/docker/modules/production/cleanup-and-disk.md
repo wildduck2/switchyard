@@ -48,7 +48,7 @@ resources:
 
 The node (Docker Engine 29.8.1 with the containerd image store) was given a bit of everything:
 
-```bash
+```bash runnable
 docker build -q -t lab/big:1 .     # alpine plus a 20 MB file, and a cache mount
 docker build -q .                  # alpine plus an 8 MB file, no tag: dangling
 docker run -d --name web nginx:alpine
@@ -60,7 +60,7 @@ docker rm anonsrc                  # without -v: the anonymous volume stays
 docker network create labnet
 ```
 
-```console
+```console runnable
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
 Images          5         2         205.6MB   98.32MB (47%)
@@ -77,7 +77,7 @@ Build Cache     7         0         42.76MB   16.38kB
 
 Where each number comes from, with `-v` ("Show detailed information on space usage", from the help):
 
-```console
+```console runnable
 $ docker system df -v
 Images space usage:
 
@@ -123,7 +123,7 @@ pfn5gf8qyppo   regular           8.41MB    5 seconds ago   5 seconds ago        
 
 `--format` takes a Go template or `json`:
 
-```console
+```console runnable
 $ docker system df --format json
 {"Active":"2","Reclaimable":"98.32MB (47%)","Size":"205.6MB","TotalCount":"5","Type":"Images"}
 {"Active":"1","Reclaimable":"5.251MB (98%)","Size":"5.333MB","TotalCount":"3","Type":"Containers"}
@@ -135,7 +135,7 @@ The reference warns: "Running the `system df` command can be resource-intensive.
 
 ### Container sizes
 
-```console
+```console runnable
 $ docker ps -a --size --format 'table {{.Names}}\t{{.Status}}\t{{.Size}}'
 NAMES     STATUS                              SIZE
 done2     Exited (0) Less than a second ago   4.1kB (virtual 9.23MB)
@@ -149,7 +149,7 @@ The first number is the writable layer, the one `docker container prune` frees; 
 
 `docker system df` said Build Cache 42.76MB, reclaimable 16.38kB. `docker buildx du` shows why:
 
-```console
+```console runnable
 $ docker buildx du
 ID                           RECLAIMABLE   SIZE       LAST ACCESSED
 503ldvfc903cbvo66dzo424fg*   true          4.096kB    Less than a second ago
@@ -171,7 +171,7 @@ Total:		42.76MB
 
 Every field of a record, with `--verbose` and a filter (the builder filters are explained below):
 
-```console
+```console runnable
 $ docker buildx du --verbose --filter type=exec.cachemount
 ID:           eud9ocd1nowfboqujvzcurbqv
 Created at:   2026-09-30 09:22:04.904080923 +0000 UTC
@@ -189,7 +189,7 @@ Type:         exec.cachemount
 
 The files on the daemon's side, in its root directory:
 
-```console
+```console runnable
 $ docker info --format '{{.DockerRootDir}} {{.Driver}}'
 /var/lib/docker overlayfs
 $ du -sh /var/lib/docker/* 2>/dev/null | sort -h
@@ -215,7 +215,7 @@ $ du -sh /var/lib/docker/* 2>/dev/null | sort -h
 
 Logs are the classic surprise. A container that prints 2 MB of `hello` lines:
 
-```console
+```console runnable
 $ docker info --format '{{.LoggingDriver}}'
 json-file
 $ docker run -d --name chatty alpine:3.22 sh -c 'yes hello | head -c 2000000; sleep 3600' >/dev/null && sleep 3 && docker ps --size --filter name=chatty --format '{{.Names}} {{.Size}}'
@@ -230,7 +230,7 @@ Containers 86.02kB
 - The container's `SIZE` is 4.1kB and `docker system df` says 86.02kB for all containers: **logs are not counted**, and no prune removes them while the container exists.
 - The fix is a cap. `max-size` rotates the file, `max-file` keeps that many:
 
-```console
+```console runnable
 $ docker run -d --name quiet --log-opt max-size=500k --log-opt max-file=2 alpine:3.22 sh -c 'yes hello | head -c 2000000; sleep 3600' >/dev/null && sleep 3 && ls -l $(dirname $(docker inspect -f '{{.LogPath}}' quiet)) | grep json.log
 -rw-r-----    1 root     root        292068 Sep 30 09:21 29a456d94aa055dd2f39c094f174068fe24a26b2ecd05a9e377b38d0d0bac480-json.log
 -rw-r-----    1 root     root        500004 Sep 30 09:21 29a456d94aa055dd2f39c094f174068fe24a26b2ecd05a9e377b38d0d0bac480-json.log.1
@@ -242,7 +242,7 @@ At most two files of about 500 kB (`500k` is 500,000 bytes); older lines are gon
 
 Prune commands have no dry run. The positive filters of the listing commands show the same set:
 
-```console
+```console runnable
 $ docker volume ls --filter dangling=true
 DRIVER    VOLUME NAME
 local     63cc0c801effa7e4b15794ea8908f98777cfaefd672a2c96eb1f0eec09ac330f
@@ -260,7 +260,7 @@ IMAGE        ID             DISK USAGE   CONTENT SIZE   EXTRA
 
 Without `-f` every prune asks first. Answering `n` shows the warning and changes nothing:
 
-```console
+```console runnable
 $ echo n | docker system prune; echo "exit $?"
 WARNING! This will remove:
   - all stopped containers
@@ -288,7 +288,7 @@ The list is the exact scope: `-a` turns "dangling images" into "images without a
 
 "A stopped container's writable layers still take up disk space" (from the docs). `docker container prune` removes stopped containers, and the filters narrow that:
 
-```console
+```console runnable
 $ docker container prune -f --filter label=lifecycle=temp
 Deleted Containers:
 d6fb14047e224001bd3ecd5431faace14fd1e3ab0acdeb6e52776e0adb03d97c
@@ -313,7 +313,7 @@ web Up 37 seconds
 
 "Volumes are never removed automatically, because to do so could destroy data" (from the docs). By default `docker volume prune` removes only **anonymous** unused volumes:
 
-```console
+```console runnable
 $ docker volume prune -f
 Deleted Volumes:
 63cc0c801effa7e4b15794ea8908f98777cfaefd672a2c96eb1f0eec09ac330f
@@ -341,7 +341,7 @@ local     precious
 
 Networks take almost no disk, but "they do create `iptables` rules, bridge network devices, and routing table entries" (from the docs):
 
-```console
+```console runnable
 $ docker network prune -f
 Deleted Networks:
 labnet
@@ -357,7 +357,7 @@ The predefined `bridge`, `host` and `none` networks are never pruned.
 
 By default only **dangling** images: "A dangling image is one that isn't tagged, and isn't referenced by any container" (from the docs).
 
-```console
+```console runnable
 $ docker image prune -f
 Deleted Images:
 untagged: sha256:fc82a7f430633e27c89cd9f93712ab4a8e70c89f054d913319b952252f268d92
@@ -370,7 +370,7 @@ Total reclaimed space: 8.397MB
 
 With the containerd image store an image is an index with manifests. The three `deleted` lines of another dangling build, matched against what `docker save` shows of it:
 
-```console
+```console runnable
 $ docker build -q . | tee id.txt
 sha256:ede0e8d755f02838cc7f8ab25563cda1910a7967c3f1ea37f33bc81db1f8977c
 $ docker save $(cat id.txt) | tar -xO index.json | jq -c '.manifests[] | {digest, mediaType}'
@@ -392,7 +392,7 @@ The index `ede0…`, the `linux/arm64` image manifest `6217…` and the attestat
 
 `-a` removes "all images without at least one container associated to them" (from the docs), tagged or not. A stopped container counts:
 
-```console
+```console runnable
 $ docker build -q --label stage=old -t lab/old:1 . && sed -i 's/1/2/' Dockerfile && docker build -q --label stage=old -t lab/old:2 .
 sha256:a223526a07a13480043b5a6854eb6c8ec4a2a3b9cf17dc7bfc7c270db0b27f50
 sha256:61c3e88993194f2436839e52f3bc4a9626d10d6404eac6eb981a129fcdd81f31
@@ -423,7 +423,7 @@ lab/old:2
 
 `docker builder prune` is Buildx's `docker buildx prune`, which "removes the build cache for the currently selected builder" (from the docs):
 
-```console
+```console runnable
 $ docker builder prune --help | head -20
 Usage:  docker buildx prune
 
@@ -448,7 +448,7 @@ Options:
 
 The node's cache before, and three prunes:
 
-```console
+```console runnable
 $ docker buildx du
 ID                           RECLAIMABLE   SIZE       LAST ACCESSED
 503ldvfc903cbvo66dzo424fg*   true          4.096kB    About a minute ago
@@ -501,7 +501,7 @@ Total:		34.34MB
 
 `-a` removes everything, and the result shows why shared records do not count as reclaimable:
 
-```console
+```console runnable
 $ docker builder prune -af
 ID						RECLAIMABLE	SIZE		LAST ACCESSED
 11oi5fis4e2y8vzgig11tan8d               	true 		21MB      	About a minute ago
@@ -518,7 +518,7 @@ It reports `Total: 34.34MB`, but the 21MB and 13.33MB records were `lab/big:1`'s
 
 The size-based flags delete the least recently used records until a limit holds:
 
-```console
+```console runnable
 $ docker rmi lab/lru:6 lab/lru:12 >/dev/null && docker buildx du
 ID                           RECLAIMABLE   SIZE       LAST ACCESSED
 1arecr9zu7zdwv6qhob795qrg*   true          4.096kB    Less than a second ago
@@ -551,7 +551,7 @@ Total:		4.135MB
 
 BuildKit also does this by itself. The policies of the `docker` driver's builder on this node:
 
-```console
+```console runnable
 $ docker buildx inspect default | sed -n '/GC Policy/,$p'
 GC Policy rule#0:
  All:            false
@@ -582,7 +582,7 @@ Rule 0 drops local contexts, cache mounts and Git checkouts unused for 48 hours 
 
 "A shortcut that prunes images, containers, networks, and unused build cache (including BuildKit cache mounts). Volumes aren't pruned by default" (from the docs). A stopped container, an unused network, a dangling image, an unused named volume and an orphaned anonymous volume, then:
 
-```console
+```console runnable
 $ docker system prune -f
 Deleted Containers:
 320a7c6b70488d151cbb3e2023031bc072f9a8be263a5def26034af176a75688
@@ -693,7 +693,7 @@ All prune commands except `builder prune` take the same two filters (from the re
 
 The docs say filters with different keys are ANDed and "Multiple filters with the **same key** are combined using OR logic. An item is pruned if it matches any of the values for that key". The Engine does something else for labels:
 
-```console
+```console runnable
 $ docker ps -a --filter label=a --filter label=b --format '{{.Names}}'
 c-ab
 $ docker container prune -f --filter label=a --filter label=b
@@ -722,7 +722,7 @@ web
 
 Volumes behave the same:
 
-```console
+```console runnable
 $ docker volume prune -af --filter label=a --filter label=b
 Deleted Volumes:
 v-ab

@@ -80,7 +80,7 @@ A few of these need a word more:
 
 This lesson's sandbox is a Linux node. `docker info` says so:
 
-```console
+```console runnable
 $ docker info --format '{{.OSType}}/{{.Architecture}}'
 linux/aarch64
 ```
@@ -93,14 +93,14 @@ Everything that follows only needs a registry, the image format and the Engine's
 
 Microsoft publishes its base images on the Microsoft Artifact Registry, `mcr.microsoft.com`. Try the smallest one, Nano Server from Windows Server 2022, the plain way:
 
-```console
+```console runnable
 $ docker pull mcr.microsoft.com/windows/nanoserver:ltsc2022
 Error response from daemon: no matching manifest for linux/arm64/v8 in the manifest list entries: no match for platform in manifest: not found
 ```
 
 `docker pull` asks for the Engine's own platform, here `linux/arm64/v8`. The tag points to a manifest list with no entry for it. Look at the list itself:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect mcr.microsoft.com/windows/nanoserver:ltsc2022
 Name:      mcr.microsoft.com/windows/nanoserver:ltsc2022
 MediaType: application/vnd.docker.distribution.manifest.list.v2+json
@@ -123,7 +123,7 @@ Manifests:
 
 Ask for that platform with `--platform`, which `docker pull` accepts as `os/arch`:
 
-```console
+```console runnable
 $ docker pull --platform windows/amd64 mcr.microsoft.com/windows/nanoserver:ltsc2022
 ltsc2022: Pulling from windows/nanoserver
 5ccf192ddcd0: Pulling fs layer
@@ -136,7 +136,7 @@ mcr.microsoft.com/windows/nanoserver:ltsc2022
 
 The whole image is one layer, `5ccf192ddcd0`, and the pull took 54 seconds on the machine this lesson was written on. The Linux Engine stored it without complaint: an image is files and JSON, and the image store does not run anything.
 
-```console
+```console runnable
 $ docker image ls mcr.microsoft.com/windows/nanoserver
 IMAGE                                           ID             DISK USAGE   CONTENT SIZE   EXTRA
 mcr.microsoft.com/windows/nanoserver:ltsc2022   8e17c72fbf58        428MB          121MB
@@ -146,7 +146,7 @@ With the containerd image store, `CONTENT SIZE` is the compressed blobs from the
 
 `EXTRA` is empty here and easy to miss. It carries one-letter flags, and the one you will meet is `U`, **in use**: create a container from this image and the same row grows a `U`, remove the container and it goes again. A container that only exists, never started, is enough. That flag is what `docker image rm` refuses to act on:
 
-```console
+```console runnable
 $ docker image rm mcr.microsoft.com/windows/nanoserver:ltsc2022
 Error response from daemon: conflict: unable to delete mcr.microsoft.com/windows/nanoserver:ltsc2022 (must be forced) - container 9f554592d1f9 is using its referenced image 8e17c72fbf58
 ```
@@ -155,7 +155,7 @@ The message names the container, which is how you find what is holding an image 
 
 The config says what kind of image this is:
 
-```console
+```console runnable
 $ docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format '{{.Os}} {{.OsVersion}} {{.Architecture}} {{.Config.User}} {{json .Config.Cmd}}'
 windows 10.0.20348.5622 amd64 ContainerUser ["c:\\windows\\system32\\cmd.exe"]
 ```
@@ -168,7 +168,7 @@ windows 10.0.20348.5622 amd64 ContainerUser ["c:\\windows\\system32\\cmd.exe"]
 
 ## Why it cannot run here
 
-```console
+```console runnable
 $ docker run --rm mcr.microsoft.com/windows/nanoserver:ltsc2022
 WARNING: The requested image's platform (windows/amd64) does not match the detected host platform (linux/arm64/v8) and no specific platform was requested
 docker: Error response from daemon: unable to find user ContainerUser: no matching entries in passwd file
@@ -180,7 +180,7 @@ The `WARNING` comes first: the CLI noticed the image's platform is not the Engin
 
 Skip the user lookup with a numeric user, `-u 0`, and it goes one step further:
 
-```console
+```console runnable
 $ docker run --rm -u 0 mcr.microsoft.com/windows/nanoserver:ltsc2022
 WARNING: The requested image's platform (windows/amd64) does not match the detected host platform (linux/arm64/v8) and no specific platform was requested
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "c:\\windows\\system32\\cmd.exe": executable file not found in $PATH
@@ -194,7 +194,7 @@ Now containerd, its shim and `runc` all ran, and `runc` tried to execute the com
 
 A container can be created, though, and `docker export` writes a container's file system as a tar, which lets you read the image on Linux:
 
-```console
+```console runnable
 $ mkdir -p /root/lab/win && cd /root/lab/win
 $ docker create --name nano mcr.microsoft.com/windows/nanoserver:ltsc2022
 d5fa9ea1a99731eab986c0f8dda37374173962052ae2f946772162f6d6842676
@@ -206,7 +206,7 @@ $ ls -l nano.tar
 
 `docker create` made the container, printed its ID and warned about the platform, but started nothing. The tar is 303 MB, the one layer unpacked. Count its top-level entries:
 
-```console
+```console runnable
 $ tar -tf nano.tar | cut -d/ -f1 | sort | uniq -c
       1 .dockerenv
    2074 Files
@@ -226,7 +226,7 @@ $ tar -tf nano.tar | cut -d/ -f1 | sort | uniq -c
 
 One level deeper:
 
-```console
+```console runnable
 $ tar -tf nano.tar | cut -d/ -f1-2 | sort | uniq -c | sort -rn | head -8
    2029 Files/Windows
    2015 UtilityVM/Files
@@ -240,7 +240,7 @@ $ tar -tf nano.tar | cut -d/ -f1-2 | sort | uniq -c | sort -rn | head -8
 
 The `C:` drive has `Windows`, `Users` and `ProgramData`, as on any Windows machine, and not much else: this is the smallest Windows there is. The two copies of Windows share their files:
 
-```console
+```console runnable
 $ tar -tvf nano.tar Files/Windows/System32/cmd.exe UtilityVM/Files/Windows/System32/cmd.exe
 -rw-r--r-- 0/0    331776 2026-09-05 23:32:51 Files/Windows/System32/cmd.exe
 -rw-r--r-- 0/0         0 2026-09-05 23:32:51 UtilityVM/Files/Windows/System32/cmd.exe -> Files/Windows/System32/cmd.exe
@@ -250,7 +250,7 @@ $ tar -tvf nano.tar Files/Windows/System32/cmd.exe UtilityVM/Files/Windows/Syste
 
 The rest of Windows is there too:
 
-```console
+```console runnable
 $ tar -tf nano.tar | grep -E "^Files/Windows/System32/config/(DEFAULT|SAM|SECURITY|SOFTWARE|SYSTEM)$"
 Files/Windows/System32/config/DEFAULT
 Files/Windows/System32/config/SAM
@@ -269,7 +269,7 @@ Files/Users/Public/
 
 And the pieces that only a VM needs:
 
-```console
+```console runnable
 $ tar -tf nano.tar | grep -iE "^(Files/Windows/System32/ntoskrnl.exe|UtilityVM/Files/EFI/.*\.efi|UtilityVM/Files/EFI/Microsoft/Boot/BCD)$"
 Files/Windows/System32/ntoskrnl.exe
 UtilityVM/Files/EFI/Boot/bootx64.efi
@@ -283,7 +283,7 @@ UtilityVM/Files/EFI/Microsoft/Boot/bootmgr.efi
 
 Remove the container:
 
-```console
+```console runnable
 $ docker rm -f -v nano
 nano
 ```
@@ -292,7 +292,7 @@ nano
 
 `docker export` shows the result of unpacking. The layer as it travels from the registry is a gzipped tar with more in its headers. `docker image save` writes the image in the OCI layout, blobs and all:
 
-```console
+```console runnable
 $ docker image save mcr.microsoft.com/windows/nanoserver:ltsc2022 -o nano-image.tar
 $ mkdir -p img && tar -xf nano-image.tar -C img
 $ tar -tzf img/blobs/sha256/5ccf192ddcd06a1087b3afc5eb6c9d641d765360a4e9e0f1ec1c4b50a0bbfa44 | cut -d/ -f1 | sort | uniq -c
@@ -302,7 +302,7 @@ $ tar -tzf img/blobs/sha256/5ccf192ddcd06a1087b3afc5eb6c9d641d765360a4e9e0f1ec1c
 
 The blob named by the layer's digest has only `Files` and `UtilityVM`. Windows keeps file metadata that a tar header has no fields for, so it goes into PAX extended headers, key and value pairs a tar entry can carry. Python's `tarfile` reads them:
 
-```console
+```console runnable
 $ python3 - <<'EOF'
 import tarfile
 t = tarfile.open("img/blobs/sha256/5ccf192ddcd06a1087b3afc5eb6c9d641d765360a4e9e0f1ec1c4b50a0bbfa44", "r:gz")
@@ -330,7 +330,7 @@ The script opens the gzipped layer, walks its entries, and prints four of them w
 
 When a Windows Engine unpacks this layer onto NTFS, it restores these attributes, times and ACLs. A Linux Engine ignores them. Clean up the files:
 
-```console
+```console runnable
 $ rm -rf img nano-image.tar nano.tar
 ```
 

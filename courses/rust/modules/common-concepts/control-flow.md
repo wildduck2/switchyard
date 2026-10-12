@@ -28,7 +28,7 @@ resources:
 
 "An `if` expression allows you to branch your code depending on conditions." This lesson's packages are under `/root/lab/flow`, starting with the Book's `branches`:
 
-```console
+```console runnable
 $ cd /root/lab/flow
 $ cargo new branches
     Creating binary (application) `branches` package
@@ -56,7 +56,7 @@ condition was false
 
 The condition "_must_ be a `bool`":
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let number = 3;
@@ -81,7 +81,7 @@ error: could not compile `branches` (bin "branches") due to 1 previous error
 
 `else if` adds conditions, checked in order:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let number = 6;
@@ -106,7 +106,7 @@ number is divisible by 3
 
 "Because `if` is an expression, we can use it on the right side of a `let` statement to assign the outcome to a variable":
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let condition = true;
@@ -120,7 +120,7 @@ The value of number is: 5
 
 Each arm is a block, and a block's value is its final expression, as in the Functions and comments lesson: `{ 5 }` is 5. Rust has no `? :` operator, since `if` already does its job. The arms must agree on a type:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let condition = true;
@@ -145,7 +145,7 @@ error: could not compile `branches` (bin "branches") due to 1 previous error
 
 [E0308](https://doc.rust-lang.org/error_codes/E0308.html) again, with "`if` and `else` have incompatible types": the first arm made the type an integer, and `"six"` is a `&str`. The type of a variable cannot depend on which arm runs: "variables must have a single type, and Rust needs to know definitively at compile time what type the `number` variable is." An `if` without an `else` fails for the same reason:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let condition = true;
@@ -187,7 +187,7 @@ error: could not compile `branches` (bin "branches") due to 1 previous error
 
 "The `loop` keyword tells Rust to execute a block of code over and over again either forever or until you explicitly tell it to stop."
 
-```console
+```console runnable
 $ cd /root/lab/flow
 $ cargo new loops
     Creating binary (application) `loops` package
@@ -210,7 +210,7 @@ This program never stops by itself. In a terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> 
 
 A loop is stopped from inside with `break`, as the guessing game did when the guess was right, and `continue` skips the rest of one turn of the loop and starts the next. A `loop` can also hand a value out: write it after `break`.
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut counter = 0;
@@ -237,7 +237,7 @@ The result is 20
 
 "If you have loops within loops, `break` and `continue` apply to the innermost loop at that point." A **label**, a name that starts with a single quote, picks another one:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut count = 0;
@@ -274,7 +274,7 @@ End count = 2
 
 The outer loop is labeled `'counting_up`. The plain `break` leaves the inner loop when `remaining` is 9, and the outer loop goes on; `break 'counting_up` leaves both when `count` reaches 2. A misspelled label is an error, and rustc suggests the label it can see:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut count = 0;
@@ -334,7 +334,7 @@ error: could not compile `loops` (bin "loops") due to 1 previous error; 2 warnin
 
 A loop that checks a condition before each turn is so common that it has its own keyword:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut number = 3;
@@ -356,7 +356,7 @@ LIFTOFF!!!
 
 "While a condition evaluates to `true`, the code runs; otherwise, it exits the loop." `while` can walk through an array by its indexes:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [10, 20, 30, 40, 50];
@@ -382,7 +382,7 @@ It works, but "this approach is error-prone; we could cause the program to panic
 
 `for` takes each element in turn, with no index to get wrong:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a = [10, 20, 30, 40, 50];
@@ -401,7 +401,7 @@ the value is: 50
 
 "The safety and conciseness of `for` loops make them the most commonly used loop construct in Rust." To repeat something a number of times, loop over a **range**:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     for number in (1..4).rev() {
@@ -418,7 +418,7 @@ LIFTOFF!!!
 
 `1..4` counts 1, 2 and 3: a range includes its start and stops before its end. `rev` reverses it. Ranges and the other things a `for` can loop over have more ways to shape the loop:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     for i in 0..3 {
@@ -461,7 +461,7 @@ olleh
 
 `continue` skips to the next turn, and with a label, to the next turn of an outer loop:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     for n in 1..=10 {
@@ -493,7 +493,7 @@ The first loop skips the multiples of 3. In the second, `continue 'rows` ends a 
 
 "Only `loop` and labeled block expressions support evaluation to non-trivial values." A `while` loop's value is always `()`:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut n = 0;
@@ -528,7 +528,7 @@ error: could not compile `loops` (bin "loops") due to 1 previous error
 
 [E0571](https://doc.rust-lang.org/error_codes/E0571.html): a `while` loop can end because its condition became `false`, and then no `break` ran to give it a value, so a `break` in it cannot carry one. The help removes the value; to keep it, turn the loop into a `loop`, where every way out goes through a `break`:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut n = 0;
@@ -548,7 +548,7 @@ $ cargo run -q
 
 The fourth kind, the **labeled block**, is a block with a label: it runs once, and `break 'label value` leaves it early with a value, while reaching the end gives the block's final expression:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     for n in [-7, 42, 9] {

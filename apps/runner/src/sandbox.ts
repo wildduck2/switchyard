@@ -6,13 +6,13 @@
  */
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
-import net from "node:net"
 
 import type { Profile } from "@switchyard/kit/profile"
-import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
+import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq, SetupStep } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
-import { type Docker, DockerError, demux, type RawStream, streamDemux, tarFiles } from "./docker"
-import type { LoadedProfile } from "./profiles"
+import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
+import { editorHostPort, newEditorToken, portFree } from "./editor"
+import { imageTag, type LoadedProfile } from "./profiles"
 
 export const LABEL = "dev.switchyard"
 
@@ -65,32 +65,21 @@ interface Active {
   cpus: number
   /** node 1 ports actually published */
   ports: number[]
+  /** VS Code in node 1: its port on 127.0.0.1 and its token */
+  editor?: { port: number; token: string }
   startedAt: number
-}
-
-function portFree(port: number) {
-  return new Promise<boolean>((resolve) => {
-    const s = net.createServer()
-    s.once("error", () => resolve(false))
-    s.once("listening", () => s.close(() => resolve(true)))
-    s.listen(port, "127.0.0.1")
-  })
 }
 
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/**
- * What a terminal runs in a node: the profile's shell in $HOME, or with `editor`, the profile's
- * editor in the folder asked for, and in the workdir when that folder does not exist (yet).
- */
-export function startCommand(p: Profile, editor?: { folder?: string }): string {
-  if (editor && p.editor) {
-    const cd = [editor.folder, p.workdir].flatMap((d) => (d ? [`cd ${quote(d)} 2>/dev/null`] : [])).join(" || ")
-    return `${cd} || cd /root; exec ${p.editor.map(quote).join(" ")}`
-  }
+/** what a terminal runs in a node: the profile's shell in $HOME, or sh when the shell is missing */
+export function startCommand(p: Profile): string {
   return `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
 }
+
+/** what a start must do before its nodes can run: the base image to pull, if any, and the images to build, the base's first */
+type ImagePlan = { pull: string | null; build: LoadedProfile[] }
 
 export class Sandbox extends EventEmitter {
   info: SandboxInfo = STOPPED
@@ -98,6 +87,8 @@ export class Sandbox extends EventEmitter {
   private nodes = new Map<number, { id: string; name: string }>()
   private nodeInfo = new Map<number, NodeInfo>()
   private status: { phase?: SandboxPhase; message?: string } = {}
+  /** the stages of the start in progress or the last one */
+  private setup: SetupStep[] = []
   private lastReq: SandboxReq | null = null
   private shells = new Set<Shell>()
   /** ensure, reset and destroy run one at a time; this never rejects */
@@ -107,9 +98,15 @@ export class Sandbox extends EventEmitter {
     private docker: Docker,
     private profiles: Map<string, LoadedProfile>,
     private overrides: Overrides,
-    private log: (line: string) => void,
+    private print: (line: string) => void,
   ) {
     super()
+  }
+
+  /** a line for the runner's console and, as "log", for the server to send to every page */
+  private log = (line: string) => {
+    this.print(line)
+    this.emit("log", line)
   }
 
   profilesInfo(): ProfileInfo[] {
@@ -134,10 +131,28 @@ export class Sandbox extends EventEmitter {
       memory: a?.memory,
       nodes,
       ports: a?.ports ?? [],
-      editor: a?.lp.profile.editor ? true : undefined,
+      editor: a?.editor,
       startedAt: a?.startedAt,
+      // copies: a stage changes after it is sent
+      setup: this.setup.length ? this.setup.map((s) => ({ ...s })) : undefined,
     }
     this.emit("info", this.info)
+  }
+
+  /** finish the active stage and start `id`'s, and say so as the sandbox's phase and message */
+  private stage(id: string, phase: SandboxPhase) {
+    const next = this.setup.find((s) => s.id === id)
+    if (!next || next.state === "active") return
+    const now = Date.now()
+    for (const s of this.setup) if (s.state === "active") Object.assign(s, { state: "done", endedAt: now })
+    Object.assign(next, { state: "active", startedAt: now })
+    this.publish({ phase, message: next.label })
+  }
+
+  /** the start ended: its active stage is done, or failed */
+  private endStages(failed = false) {
+    const now = Date.now()
+    for (const s of this.setup) if (s.state === "active") Object.assign(s, { state: failed ? "failed" : "done", endedAt: now })
   }
 
   /** remove nodes, builders, caches and networks left behind by earlier runs */
@@ -188,22 +203,32 @@ export class Sandbox extends EventEmitter {
     const fresh = !this.active
     const added: number[] = []
     try {
-      if (!this.active) {
-        this.publish({ phase: "building", message: "Preparing the sandbox image" })
-        const image = await this.prepareImage(lp)
+      const plan = fresh ? await this.planImage(lp) : null
+      const waiting = (id: string, label: string): SetupStep => ({ id, label, state: "waiting" })
+      this.setup = [
+        ...(plan?.pull ? [waiting("pull", `Download ${refName(plan.pull)}`)] : []),
+        ...(plan?.build ?? []).map((x) => waiting(`build:${x.profile.name}`, `Build the ${x.profile.title} image`)),
+        ...Array.from({ length: Math.max(0, count - this.nodes.size) }, (_, i) => this.nodes.size + 1 + i).map((n) => waiting(`node:${n}`, `Start node ${n}`)),
+      ]
+      if (plan) {
+        const image = await this.prepareImage(lp, plan)
+        // the network and the Docker Hub cache are part of starting node 1
+        this.stage("node:1", "starting")
         const network = await this.ensureNetwork(p.name)
         const mirror = p.mirror ? await this.startMirror(p.name, network) : undefined
         this.active = { lp, image, network, mirror, memory, cpus: this.overrides.cpus ?? p.resources.cpus, ports: [], startedAt: Date.now() }
       }
       for (let n = this.nodes.size + 1; n <= count; n++) {
         added.push(n)
-        this.publish({ message: `Starting node ${n}` })
+        this.stage(`node:${n}`, "starting")
         await this.createNode(n)
         await this.waitReady(n)
       }
+      this.endStages()
       this.publish({})
       return this.info
     } catch (e) {
+      this.endStages(true)
       // a failed first start leaves nothing behind; a failed scale-up keeps the nodes that work
       if (fresh) await this.teardown()
       else for (const n of added) await this.removeNode(n)
@@ -229,21 +254,54 @@ export class Sandbox extends EventEmitter {
     for (const line of stream.rest()) this.log(line)
   }
 
-  private async prepareImage(lp: LoadedProfile) {
-    const p = lp.profile
-    const tag = `switchyard-sandbox-${p.name}:${lp.hash}`
-    const have = await this.docker.json("GET", `/images/${encodeURIComponent(tag)}/json`).catch(() => null)
-    if (have) return tag
+  /**
+   * The images a profile's start needs that are not on this machine: from the profile down its
+   * chain to the first image that is there. Only a chain's own base image is ever pulled; a
+   * parent profile's image is built.
+   */
+  private async planImage(lp: LoadedProfile): Promise<ImagePlan> {
+    const build: LoadedProfile[] = []
+    for (let x: LoadedProfile | undefined = lp; x; x = x.parent) {
+      if (await this.hasImage(imageTag(x))) break
+      build.unshift(x)
+    }
+    const root = build[0]
+    const pull = root && !root.parent && !(await this.hasImage(imageRef(root.from))) ? root.from : null
+    return { pull, build }
+  }
 
-    const haveBase = await this.docker.json("GET", `/images/${encodeURIComponent(p.base)}/json`).catch(() => null)
-    if (!haveBase) await this.pullBase(p.base)
+  private hasImage(ref: string) {
+    return this.docker.json("GET", `/images/${encodeURIComponent(ref)}/json`).then(
+      () => true,
+      () => false,
+    )
+  }
 
+  /** pull and build what the plan says, the base first, and return the profile's image */
+  private async prepareImage(lp: LoadedProfile, plan: ImagePlan) {
+    if (plan.pull) {
+      this.stage("pull", "building")
+      await this.pullBase(plan.pull)
+    }
+    for (const x of plan.build) {
+      this.stage(`build:${x.profile.name}`, "building")
+      await this.build(x)
+    }
+    if (plan.build.length) await this.removeOldImages(lp)
+    return imageTag(lp)
+  }
+
+  /** build one profile's image on what it starts from: the base image, or its parent profile's image */
+  private async build(x: LoadedProfile) {
+    const p = x.profile
+    const tag = imageTag(x)
+    const from = x.parent ? x.from : imageRef(x.from)
     this.log(`Preparing the ${p.title} sandbox image`)
-    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(p.base)}/json`)
+    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(from)}/json`)
     await this.docker.json("POST", "/volumes/create", { body: { Name: BUILD_CACHE.volume, Labels: { [LABEL]: "cache" } } })
     const tmp = await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
       body: {
-        Image: p.base,
+        Image: from,
         Entrypoint: ["sh", "-c"],
         Cmd: [`set -e\n${p.prepare}`],
         Env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
@@ -252,8 +310,8 @@ export class Sandbox extends EventEmitter {
       },
     })
     try {
-      if (lp.files.length) {
-        await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
+      if (x.files.length) {
+        await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(x.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
       const following = this.follow(tmp.Id).catch(() => {})
@@ -275,35 +333,40 @@ export class Sandbox extends EventEmitter {
             Cmd: [],
             Env: base.Config.Env ?? [],
             WorkingDir: "/root",
-            Volumes: base.Config.Volumes ?? {},
+            Volumes: { ...(base.Config.Volumes ?? {}), ...Object.fromEntries(p.volumes.map((v) => [v, {}])) },
             Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name },
           },
         },
       )
       this.log(`Built ${tag}`)
-      await this.removeOldImages(p.name, tag)
-      return tag
     } finally {
       await this.docker.buffer("DELETE", `/containers/${tmp.Id}?force=1&v=1`).catch(() => {})
     }
   }
 
-  /** earlier builds of a profile's image, left behind each time the profile changed */
-  private async removeOldImages(profile: string, keep: string) {
-    const filters = JSON.stringify({ label: [`${LABEL}=image`, `${LABEL}.profile=${profile}`] })
-    const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${encodeURIComponent(filters)}`).catch(() => [])
-    for (const img of images) {
-      if (img.RepoTags?.includes(keep)) continue
-      // one that a container still uses stays
-      await this.docker.buffer("DELETE", `/images/${img.Id}`).catch(() => {})
+  /**
+   * Remove what earlier builds left: for the profile and each profile under it, every image but
+   * the current one. The layer goes first, so that the base an old layer was built on is free to
+   * go after it. An image a container uses, or (on the classic image store) one another image is
+   * built on, stays: the engine refuses, and the next build of that layer tries again.
+   */
+  private async removeOldImages(lp: LoadedProfile) {
+    for (let x: LoadedProfile | undefined = lp; x; x = x.parent) {
+      const keep = imageTag(x)
+      const filters = JSON.stringify({ label: [`${LABEL}=image`, `${LABEL}.profile=${x.profile.name}`] })
+      const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${encodeURIComponent(filters)}`).catch(() => [])
+      for (const img of images) {
+        if (img.RepoTags?.includes(keep)) continue
+        await this.docker.buffer("DELETE", `/images/${img.Id}`).catch(() => {})
+      }
     }
   }
 
   private async pullBase(ref: string) {
-    const [repo, tag = "latest"] = ref.split(/:(?=[^/:]+$)/)
-    this.log(`Pulling ${ref} (first run only)`)
+    const { fromImage, tag } = pullParams(ref)
+    this.log(`Pulling ${refName(ref)} (first run only)`)
     let lastStatus = ""
-    await this.docker.progress("POST", `/images/create?fromImage=${encodeURIComponent(repo)}&tag=${encodeURIComponent(tag)}`, {}, (o) => {
+    await this.docker.progress("POST", `/images/create?fromImage=${encodeURIComponent(fromImage)}&tag=${encodeURIComponent(tag)}`, {}, (o) => {
       const s = String(o.status ?? "")
       if (s && s !== lastStatus && !o.progressDetail) this.log(s)
       lastStatus = s
@@ -364,11 +427,16 @@ export class Sandbox extends EventEmitter {
         if (await portFree(x)) a.ports.push(x)
         else this.log(`Port ${x} is busy on this machine; it will not be published from the sandbox`)
       }
+      if (p.editor) {
+        a.editor = { port: await editorHostPort(p.editor.port), token: newEditorToken() }
+        this.log(`The editor will be on 127.0.0.1:${a.editor.port}`)
+      }
     }
     const ports = first ? a.ports : []
     const bindings: Record<string, { HostIp: string; HostPort: string }[]> = Object.fromEntries(
       ports.map((x) => [`${x}/tcp`, [{ HostIp: "127.0.0.1", HostPort: String(x) }]]),
     )
+    if (first && p.editor && a.editor) bindings[`${p.editor.port}/tcp`] = [{ HostIp: "127.0.0.1", HostPort: String(a.editor.port) }]
     const name = `switchyard-${p.name}-${n}`
     const body = {
       Image: a.image,
@@ -391,6 +459,11 @@ export class Sandbox extends EventEmitter {
     this.nodes.set(n, { id: created.Id, name })
     this.nodeInfo.set(n, { n, container: name, phase: "starting" })
     this.publish()
+    if (first && a.editor) {
+      // a file, not an environment variable, so the token never shows in the learner's `env` or in `docker inspect`
+      const token = { name: "etc/switchyard/editor-token", content: new TextEncoder().encode(a.editor.token), mode: 0o600 }
+      await this.docker.buffer("PUT", `/containers/${created.Id}/archive?path=/`, { raw: tarFiles([token]), contentType: "application/x-tar" })
+    }
     await this.docker.buffer("POST", `/containers/${created.Id}/start`)
   }
 
@@ -501,8 +574,12 @@ export class Sandbox extends EventEmitter {
       const req = this.lastReq
       this.publish({ phase: "resetting", message: "Recreating the sandbox" })
       await this.teardown()
-      this.publish({})
-      if (!req) return
+      // straight on to the start's own stages, so the app never sees a stopped sandbox on the way
+      if (!req) {
+        this.setup = []
+        this.publish({})
+        return
+      }
       await this.ensureNow(req, true)
       this.log("Sandbox recreated from scratch")
     })
@@ -539,19 +616,19 @@ export class Sandbox extends EventEmitter {
   destroy(): Promise<void> {
     return this.serial(async () => {
       await this.teardown()
+      this.setup = []
       this.publish({})
     })
   }
 
-  /** interactive shell with a TTY on a node, or with `editor`, the profile's editor */
-  async openShell(n: number, cols: number, rows: number, editor?: { folder?: string }): Promise<Shell> {
+  /** interactive shell with a TTY on a node */
+  async openShell(n: number, cols: number, rows: number): Promise<Shell> {
     const container = await this.node(n)
     const p = this.running.lp.profile
-    if (editor && !p.editor) throw new SandboxError(`The ${p.title} sandbox has no editor`)
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
-    const start = startCommand(p, editor)
+    const start = startCommand(p)
     const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
         AttachStdin: true,

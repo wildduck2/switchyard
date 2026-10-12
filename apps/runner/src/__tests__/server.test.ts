@@ -2,7 +2,7 @@ import { expect, it } from "bun:test"
 import { EventEmitter } from "node:events"
 import net from "node:net"
 
-import { EDITOR_TERM, PROTOCOL, type ServerMsg, STOPPED } from "@switchyard/kit/protocol"
+import { PROTOCOL, type ServerMsg, STOPPED } from "@switchyard/kit/protocol"
 
 import type { Sandbox, Shell } from "../sandbox"
 import { hostOk, originOk, protocolAdvice, startServer } from "../server"
@@ -72,19 +72,87 @@ it("closes a terminal that was closed while it opened, and tells the app it exit
     await new Promise((r) => (ws.onopen = r))
     send({ t: "hello", token: "t", protocol: PROTOCOL })
     await until(() => got.some((m) => m.t === "welcome"))
-    send({ t: "term.start", term: EDITOR_TERM, node: 1, cols: 80, rows: 24, folder: "/root/lab/a" })
+    send({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24 })
     await until(() => !!opened)
-    expect(calls).toEqual([[1, 80, 24, { folder: "/root/lab/a" }]])
-    send({ t: "term.close", term: EDITOR_TERM })
+    expect(calls).toEqual([[1, 80, 24]])
+    send({ t: "term.close", term: "node1" })
     // messages are read in order, so this answer means the close has been read
     send({ t: "exec", id: 1, cmd: "true" })
     await until(() => got.some((m) => m.t === "result"))
     opened?.(shell)
     await until(() => got.some((m) => m.t === "term.exit"))
     expect(closes).toBe(1)
-    expect(got.filter((m) => m.t === "term.exit")).toEqual([{ t: "term.exit", term: EDITOR_TERM, code: 0 }])
+    expect(got.filter((m) => m.t === "term.exit")).toEqual([{ t: "term.exit", term: "node1", code: 0 }])
   } finally {
     ws.close()
+    server.stop(true)
+  }
+})
+
+it("says nothing of the sandbox on /health, so no page that is not paired learns the editor's token", async () => {
+  const sandbox = Object.assign(new EventEmitter(), {
+    info: { ...STOPPED, phase: "ready", profile: "linux", editor: { port: 8090, token: "tok".repeat(11) } },
+    profilesInfo: () => [],
+    openShell: async () => {
+      throw new Error("no shell")
+    },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  }) as unknown as Sandbox
+  const port = await freePort()
+  const server = startServer(sandbox, { port, token: "t", origins: [], version: "0", idleMinutes: 0 }, () => {})
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/health`)
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(JSON.parse(text)).toMatchObject({ ok: true, protocol: PROTOCOL })
+    expect(text).not.toContain("tok")
+  } finally {
+    server.stop(true)
+  }
+})
+
+it("sends what the sandbox logs to every page, and replays it to one that connects later, printing it only once", async () => {
+  const sandbox = Object.assign(new EventEmitter(), {
+    info: STOPPED,
+    profilesInfo: () => [],
+    openShell: async () => {
+      throw new Error("no shell")
+    },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  }) as unknown as Sandbox
+  const printed: string[] = []
+  const port = await freePort()
+  const server = startServer(sandbox, { port, token: "t", origins: [], version: "0", idleMinutes: 0 }, (l) => printed.push(l))
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await Bun.sleep(5)
+    expect(ok()).toBe(true)
+  }
+  const connect = async () => {
+    const got: ServerMsg[] = []
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/`)
+    ws.onmessage = (e) => got.push(JSON.parse(String(e.data)) as ServerMsg)
+    await new Promise((r) => (ws.onopen = r))
+    ws.send(JSON.stringify({ t: "hello", token: "t", protocol: PROTOCOL }))
+    return { ws, got }
+  }
+  const lines = (got: ServerMsg[]) => got.flatMap((m) => (m.t === "log" ? [m.line] : []))
+  const line = "Installing Docker Engine 29.8.1"
+  const first = await connect()
+  try {
+    await until(() => first.got.some((m) => m.t === "welcome"))
+    sandbox.emit("log", line)
+    await until(() => lines(first.got).includes(line))
+    const later = await connect()
+    try {
+      await until(() => lines(later.got).includes(line))
+      expect(later.got[0]?.t).toBe("welcome")
+    } finally {
+      later.ws.close()
+    }
+    // the sandbox's own logger printed it to the runner's console already
+    expect(printed).not.toContain(line)
+  } finally {
+    first.ws.close()
     server.stop(true)
   }
 })

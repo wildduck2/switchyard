@@ -1,15 +1,33 @@
-import { LaptopIcon, LayersIcon, LockKeyholeIcon, PlayIcon, RepeatIcon, RotateCcwIcon, ShieldCheckIcon, Trash2Icon, UnplugIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  LaptopIcon,
+  LayersIcon,
+  LockKeyholeIcon,
+  PlayIcon,
+  RepeatIcon,
+  RotateCcwIcon,
+  ShieldCheckIcon,
+  Trash2Icon,
+  UnplugIcon,
+} from "lucide-react"
 import { useState } from "react"
 import { profiles as described } from "virtual:courses"
 
+import { parse } from "@/app/router"
+import { getCourse } from "@/content"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table"
-import type { ProfileInfo } from "@switchyard/kit/protocol"
+import type { ProfileInfo, SandboxReq } from "@switchyard/kit/protocol"
 import { type RunnerError, runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
-import { ConnectSteps, StatusDot, useRunnerLogs, useSandboxState } from "@/sandbox/sandbox-status"
+import { editorUrl, openEditor } from "@/sandbox/editor"
+import { SandboxGate } from "@/sandbox/sandbox-gate"
+import { PairForm, RunnerCommand, StatusDot, useRunnerLogs, useSandboxState } from "@/sandbox/sandbox-status"
+import { backHref, sandboxReqFromQuery, setupView } from "@/sandbox/setup"
+import { SetupProgress } from "@/sandbox/setup-progress"
+import { SetupItem } from "@/sandbox/setup-steps"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 
 /** 8080,8081,…,8089,9090 → "8080-8089, 9090" */
@@ -61,9 +79,86 @@ function RunnerLog() {
   )
 }
 
-export function SandboxPage() {
+/** the way back to the lesson or the exam the learner came from, by its title */
+function BackLink({ href }: { href: string }) {
+  const { route } = parse(href, "")
+  const module = route.page === "lesson" || route.page === "exam" ? getCourse(route.course)?.modules.find((m) => m.id === route.module) : undefined
+  const title =
+    route.page === "lesson" ? module?.lessons.find((l) => l.id === route.lesson)?.title : route.page === "exam" && module ? `${module.title} exam` : undefined
+  return (
+    <a
+      href={href}
+      aria-label={`Back to ${title ?? "the lesson"}`}
+      className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <ArrowLeftIcon className="size-4" />
+      {title ?? "Back to the lesson"}
+    </a>
+  )
+}
+
+/** the three steps to a running sandbox: each folds to a line once it is done */
+function Steps({ req }: { req: SandboxReq | null }) {
   const sb = useSandboxState()
-  const s = sb
+  const v = setupView(sb)
+  // a profile this runner does not have never starts, and the gate's banner says why
+  const wanted = req ? sb.profiles.find((p) => p.name === req.profile)?.title : undefined
+  return (
+    <ol className="ms-4 border-s">
+      <SetupItem
+        n={1}
+        state={v.runner}
+        title="Start the runner"
+        summary={sb.version ? `Runner ${sb.version} on 127.0.0.1:${sb.port}` : `The runner answers on 127.0.0.1:${sb.port}`}
+      >
+        <p className="text-sm leading-6 text-muted-foreground">
+          Have Docker running on your machine, then start the runner. It downloads on first use and needs Bun 1.3 or newer.
+        </p>
+        <RunnerCommand />
+        {/* paired already, so the runner is what is missing; it says so through every retry, connecting or offline */}
+        {sb.paired && (
+          <p className="text-sm leading-6 text-muted-foreground">
+            Nothing answers on 127.0.0.1:{sb.port} yet. This page connects by itself once the runner is up.
+          </p>
+        )}
+      </SetupItem>
+      <SetupItem
+        n={2}
+        state={v.pair}
+        title="Pair this browser"
+        summary={
+          <>
+            This browser is paired with the runner.{" "}
+            <button type="button" onClick={() => runner.unpair()} className="font-medium underline underline-offset-4 hover:text-foreground">
+              Forget the pairing
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm leading-6 text-muted-foreground">
+          Open the pair link the runner prints, in this tab or a new one, or paste its pairing code here.
+        </p>
+        {sb.status === "denied" && <p className="text-sm text-destructive">{sb.detail}</p>}
+        <PairForm />
+      </SetupItem>
+      <SetupItem n={3} state={v.sandbox} title="Start the sandbox" summary={sb.detail}>
+        {sb.sandbox.phase === "stopped" ? (
+          <p className="text-sm leading-6 text-muted-foreground">
+            {wanted ? `Starting the ${wanted} sandbox…` : "No sandbox runs yet. A lesson starts the one it needs, or start one of the profiles below."}
+          </p>
+        ) : (
+          <div className="flex h-[420px] flex-col overflow-hidden rounded-xl border bg-card">
+            <SetupProgress />
+          </div>
+        )}
+      </SetupItem>
+    </ol>
+  )
+}
+
+/** the running sandbox: what it is, its nodes, ports and editor, what can be done to it, and its terminal */
+function Machine() {
+  const sb = useSandboxState()
   // a reset that fails is otherwise silent: the sandbox is not reset and the button looks like it
   // worked, so the message goes next to the button that was pressed
   const [resetError, setResetError] = useState<string | null>(null)
@@ -72,18 +167,135 @@ export function SandboxPage() {
       () => setResetError(null),
       (e: Error) => setResetError(e.message),
     )
-  const { nodes } = s.sandbox
-  // The terminal panel appears only once there is a terminal in it — the same condition the
-  // dock itself uses. Before that the page is one column: an empty second box beside the
-  // connect steps said nothing the steps did not.
-  const busy = s.sandbox.phase === "resetting" || s.sandbox.phase === "starting" || s.sandbox.phase === "building"
-  // a failed sandbox keeps the panel too: the runner's output is what says why it failed
-  const showTerminal = sb.ready || (s.status === "connected" && (busy || s.sandbox.phase === "error"))
-  // while the dock is streaming the runner's log, the card's copy of it is the same lines twice
-  const streaming = showTerminal && !sb.ready
+  const { nodes, editor } = sb.sandbox
+  const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
+  // while the terminal's place shows the progress and its log, the card's copy of the log is the same lines twice
+  const streaming = busy || sb.sandbox.phase === "error"
+  return (
+    <section className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
+      <div className="flex min-w-0 flex-col gap-4 self-start rounded-xl border bg-card p-5">
+        <div className="flex items-center gap-2">
+          <StatusDot tone={sb.tone} />
+          <h2 className="font-semibold">{sb.label}</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">{sb.detail}</p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+          <dt className="text-muted-foreground">Runner</dt>
+          <dd>
+            {sb.version} on 127.0.0.1:{sb.port}
+          </dd>
+          {sb.profile && (
+            <>
+              <dt className="text-muted-foreground">Profile</dt>
+              <dd>{sb.profile.title}</dd>
+            </>
+          )}
+          {sb.sandbox.memory && (
+            <>
+              <dt className="text-muted-foreground">Memory</dt>
+              <dd>{sb.sandbox.memory} MiB per node</dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">Ports on localhost</dt>
+          <dd>{sb.sandbox.ports.length ? <span className="font-mono text-[13px]">{portRanges(sb.sandbox.ports)}</span> : "none published"}</dd>
+          {editor && (
+            <>
+              <dt className="text-muted-foreground">Editor</dt>
+              <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                VS Code in node 1
+                <button
+                  type="button"
+                  onClick={() => openEditor()}
+                  disabled={!sb.ready}
+                  className="font-medium underline underline-offset-4 disabled:no-underline disabled:opacity-50"
+                >
+                  Open
+                </button>
+                <a href={editorUrl(editor)} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-4">
+                  Open in a new tab
+                </a>
+              </dd>
+            </>
+          )}
+        </dl>
+        {nodes.length > 0 && (
+          <Table className="text-sm">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Node</TableHead>
+                <TableHead>Container</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead>Engine</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {nodes.map((n) => (
+                <TableRow key={n.n}>
+                  <TableCell className="font-mono text-[13px]">node{n.n}</TableCell>
+                  <TableCell className="max-w-40 truncate font-mono text-[13px]">{n.container}</TableCell>
+                  <TableCell>{n.phase}</TableCell>
+                  <TableCell className="text-muted-foreground">{n.engine ?? "starting"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Confirm
+            title="Reset the sandbox?"
+            description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
+            action="Reset"
+            onConfirm={() => doReset("soft")}
+          >
+            <Button variant="outline" disabled={!sb.ready}>
+              <RotateCcwIcon />
+              Reset
+            </Button>
+          </Confirm>
+          <Confirm
+            title="Recreate the sandbox?"
+            description="Deletes every node with everything in it and starts fresh ones."
+            action="Recreate"
+            destructive
+            onConfirm={() => doReset("hard")}
+          >
+            <Button variant="outline" disabled={busy}>
+              <Trash2Icon />
+              Recreate
+            </Button>
+          </Confirm>
+          <Button variant="ghost" className="text-muted-foreground" onClick={() => runner.unpair()}>
+            <UnplugIcon />
+            Forget this runner
+          </Button>
+        </div>
+        {resetError && <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>}
+        {!streaming && <RunnerLog />}
+      </div>
+      <div className="h-[460px] overflow-hidden rounded-xl border">
+        <TerminalDock guide={false} />
+      </div>
+    </section>
+  )
+}
+
+export function SandboxPage({ query }: { query: URLSearchParams }) {
+  const sb = useSandboxState()
+  const req = sandboxReqFromQuery(query)
+  const back = req ? backHref(query) : null
+  // Until the runner first answers, a saved pairing shows one line rather than the steps: a runner
+  // that is up answers within a moment, and the steps would flash by on the way to the machine.
+  const [answered, setAnswered] = useState(sb.status !== "connecting")
+  if (sb.status !== "connecting" && !answered) setAnswered(true)
+  // Once the sandbox has been ready here the page stays on the machine: a reset, a recreate or a
+  // switch shows its progress in the terminal's place instead of sending the page back to the steps.
+  const [seen, setSeen] = useState(sb.ready)
+  if (sb.ready && !seen) setSeen(true)
+  const machine = sb.status === "connected" && seen && sb.sandbox.phase !== "stopped"
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-3">
+        {back && <BackLink href={back} />}
         <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>
         <p className="max-w-2xl text-base leading-7 text-muted-foreground">
           Tasks and exams run against real systems in a sandbox on your machine. Lessons ask for the kind of sandbox they need, and everything you create in it
@@ -91,120 +303,29 @@ export function SandboxPage() {
         </p>
       </header>
 
-      <section className={cn("grid gap-4", showTerminal && "lg:grid-cols-[1fr_1.1fr]")}>
-        <div className="flex min-w-0 flex-col gap-4 self-start rounded-xl border bg-card p-5">
-          <div className="flex items-center gap-2">
-            <StatusDot tone={sb.tone} />
-            <h2 className="font-semibold">{sb.label}</h2>
-          </div>
-          <p className="text-sm text-muted-foreground">{sb.detail}</p>
-          {s.status === "connected" && (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-muted-foreground">Runner</dt>
-              <dd>
-                {s.version} on 127.0.0.1:{s.port}
-              </dd>
-              {sb.profile && (
-                <>
-                  <dt className="text-muted-foreground">Profile</dt>
-                  <dd>{sb.profile.title}</dd>
-                </>
-              )}
-              {s.sandbox.memory && (
-                <>
-                  <dt className="text-muted-foreground">Memory</dt>
-                  <dd>{s.sandbox.memory} MiB per node</dd>
-                </>
-              )}
-              <dt className="text-muted-foreground">Ports on localhost</dt>
-              <dd>{s.sandbox.ports.length ? <span className="font-mono text-[13px]">{portRanges(s.sandbox.ports)}</span> : "none published"}</dd>
-            </dl>
-          )}
-          {s.status === "connected" && nodes.length > 0 && (
-            <Table className="text-sm">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Node</TableHead>
-                  <TableHead>Container</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Engine</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {nodes.map((n) => (
-                  <TableRow key={n.n}>
-                    <TableCell className="font-mono text-[13px]">node{n.n}</TableCell>
-                    <TableCell className="max-w-40 truncate font-mono text-[13px]">{n.container}</TableCell>
-                    <TableCell>{n.phase}</TableCell>
-                    <TableCell className="text-muted-foreground">{n.engine ?? "starting"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {s.status === "connected" ? (
-            <div className="flex flex-wrap gap-2">
-              <Confirm
-                title="Reset the sandbox?"
-                description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
-                action="Reset"
-                onConfirm={() => doReset("soft")}
-              >
-                <Button variant="outline" disabled={!sb.ready}>
-                  <RotateCcwIcon />
-                  Reset
-                </Button>
-              </Confirm>
-              <Confirm
-                title="Recreate the sandbox?"
-                description="Deletes every node with everything in it and starts fresh ones."
-                action="Recreate"
-                destructive
-                onConfirm={() => doReset("hard")}
-              >
-                <Button variant="outline" disabled={s.sandbox.phase === "stopped"}>
-                  <Trash2Icon />
-                  Recreate
-                </Button>
-              </Confirm>
-              <Button variant="ghost" className="text-muted-foreground" onClick={() => runner.unpair()}>
-                <UnplugIcon />
-                Forget this runner
-              </Button>
-            </div>
+      <div>
+        {/* a lesson's sandbox starts once the runner answers, and the page asks before it replaces another */}
+        <SandboxGate req={req} quiet>
+          {!answered ? (
+            <p className="text-sm text-muted-foreground">Looking for the runner on 127.0.0.1:{sb.port}…</p>
+          ) : machine ? (
+            <Machine />
           ) : (
-            <>
-              <ConnectSteps />
-              {s.paired && (
-                <Button variant="ghost" className="w-fit text-muted-foreground" onClick={() => runner.unpair()}>
-                  <UnplugIcon />
-                  Forget the saved pairing code
-                </Button>
-              )}
-            </>
+            <Steps req={req} />
           )}
-          {resetError && s.status === "connected" && (
-            <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>
-          )}
-          {!streaming && <RunnerLog />}
-        </div>
-        {showTerminal && (
-          <div className="h-[460px] overflow-hidden rounded-xl border">
-            <TerminalDock guide={false} />
-          </div>
-        )}
-      </section>
+        </SandboxGate>
+      </div>
 
-      {s.status === "connected" && s.profiles.length > 0 && (
+      {sb.status === "connected" && sb.profiles.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Profiles</h2>
           <div className="grid gap-4 md:grid-cols-2">
-            {s.profiles.map((p) => (
+            {sb.profiles.map((p) => (
               <ProfileCard
                 key={p.name}
                 profile={p}
-                running={s.sandbox.profile}
-                busy={s.sandbox.phase === "starting" || s.sandbox.phase === "building" || s.sandbox.phase === "resetting"}
+                running={sb.sandbox.profile}
+                busy={sb.sandbox.phase === "starting" || sb.sandbox.phase === "building" || sb.sandbox.phase === "resetting"}
               />
             ))}
           </div>

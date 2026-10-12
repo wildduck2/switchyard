@@ -44,7 +44,7 @@ containers:
 
 With both a tag and a digest, the digest decides and the tag is only there for people to read. The Pod's status records the digest each container actually runs, whatever the spec said:
 
-```console
+```console runnable
 $ kubectl get pod -l app=private -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'
 localhost:5001/lab/private@sha256:4acc9eebab5d484bb5443dc6d98effbe0d523f154a4239b50b79fe9b3a358b2c
 ```
@@ -87,7 +87,7 @@ explain: "`latest` or no tag gets `Always`; every other tag and every digest get
 
 Without credentials, a private image fails like this:
 
-```console
+```console runnable
 $ kubectl create deployment private --image=localhost:5001/lab/private@sha256:4acc9eebab5d484bb5443dc6d98effbe0d523f154a4239b50b79fe9b3a358b2c
 $ kubectl get pods -l app=private
 NAME                      READY   STATUS         RESTARTS   AGE
@@ -110,7 +110,7 @@ The `TYPE` column separates them too: the pull failure is a `Warning`, while `Ba
 
 A node pulls with the credentials the Pod gives it. They live in a Secret of type `kubernetes.io/dockerconfigjson`, which holds the same JSON as `~/.docker/config.json`:
 
-```console
+```console runnable
 $ kubectl create secret docker-registry regcred \
     --docker-server=localhost:5001 \
     --docker-username=lab --docker-password=lab-pass
@@ -136,7 +136,7 @@ spec:
 
 Or every Pod of a service account gets it, which is how a namespace is usually set up:
 
-```console
+```console runnable
 $ kubectl patch serviceaccount default -p '{"imagePullSecrets": [{"name": "regcred"}]}'
 serviceaccount/default patched
 ```
@@ -165,7 +165,7 @@ explain: "Create the Secret in every namespace that needs it, or have a tool cop
 
 A cluster made with kind runs its nodes as containers, each with its own containerd. The images in your Docker Engine are not in them. `kind load docker-image` copies one in:
 
-```console
+```console runnable
 $ docker build -t lab/hello:1 .
 $ kind load docker-image lab/hello:1 --name lab
 Image: "lab/hello:1" with ID "sha256:809278378d6d9167d61330866c46d3bf19b36f7e2ed872cfe3a02f64ac34eb00" not yet present on node "lab-control-plane", loading...
@@ -173,7 +173,7 @@ Image: "lab/hello:1" with ID "sha256:809278378d6d9167d61330866c46d3bf19b36f7e2ed
 
 The trap is the pull policy. `lab/hello:1` gets `IfNotPresent`, finds the image and starts. An image without a tag gets `Always`, and the kubelet goes to Docker Hub although the image is right there:
 
-```console
+```console runnable
 $ kind load docker-image lab/web:latest --name lab
 Image: "lab/web:latest" with ID "sha256:3cbc2437ffe1affb007e369f2c05bc7cf05b647deaa74fdec77faed879e40bd4" not yet present on node "lab-control-plane", loading...
 $ kubectl create deployment latest --image=lab/web
@@ -233,7 +233,7 @@ spec:
     - name: regcred
 ```
 
-```console
+```console runnable
 $ kubectl apply -f site.yaml
 pod/site created
 $ kubectl logs site
@@ -252,7 +252,7 @@ command terminated with exit code 1
 
 Each node pulls the platform it runs, and says which that is:
 
-```console
+```console runnable
 $ kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}'
 arm64
 $ kubectl get nodes -o jsonpath='{.items[0].metadata.labels.kubernetes\.io/arch}'
@@ -261,7 +261,7 @@ arm64
 
 A multi-platform index serves a mixed cluster from one reference. Push one with both platforms and the Pod runs, and what it records is the **index's** digest, not the manifest it selected:
 
-```console
+```console runnable
 $ docker buildx build --platform linux/amd64,linux/arm64 --push -t localhost:5001/lab/both:1 .
 $ kubectl get pod -l app=both -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'
 localhost:5001/lab/both@sha256:1fb7d29f5e83326476036098a7449556d33b20abd6630594eaa46143de270b99
@@ -279,7 +279,7 @@ So pinning an index's digest in a manifest is still one reference for a mixed cl
 
 Push an index that has amd64 and s390x and nothing for this node:
 
-```console
+```console runnable
 $ docker buildx build --platform linux/amd64,linux/s390x --push -t localhost:5001/lab/noarm:1 .
 $ kubectl get pod noarm
 NAME    READY   STATUS         RESTARTS   AGE
@@ -296,14 +296,14 @@ Events:
 
 The Pod was **scheduled first**. The scheduler does not look inside images, so a node that cannot possibly run this one still gets it, and the failure arrives as an `ErrImagePull` from the kubelet rather than as a `Pending` Pod. The reason is only readable in full from the container's status:
 
-```console
+```console runnable
 $ kubectl get pod noarm -o jsonpath='{.status.containerStatuses[0].state.waiting.message}'
 rpc error: code = NotFound desc = failed to pull and unpack image "localhost:5001/lab/noarm:1": no match for platform in manifest: not found
 ```
 
 `code = NotFound` is containerd's answer, and `no match for platform in manifest` is the part that matters. Docker says the same thing about the same index in its own words, which name the platform it wanted:
 
-```console
+```console runnable
 $ docker pull localhost:5001/lab/noarm:1
 Error response from daemon: no matching manifest for linux/arm64/v8 in the manifest list entries: no match for platform in manifest: not found
 ```
@@ -312,7 +312,7 @@ Error response from daemon: no matching manifest for linux/arm64/v8 in the manif
 
 The claim that a single-platform image fails elsewhere with `exec format error` has a condition on it worth knowing. Build an amd64-only image, copy it past the registry with `kind load`, and run it on the arm64 node:
 
-```console
+```console runnable
 $ docker image inspect lab/amd64only:1 -f '{{.Os}}/{{.Architecture}}'
 linux/amd64
 $ kind load docker-image lab/amd64only:1 --name lab
@@ -327,7 +327,7 @@ $ kubectl get events --field-selector involvedObject.kind=Pod | grep Pulled
 
 Running, with nothing in the events to suggest anything unusual. The kernel is why:
 
-```console
+```console runnable
 $ docker exec lab-control-plane ls /proc/sys/fs/binfmt_misc
 arm  i386  mips64  mips64le  ppc64le  register  riscv64  s390x  status  x86_64
 $ docker exec lab-control-plane cat /proc/sys/fs/binfmt_misc/x86_64
@@ -343,7 +343,7 @@ mask fffffffffffefe00fffffffffffffffffeffffff
 
 What the emulation costs is the part Kubernetes will not tell you. The same counting loop, built twice:
 
-```console
+```console runnable
 $ docker run --rm lab/native:1     # linux/arm64
 0.8s
 $ docker run --rm lab/foreign:1    # linux/amd64
@@ -360,7 +360,7 @@ spec:
     kubernetes.io/arch: amd64
 ```
 
-```console
+```console runnable
 $ kubectl get pod amd64pod
 NAME       READY   STATUS    RESTARTS   AGE
 amd64pod   0/1     Pending   0          6s

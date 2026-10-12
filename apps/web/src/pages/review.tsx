@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, Loader2Icon } from "lucide-react"
+import { CheckCircle2Icon, LoaderIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Button } from "@/ui/button"
@@ -82,7 +82,7 @@ export function ReviewPage() {
 
       {list === null ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2Icon className="size-4 animate-spin" />
+          <LoaderIcon className="size-4 animate-spin" />
           Gathering your questions…
         </p>
       ) : list.length === 0 ? (

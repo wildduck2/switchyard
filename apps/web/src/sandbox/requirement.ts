@@ -19,3 +19,12 @@ export function needFor(req: SandboxReq | null, sb: SandboxInfo): Need {
   const add = req.nodes - sb.nodes.length
   return add > 0 ? { kind: "grow", add } : { kind: "ok" }
 }
+
+/**
+ * The failure a lesson's banner names: the gate's own request's error, or the runner's failed
+ * start. Nothing once the sandbox fits the lesson, wherever it was started again from.
+ */
+export function failureFor(need: Need, error: string | null, message?: string): string | null {
+  if (need.kind === "ok") return null
+  return error ?? (need.kind === "failed" ? (message ?? "The sandbox could not start.") : null)
+}

@@ -59,14 +59,14 @@ target "api" {
 
 `app/Dockerfile` and `api/Dockerfile` both start with `FROM base`. Without the context BuildKit looks for an image called `base` on Docker Hub:
 
-```console
+```console runnable
 $ docker buildx build -t chain/x app
 ERROR: failed to build: failed to solve: base: failed to resolve source metadata for docker.io/library/base:latest: docker.io/library/base:latest: not found
 ```
 
 With it, `FROM base` is the result of the target `base`, built in the same run:
 
-```console
+```console runnable
 $ docker buildx bake --progress=plain 2>&1 | grep -E '^#[0-9]+ \[(base|app|api) ' | grep RUN
 #10 [base 2/2] RUN apk add --no-cache jq >/dev/null && echo "base for web" > /base.txt
 #10 [api 2/2] RUN apk add --no-cache jq >/dev/null && echo "base for web" > /base.txt
@@ -87,7 +87,7 @@ Three things show in that output:
 - **`base` is not exported.** That last command greps for `base` as well as `chain`, and only the two tagged images come back. `base` exists as a step of `app` and `api` and nowhere else.
 - **Changing `base` changes both**, which `--set` can do from the command line without touching the file:
 
-```console
+```console runnable
 $ docker buildx bake --set base.args.TEAM=data
 $ docker run --rm chain/app:1
 base for data
@@ -102,21 +102,21 @@ base for data
 
 The same works for any use of a named context, such as `COPY --from=deps /out /out` with `contexts = { deps = "target:deps" }`. `--print` is the quickest way to confirm a chain is wired the way you meant, since it resolves the whole file without building anything:
 
-```console
+```console runnable
 $ docker buildx bake --print app 2>/dev/null | jq -c '.target.app | {context, contexts}'
 {"context":"app","contexts":{"base":"target:base"}}
 ```
 
 The two ways to get a chain wrong are both caught there, before a build starts. A target that is not in the file:
 
-```console
+```console runnable
 $ docker buildx bake -f nope.hcl app
 ERROR: failed to find target nope
 ```
 
 And two targets that take each other as a base:
 
-```console
+```console runnable
 $ docker buildx bake -f loop.hcl a
 ERROR: infinite loop from b to a
 ```
@@ -163,7 +163,7 @@ target "app" {
 
 The `test` and `release` stages share the `build` stage, so it is built once for both:
 
-```console
+```console runnable
 $ docker buildx bake --progress=plain 2>&1 | grep -E 'RUN (echo|sh /app.sh)'
 #6 [app build 2/2] RUN echo "echo hello" > /app.sh
 #9 [test test 1/1] RUN sh /app.sh | grep -q hello && [ "0" = 0 ] && echo tests passed
@@ -179,7 +179,7 @@ One `RUN echo` step for the shared stage, one `naming to` line for the one targe
 
 Leave `output` off that test target and the difference is visible in one line:
 
-```console
+```console runnable
 $ docker buildx bake -f nocache.hcl test 2>&1 | grep -E 'naming to|unpacking'
 #8 naming to moby-dangling@sha256:2685fda81d191f50bfe2293ff55c6fa7453ddf8f1a0217d918aa13af7b465706 done
 #8 unpacking to moby-dangling@sha256:2685fda81d191f50bfe2293ff55c6fa7453ddf8f1a0217d918aa13af7b465706 done
@@ -206,7 +206,7 @@ EOT
 
 `docker buildx bake smoke` builds `app`, runs the check on it, and exports neither:
 
-```console
+```console runnable
 $ docker buildx bake smoke --progress=plain 2>&1 | grep -E 'smoke passed|naming to'
 #10 [smoke 1/2] RUN sh /app.sh | grep -q hello && echo smoke passed
 #10 0.098 smoke passed
@@ -214,7 +214,7 @@ $ docker buildx bake smoke --progress=plain 2>&1 | grep -E 'smoke passed|naming 
 
 No `naming to` line at all, for either target: `app` is a context here rather than something asked for, and `smoke` exports nothing. And because the check is a `RUN` step, a failure is a build failure, with the exit status to match:
 
-```console
+```console runnable
 $ docker buildx bake smoke --set app.args.GREETING=bye
 #9 ERROR: process "/bin/sh -c sh /app.sh | grep -q hello && echo smoke passed" did not complete successfully: exit code: 1
 ERROR: target smoke: failed to solve: process "/bin/sh -c sh /app.sh | grep -q hello && echo smoke passed" did not complete successfully: exit code: 1
@@ -228,7 +228,7 @@ That is the whole mechanism: `grep -q` returns non-zero, the `RUN` step fails, t
 
 The targets of a group build side by side, and a failure in one does not stop the others. With a failing `test`:
 
-```console
+```console runnable
 $ docker buildx bake --set test.args.FAIL=1 --progress=plain
 …
 #8 naming to docker.io/tst/app:1 done
@@ -241,13 +241,13 @@ tst/app:1
 
 Bake exits 1, but `tst/app:1` was still built and loaded. With `--push`, it would have been pushed. When the image must only ship after the tests pass, run them first:
 
-```sh
+```sh runnable
 docker buildx bake test && docker buildx bake --push app
 ```
 
 The second build reuses the cache of the first, so the shared stages are not built twice:
 
-```console
+```console runnable
 $ docker buildx bake test && docker buildx bake app --progress=plain
 #5 CACHED
 #6 [build 2/2] RUN echo "echo hello" > /app.sh

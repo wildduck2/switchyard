@@ -95,7 +95,7 @@ The docs list two prerequisites: "You must install `newuidmap` and `newgidmap` o
 
 As root on node1:
 
-```console
+```console runnable
 $ ls -l /usr/bin/newuidmap /usr/bin/newgidmap; python3 /root/caps.py /usr/bin/newuidmap /usr/bin/newgidmap /usr/local/bin/rootlesskit /usr/local/bin/dockerd
 -rwxr-xr-x    1 root     root         71136 Apr  9 19:19 /usr/bin/newgidmap
 -rwxr-xr-x    1 root     root         71136 Apr  9 19:19 /usr/bin/newuidmap
@@ -133,7 +133,7 @@ for path in sys.argv[1:]:
 
 ### Namespaces allowed, and a range for dev
 
-```console
+```console runnable
 $ cat /proc/sys/user/max_user_namespaces; cat /proc/sys/kernel/unprivileged_userns_clone
 7881
 cat: can't open '/proc/sys/kernel/unprivileged_userns_clone': No such file or directory
@@ -144,7 +144,7 @@ cat: can't open '/proc/sys/kernel/unprivileged_userns_clone': No such file or di
 
 Now the user:
 
-```console
+```console runnable
 $ adduser -D dev && id dev && cat /etc/subuid
 uid=1000(dev) gid=1000(dev) groups=1000(dev)
 dockremap:165536:65536
@@ -159,7 +159,7 @@ Docker ships two scripts for rootless mode: **`dockerd-rootless-setuptool.sh`** 
 
 `check` looks at the host for the user who runs it. As root, run it as dev:
 
-```console
+```console runnable
 $ su - dev -c 'dockerd-rootless-setuptool.sh check'
 Switchyard sandbox: a private Docker host.
 Nothing here touches your machine.
@@ -214,7 +214,7 @@ Where the iptables line comes from (from the source, `dockerd-rootless-setuptool
 
 Give dev the ranges, as root, and check again:
 
-```console
+```console runnable
 $ echo dev:100000:65536 >> /etc/subuid; echo dev:100000:65536 >> /etc/subgid; getsubids dev; getsubids -g dev; su - dev -c 'dockerd-rootless-setuptool.sh check --skip-iptables'
 0: dev 100000 65536
 0: dev 100000 65536
@@ -230,14 +230,14 @@ Work in /root/lab. Reset it from the app.
 
 The tool refuses two more situations. Run as root:
 
-```console
+```console runnable
 $ dockerd-rootless-setuptool.sh check
 [ERROR] Refusing to install rootless Docker as the root user
 ```
 
 And run by a user who can write the rootful daemon's socket, here dev added to the `docker` group for a moment:
 
-```console
+```console runnable
 $ addgroup dev docker; su dev -c 'dockerd-rootless-setuptool.sh check --skip-iptables'; delgroup dev docker
 [ERROR] Aborting because rootful Docker (/var/run/docker.sock) is running and accessible. Set --force to ignore.
 ```
@@ -267,7 +267,7 @@ The docs suggest turning the rootful daemon off first, with `sudo systemctl disa
 
 ### install
 
-```console
+```console runnable
 $ su - dev -c 'dockerd-rootless-setuptool.sh install --skip-iptables'; ls -la /home/dev/.docker /home/dev/.docker/run
 Switchyard sandbox: a private Docker host.
 Nothing here touches your machine.
@@ -350,7 +350,7 @@ Without packages, the docs point to Docker's script at `https://get.docker.com/r
 
 Run as `su - dev` would, with nothing else set up:
 
-```console
+```console runnable
 $ su - dev -c 'dockerd-rootless.sh'
 Switchyard sandbox: a private Docker host.
 Nothing here touches your machine.
@@ -380,14 +380,14 @@ fi
 
 The daemon reads its configuration from `~/.config/docker/daemon.json`, not `/etc/docker/daemon.json`. The docs: "The daemon config dir is set to `~/.config/docker` by default. This directory is different from `~/.docker` that is used by the client." Give it the sandbox's mirror, as root:
 
-```console
+```console runnable
 $ mkdir -p /home/dev/.config/docker; echo '{"registry-mirrors": ["http://mirror:5000"]}' > /home/dev/.config/docker/daemon.json; chown -R dev: /home/dev/.config; cat /home/dev/.config/docker/daemon.json
 {"registry-mirrors": ["http://mirror:5000"]}
 ```
 
 Then start it as dev, in the background, and wait for it to answer:
 
-```console
+```console runnable
 $ su - dev -c 'export XDG_RUNTIME_DIR=$HOME/.docker/run; nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 &'; su - dev -c 'for i in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; echo "up after $i s"'; grep '^+ exec' /home/dev/dockerd.log
 Switchyard sandbox: a private Docker host.
 Nothing here touches your machine.
@@ -517,7 +517,7 @@ Each one can be changed with the environment variable in the second column, or w
 
 ## What runs, and where
 
-```console
+```console runnable
 $ ps -u dev -o user,pid,ppid,args | cut -c1-150
 USER       PID  PPID COMMAND
 dev       6443     1 rootlesskit --state-dir=/home/dev/.docker/run/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=auto --slirp4n
@@ -534,7 +534,7 @@ dev       6570  6545 /usr/local/bin/containerd --config /home/dev/.docker/run/do
 
 All of them run as `dev`. Their namespaces, against node1's own (PID 1 in the node):
 
-```console
+```console runnable
 $ c=$(cat /home/dev/.docker/run/dockerd-rootless/child_pid); for ns in user mnt net; do echo "$ns: node $(readlink /proc/1/ns/$ns) child $(readlink /proc/$c/ns/$ns)"; done; cat /proc/$c/uid_map /proc/$c/gid_map
 user: node user:[4026531837] child user:[4026533784]
 mnt: node mnt:[4026533373] child mnt:[4026533785]
@@ -550,7 +550,7 @@ net: node net:[4026533378] child net:[4026533786]
 
 Now the network namespace of each process, as dev:
 
-```console
+```console runnable
 $ for p in $(pgrep -u dev docker-proxy) $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) $(cat $XDG_RUNTIME_DIR/docker.pid) $$; do echo "$p $(cat /proc/$p/comm) $(readlink /proc/$p/ns/net)"; done
 7498 docker-proxy net:[4026533786]
 7504 docker-proxy net:[4026533786]
@@ -588,7 +588,7 @@ func RunInNetNS(nsPath string, f func() error) error {
 
 ### The runtime directory
 
-```console
+```console runnable
 $ ls -l /home/dev/.docker/run /home/dev/.docker/run/dockerd-rootless
 /home/dev/.docker/run:
 total 4
@@ -632,7 +632,7 @@ srwxr-xr-x    1 dev      dev              0 Oct  5 23:04 api.sock
 
 ## What docker info says
 
-```console
+```console runnable
 $ docker info 2>&1 | awk '/^ [A-Z]/{keep=/^ (Server Version|Storage Driver|Cgroup Driver|Cgroup Version|CDI spec directories|Security Options|Docker Root Dir|Registry Mirrors|Firewall Backend)/} /^WARNING/{keep=1} keep'
  Server Version: 29.8.1
  Storage Driver: overlayfs
@@ -670,7 +670,7 @@ WARNING: Running in rootless-mode without cgroups. Systemd is required to enable
 
 dev's contexts, and the data directory:
 
-```console
+```console runnable
 $ su - dev -c 'docker context ls'; ls /home/dev/.local/share/docker
 Switchyard sandbox: a private Docker host.
 Nothing here touches your machine.
@@ -701,7 +701,7 @@ From here on, commands marked as dev's run in dev's login shell (`su - dev`), wi
 
 A container, as dev:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'id; cat /proc/self/uid_map /proc/self/gid_map'
 uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
          0       1000          1
@@ -715,7 +715,7 @@ uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(
 
 nginx, as dev, and the first difference from a rootful daemon:
 
-```console
+```console runnable
 $ docker run -d --name web -p 8081:80 nginx:alpine; sleep 1; docker top web -o user,pid,args
 072cf8938c92714f892580656c3ec76e309f68974e1e91d1ed720ea265483874
 Error response from daemon: runc did not terminate successfully: exit status 1: unable to get all container pids: lstat /sys/fs/cgroup/072cf8938c92714f892580656c3ec76e309f68974e1e91d1ed720ea265483874: no such file or directory
@@ -726,7 +726,7 @@ Error response from daemon: runc did not terminate successfully: exit status 1: 
 
 `ps` on node1 sees them, as root:
 
-```console
+```console runnable
 $ ps -eo user,pid,ppid,args | grep -E '[n]ginx|[c]ontainerd-shim' | cut -c1-110
 dev       7451     1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id 072cf8938c92714f892580656c3ec7
 dev       7473  7451 nginx: master process nginx -g daemon off;
@@ -744,7 +744,7 @@ dev       7473  7451 nginx: master process nginx -g daemon off;
 
 dev makes a directory and a file, and a container writes two more, one as root and one handed to UID 1000:
 
-```console
+```console runnable
 $ mkdir share; touch share/by-dev; docker run --rm -v ~/share:/share alpine:3.22 sh -c 'touch /share/by-root; touch /share/by-1000; chown 1000:1000 /share/by-1000; ls -ln /share'
 total 0
 -rw-r--r--    1 1000     1000             0 Oct  5 23:10 by-1000
@@ -758,7 +758,7 @@ total 0
 
 The same directory from node1, as dev:
 
-```console
+```console runnable
 $ ls -ln share; echo hi >> share/by-1000
 total 0
 -rw-r--r--    1 100999   100999           0 Oct  5 23:10 by-1000
@@ -773,7 +773,7 @@ sh: can't create share/by-1000: Permission denied
 
 The view from inside the namespace, without starting a container:
 
-```console
+```console runnable
 $ nsenter -U --preserve-credentials -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) ls -ln share
 total 0
 -rw-r--r--    1 1000     1000             0 Oct  5 23:10 by-1000
@@ -788,7 +788,7 @@ total 0
 
 Mount node1's `/etc` into a container, as dev:
 
-```console
+```console runnable
 $ docker run --rm -v /etc:/hostetc:ro alpine:3.22 sh -c 'ls -ln /hostetc/shadow /hostetc/passwd; head -c 40 /hostetc/shadow'
 lrwxrwxrwx    1 0        0               20 Oct  5 23:04 /hostetc/passwd -> .ro2737290364/passwd
 lrwxrwxrwx    1 0        0               20 Oct  5 23:04 /hostetc/shadow -> .ro2737290364/shadow
@@ -800,7 +800,7 @@ head: /hostetc/shadow: Permission denied
 
 The daemon's `/etc`, as dev, by joining its user and mount namespaces:
 
-```console
+```console runnable
 $ nsenter -U --preserve-credentials -m -t $(cat $XDG_RUNTIME_DIR/docker.pid) ls -la /etc | head -5
 total 16
 drwxrwxrwt    4 root     root          1320 Oct  5 23:04 .
@@ -827,7 +827,7 @@ Why the script copies up `/etc` and `/run` (from the source, `dockerd-rootless.s
 
 Following the symlinks (`ls -L`), as dev:
 
-```console
+```console runnable
 $ docker run --rm -v /etc:/hostetc:ro alpine:3.22 sh -c 'ls -lnL /hostetc/shadow /hostetc/passwd; head -c 40 /hostetc/shadow'
 -rw-r--r--    1 65534    65534          788 Oct  5 23:04 /hostetc/passwd
 -rw-r-----    1 65534    65534          316 Oct  5 23:04 /hostetc/shadow
@@ -841,7 +841,7 @@ head: /hostetc/shadow: Permission denied
 
 `--privileged`, as dev:
 
-```console
+```console runnable
 $ docker run --rm --privileged alpine:3.22 sh -c 'grep CapEff /proc/self/status; mount -t tmpfs lab /mnt && echo tmpfs mounted; mknod /tmp/null c 1 3 && echo mknod worked'
 CapEff:	000001ffffffffff
 tmpfs mounted
@@ -854,7 +854,7 @@ mknod: /tmp/null: Operation not permitted
 
 A smaller case: a negative nice value, which needs `CAP_SYS_NICE`. As dev:
 
-```console
+```console runnable
 $ docker run --rm --cap-add SYS_NICE alpine:3.22 nice -n -5 true; docker run --rm --cap-add SYS_NICE alpine:3.22 nice -n 5 true && echo nice 5 worked
 nice: setpriority(-5): Permission denied
 nice 5 worked
@@ -865,7 +865,7 @@ nice 5 worked
 
 The same command on node1's rootful daemon, as root:
 
-```console
+```console runnable
 $ docker run --rm --cap-add SYS_NICE alpine:3.22 sh -c 'nice -n -5 true && echo nice -5 worked as rootful root'
 nice -5 worked as rootful root
 ```
@@ -876,7 +876,7 @@ The docs: "Capabilities added with `--cap-add` apply only to resources governed 
 
 As root on node1:
 
-```console
+```console runnable
 $ docker ps --format '{{.Names}}'; DOCKER_HOST=unix:///home/dev/.docker/run/docker.sock docker ps --format '{{.Names}} {{.Ports}}'
 web 0.0.0.0:8081->80/tcp, [::]:8081->80/tcp
 ```
@@ -902,7 +902,7 @@ DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS="-p 0.0.0.0:2376:2376/tcp" \
 
 The same on node1's loopback address, without TLS for the test, as dev:
 
-```console
+```console runnable
 $ DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS='-p 127.0.0.1:2376:2376/tcp' nohup dockerd-rootless.sh -H unix:///home/dev/.docker/run/docker.sock -H tcp://127.0.0.1:2376 --tls=false > ~/dockerd.log 2>&1 & sleep 20; grep -E 'level=(error|fatal)|address already in use' ~/dockerd.log | cut -c1-260 | head -5; pgrep -u dev -l 'rootlesskit|dockerd' || echo 'nothing running'
 time="2026-10-06T00:04:38.420682587Z" level=info msg="Daemon shutdown complete" error="failed to load listeners: listen tcp 127.0.0.1:2376: bind: address already in use"
 failed to load listeners: listen tcp 127.0.0.1:2376: bind: address already in use
@@ -912,14 +912,14 @@ nothing running
 - **`failed to load listeners: listen tcp 127.0.0.1:2376: bind: address already in use`**: RootlessKit took 2376 first. With `--detach-netns`, dockerd is in node1's own network namespace, so its `-H tcp://` listener wants the same address on the same host.
 - **`nothing running`**: dockerd gave up, and RootlessKit exited with it.
 
-```console
+```console runnable
 $ ss -ltnp | grep ':2376 ' || echo 'nothing on 2376'
 nothing on 2376
 ```
 
 Without the RootlessKit flag:
 
-```console
+```console runnable
 $ kill $(cat $XDG_RUNTIME_DIR/docker.pid) 2>/dev/null; pkill -u dev rootlesskit; sleep 3; nohup dockerd-rootless.sh -H unix:///home/dev/.docker/run/docker.sock -H tcp://127.0.0.1:2376 --tls=false > ~/dockerd.log 2>&1 & for i in $(seq 60); do docker -H tcp://127.0.0.1:2376 info >/dev/null 2>&1 && break; sleep 1; done; docker -H tcp://127.0.0.1:2376 info -f '{{.SecurityOptions}}'; grep -o 'Binding to IP address without --tlsverify is insecure[^"]*' ~/dockerd.log | head -1
 cat: can't open '/home/dev/.docker/run/docker.pid': No such file or directory
 [name=seccomp,profile=builtin name=rootless name=cgroupns]
@@ -930,7 +930,7 @@ Binding to IP address without --tlsverify is insecure and gives root access on t
 - **`name=rootless`**: dev's daemon answers on `tcp://127.0.0.1:2376`.
 - **`Binding to IP address without --tlsverify is insecure and gives root access on this machine to everyone who has access to your network.`**: the daemon's warning, from its log. Here, "root access" means dev's access: everything dev's account can reach.
 
-```console
+```console runnable
 $ ss -ltnp | grep ':2376 '
 LISTEN 0      4096       127.0.0.1:2376       0.0.0.0:*    users:(("dockerd",pid=16117,fd=5))
 ```
@@ -941,7 +941,7 @@ LISTEN 0      4096       127.0.0.1:2376       0.0.0.0:*    users:(("dockerd",pid
 
 The docs' other way: "To expose the Docker API socket through SSH, you need to make sure `$DOCKER_HOST` is set on the remote host." The client runs `docker system dial-stdio` on the remote host over `ssh`, as dev. dev needs a key; root on node1 copies its `authorized_keys`, which node2's root key opens, as root:
 
-```console
+```console runnable
 $ mkdir -p /home/dev/.ssh && cp /root/.ssh/authorized_keys /home/dev/.ssh/ && chown -R dev: /home/dev/.ssh && chmod 700 /home/dev/.ssh; grep '^dev:' /etc/shadow | cut -d: -f1,2; ssh -n node2 'ssh -o BatchMode=yes -n dev@node1 id'
 dev:!
 dev@node1: Permission denied (publickey).
@@ -952,7 +952,7 @@ dev@node1: Permission denied (publickey).
 
 `*` means no password, without the lock:
 
-```console
+```console runnable
 $ sed -i 's/^dev:!:/dev:*:/' /etc/shadow; grep '^dev:' /etc/shadow | cut -d: -f1,2; ssh -n node2 "ssh -o BatchMode=yes -n dev@node1 'id; echo DOCKER_HOST=\$DOCKER_HOST; echo PATH=\$PATH'"
 dev:*
 uid=1000(dev) gid=1000(dev) groups=1000(dev)
@@ -965,7 +965,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 From node2, as root:
 
-```console
+```console runnable
 $ ssh -n node2 docker -H ssh://dev@node1 info -f '{{.SecurityOptions}}'
 [name=seccomp,profile=builtin name=rootless name=cgroupns]
 ```
@@ -986,7 +986,7 @@ docker run -d --name dind-rootless --privileged docker:25.0-dind-rootless
 
 `web` was started with `-p 8081:80`. Who listens on 8081 in node1, as root:
 
-```console
+```console runnable
 $ ss -ltnp | grep -E ':8081 '; curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8081/
 LISTEN 0      4096         0.0.0.0:8081       0.0.0.0:*    users:(("rootlesskit",pid=6443,fd=13))
 LISTEN 0      4096            [::]:8081          [::]:*    users:(("rootlesskit",pid=6443,fd=15))
@@ -998,7 +998,7 @@ LISTEN 0      4096            [::]:8081          [::]:*    users:(("rootlesskit"
 
 dockerd asked RootlessKit for those two listeners through RootlessKit's API socket. The same API, as dev:
 
-```console
+```console runnable
 $ curl -s --unix-socket $XDG_RUNTIME_DIR/dockerd-rootless/api.sock http://rootlesskit/v1/info; echo; curl -s --unix-socket $XDG_RUNTIME_DIR/dockerd-rootless/api.sock http://rootlesskit/v1/ports; echo
 {"apiVersion":"1.1.2","version":"3.1.0","stateDir":"/home/dev/.docker/run/dockerd-rootless","childPID":6469,"networkDriver":{"driver":"slirp4netns","dns":["10.0.2.3"],"childIP":"10.0.2.100"},"portDriver":{"driver":"builtin","protos":["tcp","tcp4","tcp6","udp","udp4","udp6"]}}
 [{"id":1,"spec":{"proto":"tcp4","parentIP":"0.0.0.0","parentPort":8081,"childPort":8081,"childIP":"127.0.0.1"}},{"id":2,"spec":{"proto":"tcp6","parentIP":"::","parentPort":8081,"childPort":8081,"childIP":"::1"}}]
@@ -1047,7 +1047,7 @@ func (c *PortDriverClient) ChildHostIP(proto string, hostIP netip.Addr) netip.Ad
 
 Inside the namespace, two things wait on `127.0.0.1:8081`. The proxies, as root on node1:
 
-```console
+```console runnable
 $ ps -o pid,args -u dev | grep -E '[d]ocker-proxy' | cut -c1-140
  7498 /usr/local/bin/docker-proxy -proto tcp -host-ip 127.0.0.1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
  7504 /usr/local/bin/docker-proxy -proto tcp -host-ip ::1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
@@ -1057,7 +1057,7 @@ $ ps -o pid,args -u dev | grep -E '[d]ocker-proxy' | cut -c1-140
 
 And a NAT rule, read as dev by entering the child's user and network namespaces:
 
-```console
+```console runnable
 $ nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) iptables -t nat -S DOCKER
 -N DOCKER
 -A DOCKER -d 127.0.0.1/32 ! -i docker0 -p tcp -m tcp --dport 8081 -j DNAT --to-destination 172.17.0.2:80
@@ -1069,7 +1069,7 @@ $ nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootles
 
 Request the page from node2 and read nginx's log, as root on node1:
 
-```console
+```console runnable
 $ ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1:8081/; echo; su dev -c 'docker logs web 2>/dev/null' | grep 'GET / ' | cut -d' ' -f1-9
 200
 172.17.0.1 - - [05/Oct/2026:23:10:18 +0000] "GET / HTTP/1.1" 200
@@ -1080,7 +1080,7 @@ $ ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1:8081/; echo; 
 
 The docs: "This is because Docker Engine's `userland-proxy` is incompatible with RootlessKit's source IP propagation." Turn it off in dev's `daemon.json` and restart the daemon. Stopping it first, as dev:
 
-```console
+```console runnable
 $ kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u dev rootlesskit >/dev/null || break; sleep 1; done; pgrep -u dev -l 'rootlesskit|dockerd|containerd|slirp4netns' || echo 'nothing left'
 nothing left
 ```
@@ -1090,7 +1090,7 @@ nothing left
 
 Then the new file, and a fresh start:
 
-```console
+```console runnable
 $ echo '{"registry-mirrors": ["http://mirror:5000"], "userland-proxy": false}' > ~/.config/docker/daemon.json; nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 & for i in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; docker start web; docker info 2>/dev/null | grep -A2 'Firewall Backend'
 web
  Firewall Backend: iptables
@@ -1102,7 +1102,7 @@ web
 
 The same two requests, from node2 and from node1's own address:
 
-```console
+```console runnable
 $ ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1:8081/; echo; curl -s -o /dev/null -w '%{http_code}\n' http://172.19.0.3:8081/; su dev -c 'docker logs web 2>/dev/null' | grep 'GET / ' | tail -2 | cut -d' ' -f1-9
 200
 200
@@ -1112,7 +1112,7 @@ $ ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1:8081/; echo; 
 
 - **`172.19.0.4`**: node2. **`172.19.0.3`**: node1. nginx sees the real clients.
 
-```console
+```console runnable
 $ pgrep -u dev -l docker-proxy || echo 'no docker-proxy'; nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) iptables -t nat -S DOCKER
 no docker-proxy
 -N DOCKER
@@ -1154,7 +1154,7 @@ then `systemctl --user daemon-reload` and `systemctl --user restart docker`.
 
 node1 is itself a container, so Docker set its `ip_unprivileged_port_start` to `0`, and anyone can bind any port. A normal host has `1024`. Set that for a moment, as root:
 
-```console
+```console runnable
 $ sysctl net.ipv4.ip_unprivileged_port_start; sysctl -w net.ipv4.ip_unprivileged_port_start=1024
 net.ipv4.ip_unprivileged_port_start = 0
 net.ipv4.ip_unprivileged_port_start = 1024
@@ -1162,7 +1162,7 @@ net.ipv4.ip_unprivileged_port_start = 1024
 
 Then, as dev:
 
-```console
+```console runnable
 $ docker run -d --name web80 -p 80:80 nginx:alpine
 740d28181c8f40811a2e8eb14f2b6377837e6a281bedccfcdc89d48766763339
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint web80 (b0787212d34f30b9333184fc18ae8c208f9bc3ee2b7f4c6828631e8cc5e8b1f0): error while calling RootlessKit PortManager.AddPort(): cannot expose privileged port 80, you can add 'net.ipv4.ip_unprivileged_port_start=80' to /etc/sysctl.conf (currently 1024), or set CAP_NET_BIND_SERVICE on rootlesskit binary, or choose a larger port number (>= 1024): listen tcp4 0.0.0.0:80: bind: permission denied
@@ -1184,7 +1184,7 @@ systemctl --user restart docker
 
 Put node1 back, as root:
 
-```console
+```console runnable
 $ sysctl -w net.ipv4.ip_unprivileged_port_start=0; su dev -c 'docker rm -f web80' >/dev/null
 net.ipv4.ip_unprivileged_port_start = 0
 ```
@@ -1216,7 +1216,7 @@ Inside a container, low ports need nothing: Docker sets two sysctls in every con
 
 On dev's daemon, as dev:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start /proc/sys/net/ipv4/ping_group_range
 0
 65534	65534
@@ -1224,7 +1224,7 @@ $ docker run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start 
 
 The same on node1's rootful daemon, as root:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start /proc/sys/net/ipv4/ping_group_range
 0
 0	2147483647
@@ -1233,7 +1233,7 @@ $ docker run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start 
 - **`0`** on both.
 - **`65534	65534`** against **`0	2147483647`**: dev's daemon is in a user namespace, so it leaves `ping_group_range` alone, and the container's namespace keeps the kernel default. A new network namespace, made as root on node1:
 
-```console
+```console runnable
 $ unshare -n cat /proc/sys/net/ipv4/ping_group_range
 1	0
 ```
@@ -1244,7 +1244,7 @@ $ unshare -n cat /proc/sys/net/ipv4/ping_group_range
 
 As dev:
 
-```console
+```console runnable
 $ docker run -d --name sctp -p 8082:80/sctp nginx:alpine
 f5133c1db97a64c5fe832df4e76c57b5177b35a0f8b379ff310c62326ef52e4e
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint sctp (309792fa1f890534d6b4c4f64f3a88458a3452de7202023dcedd42f8187f9b98): no IP addresses specified
@@ -1296,14 +1296,14 @@ The allocator then gets an empty list of addresses (from the source, moby `daemo
 
 `web`'s address, as dev:
 
-```console
+```console runnable
 $ docker rm -f sctp >/dev/null; docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' web
 172.17.0.2
 ```
 
 From node1, as root:
 
-```console
+```console runnable
 $ ip route get 172.17.0.2; curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://172.17.0.2/; echo exit $?
 172.17.0.2 dev docker0 src 172.17.0.1 uid 0
     cache
@@ -1316,7 +1316,7 @@ exit 28
 
 The docs: "`IPAddress` shown in `docker inspect` is namespaced inside RootlessKit's network namespace. This means the IP address is not reachable from the host without `nsenter`-ing into the network namespace." The docs' debugging command does that, "`nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/docker.pid)`". As dev:
 
-```console
+```console runnable
 $ nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/docker.pid) ip -br -4 addr
 nsenter: reassociate to namespaces failed: Operation not permitted
 ```
@@ -1325,7 +1325,7 @@ nsenter: reassociate to namespaces failed: Operation not permitted
 
 The namespaces to join are the child's:
 
-```console
+```console runnable
 $ nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) sh -c 'ip -br -4 addr; curl -s -o /dev/null -w "%{http_code}\n" http://172.17.0.2/'
 lo               UNKNOWN        127.0.0.1/8
 tap0             UP             10.0.2.100/24
@@ -1339,7 +1339,7 @@ docker0          UP             172.17.0.1/16
 
 The setup tool has a subcommand for this, `nsenter`:
 
-```console
+```console runnable
 $ dockerd-rootless-setuptool.sh nsenter ip -br -4 addr
 /usr/local/bin/dockerd-rootless-setuptool.sh: unrecognized option: b
 /usr/local/bin/dockerd-rootless-setuptool.sh: unrecognized option: r
@@ -1363,7 +1363,7 @@ Commands:
 
 - **`unrecognized option: b`**, **`r`**, **`4`**: the tool parses its own options with `getopt`, which takes `-br` and `-4` for options of its own. Put `--` before the command.
 
-```console
+```console runnable
 $ dockerd-rootless-setuptool.sh nsenter -- ip -br -4 addr
 lo               UNKNOWN        127.0.0.1/8
 eth0@if159       UP             172.19.0.3/16
@@ -1392,7 +1392,7 @@ cmd_entrypoint_nsenter() {
 
 Until Docker Engine 29.5, `--net=host` on a rootless daemon meant RootlessKit's namespace, not the host's. The docs, under "Historical limitations": "Host network (`docker run --net=host`) was namespaced inside RootlessKit. This meant that ports listened by containers with `--net=host` were not reachable from the real host network namespace." With `--detach-netns`, dockerd's own network namespace is the host's, and that is what `--net=host` gives. As dev:
 
-```console
+```console runnable
 $ docker run -d --name hostweb --net=host nginx:alpine >/dev/null; docker run --rm --net=host alpine:3.22 sh -c 'ip -4 -o addr show eth0; ls /sys; ls /sys/fs'
 11: eth0    inet 172.19.0.3/16 brd 172.19.255.255 scope global eth0\       valid_lft forever preferred_lft forever
 fs
@@ -1405,7 +1405,7 @@ cgroup
 
 As root on node1, and from node2:
 
-```console
+```console runnable
 $ ss -ltnp | grep -E ':80 '; ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1/; echo
 LISTEN 0      511          0.0.0.0:80         0.0.0.0:*    users:(("nginx",pid=13036,fd=6),("nginx",pid=13035,fd=6),("nginx",pid=13034,fd=6),("nginx",pid=13033,fd=6),("nginx",pid=12990,fd=6))
 LISTEN 0      511             [::]:80            [::]:*    users:(("nginx",pid=13036,fd=7),("nginx",pid=13035,fd=7),("nginx",pid=13034,fd=7),("nginx",pid=13033,fd=7),("nginx",pid=12990,fd=7))
@@ -1415,7 +1415,7 @@ LISTEN 0      511             [::]:80            [::]:*    users:(("nginx",pid=1
 - **`0.0.0.0:80`**, **`[::]:80`**: nginx, in node1's own namespace. No RootlessKit, no proxy. Binding 80 works here only because node1's `ip_unprivileged_port_start` is `0`: container root's `CAP_NET_BIND_SERVICE` belongs to dev's user namespace, which does not own node1's network namespace.
 - **`200`** from node2.
 
-```console
+```console runnable
 $ docker logs hostweb 2>/dev/null | grep 'GET / ' | cut -d' ' -f1-9
 172.19.0.4 - - [05/Oct/2026:23:51:38 +0000] "GET / HTTP/1.1" 200
 ```
@@ -1491,7 +1491,7 @@ func removeSysfs(s *specs.Spec) error {
 
 A container on dev's bridge, for comparison:
 
-```console
+```console runnable
 $ docker rm -f hostweb >/dev/null; docker run --rm alpine:3.22 ls /sys
 block
 bus
@@ -1508,7 +1508,7 @@ module
 
 As dev:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 ping -c 1 -W 2 172.19.0.4 | grep -E 'bytes from|packets'
 64 bytes from 172.19.0.4: seq=0 ttl=254 time=0.592 ms
 1 packets transmitted, 1 packets received, 0% packet loss
@@ -1518,7 +1518,7 @@ $ docker run --rm alpine:3.22 ping -c 1 -W 2 172.19.0.4 | grep -E 'bytes from|pa
 
 The docs, under "Routing ping packets": "On some distributions, `ping` does not work by default." Make node1 one of them, as root, and try again, then put it back:
 
-```console
+```console runnable
 $ sysctl -w net.ipv4.ping_group_range='1 0'; su dev -c 'docker run --rm alpine:3.22 ping -c 1 -W 2 172.19.0.4' | grep -E 'bytes from|packets'; sysctl -w net.ipv4.ping_group_range='0 2147483647'
 net.ipv4.ping_group_range = 1 0
 1 packets transmitted, 0 packets received, 100% packet loss
@@ -1533,7 +1533,7 @@ net.ipv4.ping_group_range = 0 2147483647
 
 `docker info` above said `Cgroup Driver: none`. The docs: "Limiting resources with cgroup-related `docker run` flags such as `--cpus`, `--memory`, `--pids-limit` is supported only when running with cgroup v2 and systemd." and "When these conditions are not satisfied, rootless mode ignores the cgroup-related `docker run` flags." node1 has cgroup v2 and no systemd. As dev:
 
-```console
+```console runnable
 $ docker run --rm --memory 64m --cpus 0.5 --pids-limit 20 alpine:3.22 sh -c 'cat /proc/self/cgroup; cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max'
 0::/
 max
@@ -1560,7 +1560,7 @@ func toRootless(spec *specs.Spec, v2Controllers []string, currentOOMScoreAdj int
 
 What Docker still says about it:
 
-```console
+```console runnable
 $ docker run -d --name limited --memory 64m alpine:3.22 sleep 300; docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' limited; docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' limited
 4d50484ecbada7c1de655b992270adb2583d2d4157cb54880b08816569e4afe6
 67108864 0
@@ -1572,13 +1572,13 @@ limited 423.5MiB / 1.926GiB 0.67%
 
 Where the processes really are, as dev, and node1's own cgroup, as root:
 
-```console
+```console runnable
 $ docker run -d --name limited --memory 64m alpine:3.22 sleep 300 >/dev/null; cat /proc/$(docker inspect -f '{{.State.Pid}}' limited)/cgroup; docker stats --no-stream --format '{{.MemUsage}}' limited
 0::/init
 423.6MiB / 1.926GiB
 ```
 
-```console
+```console runnable
 $ echo $(( ($(cat /sys/fs/cgroup/memory.current) - $(awk '/^inactive_file /{print $2}' /sys/fs/cgroup/memory.stat)) / 1048576 ))MiB; cat /sys/fs/cgroup/memory.max; grep MemTotal /proc/meminfo
 417MiB
 2147483648
@@ -1591,7 +1591,7 @@ MemTotal:        2019912 kB
 
 `docker top` failed earlier for the same reason, and so does `docker update`:
 
-```console
+```console runnable
 $ docker update --memory 128m limited; docker rm -f limited >/dev/null
 Error response from daemon: Cannot update container 4d50484ecbada7c1de655b992270adb2583d2d4157cb54880b08816569e4afe6: runc did not terminate successfully: exit status 1: openat2 /sys/fs/cgroup/4d50484ecbada7c1de655b992270adb2583d2d4157cb54880b08816569e4afe6/memory.max: no such file or directory
 ```
@@ -1633,7 +1633,7 @@ explain: "Without cgroup v2 and systemd, the daemon sets the spec's `Resources` 
 
 The docs offer per-process limits instead: "`ulimit` and `cpulimit`, though they work in process-granularity rather than in container-granularity, and can be arbitrarily disabled by the container process." For memory, "To limit max VSZ to 64MiB (similar to `docker run --memory 64m`)", as dev:
 
-```console
+```console runnable
 $ docker run --rm alpine:3.22 sh -c 'ulimit -v 65536; dd if=/dev/zero of=/dev/null bs=100M count=1'
 dd: out of memory
 ```
@@ -1643,12 +1643,12 @@ dd: out of memory
 
 For processes, "To limit max number of processes to 100 per namespaced UID 2000 (similar to `docker run --pids-limit=100`): `docker run --user 2000 --ulimit nproc=100 <IMAGE> <COMMAND>`". The `--user` matters. As dev:
 
-```console
+```console runnable
 $ ps -L -u dev --no-headers | wc -l
 69
 ```
 
-```console
+```console runnable
 $ docker run --rm --ulimit nproc=3 alpine:3.22 sh -c 'sleep 1 & wait; echo forked'
 sh: can't fork: Resource temporarily unavailable
 ```
@@ -1660,7 +1660,7 @@ The same man page: "The RLIMIT_NPROC limit is not enforced for processes that ha
 
 With `--user 2000`, which is host UID 101999 and runs nothing else:
 
-```console
+```console runnable
 $ docker run --rm --user 2000 --ulimit nproc=10 alpine:3.22 sh -c 'for i in $(seq 12); do sleep 2 & echo "sleep $i started"; done; wait' 2>&1 | tail -3
 sleep 8 started
 sleep 9 started
@@ -1671,7 +1671,7 @@ sh: can't fork: Resource temporarily unavailable
 
 The limit needs some room at the start, too:
 
-```console
+```console runnable
 $ docker run --rm --user 2000 --ulimit nproc=4 alpine:3.22 true; docker run --rm --user 2000 --ulimit nproc=6 alpine:3.22 true && echo started
 exec /bin/true: resource temporarily unavailable
 started
@@ -1679,7 +1679,7 @@ started
 
 - **`exec /bin/true: resource temporarily unavailable`** with `nproc=4`, and **`started`** with `nproc=6`. runc's own process switches to UID 2000 before it runs the command, and its threads already count against the limit at that moment. execve(2): "EAGAIN (since Linux 3.1) Having changed its real UID using one of the set*uid() calls, the caller was—and is now still—above its RLIMIT_NPROC resource limit (see setrlimit(2))."
 
-```console
+```console runnable
 $ docker run --rm --user 2000 --ulimit nproc=3 alpine:3.22 sh -c 'for i in 1 2 3; do sleep 2 & done; wait'
 exec /bin/sh: resource temporarily unavailable
 ```
@@ -1692,7 +1692,7 @@ The limit is per host UID: every container of dev's that runs as UID 2000 shares
 
 The docs list four features rootless mode does not support: "AppArmor", "Checkpoint", "Overlay network" and "Exposing SCTP ports". SCTP failed above. An overlay network needs a swarm; `docker swarm init` itself works, as dev:
 
-```console
+```console runnable
 $ timeout 60 docker swarm init 2>&1 | head -2; docker network create -d overlay ov; docker service create -d --name s --network ov nginx:alpine; sleep 15; docker service ps s --no-trunc --format '{{.CurrentState}} | {{.Error}}' | head -3
 Swarm initialized: current node (oohzwa6r81hfndu4dllhtregi) is now a manager.
 
@@ -1706,7 +1706,7 @@ Rejected 14 seconds ago | "mkdir /var/lib/docker/network: permission denied"
 - **`Swarm initialized: current node (…) is now a manager.`**, and the network and service IDs: accepted. (The rest of the `init` output, with the join token, is cut by `head -2`.)
 - **`Rejected`** … **`"mkdir /var/lib/docker/network: permission denied"`**: every task fails. The path is node1's rootful data root, not dev's `~/.local/share/docker`, and dev may not write there.
 
-```console
+```console runnable
 $ docker service rm s >/dev/null; docker network rm ov >/dev/null; docker swarm leave --force
 Node left the swarm.
 ```
@@ -1717,7 +1717,7 @@ AppArmor needs a host with AppArmor; node1 has none, and dev's `docker info` abo
 
 As dev, removing `web` and stopping the daemon:
 
-```console
+```console runnable
 $ docker rm -f web >/dev/null; kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u dev rootlesskit >/dev/null || break; sleep 1; done; dockerd-rootless-setuptool.sh uninstall
 [ERROR] Missing system requirements. Run the following commands to
 [ERROR] install the requirements and run this tool again.
@@ -1734,7 +1734,7 @@ EOF
 - **`kill $(cat $XDG_RUNTIME_DIR/docker.pid)`**: stops the daemon. With systemd, `systemctl --user stop docker`.
 - **`uninstall`**: refuses, for the same false `nf_tables` alarm as `check`. `uninstall` checks the host first. Its context is still there:
 
-```console
+```console runnable
 $ docker context ls; docker ps 2>&1 | head -2
 NAME         DESCRIPTION                               DOCKER ENDPOINT                            ERROR
 default      Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
@@ -1747,7 +1747,7 @@ failed to connect to the docker API at unix:///home/dev/.docker/run/docker.sock;
 
 Data in a volume makes the last step harder. On a fresh daemon, a container leaves files owned by a container user, as dev:
 
-```console
+```console runnable
 $ docker run --rm -v data:/data alpine:3.22 sh -c 'mkdir /data/app && touch /data/app/db && chown -R 1000:1000 /data/app'; ls -ln ~/.local/share/docker/volumes/data/_data ~/.local/share/docker/volumes/data/_data/app
 /home/dev/.local/share/docker/volumes/data/_data:
 total 0
@@ -1762,7 +1762,7 @@ total 0
 
 Stop it, and uninstall with `--skip-iptables`:
 
-```console
+```console runnable
 $ kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u dev rootlesskit >/dev/null || break; sleep 1; done; dockerd-rootless-setuptool.sh uninstall --skip-iptables
 [INFO] systemd not detected, dockerd-rootless.sh needs to be stopped manually:
 [INFO] Deleted CLI context "rootless"
@@ -1815,7 +1815,7 @@ cmd_entrypoint_uninstall() {
 	INFO "To remove data, run: \`$BIN/rootlesskit rm -rf $HOME/.local/share/docker\`"
 ```
 
-```console
+```console runnable
 $ docker context ls; cat ~/.docker/config.json
 NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
 default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
@@ -1829,7 +1829,7 @@ default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.soc
 
 Now the data, as dev, the plain way:
 
-```console
+```console runnable
 $ rm -rf ~/.local/share/docker
 rm: can't remove '/home/dev/.local/share/docker/volumes/data/_data/app/db': Permission denied
 ```
@@ -1838,7 +1838,7 @@ rm: can't remove '/home/dev/.local/share/docker/volumes/data/_data/app/db': Perm
 
 The way the tool said:
 
-```console
+```console runnable
 $ rootlesskit rm -rf ~/.local/share/docker; ls -A ~/.local/share; echo exit $?
 exit 0
 ```

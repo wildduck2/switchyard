@@ -49,7 +49,7 @@ resources:
 
 BuildKit's plain progress output prints many lines per step. To keep each build to one line per step, the builds go through a small `awk` filter, `steps`:
 
-```console
+```console runnable
 $ cat ../steps; cat Dockerfile
 #!/bin/sh
 # one line per build step: its name, and CACHED or how long it ran,
@@ -81,7 +81,7 @@ CMD ["sh", "app.sh"]
 
 The Dockerfile is a typical one in miniature. `deps.txt` stands for a dependency list such as `requirements.txt`, and `RUN sleep 3 && cp …` stands for the slow install. The last `RUN` writes the time it ran into `/stamp`, so the image itself shows whether the step ran:
 
-```console
+```console runnable
 $ docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo sh -c 'sh app.sh; cat /stamp'
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              ran 0.0s
@@ -99,7 +99,7 @@ Every step ran on this first build. The `RUN sleep 3` step took **`3.1s`**, and 
 
 "Each instruction in this Dockerfile translates to a layer in your final image. You can think of image layers as a stack, with each layer adding more content on top of the layers that came before it" (from the docs). The history shows the layers and their sizes:
 
-```console
+```console runnable
 $ docker image history cache-demo --format '{{.Size}}\t{{.CreatedBy}}' | head -6
 0B	CMD ["sh" "app.sh"]
 8.19kB	RUN /bin/sh -c echo "built at $(date +%T)" >…
@@ -117,7 +117,7 @@ $ docker image history cache-demo --format '{{.Size}}\t{{.CreatedBy}}' | head -6
 
 Layers are stacked and never change. A later step that deletes a file adds a layer that hides it, and the earlier layer keeps the file:
 
-```console
+```console runnable
 $ cat Dockerfile.waste Dockerfile.clean; docker build -q -f Dockerfile.waste -t layer-waste . >/dev/null; docker build -q -f Dockerfile.clean -t layer-clean . >/dev/null; docker image history layer-waste --format '{{.Size}}\t{{.CreatedBy}}' | head -2; docker image history layer-clean --format '{{.Size}}\t{{.CreatedBy}}' | head -1
 FROM alpine:3.22
 RUN dd if=/dev/urandom of=/big.bin bs=1M count=20
@@ -133,7 +133,7 @@ RUN dd if=/dev/urandom of=/big.bin bs=1M count=20 && rm /big.bin
 - **`4.1kB RUN /bin/sh -c rm /big.bin`**: the second `RUN` deleted it, and its layer is one block.
 - **`4.1kB RUN /bin/sh -c dd … && rm /big.bin`**: `layer-clean` did both in one step, so the file never reached a layer.
 
-```console
+```console runnable
 $ for i in layer-waste layer-clean alpine:3.22; do printf '%-12s %s\n' $i $(docker image inspect -f '{{.Size}}' $i); done; docker run --rm layer-waste ls /big.bin
 layer-waste  55286573
 layer-clean  13332469
@@ -147,7 +147,7 @@ ls: /big.bin: No such file or directory
 
 The saved image shows where the bytes are. `docker save` writes each layer as a gzip-compressed tar file under `blobs/sha256/`; the loop lists every blob that is one, with its size and its first entries:
 
-```console
+```console runnable
 $ docker save layer-waste -o w.tar && mkdir x && tar -xf w.tar -C x && for b in x/blobs/sha256/*; do t=$(tar -tzf $b 2>/dev/null | head -3 | tr '\n' ' ') && [ -n "$t" ] && echo "$(stat -c %s $b) $t"; done | sort -n
 77 .wh.big.bin
 4123084 bin/ bin/arch bin/ash
@@ -164,7 +164,7 @@ Temporary files, package caches and build tools must be removed in the same `RUN
 
 "For each instruction, the builder checks whether it can reuse the instruction from the build cache" (from the docs). The first rule: "If no cached layer matches the instruction exactly, the cache is invalidated" (from the docs). With nothing changed, every step matches:
 
-```console
+```console runnable
 $ docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo cat /stamp
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED
@@ -179,7 +179,7 @@ All five steps after `FROM` say **`CACHED`**, and **`built at 15:29:10`** is the
 
 The second rule is the one that shapes every Dockerfile. "If a layer changes, all other layers that come after it are also affected" (from the docs). `app.sh` changes:
 
-```console
+```console runnable
 $ echo 'echo "app v2"' > app.sh; docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo sh -c 'sh app.sh; cat /stamp'
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED
@@ -202,7 +202,7 @@ built at 15:29:12
 
 "For the `ADD` and `COPY` instructions, and for `RUN` instructions with bind mounts (`RUN --mount=type=bind`), the builder calculates a cache checksum from file metadata to determine whether cache is valid" (from the docs). Which metadata counts is easiest to see by changing one thing at a time on `deps.txt`. First its modification time:
 
-```console
+```console runnable
 $ touch -d '2020-01-01 00:00' deps.txt; ls -l --full-time deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 -rw-r--r--    1 root     root            15 2020-01-01 00:00:12 +0000 deps.txt
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
@@ -217,7 +217,7 @@ $ touch -d '2020-01-01 00:00' deps.txt; ls -l --full-time deps.txt; docker build
 
 Then its permissions:
 
-```console
+```console runnable
 $ chmod 600 deps.txt; ls -l --full-time deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 -rw-------    1 root     root            15 2020-01-01 00:00:12 +0000 deps.txt
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
@@ -232,7 +232,7 @@ $ chmod 600 deps.txt; ls -l --full-time deps.txt; docker build --progress=plain 
 
 Then its owner:
 
-```console
+```console runnable
 $ chown 1000:1000 deps.txt; ls -ln --full-time deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo ls -ln deps.txt
 -rw-------    1 1000     1000            15 2020-01-01 00:00:12 +0000 deps.txt
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
@@ -290,7 +290,7 @@ So `mode`, `uid` and `gid` count, and `mtime` does not. The owner did not count 
 
 Every file in a local context arrives as owned by 0:0, whoever owns it on your disk. A change of content always counts, even when the size stays the same:
 
-```console
+```console runnable
 $ chown 0:0 deps.txt; chmod 644 deps.txt; docker build -q -t cache-demo . >/dev/null; sed -i 's/32/33/' deps.txt; cat deps.txt; wc -c < deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 requests==2.33
 15
@@ -306,7 +306,7 @@ requests==2.33
 
 Files that no step uses do not count at all:
 
-```console
+```console runnable
 $ echo notes > notes.txt; mkdir -p tmp && echo x > tmp/scratch; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED
@@ -322,7 +322,7 @@ $ echo notes > notes.txt; mkdir -p tmp && echo x > tmp/scratch; docker build --p
 
 "Aside from the `ADD` and `COPY` commands, cache checking doesn't look at the files in the container to determine a cache match", and "In that case just the command string itself is used to find a match" (from the docs). The command string means the exact text, so even one more space counts:
 
-```console
+```console runnable
 $ sed -i 's/sleep 3 \&\& cp/sleep 3 \&\&  cp/' Dockerfile; grep sleep Dockerfile; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 RUN sleep 3 &&  cp deps.txt /deps-installed
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
@@ -337,7 +337,7 @@ RUN sleep 3 &&  cp deps.txt /deps-installed
 
 What the parser removes before building does not count. The space goes back, the instruction is written in lower case, and a comment is added on top:
 
-```console
+```console runnable
 $ sed -i 's/sleep 3 \&\&  cp/sleep 3 \&\& cp/; s/^RUN sleep/run sleep/; 1i # a comment changes nothing' Dockerfile; head -5 Dockerfile; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 # a comment changes nothing
 FROM alpine:3.22
@@ -356,7 +356,7 @@ All **`CACHED`**: instruction keywords are not case-sensitive and the step is st
 
 Because only the text is compared, a `RUN` that downloads something keeps the old download. "This doesn't mean that the version of `curl` in your image is always up-to-date. Rebuilding the image one week later will still get you the same packages as before" (from the docs). To see it, an nginx container named `web` serves a file `v.txt` on the default bridge, at `172.17.0.2`. One step downloads it with `wget` in a `RUN`, the next with `ADD`:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain -t remote . 2>&1 | ../steps; docker run --rm remote
 FROM busybox
 RUN wget -qO /run.txt http://172.17.0.2/v.txt
@@ -372,7 +372,7 @@ v1
 
 The file holds **`v1`**, and both steps got it. The `ADD` step appears twice: BuildKit downloads the URL in one step and copies the result into the image in a second step with the same name. Now the server's file changes to `v2`:
 
-```console
+```console runnable
 $ echo v2 > srv/v.txt; docker build --progress=plain -t remote . 2>&1 | ../steps; docker run --rm remote
 [1/3] FROM docker.io/library/busybox:latest@sh  ran 0.0s
 [2/3] RUN wget -qO /run.txt http://172.17.0.2/  CACHED
@@ -387,7 +387,7 @@ v2
 
 A third build, with nothing changed anywhere:
 
-```console
+```console runnable
 $ docker build --progress=plain -t remote . 2>&1 | ../steps; docker run --rm remote
 [1/3] FROM docker.io/library/busybox:latest@sh  ran 0.0s
 [2/3] RUN wget -qO /run.txt http://172.17.0.2/  CACHED
@@ -401,7 +401,7 @@ The download step **`ran`**, the copy step was **`CACHED`**: BuildKit asked the 
 
 `--no-cache` ignores the cache for every step:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -t remote . 2>&1 | ../steps; docker run --rm remote
 [1/3] FROM docker.io/library/busybox:latest@sh  CACHED
 [2/3] RUN wget -qO /run.txt http://172.17.0.2/  ran 0.1s
@@ -415,7 +415,7 @@ v2
 
 nginx's log shows each request, in order: method, path, status and the client's name:
 
-```console
+```console runnable
 $ docker logs web 2>&1 | grep 'v.txt' | awk '{print $6, $7, $9, $12}'
 "GET /v.txt 200 "buildkit/v0.33"
 "GET /v.txt 200 "Wget"
@@ -464,7 +464,7 @@ explain: RUN steps match on their command text only. Use `--no-cache`, change an
 
 Instructions that leave no layer still take part in the cache, in different ways. The test Dockerfile has a `RUN` after each:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain --build-arg BUILD_NO=1 -t meta . 2>&1 | ../steps
 FROM busybox
 LABEL version=1
@@ -481,7 +481,7 @@ RUN echo three > /three
 
 Only four steps are listed: **`FROM`** and the three **`RUN`**s. `LABEL`, `ENV` and `ARG` are not steps BuildKit runs; they change the image's configuration, or the environment of the steps after them. The `LABEL` changes:
 
-```console
+```console runnable
 $ sed -i 's/version=1/version=2/' Dockerfile; docker build --progress=plain --build-arg BUILD_NO=1 -t meta . 2>&1 | ../steps; docker image inspect meta -f '{{.Config.Labels}}'
 [1/4] FROM docker.io/library/busybox:latest@sh  ran 0.0s
 [2/4] RUN echo one > /one                       CACHED
@@ -494,7 +494,7 @@ All three `RUN`s are **`CACHED`**, and the image has the new label, **`map[versi
 
 `ENV` changes:
 
-```console
+```console runnable
 $ sed -i 's/MODE=a/MODE=b/' Dockerfile; docker build --progress=plain --build-arg BUILD_NO=1 -t meta . 2>&1 | ../steps
 [1/4] FROM docker.io/library/busybox:latest@sh  ran 0.0s
 [2/4] RUN echo one > /one                       CACHED
@@ -506,7 +506,7 @@ $ sed -i 's/MODE=a/MODE=b/' Dockerfile; docker build --progress=plain --build-ar
 
 The build argument changes:
 
-```console
+```console runnable
 $ docker build --progress=plain --build-arg BUILD_NO=2 -t meta . 2>&1 | ../steps
 [1/4] FROM docker.io/library/busybox:latest@sh  ran 0.0s
 [2/4] RUN echo one > /one                       CACHED
@@ -520,7 +520,7 @@ Only **`RUN echo three`** ran, although it never reads `BUILD_NO`. "In particula
 
 "The contents of build secrets are not part of the build cache. Changing the value of a secret doesn't result in cache invalidation" (from the docs). The `RUN` reads a secret into the variable `TOKEN` and records only its length:
 
-```console
+```console runnable
 $ cat Dockerfile; TOKEN=labtoken docker build --progress=plain --secret id=TOKEN -t sec . 2>&1 | ../steps; docker run --rm sec
 FROM busybox
 ARG CACHEBUST
@@ -533,7 +533,7 @@ token is 8 characters
 
 **`token is 8 characters`**: `labtoken`. The secret's value changes:
 
-```console
+```console runnable
 $ TOKEN=labtoken-rotated docker build --progress=plain --secret id=TOKEN -t sec . 2>&1 | ../steps; docker run --rm sec
 [stage-0 1/2] FROM docker.io/library/busybox:l  ran 0.0s
 [stage-0 2/2] RUN --mount=type=secret,id=TOKEN  CACHED
@@ -542,7 +542,7 @@ token is 8 characters
 
 The step is **`CACHED`**, and the image still says **`8 characters`**, from the old value. The docs' answer is a build argument that you change together with the secret: "Build arguments do result in cache invalidation" (from the docs):
 
-```console
+```console runnable
 $ TOKEN=labtoken-rotated docker build --progress=plain --secret id=TOKEN --build-arg CACHEBUST=1 -t sec . 2>&1 | ../steps; docker run --rm sec
 [stage-0 1/2] FROM docker.io/library/busybox:l  CACHED
 [stage-0 2/2] RUN --mount=type=secret,id=TOKEN  ran 0.1s
@@ -555,7 +555,7 @@ token is 16 characters
 
 "The `WORKDIR` instruction respects the `SOURCE_DATE_EPOCH` build argument when determining cache validity. Changing `SOURCE_DATE_EPOCH` between builds invalidates the cache for `WORKDIR` and all subsequent instructions" (from the docs). Three builds of a three-step Dockerfile, with `SOURCE_DATE_EPOCH=0`, `0` again, then `1`:
 
-```console
+```console runnable
 $ docker build --progress=plain --build-arg SOURCE_DATE_EPOCH=0 -t sde . 2>&1 | ../steps; docker build --progress=plain --build-arg SOURCE_DATE_EPOCH=0 -t sde . 2>&1 | ../steps; docker build --progress=plain --build-arg SOURCE_DATE_EPOCH=1 -t sde . 2>&1 | ../steps
 [1/3] FROM docker.io/library/busybox:latest@sh  CACHED
 [2/3] WORKDIR /w                                ran 0.0s
@@ -603,7 +603,7 @@ COPY . .                         # Copy over project files
 
 Copied as written, those comments break the build. "BuildKit treats lines that begin with `#` as a comment, unless the line is a valid parser directive. A `#` marker anywhere else in a line is treated as an argument" (from the docs). After `RUN`, the shell reads it as a comment, so `RUN npm install   # …` works. `COPY` has no shell:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build -q -t docs-comment . 2>&1 | tail -4
 FROM busybox
 WORKDIR /app
@@ -634,7 +634,7 @@ Ordering is the first technique of the docs' *Optimize cache usage in builds*. T
 
 "To force a re-execution of the `RUN` instruction, you can: Make sure that a layer before it has changed; Clear the build cache ahead of the build using `docker builder prune`; Use the `--no-cache` or `--no-cache-filter` options" (from the docs). A two-stage Dockerfile shows the two flags:
 
-```console
+```console runnable
 $ cat Dockerfile; docker build --progress=plain -t stages . 2>&1 | ../steps
 FROM busybox AS install
 RUN sleep 2 && echo deps > /deps
@@ -652,7 +652,7 @@ The first build ran everything. **`[install 2/2] RUN sleep 2 …`** took 2.1 sec
 
 "The `--no-cache-filter` option lets you specify a specific build stage to invalidate the cache for" (from the docs):
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache-filter install -t stages . 2>&1 | ../steps
 [install 1/2] FROM docker.io/library/busybox:l  CACHED
 [install 2/2] RUN sleep 2 && echo deps > /deps  ran 2.2s
@@ -665,7 +665,7 @@ $ docker build --progress=plain --no-cache-filter install -t stages . 2>&1 | ../
 
 `--no-cache` takes every step:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache -t stages . 2>&1 | ../steps
 [install 1/2] FROM docker.io/library/busybox:l  CACHED
 [install 2/2] RUN sleep 2 && echo deps > /deps  ran 2.2s
@@ -679,7 +679,7 @@ Every step after `FROM` ran, and the `COPY --from` too.
 
 The cache lives in the builder, and it takes space. `docker buildx du` sums it up:
 
-```console
+```console runnable
 $ docker buildx du | tail -4
 Shared:		48.31MB
 Private:	474.1kB
@@ -693,7 +693,7 @@ Total:		48.79MB
 
 `docker builder prune` deletes records. Without `-a` it removes the private records and skips the shared ones; `-a` removes those too:
 
-```console
+```console runnable
 $ docker builder prune -f | tail -1; docker buildx du | tail -1; docker builder prune -af | tail -1; docker buildx du | tail -1
 Total:	453.6kB
 Total:		48.33MB
@@ -706,7 +706,7 @@ Total:		20.48kB
 
 *Build cache garbage collection* in [[multi-platform-and-cache]] reads every record and the rules that prune automatically, and *Cleanup and disk management* in [[production]] measures what a prune really frees. After the prune, nothing is cached:
 
-```console
+```console runnable
 $ docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.1s
 [2/6] WORKDIR /app                              ran 0.0s
@@ -740,7 +740,7 @@ pattern: '^docker (buildx )?build (--no-cache (-t|--tag)[ =]app:1|(-t|--tag)[ =]
 
 The images, the `web` container, the cache and the folders under `/root/lab/m04` were removed:
 
-```console
+```console runnable
 $ docker image ls --format '{{.Repository}}:{{.Tag}}'
 nginx:alpine
 alpine:3.22

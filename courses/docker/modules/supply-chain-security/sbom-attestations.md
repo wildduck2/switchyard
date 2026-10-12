@@ -40,7 +40,7 @@ BuildKit writes the SBOM during the build rather than after it. It can scan buil
 
 ## Attaching one
 
-```sh
+```sh runnable
 docker buildx build --sbom=true -t localhost:5000/app:1 --push .
 ```
 
@@ -57,7 +57,7 @@ Engine 29 uses the containerd image store by default, and the sandbox does. On a
 
 A push without `--sbom` gets no SBOM. It still gets an attestation manifest, and that manifest holds provenance only — which is visible as one layer against two:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/sb/nosbom:1 | jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.annotations["vnd.docker.reference.type"] // "-")"'
 linux/arm64 -
 unknown/unknown attestation-manifest
@@ -67,7 +67,7 @@ $ docker buildx imagetools inspect localhost:5000/sb/nosbom:1 --format '{{json .
 
 The attestation manifest is there, and `.SBOM` is an empty object rather than an error. Asking the registry what that manifest carries says what is missing:
 
-```console
+```console runnable
 $ D=$(docker buildx imagetools inspect --raw localhost:5000/sb/nosbom:1 | jq -r '.manifests[] | select(.annotations["vnd.docker.reference.type"]=="attestation-manifest") | .digest')
 $ echo "$D"
 sha256:e7816c14a14135c552c968cbca7b516318eee39cadf66b138c6c10c78db0f1e8
@@ -88,7 +88,7 @@ One predicate without `--sbom`, two with it. The SPDX document is 118 KB against
 
 The tag no longer points to an image manifest but to an **image index**, the same kind of list a multi-platform image has:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/app:1
 Name:      localhost:5000/app:1
 MediaType: application/vnd.oci.image.index.v1+json
@@ -133,11 +133,11 @@ explain: "The attestation manifest's annotations name the image it describes; no
 
 `docker buildx imagetools inspect` has the SBOM in its `.SBOM` field. Save the SPDX document once and read it with jq:
 
-```sh
+```sh runnable
 docker buildx imagetools inspect localhost:5000/app:1 --format '{{json .SBOM.SPDX}}' > sbom.json
 ```
 
-```console
+```console runnable
 $ jq -r '.packages[] | "\(.name) \(.versionInfo)"' sbom.json
 alpine-baselayout 3.7.0-r0
 alpine-baselayout-data 3.7.0-r0
@@ -164,7 +164,7 @@ Twenty-five packages: Alpine's sixteen and the nine that `apk add curl` brought.
 
 The licences in one list:
 
-```console
+```console runnable
 $ jq -r '[.packages[] | select(.name != "sbom") | .licenseDeclared] | group_by(.) | map("\(length) \(.[0])") | .[]' sbom.json
 1 (BSD-3-Clause OR GPL-2.0-or-later)
 2 (GPL-2.0-or-later OR LGPL-3.0-or-later)
@@ -179,7 +179,7 @@ $ jq -r '[.packages[] | select(.name != "sbom") | .licenseDeclared] | group_by(.
 
 A multi-platform image has one SBOM per platform, and `.SBOM` is keyed by platform, so the path that worked a moment ago silently stops working:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/sb/multi:1 --format '{{json .SBOM.SPDX}}'
 null
 $ docker buildx imagetools inspect localhost:5000/sb/multi:1 --format '{{json .SBOM}}' | jq -r 'keys | join(",")'
@@ -205,14 +205,14 @@ COPY --from=tools /usr/lib/libjq.so.1 /usr/lib/libonig.so.5 /usr/lib/
 
 The final image's SBOM finds the binary and misses the library beside it:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/sb/ms:1 --format '{{json .SBOM.SPDX}}' | jq -r '.packages[] | select(.name | test("jq|onig")) | "\(.name) \(.versionInfo) \((.externalRefs // [] | map(select(.referenceType=="purl")) | .[0].referenceLocator) // "-")"'
 jq 1.8.2 pkg:generic/jq@1.8.2
 ```
 
 One line. `pkg:generic/` is the giveaway: an apk package would be `pkg:apk/alpine/jq@1.8.2-r0`, so this came from reading the binary, not from any package database — which is why the version is `1.8.2` and not Alpine's `1.8.2-r0`. Oniguruma is not in the list at all, and it is certainly in the image:
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/sb/ms:1 sh -c 'ls -1 /usr/lib/libonig.so.5 && jq --version'
 /usr/lib/libonig.so.5
 jq-1.8.2
@@ -228,7 +228,7 @@ RUN apk add --no-cache jq
 
 Each scanned stage gets a document of its own, named `sbom-` and the stage's name, in `.SBOM.AdditionalSPDXs`:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/ms:2 --format '{{json .SBOM}}' | jq -r '.AdditionalSPDXs[] | .name, (.packages[] | select(.name | test("jq|onig")) | "  \(.name) \(.versionInfo)")'
 sbom-tools
   jq 1.8.2-r0
@@ -239,7 +239,7 @@ Put the `ARG` in the stage itself. With BuildKit 0.33, neither `--build-arg BUIL
 
 `ARG BUILDKIT_SBOM_SCAN_CONTEXT=true` in the final stage adds the build context, as `sbom-context`. The scanner looks for installed packages there too, not declared ones. With a `package.json` naming `express` as a dependency and a `requirements.txt` naming `flask` and `requests`:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/sb/ctx:1 --format '{{json .SBOM}}' | jq -r '.AdditionalSPDXs[].name'
 sbom-context
 $ docker buildx imagetools inspect localhost:5000/sb/ctx:1 --format '{{json .SBOM}}' | jq -r '.AdditionalSPDXs[] | select(.name == "sbom-context") | .packages[] | "\(.name) \(.versionInfo)"'
@@ -275,7 +275,7 @@ Syft reads package databases, such as apk's `/lib/apk/db/installed`, and recogni
 
 The first point costs two builds, identical but for the `rm`:
 
-```console
+```console runnable
 $ for t in keep hide; do printf '%-6s packages: %s\n' "$t" "$(docker buildx imagetools inspect localhost:5000/sb/$t:1 --format '{{json .SBOM.SPDX}}' | jq '[.packages[] | select(.name != "sbom")] | length')"; done
 keep   packages: 25
 hide   packages: 2
@@ -286,7 +286,7 @@ curl 8.14.1
 
 Twenty-five packages down to two, and both survivors are binaries Syft recognized by sight rather than database entries. The twenty-three that disappeared did not leave the image:
 
-```console
+```console runnable
 $ docker run --rm localhost:5000/sb/hide:1 sh -c 'ls -1 /usr/lib/libcurl.so.4 /usr/lib/libcrypto.so.3 /usr/lib/libz.so.1'
 /usr/lib/libcrypto.so.3
 /usr/lib/libcurl.so.4
@@ -295,7 +295,7 @@ $ docker run --rm localhost:5000/sb/hide:1 sh -c 'ls -1 /usr/lib/libcurl.so.4 /u
 
 Those three files are what `keep:1` reports as four packages with versions an advisory can be matched against:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/sb/keep:1 --format '{{json .SBOM.SPDX}}' | jq -r '[.packages[] | select(.name | test("^(libcurl|libcrypto3|libssl3|zlib)$")) | "\(.name) \(.versionInfo)"] | .[]'
 libcrypto3 3.5.8-r0
 libcurl 8.14.1-r3
@@ -307,7 +307,7 @@ zlib 1.3.2-r0
 
 The exception is a Go binary, which carries its own inventory. This image is `FROM scratch` with one file copied in:
 
-```console
+```console runnable
 $ docker buildx imagetools inspect localhost:5000/sb/go:1 --format '{{json .SBOM.SPDX}}' | jq -r '.packages[] | select(.name != "sbom") | "\(.name) \(.versionInfo)"'
 example.com/labapp UNKNOWN
 github.com/google/uuid v1.6.0
@@ -334,7 +334,7 @@ explain: "The scanner reads the final filesystem. Without apk's database it cann
 
 **The local exporter** writes the file in among the image's own filesystem:
 
-```console
+```console runnable
 $ ls -1 out | tail -8
 run
 sbin
@@ -352,7 +352,7 @@ Root-owned and mode 600, sitting beside `usr` and `var` as though it were part o
 
 It is the whole in-toto statement, not the SPDX document, which is the thing that trips up a first read:
 
-```console
+```console runnable
 $ jq -c '{_type, predicateType, predicate_keys: (.predicate | keys | length)}' out/sbom.spdx.json
 {"_type":"https://in-toto.io/Statement/v1","predicateType":"https://spdx.dev/Document","predicate_keys":9}
 $ jq -r '.predicate.name, .predicate.spdxVersion' out/sbom.spdx.json
@@ -368,7 +368,7 @@ The last one is the mistake worth making once here rather than in a pipeline: th
 
 **`--load`** keeps the attestation in the containerd image store, where the ordinary listing does not mention it:
 
-```console
+```console runnable
 $ docker image ls --tree sb/local:1
 IMAGE                ID             DISK USAGE   CONTENT SIZE   EXTRA
 sb/local:1           7edb556ff952       21.3MB         6.66MB
@@ -377,7 +377,7 @@ sb/local:1           7edb556ff952       21.3MB         6.66MB
 
 One platform, no second row. The Engine API is where it shows up:
 
-```console
+```console runnable
 $ curl -s --unix-socket /var/run/docker.sock 'http://x/images/sb/local:1/json?manifests=1' | jq -r '.Manifests[] | "\(.Kind) \(.Descriptor.mediaType) \(.Descriptor.size)"'
 image application/vnd.oci.image.manifest.v1+json 672
 attestation application/vnd.oci.image.manifest.v1+json 1109
@@ -387,7 +387,7 @@ attestation application/vnd.oci.image.manifest.v1+json 1109
 
 **An image built without one**, such as a base image, gets an SBOM from Trivy, which the sandbox has:
 
-```console
+```console runnable
 spdx-json      2.6s exit=0
 cyclonedx      1.4s exit=0
 $ jq -r '.spdxVersion, (.packages | length | tostring)' t.spdx.json
@@ -418,7 +418,7 @@ BuildKit's attestations are **in** the index, as extra manifests beside the plat
 different mechanism from the referrers of [[registries-and-distribution]], where an artifact points
 at a subject, and the tooling for one does not see the other:
 
-```console
+```console runnable
 $ oras discover localhost:5000/sb/keep:1 --plain-http
 localhost:5000/sb/keep@sha256:ce095d0da31110c377964c71939aad960dc9799f03693487329739f7798a3bfb
 $ docker buildx imagetools inspect --raw localhost:5000/sb/keep:1 | jq -r '.manifests[] | "\(.annotations["vnd.docker.reference.type"] // "image") \(.mediaType)"'

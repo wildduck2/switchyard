@@ -3,7 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import type { Fs } from "../src/build"
-import { type Profile, parseProfile } from "../src/profile"
+import { type Profile, parseProfile, profileExtends } from "../src/profile"
 
 /** the nearest folder at or above `from` whose package.json declares workspaces */
 export function findRoot(from: string): string {
@@ -34,20 +34,38 @@ export function findProfileRoot(from: string): string {
   }
 }
 
-/** every `sandboxes/<name>/profile.yaml` under the repo root, keyed by name */
+/**
+ * Every profile in `sandboxes/`, keyed by name and sorted by it. A profile that extends another
+ * is parsed after it, with the settings it leaves out taken from it.
+ */
 export function readProfiles(root: string): Map<string, Profile & { dir: string }> {
-  const out = new Map<string, Profile & { dir: string }>()
   const base = path.join(root, "sandboxes")
-  if (!fs.existsSync(base)) return out
-  for (const d of fs.readdirSync(base, { withFileTypes: true })) {
-    const file = path.join(base, d.name, "profile.yaml")
-    if (!d.isDirectory() || !fs.existsSync(file)) continue
-    const rel = path.relative(root, file)
-    const p = parseProfile(fs.readFileSync(file, "utf8"), rel)
-    if (p.name !== d.name) throw new Error(`${rel}: name "${p.name}" must match its folder "${d.name}"`)
-    out.set(p.name, { ...p, dir: path.join(base, d.name) })
+  const found = new Map<string, { rel: string; dir: string; src: string; parent?: string }>()
+  if (fs.existsSync(base))
+    for (const d of fs.readdirSync(base, { withFileTypes: true })) {
+      const file = path.join(base, d.name, "profile.yaml")
+      if (!d.isDirectory() || !fs.existsSync(file)) continue
+      const rel = path.relative(root, file)
+      const src = fs.readFileSync(file, "utf8")
+      found.set(d.name, { rel, dir: path.join(base, d.name), src, parent: profileExtends(src, rel) })
+    }
+  const done = new Map<string, Profile & { dir: string }>()
+  const load = (folder: string, chain: string[]): Profile & { dir: string } => {
+    const have = done.get(folder)
+    if (have) return have
+    const f = found.get(folder)
+    if (!f) throw new Error(`no profile in sandboxes/${folder}`)
+    if (chain.includes(folder)) throw new Error(`${f.rel}: "extends" makes a loop: ${[...chain.slice(chain.indexOf(folder)), folder].join(" → ")}`)
+    if (f.parent && !found.has(f.parent)) throw new Error(`${f.rel}: "extends: ${f.parent}" names no profile in sandboxes/`)
+    const parent = f.parent ? load(f.parent, [...chain, folder]) : undefined
+    const p = parseProfile(f.src, f.rel, parent)
+    if (p.name !== folder) throw new Error(`${f.rel}: name "${p.name}" must match its folder "${folder}"`)
+    const out = { ...p, dir: f.dir }
+    done.set(folder, out)
+    return out
   }
-  return out
+  for (const folder of [...found.keys()].sort()) load(folder, [])
+  return new Map([...done].sort(([a], [b]) => (a < b ? -1 : 1)))
 }
 
 /** a course folder as the build entry reads it: posix paths, no node_modules */

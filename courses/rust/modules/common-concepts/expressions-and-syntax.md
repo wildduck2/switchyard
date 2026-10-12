@@ -43,7 +43,7 @@ resources:
 
 The earlier lessons used the Book's words for Rust's syntax. This one reads it as the Reference defines it, starting with the words you cannot use as names. "Rust divides keywords into three categories": **strict**, **reserved** and **weak**. This lesson's programs are in `/root/lab/syntax/syntax`:
 
-```console
+```console runnable
 $ cd /root/lab/syntax
 $ cargo new syntax
     Creating binary (application) `syntax` package
@@ -81,7 +81,7 @@ error: could not compile `syntax` (bin "syntax") due to 2 previous errors
 
 The help shows the way out, a **raw identifier**: "A raw identifier is like a normal identifier, but prefixed by `r#`. (Note that the `r#` prefix is not included as part of the actual identifier.)"
 
-```console
+```console runnable
 $ cat src/main.rs
 fn r#match(r#fn: i32) -> i32 {
     r#fn * 2
@@ -103,7 +103,7 @@ The strict keywords are `as`, `async`, `await`, `break`, `const`, `continue`, `c
 
 **Reserved** keywords "aren't used yet, but they are reserved for future use": `abstract`, `become`, `box`, `do`, `final`, `gen`, `macro`, `override`, `priv`, `try`, `typeof`, `unsized`, `virtual` and `yield`. They have the same restrictions as strict keywords, so that Rust can give them a meaning later without breaking programs that used them as names. A program written before a word was reserved shows what happens:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn gen(sides: u32) -> u32 {
     sides / 2 + 1
@@ -136,7 +136,7 @@ error: could not compile `syntax` (bin "syntax") due to 2 previous errors
 
 `gen` "was added as a reserved keyword in the 2024 edition", to make room for `gen` blocks, a planned way to write iterators. An **edition** is a set of such changes that a package opts into with the `edition` key of its `Cargo.toml`; `cargo new` writes the newest, 2024. On the 2021 edition the same program builds:
 
-```console
+```console runnable
 $ sed -i 's/^edition = "2024"/edition = "2021"/' Cargo.toml && grep edition Cargo.toml && cargo run -q
 edition = "2021"
 rolled 4
@@ -146,7 +146,7 @@ Each crate picks its own edition, and crates of different editions work together
 
 To move a package to a newer edition, `cargo fix --edition` rewrites the code that the next edition would break, while the package is still on the old one:
 
-```console
+```console runnable
 $ cargo fix --edition
 error: the working directory of this package has uncommitted changes, and `cargo fix` can potentially perform destructive changes; if you'd like to suppress this error pass `--allow-dirty`, or commit the changes to these files:
 
@@ -158,7 +158,7 @@ error: the working directory of this package has uncommitted changes, and `cargo
 
 `cargo new` made the package a Git repository, and `cargo fix` changes files in place, so it stops when there are changes that are not committed, which would be hard to tell apart from its own. Commit them first, or pass `--allow-dirty` to go ahead:
 
-```console
+```console runnable
 $ cargo fix --edition --allow-dirty
    Migrating Cargo.toml from 2021 edition to 2024
     Checking syntax v0.1.0 (/root/lab/syntax/syntax)
@@ -183,7 +183,7 @@ rolled 4
 
 A few keywords cannot be raw identifiers at all, since they already mean something wherever a name can go:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let r#self = 1;
@@ -212,7 +212,7 @@ The same goes for `_`, `crate`, `Self` and `super`.
 
 "These keywords have special meaning only in certain contexts": `'static`, `macro_rules`, `raw`, `safe` and `union`. Anywhere else they are ordinary names:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let union = 1;
@@ -230,7 +230,7 @@ $ cargo run -q
 
 A **literal** is a value written out in the source: `5`, `2.0`, `true`, `'z'`, `"hello"`. The Scalar types lesson covered the number, `bool` and `char` literals. The string literals have more forms:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("quote: \" backslash: \\ hex: \x41 unicode: \u{1F980}");
@@ -269,7 +269,7 @@ Line by line:
 
 An escape that Rust does not know is an error, which catches the classic mistake with Windows paths:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("C:\data\new");
@@ -321,7 +321,7 @@ error: could not compile `syntax` (bin "syntax") due to 1 previous error
 
 An operator higher in the table **binds tighter**: it takes its operands first. "Binary Operators at the same precedence level are grouped in the order given by their associativity", the second column. Some of the results surprise people coming from other languages:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     println!("{}", -2i32.pow(2));
@@ -352,7 +352,7 @@ true
 
 Code that relies on the table is hard to read. Clippy, the linter that rust-analyzer runs each time you save a file, warns about the shift:
 
-```console
+```console runnable
 $ cargo clippy -q
 warning: operator precedence might not be obvious
  --> src/main.rs:6:20
@@ -366,7 +366,7 @@ warning: operator precedence might not be obvious
 
 The negative literal has a lint in rustc itself, `ambiguous_negative_literals`, but it is **allowed by default**: off until you turn it on. `cargo rustc` builds the package like `cargo build`, and passes the flags after `--` to rustc; `-W` turns a lint on as a warning:
 
-```console
+```console runnable
 $ cargo rustc -q -- -W ambiguous-negative-literals
 warning: `-` has lower precedence than method calls, which might be unexpected
  --> src/main.rs:2:20
@@ -392,7 +392,7 @@ The two help lines show both meanings in parentheses, so you can pick the one yo
 
 The comparisons and the ranges "require parentheses": they do not group at all, and a chain of them is an error, not a left-to-right grouping:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let x = 5;
@@ -419,7 +419,7 @@ error: could not compile `syntax` (bin "syntax") due to 1 previous error
 
 One more parse surprise, with `as`:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let a: u8 = 5;
@@ -452,7 +452,7 @@ After `as`, the parser expects a type, and a type followed by `<` starts generic
 
 "A _block expression_, or _block_, is a control flow expression and anonymous namespace scope for items and variable declarations." The Functions and comments lesson used the first half, a block's value. The second half means that what a block declares stays inside it:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let area = {
@@ -477,7 +477,7 @@ a block with no final expression
 
 The block declares a function, `square`, and a variable, `side`, and its value is its final expression, `square(side) + 1`, 17. "When a block does not contain a final operand", the Reference's name for that final expression, "the block has unit type and unit value": `nothing` is `()`. Outside the block, neither name exists:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let area = {
@@ -517,7 +517,7 @@ Two [E0425](https://doc.rust-lang.org/error_codes/E0425.html) errors, and a help
 
 A statement usually ends with a semicolon, but "an expression that consists of only a block expression or control flow expression", such as an `if`, a `match`, a loop or a block, "can omit the trailing semicolon". That is why the loops and `if`s of the earlier lessons had no semicolon after their closing bracket. The catch: "When the trailing semicolon is omitted, the result must be type `()`."
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let x = 3;
@@ -550,7 +550,7 @@ error: could not compile `syntax` (bin "syntax") due to 2 previous errors
 
 The `if` has arms of type integer, and with no semicolon it is a statement whose type must be `()`. Use its value, `let y = if …;`, or end it with a semicolon to drop it:
 
-```console
+```console runnable
 $ sed -i 's/else { 2 }$/else { 2 };/' src/main.rs && grep else src/main.rs && cargo run -q
     if x > 2 { 1 } else { 2 };
 done
@@ -560,7 +560,7 @@ done
 
 "An _assignment expression_ moves a value into a specified place": a variable, as so far, or a field or an element. An assignment is an expression, but its value is never the value assigned: "An assignment expression always produces the unit value."
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut y = 0;
@@ -585,7 +585,7 @@ warning: value assigned to `y` is never read
 
 Rust has no `++` or `--`, and rustc says so:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut x = 1;
@@ -611,7 +611,7 @@ error: could not compile `syntax` (bin "syntax") due to 1 previous error
 
 **Compound assignment** combines an operator with assignment, for every arithmetic and bit operator:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let mut x = 10;
@@ -634,7 +634,7 @@ $ cargo run -q
 
 A `let` takes a tuple or an array apart with a pattern, as in the Compound types lesson. An assignment can too: "Destructuring assignment is a counterpart to destructuring pattern matches for variable declaration, permitting assignment to complex values, such as tuples or structs."
 
-```console
+```console runnable
 $ cat src/main.rs
 fn main() {
     let (mut a, mut b) = (1, 2);
@@ -671,7 +671,7 @@ fib(10) = 55
 
 In most expressions, the operands run left to right. Assignment is the exception: "The assigned value operand is evaluated first, followed by the assignee expression." A function that prints its label shows the order:
 
-```console
+```console runnable
 $ cat src/main.rs
 fn pick(label: &str, value: usize) -> usize {
     println!("{label}");

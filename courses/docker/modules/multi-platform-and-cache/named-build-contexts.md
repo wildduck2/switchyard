@@ -43,7 +43,7 @@ CMD ["sh", "-c", "cat /etc/alpine-release /ran.txt; ls /usr/share/doc/app"]
 
 This Dockerfile lives in `app/`, and the directories `docs` and `scripts` are next to `app/`, outside its context. Named contexts bring them in:
 
-```console
+```console runnable
 $ docker build -t ctx:1 --build-context docs=./docs \
     --build-context scripts=./scripts app
 $ docker run --rm ctx:1
@@ -61,7 +61,7 @@ manual.md
 
 The progress output is where all three of those become visible at once:
 
-```console
+```console runnable
 $ docker build --progress=plain --no-cache --build-context docs=./docs --build-context scripts=./scripts -t ctx:1 app
 #1 [internal] load build definition from Dockerfile
 #2 [context scripts] load .dockerignore
@@ -74,14 +74,14 @@ $ docker build --progress=plain --no-cache --build-context docs=./docs --build-c
 
 Three `load .dockerignore` steps for three contexts: `#5` is the main one, labelled `[internal]`, and `#2` and `#3` are the named ones, each labelled with its own name. That is the rule as the builder sees it. With a `docs/.dockerignore` holding `manual.md`, and `docs/` holding two files:
 
-```console
+```console runnable
 $ docker run --rm ctx:ign ls -1 /usr/share/doc/app
 reference.md
 ```
 
 And the same line in the **main** context's `.dockerignore` instead — `app/.dockerignore` — filters nothing from `docs`:
 
-```console
+```console runnable
 $ cat app/.dockerignore
 manual.md
 $ docker run --rm ctx:ign3 ls -1 /usr/share/doc/app
@@ -93,7 +93,7 @@ Both files arrive. An exclusion belongs in the directory it applies to, and a pr
 
 Without the flags, BuildKit takes `docs` for an image name and looks for it on Docker Hub:
 
-```console
+```console runnable
 $ docker build -t ctx:1 app
 ERROR: failed to build: failed to solve: docs: failed to resolve source metadata for docker.io/library/docs:latest: docker.io/library/docs:latest: not found
 ```
@@ -121,14 +121,14 @@ explain: A name that is neither a stage nor a named context is an image referenc
 
 A Git context is fetched by the builder, not the client:
 
-```sh
+```sh runnable
 docker build -t ctx:git --build-context src=https://github.com/docker/buildx.git#v0.33.0:docs -f - . <<'EOF'
 FROM alpine:3.22
 COPY --from=src /reference/buildx.md /buildx.md
 EOF
 ```
 
-```console
+```console runnable
 $ docker run --rm ctx:git head -1 /buildx.md
 # buildx
 ```
@@ -137,7 +137,7 @@ Nothing was cloned on the client — no `.git` anywhere near the build — and t
 
 An **OCI layout** is the other source worth seeing, because it is how a build consumes an artifact that never went to a registry. Export one, then use it:
 
-```console
+```console runnable
 $ docker build -q -o type=oci,dest=layout,tar=false -t lay:1 other
 $ ls -1 layout
 blobs
@@ -150,7 +150,7 @@ $ jq -c '.manifests[] | {mediaType, annotations}' layout/index.json
 
 A directory of blobs and an `index.json` naming what is in it. A Dockerfile of `FROM lay` then builds against it:
 
-```console
+```console runnable
 $ D=$(jq -r '.manifests[0].digest' layout/index.json)
 $ docker build -q --build-context "lay=oci-layout:///root/lab/mp/nbc/layout@$D" -t ctx:oci . && docker run --rm ctx:oci
 from the named context
@@ -164,7 +164,7 @@ The path must be absolute, as `oci-layout://` has no notion of the working direc
 
 With the `docker` driver, `docker-image://` also finds images that exist only in `docker images`. A `docker-container` builder has no access to that store and tries to pull them:
 
-```console
+```console runnable
 $ docker buildx build --builder cb --build-context base=docker-image://other:1 .
 ERROR: failed to build: failed to solve: failed to resolve source metadata for docker.io/library/other:1: pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed
 ```
@@ -173,7 +173,7 @@ ERROR: failed to build: failed to solve: failed to resolve source metadata for d
 
 A context named like an image **replaces** that image everywhere in the Dockerfile. To try a build on Alpine 3.21 without editing `FROM alpine:3.22`:
 
-```console
+```console runnable
 $ docker build --build-context docs=./docs --build-context scripts=./scripts \
     --build-context alpine:3.22=docker-image://alpine:3.21 -t ctx:2 app
 $ docker run --rm ctx:2
@@ -182,7 +182,7 @@ script ran on 3.21.8
 manual.md
 ```
 
-```console
+```console runnable
 $ docker build --progress=plain --build-context docs=./docs --build-context scripts=./scripts \
     --build-context alpine:3.22=docker-image://alpine:3.21 -t ctx:2 app 2>&1 | grep 'context alpine'
 #4 [context alpine:3.22] load metadata for alpine:3.21
@@ -200,7 +200,7 @@ COPY --from=base /who /who
 CMD ["cat","/who"]
 ```
 
-```console
+```console runnable
 $ docker build -q -t ctx:stage stage && docker run --rm ctx:stage
 from the stage
 $ docker build -q -t ctx:stage2 --build-context base=docker-image://other:1 stage && docker run --rm ctx:stage2
@@ -211,7 +211,7 @@ Same Dockerfile, same stage still written in it, and the stage was not built at 
 
 `other:1` in that example was built locally and never pushed anywhere:
 
-```console
+```console runnable
 $ docker image ls other:1 --format '{{.Repository}}:{{.Tag}} {{.Size}}'
 other:1 13.3MB
 ```
@@ -226,7 +226,7 @@ Useful for:
 
 A local directory can replace an image as well, but it becomes the whole root filesystem, with none of the image's programs. A Dockerfile of `FROM base` and `CMD ["cat", "/hi"]`, built with `--build-context base=./rootfs` where `rootfs` holds only `hi`, builds fine and cannot run anything:
 
-```console
+```console runnable
 $ docker run --rm ctx:3
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "cat": executable file not found in $PATH
 ```
@@ -275,7 +275,7 @@ services:
 
 With `service:base`, Compose builds `base` first and hands its image to `app`'s build, so a shared base image is always fresh. The order shows in the output, and `app`'s `base` stage is again overridden by the context:
 
-```console
+```console runnable
 $ docker compose build
  Image ctx:compose Built
  Image ctx:base Built
