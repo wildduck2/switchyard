@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
+import { questionFor, saveQuestion } from "@/app/kept-place"
 import { clock, useNow } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
@@ -49,9 +50,14 @@ function finish(exam: Exam, key: string, a: ExamAttempt) {
 const answered = (a: number[] | string | undefined) => (Array.isArray(a) ? a.length > 0 : !!a?.trim())
 
 function Attempt({ exam, examId, attempt }: { exam: Exam; examId: string; attempt: ExamAttempt }) {
-  const [i, setI] = useState(0)
   const now = useNow(true)
   const qs = useMemo(() => questionsOf(exam, attempt), [exam, attempt])
+  // a reload goes back to the question the learner was on
+  const [i, setQuestion] = useState(() => questionFor(attempt.id, qs.length))
+  const setI = (n: number) => {
+    setQuestion(n)
+    saveQuestion(attempt.id, n)
+  }
   const left = attempt.deadline - now
   const q = qs[Math.min(i, qs.length - 1)]
   const unanswered = qs.filter((x) => !answered(attempt.answers[x.id])).length

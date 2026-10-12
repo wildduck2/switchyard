@@ -6,9 +6,11 @@ import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
+import { StateBadge, StateIcon } from "@/blocks/state-badge"
 import { type ProfileInfo, type SandboxReq, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
-import { ConnectSteps, StatusDot, useRunnerLogs, useSandboxState } from "./sandbox-status"
+import { ConnectSteps, useRunnerLogs, useSandboxState } from "./sandbox-status"
+import { saveNode, savedNode } from "./dock-node"
 import { editorStore, useEditor } from "./editor"
 import { EditorFrame, EditorTabLink } from "./editor-frame"
 import { dockView } from "./runner-state"
@@ -30,16 +32,6 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
   )
 }
 
-const TAB = "switchyard.terminal.node"
-
-function readTab() {
-  try {
-    return Number(sessionStorage.getItem(TAB)) || 1
-  } catch {
-    return 1
-  }
-}
-
 /** what Reset and Recreate do, in the active profile's terms */
 function resetCopy(profile?: ProfileInfo) {
   const docker = profile?.name === "docker"
@@ -55,14 +47,6 @@ function resetCopy(profile?: ProfileInfo) {
       title: `Recreate ${name} from scratch?`,
       text: `Throws every node away${docker ? ", pulled images included," : ""} and starts new ones. Use it when something is badly broken.`,
     },
-  }
-}
-
-function saveTab(n: number) {
-  try {
-    sessionStorage.setItem(TAB, String(n))
-  } catch {
-    /* private mode */
   }
 }
 
@@ -115,7 +99,7 @@ export function TerminalDock({
   const view = dockView(sb)
   const editor = sb.sandbox.editor
   const showEditor = ed.shown && !!editor
-  const [tab, setTab] = useState(readTab)
+  const [tab, setTab] = useState(() => savedNode())
   const nodes = sb.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
@@ -123,7 +107,7 @@ export function TerminalDock({
   const copy = resetCopy(sb.profile)
   const pick = (n: number) => {
     setTab(n)
-    saveTab(n)
+    saveNode(n)
     editorStore.hide()
   }
 
@@ -133,7 +117,7 @@ export function TerminalDock({
       const d = (e as CustomEvent<{ node?: number }>).detail
       const n = d?.node ?? 1
       setTab(n)
-      saveTab(n)
+      saveNode(n)
       editorStore.hide()
     }
     window.addEventListener("switchyard:terminal", onRun)
@@ -172,11 +156,14 @@ export function TerminalDock({
             )}
           </div>
         ) : null}
-        {/* the sandbox page states the label beside the dock, so there the dot alone carries it */}
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-          <StatusDot tone={sb.tone} />
-          {guide && <span className="truncate">{sb.label}</span>}
-        </span>
+        {/* the sandbox page states the label beside the dock, so there the icon alone carries it */}
+        {guide ? (
+          <StateBadge tone={sb.tone} className="min-w-0">
+            <span className="truncate">{sb.label}</span>
+          </StateBadge>
+        ) : (
+          <StateIcon tone={sb.tone} />
+        )}
         <div className="ms-auto flex items-center">
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
             <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" disabled={!sb.ready}>
