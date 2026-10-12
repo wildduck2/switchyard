@@ -102,6 +102,8 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "terminal.integrated.defaultProfile.linux": "bash",
     "remote.autoForwardPorts": false,
   })
+  // the add-ons pin their extensions, and VS Code would otherwise swap in the marketplace's latest
+  expect(settings).toMatchObject({ "extensions.autoUpdate": false, "extensions.autoCheckUpdates": false })
   // Docker's settings are its add-on's, and VS Code's machine settings are what sandbox-editor merges
   expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
   // the site's font and sizes; the editor's gate serves the font, which Ubuntu's package installs

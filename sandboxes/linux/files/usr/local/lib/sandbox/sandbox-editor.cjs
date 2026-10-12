@@ -31,6 +31,20 @@ const TOKEN_FILE = "/etc/switchyard/editor-token"
 const COOKIE = "vscode-tkn"
 const UPSTREAM = { host: "127.0.0.1", port: 8091 }
 const PORT = 8090
+/**
+ * VS Code's server, run as its launcher bin/openvscode-server runs it. The launcher is a shell
+ * script that starts node without exec, so a TERM sent to it ends the script alone and VS Code
+ * stays, holding its port: the gate runs node itself, which the TERM reaches
+ */
+const VSCODE = {
+  command: "/opt/openvscode-server/node",
+  args: [
+    "/opt/openvscode-server/out/server-main.js",
+    ...["--host", UPSTREAM.host, "--port", String(UPSTREAM.port)],
+    ...["--connection-token-file", TOKEN_FILE, "--extensions-dir", "/opt/vscode-extensions", "--default-folder", "/root/lab"],
+    ...["--disable-workspace-trust", "--telemetry-level", "off"],
+  ],
+}
 /** the site's font, from the node's fonts-jetbrains-mono: the faces the page names, and nothing else */
 const FONTS = "/usr/share/fonts/truetype/jetbrains-mono"
 const FACES = [
@@ -226,15 +240,7 @@ function main() {
     console.error(`sandbox-editor: ${TOKEN_FILE} holds no token`)
     process.exit(1)
   }
-  const code = spawn(
-    "/opt/openvscode-server/bin/openvscode-server",
-    [
-      ...["--host", UPSTREAM.host, "--port", String(UPSTREAM.port)],
-      ...["--connection-token-file", TOKEN_FILE, "--extensions-dir", "/opt/vscode-extensions", "--default-folder", "/root/lab"],
-      ...["--disable-workspace-trust", "--telemetry-level", "off"],
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  )
+  const code = spawn(VSCODE.command, VSCODE.args, { stdio: ["ignore", "pipe", "pipe"] })
   pipeRedacted(code.stdout, process.stdout, token)
   pipeRedacted(code.stderr, process.stderr, token)
   code.on("exit", (status, signal) => process.exit(status ?? (signal ? 1 : 0)))
@@ -248,5 +254,5 @@ function main() {
   server.listen(PORT, "0.0.0.0", () => console.log(`sandbox-editor: the gate listens on ${PORT}`))
 }
 
-module.exports = { createGate, strip, forward, respond, redact, withToken, withFont }
+module.exports = { createGate, strip, forward, respond, redact, withToken, withFont, vscode: VSCODE }
 if (require.main === module) main()
