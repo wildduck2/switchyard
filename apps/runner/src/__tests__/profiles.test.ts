@@ -76,7 +76,7 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.base).toBe("ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7")
   expect(p.entrypoint).toEqual(["/usr/local/bin/sandbox-dockerd", "supervise"])
   expect(p.privileged).toBe(true)
-  expect(p.shell).toEqual(["bash", "-l"])
+  expect(p.shell).toEqual(["zsh", "-l"])
   expect(p.user).toBe("learner")
   expect(p.workdir).toBe("/home/learner/lab")
   expect(p.volumes).toEqual(["/var/lib/docker"])
@@ -118,7 +118,17 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "usr/local/lib/sandbox/vsix",
   ])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 755`)
-  for (const name of ["usr/local/lib/sandbox/sandbox-editor.cjs", "etc/profile.d/switchyard.sh", "etc/switchyard/motd", "root/.bashrc"])
+  for (const name of [
+    "usr/local/lib/sandbox/sandbox-editor.cjs",
+    "etc/profile.d/switchyard.sh",
+    "etc/switchyard/motd",
+    "root/.bashrc",
+    "root/.zprofile",
+    "root/.zshrc",
+    "home/learner/.zshenv",
+    "home/learner/.zprofile",
+    "home/learner/.zshrc",
+  ])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 644`)
   // the learner's terminal opens on one line, the system's name, as a login on Ubuntu starts with it
   expect(new TextDecoder().decode(file("etc/switchyard/motd")?.content)).toBe("Ubuntu 26.04 LTS\n")
@@ -126,7 +136,7 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   const settings = json("usr/local/share/sandbox/vscode/linux.json")
   expect(settings).toMatchObject({
     "workbench.startupEditor": "none",
-    "terminal.integrated.defaultProfile.linux": "bash",
+    "terminal.integrated.defaultProfile.linux": "zsh",
     "remote.autoForwardPorts": false,
   })
   // every save formats the file: VS Code formats a save it makes as the editor loses focus, to
@@ -371,15 +381,17 @@ it("keeps an add-on's package lists in its cache with its packages, and takes of
   }
 })
 
-it("builds the linux base in three stages: every package in the first, with apt's lists in the build cache, then VS Code, then the rest", () => {
+it("builds the linux base in four stages: every package in the first, with apt's lists in the build cache, then VS Code, then the shell, then the rest", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  const [system, editor, tidy, ...more] = stagesOf(l)
-  expect([system?.name, editor?.name, tidy?.name, more.length]).toEqual(["system", "editor", "tidy", 0])
-  // a change to a setting or a command builds the last stage alone, and a new VS Code the last two
+  const [system, editor, shell, tidy, ...more] = stagesOf(l)
+  expect([system?.name, editor?.name, shell?.name, tidy?.name, more.length]).toEqual(["system", "editor", "shell", "tidy", 0])
+  // a change to a setting or a command builds the last stage alone, the shell's files the last
+  // two, and a new VS Code the last three
   expect(system.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/minimized"])
   expect(editor.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/get", "usr/local/lib/sandbox/vsix"])
+  expect(shell.files.map((f) => f.name)).toEqual(["home/learner/.zprofile", "home/learner/.zshenv", "home/learner/.zshrc", "root/.zprofile", "root/.zshrc"])
   expect(tidy.files.map((f) => f.name)).toContain("usr/local/share/sandbox/vscode/linux.json")
-  for (const s of [editor, tidy]) expect(`${s.name}: ${/\bapt-get\b|^\s*apt /m.test(s.script)}`).toBe(`${s.name}: false`)
+  for (const s of [editor, shell, tidy]) expect(`${s.name}: ${/\bapt-get\b|^\s*apt /m.test(s.script)}`).toBe(`${s.name}: false`)
   // apt's package lists and packages go to the build cache while the stage runs, and never into
   // the image: a build fetches only the lists that changed
   const run = system.script

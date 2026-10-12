@@ -128,6 +128,8 @@ install: |
   ls $h/.cargo/bin >/usr/local/share/sandbox/cargo-bin
   as_learner rustup completions bash >/usr/share/bash-completion/completions/rustup
   as_learner rustup completions bash cargo >/usr/share/bash-completion/completions/cargo
+  as_learner rustup completions zsh >/usr/share/zsh/vendor-completions/_rustup
+  as_learner rustup completions zsh cargo >/usr/share/zsh/vendor-completions/_cargo
   # VS Code's Rust extensions, pinned: rust-analyzer's client (the server is the toolchain's),
   # CodeLLDB for the debugger, and Even Better TOML for Cargo.toml
   echo "Installing the rust-analyzer, CodeLLDB and Even Better TOML extensions"
@@ -149,7 +151,8 @@ remove: |
     while read -r b; do rm -f "/usr/local/bin/$b"; done </usr/local/share/sandbox/cargo-bin
   fi
   rm -f /usr/local/share/sandbox/cargo-bin /usr/local/bin/wasmtime /usr/local/bin/cargo-semver-checks \
-    /usr/share/bash-completion/completions/rustup /usr/share/bash-completion/completions/cargo
+    /usr/share/bash-completion/completions/rustup /usr/share/bash-completion/completions/cargo \
+    /usr/share/zsh/vendor-completions/_rustup /usr/share/zsh/vendor-completions/_cargo
   # the toolchains, Cargo's home, Miri's sysroot, what the graders built, and the crates' folder,
   # whose files the runner has deleted
   rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/.cache/miri /var/cache/sy-grade /opt/sy-crates

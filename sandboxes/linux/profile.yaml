@@ -45,14 +45,16 @@ prepare:
       echo "Installing the everyday tools"
       apt-get install -y -q --no-install-recommends \
         ca-certificates curl wget git jq nano vim neovim less tree htop procps psmisc iproute2 iputils-ping \
-        bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion man-db manpages sudo \
+        bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion man-db manpages sudo zsh \
         fonts-jetbrains-mono
       # the learner: uid 1000, in sudo, which asks them for no password in their own sandbox, and in
       # docker, made here so a terminal opened before the Docker add-on comes on can use it: a
       # process has only the groups it started with. Their .hushlogin keeps bash's sudo hint quiet,
-      # and their .cache is theirs before an add-on puts anything in it
+      # and their .cache is theirs before an add-on puts anything in it. zsh is their login shell
+      # and root's, so su, sudo -i and VS Code open the shell the terminal does
       groupadd --system docker
-      useradd --create-home --uid 1000 --shell /bin/bash --groups sudo,docker learner
+      useradd --create-home --uid 1000 --shell /usr/bin/zsh --groups sudo,docker learner
+      chsh -s /usr/bin/zsh root
       printf 'learner ALL=(ALL:ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/learner
       chmod 440 /etc/sudoers.d/learner
       runuser -u learner -- sh -c 'touch ~/.hushlogin && mkdir -p ~/.cache'
@@ -92,6 +94,17 @@ prepare:
       rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules
       # what installing them logged: VS Code starts logs of its own in each node
       rm -rf /home/learner/.openvscode-server/data/logs
+  - name: shell
+    files: [home/learner/, root/.zprofile, root/.zshrc]
+    run: |
+      # Oh My Zsh, pinned, for the learner's zsh, kept light: its own scripts, its themes and the one
+      # plugin their ~/.zshrc loads, git, without the 300 others. Root's zsh starts bare
+      echo "Installing Oh My Zsh"
+      f=$(get https://github.com/ohmyzsh/ohmyzsh/archive/083c339e0622bfc144b66ebf1a2e8dbe7d2ada0d.tar.gz cb7965be44c410d99f734748db512d29c3c618b94dd4390045db7d42679c3ba6)
+      mkdir -p /usr/share/oh-my-zsh
+      tar -xzf "$f" -C /usr/share/oh-my-zsh --strip-components=1 --no-same-owner --wildcards \
+        '*/oh-my-zsh.sh' '*/LICENSE.txt' '*/lib/*' '*/tools/*' '*/themes/*' '*/plugins/git/*'
+      chown learner: /home/learner/.zshenv /home/learner/.zprofile /home/learner/.zshrc
   - name: tidy
     run: |
       install -d -o learner -g learner /home/learner/lab
@@ -107,7 +120,7 @@ prepare:
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
-shell: [bash, -l]
+shell: [zsh, -l]
 user: learner
 workdir: /home/learner/lab
 resources: { memory: 2048, cpus: 2 }
