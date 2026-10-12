@@ -18,6 +18,6 @@ if ! echo "$2  $f" | sha256sum -c --status; then
   rm -f "$f"
   exit 1
 fi
-# used by this build, so the prune at the end of prepare keeps it
+# used now, so the build cache keeps it: its time is what tells a stage's or an add-on's downloads
 touch "$f"
 echo "$f"

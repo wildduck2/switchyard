@@ -4,78 +4,95 @@ description: >-
   Ubuntu 26.04 with Git, VS Code and the everyday tools: the machine every course's sandbox is
   built on, with add-ons for Docker and Rust. Nothing you do here touches your machine.
 base: ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7
-prepare: |
-  # downloads go to this profile's folder of the runner's build cache ($SWITCHYARD_CACHE), so the
-  # next build fetches only what changed; the end of prepare drops what this build did not use
-  export SANDBOX_CACHE="${SWITCHYARD_CACHE:-/tmp/cache}/linux" PATH="/usr/local/lib/sandbox:$PATH" DEBIAN_FRONTEND=noninteractive
-  mkdir -p "$SANDBOX_CACHE/apt/partial" "$SANDBOX_CACHE/files" && touch /tmp/build-start
-  echo "Dir::Cache::archives \"$SANDBOX_CACHE/apt/\";" >/etc/apt/apt.conf.d/99-sandbox-cache
-  # nothing a package sets up starts as a service, here or when a lesson or an add-on installs one
-  # in a node: the entrypoint starts what the machine runs
-  printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d && chmod 755 /usr/sbin/policy-rc.d
-  # the image's own user goes: the machine starts with root alone, so the first user a lesson
-  # adds gets 1000, as on a fresh server
-  if id ubuntu >/dev/null 2>&1; then userdel ubuntu && rm -rf /home/ubuntu; fi
-  echo "Updating Ubuntu's package lists"
-  apt-get update -q
-  # GNU coreutils in place of the Rust ones 26.04 ships, so ls, cp and the rest behave and print
-  # as the lessons show them. APT's solver removes nothing it was not asked to, so the switch
-  # names the Rust ones' removal (the trailing -), and they are protected, so it has to allow that
-  echo "Installing GNU coreutils"
-  apt-get install -y -q --no-install-recommends --allow-remove-essential coreutils-from-gnu coreutils-from-uutils-
-  # zstd packs the add-ons' stashes
-  echo "Installing the everyday tools"
-  apt-get install -y -q --no-install-recommends \
-    ca-certificates curl wget git jq nano vim neovim less tree htop procps psmisc iproute2 iputils-ping \
-    bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion
-  # the pinned download for this machine's architecture, with its SHA-256
-  case $(uname -m) in
-    aarch64) a=arm64 vs=36d9c14036489b63de84ebace837fcacf7e60e669a0dc715802c5443684ea4dc ;;
-    x86_64) a=x64 vs=b433bf4f0227321a7014d8460d10a8f958adc0f45aa79bd889e84e65e8f88363 ;;
-    *) echo "No pinned downloads for $(uname -m)" >&2; exit 1 ;;
-  esac
-  echo "Installing VS Code (openvscode-server 1.109.5)"
-  f=$(get "https://github.com/gitpod-io/openvscode-server/releases/download/openvscode-server-v1.109.5/openvscode-server-v1.109.5-linux-$a.tar.gz" "$vs")
-  mkdir -p /opt/openvscode-server
-  tar -xzf "$f" -C /opt/openvscode-server --strip-components=1 --no-same-owner
-  # no extension gallery: nothing installs or updates itself from the internet, and the pinned
-  # extensions the base and its add-ons install are all there is
-  jq 'del(.extensionsGallery)' /opt/openvscode-server/product.json >/tmp/product.json
-  cat /tmp/product.json >/opt/openvscode-server/product.json && rm /tmp/product.json
-  # the editor's font, which the editor's gate serves to the browser VS Code runs in
-  echo "Installing JetBrains Mono"
-  apt-get install -y -q --no-install-recommends fonts-jetbrains-mono
-  echo "Installing the YAML extension and the Cursor Dark theme"
-  vsix https://open-vsx.org/api/redhat/vscode-yaml/1.25.0/file/redhat.vscode-yaml-1.25.0.vsix \
-    2a833480d9754d83afb64df758c50735201d759b53cdb29be7b7a8114dca2ae4
-  # Cursor's themes, ported under the MIT licence; the package carries 88 MB of node_modules that
-  # no theme loads
-  vsix https://open-vsx.org/api/LhacenMed/cursor-noir/1.0.1/file/LhacenMed.cursor-noir-1.0.1.vsix \
-    3f3eab2e67a3233709b40d481172b6598ca6fdc4b256b751c2c82c4caf9bd8eb
-  rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules
-  # what installing it logged: VS Code starts logs of its own in each node
-  rm -rf /root/.openvscode-server/data/logs
-  mkdir -p /root/lab
-  # what this build did not use leaves the cache: packages no longer in the lists, and downloads
-  # it did not touch
-  apt-get autoclean -q
-  find "$SANDBOX_CACHE/files" -type f ! -newer /tmp/build-start -delete
-  rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-sandbox-cache /tmp/build-start
-  # dpkg's list of available packages, which the Ubuntu image left from its own build and nothing
-  # here reads: a later `apt-mark hold` copies its priorities into dpkg's status, so an add-on that
-  # holds a package would change the status of others it never touched
-  dpkg --clear-avail
-  # the Debian Rust image's leftovers in the build cache, which nothing builds from any more: its
-  # apt folder, and its downloads by name, since the Docker course's downloads share that folder
-  if [ -n "${SWITCHYARD_CACHE:-}" ] && [ -d "$SWITCHYARD_CACHE/apt" ]; then
-    echo "Removing the Debian Rust image's packages from the build cache"
-    rm -rf "$SWITCHYARD_CACHE/apt"
-  fi
-  [ -z "${SWITCHYARD_CACHE:-}" ] || find "$SWITCHYARD_CACHE/files" -maxdepth 1 -type f \( -name rustup-init \
-    -o -name 'wasmtime-v49.0.2-*' -o -name 'cargo-semver-checks-*' -o -name 'nvim-linux-*' -o -name 'mini.nvim-*' \) \
-    -print -delete 2>/dev/null || true
-  # built without the runner's cache, the downloads were in the image itself
-  [ -n "${SWITCHYARD_CACHE:-}" ] || rm -rf "$SANDBOX_CACHE"
+# the image builds in stages, each committed on the one before, so a change rebuilds from the stage
+# it is in: the system, which changes least, then VS Code, then what changes most. Each runs with
+# this profile's folder of the runner's build cache as $SANDBOX_CACHE, where downloads stay, so
+# the next build fetches only what changed
+prepare:
+  - name: system
+    files: [usr/local/lib/sandbox/minimized]
+    run: |
+      # apt's package lists and packages go to the build cache as well, for this stage alone
+      mkdir -p "$SANDBOX_CACHE/apt/partial" "$SANDBOX_CACHE/lists/partial"
+      printf 'Dir::Cache::archives "%s/apt/";\nDir::State::Lists "%s/lists/";\n' "$SANDBOX_CACHE" "$SANDBOX_CACHE" \
+        >/etc/apt/apt.conf.d/99-sandbox-cache
+      # nothing a package sets up starts as a service, here or when a lesson or an add-on installs one
+      # in a node: the entrypoint starts what the machine runs
+      printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d && chmod 755 /usr/sbin/policy-rc.d
+      # the image's own user goes: the machine starts with root alone, so the first user a lesson
+      # adds gets 1000, as on a fresh server
+      if id ubuntu >/dev/null 2>&1; then userdel ubuntu && rm -rf /home/ubuntu; fi
+      echo "Updating Ubuntu's package lists"
+      apt-get update -q
+      # GNU coreutils in place of the Rust ones 26.04 ships, so ls, cp and the rest behave and print
+      # as the lessons show them. APT's solver removes nothing it was not asked to, so the switch
+      # names the Rust ones' removal (the trailing -), the package that put them in place, which is
+      # protected, so it has to allow that, and the one with the binaries, which nothing needs then
+      echo "Installing GNU coreutils"
+      apt-get install -y -q --no-install-recommends --allow-remove-essential coreutils-from-gnu coreutils-from-uutils- rust-coreutils-
+      # a full Ubuntu, not the minimized one the image is: dpkg leaves no package's manuals,
+      # documentation or translations out any more, the packages installed without theirs get them
+      # back, and man is man-db's in place of the stub that says the system was minimized
+      echo "Restoring the manuals, documentation and translations the image left out"
+      rm -f /etc/dpkg/dpkg.cfg.d/excludes /etc/update-motd.d/60-unminimize
+      if [ "$(dpkg-divert --truename /usr/bin/man)" = /usr/bin/man.REAL ]; then
+        rm -f /usr/bin/man
+        dpkg-divert --quiet --remove --rename /usr/bin/man
+      fi
+      minimized | xargs -r apt-get install -y -q --no-install-recommends --reinstall
+      # zstd packs the add-ons' stashes; JetBrains Mono is the editor's font where the browser's
+      # system has none of VS Code's own, which the editor's gate serves
+      echo "Installing the everyday tools"
+      apt-get install -y -q --no-install-recommends \
+        ca-certificates curl wget git jq nano vim neovim less tree htop procps psmisc iproute2 iputils-ping \
+        bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion man-db manpages \
+        fonts-jetbrains-mono
+      # packages no longer in the lists leave the cache
+      apt-get autoclean -q
+      # dpkg's list of available packages, which the Ubuntu image left from its own build and nothing
+      # here reads: a later `apt-mark hold` copies its priorities into dpkg's status, so an add-on that
+      # holds a package would change the status of others it never touched
+      dpkg --clear-avail
+      rm -f /etc/apt/apt.conf.d/99-sandbox-cache
+  - name: editor
+    files: [usr/local/lib/sandbox/get, usr/local/lib/sandbox/vsix]
+    run: |
+      # the pinned download for this machine's architecture, with its SHA-256
+      case $(uname -m) in
+        aarch64) a=arm64 vs=36d9c14036489b63de84ebace837fcacf7e60e669a0dc715802c5443684ea4dc ;;
+        x86_64) a=x64 vs=b433bf4f0227321a7014d8460d10a8f958adc0f45aa79bd889e84e65e8f88363 ;;
+        *) echo "No pinned downloads for $(uname -m)" >&2; exit 1 ;;
+      esac
+      echo "Installing VS Code (openvscode-server 1.109.5)"
+      f=$(get "https://github.com/gitpod-io/openvscode-server/releases/download/openvscode-server-v1.109.5/openvscode-server-v1.109.5-linux-$a.tar.gz" "$vs")
+      mkdir -p /opt/openvscode-server
+      tar -xzf "$f" -C /opt/openvscode-server --strip-components=1 --no-same-owner
+      # no extension gallery: nothing installs or updates itself from the internet, and the pinned
+      # extensions the base and its add-ons install are all there is
+      jq 'del(.extensionsGallery)' /opt/openvscode-server/product.json >/tmp/product.json
+      cat /tmp/product.json >/opt/openvscode-server/product.json && rm /tmp/product.json
+      echo "Installing the YAML extension and the Cursor Dark theme"
+      vsix https://open-vsx.org/api/redhat/vscode-yaml/1.25.0/file/redhat.vscode-yaml-1.25.0.vsix \
+        2a833480d9754d83afb64df758c50735201d759b53cdb29be7b7a8114dca2ae4
+      # Cursor's themes, ported under the MIT licence; the package carries 88 MB of node_modules that
+      # no theme loads
+      vsix https://open-vsx.org/api/LhacenMed/cursor-noir/1.0.1/file/LhacenMed.cursor-noir-1.0.1.vsix \
+        3f3eab2e67a3233709b40d481172b6598ca6fdc4b256b751c2c82c4caf9bd8eb
+      rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules
+      # what installing them logged: VS Code starts logs of its own in each node
+      rm -rf /root/.openvscode-server/data/logs
+  - name: tidy
+    run: |
+      mkdir -p /root/lab
+      # the Debian Rust image's leftovers in the build cache, which nothing builds from any more: its
+      # apt folder, and its downloads by name, since the Docker course's downloads share that folder
+      if [ -d "$SWITCHYARD_CACHE/apt" ]; then
+        echo "Removing the Debian Rust image's packages from the build cache"
+        rm -rf "$SWITCHYARD_CACHE/apt"
+      fi
+      find "$SWITCHYARD_CACHE/files" -maxdepth 1 -type f \( -name rustup-init \
+        -o -name 'wasmtime-v49.0.2-*' -o -name 'cargo-semver-checks-*' -o -name 'nvim-linux-*' -o -name 'mini.nvim-*' \) \
+        -print -delete 2>/dev/null || true
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true

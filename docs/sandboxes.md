@@ -97,6 +97,29 @@ Every rebuild would download each tool again, so the build container gets a volu
 
 The end of `prepare` runs `apk cache clean`, removes the files and actions this build did not use, and removes the `/etc/apk/cache` link, so the cache holds one build's downloads and the image has no package index. A build that stops halfway leaves what it fetched, and the next one starts from there. `docker volume rm switchyard-build-cache` empties it.
 
+### Stages
+
+`prepare` can also be a list of stages, each with a `name` and a `run` script, and optionally the `files` it copies in. The Linux profile has three:
+
+```yaml
+prepare:
+  - name: system                 # lowercase letters, digits and dashes, each name once
+    files: [usr/local/lib/sandbox/minimized]   # paths in the profile's files; a folder ends in /
+    run: |
+      apt-get update -q
+  - name: editor
+    files: [usr/local/lib/sandbox/get, usr/local/lib/sandbox/vsix]
+    run: |
+      f=$(get https://github.com/... <sha256>)
+  - name: tidy                   # the last stage copies in every file no stage before it took
+    run: |
+      mkdir -p /root/lab
+```
+
+Each stage is committed as an image of its own, `switchyard-sandbox-<name>:<stage>-<hash>`, built on the one before it, and the last stage is the profile's image. A stage's hash covers the image below it, its name, its script and the files it copies in. A change therefore rebuilds from the stage it touches and reuses the ones before it, with what they installed, so the stage that changes least goes first. A failed stage is named in the error, and the next start builds from it. The runner removes the stages no profile has any more, as it does images.
+
+A staged profile's stages run as an add-on's install does: `$SANDBOX_CACHE` is the profile's folder of the build cache, `/usr/local/lib/sandbox` is on the `PATH`, and `DEBIAN_FRONTEND` is `noninteractive`. Each stage lists the downloads in `$SANDBOX_CACHE/files` that it touched. The last stage, which every build runs, removes the downloads no stage of the image touched, so the cache keeps what a reused stage downloaded. A stage whose `files` names a path the profile does not have stops the profile from loading. The Linux profile's first stage also keeps apt's package lists and packages in `$SANDBOX_CACHE`, so a build fetches only the lists that changed.
+
 ## Nodes and networking
 
 Each node is a container named `switchyard-<profile>-<n>` with the hostname `node<n>`, on a bridge network `switchyard-<profile>` where the others reach it by that name. So `curl node1:8080` and `docker swarm join … node1:2377` work between nodes.

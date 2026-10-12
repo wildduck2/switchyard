@@ -1,5 +1,6 @@
 import { expect, it } from "bun:test"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 
 import { findProfileRoot, findRoot } from "@switchyard/kit/fs"
@@ -110,6 +111,7 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "usr/local/bin/sandbox-ready",
     "usr/local/bin/sandbox-reset",
     "usr/local/lib/sandbox/get",
+    "usr/local/lib/sandbox/minimized",
     "usr/local/lib/sandbox/packages",
     "usr/local/lib/sandbox/stash",
     "usr/local/lib/sandbox/vsix",
@@ -166,6 +168,7 @@ it("writes the linux base's scripts and its prepare as plain sh, which is dash i
     "usr/local/bin/sandbox-ready",
     "usr/local/bin/sandbox-reset",
     "usr/local/lib/sandbox/get",
+    "usr/local/lib/sandbox/minimized",
     "usr/local/lib/sandbox/packages",
     "usr/local/lib/sandbox/stash",
     "usr/local/lib/sandbox/vsix",
@@ -305,13 +308,131 @@ it("keeps the base's GNU coreutils when Rust comes on: a C toolchain without bui
   }
 })
 
-it("takes off what only an add-on pulled in, by the archive's priorities: its remove fetches the package lists, as its install does", () => {
+/** a folder of commands that log how they were called to $LOG, and print what `out` gives them */
+function stubs(out: Record<string, string> = {}) {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "sy-bin-"))
+  for (const name of ["apt-get", "apt-mark", "dpkg-query"])
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >>"$LOG"\n${out[name] ?? ""}\n`, { mode: 0o755 })
+  return bin
+}
+
+it("keeps an add-on's package lists in its cache with its packages, and takes off what only it pulled in by the archive's priorities", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  const packages = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/packages")?.content ?? new Uint8Array())
-  // dpkg keeps the priority each package's own control file gave it, which can say required where
-  // the archive says important, and apt never autoremoves a required package
-  const remove = packages.slice(packages.indexOf("\n  remove)"))
-  expect(remove).toMatch(/\n    fetch\b/)
-  expect(remove.indexOf("\n    fetch")).toBeLessThan(remove.indexOf("apt-get autoremove"))
-  expect(remove.indexOf("apt-get autoremove")).toBeLessThan(remove.indexOf("\n    drop\n"))
+  const helper = path.join(l.dir, l.profile.files ?? "", "usr/local/lib/sandbox/packages")
+  const bin = stubs({ "dpkg-query": "printf 'docker-ce installed\\nnever-there not-installed\\n'" })
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), "sy-cache-"))
+  try {
+    const log = path.join(cache, "log")
+    const env = { PATH: `${bin}:${process.env.PATH}`, SANDBOX_CACHE: cache, LOG: log }
+    for (const args of [
+      ["install", "docker-ce"],
+      ["remove", "docker-ce", "never-there"],
+    ]) {
+      const r = Bun.spawnSync(["sh", helper, ...args], { env, stdout: "pipe", stderr: "pipe" })
+      expect(`${args[0]} ${r.exitCode} ${r.stderr.toString().trim()}`.trim()).toBe(`${args[0]} 0`)
+    }
+    // the lists stay in the cache, as the packages do, so the next time fetches only what changed
+    // since; dpkg keeps the priority each package's own control file gave it, which can say
+    // required where the archive says important, and apt never autoremoves a required package,
+    // so a remove goes by the archive's, from lists fetched first
+    const apt = `apt-get -o Dir::Cache::archives=${cache}/apt/ -o Dir::State::Lists=${cache}/lists/`
+    expect(
+      fs
+        .readFileSync(log, "utf8")
+        .split("\n")
+        .filter((x) => /^apt-(get|mark) /.test(x)),
+    ).toEqual([
+      `${apt} update -q`,
+      `${apt} install -y -q --no-install-recommends docker-ce`,
+      `${apt} autoclean -q`,
+      `${apt} update -q`,
+      "apt-mark unhold docker-ce",
+      `${apt} purge -y -q --allow-change-held-packages docker-ce`,
+      `${apt} autoremove -y -q --purge`,
+    ])
+    for (const d of ["apt/partial", "lists/partial"]) expect(fs.existsSync(path.join(cache, d))).toBe(true)
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true })
+    fs.rmSync(cache, { recursive: true, force: true })
+  }
+})
+
+it("builds the linux base in three stages: every package in the first, with apt's lists in the build cache, then VS Code, then the rest", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const [system, editor, tidy, ...more] = stagesOf(l)
+  expect([system?.name, editor?.name, tidy?.name, more.length]).toEqual(["system", "editor", "tidy", 0])
+  // a change to a setting or a command builds the last stage alone, and a new VS Code the last two
+  expect(system.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/minimized"])
+  expect(editor.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/get", "usr/local/lib/sandbox/vsix"])
+  expect(tidy.files.map((f) => f.name)).toContain("usr/local/share/sandbox/vscode/linux.json")
+  for (const s of [editor, tidy]) expect(`${s.name}: ${/\bapt-get\b|^\s*apt /m.test(s.script)}`).toBe(`${s.name}: false`)
+  // apt's package lists and packages go to the build cache while the stage runs, and never into
+  // the image: a build fetches only the lists that changed
+  const run = system.script
+  expect(run).toContain(`Dir::Cache::archives "%s/apt/";\\nDir::State::Lists "%s/lists/";`)
+  expect(run.indexOf(">/etc/apt/apt.conf.d/99-sandbox-cache")).toBeLessThan(run.indexOf("apt-get update"))
+  expect(run.lastIndexOf("rm -f /etc/apt/apt.conf.d/99-sandbox-cache")).toBeGreaterThan(run.lastIndexOf("apt-get"))
+  expect(prepareScript(l.profile)).not.toContain("/var/lib/apt/lists")
+})
+
+it("makes the linux base a full Ubuntu, not the minimized one its image is: every package's manuals, documentation and translations, and man", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const run = stagesOf(l)[0].script
+  const at = (text: string) => {
+    expect(run).toContain(text)
+    return run.indexOf(text)
+  }
+  // dpkg leaves nothing out of the packages installed after it, the image's own get theirs back
+  // once GNU coreutils has replaced the Rust ones, and man is man-db's in place of the stub that
+  // says the system was minimized
+  expect(at("rm -f /etc/dpkg/dpkg.cfg.d/excludes")).toBeLessThan(at('echo "Installing the everyday tools"'))
+  // the Rust coreutils go whole, the binaries with the package that put them in place, so none
+  // are installed again for their manuals
+  expect(at("coreutils-from-gnu coreutils-from-uutils- rust-coreutils-\n")).toBeLessThan(
+    at("minimized | xargs -r apt-get install -y -q --no-install-recommends --reinstall"),
+  )
+  expect(at("dpkg-divert --quiet --remove --rename /usr/bin/man")).toBeLessThan(at(" man-db manpages "))
+})
+
+it("names the packages a minimized Ubuntu left without their manuals, documentation or translations, once each, as dpkg records them", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const helper = path.join(l.dir, l.profile.files ?? "", "usr/local/lib/sandbox/minimized")
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "sy-bin-"))
+  // dpkg's own lines: a conffile and a changed file are not missing ones, and some files are named
+  // with ": " in them, as Perl's manuals are with "::", or with spaces
+  const dpkg = `#!/bin/sh
+case "$1" in
+--verify) cat <<'EOT'
+missing     /usr/share/doc/libgnutls30t64/NEWS.gz
+missing     /usr/share/doc/libgnutls30t64/AUTHORS.gz
+missing   c /etc/default/useradd
+??5??????   /usr/share/doc/bash/README
+missing     /usr/share/man/man3/Text::CharWidth.3pm.gz
+missing     /usr/share/locale/de/LC_MESSAGES/tar.mo
+missing     /usr/lib/os-release
+missing     /usr/share/doc/two packages/read me
+EOT
+  ;;
+-S)
+  shift
+  for f; do
+    case $f in
+    */libgnutls30t64/*) echo "libgnutls30t64:arm64: $f" ;;
+    */Text::*) echo "libtext-charwidth-perl: $f" ;;
+    */tar.mo) echo "tar: $f" ;;
+    "/usr/share/doc/two packages/read me") echo "diversion by other from: $f"; echo "first, second:arm64: $f" ;;
+    *) echo "dpkg-query: no path found matching pattern $f" >&2; status=1 ;;
+    esac
+  done
+  exit \${status:-0} ;;
+esac
+`
+  try {
+    fs.writeFileSync(path.join(bin, "dpkg"), dpkg, { mode: 0o755 })
+    const r = Bun.spawnSync(["sh", helper], { env: { PATH: `${bin}:${process.env.PATH}` }, stdout: "pipe", stderr: "pipe" })
+    expect(`${r.exitCode} ${r.stderr.toString().trim()}`.trim()).toBe("0")
+    expect(r.stdout.toString().trim().split("\n").sort()).toEqual(["first", "libgnutls30t64:arm64", "libtext-charwidth-perl", "second:arm64", "tar"])
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true })
+  }
 })
