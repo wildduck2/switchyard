@@ -1,5 +1,7 @@
 # The Sandbox Machine Implementation Plan (plan 1 of 2)
 
+> **Since 2026-10-12:** Tasks 1 to 8 are done. Tasks 9 to 11 are replaced by [the add-ons plan](./2026-10-12-sandbox-addons.md): Rust is an add-on there (its Task 10), its Task 14 runs this plan's Task 10 with the changes it lists, and its Task 15 writes the docs in place of this plan's Task 11.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. The owner asked for no subagents, so this plan runs natively, with superpowers:executing-plans.
 
 **Goal:** Every sandbox becomes one Linux machine: `sandboxes/linux` (Ubuntu 26.04 with its own Docker Engine 29.8.1, Git and VS Code), the Rust course as a layer on it, VS Code back in the site, and a first start that shows its stages and its log as they happen.

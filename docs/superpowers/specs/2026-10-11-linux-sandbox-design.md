@@ -4,6 +4,7 @@
 - **Status:** approved; §4, the first run shown live, added at the owner's request while planning
 - **Depends on:** [Platform v2](./2026-09-27-platform-monorepo-design.md)
 - **Changes:** [Rust course](./2026-10-11-rust-course-design.md) §3 (base and privileges) and §4 (VS Code again, in place of Neovim), and the Docker course's profile, `sandboxes/docker`
+- **Superseded in part:** §1 (profiles that extend another), §5 (course layers) and the Docker Engine in §2's base by [Sandbox add-ons](./2026-10-12-sandbox-addons-design.md)
 
 ## Goal
 
