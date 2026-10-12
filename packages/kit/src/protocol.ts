@@ -14,6 +14,8 @@ export interface SandboxReq {
   nodes: number
   /** MiB per node; raises the profile default */
   memory?: number
+  /** the profile's add-ons it needs on, sorted; absent when it needs none */
+  addons?: string[]
 }
 
 export interface ExecResult {

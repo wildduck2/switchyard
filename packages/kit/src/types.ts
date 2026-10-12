@@ -5,7 +5,7 @@
 import type { SandboxReq } from "./protocol"
 
 /** what a course, module or lesson asks for: "none", or fields that override the level above */
-export type SandboxSpec = "none" | { profile?: string; nodes?: number; memory?: number }
+export type SandboxSpec = "none" | { profile?: string; nodes?: number; memory?: number; addons?: string[] }
 
 export interface Source {
   title: string
