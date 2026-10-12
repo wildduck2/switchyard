@@ -71,14 +71,14 @@ Rust files end in `.rs`, and a name of several words is joined with underscores:
 $ rustc main.rs
 $ ls -l
 total 4508
--rwxr-xr-x 1 root root 4621248 Oct 11 12:41 main
--rw-r--r-- 1 root root      45 Oct 11 12:41 main.rs
+-rwxr-xr-x 1 learner learner 4621400 Oct 12 15:41 main
+-rw-r--r-- 1 learner learner      45 Oct 12 15:41 main.rs
 $ ./main
 Hello, world!
 ```
 
 - **`rustc main.rs`** compiles the file and prints nothing. Silence is success: rustc only speaks up for errors and warnings.
-- **`ls -l`** shows what it made. `main.rs` is your 45 bytes of source. `main` is the program, named after the source file, with the `x` (executable) permission bits set. It is 4,621,248 bytes, about 4.6 MB, for one line of output; you will see why below.
+- **`ls -l`** shows what it made. `main.rs` is your 45 bytes of source. `main` is the program, named after the source file, with the `x` (executable) permission bits set. It is 4,621,400 bytes, about 4.6 MB, for one line of output; you will see why below.
 - **`./main`** runs it. The `./` tells the shell the program is in this folder; without it, the shell looks for `main` in its `PATH` and does not find it.
 
 "Rust is an ahead-of-time compiled language, meaning you can compile a program and give the executable to someone else, and they can run it even without having Rust installed" (from the Book, *Hello, World!*). Compiling and running are two steps, and the second one needs nothing from the first but the file.
@@ -91,7 +91,7 @@ What runs when you type `cargo build`: lesson 2 follows the proxy and rustup's c
 
 ```console runnable
 $ file main
-main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=a4a38fd6c2e4b003d668ea9e680abc8ee7231b02, for GNU/Linux 3.7.0, with debug_info, not stripped
+main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=8401d8f2e913e3e4abd3c0832d880910b9b08e8a, for GNU/Linux 3.7.0, with debug_info, not stripped
 ```
 
 `file` reads the start of the file and says what it is:
@@ -103,10 +103,10 @@ main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically 
 
 ```console runnable
 $ ldd ./main
-	linux-vdso.so.1 (0x0000ffffa017a000)
-	libgcc_s.so.1 => /lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000ffffa0080000)
-	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000ffff9fec0000)
-	/lib/ld-linux-aarch64.so.1 (0x0000ffffa0130000)
+	linux-vdso.so.1 (0x0000ffffb974b000)
+	libgcc_s.so.1 => /usr/lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000ffffb9650000)
+	libc.so.6 => /usr/lib/aarch64-linux-gnu/libc.so.6 (0x0000ffffb9480000)
+	/lib/ld-linux-aarch64.so.1 (0x0000ffffb9700000)
 ```
 
 `ldd` lists the libraries the program loads. There is no Rust library among them:
@@ -120,15 +120,15 @@ The addresses in parentheses change on every run: the loader places libraries at
 ```console runnable
 $ rustc -O main.rs -o main-opt
 $ ls -l main main-opt
--rwxr-xr-x 1 root root 4621248 Oct 11 12:41 main
--rwxr-xr-x 1 root root 4620576 Oct 11 12:41 main-opt
+-rwxr-xr-x 1 learner learner 4621400 Oct 12 15:41 main
+-rwxr-xr-x 1 learner learner 4620728 Oct 12 15:41 main-opt
 $ strip main -o main-stripped
 $ ls -l main-stripped
--rwxr-xr-x 1 root root 332632 Oct 11 12:41 main-stripped
+-rwxr-xr-x 1 learner learner 332752 Oct 12 15:41 main-stripped
 ```
 
 - **`-O`** turns the optimizer on, and **`-o main-opt`** names the output. The optimized program is only 672 bytes smaller: optimization makes your code faster, but it was never your code that took the space.
-- **`strip`** removes the debugging information and symbol names. 332,632 bytes are left, about 7% of the original. Cargo has settings that do this for you ([[performance]]).
+- **`strip`** removes the debugging information and symbol names. 332,752 bytes are left, about 7% of the original. Cargo has settings that do this for you ([[performance]]).
 
 ### Which compiler
 
@@ -188,24 +188,24 @@ All three are in `~/.cargo/bin`, the folder rustup adds to your `PATH` (`~` is y
 ```console runnable
 $ ls -li /home/learner/.cargo/bin
 total 43652
-449380 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo -> rustup
-449381 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo-clippy -> rustup
-449382 -rwxr-xr-x 1 root root 11410856 Oct 11 12:27 cargo-expand
-449383 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo-fmt -> rustup
-449384 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo-miri -> rustup
-449385 -rwxr-xr-x 1 root root  6332904 Oct 11 12:28 cbindgen
-449386 lrwxrwxrwx 1 root root        6 Oct 11 12:21 clippy-driver -> rustup
-449387 -rwxr-xr-x 1 root root  3393608 Oct 11 12:29 mini-redis-cli
-449388 -rwxr-xr-x 1 root root  3695200 Oct 11 12:30 mini-redis-server
-449389 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rls -> rustup
-449390 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-analyzer -> rustup
-449391 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-gdb -> rustup
-449392 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-gdbgui -> rustup
-449393 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-lldb -> rustup
-449394 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rustc -> rustup
-449395 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rustdoc -> rustup
-449396 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rustfmt -> rustup
-449397 -rwxr-xr-x 1 root root 19856640 Oct 11 12:21 rustup
+467079 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo -> rustup
+467080 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo-clippy -> rustup
+467081 -rwxr-xr-x 1 learner learner 11411168 Oct 12 12:20 cargo-expand
+467082 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo-fmt -> rustup
+467083 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo-miri -> rustup
+467084 -rwxr-xr-x 1 learner learner  6333240 Oct 12 12:20 cbindgen
+ 11714 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 clippy-driver -> rustup
+ 14014 -rwxr-xr-x 1 learner learner  3393776 Oct 12 12:21 mini-redis-cli
+467085 -rwxr-xr-x 1 learner learner  3695344 Oct 12 12:21 mini-redis-server
+467086 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rls -> rustup
+467087 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-analyzer -> rustup
+467088 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-gdb -> rustup
+467089 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-gdbgui -> rustup
+467090 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-lldb -> rustup
+467091 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rustc -> rustup
+467092 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rustdoc -> rustup
+467093 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rustfmt -> rustup
+467094 -rwxr-xr-x 1 learner learner 19856640 Oct 12 12:06 rustup
 ```
 
 `-i` adds each file's inode number (the first column), and the `l` at the start of the permissions marks a symbolic link. Read the arrows: `cargo -> rustup`, `rustc -> rustup`, `rustfmt -> rustup`. Every tool name is a link to the one real program here, `rustup`, 19.8 MB. These links are **proxies**: rustup looks at the name it was started under, picks a toolchain, and runs that toolchain's real `rustc` or `cargo` (lesson 2). The rest:

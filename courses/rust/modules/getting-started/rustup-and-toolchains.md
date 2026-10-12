@@ -474,8 +474,8 @@ ls -l
 $ rustc --target wasm32-wasip2 main.rs
 $ ls -l
 total 2892
--rw-r--r-- 1 root root      45 Oct 11 12:42 main.rs
--rw-r--r-- 1 root root 2956444 Oct 11 12:42 main.wasm
+-rw-r--r-- 1 learner learner      45 Oct 12 15:41 main.rs
+-rw-r--r-- 1 learner learner 2956444 Oct 12 15:41 main.wasm
 $ file main.wasm
 main.wasm: WebAssembly (wasm) binary module version 0x1000d
 $ wasmtime main.wasm

@@ -201,14 +201,14 @@ $ ls target/debug/deps
 hello_cargo-397a88a496bb12e0
 hello_cargo-397a88a496bb12e0.d
 $ ls -li target/debug/hello_cargo target/debug/deps/hello_cargo-397a88a496bb12e0
-516643 -rwxr-xr-x 2 root root 4630176 Oct 11 13:44 target/debug/deps/hello_cargo-397a88a496bb12e0
-516643 -rwxr-xr-x 2 root root 4630176 Oct 11 13:44 target/debug/hello_cargo
+19466 -rwxr-xr-x 2 learner learner 4630392 Oct 12 15:41 target/debug/deps/hello_cargo-397a88a496bb12e0
+19466 -rwxr-xr-x 2 learner learner 4630392 Oct 12 15:41 target/debug/hello_cargo
 $ cat target/debug/hello_cargo.d
 /home/learner/lab/hello_cargo/target/debug/hello_cargo: /home/learner/lab/hello_cargo/src/main.rs
 ```
 
 - rustc writes the program into `deps/` as **`hello_cargo-397a88a496bb12e0`**. The hash comes from the package's name and version, the compiler, the profile and other settings, so two builds that differ in any of them never overwrite each other.
-- **`ls -li`** shows the same inode number, 516643, for both names, and a link count of **2**: `target/debug/hello_cargo` is a **hard link**, a second name for the very same file, so the program sits where you expect without being copied.
+- **`ls -li`** shows the same inode number, 19466, for both names, and a link count of **2**: `target/debug/hello_cargo` is a **hard link**, a second name for the very same file, so the program sits where you expect without being copied.
 - **`hello_cargo.d`** is in the format of a Makefile rule: the program, a colon, and the files it depends on. Here that is just `src/main.rs`.
 
 ### cargo run
@@ -254,16 +254,16 @@ $ cargo check
 ```console runnable
 $ cargo build --release
    Compiling hello_cargo v0.1.0 (/home/learner/lab/hello_cargo)
-    Finished `release` profile [optimized] target(s) in 0.11s
+    Finished `release` profile [optimized] target(s) in 0.04s
 $ ls -l target/debug/hello_cargo target/release/hello_cargo
--rwxr-xr-x 2 root root 4630176 Oct 11 12:42 target/debug/hello_cargo
--rwxr-xr-x 2 root root  468888 Oct 11 12:42 target/release/hello_cargo
+-rwxr-xr-x 2 learner learner 4630392 Oct 12 15:41 target/debug/hello_cargo
+-rwxr-xr-x 2 learner learner  469032 Oct 12 15:41 target/release/hello_cargo
 $ file -b target/release/hello_cargo
-ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=6def3fb1fce7f97c5fe4a9d81618bf471ca4796b, for GNU/Linux 3.7.0, not stripped
+ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=3b5417c9b33f6f4cdf13da361758354d26937e75, for GNU/Linux 3.7.0, not stripped
 ```
 
 - **`--release`** uses the **release** profile, **`[optimized]`**, and writes to `target/release/`.
-- The release program is 468,888 bytes, a tenth of the debug one: `file` no longer says `with debug_info`. Cargo leaves out debugging information in release builds, the standard library's included, and keeps the symbol names (`not stripped`).
+- The release program is 469,032 bytes, a tenth of the debug one: `file` no longer says `with debug_info`. Cargo leaves out debugging information in release builds, the standard library's included, and keeps the symbol names (`not stripped`).
 - The Book on why there are two: "one for development, when you want to rebuild quickly and often, and another for building the final program you'll give to a user that won't be rebuilt repeatedly and that will run as fast as possible." Measure speed with release builds only.
 
 ```console runnable

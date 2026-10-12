@@ -25,7 +25,7 @@ questions:
       - "Code the optimizer would remove, which `-O` takes out"
       - A garbage collector that every Rust program carries
       - LLVM, which the program needs while it runs
-    explain: "`file` says `with debug_info, not stripped`. Building with `-O` made the program only 672 bytes smaller; `strip` left 332,632 bytes, about 7% of it."
+    explain: "`file` says `with debug_info, not stripped`. Building with `-O` made the program only 672 bytes smaller; `strip` left 332,752 bytes, about 7% of it."
 
   - id: e-one-platform
     question: "`file main` says `ELF 64-bit LSB pie executable, ARM aarch64`. Where does this program run?"
