@@ -4,6 +4,7 @@
 - **Status:** approved in conversation, awaiting review of this written spec
 - **Changed:** 2026-10-11, at the owner's request: Neovim replaces VS Code as the editor (§4). The sections below describe Neovim; spike results from before the change say so.
 - **Changed again:** 2026-10-11, at the owner's request: VS Code replaces Neovim, and the sandbox becomes Ubuntu with its own Docker. [The sandbox machine](./2026-10-11-linux-sandbox-design.md) supersedes §3's base and privileges and all of §4; the plan that carries it out rewrites those sections.
+- **Since 2026-10-12:** the course runs on the Linux sandbox with its Rust add-on, and teaches VS Code in place of Neovim. §3's base and privileges and all of §4 are superseded: `docs/sandboxes.md` describes the machine and its add-ons, and `docs/superpowers/specs/2026-10-12-sandbox-addons-design.md` says why. The rest of this spec stands.
 - **Depends on:** [Platform v2](./2026-09-27-platform-monorepo-design.md). This course adds a sandbox profile without Docker-in-Docker, Neovim in the sandbox shown inside the site, a per-check timeout, and Rust in the exercise editor (§6).
 
 ## Goal
