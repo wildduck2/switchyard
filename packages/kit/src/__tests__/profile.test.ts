@@ -125,3 +125,22 @@ describe("volumes", () => {
       expect(() => parseProfile(`${base}volumes: ${bad}`, "p.yaml")).toThrow('"volumes" must be a list of absolute paths, like [/var/lib/docker]')
     })
 })
+
+describe("user", () => {
+  const bare = base.replace("workdir: /root/lab\n", "")
+  it("works as the account it names, in that account's home unless a workdir says otherwise", () => {
+    const p = parseProfile(`${bare}user: learner`, "p.yaml")
+    expect(p.user).toBe("learner")
+    expect(p.workdir).toBe("/home/learner")
+    expect(parseProfile(`${base}user: learner`, "p.yaml").workdir).toBe("/root/lab")
+  })
+  it("is root's without one", () => {
+    const p = parseProfile(bare, "p.yaml")
+    expect(p).not.toHaveProperty("user")
+    expect(p.workdir).toBe("/root")
+  })
+  for (const bad of ["root", "Learner", "1learner", "[learner]", '"a b"', '""', "learner!"])
+    it(`refuses user: ${bad}`, () => {
+      expect(() => parseProfile(`${bare}user: ${bad}`, "p.yaml")).toThrow(/"user" must be an account name other than root/)
+    })
+})

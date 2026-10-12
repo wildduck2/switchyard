@@ -38,7 +38,9 @@ export interface Profile {
   entrypoint: string[]
   privileged: boolean
   shell: string[]
-  /** the learner's working folder, created when a node is ready; shells start in $HOME */
+  /** the account the learner works as, its home /home/<user>; root when absent */
+  user?: string
+  /** the learner's working folder, created as the profile's user when a node is ready; shells start in $HOME */
   workdir: string
   /** per node: memory in MiB and CPUs */
   resources: { memory: number; cpus: number }
@@ -101,6 +103,7 @@ const KEYS = new Set([
   "entrypoint",
   "privileged",
   "shell",
+  "user",
   "workdir",
   "resources",
   "nodes",
@@ -162,6 +165,15 @@ function volumesOf(o: Obj, file: string): string[] {
   return [...new Set(v as string[])]
 }
 
+/** `user`: an account name other than root, or none */
+function userOf(o: Obj, file: string): string | undefined {
+  const u = o.user
+  if (u === undefined) return undefined
+  if (typeof u !== "string" || u === "root" || !/^[a-z][a-z0-9_-]{0,31}$/.test(u))
+    throw new ContentError(file, null, `"user" must be an account name other than root, like learner`)
+  return u
+}
+
 /** Parse a profile.yaml */
 export function parseProfile(src: string, file: string): Profile {
   const o = yamlAt(src, file, 1)
@@ -180,6 +192,7 @@ export function parseProfile(src: string, file: string): Profile {
   const ports = portsOf(o, file)
   const editor = o.editor === undefined ? undefined : editorOf(o, file)
   if (editor && ports.includes(editor.port)) throw new ContentError(file, null, `"editor.port" ${editor.port} is also in "ports"`)
+  const user = userOf(o, file)
   return {
     name,
     title: str(o, "title", file, null),
@@ -190,7 +203,8 @@ export function parseProfile(src: string, file: string): Profile {
     entrypoint: strings(o, "entrypoint", file),
     privileged: o.privileged === true,
     shell: strings(o, "shell", file),
-    workdir: str(o, "workdir", file, null, false) || "/root",
+    ...(user ? { user } : {}),
+    workdir: str(o, "workdir", file, null, false) || (user ? `/home/${user}` : "/root"),
     resources: {
       memory: num(res, "memory", file, 2048, whole(128, 65536), "a whole number of MiB from 128 to 65536"),
       cpus: num(res, "cpus", file, 2, (x) => x > 0 && x <= 64, "a number of CPUs from 0 to 64"),

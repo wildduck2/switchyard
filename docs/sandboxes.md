@@ -56,7 +56,7 @@ files: files/                    # optional: this folder's tree is copied to / b
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]   # what each node runs
 privileged: true                 # default false
 shell: [bash, -l]                # the terminal's command
-workdir: /root/lab               # the learner's folder, created when a node is ready; default /root
+workdir: /root/lab               # the learner's folder, made when a node is ready; default the user's home, or /root
 resources: { memory: 2048, cpus: 2 }   # per node; defaults 2048 MiB and 2 CPUs
 nodes: { default: 1, max: 3 }    # 1 to 9; defaults 1 and 1
 ports: [8080-8089, 9090]         # node 1 ports published on the learner's 127.0.0.1
@@ -72,6 +72,8 @@ stop: |                          # optional: run on every node just before it is
 ```
 
 The output of `ready.run` is shown as the node's engine version in the app. `services` is reserved and rejected for now.
+
+`user` names the account the learner works as, such as `learner` in the Linux profile: an account name other than `root`, whose home is `/home/<user>`. The terminal, a lesson's checks and setup steps, and the `workdir` are that user's; the profile's own scripts, its reset and readiness, and its add-ons run as root. The terminal then has a User/Admin switch, Admin being a root shell. A profile without `user`, such as Docker, runs everything as root.
 
 `stop` is for what would keep a node from being removed. Removing a node kills all its processes at once, and a process that exits after the NFS server it hard-mounts is gone waits for that server forever, so its node cannot be removed. The Docker profile's `stop`, and its `reset`, first remove the containers that use NFS volumes, while their servers still answer. Its errors are ignored, and it gets 10 seconds. Do not use `/sys/fs/nfs/*/shutdown` for this: on Docker Desktop's 6.12 kernel, writing it while a client was waiting crashed the whole VM.
 
