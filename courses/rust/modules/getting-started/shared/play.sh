@@ -1,7 +1,7 @@
-# play: builds /root/lab/guessing_game, runs it on standard input for at most ten seconds and
+# play: builds /home/learner/lab/guessing_game, runs it on standard input for at most ten seconds and
 # prints what it writes to standard output, or why it could not run
 play() {
-  cd /root/lab/guessing_game 2>/dev/null || { echo "There is no folder /root/lab/guessing_game"; return 1; }
+  cd /home/learner/lab/guessing_game 2>/dev/null || { echo "There is no folder /home/learner/lab/guessing_game"; return 1; }
   b=$(sy-build . </dev/null) || { echo "build failed: $b"; return 1; }
   timeout -s KILL 10 ./target/debug/guessing_game 2>/dev/null
 }

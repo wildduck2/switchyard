@@ -37,7 +37,7 @@ resources:
 Every `u8` fits in a `u32`, and still Rust will not add the two:
 
 ```console runnable
-$ cd /root/lab/conversions
+$ cd /home/learner/lab/conversions
 $ cargo new casts
     Creating binary (application) `casts` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -50,7 +50,7 @@ fn main() {
     println!("{total}");
 }
 $ cargo build
-   Compiling casts v0.1.0 (/root/lab/conversions/casts)
+   Compiling casts v0.1.0 (/home/learner/lab/conversions/casts)
 error[E0308]: mismatched types
  --> src/main.rs:4:23
   |
@@ -148,7 +148,7 @@ fn main() {
     println!("{a}");
 }
 $ cargo build
-   Compiling casts v0.1.0 (/root/lab/conversions/casts)
+   Compiling casts v0.1.0 (/home/learner/lab/conversions/casts)
 error: literal out of range for `u8`
  --> src/main.rs:2:13
   |
@@ -170,7 +170,7 @@ fn main() {
     println!("{b}");
 }
 $ cargo build
-   Compiling casts v0.1.0 (/root/lab/conversions/casts)
+   Compiling casts v0.1.0 (/home/learner/lab/conversions/casts)
 error[E0600]: cannot apply unary operator `-` to type `u8`
  --> src/main.rs:2:13
   |
@@ -268,7 +268,7 @@ fn main() {
     println!("{letter} {flag}");
 }
 $ cargo build
-   Compiling casts v0.1.0 (/root/lab/conversions/casts)
+   Compiling casts v0.1.0 (/home/learner/lab/conversions/casts)
 error[E0604]: only `u8` can be cast as `char`, not `u32`
  --> src/main.rs:3:18
   |
@@ -334,7 +334,7 @@ fn main() {
     println!("{small}");
 }
 $ cargo build
-   Compiling casts v0.1.0 (/root/lab/conversions/casts)
+   Compiling casts v0.1.0 (/home/learner/lab/conversions/casts)
 error[E0277]: the trait bound `u8: From<i32>` is not satisfied
     --> src/main.rs:3:17
      |
@@ -363,7 +363,7 @@ fn main() {
     println!("{i}");
 }
 $ cargo build
-   Compiling casts v0.1.0 (/root/lab/conversions/casts)
+   Compiling casts v0.1.0 (/home/learner/lab/conversions/casts)
 error[E0277]: the trait bound `usize: From<u32>` is not satisfied
    --> src/main.rs:3:13
     |
@@ -463,7 +463,7 @@ Prefer `from` and `try_from`. Reach for `as` when its rule is what you want, suc
 The guessing game turned a line of input into a number with `guess.trim().parse()`. `parse` reads a string as any type that implements the standard library's `FromStr` trait, and returns a `Result`, so it needs to know the type: from an annotation, or from the **turbofish**, `::<T>` after the method's name, which std's documentation calls "the syntax affectionately known as the 'turbofish'".
 
 ```console runnable
-$ cd /root/lab/conversions
+$ cd /home/learner/lab/conversions
 $ cargo new parsing
     Creating binary (application) `parsing` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -704,7 +704,7 @@ prompt: |
   The starter compiles, but casts with `as`, so 256 becomes 0 and 300 becomes 44, and `parse_u8` panics on text it cannot parse.
 
   Useful here: `u8::try_from` with a `match` on its `Result`; the integer method `clamp(min, max)`, after which a cast to `u8` cannot change the value; and `trim`. `Result` also has a method, `ok()`, that turns `Ok(v)` into `Some(v)` and an `Err` into `None`.
-file: /root/lab/conversions/bytes/src/lib.rs
+file: /home/learner/lab/conversions/bytes/src/lib.rs
 lang: rust
 starter: |
   /// `value` as a `u8`, or `None` when it is below 0 or above 255.
@@ -723,11 +723,11 @@ starter: |
   }
 before: |
   @include shared/lib.sh
-  lib /root/lab/conversions/bytes
+  lib /home/learner/lab/conversions/bytes
 checks:
   - name: to_u8 converts 0 to 255, and is None outside that range
     run: |
-      sy-test /root/lab/conversions/bytes <<'RS'
+      sy-test /home/learner/lab/conversions/bytes <<'RS'
       use bytes::to_u8;
       #[test]
       fn in_range() { assert_eq!(to_u8(0), Some(0)); assert_eq!(to_u8(200), Some(200)); assert_eq!(to_u8(255), Some(255)); }
@@ -737,7 +737,7 @@ checks:
     expect: ok
   - name: clamp_u8 keeps 0 to 255, and clamps the rest to 0 or 255
     run: |
-      sy-test /root/lab/conversions/bytes <<'RS'
+      sy-test /home/learner/lab/conversions/bytes <<'RS'
       use bytes::clamp_u8;
       #[test]
       fn in_range() { assert_eq!(clamp_u8(0), 0); assert_eq!(clamp_u8(77), 77); assert_eq!(clamp_u8(255), 255); }
@@ -747,7 +747,7 @@ checks:
     expect: ok
   - name: parse_u8 reads a number with spaces around it, and is None for anything else
     run: |
-      sy-test /root/lab/conversions/bytes <<'RS'
+      sy-test /home/learner/lab/conversions/bytes <<'RS'
       use bytes::parse_u8;
       #[test]
       fn parses() { assert_eq!(parse_u8("42"), Some(42)); assert_eq!(parse_u8(" 7\n"), Some(7)); assert_eq!(parse_u8("255"), Some(255)); }
@@ -788,7 +788,7 @@ prompt: |
   - `to_celsius` converts `fahrenheit` to degrees Celsius, (F − 32) × 5 ÷ 9, rounded to the nearest whole degree, so 100 °F is 38 °C (37.78 rounded). It must work for every `i32`, the largest and the smallest included.
 
   The starter panics with "attempt to add with overflow" in `average`, and its integer division in `to_celsius` rounds toward zero.
-file: /root/lab/conversions/widen/src/lib.rs
+file: /home/learner/lab/conversions/widen/src/lib.rs
 lang: rust
 starter: |
   /// The average of `a` and `b`, rounded down.
@@ -802,11 +802,11 @@ starter: |
   }
 before: |
   @include shared/lib.sh
-  lib /root/lab/conversions/widen
+  lib /home/learner/lab/conversions/widen
 checks:
   - name: average rounds down, and works for the largest u32 values
     run: |
-      sy-test /root/lab/conversions/widen <<'RS'
+      sy-test /home/learner/lab/conversions/widen <<'RS'
       use widen::average;
       #[test]
       fn small() { assert_eq!(average(10, 20), 15); assert_eq!(average(1, 2), 1); assert_eq!(average(0, 0), 0); }
@@ -816,7 +816,7 @@ checks:
     expect: ok
   - name: to_celsius converts and rounds to the nearest degree
     run: |
-      sy-test /root/lab/conversions/widen <<'RS'
+      sy-test /home/learner/lab/conversions/widen <<'RS'
       use widen::to_celsius;
       #[test]
       fn exact() { assert_eq!(to_celsius(212), 100); assert_eq!(to_celsius(32), 0); assert_eq!(to_celsius(-40), -40); assert_eq!(to_celsius(50), 10); }
@@ -826,7 +826,7 @@ checks:
     expect: ok
   - name: to_celsius works for the largest and smallest i32
     run: |
-      sy-test /root/lab/conversions/widen <<'RS'
+      sy-test /home/learner/lab/conversions/widen <<'RS'
       use widen::to_celsius;
       #[test]
       fn extremes() { assert_eq!(to_celsius(i32::MAX), 1_193_046_453); assert_eq!(to_celsius(i32::MIN), -1_193_046_489); }

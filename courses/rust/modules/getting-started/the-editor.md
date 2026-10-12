@@ -45,14 +45,14 @@ $ nvim --version | head -n 1
 NVIM v0.12.6
 ```
 
-Neovim runs in a terminal. The sandbox panel has two tabs, **Terminal** and **Editor**, and the Editor tab is a second terminal that runs `nvim` for you. A task whose work is in a project has an **Open in the editor** button, which opens Neovim on the task's folder. Neovim's whole setup is one commented file, `/root/.config/nvim/init.lua`: read it once you know your way around.
+Neovim runs in a terminal. The sandbox panel has two tabs, **Terminal** and **Editor**, and the Editor tab is a second terminal that runs `nvim` for you. A task whose work is in a project has an **Open in the editor** button, which opens Neovim on the task's folder. Neovim's whole setup is one commented file, `~/.config/nvim/init.lua`: read it once you know your way around.
 
 ## The project for this lesson
 
 Make a small package to work on, with one mistake in `main.rs` and a `shapes.rs` laid out badly on purpose:
 
 ```sh runnable
-cd /root/lab
+cd /home/learner/lab
 cargo new editor_tour
 cd editor_tour
 cat > src/main.rs <<'EOF'
@@ -81,19 +81,19 @@ cargo generate-lockfile
 
 ## The explorer
 
-Open the **Editor** tab. Neovim starts in `/root/lab` and, given no file to open, shows the folder in its file explorer:
+Open the **Editor** tab. Neovim starts in `~/lab` and, given no file to open, shows the folder in its file explorer:
 
 ```text
 ╭ ~/lab ───────────────────────────────────────────╮
 │D editor_tour                                     │
 ╰──────────────────────────────────────────────────╯
 …
- N  minifiles://2//root/lab                                  minifiles  1|1│ 7|17
+ N  minifiles://2//home/learner/lab                                  minifiles  1|1│ 7|17
 ```
 
-The explorer lists one folder per column: the top border names it (`~` is your home folder, `/root`), and each line is an entry with a letter for its kind. `D` is a folder. Yours lists the packages from the earlier lessons too. The bottom line is the **status line**, which the next section reads in full.
+The explorer lists one folder per column: the top border names it (`~` is your home folder, `/home/learner`), and each line is an entry with a letter for its kind. `D` is a folder. Yours lists the packages from the earlier lessons too. The bottom line is the **status line**, which the next section reads in full.
 
-Press **Open in the editor** on any of the practice tasks at the end of this lesson, and Neovim starts again in `/root/lab/editor_tour`:
+Press **Open in the editor** on any of the practice tasks at the end of this lesson, and Neovim starts again in `~/lab/editor_tour`:
 
 ```text
 ╭ ~/lab/editor_tour ───────────────────────────────╮
@@ -104,7 +104,7 @@ Press **Open in the editor** on any of the practice tasks at the end of this les
 │T Cargo.toml                                      │
 ╰──────────────────────────────────────────────────╯
 …
- N  minifiles://2//root/lab/editor_tour                      minifiles  1|5│ 7|10
+ N  minifiles://2//home/learner/lab/editor_tour                      minifiles  1|5│ 7|10
 ```
 
 The letters say what each entry is: `R` a Rust file, `T` a TOML file (`Cargo.lock` is TOML too), and a few names have their own, such as `S` for `src`, `.` for `.git` and `G` for `.gitignore`. Press `j` to go down to `src`, and `l` to go into it:
@@ -118,7 +118,7 @@ The letters say what each entry is: `R` a Rust file, `T` a TOML file (`Cargo.loc
 │T Cargo.toml   │
 ╰───────────────╯
 …
- N  minifiles://4//root/lab/editor_tour/src                  minifiles  1|2│ 7|13
+ N  minifiles://4//home/learner/lab/editor_tour/src                  minifiles  1|2│ 7|13
 ```
 
 `src` opens in a second column, and the first shrinks to make room. These keys work in the explorer:
@@ -648,33 +648,33 @@ placeholder: ":…"
 
 ## Practice
 
-Each task has an **Open in the editor** button, which opens Neovim on `/root/lab/editor_tour`.
+Each task has an **Open in the editor** button, which opens Neovim on `~/lab/editor_tour`.
 
 ```task
 id: rename-calc
 title: Rename a function
 goal: |
-  In `/root/lab/editor_tour`, rename the function `calc` in `src/shapes.rs` to `area` with rust-analyzer's rename, so that its call in `src/main.rs` changes with it.
+  In `~/lab/editor_tour`, rename the function `calc` in `src/shapes.rs` to `area` with rust-analyzer's rename, so that its call in `src/main.rs` changes with it.
 hints:
   - "Put the cursor on `calc` and press `grn`."
   - "`Ctrl-U` clears the old name in the prompt; type `area` and press `Enter`."
-folder: /root/lab/editor_tour
+folder: /home/learner/lab/editor_tour
 setup: |
   @include shared/editor-tour.sh
 checks:
   - name: No calc is left in the code
-    run: grep -rlw calc /root/lab/editor_tour/src 2>&1 || echo none
+    run: grep -rlw calc /home/learner/lab/editor_tour/src 2>&1 || echo none
     expect: none
   - name: shapes.rs defines area
-    run: grep -c 'pub fn area' /root/lab/editor_tour/src/shapes.rs
+    run: grep -c 'pub fn area' /home/learner/lab/editor_tour/src/shapes.rs
     expect: "1"
   - name: main.rs calls shapes::area
-    run: grep -c 'shapes::area(' /root/lab/editor_tour/src/main.rs
+    run: grep -c 'shapes::area(' /home/learner/lab/editor_tour/src/main.rs
     expect: "1"
 solution: |
   # In the editor: the cursor on calc, grn, Ctrl-U, area, Enter.
   # The same change from the terminal:
-  cd /root/lab/editor_tour
+  cd /home/learner/lab/editor_tour
   sed -i 's/\bcalc\b/area/' src/shapes.rs src/main.rs
 ```
 
@@ -682,26 +682,26 @@ solution: |
 id: make-visits-mutable
 title: Fix the error with a code action
 goal: |
-  `/root/lab/editor_tour` does not build: `visits` is assigned twice but is not mutable. Fix it with the code action rust-analyzer offers, so that the program prints both of its lines.
+  `~/lab/editor_tour` does not build: `visits` is assigned twice but is not mutable. Fix it with the code action rust-analyzer offers, so that the program prints both of its lines.
 hints:
   - "The fix is offered on line 9, where `visits` is declared: put the cursor on it and press `gra`."
   - "Type `mut` to narrow the list, then press `Enter`."
-folder: /root/lab/editor_tour
+folder: /home/learner/lab/editor_tour
 setup: |
   @include shared/editor-tour.sh
 checks:
   - name: visits is declared mutable
-    run: grep -c 'let mut visits' /root/lab/editor_tour/src/main.rs
+    run: grep -c 'let mut visits' /home/learner/lab/editor_tour/src/main.rs
     expect: "1"
   - name: The program builds and prints both lines
-    run: sy-run /root/lab/editor_tour
+    run: sy-run /home/learner/lab/editor_tour
     expect: |
       The area is 1500 square pixels.
       Visits: 1
 solution: |
   # In the editor: the cursor on visits in line 9, gra, mut, Enter.
   # The same change from the terminal:
-  cd /root/lab/editor_tour
+  cd /home/learner/lab/editor_tour
   sed -i 's/let visits/let mut visits/' src/main.rs
   cargo run
 ```
@@ -710,27 +710,27 @@ solution: |
 id: format-shapes
 title: Format on save
 goal: |
-  Format the code in `/root/lab/editor_tour` the way rustfmt does: open `src/shapes.rs` in the editor and save it with `:w`.
+  Format the code in `~/lab/editor_tour` the way rustfmt does: open `src/shapes.rs` in the editor and save it with `:w`.
 hints:
   - "`<Space>f`, then type `shapes` and press `Enter`, opens the file."
   - "`:w` and `Enter` formats and saves; the file's last line becomes a lone `}`."
-folder: /root/lab/editor_tour
+folder: /home/learner/lab/editor_tour
 setup: |
   @include shared/editor-tour.sh
 checks:
   - name: The function in shapes.rs is laid out as rustfmt does it
     run: |
-      grep -c -E '^pub fn (calc|area)\(w: u32, h: u32\) -> u32 \{$' /root/lab/editor_tour/src/shapes.rs
+      grep -c -E '^pub fn (calc|area)\(w: u32, h: u32\) -> u32 \{$' /home/learner/lab/editor_tour/src/shapes.rs
     expect: "1"
   - name: cargo fmt --check finds nothing to change in the package
     run: |
-      cd /root/lab/editor_tour 2>/dev/null || { echo "no /root/lab/editor_tour"; exit 0; }
+      cd /home/learner/lab/editor_tour 2>/dev/null || { echo "no /home/learner/lab/editor_tour"; exit 0; }
       export RUSTUP_AUTO_INSTALL=0
       cargo fmt --check >/dev/null 2>&1 && echo formatted || cargo fmt --check 2>&1 | head -n 8
     expect: formatted
 solution: |
   # In the editor: open src/shapes.rs, then :w and Enter.
   # The same from the terminal, for every file in the package:
-  cd /root/lab/editor_tour
+  cd /home/learner/lab/editor_tour
   cargo fmt
 ```

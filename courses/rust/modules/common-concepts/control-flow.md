@@ -26,10 +26,10 @@ resources:
 
 ## `if` expressions
 
-"An `if` expression allows you to branch your code depending on conditions." This lesson's packages are under `/root/lab/flow`, starting with the Book's `branches`:
+"An `if` expression allows you to branch your code depending on conditions." This lesson's packages are under `~/lab/flow`, starting with the Book's `branches`:
 
 ```console runnable
-$ cd /root/lab/flow
+$ cd /home/learner/lab/flow
 $ cargo new branches
     Creating binary (application) `branches` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -66,7 +66,7 @@ fn main() {
     }
 }
 $ cargo build
-   Compiling branches v0.1.0 (/root/lab/flow/branches)
+   Compiling branches v0.1.0 (/home/learner/lab/flow/branches)
 error[E0308]: mismatched types
  --> src/main.rs:4:8
   |
@@ -130,7 +130,7 @@ fn main() {
     println!("The value of number is: {number}");
 }
 $ cargo build
-   Compiling branches v0.1.0 (/root/lab/flow/branches)
+   Compiling branches v0.1.0 (/home/learner/lab/flow/branches)
 error[E0308]: `if` and `else` have incompatible types
  --> src/main.rs:4:44
   |
@@ -155,7 +155,7 @@ fn main() {
     println!("The value of number is: {number}");
 }
 $ cargo build
-   Compiling branches v0.1.0 (/root/lab/flow/branches)
+   Compiling branches v0.1.0 (/home/learner/lab/flow/branches)
 error[E0317]: `if` may be missing an `else` clause
  --> src/main.rs:4:18
   |
@@ -188,7 +188,7 @@ error: could not compile `branches` (bin "branches") due to 1 previous error
 "The `loop` keyword tells Rust to execute a block of code over and over again either forever or until you explicitly tell it to stop."
 
 ```console runnable
-$ cd /root/lab/flow
+$ cd /home/learner/lab/flow
 $ cargo new loops
     Creating binary (application) `loops` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -287,7 +287,7 @@ fn main() {
     println!("{count}");
 }
 $ cargo build
-   Compiling loops v0.1.0 (/root/lab/flow/loops)
+   Compiling loops v0.1.0 (/home/learner/lab/flow/loops)
 error[E0426]: use of undeclared label `'outr`
  --> src/main.rs:6:19
   |
@@ -506,7 +506,7 @@ fn main() {
     println!("{found:?}");
 }
 $ cargo build
-   Compiling loops v0.1.0 (/root/lab/flow/loops)
+   Compiling loops v0.1.0 (/home/learner/lab/flow/loops)
 error[E0571]: `break` with value from a `while` loop
  --> src/main.rs:6:13
   |
@@ -680,22 +680,22 @@ explain: "`a..b` runs from `a` up to, but not including, `b`; `a..=b` includes `
 
 ## Practice
 
-The tasks' **Prepare the sandbox for this task** button makes their packages in `/root/lab/flow`, if they are not there: `parity`, `countdown` and `readings`.
+The tasks' **Prepare the sandbox for this task** button makes their packages in `~/lab/flow`, if they are not there: `parity`, `countdown` and `readings`.
 
 ```task
 id: fix-parity
 title: Odd or even
 goal: |
-  `/root/lab/flow/parity` should say whether each number from 1 to 6 is odd or even, but it does not build. Fix its condition so that it prints `1 is odd`, `2 is even`, and so on to `6 is even`, with no warnings.
+  `~/lab/flow/parity` should say whether each number from 1 to 6 is odd or even, but it does not build. Fix its condition so that it prints `1 is odd`, `2 is even`, and so on to `6 is even`, with no warnings.
 hints:
   - "An `if` condition must be a `bool`, and `number % 2` is a number."
   - "The remainder of an odd number divided by 2 is 1."
-folder: /root/lab/flow/parity
+folder: /home/learner/lab/flow/parity
 setup: |
   @include shared/flow.sh
 checks:
   - name: The program prints odd and even for 1 to 6
-    run: sy-run /root/lab/flow/parity
+    run: sy-run /home/learner/lab/flow/parity
     expect: |-
       1 is odd
       2 is even
@@ -706,10 +706,10 @@ checks:
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/flow/parity
+      warns /home/learner/lab/flow/parity
     expect: no warnings
 solution: |
-  cd /root/lab/flow/parity
+  cd /home/learner/lab/flow/parity
   sed -i 's/if number % 2 {/if number % 2 == 1 {/' src/main.rs
   cargo run
 ```
@@ -718,16 +718,16 @@ solution: |
 id: countdown-for
 title: A countdown with for
 goal: |
-  `/root/lab/flow/countdown` counts down from 5 with a `while` loop and a `mut` variable. Rewrite it with a `for` loop over a range, with no `while` and no `mut` left, so that it still prints `5!`, `4!`, `3!`, `2!` and `1!` on their own lines, then `LIFTOFF!!!`, with no warnings.
+  `~/lab/flow/countdown` counts down from 5 with a `while` loop and a `mut` variable. Rewrite it with a `for` loop over a range, with no `while` and no `mut` left, so that it still prints `5!`, `4!`, `3!`, `2!` and `1!` on their own lines, then `LIFTOFF!!!`, with no warnings.
 hints:
   - "A range counts up and stops before its end: `1..6`, or `1..=5`."
   - "`rev()` turns a range around: `(1..=5).rev()`."
-folder: /root/lab/flow/countdown
+folder: /home/learner/lab/flow/countdown
 setup: |
   @include shared/flow.sh
 checks:
   - name: The program counts down from 5 and prints LIFTOFF!!!
-    run: sy-run /root/lab/flow/countdown
+    run: sy-run /home/learner/lab/flow/countdown
     expect: |-
       5!
       4!
@@ -737,18 +737,18 @@ checks:
       LIFTOFF!!!
   - name: src/main.rs has a for loop, and no while or mut
     run: |
-      grep -c -E '^[[:space:]]*for ' /root/lab/flow/countdown/src/main.rs
-      grep -c -w -E 'while|mut' /root/lab/flow/countdown/src/main.rs
+      grep -c -E '^[[:space:]]*for ' /home/learner/lab/flow/countdown/src/main.rs
+      grep -c -w -E 'while|mut' /home/learner/lab/flow/countdown/src/main.rs
     expect: |-
       1
       0
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/flow/countdown
+      warns /home/learner/lab/flow/countdown
     expect: no warnings
 solution: |
-  cd /root/lab/flow/countdown
+  cd /home/learner/lab/flow/countdown
   cat > src/main.rs <<'RS'
   fn main() {
       for number in (1..=5).rev() {
@@ -764,26 +764,26 @@ solution: |
 id: stop-at-bad-reading
 title: Stop at the first bad reading
 goal: |
-  `/root/lab/flow/readings` adds up a sensor's hourly readings, day by day, and should stop at the first negative reading, a sensor failure. It reports the failure, but then goes on adding the following days. Make it stop adding entirely at the first bad reading, so that it prints `bad reading on day 1, hour 1` and then `total before the bad reading: 52`, with no warnings.
+  `~/lab/flow/readings` adds up a sensor's hourly readings, day by day, and should stop at the first negative reading, a sensor failure. It reports the failure, but then goes on adding the following days. Make it stop adding entirely at the first bad reading, so that it prints `bad reading on day 1, hour 1` and then `total before the bad reading: 52`, with no warnings.
 hints:
   - "A plain `break` leaves only the loop it is in, the inner one."
   - "Give the outer loop a label, `'days: for …`, and leave it with `break 'days;`."
-folder: /root/lab/flow/readings
+folder: /home/learner/lab/flow/readings
 setup: |
   @include shared/flow.sh
 checks:
   - name: The program stops at the bad reading with a total of 52
-    run: sy-run /root/lab/flow/readings
+    run: sy-run /home/learner/lab/flow/readings
     expect: |-
       bad reading on day 1, hour 1
       total before the bad reading: 52
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/flow/readings
+      warns /home/learner/lab/flow/readings
     expect: no warnings
 solution: |
-  cd /root/lab/flow/readings
+  cd /home/learner/lab/flow/readings
   sed -i "s/    for (day, hours)/    'days: for (day, hours)/; s/break;/break 'days;/" src/main.rs
   cargo run
 ```
@@ -798,7 +798,7 @@ prompt: |
   - `checked_fib(n)` returns `Some` with the `n`th Fibonacci number, or `None` when it does not fit in a `u64`, from `n` = 94 on. It must never panic.
 
   The tests call `fib(93)`, which a function that calls itself twice for each number, `fib(n - 1) + fib(n - 2)`, would take far longer than the tests wait to compute; a loop computes it in 93 steps.
-file: /root/lab/flow/fib/src/lib.rs
+file: /home/learner/lab/flow/fib/src/lib.rs
 lang: rust
 starter: |
   /// The `n`th Fibonacci number, for `n` from 0 to 93.
@@ -812,11 +812,11 @@ starter: |
   }
 before: |
   @include shared/lib.sh
-  lib /root/lab/flow/fib
+  lib /home/learner/lab/flow/fib
 checks:
   - name: fib gives the first numbers right
     run: |
-      sy-test /root/lab/flow/fib <<'RS'
+      sy-test /home/learner/lab/flow/fib <<'RS'
       use fib::fib;
       #[test]
       fn first() { assert_eq!(fib(0), 0); assert_eq!(fib(1), 1); assert_eq!(fib(2), 1); assert_eq!(fib(3), 2); assert_eq!(fib(10), 55); }
@@ -824,7 +824,7 @@ checks:
     expect: ok
   - name: fib gives large numbers right, up to fib(93)
     run: |
-      sy-test /root/lab/flow/fib <<'RS'
+      sy-test /home/learner/lab/flow/fib <<'RS'
       use fib::fib;
       #[test]
       fn large() { assert_eq!(fib(50), 12_586_269_025); assert_eq!(fib(93), 12_200_160_415_121_876_738); }
@@ -832,7 +832,7 @@ checks:
     expect: ok
   - name: checked_fib is Some up to 93 and None from 94
     run: |
-      sy-test /root/lab/flow/fib <<'RS'
+      sy-test /home/learner/lab/flow/fib <<'RS'
       use fib::checked_fib;
       #[test]
       fn fits() { assert_eq!(checked_fib(0), Some(0)); assert_eq!(checked_fib(10), Some(55)); assert_eq!(checked_fib(93), Some(12_200_160_415_121_876_738)); }

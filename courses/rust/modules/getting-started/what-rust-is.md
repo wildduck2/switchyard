@@ -46,10 +46,10 @@ The rest of this lesson makes that concrete: one program built with nothing but 
 
 ## Hello, world with rustc alone
 
-Every lesson in this course works in `/root/lab`, a folder the sandbox empties when you reset it. Make a folder for the program and write the Book's Listing 1-1 into `main.rs`:
+Every lesson in this course works in `~/lab`, a folder the sandbox empties when you reset it. Make a folder for the program and write the Book's Listing 1-1 into `main.rs`:
 
 ```sh runnable
-mkdir -p /root/lab/hello && cd /root/lab/hello
+mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
 cat > main.rs <<'EOF'
 fn main() {
     println!("Hello, world!");
@@ -178,15 +178,15 @@ rustc is one tool of several. The sandbox has all of them, installed the way you
 
 ```console runnable
 $ which rustc cargo rustup
-/root/.cargo/bin/rustc
-/root/.cargo/bin/cargo
-/root/.cargo/bin/rustup
+/home/learner/.cargo/bin/rustc
+/home/learner/.cargo/bin/cargo
+/home/learner/.cargo/bin/rustup
 ```
 
-All three are in `~/.cargo/bin`, the folder rustup adds to your `PATH` (`~` is your home folder, `/root` in the sandbox).
+All three are in `~/.cargo/bin`, the folder rustup adds to your `PATH` (`~` is your home folder, `/home/learner` in the sandbox).
 
 ```console runnable
-$ ls -li /root/.cargo/bin
+$ ls -li /home/learner/.cargo/bin
 total 43652
 449380 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo -> rustup
 449381 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo-clippy -> rustup
@@ -217,9 +217,9 @@ total 43652
 
 ```console runnable
 $ rustup which rustc
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/rustc
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/rustc
 $ rustc --print sysroot
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
 ```
 
 - **`rustup which rustc`** prints the real compiler the proxy runs, inside a toolchain folder named after its version and host.
@@ -273,19 +273,19 @@ Here is the standard library, compiled ahead of time:
 - The hex after each name keeps different builds of the same library apart.
 
 ```console runnable
-$ du -sh /root/.rustup /root/.cargo
-1.7G	/root/.rustup
-805M	/root/.cargo
-$ du -sh /root/.rustup/toolchains/*
-1.1G	/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
-599M	/root/.rustup/toolchains/nightly-aarch64-unknown-linux-gnu
+$ du -sh /home/learner/.rustup /home/learner/.cargo
+1.7G	/home/learner/.rustup
+805M	/home/learner/.cargo
+$ du -sh /home/learner/.rustup/toolchains/*
+1.1G	/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
+599M	/home/learner/.rustup/toolchains/nightly-aarch64-unknown-linux-gnu
 ```
 
 `du -sh` adds up the size of each folder. The toolchains take 1.7 GB: 1.1 GB for 1.99.0 and 599 MB for a nightly toolchain the course uses for two tools. `~/.cargo` holds the proxies, the installed programs and the crates the course's projects use, downloaded ahead of time.
 
 ```quiz
 id: proxies
-question: What is `/root/.cargo/bin/cargo`?
+question: What is `~/.cargo/bin/cargo`?
 options:
   - text: A link to rustup, which picks a toolchain and runs that toolchain's real cargo
     correct: true
@@ -311,7 +311,7 @@ Most languages that keep memory safe do it with a **garbage collector**, which f
 ### Refused at compile time: a dangling reference
 
 ```sh runnable
-mkdir -p /root/lab/safe1 && cd /root/lab/safe1
+mkdir -p /home/learner/lab/safe1 && cd /home/learner/lab/safe1
 cat > main.rs <<'EOF'
 fn main() {
     let r;
@@ -353,7 +353,7 @@ Lesson 5 reads messages like this one part by part. For now, follow the labels d
 Some mistakes depend on values the compiler cannot know. Rust checks those while the program runs:
 
 ```sh runnable
-mkdir -p /root/lab/safe2 && cd /root/lab/safe2
+mkdir -p /home/learner/lab/safe2 && cd /home/learner/lab/safe2
 cat > main.rs <<'EOF'
 fn main() {
     let v = vec![10, 20, 30];
@@ -445,19 +445,19 @@ explain: 101 marks a panic. 139 is what a shell reports for a C program killed b
 id: hello-rustc
 title: Hello, world with the compiler alone
 goal: |
-  In `/root/lab/hello`, write `main.rs` with the Book's hello world, compile it with `rustc` (no Cargo), and run it.
+  In `~/lab/hello`, write `main.rs` with the Book's hello world, compile it with `rustc` (no Cargo), and run it.
 hints:
   - "The heredoc at the start of the lesson writes the file: `cat > main.rs <<'EOF'`, the three lines, then `EOF`."
   - "`rustc main.rs` writes the program `main` next to the source; `./main` runs it."
 checks:
-  - name: /root/lab/hello/main prints Hello, world!
-    run: cd /root/lab/hello 2>/dev/null && ./main
+  - name: ~/lab/hello/main prints Hello, world!
+    run: cd /home/learner/lab/hello 2>/dev/null && ./main
     expect: Hello, world!
   - name: It was built without Cargo
-    run: test -f /root/lab/hello/main.rs && ! test -e /root/lab/hello/Cargo.toml && echo rustc
+    run: test -f /home/learner/lab/hello/main.rs && ! test -e /home/learner/lab/hello/Cargo.toml && echo rustc
     expect: rustc
 solution: |
-  mkdir -p /root/lab/hello && cd /root/lab/hello
+  mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
   printf 'fn main() {\n    println!("Hello, world!");\n}\n' > main.rs
   rustc main.rs
   ./main
@@ -467,7 +467,7 @@ solution: |
 id: two-lines
 title: A program named after its file
 goal: |
-  In `/root/lab/hello`, write a second program, `greet.rs`, that prints these two lines:
+  In `~/lab/hello`, write a second program, `greet.rs`, that prints these two lines:
 
   ```
   Hello, Ferris!
@@ -479,13 +479,13 @@ hints:
   - "One `println!` per line."
   - "rustc names the program after the source file: `greet.rs` becomes `greet`."
 checks:
-  - name: /root/lab/hello/greet prints the two lines
-    run: cd /root/lab/hello 2>/dev/null && ./greet
+  - name: ~/lab/hello/greet prints the two lines
+    run: cd /home/learner/lab/hello 2>/dev/null && ./greet
     expect: |-
       Hello, Ferris!
       Rust compiles ahead of time.
 solution: |
-  mkdir -p /root/lab/hello && cd /root/lab/hello
+  mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
   printf 'fn main() {\n    println!("Hello, Ferris!");\n    println!("Rust compiles ahead of time.");\n}\n' > greet.rs
   rustc greet.rs
   ./greet
@@ -495,25 +495,25 @@ solution: |
 id: small-binary
 title: Optimized and stripped
 goal: |
-  From `/root/lab/hello/main.rs`, build an optimized program named `hello-small` in the same folder, then strip it in place, so it is a fraction of the 4.6 MB `main`.
+  From `~/lab/hello/main.rs`, build an optimized program named `hello-small` in the same folder, then strip it in place, so it is a fraction of the 4.6 MB `main`.
 hints:
   - "`rustc -O main.rs -o hello-small` optimizes and names the output."
   - "`strip hello-small` with no `-o` strips the file in place. `file hello-small` then says `stripped`."
 setup: |
-  mkdir -p /root/lab/hello && cd /root/lab/hello
+  mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
   [ -f main.rs ] || printf 'fn main() {\n    println!("Hello, world!");\n}\n' > main.rs
 checks:
   - name: hello-small runs and prints Hello, world!
-    run: cd /root/lab/hello 2>/dev/null && ./hello-small
+    run: cd /home/learner/lab/hello 2>/dev/null && ./hello-small
     expect: Hello, world!
   - name: It is stripped
-    run: file -b /root/lab/hello/hello-small 2>/dev/null | grep -o -E '(not )?stripped'
+    run: file -b /home/learner/lab/hello/hello-small 2>/dev/null | grep -o -E '(not )?stripped'
     expect: stripped
   - name: It is under 1 MB
-    run: test "$(stat -c %s /root/lab/hello/hello-small 2>/dev/null || echo 99999999)" -lt 1000000 && echo small
+    run: test "$(stat -c %s /home/learner/lab/hello/hello-small 2>/dev/null || echo 99999999)" -lt 1000000 && echo small
     expect: small
 solution: |
-  cd /root/lab/hello
+  cd /home/learner/lab/hello
   rustc -O main.rs -o hello-small
   strip hello-small
   ls -l hello-small
@@ -524,22 +524,22 @@ solution: |
 id: panic-code
 title: Record a panic's exit code
 goal: |
-  `/root/lab/panic/main.rs` indexes past the end of a vector. Compile it, run it, and write the exit code the run ended with into `/root/lab/panic/code.txt`, the number alone.
+  `~/lab/panic/main.rs` indexes past the end of a vector. Compile it, run it, and write the exit code the run ended with into `~/lab/panic/code.txt`, the number alone.
 hints:
   - "`$?` holds the exit code of the last command; `echo $? > code.txt` right after `./main` saves it."
   - "Any command in between, even `echo`, changes `$?`."
 setup: |
-  mkdir -p /root/lab/panic && cd /root/lab/panic
+  mkdir -p /home/learner/lab/panic && cd /home/learner/lab/panic
   [ -f main.rs ] || printf 'fn main() {\n    let v = vec![1, 2, 3];\n    let i = v.len();\n    println!("{}", v[i]);\n}\n' > main.rs
 checks:
   - name: The program panics when run
-    run: cd /root/lab/panic 2>/dev/null && test -x main && { ./main >/dev/null 2>&1; echo $?; }
+    run: cd /home/learner/lab/panic 2>/dev/null && test -x main && { ./main >/dev/null 2>&1; echo $?; }
     expect: "101"
   - name: code.txt holds the exit code
-    run: cat /root/lab/panic/code.txt
+    run: cat /home/learner/lab/panic/code.txt
     expect: "101"
 solution: |
-  cd /root/lab/panic
+  cd /home/learner/lab/panic
   rustc main.rs
   ./main; echo $? > code.txt
   cat code.txt

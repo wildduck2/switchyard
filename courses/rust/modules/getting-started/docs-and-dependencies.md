@@ -48,10 +48,10 @@ resources:
 
 In the guessing game you added `rand` by typing a line under `[dependencies]`, as the Book does. `cargo add` writes that line for you, after asking crates.io's index which versions of the crate exist and what features it has, and `cargo remove` takes it out again. This lesson tries both on a new package, `crates_tour`, with two crates: **serde**, a framework for turning Rust values into data formats and back, and **serde_json**, which does it for JSON. Then it builds the documentation of every crate the package uses with `cargo doc`, and installs std's own documentation to read offline with `rustup doc`.
 
-The practice tasks at the end follow the same steps, and the first three work in `/root/lab/crates_tour`: their **Open in the editor** opens Neovim there.
+The practice tasks at the end follow the same steps, and the first three work in `~/lab/crates_tour`: their **Open in the editor** opens Neovim there.
 
 ```console runnable
-$ cd /root/lab
+$ cd /home/learner/lab
 $ cargo new crates_tour
     Creating binary (application) `crates_tour` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -160,7 +160,7 @@ $ cargo run
    Compiling serde_json v1.0.153
    Compiling memchr v2.8.3
    Compiling itoa v1.0.18
-   Compiling crates_tour v0.1.0 (/root/lab/crates_tour)
+   Compiling crates_tour v0.1.0 (/home/learner/lab/crates_tour)
 error: cannot find derive macro `Serialize` in this scope
    --> src/main.rs:3:10
     |
@@ -168,7 +168,7 @@ error: cannot find derive macro `Serialize` in this scope
     |          ^^^^^^^^^
     |
 note: `Serialize` is a trait, not a derive macro
-   --> /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_core-1.0.229/src/ser/mod.rs:234:1
+   --> /home/learner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_core-1.0.229/src/ser/mod.rs:234:1
     |
 234 | pub trait Serialize {
     | ^^^^^^^^^^^^^^^^^^^
@@ -241,7 +241,7 @@ $ cargo run
    Compiling serde v1.0.229
    Compiling syn v3.0.7
    Compiling serde_derive v1.0.229
-   Compiling crates_tour v0.1.0 (/root/lab/crates_tour)
+   Compiling crates_tour v0.1.0 (/home/learner/lab/crates_tour)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.74s
      Running `target/debug/crates_tour`
 {"title":"Docs and dependencies","minutes":45}
@@ -252,7 +252,7 @@ Five crates compile that did not before. `serde_derive` is a **procedural macro*
 
 ```console runnable
 $ cargo tree
-crates_tour v0.1.0 (/root/lab/crates_tour)
+crates_tour v0.1.0 (/home/learner/lab/crates_tour)
 ├── serde v1.0.229
 │   ├── serde_core v1.0.229
 │   └── serde_derive v1.0.229 (proc-macro)
@@ -324,7 +324,7 @@ rand = "0.8"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.153"
 $ cargo tree --depth 1
-crates_tour v0.1.0 (/root/lab/crates_tour)
+crates_tour v0.1.0 (/home/learner/lab/crates_tour)
 ├── rand v0.8.8
 ├── serde v1.0.229
 └── serde_json v1.0.153
@@ -547,9 +547,9 @@ $ cargo doc
  Documenting serde_json v1.0.153
     Checking serde_json v1.0.153
     Checking serde v1.0.229
- Documenting crates_tour v0.1.0 (/root/lab/crates_tour)
+ Documenting crates_tour v0.1.0 (/home/learner/lab/crates_tour)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.21s
-   Generated /root/lab/crates_tour/target/doc/crates_tour/index.html
+   Generated /home/learner/lab/crates_tour/target/doc/crates_tour/index.html
 ```
 
 `cargo doc` runs rustdoc on every crate the package uses, then on the package. Each dependency gets two lines: `Checking`, which compiles it as `cargo check` does, because documenting a crate needs what the compiler knows about the crates it uses, and `Documenting`, which writes its pages. The order of the lines changes from run to run: Cargo does several at once. `Generated` names the package's first page.
@@ -597,7 +597,7 @@ A page per item, named `<kind>.<name>.html`: `struct.Lesson.html`, `fn.main.html
 ```console runnable
 $ cargo doc --open
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
-     Opening /root/lab/crates_tour/target/doc/crates_tour/index.html
+     Opening /home/learner/lab/crates_tour/target/doc/crates_tour/index.html
 ```
 
 `--open` builds, then opens the first page in a browser, but the sandbox has no browser, so nothing opens. The Cargo book: "This will use your default browser unless you define another one in the `BROWSER` environment variable or use the `doc.browser` configuration option." With `BROWSER=echo`, the browser is `echo`, which prints the path it is given:
@@ -605,8 +605,8 @@ $ cargo doc --open
 ```console runnable
 $ BROWSER=echo cargo doc --open
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
-     Opening /root/lab/crates_tour/target/doc/crates_tour/index.html
-/root/lab/crates_tour/target/doc/crates_tour/index.html
+     Opening /home/learner/lab/crates_tour/target/doc/crates_tour/index.html
+/home/learner/lab/crates_tour/target/doc/crates_tour/index.html
 ```
 
 To read the pages in your own browser, serve `target/doc` over HTTP on a port the sandbox publishes. The Sandbox page lists them under **Ports on localhost**: 8080 to 8089, each one passed to the same port in the sandbox. Python's built-in server will do, run in the package's folder:
@@ -649,9 +649,9 @@ The Cargo book: "Documentation generation is cumulative: existing doc files in t
 $ cargo clean --doc
      Removed 1228 files, 40.7MiB total
 $ cargo doc --no-deps
- Documenting crates_tour v0.1.0 (/root/lab/crates_tour)
+ Documenting crates_tour v0.1.0 (/home/learner/lab/crates_tour)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
-   Generated /root/lab/crates_tour/target/doc/crates_tour/index.html
+   Generated /home/learner/lab/crates_tour/target/doc/crates_tour/index.html
 $ ls target/doc
 crates.js
 crates_tour
@@ -697,12 +697,12 @@ The download is 23 MiB, compressed. Unpacked, it is much more, which is why the 
 
 ```console runnable
 $ du -sh $(rustc --print sysroot)/share/doc/rust/html
-914M	/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html
+914M	/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html
 $ find $(rustc --print sysroot)/share/doc/rust/html -type f | wc -l
 65979
 ```
 
-914 MiB in 65,979 files: std, `core` and `alloc`, every book (the Book, Rust by Example, the Reference, the Cargo, rustc and rustdoc books, the Rustonomicon and more) and the index of error codes. It goes in the toolchain's folder, not `/root/lab`, so a sandbox reset leaves it there.
+914 MiB in 65,979 files: std, `core` and `alloc`, every book (the Book, Rust by Example, the Reference, the Cargo, rustc and rustdoc books, the Rustonomicon and more) and the index of error codes. It goes in the toolchain's folder, not `~/lab`, so a sandbox reset leaves it there.
 
 ### rustup doc --path
 
@@ -710,32 +710,32 @@ $ find $(rustc --print sysroot)/share/doc/rust/html -type f | wc -l
 
 ```console runnable
 $ rustup doc --path
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/index.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/index.html
 $ rustup doc --path --std
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/index.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/index.html
 $ rustup doc --path --book
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/book/index.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/book/index.html
 ```
 
 With no topic, the index of all of it; `--std`, std's first page; `--book`, the Book. `rustup doc --help` has a flag for each book. A topic is the path of an item:
 
 ```console runnable
 $ rustup doc --path std::vec::Vec
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/vec/struct.Vec.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/vec/struct.Vec.html
 $ rustup doc --path std::collections::HashMap
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/collections/struct.HashMap.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/collections/struct.HashMap.html
 $ rustup doc --path usize
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/primitive.usize.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/primitive.usize.html
 $ rustup doc --path fn
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/keyword.fn.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/keyword.fn.html
 $ rustup doc --path 'println!'
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/macro.println!.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/macro.println!.html
 $ rustup doc --path std::fs
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/fs/index.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/fs/index.html
 $ rustup doc --path std::fs::read_to_string
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/fs/fn.read_to_string.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/fs/fn.read_to_string.html
 $ rustup doc --path std::iter::Iterator
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/iter/trait.Iterator.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/iter/trait.Iterator.html
 ```
 
 The files are named as in `target/doc`: `struct.Vec.html`; `primitive.usize.html` for a type built into the language; `keyword.fn.html`, a page about the keyword; `macro.println!.html`, a short page that sends you on to `macro.println.html`; `fn.read_to_string.html`; `trait.Iterator.html`; and `index.html` for a module. Two topics that fail:
@@ -774,7 +774,7 @@ Say you want to know what `std::env::args` does:
 
 ```console runnable
 $ rustup doc --path std::env::args
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/env/fn.args.html
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/share/doc/rust/html/std/env/fn.args.html
 ```
 
 At <http://localhost:8081/std/env/fn.args.html>, the page's title is **Function args**, and its first line answers: "Returns the arguments that this program was started with (normally passed via the command line)." Below it are **Panics**, the cases where it stops the program, and **Examples**. std's pages have the same parts as `Lesson`'s.
@@ -859,22 +859,22 @@ placeholder: rustup …
 
 ## Practice
 
-The first three tasks work in `/root/lab/crates_tour`. On the second and third, **Prepare the sandbox for this task** makes the package as the first task leaves it, if `/root/lab/crates_tour` is missing, and never changes a package that is there, except that the second task's adds `rand` to it.
+The first three tasks work in `~/lab/crates_tour`. On the second and third, **Prepare the sandbox for this task** makes the package as the first task leaves it, if `~/lab/crates_tour` is missing, and never changes a package that is there, except that the second task's adds `rand` to it.
 
 ```task
 id: add-crates
 title: Add serde and serde_json
 goal: |
-  Make the package `crates_tour` in `/root/lab`, add `serde` with its `derive` feature and `serde_json` with `cargo add`, and give it the program from *cargo add*. `cargo run` prints the lesson as JSON, then as `Debug` shows it.
+  Make the package `crates_tour` in `~/lab`, add `serde` with its `derive` feature and `serde_json` with `cargo add`, and give it the program from *cargo add*. `cargo run` prints the lesson as JSON, then as `Debug` shows it.
 hints:
   - "`cargo add serde --features derive` adds the feature, to a new entry or to one that is there."
   - "With no network, `cargo add --offline` uses the crates the sandbox has."
-folder: /root/lab/crates_tour
+folder: /home/learner/lab/crates_tour
 checks:
   - name: serde is a dependency, with the derive feature
     run: |
       @include shared/deps.sh
-      deps /root/lab/crates_tour | awk '
+      deps /home/learner/lab/crates_tour | awk '
         /^(There is no|error)/ {print; f = 1}
         $1 == "normal" && $2 == "serde" {print ($4 ~ /[[,]derive[],]/) ? "serde with derive" : "serde without derive: " $4; f = 1}
         END {if (!f) print "no serde in [dependencies]"}'
@@ -882,20 +882,20 @@ checks:
   - name: serde_json is a dependency
     run: |
       @include shared/deps.sh
-      deps /root/lab/crates_tour | awk '
+      deps /home/learner/lab/crates_tour | awk '
         /^(There is no|error)/ {print; f = 1}
         $1 == "normal" && $2 == "serde_json" {print "serde_json"; f = 1}
         END {if (!f) print "no serde_json in [dependencies]"}'
     expect: serde_json
   - name: The program prints the lesson as JSON, then reads it back
     run: |
-      cd /root/lab/crates_tour 2>/dev/null || { echo "There is no folder /root/lab/crates_tour"; exit 0; }
+      cd /home/learner/lab/crates_tour 2>/dev/null || { echo "There is no folder /home/learner/lab/crates_tour"; exit 0; }
       sy-run
     expect: |
       {"title":"Docs and dependencies","minutes":45}
       Lesson { title: "Docs and dependencies", minutes: 45 }
 solution: |
-  cd /root/lab
+  cd /home/learner/lab
   cargo new crates_tour
   cd crates_tour
   cargo add serde --features derive
@@ -933,32 +933,32 @@ goal: |
 hints:
   - "`cargo remove rand`, in the package's folder."
   - Deleting the line from `Cargo.toml` by hand leaves `Cargo.lock` as it was until the next `cargo build` or `cargo run`.
-folder: /root/lab/crates_tour
+folder: /home/learner/lab/crates_tour
 setup: |
   @include shared/tour.sh
   tour
-  cd /root/lab/crates_tour && { grep -q '^rand = ' Cargo.toml || cargo add rand@0.8 --offline -q; }
+  cd /home/learner/lab/crates_tour && { grep -q '^rand = ' Cargo.toml || cargo add rand@0.8 --offline -q; }
 checks:
   - name: rand is not a dependency
     run: |
       @include shared/deps.sh
-      deps /root/lab/crates_tour | awk '
+      deps /home/learner/lab/crates_tour | awk '
         /^(There is no|error)/ {print; f = 1}
         $2 == "rand" {print "rand is still there: " $0; f = 1}
         END {if (!f) print "no rand"}'
     expect: no rand
   - name: Cargo.lock has no rand crates
-    run: grep -c -E '^name = "rand(_chacha|_core)?"$' /root/lab/crates_tour/Cargo.lock
+    run: grep -c -E '^name = "rand(_chacha|_core)?"$' /home/learner/lab/crates_tour/Cargo.lock
     expect: "0"
   - name: The program still prints the lesson as JSON, then reads it back
     run: |
-      cd /root/lab/crates_tour 2>/dev/null || { echo "There is no folder /root/lab/crates_tour"; exit 0; }
+      cd /home/learner/lab/crates_tour 2>/dev/null || { echo "There is no folder /home/learner/lab/crates_tour"; exit 0; }
       sy-run
     expect: |
       {"title":"Docs and dependencies","minutes":45}
       Lesson { title: "Docs and dependencies", minutes: 45 }
 solution: |
-  cd /root/lab/crates_tour
+  cd /home/learner/lab/crates_tour
   cargo remove rand
   cargo run
 ```
@@ -971,14 +971,14 @@ goal: |
 hints:
   - "`cargo doc` without `--no-deps` documents the dependencies too."
   - "`python3 -m http.server 8080 -d target/doc`, in the package's folder. Run it in a second terminal to keep the first one free."
-folder: /root/lab/crates_tour
+folder: /home/learner/lab/crates_tour
 setup: |
   @include shared/tour.sh
   tour
 checks:
   - name: target/doc has the pages of crates_tour, serde and serde_json
     run: |
-      cd /root/lab/crates_tour/target/doc 2>/dev/null || { echo "There is no folder /root/lab/crates_tour/target/doc"; exit 0; }
+      cd /home/learner/lab/crates_tour/target/doc 2>/dev/null || { echo "There is no folder /home/learner/lab/crates_tour/target/doc"; exit 0; }
       for c in crates_tour serde serde_json; do [ -e $c/index.html ] && echo "$c" || echo "$c is missing"; done
     expect: |
       crates_tour
@@ -995,7 +995,7 @@ checks:
     expect: "200"
     within: 10
 solution: |
-  cd /root/lab/crates_tour
+  cd /home/learner/lab/crates_tour
   cargo doc
   python3 -m http.server 8080 -d target/doc >/dev/null 2>&1 &
 ```
@@ -1004,23 +1004,23 @@ solution: |
 id: std-offline
 title: std's docs, offline
 goal: |
-  Install the `rust-docs` component. Then save the path that `rustup doc --path` prints for `std::process::exit` in `/root/lab/exit.txt`.
+  Install the `rust-docs` component. Then save the path that `rustup doc --path` prints for `std::process::exit` in `~/lab/exit.txt`.
 hints:
   - "`rustup component add rust-docs` downloads 23 MiB and unpacks 914 MiB."
-  - "`>` sends a command's output to a file: `rustup doc --path ... > /root/lab/exit.txt`."
+  - "`>` sends a command's output to a file: `rustup doc --path ... > ~/lab/exit.txt`."
 checks:
   - name: rust-docs is installed
     run: rustup component list --installed | grep -c '^rust-docs'
     expect: "1"
-  - name: /root/lab/exit.txt names the page of std::process::exit, and the page is there
+  - name: ~/lab/exit.txt names the page of std::process::exit, and the page is there
     run: |
-      f=/root/lab/exit.txt
+      f=/home/learner/lab/exit.txt
       if [ ! -e $f ]; then echo "There is no file $f"; exit 0; fi
       p=$(head -n 1 $f)
       if [ -f "$p" ]; then echo "${p#*/share/doc/rust/html/}"; else echo "There is no page $p"; fi
     expect: std/process/fn.exit.html
 solution: |
   rustup component add rust-docs
-  rustup doc --path std::process::exit > /root/lab/exit.txt
-  cat /root/lab/exit.txt
+  rustup doc --path std::process::exit > /home/learner/lab/exit.txt
+  cat /home/learner/lab/exit.txt
 ```

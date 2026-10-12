@@ -1,8 +1,8 @@
 # the lesson's project, made once: main.rs has an error, shapes.rs is not formatted
-if [ ! -e /root/lab/editor_tour/Cargo.toml ]; then
-  mkdir -p /root/lab
-  cd /root/lab && cargo new -q editor_tour
-  cat > /root/lab/editor_tour/src/main.rs <<'RS'
+if [ ! -e /home/learner/lab/editor_tour/Cargo.toml ]; then
+  mkdir -p /home/learner/lab
+  cd /home/learner/lab && cargo new -q editor_tour
+  cat > /home/learner/lab/editor_tour/src/main.rs <<'RS'
 mod shapes;
 
 fn main() {
@@ -16,10 +16,10 @@ fn main() {
     println!("Visits: {visits}");
 }
 RS
-  cat > /root/lab/editor_tour/src/shapes.rs <<'RS'
+  cat > /home/learner/lab/editor_tour/src/shapes.rs <<'RS'
 /// The area of a rectangle `w` wide and `h` high.
 pub fn calc(w:u32,h:u32)->u32{
 w*h }
 RS
-  cd /root/lab/editor_tour && cargo generate-lockfile --offline -q
+  cd /home/learner/lab/editor_tour && cargo generate-lockfile --offline -q
 fi

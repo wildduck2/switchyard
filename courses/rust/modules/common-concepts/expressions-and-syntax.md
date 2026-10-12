@@ -41,10 +41,10 @@ resources:
 
 ## Keywords
 
-The earlier lessons used the Book's words for Rust's syntax. This one reads it as the Reference defines it, starting with the words you cannot use as names. "Rust divides keywords into three categories": **strict**, **reserved** and **weak**. This lesson's programs are in `/root/lab/syntax/syntax`:
+The earlier lessons used the Book's words for Rust's syntax. This one reads it as the Reference defines it, starting with the words you cannot use as names. "Rust divides keywords into three categories": **strict**, **reserved** and **weak**. This lesson's programs are in `~/lab/syntax/syntax`:
 
 ```console runnable
-$ cd /root/lab/syntax
+$ cd /home/learner/lab/syntax
 $ cargo new syntax
     Creating binary (application) `syntax` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -55,7 +55,7 @@ fn main() {
     println!("{match}");
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error: expected identifier, found keyword `match`
  --> src/main.rs:2:9
   |
@@ -113,7 +113,7 @@ fn main() {
     println!("rolled {}", gen(6));
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error: expected identifier, found reserved keyword `gen`
  --> src/main.rs:1:4
   |
@@ -161,7 +161,7 @@ error: the working directory of this package has uncommitted changes, and `cargo
 ```console runnable
 $ cargo fix --edition --allow-dirty
    Migrating Cargo.toml from 2021 edition to 2024
-    Checking syntax v0.1.0 (/root/lab/syntax/syntax)
+    Checking syntax v0.1.0 (/home/learner/lab/syntax/syntax)
    Migrating src/main.rs from 2021 edition to 2024
        Fixed src/main.rs (2 fixes)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
@@ -190,7 +190,7 @@ fn main() {
     println!("{}", r#self);
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error: `self` cannot be a raw identifier
  --> src/main.rs:2:9
   |
@@ -275,7 +275,7 @@ fn main() {
     println!("C:\data\new");
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error: unknown character escape: `d`
  --> src/main.rs:2:18
   |
@@ -400,7 +400,7 @@ fn main() {
     println!("{ok}");
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error: comparison operators cannot be chained
  --> src/main.rs:3:16
   |
@@ -429,7 +429,7 @@ fn main() {
     }
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error: `<` is interpreted as a start of generic arguments for `usize`, not a comparison
  --> src/main.rs:4:19
   |
@@ -490,7 +490,7 @@ fn main() {
     println!("{area} {}", square(side));
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error[E0425]: cannot find value `side` in this scope
  --> src/main.rs:9:34
   |
@@ -525,7 +525,7 @@ fn main() {
     println!("done");
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error[E0308]: mismatched types
  --> src/main.rs:3:16
   |
@@ -593,7 +593,7 @@ fn main() {
     println!("{x}");
 }
 $ cargo build
-   Compiling syntax v0.1.0 (/root/lab/syntax/syntax)
+   Compiling syntax v0.1.0 (/home/learner/lab/syntax/syntax)
 error: Rust has no postfix increment operator
  --> src/main.rs:3:6
   |
@@ -849,36 +849,36 @@ placeholder: cargo rustc …
 
 ## Practice
 
-Each task's **Prepare the sandbox for this task** button makes its package in `/root/lab/syntax`, if it is not there: `dice` and `bits`.
+Each task's **Prepare the sandbox for this task** button makes its package in `~/lab/syntax`, if it is not there: `dice` and `bits`.
 
 ```task
 id: edition-gen
 title: A gen on the 2024 edition
 goal: |
-  `/root/lab/syntax/dice` is a 2021 edition package with a function named `gen`. Move it to the 2024 edition, keeping the function's name `gen`, so that `edition = "2024"` is in its `Cargo.toml` and it still prints `rolled 4`, with no warnings.
+  `~/lab/syntax/dice` is a 2021 edition package with a function named `gen`. Move it to the 2024 edition, keeping the function's name `gen`, so that `edition = "2024"` is in its `Cargo.toml` and it still prints `rolled 4`, with no warnings.
 hints:
   - "On 2024, `gen` is a reserved keyword, and a raw identifier, `r#gen`, uses it as a name."
   - "`cargo fix --edition --allow-dirty`, run while the package is still on 2021, renames the function and the call for you; then change the `edition` key."
-folder: /root/lab/syntax/dice
+folder: /home/learner/lab/syntax/dice
 setup: |
   @include shared/syntax.sh
 checks:
   - name: Cargo.toml says edition 2024
-    run: grep -c '^edition = "2024"$' /root/lab/syntax/dice/Cargo.toml
+    run: grep -c '^edition = "2024"$' /home/learner/lab/syntax/dice/Cargo.toml
     expect: "1"
   - name: The program prints rolled 4
-    run: sy-run /root/lab/syntax/dice
+    run: sy-run /home/learner/lab/syntax/dice
     expect: rolled 4
   - name: The function is still named gen
-    run: grep -c 'fn r#gen(' /root/lab/syntax/dice/src/main.rs
+    run: grep -c 'fn r#gen(' /home/learner/lab/syntax/dice/src/main.rs
     expect: "1"
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/syntax/dice
+      warns /home/learner/lab/syntax/dice
     expect: no warnings
 solution: |
-  cd /root/lab/syntax/dice
+  cd /home/learner/lab/syntax/dice
   cargo fix --edition --allow-dirty
   sed -i 's/^edition = "2021"/edition = "2024"/' Cargo.toml
   cargo run
@@ -888,28 +888,28 @@ solution: |
 id: fix-precedence
 title: Precedence bugs
 goal: |
-  `/root/lab/syntax/bits` should print a mask with the lowest 3 bits set, `111` in binary, and -3 squared, 9. It prints `mask: 100` and `square: -9`, because two expressions group differently than they read. Add parentheses so that it prints `mask: 111` and `square: 9`, with no warnings from Clippy or from rustc's `ambiguous_negative_literals` lint.
+  `~/lab/syntax/bits` should print a mask with the lowest 3 bits set, `111` in binary, and -3 squared, 9. It prints `mask: 100` and `square: -9`, because two expressions group differently than they read. Add parentheses so that it prints `mask: 111` and `square: 9`, with no warnings from Clippy or from rustc's `ambiguous_negative_literals` lint.
 hints:
   - "`-` binds tighter than `<<`, so `1 << bits - 1` is `1 << (bits - 1)`. The mask is one less than `1 << bits`."
   - "A method call binds tighter than a unary minus, so `-3i32.pow(2)` is `-(3i32.pow(2))`."
-folder: /root/lab/syntax/bits
+folder: /home/learner/lab/syntax/bits
 setup: |
   @include shared/syntax.sh
 checks:
   - name: The program prints mask 111 and square 9
-    run: sy-run /root/lab/syntax/bits
+    run: sy-run /home/learner/lab/syntax/bits
     expect: |-
       mask: 111
       square: 9
   - name: Clippy and ambiguous_negative_literals find nothing
     run: |
-      cd /root/lab/syntax/bits || exit
+      cd /home/learner/lab/syntax/bits || exit
       out=$(cargo clippy --offline --message-format short -- -W ambiguous-negative-literals 2>&1) || { echo "build failed: $(sy-build .)"; exit; }
       w=$(printf '%s\n' "$out" | grep -E '^[^ ]+:[0-9]+:[0-9]+: warning')
       echo "${w:-no warnings}"
     expect: no warnings
 solution: |
-  cd /root/lab/syntax/bits
+  cd /home/learner/lab/syntax/bits
   sed -i 's/1 << bits - 1/(1 << bits) - 1/; s/-3i32\.pow(2)/(-3i32).pow(2)/' src/main.rs
   cargo run
 ```
@@ -921,7 +921,7 @@ prompt: |
   The greatest common divisor of two numbers is the largest number that divides both: `gcd(48, 18)` is 6. Euclid's algorithm finds it without trying divisors: while `b` is not 0, replace the pair `(a, b)` with `(b, a % b)`; when `b` reaches 0, `a` is the answer. `gcd(48, 18)` goes through `(18, 12)`, `(12, 6)` and `(6, 0)`, so 6.
 
   Write `gcd` with a loop that updates both numbers in one destructuring assignment, `(a, b) = (b, a % b)`, with no temporary variable. `gcd(0, 0)` is 0, and `gcd(n, 0)` and `gcd(0, n)` are `n`. Function parameters are like `let` variables, immutable unless declared `mut`: shadow them with `let (mut a, mut b) = (a, b);`, or write `mut a: u64` in the signature.
-file: /root/lab/syntax/gcd/src/lib.rs
+file: /home/learner/lab/syntax/gcd/src/lib.rs
 lang: rust
 starter: |
   /// The greatest common divisor of `a` and `b`; `gcd(0, 0)` is 0.
@@ -933,11 +933,11 @@ lint:
     match: '^\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=[^=]'
 before: |
   @include shared/lib.sh
-  lib /root/lab/syntax/gcd
+  lib /home/learner/lab/syntax/gcd
 checks:
   - name: gcd finds the common divisor in either order
     run: |
-      sy-test /root/lab/syntax/gcd <<'RS'
+      sy-test /home/learner/lab/syntax/gcd <<'RS'
       use gcd::gcd;
       #[test]
       fn common() { assert_eq!(gcd(48, 18), 6); assert_eq!(gcd(18, 48), 6); assert_eq!(gcd(17, 5), 1); assert_eq!(gcd(270, 192), 6); }
@@ -945,7 +945,7 @@ checks:
     expect: ok
   - name: gcd handles 0
     run: |
-      sy-test /root/lab/syntax/gcd <<'RS'
+      sy-test /home/learner/lab/syntax/gcd <<'RS'
       use gcd::gcd;
       #[test]
       fn zero() { assert_eq!(gcd(0, 9), 9); assert_eq!(gcd(9, 0), 9); assert_eq!(gcd(0, 0), 0); }
@@ -953,7 +953,7 @@ checks:
     expect: ok
   - name: gcd works for the largest u64
     run: |
-      sy-test /root/lab/syntax/gcd <<'RS'
+      sy-test /home/learner/lab/syntax/gcd <<'RS'
       use gcd::gcd;
       #[test]
       fn largest() { assert_eq!(gcd(u64::MAX, u64::MAX), u64::MAX); assert_eq!(gcd(u64::MAX, 5), 5); }

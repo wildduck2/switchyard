@@ -401,7 +401,7 @@ questions:
       - text: "Serve `target/doc` on a published port, such as with `python3 -m http.server 8080 -d target/doc`, and open `localhost:8080`"
         correct: true
       - "Run `cargo doc --open` again with `sudo`"
-      - "Open `file:///root/lab/crates_tour/target/doc` in your browser"
+      - "Open `file:///home/learner/lab/crates_tour/target/doc` in your browser"
       - "Build them with `cargo doc --no-deps`, which needs no browser"
     explain: "The sandbox has no browser, so `--open` has nothing to open. Ports 8080 to 8089 are passed from your machine to the sandbox, and Python's server listens on every address the sandbox has. A `file://` path names a file on your machine, not in the sandbox."
 
@@ -416,18 +416,18 @@ questions:
     explain: "The search takes paths, such as `serde_json::to_string` or `Vec::new`, and `?` lists the other shortcuts. In Neovim, `K` on a name shows the same documentation."
 
 practical:
-  intro: Starting resets the sandbox, which empties `/root/lab`. The checks build your packages without a network, from the crates the sandbox has, as the lessons' checks did.
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, from the crates the sandbox has, as the lessons' checks did.
   tasks:
     - id: p-fix
       title: A program that does not build
       goal: |
-        `/root/lab/exam_fix` adds up four numbers, but it does not build. Fix it so that `cargo run` prints `4 numbers, total 20`, changing only what the errors are about, then make a release build of it.
+        `~/lab/exam_fix` adds up four numbers, but it does not build. Fix it so that `cargo run` prints `4 numbers, total 20`, changing only what the errors are about, then make a release build of it.
       hints:
         - Fix the first error, build again, and repeat.
-      folder: /root/lab/exam_fix
+      folder: /home/learner/lab/exam_fix
       setup: |
-        [ -e /root/lab/exam_fix/Cargo.toml ] || {
-          mkdir -p /root/lab && cd /root/lab && cargo new -q exam_fix && cat > exam_fix/src/main.rs <<'RS'
+        [ -e /home/learner/lab/exam_fix/Cargo.toml ] || {
+          mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q exam_fix && cat > exam_fix/src/main.rs <<'RS'
         fn main() {
             let numbers = [3, 8, 2, 7];
             let total = 0;
@@ -441,21 +441,21 @@ practical:
         }
       checks:
         - name: exam_fix builds
-          run: sy-build /root/lab/exam_fix
+          run: sy-build /home/learner/lab/exam_fix
           expect: ok
         - name: cargo run prints 4 numbers, total 20
           run: |
-            cd /root/lab/exam_fix 2>/dev/null || { echo "There is no folder /root/lab/exam_fix"; exit 0; }
+            cd /home/learner/lab/exam_fix 2>/dev/null || { echo "There is no folder /home/learner/lab/exam_fix"; exit 0; }
             sy-run
           expect: 4 numbers, total 20
         - name: The release build prints the same
           run: |
-            p=/root/lab/exam_fix/target/release/exam_fix
+            p=/home/learner/lab/exam_fix/target/release/exam_fix
             [ -x "$p" ] || { echo "There is no release build: $p"; exit 0; }
             timeout -s KILL 10 "$p"
           expect: 4 numbers, total 20
       solution: |
-        cd /root/lab/exam_fix
+        cd /home/learner/lab/exam_fix
         sed -i 's/let total = 0/let mut total = 0/; s/let count: u32 = /let count = /; s/{totl}/{total}/' src/main.rs
         cargo run
         cargo build --release
@@ -463,13 +463,13 @@ practical:
     - id: p-nightly
       title: A project that needs nightly
       goal: |
-        `/root/lab/exam_nightly` uses an unstable feature of the standard library, so `cargo run` there fails with E0554. Make it build and run with the nightly toolchain, for you and for anyone who clones the folder, without changing `src/main.rs`.
+        `~/lab/exam_nightly` uses an unstable feature of the standard library, so `cargo run` there fails with E0554. Make it build and run with the nightly toolchain, for you and for anyone who clones the folder, without changing `src/main.rs`.
       hints:
         - A directory override stays on this machine, and it wins over a file in the folder.
-      folder: /root/lab/exam_nightly
+      folder: /home/learner/lab/exam_nightly
       setup: |
-        [ -e /root/lab/exam_nightly/Cargo.toml ] || {
-          mkdir -p /root/lab && cd /root/lab && cargo new -q exam_nightly && cat > exam_nightly/src/main.rs <<'RS'
+        [ -e /home/learner/lab/exam_nightly/Cargo.toml ] || {
+          mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q exam_nightly && cat > exam_nightly/src/main.rs <<'RS'
         #![feature(iter_intersperse)]
 
         fn main() {
@@ -482,34 +482,34 @@ practical:
       checks:
         - name: The folder's rust-toolchain.toml picks nightly
           run: |
-            cd /root/lab/exam_nightly 2>/dev/null || { echo "There is no folder /root/lab/exam_nightly"; exit 0; }
+            cd /home/learner/lab/exam_nightly 2>/dev/null || { echo "There is no folder /home/learner/lab/exam_nightly"; exit 0; }
             RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain 2>&1
-          match: 'nightly-\S+ \(overridden by ''/root/lab/exam_nightly/rust-toolchain\.toml''\)'
+          match: 'nightly-\S+ \(overridden by ''/home/learner/lab/exam_nightly/rust-toolchain\.toml''\)'
         - name: src/main.rs still uses the iter_intersperse feature
-          run: grep -c -F '#![feature(iter_intersperse)]' /root/lab/exam_nightly/src/main.rs
+          run: grep -c -F '#![feature(iter_intersperse)]' /home/learner/lab/exam_nightly/src/main.rs
           expect: "1"
         - name: cargo run prints Built with the nightly toolchain
           run: |
-            cd /root/lab/exam_nightly 2>/dev/null || { echo "There is no folder /root/lab/exam_nightly"; exit 0; }
+            cd /home/learner/lab/exam_nightly 2>/dev/null || { echo "There is no folder /home/learner/lab/exam_nightly"; exit 0; }
             RUSTUP_AUTO_INSTALL=0 sy-run
           expect: Built with the nightly toolchain
       solution: |
-        cd /root/lab/exam_nightly
+        cd /home/learner/lab/exam_nightly
         printf '[toolchain]\nchannel = "nightly"\n' > rust-toolchain.toml
         cargo run
 
     - id: p-dice
       title: Roll a die
       goal: |
-        Make a package named `exam_dice` in `/root/lab/exam_dice` whose program prints one roll of a six-sided die: a number from 1 to 6, different from run to run, and nothing else. Get the number from version 0.10 of the `rand` crate, as the guessing game did.
+        Make a package named `exam_dice` in `~/lab/exam_dice` whose program prints one roll of a six-sided die: a number from 1 to 6, different from run to run, and nothing else. Get the number from version 0.10 of the `rand` crate, as the guessing game did.
       hints:
         - "`cargo add rand@0.10` asks for that version."
-      folder: /root/lab/exam_dice
+      folder: /home/learner/lab/exam_dice
       checks:
         - name: exam_dice depends on rand 0.10
           run: |
             @include shared/deps.sh
-            deps /root/lab/exam_dice | awk '
+            deps /home/learner/lab/exam_dice | awk '
               /^(There is no|error)/ {print; f = 1}
               $2 == "rand" {print $1, $2, $3; f = 1}
               END {if (!f) print "no rand in [dependencies]"}'
@@ -527,7 +527,7 @@ practical:
             for i in $(seq 100); do timeout -s KILL 10 "$dice"; done | sort -u | tr '\n' ' '
           expect: 1 2 3 4 5 6
       solution: |
-        cd /root/lab
+        cd /home/learner/lab
         cargo new exam_dice
         cd exam_dice
         cargo add rand@0.10

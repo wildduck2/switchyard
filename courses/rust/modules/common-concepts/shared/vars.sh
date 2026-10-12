@@ -1,6 +1,6 @@
-# the variables-and-mutability lesson's programs, one package each in /root/lab/vars
+# the variables-and-mutability lesson's programs, one package each in /home/learner/lab/vars
 @include mk.sh
-mk /root/lab/vars/counter <<'RS'
+mk /home/learner/lab/vars/counter <<'RS'
 fn main() {
     let count = 0;
     for day in ["Mon", "Tue", "Wed"] {
@@ -10,7 +10,7 @@ fn main() {
     println!("{count} days");
 }
 RS
-mk /root/lab/vars/letters <<'RS'
+mk /home/learner/lab/vars/letters <<'RS'
 fn main() {
     let mut name = "  Ferris  ";
     name = name.trim();
@@ -18,7 +18,7 @@ fn main() {
     println!("{name} letters");
 }
 RS
-mk /root/lab/vars/speed <<'RS'
+mk /home/learner/lab/vars/speed <<'RS'
 const max_speed = 120;
 
 fn main() {

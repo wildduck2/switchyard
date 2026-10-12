@@ -1,9 +1,9 @@
-# game N: makes /root/lab/guessing_game as step N of the guessing-game lesson leaves it, unless
+# game N: makes /home/learner/lab/guessing_game as step N of the guessing-game lesson leaves it, unless
 # the project is already there. 1 reads a guess, 2 adds rand and a secret number, 3 compares the
 # guess with it, 4 loops until the guess is right, 5 skips input that is not a number.
 game() {
-  [ -e /root/lab/guessing_game/Cargo.toml ] && return 0
-  mkdir -p /root/lab && cd /root/lab && cargo new -q guessing_game && cd guessing_game || return 1
+  [ -e /home/learner/lab/guessing_game/Cargo.toml ] && return 0
+  mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q guessing_game && cd guessing_game || return 1
   if [ "$1" -ge 2 ]; then echo 'rand = "0.10.1"' >> Cargo.toml; fi
   case $1 in
   1) cat > src/main.rs <<'RS'

@@ -36,19 +36,19 @@ resources:
 
 Rust checks more of a program before it runs than most languages do, so you meet its errors often. The Book is clear about what they mean: "Compiler errors can be frustrating, but really they only mean your program isn’t safely doing what you want it to do yet; they do not mean that you’re not a good programmer! Experienced Rustaceans still get compiler errors." The errors are made to be read, too: "A lot of effort has been put into making `rustc` have great error messages", says the guide for the compiler's own developers. This lesson reads them part by part.
 
-The programs below are in `/root/lab/errs`, one package each. Every practice task at the end of the lesson has a **Prepare the sandbox for this task** button, which makes all of them, so press one before you read on and build each program as you read about it.
+The programs below are in `~/lab/errs`, one package each. Every practice task at the end of the lesson has a **Prepare the sandbox for this task** button, which makes all of them, so press one before you read on and build each program as you read about it.
 
 ## The parts of an error
 
 ```console runnable
-$ cd /root/lab/errs/mismatch
+$ cd /home/learner/lab/errs/mismatch
 $ cat src/main.rs
 fn main() {
     let count: i32 = "3";
     println!("{}", count * 2);
 }
 $ cargo build
-   Compiling mismatch v0.1.0 (/root/lab/errs/mismatch)
+   Compiling mismatch v0.1.0 (/home/learner/lab/errs/mismatch)
 error[E0308]: mismatched types
  --> src/main.rs:2:22
   |
@@ -76,7 +76,7 @@ Cargo's `Compiling` line comes first, then rustc's error. Top to bottom:
 ## Help: a fix, shown
 
 ```console runnable
-$ cd /root/lab/errs/immutable
+$ cd /home/learner/lab/errs/immutable
 $ cat src/main.rs
 fn main() {
     let total = 0;
@@ -86,7 +86,7 @@ fn main() {
     println!("{total}");
 }
 $ cargo build
-   Compiling immutable v0.1.0 (/root/lab/errs/immutable)
+   Compiling immutable v0.1.0 (/home/learner/lab/errs/immutable)
 error[E0384]: cannot assign twice to immutable variable `total`
  --> src/main.rs:4:9
   |
@@ -112,7 +112,7 @@ The `help:` part after it is a **sub-diagnostic**, a smaller message that belong
 ## Labels that tell a story
 
 ```console runnable
-$ cd /root/lab/errs/moved
+$ cd /home/learner/lab/errs/moved
 $ cat src/main.rs
 fn main() {
     let greeting = String::from("hello");
@@ -120,7 +120,7 @@ fn main() {
     println!("{greeting}, {shout}");
 }
 $ cargo build
-   Compiling moved v0.1.0 (/root/lab/errs/moved)
+   Compiling moved v0.1.0 (/home/learner/lab/errs/moved)
 error[E0382]: borrow of moved value: `greeting`
  --> src/main.rs:4:16
   |
@@ -145,14 +145,14 @@ The three labels, read in the order of the lines, say what happened. Line 2: `gr
 ## Notes and help without code
 
 ```console runnable
-$ cd /root/lab/errs/display
+$ cd /home/learner/lab/errs/display
 $ cat src/main.rs
 fn main() {
     let scores = vec![3, 1, 2];
     println!("{}", scores);
 }
 $ cargo build
-   Compiling display v0.1.0 (/root/lab/errs/display)
+   Compiling display v0.1.0 (/home/learner/lab/errs/display)
 error[E0277]: `Vec<{integer}>` doesn't implement `std::fmt::Display`
  --> src/main.rs:3:20
   |
@@ -173,14 +173,14 @@ error: could not compile `display` (bin "display") due to 1 previous error
 ## A name rustc almost knows
 
 ```console runnable
-$ cd /root/lab/errs/typo
+$ cd /home/learner/lab/errs/typo
 $ cat src/main.rs
 fn main() {
     let message = "ready";
     println!("{}", mesage);
 }
 $ cargo build
-   Compiling typo v0.1.0 (/root/lab/errs/typo)
+   Compiling typo v0.1.0 (/home/learner/lab/errs/typo)
 error[E0425]: cannot find value `mesage` in this scope
  --> src/main.rs:3:20
   |
@@ -203,7 +203,7 @@ The primary span has no label: the message says it all. The help knows a name in
 A **warning** is about something that compiles but looks wrong. This program has two:
 
 ```console runnable
-$ cd /root/lab/errs/warn
+$ cd /home/learner/lab/errs/warn
 $ cat src/main.rs
 fn main() {
     let width = 30;
@@ -211,7 +211,7 @@ fn main() {
     println!("area: {}", 30 * height);
 }
 $ cargo build
-   Compiling warn v0.1.0 (/root/lab/errs/warn)
+   Compiling warn v0.1.0 (/home/learner/lab/errs/warn)
 warning: variable does not need to be mutable
  --> src/main.rs:3:9
   |
@@ -268,7 +268,7 @@ area: 1500
 rustc reports every error it finds at once, in the order of the file:
 
 ```console runnable
-$ cd /root/lab/errs/two
+$ cd /home/learner/lab/errs/two
 $ cat src/main.rs
 fn main() {
     let count: i32 = "3";
@@ -276,7 +276,7 @@ fn main() {
     println!("{count} {ready}");
 }
 $ cargo build
-   Compiling two v0.1.0 (/root/lab/errs/two)
+   Compiling two v0.1.0 (/home/learner/lab/errs/two)
 error[E0308]: mismatched types
  --> src/main.rs:2:22
   |
@@ -300,7 +300,7 @@ error: could not compile `two` (bin "two") due to 2 previous errors
 `due to 2 previous errors` counts them, and one `rustc --explain` line covers both, as they share a code. Another program has two problems, the `256` in line 2 and the `push_str` in line 4, but the first build reports only one:
 
 ```console runnable
-$ cd /root/lab/errs/multi
+$ cd /home/learner/lab/errs/multi
 $ cat src/main.rs
 fn main() {
     let small: u8 = 256;
@@ -308,7 +308,7 @@ fn main() {
     name.push_str("!");
 }
 $ cargo build
-   Compiling multi v0.1.0 (/root/lab/errs/multi)
+   Compiling multi v0.1.0 (/home/learner/lab/errs/multi)
 error[E0599]: no method named `push_str` found for reference `&str` in the current scope
  --> src/main.rs:4:10
   |
@@ -329,7 +329,7 @@ fn main() {
     name.push_str("!");
 }
 $ cargo build
-   Compiling multi v0.1.0 (/root/lab/errs/multi)
+   Compiling multi v0.1.0 (/home/learner/lab/errs/multi)
 warning: unused variable: `small`
  --> src/main.rs:2:9
   |
@@ -362,7 +362,7 @@ fn main() {
     println!("{name} {small}");
 }
 $ cargo build
-   Compiling multi v0.1.0 (/root/lab/errs/multi)
+   Compiling multi v0.1.0 (/home/learner/lab/errs/multi)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
 ```
 
@@ -373,14 +373,14 @@ So a fix that brings a new error is progress, not a step back. Fix the first err
 With many errors, one line each is easier to scan. `--message-format short` prints the place, the level and code, the message and the primary span's label on one line:
 
 ```console runnable
-$ cd /root/lab/errs/two
+$ cd /home/learner/lab/errs/two
 $ cargo build --message-format short
-   Compiling two v0.1.0 (/root/lab/errs/two)
+   Compiling two v0.1.0 (/home/learner/lab/errs/two)
 src/main.rs:2:22: error[E0308]: mismatched types: expected `i32`, found `&str`
 src/main.rs:3:23: error[E0308]: mismatched types: expected `bool`, found integer
 error: could not compile `two` (bin "two") due to 2 previous errors
 $ cargo check --message-format short
-    Checking two v0.1.0 (/root/lab/errs/two)
+    Checking two v0.1.0 (/home/learner/lab/errs/two)
 src/main.rs:2:22: error[E0308]: mismatched types: expected `i32`, found `&str`
 src/main.rs:3:23: error[E0308]: mismatched types: expected `bool`, found integer
 error: could not compile `two` (bin "two") due to 2 previous errors
@@ -501,13 +501,13 @@ placeholder: rustc …
 
 ## Practice
 
-Each task fixes one program in `/root/lab/errs`. Read its error with `cargo build`, fix the code, and run it.
+Each task fixes one program in `~/lab/errs`. Read its error with `cargo build`, fix the code, and run it.
 
 ```task
 id: fix-mismatch
 title: Mismatched types
 goal: |
-  `/root/lab/errs/mismatch` does not build: E0308, mismatched types. Fix it so that it prints `6`.
+  `~/lab/errs/mismatch` does not build: E0308, mismatched types. Fix it so that it prints `6`.
 hints:
   - "The primary span's label says an `i32` was expected and a `&str` found."
   - "A number is written without quotes."
@@ -515,10 +515,10 @@ setup: |
   @include shared/errs.sh
 checks:
   - name: The program builds and prints 6
-    run: sy-run /root/lab/errs/mismatch
+    run: sy-run /home/learner/lab/errs/mismatch
     expect: "6"
 solution: |
-  cd /root/lab/errs/mismatch
+  cd /home/learner/lab/errs/mismatch
   sed -i 's/= "3"/= 3/' src/main.rs
   cargo run
 ```
@@ -527,20 +527,20 @@ solution: |
 id: fix-immutable
 title: An immutable variable
 goal: |
-  `/root/lab/errs/immutable` adds 1 to 4 in a loop, but does not build: E0384. Fix it so that it prints `10`, still adding in the loop.
+  `~/lab/errs/immutable` adds 1 to 4 in a loop, but does not build: E0384. Fix it so that it prints `10`, still adding in the loop.
 hints:
   - "The help shows the fixed line, with `+++` under what to add."
 setup: |
   @include shared/errs.sh
 checks:
   - name: The loop still adds to total
-    run: grep -c 'total += n' /root/lab/errs/immutable/src/main.rs
+    run: grep -c 'total += n' /home/learner/lab/errs/immutable/src/main.rs
     expect: "1"
   - name: The program builds and prints 10
-    run: sy-run /root/lab/errs/immutable
+    run: sy-run /home/learner/lab/errs/immutable
     expect: "10"
 solution: |
-  cd /root/lab/errs/immutable
+  cd /home/learner/lab/errs/immutable
   sed -i 's/let total/let mut total/' src/main.rs
   cargo run
 ```
@@ -549,7 +549,7 @@ solution: |
 id: fix-moved
 title: A moved value
 goal: |
-  `/root/lab/errs/moved` does not build: E0382, borrow of moved value. Fix it so that it prints `hello, hello`.
+  `~/lab/errs/moved` does not build: E0382, borrow of moved value. Fix it so that it prints `hello, hello`.
 hints:
   - "Read the labels in line order: where the value moved, and where it was used after."
   - "The help shows a way that keeps both variables."
@@ -557,10 +557,10 @@ setup: |
   @include shared/errs.sh
 checks:
   - name: The program builds and prints hello, hello
-    run: sy-run /root/lab/errs/moved
+    run: sy-run /home/learner/lab/errs/moved
     expect: hello, hello
 solution: |
-  cd /root/lab/errs/moved
+  cd /home/learner/lab/errs/moved
   sed -i 's/let shout = greeting;/let shout = greeting.clone();/' src/main.rs
   cargo run
 ```
@@ -569,17 +569,17 @@ solution: |
 id: fix-display
 title: A vector that cannot be displayed
 goal: |
-  `/root/lab/errs/display` does not build: E0277, `Vec<{integer}>` doesn't implement `std::fmt::Display`. Fix it so that it prints `[3, 1, 2]`.
+  `~/lab/errs/display` does not build: E0277, `Vec<{integer}>` doesn't implement `std::fmt::Display`. Fix it so that it prints `[3, 1, 2]`.
 hints:
   - "The note at the end of the error has the fix."
 setup: |
   @include shared/errs.sh
 checks:
   - name: The program builds and prints [3, 1, 2]
-    run: sy-run /root/lab/errs/display
+    run: sy-run /home/learner/lab/errs/display
     expect: "[3, 1, 2]"
 solution: |
-  cd /root/lab/errs/display
+  cd /home/learner/lab/errs/display
   sed -i 's/{}/{:?}/' src/main.rs
   cargo run
 ```
@@ -588,17 +588,17 @@ solution: |
 id: fix-typo
 title: A name not found
 goal: |
-  `/root/lab/errs/typo` does not build: E0425, cannot find value. Fix it so that it prints `ready`.
+  `~/lab/errs/typo` does not build: E0425, cannot find value. Fix it so that it prints `ready`.
 hints:
   - "The help names a variable with a similar name."
 setup: |
   @include shared/errs.sh
 checks:
   - name: The program builds and prints ready
-    run: sy-run /root/lab/errs/typo
+    run: sy-run /home/learner/lab/errs/typo
     expect: ready
 solution: |
-  cd /root/lab/errs/typo
+  cd /home/learner/lab/errs/typo
   sed -i 's/mesage/message/' src/main.rs
   cargo run
 ```

@@ -1,7 +1,7 @@
-# the reading-compiler-errors lesson's programs, one package each in /root/lab/errs, each made once
+# the reading-compiler-errors lesson's programs, one package each in /home/learner/lab/errs, each made once
 mk() {
-  if [ -e "/root/lab/errs/$1/Cargo.toml" ]; then cat >/dev/null; return; fi
-  mkdir -p /root/lab/errs && (cd /root/lab/errs && cargo new -q "$1") && cat > "/root/lab/errs/$1/src/main.rs"
+  if [ -e "/home/learner/lab/errs/$1/Cargo.toml" ]; then cat >/dev/null; return; fi
+  mkdir -p /home/learner/lab/errs && (cd /home/learner/lab/errs && cargo new -q "$1") && cat > "/home/learner/lab/errs/$1/src/main.rs"
 }
 mk mismatch <<'RS'
 fn main() {
