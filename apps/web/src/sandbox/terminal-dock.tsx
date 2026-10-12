@@ -9,6 +9,9 @@ import { Confirm } from "@/blocks/confirm"
 import { type ProfileInfo, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
 import { ConnectSteps, CopyButton, StatusDot, useRunnerLogs, useSandboxState } from "./sandbox-status"
+import { editorStore, useEditor } from "./editor"
+import { EditorFrame, EditorTabLink } from "./editor-frame"
+import { dockView } from "./runner-state"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -132,6 +135,9 @@ function RecentLog() {
 /**
  * Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear.
  *
+ * A profile with an editor adds an Editor tab: VS Code in node 1, in a frame made on first use and
+ * then kept behind the terminals, so going back to it finds the open files as they were.
+ *
  * `guide` draws the state and the connect steps in the dock's body while there is no
  * terminal to show. On a lesson page the dock is the only sandbox surface, so it does.
  * The sandbox page states all of it beside the dock already, so it passes `guide={false}`
@@ -139,6 +145,10 @@ function RecentLog() {
  */
 export function TerminalDock({ onClose, className, guide = true }: { onClose?: () => void; className?: string; guide?: boolean }) {
   const sb = useSandboxState()
+  const ed = useEditor()
+  const view = dockView(sb)
+  const editor = sb.sandbox.editor
+  const showEditor = ed.shown && !!editor
   const [tab, setTab] = useState(readTab)
   const nodes = sb.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
@@ -149,6 +159,7 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const pick = (n: number) => {
     setTab(n)
     saveTab(n)
+    editorStore.hide()
   }
 
   // "Run" on a code block switches to the node it runs on
@@ -158,6 +169,7 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
       const n = d?.node ?? 1
       setTab(n)
       saveTab(n)
+      editorStore.hide()
     }
     window.addEventListener("switchyard:terminal", onRun)
     return () => window.removeEventListener("switchyard:terminal", onRun)
@@ -168,22 +180,33 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
       <header className="flex h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1.5">
         <TerminalIcon className="size-4 text-muted-foreground" />
         <span className="text-sm font-semibold">Sandbox</span>
-        {nodes.length > 1 && (
-          <div role="tablist" aria-label="Nodes" className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
-            {nodes.map((n) => (
-              <button
-                key={n}
-                type="button"
-                role="tab"
-                aria-selected={n === node}
-                onClick={() => pick(n)}
-                className={cn(TAB_CLASS, "font-mono", n === node && TAB_ON)}
-              >
-                node{n}
+        {nodes.length > 1 || editor ? (
+          <div role="tablist" aria-label={editor ? "Terminal and editor" : "Nodes"} className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
+            {nodes.length > 1 ? (
+              nodes.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="tab"
+                  aria-selected={!showEditor && n === node}
+                  onClick={() => pick(n)}
+                  className={cn(TAB_CLASS, "font-mono", !showEditor && n === node && TAB_ON)}
+                >
+                  node{n}
+                </button>
+              ))
+            ) : (
+              <button type="button" role="tab" aria-selected={!showEditor} onClick={() => pick(node)} className={cn(TAB_CLASS, !showEditor && TAB_ON)}>
+                Terminal
               </button>
-            ))}
+            )}
+            {editor && (
+              <button type="button" role="tab" aria-selected={showEditor} onClick={() => editorStore.show()} className={cn(TAB_CLASS, showEditor && TAB_ON)}>
+                Editor
+              </button>
+            )}
           </div>
-        )}
+        ) : null}
         {/* the sandbox page states the label beside the dock, so there the dot alone carries it */}
         <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           <StatusDot tone={sb.tone} />
@@ -203,9 +226,13 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
               </IconAction>
             </span>
           </Confirm>
-          <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(termId(node))}>
-            <EraserIcon className="size-3.5" />
-          </IconAction>
+          {showEditor && editor ? (
+            <EditorTabLink editor={editor} folder={ed.folder} />
+          ) : (
+            <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(termId(node))}>
+              <EraserIcon className="size-3.5" />
+            </IconAction>
+          )}
           <IconAction label="Open the sandbox page" onClick={() => (window.location.hash = "#/sandbox")}>
             <ExternalLinkIcon className="size-3.5" />
           </IconAction>
@@ -216,15 +243,21 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           )}
         </div>
       </header>
-      {sb.ready ? (
+      {view === "work" ? (
         <div className="relative min-h-0 flex-1">
-          <div className="absolute inset-0">
+          <div className={cn("absolute inset-0", showEditor && "invisible")}>
             <Suspense fallback={<div className="h-full bg-card" />}>
               <Terminal key={node} term={termId(node)} />
             </Suspense>
           </div>
+          {/* invisible, not unmounted, when a terminal shows: VS Code keeps its files and its language servers' state */}
+          {editor && ed.opened && (
+            <div className={cn("absolute inset-0", !showEditor && "invisible")}>
+              <EditorFrame editor={editor} folder={ed.folder} />
+            </div>
+          )}
         </div>
-      ) : sb.status === "connected" && (busy || failed) ? (
+      ) : view === "progress" ? (
         <LogStream message={failed ? sb.detail : sb.sandbox.message} failed={failed} />
       ) : guide ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
