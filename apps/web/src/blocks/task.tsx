@@ -63,7 +63,7 @@ export function TaskBlock({ item, state, onResult, exam }: TaskProps<TaskItem>) 
       {!exam && !state?.ok && <Hints hints={item.hints} />}
       {item.solution && (
         <Collapse open={showSolution} gap={ITEM_GAP}>
-          <CodeBlock code={item.solution} lang="sh" title="One way to do it" node={item.node} />
+          <CodeBlock code={item.solution} lang="sh" title="One way to do it" runnable node={item.node} />
         </Collapse>
       )}
       <div className="flex flex-wrap items-center gap-2">

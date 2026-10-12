@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { consoleCommands, consoleRuns, parseConsole } from "../console"
+import { consoleCommands, consoleRuns, parseConsole, runnableCommand } from "../console"
 
 describe("parseConsole", () => {
   test("a prompt line is a command, without its prompt", () => {
@@ -146,5 +146,49 @@ describe("consoleRuns", () => {
     const code = "$ docker ps\nCONTAINER\n\nabc123\n$ docker images\nREPOSITORY"
     const lines = consoleRuns(code).flatMap((r) => (r.kind === "command" ? [`${r.prompt} ${r.text}`] : r.lines))
     expect(lines).toEqual(code.split("\n"))
+  })
+})
+
+describe("runnableCommand", () => {
+  test("a command typed on one line runs", () => {
+    expect(runnableCommand("docker ps -a")).toBe(true)
+    expect(runnableCommand("docker inspect -f '{{.State.Status}}' web")).toBe(true)
+  })
+
+  test("a continued command runs, as the shell reads the backslash the way the session shows it", () => {
+    expect(runnableCommand("docker run -d \\\n    -e A=1 nginx")).toBe(true)
+  })
+
+  test("a heredoc does not, as its body is in the lines after it", () => {
+    expect(runnableCommand("cat > run.sh <<'EOF'")).toBe(false)
+    expect(runnableCommand('tee f <<"X"')).toBe(false)
+    expect(runnableCommand("cat <<-EOF")).toBe(false)
+  })
+
+  test("a here-string and a shift are not heredocs", () => {
+    expect(runnableCommand("grep a <<< abc")).toBe(true)
+    expect(runnableCommand("echo $((1 << 2))")).toBe(true)
+  })
+
+  test("a quote left open does not run", () => {
+    expect(runnableCommand("docker image inspect -f 'Id={{.Id}}")).toBe(false)
+    expect(runnableCommand('echo "one')).toBe(false)
+  })
+
+  test("a quote inside the other kind, an escaped quote and a comment leave nothing open", () => {
+    expect(runnableCommand(`echo "it's here"`)).toBe(true)
+    expect(runnableCommand("echo it\\'s")).toBe(true)
+    expect(runnableCommand("ls # what's here")).toBe(true)
+  })
+
+  test("a placeholder to fill in does not run, though the same brackets in quotes or a spaced redirect do", () => {
+    expect(runnableCommand("sbx exec <SANDBOX> -- which <TOOL>")).toBe(false)
+    expect(runnableCommand("export ANTHROPIC_API_KEY=<your_key>")).toBe(false)
+    expect(runnableCommand(`echo "<h1>hello</h1>" > index.html`)).toBe(true)
+    expect(runnableCommand("sort < in.txt > out.txt")).toBe(true)
+  })
+
+  test("an empty command has nothing to run", () => {
+    expect(runnableCommand("")).toBe(false)
   })
 })

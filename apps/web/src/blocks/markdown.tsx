@@ -98,11 +98,13 @@ const components: Components = {
     const code = isValidElement(children) ? (children as ReactElement<{ className?: string; children?: ReactNode }>) : null
     const lang = /language-([\w-]+)/.exec(code?.props.className ?? "")?.[1] ?? ""
     const text = String(code?.props.children ?? "").replace(/\n$/, "")
-    // the fence info after the language, as in ```sh node=2 or ```rego title="Dockerfile.rego"
+    // the fence info after the language, as in ```sh runnable node=2 or ```rego title="Dockerfile.rego"
     const meta = (node?.children?.[0] as { data?: { meta?: string } } | undefined)?.data?.meta ?? ""
     const on = /\bnode=(\d+)\b/.exec(meta)?.[1]
     const title = /\btitle="([^"]+)"/.exec(meta)?.[1]
-    return <CodeBlock code={text} lang={lang} title={title} node={on ? Number(on) : undefined} />
+    // a Run button only where the fence asks for one: ```sh runnable, ```console runnable
+    const runnable = /(^|\s)runnable(\s|$)/.test(meta.replace(/\btitle="[^"]*"/, ""))
+    return <CodeBlock code={text} lang={lang} title={title} runnable={runnable} node={on ? Number(on) : undefined} />
   },
 }
 
@@ -113,7 +115,7 @@ function usePlugins(plain = false) {
   return useMemo(() => (links ? [remarkGfm, remarkModuleLinks(links)] : [remarkGfm]), [links])
 }
 
-/** lesson Markdown (GitHub flavored), with runnable shell blocks and console sessions */
+/** lesson Markdown (GitHub flavored), with shell blocks and console sessions that run where their fence says `runnable` */
 export function Markdown({ children, className }: { children: string; className?: string }) {
   const plugins = usePlugins()
   return (
