@@ -15,7 +15,7 @@ import { SetupStages } from "./setup-steps"
  * time. It follows the tail unless the reader has scrolled up to look at something. On a failure
  * it stays, because that is when the output matters most and is worth sending to someone.
  */
-function LogStream({ label, failed = false }: { label: string; failed?: boolean }) {
+export function LogStream({ label, failed = false }: { label: string; failed?: boolean }) {
   const lines = useRunnerLogs()
   const box = useRef<HTMLDivElement>(null)
   const stick = useRef(true)

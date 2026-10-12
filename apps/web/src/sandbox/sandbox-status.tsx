@@ -8,7 +8,7 @@ import { DEFAULT_RUNNER_PORT, type ProfileInfo } from "@switchyard/kit/protocol"
 import { type RunnerState, runner, useRunner } from "@/sandbox/runner-client"
 import { nodeReadyIn, sandboxReady } from "@/sandbox/runner-state"
 
-type Tone = "ok" | "busy" | "off" | "bad"
+export type Tone = "ok" | "busy" | "off" | "bad"
 
 /** the running sandbox's profile, from what the runner offers */
 const activeProfile = (s: RunnerState): ProfileInfo | undefined => s.profiles.find((p) => p.name === s.sandbox.profile)
