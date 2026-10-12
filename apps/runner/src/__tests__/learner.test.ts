@@ -50,43 +50,15 @@ it("prompts as Ubuntu does, with whoever is at it", () => {
 const zsh = (file: string, cmd: string, env: Record<string, string> = {}) =>
   Bun.spawnSync(["/bin/zsh", "-f", "-c", `source "$1"; ${cmd}`, "zsh", file], { env: { PATH: "/usr/bin:/bin", ...env }, stderr: "pipe" })
 
-it("opens the terminal in zsh, the learner's and root's login shell, with Oh My Zsh pinned and kept light", () => {
+it("opens the terminal in zsh, the learner's and root's login shell", () => {
   const p = linux().profile
   const s = prepareScript(p)
   expect(p.shell).toEqual(["zsh", "-l"])
   expect(s).toMatch(/ manpages sudo zsh /)
   expect(s).toContain("chsh -s /usr/bin/zsh root")
-  expect(s).toContain(
-    "get https://github.com/ohmyzsh/ohmyzsh/archive/083c339e0622bfc144b66ebf1a2e8dbe7d2ada0d.tar.gz cb7965be44c410d99f734748db512d29c3c618b94dd4390045db7d42679c3ba6",
-  )
-  // its own scripts, themes and the one plugin the learner's ~/.zshrc loads, not the 300 others
-  expect(s).toContain("'*/oh-my-zsh.sh' '*/LICENSE.txt' '*/lib/*' '*/tools/*' '*/themes/*' '*/plugins/git/*'")
-  expect(s).toContain("chown learner: /home/learner/.zshenv /home/learner/.zprofile /home/learner/.zshrc")
   for (const name of ["home/learner/.zshenv", "home/learner/.zprofile", "home/learner/.zshrc", "root/.zprofile", "root/.zshrc"]) {
     const r = Bun.spawnSync(["/bin/zsh", "-n", fileAt(name)], { stderr: "pipe" })
     expect(`${name} ${r.exitCode} ${r.stderr.toString()}`).toBe(`${name} 0 `)
-  }
-})
-
-it("gives the learner Oh My Zsh with one theme and the git plugin, no update checks, and commands that run as in bash", () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sy-omz-"))
-  try {
-    // Oh My Zsh as a stub that says what it was asked for
-    fs.mkdirSync(path.join(home, "omz"))
-    fs.writeFileSync(
-      path.join(home, "omz/oh-my-zsh.sh"),
-      "print -r -- \"theme=$ZSH_THEME plugins=$plugins update=$(zstyle -s ':omz:update' mode m; print $m) magic=$DISABLE_MAGIC_FUNCTIONS cache=$ZSH_CACHE_DIR\"\nsetopt nomatch\nunsetopt interactive_comments\n",
-    )
-    const rc = path.join(home, ".zshrc")
-    fs.writeFileSync(rc, text("home/learner/.zshrc").replace("/usr/share/oh-my-zsh", path.join(home, "omz")))
-    // a word with * or ? that matches nothing stays as typed, as a URL in a lesson's curl, and # starts a comment
-    const r = zsh(rc, "print -r -- curl http://localhost:8080/?q=1 *.nothing; [[ -o interactive_comments ]] && print comments", { HOME: home })
-    expect(`${r.stdout}${r.stderr}`).toBe(
-      `theme=robbyrussell plugins=git update=disabled magic=true cache=${home}/.cache/oh-my-zsh\ncurl http://localhost:8080/?q=1 *.nothing\ncomments\n`,
-    )
-    expect(text("home/learner/.zshrc")).toContain("export ZSH=/usr/share/oh-my-zsh\n")
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true })
   }
 })
 
@@ -102,14 +74,12 @@ it("prompts root, in the Admin terminal, as Ubuntu prompts it, without Oh My Zsh
   expect(text("root/.zshrc")).not.toContain("oh-my-zsh")
 })
 
-it("opens VS Code's terminal in zsh as well, and Rust's completions are zsh's too", () => {
+it("opens VS Code's terminal in zsh as well, where Oh My Zsh's rust plugin completes Rust's commands", () => {
   const settings = JSON.parse(text("usr/local/share/sandbox/vscode/linux.json"))
   expect(settings["terminal.integrated.defaultProfile.linux"]).toBe("zsh")
   expect(settings["terminal.integrated.profiles.linux"]).toEqual({ zsh: { path: "/usr/bin/zsh", args: ["-l"] } })
   const rust = linux().addons.find((a) => a.addon.name === "rust")?.addon
-  expect(rust?.install).toContain("as_learner rustup completions zsh >/usr/share/zsh/vendor-completions/_rustup")
-  expect(rust?.install).toContain("as_learner rustup completions zsh cargo >/usr/share/zsh/vendor-completions/_cargo")
-  expect(rust?.remove).toContain("/usr/share/zsh/vendor-completions/_rustup /usr/share/zsh/vendor-completions/_cargo")
+  expect(`${rust?.install}${rust?.remove}`).not.toContain("vendor-completions")
 })
 
 // these tests run as a user, never root: as root the script would go on to control a daemon

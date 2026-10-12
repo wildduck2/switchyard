@@ -97,14 +97,14 @@ prepare:
   - name: shell
     files: [home/learner/, root/.zprofile, root/.zshrc]
     run: |
-      # Oh My Zsh, pinned, for the learner's zsh, kept light: its own scripts, its themes and the one
-      # plugin their ~/.zshrc loads, git, without the 300 others. Root's zsh starts bare
+      # Oh My Zsh for the learner, as its installer sets it up: the whole of it, pinned, in
+      # ~/.oh-my-zsh, writable by them alone, and its template as ~/.zshrc. Root's zsh starts bare
       echo "Installing Oh My Zsh"
       f=$(get https://github.com/ohmyzsh/ohmyzsh/archive/083c339e0622bfc144b66ebf1a2e8dbe7d2ada0d.tar.gz cb7965be44c410d99f734748db512d29c3c618b94dd4390045db7d42679c3ba6)
-      mkdir -p /usr/share/oh-my-zsh
-      tar -xzf "$f" -C /usr/share/oh-my-zsh --strip-components=1 --no-same-owner --wildcards \
-        '*/oh-my-zsh.sh' '*/LICENSE.txt' '*/lib/*' '*/tools/*' '*/themes/*' '*/plugins/git/*'
-      chown learner: /home/learner/.zshenv /home/learner/.zprofile /home/learner/.zshrc
+      mkdir -p /home/learner/.oh-my-zsh
+      tar -xzf "$f" -C /home/learner/.oh-my-zsh --strip-components=1 --no-same-owner
+      chmod -R go-w /home/learner/.oh-my-zsh
+      chown -R learner: /home/learner/.oh-my-zsh /home/learner/.zshenv /home/learner/.zprofile /home/learner/.zshrc
   - name: tidy
     run: |
       install -d -o learner -g learner /home/learner/lab

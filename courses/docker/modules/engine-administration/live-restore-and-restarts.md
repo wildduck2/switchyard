@@ -898,7 +898,6 @@ $ ls -l /proc/$(awk "/PPid/ { print \$2 }" /proc/$(cat /root/pipes-pid)/status)/
 
 ```bash runnable
 short() { sed -E -e "s/^time=\"[^\"]*T([0-9:.]{12})[0-9]*Z\"/\1/" -e "s/([0-9a-f]{12})[0-9a-f]{52}/\1/g" -e "s/ (paused|namespace|module)=.*//"; }
-export -f short
 ```
 
 ```console runnable
@@ -1337,7 +1336,6 @@ It runs whenever the daemon starts its Swarm component: at `swarm init`, at `swa
 ```bash runnable
 cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart
 short() { sed -E -e "s/^time=\"[^\"]*T([0-9:.]{12})[0-9]*Z\"/\1/" -e "s/([0-9a-z]{12})[0-9a-z]{13,52}/\1/g" -e "s/ (paused|namespace|module)=.*//"; }
-export -f short
 ```
 
 
