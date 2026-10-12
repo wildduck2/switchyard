@@ -99,6 +99,13 @@ install: |
   vsix "$gh/vadimcn/codelldb/releases/download/v1.12.3/codelldb-linux-$a.vsix" $cl codelldb-1.12.3-linux-$a.vsix
   vsix https://open-vsx.org/api/tamasfe/even-better-toml/0.21.2/file/tamasfe.even-better-toml-0.21.2.vsix \
     f3dc44f1c551edef397a79f0f8c5db4066c6a547e210b5c3cec4400bf173b008
+  # and the add-on's own, packed here: rust-analyzer looks for projects only as it starts, and only
+  # in the open folder and one folder down, and a .rs file outside them gets errors. It keeps
+  # rust-analyzer to every project and lone .rs file in the open folders as they come and go
+  e=$(mktemp -d)
+  (cd /usr/local/lib/sandbox/rust-projects && zip -qr "$e/rust-projects.vsix" extension)
+  vsix "$e/rust-projects.vsix"
+  rm -rf "$e"
   sandbox-editor restart
 remove: |
   # the links on the PATH, by the list the install wrote, the completions and the two programs
@@ -118,6 +125,7 @@ remove: |
   vsix remove rust-lang.rust-analyzer
   vsix remove vadimcn.vscode-lldb
   vsix remove tamasfe.even-better-toml
+  vsix remove switchyard.rust-projects
   sandbox-editor restart
 files: files/
 ready: { run: "rustc --version | cut -d' ' -f2", timeout: 120 }

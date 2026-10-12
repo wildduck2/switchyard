@@ -231,8 +231,25 @@ it("gives the linux base the Rust add-on in place of the rust profile: the pinne
     "usr/local/bin/sy-lint 755",
     "usr/local/bin/sy-run 755",
     "usr/local/bin/sy-test 755",
+    "usr/local/lib/sandbox/rust-projects/extension/extension.js 644",
+    "usr/local/lib/sandbox/rust-projects/extension/package.json 644",
+    "usr/local/lib/sandbox/rust-projects/extension/projects.js 644",
     "usr/local/share/sandbox/vscode/rust.json 644",
   ])
+  // its own VS Code extension, packed in the node and installed as the pinned ones are, which keeps
+  // rust-analyzer to every project and lone .rs file in the open folders
+  const manifest = r.files.find((f) => f.name === "usr/local/lib/sandbox/rust-projects/extension/package.json")
+  expect(JSON.parse(new TextDecoder().decode(manifest?.content ?? new Uint8Array()))).toMatchObject({
+    publisher: "switchyard",
+    name: "rust-projects",
+    main: "./extension.js",
+    extensionKind: ["workspace"],
+  })
+  expect(r.addon.install).toContain('(cd /usr/local/lib/sandbox/rust-projects && zip -qr "$e/rust-projects.vsix" extension)')
+  expect(r.addon.install).toContain('vsix "$e/rust-projects.vsix"')
+  expect(r.addon.remove).toContain("vsix remove switchyard.rust-projects")
+  const vsix = new TextDecoder().decode(get(m, "linux").files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
+  expect(vsix).toContain('if [ -f "$1" ]; then f=$1; else f=$(/usr/local/lib/sandbox/get "$@"); fi')
   const settings = r.files.find((f) => f.name === "usr/local/share/sandbox/vscode/rust.json")
   expect(JSON.parse(new TextDecoder().decode(settings?.content ?? new Uint8Array()))).toEqual({
     "rust-analyzer.server.path": "/root/.cargo/bin/rust-analyzer",
