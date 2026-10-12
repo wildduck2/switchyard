@@ -2,6 +2,7 @@ name: docker
 title: Docker
 description: >-
   Docker Engine 29.8.1 with Buildx and Compose in every node, and Docker's extension for VS Code.
+  About 390 MB on disk.
 install: |
   # dockerd waits until its packages are all in place: the entrypoint starts it once this file
   # goes. A level build runs no entrypoint, and a node deletes the file as it starts
