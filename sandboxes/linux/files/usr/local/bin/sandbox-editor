@@ -1,0 +1,3 @@
+#!/bin/sh
+# VS Code behind its gate, in node 1; sandbox-dockerd keeps it running
+exec /opt/openvscode-server/node /usr/local/lib/sandbox/sandbox-editor.cjs "$@"

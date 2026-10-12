@@ -1,0 +1,180 @@
+"use strict"
+/**
+ * The gate in front of VS Code in node 1, and the only way in: port 8090.
+ *
+ * openvscode-server takes its connection token from a query (?tkn=) once and from a cookie
+ * after that. The site frames the editor from another site, and a frame from another site does
+ * not send its cookies, so that cookie never comes back. The gate keeps the token in the path
+ * instead, http://127.0.0.1:<port>/<token>/, checks it on every request and every WebSocket,
+ * and hands VS Code the cookie itself. VS Code takes its base path from x-forwarded-prefix, so
+ * every address it makes keeps the token.
+ *
+ * The token never reaches a log: the gate prints <token> in its place, in its own lines and
+ * in VS Code's.
+ */
+const crypto = require("node:crypto")
+const fs = require("node:fs")
+const http = require("node:http")
+const net = require("node:net")
+const { spawn } = require("node:child_process")
+
+const TOKEN_FILE = "/etc/switchyard/editor-token"
+const COOKIE = "vscode-tkn"
+const UPSTREAM = { host: "127.0.0.1", port: 8091 }
+const PORT = 8090
+/** hop-by-hop headers, which a proxy never passes on */
+const HOP = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-connection",
+  "transfer-encoding",
+  "upgrade",
+  "te",
+  "trailer",
+  "proxy-authenticate",
+  "proxy-authorization",
+])
+
+/** what follows /<token> in `url`: "" or "?…" for the token alone, "/…" below it, null for any other address */
+function strip(url, token) {
+  if (!url.startsWith("/")) return null
+  const end = url.slice(1).search(/[/?]/)
+  const first = Buffer.from(end < 0 ? url.slice(1) : url.slice(1, end + 1))
+  const want = Buffer.from(token)
+  if (first.length !== want.length || !crypto.timingSafeEqual(first, want)) return null
+  return end < 0 ? "" : url.slice(end + 1)
+}
+
+/** the headers VS Code gets: no hop-by-hop or forwarding headers, the token as its cookie, and the base path */
+function forward(headers, token) {
+  const out = {}
+  for (const [k, v] of Object.entries(headers)) {
+    if (HOP.has(k) || k === "cookie" || k === "forwarded" || k === "x-original-host" || k.startsWith("x-forwarded-")) continue
+    out[k] = v
+  }
+  const cookies = String(headers.cookie ?? "")
+    .split(";")
+    .map((c) => c.trim())
+    .filter((c) => c && !c.startsWith(`${COOKIE}=`))
+  out.cookie = [...cookies, `${COOKIE}=${token}`].join("; ")
+  out["x-forwarded-prefix"] = `/${token}`
+  return out
+}
+
+/** the headers the browser gets: no hop-by-hop headers, and never the token as a cookie */
+function respond(headers) {
+  const out = {}
+  for (const [k, v] of Object.entries(headers)) {
+    if (HOP.has(k)) continue
+    if (k === "set-cookie") {
+      const keep = (Array.isArray(v) ? v : [v]).filter((c) => !c.trim().startsWith(`${COOKIE}=`))
+      if (keep.length) out[k] = keep
+      continue
+    }
+    out[k] = v
+  }
+  return out
+}
+
+/** an HTTP server that lets through to VS Code only what is under /<token>/ */
+function createGate({ token, upstream }) {
+  // where the workbench has loaded since this gate started: a tab, and a frame, whose storage is its own
+  const cleared = new Set()
+  const server = http.createServer((req, res) => {
+    const send = (status, body, headers = {}) => {
+      res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...headers })
+      res.end(body)
+    }
+    const rest = strip(req.url ?? "", token)
+    if (rest === null) return send(403, "Forbidden\n")
+    if (rest === "" || rest.startsWith("?")) return send(302, "", { location: `/${token}/${rest}` })
+    const dest = String(req.headers["sec-fetch-dest"] ?? "document")
+    if (req.method === "GET" && (rest === "/" || rest.startsWith("/?")) && (dest === "document" || dest === "iframe") && !cleared.has(dest)) {
+      // a new node 1 is a new machine: what the browser kept of the last one's editor (open files, views, state) goes first
+      cleared.add(dest)
+      return send(200, "<!doctype html><script>location.reload()</script>\n", { "content-type": "text/html; charset=utf-8", "clear-site-data": '"storage"' })
+    }
+    const up = http.request({ ...upstream, method: req.method, path: rest, headers: forward(req.headers, token) }, (r) => {
+      res.writeHead(r.statusCode ?? 502, respond(r.headers))
+      r.pipe(res)
+    })
+    up.on("error", () => {
+      if (res.headersSent) return res.destroy()
+      send(502, '<!doctype html><meta http-equiv="refresh" content="1"><p>The editor is starting…</p>\n', { "content-type": "text/html; charset=utf-8" })
+    })
+    req.pipe(up)
+  })
+  server.on("upgrade", (req, socket, head) => {
+    const rest = strip(req.url ?? "", token)
+    if (rest === null || !rest.startsWith("/")) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+      return
+    }
+    const up = net.connect(upstream.port, upstream.host, () => {
+      const headers = { ...forward(req.headers, token), connection: "Upgrade", upgrade: String(req.headers.upgrade ?? "websocket") }
+      const lines = Object.entries(headers).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x) => `${k}: ${x}`))
+      up.write(`${req.method} ${rest} HTTP/1.1\r\n${lines.join("\r\n")}\r\n\r\n`)
+      if (head?.length) up.write(head)
+      up.pipe(socket)
+      socket.pipe(up)
+    })
+    const end = () => {
+      up.destroy()
+      socket.destroy()
+    }
+    up.on("error", end)
+    up.on("close", end)
+    socket.on("error", end)
+    socket.on("close", end)
+  })
+  return server
+}
+
+/** `text` with <token> in the token's place */
+const redact = (text, token) => text.split(token).join("<token>")
+
+/** copy a stream to another a line at a time, the token taken out */
+function pipeRedacted(from, to, token) {
+  let rest = ""
+  from.setEncoding("utf8")
+  from.on("data", (d) => {
+    rest += d
+    const lines = rest.split("\n")
+    rest = lines.pop() ?? ""
+    for (const l of lines) to.write(`${redact(l, token)}\n`)
+  })
+  from.on("end", () => {
+    if (rest) to.write(`${redact(rest, token)}\n`)
+  })
+}
+
+function main() {
+  const token = fs.readFileSync(TOKEN_FILE, "utf8").trim()
+  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
+    console.error(`sandbox-editor: ${TOKEN_FILE} holds no token`)
+    process.exit(1)
+  }
+  const code = spawn(
+    "/opt/openvscode-server/bin/openvscode-server",
+    [
+      ...["--host", UPSTREAM.host, "--port", String(UPSTREAM.port)],
+      ...["--connection-token-file", TOKEN_FILE, "--extensions-dir", "/opt/vscode-extensions", "--default-folder", "/root/lab"],
+      ...["--disable-workspace-trust", "--telemetry-level", "off"],
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  )
+  pipeRedacted(code.stdout, process.stdout, token)
+  pipeRedacted(code.stderr, process.stderr, token)
+  code.on("exit", (status, signal) => process.exit(status ?? (signal ? 1 : 0)))
+  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => code.kill("SIGTERM"))
+  const server = createGate({ token, upstream: UPSTREAM })
+  server.on("error", (e) => {
+    console.error(`sandbox-editor: ${e.message}`)
+    code.kill("SIGTERM")
+    process.exit(1)
+  })
+  server.listen(PORT, "0.0.0.0", () => console.log(`sandbox-editor: the gate listens on ${PORT}`))
+}
+
+module.exports = { createGate, strip, forward, respond, redact }
+if (require.main === module) main()
