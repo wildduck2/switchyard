@@ -102,46 +102,51 @@ export function CopyButton({ text, className, label = "Copy" }: { text: string; 
   )
 }
 
-/** the one-line runner command and the pairing code field */
-export function ConnectSteps({ compact = false }: { compact?: boolean }) {
-  const port = useRunner((x) => x.port)
-  const [code, setCode] = useState("")
+/** the one-line command that starts the runner, with its copy button */
+export function RunnerCommand() {
   const origin = typeof window !== "undefined" ? window.location.origin : ""
   const local = /^https?:\/\/(localhost|127\.0\.0\.1)/.test(origin)
-  const cmd = local ? "bunx switchyard-runner" : `bunx switchyard-runner --origin ${origin}`
+  return <CommandLine text={local ? "bunx switchyard-runner" : `bunx switchyard-runner --origin ${origin}`} />
+}
+
+/** the pairing code's field */
+export function PairForm() {
+  const port = useRunner((x) => x.port)
+  const [code, setCode] = useState("")
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (code.trim()) runner.pair(code.trim(), port || DEFAULT_RUNNER_PORT)
+        setCode("")
+      }}
+    >
+      <Input value={code} onChange={(e) => setCode(e.currentTarget.value)} placeholder="Pairing code" className="h-9 font-mono" aria-label="Pairing code" />
+      <Button type="submit" disabled={!code.trim()}>
+        <PlugZapIcon />
+        Pair
+      </Button>
+    </form>
+  )
+}
+
+/** the one-line runner command and the pairing code field */
+export function ConnectSteps({ compact = false }: { compact?: boolean }) {
   return (
     <ol className={cn("flex flex-col gap-4 text-sm", compact && "gap-3")}>
       <li className="flex gap-3">
         <Step n={1} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <p className="leading-6">Have Docker running on your machine, then start the runner. It downloads on first use and needs Bun 1.3 or newer.</p>
-          <CommandLine text={cmd} />
+          <RunnerCommand />
         </div>
       </li>
       <li className="flex gap-3">
         <Step n={2} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <p className="leading-6">Open the pair link it prints, or paste the pairing code here.</p>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (code.trim()) runner.pair(code.trim(), port || DEFAULT_RUNNER_PORT)
-              setCode("")
-            }}
-          >
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.currentTarget.value)}
-              placeholder="Pairing code"
-              className="h-9 font-mono"
-              aria-label="Pairing code"
-            />
-            <Button type="submit" disabled={!code.trim()}>
-              <PlugZapIcon />
-              Pair
-            </Button>
-          </form>
+          <PairForm />
         </div>
       </li>
     </ol>

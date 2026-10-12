@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
 import type { RunnerState } from "../runner-client"
-import { dockView, nodeReadyIn, sandboxReady } from "../runner-state"
+import { dockView, nodeReadyIn, pairingChange, sandboxReady } from "../runner-state"
 
 const state = (over: Partial<RunnerState> & { phase?: RunnerState["sandbox"]["phase"]; nodes?: RunnerState["sandbox"]["nodes"] }): RunnerState => ({
   status: over.status ?? "connected",
@@ -42,5 +42,18 @@ describe("dockView", () => {
     for (const phase of ["resetting", "building", "starting", "error"] as const) expect(dockView(state({ phase }))).toBe("progress")
     expect(dockView(state({ phase: "stopped" }))).toBe("idle")
     expect(dockView(state({ status: "offline", phase: "resetting" }))).toBe("idle")
+  })
+})
+
+describe("pairingChange", () => {
+  const a = { port: 4839, token: "aaaa" }
+
+  it("pairs this tab with what another tab saved, and forgets what another tab forgot", () => {
+    expect(pairingChange(null, a)).toBe("pair")
+    expect(pairingChange(a, { ...a, token: "bbbb" })).toBe("pair")
+    expect(pairingChange(a, { ...a, port: 4840 })).toBe("pair")
+    expect(pairingChange(a, { ...a })).toBeNull()
+    expect(pairingChange(a, null)).toBe("unpair")
+    expect(pairingChange(null, null)).toBeNull()
   })
 })

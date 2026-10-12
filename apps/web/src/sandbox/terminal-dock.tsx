@@ -1,17 +1,19 @@
 import { EraserIcon, ExternalLinkIcon, RotateCcwIcon, TerminalIcon, Trash2Icon, XIcon } from "lucide-react"
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
-import { type ProfileInfo, termId } from "@switchyard/kit/protocol"
+import { type ProfileInfo, type SandboxReq, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
-import { ConnectSteps, CopyButton, StatusDot, useRunnerLogs, useSandboxState } from "./sandbox-status"
+import { ConnectSteps, StatusDot, useRunnerLogs, useSandboxState } from "./sandbox-status"
 import { editorStore, useEditor } from "./editor"
 import { EditorFrame, EditorTabLink } from "./editor-frame"
 import { dockView } from "./runner-state"
+import { SetupProgress } from "./setup-progress"
+import { lessonSandboxHref } from "./setup"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -25,55 +27,6 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  )
-}
-
-/**
- * The runner's log while a sandbox is being prepared, or after it failed to be.
- *
- * There is no terminal to show yet, and pulling the base image and building the nodes is the
- * slowest thing the runner does, so the output is the only thing that says what is taking the
- * time. It follows the tail unless the reader has scrolled up to look at something. On a failure
- * it stays, because that is when the output matters most and is worth sending to someone.
- */
-function LogStream({ message, failed = false }: { message?: string; failed?: boolean }) {
-  const lines = useRunnerLogs()
-  const box = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
-  useEffect(() => {
-    const el = box.current
-    if (el && stick.current && lines.length) el.scrollTop = el.scrollHeight
-  }, [lines])
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b ps-3 pe-1.5 py-1 text-xs text-muted-foreground">
-        <StatusDot tone={failed ? "bad" : "busy"} />
-        <span className="truncate">{message || (failed ? "The sandbox failed to start" : "Preparing the sandbox")}</span>
-        {lines.length > 0 && <CopyButton text={lines.join("\n")} label="Copy the log" className="ms-auto" />}
-      </div>
-      {/*
-       * role="log" is the one made for this: it carries aria-live="polite" implicitly, so arriving
-       * lines are announced without interrupting, and it marks the region as a running record
-       * rather than a block of text. tabIndex makes it scrollable from the keyboard, which a
-       * scrolling box holding no focusable element otherwise is not.
-       */}
-      <div
-        ref={box}
-        role="log"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls and holds nothing focusable is unreachable by keyboard without it
-        tabIndex={0}
-        aria-label="The runner's output"
-        onScroll={() => {
-          const el = box.current
-          if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-        }}
-        className="min-h-0 flex-1 overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      >
-        <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-muted-foreground">
-          {lines.length ? lines.join("\n") : "Waiting for the runner's first line…"}
-        </pre>
-      </div>
-    </div>
   )
 }
 
@@ -142,8 +95,21 @@ function RecentLog() {
  * terminal to show. On a lesson page the dock is the only sandbox surface, so it does.
  * The sandbox page states all of it beside the dock already, so it passes `guide={false}`
  * and the body stays a single line.
+ *
+ * `req` is the sandbox of the lesson around the dock: "Open the sandbox page" carries it there, so
+ * the page starts that sandbox and leads back to the lesson.
  */
-export function TerminalDock({ onClose, className, guide = true }: { onClose?: () => void; className?: string; guide?: boolean }) {
+export function TerminalDock({
+  onClose,
+  className,
+  guide = true,
+  req,
+}: {
+  onClose?: () => void
+  className?: string
+  guide?: boolean
+  req?: SandboxReq | null
+}) {
   const sb = useSandboxState()
   const ed = useEditor()
   const view = dockView(sb)
@@ -153,7 +119,6 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const nodes = sb.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
-  const failed = sb.sandbox.phase === "error"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
   const pick = (n: number) => {
@@ -233,7 +198,7 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
               <EraserIcon className="size-3.5" />
             </IconAction>
           )}
-          <IconAction label="Open the sandbox page" onClick={() => (window.location.hash = "#/sandbox")}>
+          <IconAction label="Open the sandbox page" onClick={() => (window.location.hash = lessonSandboxHref(req, window.location.hash.split("?")[0]))}>
             <ExternalLinkIcon className="size-3.5" />
           </IconAction>
           {onClose && (
@@ -258,7 +223,7 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
           )}
         </div>
       ) : view === "progress" ? (
-        <LogStream message={failed ? sb.detail : sb.sandbox.message} failed={failed} />
+        <SetupProgress />
       ) : guide ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
           <div>

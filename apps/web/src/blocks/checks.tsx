@@ -1,5 +1,5 @@
 import { CheckCircle2Icon, CircleIcon, CircleXIcon, LightbulbIcon, Loader2Icon, WandSparklesIcon } from "lucide-react"
-import { useState } from "react"
+import { useContext, useState } from "react"
 
 import { clock, useNow } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -14,6 +14,8 @@ import type { Check } from "@switchyard/kit/types"
 import { ITEM_GAP } from "./item-frame"
 import { Markdown } from "./markdown"
 import { useSandboxReady, useSandboxStatus } from "@/sandbox/sandbox-status"
+import { SandboxReqContext } from "@/sandbox/sandbox-gate"
+import { lessonSandboxHref } from "@/sandbox/setup"
 
 export type Run = CheckOutcome & { name: string; state: "waiting" | "running" | "done"; within?: number }
 
@@ -86,6 +88,7 @@ export function CheckResults({ runs }: { runs: Run[] }) {
 export function SandboxNotice({ node = 1 }: { node?: number }) {
   const sb = useSandboxStatus()
   const up = useSandboxReady(node)
+  const req = useContext(SandboxReqContext)
   if (up) return null
   const text = !sb.ready
     ? sb.status === "connected"
@@ -95,7 +98,7 @@ export function SandboxNotice({ node = 1 }: { node?: number }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed px-3 py-2.5 text-sm">
       <span className="text-muted-foreground">{text}</span>
-      <a href="#/sandbox" className="font-medium underline underline-offset-4">
+      <a href={lessonSandboxHref(req, window.location.hash.split("?")[0])} className="font-medium underline underline-offset-4">
         {sb.status === "connected" ? "Open the sandbox page" : "Set up the sandbox"}
       </a>
     </div>

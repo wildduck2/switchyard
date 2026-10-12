@@ -1,7 +1,7 @@
 import { CodeXmlIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
 
-import { clearQuery, type Route } from "@/app/router"
+import { type Route, setQuery } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
 import { Button } from "@/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/ui/resizable"
@@ -11,6 +11,7 @@ import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
 import { runner, useRunner } from "@/sandbox/runner-client"
 import { openEditor } from "@/sandbox/editor"
 import { sandboxReady } from "@/sandbox/runner-state"
+import { lessonSandboxHref } from "@/sandbox/setup"
 import { CatalogPage } from "@/pages/catalog"
 import { NotFound } from "@/pages/not-found"
 import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
@@ -94,7 +95,7 @@ function Page({ route, query }: { route: Route; query: URLSearchParams }) {
     case "exam":
       return <ExamPage courseId={route.course} moduleId={route.module} />
     case "sandbox":
-      return <SandboxPage />
+      return <SandboxPage query={query} />
     case "progress":
       return <ProgressPage />
     case "review":
@@ -126,7 +127,8 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
     const pair = query.get("pair")
     if (pair) {
       runner.pair(pair, Number(query.get("port")) || DEFAULT_RUNNER_PORT)
-      clearQuery()
+      // the code leaves the address; a lesson's sandbox and the way back stay
+      setQuery({ pair: null, port: null })
     }
   }, [query])
 
@@ -172,7 +174,12 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
             <SearchButton onClick={() => setSearching(true)} />
             {/* the sandbox page and the open terminal already show the status */}
             {route.page !== "sandbox" && !showDock && (
-              <Button variant="ghost" size="sm" className="hidden gap-2 sm:inline-flex" onClick={() => (window.location.hash = "#/sandbox")}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="hidden gap-2 sm:inline-flex"
+                onClick={() => (window.location.hash = lessonSandboxHref(req, window.location.hash.split("?")[0]))}
+              >
                 <StatusDot tone={sb.tone} />
                 {sb.label}
               </Button>
@@ -204,7 +211,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
               </ResizablePanel>
               <ResizableHandle withHandle />
               <ResizablePanel id="terminal" minSize="24" defaultSize="40" maxSize="60">
-                <TerminalDock onClose={() => setOpen(false)} />
+                <TerminalDock onClose={() => setOpen(false)} req={req} />
               </ResizablePanel>
             </ResizablePanelGroup>
           ) : (
@@ -212,7 +219,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           )}
           {showDock && !desktop && (
             <div className="absolute inset-x-0 bottom-0 z-20 h-[55%] border-t shadow-2xl animate-in slide-in-from-bottom-4">
-              <TerminalDock onClose={() => setOpen(false)} />
+              <TerminalDock onClose={() => setOpen(false)} req={req} />
             </div>
           )}
         </div>

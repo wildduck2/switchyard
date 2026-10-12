@@ -17,3 +17,16 @@ export function dockView(s: { status: RunnerState["status"]; sandbox: { phase: S
   if (s.status !== "connected" || s.sandbox.phase === "stopped") return "idle"
   return s.sandbox.phase === "ready" ? "work" : "progress"
 }
+
+/** a pairing as the page saves it */
+export type Pairing = { port: number; token: string }
+
+/**
+ * What another tab's change to the saved pairing means for this one: pair with what it saved, as
+ * when the learner opened the runner's pair link in a new tab; forget the runner, as when they told
+ * that tab to; or nothing, when this tab has it already.
+ */
+export function pairingChange(mine: Pairing | null, theirs: Pairing | null): "pair" | "unpair" | null {
+  if (!theirs) return mine ? "unpair" : null
+  return mine?.token === theirs.token && mine.port === theirs.port ? null : "pair"
+}

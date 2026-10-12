@@ -19,7 +19,7 @@ import {
 } from "@switchyard/kit/protocol"
 
 import { shallowEqual } from "@/lib/shallow"
-import { nodeReadyIn, sandboxReady } from "./runner-state"
+import { nodeReadyIn, pairingChange, sandboxReady } from "./runner-state"
 import { Terms } from "./terms"
 
 type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
@@ -96,6 +96,16 @@ class RunnerClient {
     if (this.saved) queueMicrotask(() => this.connect())
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && this.saved && !this.ws) this.connect()
+    })
+    // The runner's pair link opens in a tab of its own. Pairing there pairs this tab too, so a
+    // learner who came from a lesson watches their sandbox start where they were. A null key is
+    // the whole storage cleared.
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORE && e.key !== null) return
+      const theirs = readSaved()
+      const change = pairingChange(this.saved, theirs)
+      if (change === "pair" && theirs) this.pair(theirs.token, theirs.port)
+      if (change === "unpair") this.unpair()
     })
   }
 
@@ -250,6 +260,11 @@ class RunnerClient {
   ensure(req: SandboxReq, replace = false) {
     localStorage.setItem(REQ_STORE, JSON.stringify(req))
     return this.request<SandboxInfo>((id) => ({ t: "sandbox.ensure", id, req, ...(replace ? { replace } : {}) }), 600_000)
+  }
+  /** start the last sandbox asked for again: "Try again" after a start failed */
+  startAgain() {
+    const req = readJson<SandboxReq>(REQ_STORE)
+    return req ? this.ensure(req) : Promise.reject(new RunnerError("No sandbox has been asked for yet."))
   }
   exec(cmd: string, { node = 1, timeoutMs = 30_000 }: { node?: number; timeoutMs?: number } = {}) {
     return this.request<ExecResult>((id) => ({ t: "exec", id, cmd, node, timeoutMs }), timeoutMs)
