@@ -139,12 +139,13 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   // the font VS Code draws code in on each system, the Mac's Menlo first, then Windows' and Linux's,
   // and JetBrains Mono with its ligatures where the browser has none of them, which the editor's
   // gate serves from Ubuntu's package; the terminal's is the editor's. VS Code's own weight and
-  // line height, at the size it gives Linux: in a browser on a Mac it would take the Mac's 12
+  // line height, at 16 px, the size the owner reads code at: VS Code gives Linux 14, and a
+  // browser on a Mac the Mac's 12
   expect(settings).toMatchObject({
     "editor.fontFamily": "Menlo, Monaco, Consolas, 'Droid Sans Mono', 'JetBrains Mono', 'Courier New', monospace",
     "editor.fontLigatures": true,
-    "editor.fontSize": 14,
-    "terminal.integrated.fontSize": 14,
+    "editor.fontSize": 16,
+    "terminal.integrated.fontSize": 16,
   })
   for (const k of ["editor.fontWeight", "editor.lineHeight", "terminal.integrated.fontFamily", "terminal.integrated.lineHeight"])
     expect(Object.keys(settings)).not.toContain(k)
