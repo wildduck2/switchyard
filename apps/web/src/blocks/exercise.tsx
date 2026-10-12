@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, CircleIcon, FileCode2Icon, Loader2Icon, PlayIcon, RotateCcwIcon, SkipForwardIcon } from "lucide-react"
+import { CheckCircle2Icon, CircleIcon, FileCode2Icon, PlayIcon, RotateCcwIcon, SkipForwardIcon } from "lucide-react"
 import { lazy, Suspense, useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -113,8 +113,7 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
         </Collapse>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={check} disabled={!ready || busy}>
-          {busy ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
+        <Button onClick={check} disabled={!ready} loading={busy} icon={<PlayIcon />}>
           {busy ? "Checking" : "Save to sandbox and check"}
         </Button>
         {!exam && item.solution && !showSolution && (

@@ -1,4 +1,4 @@
-import { CheckCircle2Icon, CircleIcon, CircleXIcon, LightbulbIcon, Loader2Icon, WandSparklesIcon } from "lucide-react"
+import { CheckCircle2Icon, CircleIcon, CircleXIcon, LightbulbIcon, LoaderIcon, WandSparklesIcon } from "lucide-react"
 import { useContext, useState } from "react"
 
 import { clock, useNow } from "@/lib/time"
@@ -60,7 +60,7 @@ export function CheckResults({ runs }: { runs: Run[] }) {
           <li key={i} className="flex flex-col gap-1.5 px-3 py-2.5">
             <div className="flex items-center gap-2.5">
               {r.state === "running" ? (
-                <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
+                <LoaderIcon className="size-4 animate-spin text-muted-foreground" />
               ) : r.state === "waiting" ? (
                 <CircleIcon className="size-4 text-muted-foreground/50" />
               ) : r.ok ? (
@@ -163,7 +163,9 @@ export function SetupButton({ script, node = 1 }: { script: string; node?: numbe
       <Button
         variant="outline"
         size="sm"
-        disabled={!ready || state === "busy"}
+        disabled={!ready}
+        loading={state === "busy"}
+        icon={<WandSparklesIcon />}
         onClick={async () => {
           setState("busy")
           setSince(Date.now())
@@ -178,7 +180,6 @@ export function SetupButton({ script, node = 1 }: { script: string; node?: numbe
           }
         }}
       >
-        {state === "busy" ? <Loader2Icon className="animate-spin" /> : <WandSparklesIcon />}
         Prepare the sandbox for this task
       </Button>
       {state === "busy" && <span className="text-muted-foreground tabular-nums">{clock(now - since)}</span>}

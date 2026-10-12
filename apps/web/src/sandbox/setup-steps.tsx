@@ -1,4 +1,4 @@
-import { CheckIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, LoaderCircleIcon, XIcon } from "lucide-react"
+import { CheckIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, LoaderIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
@@ -51,7 +51,7 @@ export function SetupStages({ steps, now, className }: { steps: SetupStep[]; now
       {steps.map((s) => (
         <li key={s.id} className="flex items-center gap-2.5">
           {s.state === "active" ? (
-            <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-muted-foreground" />
+            <LoaderIcon className="size-4 shrink-0 animate-spin text-muted-foreground" />
           ) : s.state === "done" ? (
             <CircleCheckIcon className="size-4 shrink-0 text-success" />
           ) : s.state === "failed" ? (
