@@ -27,8 +27,8 @@ const OMZ_SHA = "cb7965be44c410d99f734748db512d29c3c618b94dd4390045db7d42679c3ba
 
 // each sandbox's user, the terminal's: their ~/.zshrc, and the plugins for the tools they have
 const USERS = [
-  { profile: "linux", rc: "home/learner/.zshrc", plugins: "git docker rust" },
-  { profile: "docker", rc: "root/.zshrc", plugins: "git docker" },
+  { profile: "linux", rc: "home/learner/.zshrc", plugins: "git docker rust", theme: "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme" },
+  { profile: "docker", rc: "root/.zshrc", plugins: "git docker", theme: "root/.oh-my-zsh/custom/themes/switchyard.zsh-theme" },
 ]
 
 for (const u of USERS) {
@@ -43,10 +43,42 @@ for (const u of USERS) {
         "print -r -- \"$ZSH theme=$ZSH_THEME plugins=$plugins update=$(zstyle -s ':omz:update' mode m; print $m) magic=$DISABLE_MAGIC_FUNCTIONS\"\nsetopt nomatch multios equals\nunsetopt interactive_comments\n",
       )
       const r = zsh('source "$1"', fileAt(u.profile, u.rc), { HOME: home })
-      expect(`${r.stdout}${r.stderr}`).toBe(`${home}/.oh-my-zsh theme=robbyrussell plugins=${u.plugins} update=disabled magic=true\n`)
+      expect(`${r.stdout}${r.stderr}`).toBe(`${home}/.oh-my-zsh theme=switchyard plugins=${u.plugins} update=disabled magic=true\n`)
     } finally {
       fs.rmSync(home, { recursive: true, force: true })
     }
+  })
+
+  it(`draws the ${u.profile} sandbox's prompt from its own theme: ➜ learner@node1:~/lab, then the git status`, () => {
+    // the theme, where Oh My Zsh looks for custom ones, as Oh My Zsh loads it: colors on, and
+    // git_prompt_info printing the branch of a repository with changes in it
+    const script = [
+      "autoload -U colors && colors",
+      "setopt prompt_subst",
+      'git_prompt_info() { print -rn -- "${ZSH_THEME_GIT_PROMPT_PREFIX}main${ZSH_THEME_GIT_PROMPT_DIRTY}${ZSH_THEME_GIT_PROMPT_SUFFIX}" }',
+      'source "$1"',
+      'cd "$HOME"',
+      'true; print -rn -- "${(%%)PROMPT}|"',
+      'false; print -rn -- "${(%%)PROMPT}"',
+    ].join("\n")
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "sy-theme-"))
+    try {
+      const r = zsh(script, fileAt(u.profile, u.theme), { HOME: home })
+      const [ok, failed] = r.stdout.toString().split("|")
+      const E = String.fromCharCode(27)
+      // the arrow green after a command that worked and red after one that failed, as robbyrussell's
+      expect(ok.startsWith(`${E}[01;32m➜`)).toBe(true)
+      expect(failed.startsWith(`${E}[01;31m➜`)).toBe(true)
+      // the tests run as a user, not root: their name, and a $
+      const plain = ok.replace(new RegExp(`${E}\\[[0-9;]*m`, "g"), "")
+      expect(`${plain}${r.stderr}`).toMatch(/^➜ [^@\s]+@[^:\s]+:~ git:\(main ✗\)\$ $/)
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true })
+    }
+    // root shows as learner, as in the Docker sandbox, where the terminal is root's, and ends in #
+    expect(text(u.profile, u.theme)).toContain("%(!.learner.%n)@%m")
+    expect(text(u.profile, u.theme)).toContain("%(!.#.$) '")
+    expect(text(u.profile, u.rc)).toContain('ZSH_THEME="switchyard"\n')
   })
 
   it(`runs a lesson's bash commands in the ${u.profile} sandbox's zsh as bash runs them`, () => {

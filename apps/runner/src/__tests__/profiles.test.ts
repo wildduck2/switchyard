@@ -128,6 +128,7 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "home/learner/.zshenv",
     "home/learner/.zprofile",
     "home/learner/.zshrc",
+    "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme",
   ])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 644`)
   // the learner's terminal opens on one line, the system's name, as a login on Ubuntu starts with it
@@ -389,7 +390,14 @@ it("builds the linux base in four stages: every package in the first, with apt's
   // two, and a new VS Code the last three
   expect(system.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/minimized"])
   expect(editor.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/get", "usr/local/lib/sandbox/vsix"])
-  expect(shell.files.map((f) => f.name)).toEqual(["home/learner/.zprofile", "home/learner/.zshenv", "home/learner/.zshrc", "root/.zprofile", "root/.zshrc"])
+  expect(shell.files.map((f) => f.name)).toEqual([
+    "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme",
+    "home/learner/.zprofile",
+    "home/learner/.zshenv",
+    "home/learner/.zshrc",
+    "root/.zprofile",
+    "root/.zshrc",
+  ])
   expect(tidy.files.map((f) => f.name)).toContain("usr/local/share/sandbox/vscode/linux.json")
   for (const s of [editor, shell, tidy]) expect(`${s.name}: ${/\bapt-get\b|^\s*apt /m.test(s.script)}`).toBe(`${s.name}: false`)
   // apt's package lists and packages go to the build cache while the stage runs, and never into
