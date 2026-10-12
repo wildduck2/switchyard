@@ -21,13 +21,10 @@ export function ModulePage({ courseId, moduleId }: { courseId: string; moduleId:
       {module.lessons.some((l) => l.ready) && (
         <a
           href={`#/learn/${course.id}/resources?module=${module.id}`}
-          className="flex items-center gap-3 rounded-xl border bg-card px-5 py-4 transition-colors hover:bg-accent/40"
+          className="inline-flex w-fit items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <LibraryBigIcon className="size-5 text-muted-foreground" />
-          <span className="flex flex-col">
-            <span className="font-medium">Resources for this module</span>
-            <span className="text-sm text-muted-foreground">The docs behind each lesson, plus guides, talks, labs and tools to go further.</span>
-          </span>
+          <LibraryBigIcon className="size-4" />
+          Resources for this module
         </a>
       )}
       <nav className="flex justify-between gap-3 text-sm">

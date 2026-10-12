@@ -172,7 +172,7 @@ export function TerminalDock({
         {/* the sandbox page states the label beside the dock, so there the icon alone carries it */}
         {guide ? (
           <StateBadge tone={sb.tone} className="min-w-0">
-            <span className="truncate">{sb.label}</span>
+            <span className="truncate">{sb.word}</span>
           </StateBadge>
         ) : (
           <StateIcon tone={sb.tone} />

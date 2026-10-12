@@ -175,10 +175,11 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
               <SandboxGate req={entry.sandbox}>
                 <header className="flex flex-col gap-4">
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <a href={`#/learn/${course.id}/${module.id}`} className="font-medium hover:text-foreground">
+                    {/* from md up the crumbs name the module */}
+                    <a href={`#/learn/${course.id}/${module.id}`} className="font-medium hover:text-foreground md:hidden">
                       Module {moduleNumber(course, module.id)} · {module.title}
                     </a>
-                    <span>·</span>
+                    <span className="md:hidden">·</span>
                     <span>
                       Lesson {pos} of {module.lessons.length}
                     </span>

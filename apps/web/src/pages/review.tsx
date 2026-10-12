@@ -1,7 +1,6 @@
 import { CheckCircle2Icon, LoaderIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { Button } from "@/ui/button"
 import { courses, fetchExam, fetchLesson } from "@/content"
 import { examsToLoad, lessonsToLoad, missedInExam, missedInLesson, type ReviewItem } from "@/progress/review"
 import { type ItemState, progress } from "@/progress/store"
@@ -89,10 +88,6 @@ export function ReviewPage() {
         <section className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-6">
           <CheckCircle2Icon className="size-5 text-success" />
           <p className="font-medium">Nothing to review.</p>
-          <p className="text-sm text-muted-foreground">When you miss a question, or need the answer to get it, it shows up here to try again later.</p>
-          <Button variant="outline" asChild>
-            <a href="#/">Back to the courses</a>
-          </Button>
         </section>
       ) : (
         <>

@@ -1,4 +1,4 @@
-import { ArrowRightIcon, BoxIcon, CheckCircle2Icon, FileCheck2Icon, LibraryBigIcon, LockIcon } from "lucide-react"
+import { ArrowRightIcon, CheckCircle2Icon, FileCheck2Icon, LockIcon } from "lucide-react"
 
 import { CourseIcon } from "@/blocks/course-icon"
 import { cn } from "@/lib/utils"
@@ -6,13 +6,14 @@ import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
 import { getCourse, lessonKey, modulesByPart } from "@/content"
 import type { Course, Module } from "@switchyard/kit/types"
-import { InlineMarkdown, Markdown } from "@/blocks/markdown"
-import { lessonCount, ProgressBar, ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
+import { InlineMarkdown } from "@/blocks/markdown"
+import { lessonCount, ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 import { useContinue } from "./catalog"
 import { NotFound } from "./not-found"
 
-function LessonRow({ course, module, lesson, n }: { course: Course; module: Module; lesson: Module["lessons"][number]; n: number }) {
+/** `planned`: the whole module is still being written, which its card already says */
+function LessonRow({ course, module, lesson, n, planned }: { course: Course; module: Module; lesson: Module["lessons"][number]; n: number; planned: boolean }) {
   const status = useLessonStatus(lessonKey(course.id, module.id, lesson.id), lesson.ready)
   const locked = useLessonLocked(course, module.id, lesson.id)
   const body = (
@@ -28,9 +29,11 @@ function LessonRow({ course, module, lesson, n }: { course: Course; module: Modu
       {lesson.ready ? (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{lesson.minutes} min</span>
       ) : (
-        <Badge variant="outline" className="shrink-0 text-muted-foreground">
-          soon
-        </Badge>
+        !planned && (
+          <Badge variant="outline" className="shrink-0 text-muted-foreground">
+            soon
+          </Badge>
+        )
       )}
     </>
   )
@@ -126,7 +129,7 @@ export function ModuleCard({
       {open !== false && (
         <div className="flex flex-col p-2">
           {module.lessons.map((l, i) => (
-            <LessonRow key={l.id} course={course} module={module} lesson={l} n={i + 1} />
+            <LessonRow key={l.id} course={course} module={module} lesson={l} n={i + 1} planned={planned} />
           ))}
           {module.hasExam && <ExamRow course={course} module={module} passed={p.examPassed} score={p.examScore} />}
         </div>
@@ -162,19 +165,6 @@ function CourseView({ course }: { course: Course }) {
           {course.title}
         </h1>
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
-        <div className="flex max-w-md flex-col gap-1.5">
-          <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
-          <p className="text-xs text-muted-foreground tabular-nums">{p.done ? `${p.done} of ${p.ready} lessons done` : "Not started yet"}</p>
-        </div>
-        {/* Said once, here, so the locks further down the outline are a rule the reader already
-            knows rather than something they work out by clicking one — and not said at all once
-            everything is done, since by then it describes nothing on the page. */}
-        {!complete && (
-          <p className="flex items-start gap-2 text-sm text-muted-foreground">
-            <LockIcon className="mt-0.5 size-3.5 shrink-0" />
-            <span>Lessons open one at a time, each building on the one before it. A module's exam opens once its lessons are done.</span>
-          </p>
-        )}
         <div className="flex flex-wrap items-center gap-2">
           {next ? (
             <Button asChild>
@@ -191,21 +181,8 @@ function CourseView({ course }: { course: Course }) {
               </span>
             )
           )}
-          <Button variant="ghost" asChild>
-            <a href={`#/learn/${course.id}/resources`}>
-              <LibraryBigIcon />
-              Resources
-            </a>
-          </Button>
         </div>
       </header>
-
-      {course.sandboxNotes && (
-        <section className="flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
-          <BoxIcon className="mt-1 size-4 shrink-0 text-muted-foreground" />
-          <Markdown className="min-w-0 text-sm text-muted-foreground">{course.sandboxNotes}</Markdown>
-        </section>
-      )}
 
       {modulesByPart(course).map((g) => (
         <section key={g.part ?? ""} className="flex flex-col gap-4">
