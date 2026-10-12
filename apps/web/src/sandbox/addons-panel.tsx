@@ -18,11 +18,12 @@ import { LogStream } from "./setup-progress"
 /** the machine every course's sandbox builds on: the page starts it and lists its add-ons */
 export const MACHINE = "linux"
 
-/** an add-on's line under its description: where it is, or nothing while it is off */
+/** an add-on's line under its description: what it is doing, or why it failed; nothing while it is
+ * simply on or off, which its switch says */
 export function addonLine(a: AddonStatus | undefined, wanted: boolean, running: boolean): { text: string; tone: Tone } | null {
   if (a?.state === "installing") return { text: `Installing on node ${a.node ?? 1}…`, tone: "busy" }
   if (a?.state === "removing") return { text: "Removing…", tone: "busy" }
-  if (a?.state === "ready") return { text: a.version ? `On · ${a.version}` : "On", tone: "ok" }
+  if (a?.state === "ready") return null
   if (a?.state === "failed") return { text: firstLine(a.error ?? "The install failed."), tone: "bad" }
   if (!wanted) return null
   // wanted and not on every node: a running sandbox gets it next, a stopped one when it starts
@@ -65,15 +66,9 @@ export function AddonsPanel() {
   }
   return (
     <section aria-labelledby="addons-title" className="flex flex-col gap-4 rounded-xl border bg-card p-5">
-      <div className="flex flex-col gap-1">
-        <h2 id="addons-title" className="font-semibold">
-          Add-ons
-        </h2>
-        <p className="text-sm leading-6 text-muted-foreground">
-          What the {p.title} sandbox has on besides its own tools. An add-on goes into every node when you switch it on, and comes off again when you switch it
-          off.
-        </p>
-      </div>
+      <h2 id="addons-title" className="font-semibold">
+        Add-ons
+      </h2>
       <ul className="flex flex-col divide-y">
         {p.addons.map((a) => {
           const line = addonLine(status(a.name), wanted.includes(a.name), running)
