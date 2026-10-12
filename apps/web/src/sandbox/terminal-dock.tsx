@@ -93,8 +93,8 @@ function RecentLog() {
  *
  * `guide` draws the state and the connect steps in the dock's body while there is no
  * terminal to show. On a lesson page the dock is the only sandbox surface, so it does.
- * The sandbox page states all of it beside the dock already, so it passes `guide={false}`
- * and the body stays a single line.
+ * The sandbox page states all of it beside the dock already, so there it is `false`: the body
+ * stays a single line, and the dock has no link to the page it is on.
  *
  * `req` is the sandbox of the lesson around the dock: "Open the sandbox page" carries it there, so
  * the page starts that sandbox and leads back to the lesson.
@@ -198,9 +198,11 @@ export function TerminalDock({
               <EraserIcon className="size-3.5" />
             </IconAction>
           )}
-          <IconAction label="Open the sandbox page" onClick={() => (window.location.hash = lessonSandboxHref(req, window.location.hash.split("?")[0]))}>
-            <ExternalLinkIcon className="size-3.5" />
-          </IconAction>
+          {guide && (
+            <IconAction label="Open the sandbox page" onClick={() => (window.location.hash = lessonSandboxHref(req, window.location.hash.split("?")[0]))}>
+              <ExternalLinkIcon className="size-3.5" />
+            </IconAction>
+          )}
           {onClose && (
             <IconAction label="Hide the terminal" onClick={onClose}>
               <XIcon className="size-3.5" />

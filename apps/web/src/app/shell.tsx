@@ -117,8 +117,10 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   const [searching, setSearching] = useState(false)
   const [helping, setHelping] = useState(false)
   const routeKey = JSON.stringify(route)
-  // the sandbox page has its own terminal, and pages without a sandbox have none
-  const terminal = route.page !== "sandbox" && req !== null
+  // pages without a sandbox have no terminal; the sandbox page has one too, in the dock like everywhere else
+  const terminal = req !== null
+  // the sandbox page says what the sandbox is doing itself, so its dock keeps to the terminal
+  const guide = route.page !== "sandbox"
   const showDock = open && terminal
   useShortcuts({ search: () => setSearching(true), help: () => setHelping(true), terminal: terminal ? () => setOpen(!open) : undefined })
 
@@ -211,7 +213,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
               </ResizablePanel>
               <ResizableHandle withHandle />
               <ResizablePanel id="terminal" minSize="24" defaultSize="40" maxSize="60">
-                <TerminalDock onClose={() => setOpen(false)} req={req} />
+                <TerminalDock onClose={() => setOpen(false)} req={req} guide={guide} />
               </ResizablePanel>
             </ResizablePanelGroup>
           ) : (
@@ -219,7 +221,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           )}
           {showDock && !desktop && (
             <div className="absolute inset-x-0 bottom-0 z-20 h-[55%] border-t shadow-2xl animate-in slide-in-from-bottom-4">
-              <TerminalDock onClose={() => setOpen(false)} req={req} />
+              <TerminalDock onClose={() => setOpen(false)} req={req} guide={guide} />
             </div>
           )}
         </div>

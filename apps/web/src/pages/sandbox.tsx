@@ -1,5 +1,7 @@
 import {
   ArrowLeftIcon,
+  CodeXmlIcon,
+  ExternalLinkIcon,
   LaptopIcon,
   LayersIcon,
   LockKeyholeIcon,
@@ -28,7 +30,6 @@ import { PairForm, RunnerCommand, StatusDot, useRunnerLogs, useSandboxState } fr
 import { backHref, sandboxReqFromQuery, setupView } from "@/sandbox/setup"
 import { SetupProgress } from "@/sandbox/setup-progress"
 import { SetupItem } from "@/sandbox/setup-steps"
-import { TerminalDock } from "@/sandbox/terminal-dock"
 
 /** 8080,8081,…,8089,9090 → "8080-8089, 9090" */
 function portRanges(ports: number[]) {
@@ -156,7 +157,7 @@ function Steps({ req }: { req: SandboxReq | null }) {
   )
 }
 
-/** the running sandbox: what it is, its nodes, ports and editor, what can be done to it, and its terminal */
+/** the running sandbox: what it is, its nodes, ports and editor, and what can be done to it */
 function Machine() {
   const sb = useSandboxState()
   // a reset that fails is otherwise silent: the sandbox is not reset and the button looks like it
@@ -169,17 +170,20 @@ function Machine() {
     )
   const { nodes, editor } = sb.sandbox
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
-  // while the terminal's place shows the progress and its log, the card's copy of the log is the same lines twice
+  // a start, a reset or a failure shows its stages and the log as it prints, in place of the folded log
   const streaming = busy || sb.sandbox.phase === "error"
   return (
-    <section className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
-      <div className="flex min-w-0 flex-col gap-4 self-start rounded-xl border bg-card p-5">
+    <section className="flex flex-col gap-5 rounded-xl border bg-card p-5">
+      <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <StatusDot tone={sb.tone} />
           <h2 className="font-semibold">{sb.label}</h2>
         </div>
         <p className="text-sm text-muted-foreground">{sb.detail}</p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+      </div>
+      {/* the facts and the nodes side by side while both fit whole, the nodes under the facts when not */}
+      <div className="flex flex-wrap gap-x-10 gap-y-5">
+        <dl className="grid h-fit grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
           <dt className="text-muted-foreground">Runner</dt>
           <dd>
             {sb.version} on 127.0.0.1:{sb.port}
@@ -201,80 +205,87 @@ function Machine() {
           {editor && (
             <>
               <dt className="text-muted-foreground">Editor</dt>
-              <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                VS Code in node 1
-                <button
-                  type="button"
-                  onClick={() => openEditor()}
-                  disabled={!sb.ready}
-                  className="font-medium underline underline-offset-4 disabled:no-underline disabled:opacity-50"
-                >
-                  Open
-                </button>
-                <a href={editorUrl(editor)} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-4">
-                  Open in a new tab
-                </a>
-              </dd>
+              <dd>VS Code in node 1</dd>
             </>
           )}
         </dl>
+        {/* the nodes take the rest of the row; on a screen narrower than the table it scrolls rather than widening the card */}
         {nodes.length > 0 && (
-          <Table className="text-sm">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Node</TableHead>
-                <TableHead>Container</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead>Engine</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {nodes.map((n) => (
-                <TableRow key={n.n}>
-                  <TableCell className="font-mono text-[13px]">node{n.n}</TableCell>
-                  <TableCell className="max-w-40 truncate font-mono text-[13px]">{n.container}</TableCell>
-                  <TableCell>{n.phase}</TableCell>
-                  <TableCell className="text-muted-foreground">{n.engine ?? "starting"}</TableCell>
+          <div className="min-w-0 grow">
+            <Table className="whitespace-nowrap text-sm">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Node</TableHead>
+                  <TableHead>Container</TableHead>
+                  <TableHead>State</TableHead>
+                  <TableHead>Engine</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {nodes.map((n) => (
+                  <TableRow key={n.n}>
+                    <TableCell className="font-mono text-[13px]">node{n.n}</TableCell>
+                    <TableCell className="font-mono text-[13px]">{n.container}</TableCell>
+                    <TableCell>{n.phase}</TableCell>
+                    <TableCell className="text-muted-foreground">{n.engine ?? "starting"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Confirm
-            title="Reset the sandbox?"
-            description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
-            action="Reset"
-            onConfirm={() => doReset("soft")}
-          >
-            <Button variant="outline" disabled={!sb.ready}>
-              <RotateCcwIcon />
-              Reset
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {editor && (
+          <>
+            <Button variant="outline" onClick={() => openEditor()} disabled={!sb.ready}>
+              <CodeXmlIcon />
+              Open the editor
             </Button>
-          </Confirm>
-          <Confirm
-            title="Recreate the sandbox?"
-            description="Deletes every node with everything in it and starts fresh ones."
-            action="Recreate"
-            destructive
-            onConfirm={() => doReset("hard")}
-          >
-            <Button variant="outline" disabled={busy}>
-              <Trash2Icon />
-              Recreate
+            <Button variant="outline" asChild>
+              <a href={editorUrl(editor)} target="_blank" rel="noreferrer">
+                <ExternalLinkIcon />
+                Open in a new tab
+              </a>
             </Button>
-          </Confirm>
-          <Button variant="ghost" className="text-muted-foreground" onClick={() => runner.unpair()}>
-            <UnplugIcon />
-            Forget this runner
+          </>
+        )}
+        <Confirm
+          title="Reset the sandbox?"
+          description="Empties the sandbox and /root/lab on every node. What the profile keeps between resets, like pulled images, stays."
+          action="Reset"
+          onConfirm={() => doReset("soft")}
+        >
+          <Button variant="outline" disabled={!sb.ready}>
+            <RotateCcwIcon />
+            Reset
           </Button>
+        </Confirm>
+        <Confirm
+          title="Recreate the sandbox?"
+          description="Deletes every node with everything in it and starts fresh ones."
+          action="Recreate"
+          destructive
+          onConfirm={() => doReset("hard")}
+        >
+          <Button variant="outline" disabled={busy}>
+            <Trash2Icon />
+            Recreate
+          </Button>
+        </Confirm>
+        <Button variant="ghost" className="text-muted-foreground" onClick={() => runner.unpair()}>
+          <UnplugIcon />
+          Forget this runner
+        </Button>
+      </div>
+      {resetError && <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>}
+      {streaming ? (
+        <div className="flex h-[420px] flex-col overflow-hidden rounded-lg border">
+          <SetupProgress />
         </div>
-        {resetError && <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>}
-        {!streaming && <RunnerLog />}
-      </div>
-      <div className="h-[460px] overflow-hidden rounded-xl border">
-        <TerminalDock guide={false} />
-      </div>
+      ) : (
+        <RunnerLog />
+      )}
     </section>
   )
 }
@@ -288,7 +299,7 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
   const [answered, setAnswered] = useState(sb.status !== "connecting")
   if (sb.status !== "connecting" && !answered) setAnswered(true)
   // Once the sandbox has been ready here the page stays on the machine: a reset, a recreate or a
-  // switch shows its progress in the terminal's place instead of sending the page back to the steps.
+  // switch shows its progress in the machine's card instead of sending the page back to the steps.
   const [seen, setSeen] = useState(sb.ready)
   if (sb.ready && !seen) setSeen(true)
   const machine = sb.status === "connected" && seen && sb.sandbox.phase !== "stopped"
