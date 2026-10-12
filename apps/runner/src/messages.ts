@@ -2,6 +2,7 @@
  * Validation for messages from the browser. Every field is checked for type and range,
  * and the result is a fresh object, so unknown keys never reach the sandbox.
  */
+import { ADDON_NAME } from "@switchyard/kit/addon"
 import { MAX_NODES } from "@switchyard/kit/profile"
 import { type ClientMsg, MAX_EXEC_MS, nodeOfTerm, type SandboxReq } from "@switchyard/kit/protocol"
 
@@ -16,16 +17,19 @@ const term = (v: unknown): v is string => text(v) && nodeOfTerm(v) !== null
 
 /** an optional field: absent is fine, present must pass */
 const opt = <T>(v: unknown, ok: (x: unknown) => x is T): v is T | undefined => v === undefined || ok(v)
+/** add-on names, as many as a profile could have */
+const names = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 32 && v.every((x) => text(x) && ADDON_NAME.test(x))
+const profileName = (v: unknown): v is string => text(v) && /^[a-z][a-z0-9-]*$/.test(v)
+
+/** drop undefined optional fields so results compare cleanly */
+const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 
 function sandboxReq(v: unknown): SandboxReq | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null
   const r = v as Raw
-  if (!text(r.profile) || !/^[a-z][a-z0-9-]*$/.test(r.profile) || !node(r.nodes) || !opt(r.memory, (x): x is number => int(x, 128, 65_536))) return null
-  return r.memory === undefined ? { profile: r.profile, nodes: r.nodes } : { profile: r.profile, nodes: r.nodes, memory: r.memory }
+  if (!profileName(r.profile) || !node(r.nodes) || !opt(r.memory, (x): x is number => int(x, 128, 65_536)) || !opt(r.addons, names)) return null
+  return clean({ profile: r.profile, nodes: r.nodes, memory: r.memory, addons: r.addons })
 }
-
-/** drop undefined optional fields so results compare cleanly */
-const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 
 export function parseClientMsg(raw: string | Buffer): ClientMsg | null {
   let m: Raw
@@ -70,6 +74,8 @@ export function parseClientMsg(raw: string | Buffer): ClientMsg | null {
       return clean({ t: "write" as const, id: m.id, path: m.path, content: m.content, mode: m.mode, node: m.node })
     case "reset":
       return id(m.id) && (m.mode === "soft" || m.mode === "hard") ? { t: "reset", id: m.id, mode: m.mode } : null
+    case "addons":
+      return id(m.id) && profileName(m.profile) && names(m.addons) ? { t: "addons", id: m.id, profile: m.profile, addons: m.addons } : null
     default:
       return null
   }

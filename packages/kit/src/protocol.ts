@@ -3,7 +3,7 @@
  * JSON messages over one WebSocket on 127.0.0.1.
  */
 
-export const PROTOCOL = 3
+export const PROTOCOL = 4
 export const DEFAULT_RUNNER_PORT = 4839
 /** the longest one exec may run; setup scripts get all of it, since they may pull images or download tools */
 export const MAX_EXEC_MS = 300_000
@@ -27,10 +27,18 @@ export interface ExecResult {
 
 export type SandboxPhase = "starting" | "building" | "ready" | "resetting" | "error" | "stopped"
 
+/** an add-on a profile offers, as the sandbox page lists it */
+export interface AddonInfo {
+  name: string
+  title: string
+  description: string
+}
+
 export interface ProfileInfo {
   name: string
   title: string
   maxNodes: number
+  addons: AddonInfo[]
 }
 
 export interface NodeInfo {
@@ -52,6 +60,18 @@ export interface SetupStep {
   endedAt?: number
 }
 
+/** where an add-on of the sandbox's profile is: wanted and not on every node yet, going on, on, coming off, or failed */
+export interface AddonStatus {
+  name: string
+  state: "waiting" | "installing" | "ready" | "removing" | "failed"
+  /** the node it is going on or coming off */
+  node?: number
+  /** what its ready check printed */
+  version?: string
+  /** why its last install failed */
+  error?: string
+}
+
 export interface SandboxInfo {
   phase: SandboxPhase
   message?: string
@@ -66,9 +86,11 @@ export interface SandboxInfo {
   startedAt?: number
   /** the stages of the start in progress or the last one, failed or done, until the sandbox is removed */
   setup?: SetupStep[]
+  /** the add-ons of the sandbox's profile that are wanted, on a node, or failed */
+  addons?: AddonStatus[]
 }
 
-export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile" | "too-many-nodes"
+export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile" | "too-many-nodes" | "unknown-addon" | "addon-failed"
 
 export type ClientMsg =
   | { t: "hello"; token: string; protocol: number }
@@ -80,9 +102,11 @@ export type ClientMsg =
   | { t: "exec"; id: number; cmd: string; node?: number; timeoutMs?: number }
   | { t: "write"; id: number; path: string; content: string; mode?: number; node?: number }
   | { t: "reset"; id: number; mode: "soft" | "hard" }
+  | { t: "addons"; id: number; profile: string; addons: string[] }
 
 export type ServerMsg =
-  | { t: "welcome"; protocol: number; version: string; profiles: ProfileInfo[]; sandbox: SandboxInfo }
+  | { t: "welcome"; protocol: number; version: string; profiles: ProfileInfo[]; sandbox: SandboxInfo; wanted: Record<string, string[]> }
+  | { t: "wanted"; wanted: Record<string, string[]> }
   | { t: "denied"; reason: string }
   | { t: "sandbox"; sandbox: SandboxInfo }
   | { t: "log"; line: string }

@@ -23,6 +23,15 @@ interface Container {
   Running: boolean
 }
 
+/** one exec: its command, its environment and, once it ran, its exit status */
+export interface FakeExec {
+  Id: string
+  container: string
+  Cmd: string[]
+  Env: string[]
+  code?: number
+}
+
 /** one frame of Docker's multiplexed stream: the stream, three zero bytes, the size, the payload */
 export function frame(text: string, stream = 1) {
   const payload = new TextEncoder().encode(text)
@@ -57,6 +66,10 @@ export class FakeDocker extends Docker {
   exitFor: (image: string) => number = () => 0
   /** what a node's ready check prints */
   execOut = "1.0"
+  /** every exec, in order */
+  execs: FakeExec[] = []
+  /** what an exec prints and exits with; by default `execOut` and 0 */
+  onExec: (e: FakeExec) => { out?: string; code?: number } | Promise<{ out?: string; code?: number }> = () => ({})
 
   addImage(ref: string, labels: Record<string, string> = {}, volumes: Record<string, object> = {}, parent?: string) {
     const img: Image = { Id: `sha256:${newId()}`, refs: [ref], Parent: parent, Config: { Env: ["PATH=/usr/bin:/bin"], Volumes: volumes, Labels: labels } }
@@ -137,7 +150,16 @@ export class FakeDocker extends Docker {
       if (method === "GET" && what === "logs") return new Response(frame(q.get("follow") ? "step\n" : "E: failed\n"))
       if (method === "POST" && what === "wait") return json({ StatusCode: this.exitFor(c.Image) })
       if (method === "GET" && what === "json") return json({ State: { Running: c.Running, ExitCode: 0 } })
-      if (method === "POST" && what === "exec") return json({ Id: c.Id }, 201)
+      if (method === "POST" && what === "exec") {
+        const e: FakeExec = { Id: newId(), container: c.Id, Cmd: body.Cmd as string[], Env: (body.Env ?? []) as string[] }
+        this.execs.push(e)
+        return json({ Id: e.Id }, 201)
+      }
+      if (method === "POST" && what === "update") {
+        Object.assign(c.body.HostConfig as object, body)
+        this.events.push(`update ${c.name} ${body.Memory}`)
+        return json({ Warnings: [] })
+      }
       if (method === "DELETE" && !what) {
         this.containers.delete(c.Id)
         return done()
@@ -152,8 +174,14 @@ export class FakeDocker extends Docker {
       this.events.push(`commit ${ref}`)
       return json({ Id: img.Id }, 201)
     }
-    if (method === "POST" && parts[0] === "exec" && parts[2] === "start") return new Response(frame(`${this.execOut}\n`))
-    if (method === "GET" && parts[0] === "exec" && parts[2] === "json") return json({ ExitCode: 0 })
+    if (method === "POST" && parts[0] === "exec" && parts[2] === "start") {
+      const e = this.execs.find((x) => x.Id === parts[1])
+      if (!e) throw new DockerError(404, `No such exec: ${parts[1]}`)
+      const r = await this.onExec(e)
+      e.code = r.code ?? 0
+      return new Response(frame(r.out ?? `${this.execOut}\n`))
+    }
+    if (method === "GET" && parts[0] === "exec" && parts[2] === "json") return json({ ExitCode: this.execs.find((x) => x.Id === parts[1])?.code ?? 0 })
     if (method === "GET" && url.pathname === "/networks") return json([])
     if (method === "GET" && parts[0] === "networks") {
       if (!this.networks.has(parts[1])) throw new DockerError(404, `network ${parts[1]} not found`)

@@ -91,6 +91,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       }
     }
   })
+  sandbox.on("wanted", (wanted: Record<string, string[]>) => broadcast({ t: "wanted", wanted }))
   // a line every page gets: sent to those connected, and kept for one that connects later
   const remember = (line: string) => {
     recentLogs.push(line)
@@ -162,7 +163,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       clients.add(ws)
       clearTimeout(idleTimer)
       log(`App connected (${s.origin ?? "no origin"})`)
-      send(ws, { t: "welcome", protocol: PROTOCOL, version: opts.version, profiles: sandbox.profilesInfo(), sandbox: sandbox.info })
+      send(ws, { t: "welcome", protocol: PROTOCOL, version: opts.version, profiles: sandbox.profilesInfo(), sandbox: sandbox.info, wanted: sandbox.wanted() })
       for (const line of recentLogs) send(ws, { t: "log", line })
       return
     }
@@ -195,6 +196,8 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
           logLine(m.mode === "hard" ? "Recreating the sandbox" : "Resetting the sandbox")
           await sandbox.reset(m.mode)
         })
+      case "addons":
+        return void reply(ws, m.id, () => sandbox.setAddons(m.profile, m.addons))
     }
   }
 
