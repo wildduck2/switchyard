@@ -41,11 +41,15 @@ export function stepTime(s: SetupStep, now: number): string | undefined {
 /** a lesson or an exam, by its address in the site: the only place the sandbox page leads back to */
 const BACK = /^#\/learn\/[\w-]+\/[\w-]+\/[\w-]+$/
 
+/** a profile's or an add-on's name: the runner's own rule */
+const NAME = /^[a-z][a-z0-9-]*$/
+
 /** the sandbox page, set up for a lesson's sandbox, with the way back to `back`, the lesson's address */
 export function lessonSandboxHref(req: SandboxReq | null | undefined, back: string): string {
   if (!req) return "#/sandbox"
   const q = new URLSearchParams({ profile: req.profile, nodes: String(req.nodes) })
   if (req.memory) q.set("memory", String(req.memory))
+  if (req.addons?.length) q.set("addons", req.addons.join(","))
   if (BACK.test(back)) q.set("back", back)
   return `#/sandbox?${q}`
 }
@@ -55,10 +59,13 @@ export function sandboxReqFromQuery(q: URLSearchParams): SandboxReq | null {
   const profile = q.get("profile") ?? ""
   const nodes = Number(q.get("nodes") ?? "1")
   const memory = q.has("memory") ? Number(q.get("memory")) : undefined
-  if (!/^[a-z][a-z0-9-]*$/.test(profile)) return null
+  const addons = [...new Set((q.get("addons") ?? "").split(",").filter(Boolean))].sort()
+  if (!NAME.test(profile)) return null
   if (!Number.isInteger(nodes) || nodes < 1 || nodes > 9) return null
   if (memory !== undefined && (!Number.isInteger(memory) || memory < 128 || memory > 65_536)) return null
-  return memory === undefined ? { profile, nodes } : { profile, nodes, memory }
+  if (addons.length > 32 || !addons.every((a) => NAME.test(a))) return null
+  const req: SandboxReq = memory === undefined ? { profile, nodes } : { profile, nodes, memory }
+  return addons.length ? { ...req, addons } : req
 }
 
 /** the lesson the page was opened from: always an address inside the site, never a link elsewhere */

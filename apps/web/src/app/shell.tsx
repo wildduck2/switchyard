@@ -1,8 +1,11 @@
 import { CodeXmlIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react"
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useDefaultLayout } from "react-resizable-panels"
 
 import { type Route, setQuery } from "@/app/router"
 import { ThemeToggle } from "@/app/theme-toggle"
+import { useKeptPlace } from "@/app/kept-place"
+import { objectsOnly } from "@/lib/stored"
 import { Button } from "@/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/ui/resizable"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
@@ -15,7 +18,8 @@ import { lessonSandboxHref } from "@/sandbox/setup"
 import { CatalogPage } from "@/pages/catalog"
 import { NotFound } from "@/pages/not-found"
 import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
-import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
+import { StateBadge } from "@/blocks/state-badge"
+import { useSandboxStatus } from "@/sandbox/sandbox-status"
 import { TerminalDock } from "@/sandbox/terminal-dock"
 import { AppSidebar } from "@/app/sidebar"
 import { Crumbs } from "@/app/crumbs"
@@ -23,6 +27,11 @@ import { SearchButton, SearchPalette } from "@/app/search-palette"
 import { ShortcutsDialog, useShortcuts } from "@/app/shortcuts"
 
 const TERM_KEY = "switchyard.terminal"
+
+/** the dock's width beside the page, kept in this browser as the learner drags it */
+const DOCK_LAYOUT = objectsOnly()
+const DOCKED = ["content", "terminal"]
+const UNDOCKED = ["content"]
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => window.matchMedia(q).matches)
@@ -122,6 +131,8 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   // the sandbox page says what the sandbox is doing itself, so its dock keeps to the terminal
   const guide = route.page !== "sandbox"
   const showDock = open && terminal
+  const docked = showDock && desktop
+  const layout = useDefaultLayout({ id: "switchyard.dock", panelIds: docked ? DOCKED : UNDOCKED, storage: DOCK_LAYOUT, onlySaveAfterUserInteractions: true })
   useShortcuts({ search: () => setSearching(true), help: () => setHelping(true), terminal: terminal ? () => setOpen(!open) : undefined })
 
   // #/sandbox?pair=TOKEN pairs this browser with the runner
@@ -144,6 +155,8 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   useLayoutEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [routeKey])
+  // a reload goes back to the place on the page
+  useKeptPlace(scroller, routeKey)
 
   const content = (
     <div ref={scroller} tabIndex={-1} className="h-full overflow-y-auto overscroll-contain outline-none">
@@ -177,13 +190,11 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
             {/* the sandbox page and the open terminal already show the status */}
             {route.page !== "sandbox" && !showDock && (
               <Button
-                variant="ghost"
-                size="sm"
-                className="hidden gap-2 sm:inline-flex"
+                variant="nothing"
+                className="hidden h-auto rounded-full p-0 hover:opacity-80 sm:inline-flex"
                 onClick={() => (window.location.hash = lessonSandboxHref(req, window.location.hash.split("?")[0]))}
               >
-                <StatusDot tone={sb.tone} />
-                {sb.label}
+                <StateBadge tone={sb.tone}>{sb.label}</StateBadge>
               </Button>
             )}
             {terminal && editorReady && (
@@ -206,19 +217,21 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
           </div>
         </header>
         <div className="relative min-h-0 flex-1">
-          {showDock && desktop ? (
-            <ResizablePanelGroup orientation="horizontal">
-              <ResizablePanel id="content" minSize="40" defaultSize="60">
-                {content}
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-              <ResizablePanel id="terminal" minSize="24" defaultSize="40" maxSize="60">
-                <TerminalDock onClose={() => setOpen(false)} req={req} guide={guide} />
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          ) : (
-            content
-          )}
+          {/* the page keeps its place in the group whether the dock is beside it or not, so opening
+              and closing the dock never draws the page again: its scroll and what was typed stay */}
+          <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged}>
+            <ResizablePanel id="content" minSize="40" defaultSize="60">
+              {content}
+            </ResizablePanel>
+            {docked && (
+              <>
+                <ResizableHandle withHandle />
+                <ResizablePanel id="terminal" minSize="24" defaultSize="40" maxSize="60">
+                  <TerminalDock onClose={() => setOpen(false)} req={req} guide={guide} />
+                </ResizablePanel>
+              </>
+            )}
+          </ResizablePanelGroup>
           {showDock && !desktop && (
             <div className="absolute inset-x-0 bottom-0 z-20 h-[55%] border-t shadow-2xl animate-in slide-in-from-bottom-4">
               <TerminalDock onClose={() => setOpen(false)} req={req} guide={guide} />

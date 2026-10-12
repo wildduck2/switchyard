@@ -8,28 +8,33 @@ import { DEFAULT_RUNNER_PORT, type ProfileInfo } from "@switchyard/kit/protocol"
 import { type RunnerState, runner, useRunner } from "@/sandbox/runner-client"
 import { nodeReadyIn, sandboxReady } from "@/sandbox/runner-state"
 
-type Tone = "ok" | "busy" | "off" | "bad"
+export type Tone = "ok" | "busy" | "off" | "bad"
 
 /** the running sandbox's profile, from what the runner offers */
 const activeProfile = (s: RunnerState): ProfileInfo | undefined => s.profiles.find((p) => p.name === s.sandbox.profile)
 
-export function describe(s: RunnerState): { tone: Tone; label: string; detail: string } {
-  if (s.status === "unpaired") return { tone: "off", label: "Sandbox not set up", detail: "Start the runner on your machine and pair this browser." }
-  if (s.status === "denied") return { tone: "bad", label: "Pairing refused", detail: s.deniedReason ?? "The runner rejected this browser." }
-  if (s.status === "offline") return { tone: "off", label: "Runner not reachable", detail: `Nothing answers on 127.0.0.1:${s.port}. Is the runner running?` }
-  if (s.status === "connecting") return { tone: "busy", label: "Connecting", detail: `Looking for the runner on 127.0.0.1:${s.port}` }
+/** `word` is the state alone, for a badge beside a heading that already names the sandbox */
+export function describe(s: RunnerState): { tone: Tone; word: string; label: string; detail: string } {
+  if (s.status === "unpaired")
+    return { tone: "off", word: "Not set up", label: "Sandbox not set up", detail: "Start the runner on your machine and pair this browser." }
+  if (s.status === "denied") return { tone: "bad", word: "Refused", label: "Pairing refused", detail: s.deniedReason ?? "The runner rejected this browser." }
+  if (s.status === "offline")
+    return { tone: "off", word: "Offline", label: "Runner not reachable", detail: `Nothing answers on 127.0.0.1:${s.port}. Is the runner running?` }
+  if (s.status === "connecting") return { tone: "busy", word: "Connecting", label: "Connecting", detail: `Looking for the runner on 127.0.0.1:${s.port}` }
   const { nodes } = s.sandbox
   switch (s.sandbox.phase) {
     case "ready": {
       const parts = [activeProfile(s)?.title ?? s.sandbox.profile, `${nodes.length} node${nodes.length === 1 ? "" : "s"}`, nodes[0]?.engine]
-      return { tone: "ok", label: "Sandbox ready", detail: parts.filter(Boolean).join(" · ") }
+      return { tone: "ok", word: "Ready", label: "Sandbox ready", detail: parts.filter(Boolean).join(" · ") }
     }
     case "error":
-      return { tone: "bad", label: "Sandbox failed", detail: s.sandbox.message ?? "The sandbox could not start." }
+      return { tone: "bad", word: "Failed", label: "Sandbox failed", detail: s.sandbox.message ?? "The sandbox could not start." }
     case "stopped":
-      return { tone: "off", label: "No sandbox running", detail: "A sandbox starts when a lesson needs one." }
-    default:
-      return { tone: "busy", label: s.sandbox.phase === "resetting" ? "Resetting" : "Starting sandbox", detail: s.sandbox.message ?? "" }
+      return { tone: "off", word: "Stopped", label: "No sandbox running", detail: "A sandbox starts when a lesson needs one." }
+    default: {
+      const resetting = s.sandbox.phase === "resetting"
+      return { tone: "busy", word: resetting ? "Resetting" : "Starting", label: resetting ? "Resetting" : "Starting sandbox", detail: s.sandbox.message ?? "" }
+    }
   }
 }
 

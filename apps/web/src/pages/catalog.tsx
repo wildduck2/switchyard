@@ -7,6 +7,7 @@ import { courses, type FlatLesson, flatLessons, getCourse } from "@/content"
 import { lessonLocked } from "@/progress/gating"
 import { useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
+import { sandboxName } from "@/sandbox/requirement"
 import { useSandboxReady } from "@/sandbox/sandbox-status"
 import { lessonCount, ProgressBar, useCourseProgress } from "@/blocks/status"
 
@@ -65,7 +66,7 @@ function CourseCard({ course }: { course: Course }) {
   const p = useCourseProgress(course)
   const next = useContinue(course)
   const minutes = course.modules.flatMap((m) => m.lessons).reduce((a, l) => a + (l.minutes ?? 0), 0)
-  const sandbox = course.sandbox ? (profiles.find((x) => x.name === course.sandbox?.profile)?.title ?? course.sandbox.profile) : "No sandbox"
+  const sandbox = sandboxName(course.sandbox, profiles)
   const meta = [course.level, `${course.modules.length} modules`, lessonCount(p.ready, p.total), `~${Math.max(1, Math.round(minutes / 60))} h`, sandbox]
   return (
     <article className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs">

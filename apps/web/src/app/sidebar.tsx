@@ -15,6 +15,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Logo } from "@/app/logo"
 import { type Route, routeCourse } from "@/app/router"
 import { partToOpen } from "@/app/sidebar-parts"
+import { saveTree, savedTree, treeToOpen } from "@/app/sidebar-open"
 import { cn } from "@/lib/utils"
 import {
   Sidebar,
@@ -38,7 +39,8 @@ import { CourseIcon } from "@/blocks/course-icon"
 import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
-import { StatusDot, useSandboxStatus } from "@/sandbox/sandbox-status"
+import { StateIcon } from "@/blocks/state-badge"
+import { useSandboxStatus } from "@/sandbox/sandbox-status"
 import { ProgressBar, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 
@@ -210,17 +212,17 @@ function ModuleTree({ course, route }: { course: Course; route: Route }) {
   const groups = useMemo(() => modulesByPart(course), [course])
   const { state, isMobile } = useSidebar()
   const icons = state === "collapsed" && !isMobile
-  const [open, setOpen] = useState<Set<string>>(() => new Set([current ?? course.modules[0]?.id]))
-  // the parts are an accordion: the one holding the page on screen opens, the others stay as left
-  const [parts, setParts] = useState<Set<string>>(() => {
-    const p = partToOpen(groups, current)
-    return new Set(p ? [p] : [])
-  })
+  // what was open last time in this course, with the page on screen; the parts are an accordion:
+  // the one holding the page on screen opens, the others stay as left
+  const [first] = useState(() => treeToOpen(savedTree(course.id), current, course.modules[0]?.id, partToOpen(groups, current)))
+  const [open, setOpen] = useState<Set<string>>(first.modules)
+  const [parts, setParts] = useState<Set<string>>(first.parts)
   useEffect(() => {
     if (current) setOpen((s) => (s.has(current) ? s : new Set(s).add(current)))
     const p = partToOpen(groups, current)
     if (current && p) setParts((s) => (s.has(p) ? s : new Set(s).add(p)))
   }, [current, groups])
+  useEffect(() => saveTree(course.id, { modules: [...open], parts: [...parts] }), [course.id, open, parts])
   // one function for every module, so a toggle does not hand each of them a new one
   const toggleModule = useCallback((id: string) => setOpen((s) => toggled(s, id)), [])
   const items = (g: (typeof groups)[number]) =>
@@ -399,7 +401,7 @@ function HomeNav({ route, motion }: { route: Route; motion?: string }) {
                   </SidebarMenuButton>
                   {n.dot && (
                     <SidebarMenuBadge>
-                      <StatusDot tone={sb.tone} />
+                      <StateIcon tone={sb.tone} />
                     </SidebarMenuBadge>
                   )}
                 </SidebarMenuItem>

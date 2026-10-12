@@ -29,14 +29,6 @@ it("hashes the recipe and the files", () => {
   ).not.toBe(d.hash)
 })
 
-it("loads the rust profile, with the grading helpers", () => {
-  const r = loadProfiles(findRoot(import.meta.dir)).get("rust")
-  if (!r) throw new Error("the rust profile is missing")
-  expect(r.profile.workdir).toBe("/root/lab")
-  for (const b of ["sy-test", "sy-build", "sy-lint", "sy-run"]) expect(r.files.find((f) => f.name === `usr/local/bin/${b}`)?.mode).toBe(0o755)
-  expect(r.files.some((f) => f.name === "root/.config/nvim/init.lua")).toBe(true)
-})
-
 it("run from source, reads the checkout's profiles, never a copy a build left in the package", () => {
   // what src/index.ts resolves; the bundle in dist/ finds the copy build.ts puts beside it
   expect(findProfileRoot(path.join(import.meta.dir, ".."))).toBe(findRoot(import.meta.dir))
@@ -110,6 +102,8 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "terminal.integrated.defaultProfile.linux": "bash",
     "remote.autoForwardPorts": false,
   })
+  // the add-ons pin their extensions, and VS Code would otherwise swap in the marketplace's latest
+  expect(settings).toMatchObject({ "extensions.autoUpdate": false, "extensions.autoCheckUpdates": false })
   // Docker's settings are its add-on's, and VS Code's machine settings are what sandbox-editor merges
   expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
   // the site's font and sizes; the editor's gate serves the font, which Ubuntu's package installs
@@ -170,7 +164,7 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "rust"])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
@@ -196,4 +190,91 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "/var/lib/docker",
   ])
   expect(text).toContain("-name *-old -o -regex /etc/[^/]*-")
+})
+
+it("leaves the machine as it was when Docker comes off: no stale priorities for a hold to copy, VS Code's list in one form, containerd's folders gone", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  // the Ubuntu image's own list of available packages, which `apt-mark hold` copies priorities from
+  // into dpkg's status: cleared after the base's last install, so nothing fills it again
+  const prepare = l.profile.prepare
+  expect(prepare.lastIndexOf("\ndpkg --clear-avail\n")).toBeGreaterThan(prepare.lastIndexOf("apt-get install"))
+  // VS Code writes each location with or without the paths it worked out, as it happens to
+  const vsix = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
+  expect(vsix).toContain(`jq -cj 'map(.location |= del(.fsPath, .external) | .identifier |= del(.uuid))'`)
+  expect(l.addons.find((a) => a.addon.name === "docker")?.addon.remove).toContain(" /opt/containerd ")
+})
+
+it("gives the linux base the Rust add-on in place of the rust profile: the pinned toolchains and tools, a stash, the graders and VS Code's Rust settings", () => {
+  const m = loadProfiles(findRoot(import.meta.dir))
+  expect(m.has("rust")).toBe(false)
+  const r = get(m, "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  expect(r.addon.title).toBe("Rust")
+  expect(r.addon.memory).toBe(2560)
+  expect(r.addon.ready).toEqual({ run: "rustc --version | cut -d' ' -f2", timeout: 120 })
+  expect(r.addon.install).toContain("rustup/archive/1.29.1/")
+  expect(r.addon.install).toContain("--default-toolchain 1.99.0")
+  expect(r.addon.install).toContain("toolchain install --no-self-update nightly-2026-10-11")
+  expect(r.addon.install).toContain("if stash restore $keep; then")
+  expect(r.addon.install).toContain("stash save $keep")
+  expect(r.addon.install).not.toMatch(/nvim|neovim/i)
+  expect(r.addon.remove).toContain("rm -rf /root/.rustup /root/.cargo /root/.cache/miri")
+  expect(r.addon.reset).toContain("rustup override unset --path")
+  expect(r.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
+    "etc/profile.d/rust.sh 644",
+    "opt/sy-crates/Cargo.lock 644",
+    "opt/sy-crates/Cargo.toml 644",
+    "opt/sy-crates/src/lib.rs 644",
+    "root/.gdbinit 644",
+    "root/.lldbinit 644",
+    "usr/local/bin/sy-build 755",
+    "usr/local/bin/sy-lint 755",
+    "usr/local/bin/sy-run 755",
+    "usr/local/bin/sy-test 755",
+    "usr/local/lib/sandbox/rust-projects/extension/extension.js 644",
+    "usr/local/lib/sandbox/rust-projects/extension/package.json 644",
+    "usr/local/lib/sandbox/rust-projects/extension/projects.js 644",
+    "usr/local/share/sandbox/vscode/rust.json 644",
+  ])
+  // its own VS Code extension, packed in the node and installed as the pinned ones are, which keeps
+  // rust-analyzer to every project and lone .rs file in the open folders
+  const manifest = r.files.find((f) => f.name === "usr/local/lib/sandbox/rust-projects/extension/package.json")
+  expect(JSON.parse(new TextDecoder().decode(manifest?.content ?? new Uint8Array()))).toMatchObject({
+    publisher: "switchyard",
+    name: "rust-projects",
+    main: "./extension.js",
+    extensionKind: ["workspace"],
+  })
+  expect(r.addon.install).toContain('(cd /usr/local/lib/sandbox/rust-projects && zip -qr "$e/rust-projects.vsix" extension)')
+  expect(r.addon.install).toContain('vsix "$e/rust-projects.vsix"')
+  expect(r.addon.remove).toContain("vsix remove switchyard.rust-projects")
+  const vsix = new TextDecoder().decode(get(m, "linux").files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
+  expect(vsix).toContain('if [ -f "$1" ]; then f=$1; else f=$(/usr/local/lib/sandbox/get "$@"); fi')
+  const settings = r.files.find((f) => f.name === "usr/local/share/sandbox/vscode/rust.json")
+  expect(JSON.parse(new TextDecoder().decode(settings?.content ?? new Uint8Array()))).toEqual({
+    "rust-analyzer.server.path": "/root/.cargo/bin/rust-analyzer",
+    "rust-analyzer.check.command": "clippy",
+    "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
+    "[toml]": { "editor.defaultFormatter": "tamasfe.even-better-toml" },
+  })
+})
+
+it("keeps the base's GNU coreutils when Rust comes on: a C toolchain without build-essential, which in 26.04 pulls in the Rust ones", () => {
+  const r = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  for (const script of [r.addon.install, r.addon.remove]) {
+    expect(script).not.toMatch(/^\s*(packages install|set --) .*\bbuild-essential\b/m)
+    expect(script).toContain("gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep")
+  }
+})
+
+it("takes off what only an add-on pulled in, by the archive's priorities: its remove fetches the package lists, as its install does", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const packages = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/packages")?.content ?? new Uint8Array())
+  // dpkg keeps the priority each package's own control file gave it, which can say required where
+  // the archive says important, and apt never autoremoves a required package
+  const remove = packages.slice(packages.indexOf("\n  remove)"))
+  expect(remove).toMatch(/\n    fetch\b/)
+  expect(remove.indexOf("\n    fetch")).toBeLessThan(remove.indexOf("apt-get autoremove"))
+  expect(remove.indexOf("apt-get autoremove")).toBeLessThan(remove.indexOf("\n    drop\n"))
 })

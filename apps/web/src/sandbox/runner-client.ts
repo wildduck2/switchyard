@@ -31,6 +31,8 @@ export interface RunnerState {
   version?: string
   profiles: ProfileInfo[]
   sandbox: SandboxInfo
+  /** the add-ons the learner has on, per profile: the runner's settings, the same in every page */
+  wanted: Record<string, string[]>
   deniedReason?: string
   logs: string[]
 }
@@ -88,6 +90,7 @@ class RunnerClient {
     paired: !!this.saved,
     profiles: [],
     sandbox: STOPPED,
+    wanted: {},
     logs: [],
   }
 
@@ -201,7 +204,7 @@ class RunnerClient {
     switch (m.t) {
       case "welcome": {
         this.retry = 0
-        this.set({ status: "connected", version: m.version, profiles: m.profiles, sandbox: m.sandbox, deniedReason: undefined })
+        this.set({ status: "connected", version: m.version, profiles: m.profiles, sandbox: m.sandbox, wanted: m.wanted, deniedReason: undefined })
         const saved = readJson<SandboxReq>(REQ_STORE)
         if (saved && m.sandbox.phase === "stopped") this.ensure(saved).catch((e: Error) => this.log(`The sandbox did not start: ${e.message}`))
         this.terms.sandbox(m.sandbox)
@@ -215,6 +218,9 @@ class RunnerClient {
         this.terms.sandbox(m.sandbox)
         break
       }
+      case "wanted":
+        this.set({ wanted: m.wanted })
+        break
       case "log":
         this.log(m.line)
         break
@@ -265,6 +271,13 @@ class RunnerClient {
   startAgain() {
     const req = readJson<SandboxReq>(REQ_STORE)
     return req ? this.ensure(req) : Promise.reject(new RunnerError("No sandbox has been asked for yet."))
+  }
+  /**
+   * The add-ons the profile should have on. The runner saves the set and tells every page at once;
+   * the answer comes once the running nodes have it, which can take as long as an install.
+   */
+  setAddons(profile: string, addons: string[]) {
+    return this.request<SandboxInfo>((id) => ({ t: "addons", id, profile, addons }), 3_600_000)
   }
   exec(cmd: string, { node = 1, timeoutMs = 30_000 }: { node?: number; timeoutMs?: number } = {}) {
     return this.request<ExecResult>((id) => ({ t: "exec", id, cmd, node, timeoutMs }), timeoutMs)

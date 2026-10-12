@@ -11,17 +11,23 @@ import type { ExerciseItem } from "@switchyard/kit/types"
 import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, setupTimedOut, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
+import { draftOf, saveDraft } from "./drafts"
 import { Feedback, ITEM_GAP, ItemFrame, statusOf } from "./item-frame"
 import { Markdown } from "./markdown"
 import { useSandboxReady } from "@/sandbox/sandbox-status"
 
 const CodeEditor = lazy(() => import("./code-editor").then((m) => ({ default: m.CodeEditor })))
 
-export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<ExerciseItem>) {
+/** `draft` keys what the learner types, kept across reloads; with none, the editor starts from the last check */
+export function ExerciseBlock({ item, state, onResult, exam, draft }: TaskProps<ExerciseItem> & { draft?: string }) {
   const node = item.node ?? 1
   const ready = useSandboxReady(node)
   const solution = item.solution
-  const [code, setCode] = useState(() => (typeof state?.answer === "string" ? state.answer : item.starter))
+  const [code, setCode] = useState(() => (draft ? draftOf(draft) : null) ?? (typeof state?.answer === "string" ? state.answer : item.starter))
+  const edit = (c: string) => {
+    setCode(c)
+    if (draft) saveDraft(draft, c)
+  }
   const [runs, setRuns] = useState<Run[]>([])
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<boolean | null>(null)
@@ -76,13 +82,13 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span className="font-mono">{item.file}</span>
-          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" onClick={() => setCode(item.starter)}>
+          <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" onClick={() => edit(item.starter)}>
             <RotateCcwIcon className="size-3" />
             Start over
           </Button>
         </div>
         <Suspense fallback={<div className="h-[140px] rounded-lg border bg-background" />}>
-          <CodeEditor value={code} onChange={setCode} lang={item.lang} minHeight={140} />
+          <CodeEditor value={code} onChange={edit} lang={item.lang} minHeight={140} />
         </Suspense>
       </div>
       {lint.length > 0 && (
@@ -106,7 +112,7 @@ export function ExerciseBlock({ item, state, onResult, exam }: TaskProps<Exercis
         <Collapse open={showSolution} gap={ITEM_GAP}>
           <div className="flex flex-col gap-2">
             <CodeBlock code={solution} lang={item.lang} title="One way to write it" runnable={false} />
-            <Button variant="outline" size="sm" className="w-fit" onClick={() => setCode(solution)}>
+            <Button variant="outline" size="sm" className="w-fit" onClick={() => edit(solution)}>
               Use this in the editor
             </Button>
           </div>

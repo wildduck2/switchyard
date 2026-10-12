@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 
+import { memoryStore } from "@/lib/__tests__/memory-store"
 import { createEditorStore, editorUrl } from "../editor"
 
 const E = { port: 8090, token: "t0K3n_-".repeat(5).slice(0, 32) }
@@ -26,7 +27,7 @@ describe("editorUrl", () => {
 
 describe("the editor store", () => {
   it("makes the frame on first use, and keeps it behind the terminals after", () => {
-    const s = createEditorStore()
+    const s = createEditorStore(memoryStore())
     expect(s.get()).toEqual({ shown: false, opened: false })
     s.show()
     expect(s.get()).toEqual({ shown: true, opened: true })
@@ -35,7 +36,7 @@ describe("the editor store", () => {
   })
 
   it("keeps its folder when shown without one, and moves to a new one", () => {
-    const s = createEditorStore()
+    const s = createEditorStore(memoryStore())
     s.show("/root/lab/a")
     s.hide()
     s.show()
@@ -44,8 +45,33 @@ describe("the editor store", () => {
     expect(s.get()).toEqual({ shown: true, opened: true, folder: "/root/lab/b" })
   })
 
+  it("opens on the editor after a reload when the editor was showing, on the same folder", () => {
+    const kept = memoryStore()
+    createEditorStore(kept).show("/root/lab/a")
+    expect(createEditorStore(kept).get()).toEqual({ shown: true, opened: true, folder: "/root/lab/a" })
+  })
+
+  it("opens on the terminal after a reload when a terminal was showing, and makes the frame only when asked, on the folder it had", () => {
+    const kept = memoryStore()
+    const before = createEditorStore(kept)
+    before.show("/root/lab/a")
+    before.hide()
+    const after = createEditorStore(kept)
+    expect(after.get()).toEqual({ shown: false, opened: false, folder: "/root/lab/a" })
+    after.show()
+    expect(after.get()).toEqual({ shown: true, opened: true, folder: "/root/lab/a" })
+  })
+
+  it("starts on the terminal when what was kept does not read as a view", () => {
+    for (const bad of ["{oops", "null", JSON.stringify({ shown: "yes", folder: 3 })]) {
+      const kept = memoryStore()
+      kept.map.set("switchyard.editor", bad)
+      expect(createEditorStore(kept).get()).toEqual({ shown: false, opened: false })
+    }
+  })
+
   it("tells its listeners of each change, and only of a change", () => {
-    const s = createEditorStore()
+    const s = createEditorStore(memoryStore())
     let calls = 0
     const off = s.subscribe(() => calls++)
     s.hide()

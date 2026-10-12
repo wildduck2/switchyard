@@ -64,4 +64,22 @@ describe("the sandbox page from a lesson", () => {
     for (const memory of ["64", "70000", "2048.5", ""]) expect(req({ profile: "rust", memory })).toBeNull()
     expect(req({ profile: "rust" })).toEqual({ profile: "rust", nodes: 1 })
   })
+
+  it("carries the lesson's add-ons there", () => {
+    const href = lessonSandboxHref({ profile: "linux", nodes: 1, addons: ["rust"] }, LESSON)
+    expect(href.startsWith("#/sandbox?profile=linux&nodes=1&addons=rust&back=")).toBe(true)
+    expect(sandboxReqFromQuery(queryOf(href))).toEqual({ profile: "linux", nodes: 1, addons: ["rust"] })
+    expect(sandboxReqFromQuery(new URLSearchParams({ profile: "linux", addons: "rust,docker,rust" }))).toEqual({
+      profile: "linux",
+      nodes: 1,
+      addons: ["docker", "rust"],
+    })
+    expect(sandboxReqFromQuery(new URLSearchParams({ profile: "linux", addons: "" }))).toEqual({ profile: "linux", nodes: 1 })
+  })
+
+  it("takes no sandbox from add-ons named wrong", () => {
+    expect(sandboxReqFromQuery(new URLSearchParams({ profile: "linux", addons: "Rust" }))).toBeNull()
+    expect(sandboxReqFromQuery(new URLSearchParams({ profile: "linux", addons: "rust;rm" }))).toBeNull()
+    expect(sandboxReqFromQuery(new URLSearchParams({ profile: "linux", addons: Array.from({ length: 33 }, (_, i) => `a${i}`).join(",") }))).toBeNull()
+  })
 })

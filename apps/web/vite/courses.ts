@@ -74,7 +74,13 @@ export function courses(): Plugin {
       const registry = path.join(dir, "diagrams/registry.tsx")
       if (fs.existsSync(registry)) diagrams.push(`${JSON.stringify(id)}: () => import(${JSON.stringify(registry)})`)
     }
-    const profiles = [...readProfiles(root).values()].map(({ name, title, description, nodes }) => ({ name, title, description, maxNodes: nodes.max }))
+    const profiles = [...readProfiles(root).values()].map(({ name, title, description, nodes, addons }) => ({
+      name,
+      title,
+      description,
+      maxNodes: nodes.max,
+      addons: addons.map((a) => ({ name: a.name, title: a.title })),
+    }))
     return [
       `export const courses = ${JSON.stringify(list.map((e) => e.src.course))}`,
       `export const profiles = ${JSON.stringify(profiles)}`,

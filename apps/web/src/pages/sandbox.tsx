@@ -1,13 +1,17 @@
 import {
   ArrowLeftIcon,
+  BoxIcon,
   CodeXmlIcon,
   ExternalLinkIcon,
   LaptopIcon,
   LayersIcon,
   LockKeyholeIcon,
+  MemoryStickIcon,
+  NetworkIcon,
   PlayIcon,
-  RepeatIcon,
+  PuzzleIcon,
   RotateCcwIcon,
+  ServerIcon,
   ShieldCheckIcon,
   Trash2Icon,
   UnplugIcon,
@@ -17,16 +21,17 @@ import { profiles as described } from "virtual:courses"
 
 import { parse } from "@/app/router"
 import { getCourse } from "@/content"
-import { cn } from "@/lib/utils"
-import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table"
-import type { ProfileInfo, SandboxReq } from "@switchyard/kit/protocol"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
+import type { SandboxReq } from "@switchyard/kit/protocol"
 import { type RunnerError, runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
+import { StateBadge } from "@/blocks/state-badge"
 import { editorUrl, openEditor } from "@/sandbox/editor"
+import { AddonsPanel, MACHINE } from "@/sandbox/addons-panel"
+import { NodesTable, type Spec, SpecGrid } from "@/sandbox/machine-specs"
 import { SandboxGate } from "@/sandbox/sandbox-gate"
-import { PairForm, RunnerCommand, StatusDot, useRunnerLogs, useSandboxState } from "@/sandbox/sandbox-status"
+import { PairForm, RunnerCommand, useRunnerLogs, useSandboxState } from "@/sandbox/sandbox-status"
 import { backHref, sandboxReqFromQuery, setupView } from "@/sandbox/setup"
 import { SetupProgress } from "@/sandbox/setup-progress"
 import { SetupItem } from "@/sandbox/setup-steps"
@@ -144,9 +149,11 @@ function Steps({ req }: { req: SandboxReq | null }) {
       </SetupItem>
       <SetupItem n={3} state={v.sandbox} title="Start the sandbox" summary={sb.detail}>
         {sb.sandbox.phase === "stopped" ? (
-          <p className="text-sm leading-6 text-muted-foreground">
-            {wanted ? `Starting the ${wanted} sandbox…` : "No sandbox runs yet. A lesson starts the one it needs, or start one of the profiles below."}
-          </p>
+          wanted ? (
+            <p className="text-sm leading-6 text-muted-foreground">Starting the {wanted} sandbox…</p>
+          ) : (
+            <StartMachine />
+          )
         ) : (
           <div className="flex h-[420px] flex-col overflow-hidden rounded-xl border bg-card">
             <SetupProgress />
@@ -154,6 +161,33 @@ function Steps({ req }: { req: SandboxReq | null }) {
         )}
       </SetupItem>
     </ol>
+  )
+}
+
+/** with no lesson's sandbox on its way, a start of the machine, with the add-ons switched on below */
+function StartMachine() {
+  const sb = useSandboxState()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const title = sb.profiles.find((p) => p.name === MACHINE)?.title ?? MACHINE
+  const start = () => {
+    setBusy(true)
+    setError(null)
+    runner
+      .ensure({ profile: MACHINE, nodes: 1 })
+      .catch((e: RunnerError) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm leading-6 text-muted-foreground">
+        No sandbox runs yet. A lesson starts the one it needs, or start the {title} machine now, with the add-ons switched on below.
+      </p>
+      <Button variant="outline" size="sm" className="w-fit" loading={busy} icon={<PlayIcon />} onClick={start}>
+        Start
+      </Button>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </div>
   )
 }
 
@@ -169,86 +203,108 @@ function Machine() {
       (e: Error) => setResetError(e.message),
     )
   const { nodes, editor } = sb.sandbox
+  const description = described.find((d) => d.name === sb.sandbox.profile)?.description
+  const on = (sb.sandbox.addons ?? []).filter((a) => a.state === "ready")
+  const addonTitle = (name: string) => sb.profile?.addons.find((a) => a.name === name)?.title ?? name
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
+  const specs: Spec[] = [
+    {
+      icon: ServerIcon,
+      label: "Runner",
+      value: (
+        <>
+          {sb.version} <span className="font-normal text-muted-foreground">on 127.0.0.1:{sb.port}</span>
+        </>
+      ),
+      tint: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    },
+    ...(sb.profile ? [{ icon: BoxIcon, label: "Profile", value: sb.profile.title, tint: "bg-violet-500/10 text-violet-600 dark:text-violet-400" }] : []),
+    ...(sb.profile?.addons.length
+      ? [
+          {
+            icon: PuzzleIcon,
+            label: "Add-ons",
+            value: on.length ? (
+              on.map((a) => [addonTitle(a.name), a.version].filter(Boolean).join(" ")).join(", ")
+            ) : (
+              <span className="font-normal text-muted-foreground">None on</span>
+            ),
+            tint: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+          },
+        ]
+      : []),
+    ...(sb.sandbox.memory
+      ? [
+          {
+            icon: MemoryStickIcon,
+            label: "Memory",
+            value: (
+              <>
+                {sb.sandbox.memory} MiB <span className="font-normal text-muted-foreground">per node</span>
+              </>
+            ),
+            tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+          },
+        ]
+      : []),
+    {
+      icon: NetworkIcon,
+      label: "Ports on localhost",
+      value: sb.sandbox.ports.length ? (
+        <span className="font-mono text-[13px]">{portRanges(sb.sandbox.ports)}</span>
+      ) : (
+        <span className="font-normal text-muted-foreground">None published</span>
+      ),
+      tint: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+    },
+    ...(editor
+      ? [
+          {
+            icon: CodeXmlIcon,
+            label: "Editor",
+            value: (
+              <>
+                VS Code <span className="font-normal text-muted-foreground">in node 1</span>
+              </>
+            ),
+            tint: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+          },
+        ]
+      : []),
+  ]
   // a start, a reset or a failure shows its stages and the log as it prints, in place of the folded log
   const streaming = busy || sb.sandbox.phase === "error"
   return (
     <section className="flex flex-col gap-5 rounded-xl border bg-card p-5">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <StatusDot tone={sb.tone} />
-          <h2 className="font-semibold">{sb.label}</h2>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-semibold">{sb.profile ? `${sb.profile.title} sandbox` : "Sandbox"}</h2>
+          <StateBadge tone={sb.tone}>{sb.word}</StateBadge>
         </div>
         <p className="text-sm text-muted-foreground">{sb.detail}</p>
+        {description && <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>}
       </div>
-      {/* the facts and the nodes side by side while both fit whole, the nodes under the facts when not */}
-      <div className="flex flex-wrap gap-x-10 gap-y-5">
-        <dl className="grid h-fit grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-          <dt className="text-muted-foreground">Runner</dt>
-          <dd>
-            {sb.version} on 127.0.0.1:{sb.port}
-          </dd>
-          {sb.profile && (
-            <>
-              <dt className="text-muted-foreground">Profile</dt>
-              <dd>{sb.profile.title}</dd>
-            </>
-          )}
-          {sb.sandbox.memory && (
-            <>
-              <dt className="text-muted-foreground">Memory</dt>
-              <dd>{sb.sandbox.memory} MiB per node</dd>
-            </>
-          )}
-          <dt className="text-muted-foreground">Ports on localhost</dt>
-          <dd>{sb.sandbox.ports.length ? <span className="font-mono text-[13px]">{portRanges(sb.sandbox.ports)}</span> : "none published"}</dd>
-          {editor && (
-            <>
-              <dt className="text-muted-foreground">Editor</dt>
-              <dd>VS Code in node 1</dd>
-            </>
-          )}
-        </dl>
-        {/* the nodes take the rest of the row; on a screen narrower than the table it scrolls rather than widening the card */}
-        {nodes.length > 0 && (
-          <div className="min-w-0 grow">
-            <Table className="whitespace-nowrap text-sm">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Node</TableHead>
-                  <TableHead>Container</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Engine</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {nodes.map((n) => (
-                  <TableRow key={n.n}>
-                    <TableCell className="font-mono text-[13px]">node{n.n}</TableCell>
-                    <TableCell className="font-mono text-[13px]">{n.container}</TableCell>
-                    <TableCell>{n.phase}</TableCell>
-                    <TableCell className="text-muted-foreground">{n.engine ?? "starting"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2">
+      <SpecGrid specs={specs} />
+      {nodes.length > 0 && <NodesTable nodes={nodes} />}
+      {/* one filled action, the editor; the destructive ones at the far end, apart from it */}
+      <div className="flex flex-wrap items-center gap-2 border-t pt-4">
         {editor && (
-          <>
-            <Button variant="outline" onClick={() => openEditor()} disabled={!sb.ready}>
+          <div className="flex">
+            <Button className="rounded-e-none" onClick={() => openEditor()} disabled={!sb.ready}>
               <CodeXmlIcon />
               Open the editor
             </Button>
-            <Button variant="outline" asChild>
-              <a href={editorUrl(editor)} target="_blank" rel="noreferrer">
-                <ExternalLinkIcon />
-                Open in a new tab
-              </a>
-            </Button>
-          </>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button asChild size="icon" className="rounded-s-none border-s border-primary-foreground/20">
+                  <a href={editorUrl(editor)} target="_blank" rel="noreferrer" aria-label="Open the editor in a new tab">
+                    <ExternalLinkIcon />
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open the editor in a new tab</TooltipContent>
+            </Tooltip>
+          </div>
         )}
         <Confirm
           title="Reset the sandbox?"
@@ -256,27 +312,29 @@ function Machine() {
           action="Reset"
           onConfirm={() => doReset("soft")}
         >
-          <Button variant="outline" disabled={!sb.ready}>
+          <Button variant="secondary" disabled={!sb.ready}>
             <RotateCcwIcon />
             Reset
           </Button>
         </Confirm>
-        <Confirm
-          title="Recreate the sandbox?"
-          description="Deletes every node with everything in it and starts fresh ones."
-          action="Recreate"
-          destructive
-          onConfirm={() => doReset("hard")}
-        >
-          <Button variant="outline" disabled={busy}>
-            <Trash2Icon />
-            Recreate
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <Button variant="ghost" className="text-muted-foreground" onClick={() => runner.unpair()}>
+            <UnplugIcon />
+            Forget this runner
           </Button>
-        </Confirm>
-        <Button variant="ghost" className="text-muted-foreground" onClick={() => runner.unpair()}>
-          <UnplugIcon />
-          Forget this runner
-        </Button>
+          <Confirm
+            title="Recreate the sandbox?"
+            description="Deletes every node with everything in it and starts fresh ones."
+            action="Recreate"
+            destructive
+            onConfirm={() => doReset("hard")}
+          >
+            <Button variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy}>
+              <Trash2Icon />
+              Recreate
+            </Button>
+          </Confirm>
+        </div>
       </div>
       {resetError && <p className="text-sm text-destructive">{resetError} The sandbox is as it was, and the runner log below has what it printed.</p>}
       {streaming ? (
@@ -327,30 +385,23 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
         </SandboxGate>
       </div>
 
-      {sb.status === "connected" && sb.profiles.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Profiles</h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            {sb.profiles.map((p) => (
-              <ProfileCard
-                key={p.name}
-                profile={p}
-                running={sb.sandbox.profile}
-                busy={sb.sandbox.phase === "starting" || sb.sandbox.phase === "building" || sb.sandbox.phase === "resetting"}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      {sb.status === "connected" && <AddonsPanel />}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {FACTS.map((f) => (
-          <div key={f.title} className="flex flex-col gap-2 rounded-xl border p-4">
-            <f.icon className="size-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold">{f.title}</h3>
-            <p className="text-sm leading-6 text-muted-foreground">{f.text}</p>
-          </div>
-        ))}
+      {/* sized by the page's own width, not the screen's: the sidebar takes a share of the screen */}
+      <section className="@container">
+        <div className="grid gap-4 @xl:grid-cols-2">
+          {FACTS.map((f) => (
+            <div key={f.title} className="flex gap-3 rounded-xl border bg-card p-4">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+                <f.icon className="size-4" />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <h3 className="text-sm font-semibold">{f.title}</h3>
+                <p className="text-sm leading-6 text-muted-foreground">{f.text}</p>
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
@@ -361,55 +412,6 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
           <code className="font-mono">switchyard-runner</code> package on npm and works through your own Docker, so only run a copy you trust.
         </p>
       </section>
-    </div>
-  )
-}
-
-/** one sandbox profile the runner offers, with a button to start it or switch to it */
-function ProfileCard({ profile, running, busy }: { profile: ProfileInfo; running: string | null; busy: boolean }) {
-  const [error, setError] = useState<string | null>(null)
-  const active = running === profile.name
-  const description = described.find((d) => d.name === profile.name)?.description
-  const start = (replace: boolean) => {
-    setError(null)
-    runner.ensure({ profile: profile.name, nodes: 1 }, replace).catch((e: RunnerError) => setError(e.message))
-  }
-  return (
-    <div className={cn("flex flex-col gap-3 rounded-xl border p-4", active && "border-success/30")}>
-      <div className="flex items-center gap-2">
-        <h3 className="font-semibold">{profile.title}</h3>
-        <span className="font-mono text-xs text-muted-foreground">{profile.name}</span>
-        {active && (
-          <Badge variant="outline" className="ms-auto border-success/30 bg-success/10 text-success">
-            Running
-          </Badge>
-        )}
-      </div>
-      {description && <p className="text-sm leading-6 text-muted-foreground">{description}</p>}
-      <p className="text-xs text-muted-foreground">
-        Up to {profile.maxNodes} node{profile.maxNodes === 1 ? "" : "s"}
-      </p>
-      {!active &&
-        (running ? (
-          <Confirm
-            title={`Switch the sandbox to ${profile.title}?`}
-            description="Switching removes the running sandbox and everything in it."
-            action="Switch"
-            destructive
-            onConfirm={() => start(true)}
-          >
-            <Button variant="outline" size="sm" className="w-fit" disabled={busy}>
-              <RepeatIcon />
-              Switch to this profile
-            </Button>
-          </Confirm>
-        ) : (
-          <Button variant="outline" size="sm" className="w-fit" disabled={busy} onClick={() => start(false)}>
-            <PlayIcon />
-            Start
-          </Button>
-        ))}
-      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   )
 }

@@ -1,0 +1,11 @@
+{
+  "name": "rust-projects",
+  "displayName": "Switchyard: Rust projects",
+  "description": "Tells rust-analyzer about every Cargo project and lone .rs file in the open folders, as they come and go.",
+  "publisher": "switchyard",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.80.0" },
+  "extensionKind": ["workspace"],
+  "activationEvents": ["*"],
+  "main": "./extension.js"
+}

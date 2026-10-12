@@ -13,6 +13,8 @@
   "terminal.integrated.lineHeight": 1.25,
   "remote.autoForwardPorts": false,
   "extensions.ignoreRecommendations": true,
+  "extensions.autoUpdate": false,
+  "extensions.autoCheckUpdates": false,
   "chat.disableAIFeatures": true,
   "redhat.telemetry.enabled": false
 }

@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react"
 
 import type { SandboxInfo } from "@switchyard/kit/protocol"
+import { browserStore, isRecord, readJson, type Store, writeJson } from "@/lib/stored"
 
 export type EditorInfo = NonNullable<SandboxInfo["editor"]>
 
@@ -29,11 +30,22 @@ export interface EditorView {
   folder?: string
 }
 
-export function createEditorStore() {
-  let view: EditorView = { shown: false, opened: false }
+const KEY = "switchyard.editor"
+
+/** the view a reload opens on: the editor or a terminal as the dock last showed, the frame made only to show it */
+function savedView(store: Store): EditorView {
+  const v = readJson(KEY, store)
+  if (!isRecord(v) || typeof v.shown !== "boolean") return { shown: false, opened: false }
+  return { shown: v.shown, opened: v.shown, ...(typeof v.folder === "string" && { folder: v.folder }) }
+}
+
+/** the view, kept in `store` so a reload shows what the dock showed */
+export function createEditorStore(store: Store = browserStore) {
+  let view = savedView(store)
   const listeners = new Set<() => void>()
   const set = (next: EditorView) => {
     view = next
+    writeJson(KEY, { shown: next.shown, folder: next.folder }, store)
     for (const l of listeners) l()
   }
   return {

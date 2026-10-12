@@ -9,6 +9,7 @@ import path from "node:path"
 interface Gate {
   createGate(o: { token: string; upstream: { host: string; port: number }; fonts?: string }): http.Server
   redact(text: string, token: string): string
+  vscode: { command: string; args: string[] }
 }
 const gate = createRequire(import.meta.url)("../../../../sandboxes/linux/files/usr/local/lib/sandbox/sandbox-editor.cjs") as Gate
 
@@ -140,6 +141,15 @@ describe("the editor's gate", () => {
 
   it("takes the token out of every line it logs", () => {
     expect(gate.redact(`GET /${TOKEN}/x for ${TOKEN}`, TOKEN)).toBe("GET /<token>/x for <token>")
+  })
+
+  // VS Code's launcher is a shell script that runs node without exec: a TERM to it ended the script
+  // and left VS Code holding 8091, so every restart added a VS Code that could not listen
+  it("runs VS Code's node itself, which a stop ends, not the launcher script", () => {
+    expect(gate.vscode.command).toBe("/opt/openvscode-server/node")
+    expect(gate.vscode.args[0]).toBe("/opt/openvscode-server/out/server-main.js")
+    expect(gate.vscode.args).toContain("--connection-token-file")
+    expect(gate.vscode.args.join(" ")).toContain("--host 127.0.0.1 --port 8091")
   })
 })
 
