@@ -73,9 +73,9 @@ it("closes a terminal that was closed while it opened, and tells the app it exit
     await new Promise((r) => (ws.onopen = r))
     send({ t: "hello", token: "t", protocol: PROTOCOL })
     await until(() => got.some((m) => m.t === "welcome"))
-    send({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24 })
+    send({ t: "term.start", term: "node1", node: 1, as: "user", cols: 80, rows: 24 })
     await until(() => !!opened)
-    expect(calls).toEqual([[1, 80, 24]])
+    expect(calls).toEqual([[1, 80, 24, "user"]])
     send({ t: "term.close", term: "node1" })
     // messages are read in order, so this answer means the close has been read
     send({ t: "exec", id: 1, cmd: "true" })
@@ -84,6 +84,41 @@ it("closes a terminal that was closed while it opened, and tells the app it exit
     await until(() => got.some((m) => m.t === "term.exit"))
     expect(closes).toBe(1)
     expect(got.filter((m) => m.t === "term.exit")).toEqual([{ t: "term.exit", term: "node1", code: 0 }])
+  } finally {
+    ws.close()
+    server.stop(true)
+  }
+})
+
+it("opens root's terminal as root", async () => {
+  const calls: unknown[][] = []
+  const shell: Shell = { write() {}, resize() {}, close() {}, onData() {}, onExit() {} }
+  const sandbox = Object.assign(new EventEmitter(), {
+    info: STOPPED,
+    profilesInfo: () => [],
+    wanted: () => ({}),
+    openShell: async (...args: unknown[]) => {
+      calls.push(args)
+      return shell
+    },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  }) as unknown as Sandbox
+  const port = await freePort()
+  const server = startServer(sandbox, { port, token: "t", origins: [], version: "0", idleMinutes: 0 }, () => {})
+  const got: ServerMsg[] = []
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/`)
+  ws.onmessage = (e) => got.push(JSON.parse(String(e.data)) as ServerMsg)
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await Bun.sleep(5)
+    expect(ok()).toBe(true)
+  }
+  try {
+    await new Promise((r) => (ws.onopen = r))
+    ws.send(JSON.stringify({ t: "hello", token: "t", protocol: PROTOCOL }))
+    await until(() => got.some((m) => m.t === "welcome"))
+    ws.send(JSON.stringify({ t: "term.start", term: "node1-root", node: 1, as: "root", cols: 80, rows: 24 }))
+    await until(() => calls.length > 0)
+    expect(calls).toEqual([[1, 80, 24, "root"]])
   } finally {
     ws.close()
     server.stop(true)

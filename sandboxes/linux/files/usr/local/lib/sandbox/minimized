@@ -1,0 +1,11 @@
+#!/bin/sh
+# minimized: the packages of a minimized Ubuntu, such as the container image, that have files
+# missing from the folders minimizing leaves out: their manuals, documentation and translations.
+# One name a line, each once. Installing them again, once dpkg no longer leaves those folders out,
+# brings the files back.
+set -eu
+# dpkg -S names a file's packages before the first ": " of its line, since a file's own name can
+# have one, as Perl's manuals do with "::"
+dpkg --verify | awk '$1 == "missing" { sub("^[^/]*", ""); if ($0 ~ "^/usr/share/(doc|man|locale)/") print }' |
+  tr '\n' '\0' | xargs -0 dpkg -S 2>/dev/null |
+  awk -F': ' '!/^diversion by / { n = split($1, p, ", "); for (i = 1; i <= n; i++) print p[i] }' | sort -u

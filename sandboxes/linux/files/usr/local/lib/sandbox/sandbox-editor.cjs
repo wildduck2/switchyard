@@ -13,8 +13,9 @@
  * server carry the token only when its page's configuration names it, so the gate writes it into
  * the page as `connectionToken`.
  *
- * VS Code runs in the learner's browser, which draws it with the browser's own fonts. The site's
- * font is JetBrains Mono, so the gate serves its four faces from the node, at
+ * VS Code runs in the learner's browser, which draws it with the browser's own fonts. The editor's
+ * font is the one VS Code uses on the browser's system, and JetBrains Mono where it has none of
+ * them, so the gate serves JetBrains Mono's four faces from the node, at
  * /<token>/switchyard/fonts/, and names them in the workbench page.
  *
  * The token never reaches a log: the gate prints <token> in its place, in its own lines and
@@ -32,20 +33,26 @@ const COOKIE = "vscode-tkn"
 const UPSTREAM = { host: "127.0.0.1", port: 8091 }
 const PORT = 8090
 /**
- * VS Code's server, run as its launcher bin/openvscode-server runs it. The launcher is a shell
- * script that starts node without exec, so a TERM sent to it ends the script alone and VS Code
- * stays, holding its port: the gate runs node itself, which the TERM reaches
+ * VS Code's server, run as its launcher bin/openvscode-server runs it, as the learner with the
+ * learner's groups, docker among them, which spawn's uid and gid alone would drop. The launcher is
+ * a shell script that starts node without exec, so a TERM sent to it ends the script alone and VS
+ * Code stays, holding its port: the gate runs node itself, through setpriv, which execs it, so the
+ * TERM reaches it
  */
 const VSCODE = {
-  command: "/opt/openvscode-server/node",
+  command: "/usr/bin/setpriv",
   args: [
+    ...["--reuid", "learner", "--regid", "learner", "--init-groups"],
+    "/opt/openvscode-server/node",
     "/opt/openvscode-server/out/server-main.js",
     ...["--host", UPSTREAM.host, "--port", String(UPSTREAM.port)],
-    ...["--connection-token-file", TOKEN_FILE, "--extensions-dir", "/opt/vscode-extensions", "--default-folder", "/root/lab"],
+    ...["--connection-token-file", TOKEN_FILE, "--extensions-dir", "/opt/vscode-extensions", "--default-folder", "/home/learner/lab"],
     ...["--disable-workspace-trust", "--telemetry-level", "off"],
   ],
+  /** what a login as the learner sets */
+  env: { HOME: "/home/learner", USER: "learner", LOGNAME: "learner", SHELL: "/bin/bash" },
 }
-/** the site's font, from the node's fonts-jetbrains-mono: the faces the page names, and nothing else */
+/** the editor's font, from the node's fonts-jetbrains-mono: the faces the page names, and nothing else */
 const FONTS = "/usr/share/fonts/truetype/jetbrains-mono"
 const FACES = [
   { file: "JetBrainsMono-Regular.ttf", weight: 400, style: "normal" },
@@ -121,8 +128,9 @@ function withToken(html, token) {
 }
 
 /**
- * the workbench page with the site's font: a face for each file the gate serves, and the whole
- * workbench in it. The editor and the terminal take it from their settings
+ * the workbench page with the editor's font: a face for each file the gate serves, which the
+ * editor and the terminal name in their settings. The workbench keeps VS Code's own font, the
+ * system's, as a desktop VS Code does
  */
 function withFont(html) {
   const faces = FACES.map((f) =>
@@ -135,7 +143,7 @@ function withFont(html) {
     ].join(";"),
   ).join("")
   const preload = `<link rel="preload" href="switchyard/fonts/${FACES[0].file}" as="font" type="font/ttf" crossorigin>`
-  return html.replace("</head>", `${preload}<style id="switchyard-font">${faces}.monaco-workbench{font-family:"JetBrains Mono",monospace!important}</style></head>`)
+  return html.replace("</head>", `${preload}<style id="switchyard-font">${faces}</style></head>`)
 }
 
 /** an HTTP server that lets through to VS Code only what is under /<token>/ */
@@ -240,7 +248,7 @@ function main() {
     console.error(`sandbox-editor: ${TOKEN_FILE} holds no token`)
     process.exit(1)
   }
-  const code = spawn(VSCODE.command, VSCODE.args, { stdio: ["ignore", "pipe", "pipe"] })
+  const code = spawn(VSCODE.command, VSCODE.args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...VSCODE.env } })
   pipeRedacted(code.stdout, process.stdout, token)
   pipeRedacted(code.stderr, process.stderr, token)
   code.on("exit", (status, signal) => process.exit(status ?? (signal ? 1 : 0)))

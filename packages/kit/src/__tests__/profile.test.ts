@@ -78,6 +78,36 @@ describe("editor", () => {
   })
 })
 
+describe("prepare", () => {
+  const staged = (stages: string) => base.replace("prepare: apk add bash\n", `prepare:\n${stages}`)
+  it("keeps one script as it is, and a list as stages in order, each with the files it copies in", () => {
+    expect(parseProfile(base, "p.yaml").prepare).toBe("apk add bash")
+    const p = parseProfile(
+      staged("  - name: system\n    run: |\n      apt-get update\n  - name: editor\n    files: [usr/local/lib/sandbox/get, etc/vscode/]\n    run: get x\n"),
+      "p.yaml",
+    )
+    expect(p.prepare).toEqual([
+      { name: "system", run: "apt-get update", files: [] },
+      { name: "editor", run: "get x", files: ["usr/local/lib/sandbox/get", "etc/vscode/"] },
+    ])
+  })
+  for (const [bad, why] of [
+    ["  []\n", "must list at least one stage"],
+    ["  - run: x\n", "stage 1 must have a name of lowercase letters, digits and dashes"],
+    ["  - name: System\n    run: x\n", "stage 1 must have a name of lowercase letters, digits and dashes"],
+    ["  - name: a\n    run: x\n  - name: a\n    run: y\n", 'names the stage "a" twice'],
+    ["  - name: a\n", 'stage "a" must have a script to run'],
+    ["  - name: a\n    run: x\n    env: [A=1]\n", 'stage "a" has an unknown key "env"'],
+    ["  - name: a\n    run: x\n    files: etc/motd\n", 'stage "a" must list its files as paths in the profile\'s files, like [usr/local/lib/sandbox/get]'],
+    ["  - name: a\n    run: x\n    files: [/etc/motd]\n", 'stage "a" must list its files as paths in the profile\'s files, like [usr/local/lib/sandbox/get]'],
+    ["  - name: a\n    run: x\n    files: [etc/../motd]\n", 'stage "a" must list its files as paths in the profile\'s files, like [usr/local/lib/sandbox/get]'],
+    ["  - x\n", "stage 1 must be { name, run, files }"],
+  ])
+    it(`refuses ${why}`, () => {
+      expect(() => parseProfile(staged(bad), "p.yaml")).toThrow(`"prepare" ${why}`)
+    })
+})
+
 describe("keys", () => {
   it("refuses a key it does not know, such as extends, which add-ons replaced", () => {
     expect(() => parseProfile(`${base}extends: linux\n`, "p.yaml")).toThrow('unknown key "extends"')
@@ -93,5 +123,24 @@ describe("volumes", () => {
   for (const bad of ["/var/lib/docker", "[var/lib/docker]", "[/]", "[/var/lib/docker/]", "[5]"])
     it(`refuses volumes: ${bad}`, () => {
       expect(() => parseProfile(`${base}volumes: ${bad}`, "p.yaml")).toThrow('"volumes" must be a list of absolute paths, like [/var/lib/docker]')
+    })
+})
+
+describe("user", () => {
+  const bare = base.replace("workdir: /root/lab\n", "")
+  it("works as the account it names, in that account's home unless a workdir says otherwise", () => {
+    const p = parseProfile(`${bare}user: learner`, "p.yaml")
+    expect(p.user).toBe("learner")
+    expect(p.workdir).toBe("/home/learner")
+    expect(parseProfile(`${base}user: learner`, "p.yaml").workdir).toBe("/root/lab")
+  })
+  it("is root's without one", () => {
+    const p = parseProfile(bare, "p.yaml")
+    expect(p).not.toHaveProperty("user")
+    expect(p.workdir).toBe("/root")
+  })
+  for (const bad of ["root", "Learner", "1learner", "[learner]", '"a b"', '""', "learner!"])
+    it(`refuses user: ${bad}`, () => {
+      expect(() => parseProfile(`${bare}user: ${bad}`, "p.yaml")).toThrow(/"user" must be an account name other than root/)
     })
 })

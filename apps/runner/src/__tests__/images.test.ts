@@ -6,7 +6,8 @@ import { imageTag, type LoadedProfile } from "../profiles"
 import { Sandbox, type SandboxError } from "../sandbox"
 import { memoryStore, type Wanted } from "../settings"
 import { snapshotOf } from "../snapshots"
-import { addonRepo, cleanRepos, DIGEST, LINUX, linuxOf } from "./addon-repo"
+import { stagesOf } from "../stages"
+import { addonRepo, cleanRepos, DIGEST, LINUX, linuxOf, STAGED, stagedRepo } from "./addon-repo"
 import { FakeDocker, readTar } from "./fake-docker"
 
 afterEach(cleanRepos)
@@ -238,6 +239,68 @@ it("drops an add-on that never gets ready on a node the sandbox grows by, and ta
   expect(node1.some((c) => c.includes("echo remove-docker"))).toBe(true)
   expect(sandbox.wanted()).toEqual({})
   expect(sandbox.info.phase).toBe("ready")
+})
+
+/** the tags of the staged linux profile's stages, its own image last */
+const stageTags = (profiles: Map<string, LoadedProfile>) => stagesOf(linuxOf(profiles)).map((s) => s.tag)
+const builders = (d: FakeDocker) => d.history.filter((c) => c.Labels["dev.switchyard"] === "builder")
+
+it("builds a staged profile's image a stage at a time, each on the one below, its files copied in by the stage that names them", async () => {
+  const { docker, sandbox, profiles } = setup({}, stagedRepo())
+  await sandbox.ensure({ profile: "linux", nodes: 1 })
+  const [system, editor, image] = stageTags(profiles)
+  expect(builds(docker)).toEqual([
+    `pull ubuntu@${DIGEST}`,
+    `build ubuntu@${DIGEST}`,
+    `commit ${system}`,
+    `build ${system}`,
+    `commit ${editor}`,
+    `build ${editor}`,
+    `commit ${image}`,
+  ])
+  expect(imageOf(docker, 1)).toBe(image)
+  expect(builders(docker).map((c) => c.archives.flatMap((a) => readTar(a)).map((f) => f.name))).toEqual([[], ["usr/local/lib/sandbox/get"], ["etc/motd"]])
+  // each runs its own script, between the lines that keep its downloads in the cache
+  expect(builders(docker).map((c) => (c.body.Cmd as string[])[0].split("\n").find((l) => l.startsWith("echo ")))).toEqual([
+    "echo system",
+    "echo editor",
+    "echo tidy",
+  ])
+  for (const c of builders(docker)) expect(c.body.Env).toContain("SANDBOX_CACHE=/var/cache/switchyard/linux")
+  // a stage is an image the next build starts from, never a node: no volumes, and no add-ons to name
+  for (const t of [system, editor]) {
+    expect(docker.find(t)?.Config.Labels).toEqual({ "dev.switchyard": "stage", "dev.switchyard.profile": "linux" })
+    expect(docker.find(t)?.Config.Volumes).toEqual({})
+  }
+  expect(docker.find(image)?.Config.Labels).toEqual({ "dev.switchyard": "image", "dev.switchyard.profile": "linux", "dev.switchyard.addons": "" })
+  expect(docker.find(image)?.Config.Volumes).toEqual({ "/var/lib/docker": {} })
+})
+
+it("rebuilds a staged image from the stage that changed, on the stage below it, and removes the stages no image has any more", async () => {
+  const first = setup({}, stagedRepo())
+  await first.sandbox.ensure({ profile: "linux", nodes: 1 })
+  await first.sandbox.destroy()
+  const old = stageTags(first.profiles)
+  const next = setup({}, stagedRepo({ linux: STAGED.replace("run: echo editor", "run: echo editor again") }), first.docker)
+  first.docker.events = []
+  await next.sandbox.ensure({ profile: "linux", nodes: 1 })
+  const [system, editor, image] = stageTags(next.profiles)
+  expect(system).toBe(old[0])
+  expect(builds(first.docker)).toEqual([`build ${system}`, `commit ${editor}`, `build ${editor}`, `commit ${image}`])
+  expect(removed(first.docker)).toEqual([`rmi ${old[2]}`, `rmi ${old[1]}`])
+  expect(first.docker.find(system)).toBeDefined()
+})
+
+it("fails a staged build in the stage that failed, naming it, and builds on the stages below it the next time", async () => {
+  const profiles = stagedRepo()
+  const [system, editor, image] = stageTags(profiles)
+  const { docker, sandbox } = setup({}, profiles)
+  docker.exitFor = (from) => (from === system ? 1 : 0)
+  await expect(sandbox.ensure({ profile: "linux", nodes: 1 })).rejects.toThrow("Preparing the Linux image failed in its editor stage (exit 1):\nE: failed")
+  docker.exitFor = () => 0
+  docker.events = []
+  await sandbox.ensure({ profile: "linux", nodes: 1 })
+  expect(builds(docker)).toEqual([`build ${system}`, `commit ${editor}`, `build ${editor}`, `commit ${image}`])
 })
 
 it("rebuilds the profile's image and its levels when the profile changes, and removes the old ones, the top first", async () => {

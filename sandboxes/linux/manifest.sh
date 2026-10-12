@@ -11,7 +11,7 @@ set -uf
 # VS Code writes as it runs; the learner's folder; and the node's volume
 prune='( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /var/log
   -o -path /var/cache -o -path /var/lib/apt/lists -o -name *-old -o -regex /etc/[^/]*-
-  -o -path /root/.openvscode-server -o -path /root/lab -o -path /var/lib/docker ) -prune -o'
+  -o -path /home/learner/.openvscode-server -o -path /home/learner/lab -o -path /var/lib/docker ) -prune -o'
 {
   # shellcheck disable=SC2086 # the words of the expression, which set -f keeps from globbing
   find / $prune -printf 'm\t%p\t%y %m %u:%g %l\n'

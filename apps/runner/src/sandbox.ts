@@ -6,16 +6,30 @@
  */
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
+import path from "node:path"
 
 import type { Profile } from "@switchyard/kit/profile"
-import type { AddonStatus, ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq, SetupStep } from "@switchyard/kit/protocol"
+import type {
+  AddonStatus,
+  ErrorCode,
+  ExecResult,
+  NodeInfo,
+  ProfileInfo,
+  SandboxInfo,
+  SandboxPhase,
+  SandboxReq,
+  SetupStep,
+  TermAs,
+} from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
+import { type Account, accountEnv, accountOf, ownerOf, ROOT, WRITE_SCRIPT } from "./accounts"
 import { ADDON_CACHE, addonEnv, cacheSweep, installScript, type LoadedAddon } from "./addons"
 import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
 import { editorHostPort, newEditorToken, portFree } from "./editor"
 import { imageTag, type LoadedProfile, type ProfileFile } from "./profiles"
 import { dropUnknown, memoryStore, type Wanted, type WantedStore } from "./settings"
 import { type Level, snapshotOf, snapshotTag } from "./snapshots"
+import { BUILD_CACHE, type Stage, stagesOf } from "./stages"
 
 export const LABEL = "dev.switchyard"
 
@@ -25,13 +39,6 @@ export const LABEL = "dev.switchyard"
  * cache lives in a volume that outlasts every sandbox.
  */
 const MIRROR = { image: "ghcr.io/distribution/distribution:3", volume: "switchyard-mirror", alias: "mirror" }
-
-/**
- * A volume that image builds keep their downloads in, mounted into the build container at
- * `path` and named to `prepare` as $SWITCHYARD_CACHE. It is never part of the image, so a
- * profile change or a build that stopped halfway fetches only what it does not have yet.
- */
-const BUILD_CACHE = { volume: "switchyard-build-cache", path: "/var/cache/switchyard" }
 
 export class SandboxError extends Error {
   constructor(
@@ -78,16 +85,31 @@ interface Active {
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** what a terminal runs in a node: the profile's shell in $HOME, or sh when the shell is missing */
-export function startCommand(p: Profile): string {
-  return `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+/** what a terminal runs in a node: the profile's shell in the account's home, or sh when the shell is missing */
+export function startCommand(p: Profile, home: string): string {
+  return `cd ${quote(home)}; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+}
+
+/** the exec that opens a terminal: a TTY, as the account, in its home, with what a login sets */
+export function shellExec(p: Profile, a: Account, session: string) {
+  return {
+    AttachStdin: true,
+    AttachStdout: true,
+    AttachStderr: true,
+    Tty: true,
+    User: a.user,
+    WorkingDir: a.home,
+    Env: ["TERM=xterm-256color", "LANG=C.UTF-8", ...accountEnv(a), `SWITCHYARD_SESSION=${session}`],
+    Cmd: ["sh", "-c", startCommand(p, a.home)],
+  }
 }
 
 /**
- * what a start must do before its nodes can run: the base image to pull, if any; whether to build
- * the profile's image; the add-on levels to build on it; and the add-ons the image will hold
+ * what a start must do before its nodes can run: the base image to pull, if any; the stages of
+ * the profile's image to build, none when it is there; the add-on levels to build on it; and the
+ * add-ons the image will hold
  */
-type ImagePlan = { pull: string | null; base: boolean; levels: Level[]; names: string[] }
+type ImagePlan = { pull: string | null; stages: Stage[]; levels: Level[]; names: string[] }
 
 /** a build container's recipe: the image below, what runs with which cache, and the image it becomes */
 interface BuildSpec {
@@ -99,6 +121,8 @@ interface BuildSpec {
   env: string[]
   cache: { volume: string; path: string }
   files: ProfileFile[]
+  /** a stage of the profile's image below its last: an image only builds start from */
+  stage?: boolean
 }
 
 export class Sandbox extends EventEmitter {
@@ -149,6 +173,7 @@ export class Sandbox extends EventEmitter {
       title: p.title,
       maxNodes: p.nodes.max,
       addons: addons.map(({ addon: x }) => ({ name: x.name, title: x.title, description: x.description })),
+      ...(p.user ? { user: p.user } : {}),
     }))
   }
 
@@ -259,7 +284,7 @@ export class Sandbox extends EventEmitter {
       const waiting = (id: string, label: string): SetupStep => ({ id, label, state: "waiting" })
       this.setup = [
         ...(plan?.pull ? [waiting("pull", `Download ${refName(plan.pull)}`)] : []),
-        ...(plan?.base ? [waiting(`build:${p.name}`, `Build the ${p.title} image`)] : []),
+        ...(plan?.stages.length ? [waiting(`build:${p.name}`, `Build the ${p.title} image`)] : []),
         ...(plan?.levels ?? []).map(({ addon: { addon: x } }) => waiting(`addon:${x.name}`, `Add ${x.title} to the ${p.title} image`)),
         ...Array.from({ length: Math.max(0, count - this.nodes.size) }, (_, i) => this.nodes.size + 1 + i).map((n) => waiting(`node:${n}`, `Start node ${n}`)),
       ]
@@ -561,16 +586,24 @@ export class Sandbox extends EventEmitter {
 
   /**
    * What a start of the profile with these add-ons on needs that this machine does not have: the
-   * levels above the highest one it has, and the profile's image when it has none of them. Only
-   * the base image is ever pulled.
+   * levels above the highest one it has, and when it has none of them and not the profile's image
+   * either, the stages of that image above the highest one it has. Only the base image is ever
+   * pulled, and only for a build that starts from it.
    */
   private async planImage(lp: LoadedProfile, names: readonly string[]): Promise<ImagePlan> {
     const all = snapshotOf(lp, names)
     let have = all.length
     while (have > 0 && !(await this.hasImage(all[have - 1].tag))) have--
-    const base = have === 0 && !(await this.hasImage(imageTag(lp)))
-    const pull = base && !(await this.hasImage(imageRef(lp.profile.base))) ? lp.profile.base : null
-    return { pull, base, levels: all.slice(have), names: all.at(-1)?.names ?? [] }
+    let stages: Stage[] = []
+    if (have === 0 && !(await this.hasImage(imageTag(lp)))) {
+      const chain = stagesOf(lp)
+      let first = chain.length - 1
+      while (first > 0 && !(await this.hasImage(chain[first - 1].tag))) first--
+      stages = chain.slice(first)
+    }
+    const from = stages[0]?.from
+    const pull = from === imageRef(lp.profile.base) && !(await this.hasImage(from)) ? lp.profile.base : null
+    return { pull, stages, levels: all.slice(have), names: all.at(-1)?.names ?? [] }
   }
 
   private hasImage(ref: string) {
@@ -586,33 +619,29 @@ export class Sandbox extends EventEmitter {
       this.stage("pull", "building")
       await this.pullBase(plan.pull)
     }
-    if (plan.base) {
+    if (plan.stages.length) {
       this.stage(`build:${lp.profile.name}`, "building")
-      await this.build(lp)
+      await this.build(lp, plan.stages)
     }
     for (const level of plan.levels) {
       this.stage(`addon:${level.addon.addon.name}`, "building")
       await this.buildLevel(lp, level)
     }
     const image = snapshotTag(lp, plan.names)
-    if (plan.base || plan.levels.length) await this.sweepImages(image)
+    if (plan.stages.length || plan.levels.length) await this.sweepImages(image)
     return image
   }
 
-  /** the profile's own image, on its base image */
-  private async build(lp: LoadedProfile) {
+  /** the profile's own image: these stages of it in order, the first on the base image or the stage below it */
+  private async build(lp: LoadedProfile, stages: Stage[]) {
     const p = lp.profile
     this.log(`Preparing the ${p.title} sandbox image`)
-    const r = await this.buildImage(lp, {
-      from: imageRef(p.base),
-      tag: imageTag(lp),
-      names: [],
-      script: p.prepare,
-      env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
-      cache: BUILD_CACHE,
-      files: lp.files,
-    })
-    if (r) throw new Error(`Preparing the ${p.title} image failed (exit ${r.code}):\n${r.tail}`)
+    const staged = typeof p.prepare !== "string"
+    for (const s of stages) {
+      if (staged) this.log(`Preparing its ${s.name} stage`)
+      const r = await this.buildImage(lp, { ...s, names: [], cache: BUILD_CACHE, stage: s.tag !== imageTag(lp) })
+      if (r) throw new Error(`Preparing the ${p.title} image failed${staged ? ` in its ${s.name} stage` : ""} (exit ${r.code}):\n${r.tail}`)
+    }
   }
 
   /**
@@ -687,8 +716,11 @@ export class Sandbox extends EventEmitter {
             Cmd: [],
             Env: below.Config.Env ?? [],
             WorkingDir: "/root",
-            Volumes: { ...(below.Config.Volumes ?? {}), ...Object.fromEntries(p.volumes.map((v) => [v, {}])) },
-            Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name, [`${LABEL}.addons`]: b.names.join(",") },
+            // the profile's volumes are a node's: the next stage's build would lose what it wrote in them
+            Volumes: { ...(below.Config.Volumes ?? {}), ...(b.stage ? {} : Object.fromEntries(p.volumes.map((v) => [v, {}]))) },
+            Labels: b.stage
+              ? { [LABEL]: "stage", [`${LABEL}.profile`]: p.name }
+              : { [LABEL]: "image", [`${LABEL}.profile`]: p.name, [`${LABEL}.addons`]: b.names.join(",") },
           },
         },
       )
@@ -700,20 +732,25 @@ export class Sandbox extends EventEmitter {
   }
 
   /**
-   * Remove the sandbox images no start needs: all but each profile's own image, the levels of the
-   * add-ons that are on, and the image of the running sandbox or of the one starting (`also`).
-   * The engine refuses an image a container uses or another image is built on, so each pass
-   * removes what it can and a chain goes from the top down; what it still refuses goes on a later sweep.
+   * Remove the sandbox images no start needs: all but each profile's own image and its stages, the
+   * levels of the add-ons that are on, and the image of the running sandbox or of the one starting
+   * (`also`). The engine refuses an image a container uses or another image is built on, so each
+   * pass removes what it can and a chain goes from the top down; what it still refuses goes on a
+   * later sweep.
    */
   private async sweepImages(also?: string) {
     const keep = new Set([...(also ? [also] : []), ...(this.active ? [this.active.image] : [])])
     for (const lp of this.profiles.values()) {
-      keep.add(imageTag(lp))
+      for (const s of stagesOf(lp)) keep.add(s.tag)
       for (const l of snapshotOf(lp, this.wantedSet[lp.profile.name] ?? [])) keep.add(l.tag)
     }
-    const filters = encodeURIComponent(JSON.stringify({ label: [`${LABEL}=image`] }))
+    const list = (kind: string) => {
+      const filters = encodeURIComponent(JSON.stringify({ label: [`${LABEL}=${kind}`] }))
+      return this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${filters}`).catch(() => [])
+    }
     for (;;) {
-      const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${filters}`).catch(() => [])
+      // the images before the stages they are built on
+      const images = [...(await list("image")), ...(await list("stage"))]
       const stale = images.filter((i) => !i.RepoTags?.some((t) => keep.has(t)))
       let gone = 0
       for (const img of stale) {
@@ -845,7 +882,9 @@ export class Sandbox extends EventEmitter {
     while (Date.now() < until) {
       const r = await this.execRaw(id, ["sh", "-c", p.ready.run], 10_000).catch(() => null)
       if (r && r.code === 0) {
-        await this.execRaw(id, ["mkdir", "-p", p.workdir], 5000)
+        // the learner's folder is theirs
+        const user = accountOf(p)
+        await this.execRaw(id, ["mkdir", "-p", p.workdir], 5000, accountEnv(user), user)
         // the add-ons its image has: one that never gets ready fails the start, and is no longer wanted
         for (const la of a.lp.addons) {
           if (!this.installed.get(n)?.has(la.addon.name)) continue
@@ -873,14 +912,15 @@ export class Sandbox extends EventEmitter {
     throw new Error(`${p.title} on node ${n} did not become ready within ${p.ready.timeout} s.`)
   }
 
-  private async execRaw(container: string, cmd: string[], timeoutMs: number, env = ["HOME=/root"]): Promise<ExecResult> {
+  private async execRaw(container: string, cmd: string[], timeoutMs: number, env = ["HOME=/root"], account: Account = ROOT): Promise<ExecResult> {
     const secs = Math.max(1, Math.ceil(timeoutMs / 1000))
     const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
         AttachStdout: true,
         AttachStderr: true,
         Tty: false,
-        WorkingDir: "/root",
+        User: account.user,
+        WorkingDir: account.home,
         Env: env,
         Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd],
       },
@@ -908,22 +948,25 @@ export class Sandbox extends EventEmitter {
     return node.id
   }
 
-  /** run a shell command on a node (checks, setup scripts) */
+  /** run a shell command on a node (checks, setup scripts) as the profile's user, in their home */
   async exec(cmd: string, opts: { node?: number; timeoutMs?: number } = {}) {
     const id = await this.node(opts.node)
-    return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, MAX_EXEC_MS))
+    const user = accountOf(this.running.lp.profile)
+    return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, MAX_EXEC_MS), accountEnv(user), user)
   }
 
   /**
-   * write a file on a node, creating its folder. Through the node's shell, not the archive API,
-   * which does not see mounts made inside the node, such as the Docker profile's /home
+   * write a file on a node, creating its folder, as root, so a setup can write anywhere; under the
+   * profile's user's home, what it makes is the user's. Through the node's shell, not the archive
+   * API, which does not see mounts made inside the node, such as the Docker profile's /home
    */
   async write(file: string, content: string, opts: { mode?: number; node?: number } = {}) {
     if (!file.startsWith("/")) throw new Error("Path must be absolute")
     const id = await this.node(opts.node)
+    const f = path.posix.normalize(file)
     const mode = (opts.mode ?? 0o644).toString(8)
-    const script = 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1" && chmod "$3" "$1"'
-    const r = await this.execRaw(id, ["sh", "-c", script, "sh", file, content, mode], 10_000)
+    const owner = ownerOf(f, accountOf(this.running.lp.profile))
+    const r = await this.execRaw(id, ["sh", "-c", WRITE_SCRIPT, "sh", f, content, mode, owner], 10_000)
     if (r.code !== 0) throw new Error(`Could not write ${file}: ${r.stderr.trim() || `exit ${r.code}`}`)
   }
 
@@ -1007,25 +1050,14 @@ export class Sandbox extends EventEmitter {
     })
   }
 
-  /** interactive shell with a TTY on a node */
-  async openShell(n: number, cols: number, rows: number): Promise<Shell> {
+  /** interactive shell with a TTY on a node, as the profile's user or as root */
+  async openShell(n: number, cols: number, rows: number, as: TermAs = "user"): Promise<Shell> {
     const container = await this.node(n)
     const p = this.running.lp.profile
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
-    const start = startCommand(p)
-    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
-      body: {
-        AttachStdin: true,
-        AttachStdout: true,
-        AttachStderr: true,
-        Tty: true,
-        WorkingDir: "/root",
-        Env: ["TERM=xterm-256color", "LANG=C.UTF-8", "HOME=/root", `SWITCHYARD_SESSION=${session}`],
-        Cmd: ["sh", "-c", start],
-      },
-    })
+    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, { body: shellExec(p, accountOf(p, as), session) })
     const sock: RawStream = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
     const exitCbs: ((code: number) => void)[] = []
     let closed = false

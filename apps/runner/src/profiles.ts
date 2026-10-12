@@ -30,7 +30,9 @@ export interface LoadedProfile {
 /** sha256 over the base image, prepare, entrypoint, volumes and every file (sorted by name); first 12 hex chars */
 export function profileHash(p: Profile, files: ProfileFile[]): string {
   const h = crypto.createHash("sha256")
-  h.update(`${p.base}\0${p.prepare}\0${JSON.stringify(p.entrypoint)}\0`)
+  // a script as it is, so a profile with one keeps the hash it had before stages existed
+  const prepare = typeof p.prepare === "string" ? p.prepare : JSON.stringify(p.prepare)
+  h.update(`${p.base}\0${prepare}\0${JSON.stringify(p.entrypoint)}\0`)
   // only when there are any, so a profile without volumes keeps the hash it had before they existed
   if (p.volumes.length) h.update(`volumes\0${JSON.stringify(p.volumes)}\0`)
   for (const f of [...files].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
@@ -38,6 +40,17 @@ export function profileHash(p: Profile, files: ProfileFile[]): string {
     h.update(f.content)
   }
   return h.digest("hex").slice(0, 12)
+}
+
+/** whether a stage's `files` entry names this file: the file itself, or a folder it is in */
+export const covers = (entry: string, name: string) => (entry.endsWith("/") ? name.startsWith(entry) : name === entry)
+
+/** every file a stage says it copies in is one of the profile's, or a folder some of them are in */
+function checkStages(p: Profile, dir: string, files: ProfileFile[]) {
+  if (typeof p.prepare === "string") return
+  for (const s of p.prepare)
+    for (const entry of s.files)
+      if (!files.some((f) => covers(entry, f.name))) throw new Error(`${dir}: the ${s.name} stage copies in ${entry}, which is not in the profile's files`)
 }
 
 /** the tag of a profile's image: its name and its hash */
@@ -67,6 +80,7 @@ export function loadProfiles(root: string): Map<string, LoadedProfile> {
   const out = new Map<string, LoadedProfile>()
   for (const [name, { dir, addons: entries, ...profile }] of readProfiles(root)) {
     const files = profile.files ? readFiles(path.resolve(dir, profile.files)) : []
+    checkStages(profile, dir, files)
     const addons = entries.map((e) => loadAddon(profile.name, e))
     checkOverlap({ name: profile.name, files }, addons)
     out.set(name, { profile, dir, files, addons, hash: profileHash(profile, files) })

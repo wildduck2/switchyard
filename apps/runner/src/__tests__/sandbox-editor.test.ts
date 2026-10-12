@@ -9,7 +9,7 @@ import path from "node:path"
 interface Gate {
   createGate(o: { token: string; upstream: { host: string; port: number }; fonts?: string }): http.Server
   redact(text: string, token: string): string
-  vscode: { command: string; args: string[] }
+  vscode: { command: string; args: string[]; env: Record<string, string> }
 }
 const gate = createRequire(import.meta.url)("../../../../sandboxes/linux/files/usr/local/lib/sandbox/sandbox-editor.cjs") as Gate
 
@@ -145,11 +145,21 @@ describe("the editor's gate", () => {
 
   // VS Code's launcher is a shell script that runs node without exec: a TERM to it ended the script
   // and left VS Code holding 8091, so every restart added a VS Code that could not listen
-  it("runs VS Code's node itself, which a stop ends, not the launcher script", () => {
-    expect(gate.vscode.command).toBe("/opt/openvscode-server/node")
-    expect(gate.vscode.args[0]).toBe("/opt/openvscode-server/out/server-main.js")
+  it("runs VS Code's node itself, as the learner with the learner's groups, which a stop ends, not the launcher script", () => {
+    expect(gate.vscode.command).toBe("/usr/bin/setpriv")
+    expect(gate.vscode.args.slice(0, 7)).toEqual([
+      "--reuid",
+      "learner",
+      "--regid",
+      "learner",
+      "--init-groups",
+      "/opt/openvscode-server/node",
+      "/opt/openvscode-server/out/server-main.js",
+    ])
+    expect(gate.vscode.env).toEqual({ HOME: "/home/learner", USER: "learner", LOGNAME: "learner", SHELL: "/bin/bash" })
     expect(gate.vscode.args).toContain("--connection-token-file")
     expect(gate.vscode.args.join(" ")).toContain("--host 127.0.0.1 --port 8091")
+    expect(gate.vscode.args.join(" ")).toContain("--default-folder /home/learner/lab")
   })
 })
 
@@ -204,7 +214,7 @@ describe("the workbench page", () => {
     expect(r.body).toBe("vscode")
   })
 
-  it("names the site's font in the page: its four faces from the gate, and the whole workbench in it", async () => {
+  it("names the editor's font in the page, its four faces from the gate, and leaves the workbench in VS Code's own", async () => {
     const r = await get(`/${TOKEN}/?folder=/root/lab`, {}, at)
     const head = r.body.slice(0, r.body.indexOf("</head>"))
     expect(head).toContain('<link rel="preload" href="switchyard/fonts/JetBrainsMono-Regular.ttf" as="font" type="font/ttf" crossorigin>')
@@ -217,7 +227,7 @@ describe("the workbench page", () => {
       expect(head).toContain(
         `@font-face{font-family:"JetBrains Mono";src:url("switchyard/fonts/JetBrainsMono-${face}.ttf") format("truetype");font-weight:${weight};font-style:${style};font-display:swap}`,
       )
-    expect(head).toContain('.monaco-workbench{font-family:"JetBrains Mono",monospace!important}')
+    expect(head).not.toContain(".monaco-workbench")
     expect(Number(r.headers["content-length"])).toBe(Buffer.byteLength(r.body))
   })
 

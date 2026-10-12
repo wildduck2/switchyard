@@ -56,7 +56,7 @@ files: files/                    # optional: this folder's tree is copied to / b
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]   # what each node runs
 privileged: true                 # default false
 shell: [bash, -l]                # the terminal's command
-workdir: /root/lab               # the learner's folder, created when a node is ready; default /root
+workdir: /root/lab               # the learner's folder, made when a node is ready; default the user's home, or /root
 resources: { memory: 2048, cpus: 2 }   # per node; defaults 2048 MiB and 2 CPUs
 nodes: { default: 1, max: 3 }    # 1 to 9; defaults 1 and 1
 ports: [8080-8089, 9090]         # node 1 ports published on the learner's 127.0.0.1
@@ -72,6 +72,8 @@ stop: |                          # optional: run on every node just before it is
 ```
 
 The output of `ready.run` is shown as the node's engine version in the app. `services` is reserved and rejected for now.
+
+`user` names the account the learner works as, such as `learner` in the Linux profile: an account name other than `root`, whose home is `/home/<user>`. The terminal, a lesson's checks and setup steps, and the `workdir` are that user's; the profile's own scripts, its reset and readiness, and its add-ons run as root. The terminal then has a User/Admin switch, Admin being a root shell. A profile without `user`, such as Docker, runs everything as root.
 
 `stop` is for what would keep a node from being removed. Removing a node kills all its processes at once, and a process that exits after the NFS server it hard-mounts is gone waits for that server forever, so its node cannot be removed. The Docker profile's `stop`, and its `reset`, first remove the containers that use NFS volumes, while their servers still answer. Its errors are ignored, and it gets 10 seconds. Do not use `/sys/fs/nfs/*/shutdown` for this: on Docker Desktop's 6.12 kernel, writing it while a client was waiting crashed the whole VM.
 
@@ -96,6 +98,29 @@ Every rebuild would download each tool again, so the build container gets a volu
 - each GitHub action is kept under `$SWITCHYARD_CACHE/actions/<commit>`.
 
 The end of `prepare` runs `apk cache clean`, removes the files and actions this build did not use, and removes the `/etc/apk/cache` link, so the cache holds one build's downloads and the image has no package index. A build that stops halfway leaves what it fetched, and the next one starts from there. `docker volume rm switchyard-build-cache` empties it.
+
+### Stages
+
+`prepare` can also be a list of stages, each with a `name` and a `run` script, and optionally the `files` it copies in. The Linux profile has three:
+
+```yaml
+prepare:
+  - name: system                 # lowercase letters, digits and dashes, each name once
+    files: [usr/local/lib/sandbox/minimized]   # paths in the profile's files; a folder ends in /
+    run: |
+      apt-get update -q
+  - name: editor
+    files: [usr/local/lib/sandbox/get, usr/local/lib/sandbox/vsix]
+    run: |
+      f=$(get https://github.com/... <sha256>)
+  - name: tidy                   # the last stage copies in every file no stage before it took
+    run: |
+      install -d -o learner -g learner /home/learner/lab
+```
+
+Each stage is committed as an image of its own, `switchyard-sandbox-<name>:<stage>-<hash>`, built on the one before it, and the last stage is the profile's image. A stage's hash covers the image below it, its name, its script and the files it copies in. A change therefore rebuilds from the stage it touches and reuses the ones before it, with what they installed, so the stage that changes least goes first. A failed stage is named in the error, and the next start builds from it. The runner removes the stages no profile has any more, as it does images.
+
+A staged profile's stages run as an add-on's install does: `$SANDBOX_CACHE` is the profile's folder of the build cache, `/usr/local/lib/sandbox` is on the `PATH`, and `DEBIAN_FRONTEND` is `noninteractive`. Each stage lists the downloads in `$SANDBOX_CACHE/files` that it touched. The last stage, which every build runs, removes the downloads no stage of the image touched, so the cache keeps what a reused stage downloaded. A stage whose `files` names a path the profile does not have stops the profile from loading. The Linux profile's first stage also keeps apt's package lists and packages in `$SANDBOX_CACHE`, so a build fetches only the lists that changed.
 
 ## Nodes and networking
 
@@ -132,6 +157,8 @@ The Docker profile's nodes run `sandbox-dockerd supervise` (from `sandboxes/dock
 | `sandbox-dockerd config-reset` | restore the default `daemon.json`, restarting only if it changed |
 | `sandbox-dockerd logs [n]` | the last `n` lines of the daemon log (default 50) |
 
+In the Linux profile, where the learner is not root, `restart`, `stop`, `start`, `reload` and `config-reset` need `sudo`; without root they say so and change nothing.
+
 Like systemd's start limit, a `dockerd` that exits within 5 seconds of starting three times in a row is left stopped and marked failed, and `start` or `restart` returns an error within seconds. A broken `daemon.json` does that, so a lesson can have the learner repair one.
 
 `sandbox-lan` describes the network the nodes share, for lessons that put containers straight on it with macvlan or ipvlan. It prints shell assignments, so `eval "$(sandbox-lan)"` sets `SUBNET` (eth0's network), `GATEWAY` (the default route) and `RANGE`, a block no node is given: the last /24 but one of a /23 or larger network, or the upper half of a smaller one. The runner lets Docker choose the network's subnet, so lessons must not hard-code these addresses.
@@ -147,21 +174,21 @@ The app asks before either. `bun run verify` soft-resets before each lesson and 
 
 ## Protocol
 
-The app and the runner exchange JSON messages over one WebSocket. The types are in `packages/kit/src/protocol.ts`; the current version is **2**.
+The app and the runner exchange JSON messages over one WebSocket. The types are in `packages/kit/src/protocol.ts`; the current version is **5**.
 
 | From the app | |
 | --- | --- |
 | `hello {token, protocol}` | the first message: the pairing code and protocol version |
 | `sandbox.ensure {id, req, replace?}` | start, grow or (with `replace`) recreate the sandbox for `req = {profile, nodes, memory?}` |
-| `term.start {term, node, cols, rows}` | open the terminal for a node (`term` is `node<n>`) |
+| `term.start {term, node, as, cols, rows}` | open a terminal on a node, as `user` (the profile's user, root where it names none) or `root`; `term` is `node<n>` or `node<n>-root` to match |
 | `term.input`, `term.resize`, `term.close` | drive that terminal |
-| `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node, for setup and checks |
-| `write {id, path, content, mode?, node?}` | write a file on a node, for exercises |
+| `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node as the profile's user, in their home, for setup and checks |
+| `write {id, path, content, mode?, node?}` | write a file on a node as root, for exercises; under the user's home, the file and the folders it made become the user's |
 | `reset {id, mode}` | `soft` or `hard` |
 
 | From the runner | |
 | --- | --- |
-| `welcome {protocol, version, profiles, sandbox}` | after a good `hello`: the profiles it offers and the sandbox state |
+| `welcome {protocol, version, profiles, sandbox}` | after a good `hello`: the profiles it offers, with the `user` of those that have one, and the sandbox state |
 | `denied {reason}` | bad pairing code or protocol version; the socket closes |
 | `sandbox {sandbox}` | the sandbox state changed: phase, profile, memory, nodes, ports |
 | `log {line}` | a runner log line, shown while a sandbox starts |
