@@ -29,14 +29,6 @@ it("hashes the recipe and the files", () => {
   ).not.toBe(d.hash)
 })
 
-it("loads the rust profile, with the grading helpers", () => {
-  const r = loadProfiles(findRoot(import.meta.dir)).get("rust")
-  if (!r) throw new Error("the rust profile is missing")
-  expect(r.profile.workdir).toBe("/root/lab")
-  for (const b of ["sy-test", "sy-build", "sy-lint", "sy-run"]) expect(r.files.find((f) => f.name === `usr/local/bin/${b}`)?.mode).toBe(0o755)
-  expect(r.files.some((f) => f.name === "root/.config/nvim/init.lua")).toBe(true)
-})
-
 it("run from source, reads the checkout's profiles, never a copy a build left in the package", () => {
   // what src/index.ts resolves; the bundle in dist/ finds the copy build.ts puts beside it
   expect(findProfileRoot(path.join(import.meta.dir, ".."))).toBe(findRoot(import.meta.dir))
@@ -170,7 +162,7 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "rust"])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
@@ -208,4 +200,42 @@ it("leaves the machine as it was when Docker comes off: no stale priorities for 
   const vsix = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
   expect(vsix).toContain(`jq -cj 'map(.location |= del(.fsPath, .external))'`)
   expect(l.addons.find((a) => a.addon.name === "docker")?.addon.remove).toContain(" /opt/containerd ")
+})
+
+it("gives the linux base the Rust add-on in place of the rust profile: the pinned toolchains and tools, a stash, the graders and VS Code's Rust settings", () => {
+  const m = loadProfiles(findRoot(import.meta.dir))
+  expect(m.has("rust")).toBe(false)
+  const r = get(m, "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  expect(r.addon.title).toBe("Rust")
+  expect(r.addon.memory).toBe(2560)
+  expect(r.addon.ready).toEqual({ run: "rustc --version | cut -d' ' -f2", timeout: 120 })
+  expect(r.addon.install).toContain("rustup/archive/1.29.1/")
+  expect(r.addon.install).toContain("--default-toolchain 1.99.0")
+  expect(r.addon.install).toContain("toolchain install --no-self-update nightly-2026-10-11")
+  expect(r.addon.install).toContain("if stash restore $keep; then")
+  expect(r.addon.install).toContain("stash save $keep")
+  expect(r.addon.install).not.toMatch(/nvim|neovim/i)
+  expect(r.addon.remove).toContain("rm -rf /root/.rustup /root/.cargo /root/.cache/miri")
+  expect(r.addon.reset).toContain("rustup override unset --path")
+  expect(r.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
+    "etc/profile.d/rust.sh 644",
+    "opt/sy-crates/Cargo.lock 644",
+    "opt/sy-crates/Cargo.toml 644",
+    "opt/sy-crates/src/lib.rs 644",
+    "root/.gdbinit 644",
+    "root/.lldbinit 644",
+    "usr/local/bin/sy-build 755",
+    "usr/local/bin/sy-lint 755",
+    "usr/local/bin/sy-run 755",
+    "usr/local/bin/sy-test 755",
+    "usr/local/share/sandbox/vscode/rust.json 644",
+  ])
+  const settings = r.files.find((f) => f.name === "usr/local/share/sandbox/vscode/rust.json")
+  expect(JSON.parse(new TextDecoder().decode(settings?.content ?? new Uint8Array()))).toEqual({
+    "rust-analyzer.server.path": "/root/.cargo/bin/rust-analyzer",
+    "rust-analyzer.check.command": "clippy",
+    "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
+    "[toml]": { "editor.defaultFormatter": "tamasfe.even-better-toml" },
+  })
 })
