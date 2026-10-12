@@ -8,6 +8,7 @@ const state = (over: Partial<RunnerState> & { phase?: RunnerState["sandbox"]["ph
   port: 7681,
   paired: true,
   profiles: [],
+  wanted: {},
   logs: [],
   sandbox: { phase: over.phase ?? "ready", profile: "docker", nodes: over.nodes ?? [], ports: [] },
 })

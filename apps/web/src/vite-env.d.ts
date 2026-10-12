@@ -5,8 +5,8 @@ declare module "virtual:courses" {
   import type { Course, Exam, Lesson, ResourceIndex } from "@switchyard/kit/types"
   /** published courses (drafts too in dev), by order then title */
   export const courses: Course[]
-  /** the sandbox profiles in sandboxes/ */
-  export const profiles: { name: string; title: string; description: string; maxNodes: number }[]
+  /** the sandbox profiles in sandboxes/, with their add-ons */
+  export const profiles: { name: string; title: string; description: string; maxNodes: number; addons: { name: string; title: string }[] }[]
   /** key: "<course>/<module>/<lesson>" */
   export function loadLesson(key: string): Promise<Lesson | null>
   /** key: "<course>/<module>" */
