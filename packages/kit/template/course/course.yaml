@@ -17,9 +17,6 @@ description: >-
 #   sandbox: { profile: docker, nodes: 1 }
 # Modules and lessons can override it, for example `sandbox: { nodes: 3 }` on one module.
 sandbox: none
-# shown on the course page when the course has a sandbox
-# sandboxNotes: >-
-#   Tasks run in a private sandbox on your machine, and a reset wipes it clean.
 
 # links for the whole course, listed on its resources page
 resources: []

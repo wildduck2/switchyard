@@ -37,7 +37,7 @@ resources:
 
 ## Every value has a type
 
-"Keep in mind that Rust is a _statically typed_ language, which means that it must know the types of all variables at compile time. The compiler can usually infer what type we want to use based on the value and how we use it." When it cannot, it asks. The programs in this lesson are in packages under `/root/lab/scalars`; make one, `types`, with `cargo new types` there, and try the line from the guessing game without its type:
+"Keep in mind that Rust is a _statically typed_ language, which means that it must know the types of all variables at compile time. The compiler can usually infer what type we want to use based on the value and how we use it." When it cannot, it asks. The programs in this lesson are in packages under `~/lab/scalars`; make one, `types`, with `cargo new types` there, and try the line from the guessing game without its type:
 
 ```console runnable
 $ cat src/main.rs
@@ -46,7 +46,7 @@ fn main() {
     println!("{guess}");
 }
 $ cargo build
-   Compiling types v0.1.0 (/root/lab/scalars/types)
+   Compiling types v0.1.0 (/home/learner/lab/scalars/types)
 error[E0284]: type annotations needed
     --> src/main.rs:2:9
      |
@@ -56,7 +56,7 @@ error[E0284]: type annotations needed
      = note: cannot satisfy `<_ as FromStr>::Err == _`
      = note: the type must also implement `FromStr`
 note: required by a bound in `core::str::<impl str>::parse`
-    --> /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/str/mod.rs:2782:21
+    --> /home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/str/mod.rs:2782:21
      |
 2782 |     pub fn parse<F: FromStr>(&self) -> Result<F, F::Err> {
      |                     ^^^^^^^ required by this bound in `core::str::<impl str>::parse`
@@ -78,7 +78,7 @@ error: could not compile `types` (bin "types") due to 1 previous error
 An **integer** is a number without a fractional part. Rust has twelve integer types, named by sign and size: `i` for **signed**, which can be negative, `u` for **unsigned**, which cannot, and the number of bits. Each type has its smallest and largest values as constants, `MIN` and `MAX`, and its size in bits as `BITS`:
 
 ```console runnable
-$ cd /root/lab/scalars/types
+$ cd /home/learner/lab/scalars/types
 $ cat src/main.rs
 fn main() {
     println!("type  bits {:>40} {:>39}", "MIN", "MAX");
@@ -211,7 +211,7 @@ fn main() {
     println!("{level}");
 }
 $ cargo build
-   Compiling types v0.1.0 (/root/lab/scalars/types)
+   Compiling types v0.1.0 (/home/learner/lab/scalars/types)
 error: literal out of range for `u8`
  --> src/main.rs:2:21
   |
@@ -346,7 +346,7 @@ fn main() {
     println!("{total}");
 }
 $ cargo build
-   Compiling types v0.1.0 (/root/lab/scalars/types)
+   Compiling types v0.1.0 (/home/learner/lab/scalars/types)
 error[E0277]: cannot add a float to an integer
  --> src/main.rs:2:19
   |
@@ -398,7 +398,7 @@ fn main() {
     println!("{}", 100 / 0);
 }
 $ cargo build
-   Compiling types v0.1.0 (/root/lab/scalars/types)
+   Compiling types v0.1.0 (/home/learner/lab/scalars/types)
 error: this operation will panic at runtime
  --> src/main.rs:2:20
   |
@@ -417,7 +417,7 @@ Another `deny` lint, `unconditional_panic`: the program would panic every time i
 An integer **overflows** when a result does not fit its type. Write a program in a second package, `overflow`, that adds 10 to a `u8` from its first argument:
 
 ```console runnable
-$ cd /root/lab/scalars
+$ cd /home/learner/lab/scalars
 $ cargo new -q overflow
 $ cd overflow
 $ cat src/main.rs
@@ -479,7 +479,7 @@ fn main() {
     println!("{level}");
 }
 $ cargo build
-   Compiling overflow v0.1.0 (/root/lab/scalars/overflow)
+   Compiling overflow v0.1.0 (/home/learner/lab/scalars/overflow)
 error: this arithmetic operation will overflow
  --> src/main.rs:2:21
   |
@@ -626,7 +626,7 @@ fn main() {
     println!("{letters}");
 }
 $ cargo build
-   Compiling overflow v0.1.0 (/root/lab/scalars/overflow)
+   Compiling overflow v0.1.0 (/home/learner/lab/scalars/overflow)
 error: character literal may only contain one codepoint
  --> src/main.rs:2:19
   |
@@ -741,7 +741,7 @@ explain: "A `char` always takes 4 bytes. In UTF-8 the same character takes 1 to 
 
 ```command
 id: run-release-250
-question: "In `/root/lab/scalars/overflow`, run the program with an optimized build and the argument `250`."
+question: "In `~/lab/scalars/overflow`, run the program with an optimized build and the argument `250`."
 accept: [cargo run --release -- 250]
 pattern: '^cargo run (--release|-r)( -q| --quiet)? -- 250$'
 placeholder: cargo run …
@@ -762,7 +762,7 @@ prompt: |
   - `next_id` adds 1 to `id`, and after 65535, the largest `u16`, starts again at 0.
 
   The starter compiles, and panics with "attempt to add with overflow" or "attempt to subtract with overflow" on the values the tests try.
-file: /root/lab/scalars/volume/src/lib.rs
+file: /home/learner/lab/scalars/volume/src/lib.rs
 lang: rust
 starter: |
   /// The volume after pressing "louder": `step` higher, but never above 255.
@@ -781,11 +781,11 @@ starter: |
   }
 before: |
   @include shared/lib.sh
-  lib /root/lab/scalars/volume
+  lib /home/learner/lab/scalars/volume
 checks:
   - name: louder adds the step, and stops at 255
     run: |
-      sy-test /root/lab/scalars/volume <<'RS'
+      sy-test /home/learner/lab/scalars/volume <<'RS'
       use volume::louder;
       #[test]
       fn adds_the_step() { assert_eq!(louder(100, 10), 110); }
@@ -795,7 +795,7 @@ checks:
     expect: ok
   - name: quieter takes the step away, and stops at 0
     run: |
-      sy-test /root/lab/scalars/volume <<'RS'
+      sy-test /home/learner/lab/scalars/volume <<'RS'
       use volume::quieter;
       #[test]
       fn takes_the_step() { assert_eq!(quieter(100, 10), 90); }
@@ -805,7 +805,7 @@ checks:
     expect: ok
   - name: next_id counts up, and wraps from 65535 to 0
     run: |
-      sy-test /root/lab/scalars/volume <<'RS'
+      sy-test /home/learner/lab/scalars/volume <<'RS'
       use volume::next_id;
       #[test]
       fn counts_up() { assert_eq!(next_id(41), 42); }
@@ -835,7 +835,7 @@ id: order-total
 title: An order total that cannot overflow
 prompt: |
   `total` works out an order's total in cents: `price` times `quantity`, plus `shipping`. Make it return `None` when the total, or the product on the way to it, does not fit in a `u32`, and `Some(total)` when it does. It must never panic.
-file: /root/lab/scalars/order/src/lib.rs
+file: /home/learner/lab/scalars/order/src/lib.rs
 lang: rust
 starter: |
   /// The order's total in cents: `price` times `quantity`, plus `shipping`, or `None` if it
@@ -845,11 +845,11 @@ starter: |
   }
 before: |
   @include shared/lib.sh
-  lib /root/lab/scalars/order
+  lib /home/learner/lab/scalars/order
 checks:
   - name: total adds up an order that fits
     run: |
-      sy-test /root/lab/scalars/order <<'RS'
+      sy-test /home/learner/lab/scalars/order <<'RS'
       use order::total;
       #[test]
       fn fits() { assert_eq!(total(250, 4, 500), Some(1500)); assert_eq!(total(0, 0, 0), Some(0)); }
@@ -859,7 +859,7 @@ checks:
     expect: ok
   - name: total is None when the product does not fit
     run: |
-      sy-test /root/lab/scalars/order <<'RS'
+      sy-test /home/learner/lab/scalars/order <<'RS'
       use order::total;
       #[test]
       fn product_overflows() { assert_eq!(total(2_000_000_000, 3, 0), None); assert_eq!(total(u32::MAX, 2, 0), None); }
@@ -867,7 +867,7 @@ checks:
     expect: ok
   - name: total is None when the shipping does not fit
     run: |
-      sy-test /root/lab/scalars/order <<'RS'
+      sy-test /home/learner/lab/scalars/order <<'RS'
       use order::total;
       #[test]
       fn sum_overflows() { assert_eq!(total(u32::MAX, 1, 1), None); assert_eq!(total(1_000_000_000, 4, 294_967_296), None); }

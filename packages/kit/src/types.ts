@@ -243,7 +243,5 @@ export interface Course {
   description: string
   level: string
   sandbox: SandboxReq | null
-  /** shown where the course introduces its sandbox */
-  sandboxNotes: string
   modules: Module[]
 }

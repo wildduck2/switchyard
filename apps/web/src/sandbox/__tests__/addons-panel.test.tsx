@@ -9,7 +9,6 @@ describe("an add-on's line on the sandbox page", () => {
     expect(addonLine({ name: "rust", state: "waiting" }, true, false)).toEqual({ text: "Installs when the sandbox starts", tone: "off" })
     expect(addonLine({ name: "rust", state: "waiting" }, true, true)).toEqual({ text: "Installing…", tone: "busy" })
     expect(addonLine({ name: "rust", state: "installing", node: 2 }, true, true)).toEqual({ text: "Installing on node 2…", tone: "busy" })
-    expect(addonLine({ name: "docker", state: "ready", version: "29.8.1" }, true, true)).toEqual({ text: "On · 29.8.1", tone: "ok" })
     expect(addonLine({ name: "docker", state: "removing" }, false, true)).toEqual({ text: "Removing…", tone: "busy" })
   })
 
@@ -17,6 +16,10 @@ describe("an add-on's line on the sandbox page", () => {
     const error = "Installing Rust on node 1 failed (exit 1):\nE: Unable to fetch"
     expect(addonLine({ name: "rust", state: "failed", error }, false, true)).toEqual({ text: "Installing Rust on node 1 failed (exit 1).", tone: "bad" })
     expect(addonLine(undefined, false, true)).toBeNull()
+  })
+
+  it("shows nothing for one that is on, since its switch and its description say so", () => {
+    expect(addonLine({ name: "docker", state: "ready", version: "29.8.1" }, true, true)).toBeNull()
   })
 })
 

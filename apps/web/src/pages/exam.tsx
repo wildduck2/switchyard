@@ -23,7 +23,8 @@ function ExamView({ course, module, exam }: { course: Course; module: Module; ex
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-10 md:px-8">
         <SandboxGate req={module.sandbox}>
           <header className="flex flex-col gap-3">
-            <a href={`#/learn/${course.id}/${module.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">
+            {/* from md up the crumbs name the module */}
+            <a href={`#/learn/${course.id}/${module.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground md:hidden">
               Module {moduleNumber(course, module.id)} · {module.title}
             </a>
             <h1 className="text-3xl font-semibold tracking-tight">{exam.title}</h1>

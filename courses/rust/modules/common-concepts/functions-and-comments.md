@@ -30,10 +30,10 @@ resources:
 
 ## Defining and calling a function
 
-"Functions are prevalent in Rust code." `main` is one, and `fn` declares more. This lesson's packages are under `/root/lab/functions`, starting with the Book's:
+"Functions are prevalent in Rust code." `main` is one, and `fn` declares more. This lesson's packages are under `~/lab/functions`, starting with the Book's:
 
 ```console runnable
-$ cd /root/lab/functions
+$ cd /home/learner/lab/functions
 $ cargo new functions
     Creating binary (application) `functions` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -49,7 +49,7 @@ fn another_function() {
     println!("Another function.");
 }
 $ cargo run
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
      Running `target/debug/functions`
 Hello, world!
@@ -73,7 +73,7 @@ fn anotherFunction() {
     println!("Another function.");
 }
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 warning: function `anotherFunction` should have a snake case name
  --> src/main.rs:5:4
   |
@@ -127,7 +127,7 @@ fn another_function(x) {
     println!("The value of x is: {x}");
 }
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 error: expected one of `:`, `@`, or `|`, found `)`
  --> src/main.rs:5:22
   |
@@ -165,7 +165,7 @@ fn print_labeled_measurement(value: i32, unit_label: char) {
     println!("The measurement is: {value}{unit_label}");
 }
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 error[E0061]: this function takes 1 argument but 2 arguments were supplied
  --> src/main.rs:2:5
   |
@@ -225,7 +225,7 @@ fn main() {
     let x = (let y = 6);
 }
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 error: expected expression, found `let` statement
  --> src/main.rs:2:14
   |
@@ -344,7 +344,7 @@ fn plus_one(x: i32) -> i32 {
     x + 1;
 }
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 error[E0308]: mismatched types
  --> src/main.rs:7:24
   |
@@ -445,7 +445,7 @@ fn main() {
     println!("never built");
 }
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 error[E0758]: unterminated block comment
  --> src/main.rs:2:5
   |
@@ -482,7 +482,7 @@ fn main() {
     println!("{answer}");
 }
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 warning: unused doc comment
  --> src/main.rs:2:5
   |
@@ -503,7 +503,7 @@ fn main() {
 
 /// Where is my item?
 $ cargo build
-   Compiling functions v0.1.0 (/root/lab/functions/functions)
+   Compiling functions v0.1.0 (/home/learner/lab/functions/functions)
 error: expected item after doc comment
  --> src/main.rs:5:1
   |
@@ -518,7 +518,7 @@ A doc comment on a statement builds, with the warning that rustdoc ignores it an
 Documentation is for a library's users, so a library is where to require it. The lint `missing_docs` is off by default; `#![deny(missing_docs)]` at the top of `src/lib.rs` turns it on for the whole crate, as an error:
 
 ```console runnable
-$ cd /root/lab/functions
+$ cd /home/learner/lab/functions
 $ cargo new --lib temps
     Creating library `temps` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -530,7 +530,7 @@ pub fn to_celsius(fahrenheit: f64) -> f64 {
     (fahrenheit - 32.0) * 5.0 / 9.0
 }
 $ cargo build
-   Compiling temps v0.1.0 (/root/lab/functions/temps)
+   Compiling temps v0.1.0 (/home/learner/lab/functions/temps)
 error: missing documentation for the crate
  --> src/lib.rs:1:1
   |
@@ -574,12 +574,12 @@ pub fn to_celsius(fahrenheit: f64) -> f64 {
     (fahrenheit - 32.0) * 5.0 / 9.0
 }
 $ cargo build
-   Compiling temps v0.1.0 (/root/lab/functions/temps)
+   Compiling temps v0.1.0 (/home/learner/lab/functions/temps)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
 $ cargo doc --no-deps
- Documenting temps v0.1.0 (/root/lab/functions/temps)
+ Documenting temps v0.1.0 (/home/learner/lab/functions/temps)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
-   Generated /root/lab/functions/temps/target/doc/temps/index.html
+   Generated /home/learner/lab/functions/temps/target/doc/temps/index.html
 $ grep -o '<p>Converts[^<]*</p>' target/doc/temps/fn.to_celsius.html
 <p>Converts degrees Fahrenheit to degrees Celsius.</p>
 ```
@@ -704,30 +704,30 @@ placeholder: cargo test …
 
 ## Practice
 
-Each task's **Prepare the sandbox for this task** button makes its package in `/root/lab/functions`, if it is not there: `area`, `fahrenheit` and `rooms`.
+Each task's **Prepare the sandbox for this task** button makes its package in `~/lab/functions`, if it is not there: `area`, `fahrenheit` and `rooms`.
 
 ```task
 id: fix-area
 title: A function that returns nothing
 goal: |
-  `/root/lab/functions/area` should print `The area is 42`, but its `area` function does not build. Fix the function, without changing `main`, so that the program prints that line with no warnings.
+  `~/lab/functions/area` should print `The area is 42`, but its `area` function does not build. Fix the function, without changing `main`, so that the program prints that line with no warnings.
 hints:
   - "Build it and read where rustc says the function returns `()`."
   - "A function returns its final expression, which has no semicolon."
-folder: /root/lab/functions/area
+folder: /home/learner/lab/functions/area
 setup: |
   @include shared/functions.sh
 checks:
   - name: The program prints The area is 42
-    run: sy-run /root/lab/functions/area
+    run: sy-run /home/learner/lab/functions/area
     expect: The area is 42
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/functions/area
+      warns /home/learner/lab/functions/area
     expect: no warnings
 solution: |
-  cd /root/lab/functions/area
+  cd /home/learner/lab/functions/area
   sed -i 's/width \* height;/width * height/' src/main.rs
   cargo run
 ```
@@ -736,17 +736,17 @@ solution: |
 id: write-to-fahrenheit
 title: Write a function
 goal: |
-  `/root/lab/functions/fahrenheit` calls a function `to_fahrenheit` that does not exist yet. Write it in `src/main.rs`: it takes a temperature in degrees Celsius as an `f64` and returns it in degrees Fahrenheit, C × 9 ÷ 5 + 32, as an `f64`. The program then prints `-40 °C is -40 °F`, `0 °C is 32 °F` and `100 °C is 212 °F`, with no warnings.
+  `~/lab/functions/fahrenheit` calls a function `to_fahrenheit` that does not exist yet. Write it in `src/main.rs`: it takes a temperature in degrees Celsius as an `f64` and returns it in degrees Fahrenheit, C × 9 ÷ 5 + 32, as an `f64`. The program then prints `-40 °C is -40 °F`, `0 °C is 32 °F` and `100 °C is 212 °F`, with no warnings.
 hints:
   - "rustc's error names the function it cannot find."
   - "A signature with one `f64` parameter that returns an `f64`: `fn to_fahrenheit(celsius: f64) -> f64`."
   - "Float literals need a point: `9.0`, not `9`, since Rust will not mix an `f64` with an integer."
-folder: /root/lab/functions/fahrenheit
+folder: /home/learner/lab/functions/fahrenheit
 setup: |
   @include shared/functions.sh
 checks:
   - name: The program prints the three temperatures in Fahrenheit
-    run: sy-run /root/lab/functions/fahrenheit
+    run: sy-run /home/learner/lab/functions/fahrenheit
     expect: |-
       -40 °C is -40 °F
       0 °C is 32 °F
@@ -754,10 +754,10 @@ checks:
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/functions/fahrenheit
+      warns /home/learner/lab/functions/fahrenheit
     expect: no warnings
 solution: |
-  cd /root/lab/functions/fahrenheit
+  cd /home/learner/lab/functions/fahrenheit
   cat >> src/main.rs <<'RS'
 
   fn to_fahrenheit(celsius: f64) -> f64 {
@@ -771,29 +771,29 @@ solution: |
 id: document-rooms
 title: Document a library
 goal: |
-  `/root/lab/functions/rooms` is a library with `#![deny(missing_docs)]` at the top of `src/lib.rs`, so it does not build until it is documented. Write the documentation it asks for, with `//!` and `///` comments, so that it builds. Keep the `deny` line, keep both functions public, and do not switch the lint off with `allow`.
+  `~/lab/functions/rooms` is a library with `#![deny(missing_docs)]` at the top of `src/lib.rs`, so it does not build until it is documented. Write the documentation it asks for, with `//!` and `///` comments, so that it builds. Keep the `deny` line, keep both functions public, and do not switch the lint off with `allow`.
 hints:
   - "`cargo build` lists what is missing documentation: the crate and each public function."
   - "`//!` at the top of `src/lib.rs` documents the crate; `///` just above a function documents the function."
-folder: /root/lab/functions/rooms
+folder: /home/learner/lab/functions/rooms
 setup: |
   @include shared/functions.sh
 checks:
   - name: src/lib.rs still denies missing docs, with no allow
     run: |
-      grep -c '^#!\[deny(missing_docs)\]' /root/lab/functions/rooms/src/lib.rs
-      grep -c 'allow' /root/lab/functions/rooms/src/lib.rs
+      grep -c '^#!\[deny(missing_docs)\]' /home/learner/lab/functions/rooms/src/lib.rs
+      grep -c 'allow' /home/learner/lab/functions/rooms/src/lib.rs
     expect: |-
       1
       0
   - name: area and perimeter are still public functions
-    run: grep -c -E '^pub fn (area|perimeter)\(' /root/lab/functions/rooms/src/lib.rs
+    run: grep -c -E '^pub fn (area|perimeter)\(' /home/learner/lab/functions/rooms/src/lib.rs
     expect: "2"
   - name: The library builds
-    run: sy-build /root/lab/functions/rooms
+    run: sy-build /home/learner/lab/functions/rooms
     expect: ok
 solution: |
-  cd /root/lab/functions/rooms
+  cd /home/learner/lab/functions/rooms
   cat > src/lib.rs <<'RS'
   //! Measurements of rectangular rooms.
   #![deny(missing_docs)]

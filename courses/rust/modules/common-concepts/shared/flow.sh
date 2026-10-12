@@ -1,6 +1,6 @@
-# the control-flow lesson's programs, one package each in /root/lab/flow
+# the control-flow lesson's programs, one package each in /home/learner/lab/flow
 @include mk.sh
-mk /root/lab/flow/parity <<'RS'
+mk /home/learner/lab/flow/parity <<'RS'
 fn main() {
     for number in 1..=6 {
         if number % 2 {
@@ -11,7 +11,7 @@ fn main() {
     }
 }
 RS
-mk /root/lab/flow/countdown <<'RS'
+mk /home/learner/lab/flow/countdown <<'RS'
 fn main() {
     let mut number = 5;
 
@@ -24,7 +24,7 @@ fn main() {
     println!("LIFTOFF!!!");
 }
 RS
-mk /root/lab/flow/readings <<'RS'
+mk /home/learner/lab/flow/readings <<'RS'
 fn main() {
     // one row of hourly readings per day; a negative reading means the sensor failed
     let readings = [[12, 15, 11], [14, -1, 13], [16, 18, 17]];

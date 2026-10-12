@@ -1,7 +1,7 @@
-# the functions-and-comments lesson's packages in /root/lab/functions: two programs and a library
+# the functions-and-comments lesson's packages in /home/learner/lab/functions: two programs and a library
 @include mk.sh
 @include lib.sh
-mk /root/lab/functions/area <<'RS'
+mk /home/learner/lab/functions/area <<'RS'
 fn main() {
     let width = 7;
     let height = 6;
@@ -12,16 +12,16 @@ fn area(width: u32, height: u32) -> u32 {
     width * height;
 }
 RS
-mk /root/lab/functions/fahrenheit <<'RS'
+mk /home/learner/lab/functions/fahrenheit <<'RS'
 fn main() {
     for celsius in [-40.0, 0.0, 100.0] {
         println!("{celsius} °C is {} °F", to_fahrenheit(celsius));
     }
 }
 RS
-if [ ! -e /root/lab/functions/rooms/Cargo.toml ]; then
-  lib /root/lab/functions/rooms
-  cat > /root/lab/functions/rooms/src/lib.rs <<'RS'
+if [ ! -e /home/learner/lab/functions/rooms/Cargo.toml ]; then
+  lib /home/learner/lab/functions/rooms
+  cat > /home/learner/lab/functions/rooms/src/lib.rs <<'RS'
 #![deny(missing_docs)]
 
 pub fn area(width: u32, height: u32) -> u32 {

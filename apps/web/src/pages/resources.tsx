@@ -152,10 +152,7 @@ function Library({ course, index, query }: { course: Course; index: ResourceInde
 
       {shownGeneral.length > 0 && (
         <section className="flex flex-col gap-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight">Start here</h2>
-            <p className="text-sm text-muted-foreground">Good company for the whole course.</p>
-          </div>
+          <h2 className="text-lg font-semibold tracking-tight">Start here</h2>
           <div className="grid gap-2 lg:grid-cols-2">
             {shownGeneral.map((r) => (
               <ResourceRow key={r.url} r={r} />
@@ -276,17 +273,14 @@ export function ResourcesPage({ courseId, query }: { courseId: string; query: UR
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        {/* from md up the crumbs name the course */}
+        <div className="flex items-center gap-2 text-sm text-muted-foreground md:hidden">
           <LibraryBigIcon className="size-4" />
           <a href={`#/learn/${course.id}`} className="hover:text-foreground">
             {course.title}
           </a>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">Resources</h1>
-        <p className="max-w-2xl text-muted-foreground">
-          Every link in {course.title} in one place: the docs each lesson is built on, plus guides, talks, hands-on labs, specs and tools picked to take you
-          further.
-        </p>
       </header>
       <CourseLibrary course={course} query={query} />
     </div>

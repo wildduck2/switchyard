@@ -1,8 +1,8 @@
-# tour: makes /root/lab/crates_tour as the add-crates task leaves it, serde with derive and
+# tour: makes /home/learner/lab/crates_tour as the add-crates task leaves it, serde with derive and
 # serde_json and the program that uses them, unless the package is already there
 tour() {
-  [ -e /root/lab/crates_tour/Cargo.toml ] && return 0
-  mkdir -p /root/lab && cd /root/lab && cargo new -q crates_tour && cd crates_tour || return 1
+  [ -e /home/learner/lab/crates_tour/Cargo.toml ] && return 0
+  mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q crates_tour && cd crates_tour || return 1
   cat >> Cargo.toml <<'TOML'
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.152"

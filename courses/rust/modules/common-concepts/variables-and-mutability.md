@@ -37,7 +37,7 @@ resources:
 `let` makes a **variable**: it binds a name to a value. Make the Book's `variables` package in the sandbox's terminal and try changing one:
 
 ```console runnable
-$ cd /root/lab
+$ cd /home/learner/lab
 $ cargo new variables
     Creating binary (application) `variables` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -50,7 +50,7 @@ fn main() {
     println!("The value of x is: {x}");
 }
 $ cargo run
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0384]: cannot assign twice to immutable variable `x`
  --> src/main.rs:4:5
   |
@@ -86,7 +86,7 @@ fn main() {
     println!("The value of x is: {x}");
 }
 $ cargo run
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
      Running `target/debug/variables`
 The value of x is: 5
@@ -108,7 +108,7 @@ fn main() {
     println!("The area is {}", width * height);
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 warning: variable does not need to be mutable
  --> src/main.rs:2:9
   |
@@ -141,7 +141,7 @@ Both lints are `part of #[warn(unused)]`, a group of lints for code that does no
 ```console runnable
 $ sed -i 's/let mut width/let width/; s/let depth/let _depth/' src/main.rs
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
 ```
 
@@ -158,7 +158,7 @@ fn main() {
     println!("The total is {total}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0381]: used binding `total` isn't initialized
  --> src/main.rs:3:29
   |
@@ -193,7 +193,7 @@ fn main() {
     println!("Wear {advice}.");
 }
 $ cargo run
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
      Running `target/debug/variables`
 Wear shorts.
@@ -214,7 +214,7 @@ fn main() {
     println!("Wear {advice}.");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0381]: used binding `advice` is possibly-uninitialized
  --> src/main.rs:7:21
   |
@@ -252,7 +252,7 @@ fn main() {
     println!("Wear {advice}.");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0384]: cannot assign twice to immutable variable `advice`
  --> src/main.rs:9:5
   |
@@ -306,7 +306,7 @@ fn main() {
     println!("Three hours is {THREE_HOURS_IN_SECONDS} seconds");
 }
 $ cargo run
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
      Running `target/debug/variables`
 Three hours is 10800 seconds
@@ -324,7 +324,7 @@ fn main() {
     println!("{MAX_POINTS}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error: missing type for `const` item
  --> src/main.rs:1:17
   |
@@ -346,7 +346,7 @@ fn main() {
     println!("{PORT}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0015]: cannot call non-const method `core::str::<impl str>::parse::<u16>` in constants
  --> src/main.rs:1:26
   |
@@ -379,7 +379,7 @@ fn main() {
     println!("{SECONDS_PER_YEAR}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0080]: attempt to compute `3600_u16 * 24_u16`, which would overflow
  --> src/main.rs:1:31
   |
@@ -408,7 +408,7 @@ fn main() {
     println!("{max_points}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 warning: constant `max_points` should have an upper case name
  --> src/main.rs:1:7
   |
@@ -438,7 +438,7 @@ fn main() {
     println!("{limit}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error: expected item, found keyword `let`
  --> src/main.rs:1:1
   |
@@ -465,7 +465,7 @@ fn main() {
     println!("{LIMIT}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error: const globals cannot be mutable
  --> src/main.rs:1:7
   |
@@ -495,7 +495,7 @@ fn main() {
     let LIMIT = 3;
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0005]: refutable pattern in local binding
  --> src/main.rs:6:9
   |
@@ -527,7 +527,7 @@ A **static** looks like a constant: it is declared with `static`, needs a type, 
 
 ```console runnable
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error: missing type for `static` item
  --> src/main.rs:1:16
   |
@@ -551,7 +551,7 @@ fn main() {
     println!("{GREETING}, visitor");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0133]: use of mutable static is unsafe and requires unsafe block
  --> src/main.rs:5:5
   |
@@ -579,7 +579,7 @@ fn main() {
     println!("{GREETING}, visitor {n}");
 }
 $ cargo run
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
      Running `target/debug/variables`
 Hello, visitor 1
@@ -617,7 +617,7 @@ fn main() {
     println!("The value of x is: {x}");
 }
 $ cargo run
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
      Running `target/debug/variables`
 The value of x in the inner scope is: 12
@@ -656,7 +656,7 @@ fn main() {
     println!("{spaces} spaces");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0308]: mismatched types
  --> src/main.rs:3:14
   |
@@ -681,7 +681,7 @@ fn main() {
     println!("{x}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 warning: unused variable: `x`
  --> src/main.rs:2:9
   |
@@ -709,7 +709,7 @@ fn main() {
     println!("{inner}");
 }
 $ cargo build
-   Compiling variables v0.1.0 (/root/lab/variables)
+   Compiling variables v0.1.0 (/home/learner/lab/variables)
 error[E0425]: cannot find value `inner` in this scope
  --> src/main.rs:5:16
   |
@@ -833,22 +833,22 @@ placeholder: rustc …
 
 ## Practice
 
-Each task's **Prepare the sandbox for this task** button makes its package in `/root/lab/vars`, if it is not there: `counter`, `letters` and `speed`. None of them builds. Fix each from the compiler's messages, and press **Check** to grade it.
+Each task's **Prepare the sandbox for this task** button makes its package in `~/lab/vars`, if it is not there: `counter`, `letters` and `speed`. None of them builds. Fix each from the compiler's messages, and press **Check** to grade it.
 
 ```task
 id: count-days
 title: Count the days
 goal: |
-  `/root/lab/vars/counter` counts the days it prints, but does not build. Fix it so that `cargo run` prints the three days and then `3 days`.
+  `~/lab/vars/counter` counts the days it prints, but does not build. Fix it so that `cargo run` prints the three days and then `3 days`.
 hints:
   - "Build it and read the error: which variable is assigned twice?"
   - "A variable that changes is declared `let mut`."
-folder: /root/lab/vars/counter
+folder: /home/learner/lab/vars/counter
 setup: |
   @include shared/vars.sh
 checks:
   - name: cargo run prints Mon, Tue, Wed and 3 days
-    run: sy-run /root/lab/vars/counter
+    run: sy-run /home/learner/lab/vars/counter
     expect: |-
       Mon
       Tue
@@ -857,10 +857,10 @@ checks:
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/vars/counter
+      warns /home/learner/lab/vars/counter
     expect: no warnings
 solution: |
-  cd /root/lab/vars/counter
+  cd /home/learner/lab/vars/counter
   sed -i 's/let count = 0/let mut count = 0/' src/main.rs
   cargo run
 ```
@@ -869,27 +869,27 @@ solution: |
 id: shadow-letters
 title: Count the letters
 goal: |
-  `/root/lab/vars/letters` trims the spaces from a name and prints how many letters are left, but `name` cannot hold a text and then a number. Make it print `6 letters` by **shadowing** `name`, not by renaming it, with no warnings.
+  `~/lab/vars/letters` trims the spaces from a name and prints how many letters are left, but `name` cannot hold a text and then a number. Make it print `6 letters` by **shadowing** `name`, not by renaming it, with no warnings.
 hints:
   - "Each `let name = …;` makes a new `name`, which may have another type."
   - "A `let` that is never changed does not need `mut`."
-folder: /root/lab/vars/letters
+folder: /home/learner/lab/vars/letters
 setup: |
   @include shared/vars.sh
 checks:
   - name: cargo run prints 6 letters
-    run: sy-run /root/lab/vars/letters
+    run: sy-run /home/learner/lab/vars/letters
     expect: 6 letters
   - name: name is declared with let more than once
-    run: grep -c -E '^\s*let (mut )?name\b' /root/lab/vars/letters/src/main.rs
+    run: grep -c -E '^\s*let (mut )?name\b' /home/learner/lab/vars/letters/src/main.rs
     match: '[2-9]'
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/vars/letters
+      warns /home/learner/lab/vars/letters
     expect: no warnings
 solution: |
-  cd /root/lab/vars/letters
+  cd /home/learner/lab/vars/letters
   sed -i 's/let mut name =/let name =/; s/^    name = /    let name = /' src/main.rs
   cargo run
 ```
@@ -898,28 +898,28 @@ solution: |
 id: speed-limit
 title: A constant speed limit
 goal: |
-  `/root/lab/vars/speed` keeps the speed limit in a constant, written wrong. Fix the constant so it is named `MAX_SPEED`, has the type `u32` and the value `120`, and the program builds with no warnings and prints `15 km/h over the limit`.
+  `~/lab/vars/speed` keeps the speed limit in a constant, written wrong. Fix the constant so it is named `MAX_SPEED`, has the type `u32` and the value `120`, and the program builds with no warnings and prints `15 km/h over the limit`.
 hints:
   - "A constant needs its type written after its name: `const NAME: TYPE = value;`."
   - "The `non_upper_case_globals` warning's help shows the name it wants."
-folder: /root/lab/vars/speed
+folder: /home/learner/lab/vars/speed
 setup: |
   @include shared/vars.sh
 checks:
   - name: The constant is const MAX_SPEED u32 120
     run: |
-      grep -c -E '^const MAX_SPEED: u32 = 120;' /root/lab/vars/speed/src/main.rs
+      grep -c -E '^const MAX_SPEED: u32 = 120;' /home/learner/lab/vars/speed/src/main.rs
     expect: "1"
   - name: cargo run prints 15 km/h over the limit
-    run: sy-run /root/lab/vars/speed
+    run: sy-run /home/learner/lab/vars/speed
     expect: 15 km/h over the limit
   - name: The build has no warnings
     run: |
       @include shared/warns.sh
-      warns /root/lab/vars/speed
+      warns /home/learner/lab/vars/speed
     expect: no warnings
 solution: |
-  cd /root/lab/vars/speed
+  cd /home/learner/lab/vars/speed
   sed -i 's/max_speed = 120/MAX_SPEED: u32 = 120/; s/max_speed/MAX_SPEED/g' src/main.rs
   cargo run
 ```

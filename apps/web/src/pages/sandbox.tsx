@@ -1,23 +1,16 @@
 import {
   ArrowLeftIcon,
-  BoxIcon,
   CodeXmlIcon,
   ExternalLinkIcon,
-  LaptopIcon,
-  LayersIcon,
-  LockKeyholeIcon,
   MemoryStickIcon,
   NetworkIcon,
   PlayIcon,
-  PuzzleIcon,
   RotateCcwIcon,
   ServerIcon,
-  ShieldCheckIcon,
   Trash2Icon,
   UnplugIcon,
 } from "lucide-react"
 import { useState } from "react"
-import { profiles as described } from "virtual:courses"
 
 import { parse } from "@/app/router"
 import { getCourse } from "@/content"
@@ -48,21 +41,6 @@ function portRanges(ports: number[]) {
   }
   return out.join(", ")
 }
-
-const FACTS = [
-  {
-    icon: LaptopIcon,
-    title: "Runs on your machine",
-    text: "The runner is a small Bun program. It starts sandboxes with your Docker and talks to this page, nothing else.",
-  },
-  {
-    icon: LayersIcon,
-    title: "Apart from your own work",
-    text: "Every node is a container with its own filesystem and network. Nothing you do there touches your files or your containers.",
-  },
-  { icon: RotateCcwIcon, title: "Clean after every session", text: "Reset empties the sandbox. Stopping the runner removes it entirely." },
-  { icon: LockKeyholeIcon, title: "Local and paired", text: "It listens on 127.0.0.1 only and answers pages that know the pairing code it prints." },
-]
 
 /** the runner's whole log, folded away: it reads the log itself, so a line of it renders only this */
 function RunnerLog() {
@@ -191,7 +169,7 @@ function StartMachine() {
   )
 }
 
-/** the running sandbox: what it is, its nodes, ports and editor, and what can be done to it */
+/** the running sandbox: what it is, its nodes and ports, and what can be done to it */
 function Machine() {
   const sb = useSandboxState()
   // a reset that fails is otherwise silent: the sandbox is not reset and the button looks like it
@@ -203,10 +181,8 @@ function Machine() {
       (e: Error) => setResetError(e.message),
     )
   const { nodes, editor } = sb.sandbox
-  const description = described.find((d) => d.name === sb.sandbox.profile)?.description
-  const on = (sb.sandbox.addons ?? []).filter((a) => a.state === "ready")
-  const addonTitle = (name: string) => sb.profile?.addons.find((a) => a.name === name)?.title ?? name
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
+  // what the heading, the add-ons' switches and the editor's button do not already say
   const specs: Spec[] = [
     {
       icon: ServerIcon,
@@ -218,21 +194,6 @@ function Machine() {
       ),
       tint: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
     },
-    ...(sb.profile ? [{ icon: BoxIcon, label: "Profile", value: sb.profile.title, tint: "bg-violet-500/10 text-violet-600 dark:text-violet-400" }] : []),
-    ...(sb.profile?.addons.length
-      ? [
-          {
-            icon: PuzzleIcon,
-            label: "Add-ons",
-            value: on.length ? (
-              on.map((a) => [addonTitle(a.name), a.version].filter(Boolean).join(" ")).join(", ")
-            ) : (
-              <span className="font-normal text-muted-foreground">None on</span>
-            ),
-            tint: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-          },
-        ]
-      : []),
     ...(sb.sandbox.memory
       ? [
           {
@@ -257,20 +218,6 @@ function Machine() {
       ),
       tint: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
     },
-    ...(editor
-      ? [
-          {
-            icon: CodeXmlIcon,
-            label: "Editor",
-            value: (
-              <>
-                VS Code <span className="font-normal text-muted-foreground">in node 1</span>
-              </>
-            ),
-            tint: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-          },
-        ]
-      : []),
   ]
   // a start, a reset or a failure shows its stages and the log as it prints, in place of the folded log
   const streaming = busy || sb.sandbox.phase === "error"
@@ -282,10 +229,10 @@ function Machine() {
           <StateBadge tone={sb.tone}>{sb.word}</StateBadge>
         </div>
         <p className="text-sm text-muted-foreground">{sb.detail}</p>
-        {description && <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>}
       </div>
       <SpecGrid specs={specs} />
-      {nodes.length > 0 && <NodesTable nodes={nodes} />}
+      {/* one node is all in the line under the heading */}
+      {nodes.length > 1 && <NodesTable nodes={nodes} />}
       {/* one filled action, the editor; the destructive ones at the far end, apart from it */}
       <div className="flex flex-wrap items-center gap-2 border-t pt-4">
         {editor && (
@@ -366,10 +313,6 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
       <header className="flex flex-col gap-3">
         {back && <BackLink href={back} />}
         <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>
-        <p className="max-w-2xl text-base leading-7 text-muted-foreground">
-          Tasks and exams run against real systems in a sandbox on your machine. Lessons ask for the kind of sandbox they need, and everything you create in it
-          stays inside and disappears when you reset.
-        </p>
       </header>
 
       <div>
@@ -386,32 +329,6 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
       </div>
 
       {sb.status === "connected" && <AddonsPanel />}
-
-      {/* sized by the page's own width, not the screen's: the sidebar takes a share of the screen */}
-      <section className="@container">
-        <div className="grid gap-4 @xl:grid-cols-2">
-          {FACTS.map((f) => (
-            <div key={f.title} className="flex gap-3 rounded-xl border bg-card p-4">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-                <f.icon className="size-4" />
-              </div>
-              <div className="flex min-w-0 flex-col gap-1">
-                <h3 className="text-sm font-semibold">{f.title}</h3>
-                <p className="text-sm leading-6 text-muted-foreground">{f.text}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="flex items-start gap-3 rounded-xl border border-dashed p-4 text-sm">
-        <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <p className="leading-6 text-muted-foreground">
-          Each profile says what its sandbox can do on your machine, and nodes are capped at the profile's CPUs and memory (change with{" "}
-          <code className="font-mono">--cpus</code> and <code className="font-mono">--memory</code>). The runner is the{" "}
-          <code className="font-mono">switchyard-runner</code> package on npm and works through your own Docker, so only run a copy you trust.
-        </p>
-      </section>
     </div>
   )
 }

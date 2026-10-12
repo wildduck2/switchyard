@@ -4,6 +4,9 @@
 # built once, on every node and in every snapshot.
 # stash restore PATH...: unpacks those paths from this version's stash, after checking it. It
 # fails when there is none, or when it is broken, so the install builds them again.
+# stash seed SED: unpacks the newest complete stash of another version of the add-on, its names
+# changed by the tar transform SED, so the install that follows downloads only what changed. It
+# fails when there is none, or when it is broken.
 set -eu
 f=${SANDBOX_CACHE:?}/stash-${SANDBOX_ADDON_HASH:?}.tar.zst
 # the paths as tar keeps them, relative to /, one a line
@@ -22,8 +25,14 @@ case "${1:-}" in
     zstd -tq "$f"
     paths "$@" | tar -C / --zstd -xf "$f" -T -
     ;;
+  seed)
+    o=$(ls -t "$SANDBOX_CACHE"/stash-*.tar.zst 2>/dev/null | grep -vxF "$f" | head -n 1)
+    [ -n "$o" ] || exit 1
+    zstd -tq "$o"
+    tar -C / --zstd --transform "$2" -xf "$o"
+    ;;
   *)
-    echo "usage: stash save|restore PATH..." >&2
+    echo "usage: stash save|restore PATH... | stash seed SED" >&2
     exit 2
     ;;
 esac

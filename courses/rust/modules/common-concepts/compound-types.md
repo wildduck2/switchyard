@@ -34,14 +34,14 @@ resources:
 
 ## Two ways to group values
 
-"_Compound types_ can group multiple values into one type. Rust has two primitive compound types: tuples and arrays." A **tuple** holds a fixed number of values, each of its own type; an **array** holds a fixed number of values that all have the same type. This lesson's packages are under `/root/lab/compound`.
+"_Compound types_ can group multiple values into one type. Rust has two primitive compound types: tuples and arrays." A **tuple** holds a fixed number of values, each of its own type; an **array** holds a fixed number of values that all have the same type. This lesson's packages are under `~/lab/compound`.
 
 ## Tuples
 
 "A _tuple_ is a general way of grouping together a number of values with a variety of types into one compound type. Tuples have a fixed length: Once declared, they cannot grow or shrink in size." The Book's tuple, and the two ways to get its values out:
 
 ```console runnable
-$ cd /root/lab/compound
+$ cd /home/learner/lab/compound
 $ cargo new tuples
     Creating binary (application) `tuples` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -62,7 +62,7 @@ fn main() {
     println!("the whole tuple: {tup:?}");
 }
 $ cargo run
-   Compiling tuples v0.1.0 (/root/lab/compound/tuples)
+   Compiling tuples v0.1.0 (/home/learner/lab/compound/tuples)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s
      Running `target/debug/tuples`
 The value of y is: 6.4
@@ -85,7 +85,7 @@ fn main() {
     println!("{}", tup.3);
 }
 $ cargo build
-   Compiling tuples v0.1.0 (/root/lab/compound/tuples)
+   Compiling tuples v0.1.0 (/home/learner/lab/compound/tuples)
 error[E0609]: no field `3` on type `(i32, f64, u8)`
  --> src/main.rs:3:24
   |
@@ -108,7 +108,7 @@ fn main() {
     println!("{x} {y}");
 }
 $ cargo build
-   Compiling tuples v0.1.0 (/root/lab/compound/tuples)
+   Compiling tuples v0.1.0 (/home/learner/lab/compound/tuples)
 error[E0308]: mismatched types
  --> src/main.rs:3:9
   |
@@ -164,7 +164,7 @@ fn main() {
     println!("{five}");
 }
 $ cargo build
-   Compiling tuples v0.1.0 (/root/lab/compound/tuples)
+   Compiling tuples v0.1.0 (/home/learner/lab/compound/tuples)
 warning: unnecessary parentheses around assigned value
  --> src/main.rs:2:16
   |
@@ -213,7 +213,7 @@ The last line is a surprise: a tuple of an `i32`, an `f64` and a `u8`, 4 + 8 + 1
 "Unlike a tuple, every element of an array must have the same type. Unlike arrays in some other languages, arrays in Rust have a fixed length."
 
 ```console runnable
-$ cd /root/lab/compound
+$ cd /home/learner/lab/compound
 $ cargo new arrays
     Creating binary (application) `arrays` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -233,7 +233,7 @@ fn main() {
     println!("{} bytes", size_of::<[i32; 5]>());
 }
 $ cargo run
-   Compiling arrays v0.1.0 (/root/lab/compound/arrays)
+   Compiling arrays v0.1.0 (/home/learner/lab/compound/arrays)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
      Running `target/debug/arrays`
 [1, 2, 3, 4, 5]
@@ -260,7 +260,7 @@ fn main() {
     println!("{mixed:?}");
 }
 $ cargo build
-   Compiling arrays v0.1.0 (/root/lab/compound/arrays)
+   Compiling arrays v0.1.0 (/home/learner/lab/compound/arrays)
 error[E0308]: mismatched types
  --> src/main.rs:2:21
   |
@@ -280,7 +280,7 @@ fn main() {
     println!("{b:?}");
 }
 $ cargo build
-   Compiling arrays v0.1.0 (/root/lab/compound/arrays)
+   Compiling arrays v0.1.0 (/home/learner/lab/compound/arrays)
 error[E0308]: mismatched types
  --> src/main.rs:2:23
   |
@@ -339,7 +339,7 @@ fn main() {
     println!("{p} {q}");
 }
 $ cargo build
-   Compiling arrays v0.1.0 (/root/lab/compound/arrays)
+   Compiling arrays v0.1.0 (/home/learner/lab/compound/arrays)
 error[E0527]: pattern requires 2 elements but array has 5
  --> src/main.rs:3:9
   |
@@ -362,7 +362,7 @@ fn main() {
     println!("{element}");
 }
 $ cargo build
-   Compiling arrays v0.1.0 (/root/lab/compound/arrays)
+   Compiling arrays v0.1.0 (/home/learner/lab/compound/arrays)
 error: this operation will panic at runtime
  --> src/main.rs:3:19
   |
@@ -445,7 +445,7 @@ fn main() {
     println!("{}", a[i]);
 }
 $ cargo build
-   Compiling arrays v0.1.0 (/root/lab/compound/arrays)
+   Compiling arrays v0.1.0 (/home/learner/lab/compound/arrays)
 error[E0277]: the type `[{integer}]` cannot be indexed by `i32`
    --> src/main.rs:4:22
     |
@@ -454,12 +454,12 @@ error[E0277]: the type `[{integer}]` cannot be indexed by `i32`
     |
     = help: the trait `SliceIndex<[{integer}]>` is not implemented for `i32`
 help: `usize` implements trait `SliceIndex<T>`
-   --> /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/slice/index.rs:179:1
+   --> /home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/slice/index.rs:179:1
     |
 179 | const unsafe impl<T> SliceIndex<[T]> for usize {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceIndex<[T]>`
     |
-   ::: /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/bstr/traits.rs:197:1
+   ::: /home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/bstr/traits.rs:197:1
     |
 197 | unsafe impl SliceIndex<ByteStr> for usize {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceIndex<ByteStr>`
@@ -574,28 +574,28 @@ placeholder: echo …
 
 ## Practice
 
-Each task's **Prepare the sandbox for this task** button makes its package in `/root/lab/compound`, if it is not there: `point`, `week` and `pick`.
+Each task's **Prepare the sandbox for this task** button makes its package in `~/lab/compound`, if it is not there: `point`, `week` and `pick`.
 
 ```task
 id: fix-point
 title: A point's coordinates
 goal: |
-  `/root/lab/compound/point` prints a point's three coordinates, but does not build, and two of its lines read the wrong field. Fix it so that it prints `x = 3`, `y = -4` and `z = 12`, one per line.
+  `~/lab/compound/point` prints a point's three coordinates, but does not build, and two of its lines read the wrong field. Fix it so that it prints `x = 3`, `y = -4` and `z = 12`, one per line.
 hints:
   - "rustc's note lists the fields a three-part tuple has."
   - "The first field is `.0`."
-folder: /root/lab/compound/point
+folder: /home/learner/lab/compound/point
 setup: |
   @include shared/compound.sh
 checks:
   - name: The program prints x = 3, y = -4 and z = 12
-    run: sy-run /root/lab/compound/point
+    run: sy-run /home/learner/lab/compound/point
     expect: |-
       x = 3
       y = -4
       z = 12
 solution: |
-  cd /root/lab/compound/point
+  cd /home/learner/lab/compound/point
   sed -i 's/point\.1/point.0/; s/point\.2/point.1/; s/point\.3/point.2/' src/main.rs
   cargo run
 ```
@@ -604,18 +604,18 @@ solution: |
 id: fix-week
 title: A week of days
 goal: |
-  `/root/lab/compound/week` lists the days of the week in an array, but the array's type does not fit them. Fix it so that it prints `7 days, from Mon to Sun`.
+  `~/lab/compound/week` lists the days of the week in an array, but the array's type does not fit them. Fix it so that it prints `7 days, from Mon to Sun`.
 hints:
   - "An array's length is part of its type: `[&str; 5]` holds exactly five."
-folder: /root/lab/compound/week
+folder: /home/learner/lab/compound/week
 setup: |
   @include shared/compound.sh
 checks:
   - name: The program prints 7 days, from Mon to Sun
-    run: sy-run /root/lab/compound/week
+    run: sy-run /home/learner/lab/compound/week
     expect: 7 days, from Mon to Sun
 solution: |
-  cd /root/lab/compound/week
+  cd /home/learner/lab/compound/week
   sed -i 's/\[&str; 5\]/[\&str; 7]/' src/main.rs
   cargo run
 ```
@@ -624,31 +624,31 @@ solution: |
 id: no-panic-pick
 title: An index past the end, without a panic
 goal: |
-  `/root/lab/compound/pick` is the Book's program that reads an array index from standard input, and it panics for an index past the end. Make it print `There is no element 10` for the input `10`, and the same for any index past the end, while an index in range prints the element as before.
+  `~/lab/compound/pick` is the Book's program that reads an array index from standard input, and it panics for an index past the end. Make it print `There is no element 10` for the input `10`, and the same for any index past the end, while an index in range prints the element as before.
 hints:
   - "`a.get(index)` returns `Some(element)` or `None`."
   - "A `match` with an arm for each prints one line or the other."
-folder: /root/lab/compound/pick
+folder: /home/learner/lab/compound/pick
 setup: |
   @include shared/compound.sh
 checks:
   - name: The input 10 prints There is no element 10
-    run: echo 10 | sy-run /root/lab/compound/pick
+    run: echo 10 | sy-run /home/learner/lab/compound/pick
     expect: |-
       Please enter an array index.
       There is no element 10
   - name: The input 5, one past the end, prints There is no element 5
-    run: echo 5 | sy-run /root/lab/compound/pick
+    run: echo 5 | sy-run /home/learner/lab/compound/pick
     expect: |-
       Please enter an array index.
       There is no element 5
   - name: The input 4 still prints the last element, 5
-    run: echo 4 | sy-run /root/lab/compound/pick
+    run: echo 4 | sy-run /home/learner/lab/compound/pick
     expect: |-
       Please enter an array index.
       The value of the element at index 4 is: 5
 solution: |
-  cd /root/lab/compound/pick
+  cd /home/learner/lab/compound/pick
   cat > src/main.rs <<'RS'
   use std::io;
 

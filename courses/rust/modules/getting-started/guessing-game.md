@@ -40,14 +40,14 @@ resources:
 
 The Book's second chapter starts: "Let’s jump into Rust by working through a hands-on project together!" The project is a guessing game: "The program will generate a random integer between 1 and 100. It will then prompt the player to enter a guess. After a guess is entered, the program will indicate whether the guess is too low or too high. If the guess is correct, the game will print a congratulatory message and exit."
 
-This lesson builds it the way the Book does, one step at a time, with the sandbox's real output at each step. Each step is one of the practice tasks at the end of the lesson: when you finish a step, press its task's **Check**, which plays your game by typing guesses into it. Write the code in the Editor tab (lesson 4); each task's **Open in the editor** opens Neovim in `/root/lab/guessing_game`, and the terminal is for Cargo. From the second task on, **Prepare the sandbox for this task** makes the project as the step before leaves it, if `/root/lab/guessing_game` is missing, so a task can also be done on its own. It never changes a project that is there.
+This lesson builds it the way the Book does, one step at a time, with the sandbox's real output at each step. Each step is one of the practice tasks at the end of the lesson: when you finish a step, press its task's **Check**, which plays your game by typing guesses into it. Write the code in the Editor tab (lesson 4); each task's **Open in the editor** opens VS Code on `~/lab/guessing_game`, and the terminal is for Cargo. From the second task on, **Prepare the sandbox for this task** makes the project as the step before leaves it, if `~/lab/guessing_game` is missing, so a task can also be done on its own. It never changes a project that is there.
 
 The game uses a dozen features at once: `let`, functions, methods, references, enums, `match`, loops. This lesson says what each does here; [[common-concepts]], [[ownership]] and [[enums-and-patterns]] cover them in full.
 
 ## A new package
 
 ```console runnable
-$ cd /root/lab
+$ cd /home/learner/lab
 $ cargo new guessing_game
     Creating binary (application) `guessing_game` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -99,7 +99,7 @@ Run it with `cargo run`, type `6` and press Enter:
 
 ```console runnable
 $ cargo run
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s
      Running `target/debug/guessing_game`
 Guess the number!
@@ -117,7 +117,7 @@ A `Result` that nothing looks at is a warning. Here is the same program with `io
 
 ```console runnable
 $ cargo build
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
 warning: unused `Result` that must be used
   --> src/main.rs:10:5
    |
@@ -178,7 +178,7 @@ $ cargo build
    Compiling cfg-if v1.0.5
    Compiling chacha20 v0.10.2
    Compiling rand v0.10.3
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.13s
 ```
 
@@ -195,7 +195,7 @@ $ cargo build
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
 $ touch src/main.rs
 $ cargo build
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
 ```
 
@@ -207,7 +207,7 @@ The first build had nothing to do. `touch` gives `src/main.rs` a new modificatio
 
 ```console runnable
 $ cargo tree
-guessing_game v0.1.0 (/root/lab/guessing_game)
+guessing_game v0.1.0 (/home/learner/lab/guessing_game)
 └── rand v0.10.3
     ├── chacha20 v0.10.2
     │   ├── cfg-if v1.0.5
@@ -278,7 +278,7 @@ $ cargo build
  Downloading crates ...
   Downloaded rand v0.10.1
    Compiling rand v0.10.1
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.93s
 $ cargo update
     Updating crates.io index
@@ -308,7 +308,7 @@ $ cargo build --offline
    Compiling rand_core v0.10.1
    Compiling chacha20 v0.10.2
    Compiling rand v0.10.3
-   Compiling offline_game v0.1.0 (/root/lab/offline_game)
+   Compiling offline_game v0.1.0 (/home/learner/lab/offline_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.53s
 ```
 
@@ -349,7 +349,7 @@ Run it twice:
 
 ```console runnable
 $ cargo run
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
      Running `target/debug/guessing_game`
 Guess the number!
@@ -412,7 +412,7 @@ It does not build yet:
 
 ```console runnable
 $ cargo build
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
 error[E0308]: mismatched types
     --> src/main.rs:23:21
      |
@@ -424,7 +424,7 @@ error[E0308]: mismatched types
      = note: expected reference `&String`
                 found reference `&{integer}`
 note: method defined here
-    --> /root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:1012:8
+    --> /home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:1012:8
      |
 1012 |     fn cmp(&self, other: &Self) -> Ordering;
      |        ^^^
@@ -484,7 +484,7 @@ The new line is `let guess: u32 = guess.trim().parse().expect("Please type a num
 
 ```console runnable
 $ cargo run
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
      Running `target/debug/guessing_game`
 Guess the number!
@@ -575,7 +575,7 @@ fn main() {
 
 ```console runnable
 $ cargo run
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
      Running `target/debug/guessing_game`
 Guess the number!
@@ -640,7 +640,7 @@ An arm's code can be a block, `{ … }`, with several statements in it. `break` 
 
 ```console runnable
 $ cargo run
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
      Running `target/debug/guessing_game`
 Guess the number!
@@ -725,7 +725,7 @@ fn main() {
 
 ```console runnable
 $ cargo run
-   Compiling guessing_game v0.1.0 (/root/lab/guessing_game)
+   Compiling guessing_game v0.1.0 (/home/learner/lab/guessing_game)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
      Running `target/debug/guessing_game`
 Guess the number!
@@ -871,20 +871,20 @@ placeholder: cargo …
 
 ## Practice
 
-Each task is one step of the game, and the checks play it: they type guesses into `/root/lab/guessing_game` and read what it prints. A task's checks still pass after the steps that come after it.
+Each task is one step of the game, and the checks play it: they type guesses into `~/lab/guessing_game` and read what it prints. A task's checks still pass after the steps that come after it.
 
 ```task
 id: read-a-guess
 title: Read a guess
 goal: |
-  Make the package `guessing_game` in `/root/lab` with `cargo new`, and give it the program from *Read a guess*: it prints `Guess the number!` and `Please input your guess.`, reads a line, and prints `You guessed: ` and the line.
+  Make the package `guessing_game` in `~/lab` with `cargo new`, and give it the program from *Read a guess*: it prints `Guess the number!` and `Please input your guess.`, reads a line, and prints `You guessed: ` and the line.
 hints:
-  - "`cargo new guessing_game` in `/root/lab` makes the package; the code goes in `src/main.rs`."
+  - "`cargo new guessing_game` in `~/lab` makes the package; the code goes in `src/main.rs`."
   - "`echo 6 | cargo run` types 6 into the game for you."
-folder: /root/lab/guessing_game
+folder: /home/learner/lab/guessing_game
 checks:
   - name: The package is named guessing_game
-    run: grep -c '^name = "guessing_game"$' /root/lab/guessing_game/Cargo.toml
+    run: grep -c '^name = "guessing_game"$' /home/learner/lab/guessing_game/Cargo.toml
     expect: "1"
   - name: Given 6, the game greets you, asks for a guess and prints it
     run: |
@@ -895,7 +895,7 @@ checks:
       Please input your guess.
       You guessed: 6
 solution: |
-  cd /root/lab
+  cd /home/learner/lab
   cargo new guessing_game
   cd guessing_game
   cat > src/main.rs <<'RS'
@@ -922,18 +922,18 @@ solution: |
 id: add-rand
 title: A secret number
 goal: |
-  In `/root/lab/guessing_game`, add `rand = "0.10.1"` under `[dependencies]`, and make the game pick a secret number from 1 to 100 with `rand::rng().random_range(1..=100)` and print it, as in *A secret number*.
+  In `~/lab/guessing_game`, add `rand = "0.10.1"` under `[dependencies]`, and make the game pick a secret number from 1 to 100 with `rand::rng().random_range(1..=100)` and print it, as in *A secret number*.
 hints:
   - "The line goes under `[dependencies]` in `Cargo.toml`."
   - "`random_range` needs `use rand::prelude::*;` at the top of `src/main.rs`."
-folder: /root/lab/guessing_game
+folder: /home/learner/lab/guessing_game
 setup: |
   @include shared/game.sh
   game 1
 checks:
   - name: Cargo.toml asks for rand 0.10
     run: |
-      cd /root/lab/guessing_game && RUSTUP_AUTO_INSTALL=0 cargo metadata --offline --no-deps --format-version 1 2>/dev/null |
+      cd /home/learner/lab/guessing_game && RUSTUP_AUTO_INSTALL=0 cargo metadata --offline --no-deps --format-version 1 2>/dev/null |
         jq -r '[.packages[0].dependencies[] | select(.name == "rand") | .req] | if length == 0 then "no rand in [dependencies]" else "rand " + .[0] end'
     match: 'rand \^0\.10(\.\d+)?'
   - name: The secret number is random, from 1 to 100
@@ -945,7 +945,7 @@ checks:
         END {print (ok == 6 && n > 1) ? "ok" : "the secret numbers of six games:" seen}'
     expect: ok
 solution: |
-  cd /root/lab/guessing_game
+  cd /home/learner/lab/guessing_game
   echo 'rand = "0.10.1"' >> Cargo.toml
   cat > src/main.rs <<'RS'
   use std::io;
@@ -981,7 +981,7 @@ goal: |
 hints:
   - "`guess.cmp(&secret_number)` needs both sides to be the same type: shadow `guess` with `let guess: u32 = …`."
   - "`trim` before `parse` removes the spaces and the newline."
-folder: /root/lab/guessing_game
+folder: /home/learner/lab/guessing_game
 setup: |
   @include shared/game.sh
   game 2
@@ -1002,7 +1002,7 @@ checks:
       { echo '  42  '; seq 1 100; } | play | grep -m 1 -E '^(You guessed: .*|build failed.*|There is no.*)$'
     expect: "You guessed: 42"
 solution: |
-  cd /root/lab/guessing_game
+  cd /home/learner/lab/guessing_game
   cat > src/main.rs <<'RS'
   use std::cmp::Ordering;
   use std::io;
@@ -1046,7 +1046,7 @@ goal: |
 hints:
   - "Everything from `println!(\"Please input your guess.\");` on goes inside `loop { … }`."
   - "The `Equal` arm becomes a block: `{ println!(\"You win!\"); break; }`."
-folder: /root/lab/guessing_game
+folder: /home/learner/lab/guessing_game
 setup: |
   @include shared/game.sh
   game 3
@@ -1057,7 +1057,7 @@ checks:
       seq 0 100 | play | tail -n 1
     expect: You win!
 solution: |
-  cd /root/lab/guessing_game
+  cd /home/learner/lab/guessing_game
   cat > src/main.rs <<'RS'
   use std::cmp::Ordering;
   use std::io;
@@ -1106,7 +1106,7 @@ goal: |
 hints:
   - "Replace `.expect(\"Please type a number!\")` with a `match` on `guess.trim().parse()`."
   - "`Err(_) => continue` goes back to the prompt."
-folder: /root/lab/guessing_game
+folder: /home/learner/lab/guessing_game
 setup: |
   @include shared/game.sh
   game 4
@@ -1122,7 +1122,7 @@ checks:
       seq 0 100 | play | grep -c -E '^(The secret number is|build failed|There is no)'
     expect: "0"
 solution: |
-  cd /root/lab/guessing_game
+  cd /home/learner/lab/guessing_game
   cat > src/main.rs <<'RS'
   use std::cmp::Ordering;
   use std::io;
@@ -1172,7 +1172,7 @@ goal: |
 hints:
   - "Keep what `.expect(\"Failed to read line\")` returns: `let bytes = io::stdin()…`."
   - "`if bytes == 0 { … }` with a `println!` and a `break` in it, before the `parse`."
-folder: /root/lab/guessing_game
+folder: /home/learner/lab/guessing_game
 setup: |
   @include shared/game.sh
   game 5
@@ -1188,7 +1188,7 @@ checks:
       seq 0 100 | play | tail -n 1
     expect: You win!
 solution: |
-  cd /root/lab/guessing_game
+  cd /home/learner/lab/guessing_game
   cat > src/main.rs <<'RS'
   use std::cmp::Ordering;
   use std::io;

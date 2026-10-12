@@ -79,7 +79,7 @@ info: the currently active `rustc` version is `rustc 1.99.0 (b940084d7 2026-09-2
 ```console runnable
 $ rustup show
 Default host: aarch64-unknown-linux-gnu
-rustup home:  /root/.rustup
+rustup home:  /home/learner/.rustup
 
 installed toolchains
 --------------------
@@ -133,7 +133,7 @@ rustc 1.101.0-nightly (6f5da406b 2026-10-10)
 $ RUSTUP_TOOLCHAIN=nightly rustc --version
 rustc 1.101.0-nightly (6f5da406b 2026-10-10)
 $ rustup which rustc --toolchain nightly
-/root/.rustup/toolchains/nightly-aarch64-unknown-linux-gnu/bin/rustc
+/home/learner/.rustup/toolchains/nightly-aarch64-unknown-linux-gnu/bin/rustc
 ```
 
 - **`+nightly`** must come first, right after the command's name. The proxy, rustup, reads and removes it before running the real `rustc`, which never sees it.
@@ -144,50 +144,50 @@ $ rustup which rustc --toolchain nightly
 ### For a folder: directory overrides
 
 ```sh runnable
-mkdir -p /root/lab/pinned && cd /root/lab/pinned
+mkdir -p /home/learner/lab/pinned && cd /home/learner/lab/pinned
 rustup override set nightly
 rustc --version
 ```
 
 ```console runnable
 $ rustup override set nightly
-info: override toolchain for /root/lab/pinned set to nightly-aarch64-unknown-linux-gnu
+info: override toolchain for /home/learner/lab/pinned set to nightly-aarch64-unknown-linux-gnu
 $ rustc --version
 rustc 1.101.0-nightly (6f5da406b 2026-10-10)
 $ rustup show active-toolchain
-nightly-aarch64-unknown-linux-gnu (directory override for '/root/lab/pinned')
+nightly-aarch64-unknown-linux-gnu (directory override for '/home/learner/lab/pinned')
 $ rustup override list
-/root/lab/pinned                        	nightly-aarch64-unknown-linux-gnu
-$ cd /root/lab
+/home/learner/lab/pinned                	nightly-aarch64-unknown-linux-gnu
+$ cd /home/learner/lab
 $ rustc --version
 rustc 1.99.0 (b940084d7 2026-09-28)
 ```
 
 - **`rustup override set nightly`** pins the folder you are in to a toolchain: a **directory override**. The `info:` line names the folder and expands `nightly` to the full toolchain name.
-- **`rustup show active-toolchain`** prints just the active toolchain and why. Compare it with the default case, run in `/root/lab`: `1.99.0-aarch64-unknown-linux-gnu (default)`.
+- **`rustup show active-toolchain`** prints just the active toolchain and why. Compare it with the default case, run in `~/lab`: `1.99.0-aarch64-unknown-linux-gnu (default)`.
 - **`rustup override list`** lists every override: the folder, padding, then the toolchain.
-- **`cd /root/lab`** leaves the folder, and `rustc` is 1.99.0 again.
+- **`cd ~/lab`** leaves the folder, and `rustc` is 1.99.0 again.
 
 An override also covers every folder inside the one it was set on:
 
 ```console runnable
 $ pwd
-/root/lab/pinned/deeper/still
+/home/learner/lab/pinned/deeper/still
 $ rustup show active-toolchain
-nightly-aarch64-unknown-linux-gnu (directory override for '/root/lab/pinned')
+nightly-aarch64-unknown-linux-gnu (directory override for '/home/learner/lab/pinned')
 ```
 
 rustup keeps overrides in its own settings file, not in the folder:
 
 ```console runnable
-$ cat /root/.rustup/settings.toml
+$ cat /home/learner/.rustup/settings.toml
 version = "12"
 default_toolchain = "1.99.0-aarch64-unknown-linux-gnu"
 profile = "minimal"
 auto_self_update = "disable"
 
 [overrides]
-"/root/lab/pinned" = "nightly-aarch64-unknown-linux-gnu"
+"/home/learner/lab/pinned" = "nightly-aarch64-unknown-linux-gnu"
 ```
 
 - **`default_toolchain`** is what `rustup default` sets.
@@ -198,8 +198,8 @@ auto_self_update = "disable"
 So an override never leaves this machine: a teammate who clones the project gets their default toolchain. Removing one:
 
 ```console runnable
-$ rustup override unset --path /root/lab/pinned
-info: override toolchain for '/root/lab/pinned' removed
+$ rustup override unset --path /home/learner/lab/pinned
+info: override toolchain for '/home/learner/lab/pinned' removed
 $ rustup override list
 no overrides
 ```
@@ -208,22 +208,22 @@ no overrides
 
 ```console runnable
 $ rustup override list
-/root/lab/zz (not a directory)          	nightly-aarch64-unknown-linux-gnu
+/home/learner/lab/zz (not a directory)  	nightly-aarch64-unknown-linux-gnu
 
 info: you may remove overrides for non-existent directories with
 `rustup override unset --nonexistent`
 $ rustup override unset --nonexistent
-info: override toolchain for '/root/lab/zz' removed
+info: override toolchain for '/home/learner/lab/zz' removed
 ```
 
-The sandbox's reset runs that last command after it empties `/root/lab`.
+The sandbox's reset runs that last command after it empties `~/lab`.
 
 ### For a project: rust-toolchain.toml
 
 A project that needs a particular toolchain says so in a file it carries with it, `rust-toolchain.toml`, at its root:
 
 ```sh runnable
-mkdir -p /root/lab/tc && cd /root/lab/tc
+mkdir -p /home/learner/lab/tc && cd /home/learner/lab/tc
 cat > rust-toolchain.toml <<'EOF'
 [toolchain]
 channel = "nightly"
@@ -234,7 +234,7 @@ rustup show active-toolchain
 
 ```console runnable
 $ rustup show active-toolchain
-nightly-aarch64-unknown-linux-gnu (overridden by '/root/lab/tc/rust-toolchain.toml')
+nightly-aarch64-unknown-linux-gnu (overridden by '/home/learner/lab/tc/rust-toolchain.toml')
 $ rustc --version
 rustc 1.101.0-nightly (6f5da406b 2026-10-10)
 $ rustc +1.99.0 --version
@@ -252,7 +252,7 @@ rustc 1.99.0 (b940084d7 2026-09-28)
 ```console runnable
 $ rustup show
 Default host: aarch64-unknown-linux-gnu
-rustup home:  /root/.rustup
+rustup home:  /home/learner/.rustup
 
 installed toolchains
 --------------------
@@ -262,7 +262,7 @@ nightly-aarch64-unknown-linux-gnu (active)
 active toolchain
 ----------------
 name: nightly-aarch64-unknown-linux-gnu
-active because: overridden by '/root/lab/tc/rust-toolchain.toml'
+active because: overridden by '/home/learner/lab/tc/rust-toolchain.toml'
 installed targets:
   aarch64-unknown-linux-gnu
 ```
@@ -284,7 +284,7 @@ warn: auto-installation is deprecated for most `rustup` commands
 warn: scripts relying on this behavior in `rustup` may stop working in the future
 warn: to install the active toolchain, use `rustup install` instead
 warn: see <https://github.com/rust-lang/rustup/issues/4836> for more info
-1.80.0-aarch64-unknown-linux-gnu (overridden by '/root/lab/tc/rust-toolchain.toml')
+1.80.0-aarch64-unknown-linux-gnu (overridden by '/home/learner/lab/tc/rust-toolchain.toml')
 ```
 
 - **`error: toolchain '…' is not installed`** with the `help:` line is what you get with auto-install off.
@@ -306,27 +306,27 @@ With both a directory override (nightly) and a `rust-toolchain.toml` (1.99.0) in
 
 ```console runnable
 $ rustup show active-toolchain
-nightly-aarch64-unknown-linux-gnu (directory override for '/root/lab/pinned')
+nightly-aarch64-unknown-linux-gnu (directory override for '/home/learner/lab/pinned')
 $ RUSTUP_TOOLCHAIN=1.99.0 rustup show active-toolchain
 1.99.0-aarch64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)
 $ rustup override unset
-info: override toolchain for '/root/lab/pinned' removed
+info: override toolchain for '/home/learner/lab/pinned' removed
 $ rustup show active-toolchain
-1.99.0-aarch64-unknown-linux-gnu (overridden by '/root/lab/pinned/rust-toolchain.toml')
+1.99.0-aarch64-unknown-linux-gnu (overridden by '/home/learner/lab/pinned/rust-toolchain.toml')
 ```
 
-The override beats the file, the variable beats the override, and with the override gone the file decides. There is one exception: rustup looks for overrides and files from the current folder upward, and the nearer one wins. With the override on `/root/lab/pinned` and a file in `/root/lab/pinned/inner`:
+The override beats the file, the variable beats the override, and with the override gone the file decides. There is one exception: rustup looks for overrides and files from the current folder upward, and the nearer one wins. With the override on `~/lab/pinned` and a file in `~/lab/pinned/inner`:
 
 ```console runnable
 $ pwd
-/root/lab/pinned/inner
+/home/learner/lab/pinned/inner
 $ rustup show active-toolchain
-1.99.0-aarch64-unknown-linux-gnu (overridden by '/root/lab/pinned/inner/rust-toolchain.toml')
+1.99.0-aarch64-unknown-linux-gnu (overridden by '/home/learner/lab/pinned/inner/rust-toolchain.toml')
 ```
 
 ```quiz
 id: which-wins
-question: "`/root/lab/app` has a directory override for nightly and a `rust-toolchain.toml` that says `channel = \"1.99.0\"`. In that folder you run `RUSTUP_TOOLCHAIN=nightly rustc +1.99.0 --version`. Which compiler runs?"
+question: "`~/lab/app` has a directory override for nightly and a `rust-toolchain.toml` that says `channel = \"1.99.0\"`. In that folder you run `RUSTUP_TOOLCHAIN=nightly rustc +1.99.0 --version`. Which compiler runs?"
 options:
   - text: "1.99.0, because `+1.99.0` on the command line comes first"
     correct: true
@@ -462,7 +462,7 @@ On an Intel or AMD machine the first two start with `x86_64` instead. `rustup ta
 ### WebAssembly
 
 ```sh runnable
-mkdir -p /root/lab/wasm-hello && cd /root/lab/wasm-hello
+mkdir -p /home/learner/lab/wasm-hello && cd /home/learner/lab/wasm-hello
 printf 'fn main() {\n    println!("Hello, world!");\n}\n' > main.rs
 rustc --target wasm32-wasip2 main.rs
 ls -l
@@ -474,8 +474,8 @@ ls -l
 $ rustc --target wasm32-wasip2 main.rs
 $ ls -l
 total 2892
--rw-r--r-- 1 root root      45 Oct 11 12:42 main.rs
--rw-r--r-- 1 root root 2956444 Oct 11 12:42 main.wasm
+-rw-r--r-- 1 learner learner      45 Oct 12 15:41 main.rs
+-rw-r--r-- 1 learner learner 2956444 Oct 12 15:41 main.wasm
 $ file main.wasm
 main.wasm: WebAssembly (wasm) binary module version 0x1000d
 $ wasmtime main.wasm
@@ -582,23 +582,23 @@ It lists only the nightly. `1.99.0` names one exact release, which never changes
 id: pin-a-folder
 title: Pin a folder to nightly
 goal: |
-  Make `/root/lab/pinned` use the `nightly` toolchain with a directory override, so `rustc --version` there prints the nightly's version while the rest of `/root/lab` keeps 1.99.0.
+  Make `~/lab/pinned` use the `nightly` toolchain with a directory override, so `rustc --version` there prints the nightly's version while the rest of `~/lab` keeps 1.99.0.
 hints:
   - "`rustup override set` takes a toolchain name and pins the folder you are in."
   - "`rustup show active-toolchain`, run inside the folder, says why a toolchain is active."
-setup: mkdir -p /root/lab/pinned
+setup: mkdir -p /home/learner/lab/pinned
 checks:
   - name: The folder has a directory override for nightly
-    run: cd /root/lab/pinned && RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain 2>&1
-    match: 'nightly-\S+ \(directory override for ''/root/lab/pinned''\)'
+    run: cd /home/learner/lab/pinned && RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain 2>&1
+    match: 'nightly-\S+ \(directory override for ''/home/learner/lab/pinned''\)'
   - name: rustc there is the nightly
-    run: cd /root/lab/pinned && RUSTUP_AUTO_INSTALL=0 rustc --version 2>&1
+    run: cd /home/learner/lab/pinned && RUSTUP_AUTO_INSTALL=0 rustc --version 2>&1
     match: 'rustc [0-9.]+-nightly .*'
-  - name: /root/lab itself still uses 1.99.0
-    run: cd /root/lab && RUSTUP_AUTO_INSTALL=0 rustc --version 2>&1 | cut -d' ' -f2
+  - name: ~/lab itself still uses 1.99.0
+    run: cd /home/learner/lab && RUSTUP_AUTO_INSTALL=0 rustc --version 2>&1 | cut -d' ' -f2
     expect: 1.99.0
 solution: |
-  cd /root/lab/pinned
+  cd /home/learner/lab/pinned
   rustup override set nightly
   rustup show active-toolchain
   rustc --version
@@ -608,20 +608,20 @@ solution: |
 id: toolchain-file
 title: Pin a folder with rust-toolchain.toml
 goal: |
-  In `/root/lab/tc`, write a `rust-toolchain.toml` that selects the `nightly` toolchain and asks for its `miri` component, so the choice travels with the folder.
+  In `~/lab/tc`, write a `rust-toolchain.toml` that selects the `nightly` toolchain and asks for its `miri` component, so the choice travels with the folder.
 hints:
   - "The file has one table, `[toolchain]`, with a `channel` key and a `components` list."
   - "Write the channel as `nightly`: the sandbox has no toolchain named `stable`, and naming one starts a download."
-setup: mkdir -p /root/lab/tc
+setup: mkdir -p /home/learner/lab/tc
 checks:
   - name: The file asks for the miri component
-    run: python3 -c 'import tomllib; t = tomllib.load(open("/root/lab/tc/rust-toolchain.toml", "rb")); print("miri" in t["toolchain"].get("components", []))' 2>&1 | tail -n 1
+    run: python3 -c 'import tomllib; t = tomllib.load(open("/home/learner/lab/tc/rust-toolchain.toml", "rb")); print("miri" in t["toolchain"].get("components", []))' 2>&1 | tail -n 1
     expect: "True"
   - name: rustup takes the nightly from the file in that folder
-    run: cd /root/lab/tc && RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain 2>&1
-    match: 'nightly-\S+ \(overridden by ''/root/lab/tc/rust-toolchain\.toml''\)'
+    run: cd /home/learner/lab/tc && RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain 2>&1
+    match: 'nightly-\S+ \(overridden by ''/home/learner/lab/tc/rust-toolchain\.toml''\)'
 solution: |
-  cd /root/lab/tc
+  cd /home/learner/lab/tc
   printf '[toolchain]\nchannel = "nightly"\ncomponents = ["miri"]\n' > rust-toolchain.toml
   cat rust-toolchain.toml
   rustup show active-toolchain
@@ -631,20 +631,20 @@ solution: |
 id: wasm-hello
 title: Build for WebAssembly
 goal: |
-  In `/root/lab/wasm-hello`, write `main.rs` that prints `Hello from WebAssembly!`, compile it for the `wasm32-wasip2` target, and run the `main.wasm` it makes with `wasmtime`.
+  In `~/lab/wasm-hello`, write `main.rs` that prints `Hello from WebAssembly!`, compile it for the `wasm32-wasip2` target, and run the `main.wasm` it makes with `wasmtime`.
 hints:
   - "`rustc --target wasm32-wasip2 main.rs` writes `main.wasm`."
   - "`wasmtime main.wasm` runs it."
-setup: mkdir -p /root/lab/wasm-hello
+setup: mkdir -p /home/learner/lab/wasm-hello
 checks:
   - name: main.wasm is WebAssembly
-    run: file -b /root/lab/wasm-hello/main.wasm 2>&1
+    run: file -b /home/learner/lab/wasm-hello/main.wasm 2>&1
     match: 'WebAssembly \(wasm\) binary module.*'
   - name: wasmtime runs it, and it prints Hello from WebAssembly!
-    run: cd /root/lab/wasm-hello && wasmtime main.wasm 2>&1
+    run: cd /home/learner/lab/wasm-hello && wasmtime main.wasm 2>&1
     expect: Hello from WebAssembly!
 solution: |
-  cd /root/lab/wasm-hello
+  cd /home/learner/lab/wasm-hello
   printf 'fn main() {\n    println!("Hello from WebAssembly!");\n}\n' > main.rs
   rustc --target wasm32-wasip2 main.rs
   wasmtime main.wasm
@@ -655,20 +655,20 @@ id: static-binary
 title: A static program with musl
 optional: true
 goal: |
-  In `/root/lab/static`, build a hello world named `hello` for this machine's musl target, so that `file` calls it statically linked and it still prints `Hello, world!`.
+  In `~/lab/static`, build a hello world named `hello` for this machine's musl target, so that `file` calls it statically linked and it still prints `Hello, world!`.
 hints:
   - "`rustup target list --installed` shows the musl target's name; `uname -m` prints this machine's part of it."
   - "`rustc --target <triple> main.rs -o hello` names the output."
-setup: mkdir -p /root/lab/static
+setup: mkdir -p /home/learner/lab/static
 checks:
   - name: hello is statically linked
-    run: file -b /root/lab/static/hello 2>&1
+    run: file -b /home/learner/lab/static/hello 2>&1
     match: '.*statically linked.*'
   - name: It prints Hello, world!
-    run: /root/lab/static/hello 2>&1
+    run: /home/learner/lab/static/hello 2>&1
     expect: Hello, world!
 solution: |
-  cd /root/lab/static
+  cd /home/learner/lab/static
   printf 'fn main() {\n    println!("Hello, world!");\n}\n' > main.rs
   rustc --target "$(uname -m)-unknown-linux-musl" main.rs -o hello
   file hello

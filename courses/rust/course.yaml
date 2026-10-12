@@ -8,13 +8,9 @@ level: Beginner to advanced
 description: >-
   A hands-on course built on the official documentation at doc.rust-lang.org, with the Rust Book
   as its spine. Every lesson explains one idea, shows it with the compiler's real output, then
-  checks code you write yourself, in Neovim with rust-analyzer in a private sandbox. Each module
+  checks code you write yourself, in VS Code with rust-analyzer in a private sandbox. Each module
   ends with an exam: a timed theory part and a practical part graded in the sandbox.
 sandbox: { profile: linux, addons: [rust], nodes: 1 }
-sandboxNotes: >-
-  Tasks run in a Rust sandbox on your machine: Rust 1.99.0, the crates the course uses, and
-  Neovim in the Editor tab. Nothing you build there touches your own machine's toolchain, and a
-  reset wipes your projects.
 resources:
   - title: "The Rust Programming Language"
     url: https://doc.rust-lang.org/book/
@@ -81,7 +77,7 @@ modules:
   - id: getting-started
     part: "Getting started"
     title: "Getting started"
-    outcome: "Install and manage Rust toolchains, build and run programs with Cargo, read the compiler's messages, and work in Neovim with rust-analyzer."
+    outcome: "Install and manage Rust toolchains, build and run programs with Cargo, read the compiler's messages, and work in VS Code with rust-analyzer."
     lessons:
       - id: what-rust-is
         title: "What Rust is"
@@ -93,8 +89,8 @@ modules:
         title: "Hello, Cargo!"
         objective: "Create a package with `cargo new`, read `Cargo.toml`, `Cargo.lock`, `src/main.rs` and `target/` file by file, and use `build`, `run`, `check`, `clean` and `--release`."
       - id: the-editor
-        title: "Neovim and rust-analyzer"
-        objective: "Use Neovim with rust-analyzer in the sandbox: modes and moving around, the file explorer and the picker, diagnostics, code actions, hover, go to definition, rename, inlay hints and format on save."
+        title: "VS Code and rust-analyzer"
+        objective: "Use VS Code with rust-analyzer in the sandbox: the Explorer, Quick Open and the Command Palette, diagnostics and the Problems panel, hovers and inlay hints, go to definition, references, rename, completion, quick fixes, the Run and Debug lenses, and format on save."
       - id: reading-compiler-errors
         title: "Reading compiler errors"
         objective: "Read a diagnostic part by part (code, spans, labels, notes, help), look a code up with `rustc --explain`, and fix five common errors from the message alone."
@@ -784,7 +780,7 @@ modules:
         objective: "Write doc comments with sections, examples and intra-doc links, crate-level docs and re-exports, and fix rustdoc's lints."
       - id: debugging
         title: "Debugging"
-        objective: "Debug with rust-gdb, in the terminal and through Neovim's `:Termdebug`, and with rust-lldb: breakpoints, stepping, inspecting variables and backtraces."
+        objective: "Debug with rust-gdb and rust-lldb in the terminal, and with CodeLLDB in VS Code: breakpoints, stepping, inspecting variables and backtraces."
       - id: logging-and-tracing
         title: "Logging and tracing"
         objective: "Instrument code with the `log` facade and with `tracing` spans, events and subscribers."

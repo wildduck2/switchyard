@@ -1,6 +1,6 @@
-# the compound-types lesson's programs, one package each in /root/lab/compound
+# the compound-types lesson's programs, one package each in /home/learner/lab/compound
 @include mk.sh
-mk /root/lab/compound/point <<'RS'
+mk /home/learner/lab/compound/point <<'RS'
 fn main() {
     let point = (3, -4, 12);
     println!("x = {}", point.1);
@@ -8,13 +8,13 @@ fn main() {
     println!("z = {}", point.3);
 }
 RS
-mk /root/lab/compound/week <<'RS'
+mk /home/learner/lab/compound/week <<'RS'
 fn main() {
     let days: [&str; 5] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     println!("{} days, from {} to {}", days.len(), days[0], days[6]);
 }
 RS
-mk /root/lab/compound/pick <<'RS'
+mk /home/learner/lab/compound/pick <<'RS'
 use std::io;
 
 fn main() {

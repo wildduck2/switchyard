@@ -472,18 +472,18 @@ questions:
     explain: "With primitive types, a compound assignment evaluates its right side first, like `=`. With other types, `+=` is a method call, and the left side runs first."
 
 practical:
-  intro: Starting resets the sandbox, which empties `/root/lab`. The checks build your packages without a network, as the lessons' checks did.
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
   tasks:
     - id: p-volume
       title: A level that stops at the top
       goal: |
-        `/root/lab/exam_volume` raises a volume level, a `u8`, by four steps. In a debug build it panics on the third step. Make the level stop at 255 instead, so that `cargo run` prints `level 100`, `level 200`, `level 255` and `level 255`, one per line, with no warnings.
+        `~/lab/exam_volume` raises a volume level, a `u8`, by four steps. In a debug build it panics on the third step. Make the level stop at 255 instead, so that `cargo run` prints `level 100`, `level 200`, `level 255` and `level 255`, one per line, with no warnings.
       hints:
         - "The integer types have a method for each way to handle overflow: `wrapping_`, `checked_`, `saturating_` and `overflowing_`."
-      folder: /root/lab/exam_volume
+      folder: /home/learner/lab/exam_volume
       setup: |
         @include shared/mk.sh
-        mk /root/lab/exam_volume <<'RS'
+        mk /home/learner/lab/exam_volume <<'RS'
         fn main() {
             // the volume goes up by each step, and must stop at the top
             let steps: [u8; 4] = [100, 100, 100, 50];
@@ -496,7 +496,7 @@ practical:
         RS
       checks:
         - name: cargo run prints the levels, stopping at 255
-          run: sy-run /root/lab/exam_volume
+          run: sy-run /home/learner/lab/exam_volume
           expect: |-
             level 100
             level 200
@@ -505,23 +505,23 @@ practical:
         - name: The build has no warnings
           run: |
             @include shared/warns.sh
-            warns /root/lab/exam_volume
+            warns /home/learner/lab/exam_volume
           expect: no warnings
       solution: |
-        cd /root/lab/exam_volume
+        cd /home/learner/lab/exam_volume
         sed -i 's/level += step;/level = level.saturating_add(step);/' src/main.rs
         cargo run
 
     - id: p-average
       title: A program that does not build
       goal: |
-        `/root/lab/exam_average` should print how many readings there are, their average, and `high` when the average is above 5 or `low` when it is not. It does not build. Fix it so that it prints `5 readings, average 7, high`, with no warnings, leaving the `readings` line as it is.
+        `~/lab/exam_average` should print how many readings there are, their average, and `high` when the average is above 5 or `low` when it is not. It does not build. Fix it so that it prints `5 readings, average 7, high`, with no warnings, leaving the `readings` line as it is.
       hints:
         - Fix the first error, build again, and repeat; some errors appear only once the ones before them are fixed.
-      folder: /root/lab/exam_average
+      folder: /home/learner/lab/exam_average
       setup: |
         @include shared/mk.sh
-        mk /root/lab/exam_average <<'RS'
+        mk /home/learner/lab/exam_average <<'RS'
         fn main() {
             let readings: [u32; 5] = [12, 7, 9, 4, 3];
             let total = 0;
@@ -536,30 +536,30 @@ practical:
         RS
       checks:
         - name: cargo run prints 5 readings, average 7, high
-          run: sy-run /root/lab/exam_average
+          run: sy-run /home/learner/lab/exam_average
           expect: 5 readings, average 7, high
         - name: With readings 1 to 5, it prints average 3, low
           run: |
-            [ -e /root/lab/exam_average/Cargo.toml ] || { echo "There is no Cargo.toml in /root/lab/exam_average"; exit 0; }
+            [ -e /home/learner/lab/exam_average/Cargo.toml ] || { echo "There is no Cargo.toml in /home/learner/lab/exam_average"; exit 0; }
             d=/var/cache/sy-grade/exam-average
-            mkdir -p $d && rm -rf $d/src && cp -r /root/lab/exam_average/Cargo.toml /root/lab/exam_average/src $d/
+            mkdir -p $d && rm -rf $d/src && cp -r /home/learner/lab/exam_average/Cargo.toml /home/learner/lab/exam_average/src $d/
             sed -i 's/\[12, 7, 9, 4, 3\]/[1, 2, 3, 4, 5]/' $d/src/main.rs
             sy-run $d
           expect: 5 readings, average 3, low
         - name: The build has no warnings
           run: |
             @include shared/warns.sh
-            warns /root/lab/exam_average
+            warns /home/learner/lab/exam_average
           expect: no warnings
       solution: |
-        cd /root/lab/exam_average
+        cd /home/learner/lab/exam_average
         sed -i 's/let total = 0;/let mut total = 0;/; s/total \/ count;/total \/ count as u32;/; s/{ "high" };/{ "high" } else { "low" };/' src/main.rs
         cargo run
 
     - id: p-digits
       title: Digit sums
       goal: |
-        `/root/lab/exam_digits` is a library with two functions to write, in `src/lib.rs`:
+        `~/lab/exam_digits` is a library with two functions to write, in `src/lib.rs`:
 
         - `digit_sum(n)` adds up the decimal digits of `n`: `digit_sum(1234)` is 10, and `digit_sum(0)` is 0.
         - `digital_root(n)` takes the digit sum again and again until one digit is left: `digital_root(1234)` is 1, since 1234 gives 10 and 10 gives 1. `digital_root(0)` is 0.
@@ -568,12 +568,12 @@ practical:
       hints:
         - "`n % 10` is the last digit of `n`, and `n / 10` is `n` without it."
         - "A parameter is immutable unless declared `mut`; shadow it with `let mut n = n;`."
-      folder: /root/lab/exam_digits
+      folder: /home/learner/lab/exam_digits
       setup: |
         @include shared/lib.sh
-        if [ ! -e /root/lab/exam_digits/src/lib.rs ]; then
-          lib /root/lab/exam_digits
-          cat > /root/lab/exam_digits/src/lib.rs <<'RS'
+        if [ ! -e /home/learner/lab/exam_digits/src/lib.rs ]; then
+          lib /home/learner/lab/exam_digits
+          cat > /home/learner/lab/exam_digits/src/lib.rs <<'RS'
         /// The sum of the decimal digits of `n`: `digit_sum(1234)` is 10.
         pub fn digit_sum(n: u64) -> u64 {
             todo!("add up the digits of {n}")
@@ -588,7 +588,7 @@ practical:
       checks:
         - name: digit_sum adds up the digits
           run: |
-            sy-test /root/lab/exam_digits <<'RS'
+            sy-test /home/learner/lab/exam_digits <<'RS'
             use exam_digits::digit_sum;
             #[test]
             fn sums() { assert_eq!(digit_sum(0), 0); assert_eq!(digit_sum(7), 7); assert_eq!(digit_sum(1234), 10); assert_eq!(digit_sum(1000), 1); assert_eq!(digit_sum(u64::MAX), 87); }
@@ -596,7 +596,7 @@ practical:
           expect: ok
         - name: digital_root reduces to one digit
           run: |
-            sy-test /root/lab/exam_digits <<'RS'
+            sy-test /home/learner/lab/exam_digits <<'RS'
             use exam_digits::digital_root;
             #[test]
             fn roots() { assert_eq!(digital_root(0), 0); assert_eq!(digital_root(9), 9); assert_eq!(digital_root(1234), 1); assert_eq!(digital_root(99_999), 9); assert_eq!(digital_root(u64::MAX), 6); }
@@ -605,10 +605,10 @@ practical:
         - name: The library builds with no warnings
           run: |
             @include shared/warns.sh
-            warns /root/lab/exam_digits
+            warns /home/learner/lab/exam_digits
           expect: no warnings
       solution: |
-        cd /root/lab/exam_digits
+        cd /home/learner/lab/exam_digits
         cat > src/lib.rs <<'RS'
         /// The sum of the decimal digits of `n`: `digit_sum(1234)` is 10.
         pub fn digit_sum(n: u64) -> u64 {

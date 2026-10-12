@@ -120,6 +120,8 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 755`)
   for (const name of ["usr/local/lib/sandbox/sandbox-editor.cjs", "etc/profile.d/switchyard.sh", "etc/switchyard/motd", "root/.bashrc"])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 644`)
+  // the learner's terminal opens on one line, the system's name, as a login on Ubuntu starts with it
+  expect(new TextDecoder().decode(file("etc/switchyard/motd")?.content)).toBe("Ubuntu 26.04 LTS\n")
   const json = (name: string) => JSON.parse(new TextDecoder().decode(file(name)?.content ?? new Uint8Array()))
   const settings = json("usr/local/share/sandbox/vscode/linux.json")
   expect(settings).toMatchObject({
@@ -137,12 +139,13 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   // the font VS Code draws code in on each system, the Mac's Menlo first, then Windows' and Linux's,
   // and JetBrains Mono with its ligatures where the browser has none of them, which the editor's
   // gate serves from Ubuntu's package; the terminal's is the editor's. VS Code's own weight and
-  // line height, at the size it gives Linux: in a browser on a Mac it would take the Mac's 12
+  // line height, at 16 px, the size the owner reads code at: VS Code gives Linux 14, and a
+  // browser on a Mac the Mac's 12
   expect(settings).toMatchObject({
     "editor.fontFamily": "Menlo, Monaco, Consolas, 'Droid Sans Mono', 'JetBrains Mono', 'Courier New', monospace",
     "editor.fontLigatures": true,
-    "editor.fontSize": 14,
-    "terminal.integrated.fontSize": 14,
+    "editor.fontSize": 16,
+    "terminal.integrated.fontSize": 16,
   })
   for (const k of ["editor.fontWeight", "editor.lineHeight", "terminal.integrated.fontFamily", "terminal.integrated.lineHeight"])
     expect(Object.keys(settings)).not.toContain(k)
@@ -193,6 +196,9 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
   expect(d.addon.install).toContain("/0.18.0/file/docker.docker-0.18.0@linux-$a.vsix")
   expect(d.addon.remove).toContain("packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
   expect(d.addon.remove).toContain("vsix remove docker.docker")
+  // the learner's client settings go with root's, and the group docker stays: it is the base's
+  expect(d.addon.remove).toContain(" /root/.docker /home/learner/.docker")
+  expect(d.addon.remove).not.toContain("groupdel")
   expect(d.addon.reset).toContain("docker image prune -f")
   expect(d.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
     "etc/docker/daemon.default.json 644",
@@ -252,22 +258,29 @@ it("gives the linux base the Rust add-on in place of the rust profile: the pinne
   if (!r) throw new Error("the rust add-on is missing")
   expect(r.addon.title).toBe("Rust")
   expect(r.addon.memory).toBe(2560)
-  expect(r.addon.ready).toEqual({ run: "rustc --version | cut -d' ' -f2", timeout: 120 })
+  expect(r.addon.ready).toEqual({ run: "runuser -u learner -- rustc --version | cut -d' ' -f2", timeout: 120 })
   expect(r.addon.install).toContain("rustup/archive/1.29.1/")
-  expect(r.addon.install).toContain("--default-toolchain 1.99.0")
+  // the learner's: rustup with no toolchain, then each toolchain installed as the learner
+  expect(r.addon.install).toContain("--default-toolchain none")
+  expect(r.addon.install).toContain("toolchain install --no-self-update 1.99.0")
   expect(r.addon.install).toContain("toolchain install --no-self-update nightly-2026-10-11")
   expect(r.addon.install).toContain("if stash restore $keep; then")
+  // a stash of root's Rust, from before the learner, seeds the first install, so nothing downloads again
+  expect(r.addon.install).toContain("stash seed 's,^root/,home/learner/,'")
   expect(r.addon.install).toContain("stash save $keep")
+  expect(r.addon.install).toContain("install -d -o learner -g learner /var/cache/sy-grade")
   expect(r.addon.install).not.toMatch(/nvim|neovim/i)
-  expect(r.addon.remove).toContain("rm -rf /root/.rustup /root/.cargo /root/.cache/miri")
+  expect(r.addon.install).not.toContain("/root/")
+  expect(r.addon.remove).toContain("rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/.cache/miri")
+  expect(r.addon.reset).not.toContain("/root/")
   expect(r.addon.reset).toContain("rustup override unset --path")
   expect(r.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
     "etc/profile.d/rust.sh 644",
+    "home/learner/.gdbinit 644",
+    "home/learner/.lldbinit 644",
     "opt/sy-crates/Cargo.lock 644",
     "opt/sy-crates/Cargo.toml 644",
     "opt/sy-crates/src/lib.rs 644",
-    "root/.gdbinit 644",
-    "root/.lldbinit 644",
     "usr/local/bin/sy-build 755",
     "usr/local/bin/sy-lint 755",
     "usr/local/bin/sy-run 755",
@@ -293,7 +306,7 @@ it("gives the linux base the Rust add-on in place of the rust profile: the pinne
   expect(vsix).toContain('if [ -f "$1" ]; then f=$1; else f=$(/usr/local/lib/sandbox/get "$@"); fi')
   const settings = r.files.find((f) => f.name === "usr/local/share/sandbox/vscode/rust.json")
   expect(JSON.parse(new TextDecoder().decode(settings?.content ?? new Uint8Array()))).toEqual({
-    "rust-analyzer.server.path": "/root/.cargo/bin/rust-analyzer",
+    "rust-analyzer.server.path": "/home/learner/.cargo/bin/rust-analyzer",
     "rust-analyzer.check.command": "clippy",
     "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
     "[toml]": { "editor.defaultFormatter": "tamasfe.even-better-toml" },

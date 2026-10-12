@@ -52,7 +52,7 @@ Cargo is versioned with Rust: cargo 1.99.0 comes with rustc 1.99.0, and the prox
 ## A new package
 
 ```sh runnable
-cd /root/lab
+cd /home/learner/lab
 cargo new hello_cargo
 cd hello_cargo
 ```
@@ -149,19 +149,19 @@ Options:
       --config <KEY=VALUE|PATH>  Override a configuration value
 ```
 
-`<PATH>` can be a path, not just a name: `cargo new /root/lab/x` works from anywhere. `--bin` is the default, `--name` names the package something other than its folder, and `-q` silences the `Creating` line.
+`<PATH>` can be a path, not just a name: `cargo new ~/lab/x` works from anywhere. `--bin` is the default, `--name` names the package something other than its folder, and `-q` silences the `Creating` line.
 
 ## Build and run
 
 ```console runnable
 $ cargo build
-   Compiling hello_cargo v0.1.0 (/root/lab/hello_cargo)
+   Compiling hello_cargo v0.1.0 (/home/learner/lab/hello_cargo)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.33s
 $ ./target/debug/hello_cargo
 Hello, world!
 ```
 
-- **`Compiling hello_cargo v0.1.0 (/root/lab/hello_cargo)`**: one line per package Cargo compiles, with its version and where its code is.
+- **`Compiling hello_cargo v0.1.0 (/home/learner/lab/hello_cargo)`**: one line per package Cargo compiles, with its version and where its code is.
 - **`Finished`** ends every successful build. **`dev` profile** is the settings Cargo builds with by default; a **profile** sets the optimization level, debug information and more. **`[unoptimized + debuginfo]`** sums it up: no optimizations, so it compiles fast, and debugging information included.
 - The program lands in **`target/debug/`**, named after the package.
 
@@ -201,14 +201,14 @@ $ ls target/debug/deps
 hello_cargo-397a88a496bb12e0
 hello_cargo-397a88a496bb12e0.d
 $ ls -li target/debug/hello_cargo target/debug/deps/hello_cargo-397a88a496bb12e0
-516643 -rwxr-xr-x 2 root root 4630176 Oct 11 13:44 target/debug/deps/hello_cargo-397a88a496bb12e0
-516643 -rwxr-xr-x 2 root root 4630176 Oct 11 13:44 target/debug/hello_cargo
+19466 -rwxr-xr-x 2 learner learner 4630392 Oct 12 15:41 target/debug/deps/hello_cargo-397a88a496bb12e0
+19466 -rwxr-xr-x 2 learner learner 4630392 Oct 12 15:41 target/debug/hello_cargo
 $ cat target/debug/hello_cargo.d
-/root/lab/hello_cargo/target/debug/hello_cargo: /root/lab/hello_cargo/src/main.rs
+/home/learner/lab/hello_cargo/target/debug/hello_cargo: /home/learner/lab/hello_cargo/src/main.rs
 ```
 
 - rustc writes the program into `deps/` as **`hello_cargo-397a88a496bb12e0`**. The hash comes from the package's name and version, the compiler, the profile and other settings, so two builds that differ in any of them never overwrite each other.
-- **`ls -li`** shows the same inode number, 516643, for both names, and a link count of **2**: `target/debug/hello_cargo` is a **hard link**, a second name for the very same file, so the program sits where you expect without being copied.
+- **`ls -li`** shows the same inode number, 19466, for both names, and a link count of **2**: `target/debug/hello_cargo` is a **hard link**, a second name for the very same file, so the program sits where you expect without being copied.
 - **`hello_cargo.d`** is in the format of a Makefile rule: the program, a colon, and the files it depends on. Here that is just `src/main.rs`.
 
 ### cargo run
@@ -220,7 +220,7 @@ $ cargo run
 Hello, world!
 $ touch src/main.rs
 $ cargo run
-   Compiling hello_cargo v0.1.0 (/root/lab/hello_cargo)
+   Compiling hello_cargo v0.1.0 (/home/learner/lab/hello_cargo)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running `target/debug/hello_cargo`
 Hello, world!
@@ -243,7 +243,7 @@ The program ignores them for now; [[project-minigrep]] reads them.
 
 ```console runnable
 $ cargo check
-    Checking hello_cargo v0.1.0 (/root/lab/hello_cargo)
+    Checking hello_cargo v0.1.0 (/home/learner/lab/hello_cargo)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
 ```
 
@@ -253,17 +253,17 @@ $ cargo check
 
 ```console runnable
 $ cargo build --release
-   Compiling hello_cargo v0.1.0 (/root/lab/hello_cargo)
-    Finished `release` profile [optimized] target(s) in 0.11s
+   Compiling hello_cargo v0.1.0 (/home/learner/lab/hello_cargo)
+    Finished `release` profile [optimized] target(s) in 0.04s
 $ ls -l target/debug/hello_cargo target/release/hello_cargo
--rwxr-xr-x 2 root root 4630176 Oct 11 12:42 target/debug/hello_cargo
--rwxr-xr-x 2 root root  468888 Oct 11 12:42 target/release/hello_cargo
+-rwxr-xr-x 2 learner learner 4630392 Oct 12 15:41 target/debug/hello_cargo
+-rwxr-xr-x 2 learner learner  469032 Oct 12 15:41 target/release/hello_cargo
 $ file -b target/release/hello_cargo
-ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=6def3fb1fce7f97c5fe4a9d81618bf471ca4796b, for GNU/Linux 3.7.0, not stripped
+ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=3b5417c9b33f6f4cdf13da361758354d26937e75, for GNU/Linux 3.7.0, not stripped
 ```
 
 - **`--release`** uses the **release** profile, **`[optimized]`**, and writes to `target/release/`.
-- The release program is 468,888 bytes, a tenth of the debug one: `file` no longer says `with debug_info`. Cargo leaves out debugging information in release builds, the standard library's included, and keeps the symbol names (`not stripped`).
+- The release program is 469,032 bytes, a tenth of the debug one: `file` no longer says `with debug_info`. Cargo leaves out debugging information in release builds, the standard library's included, and keeps the symbol names (`not stripped`).
 - The Book on why there are two: "one for development, when you want to rebuild quickly and often, and another for building the final program you'll give to a user that won't be rebuilt repeatedly and that will run as fast as possible." Measure speed with release builds only.
 
 ```console runnable
@@ -316,8 +316,8 @@ Lesson 6 adds a dependency and the file grows. Commit `Cargo.lock` with a progra
 
 ```console runnable
 $ cargo build -v
-   Compiling hello_cargo v0.1.0 (/root/lab/hello_cargo)
-     Running `/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/rustc --crate-name hello_cargo --edition=2024 src/main.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type bin --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=dcdfc23eefd004fa -C extra-filename=-397a88a496bb12e0 --out-dir /root/lab/hello_cargo/target/debug/deps -C incremental=/root/lab/hello_cargo/target/debug/incremental -L dependency=/root/lab/hello_cargo/target/debug/deps`
+   Compiling hello_cargo v0.1.0 (/home/learner/lab/hello_cargo)
+     Running `/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/rustc --crate-name hello_cargo --edition=2024 src/main.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type bin --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=dcdfc23eefd004fa -C extra-filename=-397a88a496bb12e0 --out-dir /home/learner/lab/hello_cargo/target/debug/deps -C incremental=/home/learner/lab/hello_cargo/target/debug/incremental -L dependency=/home/learner/lab/hello_cargo/target/debug/deps`
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s
 ```
 
@@ -351,12 +351,12 @@ NAME
 ```console runnable
 $ cargo new hello_cargo
     Creating binary (application) `hello_cargo` package
-error: destination `/root/lab/hello_cargo` already exists
+error: destination `/home/learner/lab/hello_cargo` already exists
 
 Use `cargo init` to initialize the directory
 ```
 
-The exit code is 101. **`cargo init`** makes a package in the folder you are in, around whatever is there. In `/root/lab/old_dir`, holding lesson 1's `main.rs` and nothing else:
+The exit code is 101. **`cargo init`** makes a package in the folder you are in, around whatever is there. In `~/lab/old_dir`, holding lesson 1's `main.rs` and nothing else:
 
 ```console runnable
 $ cargo init
@@ -374,7 +374,7 @@ edition = "2024"
 name = "old_dir"
 path = "main.rs"
 $ cargo run
-   Compiling old_dir v0.1.0 (/root/lab/old_dir)
+   Compiling old_dir v0.1.0 (/home/learner/lab/old_dir)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
      Running `target/debug/old_dir`
 Hello, world!
@@ -383,7 +383,7 @@ Hello, world!
 - The package is named after the folder, **`old_dir`**.
 - **`[[bin]]`** is a **target** section, an array of tables again since a package can have several programs. `cargo init` found `main.rs` outside `src/`, so it wrote down where the program's code is, **`path = "main.rs"`**, instead of moving it.
 
-The Book's way is different: "Move the project code into the src directory and create an appropriate Cargo.toml file. One easy way to get that Cargo.toml file is to run cargo init." In `/root/lab/old_dir2`, with the file moved to `src/main.rs` first:
+The Book's way is different: "Move the project code into the src directory and create an appropriate Cargo.toml file. One easy way to get that Cargo.toml file is to run cargo init." In `~/lab/old_dir2`, with the file moved to `src/main.rs` first:
 
 ```console runnable
 $ cargo init
@@ -453,12 +453,12 @@ placeholder: cargo …
 ```
 
 ```mistakes Common mistakes
-- **Running Cargo outside the package.** `cargo build` in `/root/lab` says error: could not find `Cargo.toml` in `/root/lab` or any parent directory. Cargo looks in the current folder and every folder above it; `cd` into the package.
+- **Running Cargo outside the package.** `cargo build` in `~/lab` says error: could not find `Cargo.toml` in `/home/learner/lab` or any parent directory. Cargo looks in the current folder and every folder above it; `cd` into the package.
 - **Running `./target/debug/hello_cargo` after editing without building.** The old program runs. `cargo run` builds first.
 - **Measuring speed with a debug build.** The dev profile does not optimize at all. Use `--release` for anything you time.
 - **Putting `+nightly` or Cargo's options after `--`.** Everything after `--` goes to your program; `cargo run --release -- a b` is the order.
 - **Committing `target/`.** It is generated, large and machine-specific; `cargo new`'s `.gitignore` keeps it out.
-- **Making a package inside another package's folder by mistake.** `cargo new` in `/root/lab/hello_cargo` makes a package inside it; work in `/root/lab`.
+- **Making a package inside another package's folder by mistake.** `cargo new` in `~/lab/hello_cargo` makes a package inside it; work in `~/lab`.
 ```
 
 ## Practice
@@ -467,22 +467,22 @@ placeholder: cargo …
 id: cargo-new
 title: Create a package
 goal: |
-  In `/root/lab`, create a program package named `hello_cargo` with Cargo, and build it.
+  In `~/lab`, create a program package named `hello_cargo` with Cargo, and build it.
 hints:
   - "`cargo new` takes the folder's name and makes the folder."
   - "`cargo run` builds and runs it."
 checks:
-  - name: /root/lab/hello_cargo is a package named hello_cargo
-    run: python3 -c 'import tomllib; print(tomllib.load(open("/root/lab/hello_cargo/Cargo.toml", "rb"))["package"]["name"])' 2>&1 | tail -n 1
+  - name: ~/lab/hello_cargo is a package named hello_cargo
+    run: python3 -c 'import tomllib; print(tomllib.load(open("/home/learner/lab/hello_cargo/Cargo.toml", "rb"))["package"]["name"])' 2>&1 | tail -n 1
     expect: hello_cargo
   - name: It is a Git repository
-    run: test -d /root/lab/hello_cargo/.git && echo git
+    run: test -d /home/learner/lab/hello_cargo/.git && echo git
     expect: git
   - name: It builds and prints Hello, world!
-    run: sy-run /root/lab/hello_cargo
+    run: sy-run /home/learner/lab/hello_cargo
     expect: Hello, world!
 solution: |
-  cd /root/lab
+  cd /home/learner/lab
   cargo new hello_cargo
   cd hello_cargo
   cargo run
@@ -492,17 +492,17 @@ solution: |
 id: hello-cargo-edit
 title: Hello, Cargo!
 goal: |
-  Change `/root/lab/hello_cargo` so that it prints `Hello, Cargo!`, and run it with Cargo.
+  Change `~/lab/hello_cargo` so that it prints `Hello, Cargo!`, and run it with Cargo.
 hints:
-  - "The text is in `src/main.rs`. `nano src/main.rs` is a simple editor: Ctrl-O saves, Ctrl-X quits. The next lesson's Neovim works too."
+  - "The text is in `src/main.rs`. `nano src/main.rs` is a simple editor: Ctrl-O saves, Ctrl-X quits. The next lesson's VS Code works too."
   - "`cargo run` rebuilds after the change."
-setup: "[ -d /root/lab/hello_cargo ] || cargo new -q /root/lab/hello_cargo"
+setup: "[ -d /home/learner/lab/hello_cargo ] || cargo new -q /home/learner/lab/hello_cargo"
 checks:
   - name: The package prints Hello, Cargo!
-    run: sy-run /root/lab/hello_cargo
+    run: sy-run /home/learner/lab/hello_cargo
     expect: Hello, Cargo!
 solution: |
-  cd /root/lab/hello_cargo
+  cd /home/learner/lab/hello_cargo
   sed -i 's/Hello, world!/Hello, Cargo!/' src/main.rs
   cargo run
 ```
@@ -511,24 +511,24 @@ solution: |
 id: release-build
 title: An up-to-date release build
 goal: |
-  Build `/root/lab/hello_cargo` with the release profile, so `target/release/hello_cargo` exists and prints the same as the code does now.
+  Build `~/lab/hello_cargo` with the release profile, so `target/release/hello_cargo` exists and prints the same as the code does now.
 hints:
   - "`cargo build --release` writes to `target/release/`."
   - "A release build made before your last edit prints the old text: build again."
-setup: "[ -d /root/lab/hello_cargo ] || cargo new -q /root/lab/hello_cargo"
+setup: "[ -d /home/learner/lab/hello_cargo ] || cargo new -q /home/learner/lab/hello_cargo"
 checks:
   - name: The release program prints what the code says now
     run: |
-      cd /root/lab/hello_cargo 2>/dev/null || exit 0
+      cd /home/learner/lab/hello_cargo 2>/dev/null || exit 0
       now=$(sy-run .) || { echo "the package does not build: $now"; exit 0; }
       rel=$(./target/release/hello_cargo 2>&1) || { echo "no release program in target/release"; exit 0; }
       [ "$rel" = "$now" ] && echo "up to date" || echo "the release program prints: $rel"
     expect: up to date
   - name: It was built without debug information
-    run: file -b /root/lab/hello_cargo/target/release/hello_cargo 2>&1 | grep -c with.debug_info
+    run: file -b /home/learner/lab/hello_cargo/target/release/hello_cargo 2>&1 | grep -c with.debug_info
     expect: "0"
 solution: |
-  cd /root/lab/hello_cargo
+  cd /home/learner/lab/hello_cargo
   cargo build --release
   ./target/release/hello_cargo
 ```
@@ -537,25 +537,25 @@ solution: |
 id: init-the-books-way
 title: A package from lesson 1's code
 goal: |
-  `/root/lab/old_hello` holds a lone `main.rs`. Make the folder a Cargo package the Book's way: the code in `src/main.rs`, and a `Cargo.toml` without a `[[bin]]` section.
+  `~/lab/old_hello` holds a lone `main.rs`. Make the folder a Cargo package the Book's way: the code in `src/main.rs`, and a `Cargo.toml` without a `[[bin]]` section.
 hints:
   - "Move the file into a new `src` folder first: `mkdir src && mv main.rs src/`."
   - "Then `cargo init`, in the folder."
 setup: |
-  mkdir -p /root/lab/old_hello
-  [ -e /root/lab/old_hello/main.rs ] || [ -e /root/lab/old_hello/src ] || printf 'fn main() {\n    println!("Hello, world!");\n}\n' > /root/lab/old_hello/main.rs
+  mkdir -p /home/learner/lab/old_hello
+  [ -e /home/learner/lab/old_hello/main.rs ] || [ -e /home/learner/lab/old_hello/src ] || printf 'fn main() {\n    println!("Hello, world!");\n}\n' > /home/learner/lab/old_hello/main.rs
 checks:
   - name: The code is in src/main.rs, and nowhere else
-    run: test -f /root/lab/old_hello/src/main.rs && ! test -e /root/lab/old_hello/main.rs && echo moved
+    run: test -f /home/learner/lab/old_hello/src/main.rs && ! test -e /home/learner/lab/old_hello/main.rs && echo moved
     expect: moved
   - name: Cargo.toml names the package old_hello and has no `[[bin]]` section
-    run: python3 -c 'import tomllib; t = tomllib.load(open("/root/lab/old_hello/Cargo.toml", "rb")); print(t["package"]["name"], "bin" in t)' 2>&1 | tail -n 1
+    run: python3 -c 'import tomllib; t = tomllib.load(open("/home/learner/lab/old_hello/Cargo.toml", "rb")); print(t["package"]["name"], "bin" in t)' 2>&1 | tail -n 1
     expect: old_hello False
   - name: It builds and prints Hello, world!
-    run: sy-run /root/lab/old_hello
+    run: sy-run /home/learner/lab/old_hello
     expect: Hello, world!
 solution: |
-  cd /root/lab/old_hello
+  cd /home/learner/lab/old_hello
   mkdir -p src
   mv main.rs src/
   cargo init

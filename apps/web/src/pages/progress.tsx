@@ -1,4 +1,4 @@
-import { ArrowRightIcon, DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { useScrollable } from "@/lib/use-scrollable"
@@ -7,7 +7,7 @@ import { courses, examKey, lessonKey } from "@/content"
 import { bestAttempt, progress, useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
-import { ProgressRing, useCourseProgress } from "@/blocks/status"
+import { useCourseProgress } from "@/blocks/status"
 
 function CourseStats({ course }: { course: Course }) {
   const p = useCourseProgress(course)
@@ -44,16 +44,11 @@ function CourseStats({ course }: { course: Course }) {
   const scroll = useScrollable<HTMLDivElement>("Progress by module", rows)
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-5">
-      <div className="flex items-center gap-4">
-        <ProgressRing value={p.ready ? p.done / p.ready : 0} size={56} stroke={5}>
-          {p.ready ? Math.round((p.done / p.ready) * 100) : 0}%
-        </ProgressRing>
-        <div>
-          <h2 className="font-semibold">{course.title}</h2>
-          <p className="text-sm text-muted-foreground">
-            {p.done} of {p.ready} lessons done
-          </p>
-        </div>
+      <div>
+        <h2 className="font-semibold">{course.title}</h2>
+        <p className="text-sm text-muted-foreground">
+          {p.done} of {p.ready} lessons done
+        </p>
       </div>
       <div
         {...scroll}
@@ -110,18 +105,11 @@ export function ProgressPage() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Progress</h1>
-        <p className="text-muted-foreground">Saved in this browser. Export it to move to another machine.</p>
+        <p className="text-muted-foreground">Saved in this browser.</p>
       </header>
       {courses.map((c) => (
         <CourseStats key={c.id} course={c} />
       ))}
-      <a href="#/review" className="group flex items-center justify-between gap-4 rounded-xl border px-5 py-4 transition-colors hover:bg-muted/40">
-        <span className="flex flex-col">
-          <span className="font-medium">Review missed questions</span>
-          <span className="text-sm text-muted-foreground">Try again the questions you got wrong in lessons and exams.</span>
-        </span>
-        <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-      </a>
       <section className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"

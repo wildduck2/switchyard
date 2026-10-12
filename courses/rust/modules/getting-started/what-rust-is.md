@@ -46,10 +46,10 @@ The rest of this lesson makes that concrete: one program built with nothing but 
 
 ## Hello, world with rustc alone
 
-Every lesson in this course works in `/root/lab`, a folder the sandbox empties when you reset it. Make a folder for the program and write the Book's Listing 1-1 into `main.rs`:
+Every lesson in this course works in `~/lab`, a folder the sandbox empties when you reset it. Make a folder for the program and write the Book's Listing 1-1 into `main.rs`:
 
 ```sh runnable
-mkdir -p /root/lab/hello && cd /root/lab/hello
+mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
 cat > main.rs <<'EOF'
 fn main() {
     println!("Hello, world!");
@@ -71,14 +71,14 @@ Rust files end in `.rs`, and a name of several words is joined with underscores:
 $ rustc main.rs
 $ ls -l
 total 4508
--rwxr-xr-x 1 root root 4621248 Oct 11 12:41 main
--rw-r--r-- 1 root root      45 Oct 11 12:41 main.rs
+-rwxr-xr-x 1 learner learner 4621400 Oct 12 15:41 main
+-rw-r--r-- 1 learner learner      45 Oct 12 15:41 main.rs
 $ ./main
 Hello, world!
 ```
 
 - **`rustc main.rs`** compiles the file and prints nothing. Silence is success: rustc only speaks up for errors and warnings.
-- **`ls -l`** shows what it made. `main.rs` is your 45 bytes of source. `main` is the program, named after the source file, with the `x` (executable) permission bits set. It is 4,621,248 bytes, about 4.6 MB, for one line of output; you will see why below.
+- **`ls -l`** shows what it made. `main.rs` is your 45 bytes of source. `main` is the program, named after the source file, with the `x` (executable) permission bits set. It is 4,621,400 bytes, about 4.6 MB, for one line of output; you will see why below.
 - **`./main`** runs it. The `./` tells the shell the program is in this folder; without it, the shell looks for `main` in its `PATH` and does not find it.
 
 "Rust is an ahead-of-time compiled language, meaning you can compile a program and give the executable to someone else, and they can run it even without having Rust installed" (from the Book, *Hello, World!*). Compiling and running are two steps, and the second one needs nothing from the first but the file.
@@ -91,7 +91,7 @@ What runs when you type `cargo build`: lesson 2 follows the proxy and rustup's c
 
 ```console runnable
 $ file main
-main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=a4a38fd6c2e4b003d668ea9e680abc8ee7231b02, for GNU/Linux 3.7.0, with debug_info, not stripped
+main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=8401d8f2e913e3e4abd3c0832d880910b9b08e8a, for GNU/Linux 3.7.0, with debug_info, not stripped
 ```
 
 `file` reads the start of the file and says what it is:
@@ -103,10 +103,10 @@ main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically 
 
 ```console runnable
 $ ldd ./main
-	linux-vdso.so.1 (0x0000ffffa017a000)
-	libgcc_s.so.1 => /lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000ffffa0080000)
-	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000ffff9fec0000)
-	/lib/ld-linux-aarch64.so.1 (0x0000ffffa0130000)
+	linux-vdso.so.1 (0x0000ffffb974b000)
+	libgcc_s.so.1 => /usr/lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000ffffb9650000)
+	libc.so.6 => /usr/lib/aarch64-linux-gnu/libc.so.6 (0x0000ffffb9480000)
+	/lib/ld-linux-aarch64.so.1 (0x0000ffffb9700000)
 ```
 
 `ldd` lists the libraries the program loads. There is no Rust library among them:
@@ -120,15 +120,15 @@ The addresses in parentheses change on every run: the loader places libraries at
 ```console runnable
 $ rustc -O main.rs -o main-opt
 $ ls -l main main-opt
--rwxr-xr-x 1 root root 4621248 Oct 11 12:41 main
--rwxr-xr-x 1 root root 4620576 Oct 11 12:41 main-opt
+-rwxr-xr-x 1 learner learner 4621400 Oct 12 15:41 main
+-rwxr-xr-x 1 learner learner 4620728 Oct 12 15:41 main-opt
 $ strip main -o main-stripped
 $ ls -l main-stripped
--rwxr-xr-x 1 root root 332632 Oct 11 12:41 main-stripped
+-rwxr-xr-x 1 learner learner 332752 Oct 12 15:41 main-stripped
 ```
 
 - **`-O`** turns the optimizer on, and **`-o main-opt`** names the output. The optimized program is only 672 bytes smaller: optimization makes your code faster, but it was never your code that took the space.
-- **`strip`** removes the debugging information and symbol names. 332,632 bytes are left, about 7% of the original. Cargo has settings that do this for you ([[performance]]).
+- **`strip`** removes the debugging information and symbol names. 332,752 bytes are left, about 7% of the original. Cargo has settings that do this for you ([[performance]]).
 
 ### Which compiler
 
@@ -178,34 +178,34 @@ rustc is one tool of several. The sandbox has all of them, installed the way you
 
 ```console runnable
 $ which rustc cargo rustup
-/root/.cargo/bin/rustc
-/root/.cargo/bin/cargo
-/root/.cargo/bin/rustup
+/home/learner/.cargo/bin/rustc
+/home/learner/.cargo/bin/cargo
+/home/learner/.cargo/bin/rustup
 ```
 
-All three are in `~/.cargo/bin`, the folder rustup adds to your `PATH` (`~` is your home folder, `/root` in the sandbox).
+All three are in `~/.cargo/bin`, the folder rustup adds to your `PATH` (`~` is your home folder, `/home/learner` in the sandbox).
 
 ```console runnable
-$ ls -li /root/.cargo/bin
+$ ls -li /home/learner/.cargo/bin
 total 43652
-449380 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo -> rustup
-449381 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo-clippy -> rustup
-449382 -rwxr-xr-x 1 root root 11410856 Oct 11 12:27 cargo-expand
-449383 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo-fmt -> rustup
-449384 lrwxrwxrwx 1 root root        6 Oct 11 12:21 cargo-miri -> rustup
-449385 -rwxr-xr-x 1 root root  6332904 Oct 11 12:28 cbindgen
-449386 lrwxrwxrwx 1 root root        6 Oct 11 12:21 clippy-driver -> rustup
-449387 -rwxr-xr-x 1 root root  3393608 Oct 11 12:29 mini-redis-cli
-449388 -rwxr-xr-x 1 root root  3695200 Oct 11 12:30 mini-redis-server
-449389 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rls -> rustup
-449390 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-analyzer -> rustup
-449391 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-gdb -> rustup
-449392 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-gdbgui -> rustup
-449393 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rust-lldb -> rustup
-449394 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rustc -> rustup
-449395 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rustdoc -> rustup
-449396 lrwxrwxrwx 1 root root        6 Oct 11 12:21 rustfmt -> rustup
-449397 -rwxr-xr-x 1 root root 19856640 Oct 11 12:21 rustup
+467079 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo -> rustup
+467080 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo-clippy -> rustup
+467081 -rwxr-xr-x 1 learner learner 11411168 Oct 12 12:20 cargo-expand
+467082 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo-fmt -> rustup
+467083 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 cargo-miri -> rustup
+467084 -rwxr-xr-x 1 learner learner  6333240 Oct 12 12:20 cbindgen
+ 11714 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 clippy-driver -> rustup
+ 14014 -rwxr-xr-x 1 learner learner  3393776 Oct 12 12:21 mini-redis-cli
+467085 -rwxr-xr-x 1 learner learner  3695344 Oct 12 12:21 mini-redis-server
+467086 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rls -> rustup
+467087 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-analyzer -> rustup
+467088 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-gdb -> rustup
+467089 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-gdbgui -> rustup
+467090 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rust-lldb -> rustup
+467091 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rustc -> rustup
+467092 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rustdoc -> rustup
+467093 lrwxrwxrwx 1 learner learner        6 Oct 12 12:06 rustfmt -> rustup
+467094 -rwxr-xr-x 1 learner learner 19856640 Oct 12 12:06 rustup
 ```
 
 `-i` adds each file's inode number (the first column), and the `l` at the start of the permissions marks a symbolic link. Read the arrows: `cargo -> rustup`, `rustc -> rustup`, `rustfmt -> rustup`. Every tool name is a link to the one real program here, `rustup`, 19.8 MB. These links are **proxies**: rustup looks at the name it was started under, picks a toolchain, and runs that toolchain's real `rustc` or `cargo` (lesson 2). The rest:
@@ -217,9 +217,9 @@ total 43652
 
 ```console runnable
 $ rustup which rustc
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/rustc
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/bin/rustc
 $ rustc --print sysroot
-/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
+/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
 ```
 
 - **`rustup which rustc`** prints the real compiler the proxy runs, inside a toolchain folder named after its version and host.
@@ -273,19 +273,19 @@ Here is the standard library, compiled ahead of time:
 - The hex after each name keeps different builds of the same library apart.
 
 ```console runnable
-$ du -sh /root/.rustup /root/.cargo
-1.7G	/root/.rustup
-805M	/root/.cargo
-$ du -sh /root/.rustup/toolchains/*
-1.1G	/root/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
-599M	/root/.rustup/toolchains/nightly-aarch64-unknown-linux-gnu
+$ du -sh /home/learner/.rustup /home/learner/.cargo
+1.7G	/home/learner/.rustup
+805M	/home/learner/.cargo
+$ du -sh /home/learner/.rustup/toolchains/*
+1.1G	/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu
+599M	/home/learner/.rustup/toolchains/nightly-aarch64-unknown-linux-gnu
 ```
 
 `du -sh` adds up the size of each folder. The toolchains take 1.7 GB: 1.1 GB for 1.99.0 and 599 MB for a nightly toolchain the course uses for two tools. `~/.cargo` holds the proxies, the installed programs and the crates the course's projects use, downloaded ahead of time.
 
 ```quiz
 id: proxies
-question: What is `/root/.cargo/bin/cargo`?
+question: What is `~/.cargo/bin/cargo`?
 options:
   - text: A link to rustup, which picks a toolchain and runs that toolchain's real cargo
     correct: true
@@ -311,7 +311,7 @@ Most languages that keep memory safe do it with a **garbage collector**, which f
 ### Refused at compile time: a dangling reference
 
 ```sh runnable
-mkdir -p /root/lab/safe1 && cd /root/lab/safe1
+mkdir -p /home/learner/lab/safe1 && cd /home/learner/lab/safe1
 cat > main.rs <<'EOF'
 fn main() {
     let r;
@@ -353,7 +353,7 @@ Lesson 5 reads messages like this one part by part. For now, follow the labels d
 Some mistakes depend on values the compiler cannot know. Rust checks those while the program runs:
 
 ```sh runnable
-mkdir -p /root/lab/safe2 && cd /root/lab/safe2
+mkdir -p /home/learner/lab/safe2 && cd /home/learner/lab/safe2
 cat > main.rs <<'EOF'
 fn main() {
     let v = vec![10, 20, 30];
@@ -445,19 +445,19 @@ explain: 101 marks a panic. 139 is what a shell reports for a C program killed b
 id: hello-rustc
 title: Hello, world with the compiler alone
 goal: |
-  In `/root/lab/hello`, write `main.rs` with the Book's hello world, compile it with `rustc` (no Cargo), and run it.
+  In `~/lab/hello`, write `main.rs` with the Book's hello world, compile it with `rustc` (no Cargo), and run it.
 hints:
   - "The heredoc at the start of the lesson writes the file: `cat > main.rs <<'EOF'`, the three lines, then `EOF`."
   - "`rustc main.rs` writes the program `main` next to the source; `./main` runs it."
 checks:
-  - name: /root/lab/hello/main prints Hello, world!
-    run: cd /root/lab/hello 2>/dev/null && ./main
+  - name: ~/lab/hello/main prints Hello, world!
+    run: cd /home/learner/lab/hello 2>/dev/null && ./main
     expect: Hello, world!
   - name: It was built without Cargo
-    run: test -f /root/lab/hello/main.rs && ! test -e /root/lab/hello/Cargo.toml && echo rustc
+    run: test -f /home/learner/lab/hello/main.rs && ! test -e /home/learner/lab/hello/Cargo.toml && echo rustc
     expect: rustc
 solution: |
-  mkdir -p /root/lab/hello && cd /root/lab/hello
+  mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
   printf 'fn main() {\n    println!("Hello, world!");\n}\n' > main.rs
   rustc main.rs
   ./main
@@ -467,7 +467,7 @@ solution: |
 id: two-lines
 title: A program named after its file
 goal: |
-  In `/root/lab/hello`, write a second program, `greet.rs`, that prints these two lines:
+  In `~/lab/hello`, write a second program, `greet.rs`, that prints these two lines:
 
   ```
   Hello, Ferris!
@@ -479,13 +479,13 @@ hints:
   - "One `println!` per line."
   - "rustc names the program after the source file: `greet.rs` becomes `greet`."
 checks:
-  - name: /root/lab/hello/greet prints the two lines
-    run: cd /root/lab/hello 2>/dev/null && ./greet
+  - name: ~/lab/hello/greet prints the two lines
+    run: cd /home/learner/lab/hello 2>/dev/null && ./greet
     expect: |-
       Hello, Ferris!
       Rust compiles ahead of time.
 solution: |
-  mkdir -p /root/lab/hello && cd /root/lab/hello
+  mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
   printf 'fn main() {\n    println!("Hello, Ferris!");\n    println!("Rust compiles ahead of time.");\n}\n' > greet.rs
   rustc greet.rs
   ./greet
@@ -495,25 +495,25 @@ solution: |
 id: small-binary
 title: Optimized and stripped
 goal: |
-  From `/root/lab/hello/main.rs`, build an optimized program named `hello-small` in the same folder, then strip it in place, so it is a fraction of the 4.6 MB `main`.
+  From `~/lab/hello/main.rs`, build an optimized program named `hello-small` in the same folder, then strip it in place, so it is a fraction of the 4.6 MB `main`.
 hints:
   - "`rustc -O main.rs -o hello-small` optimizes and names the output."
   - "`strip hello-small` with no `-o` strips the file in place. `file hello-small` then says `stripped`."
 setup: |
-  mkdir -p /root/lab/hello && cd /root/lab/hello
+  mkdir -p /home/learner/lab/hello && cd /home/learner/lab/hello
   [ -f main.rs ] || printf 'fn main() {\n    println!("Hello, world!");\n}\n' > main.rs
 checks:
   - name: hello-small runs and prints Hello, world!
-    run: cd /root/lab/hello 2>/dev/null && ./hello-small
+    run: cd /home/learner/lab/hello 2>/dev/null && ./hello-small
     expect: Hello, world!
   - name: It is stripped
-    run: file -b /root/lab/hello/hello-small 2>/dev/null | grep -o -E '(not )?stripped'
+    run: file -b /home/learner/lab/hello/hello-small 2>/dev/null | grep -o -E '(not )?stripped'
     expect: stripped
   - name: It is under 1 MB
-    run: test "$(stat -c %s /root/lab/hello/hello-small 2>/dev/null || echo 99999999)" -lt 1000000 && echo small
+    run: test "$(stat -c %s /home/learner/lab/hello/hello-small 2>/dev/null || echo 99999999)" -lt 1000000 && echo small
     expect: small
 solution: |
-  cd /root/lab/hello
+  cd /home/learner/lab/hello
   rustc -O main.rs -o hello-small
   strip hello-small
   ls -l hello-small
@@ -524,22 +524,22 @@ solution: |
 id: panic-code
 title: Record a panic's exit code
 goal: |
-  `/root/lab/panic/main.rs` indexes past the end of a vector. Compile it, run it, and write the exit code the run ended with into `/root/lab/panic/code.txt`, the number alone.
+  `~/lab/panic/main.rs` indexes past the end of a vector. Compile it, run it, and write the exit code the run ended with into `~/lab/panic/code.txt`, the number alone.
 hints:
   - "`$?` holds the exit code of the last command; `echo $? > code.txt` right after `./main` saves it."
   - "Any command in between, even `echo`, changes `$?`."
 setup: |
-  mkdir -p /root/lab/panic && cd /root/lab/panic
+  mkdir -p /home/learner/lab/panic && cd /home/learner/lab/panic
   [ -f main.rs ] || printf 'fn main() {\n    let v = vec![1, 2, 3];\n    let i = v.len();\n    println!("{}", v[i]);\n}\n' > main.rs
 checks:
   - name: The program panics when run
-    run: cd /root/lab/panic 2>/dev/null && test -x main && { ./main >/dev/null 2>&1; echo $?; }
+    run: cd /home/learner/lab/panic 2>/dev/null && test -x main && { ./main >/dev/null 2>&1; echo $?; }
     expect: "101"
   - name: code.txt holds the exit code
-    run: cat /root/lab/panic/code.txt
+    run: cat /home/learner/lab/panic/code.txt
     expect: "101"
 solution: |
-  cd /root/lab/panic
+  cd /home/learner/lab/panic
   rustc main.rs
   ./main; echo $? > code.txt
   cat code.txt

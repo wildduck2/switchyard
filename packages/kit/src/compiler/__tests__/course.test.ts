@@ -20,14 +20,14 @@ it("resolves status, order, parts, aliases and sandbox per module and lesson", (
     new Set(["basics"]),
     P,
   )
-  expect(c).toMatchObject({ status: "published", order: 100, sandbox: { profile: "docker", nodes: 1 }, sandboxNotes: "" })
+  expect(c).toMatchObject({ status: "published", order: 100, sandbox: { profile: "docker", nodes: 1 } })
   expect(c.modules[0]).toMatchObject({ part: "Foundations", aliases: ["m01"], sandbox: { nodes: 1 }, hasExam: true })
   expect(c.modules[0].lessons[0]).toMatchObject({ ready: true, aliases: [], sandbox: { profile: "docker", nodes: 1 } })
   expect(c.modules[0].lessons[1]).toMatchObject({ aliases: ["m09/old-b"], sandbox: null })
   expect(c.modules[1].lessons[0].sandbox).toEqual({ profile: "docker", nodes: 3 })
 })
 
-it("gives planned lessons the module's sandbox and reads draft, order and notes", () => {
+it("gives planned lessons the module's sandbox and reads draft and order", () => {
   const c = compileCourse(
     yaml("  - id: m\n    title: M\n    lessons: [{ id: later, title: Later }]\n", "status: draft\norder: 5\nsandboxNotes: Runs locally.\nsandbox: none"),
     "course.yaml",
@@ -35,7 +35,9 @@ it("gives planned lessons the module's sandbox and reads draft, order and notes"
     new Set(),
     P,
   )
-  expect(c).toMatchObject({ status: "draft", order: 5, sandboxNotes: "Runs locally.", sandbox: null })
+  expect(c).toMatchObject({ status: "draft", order: 5, sandbox: null })
+  // the course page says what the sandbox is once, in the description; there is no separate note
+  expect("sandboxNotes" in c).toBe(false)
   expect(c.modules[0].lessons[0]).toMatchObject({ ready: false, sandbox: null })
 })
 

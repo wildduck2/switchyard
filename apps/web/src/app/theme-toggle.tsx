@@ -1,38 +1,27 @@
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react"
+import { MoonIcon, SunIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Button } from "@/ui/button"
+import { initialTheme, otherTheme, type Theme } from "./theme"
 
-type Theme = "light" | "dark" | "system"
-
-// index.html applies the saved theme before the first paint; no saved theme means system
+// index.html applies the saved theme before the first paint; with none saved, the system's
 const KEY = "theme"
-const NEXT: Record<Theme, Theme> = { light: "dark", dark: "system", system: "light" }
-const ICON = { light: SunIcon, dark: MoonIcon, system: MonitorIcon }
-const systemDark = matchMedia("(prefers-color-scheme: dark)")
 
 function saved(): Theme {
+  let t: string | null = null
   try {
-    const t = localStorage.getItem(KEY)
-    return t === "light" || t === "dark" ? t : "system"
+    t = localStorage.getItem(KEY)
   } catch {
-    return "system" // private mode
+    /* private mode */
   }
-}
-
-function apply(t: Theme) {
-  document.documentElement.classList.toggle("dark", t === "dark" || (t === "system" && systemDark.matches))
+  return initialTheme(t, matchMedia("(prefers-color-scheme: dark)").matches)
 }
 
 export function ThemeToggle() {
   const [theme, setTheme] = useState(saved)
 
   useEffect(() => {
-    apply(theme)
-    if (theme !== "system") return
-    const follow = () => apply("system")
-    systemDark.addEventListener("change", follow)
-    return () => systemDark.removeEventListener("change", follow)
+    document.documentElement.classList.toggle("dark", theme === "dark")
   }, [theme])
 
   // another tab changed it
@@ -44,18 +33,17 @@ export function ThemeToggle() {
 
   const choose = (t: Theme) => {
     try {
-      if (t === "system") localStorage.removeItem(KEY)
-      else localStorage.setItem(KEY, t)
+      localStorage.setItem(KEY, t)
     } catch {
       /* private mode: it still applies for this visit */
     }
     setTheme(t)
   }
 
-  const Icon = ICON[theme]
-  const label = `Theme: ${theme}. Switch to ${NEXT[theme]}.`
+  const Icon = theme === "dark" ? MoonIcon : SunIcon
+  const label = `Switch to the ${otherTheme(theme)} theme`
   return (
-    <Button variant="ghost" size="icon" onClick={() => choose(NEXT[theme])} aria-label={label} title={label}>
+    <Button variant="ghost" size="icon" onClick={() => choose(otherTheme(theme))} aria-label={label} title={label}>
       <Icon />
     </Button>
   )

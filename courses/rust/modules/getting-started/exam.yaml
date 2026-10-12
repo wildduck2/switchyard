@@ -25,7 +25,7 @@ questions:
       - "Code the optimizer would remove, which `-O` takes out"
       - A garbage collector that every Rust program carries
       - LLVM, which the program needs while it runs
-    explain: "`file` says `with debug_info, not stripped`. Building with `-O` made the program only 672 bytes smaller; `strip` left 332,632 bytes, about 7% of it."
+    explain: "`file` says `with debug_info, not stripped`. Building with `-O` made the program only 672 bytes smaller; `strip` left 332,752 bytes, about 7% of it."
 
   - id: e-one-platform
     question: "`file main` says `ELF 64-bit LSB pie executable, ARM aarch64`. Where does this program run?"
@@ -201,64 +201,64 @@ questions:
     explain: "Everything in the command comes from `Cargo.toml`, the profile and Cargo's layout: `--crate-name`, `--edition`, `-C debuginfo=2` for the dev profile, and the hash in `-C extra-filename`."
 
   - id: e-jump-back
-    question: "`gd` on a function's name opened another file at the function. Which key takes you back to where you were?"
+    question: "`Ctrl+F12` (`Cmd+F12` on a Mac) on a function's name opened another file at the function. What takes you back to where you were?"
     options:
-      - text: "`Ctrl-O`"
+      - text: "Go Back, which steps back through every place you jumped from, across files"
         correct: true
-      - "`u`"
-      - "`:q`"
-      - "`gd` again"
-    explain: "`Ctrl-O` steps back through every jump you made, across files. `u` undoes a change, and `:q` closes the window."
+      - "Undo, `Ctrl+Z`"
+      - "Closing the file's tab"
+      - "`Ctrl+F12` again"
+    explain: "Go Back is the ← at the top of the window, and its key is `Alt+Left` on Windows, `Ctrl+Alt+-` on Linux and `Ctrl+-` on a Mac. Undo takes back a change to the text, and Go to Definition on the definition takes you nowhere new."
 
   - id: e-rename
-    question: "Why rename a function with `grn` rather than with search and replace?"
+    question: "Why rename a function with `F2` rather than with Find and Replace?"
     options:
       - text: rust-analyzer changes that one function and every use of it, in every file
         correct: true
       - It is the only way to change a name in a Rust file
       - It also renames the file the function is in
-      - Search and replace cannot change the function's definition
-    explain: "Search and replace changes the text wherever it appears, inside other words and in other items too, and only in the file you are in."
+      - Find and Replace cannot change the function's definition
+    explain: "Find and Replace changes the text wherever it appears: inside other words too, in other items with the same name, and only in the file you are in."
 
   - id: e-autosave
-    question: "You changed a file in Neovim, never typed `:w`, and clicked a task's **Check** button. What did the check read?"
+    question: "You changed `main.rs` in VS Code, never pressed `Ctrl+S`, and clicked `shapes.rs` in the Explorer. What is in `main.rs` on disk now?"
     options:
-      - text: "Your change: a changed file saves itself when Neovim loses focus"
+      - text: "Your change, formatted: VS Code saved the file when you left it, and every save formats a Rust file"
         correct: true
       - The file as it was before your change
-      - "Nothing: a check fails while a file has unsaved changes"
-      - Your change, formatted with rustfmt
-    explain: "A changed file also saves itself a second after an edit made outside insert mode, and when you switch to another file. These saves do not format; `:w` formats a Rust file with rustfmt before it saves it."
+      - "Your change, as you typed it: only `Ctrl+S` formats"
+      - "The file as it was: VS Code keeps your change until you press `Ctrl+S`"
+    explain: "VS Code saves a changed file when the editor loses the focus, to another file or to the terminal, and every save formats a Rust file with rustfmt, through rust-analyzer. `Ctrl+S` (`Cmd+S` on a Mac) saves and formats too."
 
-  - id: e-space-w
-    question: "On Windows or Linux, how do you reach Neovim's `Ctrl-W` window commands in the course's editor?"
+  - id: e-browser-keys
+    question: "On Windows or Linux, you press `Ctrl+W` in the course's VS Code to close a file. What happens?"
     options:
-      - text: "With `<Space>w`, which stands for `Ctrl-W`"
+      - text: "The browser closes its own tab: it keeps `Ctrl+W` for itself, and the page never sees it"
         correct: true
-      - "With `Ctrl-W`, as in any terminal"
-      - "With `Alt-W`"
-      - "You cannot: the browser keeps them"
-    explain: "The browser takes `Ctrl-W` (it closes the tab), `Ctrl-T` and `Ctrl-N` before the page sees them. On a Mac the browser's shortcuts use `Cmd`, so `Ctrl-W` reaches Neovim too."
+      - VS Code closes the file
+      - VS Code closes every file
+      - Nothing happens
+    explain: "`Ctrl+F4` on Windows and `Cmd+W` on a Mac close the browser's tab the same way, and `Ctrl+N` opens a new browser window. Close a file with the × on its tab."
 
   - id: e-whole-diagnostic
-    question: An error's text after a line is cut off at the window's edge. Which keys show the whole message in a float?
+    question: "A line of your code has a red underline. Where does VS Code show rustc's whole message for it?"
     options:
-      - text: "`<Space>w d`"
+      - text: "In the hover when you point at the underline, and in the Problems panel"
         correct: true
-      - "`K`"
-      - "`grr`"
-      - "`gra`"
-    explain: "The float has rustc's whole message, its error code and the places it points to. `K` shows what the name under the cursor is, `grr` lists its references and `gra` the code actions."
+      - "Only in the terminal, after the next `cargo build`"
+      - "In the status bar, in full"
+      - "Nowhere: the underline is all there is until you build"
+    explain: "The hover has rustc's message, the places it points to and a link to the whole message as `cargo build` prints it. The Problems panel lists every problem in the project, one per row; the error count in the status bar opens it."
 
   - id: e-picker-gitignore
-    question: "`<Space>f` lists the project's files to open, but not `target/` or `.gitignore`. Why?"
+    question: "Quick Open (`Ctrl+P`) finds the project's files, but nothing in `target/`. Why?"
     options:
-      - text: "The picker lists the files `rg` finds, which leaves out hidden files and what `.gitignore` names"
+      - text: "Quick Open leaves out what `.gitignore` names, and the `.gitignore` that `cargo new` wrote names `/target`"
         correct: true
       - "`target/` is empty until the first build"
-      - "The picker lists only `.rs` files"
-      - Neovim cannot open files Cargo wrote
-    explain: "Typing part of a name narrows the list. `<Space>/` searches the text of every file, `<Space>s` lists the items in the current file and `<Space>b` the open files."
+      - "Quick Open lists only `.rs` files"
+      - VS Code cannot open files Cargo wrote
+    explain: "Typing part of a name narrows the list. `@` in Quick Open lists the items in the current file, and `>` turns it into the Command Palette."
 
   - id: e-warnings-build
     question: "A build prints two warnings and then `Finished`. Was the program built?"
@@ -401,7 +401,7 @@ questions:
       - text: "Serve `target/doc` on a published port, such as with `python3 -m http.server 8080 -d target/doc`, and open `localhost:8080`"
         correct: true
       - "Run `cargo doc --open` again with `sudo`"
-      - "Open `file:///root/lab/crates_tour/target/doc` in your browser"
+      - "Open `file:///home/learner/lab/crates_tour/target/doc` in your browser"
       - "Build them with `cargo doc --no-deps`, which needs no browser"
     explain: "The sandbox has no browser, so `--open` has nothing to open. Ports 8080 to 8089 are passed from your machine to the sandbox, and Python's server listens on every address the sandbox has. A `file://` path names a file on your machine, not in the sandbox."
 
@@ -413,21 +413,21 @@ questions:
       - "`K`"
       - "`gd`"
       - "`Ctrl-O`"
-    explain: "The search takes paths, such as `serde_json::to_string` or `Vec::new`, and `?` lists the other shortcuts. In Neovim, `K` on a name shows the same documentation."
+    explain: "The search takes paths, such as `serde_json::to_string` or `Vec::new`, and `?` lists the other shortcuts. In VS Code, pointing at a name shows the same documentation."
 
 practical:
-  intro: Starting resets the sandbox, which empties `/root/lab`. The checks build your packages without a network, from the crates the sandbox has, as the lessons' checks did.
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, from the crates the sandbox has, as the lessons' checks did.
   tasks:
     - id: p-fix
       title: A program that does not build
       goal: |
-        `/root/lab/exam_fix` adds up four numbers, but it does not build. Fix it so that `cargo run` prints `4 numbers, total 20`, changing only what the errors are about, then make a release build of it.
+        `~/lab/exam_fix` adds up four numbers, but it does not build. Fix it so that `cargo run` prints `4 numbers, total 20`, changing only what the errors are about, then make a release build of it.
       hints:
         - Fix the first error, build again, and repeat.
-      folder: /root/lab/exam_fix
+      folder: /home/learner/lab/exam_fix
       setup: |
-        [ -e /root/lab/exam_fix/Cargo.toml ] || {
-          mkdir -p /root/lab && cd /root/lab && cargo new -q exam_fix && cat > exam_fix/src/main.rs <<'RS'
+        [ -e /home/learner/lab/exam_fix/Cargo.toml ] || {
+          mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q exam_fix && cat > exam_fix/src/main.rs <<'RS'
         fn main() {
             let numbers = [3, 8, 2, 7];
             let total = 0;
@@ -441,21 +441,21 @@ practical:
         }
       checks:
         - name: exam_fix builds
-          run: sy-build /root/lab/exam_fix
+          run: sy-build /home/learner/lab/exam_fix
           expect: ok
         - name: cargo run prints 4 numbers, total 20
           run: |
-            cd /root/lab/exam_fix 2>/dev/null || { echo "There is no folder /root/lab/exam_fix"; exit 0; }
+            cd /home/learner/lab/exam_fix 2>/dev/null || { echo "There is no folder /home/learner/lab/exam_fix"; exit 0; }
             sy-run
           expect: 4 numbers, total 20
         - name: The release build prints the same
           run: |
-            p=/root/lab/exam_fix/target/release/exam_fix
+            p=/home/learner/lab/exam_fix/target/release/exam_fix
             [ -x "$p" ] || { echo "There is no release build: $p"; exit 0; }
             timeout -s KILL 10 "$p"
           expect: 4 numbers, total 20
       solution: |
-        cd /root/lab/exam_fix
+        cd /home/learner/lab/exam_fix
         sed -i 's/let total = 0/let mut total = 0/; s/let count: u32 = /let count = /; s/{totl}/{total}/' src/main.rs
         cargo run
         cargo build --release
@@ -463,13 +463,13 @@ practical:
     - id: p-nightly
       title: A project that needs nightly
       goal: |
-        `/root/lab/exam_nightly` uses an unstable feature of the standard library, so `cargo run` there fails with E0554. Make it build and run with the nightly toolchain, for you and for anyone who clones the folder, without changing `src/main.rs`.
+        `~/lab/exam_nightly` uses an unstable feature of the standard library, so `cargo run` there fails with E0554. Make it build and run with the nightly toolchain, for you and for anyone who clones the folder, without changing `src/main.rs`.
       hints:
         - A directory override stays on this machine, and it wins over a file in the folder.
-      folder: /root/lab/exam_nightly
+      folder: /home/learner/lab/exam_nightly
       setup: |
-        [ -e /root/lab/exam_nightly/Cargo.toml ] || {
-          mkdir -p /root/lab && cd /root/lab && cargo new -q exam_nightly && cat > exam_nightly/src/main.rs <<'RS'
+        [ -e /home/learner/lab/exam_nightly/Cargo.toml ] || {
+          mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q exam_nightly && cat > exam_nightly/src/main.rs <<'RS'
         #![feature(iter_intersperse)]
 
         fn main() {
@@ -482,34 +482,34 @@ practical:
       checks:
         - name: The folder's rust-toolchain.toml picks nightly
           run: |
-            cd /root/lab/exam_nightly 2>/dev/null || { echo "There is no folder /root/lab/exam_nightly"; exit 0; }
+            cd /home/learner/lab/exam_nightly 2>/dev/null || { echo "There is no folder /home/learner/lab/exam_nightly"; exit 0; }
             RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain 2>&1
-          match: 'nightly-\S+ \(overridden by ''/root/lab/exam_nightly/rust-toolchain\.toml''\)'
+          match: 'nightly-\S+ \(overridden by ''/home/learner/lab/exam_nightly/rust-toolchain\.toml''\)'
         - name: src/main.rs still uses the iter_intersperse feature
-          run: grep -c -F '#![feature(iter_intersperse)]' /root/lab/exam_nightly/src/main.rs
+          run: grep -c -F '#![feature(iter_intersperse)]' /home/learner/lab/exam_nightly/src/main.rs
           expect: "1"
         - name: cargo run prints Built with the nightly toolchain
           run: |
-            cd /root/lab/exam_nightly 2>/dev/null || { echo "There is no folder /root/lab/exam_nightly"; exit 0; }
+            cd /home/learner/lab/exam_nightly 2>/dev/null || { echo "There is no folder /home/learner/lab/exam_nightly"; exit 0; }
             RUSTUP_AUTO_INSTALL=0 sy-run
           expect: Built with the nightly toolchain
       solution: |
-        cd /root/lab/exam_nightly
+        cd /home/learner/lab/exam_nightly
         printf '[toolchain]\nchannel = "nightly"\n' > rust-toolchain.toml
         cargo run
 
     - id: p-dice
       title: Roll a die
       goal: |
-        Make a package named `exam_dice` in `/root/lab/exam_dice` whose program prints one roll of a six-sided die: a number from 1 to 6, different from run to run, and nothing else. Get the number from version 0.10 of the `rand` crate, as the guessing game did.
+        Make a package named `exam_dice` in `~/lab/exam_dice` whose program prints one roll of a six-sided die: a number from 1 to 6, different from run to run, and nothing else. Get the number from version 0.10 of the `rand` crate, as the guessing game did.
       hints:
         - "`cargo add rand@0.10` asks for that version."
-      folder: /root/lab/exam_dice
+      folder: /home/learner/lab/exam_dice
       checks:
         - name: exam_dice depends on rand 0.10
           run: |
             @include shared/deps.sh
-            deps /root/lab/exam_dice | awk '
+            deps /home/learner/lab/exam_dice | awk '
               /^(There is no|error)/ {print; f = 1}
               $2 == "rand" {print $1, $2, $3; f = 1}
               END {if (!f) print "no rand in [dependencies]"}'
@@ -527,7 +527,7 @@ practical:
             for i in $(seq 100); do timeout -s KILL 10 "$dice"; done | sort -u | tr '\n' ' '
           expect: 1 2 3 4 5 6
       solution: |
-        cd /root/lab
+        cd /home/learner/lab
         cargo new exam_dice
         cd exam_dice
         cargo add rand@0.10

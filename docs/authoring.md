@@ -38,8 +38,6 @@ level: Beginner to advanced
 description: >-
   A paragraph for the course page.
 sandbox: { profile: docker, nodes: 1 }   # or "none"; see Sandbox requirements
-sandboxNotes: >-
-  Markdown shown where the course introduces its sandbox.
 resources:                    # course-wide picks for the Resources page
   - title: Docker documentation
     url: https://docs.docker.com/
@@ -183,6 +181,8 @@ A check passes when its output equals `expect`, or fully matches `match`, or the
 
 Use `within` for a state that takes a while to settle, such as a swarm moving tasks or a health check turning healthy, instead of a polling loop in `run` or a long `wait`. It stops at the first pass, so a quick learner does not wait, and it may be up to 120 seconds, where one run of a check is cut off at 30.
 
+`folder:` names the project a task works in, an absolute path in the sandbox such as `/home/learner/lab/guessing_game`. In a sandbox with an editor, the task then has **Open in the editor**, which opens VS Code on that folder (see [sandboxes.md](sandboxes.md#the-editor)).
+
 Checks and `setup` run as the profile's user, in their home: `learner` in `/home/learner` in the Linux profile, root in `/root` in the Docker profile. A step that needs root says `sudo`, which asks for no password in the sandbox. Exercise files are written as root, and those under the user's home become the user's.
 
 **Exercise**: the learner writes a file in an editor. It is linted in the browser as they type, then written into the sandbox and graded by checks.
@@ -243,10 +243,11 @@ Tasks that build on each other can share scripts. A line `@include shared/checkp
 | `{ profile: docker }` | the named profile from `sandboxes/`, 1 node |
 | `{ nodes: 3 }` | the inherited profile with 3 nodes |
 | `{ memory: 4096 }` | at least this many MiB per node |
+| `{ profile: linux, addons: [rust] }` | the Linux machine with these add-ons on; the app asks the learner before it turns one on |
 
-Switching profile starts again from that profile's defaults instead of inheriting the other profile's numbers. `nodes` cannot exceed the profile's `nodes.max`, and a `node` on a task, check or `sh node=N` block cannot exceed the lesson's nodes.
+Switching profile starts again from that profile's defaults instead of inheriting the other profile's numbers. A level's `addons` add to the ones it inherits, and none can take one away; switching profile starts again without them. An add-on must be one of the profile's, and the compiler names the ones it has when it is not. `nodes` cannot exceed the profile's `nodes.max`, and a `node` on a task, check or `sh node=N` block cannot exceed the lesson's nodes.
 
-In the app, a lesson that needs a sandbox starts one if none is running. If the running sandbox has fewer nodes, the app offers to add them, and the learner's work stays. A different profile or more memory means recreating the sandbox, so the app asks first. Lessons with `sandbox: none` hide the terminal.
+In the app, a lesson that needs a sandbox starts one if none is running. If the running sandbox has fewer nodes, the app offers to add them, and the learner's work stays. A different profile or more memory means recreating the sandbox, so the app asks first. Lessons with `sandbox: none` hide the terminal. A lesson whose add-ons are off asks before it turns them on, before any start or switch, so the sandbox starts with them. While they install, its tasks that need them cannot be checked, and a banner says so.
 
 The profiles themselves are described in [sandboxes.md](sandboxes.md).
 
