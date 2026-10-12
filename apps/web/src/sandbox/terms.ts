@@ -3,7 +3,7 @@
  * output it has had and when to start it. RunnerClient hands it the runner's terminal messages
  * and the sandbox's state; it talks back through `send`.
  */
-import { type ClientMsg, nodeOfTerm, type SandboxInfo } from "@switchyard/kit/protocol"
+import { asOfTerm, type ClientMsg, nodeOfTerm, type SandboxInfo } from "@switchyard/kit/protocol"
 
 /** output kept per term, for a view made after it arrived */
 const MAX_BUFFER = 256 * 1024
@@ -73,7 +73,7 @@ export class Terms {
     const node = nodeOfTerm(term)
     if (t.started || node === null || !this.ready(node)) return
     t.started = true
-    this.send({ t: "term.start", term, node, ...t.size })
+    this.send({ t: "term.start", term, node, as: asOfTerm(term), ...t.size })
   }
 
   /** a view was made: its session starts, unless the last one exited and waits for Enter */

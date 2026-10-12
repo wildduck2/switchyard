@@ -172,13 +172,13 @@ The app asks before either. `bun run verify` soft-resets before each lesson and 
 
 ## Protocol
 
-The app and the runner exchange JSON messages over one WebSocket. The types are in `packages/kit/src/protocol.ts`; the current version is **2**.
+The app and the runner exchange JSON messages over one WebSocket. The types are in `packages/kit/src/protocol.ts`; the current version is **5**.
 
 | From the app | |
 | --- | --- |
 | `hello {token, protocol}` | the first message: the pairing code and protocol version |
 | `sandbox.ensure {id, req, replace?}` | start, grow or (with `replace`) recreate the sandbox for `req = {profile, nodes, memory?}` |
-| `term.start {term, node, cols, rows}` | open the terminal for a node (`term` is `node<n>`) |
+| `term.start {term, node, as, cols, rows}` | open a terminal on a node, as `user` (the profile's user, root where it names none) or `root`; `term` is `node<n>` or `node<n>-root` to match |
 | `term.input`, `term.resize`, `term.close` | drive that terminal |
 | `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node, for setup and checks |
 | `write {id, path, content, mode?, node?}` | write a file on a node, for exercises |
@@ -186,7 +186,7 @@ The app and the runner exchange JSON messages over one WebSocket. The types are 
 
 | From the runner | |
 | --- | --- |
-| `welcome {protocol, version, profiles, sandbox}` | after a good `hello`: the profiles it offers and the sandbox state |
+| `welcome {protocol, version, profiles, sandbox}` | after a good `hello`: the profiles it offers, with the `user` of those that have one, and the sandbox state |
 | `denied {reason}` | bad pairing code or protocol version; the socket closes |
 | `sandbox {sandbox}` | the sandbox state changed: phase, profile, memory, nodes, ports |
 | `log {line}` | a runner log line, shown while a sandbox starts |

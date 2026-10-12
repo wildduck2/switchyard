@@ -8,22 +8,38 @@ describe("parseClientMsg", () => {
   it("accepts well-formed messages", () => {
     expect(p(j({ t: "hello", token: "abc", protocol: 2 }))).toEqual({ t: "hello", token: "abc", protocol: 2 })
     expect(p(j({ t: "sandbox.ensure", id: 1, req: { profile: "docker", nodes: 3 }, replace: true }))).toMatchObject({ req: { profile: "docker", nodes: 3 } })
-    expect(p(j({ t: "term.start", term: "node2", node: 2, cols: 80, rows: 24 }))).toMatchObject({ node: 2 })
+    expect(p(j({ t: "term.start", term: "node2", node: 2, as: "user", cols: 80, rows: 24 }))).toMatchObject({ node: 2 })
     expect(p(j({ t: "exec", id: 4, cmd: "true" }))).toEqual({ t: "exec", id: 4, cmd: "true" })
     expect(p(j({ t: "write", id: 5, path: "/a", content: "x", mode: 0o755, node: 1 }))).toMatchObject({ mode: 493 })
     expect(p(Buffer.from(j({ t: "reset", id: 6, mode: "hard" })))).toEqual({ t: "reset", id: 6, mode: "hard" })
   })
 
   it("opens a shell on its own node only, with nothing but its size", () => {
-    expect(p(j({ t: "term.start", term: "editor", node: 1, cols: 80, rows: 24 }))).toBeNull()
-    expect(p(j({ t: "term.start", term: "node1", node: 2, cols: 80, rows: 24 }))).toBeNull()
-    expect(p(j({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24, folder: "/root/lab/a" }))).toEqual({
+    expect(p(j({ t: "term.start", term: "editor", node: 1, as: "user", cols: 80, rows: 24 }))).toBeNull()
+    expect(p(j({ t: "term.start", term: "node1", node: 2, as: "user", cols: 80, rows: 24 }))).toBeNull()
+    expect(p(j({ t: "term.start", term: "node1", node: 1, as: "user", cols: 80, rows: 24, folder: "/root/lab/a" }))).toEqual({
       t: "term.start",
       term: "node1",
       node: 1,
+      as: "user",
       cols: 80,
       rows: 24,
     })
+  })
+
+  it("opens root's shell under root's id only, and the user's under theirs", () => {
+    expect(p(j({ t: "term.start", term: "node1-root", node: 1, as: "root", cols: 80, rows: 24 }))).toEqual({
+      t: "term.start",
+      term: "node1-root",
+      node: 1,
+      as: "root",
+      cols: 80,
+      rows: 24,
+    })
+    expect(p(j({ t: "term.start", term: "node1", node: 1, as: "root", cols: 80, rows: 24 }))).toBeNull()
+    expect(p(j({ t: "term.start", term: "node1-root", node: 1, as: "user", cols: 80, rows: 24 }))).toBeNull()
+    expect(p(j({ t: "term.start", term: "node1", node: 1, as: "admin", cols: 80, rows: 24 }))).toBeNull()
+    expect(p(j({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24 }))).toBeNull()
   })
 
   it("drops unknown keys", () => {

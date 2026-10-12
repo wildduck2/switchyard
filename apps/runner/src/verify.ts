@@ -151,7 +151,7 @@ async function terminal(node: number) {
   const term = termId(node)
   if (terms.has(term)) return term
   terms.set(term, "")
-  send({ t: "term.start", term, node, cols: 160, rows: 50 })
+  send({ t: "term.start", term, node, as: "user", cols: 160, rows: 50 })
   await settle(term, 30_000)
   return term
 }
@@ -232,7 +232,7 @@ async function type(node: number, script: string, timeoutMs = 300_000) {
   // which is exactly what reclaim() above exists to prevent. `/bin/pwd` is the external binary and
   // does call getcwd, so it detects what the builtin hides; the cd runs only when it is really
   // broken, leaving a task that builds on an earlier task's cd alone.
-  send({ t: "term.input", term, data: "/bin/pwd >/dev/null 2>&1 || cd /root\r" })
+  send({ t: "term.input", term, data: "/bin/pwd >/dev/null 2>&1 || cd\r" })
   await sleep(250)
   // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
   for (const l of script.replace(/\s+$/, "").split("\n")) {

@@ -8,8 +8,20 @@ import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 
 import type { Profile } from "@switchyard/kit/profile"
-import type { AddonStatus, ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq, SetupStep } from "@switchyard/kit/protocol"
+import type {
+  AddonStatus,
+  ErrorCode,
+  ExecResult,
+  NodeInfo,
+  ProfileInfo,
+  SandboxInfo,
+  SandboxPhase,
+  SandboxReq,
+  SetupStep,
+  TermAs,
+} from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
+import { type Account, accountEnv, accountOf } from "./accounts"
 import { ADDON_CACHE, addonEnv, cacheSweep, installScript, type LoadedAddon } from "./addons"
 import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
 import { editorHostPort, newEditorToken, portFree } from "./editor"
@@ -72,9 +84,23 @@ interface Active {
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** what a terminal runs in a node: the profile's shell in $HOME, or sh when the shell is missing */
-export function startCommand(p: Profile): string {
-  return `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+/** what a terminal runs in a node: the profile's shell in the account's home, or sh when the shell is missing */
+export function startCommand(p: Profile, home: string): string {
+  return `cd ${quote(home)}; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+}
+
+/** the exec that opens a terminal: a TTY, as the account, in its home, with what a login sets */
+export function shellExec(p: Profile, a: Account, session: string) {
+  return {
+    AttachStdin: true,
+    AttachStdout: true,
+    AttachStderr: true,
+    Tty: true,
+    User: a.user,
+    WorkingDir: a.home,
+    Env: ["TERM=xterm-256color", "LANG=C.UTF-8", ...accountEnv(a), `SWITCHYARD_SESSION=${session}`],
+    Cmd: ["sh", "-c", startCommand(p, a.home)],
+  }
 }
 
 /**
@@ -146,6 +172,7 @@ export class Sandbox extends EventEmitter {
       title: p.title,
       maxNodes: p.nodes.max,
       addons: addons.map(({ addon: x }) => ({ name: x.name, title: x.title, description: x.description })),
+      ...(p.user ? { user: p.user } : {}),
     }))
   }
 
@@ -1016,25 +1043,14 @@ export class Sandbox extends EventEmitter {
     })
   }
 
-  /** interactive shell with a TTY on a node */
-  async openShell(n: number, cols: number, rows: number): Promise<Shell> {
+  /** interactive shell with a TTY on a node, as the profile's user or as root */
+  async openShell(n: number, cols: number, rows: number, as: TermAs = "user"): Promise<Shell> {
     const container = await this.node(n)
     const p = this.running.lp.profile
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
-    const start = startCommand(p)
-    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
-      body: {
-        AttachStdin: true,
-        AttachStdout: true,
-        AttachStderr: true,
-        Tty: true,
-        WorkingDir: "/root",
-        Env: ["TERM=xterm-256color", "LANG=C.UTF-8", "HOME=/root", `SWITCHYARD_SESSION=${session}`],
-        Cmd: ["sh", "-c", start],
-      },
-    })
+    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, { body: shellExec(p, accountOf(p, as), session) })
     const sock: RawStream = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
     const exitCbs: ((code: number) => void)[] = []
     let closed = false
