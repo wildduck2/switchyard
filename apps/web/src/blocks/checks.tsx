@@ -13,6 +13,7 @@ import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { Check } from "@switchyard/kit/types"
 import { ITEM_GAP } from "./item-frame"
 import { Markdown } from "./markdown"
+import { FailedState, StateBadge } from "./state-badge"
 import { useSandboxReady, useSandboxStatus } from "@/sandbox/sandbox-status"
 import { SandboxReqContext } from "@/sandbox/sandbox-gate"
 import { lessonSandboxHref } from "@/sandbox/setup"
@@ -183,8 +184,8 @@ export function SetupButton({ script, node = 1 }: { script: string; node?: numbe
         Prepare the sandbox for this task
       </Button>
       {state === "busy" && <span className="text-muted-foreground tabular-nums">{clock(now - since)}</span>}
-      {state === "done" && <span className="text-success">Ready.</span>}
-      {state === "error" && <span className="text-destructive">{err}</span>}
+      {state === "done" && <StateBadge tone="ok">Ready</StateBadge>}
+      {state === "error" && <FailedState reason={err} />}
     </div>
   )
 }

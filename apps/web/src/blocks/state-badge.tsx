@@ -23,6 +23,16 @@ export function StateBadge({ tone, children, className }: { tone: Tone; children
   )
 }
 
+/** a failure: the word in a badge, and its reason beside it, too long for one */
+export function FailedState({ reason }: { reason: string }) {
+  return (
+    <>
+      <StateBadge tone="bad">Failed</StateBadge>
+      <span className="text-destructive">{reason}</span>
+    </>
+  )
+}
+
 /** the badge's icon alone, for where a word does not fit */
 export function StateIcon({ tone, className }: { tone: Tone; className?: string }) {
   return tone === "busy" ? (

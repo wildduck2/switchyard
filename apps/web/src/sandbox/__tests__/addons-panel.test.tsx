@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
+import { renderToStaticMarkup } from "react-dom/server"
 
-import { addonLine, switched } from "../addons-panel"
+import { AddonLine, addonLine, switched } from "../addons-panel"
 
 describe("an add-on's line on the sandbox page", () => {
   it("says where it is, in the page's own words", () => {
@@ -25,5 +26,20 @@ describe("the set a switch asks for", () => {
     expect(switched(["docker", "rust"], "docker", false)).toEqual(["rust"])
     expect(switched(["rust"], "rust", true)).toEqual(["rust"])
     expect(switched([], "rust", false)).toEqual([])
+  })
+})
+
+describe("an add-on's line as shown", () => {
+  it("is a badge in its tone, spinning while the add-on installs", () => {
+    const html = renderToStaticMarkup(<AddonLine line={{ text: "Installing on node 1…", tone: "busy" }} />)
+    expect(html).toContain('data-slot="badge"')
+    expect(html).toContain("animate-spin")
+    expect(html).toContain("Installing on node 1…")
+  })
+
+  it("says a failure in a badge and gives its reason beside it, in the error colour", () => {
+    const html = renderToStaticMarkup(<AddonLine line={{ text: "Installing Rust on node 1 failed (exit 1).", tone: "bad" }} />)
+    expect(html).toMatch(/data-slot="badge"[^>]*>.*Failed<\/span>/)
+    expect(html).toMatch(/<span class="[^"]*text-destructive[^"]*">Installing Rust on node 1 failed \(exit 1\)\.<\/span>/)
   })
 })

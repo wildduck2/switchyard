@@ -6,13 +6,13 @@
 import type { AddonStatus, ProfileInfo } from "@switchyard/kit/protocol"
 import { useState } from "react"
 
-import { cn } from "@/lib/utils"
+import { FailedState, StateBadge } from "@/blocks/state-badge"
 import { Label } from "@/ui/label"
 import { Switch } from "@/ui/switch"
 import { setAutoAddons, useAutoAddons } from "./addon-pref"
 import { firstLine } from "./requirement"
 import { type RunnerError, runner, useRunner } from "./runner-client"
-import { StatusDot, type Tone } from "./sandbox-status"
+import type { Tone } from "./sandbox-status"
 import { LogStream } from "./setup-progress"
 
 /** the machine every course's sandbox builds on: the page starts it and lists its add-ons */
@@ -27,6 +27,15 @@ export function addonLine(a: AddonStatus | undefined, wanted: boolean, running: 
   if (!wanted) return null
   // wanted and not on every node: a running sandbox gets it next, a stopped one when it starts
   return running ? { text: "Installing…", tone: "busy" } : { text: "Installs when the sandbox starts", tone: "off" }
+}
+
+/** the line as a badge, or a failure with its reason */
+export function AddonLine({ line }: { line: { text: string; tone: Tone } }) {
+  return (
+    <p role="status" className="flex flex-wrap items-center gap-2 text-sm">
+      {line.tone === "bad" ? <FailedState reason={line.text} /> : <StateBadge tone={line.tone}>{line.text}</StateBadge>}
+    </p>
+  )
 }
 
 /** the set a switch asks for: the add-ons on now, with its own turned on or off */
@@ -75,12 +84,7 @@ export function AddonsPanel() {
                   {a.title}
                 </Label>
                 <p className="text-sm leading-6 text-muted-foreground">{a.description}</p>
-                {line && (
-                  <p role="status" className={cn("flex items-center gap-2 text-sm", line.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>
-                    <StatusDot tone={line.tone} />
-                    {line.text}
-                  </p>
-                )}
+                {line && <AddonLine line={line} />}
               </div>
               <Switch id={`addon-${a.name}`} checked={wanted.includes(a.name)} onCheckedChange={(on) => set(a.name, on)} className="mt-0.5 shrink-0" />
             </li>

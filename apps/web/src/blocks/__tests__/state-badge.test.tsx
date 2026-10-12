@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import { phaseTone, StateBadge } from "../state-badge"
+import { FailedState, phaseTone, StateBadge } from "../state-badge"
 
 describe("StateBadge", () => {
   it("spins while the state moves, and says it in words", () => {
@@ -15,6 +15,14 @@ describe("StateBadge", () => {
     expect(ok).not.toContain("animate-spin")
     expect(ok).toContain("bg-success")
     expect(renderToStaticMarkup(<StateBadge tone="bad">Failed</StateBadge>)).toContain("text-destructive")
+  })
+})
+
+describe("FailedState", () => {
+  it("says it failed in a badge, and why beside it in the error colour", () => {
+    const html = renderToStaticMarkup(<FailedState reason="exit 1: apt could not fetch" />)
+    expect(html).toMatch(/data-slot="badge"[^>]*>.*Failed<\/span>/)
+    expect(html).toMatch(/<span class="[^"]*text-destructive[^"]*">exit 1: apt could not fetch<\/span>$/)
   })
 })
 

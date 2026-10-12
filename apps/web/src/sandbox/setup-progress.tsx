@@ -1,10 +1,11 @@
 import { RotateCcwIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { StateBadge } from "@/blocks/state-badge"
 import { useNow } from "@/lib/time"
 import { Button } from "@/ui/button"
 import { runner, useRunner } from "./runner-client"
-import { CopyButton, StatusDot, useRunnerLogs } from "./sandbox-status"
+import { CopyButton, useRunnerLogs } from "./sandbox-status"
 import { SetupStages } from "./setup-steps"
 
 /**
@@ -26,7 +27,7 @@ export function LogStream({ label, failed = false }: { label: string; failed?: b
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b ps-3 pe-1.5 py-1 text-xs text-muted-foreground">
-        <StatusDot tone={failed ? "bad" : "busy"} />
+        <StateBadge tone={failed ? "bad" : "busy"}>{failed ? "Failed" : "Running"}</StateBadge>
         <span className="truncate">{label}</span>
         {lines.length > 0 && <CopyButton text={lines.join("\n")} label="Copy the log" className="ms-auto" />}
       </div>
