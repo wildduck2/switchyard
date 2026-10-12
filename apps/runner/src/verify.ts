@@ -31,6 +31,7 @@ import {
   termId,
 } from "@switchyard/kit/protocol"
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
+import { atPromptEnd, PLAIN_PROMPT, plain } from "./prompt"
 import { configDir } from "./settings"
 import { addonSets } from "./verify-addons"
 
@@ -157,6 +158,8 @@ async function terminal(node: number) {
   terms.set(term, "")
   send({ t: "term.start", term, node, as: "user", cols: 160, rows: 50 })
   await settle(term, 30_000)
+  send({ t: "term.input", term, data: PLAIN_PROMPT })
+  await atPrompt(term, 10_000)
   return term
 }
 
@@ -175,15 +178,12 @@ async function settle(term: string, maxMs: number) {
       continue
     }
     const quiet = Date.now() - quietSince
-    if ((quiet >= 500 && /[#$>] $/.test(now)) || quiet >= 3000) return
+    if ((quiet >= 500 && atPromptEnd(now)) || quiet >= 3000) return
   }
 }
 
-/** a terminal's escape sequences, such as the cursor query busybox's shell sends after its prompt */
-const escapes = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g")
-
 /** the shell is sitting at a prompt, so nothing is running in it */
-const idlePrompt = (term: string) => /[#$>] $/.test((terms.get(term) ?? "").replace(escapes, ""))
+const idlePrompt = (term: string) => atPromptEnd(terms.get(term) ?? "")
 
 /** bring a node's shell back to a prompt before typing a solution into it.
  *
@@ -217,7 +217,7 @@ async function atPrompt(term: string, maxMs: number) {
     if (now !== last) {
       last = now
       quietSince = Date.now()
-    } else if (Date.now() - quietSince >= 500 && /[#$>] $/.test(now.replace(escapes, ""))) return
+    } else if (Date.now() - quietSince >= 500 && atPromptEnd(now)) return
   }
 }
 
@@ -253,7 +253,7 @@ async function type(node: number, script: string, timeoutMs = 300_000) {
   const until = Date.now() + timeoutMs
   const done = new RegExp(`(^|[\\n\\r])${tag}\\r?\\n`)
   while (Date.now() < until) {
-    if (done.test(terms.get(term) ?? "")) return
+    if (done.test(plain(terms.get(term) ?? ""))) return
     await sleep(200)
   }
   throw new Error("the solution did not finish in time")
