@@ -363,3 +363,18 @@ export function tarFiles(files: TarEntry[]): Buffer {
   parts.push(Buffer.alloc(1024))
   return Buffer.concat(parts)
 }
+
+/** the reference the engine finds an image by: a tag beside a digest is dropped, since the digest decides */
+export const imageRef = (ref: string) => (ref.includes("@") ? ref.replace(/:[^/:@]+@/, "@") : ref)
+
+/** `fromImage` and `tag` for POST /images/create: a digest goes in `tag` */
+export function pullParams(ref: string): { fromImage: string; tag: string } {
+  const r = imageRef(ref)
+  const at = r.indexOf("@")
+  if (at >= 0) return { fromImage: r.slice(0, at), tag: r.slice(at + 1) }
+  const m = /^(.*):([^/:]+)$/.exec(r)
+  return m ? { fromImage: m[1], tag: m[2] } : { fromImage: r, tag: "latest" }
+}
+
+/** an image's name for the log, without its digest: ubuntu:26.04 */
+export const refName = (ref: string) => ref.split("@")[0]

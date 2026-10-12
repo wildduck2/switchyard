@@ -11,7 +11,7 @@ import net from "node:net"
 import type { Profile } from "@switchyard/kit/profile"
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
-import { type Docker, DockerError, demux, type RawStream, streamDemux, tarFiles } from "./docker"
+import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
 import { imageTag, type LoadedProfile } from "./profiles"
 
 export const LABEL = "dev.switchyard"
@@ -91,6 +91,9 @@ export function startCommand(p: Profile, editor?: { folder?: string }): string {
   }
   return `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
 }
+
+/** what a start must do before its nodes can run: the base image to pull, if any, and the images to build, the base's first */
+type ImagePlan = { pull: string | null; build: LoadedProfile[] }
 
 export class Sandbox extends EventEmitter {
   info: SandboxInfo = STOPPED
@@ -190,7 +193,7 @@ export class Sandbox extends EventEmitter {
     try {
       if (!this.active) {
         this.publish({ phase: "building", message: "Preparing the sandbox image" })
-        const image = await this.prepareImage(lp)
+        const image = await this.prepareImage(lp, await this.planImage(lp))
         const network = await this.ensureNetwork(p.name)
         const mirror = p.mirror ? await this.startMirror(p.name, network) : undefined
         this.active = { lp, image, network, mirror, memory, cpus: this.overrides.cpus ?? p.resources.cpus, ports: [], startedAt: Date.now() }
@@ -229,21 +232,48 @@ export class Sandbox extends EventEmitter {
     for (const line of stream.rest()) this.log(line)
   }
 
-  private async prepareImage(lp: LoadedProfile) {
-    const p = lp.profile
-    const tag = imageTag(lp)
-    const have = await this.docker.json("GET", `/images/${encodeURIComponent(tag)}/json`).catch(() => null)
-    if (have) return tag
+  /**
+   * The images a profile's start needs that are not on this machine: from the profile down its
+   * chain to the first image that is there. Only a chain's own base image is ever pulled; a
+   * parent profile's image is built.
+   */
+  private async planImage(lp: LoadedProfile): Promise<ImagePlan> {
+    const build: LoadedProfile[] = []
+    for (let x: LoadedProfile | undefined = lp; x; x = x.parent) {
+      if (await this.hasImage(imageTag(x))) break
+      build.unshift(x)
+    }
+    const root = build[0]
+    const pull = root && !root.parent && !(await this.hasImage(imageRef(root.from))) ? root.from : null
+    return { pull, build }
+  }
 
-    const haveBase = await this.docker.json("GET", `/images/${encodeURIComponent(lp.from)}/json`).catch(() => null)
-    if (!haveBase) await this.pullBase(lp.from)
+  private hasImage(ref: string) {
+    return this.docker.json("GET", `/images/${encodeURIComponent(ref)}/json`).then(
+      () => true,
+      () => false,
+    )
+  }
 
+  /** pull and build what the plan says, the base first, and return the profile's image */
+  private async prepareImage(lp: LoadedProfile, plan: ImagePlan) {
+    if (plan.pull) await this.pullBase(plan.pull)
+    for (const x of plan.build) await this.build(x)
+    if (plan.build.length) await this.removeOldImages(lp)
+    return imageTag(lp)
+  }
+
+  /** build one profile's image on what it starts from: the base image, or its parent profile's image */
+  private async build(x: LoadedProfile) {
+    const p = x.profile
+    const tag = imageTag(x)
+    const from = x.parent ? x.from : imageRef(x.from)
     this.log(`Preparing the ${p.title} sandbox image`)
-    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(lp.from)}/json`)
+    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(from)}/json`)
     await this.docker.json("POST", "/volumes/create", { body: { Name: BUILD_CACHE.volume, Labels: { [LABEL]: "cache" } } })
     const tmp = await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
       body: {
-        Image: lp.from,
+        Image: from,
         Entrypoint: ["sh", "-c"],
         Cmd: [`set -e\n${p.prepare}`],
         Env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
@@ -252,8 +282,8 @@ export class Sandbox extends EventEmitter {
       },
     })
     try {
-      if (lp.files.length) {
-        await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(lp.files), contentType: "application/x-tar" })
+      if (x.files.length) {
+        await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(x.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
       const following = this.follow(tmp.Id).catch(() => {})
@@ -275,35 +305,40 @@ export class Sandbox extends EventEmitter {
             Cmd: [],
             Env: base.Config.Env ?? [],
             WorkingDir: "/root",
-            Volumes: base.Config.Volumes ?? {},
+            Volumes: { ...(base.Config.Volumes ?? {}), ...Object.fromEntries(p.volumes.map((v) => [v, {}])) },
             Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name },
           },
         },
       )
       this.log(`Built ${tag}`)
-      await this.removeOldImages(p.name, tag)
-      return tag
     } finally {
       await this.docker.buffer("DELETE", `/containers/${tmp.Id}?force=1&v=1`).catch(() => {})
     }
   }
 
-  /** earlier builds of a profile's image, left behind each time the profile changed */
-  private async removeOldImages(profile: string, keep: string) {
-    const filters = JSON.stringify({ label: [`${LABEL}=image`, `${LABEL}.profile=${profile}`] })
-    const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${encodeURIComponent(filters)}`).catch(() => [])
-    for (const img of images) {
-      if (img.RepoTags?.includes(keep)) continue
-      // one that a container still uses stays
-      await this.docker.buffer("DELETE", `/images/${img.Id}`).catch(() => {})
+  /**
+   * Remove what earlier builds left: for the profile and each profile under it, every image but
+   * the current one. The layer goes first, so that the base an old layer was built on is free to
+   * go after it. An image a container uses, or (on the classic image store) one another image is
+   * built on, stays: the engine refuses, and the next build of that layer tries again.
+   */
+  private async removeOldImages(lp: LoadedProfile) {
+    for (let x: LoadedProfile | undefined = lp; x; x = x.parent) {
+      const keep = imageTag(x)
+      const filters = JSON.stringify({ label: [`${LABEL}=image`, `${LABEL}.profile=${x.profile.name}`] })
+      const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${encodeURIComponent(filters)}`).catch(() => [])
+      for (const img of images) {
+        if (img.RepoTags?.includes(keep)) continue
+        await this.docker.buffer("DELETE", `/images/${img.Id}`).catch(() => {})
+      }
     }
   }
 
   private async pullBase(ref: string) {
-    const [repo, tag = "latest"] = ref.split(/:(?=[^/:]+$)/)
-    this.log(`Pulling ${ref} (first run only)`)
+    const { fromImage, tag } = pullParams(ref)
+    this.log(`Pulling ${refName(ref)} (first run only)`)
     let lastStatus = ""
-    await this.docker.progress("POST", `/images/create?fromImage=${encodeURIComponent(repo)}&tag=${encodeURIComponent(tag)}`, {}, (o) => {
+    await this.docker.progress("POST", `/images/create?fromImage=${encodeURIComponent(fromImage)}&tag=${encodeURIComponent(tag)}`, {}, (o) => {
       const s = String(o.status ?? "")
       if (s && s !== lastStatus && !o.progressDetail) this.log(s)
       lastStatus = s
