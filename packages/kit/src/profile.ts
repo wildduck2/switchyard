@@ -9,13 +9,30 @@
 import { ContentError } from "./compiler/errors"
 import { list, type Obj, str, yamlAt } from "./compiler/yaml"
 
+/**
+ * One step of a profile's build, committed as an image of its own on the step before it, so a
+ * change to a step builds that step and the ones after it, and reuses the ones before it.
+ */
+export interface PrepareStage {
+  /** lowercase letters, digits and dashes; it names the step's image */
+  name: string
+  /** the script the step runs, with sh -e */
+  run: string
+  /**
+   * the paths of the profile's files the step copies in before it runs, a folder with its "/"; the
+   * last step copies in every file no step before it did
+   */
+  files: string[]
+}
+
 export interface Profile {
   name: string
   title: string
   description: string
   /** the image the profile starts from, pinned by digest */
   base: string
-  prepare: string
+  /** the script that builds the image on `base`, or the stages that do, in order */
+  prepare: string | PrepareStage[]
   /** folder next to profile.yaml whose tree is copied into the image before `prepare` runs */
   files?: string
   entrypoint: string[]
@@ -113,6 +130,30 @@ function editorOf(o: Obj, file: string): { port: number } {
   return { port }
 }
 
+/** `prepare`: a script, or a list of stages { name, run, files }, each name its own */
+function prepareOf(o: Obj, file: string): string | PrepareStage[] {
+  if (!Array.isArray(o.prepare)) return str(o, "prepare", file, null, false)
+  const bad = (why: string) => new ContentError(file, null, `"prepare" ${why}`)
+  if (!o.prepare.length) throw bad("must list at least one stage")
+  const seen = new Set<string>()
+  return o.prepare.map((s: unknown, i): PrepareStage => {
+    if (!s || typeof s !== "object" || Array.isArray(s)) throw bad(`stage ${i + 1} must be { name, run, files }`)
+    const stage = s as Obj
+    const name = stage.name
+    if (typeof name !== "string" || !/^[a-z][a-z0-9-]*$/.test(name)) throw bad(`stage ${i + 1} must have a name of lowercase letters, digits and dashes`)
+    if (seen.has(name)) throw bad(`names the stage "${name}" twice`)
+    seen.add(name)
+    for (const k of Object.keys(stage)) if (!["name", "run", "files"].includes(k)) throw bad(`stage "${name}" has an unknown key "${k}"`)
+    if (typeof stage.run !== "string" || !stage.run.trim()) throw bad(`stage "${name}" must have a script to run`)
+    const files = stage.files ?? []
+    // a path in the profile's own tree: relative, and never out of it
+    const inTree = (f: unknown) => typeof f === "string" && /^[^/]/.test(f) && !f.split("/").includes("..")
+    if (!Array.isArray(files) || !files.every(inTree))
+      throw bad(`stage "${name}" must list its files as paths in the profile's files, like [usr/local/lib/sandbox/get]`)
+    return { name, run: str(stage, "run", file, null), files: files as string[] }
+  })
+}
+
 /** `volumes`: absolute paths, each kept once */
 function volumesOf(o: Obj, file: string): string[] {
   const v = o.volumes ?? []
@@ -144,7 +185,7 @@ export function parseProfile(src: string, file: string): Profile {
     title: str(o, "title", file, null),
     description: str(o, "description", file, null),
     base: str(o, "base", file, null),
-    prepare: str(o, "prepare", file, null, false),
+    prepare: prepareOf(o, file),
     files: str(o, "files", file, null, false) || undefined,
     entrypoint: strings(o, "entrypoint", file),
     privileged: o.privileged === true,

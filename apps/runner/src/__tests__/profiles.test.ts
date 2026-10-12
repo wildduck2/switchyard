@@ -3,7 +3,13 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { findProfileRoot, findRoot } from "@switchyard/kit/fs"
+import type { PrepareStage, Profile } from "@switchyard/kit/profile"
 import { type LoadedProfile, loadProfiles, profileHash } from "../profiles"
+import { stagesOf } from "../stages"
+import { cleanRepos, linuxOf, STAGED, stagedRepo } from "./addon-repo"
+
+/** the profile's prepare as one script: its stages' scripts, in order */
+const prepareScript = (p: Profile) => (typeof p.prepare === "string" ? p.prepare : p.prepare.map((s) => s.run).join("\n"))
 
 /** `sh -n`: the exit status and what it said, or "0" for a script that parses */
 const syntax = (args: string[]) => {
@@ -46,6 +52,23 @@ it("hashes the volumes a profile keeps, and leaves a profile without any as it w
   expect(profileHash({ ...d.profile, volumes: [] }, d.files)).toBe(d.hash)
 })
 
+it("hashes a staged prepare by its stages, and refuses a stage that copies in a file the profile does not have", () => {
+  try {
+    const lp = linuxOf(stagedRepo())
+    expect(profileHash(lp.profile, lp.files)).toBe(lp.hash)
+    const [system, editor, tidy] = lp.profile.prepare as PrepareStage[]
+    expect(profileHash({ ...lp.profile, prepare: [system, { ...editor, run: "echo other" }, tidy] }, lp.files)).not.toBe(lp.hash)
+    expect(profileHash({ ...lp.profile, prepare: [system, { ...editor, files: [] }, tidy] }, lp.files)).not.toBe(lp.hash)
+    expect(() => stagedRepo({ linux: STAGED.replace("sandbox/get]", "sandbox/gte]") })).toThrow(
+      "the editor stage copies in usr/local/lib/sandbox/gte, which is not in the profile's files",
+    )
+    expect(() => stagedRepo({ linux: STAGED.replace("sandbox/get]", "sandbox/]") })).not.toThrow()
+    expect(() => stagedRepo({ linux: STAGED.replace("sandbox/get]", "sandbox/tools/]") })).toThrow("usr/local/lib/sandbox/tools/, which is not")
+  } finally {
+    cleanRepos()
+  }
+})
+
 it("loads the linux base: Ubuntu by its digest, privileged with a volume for Docker's data, VS Code in node 1", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const p = l.profile
@@ -67,8 +90,8 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
 
 it("builds the linux base without Docker, which its add-on installs, and says so when a Docker command runs", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.profile.prepare).not.toMatch(/docker-ce|download\.docker\.com|docker\.docker/)
-  expect(l.profile.prepare).toMatch(/ zstd /)
+  expect(prepareScript(l.profile)).not.toMatch(/docker-ce|download\.docker\.com|docker\.docker/)
+  expect(prepareScript(l.profile)).toMatch(/ zstd /)
   expect(l.files.map((f) => f.name).filter((n) => n.startsWith("etc/docker/"))).toEqual([])
   // a PATH with no dockerd on it, as in a node before the add-on is on; nothing else runs before the check
   const script = path.join(l.dir, l.profile.files ?? "", "usr/local/bin/sandbox-dockerd")
@@ -115,15 +138,15 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   })
   for (const k of ["editor.fontSize", "editor.fontWeight", "editor.lineHeight", "terminal.integrated.fontSize", "terminal.integrated.lineHeight"])
     expect(Object.keys(settings)).not.toContain(k)
-  expect(l.profile.prepare).toMatch(/ fonts-jetbrains-mono$/m)
+  expect(prepareScript(l.profile)).toMatch(/ fonts-jetbrains-mono$/m)
   // one theme, Cursor's dark one, pinned, whatever the browser asks for; its package carries
   // node_modules its themes never load
   expect(settings["workbench.colorTheme"]).toBe("Cursor Dark")
   for (const k of ["window.autoDetectColorScheme", "workbench.preferredDarkColorTheme", "workbench.preferredLightColorTheme"])
     expect(Object.keys(settings)).not.toContain(k)
-  expect(l.profile.prepare).toContain("vsix https://open-vsx.org/api/LhacenMed/cursor-noir/1.0.1/file/LhacenMed.cursor-noir-1.0.1.vsix")
-  expect(l.profile.prepare).toContain("rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules")
-  expect(l.profile.prepare).not.toContain("tokyo-night")
+  expect(prepareScript(l.profile)).toContain("vsix https://open-vsx.org/api/LhacenMed/cursor-noir/1.0.1/file/LhacenMed.cursor-noir-1.0.1.vsix")
+  expect(prepareScript(l.profile)).toContain("rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules")
+  expect(prepareScript(l.profile)).not.toContain("tokyo-night")
   expect(file("root/.openvscode-server/data/Machine/settings.json")).toBeUndefined()
 })
 
@@ -143,7 +166,7 @@ it("writes the linux base's scripts and its prepare as plain sh, which is dash i
     "usr/local/lib/sandbox/vsix",
   ])
   for (const name of scripts) expect(`${name}: ${syntax([path.join(l.dir, l.profile.files ?? "", name)])}`).toBe(`${name}: 0`)
-  expect(syntax(["-c", `set -e\n${l.profile.prepare}`])).toBe("0")
+  for (const s of stagesOf(l)) expect(`${s.name}: ${syntax(["-c", `set -e\n${s.script}`])}`).toBe(`${s.name}: 0`)
 })
 
 it("gives the linux base the Docker add-on: the pinned engine and extension, held, and its two files", () => {
@@ -205,7 +228,7 @@ it("leaves the machine as it was when Docker comes off: no stale priorities for 
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   // the Ubuntu image's own list of available packages, which `apt-mark hold` copies priorities from
   // into dpkg's status: cleared after the base's last install, so nothing fills it again
-  const prepare = l.profile.prepare
+  const prepare = prepareScript(l.profile)
   expect(prepare.lastIndexOf("\ndpkg --clear-avail\n")).toBeGreaterThan(prepare.lastIndexOf("apt-get install"))
   // VS Code writes each location with or without the paths it worked out, as it happens to
   const vsix = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())

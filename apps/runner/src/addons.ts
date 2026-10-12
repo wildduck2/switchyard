@@ -45,12 +45,15 @@ export function checkOverlap(profile: { name: string; files: ProfileFile[] }, ad
     }
 }
 
+/** the PATH builds and add-ons run with: the base's helpers first */
+export const SANDBOX_PATH = "/usr/local/lib/sandbox:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 /** the environment an add-on's scripts run with */
 export function addonEnv(la: LoadedAddon): string[] {
   return [
     `SANDBOX_CACHE=${ADDON_CACHE.path}/${la.addon.name}`,
     `SANDBOX_ADDON_HASH=${la.hash}`,
-    "PATH=/usr/local/lib/sandbox:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    `PATH=${SANDBOX_PATH}`,
     "DEBIAN_FRONTEND=noninteractive",
     "HOME=/root",
   ]

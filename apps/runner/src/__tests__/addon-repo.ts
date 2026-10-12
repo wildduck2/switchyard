@@ -23,6 +23,26 @@ nodes: { default: 1, max: 3 }
 ready: { run: echo base }
 reset: echo profile-reset
 `
+/**
+ * the linux profile built in stages: the system copies in no files, the editor the one it runs,
+ * and the last one the rest
+ */
+export const STAGED = LINUX.replace(
+  "prepare: echo linux\n",
+  `prepare:
+  - name: system
+    run: echo system
+  - name: editor
+    files: [usr/local/lib/sandbox/get]
+    run: echo editor
+  - name: tidy
+    run: echo tidy
+files: files/
+`,
+)
+/** the staged profile's files: the one its editor stage runs, and one no stage names */
+export const STAGED_FILES: Record<string, string> = { "usr/local/lib/sandbox/get": "get", "etc/motd": "motd" }
+
 /** an add-on whose scripts name it, so a test can tell its execs apart, and whose ready check gives up after a second; `extra` adds lines */
 export const addon = (name: string, extra = "") => `name: ${name}
 title: ${name[0].toUpperCase()}${name.slice(1)}
@@ -40,11 +60,11 @@ export function cleanRepos() {
 }
 
 /**
- * the repo, loaded as the runner loads it: `linux` replaces the profile, `extra` adds lines to an
- * add-on, `conf` replaces an add-on's file, and `others` adds profiles
+ * the repo, loaded as the runner loads it: `linux` replaces the profile, `files` gives it files,
+ * `extra` adds lines to an add-on, `conf` replaces an add-on's file, and `others` adds profiles
  */
 export function addonRepo(
-  opts: { linux?: string; extra?: Record<string, string>; conf?: Record<string, string>; others?: Record<string, string> } = {},
+  opts: { linux?: string; files?: Record<string, string>; extra?: Record<string, string>; conf?: Record<string, string>; others?: Record<string, string> } = {},
 ): Map<string, LoadedProfile> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "sy-repo-"))
   roots.push(root)
@@ -53,6 +73,7 @@ export function addonRepo(
     fs.writeFileSync(path.join(root, rel), text)
   }
   write("sandboxes/linux/profile.yaml", opts.linux ?? LINUX)
+  for (const [rel, text] of Object.entries(opts.files ?? {})) write(`sandboxes/linux/files/${rel}`, text)
   for (const name of ["docker", "rust"]) {
     write(`sandboxes/linux/addons/${name}/addon.yaml`, addon(name, opts.extra?.[name]))
     write(`sandboxes/linux/addons/${name}/files/etc/${name}.conf`, opts.conf?.[name] ?? name)
@@ -60,6 +81,9 @@ export function addonRepo(
   for (const [name, yaml] of Object.entries(opts.others ?? {})) write(`sandboxes/${name}/profile.yaml`, yaml)
   return loadProfiles(root)
 }
+
+/** the staged linux profile's repo, with its files; `opts` as addonRepo's */
+export const stagedRepo = (opts: Parameters<typeof addonRepo>[0] = {}) => addonRepo({ linux: STAGED, files: STAGED_FILES, ...opts })
 
 export function linuxOf(profiles: Map<string, LoadedProfile>) {
   const lp = profiles.get("linux")
