@@ -80,8 +80,13 @@ for (const u of USERS) {
     expect(text(u.profile, u.theme)).toContain("%(!.#.$) '")
     expect(text(u.profile, u.rc)).toContain('ZSH_THEME="switchyard"\n')
   })
+}
 
-  it(`runs a lesson's bash commands in the ${u.profile} sandbox's zsh as bash runs them`, () => {
+// every zsh a terminal opens: the users' with Oh My Zsh, and root's bare one in the Linux sandbox
+const RCS = [...USERS, { profile: "linux", rc: "root/.zshrc" }]
+
+for (const t of RCS) {
+  it(`runs a lesson's bash commands in zsh with the ${t.profile} sandbox's ${t.rc} as bash runs them`, () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "sy-omz-"))
     try {
       fs.mkdirSync(path.join(home, ".oh-my-zsh"))
@@ -101,10 +106,14 @@ for (const u of USERS) {
         'print -r -- to-file >"$HOME/f" | cat; cat "$HOME/f"',
         // time prints real, user and sys a line each
         "time /usr/bin/true",
+        // ${PIPESTATUS[0]} is the first command's status, and $? the last's, as before
+        '(exit 3) | true; echo "exit ${PIPESTATUS[0]}"; false; echo "rc $?"',
+        // $EPOCHREALTIME is the clock in seconds, with a fraction
+        "case $EPOCHREALTIME in [0-9]*.[0-9]*) echo clock ;; esac",
       ]
-      const r = zsh(`source "$1"; ${lines.join("\n")}`, fileAt(u.profile, u.rc), { HOME: home })
+      const r = zsh(`source "$1"; ${lines.join("\n")}`, fileAt(t.profile, t.rc), { HOME: home })
       expect(`${r.stdout}${r.stderr}`).toMatch(
-        /^curl http:\/\/localhost:8080\/\?q=1 \*\.nothing\ncommented\n\[a\]\n\[b\]\nx\\ny\nequal\nto-file\n\nreal\t\d+\.\d{3}s\nuser\t\d+\.\d{3}s\nsys\t\d+\.\d{3}s\n$/,
+        /^curl http:\/\/localhost:8080\/\?q=1 \*\.nothing\ncommented\n\[a\]\n\[b\]\nx\\ny\nequal\nto-file\nexit 3\nrc 1\nclock\n\nreal\t\d+\.\d{3}s\nuser\t\d+\.\d{3}s\nsys\t\d+\.\d{3}s\n$/,
       )
     } finally {
       fs.rmSync(home, { recursive: true, force: true })

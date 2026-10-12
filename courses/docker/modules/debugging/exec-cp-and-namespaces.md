@@ -1332,15 +1332,15 @@ done
 ```
 
 ```bash runnable
-GID=$(jq -r .Id /root/lab/ex/exec-gc.json)
+EXEC_ID=$(jq -r .Id /root/lab/ex/exec-gc.json)
 ```
 
 ```console runnable
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["true"]}' http://localhost/containers/ex-web/exec | tee /root/lab/ex/exec-gc.json
 {"Id":"a5ba8f31ccf571f1b460845f46abbc4d6880c5c0a9bed38b7d44321e2028ffe7"}
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$GID/start; date -u +%H:%M:%S
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$EXEC_ID/start; date -u +%H:%M:%S
 17:03:31
-$ sh /root/gcwatch.sh $GID
+$ sh /root/gcwatch.sh $EXEC_ID
 17:03:31 CanRemove=false HTTP 200
 17:04:46 CanRemove=true HTTP 200
 17:09:46 {"message":"No such exec instance: a5ba8f31ccf571f1b460845f46abbc4d6880c5c0a9bed38b7d44321e2028ffe7"} HTTP 404
