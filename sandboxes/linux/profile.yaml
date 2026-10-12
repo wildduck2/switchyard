@@ -42,12 +42,17 @@ prepare: |
   # extensions the base and its add-ons install are all there is
   jq 'del(.extensionsGallery)' /opt/openvscode-server/product.json >/tmp/product.json
   cat /tmp/product.json >/opt/openvscode-server/product.json && rm /tmp/product.json
-  # the site's font, which the editor's gate serves to the browser VS Code runs in
+  # the editor's font, which the editor's gate serves to the browser VS Code runs in
   echo "Installing JetBrains Mono"
   apt-get install -y -q --no-install-recommends fonts-jetbrains-mono
-  echo "Installing the YAML extension"
+  echo "Installing the YAML extension and the Cursor Dark theme"
   vsix https://open-vsx.org/api/redhat/vscode-yaml/1.25.0/file/redhat.vscode-yaml-1.25.0.vsix \
     2a833480d9754d83afb64df758c50735201d759b53cdb29be7b7a8114dca2ae4
+  # Cursor's themes, ported under the MIT licence; the package carries 88 MB of node_modules that
+  # no theme loads
+  vsix https://open-vsx.org/api/LhacenMed/cursor-noir/1.0.1/file/LhacenMed.cursor-noir-1.0.1.vsix \
+    3f3eab2e67a3233709b40d481172b6598ca6fdc4b256b751c2c82c4caf9bd8eb
+  rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules
   # what installing it logged: VS Code starts logs of its own in each node
   rm -rf /root/.openvscode-server/data/logs
   mkdir -p /root/lab

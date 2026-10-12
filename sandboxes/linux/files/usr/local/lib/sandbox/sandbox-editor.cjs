@@ -13,9 +13,9 @@
  * server carry the token only when its page's configuration names it, so the gate writes it into
  * the page as `connectionToken`.
  *
- * VS Code runs in the learner's browser, which draws it with the browser's own fonts. The site's
- * font is JetBrains Mono, so the gate serves its four faces from the node, at
- * /<token>/switchyard/fonts/, and names them in the workbench page.
+ * VS Code runs in the learner's browser, which draws it with the browser's own fonts. The editor's
+ * font is JetBrains Mono, which the browser's machine may not have, so the gate serves its four
+ * faces from the node, at /<token>/switchyard/fonts/, and names them in the workbench page.
  *
  * The token never reaches a log: the gate prints <token> in its place, in its own lines and
  * in VS Code's.
@@ -45,7 +45,7 @@ const VSCODE = {
     ...["--disable-workspace-trust", "--telemetry-level", "off"],
   ],
 }
-/** the site's font, from the node's fonts-jetbrains-mono: the faces the page names, and nothing else */
+/** the editor's font, from the node's fonts-jetbrains-mono: the faces the page names, and nothing else */
 const FONTS = "/usr/share/fonts/truetype/jetbrains-mono"
 const FACES = [
   { file: "JetBrainsMono-Regular.ttf", weight: 400, style: "normal" },
@@ -121,8 +121,9 @@ function withToken(html, token) {
 }
 
 /**
- * the workbench page with the site's font: a face for each file the gate serves, and the whole
- * workbench in it. The editor and the terminal take it from their settings
+ * the workbench page with the editor's font: a face for each file the gate serves, which the
+ * editor and the terminal name in their settings. The workbench keeps VS Code's own font, the
+ * system's, as a desktop VS Code does
  */
 function withFont(html) {
   const faces = FACES.map((f) =>
@@ -135,7 +136,7 @@ function withFont(html) {
     ].join(";"),
   ).join("")
   const preload = `<link rel="preload" href="switchyard/fonts/${FACES[0].file}" as="font" type="font/ttf" crossorigin>`
-  return html.replace("</head>", `${preload}<style id="switchyard-font">${faces}.monaco-workbench{font-family:"JetBrains Mono",monospace!important}</style></head>`)
+  return html.replace("</head>", `${preload}<style id="switchyard-font">${faces}</style></head>`)
 }
 
 /** an HTTP server that lets through to VS Code only what is under /<token>/ */

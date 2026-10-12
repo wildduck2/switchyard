@@ -204,7 +204,7 @@ describe("the workbench page", () => {
     expect(r.body).toBe("vscode")
   })
 
-  it("names the site's font in the page: its four faces from the gate, and the whole workbench in it", async () => {
+  it("names the editor's font in the page, its four faces from the gate, and leaves the workbench in VS Code's own", async () => {
     const r = await get(`/${TOKEN}/?folder=/root/lab`, {}, at)
     const head = r.body.slice(0, r.body.indexOf("</head>"))
     expect(head).toContain('<link rel="preload" href="switchyard/fonts/JetBrainsMono-Regular.ttf" as="font" type="font/ttf" crossorigin>')
@@ -217,7 +217,7 @@ describe("the workbench page", () => {
       expect(head).toContain(
         `@font-face{font-family:"JetBrains Mono";src:url("switchyard/fonts/JetBrainsMono-${face}.ttf") format("truetype");font-weight:${weight};font-style:${style};font-display:swap}`,
       )
-    expect(head).toContain('.monaco-workbench{font-family:"JetBrains Mono",monospace!important}')
+    expect(head).not.toContain(".monaco-workbench")
     expect(Number(r.headers["content-length"])).toBe(Buffer.byteLength(r.body))
   })
 

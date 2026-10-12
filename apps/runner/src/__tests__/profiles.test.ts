@@ -106,15 +106,24 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   expect(settings).toMatchObject({ "extensions.autoUpdate": false, "extensions.autoCheckUpdates": false })
   // Docker's settings are its add-on's, and VS Code's machine settings are what sandbox-editor merges
   expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
-  // the site's font and sizes; the editor's gate serves the font, which Ubuntu's package installs
+  // the fonts as Cursor draws them: JetBrains Mono with its ligatures, at VS Code's own sizes and
+  // weight; the editor's gate serves the font, which Ubuntu's package installs
   expect(settings).toMatchObject({
-    "editor.fontFamily": "'JetBrains Mono', monospace",
-    "editor.fontSize": 13,
-    "terminal.integrated.fontFamily": "'JetBrains Mono', monospace",
-    "terminal.integrated.fontSize": 13,
-    "terminal.integrated.lineHeight": 1.25,
+    "editor.fontFamily": "'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace",
+    "editor.fontLigatures": true,
+    "terminal.integrated.fontFamily": "'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace",
   })
+  for (const k of ["editor.fontSize", "editor.fontWeight", "editor.lineHeight", "terminal.integrated.fontSize", "terminal.integrated.lineHeight"])
+    expect(Object.keys(settings)).not.toContain(k)
   expect(l.profile.prepare).toMatch(/ fonts-jetbrains-mono$/m)
+  // one theme, Cursor's dark one, pinned, whatever the browser asks for; its package carries
+  // node_modules its themes never load
+  expect(settings["workbench.colorTheme"]).toBe("Cursor Dark")
+  for (const k of ["window.autoDetectColorScheme", "workbench.preferredDarkColorTheme", "workbench.preferredLightColorTheme"])
+    expect(Object.keys(settings)).not.toContain(k)
+  expect(l.profile.prepare).toContain("vsix https://open-vsx.org/api/LhacenMed/cursor-noir/1.0.1/file/LhacenMed.cursor-noir-1.0.1.vsix")
+  expect(l.profile.prepare).toContain("rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules")
+  expect(l.profile.prepare).not.toContain("tokyo-night")
   expect(file("root/.openvscode-server/data/Machine/settings.json")).toBeUndefined()
 })
 
