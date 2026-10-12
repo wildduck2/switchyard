@@ -1,0 +1,23 @@
+#!/bin/sh
+# get URL SHA-256 [NAME]: prints the path of a copy of URL in $SANDBOX_CACHE/files, checked
+# against SHA-256 and downloaded when it is missing or stale. A download that stalls for a minute
+# is retried, and one a build left unfinished goes on where it stopped. NAME names the copy when
+# the URL's last part says too little.
+set -eu
+dir=${SANDBOX_CACHE:?}/files
+mkdir -p "$dir"
+f=$dir/${3:-${1##*/}}
+if [ -s "$f" ] && ! echo "$2  $f" | sha256sum -c --status; then rm -f "$f"; fi
+if [ ! -s "$f" ]; then
+  echo "Downloading ${f##*/}" >&2
+  curl -fsSL --retry 5 --retry-all-errors --speed-limit 1024 --speed-time 60 -C - -o "$f.part" "$1"
+  mv "$f.part" "$f"
+fi
+if ! echo "$2  $f" | sha256sum -c --status; then
+  echo "$1 does not match its SHA-256" >&2
+  rm -f "$f"
+  exit 1
+fi
+# used by this build, so the prune at the end of prepare keeps it
+touch "$f"
+echo "$f"

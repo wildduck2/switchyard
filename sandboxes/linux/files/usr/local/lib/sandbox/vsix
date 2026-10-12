@@ -1,0 +1,6 @@
+#!/bin/sh
+# vsix URL SHA-256 [NAME]: installs a pinned VS Code extension where VS Code in node 1 looks for
+# its extensions, /opt/vscode-extensions
+set -eu
+f=$(/usr/local/lib/sandbox/get "$@")
+/opt/openvscode-server/bin/openvscode-server --extensions-dir /opt/vscode-extensions --install-extension "$f"
