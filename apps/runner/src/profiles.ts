@@ -7,8 +7,9 @@ import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 
-import { readProfiles } from "@switchyard/kit/fs"
+import { type AddonEntry, readProfiles } from "@switchyard/kit/fs"
 import type { Profile } from "@switchyard/kit/profile"
+import { addonHash, checkOverlap, type LoadedAddon } from "./addons"
 
 export interface ProfileFile {
   /** posix path relative to the image root */
@@ -21,6 +22,8 @@ export interface LoadedProfile {
   profile: Profile
   dir: string
   files: ProfileFile[]
+  /** the profile's add-ons, sorted by name */
+  addons: LoadedAddon[]
   /** what the image is built from: the base image's reference, or the parent profile's image tag */
   from: string
   /** the profile this one extends, loaded */
@@ -57,6 +60,12 @@ function readFiles(dir: string): ProfileFile[] {
   return out.sort((a, b) => (a.name < b.name ? -1 : 1))
 }
 
+function loadAddon(profile: string, e: AddonEntry): LoadedAddon {
+  const { dir, ...addon } = e
+  const files = addon.files ? readFiles(path.resolve(dir, addon.files)) : []
+  return { addon, profile, dir, files, hash: addonHash(addon, files) }
+}
+
 /** the repo's profiles, each with its files and hash; a layer's hash covers its parent's, through `from` */
 export function loadProfiles(root: string): Map<string, LoadedProfile> {
   const read = readProfiles(root)
@@ -66,11 +75,13 @@ export function loadProfiles(root: string): Map<string, LoadedProfile> {
     if (have) return have
     const r = read.get(name)
     if (!r) throw new Error(`no profile named ${name}`)
-    const { dir, ...profile } = r
+    const { dir, addons: entries, ...profile } = r
     const parent = profile.extends ? load(profile.extends) : undefined
     const files = profile.files ? readFiles(path.resolve(dir, profile.files)) : []
+    const addons = entries.map((e) => loadAddon(profile.name, e))
+    checkOverlap({ name: profile.name, files }, addons)
     const from = parent ? imageTag(parent) : (profile.base ?? "")
-    const lp: LoadedProfile = { profile, dir, files, from, parent, hash: profileHash(profile, files, from) }
+    const lp: LoadedProfile = { profile, dir, files, addons, from, parent, hash: profileHash(profile, files, from) }
     out.set(name, lp)
     return lp
   }
