@@ -3,32 +3,42 @@
 # $SANDBOX_CACHE/apt, so an add-on turned on again downloads none of them. The package lists are
 # fetched first, and dropped after unless they were there already.
 # packages remove PACKAGE...: purges the ones installed, held ones too, and then what only they
-# pulled in.
+# pulled in, with the package lists fetched and dropped the same way.
 set -eu
+# the package lists, fetched for an install or a remove and dropped after unless they were there
+had=
+fetch() {
+  for f in /var/lib/apt/lists/*_Packages*; do
+    [ -e "$f" ] && had=1
+    break
+  done
+  apt-get update -q
+}
+drop() { [ -n "$had" ] || rm -rf /var/lib/apt/lists/*; }
 case "${1:-}" in
   install)
     shift
     cache=${SANDBOX_CACHE:?}/apt
     mkdir -p "$cache/partial"
-    had=
-    for f in /var/lib/apt/lists/*_Packages*; do
-      [ -e "$f" ] && had=1
-      break
-    done
-    apt-get update -q
+    fetch
     apt-get install -y -q --no-install-recommends -o Dir::Cache::archives="$cache/" "$@"
     # packages no longer in the lists leave the cache
     apt-get autoclean -q -o Dir::Cache::archives="$cache/"
-    [ -n "$had" ] || rm -rf /var/lib/apt/lists/*
+    drop
     ;;
   remove)
     shift
     # only the ones dpkg knows: purging a package that was never installed is an error
     set -- $(dpkg-query -W -f='${Package} ${db:Status-Status}\n' "$@" 2>/dev/null | awk '$2 != "not-installed" {print $1}')
     [ "$#" -gt 0 ] || exit 0
+    # the archive's priorities, which the install went by: without the lists apt goes by the ones
+    # dpkg kept from each package's own control file, where some say required, and it never
+    # autoremoves a required package
+    fetch || echo "Could not fetch the package lists: a few packages only this add-on pulled in may stay" >&2
     apt-mark unhold "$@" >/dev/null
     apt-get purge -y -q --allow-change-held-packages "$@"
     apt-get autoremove -y -q --purge
+    drop
     ;;
   *)
     echo "usage: packages install|remove PACKAGE..." >&2

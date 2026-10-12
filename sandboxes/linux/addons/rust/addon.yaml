@@ -5,7 +5,9 @@ description: >-
   and rust-analyzer, CodeLLDB and Even Better TOML for VS Code.
 install: |
   echo "Installing the compilers, debuggers and libraries the course uses"
-  packages install build-essential pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
+  # build-essential's C toolchain without build-essential itself, which in 26.04 depends on the
+  # Rust coreutils and so would swap out the base's GNU ones, for good: remove cannot swap them back
+  packages install gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
   # bindgen loads libclang and clang's own headers, from the LLVM release Ubuntu's lldb comes from,
   # without the static libraries in libclang-dev that bindgen never loads
   llvm=$(dpkg-query -W -f '${Depends}' lldb | sed -n 's/.*lldb-\([0-9][0-9]*\).*/\1/p')
@@ -108,7 +110,7 @@ remove: |
   # whose files the runner has deleted
   rm -rf /root/.rustup /root/.cargo /root/.cache/miri /var/cache/sy-grade /opt/sy-crates
   # the packages, libclang among them when lldb says which release it is
-  set -- build-essential pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
+  set -- gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
   llvm=$(dpkg-query -W -f '${Depends}' lldb 2>/dev/null | sed -n 's/.*lldb-\([0-9][0-9]*\).*/\1/p')
   [ -z "$llvm" ] || set -- "$@" "libclang1-$llvm" "libclang-common-$llvm-dev"
   packages remove "$@"

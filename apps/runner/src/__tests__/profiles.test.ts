@@ -198,7 +198,7 @@ it("leaves the machine as it was when Docker comes off: no stale priorities for 
   expect(prepare.lastIndexOf("\ndpkg --clear-avail\n")).toBeGreaterThan(prepare.lastIndexOf("apt-get install"))
   // VS Code writes each location with or without the paths it worked out, as it happens to
   const vsix = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
-  expect(vsix).toContain(`jq -cj 'map(.location |= del(.fsPath, .external))'`)
+  expect(vsix).toContain(`jq -cj 'map(.location |= del(.fsPath, .external) | .identifier |= del(.uuid))'`)
   expect(l.addons.find((a) => a.addon.name === "docker")?.addon.remove).toContain(" /opt/containerd ")
 })
 
@@ -238,4 +238,24 @@ it("gives the linux base the Rust add-on in place of the rust profile: the pinne
     "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
     "[toml]": { "editor.defaultFormatter": "tamasfe.even-better-toml" },
   })
+})
+
+it("keeps the base's GNU coreutils when Rust comes on: a C toolchain without build-essential, which in 26.04 pulls in the Rust ones", () => {
+  const r = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  for (const script of [r.addon.install, r.addon.remove]) {
+    expect(script).not.toMatch(/^\s*(packages install|set --) .*\bbuild-essential\b/m)
+    expect(script).toContain("gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep")
+  }
+})
+
+it("takes off what only an add-on pulled in, by the archive's priorities: its remove fetches the package lists, as its install does", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const packages = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/packages")?.content ?? new Uint8Array())
+  // dpkg keeps the priority each package's own control file gave it, which can say required where
+  // the archive says important, and apt never autoremoves a required package
+  const remove = packages.slice(packages.indexOf("\n  remove)"))
+  expect(remove).toMatch(/\n    fetch\b/)
+  expect(remove.indexOf("\n    fetch")).toBeLessThan(remove.indexOf("apt-get autoremove"))
+  expect(remove.indexOf("apt-get autoremove")).toBeLessThan(remove.indexOf("\n    drop\n"))
 })
