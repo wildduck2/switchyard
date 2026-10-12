@@ -1,8 +1,15 @@
 import { expect, it } from "bun:test"
+import fs from "node:fs"
 import path from "node:path"
 
 import { findProfileRoot, findRoot } from "@switchyard/kit/fs"
 import { type LoadedProfile, loadProfiles, profileHash } from "../profiles"
+
+/** `sh -n`: the exit status and what it said, or "0" for a script that parses */
+const syntax = (args: string[]) => {
+  const r = Bun.spawnSync(["sh", "-n", ...args], { stdout: "pipe", stderr: "pipe" })
+  return `${r.exitCode} ${r.stderr.toString().trim()}`.trim()
+}
 
 it("hashes the recipe and the files", () => {
   const d = loadProfiles(findRoot(import.meta.dir)).get("docker")
@@ -119,11 +126,6 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
 
 it("writes the linux base's scripts and its prepare as plain sh, which is dash in the image", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  /** `sh -n`: the exit status and what it said, or "0" for a script that parses */
-  const syntax = (args: string[]) => {
-    const r = Bun.spawnSync(["sh", "-n", ...args], { stdout: "pipe", stderr: "pipe" })
-    return `${r.exitCode} ${r.stderr.toString().trim()}`.trim()
-  }
   const scripts = l.files.filter((f) => f.mode === 0o755 || f.name.endsWith(".sh") || f.name === "root/.bashrc").map((f) => f.name)
   expect(scripts).toEqual([
     "etc/profile.d/switchyard.sh",
@@ -139,4 +141,59 @@ it("writes the linux base's scripts and its prepare as plain sh, which is dash i
   ])
   for (const name of scripts) expect(`${name}: ${syntax([path.join(l.dir, l.profile.files ?? "", name)])}`).toBe(`${name}: 0`)
   expect(syntax(["-c", `set -e\n${l.profile.prepare}`])).toBe("0")
+})
+
+it("gives the linux base the Docker add-on: the pinned engine and extension, held, and its two files", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const d = l.addons.find((a) => a.addon.name === "docker")
+  if (!d) throw new Error("the docker add-on is missing")
+  expect(d.profile).toBe("linux")
+  expect(d.hash).toMatch(/^[0-9a-f]{12}$/)
+  expect(d.addon.title).toBe("Docker")
+  expect(d.addon.ready).toEqual({ run: "docker version --format '{{.Server.Version}}'", timeout: 90 })
+  expect(d.addon.memory).toBeUndefined()
+  expect(d.addon.install).toContain("docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v")
+  expect(d.addon.install).toContain("docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v")
+  expect(d.addon.install).toContain("apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
+  expect(d.addon.install).toContain("/0.18.0/file/docker.docker-0.18.0@linux-$a.vsix")
+  expect(d.addon.remove).toContain("packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
+  expect(d.addon.remove).toContain("vsix remove docker.docker")
+  expect(d.addon.reset).toContain("docker image prune -f")
+  expect(d.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
+    "etc/docker/daemon.default.json 644",
+    "usr/local/share/sandbox/vscode/docker.json 644",
+  ])
+  const json = (name: string) => JSON.parse(new TextDecoder().decode(d.files.find((f) => f.name === name)?.content ?? new Uint8Array()))
+  expect(json("etc/docker/daemon.default.json")).toEqual({ hosts: ["unix:///var/run/docker.sock"], "registry-mirrors": ["http://mirror:5000"] })
+  expect(json("usr/local/share/sandbox/vscode/docker.json")).toEqual({ "docker.lsp.telemetry": "off" })
+})
+
+it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker"])
+  for (const la of l.addons) {
+    const a = la.addon
+    const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
+    for (const [what, script] of Object.entries(scripts)) expect(`${a.name} ${what}: ${syntax(["-c", `set -e\n${script}`])}`).toBe(`${a.name} ${what}: 0`)
+    for (const f of la.files.filter((f) => f.mode === 0o755 || f.name.endsWith(".sh")))
+      expect(`${f.name}: ${syntax([path.join(la.dir, a.files ?? "", f.name)])}`).toBe(`${f.name}: 0`)
+    for (const f of la.files.filter((f) => f.name.endsWith(".json"))) expect(() => JSON.parse(new TextDecoder().decode(f.content))).not.toThrow()
+  }
+  const manifest = path.join(l.dir, "manifest.sh")
+  expect(syntax([manifest])).toBe("0")
+  const text = fs.existsSync(manifest) ? fs.readFileSync(manifest, "utf8") : ""
+  expect([...text.matchAll(/-path (\S+)/g)].map((m) => m[1])).toEqual([
+    "/proc",
+    "/sys",
+    "/dev",
+    "/run",
+    "/tmp",
+    "/var/log",
+    "/var/cache",
+    "/var/lib/apt/lists",
+    "/root/.openvscode-server",
+    "/root/lab",
+    "/var/lib/docker",
+  ])
+  expect(text).toContain("-name *-old -o -regex /etc/[^/]*-")
 })
