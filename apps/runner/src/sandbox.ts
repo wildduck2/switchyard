@@ -12,7 +12,7 @@ import type { Profile } from "@switchyard/kit/profile"
 import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
 import { type Docker, DockerError, demux, type RawStream, streamDemux, tarFiles } from "./docker"
-import type { LoadedProfile } from "./profiles"
+import { imageTag, type LoadedProfile } from "./profiles"
 
 export const LABEL = "dev.switchyard"
 
@@ -231,19 +231,19 @@ export class Sandbox extends EventEmitter {
 
   private async prepareImage(lp: LoadedProfile) {
     const p = lp.profile
-    const tag = `switchyard-sandbox-${p.name}:${lp.hash}`
+    const tag = imageTag(lp)
     const have = await this.docker.json("GET", `/images/${encodeURIComponent(tag)}/json`).catch(() => null)
     if (have) return tag
 
-    const haveBase = await this.docker.json("GET", `/images/${encodeURIComponent(p.base)}/json`).catch(() => null)
-    if (!haveBase) await this.pullBase(p.base)
+    const haveBase = await this.docker.json("GET", `/images/${encodeURIComponent(lp.from)}/json`).catch(() => null)
+    if (!haveBase) await this.pullBase(lp.from)
 
     this.log(`Preparing the ${p.title} sandbox image`)
-    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(p.base)}/json`)
+    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(lp.from)}/json`)
     await this.docker.json("POST", "/volumes/create", { body: { Name: BUILD_CACHE.volume, Labels: { [LABEL]: "cache" } } })
     const tmp = await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
       body: {
-        Image: p.base,
+        Image: lp.from,
         Entrypoint: ["sh", "-c"],
         Cmd: [`set -e\n${p.prepare}`],
         Env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
