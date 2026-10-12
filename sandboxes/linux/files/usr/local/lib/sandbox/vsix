@@ -1,6 +1,15 @@
 #!/bin/sh
 # vsix URL SHA-256 [NAME]: installs a pinned VS Code extension where VS Code in node 1 looks for
-# its extensions, /opt/vscode-extensions
+# its extensions, /opt/vscode-extensions.
+# vsix remove ID: removes the extension with that ID, such as docker.docker, if it is there.
 set -eu
+code() { /opt/openvscode-server/bin/openvscode-server --extensions-dir /opt/vscode-extensions "$@"; }
+if [ "${1:-}" = remove ]; then
+  # the CLI takes it out of extensions.json and leaves its folder for VS Code's next start, and
+  # it fails for an ID that is not installed
+  if code --list-extensions | grep -qixF "$2"; then code --uninstall-extension "$2" >/dev/null; fi
+  find /opt/vscode-extensions -mindepth 1 -maxdepth 1 -type d -iname "$2-[0-9]*" -exec rm -rf {} +
+  exit 0
+fi
 f=$(/usr/local/lib/sandbox/get "$@")
-/opt/openvscode-server/bin/openvscode-server --extensions-dir /opt/vscode-extensions --install-extension "$f"
+code --install-extension "$f"

@@ -1,0 +1,29 @@
+#!/bin/sh
+# stash save PATH...: packs the paths into $SANDBOX_CACHE/stash-$SANDBOX_ADDON_HASH.tar.zst and
+# deletes the stashes of the add-on's other versions, so an install restores in seconds what it
+# built once, on every node and in every snapshot.
+# stash restore PATH...: unpacks those paths from this version's stash, after checking it. It
+# fails when there is none, or when it is broken, so the install builds them again.
+set -eu
+f=${SANDBOX_CACHE:?}/stash-${SANDBOX_ADDON_HASH:?}.tar.zst
+# the paths as tar keeps them, relative to /, one a line
+paths() { for p in "$@"; do printf '%s\n' "${p#/}"; done; }
+case "${1:-}" in
+  save)
+    shift
+    mkdir -p "$SANDBOX_CACHE"
+    paths "$@" | tar -C / --zstd -cf "$f.part" -T -
+    mv "$f.part" "$f"
+    find "$SANDBOX_CACHE" -maxdepth 1 -name 'stash-*.tar.zst*' ! -name "${f##*/}" -delete
+    ;;
+  restore)
+    shift
+    [ -s "$f" ] || exit 1
+    zstd -tq "$f"
+    paths "$@" | tar -C / --zstd -xf "$f" -T -
+    ;;
+  *)
+    echo "usage: stash save|restore PATH..." >&2
+    exit 2
+    ;;
+esac

@@ -52,6 +52,7 @@ it("closes a terminal that was closed while it opened, and tells the app it exit
   const sandbox = Object.assign(new EventEmitter(), {
     info: STOPPED,
     profilesInfo: () => [],
+    wanted: () => ({}),
     openShell: (...args: unknown[]) => {
       calls.push(args)
       return new Promise<Shell>((r) => (opened = r))
@@ -115,6 +116,7 @@ it("sends what the sandbox logs to every page, and replays it to one that connec
   const sandbox = Object.assign(new EventEmitter(), {
     info: STOPPED,
     profilesInfo: () => [],
+    wanted: () => ({}),
     openShell: async () => {
       throw new Error("no shell")
     },
@@ -153,6 +155,47 @@ it("sends what the sandbox logs to every page, and replays it to one that connec
     expect(printed).not.toContain(line)
   } finally {
     first.ws.close()
+    server.stop(true)
+  }
+})
+
+it("tells every page the wanted add-ons when it connects and whenever they change, and passes a page's set on", async () => {
+  const asked: [string, string[]][] = []
+  const sandbox = Object.assign(new EventEmitter(), {
+    info: STOPPED,
+    profilesInfo: () => [],
+    wanted: () => ({ linux: ["docker"] }),
+    setAddons: async (profile: string, addons: string[]) => {
+      asked.push([profile, addons])
+      return STOPPED
+    },
+    openShell: async () => {
+      throw new Error("no shell")
+    },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  }) as unknown as Sandbox
+  const port = await freePort()
+  const server = startServer(sandbox, { port, token: "t", origins: [], version: "0", idleMinutes: 0 }, () => {})
+  const got: ServerMsg[] = []
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/`)
+  ws.onmessage = (e) => got.push(JSON.parse(String(e.data)) as ServerMsg)
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await Bun.sleep(5)
+    expect(ok()).toBe(true)
+  }
+  try {
+    await new Promise((r) => (ws.onopen = r))
+    ws.send(JSON.stringify({ t: "hello", token: "t", protocol: PROTOCOL }))
+    await until(() => got.some((m) => m.t === "welcome"))
+    expect(got.find((m) => m.t === "welcome")).toMatchObject({ wanted: { linux: ["docker"] } })
+    sandbox.emit("wanted", { linux: [] })
+    await until(() => got.some((m) => m.t === "wanted"))
+    expect(got.find((m) => m.t === "wanted")).toEqual({ t: "wanted", wanted: { linux: [] } })
+    ws.send(JSON.stringify({ t: "addons", id: 9, profile: "linux", addons: ["rust"] }))
+    await until(() => got.some((m) => m.t === "result" && m.id === 9))
+    expect(asked).toEqual([["linux", ["rust"]]])
+  } finally {
+    ws.close()
     server.stop(true)
   }
 })

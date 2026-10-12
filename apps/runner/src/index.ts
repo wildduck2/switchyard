@@ -9,7 +9,6 @@
  */
 import crypto from "node:crypto"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
@@ -20,6 +19,7 @@ import { Docker } from "./docker"
 import { loadProfiles } from "./profiles"
 import { Sandbox } from "./sandbox"
 import { startServer } from "./server"
+import { configDir, fileStore } from "./settings"
 
 // from package.json, so the version the runner reports can never drift from the one that was
 // published; the bundler inlines it, so dist/runner.js carries no read at startup
@@ -59,7 +59,7 @@ const c = {
 }
 
 function loadToken(fresh: boolean) {
-  const dir = path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config"), "switchyard")
+  const dir = configDir()
   const file = path.join(dir, "runner.json")
   if (!fresh) {
     try {
@@ -146,7 +146,7 @@ async function main() {
   const port = Number(values.port)
   const token = loadToken(values["new-token"])
   const origins = [...values.origin, ...(process.env.SWITCHYARD_ORIGINS ?? "").split(",")].map((o) => o.trim().replace(/\/$/, "")).filter(Boolean)
-  const sandbox = new Sandbox(docker, profiles, overrides, log)
+  const sandbox = new Sandbox(docker, profiles, overrides, log, fileStore())
 
   await sandbox.removeStale()
   try {

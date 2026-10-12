@@ -8,11 +8,14 @@ import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
 
 import type { Profile } from "@switchyard/kit/profile"
-import type { ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq, SetupStep } from "@switchyard/kit/protocol"
+import type { AddonStatus, ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq, SetupStep } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
+import { ADDON_CACHE, addonEnv, cacheSweep, installScript, type LoadedAddon } from "./addons"
 import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
 import { editorHostPort, newEditorToken, portFree } from "./editor"
-import { imageTag, type LoadedProfile } from "./profiles"
+import { imageTag, type LoadedProfile, type ProfileFile } from "./profiles"
+import { dropUnknown, memoryStore, type Wanted, type WantedStore } from "./settings"
+import { type Level, snapshotOf, snapshotTag } from "./snapshots"
 
 export const LABEL = "dev.switchyard"
 
@@ -58,6 +61,8 @@ export interface Shell {
 interface Active {
   lp: LoadedProfile
   image: string
+  /** the add-ons in the image the nodes start from, in name order */
+  addons: string[]
   network: string
   /** the Docker Hub cache container, when the profile has one and it started */
   mirror?: string
@@ -78,8 +83,23 @@ export function startCommand(p: Profile): string {
   return `cd /root; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
 }
 
-/** what a start must do before its nodes can run: the base image to pull, if any, and the images to build, the base's first */
-type ImagePlan = { pull: string | null; build: LoadedProfile[] }
+/**
+ * what a start must do before its nodes can run: the base image to pull, if any; whether to build
+ * the profile's image; the add-on levels to build on it; and the add-ons the image will hold
+ */
+type ImagePlan = { pull: string | null; base: boolean; levels: Level[]; names: string[] }
+
+/** a build container's recipe: the image below, what runs with which cache, and the image it becomes */
+interface BuildSpec {
+  from: string
+  tag: string
+  /** the add-ons the image holds */
+  names: readonly string[]
+  script: string
+  env: string[]
+  cache: { volume: string; path: string }
+  files: ProfileFile[]
+}
 
 export class Sandbox extends EventEmitter {
   info: SandboxInfo = STOPPED
@@ -93,14 +113,28 @@ export class Sandbox extends EventEmitter {
   private shells = new Set<Shell>()
   /** ensure, reset and destroy run one at a time; this never rejects */
   private queue: Promise<unknown> = Promise.resolve()
+  /** the add-ons the learner wants on, per profile, as settings.json keeps them */
+  private wantedSet: Wanted
+  /** the add-ons each node has: those its image had, and those installed in it since */
+  private installed = new Map<number, Set<string>>()
+  /** what each add-on's ready check printed */
+  private versions = new Map<string, string>()
+  /** why an add-on's last install failed, until it is turned on again */
+  private failed = new Map<string, string>()
+  /** the add-on going on or coming off a node now */
+  private busy: { name: string; node: number; removing: boolean } | null = null
+  /** add-ons are going on or coming off, which a node's terminal and commands need not wait for */
+  private reconciling = false
 
   constructor(
     private docker: Docker,
     private profiles: Map<string, LoadedProfile>,
     private overrides: Overrides,
     private print: (line: string) => void,
+    private store: WantedStore = memoryStore(),
   ) {
     super()
+    this.wantedSet = dropUnknown(store.load(), profiles)
   }
 
   /** a line for the runner's console and, as "log", for the server to send to every page */
@@ -110,7 +144,17 @@ export class Sandbox extends EventEmitter {
   }
 
   profilesInfo(): ProfileInfo[] {
-    return [...this.profiles.values()].map(({ profile: p }) => ({ name: p.name, title: p.title, maxNodes: p.nodes.max }))
+    return [...this.profiles.values()].map(({ profile: p, addons }) => ({
+      name: p.name,
+      title: p.title,
+      maxNodes: p.nodes.max,
+      addons: addons.map(({ addon: x }) => ({ name: x.name, title: x.title, description: x.description })),
+    }))
+  }
+
+  /** the add-ons wanted on, per profile */
+  wanted(): Wanted {
+    return structuredClone(this.wantedSet)
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -135,6 +179,7 @@ export class Sandbox extends EventEmitter {
       startedAt: a?.startedAt,
       // copies: a stage changes after it is sent
       setup: this.setup.length ? this.setup.map((s) => ({ ...s })) : undefined,
+      addons: this.addonInfo(),
     }
     this.emit("info", this.info)
   }
@@ -155,7 +200,7 @@ export class Sandbox extends EventEmitter {
     for (const s of this.setup) if (s.state === "active") Object.assign(s, { state: failed ? "failed" : "done", endedAt: now })
   }
 
-  /** remove nodes, builders, caches and networks left behind by earlier runs */
+  /** remove nodes, builders, caches and networks left behind by earlier runs, and the images no start needs */
   async removeStale() {
     const filters = encodeURIComponent(JSON.stringify({ label: [LABEL] }))
     const list = await this.docker.json<{ Id: string; Names: string[] }[]>("GET", `/containers/json?all=1&filters=${filters}`)
@@ -168,6 +213,7 @@ export class Sandbox extends EventEmitter {
       this.log(`Removing leftover network ${n.Name}`)
       await this.docker.buffer("DELETE", `/networks/${n.Id}`).catch(() => {})
     }
+    await this.sweepImages()
   }
 
   /**
@@ -179,12 +225,7 @@ export class Sandbox extends EventEmitter {
   }
 
   private async ensureNow(req: SandboxReq, replace: boolean): Promise<SandboxInfo> {
-    const lp = this.profiles.get(req.profile)
-    if (!lp)
-      throw new SandboxError(
-        `This runner has no "${req.profile}" sandbox. Start it again with "bunx switchyard-runner@latest" to get the current profiles.`,
-        "unknown-profile",
-      )
+    const lp = this.checkAddons(req.profile, req.addons ?? [])
     const p = lp.profile
     if (req.nodes > p.nodes.max) throw new SandboxError(`The ${p.title} sandbox has at most ${p.nodes.max} nodes; this needs ${req.nodes}.`, "too-many-nodes")
     const memory = Math.max(req.memory ?? 0, this.overrides.memory ?? p.resources.memory)
@@ -197,17 +238,29 @@ export class Sandbox extends EventEmitter {
       count = Math.max(req.nodes, this.nodes.size)
       await this.teardown()
     }
-    this.lastReq = req
-    if (this.active && this.nodes.size >= count && this.info.phase === "ready") return this.info
+    // without its add-ons: a recreate starts what is on then, and turns nothing back on
+    this.lastReq = { ...req, addons: undefined }
+    // a lesson's add-ons go on, and stay on: a start never turns one off
+    const have = this.wantedSet[p.name] ?? []
+    const more = (req.addons ?? []).filter((x) => !have.includes(x))
+    if (more.length) {
+      for (const x of more) this.failed.delete(x)
+      this.setWanted(p.name, [...have, ...more])
+    }
+    if (this.active && this.nodes.size >= count && this.info.phase === "ready") {
+      await this.reconcileNow()
+      return this.info
+    }
 
     const fresh = !this.active
     const added: number[] = []
     try {
-      const plan = fresh ? await this.planImage(lp) : null
+      const plan = fresh ? await this.planImage(lp, this.wantedSet[p.name] ?? []) : null
       const waiting = (id: string, label: string): SetupStep => ({ id, label, state: "waiting" })
       this.setup = [
         ...(plan?.pull ? [waiting("pull", `Download ${refName(plan.pull)}`)] : []),
-        ...(plan?.build ?? []).map((x) => waiting(`build:${x.profile.name}`, `Build the ${x.profile.title} image`)),
+        ...(plan?.base ? [waiting(`build:${p.name}`, `Build the ${p.title} image`)] : []),
+        ...(plan?.levels ?? []).map(({ addon: { addon: x } }) => waiting(`addon:${x.name}`, `Add ${x.title} to the ${p.title} image`)),
         ...Array.from({ length: Math.max(0, count - this.nodes.size) }, (_, i) => this.nodes.size + 1 + i).map((n) => waiting(`node:${n}`, `Start node ${n}`)),
       ]
       if (plan) {
@@ -216,7 +269,21 @@ export class Sandbox extends EventEmitter {
         this.stage("node:1", "starting")
         const network = await this.ensureNetwork(p.name)
         const mirror = p.mirror ? await this.startMirror(p.name, network) : undefined
-        this.active = { lp, image, network, mirror, memory, cpus: this.overrides.cpus ?? p.resources.cpus, ports: [], startedAt: Date.now() }
+        if (lp.addons.length) await this.docker.json("POST", "/volumes/create", { body: { Name: ADDON_CACHE.volume, Labels: { [LABEL]: "cache" } } })
+        // the add-ons that are on get their memory from the start, so none has to raise it
+        const on = new Set(this.wantedSet[p.name] ?? [])
+        const need = Math.max(memory, ...lp.addons.filter((x) => on.has(x.addon.name)).map((x) => x.addon.memory ?? 0))
+        this.active = {
+          lp,
+          image,
+          addons: plan.names,
+          network,
+          mirror,
+          memory: need,
+          cpus: this.overrides.cpus ?? p.resources.cpus,
+          ports: [],
+          startedAt: Date.now(),
+        }
       }
       for (let n = this.nodes.size + 1; n <= count; n++) {
         added.push(n)
@@ -224,17 +291,255 @@ export class Sandbox extends EventEmitter {
         await this.createNode(n)
         await this.waitReady(n)
       }
+      // the add-ons' cache outlives them: the folders of ones the repo no longer has go
+      const first = this.nodes.get(1)
+      if (plan && lp.addons.length && first) {
+        const keep = [...this.profiles.values()].flatMap((x) => x.addons.map((y) => y.addon.name))
+        await this.execRaw(first.id, cacheSweep(keep), 60_000).catch(() => {})
+      }
       this.endStages()
       this.publish({})
-      return this.info
     } catch (e) {
       this.endStages(true)
-      // a failed first start leaves nothing behind; a failed scale-up keeps the nodes that work
+      // a failed first start leaves nothing behind; a failed scale-up keeps the nodes that work, with the add-ons wanted now
       if (fresh) await this.teardown()
-      else for (const n of added) await this.removeNode(n)
+      else {
+        for (const n of added) await this.removeNode(n)
+        await this.reconcileNow().catch(() => {})
+      }
       this.publish(fresh ? { phase: "error", message: (e as Error).message } : {})
       throw e
     }
+    // after the start, outside it: an add-on that fails to go on leaves the sandbox running
+    await this.reconcileNow()
+    return this.info
+  }
+
+  private profileOf(name: string): LoadedProfile {
+    const lp = this.profiles.get(name)
+    if (!lp)
+      throw new SandboxError(
+        `This runner has no "${name}" sandbox. Start it again with "bunx switchyard-runner@latest" to get the current profiles.`,
+        "unknown-profile",
+      )
+    return lp
+  }
+
+  /** the profile, once every name is one of its add-ons */
+  private checkAddons(profile: string, names: readonly string[]): LoadedProfile {
+    const lp = this.profileOf(profile)
+    for (const n of names)
+      if (!lp.addons.some((a) => a.addon.name === n))
+        throw new SandboxError(
+          `The ${lp.profile.title} sandbox has no "${n}" add-on. Start the runner again with "bunx switchyard-runner@latest" to get the current add-ons.`,
+          "unknown-addon",
+        )
+    return lp
+  }
+
+  /** keep the profile's set, in settings.json as well, and tell every page */
+  private setWanted(profile: string, names: readonly string[]) {
+    this.wantedSet = dropUnknown({ ...this.wantedSet, [profile]: [...names] }, this.profiles)
+    try {
+      this.store.save(this.wantedSet)
+    } catch (e) {
+      // the set holds until the runner stops, and the switches still work
+      this.log(`Could not save the add-ons you turned on: ${(e as Error).message}`)
+    }
+    this.emit("wanted", this.wanted())
+    this.publish()
+  }
+
+  /**
+   * The add-ons the profile should have on. Every page hears the set at once; a running sandbox
+   * of the profile then gets it, after any start or reset in progress. Answers once the nodes have it.
+   */
+  async setAddons(profile: string, names: string[]): Promise<SandboxInfo> {
+    this.checkAddons(profile, names)
+    for (const n of names) this.failed.delete(n)
+    this.setWanted(profile, names)
+    return this.serial(async () => {
+      await this.reconcileNow()
+      return this.info
+    })
+  }
+
+  /**
+   * Bring every node to the wanted set, a step at a time: removals first, then installs, by name
+   * and then node. The set is read again before each step, so one asked for meanwhile counts from
+   * the next step. An install that fails takes its add-on off again; the first failure is thrown
+   * once the nodes match the set.
+   */
+  private async reconcileNow() {
+    const a = this.active
+    let step = a && this.nextStep(a)
+    if (!a || !step) return
+    let failure: SandboxError | undefined
+    this.reconciling = true
+    try {
+      for (; step; step = this.nextStep(a)) {
+        const { la, n, remove } = step
+        if (remove) {
+          await this.removeFrom(la, n)
+          continue
+        }
+        try {
+          await this.installOn(la, n)
+        } catch (e) {
+          // no longer wanted: the steps that follow take it off every node that has it
+          const err = this.dropAddon(a.lp.profile.name, la, (e as Error).message)
+          failure ??= err
+        }
+      }
+    } finally {
+      this.reconciling = false
+      this.busy = null
+      this.publish()
+    }
+    if (failure) throw failure
+  }
+
+  /** an add-on that would not go on: its error is logged and kept as its status, and it is no longer wanted. Returns the error to throw */
+  private dropAddon(profile: string, la: LoadedAddon, why: string): SandboxError {
+    this.log(why)
+    this.failed.set(la.addon.name, why)
+    this.setWanted(
+      profile,
+      (this.wantedSet[profile] ?? []).filter((x) => x !== la.addon.name),
+    )
+    return new SandboxError(why, "addon-failed")
+  }
+
+  /** the next add-on to take off or put on a node, or null when every node has the set */
+  private nextStep(a: Active): { la: LoadedAddon; n: number; remove: boolean } | null {
+    const want = new Set(this.wantedSet[a.lp.profile.name] ?? [])
+    const nodes = [...this.nodes.keys()].sort((x, y) => x - y)
+    for (const la of a.lp.addons)
+      for (const n of nodes) if (!want.has(la.addon.name) && this.installed.get(n)?.has(la.addon.name)) return { la, n, remove: true }
+    for (const la of a.lp.addons)
+      for (const n of nodes) if (want.has(la.addon.name) && !this.installed.get(n)?.has(la.addon.name)) return { la, n, remove: false }
+    return null
+  }
+
+  private mark(n: number, name: string, on: boolean) {
+    const set = this.installed.get(n) ?? new Set<string>()
+    if (on) set.add(name)
+    else set.delete(name)
+    this.installed.set(n, set)
+  }
+
+  /** an add-on onto one node: the memory it needs, its files, its install with the output in the log, then its ready check */
+  private async installOn(la: LoadedAddon, n: number) {
+    const id = this.nodes.get(n)?.id
+    if (!id) throw new SandboxError(`Node ${n} is not running`)
+    const { name, title } = la.addon
+    this.busy = { name, node: n, removing: false }
+    // marked before it starts, so a failed install's leftovers come off like the rest
+    this.mark(n, name, true)
+    this.publish()
+    this.log(`Installing ${title} on node ${n}`)
+    await this.raiseMemory(la.addon.memory)
+    if (la.files.length) {
+      await this.docker.buffer("PUT", `/containers/${id}/archive?path=/`, { raw: tarFiles(la.files), contentType: "application/x-tar" })
+    }
+    const r = await this.execStream(id, ["sh", "-ec", installScript(la)], addonEnv(la), 3_600_000)
+    if (r.code !== 0) throw new Error(`Installing ${title} on node ${n} failed (exit ${r.code}):\n${r.tail}`)
+    const version = await this.waitAddonReady(la, id)
+    this.versions.set(name, version)
+    this.busy = null
+    this.publish()
+    this.log(`${title} ready on node ${n} (${version})`)
+  }
+
+  /** an add-on off one node: its files, then its remove script. A remove that fails is logged, and the add-on is off */
+  private async removeFrom(la: LoadedAddon, n: number) {
+    const { name, title } = la.addon
+    const id = this.nodes.get(n)?.id
+    this.busy = { name, node: n, removing: true }
+    this.publish()
+    this.log(`Removing ${title} from node ${n}`)
+    try {
+      if (!id) return
+      if (la.files.length) await this.execRaw(id, ["rm", "-f", "--", ...la.files.map((f) => `/${f.name}`)], 30_000)
+      const r = await this.execStream(id, ["sh", "-ec", la.addon.remove], addonEnv(la), 1_800_000)
+      if (r.code !== 0) this.log(`Removing ${title} from node ${n} finished with exit ${r.code}`)
+    } catch (e) {
+      this.log(`Could not remove ${title} from node ${n}: ${(e as Error).message}`)
+    } finally {
+      this.mark(n, name, false)
+      this.busy = null
+      this.publish()
+    }
+  }
+
+  /** every node's memory limit up to `need` MiB, live, when it is lower; never down */
+  private async raiseMemory(need: number | undefined) {
+    const a = this.running
+    if (!need || need <= a.memory) return
+    for (const { id } of this.nodes.values()) {
+      await this.docker.json("POST", `/containers/${id}/update`, { body: { Memory: need * 1024 * 1024, MemorySwap: need * 1024 * 1024 * 2 } })
+    }
+    a.memory = need
+    this.log(`Each node now has ${need} MiB of memory`)
+  }
+
+  /** an add-on's ready check until it passes, as a node's own is; what it printed is the add-on's version */
+  private async waitAddonReady(la: LoadedAddon, id: string): Promise<string> {
+    const { ready, title } = la.addon
+    const until = Date.now() + ready.timeout * 1000
+    let last = ""
+    while (Date.now() < until) {
+      const r = await this.execRaw(id, ["sh", "-c", ready.run], 10_000, addonEnv(la)).catch(() => null)
+      if (r?.code === 0) return r.stdout.trim()
+      last = (r?.stderr || r?.stdout || "").trim().split("\n").slice(-3).join(" ")
+      await sleep(500)
+    }
+    throw new Error(`${title} did not become ready within ${ready.timeout} s.${last ? ` ${last}` : ""}`)
+  }
+
+  /**
+   * Run a command on a node with its output going to the log a line at a time, as a build's
+   * does: an install can download and compile for many minutes. Returns its exit status and its
+   * last five lines.
+   */
+  private async execStream(container: string, cmd: string[], env: string[], timeoutMs: number) {
+    const secs = Math.max(1, Math.ceil(timeoutMs / 1000))
+    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
+      body: { AttachStdout: true, AttachStderr: true, Tty: false, WorkingDir: "/root", Env: env, Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd] },
+    })
+    const res = await this.docker.request("POST", `/exec/${ex.Id}/start`, { body: { Detach: false, Tty: false }, timeoutMs: timeoutMs + 5000 })
+    const tail: string[] = []
+    const line = (l: string) => {
+      this.log(l)
+      tail.push(l)
+      if (tail.length > 5) tail.shift()
+    }
+    const stream = streamDemux()
+    if (res.body) for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) for (const l of stream.push(chunk)) line(l)
+    for (const l of stream.rest()) line(l)
+    const info = await this.docker.json<{ ExitCode: number }>("GET", `/exec/${ex.Id}/json`)
+    return { code: info.ExitCode, tail: tail.join("\n") }
+  }
+
+  /** each add-on of the sandbox's profile that is wanted, on a node, or failed, and where it is */
+  private addonInfo(): AddonStatus[] | undefined {
+    const lp = this.active?.lp ?? (this.lastReq ? this.profiles.get(this.lastReq.profile) : undefined)
+    if (!lp) return undefined
+    const want = new Set(this.wantedSet[lp.profile.name] ?? [])
+    const nodes = [...this.nodes.keys()]
+    const out: AddonStatus[] = []
+    for (const { addon: x } of lp.addons) {
+      const on = nodes.filter((n) => this.installed.get(n)?.has(x.name)).length
+      const busy = this.busy?.name === x.name ? this.busy : null
+      const error = this.failed.get(x.name)
+      if (busy) out.push({ name: x.name, state: busy.removing ? "removing" : "installing", node: busy.node })
+      else if (want.has(x.name)) {
+        const version = this.versions.get(x.name)
+        out.push(nodes.length && on === nodes.length ? { name: x.name, state: "ready", ...(version ? { version } : {}) } : { name: x.name, state: "waiting" })
+      } else if (on) out.push({ name: x.name, state: "removing" })
+      else if (error) out.push({ name: x.name, state: "failed", error })
+    }
+    return out
   }
 
   /**
@@ -255,19 +560,17 @@ export class Sandbox extends EventEmitter {
   }
 
   /**
-   * The images a profile's start needs that are not on this machine: from the profile down its
-   * chain to the first image that is there. Only a chain's own base image is ever pulled; a
-   * parent profile's image is built.
+   * What a start of the profile with these add-ons on needs that this machine does not have: the
+   * levels above the highest one it has, and the profile's image when it has none of them. Only
+   * the base image is ever pulled.
    */
-  private async planImage(lp: LoadedProfile): Promise<ImagePlan> {
-    const build: LoadedProfile[] = []
-    for (let x: LoadedProfile | undefined = lp; x; x = x.parent) {
-      if (await this.hasImage(imageTag(x))) break
-      build.unshift(x)
-    }
-    const root = build[0]
-    const pull = root && !root.parent && !(await this.hasImage(imageRef(root.from))) ? root.from : null
-    return { pull, build }
+  private async planImage(lp: LoadedProfile, names: readonly string[]): Promise<ImagePlan> {
+    const all = snapshotOf(lp, names)
+    let have = all.length
+    while (have > 0 && !(await this.hasImage(all[have - 1].tag))) have--
+    const base = have === 0 && !(await this.hasImage(imageTag(lp)))
+    const pull = base && !(await this.hasImage(imageRef(lp.profile.base))) ? lp.profile.base : null
+    return { pull, base, levels: all.slice(have), names: all.at(-1)?.names ?? [] }
   }
 
   private hasImage(ref: string) {
@@ -277,53 +580,104 @@ export class Sandbox extends EventEmitter {
     )
   }
 
-  /** pull and build what the plan says, the base first, and return the profile's image */
+  /** pull and build what the plan says, the profile's image first and then each level, and return the image the nodes run */
   private async prepareImage(lp: LoadedProfile, plan: ImagePlan) {
     if (plan.pull) {
       this.stage("pull", "building")
       await this.pullBase(plan.pull)
     }
-    for (const x of plan.build) {
-      this.stage(`build:${x.profile.name}`, "building")
-      await this.build(x)
+    if (plan.base) {
+      this.stage(`build:${lp.profile.name}`, "building")
+      await this.build(lp)
     }
-    if (plan.build.length) await this.removeOldImages(lp)
-    return imageTag(lp)
+    for (const level of plan.levels) {
+      this.stage(`addon:${level.addon.addon.name}`, "building")
+      await this.buildLevel(lp, level)
+    }
+    const image = snapshotTag(lp, plan.names)
+    if (plan.base || plan.levels.length) await this.sweepImages(image)
+    return image
   }
 
-  /** build one profile's image on what it starts from: the base image, or its parent profile's image */
-  private async build(x: LoadedProfile) {
-    const p = x.profile
-    const tag = imageTag(x)
-    const from = x.parent ? x.from : imageRef(x.from)
+  /** the profile's own image, on its base image */
+  private async build(lp: LoadedProfile) {
+    const p = lp.profile
     this.log(`Preparing the ${p.title} sandbox image`)
-    const base = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(from)}/json`)
-    await this.docker.json("POST", "/volumes/create", { body: { Name: BUILD_CACHE.volume, Labels: { [LABEL]: "cache" } } })
-    const tmp = await this.docker.json<{ Id: string }>("POST", `/containers/create`, {
+    const r = await this.buildImage(lp, {
+      from: imageRef(p.base),
+      tag: imageTag(lp),
+      names: [],
+      script: p.prepare,
+      env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
+      cache: BUILD_CACHE,
+      files: lp.files,
+    })
+    if (r) throw new Error(`Preparing the ${p.title} image failed (exit ${r.code}):\n${r.tail}`)
+  }
+
+  /**
+   * One snapshot level: the add-on's install on the level below. A level that fails, for its
+   * script or for the engine, fails the start, and the add-on is no longer wanted and keeps the
+   * error, so that the next start runs without it.
+   */
+  private async buildLevel(lp: LoadedProfile, level: Level) {
+    const la = level.addon
+    const what = `Adding ${la.addon.title} to the ${lp.profile.title} image`
+    this.log(what)
+    let why: string
+    try {
+      const r = await this.buildImage(lp, {
+        from: level.from,
+        tag: level.tag,
+        names: level.names,
+        script: installScript(la),
+        env: addonEnv(la),
+        cache: ADDON_CACHE,
+        files: la.files,
+      })
+      if (!r) return
+      why = `${what} failed (exit ${r.code}):\n${r.tail}`
+    } catch (e) {
+      // the engine's own failure, such as a commit it refuses or a full disk
+      why = `${what} failed: ${(e as Error).message}`
+    }
+    throw this.dropAddon(lp.profile.name, la, why)
+  }
+
+  /**
+   * Build one of the profile's images: a container of the image below runs `script` with a cache
+   * mounted and its output in the log, and is committed with the profile's entrypoint and volumes
+   * and the add-ons it holds. Answers null once the image is committed, or the script's exit
+   * status and last lines when it failed. The container goes either way, with its anonymous volumes.
+   */
+  private async buildImage(lp: LoadedProfile, b: BuildSpec): Promise<{ code: number; tail: string } | null> {
+    const p = lp.profile
+    const below = await this.docker.json<{ Config: { Env?: string[]; Volumes?: Record<string, object> } }>("GET", `/images/${encodeURIComponent(b.from)}/json`)
+    await this.docker.json("POST", "/volumes/create", { body: { Name: b.cache.volume, Labels: { [LABEL]: "cache" } } })
+    const tmp = await this.docker.json<{ Id: string }>("POST", "/containers/create", {
       body: {
-        Image: from,
-        Entrypoint: ["sh", "-c"],
-        Cmd: [`set -e\n${p.prepare}`],
-        Env: [`SWITCHYARD_CACHE=${BUILD_CACHE.path}`],
+        Image: b.from,
+        Entrypoint: ["sh", "-ec"],
+        Cmd: [b.script],
+        Env: b.env,
         Labels: { [LABEL]: "builder" },
-        HostConfig: { Mounts: [{ Type: "volume", Source: BUILD_CACHE.volume, Target: BUILD_CACHE.path }] },
+        HostConfig: { Mounts: [{ Type: "volume", Source: b.cache.volume, Target: b.cache.path }] },
       },
     })
     try {
-      if (x.files.length) {
-        await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(x.files), contentType: "application/x-tar" })
+      if (b.files.length) {
+        await this.docker.buffer("PUT", `/containers/${tmp.Id}/archive?path=/`, { raw: tarFiles(b.files), contentType: "application/x-tar" })
       }
       await this.docker.buffer("POST", `/containers/${tmp.Id}/start`)
       const following = this.follow(tmp.Id).catch(() => {})
-      // a first build downloads every tool the profile installs, which takes a long time on a slow link
+      // a first build downloads every tool it installs, which takes a long time on a slow link
       const wait = await this.docker.json<{ StatusCode: number }>("POST", `/containers/${tmp.Id}/wait`, { timeoutMs: 3_600_000 })
       await following
       if (wait.StatusCode !== 0) {
         const logs = demux(await this.docker.buffer("GET", `/containers/${tmp.Id}/logs?stdout=1&stderr=1&tail=20`))
-        const tail = (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n")
-        throw new Error(`Preparing the ${p.title} image failed (exit ${wait.StatusCode}):\n${tail}`)
+        return { code: wait.StatusCode, tail: (logs.stdout + logs.stderr).trim().split("\n").slice(-5).join("\n") }
       }
-      const [repo, version] = tag.split(":")
+      const [repo, version] = b.tag.split(":")
       await this.docker.buffer(
         "POST",
         `/commit?container=${tmp.Id}&repo=${encodeURIComponent(repo)}&tag=${version}&comment=${encodeURIComponent("switchyard sandbox")}`,
@@ -331,34 +685,44 @@ export class Sandbox extends EventEmitter {
           body: {
             Entrypoint: p.entrypoint,
             Cmd: [],
-            Env: base.Config.Env ?? [],
+            Env: below.Config.Env ?? [],
             WorkingDir: "/root",
-            Volumes: { ...(base.Config.Volumes ?? {}), ...Object.fromEntries(p.volumes.map((v) => [v, {}])) },
-            Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name },
+            Volumes: { ...(below.Config.Volumes ?? {}), ...Object.fromEntries(p.volumes.map((v) => [v, {}])) },
+            Labels: { [LABEL]: "image", [`${LABEL}.profile`]: p.name, [`${LABEL}.addons`]: b.names.join(",") },
           },
         },
       )
-      this.log(`Built ${tag}`)
+      this.log(`Built ${b.tag}`)
+      return null
     } finally {
       await this.docker.buffer("DELETE", `/containers/${tmp.Id}?force=1&v=1`).catch(() => {})
     }
   }
 
   /**
-   * Remove what earlier builds left: for the profile and each profile under it, every image but
-   * the current one. The layer goes first, so that the base an old layer was built on is free to
-   * go after it. An image a container uses, or (on the classic image store) one another image is
-   * built on, stays: the engine refuses, and the next build of that layer tries again.
+   * Remove the sandbox images no start needs: all but each profile's own image, the levels of the
+   * add-ons that are on, and the image of the running sandbox or of the one starting (`also`).
+   * The engine refuses an image a container uses or another image is built on, so each pass
+   * removes what it can and a chain goes from the top down; what it still refuses goes on a later sweep.
    */
-  private async removeOldImages(lp: LoadedProfile) {
-    for (let x: LoadedProfile | undefined = lp; x; x = x.parent) {
-      const keep = imageTag(x)
-      const filters = JSON.stringify({ label: [`${LABEL}=image`, `${LABEL}.profile=${x.profile.name}`] })
-      const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${encodeURIComponent(filters)}`).catch(() => [])
-      for (const img of images) {
-        if (img.RepoTags?.includes(keep)) continue
-        await this.docker.buffer("DELETE", `/images/${img.Id}`).catch(() => {})
+  private async sweepImages(also?: string) {
+    const keep = new Set([...(also ? [also] : []), ...(this.active ? [this.active.image] : [])])
+    for (const lp of this.profiles.values()) {
+      keep.add(imageTag(lp))
+      for (const l of snapshotOf(lp, this.wantedSet[lp.profile.name] ?? [])) keep.add(l.tag)
+    }
+    const filters = encodeURIComponent(JSON.stringify({ label: [`${LABEL}=image`] }))
+    for (;;) {
+      const images = await this.docker.json<{ Id: string; RepoTags?: string[] }[]>("GET", `/images/json?filters=${filters}`).catch(() => [])
+      const stale = images.filter((i) => !i.RepoTags?.some((t) => keep.has(t)))
+      let gone = 0
+      for (const img of stale) {
+        await this.docker.buffer("DELETE", `/images/${img.Id}`).then(
+          () => gone++,
+          () => {},
+        )
       }
+      if (!gone || gone === stale.length) return
     }
   }
 
@@ -452,11 +816,15 @@ export class Sandbox extends EventEmitter {
         PidsLimit: 4096,
         NetworkMode: a.network,
         PortBindings: bindings,
+        // the add-ons' downloads and stashes, shared by the nodes and kept between sandboxes
+        ...(a.lp.addons.length ? { Mounts: [{ Type: "volume", Source: ADDON_CACHE.volume, Target: ADDON_CACHE.path }] } : {}),
       },
       NetworkingConfig: { EndpointsConfig: { [a.network]: { Aliases: [`node${n}`] } } },
     }
     const created = await this.docker.json<{ Id: string }>("POST", `/containers/create?name=${encodeURIComponent(name)}`, { body })
     this.nodes.set(n, { id: created.Id, name })
+    // a new node has what its image has
+    this.installed.set(n, new Set(a.addons))
     this.nodeInfo.set(n, { n, container: name, phase: "starting" })
     this.publish()
     if (first && a.editor) {
@@ -468,7 +836,8 @@ export class Sandbox extends EventEmitter {
   }
 
   private async waitReady(n: number) {
-    const p = this.running.lp.profile
+    const a = this.running
+    const p = a.lp.profile
     // runs inside the queued start, so it cannot wait on the queue like node() does
     const id = this.nodes.get(n)?.id
     if (!id) throw new SandboxError(`Node ${n} is not running`)
@@ -477,6 +846,14 @@ export class Sandbox extends EventEmitter {
       const r = await this.execRaw(id, ["sh", "-c", p.ready.run], 10_000).catch(() => null)
       if (r && r.code === 0) {
         await this.execRaw(id, ["mkdir", "-p", p.workdir], 5000)
+        // the add-ons its image has: one that never gets ready fails the start, and is no longer wanted
+        for (const la of a.lp.addons) {
+          if (!this.installed.get(n)?.has(la.addon.name)) continue
+          const version = await this.waitAddonReady(la, id).catch((e: Error) => {
+            throw this.dropAddon(p.name, la, e.message)
+          })
+          this.versions.set(la.addon.name, version)
+        }
         const engine = r.stdout.trim()
         const info = this.nodeInfo.get(n)
         if (info) this.nodeInfo.set(n, { ...info, phase: "ready", engine })
@@ -496,7 +873,7 @@ export class Sandbox extends EventEmitter {
     throw new Error(`${p.title} on node ${n} did not become ready within ${p.ready.timeout} s.`)
   }
 
-  private async execRaw(container: string, cmd: string[], timeoutMs: number): Promise<ExecResult> {
+  private async execRaw(container: string, cmd: string[], timeoutMs: number, env = ["HOME=/root"]): Promise<ExecResult> {
     const secs = Math.max(1, Math.ceil(timeoutMs / 1000))
     const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
@@ -504,7 +881,7 @@ export class Sandbox extends EventEmitter {
         AttachStderr: true,
         Tty: false,
         WorkingDir: "/root",
-        Env: ["HOME=/root"],
+        Env: env,
         Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd],
       },
     })
@@ -524,7 +901,8 @@ export class Sandbox extends EventEmitter {
   }
 
   private async node(n = 1) {
-    await this.queue
+    // add-ons go on while the learner works: only a start or a reset holds a node back
+    if (!this.reconciling) await this.queue
     const node = this.nodes.get(n)
     if (!node) throw new SandboxError(`Node ${n} is not running`)
     return node.id
@@ -561,6 +939,12 @@ export class Sandbox extends EventEmitter {
         try {
           await Promise.all(
             [...this.nodes].map(async ([n, { id }]) => {
+              // the add-ons' resets first, in name order: Docker's needs its daemon, which the profile's spares
+              for (const la of a.lp.addons) {
+                if (!la.addon.reset || !this.installed.get(n)?.has(la.addon.name)) continue
+                const r = await this.execRaw(id, ["sh", "-c", la.addon.reset], 120_000, addonEnv(la))
+                if (r.code !== 0) this.log(`Node ${n}: the ${la.addon.title} reset finished with exit ${r.code}`)
+              }
               const r = await this.execRaw(id, ["sh", "-c", a.lp.profile.reset], 120_000)
               if (r.code !== 0) this.log(`Node ${n}: reset finished with exit ${r.code}`)
             }),
@@ -589,6 +973,7 @@ export class Sandbox extends EventEmitter {
     const node = this.nodes.get(n)
     this.nodes.delete(n)
     this.nodeInfo.delete(n)
+    this.installed.delete(n)
     if (!node) return
     const stop = this.active?.lp.profile.stop
     if (stop) await this.execRaw(node.id, ["sh", "-c", stop], 10_000).catch(() => {})
@@ -603,6 +988,7 @@ export class Sandbox extends EventEmitter {
     await Promise.all([...this.nodes.keys()].map((n) => this.removeNode(n)))
     const { network, mirror } = this.active ?? {}
     this.active = null
+    this.versions.clear()
     // the container only: its volume keeps the cache for the next sandbox
     if (mirror) await this.docker.buffer("DELETE", `/containers/${mirror}?force=1`).catch(() => {})
     if (network) {

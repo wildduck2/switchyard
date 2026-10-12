@@ -4,8 +4,7 @@
  * reset it. The runner only starts profiles it finds in the repo, so the browser can
  * never name an image, a command or a mount.
  *
- * A profile starts from an image (`base`) or from another profile (`extends`). One that extends
- * another is built on that profile's image and takes every setting it leaves out from it.
+ * What a course adds to a profile's machine is an add-on beside it (addon.ts).
  */
 import { ContentError } from "./compiler/errors"
 import { list, type Obj, str, yamlAt } from "./compiler/yaml"
@@ -14,10 +13,8 @@ export interface Profile {
   name: string
   title: string
   description: string
-  /** the image the profile starts from, pinned by digest; a profile that extends another has `extends` instead */
-  base?: string
-  /** the profile this one is built on: its image, and every setting this one leaves out */
-  extends?: string
+  /** the image the profile starts from, pinned by digest */
+  base: string
   prepare: string
   /** folder next to profile.yaml whose tree is copied into the image before `prepare` runs */
   files?: string
@@ -77,10 +74,28 @@ const num = (o: Obj, k: string, file: string, fallback: number, ok: (n: number) 
 
 const whole = (min: number, max: number) => (n: number) => Number.isInteger(n) && n >= min && n <= max
 
-/** which profile a profile.yaml extends, read before the file is parsed, so that its parent can be parsed first */
-export function profileExtends(src: string, file: string): string | undefined {
-  return str(yamlAt(src, file, 1), "extends", file, null, false) || undefined
-}
+const KEYS = new Set([
+  "name",
+  "title",
+  "description",
+  "base",
+  "prepare",
+  "files",
+  "entrypoint",
+  "privileged",
+  "shell",
+  "workdir",
+  "resources",
+  "nodes",
+  "ports",
+  "volumes",
+  "editor",
+  "ready",
+  "reset",
+  "stop",
+  "mirror",
+  "services",
+])
 
 /** `ports`: a list like [8080-8089, 9090], or none */
 function portsOf(o: Obj, file: string): number[] {
@@ -106,57 +121,49 @@ function volumesOf(o: Obj, file: string): string[] {
   return [...new Set(v as string[])]
 }
 
-/**
- * Parse a profile.yaml. One with `extends` needs the profile it names as `parent`, parsed
- * already: every setting it leaves out is the parent's.
- */
-export function parseProfile(src: string, file: string, parent?: Profile): Profile {
+/** Parse a profile.yaml */
+export function parseProfile(src: string, file: string): Profile {
   const o = yamlAt(src, file, 1)
+  for (const k of Object.keys(o)) if (!KEYS.has(k)) throw new ContentError(file, null, `unknown key "${k}"`)
   const name = str(o, "name", file, null)
   if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new ContentError(file, null, `name "${name}" must be lowercase letters, digits and dashes`)
   if (list(o, "services").length) throw new ContentError(file, null, "services are not supported yet")
-  const ext = str(o, "extends", file, null, false) || undefined
-  if (ext && o.base !== undefined) throw new ContentError(file, null, `a profile has "base" or "extends", not both`)
-  if (ext && parent?.name !== ext) throw new ContentError(file, null, `"extends: ${ext}" needs the ${ext} profile`)
-  const from = ext ? parent : undefined
-  // a setting the profile leaves out is its parent's, when it has one
-  const or = <K extends keyof Profile>(k: K, parse: () => Profile[K]): Profile[K] => (o[k] === undefined && from ? from[k] : parse())
   const res = (o.resources ?? {}) as Obj
   const nodes = (o.nodes ?? {}) as Obj
   const ready = (o.ready ?? {}) as Obj
   const n = {
-    default: num(nodes, "default", file, from?.nodes.default ?? 1, whole(1, MAX_NODES), `a whole number from 1 to ${MAX_NODES}`),
-    max: num(nodes, "max", file, from?.nodes.max ?? 1, whole(1, MAX_NODES), `a whole number from 1 to ${MAX_NODES}`),
+    default: num(nodes, "default", file, 1, whole(1, MAX_NODES), `a whole number from 1 to ${MAX_NODES}`),
+    max: num(nodes, "max", file, 1, whole(1, MAX_NODES), `a whole number from 1 to ${MAX_NODES}`),
   }
   if (n.default > n.max) throw new ContentError(file, null, `nodes.default (${n.default}) is above nodes.max (${n.max})`)
-  const ports = or("ports", () => portsOf(o, file))
-  const editor = o.editor === undefined ? from?.editor : editorOf(o, file)
+  const ports = portsOf(o, file)
+  const editor = o.editor === undefined ? undefined : editorOf(o, file)
   if (editor && ports.includes(editor.port)) throw new ContentError(file, null, `"editor.port" ${editor.port} is also in "ports"`)
   return {
     name,
     title: str(o, "title", file, null),
     description: str(o, "description", file, null),
-    ...(ext ? { extends: ext } : { base: str(o, "base", file, null) }),
+    base: str(o, "base", file, null),
     prepare: str(o, "prepare", file, null, false),
     files: str(o, "files", file, null, false) || undefined,
-    entrypoint: or("entrypoint", () => strings(o, "entrypoint", file)),
-    privileged: or("privileged", () => o.privileged === true),
-    shell: or("shell", () => strings(o, "shell", file)),
-    workdir: str(o, "workdir", file, null, false) || from?.workdir || "/root",
+    entrypoint: strings(o, "entrypoint", file),
+    privileged: o.privileged === true,
+    shell: strings(o, "shell", file),
+    workdir: str(o, "workdir", file, null, false) || "/root",
     resources: {
-      memory: num(res, "memory", file, from?.resources.memory ?? 2048, whole(128, 65536), "a whole number of MiB from 128 to 65536"),
-      cpus: num(res, "cpus", file, from?.resources.cpus ?? 2, (x) => x > 0 && x <= 64, "a number of CPUs from 0 to 64"),
+      memory: num(res, "memory", file, 2048, whole(128, 65536), "a whole number of MiB from 128 to 65536"),
+      cpus: num(res, "cpus", file, 2, (x) => x > 0 && x <= 64, "a number of CPUs from 0 to 64"),
     },
     nodes: n,
     ports,
-    volumes: or("volumes", () => volumesOf(o, file)),
+    volumes: volumesOf(o, file),
     ...(editor ? { editor } : {}),
     ready: {
-      run: str(ready, "run", file, null, !from) || (from?.ready.run ?? ""),
-      timeout: num(ready, "timeout", file, from?.ready.timeout ?? 60, whole(1, 600), "a whole number of seconds from 1 to 600"),
+      run: str(ready, "run", file, null),
+      timeout: num(ready, "timeout", file, 60, whole(1, 600), "a whole number of seconds from 1 to 600"),
     },
-    reset: str(o, "reset", file, null, !from) || (from?.reset ?? ""),
-    stop: str(o, "stop", file, null, false) || from?.stop || undefined,
-    mirror: or("mirror", () => o.mirror === true),
+    reset: str(o, "reset", file, null),
+    stop: str(o, "stop", file, null, false) || undefined,
+    mirror: o.mirror === true,
   }
 }

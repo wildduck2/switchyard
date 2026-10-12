@@ -9,6 +9,7 @@
     "./protocol": "./src/protocol.ts",
     "./compiler": "./src/compiler/index.ts",
     "./profile": "./src/profile.ts",
+    "./addon": "./src/addon.ts",
     "./aliases": "./src/aliases.ts",
     "./build": "./src/build.ts",
     "./fs": "./cli/fs.ts"

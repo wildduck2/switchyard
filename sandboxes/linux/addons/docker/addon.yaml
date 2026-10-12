@@ -1,0 +1,66 @@
+name: docker
+title: Docker
+description: >-
+  Docker Engine 29.8.1 with Buildx and Compose in every node, and Docker's extension for VS Code.
+install: |
+  # dockerd waits until its packages are all in place: the entrypoint starts it once this file
+  # goes. A level build runs no entrypoint, and a node deletes the file as it starts
+  touch /run/sandbox-dockerd.stopped
+  # Docker's own apt repository, its key checked against the SHA-256 pinned here
+  # (fingerprint 9DC858229FC7DD38854AE2D88D81803C0EBFCD88)
+  key=$(get https://download.docker.com/linux/ubuntu/gpg 1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570 docker.asc)
+  install -m 644 "$key" /etc/apt/keyrings/docker.asc
+  printf '%s\n' 'Types: deb' 'URIs: https://download.docker.com/linux/ubuntu' 'Suites: resolute' 'Components: stable' \
+    'Signed-By: /etc/apt/keyrings/docker.asc' >/etc/apt/sources.list.d/docker.sources
+  echo "Installing Docker Engine 29.8.1"
+  v=1~ubuntu.26.04~resolute
+  packages install docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v \
+    docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v
+  # held, so an upgrade in a node keeps the versions the lessons were written with
+  apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
+  case $(uname -m) in
+    aarch64) a=arm64 sum=ba096e6a084d359fd5ad039154885cd05bafdeb1e8fbe2cedd4c20dae8e6b107 ;;
+    x86_64) a=x64 sum=8df8ddd95ec8278190973fe95e6ad8fcb9418d0daab65b105786510fc4625938 ;;
+    *) echo "No pinned downloads for $(uname -m)" >&2; exit 1 ;;
+  esac
+  echo "Installing Docker's VS Code extension 0.18.0"
+  vsix "https://open-vsx.org/api/docker/docker/linux-$a/0.18.0/file/docker.docker-0.18.0@linux-$a.vsix" "$sum"
+  # a running node starts dockerd now, and waits until it answers; VS Code starts again, with the
+  # extension and its setting
+  if [ -e /run/sandbox-dockerd.pid ]; then sandbox-dockerd start; fi
+  sandbox-editor restart
+remove: |
+  # dockerd stops while its command is still there; an install that failed early left none
+  if command -v dockerd >/dev/null; then sandbox-dockerd stop; fi
+  packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  rm -f /etc/apt/keyrings/docker.asc /etc/apt/sources.list.d/docker.sources
+  # what dockerd and containerd mounted, the deepest first, and then their state, sockets and log.
+  # A mount a parent's lazy unmount already took fails its own, which must not stop the remove:
+  # what is still mounted makes the find below fail, and that one does stop it
+  awk '$2 ~ "^/(var/lib/docker|run/docker|run/containerd)/" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l 2>/dev/null || true
+  find /var/lib/docker -mindepth 1 -delete
+  rm -rf /etc/docker /var/lib/containerd /run/docker /run/containerd /run/docker.sock /run/docker.pid \
+    /var/log/dockerd.log /root/.docker
+  # the group docker-ce made, which purging it leaves, and the folders its socket's links were in,
+  # which no unit of the base has
+  if getent group docker >/dev/null; then groupdel docker; fi
+  rmdir /etc/systemd/system/sockets.target.wants /var/lib/systemd/deb-systemd-helper-enabled/sockets.target.wants 2>/dev/null || true
+  # the entrypoint starts dockerd again once a later install brings it back
+  rm -f /run/sandbox-dockerd.stopped /run/sandbox-dockerd.failed
+  vsix remove docker.docker
+  sandbox-editor restart
+files: files/
+ready: { run: "docker version --format '{{.Server.Version}}'", timeout: 90 }
+reset: |
+  # Docker's default configuration first, so what follows cleans the default data root, and a
+  # daemon that a broken daemon.json kept from starting comes back
+  sandbox-dockerd config-reset >/dev/null 2>&1
+  sandbox-dockerd start >/dev/null
+  docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
+  docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
+  docker network prune -f >/dev/null 2>&1
+  docker builder prune -af >/dev/null 2>&1
+  docker buildx history rm --all >/dev/null 2>&1
+  # only the images no tag names: the ones lessons pulled stay, so the next lesson does not
+  # download them again
+  docker image prune -f >/dev/null 2>&1

@@ -1,14 +1,15 @@
 /**
- * The sandbox profiles in this repo, with the files each one copies into its image and
- * a hash of the whole recipe. The hash is the image tag, so editing a profile or one of
- * its files rebuilds the image on the next start.
+ * The sandbox profiles in this repo, with the files each one copies into its image, its
+ * add-ons, and a hash of the whole recipe. The hash is the image tag, so editing a profile
+ * or one of its files rebuilds the image on the next start.
  */
 import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 
-import { readProfiles } from "@switchyard/kit/fs"
+import { type AddonEntry, readProfiles } from "@switchyard/kit/fs"
 import type { Profile } from "@switchyard/kit/profile"
+import { addonHash, checkOverlap, type LoadedAddon } from "./addons"
 
 export interface ProfileFile {
   /** posix path relative to the image root */
@@ -21,17 +22,15 @@ export interface LoadedProfile {
   profile: Profile
   dir: string
   files: ProfileFile[]
-  /** what the image is built from: the base image's reference, or the parent profile's image tag */
-  from: string
-  /** the profile this one extends, loaded */
-  parent?: LoadedProfile
+  /** the profile's add-ons, sorted by name */
+  addons: LoadedAddon[]
   hash: string
 }
 
-/** sha256 over what the image is built from, prepare, entrypoint, volumes and every file (sorted by name); first 12 hex chars */
-export function profileHash(p: Profile, files: ProfileFile[], from: string): string {
+/** sha256 over the base image, prepare, entrypoint, volumes and every file (sorted by name); first 12 hex chars */
+export function profileHash(p: Profile, files: ProfileFile[]): string {
   const h = crypto.createHash("sha256")
-  h.update(`${from}\0${p.prepare}\0${JSON.stringify(p.entrypoint)}\0`)
+  h.update(`${p.base}\0${p.prepare}\0${JSON.stringify(p.entrypoint)}\0`)
   // only when there are any, so a profile without volumes keeps the hash it had before they existed
   if (p.volumes.length) h.update(`volumes\0${JSON.stringify(p.volumes)}\0`)
   for (const f of [...files].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
@@ -57,23 +56,20 @@ function readFiles(dir: string): ProfileFile[] {
   return out.sort((a, b) => (a.name < b.name ? -1 : 1))
 }
 
-/** the repo's profiles, each with its files and hash; a layer's hash covers its parent's, through `from` */
+function loadAddon(profile: string, e: AddonEntry): LoadedAddon {
+  const { dir, ...addon } = e
+  const files = addon.files ? readFiles(path.resolve(dir, addon.files)) : []
+  return { addon, profile, dir, files, hash: addonHash(addon, files) }
+}
+
+/** the repo's profiles, each with its files, its add-ons and its hash */
 export function loadProfiles(root: string): Map<string, LoadedProfile> {
-  const read = readProfiles(root)
   const out = new Map<string, LoadedProfile>()
-  const load = (name: string): LoadedProfile => {
-    const have = out.get(name)
-    if (have) return have
-    const r = read.get(name)
-    if (!r) throw new Error(`no profile named ${name}`)
-    const { dir, ...profile } = r
-    const parent = profile.extends ? load(profile.extends) : undefined
+  for (const [name, { dir, addons: entries, ...profile }] of readProfiles(root)) {
     const files = profile.files ? readFiles(path.resolve(dir, profile.files)) : []
-    const from = parent ? imageTag(parent) : (profile.base ?? "")
-    const lp: LoadedProfile = { profile, dir, files, from, parent, hash: profileHash(profile, files, from) }
-    out.set(name, lp)
-    return lp
+    const addons = entries.map((e) => loadAddon(profile.name, e))
+    checkOverlap({ name: profile.name, files }, addons)
+    out.set(name, { profile, dir, files, addons, hash: profileHash(profile, files) })
   }
-  for (const name of read.keys()) load(name)
-  return new Map([...out].sort(([a], [b]) => (a < b ? -1 : 1)))
+  return out
 }

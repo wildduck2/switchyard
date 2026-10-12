@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 
 import { readProfiles } from "../../cli/fs"
 import { ContentError } from "../compiler"
-import { parsePorts, parseProfile, profileExtends } from "../profile"
+import { parsePorts, parseProfile } from "../profile"
 
 const base = `
 name: docker
@@ -78,89 +78,10 @@ describe("editor", () => {
   })
 })
 
-const LINUX = `name: linux
-title: Linux
-description: The machine.
-base: ubuntu:26.04@sha256:${"a".repeat(64)}
-prepare: echo base
-files: files/
-entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
-privileged: true
-shell: [bash, -l]
-workdir: /root/lab
-resources: { memory: 2048, cpus: 2 }
-nodes: { default: 1, max: 3 }
-ports: [8080-8081]
-volumes: [/var/lib/docker]
-mirror: true
-editor: { port: 8090 }
-ready: { run: sandbox-ready, timeout: 90 }
-reset: sandbox-reset
-stop: sandbox-stop
-`
-const LAYER = `name: rust
-title: Rust
-description: Rust on the machine.
-extends: linux
-prepare: echo rust
-`
-const linux = () => parseProfile(LINUX, "sandboxes/linux/profile.yaml")
-const layer = (more = "") => parseProfile(LAYER + more, "sandboxes/rust/profile.yaml", linux())
-
-describe("extends", () => {
-  it("takes every setting it leaves out from the profile it extends", () => {
-    const parent = linux()
-    const p = layer()
-    for (const k of [
-      "entrypoint",
-      "privileged",
-      "shell",
-      "workdir",
-      "resources",
-      "nodes",
-      "ports",
-      "volumes",
-      "mirror",
-      "editor",
-      "ready",
-      "reset",
-      "stop",
-    ] as const)
-      expect(p[k]).toEqual(parent[k])
-    expect(p).toMatchObject({ name: "rust", title: "Rust", description: "Rust on the machine.", extends: "linux", prepare: "echo rust" })
-    expect(p.base).toBeUndefined()
-    expect(p.files).toBeUndefined()
-  })
-  it("keeps what it sets itself, key by key", () => {
-    const p = layer(`nodes: { max: 1 }
-resources: { memory: 3072 }
-ready: { run: rustc --version }
-reset: sandbox-reset && echo rust
-ports: []
-mirror: false
-privileged: false
-`)
-    expect(p.nodes).toEqual({ default: 1, max: 1 })
-    expect(p.resources).toEqual({ memory: 3072, cpus: 2 })
-    expect(p.ready).toEqual({ run: "rustc --version", timeout: 90 })
-    expect(p.reset).toBe("sandbox-reset && echo rust")
-    expect(p.ports).toEqual([])
-    expect(p.mirror).toBe(false)
-    expect(p.privileged).toBe(false)
-  })
-  it("refuses a profile with both base and extends", () => {
-    expect(() => layer("base: ubuntu:26.04\n")).toThrow('a profile has "base" or "extends", not both')
-  })
-  it("needs the profile it extends, parsed first", () => {
-    expect(() => parseProfile(LAYER, "p.yaml")).toThrow('"extends: linux" needs the linux profile')
-    expect(() => parseProfile(LAYER, "p.yaml", parseProfile(base, "p.yaml"))).toThrow('"extends: linux" needs the linux profile')
-  })
-  it("needs a base when it extends nothing", () => {
-    expect(() => parseProfile(LINUX.replace(/^base: .*\n/m, ""), "p.yaml")).toThrow(/missing "base"/)
-  })
-  it("says which profile a file extends before it is parsed", () => {
-    expect(profileExtends(LAYER, "p.yaml")).toBe("linux")
-    expect(profileExtends(LINUX, "p.yaml")).toBeUndefined()
+describe("keys", () => {
+  it("refuses a key it does not know, such as extends, which add-ons replaced", () => {
+    expect(() => parseProfile(`${base}extends: linux\n`, "p.yaml")).toThrow('unknown key "extends"')
+    expect(() => parseProfile(`${base}addons: [rust]\n`, "p.yaml")).toThrow('unknown key "addons"')
   })
 })
 

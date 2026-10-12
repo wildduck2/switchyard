@@ -13,7 +13,6 @@
  * (docker run -it …, then commands, then exit) work too.
  */
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 
 import { buildAliasMap, resolveModule } from "@switchyard/kit/aliases"
@@ -32,13 +31,14 @@ import {
   termId,
 } from "@switchyard/kit/protocol"
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
+import { configDir } from "./settings"
 
 const repo = findRoot(import.meta.dir)
 const args = process.argv.slice(2)
 const negative = args.includes("--negative")
 const [scope = "", only = ""] = args.filter((a) => !a.startsWith("--"))
 const port = Number(process.env.RUNNER_PORT ?? DEFAULT_RUNNER_PORT)
-const tokenFile = path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config"), "switchyard/runner.json")
+const tokenFile = path.join(configDir(), "runner.json")
 
 const c = { green: (s: string) => `\x1b[32m${s}\x1b[0m`, red: (s: string) => `\x1b[31m${s}\x1b[0m`, dim: (s: string) => `\x1b[2m${s}\x1b[0m` }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

@@ -1,3 +1,4 @@
+import { ADDON_NAME } from "../addon"
 import { MAX_NODES } from "../profile"
 import type { SandboxReq } from "../protocol"
 import type { Check, SandboxSpec } from "../types"
@@ -5,9 +6,9 @@ import { ContentError } from "./errors"
 import type { Obj } from "./yaml"
 
 /** what the compiler needs to know about each profile in sandboxes/ */
-export type ProfileLimits = ReadonlyMap<string, { nodes: { max: number } }>
+export type ProfileLimits = ReadonlyMap<string, { nodes: { max: number }; addons?: readonly { name: string }[] }>
 
-const KEYS = new Set(["profile", "nodes", "memory"])
+const KEYS = new Set(["profile", "nodes", "memory", "addons"])
 const whole = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max
 
 export function parseSandboxSpec(v: unknown, file: string, line: number | null): SandboxSpec | undefined {
@@ -29,6 +30,11 @@ export function parseSandboxSpec(v: unknown, file: string, line: number | null):
   if (o.memory !== undefined) {
     if (!whole(o.memory, 128, 65_536)) throw new ContentError(file, line, `sandbox: "memory" must be a whole number of MiB from 128 to 65536`)
     spec.memory = o.memory
+  }
+  if (o.addons !== undefined) {
+    if (!Array.isArray(o.addons) || !o.addons.every((x) => typeof x === "string" && ADDON_NAME.test(x)))
+      throw new ContentError(file, line, `sandbox: "addons" must be a list of add-on names such as [rust]`)
+    spec.addons = o.addons as string[]
   }
   return spec
 }
@@ -52,7 +58,12 @@ export function mergeSandbox(
   const nodes = spec.nodes ?? inherit?.nodes ?? 1
   if (nodes > limits.nodes.max) throw new ContentError(file, line, `"${profile}" allows at most ${limits.nodes.max} nodes, not ${nodes}`)
   const memory = spec.memory ?? inherit?.memory
-  return memory === undefined ? { profile, nodes } : { profile, nodes, memory }
+  const known = limits.addons?.map((a) => a.name) ?? []
+  for (const a of spec.addons ?? [])
+    if (!known.includes(a)) throw new ContentError(file, line, `"${profile}" has no add-on "${a}". Known: ${known.join(", ") || "none"}`)
+  // add-ons add up down the levels while the profile stays the same
+  const addons = [...new Set([...(inherit?.addons ?? []), ...(spec.addons ?? [])])].sort()
+  return { profile, nodes, ...(memory === undefined ? {} : { memory }), ...(addons.length ? { addons } : {}) }
 }
 
 const nodes = (k: number) => `${k} node${k === 1 ? "" : "s"}`

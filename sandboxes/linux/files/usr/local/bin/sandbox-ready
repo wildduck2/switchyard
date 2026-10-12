@@ -1,5 +1,5 @@
 #!/bin/sh
-# passes once this node's Docker answers and, in node 1, VS Code answers behind its gate;
-# prints nothing, so the profile's ready command says what the node runs
-docker info >/dev/null 2>&1 || exit 1
+# passes once, in node 1, VS Code answers behind its gate, and at once in the other nodes; prints
+# nothing, so the profile's ready command says what the node runs. An add-on has a ready check of
+# its own, which the runner runs after this one
 sandbox-editor status >/dev/null

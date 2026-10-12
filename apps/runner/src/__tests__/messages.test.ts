@@ -62,4 +62,23 @@ describe("parseClientMsg", () => {
     ])
       expect(p(bad)).toBeNull()
   })
+  it("takes a profile's add-ons by name, as a set to have or in a start's request", () => {
+    expect(p(j({ t: "addons", id: 7, profile: "linux", addons: ["docker", "rust"] }))).toEqual({
+      t: "addons",
+      id: 7,
+      profile: "linux",
+      addons: ["docker", "rust"],
+    })
+    expect(p(j({ t: "addons", id: 7, profile: "linux", addons: [] }))).toEqual({ t: "addons", id: 7, profile: "linux", addons: [] })
+    expect(p(j({ t: "sandbox.ensure", id: 1, req: { profile: "linux", nodes: 1, addons: ["rust"] } }))).toEqual({
+      t: "sandbox.ensure",
+      id: 1,
+      req: { profile: "linux", nodes: 1, addons: ["rust"] },
+    })
+    for (const addons of ["docker", [1], ["Docker"], ["a b"], ["../x"]]) {
+      expect(p(j({ t: "addons", id: 7, profile: "linux", addons }))).toBeNull()
+      expect(p(j({ t: "sandbox.ensure", id: 1, req: { profile: "linux", nodes: 1, addons } }))).toBeNull()
+    }
+    expect(p(j({ t: "addons", id: 7, profile: "Linux", addons: [] }))).toBeNull()
+  })
 })

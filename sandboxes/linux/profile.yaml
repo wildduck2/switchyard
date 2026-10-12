@@ -1,8 +1,8 @@
 name: linux
 title: Linux
 description: >-
-  Ubuntu 26.04 with its own Docker Engine 29.8.1, Git and VS Code: the machine every course's
-  sandbox is built on. Nothing you do here touches your machine.
+  Ubuntu 26.04 with Git, VS Code and the everyday tools: the machine every course's sandbox is
+  built on, with add-ons for Docker and Rust. Nothing you do here touches your machine.
 base: ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7
 prepare: |
   # downloads go to this profile's folder of the runner's build cache ($SWITCHYARD_CACHE), so the
@@ -10,8 +10,8 @@ prepare: |
   export SANDBOX_CACHE="${SWITCHYARD_CACHE:-/tmp/cache}/linux" PATH="/usr/local/lib/sandbox:$PATH" DEBIAN_FRONTEND=noninteractive
   mkdir -p "$SANDBOX_CACHE/apt/partial" "$SANDBOX_CACHE/files" && touch /tmp/build-start
   echo "Dir::Cache::archives \"$SANDBOX_CACHE/apt/\";" >/etc/apt/apt.conf.d/99-sandbox-cache
-  # nothing a package sets up starts as a service, here or when a lesson installs one in a node:
-  # the entrypoint starts what the machine runs
+  # nothing a package sets up starts as a service, here or when a lesson or an add-on installs one
+  # in a node: the entrypoint starts what the machine runs
   printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d && chmod 755 /usr/sbin/policy-rc.d
   # the image's own user goes: the machine starts with root alone, so the first user a lesson
   # adds gets 1000, as on a fresh server
@@ -19,34 +19,19 @@ prepare: |
   echo "Updating Ubuntu's package lists"
   apt-get update -q
   # GNU coreutils in place of the Rust ones 26.04 ships, so ls, cp and the rest behave and print
-  # as the lessons show them. The Rust ones are protected, so the switch has to allow that
+  # as the lessons show them. APT's solver removes nothing it was not asked to, so the switch
+  # names the Rust ones' removal (the trailing -), and they are protected, so it has to allow that
   echo "Installing GNU coreutils"
-  apt-get install -y -q --no-install-recommends --allow-remove-essential coreutils-from-gnu
+  apt-get install -y -q --no-install-recommends --allow-remove-essential coreutils-from-gnu coreutils-from-uutils-
+  # zstd packs the add-ons' stashes
   echo "Installing the everyday tools"
   apt-get install -y -q --no-install-recommends \
     ca-certificates curl wget git jq nano vim neovim less tree htop procps psmisc iproute2 iputils-ping \
-    bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils file python3 bash-completion
-  # Docker's own apt repository, its key checked against the SHA-256 pinned here
-  # (fingerprint 9DC858229FC7DD38854AE2D88D81803C0EBFCD88)
-  key=$(get https://download.docker.com/linux/ubuntu/gpg 1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570 docker.asc)
-  install -D -m 644 "$key" /etc/apt/keyrings/docker.asc
-  printf '%s\n' 'Types: deb' 'URIs: https://download.docker.com/linux/ubuntu' 'Suites: resolute' 'Components: stable' \
-    'Signed-By: /etc/apt/keyrings/docker.asc' >/etc/apt/sources.list.d/docker.sources
-  echo "Installing Docker Engine 29.8.1"
-  apt-get update -q
-  v=1~ubuntu.26.04~resolute
-  apt-get install -y -q --no-install-recommends docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v \
-    docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v
-  # held, so an upgrade in a node keeps the versions the lessons were written with
-  apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-  # the pinned downloads for this machine's architecture, each with its SHA-256
+    bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion
+  # the pinned download for this machine's architecture, with its SHA-256
   case $(uname -m) in
-    aarch64) a=arm64 \
-      vs=36d9c14036489b63de84ebace837fcacf7e60e669a0dc715802c5443684ea4dc \
-      dk=ba096e6a084d359fd5ad039154885cd05bafdeb1e8fbe2cedd4c20dae8e6b107 ;;
-    x86_64) a=x64 \
-      vs=b433bf4f0227321a7014d8460d10a8f958adc0f45aa79bd889e84e65e8f88363 \
-      dk=8df8ddd95ec8278190973fe95e6ad8fcb9418d0daab65b105786510fc4625938 ;;
+    aarch64) a=arm64 vs=36d9c14036489b63de84ebace837fcacf7e60e669a0dc715802c5443684ea4dc ;;
+    x86_64) a=x64 vs=b433bf4f0227321a7014d8460d10a8f958adc0f45aa79bd889e84e65e8f88363 ;;
     *) echo "No pinned downloads for $(uname -m)" >&2; exit 1 ;;
   esac
   echo "Installing VS Code (openvscode-server 1.109.5)"
@@ -54,14 +39,16 @@ prepare: |
   mkdir -p /opt/openvscode-server
   tar -xzf "$f" -C /opt/openvscode-server --strip-components=1 --no-same-owner
   # no extension gallery: nothing installs or updates itself from the internet, and the pinned
-  # extensions below are all there is
+  # extensions the base and its add-ons install are all there is
   jq 'del(.extensionsGallery)' /opt/openvscode-server/product.json >/tmp/product.json
   cat /tmp/product.json >/opt/openvscode-server/product.json && rm /tmp/product.json
-  echo "Installing the YAML and Docker extensions"
+  # the site's font, which the editor's gate serves to the browser VS Code runs in
+  echo "Installing JetBrains Mono"
+  apt-get install -y -q --no-install-recommends fonts-jetbrains-mono
+  echo "Installing the YAML extension"
   vsix https://open-vsx.org/api/redhat/vscode-yaml/1.25.0/file/redhat.vscode-yaml-1.25.0.vsix \
     2a833480d9754d83afb64df758c50735201d759b53cdb29be7b7a8114dca2ae4
-  vsix "https://open-vsx.org/api/docker/docker/linux-$a/0.18.0/file/docker.docker-0.18.0@linux-$a.vsix" "$dk"
-  # what installing them logged: VS Code starts logs of its own in each node
+  # what installing it logged: VS Code starts logs of its own in each node
   rm -rf /root/.openvscode-server/data/logs
   mkdir -p /root/lab
   # what this build did not use leaves the cache: packages no longer in the lists, and downloads
@@ -69,6 +56,15 @@ prepare: |
   apt-get autoclean -q
   find "$SANDBOX_CACHE/files" -type f ! -newer /tmp/build-start -delete
   rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-sandbox-cache /tmp/build-start
+  # the Debian Rust image's leftovers in the build cache, which nothing builds from any more: its
+  # apt folder, and its downloads by name, since the Docker course's downloads share that folder
+  if [ -n "${SWITCHYARD_CACHE:-}" ] && [ -d "$SWITCHYARD_CACHE/apt" ]; then
+    echo "Removing the Debian Rust image's packages from the build cache"
+    rm -rf "$SWITCHYARD_CACHE/apt"
+  fi
+  [ -z "${SWITCHYARD_CACHE:-}" ] || find "$SWITCHYARD_CACHE/files" -maxdepth 1 -type f \( -name rustup-init \
+    -o -name 'wasmtime-v49.0.2-*' -o -name 'cargo-semver-checks-*' -o -name 'nvim-linux-*' -o -name 'mini.nvim-*' \) \
+    -print -delete 2>/dev/null || true
   # built without the runner's cache, the downloads were in the image itself
   [ -n "${SWITCHYARD_CACHE:-}" ] || rm -rf "$SANDBOX_CACHE"
 files: files/
