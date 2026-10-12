@@ -11,10 +11,6 @@ description: >-
   checks code you write yourself, in Neovim with rust-analyzer in a private sandbox. Each module
   ends with an exam: a timed theory part and a practical part graded in the sandbox.
 sandbox: { profile: linux, addons: [rust], nodes: 1 }
-sandboxNotes: >-
-  Tasks run in a Rust sandbox on your machine: Rust 1.99.0, the crates the course uses, and
-  Neovim in the Editor tab. Nothing you build there touches your own machine's toolchain, and a
-  reset wipes your projects.
 resources:
   - title: "The Rust Programming Language"
     url: https://doc.rust-lang.org/book/

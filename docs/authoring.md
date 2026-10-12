@@ -38,8 +38,6 @@ level: Beginner to advanced
 description: >-
   A paragraph for the course page.
 sandbox: { profile: docker, nodes: 1 }   # or "none"; see Sandbox requirements
-sandboxNotes: >-
-  Markdown shown where the course introduces its sandbox.
 resources:                    # course-wide picks for the Resources page
   - title: Docker documentation
     url: https://docs.docker.com/
