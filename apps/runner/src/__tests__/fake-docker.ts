@@ -23,12 +23,14 @@ interface Container {
   Running: boolean
 }
 
-/** one exec: its command, its environment and, once it ran, its exit status */
+/** one exec: its command, its environment, whom and where it runs as and, once it ran, its exit status */
 export interface FakeExec {
   Id: string
   container: string
   Cmd: string[]
   Env: string[]
+  User: string
+  WorkingDir: string
   code?: number
 }
 
@@ -156,7 +158,14 @@ export class FakeDocker extends Docker {
       if (method === "POST" && what === "wait") return json({ StatusCode: this.exitFor(c.Image) })
       if (method === "GET" && what === "json") return json({ State: { Running: c.Running, ExitCode: 0 } })
       if (method === "POST" && what === "exec") {
-        const e: FakeExec = { Id: newId(), container: c.Id, Cmd: body.Cmd as string[], Env: (body.Env ?? []) as string[] }
+        const e: FakeExec = {
+          Id: newId(),
+          container: c.Id,
+          Cmd: body.Cmd as string[],
+          Env: (body.Env ?? []) as string[],
+          User: (body.User ?? "") as string,
+          WorkingDir: (body.WorkingDir ?? "") as string,
+        }
         this.execs.push(e)
         return json({ Id: e.Id }, 201)
       }

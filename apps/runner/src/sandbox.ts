@@ -6,6 +6,7 @@
  */
 import crypto from "node:crypto"
 import { EventEmitter } from "node:events"
+import path from "node:path"
 
 import type { Profile } from "@switchyard/kit/profile"
 import type {
@@ -21,7 +22,7 @@ import type {
   TermAs,
 } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
-import { type Account, accountEnv, accountOf } from "./accounts"
+import { type Account, accountEnv, accountOf, ownerOf, ROOT, WRITE_SCRIPT } from "./accounts"
 import { ADDON_CACHE, addonEnv, cacheSweep, installScript, type LoadedAddon } from "./addons"
 import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
 import { editorHostPort, newEditorToken, portFree } from "./editor"
@@ -881,7 +882,9 @@ export class Sandbox extends EventEmitter {
     while (Date.now() < until) {
       const r = await this.execRaw(id, ["sh", "-c", p.ready.run], 10_000).catch(() => null)
       if (r && r.code === 0) {
-        await this.execRaw(id, ["mkdir", "-p", p.workdir], 5000)
+        // the learner's folder is theirs
+        const user = accountOf(p)
+        await this.execRaw(id, ["mkdir", "-p", p.workdir], 5000, accountEnv(user), user)
         // the add-ons its image has: one that never gets ready fails the start, and is no longer wanted
         for (const la of a.lp.addons) {
           if (!this.installed.get(n)?.has(la.addon.name)) continue
@@ -909,14 +912,15 @@ export class Sandbox extends EventEmitter {
     throw new Error(`${p.title} on node ${n} did not become ready within ${p.ready.timeout} s.`)
   }
 
-  private async execRaw(container: string, cmd: string[], timeoutMs: number, env = ["HOME=/root"]): Promise<ExecResult> {
+  private async execRaw(container: string, cmd: string[], timeoutMs: number, env = ["HOME=/root"], account: Account = ROOT): Promise<ExecResult> {
     const secs = Math.max(1, Math.ceil(timeoutMs / 1000))
     const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, {
       body: {
         AttachStdout: true,
         AttachStderr: true,
         Tty: false,
-        WorkingDir: "/root",
+        User: account.user,
+        WorkingDir: account.home,
         Env: env,
         Cmd: ["timeout", "-s", "KILL", String(secs), ...cmd],
       },
@@ -944,22 +948,25 @@ export class Sandbox extends EventEmitter {
     return node.id
   }
 
-  /** run a shell command on a node (checks, setup scripts) */
+  /** run a shell command on a node (checks, setup scripts) as the profile's user, in their home */
   async exec(cmd: string, opts: { node?: number; timeoutMs?: number } = {}) {
     const id = await this.node(opts.node)
-    return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, MAX_EXEC_MS))
+    const user = accountOf(this.running.lp.profile)
+    return this.execRaw(id, ["sh", "-c", cmd], Math.min(opts.timeoutMs ?? 30_000, MAX_EXEC_MS), accountEnv(user), user)
   }
 
   /**
-   * write a file on a node, creating its folder. Through the node's shell, not the archive API,
-   * which does not see mounts made inside the node, such as the Docker profile's /home
+   * write a file on a node, creating its folder, as root, so a setup can write anywhere; under the
+   * profile's user's home, what it makes is the user's. Through the node's shell, not the archive
+   * API, which does not see mounts made inside the node, such as the Docker profile's /home
    */
   async write(file: string, content: string, opts: { mode?: number; node?: number } = {}) {
     if (!file.startsWith("/")) throw new Error("Path must be absolute")
     const id = await this.node(opts.node)
+    const f = path.posix.normalize(file)
     const mode = (opts.mode ?? 0o644).toString(8)
-    const script = 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1" && chmod "$3" "$1"'
-    const r = await this.execRaw(id, ["sh", "-c", script, "sh", file, content, mode], 10_000)
+    const owner = ownerOf(f, accountOf(this.running.lp.profile))
+    const r = await this.execRaw(id, ["sh", "-c", WRITE_SCRIPT, "sh", f, content, mode, owner], 10_000)
     if (r.code !== 0) throw new Error(`Could not write ${file}: ${r.stderr.trim() || `exit ${r.code}`}`)
   }
 

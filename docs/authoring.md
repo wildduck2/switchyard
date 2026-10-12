@@ -183,6 +183,8 @@ A check passes when its output equals `expect`, or fully matches `match`, or the
 
 Use `within` for a state that takes a while to settle, such as a swarm moving tasks or a health check turning healthy, instead of a polling loop in `run` or a long `wait`. It stops at the first pass, so a quick learner does not wait, and it may be up to 120 seconds, where one run of a check is cut off at 30.
 
+Checks and `setup` run as the profile's user, in their home: `learner` in `/home/learner` in the Linux profile, root in `/root` in the Docker profile. A step that needs root says `sudo`, which asks for no password in the sandbox. Exercise files are written as root, and those under the user's home become the user's.
+
 **Exercise**: the learner writes a file in an editor. It is linted in the browser as they type, then written into the sandbox and graded by checks.
 
 ````md

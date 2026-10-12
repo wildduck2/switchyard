@@ -180,8 +180,8 @@ The app and the runner exchange JSON messages over one WebSocket. The types are 
 | `sandbox.ensure {id, req, replace?}` | start, grow or (with `replace`) recreate the sandbox for `req = {profile, nodes, memory?}` |
 | `term.start {term, node, as, cols, rows}` | open a terminal on a node, as `user` (the profile's user, root where it names none) or `root`; `term` is `node<n>` or `node<n>-root` to match |
 | `term.input`, `term.resize`, `term.close` | drive that terminal |
-| `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node, for setup and checks |
-| `write {id, path, content, mode?, node?}` | write a file on a node, for exercises |
+| `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node as the profile's user, in their home, for setup and checks |
+| `write {id, path, content, mode?, node?}` | write a file on a node as root, for exercises; under the user's home, the file and the folders it made become the user's |
 | `reset {id, mode}` | `soft` or `hard` |
 
 | From the runner | |
