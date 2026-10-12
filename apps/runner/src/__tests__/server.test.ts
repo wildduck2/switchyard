@@ -110,3 +110,49 @@ it("says nothing of the sandbox on /health, so no page that is not paired learns
     server.stop(true)
   }
 })
+
+it("sends what the sandbox logs to every page, and replays it to one that connects later, printing it only once", async () => {
+  const sandbox = Object.assign(new EventEmitter(), {
+    info: STOPPED,
+    profilesInfo: () => [],
+    openShell: async () => {
+      throw new Error("no shell")
+    },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  }) as unknown as Sandbox
+  const printed: string[] = []
+  const port = await freePort()
+  const server = startServer(sandbox, { port, token: "t", origins: [], version: "0", idleMinutes: 0 }, (l) => printed.push(l))
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await Bun.sleep(5)
+    expect(ok()).toBe(true)
+  }
+  const connect = async () => {
+    const got: ServerMsg[] = []
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/`)
+    ws.onmessage = (e) => got.push(JSON.parse(String(e.data)) as ServerMsg)
+    await new Promise((r) => (ws.onopen = r))
+    ws.send(JSON.stringify({ t: "hello", token: "t", protocol: PROTOCOL }))
+    return { ws, got }
+  }
+  const lines = (got: ServerMsg[]) => got.flatMap((m) => (m.t === "log" ? [m.line] : []))
+  const line = "Installing Docker Engine 29.8.1"
+  const first = await connect()
+  try {
+    await until(() => first.got.some((m) => m.t === "welcome"))
+    sandbox.emit("log", line)
+    await until(() => lines(first.got).includes(line))
+    const later = await connect()
+    try {
+      await until(() => lines(later.got).includes(line))
+      expect(later.got[0]?.t).toBe("welcome")
+    } finally {
+      later.ws.close()
+    }
+    // the sandbox's own logger printed it to the runner's console already
+    expect(printed).not.toContain(line)
+  } finally {
+    first.ws.close()
+    server.stop(true)
+  }
+})

@@ -98,9 +98,15 @@ export class Sandbox extends EventEmitter {
     private docker: Docker,
     private profiles: Map<string, LoadedProfile>,
     private overrides: Overrides,
-    private log: (line: string) => void,
+    private print: (line: string) => void,
   ) {
     super()
+  }
+
+  /** a line for the runner's console and, as "log", for the server to send to every page */
+  private log = (line: string) => {
+    this.print(line)
+    this.emit("log", line)
   }
 
   profilesInfo(): ProfileInfo[] {

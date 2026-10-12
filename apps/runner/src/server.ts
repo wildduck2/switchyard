@@ -91,12 +91,18 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       }
     }
   })
-  const logLine = (line: string) => {
-    log(line)
+  // a line every page gets: sent to those connected, and kept for one that connects later
+  const remember = (line: string) => {
     recentLogs.push(line)
     if (recentLogs.length > RECENT_LOGS) recentLogs.shift()
     broadcast({ t: "log", line })
   }
+  const logLine = (line: string) => {
+    log(line)
+    remember(line)
+  }
+  // what the sandbox logs, an image's prepare among it: its own logger has printed it already
+  sandbox.on("log", remember)
 
   const reply = async (ws: ServerWebSocket<Session>, id: number, fn: () => Promise<unknown>) => {
     try {

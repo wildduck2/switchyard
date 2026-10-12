@@ -240,3 +240,14 @@ it("goes from resetting straight to a recreate's stages, never through stopped",
   expect(stages(seen.at(-1))).toEqual(["node:1 | Start node 1 | done"])
   await sandbox.destroy()
 })
+
+it("tells whoever listens for log every line it prints, the prepare's output among them, so a page can show the build", async () => {
+  const { logs, sandbox } = setup()
+  const heard: string[] = []
+  sandbox.on("log", (l: string) => heard.push(l))
+  await sandbox.ensure({ profile: "rust", nodes: 1 })
+  expect(heard).toEqual(logs)
+  expect(heard).toContain("Preparing the Linux sandbox image")
+  // what FakeDocker's prepare prints
+  expect(heard).toContain("step")
+})
