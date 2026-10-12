@@ -3,7 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-import { addonEnv, installScript } from "../addons"
+import { addonEnv, cacheSweep, installScript } from "../addons"
 import { loadProfiles } from "../profiles"
 
 const PROFILE = `name: linux
@@ -84,4 +84,17 @@ it("runs the install between the cache's time mark and the sweep of the download
     'find "$SANDBOX_CACHE/files" -type f ! -newer "$SANDBOX_CACHE/.start" -delete',
     'rm -f "$SANDBOX_CACHE/.start"',
   ])
+})
+it("sweeps the cache folders of add-ons the repo no longer has, and nothing else", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-cache-"))
+  try {
+    for (const d of ["docker/files", "rust", "go/files", "old"]) fs.mkdirSync(path.join(dir, d), { recursive: true })
+    fs.writeFileSync(path.join(dir, "notes.txt"), "kept")
+    expect(Bun.spawnSync(cacheSweep(["docker", "rust"], dir)).exitCode).toBe(0)
+    expect(fs.readdirSync(dir).sort()).toEqual(["docker", "notes.txt", "rust"])
+    // a node that never mounted the cache has no folder to sweep
+    expect(Bun.spawnSync(cacheSweep([], path.join(dir, "none"))).exitCode).toBe(0)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

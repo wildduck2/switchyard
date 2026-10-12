@@ -68,3 +68,12 @@ export function installScript(la: LoadedAddon): string {
     'rm -f "$SANDBOX_CACHE/.start"',
   ].join("\n")
 }
+
+/**
+ * The command that deletes, in a node, the cache folders of add-ons the repo no longer has: the
+ * volume outlives them, and nothing else would. The folders of the add-ons in `keep` stay.
+ */
+export function cacheSweep(keep: readonly string[], dir = ADDON_CACHE.path): string[] {
+  const script = 'cd "$1" 2>/dev/null || exit 0; shift; for d in *; do [ -d "$d" ] || continue; case " $* " in *" $d "*) ;; *) rm -rf -- "$d" ;; esac; done'
+  return ["sh", "-c", script, "sh", dir, ...keep]
+}

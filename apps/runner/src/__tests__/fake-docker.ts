@@ -10,7 +10,7 @@ interface Image {
   Id: string
   refs: string[]
   Parent?: string
-  Config: { Env: string[]; Volumes: Record<string, object>; Labels: Record<string, string> }
+  Config: { Env: string[]; Volumes: Record<string, object>; Labels: Record<string, string>; Entrypoint?: string[] }
 }
 
 interface Container {
@@ -70,6 +70,10 @@ export class FakeDocker extends Docker {
   execs: FakeExec[] = []
   /** what an exec prints and exits with; by default `execOut` and 0 */
   onExec: (e: FakeExec) => { out?: string; code?: number } | Promise<{ out?: string; code?: number }> = () => ({})
+  /** every container ever created, removed ones too, in order */
+  history: Container[] = []
+  /** why the engine refuses to commit this image, or null to commit it */
+  failCommit: (ref: string) => string | null = () => null
 
   addImage(ref: string, labels: Record<string, string> = {}, volumes: Record<string, object> = {}, parent?: string) {
     const img: Image = { Id: `sha256:${newId()}`, refs: [ref], Parent: parent, Config: { Env: ["PATH=/usr/bin:/bin"], Volumes: volumes, Labels: labels } }
@@ -132,6 +136,7 @@ export class FakeDocker extends Docker {
         Running: false,
       }
       this.containers.set(c.Id, c)
+      this.history.push(c)
       this.events.push(c.Labels["dev.switchyard"] === "builder" ? `build ${c.Image}` : `create ${c.name}`)
       return json({ Id: c.Id }, 201)
     }
@@ -169,8 +174,11 @@ export class FakeDocker extends Docker {
       const c = this.containers.get(q.get("container") ?? "")
       if (!c) throw new DockerError(404, "No such container")
       const ref = `${q.get("repo")}:${q.get("tag")}`
+      const why = this.failCommit(ref)
+      if (why) throw new DockerError(500, why)
       const img = this.addImage(ref, body.Labels as Record<string, string>, body.Volumes as Record<string, object>, this.find(c.Image)?.Id)
       img.Config.Env = body.Env as string[]
+      img.Config.Entrypoint = body.Entrypoint as string[]
       this.events.push(`commit ${ref}`)
       return json({ Id: img.Id }, 201)
     }
