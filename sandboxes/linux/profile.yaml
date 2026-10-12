@@ -42,6 +42,9 @@ prepare: |
   # extensions the base and its add-ons install are all there is
   jq 'del(.extensionsGallery)' /opt/openvscode-server/product.json >/tmp/product.json
   cat /tmp/product.json >/opt/openvscode-server/product.json && rm /tmp/product.json
+  # the site's font, which the editor's gate serves to the browser VS Code runs in
+  echo "Installing JetBrains Mono"
+  apt-get install -y -q --no-install-recommends fonts-jetbrains-mono
   echo "Installing the YAML extension"
   vsix https://open-vsx.org/api/redhat/vscode-yaml/1.25.0/file/redhat.vscode-yaml-1.25.0.vsix \
     2a833480d9754d83afb64df758c50735201d759b53cdb29be7b7a8114dca2ae4

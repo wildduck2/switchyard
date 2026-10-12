@@ -105,6 +105,15 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   })
   // Docker's settings are its add-on's, and VS Code's machine settings are what sandbox-editor merges
   expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
+  // the site's font and sizes; the editor's gate serves the font, which Ubuntu's package installs
+  expect(settings).toMatchObject({
+    "editor.fontFamily": "'JetBrains Mono', monospace",
+    "editor.fontSize": 13,
+    "terminal.integrated.fontFamily": "'JetBrains Mono', monospace",
+    "terminal.integrated.fontSize": 13,
+    "terminal.integrated.lineHeight": 1.25,
+  })
+  expect(l.profile.prepare).toMatch(/ fonts-jetbrains-mono$/m)
   expect(file("root/.openvscode-server/data/Machine/settings.json")).toBeUndefined()
 })
 

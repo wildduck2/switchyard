@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
+import fs from "node:fs"
 import http from "node:http"
 import { createRequire } from "node:module"
 import net from "node:net"
+import os from "node:os"
+import path from "node:path"
 
 interface Gate {
-  createGate(o: { token: string; upstream: { host: string; port: number } }): http.Server
+  createGate(o: { token: string; upstream: { host: string; port: number }; fonts?: string }): http.Server
   redact(text: string, token: string): string
 }
 const gate = createRequire(import.meta.url)("../../../../sandboxes/linux/files/usr/local/lib/sandbox/sandbox-editor.cjs") as Gate
@@ -147,7 +150,10 @@ describe("the workbench page", () => {
   const SETTINGS = { folderUri: { scheme: "vscode-remote", path: "/root/lab" }, productConfiguration: { nameShort: "code" } }
   /** what VS Code was asked for its page, with the headers it got */
   const asked: http.IncomingHttpHeaders[] = []
+  /** every address VS Code was asked for */
+  const urls: string[] = []
   const vscode = http.createServer((req, res) => {
+    urls.push(req.url ?? "")
     if (req.url === "/" || req.url?.startsWith("/?")) {
       asked.push(req.headers)
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
@@ -158,14 +164,19 @@ describe("the workbench page", () => {
   })
   let front: http.Server
   let at = 0
+  let fonts = ""
   beforeAll(async () => {
+    fonts = fs.mkdtempSync(path.join(os.tmpdir(), "sy-fonts-"))
+    fs.writeFileSync(path.join(fonts, "JetBrainsMono-Bold.ttf"), "bold")
+    fs.writeFileSync(path.join(fonts, "other.ttf"), "other")
     const up = await listen(vscode)
-    front = gate.createGate({ token: TOKEN, upstream: { host: "127.0.0.1", port: up } })
+    front = gate.createGate({ token: TOKEN, upstream: { host: "127.0.0.1", port: up }, fonts })
     at = await listen(front)
   })
   afterAll(() => {
     front.close()
     vscode.close()
+    fs.rmSync(fonts, { recursive: true })
   })
 
   it("hands the workbench its connection token, which a frame from another site gets no cookie for", async () => {
@@ -181,5 +192,35 @@ describe("the workbench page", () => {
   it("passes every other answer through as it came", async () => {
     const r = await get(`/${TOKEN}/static/out/x.js`, { "accept-encoding": "gzip" }, at)
     expect(r.body).toBe("vscode")
+  })
+
+  it("names the site's font in the page: its four faces from the gate, and the whole workbench in it", async () => {
+    const r = await get(`/${TOKEN}/?folder=/root/lab`, {}, at)
+    const head = r.body.slice(0, r.body.indexOf("</head>"))
+    expect(head).toContain('<link rel="preload" href="switchyard/fonts/JetBrainsMono-Regular.ttf" as="font" type="font/ttf" crossorigin>')
+    for (const [face, weight, style] of [
+      ["Regular", 400, "normal"],
+      ["Bold", 700, "normal"],
+      ["Italic", 400, "italic"],
+      ["BoldItalic", 700, "italic"],
+    ])
+      expect(head).toContain(
+        `@font-face{font-family:"JetBrains Mono";src:url("switchyard/fonts/JetBrainsMono-${face}.ttf") format("truetype");font-weight:${weight};font-style:${style};font-display:swap}`,
+      )
+    expect(head).toContain('.monaco-workbench{font-family:"JetBrains Mono",monospace!important}')
+    expect(Number(r.headers["content-length"])).toBe(Buffer.byteLength(r.body))
+  })
+
+  it("serves the font's faces from the node, nothing else under their address, and never asks VS Code for them", async () => {
+    urls.length = 0
+    const bold = await get(`/${TOKEN}/switchyard/fonts/JetBrainsMono-Bold.ttf?v=1`, {}, at)
+    expect(bold.status).toBe(200)
+    expect(bold.headers["content-type"]).toBe("font/ttf")
+    expect(bold.body).toBe("bold")
+    // a face the node lacks, a file that is not a face, a way out of the folder, and the folder itself
+    for (const p of ["JetBrainsMono-Regular.ttf", "other.ttf", "../fonts/JetBrainsMono-Bold.ttf", ""])
+      expect(`${p} ${(await get(`/${TOKEN}/switchyard/fonts/${p}`, {}, at)).status}`).toBe(`${p} 404`)
+    expect((await get("/x/switchyard/fonts/JetBrainsMono-Bold.ttf", {}, at)).status).toBe(403)
+    expect(urls).toEqual([])
   })
 })
