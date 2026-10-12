@@ -105,15 +105,11 @@ workdir: /root/lab
 resources: { memory: 2560, cpus: 2 }
 nodes: { default: 1, max: 1 }
 ports: [8080-8089]
-editor: [nvim]
 ready:
   run: rustc --version | cut -d' ' -f2
   timeout: 120
 reset: |
-  # the editor first, an exec root like the terminals: its session ends, and the Editor tab
-  # offers a new one
-  pkill -KILL -x nvim || true
-  # then every process but PID 1, the entrypoint (PID 1's oldest child: killing it would end the
+  # every process but PID 1, the entrypoint (PID 1's oldest child: killing it would end the
   # init and the node), exec roots (the terminals, and the exec running this reset), this shell
   # and its children
   ep=$(ps -o pid= --ppid 1 --sort=start_time | head -n1 | tr -d ' ')

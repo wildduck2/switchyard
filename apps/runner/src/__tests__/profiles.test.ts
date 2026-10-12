@@ -25,10 +25,9 @@ it("hashes the recipe and the files", () => {
   ).not.toBe(d.hash)
 })
 
-it("loads the rust profile, with its editor and the grading helpers", () => {
+it("loads the rust profile, with the grading helpers", () => {
   const r = loadProfiles(findRoot(import.meta.dir)).get("rust")
   if (!r) throw new Error("the rust profile is missing")
-  expect(r.profile.editor).toEqual(["nvim"])
   expect(r.profile.workdir).toBe("/root/lab")
   for (const b of ["sy-test", "sy-build", "sy-lint", "sy-run"]) expect(r.files.find((f) => f.name === `usr/local/bin/${b}`)?.mode).toBe(0o755)
   expect(r.files.some((f) => f.name === "root/.config/nvim/init.lua")).toBe(true)

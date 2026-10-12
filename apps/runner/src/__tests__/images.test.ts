@@ -5,7 +5,7 @@ import path from "node:path"
 
 import { imageTag, type LoadedProfile, loadProfiles } from "../profiles"
 import { Sandbox } from "../sandbox"
-import { FakeDocker } from "./fake-docker"
+import { FakeDocker, readTar } from "./fake-docker"
 
 const DIGEST = `sha256:${"f".repeat(64)}`
 const LINUX = `name: linux
@@ -135,4 +135,27 @@ it("pulls and builds nothing when every image is there", async () => {
   docker.events = []
   await sandbox.ensure({ profile: "rust", nodes: 1 })
   expect(builds(docker)).toEqual([])
+})
+
+it("gives node 1 the editor's port on 127.0.0.1 and a new token, in a file only root reads", async () => {
+  const { docker, logs, sandbox } = setup(load({ linux: `${LINUX}editor: { port: 8090 }\n`, rust: RUST }))
+  await sandbox.ensure({ profile: "linux", nodes: 2 })
+  const editor = sandbox.info.editor
+  if (!editor) throw new Error("the sandbox has no editor")
+  expect(editor.token).toMatch(/^[A-Za-z0-9_-]{32}$/)
+  const node1 = docker.byName("switchyard-linux-1")
+  const node2 = docker.byName("switchyard-linux-2")
+  if (!node1 || !node2) throw new Error("the sandbox has no second node")
+  expect(node1.archives.flatMap((a) => readTar(a))).toEqual([{ name: "etc/switchyard/editor-token", mode: 0o600, content: editor.token }])
+  expect((node1.body.HostConfig as { PortBindings: object }).PortBindings).toEqual({ "8090/tcp": [{ HostIp: "127.0.0.1", HostPort: String(editor.port) }] })
+  // never in the environment, the container's settings or the log
+  expect(JSON.stringify(node1.body)).not.toContain(editor.token)
+  expect(logs.join("\n")).not.toContain(editor.token)
+  expect(node2.archives).toEqual([])
+  expect((node2.body.HostConfig as { PortBindings: object }).PortBindings).toEqual({})
+  // a recreated sandbox refuses the old address
+  await sandbox.reset("hard")
+  expect(sandbox.info.editor?.token).toMatch(/^[A-Za-z0-9_-]{32}$/)
+  expect(sandbox.info.editor?.token).not.toBe(editor.token)
+  await sandbox.destroy()
 })

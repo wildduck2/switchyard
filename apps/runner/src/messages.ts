@@ -3,7 +3,7 @@
  * and the result is a fresh object, so unknown keys never reach the sandbox.
  */
 import { MAX_NODES } from "@switchyard/kit/profile"
-import { type ClientMsg, EDITOR_TERM, MAX_EXEC_MS, nodeOfTerm, type SandboxReq } from "@switchyard/kit/protocol"
+import { type ClientMsg, MAX_EXEC_MS, nodeOfTerm, type SandboxReq } from "@switchyard/kit/protocol"
 
 type Raw = Record<string, unknown>
 
@@ -13,8 +13,6 @@ const node = (v: unknown): v is number => int(v, 1, MAX_NODES)
 const size = (v: unknown): v is number => int(v, 1, 1000)
 const text = (v: unknown): v is string => typeof v === "string"
 const term = (v: unknown): v is string => text(v) && nodeOfTerm(v) !== null
-/** an absolute path in a node */
-const folder = (v: unknown): v is string => text(v) && v.startsWith("/") && v.length <= 4096 && !v.includes("\0")
 
 /** an optional field: absent is fine, present must pass */
 const opt = <T>(v: unknown, ok: (x: unknown) => x is T): v is T | undefined => v === undefined || ok(v)
@@ -47,10 +45,9 @@ export function parseClientMsg(raw: string | Buffer): ClientMsg | null {
       return clean({ t: "sandbox.ensure" as const, id: m.id, req, replace: m.replace })
     }
     case "term.start":
-      // a node's shell on its node, or the editor on node 1; only the editor opens in a folder
+      // a node's shell, on its own node
       if (!term(m.term) || !node(m.node) || nodeOfTerm(m.term) !== m.node || !size(m.cols) || !size(m.rows)) return null
-      if (m.folder !== undefined && (m.term !== EDITOR_TERM || !folder(m.folder))) return null
-      return clean({ t: "term.start" as const, term: m.term, node: m.node, cols: m.cols, rows: m.rows, folder: m.folder as string | undefined })
+      return { t: "term.start", term: m.term, node: m.node, cols: m.cols, rows: m.rows }
     case "term.input":
       return term(m.term) && text(m.data) ? { t: "term.input", term: m.term, data: m.data } : null
     case "term.resize":

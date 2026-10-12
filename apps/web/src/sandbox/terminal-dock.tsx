@@ -6,7 +6,7 @@ import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
-import { EDITOR_TERM, type ProfileInfo, termId } from "@switchyard/kit/protocol"
+import { type ProfileInfo, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
 import { ConnectSteps, CopyButton, StatusDot, useRunnerLogs, useSandboxState } from "./sandbox-status"
 
@@ -132,10 +132,6 @@ function RecentLog() {
 /**
  * Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear.
  *
- * A profile with an editor adds an Editor tab: a terminal on the editor's session in node 1,
- * made on first use and then kept behind the node's terminal, so going back to it finds the
- * editor as it was. Showing it starts the session when none runs.
- *
  * `guide` draws the state and the connect steps in the dock's body while there is no
  * terminal to show. On a lesson page the dock is the only sandbox surface, so it does.
  * The sandbox page states all of it beside the dock already, so it passes `guide={false}`
@@ -150,85 +146,44 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
   const failed = sb.sandbox.phase === "error"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile)
-  const [view, setView] = useState<"term" | "editor">("term")
-  const [opened, setOpened] = useState(false)
-  const editor = sb.sandbox.editor
-  const showEditor = view === "editor" && !!editor
   const pick = (n: number) => {
     setTab(n)
     saveTab(n)
-    setView("term")
-  }
-  const showTheEditor = () => {
-    setOpened(true)
-    setView("editor")
   }
 
   // "Run" on a code block switches to the node it runs on
   useEffect(() => {
     const onRun = (e: Event) => {
-      const d = (e as CustomEvent<{ node?: number; term?: string }>).detail
-      if (d?.term === EDITOR_TERM) return
+      const d = (e as CustomEvent<{ node?: number }>).detail
       const n = d?.node ?? 1
       setTab(n)
       saveTab(n)
-      setView("term")
     }
     window.addEventListener("switchyard:terminal", onRun)
     return () => window.removeEventListener("switchyard:terminal", onRun)
   }, [])
-
-  // "Open in the editor" on a task shows the editor on the task's project
-  useEffect(() => {
-    const onEditor = (e: Event) => {
-      const f = (e as CustomEvent<{ folder?: string }>).detail?.folder
-      if (f) runner.editorFolder(f)
-      setOpened(true)
-      setView("editor")
-    }
-    window.addEventListener("switchyard:editor", onEditor)
-    return () => window.removeEventListener("switchyard:editor", onEditor)
-  }, [])
-
-  // the editor's session starts, or starts again after it closed, when the tab shows it
-  useEffect(() => {
-    if (!showEditor) return
-    runner.startTerminal(EDITOR_TERM)
-    window.dispatchEvent(new CustomEvent("switchyard:terminal", { detail: { term: EDITOR_TERM } }))
-  }, [showEditor])
 
   return (
     <section className={cn("flex h-full min-h-0 flex-col bg-card", className)} aria-label="Sandbox terminal">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1.5">
         <TerminalIcon className="size-4 text-muted-foreground" />
         <span className="text-sm font-semibold">Sandbox</span>
-        {nodes.length > 1 || editor ? (
-          <div role="tablist" aria-label={editor ? "Terminal and editor" : "Nodes"} className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
-            {nodes.length > 1 ? (
-              nodes.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  role="tab"
-                  aria-selected={!showEditor && n === node}
-                  onClick={() => pick(n)}
-                  className={cn(TAB_CLASS, "font-mono", !showEditor && n === node && TAB_ON)}
-                >
-                  node{n}
-                </button>
-              ))
-            ) : (
-              <button type="button" role="tab" aria-selected={!showEditor} onClick={() => pick(node)} className={cn(TAB_CLASS, !showEditor && TAB_ON)}>
-                Terminal
+        {nodes.length > 1 && (
+          <div role="tablist" aria-label="Nodes" className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
+            {nodes.map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="tab"
+                aria-selected={n === node}
+                onClick={() => pick(n)}
+                className={cn(TAB_CLASS, "font-mono", n === node && TAB_ON)}
+              >
+                node{n}
               </button>
-            )}
-            {editor && (
-              <button type="button" role="tab" aria-selected={showEditor} onClick={showTheEditor} className={cn(TAB_CLASS, showEditor && TAB_ON)}>
-                Editor
-              </button>
-            )}
+            ))}
           </div>
-        ) : null}
+        )}
         {/* the sandbox page states the label beside the dock, so there the dot alone carries it */}
         <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
           <StatusDot tone={sb.tone} />
@@ -248,11 +203,9 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
               </IconAction>
             </span>
           </Confirm>
-          {!showEditor && (
-            <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(termId(node))}>
-              <EraserIcon className="size-3.5" />
-            </IconAction>
-          )}
+          <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(termId(node))}>
+            <EraserIcon className="size-3.5" />
+          </IconAction>
           <IconAction label="Open the sandbox page" onClick={() => (window.location.hash = "#/sandbox")}>
             <ExternalLinkIcon className="size-3.5" />
           </IconAction>
@@ -265,18 +218,11 @@ export function TerminalDock({ onClose, className, guide = true }: { onClose?: (
       </header>
       {sb.ready ? (
         <div className="relative min-h-0 flex-1">
-          <div className={cn("absolute inset-0", showEditor && "invisible")}>
+          <div className="absolute inset-0">
             <Suspense fallback={<div className="h-full bg-card" />}>
               <Terminal key={node} term={termId(node)} />
             </Suspense>
           </div>
-          {editor && opened && (
-            <div className={cn("absolute inset-0", !showEditor && "invisible")}>
-              <Suspense fallback={<div className="h-full bg-card" />}>
-                <Terminal term={EDITOR_TERM} />
-              </Suspense>
-            </div>
-          )}
         </div>
       ) : sb.status === "connected" && (busy || failed) ? (
         <LogStream message={failed ? sb.detail : sb.sandbox.message} failed={failed} />

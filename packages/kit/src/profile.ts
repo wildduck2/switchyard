@@ -33,8 +33,8 @@ export interface Profile {
   ports: number[]
   /** paths each node keeps on a volume of its own, such as dockerd's data root, which overlayfs cannot hold */
   volumes: string[]
-  /** the editor the Editor tab runs in node 1, a command like `shell`; `prepare` installs it */
-  editor?: string[]
+  /** VS Code in node 1: the port its gate listens on, published on the learner's 127.0.0.1 */
+  editor?: { port: number }
   ready: { run: string; timeout: number }
   /** soft reset, run on every node */
   reset: string
@@ -89,6 +89,15 @@ function portsOf(o: Obj, file: string): number[] {
   return parsePorts(spec as string | (string | number)[])
 }
 
+/** `editor`: { port } and nothing else, the port a whole number from 1 to 65535 */
+function editorOf(o: Obj, file: string): { port: number } {
+  const e = o.editor
+  const keys = e && typeof e === "object" && !Array.isArray(e) ? Object.keys(e) : []
+  const port = keys.length === 1 && keys[0] === "port" ? (e as Obj).port : undefined
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) throw new ContentError(file, null, `"editor" must be { port: <number> }`)
+  return { port }
+}
+
 /** `volumes`: absolute paths, each kept once */
 function volumesOf(o: Obj, file: string): string[] {
   const v = o.volumes ?? []
@@ -120,7 +129,9 @@ export function parseProfile(src: string, file: string, parent?: Profile): Profi
     max: num(nodes, "max", file, from?.nodes.max ?? 1, whole(1, MAX_NODES), `a whole number from 1 to ${MAX_NODES}`),
   }
   if (n.default > n.max) throw new ContentError(file, null, `nodes.default (${n.default}) is above nodes.max (${n.max})`)
-  const editor = o.editor === undefined ? from?.editor : strings(o, "editor", file)
+  const ports = or("ports", () => portsOf(o, file))
+  const editor = o.editor === undefined ? from?.editor : editorOf(o, file)
+  if (editor && ports.includes(editor.port)) throw new ContentError(file, null, `"editor.port" ${editor.port} is also in "ports"`)
   return {
     name,
     title: str(o, "title", file, null),
@@ -137,7 +148,7 @@ export function parseProfile(src: string, file: string, parent?: Profile): Profi
       cpus: num(res, "cpus", file, from?.resources.cpus ?? 2, (x) => x > 0 && x <= 64, "a number of CPUs from 0 to 64"),
     },
     nodes: n,
-    ports: or("ports", () => portsOf(o, file)),
+    ports,
     volumes: or("volumes", () => volumesOf(o, file)),
     ...(editor ? { editor } : {}),
     ready: {

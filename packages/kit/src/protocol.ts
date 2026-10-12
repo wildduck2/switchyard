@@ -3,7 +3,7 @@
  * JSON messages over one WebSocket on 127.0.0.1.
  */
 
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 export const DEFAULT_RUNNER_PORT = 4839
 /** the longest one exec may run; setup scripts get all of it, since they may pull images or download tools */
 export const MAX_EXEC_MS = 300_000
@@ -48,8 +48,8 @@ export interface SandboxInfo {
   nodes: NodeInfo[]
   /** node 1 ports published on the learner's 127.0.0.1 */
   ports: number[]
-  /** the profile has an editor: the Editor tab opens the `editor` term, which runs in node 1 */
-  editor?: true
+  /** VS Code in node 1: its port on the learner's 127.0.0.1 and the token its address needs; sent only to paired pages */
+  editor?: { port: number; token: string }
   startedAt?: number
 }
 
@@ -58,8 +58,7 @@ export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile
 export type ClientMsg =
   | { t: "hello"; token: string; protocol: number }
   | { t: "sandbox.ensure"; id: number; req: SandboxReq; replace?: boolean }
-  /** `folder`, for the editor only: where it opens, an absolute path in the node */
-  | { t: "term.start"; term: string; node: number; cols: number; rows: number; folder?: string }
+  | { t: "term.start"; term: string; node: number; cols: number; rows: number }
   | { t: "term.input"; term: string; data: string }
   | { t: "term.resize"; term: string; cols: number; rows: number }
   | { t: "term.close"; term: string }
@@ -77,9 +76,8 @@ export type ServerMsg =
   | { t: "result"; id: number; ok: true; data: unknown }
   | { t: "result"; id: number; ok: false; error: string; code?: ErrorCode }
 
-/** one terminal per node, and the editor's, which runs in node 1 */
+/** one terminal per node */
 export const termId = (node: number) => `node${node}`
-export const EDITOR_TERM = "editor"
-export const nodeOfTerm = (term: string): number | null => (term === EDITOR_TERM ? 1 : /^node[1-9]$/.test(term) ? Number(term.slice(4)) : null)
+export const nodeOfTerm = (term: string): number | null => (/^node[1-9]$/.test(term) ? Number(term.slice(4)) : null)
 
 export const STOPPED: SandboxInfo = { phase: "stopped", profile: null, nodes: [], ports: [] }

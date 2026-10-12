@@ -61,9 +61,9 @@ function theme(): ITheme {
 /**
  * One xterm per term, made on first use and kept for the page's life. A view that goes and
  * comes back (the dock hidden and shown, another node's tab) gets the same screen back, with the
- * modes a full-screen program set: the editor's mouse and focus reports, the alternate screen.
+ * modes a full-screen program set: a terminal editor's mouse and focus reports, the alternate screen.
  * Replaying the output instead loses them once its start has been cut off, and with the focus
- * reports goes the editor's save on losing focus.
+ * reports goes a terminal editor's save on losing focus.
  */
 interface View {
   xterm: XTerm
@@ -85,7 +85,7 @@ function viewOf(term: string): View {
     cursorBlink: true,
     scrollback: 5000,
     allowProposedApi: false,
-    // Option-drag selects text on a Mac while a program such as the editor has the mouse; Shift-drag does elsewhere
+    // Option-drag selects text on a Mac while a program such as vim has the mouse; Shift-drag does elsewhere
     macOptionClickForcesSelection: true,
     theme: theme(),
   })
@@ -107,7 +107,7 @@ function viewOf(term: string): View {
   return v
 }
 
-/** xterm.js view onto a session: a node's shell (`node1`…) or the editor */
+/** xterm.js view onto a node's shell (`node1`…) */
 export function Terminal({ term, className }: { term: string; className?: string }) {
   const host = useRef<HTMLDivElement>(null)
 

@@ -63,16 +63,19 @@ describe("shipped profiles", () => {
 })
 
 describe("editor", () => {
-  it("reads the editor's command", () => {
-    expect(parseProfile(`${base}editor: [nvim]`, "p.yaml").editor).toEqual(["nvim"])
+  it("reads the port VS Code's gate listens on in node 1", () => {
+    expect(parseProfile(`${base}editor: { port: 8090 }`, "p.yaml").editor).toEqual({ port: 8090 })
   })
   it("has no editor unless it says so", () => {
     expect(parseProfile(base, "p.yaml").editor).toBeUndefined()
   })
-  for (const bad of ["nvim", "[]", "{ port: 8090 }", "[nvim, 1]"])
+  for (const bad of ["[nvim]", "8090", "{ port: 0 }", "{ port: 70000 }", "{ port: 8090.5 }", '{ port: "8090" }', "{ port: 8090, host: x }"])
     it(`refuses editor: ${bad}`, () => {
-      expect(() => parseProfile(`${base}editor: ${bad}`, "p.yaml")).toThrow('"editor" must be a list of strings')
+      expect(() => parseProfile(`${base}editor: ${bad}`, "p.yaml")).toThrow('"editor" must be { port: <number> }')
     })
+  it("refuses a port the profile also publishes as one of its ports", () => {
+    expect(() => parseProfile(`${base}ports: [8080-8090]\neditor: { port: 8090 }`, "p.yaml")).toThrow('"editor.port" 8090 is also in "ports"')
+  })
 })
 
 const LINUX = `name: linux
@@ -90,7 +93,7 @@ nodes: { default: 1, max: 3 }
 ports: [8080-8081]
 volumes: [/var/lib/docker]
 mirror: true
-editor: [code]
+editor: { port: 8090 }
 ready: { run: sandbox-ready, timeout: 90 }
 reset: sandbox-reset
 stop: sandbox-stop

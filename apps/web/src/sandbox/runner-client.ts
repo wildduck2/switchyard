@@ -1,6 +1,6 @@
 /**
  * Browser side of the sandbox runner connection. One shared WebSocket to the runner on
- * 127.0.0.1, used by the terminals (one per node, and the editor's), task checks and resets.
+ * 127.0.0.1, used by the terminals (one per node), task checks and resets.
  */
 import { useRef, useSyncExternalStore } from "react"
 
@@ -267,7 +267,7 @@ class RunnerClient {
     })
   }
 
-  /* ---------- terminals: one per node, and the editor's ---------- */
+  /* ---------- terminals: one per node ---------- */
   onData(term: string, l: (d: string) => void) {
     return this.terms.onData(term, l)
   }
@@ -289,10 +289,6 @@ class RunnerClient {
   }
   resize(term: string, cols: number, rows: number) {
     this.terms.resize(term, cols, rows)
-  }
-  /** open the editor on `folder`, restarting it when it runs on another */
-  editorFolder(folder: string) {
-    this.terms.editorFolder(folder)
   }
   /** type a command into a node's shell and run it */
   run(cmd: string, node = 1) {
