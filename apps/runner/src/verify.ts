@@ -32,6 +32,7 @@ import {
 } from "@switchyard/kit/protocol"
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 import { configDir } from "./settings"
+import { addonSets } from "./verify-addons"
 
 const repo = findRoot(import.meta.dir)
 const args = process.argv.slice(2)
@@ -95,6 +96,8 @@ const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Err
 /** terminal output per term id */
 const terms = new Map<string, string>()
 let sandbox: SandboxInfo | null = null
+/** the learner's add-ons when verify connected, which it puts back at the end */
+let learner: Record<string, string[]> = {}
 let welcomed: () => void
 const welcome = new Promise<void>((r) => (welcomed = r))
 
@@ -110,6 +113,7 @@ ws.addEventListener("message", (ev) => {
   else if (m.t === "term.exit") terms.delete(m.term)
   else if (m.t === "welcome") {
     sandbox = m.sandbox
+    learner = m.wanted
     welcomed()
   } else if (m.t === "sandbox") sandbox = m.sandbox
   else if (m.t === "denied") {
@@ -265,18 +269,24 @@ async function runChecks(checks: Check[], node: number) {
   return failures
 }
 
-/** start the module's sandbox, replacing whatever runs, and wait for every node */
+/** start the module's sandbox with exactly its add-ons, replacing whatever runs, and wait for every node */
 let current = ""
 async function ensure(req: SandboxReq) {
   const key = JSON.stringify(req)
   if (key === current && sandbox?.phase === "ready") return
-  process.stdout.write(c.dim(`starting ${req.profile} with ${req.nodes} node${req.nodes === 1 ? "" : "s"}…\n`))
+  const addons = req.addons?.length ? ` and ${req.addons.join(", ")}` : ""
+  process.stdout.write(c.dim(`starting ${req.profile} with ${req.nodes} node${req.nodes === 1 ? "" : "s"}${addons}…\n`))
+  await sets.exact(req)
   await call((id) => ({ t: "sandbox.ensure", id, req, replace: true }))
   current = key
 }
 
 /* ---------- run ---------- */
 await welcome
+const sets = addonSets((profile, addons) => {
+  process.stdout.write(c.dim(`${profile}'s add-ons: ${addons.length ? addons.join(", ") : "none"}\n`))
+  return call((id) => ({ t: "addons", id, profile, addons }))
+}, learner)
 let passed = 0
 let failed = 0
 let skipped = 0
@@ -351,6 +361,12 @@ for (const { where, req, item, start } of items) {
     failed++
     console.log(`${c.red("FAIL")}  ${label}: ${(e as Error).message}`)
   }
+}
+try {
+  await sets.restore()
+} catch (e) {
+  console.log(`${c.red("FAIL")}  putting your add-ons back: ${(e as Error).message}`)
+  failed++
 }
 console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`)
 ws.close(1000)
