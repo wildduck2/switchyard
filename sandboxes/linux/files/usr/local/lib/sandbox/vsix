@@ -4,12 +4,22 @@
 # vsix remove ID: removes the extension with that ID, such as docker.docker, if it is there.
 set -eu
 code() { /opt/openvscode-server/bin/openvscode-server --extensions-dir /opt/vscode-extensions "$@"; }
+# VS Code writes each extension's location into its list with or without the paths it worked out
+# from it, as it happens to: always without, so the list an add-on leaves as it comes off is the
+# one it found, byte for byte
+tidy() {
+  l=/opt/vscode-extensions/extensions.json
+  [ -f "$l" ] || return 0
+  jq -cj 'map(.location |= del(.fsPath, .external))' "$l" >"$l.new" && mv "$l.new" "$l"
+}
 if [ "${1:-}" = remove ]; then
   # the CLI takes it out of extensions.json and leaves its folder for VS Code's next start, and
   # it fails for an ID that is not installed
   if code --list-extensions | grep -qixF "$2"; then code --uninstall-extension "$2" >/dev/null; fi
   find /opt/vscode-extensions -mindepth 1 -maxdepth 1 -type d -iname "$2-[0-9]*" -exec rm -rf {} +
+  tidy
   exit 0
 fi
 f=$(/usr/local/lib/sandbox/get "$@")
 code --install-extension "$f"
+tidy

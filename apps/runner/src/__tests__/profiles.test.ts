@@ -197,3 +197,15 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
   ])
   expect(text).toContain("-name *-old -o -regex /etc/[^/]*-")
 })
+
+it("leaves the machine as it was when Docker comes off: no stale priorities for a hold to copy, VS Code's list in one form, containerd's folders gone", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  // the Ubuntu image's own list of available packages, which `apt-mark hold` copies priorities from
+  // into dpkg's status: cleared after the base's last install, so nothing fills it again
+  const prepare = l.profile.prepare
+  expect(prepare.lastIndexOf("\ndpkg --clear-avail\n")).toBeGreaterThan(prepare.lastIndexOf("apt-get install"))
+  // VS Code writes each location with or without the paths it worked out, as it happens to
+  const vsix = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
+  expect(vsix).toContain(`jq -cj 'map(.location |= del(.fsPath, .external))'`)
+  expect(l.addons.find((a) => a.addon.name === "docker")?.addon.remove).toContain(" /opt/containerd ")
+})

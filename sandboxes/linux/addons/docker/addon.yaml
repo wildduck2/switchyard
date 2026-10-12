@@ -34,12 +34,13 @@ remove: |
   if command -v dockerd >/dev/null; then sandbox-dockerd stop; fi
   packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   rm -f /etc/apt/keyrings/docker.asc /etc/apt/sources.list.d/docker.sources
-  # what dockerd and containerd mounted, the deepest first, and then their state, sockets and log.
+  # what dockerd and containerd mounted, the deepest first, and then their state (containerd's
+  # among it in /opt, where it makes folders for its plugins), sockets and log.
   # A mount a parent's lazy unmount already took fails its own, which must not stop the remove:
   # what is still mounted makes the find below fail, and that one does stop it
   awk '$2 ~ "^/(var/lib/docker|run/docker|run/containerd)/" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l 2>/dev/null || true
   find /var/lib/docker -mindepth 1 -delete
-  rm -rf /etc/docker /var/lib/containerd /run/docker /run/containerd /run/docker.sock /run/docker.pid \
+  rm -rf /etc/docker /var/lib/containerd /opt/containerd /run/docker /run/containerd /run/docker.sock /run/docker.pid \
     /var/log/dockerd.log /root/.docker
   # the group docker-ce made, which purging it leaves, and the folders its socket's links were in,
   # which no unit of the base has

@@ -56,6 +56,10 @@ prepare: |
   apt-get autoclean -q
   find "$SANDBOX_CACHE/files" -type f ! -newer /tmp/build-start -delete
   rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-sandbox-cache /tmp/build-start
+  # dpkg's list of available packages, which the Ubuntu image left from its own build and nothing
+  # here reads: a later `apt-mark hold` copies its priorities into dpkg's status, so an add-on that
+  # holds a package would change the status of others it never touched
+  dpkg --clear-avail
   # the Debian Rust image's leftovers in the build cache, which nothing builds from any more: its
   # apt folder, and its downloads by name, since the Docker course's downloads share that folder
   if [ -n "${SWITCHYARD_CACHE:-}" ] && [ -d "$SWITCHYARD_CACHE/apt" ]; then
