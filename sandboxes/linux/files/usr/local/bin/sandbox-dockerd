@@ -1,9 +1,9 @@
 #!/bin/sh
-# Runs dockerd inside a Switchyard sandbox node and restarts it on request, so lessons can
-# change daemon.json without killing the node.
+# The entrypoint of a Switchyard sandbox node. It sets the node up as a machine that boots would
+# be, keeps VS Code running in node 1, and runs dockerd once the Docker add-on has installed it,
+# restarting it on request, so lessons can change daemon.json without killing the node.
 #
-#   sandbox-dockerd supervise      the container's entrypoint; also keeps VS Code running in
-#                                  node 1, and starts sshd and github-api where a layer has them
+#   sandbox-dockerd supervise      the container's entrypoint
 #   sandbox-dockerd restart        restart dockerd and wait until it answers
 #   sandbox-dockerd stop           stop dockerd and keep it stopped, like systemctl stop docker
 #   sandbox-dockerd start          start it again after stop, and wait until it answers
@@ -11,7 +11,6 @@
 #   sandbox-dockerd status         running, starting, stopped or failed, like systemctl status docker
 #   sandbox-dockerd config-reset   restore the default daemon.json; restart only if it changed
 #   sandbox-dockerd logs [n]       the last n lines of the daemon log (default 50)
-#   sandbox-dockerd github-api     start the GitHub API stand-in that act's workflows use
 #
 # Like systemd's start limit, a dockerd that exits within seconds of starting three times in a
 # row is left stopped and marked failed, so start and restart report a broken daemon.json in a
@@ -58,9 +57,8 @@ halt() {
 # what a machine that boots has and a container lacks, set up as the docker:dind image's
 # entrypoint does: the kernel's security filesystem, where dockerd finds its security modules; a
 # cgroup of their own for the node's processes, so its containers can have cgroups with
-# controllers; mounts that propagate, as under systemd; and legacy iptables when the engine that
-# runs this node put rules of that kind in its network namespace, so the two never split the
-# rules between them
+# controllers; and mounts that propagate, as under systemd. The Docker add-on cannot add them to
+# a running node, so every node has them from its start
 nest() {
   if [ -d /sys/kernel/security ] && ! mountpoint -q /sys/kernel/security; then
     mount -t securityfs none /sys/kernel/security || echo "Could not mount /sys/kernel/security" >&2
@@ -75,6 +73,12 @@ nest() {
     done
   fi
   mount --make-rshared /
+}
+
+# legacy iptables when the engine that runs this node put rules of that kind in its network
+# namespace, so the two never split the rules between them. Before each start of dockerd, since
+# iptables comes with the Docker add-on
+pick_iptables() {
   for f in /proc/net/ip_tables_names /proc/net/ip6_tables_names /proc/net/arp_tables_names; do
     if [ -n "$(cat "$f" 2>/dev/null)" ]; then
       update-alternatives --quiet --set iptables /usr/sbin/iptables-legacy
@@ -85,8 +89,16 @@ nest() {
 }
 
 case "${1:-}" in
+  restart | stop | start | reload | status | config-reset | logs)
+    if ! command -v dockerd >/dev/null; then
+      echo "Docker is not installed. Turn on the Docker add-on on the sandbox page." >&2
+      exit 1
+    fi
+    ;;
+esac
+
+case "${1:-}" in
   supervise)
-    [ -f "$CONF" ] || cp "$DEFAULT" "$CONF"
     nest
     # overlayfs cannot stack on the node's own overlay root, so a rootless daemon's data root,
     # ~/.local/share/docker, would not work there: homes live on a tmpfs, with what the image had
@@ -96,11 +108,8 @@ case "${1:-}" in
     fi
     echo $$ >"$PIDFILE"
     rm -f "$HOLD" "$FAILED"
-    # each as this script's own child, so a reset keeps them: sshd lets the nodes run commands
-    # on each other (ssh node2 docker info), github-api stands in for GitHub's API, and node 1,
-    # the one the runner gives a token, runs VS Code
-    [ -x /usr/sbin/sshd ] && mkdir -p /run/sshd && /usr/sbin/sshd -D -E /var/log/sshd.log &
-    command -v github-api >/dev/null && command -v node >/dev/null && github-api >>/var/log/github-api.log 2>&1 </dev/null &
+    # node 1, the one the runner gives a token, runs VS Code, as this script's own child, so a
+    # reset keeps it
     [ -f /etc/switchyard/editor-token ] && LANG=C.UTF-8 sandbox-editor supervise >>/var/log/sandbox-editor.log 2>&1 </dev/null &
     child=""
     stop=0
@@ -110,6 +119,14 @@ case "${1:-}" in
     trap 'stop=1; [ -n "$child" ] && kill -TERM "$child" 2>/dev/null' TERM INT
     trap 'asked=1; [ -n "$child" ] && kill -TERM "$child" 2>/dev/null' HUP
     while [ "$stop" -eq 0 ]; do
+      # no dockerd until the Docker add-on installs it, and none while stop holds it
+      if [ -e "$HOLD" ] || ! command -v dockerd >/dev/null; then
+        sleep 0.5
+        continue
+      fi
+      # both come with the add-on: the default configuration, and iptables
+      [ -f "$CONF" ] || cp "$DEFAULT" "$CONF"
+      pick_iptables
       started=$(date +%s)
       # the pid file of a dockerd that died would keep the next one from starting
       rm -f /var/run/docker.pid
@@ -125,7 +142,6 @@ case "${1:-}" in
         fails=0
       fi
       [ "$stop" -eq 0 ] && sleep 0.5
-      while [ "$stop" -eq 0 ] && [ -e "$HOLD" ]; do sleep 0.5; done
     done
     ;;
   restart)
@@ -168,12 +184,8 @@ case "${1:-}" in
   logs)
     tail -n "${2:-50}" "$LOG"
     ;;
-  github-api)
-    # in its own session, so it outlives the shell that started it
-    command -v node >/dev/null && setsid github-api >>/var/log/github-api.log 2>&1 </dev/null &
-    ;;
   *)
-    echo "usage: sandbox-dockerd supervise|restart|stop|start|reload|status|config-reset|logs [n]|github-api" >&2
+    echo "usage: sandbox-dockerd supervise|restart|stop|start|reload|status|config-reset|logs [n]" >&2
     exit 2
     ;;
 esac

@@ -8,7 +8,7 @@ else
 fi
 alias ll='ls -la'
 if [ -n "$BASH_VERSION" ] && [ -f /usr/share/bash-completion/bash_completion ]; then . /usr/share/bash-completion/bash_completion; fi
-# once per terminal: a layer replaces the motd with its own
+# once per terminal
 if [ -z "$SWITCHYARD_MOTD" ] && [ -f /etc/switchyard/motd ]; then
   export SWITCHYARD_MOTD=1
   printf '\033[2m%s\033[0m\n\n' "$(cat /etc/switchyard/motd)"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # VS Code behind its gate, in node 1, the one node the runner writes a token to.
 #
-#   sandbox-editor              run VS Code and the gate in front of it until VS Code exits
+#   sandbox-editor              merge VS Code's settings, then run it and the gate in front of it until VS Code exits
 #   sandbox-editor supervise    keep them running; sandbox-dockerd supervise starts this in node 1
 #   sandbox-editor status       running, starting, stopped, or none in a node without an editor
 #   sandbox-editor stop         stop VS Code and keep it stopped
@@ -22,6 +22,11 @@ answers() {
 
 case "${1:-}" in
   "")
+    # the machine's settings: the base's and each add-on's, in name order, so an add-on turned
+    # on or off changes them when VS Code starts again
+    m=/root/.openvscode-server/data/Machine
+    mkdir -p "$m"
+    jq -s add /usr/local/share/sandbox/vscode/*.json >"$m/settings.json.new" && mv "$m/settings.json.new" "$m/settings.json"
     exec /opt/openvscode-server/node /usr/local/lib/sandbox/sandbox-editor.cjs
     ;;
   supervise)

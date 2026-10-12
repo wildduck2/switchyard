@@ -47,7 +47,7 @@ it("hashes the volumes a profile keeps, and leaves a profile without any as it w
   expect(profileHash({ ...d.profile, volumes: [] }, d.files)).toBe(d.hash)
 })
 
-it("loads the linux base: Ubuntu by its digest, privileged with its own Docker on a volume, VS Code in node 1", () => {
+it("loads the linux base: Ubuntu by its digest, privileged with a volume for Docker's data, VS Code in node 1", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const p = l.profile
   expect(p.base).toBe("ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7")
@@ -66,6 +66,19 @@ it("loads the linux base: Ubuntu by its digest, privileged with its own Docker o
   expect(p.stop).toBeUndefined()
 })
 
+it("builds the linux base without Docker, which its add-on installs, and says so when a Docker command runs", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  expect(l.profile.prepare).not.toMatch(/docker-ce|download\.docker\.com|docker\.docker/)
+  expect(l.profile.prepare).toMatch(/ zstd /)
+  expect(l.files.map((f) => f.name).filter((n) => n.startsWith("etc/docker/"))).toEqual([])
+  // a PATH with no dockerd on it, as in a node before the add-on is on; nothing else runs before the check
+  const script = path.join(l.dir, l.profile.files ?? "", "usr/local/bin/sandbox-dockerd")
+  for (const cmd of ["restart", "stop", "start", "reload", "status", "config-reset", "logs"]) {
+    const r = Bun.spawnSync(["/bin/sh", script, cmd], { env: { PATH: "/nonexistent" }, stdout: "pipe", stderr: "pipe" })
+    expect(`${cmd} ${r.exitCode} ${r.stderr.toString().trim()}`).toBe(`${cmd} 1 Docker is not installed. Turn on the Docker add-on on the sandbox page.`)
+  }
+})
+
 it("ships the linux base's commands executable, and its settings as JSON", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const file = (name: string) => l.files.find((f) => f.name === name)
@@ -75,19 +88,24 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "usr/local/bin/sandbox-ready",
     "usr/local/bin/sandbox-reset",
     "usr/local/lib/sandbox/get",
+    "usr/local/lib/sandbox/packages",
+    "usr/local/lib/sandbox/stash",
     "usr/local/lib/sandbox/vsix",
   ])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 755`)
   for (const name of ["usr/local/lib/sandbox/sandbox-editor.cjs", "etc/profile.d/switchyard.sh", "etc/switchyard/motd", "root/.bashrc"])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 644`)
   const json = (name: string) => JSON.parse(new TextDecoder().decode(file(name)?.content ?? new Uint8Array()))
-  expect(json("etc/docker/daemon.default.json")).toEqual({ hosts: ["unix:///var/run/docker.sock"], "registry-mirrors": ["http://mirror:5000"] })
-  expect(json("root/.openvscode-server/data/Machine/settings.json")).toMatchObject({
+  const settings = json("usr/local/share/sandbox/vscode/linux.json")
+  expect(settings).toMatchObject({
     "workbench.startupEditor": "none",
     "editor.formatOnSave": true,
     "terminal.integrated.defaultProfile.linux": "bash",
     "remote.autoForwardPorts": false,
   })
+  // Docker's settings are its add-on's, and VS Code's machine settings are what sandbox-editor merges
+  expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
+  expect(file("root/.openvscode-server/data/Machine/settings.json")).toBeUndefined()
 })
 
 it("writes the linux base's scripts and its prepare as plain sh, which is dash in the image", () => {
@@ -106,6 +124,8 @@ it("writes the linux base's scripts and its prepare as plain sh, which is dash i
     "usr/local/bin/sandbox-ready",
     "usr/local/bin/sandbox-reset",
     "usr/local/lib/sandbox/get",
+    "usr/local/lib/sandbox/packages",
+    "usr/local/lib/sandbox/stash",
     "usr/local/lib/sandbox/vsix",
   ])
   for (const name of scripts) expect(`${name}: ${syntax([path.join(l.dir, l.profile.files ?? "", name)])}`).toBe(`${name}: 0`)

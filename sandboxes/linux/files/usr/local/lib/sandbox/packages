@@ -1,0 +1,37 @@
+#!/bin/sh
+# packages install PACKAGE...: installs Ubuntu packages with apt, its downloads kept in
+# $SANDBOX_CACHE/apt, so an add-on turned on again downloads none of them. The package lists are
+# fetched first, and dropped after unless they were there already.
+# packages remove PACKAGE...: purges the ones installed, held ones too, and then what only they
+# pulled in.
+set -eu
+case "${1:-}" in
+  install)
+    shift
+    cache=${SANDBOX_CACHE:?}/apt
+    mkdir -p "$cache/partial"
+    had=
+    for f in /var/lib/apt/lists/*_Packages*; do
+      [ -e "$f" ] && had=1
+      break
+    done
+    apt-get update -q
+    apt-get install -y -q --no-install-recommends -o Dir::Cache::archives="$cache/" "$@"
+    # packages no longer in the lists leave the cache
+    apt-get autoclean -q -o Dir::Cache::archives="$cache/"
+    [ -n "$had" ] || rm -rf /var/lib/apt/lists/*
+    ;;
+  remove)
+    shift
+    # only the ones dpkg knows: purging a package that was never installed is an error
+    set -- $(dpkg-query -W -f='${Package} ${db:Status-Status}\n' "$@" 2>/dev/null | awk '$2 != "not-installed" {print $1}')
+    [ "$#" -gt 0 ] || exit 0
+    apt-mark unhold "$@" >/dev/null
+    apt-get purge -y -q --allow-change-held-packages "$@"
+    apt-get autoremove -y -q --purge
+    ;;
+  *)
+    echo "usage: packages install|remove PACKAGE..." >&2
+    exit 2
+    ;;
+esac

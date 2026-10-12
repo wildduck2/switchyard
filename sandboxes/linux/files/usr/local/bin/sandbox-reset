@@ -1,28 +1,15 @@
 #!/bin/sh
-# The base's soft reset, run on every node; a layer's reset runs it first, then its own steps.
-# It puts back Docker's default configuration and empties it, keeping the images lessons pulled;
-# ends every process a lesson started; empties /root/lab and /tmp; and in node 1 starts VS Code
-# again, so the browser forgets the old one's open files, terminals and layout.
+# The base's soft reset, run on every node after the add-ons' own resets. It ends every process a
+# lesson started; empties /root/lab and /tmp; and in node 1 starts VS Code again, so the browser
+# forgets the old one's open files, terminals and layout.
 set -u
-# the default daemon.json first, so what follows cleans the default data root, and a daemon that
-# a broken daemon.json kept from starting comes back
-sandbox-dockerd config-reset >/dev/null 2>&1
-sandbox-dockerd start >/dev/null
-docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
-docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
-docker network prune -f >/dev/null 2>&1
-docker builder prune -af >/dev/null 2>&1
-docker buildx history rm --all >/dev/null 2>&1
-# only the images no tag names: the ones lessons pulled stay, so the next lesson does not
-# download them again
-docker image prune -f >/dev/null 2>&1
 # VS Code stops first, so the sweep below takes its terminals and what they ran, and it holds
 # nothing in /tmp while that is emptied
 sandbox-editor stop
-# every process but PID 1, the entrypoint's tree (dockerd, containerd, the editor's supervisor,
-# sshd), the exec roots `docker exec` starts with no parent here (the terminals, and the shell
-# that runs this reset), and this script with what it runs. Without the entrypoint's pid nothing
-# matches it, so nothing is killed
+# every process but PID 1, the entrypoint's tree (the editor's supervisor, and dockerd and
+# containerd while the Docker add-on is on), the exec roots `docker exec` starts with no parent
+# here (the terminals, and the shell that runs this reset), and this script with what it runs.
+# Without the entrypoint's pid nothing matches it, so nothing is killed
 ep=$(cat /run/sandbox-dockerd.pid 2>/dev/null)
 ps -e -o pid=,ppid= | awk -v ep="${ep:-0}" -v self="$$" '
   { up[$1] = $2 }

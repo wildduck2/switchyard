@@ -9,6 +9,5 @@
   "remote.autoForwardPorts": false,
   "extensions.ignoreRecommendations": true,
   "chat.disableAIFeatures": true,
-  "redhat.telemetry.enabled": false,
-  "docker.lsp.telemetry": "off"
+  "redhat.telemetry.enabled": false
 }
