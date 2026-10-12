@@ -120,6 +120,8 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 755`)
   for (const name of ["usr/local/lib/sandbox/sandbox-editor.cjs", "etc/profile.d/switchyard.sh", "etc/switchyard/motd", "root/.bashrc"])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 644`)
+  // the learner's terminal opens on one line, the system's name, as a login on Ubuntu starts with it
+  expect(new TextDecoder().decode(file("etc/switchyard/motd")?.content)).toBe("Ubuntu 26.04 LTS\n")
   const json = (name: string) => JSON.parse(new TextDecoder().decode(file(name)?.content ?? new Uint8Array()))
   const settings = json("usr/local/share/sandbox/vscode/linux.json")
   expect(settings).toMatchObject({
