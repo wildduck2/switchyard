@@ -1954,7 +1954,7 @@ solution: |
 id: allocation-range
 title: A smaller range and a smaller MTU
 goal: |
-  Configure the default bridge so that new containers on it get their addresses from `172.17.5.0/24` only, while docker0 keeps `172.17.0.1/16` and the subnet stays `172.17.0.0/16`. Also set its MTU to 1400. Use `/etc/docker/daemon.json`, and apply it with `sandbox-dockerd restart`.
+  Configure the default bridge so that new containers on it get their addresses from `172.17.5.0/24` only, while docker0 keeps `172.17.0.1/16` and the subnet stays `172.17.0.0/16`. Also set its MTU to 1400. Use `/etc/docker/daemon.json`, and apply it with `sudo sandbox-dockerd restart`.
 hints:
   - "`fixed-cidr` is the range containers get addresses from; `bip` isn't needed, since docker0 already has the address you want."
   - "`jq '. + {\"fixed-cidr\": \"172.17.5.0/24\", \"mtu\": 1400}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json`"

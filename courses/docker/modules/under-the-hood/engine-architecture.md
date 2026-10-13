@@ -806,7 +806,7 @@ $ jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/d.json && sudo 
 true
 ```
 
-In the sandbox, `sandbox-dockerd` controls the daemon the way `systemctl` does on a server: `sandbox-dockerd reload` is `systemctl reload docker` (a `SIGHUP` to dockerd), and `stop`, `start` and `restart` match too. With `web` started again, the daemon is stopped:
+In the sandbox, `sandbox-dockerd` controls the daemon the way `systemctl` does on a server, and like it takes `sudo`: `sudo sandbox-dockerd reload` is `sudo systemctl reload docker` (a `SIGHUP` to dockerd), and `stop`, `start` and `restart` match too. With `web` started again, the daemon is stopped:
 
 ```console runnable
 $ docker inspect -f '{{.State.Pid}} {{.NetworkSettings.Networks.bridge.IPAddress}}' web; sudo sandbox-dockerd stop

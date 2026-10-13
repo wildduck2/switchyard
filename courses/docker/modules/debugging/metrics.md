@@ -42,7 +42,7 @@ Metrics come from two places: the Engine counts its containers and what it does 
 ```console runnable
 $ curl -s localhost:9323/metrics; echo $?
 7
-$ jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
+$ jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo mv /tmp/daemon.json /etc/docker/daemon.json
 $ sudo sandbox-dockerd restart
 $ curl -s localhost:9323/metrics | grep '^engine_daemon_container_states'
 engine_daemon_container_states_containers{state="paused"} 0
@@ -332,10 +332,10 @@ goal: |
   Turn on the Engine's metrics endpoint on port **9323**, on the loopback address only. Keep the rest of `/etc/docker/daemon.json`, and restart the daemon so it takes effect.
 hints:
   - "`metrics-addr` in daemon.json; `jq '. + {...}'` adds a key and keeps the others."
-  - "A reload leaves it off: `sandbox-dockerd restart`."
+  - "A reload leaves it off: `sudo sandbox-dockerd restart`."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
   mkdir -p /home/learner/lab/m09/metrics
 checks:
   - name: daemon.json is valid and keeps the mirror
@@ -350,8 +350,8 @@ checks:
     run: ss -ltnH 'sport = :9323' | awk '{print $4}'
     expect: 127.0.0.1:9323
 solution: |
-  jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo mv /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
 ```
 
 ```task
@@ -403,7 +403,7 @@ hints:
 setup: |
   docker rm -f prom cadvisor web >/dev/null 2>&1
   jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.default.json > /tmp/daemon.json
-  if cmp -s /tmp/daemon.json /etc/docker/daemon.json; then sandbox-dockerd start >/dev/null; else mv /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart >/dev/null; fi
+  if cmp -s /tmp/daemon.json /etc/docker/daemon.json; then sudo sandbox-dockerd start >/dev/null; else sudo mv /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart >/dev/null; fi
   mkdir -p /home/learner/lab/m09/metrics && rm -f /home/learner/lab/m09/metrics/prometheus.yml
   docker run -d --name web nginx:alpine >/dev/null
 checks:
