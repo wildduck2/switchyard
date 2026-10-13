@@ -46,7 +46,7 @@ resources:
 
 (from the docs) "A container's environment is not set until there's an explicit entry in the service configuration to make this happen."
 
-A first project, `/root/lab/m08/env`:
+A first project, `~/lab/m08/env`:
 
 ```console runnable
 $ cat .env app.env compose.yaml
@@ -137,7 +137,7 @@ services:
       - sleep
       - 1d
     env_file:
-      - path: /root/lab/m08/env/app.env
+      - path: /home/learner/lab/m08/env/app.env
         required: true
     environment:
       GREETING: ${GREETING}
@@ -156,7 +156,7 @@ services:
 $ docker compose config --environment | grep -E "^(APP_TAG|GREETING|MODE|LOG_LEVEL|HOME|PATH)="
 APP_TAG=3.22
 GREETING=hello-from-dotenv
-HOME=/root
+HOME=/home/learner
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 $ docker compose config --environment | wc -l
 19
@@ -218,7 +218,7 @@ services:
         protocol: tcp
     volumes:
       - type: bind
-        source: /root/lab/cfgf/data
+        source: /home/learner/lab/cfgf/data
         target: /data
         bind: {}
 networks:
@@ -248,7 +248,7 @@ $ docker compose config --no-normalize > /tmp/var.yml; diff /tmp/base.yml /tmp/v
        - mode: ingress
          target: 80
 @@ -20,6 +18,3 @@
-         source: /root/lab/cfgf/data
+         source: /home/learner/lab/cfgf/data
          target: /data
          bind: {}
 -networks:
@@ -267,7 +267,7 @@ $ docker compose config --no-path-resolution > /tmp/var.yml; diff /tmp/base.yml 
          protocol: tcp
      volumes:
        - type: bind
--        source: /root/lab/cfgf/data
+-        source: /home/learner/lab/cfgf/data
 +        source: ./data
          target: /data
          bind: {}
@@ -291,7 +291,7 @@ $ docker compose config --no-env-resolution > /tmp/var.yml; diff /tmp/base.yml /
 -      FROM_ENV_FILE: 'yes'
        INLINE: set
 +    env_file:
-+      - path: /root/lab/cfgf/web.env
++      - path: /home/learner/lab/cfgf/web.env
      image: busybox:1.36
      networks:
        default: null
@@ -356,7 +356,7 @@ you have not configured yet.
 | `${V:?message}` | `value` | error | error |
 | `${V?message}` | `value` | empty | error |
 
-The first five, run against one file in `/root/lab/m08/forms`:
+The first five, run against one file in `~/lab/m08/forms`:
 
 ```console runnable
 $ cat compose.yaml
@@ -578,7 +578,7 @@ A service name is a key too, so it cannot come from a variable:
 
 ```console runnable
 $ SVC=web TAG=1.37 docker compose config 2>&1
-validating /root/lab/m08/forms/compose.yaml: services additional properties '${SVC}' not allowed
+validating /home/learner/lab/m08/forms/compose.yaml: services additional properties '${SVC}' not allowed
 ```
 
 The file had `services: ${SVC}: image: busybox:${TAG}`. The schema check sees a service literally named `${SVC}`, which is not a valid name.
@@ -732,7 +732,7 @@ A missing file stops Compose:
 
 ```console runnable
 $ docker compose --env-file ./doesnotexist/.env.dev config; echo "exit $?"
-couldn't find env file: /root/lab/m08/prec/doesnotexist/.env.dev
+couldn't find env file: /home/learner/lab/m08/prec/doesnotexist/.env.dev
 exit 1
 ```
 
@@ -751,7 +751,7 @@ pattern: '^docker compose --env-file[ =]staging\.env config$'
 
 ## The `.env` file syntax
 
-The same rules apply to `.env`, to `--env-file` files and to files named by `env_file`. One `.env` in `/root/lab/m08/syntax` tries each rule from the docs. `cat -A` shows every line end as `$`, so trailing spaces are visible:
+The same rules apply to `.env`, to `--env-file` files and to files named by `env_file`. One `.env` in `~/lab/m08/syntax` tries each rule from the docs. `cat -A` shows every line end as `$`, so trailing spaces are visible:
 
 ```console runnable
 $ cat -A .env | head -40
@@ -871,13 +871,13 @@ A line that is not a key and a value stops Compose, with the line number:
 
 ```console runnable
 $ docker compose config 2>&1; echo "exit $?"
-failed to read /root/lab/m08/syntax/.env: line 2: key cannot contain a space
+failed to read /home/learner/lab/m08/syntax/.env: line 2: key cannot contain a space
 exit 1
 $ docker compose config 2>&1; echo "exit $?"
-failed to read /root/lab/m08/syntax/.env: line 2: key cannot contain a space
+failed to read /home/learner/lab/m08/syntax/.env: line 2: key cannot contain a space
 exit 1
 $ docker compose config 2>&1; echo "exit $?"
-failed to read /root/lab/m08/syntax/.env: line 3: unterminated quoted value "abc
+failed to read /home/learner/lab/m08/syntax/.env: line 3: unterminated quoted value "abc
 exit 1
 ```
 
@@ -910,7 +910,7 @@ LATER=
 $ cat .env; docker compose config --environment | grep "^FROMSHELL="
 FROMSHELL=${HOME}
 …
-FROMSHELL=/root
+FROMSHELL=/home/learner
 ```
 
 `LATER` was read first, when `EARLIER` did not exist yet. The value is fixed at that moment, so `LATER` stays empty.
@@ -1063,9 +1063,9 @@ FROM_B=b
 SHARED=from-environment
 $ docker compose config --no-interpolate | grep -A6 env_file
     env_file:
-      - path: /root/lab/m08/ef/conf/a.env
+      - path: /home/learner/lab/m08/ef/conf/a.env
         required: true
-      - path: /root/lab/m08/ef/conf/b.env
+      - path: /home/learner/lab/m08/ef/conf/b.env
         required: true
     environment:
       SHARED: from-environment
@@ -1083,13 +1083,13 @@ $ docker compose config | grep -A5 environment
 - The paths are relative to the Compose file's folder. `config --no-interpolate` shows them made absolute. From another folder the result is the same:
 
 ```console runnable
-$ cd /root && docker compose -f /root/lab/m08/ef/compose.yaml run --rm -q app env | grep -E "^(FROM_|SHARED)" | sort
+$ cd ~ && docker compose -f /home/learner/lab/m08/ef/compose.yaml run --rm -q app env | grep -E "^(FROM_|SHARED)" | sort
 FROM_A=a
 FROM_B=b
 SHARED=from-environment
 ```
 
-The reference also says (from the reference) "As absolute paths prevent the Compose file from being portable, Compose warns you when such a path is used to set `env_file`." With `env_file: /root/lab/m08/ef/conf/a.env`, Compose v5.5.1 printed no warning:
+The reference also says (from the reference) "As absolute paths prevent the Compose file from being portable, Compose warns you when such a path is used to set `env_file`." With `env_file: ~/lab/m08/ef/conf/a.env`, Compose v5.5.1 printed no warning:
 
 ```console runnable
 $ docker compose config 2>&1 | head -8
@@ -1159,10 +1159,10 @@ With `required: true` (or the short form) and no file, every command that builds
 
 ```console runnable
 $ docker compose run --rm -q app env; echo "exit $?"
-env file /root/lab/m08/ef/conf/local.env not found: stat /root/lab/m08/ef/conf/local.env: no such file or directory
+env file /home/learner/lab/m08/ef/conf/local.env not found: stat /home/learner/lab/m08/ef/conf/local.env: no such file or directory
 exit 1
 $ docker compose config; echo "exit $?"
-env file /root/lab/m08/ef/conf/local.env not found: stat /root/lab/m08/ef/conf/local.env: no such file or directory
+env file /home/learner/lab/m08/ef/conf/local.env not found: stat /home/learner/lab/m08/ef/conf/local.env: no such file or directory
 exit 1
 $ docker compose config --no-interpolate 2>&1 | head -3; echo "exit $?"
 name: ef
@@ -1189,7 +1189,7 @@ from_env_file running
 from_environment running
 exit 0
 $ docker compose up -d; echo "exit $?"
-env file /root/lab/m08/unset/bare.env not found: stat /root/lab/m08/unset/bare.env: no such file or directory
+env file /home/learner/lab/m08/unset/bare.env not found: stat /home/learner/lab/m08/unset/bare.env: no such file or directory
 exit 1
 $ docker compose down 2>&1 | grep -c Removed; echo "exit ${PIPESTATUS[0]}"
 3
@@ -1216,7 +1216,7 @@ time="2026-09-30T06:07:28Z" level=warning msg="The \"word\" variable is not set.
 DOLLARS=pa$word
 DQ_REF=from-dotenv
 LONE=pa
-PLAIN_REF=/root
+PLAIN_REF=/home/learner
 QUOTED_JSON={"a": 1}
 SQ_REF=${TAG}
 $ docker run --rm --env-file conf/i.env busybox:1.37 env | grep -E "_REF|JSON|DOLLARS|LONE" | sort
@@ -1555,7 +1555,7 @@ pattern: '^docker compose config --environment$'
 id: envdemo
 title: Variables from three places
 goal: |
-  In `/root/lab/m08/env`, create:
+  In `~/lab/m08/env`, create:
 
   - `.env` with `APP_TAG=3.22` and `GREETING=hello-from-dotenv`
   - `app.env` with `LOG_LEVEL=debug`
@@ -1563,7 +1563,7 @@ goal: |
 
   Start it in the background.
 setup: |
-  mkdir -p /root/lab/m08/env
+  mkdir -p /home/learner/lab/m08/env
 hints:
   - "The long form of an `env_file` entry is a mapping with `path` and `required`."
   - "`docker compose config --no-interpolate` shows `env_file` as it is written, with absolute paths."
@@ -1578,10 +1578,10 @@ checks:
     run: docker exec envdemo-app-1 sh -c 'echo ${APP_TAG:-no APP_TAG}'
     expect: no APP_TAG
   - name: local.env is optional
-    run: cd /root/lab/m08/env && docker compose config --no-interpolate --format json 2>/dev/null | jq -c '[.services.app.env_file[] | [(.path | split("/") | last), .required]]'
+    run: cd /home/learner/lab/m08/env && docker compose config --no-interpolate --format json 2>/dev/null | jq -c '[.services.app.env_file[] | [(.path | split("/") | last), .required]]'
     expect: '[["app.env",true],["local.env",false]]'
 solution: |
-  mkdir -p /root/lab/m08/env && cd /root/lab/m08/env
+  mkdir -p /home/learner/lab/m08/env && cd /home/learner/lab/m08/env
   printf 'APP_TAG=3.22\nGREETING=hello-from-dotenv\n' > .env
   printf 'LOG_LEVEL=debug\n' > app.env
   cat > compose.yaml <<'EOF'
@@ -1599,7 +1599,7 @@ solution: |
         MODE: "${MODE:-dev}"
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -1613,7 +1613,7 @@ prompt: |
   - the command prints the container's own `DB_HOST` and `APP_USER`, so that `docker compose run --rm app` prints `db=db user=shop`
 
   The checker writes `.env` with `APP_USER=shop` next to your file.
-file: /root/lab/m08/envfix/compose.yaml
+file: /home/learner/lab/m08/envfix/compose.yaml
 lang: yaml
 starter: |
   name: envfix
@@ -1625,16 +1625,16 @@ starter: |
         DB_HOST: db
         APP_USER: ${APP_USER}
         DB_PASSWORD: ${DB_PASSWORD}
-before: printf 'APP_USER=shop\n' > /root/lab/m08/envfix/.env
+before: printf 'APP_USER=shop\n' > /home/learner/lab/m08/envfix/.env
 checks:
   - name: Without DB_PASSWORD, Compose refuses
-    run: cd /root/lab/m08/envfix && env -u DB_PASSWORD docker compose config >/dev/null 2>&1 && echo accepted || echo refused
+    run: cd /home/learner/lab/m08/envfix && env -u DB_PASSWORD docker compose config >/dev/null 2>&1 && echo accepted || echo refused
     expect: refused
   - name: ALPINE_TAG defaults to 3.22
-    run: cd /root/lab/m08/envfix && env -u ALPINE_TAG DB_PASSWORD=x docker compose config --format json | jq -r .services.app.image
+    run: cd /home/learner/lab/m08/envfix && env -u ALPINE_TAG DB_PASSWORD=x docker compose config --format json | jq -r .services.app.image
     expect: alpine:3.22
   - name: The container expands its own variables
-    run: cd /root/lab/m08/envfix && DB_PASSWORD=x docker compose run --rm app 2>/dev/null; docker compose down >/dev/null 2>&1
+    run: cd /home/learner/lab/m08/envfix && DB_PASSWORD=x docker compose run --rm app 2>/dev/null; docker compose down >/dev/null 2>&1
     expect: db=db user=shop
 solution: |
   name: envfix
@@ -1666,7 +1666,7 @@ prompt: |
   - `API_TOKEN="abc"`, quotes included
 
   Today the container gets `s3cr` and `abc`, and Compose warns about a variable called `t`. Change only `compose.yaml` so that `docker compose run --rm -q app` prints `s3cr$t` and `"abc"`, with no warning. Do not edit `secret.env`.
-file: /root/lab/m08/rawpass/compose.yaml
+file: /home/learner/lab/m08/rawpass/compose.yaml
 lang: yaml
 starter: |
   name: rawpass
@@ -1675,16 +1675,16 @@ starter: |
       image: busybox:1.37
       command: ["printenv", "DB_PASSWORD", "API_TOKEN"]
       env_file: secret.env
-before: printf 'DB_PASSWORD=s3cr$t\nAPI_TOKEN="abc"\n' > /root/lab/m08/rawpass/secret.env
+before: printf 'DB_PASSWORD=s3cr$t\nAPI_TOKEN="abc"\n' > /home/learner/lab/m08/rawpass/secret.env
 checks:
   - name: Both values arrive as written
-    run: cd /root/lab/m08/rawpass && docker compose run --rm -q app 2>/dev/null | tr '\n' ' '; docker compose down >/dev/null 2>&1
+    run: cd /home/learner/lab/m08/rawpass && docker compose run --rm -q app 2>/dev/null | tr '\n' ' '; docker compose down >/dev/null 2>&1
     expect: s3cr$t "abc"
   - name: No interpolation warning
-    run: cd /root/lab/m08/rawpass && docker compose config 2>&1 >/dev/null | grep -c 'not set'
+    run: cd /home/learner/lab/m08/rawpass && docker compose config 2>&1 >/dev/null | grep -c 'not set'
     expect: "0"
   - name: secret.env is unchanged
-    run: cat /root/lab/m08/rawpass/secret.env | tr '\n' ' '
+    run: cat /home/learner/lab/m08/rawpass/secret.env | tr '\n' ' '
     expect: DB_PASSWORD=s3cr$t API_TOKEN="abc"
 solution: |
   name: rawpass

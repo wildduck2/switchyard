@@ -34,7 +34,7 @@ resources:
     note: "How the `docker` command passes Ctrl-C and signals on to a plugin such as Compose. Quoted here from v29.8.1."
 ---
 
-Earlier lessons started projects with `docker compose up -d` and removed them with `docker compose down`. Both commands, and `start`, `stop` and `restart`, take many more flags, and several of them behave differently from what their help line or the reference says. This lesson runs each flag against small projects in `/root/lab/m08/ud`, all built on `busybox:1.37`, with Docker CLI 29.8.1 and Compose v5.5.1.
+Earlier lessons started projects with `docker compose up -d` and removed them with `docker compose down`. Both commands, and `start`, `stop` and `restart`, take many more flags, and several of them behave differently from what their help line or the reference says. This lesson runs each flag against small projects in `~/lab/m08/ud`, all built on `busybox:1.37`, with Docker CLI 29.8.1 and Compose v5.5.1.
 
 Two things apply to every capture below:
 
@@ -122,7 +122,7 @@ Options:
 
 Without `-d`, `up` creates and starts the containers, then **attaches**: it streams their output to your terminal, each line prefixed with the container's name, and returns when the containers it watches have exited.
 
-The project `/root/lab/m08/ud/att`:
+The project `~/lab/m08/ud/att`:
 
 ```yaml
 services:
@@ -444,7 +444,7 @@ explain: "`--attach` replaces the list and ignores `attach: false`. Naming the s
 
 ## When an attached `up` returns, and its exit status
 
-The project `/root/lab/m08/ud/abort`:
+The project `~/lab/m08/ud/abort`:
 
 ```console runnable
 $ cat compose.yaml
@@ -699,7 +699,7 @@ explain: "Compose ends with status 130 (128 + SIGINT) after stopping the contain
 
 ## Ctrl-C: the first press and the second
 
-The project `/root/lab/m08/ud/slow` has two containers that are slow to stop:
+The project `~/lab/m08/ud/slow` has two containers that are slow to stop:
 
 ```console runnable
 $ cat compose.yaml
@@ -716,14 +716,14 @@ services:
 - `sleep` runs as PID 1 in the container. PID 1 gets no default signal handlers from the kernel, so SIGTERM does nothing to it. Stopping it means waiting for the stop timeout, then SIGKILL, and an exit code of 137 (128 + 9).
 - `stubborn` has the default timeout, 10 seconds. `graceful` sets `stop_grace_period: 2s`.
 
-A real Ctrl-C needs a terminal. `/root/ptykeys.py` is a small Python script used only to capture this lesson: it runs a command on a pseudo-terminal of 24 × 100, types keys at given times, prints everything the command wrote, and adds `[ptykeys: …]` lines saying what it typed and when the command ended (`python3 /root/ptykeys.py '<command>' <limit> <seconds>:<key> …`, where `^C` is Ctrl-C). On your own machine, run `docker compose up` in a terminal and press Ctrl-C.
+A real Ctrl-C needs a terminal. `~/ptykeys.py` is a small Python script used only to capture this lesson: it runs a command on a pseudo-terminal of 24 × 100, types keys at given times, prints everything the command wrote, and adds `[ptykeys: …]` lines saying what it typed and when the command ended (`python3 ~/ptykeys.py '<command>' <limit> <seconds>:<key> …`, where `^C` is Ctrl-C). On your own machine, run `docker compose up` in a terminal and press Ctrl-C.
 
 ### The menu off: the second Ctrl-C does nothing
 
 With `COMPOSE_MENU=0` and `--progress plain`, one Ctrl-C after 4 seconds:
 
 ```console runnable
-$ python3 /root/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up' 30 4:^C | tr -d '\r'
+$ python3 ~/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up' 30 4:^C | tr -d '\r'
  Network slow_default Creating 
  Network slow_default Creating 
  Network slow_default Created 
@@ -759,7 +759,7 @@ stubborn Exited (137) Less than a second ago
 The message says a second Ctrl-C forces the stop. With the menu off, it does not:
 
 ```console runnable
-$ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up' 30 4:^C 5:^C | tr -d '\r'
+$ docker compose down -t 0 >/dev/null 2>&1; python3 ~/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up' 30 4:^C 5:^C | tr -d '\r'
  Network slow_default Creating 
  Network slow_default Creating 
  Network slow_default Created 
@@ -793,7 +793,7 @@ stubborn Exited (137) Less than a second ago
 The second Ctrl-C at 5.0 s changed nothing: `up` still ended at 14.2 s. The same happens with the normal display and `--menu=false`:
 
 ```console runnable
-$ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'docker compose up --menu=false' 30 4:^C 5:^C | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b[78]//g' | grep -v '^\s*$' | tail -9
+$ docker compose down -t 0 >/dev/null 2>&1; python3 ~/ptykeys.py 'docker compose up --menu=false' 30 4:^C 5:^C | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b[78]//g' | grep -v '^\s*$' | tail -9
 Attaching to graceful-1, stubborn-1
 [ptykeys: typed ^C at 4.0 s]
 ^CGracefully Stopping... press Ctrl+C again to force
@@ -812,7 +812,7 @@ Container slow-stubborn-1 Stopped
 With the menu on, the default on a terminal:
 
 ```console runnable
-$ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'docker compose up' 30 4:^C 5:^C | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b[78]//g' | grep -v '^\s*$' | tail -12
+$ docker compose down -t 0 >/dev/null 2>&1; python3 ~/ptykeys.py 'docker compose up' 30 4:^C 5:^C | tr -d '\r' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b[78]//g' | grep -v '^\s*$' | tail -12
 [ptykeys: typed ^C at 4.1 s]
 Gracefully Stopping... press Ctrl+C again to force
 Container slow-stubborn-1 Stopping 
@@ -864,22 +864,22 @@ for {
 When the menu is on: stdout **and stdin** must be terminals, and the display must not be `plain`. Tested with the key `d` (Detach), which only the menu understands:
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker compose up web' 8 4:d | tail -1
+$ python3 ~/ptykeys.py 'docker compose up web' 8 4:d | tail -1
 [ptykeys: exit status 0 at 4.0 s]
-$ python3 /root/ptykeys.py 'docker compose --progress plain up web' 8 4:d | tail -1
+$ python3 ~/ptykeys.py 'docker compose --progress plain up web' 8 4:d | tail -1
 [ptykeys: exit status -9 at 8.1 s]
-$ python3 /root/ptykeys.py 'docker compose up web < /dev/null' 8 4:d | tail -1
+$ python3 ~/ptykeys.py 'docker compose up web < /dev/null' 8 4:d | tail -1
 [ptykeys: exit status -9 at 8.1 s]
 ```
 
-(Run in `/root/lab/m08/ud/ssr`, a project whose `web` sleeps forever.) The first `d` detached at once, exit 0. With `--progress plain`, or with stdin from `/dev/null`, `d` was an ordinary key and `up` ran until ptykeys killed it at 8 seconds (`-9`).
+(Run in `~/lab/m08/ud/ssr`, a project whose `web` sleeps forever.) The first `d` detached at once, exit 0. With `--progress plain`, or with stdin from `/dev/null`, `d` was an ordinary key and `up` ran until ptykeys killed it at 8 seconds (`-9`).
 
 ### `-t` does not apply to Ctrl-C
 
 The help says `-t` is the "timeout in seconds for container shutdown when attached". It is not used for Ctrl-C:
 
 ```console runnable
-$ docker compose down -t 0 >/dev/null 2>&1; python3 /root/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up -t 1' 30 4:^C | tr -d '\r' | grep -v 'Creat\|Start\|Network'
+$ docker compose down -t 0 >/dev/null 2>&1; python3 ~/ptykeys.py 'COMPOSE_MENU=0 docker compose --progress plain up -t 1' 30 4:^C | tr -d '\r' | grep -v 'Creat\|Start\|Network'
 Attaching to graceful-1, stubborn-1
 
 [ptykeys: typed ^C at 4.0 s]
@@ -927,10 +927,10 @@ To make Ctrl-C faster, set `stop_grace_period` in the file. `-t` works for the o
 Without a terminal, a signal sent to `docker compose` goes to the `docker` command, which runs Compose as a separate process, the **plugin**:
 
 ```console runnable
-$ docker compose down -t 0 >/dev/null 2>&1; docker compose up >/dev/null 2>&1 & pid=$!; sleep 3; ps -o pid,ppid,args | grep "[c]ompose up"; kill -INT $pid; sleep 1; kill -INT $pid; sleep 1; kill -INT $pid; wait $pid; echo "exit $?"; sleep 1; ps -o pid,args | grep "[c]ompose up"; docker compose ps -a --format "{{.Service}} {{.Status}}"
+$ docker compose down -t 0 >/dev/null 2>&1; docker compose up >/dev/null 2>&1 & pid=$!; sleep 3; ps -eo pid,ppid,args | grep "[c]ompose up"; kill -INT $pid; sleep 1; kill -INT $pid; sleep 1; kill -INT $pid; wait $pid; echo "exit $?"; sleep 1; ps -eo pid,args | grep "[c]ompose up"; docker compose ps -a --format "{{.Service}} {{.Status}}"
 …
 11898 11859 docker compose up
-11914 11898 /usr/local/libexec/docker/cli-plugins/docker-compose compose up
+11914 11898 /usr/libexec/docker/cli-plugins/docker-compose compose up
 exit 1
 …
 graceful Exited (137) 1 second ago
@@ -939,7 +939,7 @@ stubborn Up 5 seconds
 
 (The `…` lines are the shell running this command line, which `grep` also matched.)
 
-- `docker compose up` (PID 11898) started `/usr/local/libexec/docker/cli-plugins/docker-compose compose up` (PID 11914). `$pid` is the first one.
+- `docker compose up` (PID 11898) started `/usr/libexec/docker/cli-plugins/docker-compose compose up` (PID 11914). `$pid` is the first one.
 - Three SIGINTs, one second apart, made `docker` exit with status 1, and **`stubborn` was left running**: `Up 5 seconds`.
 
 With the output shown:
@@ -1093,7 +1093,7 @@ explain: "The stop started by Ctrl-C passes no timeout, so the daemon uses the c
 
 ## `--wait`: detached, once everything is ready
 
-`--wait` starts the project in the background, like `-d`, but returns only when every service is running, or healthy if it has a healthcheck. The project `/root/lab/m08/ud/wait`:
+`--wait` starts the project in the background, like `-d`, but returns only when every service is running, or healthy if it has a healthcheck. The project `~/lab/m08/ud/wait`:
 
 ```console runnable
 $ cat compose.yaml
@@ -1424,7 +1424,7 @@ explain: "The timeout ends the wait with status 1 and leaves everything as it is
 
 ## When `up` recreates a container
 
-Running `up` again on a running project does not restart everything. For each container, Compose decides: leave it, start it, or **recreate** it (create a new container from the current configuration and replace the old one). The project `/root/lab/m08/ud/rec`:
+Running `up` again on a running project does not restart everything. For each container, Compose decides: leave it, start it, or **recreate** it (create a new container from the current configuration and replace the old one). The project `~/lab/m08/ud/rec`:
 
 ```console runnable
 $ cat compose.yaml
@@ -1747,7 +1747,7 @@ $ docker compose exec db sh -c "ls /data | wc -l"; docker volume ls -q | wc -l
 
 - `-V` recreated all three services, changed or not: as the source above shows, it forces the recreate.
 - `/data` is empty in the new `db`.
-- There are now **two** volumes. The old one was not removed. On its own project, `/root/lab/m08/ud/leak`, with one service and one anonymous volume:
+- There are now **two** volumes. The old one was not removed. On its own project, `~/lab/m08/ud/leak`, with one service and one anonymous volume:
 
 ```console runnable
 $ cat compose.yaml; docker compose up -d 2>/dev/null; docker volume ls -q | wc -l
@@ -1914,7 +1914,7 @@ exit 1
 
 ### `--pull` and `--quiet-pull`
 
-The project `/root/lab/m08/ud/pull` uses `busybox:1.36`, which is not on the machine yet:
+The project `~/lab/m08/ud/pull` uses `busybox:1.36`, which is not on the machine yet:
 
 ```console runnable
 $ cat compose.yaml
@@ -2039,7 +2039,7 @@ With `pull_policy: always`, every `up` asks the registry. `--pull never` replace
 
 ### `--build`, `--no-build` and `--quiet-build`
 
-The project `/root/lab/m08/ud/bld` has a service with only a `build` section:
+The project `~/lab/m08/ud/bld` has a service with only a `build` section:
 
 ```console runnable
 $ cat Dockerfile compose.yaml
@@ -2189,7 +2189,7 @@ exit 0
 
 ## Prompts and `-y`
 
-Some changes cannot be applied without losing data, and `up` asks first. The project `/root/lab/m08/ud/ask` has a named volume with a label:
+Some changes cannot be applied without losing data, and `up` asks first. The project `~/lab/m08/ud/ask` has a named volume with a label:
 
 ```console runnable
 $ docker compose up -d 2>&1 | tail -1; docker compose exec db sh -c "echo precious > /data/f"
@@ -2282,7 +2282,7 @@ Options:
                          volumes attached to containers
 ```
 
-The project `/root/lab/m08/ud/dn` has one of each kind of resource. The volume `dn-shared` is created beforehand with `docker volume create dn-shared`, and `Dockerfile` is `FROM busybox:1.37` with `CMD ["sleep", "infinity"]`:
+The project `~/lab/m08/ud/dn` has one of each kind of resource. The volume `dn-shared` is created beforehand with `docker volume create dn-shared`, and `Dockerfile` is `FROM busybox:1.37` with `CMD ["sleep", "infinity"]`:
 
 ```console runnable
 $ cat compose.yaml
@@ -2683,7 +2683,7 @@ Options:
   -t, --timeout int   Specify a shutdown timeout in seconds
 ```
 
-The project `/root/lab/m08/ud/ssr`:
+The project `~/lab/m08/ud/ssr`:
 
 ```yaml
 services:
@@ -2868,7 +2868,7 @@ pattern: '^docker compose up( -d| --detach)?( --wait --wait-timeout[ =]60| --wai
 id: precise-down
 title: Take a project down precisely
 goal: |
-  The project in `/root/lab/m08/td` is running, and so is a one-off container, `td-shell`, started with `docker compose run -d`. With **one** `docker compose down` command, run in `/root/lab/m08/td`, remove:
+  The project in `~/lab/m08/td` is running, and so is a one-off container, `td-shell`, started with `docker compose run -d`. With **one** `docker compose down` command, run in `~/lab/m08/td`, remove:
 
   - every container of the project, `td-shell` included;
   - the project's network;
@@ -2880,12 +2880,12 @@ setup: |
   docker compose -p td down -v --remove-orphans -t 0 >/dev/null 2>&1
   docker rmi td-app:v1 >/dev/null 2>&1
   docker volume rm td-keep >/dev/null 2>&1
-  rm -rf /root/lab/m08/td && mkdir -p /root/lab/m08/td
-  printf 'FROM busybox:1.37\nCMD ["sleep", "infinity"]\n' > /root/lab/m08/td/Dockerfile
-  printf 'services:\n  db:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n    volumes:\n      - data:/data\n      - keep:/keep\n  app:\n    build: .\n    image: td-app:v1\n    init: true\n    depends_on: [db]\nvolumes:\n  data: {}\n  keep:\n    external: true\n    name: td-keep\n' > /root/lab/m08/td/compose.yaml
+  rm -rf /home/learner/lab/m08/td && mkdir -p /home/learner/lab/m08/td
+  printf 'FROM busybox:1.37\nCMD ["sleep", "infinity"]\n' > /home/learner/lab/m08/td/Dockerfile
+  printf 'services:\n  db:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n    volumes:\n      - data:/data\n      - keep:/keep\n  app:\n    build: .\n    image: td-app:v1\n    init: true\n    depends_on: [db]\nvolumes:\n  data: {}\n  keep:\n    external: true\n    name: td-keep\n' > /home/learner/lab/m08/td/compose.yaml
   docker volume create td-keep >/dev/null
-  cd /root/lab/m08/td && docker compose up -d >/dev/null 2>&1
-  cd /root/lab/m08/td && docker compose run -d --name td-shell db sleep 600 >/dev/null 2>&1
+  cd /home/learner/lab/m08/td && docker compose up -d >/dev/null 2>&1
+  cd /home/learner/lab/m08/td && docker compose run -d --name td-shell db sleep 600 >/dev/null 2>&1
 hints:
   - "A plain `down` ignores one-off containers such as `td-shell`. Which flag makes it remove them, running or not?"
   - "`-v` removes the named volumes of the file; external volumes are never removed."
@@ -2904,7 +2904,7 @@ checks:
     run: echo "td-app $(docker image ls -q td-app:v1 | wc -l) busybox $(docker image ls -q busybox:1.37 | wc -l)"
     expect: td-app 0 busybox 1
 solution: |
-  cd /root/lab/m08/td
+  cd /home/learner/lab/m08/td
   docker compose down --remove-orphans -v --rmi local
 ```
 
@@ -2912,8 +2912,8 @@ solution: |
 id: fix-wait-project
 title: Make `up --wait` succeed
 prompt: |
-  In `/root/lab/m08/ex3`, `docker compose up --wait` must return 0, with `api` healthy and `seed`, a one-shot job, having run to completion (exit 0) before `api` starts. Right now it fails. Fix `compose.yaml`, keeping both services, their commands, their volume and `api`'s healthcheck test.
-file: /root/lab/m08/ex3/compose.yaml
+  In `~/lab/m08/ex3`, `docker compose up --wait` must return 0, with `api` healthy and `seed`, a one-shot job, having run to completion (exit 0) before `api` starts. Right now it fails. Fix `compose.yaml`, keeping both services, their commands, their volume and `api`'s healthcheck test.
+file: /home/learner/lab/m08/ex3/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -2936,11 +2936,11 @@ starter: |
     shared: {}
 before: |
   docker compose -p ex3 down -v -t 0 >/dev/null 2>&1
-  mkdir -p /root/lab/m08/ex3
+  mkdir -p /home/learner/lab/m08/ex3
 checks:
   - name: "`docker compose up --wait` returns 0"
     run: |
-      cd /root/lab/m08/ex3
+      cd /home/learner/lab/m08/ex3
       out=$(docker compose up --wait 2>&1); c=$?
       echo "exit $c"
       [ "$c" -eq 0 ] || printf '%s\n' "$out" | tail -3

@@ -45,7 +45,7 @@ install: |
   gh=https://github.com
   echo "Installing the packages the course uses"
   # skopeo publishes no binaries, so it is Ubuntu's, held so an upgrade in a node keeps its version
-  packages install openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap \
+  packages install openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
     slirp4netns skopeo=1.21.0~pre1-2build1 python3-docker python3-paramiko python3-pytest python3-dotenv \
     python3-wrapt python3-typing-extensions python3-pip nodejs
   apt-mark hold skopeo >/dev/null
@@ -203,7 +203,7 @@ remove: |
   if command -v pip >/dev/null; then
     pip uninstall -q -y --no-cache-dir --disable-pip-version-check --break-system-packages --root-user-action=ignore testcontainers
   fi
-  packages remove openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap \
+  packages remove openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
     slirp4netns skopeo python3-docker python3-paramiko python3-pytest python3-dotenv \
     python3-wrapt python3-typing-extensions python3-pip nodejs
 reset: |

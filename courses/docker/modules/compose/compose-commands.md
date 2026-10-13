@@ -64,7 +64,7 @@ resources:
 
 The Compose lessons so far used `up`, `down`, `ps`, `logs`, `exec`, `run`, `build`, `config`, `restart`, `stop`, `start`, `ls`, `watch` and `publish`, and listed `top` in a table. `docker compose --help` lists more. This lesson runs each of the others against one small project and shows what it prints, what it picks and how it exits. Everything below was run with Compose v5.5.1 and the Docker 29.8.1 CLI.
 
-The project lives in `/root/lab/m08/ops`. It is called `ops` and has three services:
+The project lives in `~/lab/m08/ops`. It is called `ops` and has three services:
 
 ```yaml
 name: ops
@@ -209,7 +209,7 @@ exit status 0
 
 ### push
 
-`push` is the other direction: it pushes the images of the services you build. The lab runs a registry on `localhost:5000` and a second project in `/root/lab/m08/push`:
+`push` is the other direction: it pushes the images of the services you build. The lab runs a registry on `localhost:5000` and a second project in `~/lab/m08/push`:
 
 ```console runnable
 $ cat compose.yaml
@@ -1000,14 +1000,14 @@ exit status 0
 `events` streams the daemon's container events for the project's containers. It was started in the background before the `pause` and `kill` commands above:
 
 ```console runnable
-$ docker compose events > /root/lab/m08/ev.txt 2>&1 &
-$ docker compose events --json > /root/lab/m08/ev.json 2>&1 &
+$ docker compose events > /home/learner/lab/m08/ev.txt 2>&1 &
+$ docker compose events --json > /home/learner/lab/m08/ev.json 2>&1 &
 ```
 
 What the first one wrote:
 
 ```console runnable
-$ cat /root/lab/m08/ev.txt
+$ cat /home/learner/lab/m08/ev.txt
 2026-09-30 02:37:15.828597 container pause 776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94 (image=busybox:1.37, name=ops-web-1)
 
 2026-09-30 02:37:17.991573 container unpause 776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94 (name=ops-web-1, image=busybox:1.37)
@@ -1045,11 +1045,11 @@ Each event is a line followed by an empty line:
 `--json` prints one object per line, with the service name added:
 
 ```console runnable
-$ head -3 /root/lab/m08/ev.json
+$ head -3 /home/learner/lab/m08/ev.json
 {"action":"pause","attributes":{"image":"busybox:1.37","name":"ops-web-1"},"id":"776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94","service":"web","time":"2026-09-30T02:37:15.828597304Z","type":"container"}
 {"action":"unpause","attributes":{"image":"busybox:1.37","name":"ops-web-1"},"id":"776e9f5aa15b19321c156c6cf1cca92ac66d028d13facead91dd164404ef9c94","service":"web","time":"2026-09-30T02:37:17.991573555Z","type":"container"}
 {"action":"kill","attributes":{"image":"alpine:3.22","name":"ops-worker-1","signal":"1"},"id":"c6429112097b6bd82a3f647866f18b84460348f850ef0049911df68818ef025b","service":"worker","time":"2026-09-30T02:37:18.048445722Z","type":"container"}
-$ jq -c "{action, service}" /root/lab/m08/ev.json
+$ jq -c "{action, service}" /home/learner/lab/m08/ev.json
 {"action":"pause","service":"web"}
 {"action":"unpause","service":"web"}
 {"action":"kill","service":"worker"}
@@ -1136,9 +1136,9 @@ $ docker compose cp web:/www ./www-copy; ls -la www-copy
  ops-web-1 Copying ops-web-1:/www to ./www-copy
  ops-web-1 Copied ops-web-1:/www to ./www-copy
 total 12
-drwxr-xr-x    2 root     root          4096 Sep 30 02:50 .
-drwxr-xr-x    4 root     root          4096 Sep 30 02:50 ..
--rw-r--r--    1 root     root            15 Sep 30 02:50 index.html
+drwxr-xr-x 2 learner learner 4096 Sep 30 02:50 .
+drwxr-xr-x 4 learner learner 4096 Sep 30 02:50 ..
+-rw-r--r-- 1 learner learner   15 Sep 30 02:50 index.html
 $ docker compose cp web:/nope .; echo "exit status $?"
  ops-web-1 Copying ops-web-1:/nope to .
 Error response from daemon: Could not find the file /nope in container 7012a9b71efa23ce029920bf2daebd76c26c20c82c9f42996dbf2fcb4892c4fa
@@ -1157,27 +1157,27 @@ the link itself:
 $ docker compose exec web ln -s /etc/hostname /tmp/link; docker compose cp web:/tmp/link ./link1; ls -l link1; docker compose cp -L web:/tmp/link ./link2; ls -l link2
  ops-web-1 Copying ops-web-1:/tmp/link to ./link1
  ops-web-1 Copied ops-web-1:/tmp/link to ./link1
-lrwxrwxrwx    1 root     root            13 Sep 30 02:50 link1 -> /etc/hostname
+lrwxrwxrwx 1 learner learner 13 Sep 30 02:50 link1 -> /etc/hostname
  ops-web-1 Copying ops-web-1:/tmp/link to ./link2
  ops-web-1 Copied ops-web-1:/tmp/link to ./link2
--rw-r--r--    1 root     root            13 Sep 30 02:50 link2
+-rw-r--r-- 1 learner learner 13 Sep 30 02:50 link2
 ```
 
 `link1` is a link to `/etc/hostname`, which on the host is the host's file, not the container's. `link2` is a copy of the container's file, 13 bytes: 12 hex digits and a newline.
 
-`-a`, or `--archive`, keeps the file's user and group IDs. Without it, files copied into a container belong to root. Here both give `0 0`, because the file on the host belongs to root too:
+`-a`, or `--archive`, is documented as copying "all uid/gid information" (from the docs). Here both commands give `1000 1000`, the IDs the file has on the node, the learner's: the daemon unpacks a copy as root and keeps the IDs in it, with or without `-a`:
 
 ```console runnable
 $ docker compose cp -a index.html web:/tmp/a.html; docker compose exec web ls -ln /tmp/a.html
  ops-web-1 Copying index.html to ops-web-1:/tmp/a.html
  ops-web-1 Copied index.html to ops-web-1:/tmp/a.html
--rw-r--r--    1 0        0               15 Sep 30 02:50 /tmp/a.html
+-rw-r--r--    1 1000     1000            15 Sep 30 02:50 /tmp/a.html
 $ docker compose cp index.html web:/tmp/b.html; docker compose exec web ls -ln /tmp/b.html
  ops-web-1 Copying index.html to ops-web-1:/tmp/b.html
  ops-web-1 Copied index.html to ops-web-1:/tmp/b.html
--rw-r--r--    1 0        0               15 Sep 30 02:50 /tmp/b.html
+-rw-r--r--    1 1000     1000            15 Sep 30 02:50 /tmp/b.html
 $ ls -ln index.html
--rw-r--r--    1 0        0               15 Sep 30 02:50 index.html
+-rw-r--r-- 1 1000 1000 15 Sep 30 02:50 index.html
 ```
 
 #### Which container cp picks
@@ -1319,7 +1319,7 @@ $ docker images --filter dangling=true --format "{{.Repository}} {{.Tag}} {{.ID}
 `-p` (pause) is on by default: the container is paused while the image is written, so no process changes files halfway. The events show it:
 
 ```console runnable
-$ (docker compose events --json > /root/lab/m08/ev.json &) ; sleep 1; docker compose commit web ops-web:p3 >/dev/null 2>&1; docker compose commit -p=false web ops-web:p4 >/dev/null 2>&1; sleep 1; pkill -x docker-compose; jq -r "select(.service==\"web\") | .action" /root/lab/m08/ev.json
+$ (docker compose events --json > /home/learner/lab/m08/ev.json &) ; sleep 1; docker compose commit web ops-web:p3 >/dev/null 2>&1; docker compose commit -p=false web ops-web:p4 >/dev/null 2>&1; sleep 1; pkill -x docker-compose; jq -r "select(.service==\"web\") | .action" /home/learner/lab/m08/ev.json
 
 pause
 commit
@@ -1396,7 +1396,7 @@ Committing a service is a way to keep a debugging state or hand a broken contain
 $ docker compose export -o web.tar web; echo "exit status $?"; ls -l web.tar
  ops-web-1 Exporting 
 exit status 0
--rw-------    1 root     root       4344832 Sep 30 02:52 web.tar
+-rw------- 1 learner learner 4344832 Sep 30 02:52 web.tar
 $ tar -tf web.tar | head -12
 .dockerenv
 bin/
@@ -1697,9 +1697,9 @@ To reproduce a Ctrl-C without a terminal, the attach runs in its own process gro
 
 ```console runnable
 $ docker compose -f att.yaml up -d >/dev/null 2>&1; sleep 2
-$ setsid docker compose -f att.yaml attach --no-stdin ticker > /root/lab/m08/att.txt 2>&1 < /dev/null &
-$ P=$!; sleep 2.5; kill -INT -- -$P; wait $P; echo "exit status $?" >> /root/lab/m08/att.txt
-$ sleep 1; cat /root/lab/m08/att.txt
+$ setsid docker compose -f att.yaml attach --no-stdin ticker > /home/learner/lab/m08/att.txt 2>&1 < /dev/null &
+$ P=$!; sleep 2.5; kill -INT -- -$P; wait $P; echo "exit status $?" >> /home/learner/lab/m08/att.txt
+$ sleep 1; cat /home/learner/lab/m08/att.txt
 tick 4
 tick 5
 ticker got INT
@@ -1719,7 +1719,7 @@ att-ticker-2 running
 With `--sig-proxy=false`, signals are not passed on. The first one is ignored, and the second ends `attach` with status 255. This script sends `SIGINT` up to three times, 2 seconds apart:
 
 ```bash runnable
-setsid docker compose -f att.yaml attach --no-stdin --sig-proxy=false ticker > /root/lab/m08/att.txt 2>&1 < /dev/null &
+setsid docker compose -f att.yaml attach --no-stdin --sig-proxy=false ticker > /home/learner/lab/m08/att.txt 2>&1 < /dev/null &
 P=$!; sleep 2.5
 for n in 1 2 3; do
   kill -0 $P 2>/dev/null || break
@@ -2064,7 +2064,7 @@ What it got right and wrong, compared with `compose.yaml`:
 The last one stops the file from loading at all. A plain container, run with `docker run -d --name loner -p 9080:80 -e MODE=demo -v loner-data:/data --restart unless-stopped nginx:alpine`, gives the same:
 
 ```console runnable
-$ mkdir -p /root/lab/m08/gen && cd /root/lab/m08/gen && docker compose alpha generate --name gen loner > compose.yaml; docker rm -f loner >/dev/null; docker compose up -d; echo "exit status $?"; docker compose ps --format "{{.Name}} {{.Ports}}"; docker compose down -v >/dev/null 2>&1
+$ mkdir -p /home/learner/lab/m08/gen && cd /home/learner/lab/m08/gen && docker compose alpha generate --name gen loner > compose.yaml; docker rm -f loner >/dev/null; docker compose up -d; echo "exit status $?"; docker compose ps --format "{{.Name}} {{.Ports}}"; docker compose down -v >/dev/null 2>&1
 generate command is EXPERIMENTAL
 services.loner.ports.[]: invalid ip address: invalid IP
 exit status 1
@@ -2103,15 +2103,15 @@ pattern: '^docker compose port ((--index[ =]2 web 8080)|(web 8080 --index[ =]2))
 id: copy-port-commit
 title: Copy a page into every replica, find a port, and snapshot a replica
 goal: |
-  `/root/lab/m08/task` is project `shop`: two replicas of `web`, each serving `/srv` on container port 8080, published on a host port the daemon picks. The page `/root/lab/m08/task/index.html` is not in the containers yet.
+  `~/lab/m08/task` is project `shop`: two replicas of `web`, each serving `/srv` on container port 8080, published on a host port the daemon picks. The page `~/lab/m08/task/index.html` is not in the containers yet.
 
   1. Copy `index.html` into `/srv/` of **both** `web` containers.
-  2. Write the host address of the **second** container's port 8080 (as `docker compose` prints it) to `/root/lab/m08/task/port2.txt`.
+  2. Write the host address of the **second** container's port 8080 (as `docker compose` prints it) to `~/lab/m08/task/port2.txt`.
   3. Make an image **`shop-web:snap`** from a running `web` container, with the commit message **`snapshot`**.
 setup: |
   docker compose -p shop down -v >/dev/null 2>&1
   docker image rm shop-web:snap >/dev/null 2>&1
-  rm -rf /root/lab/m08/task && mkdir -p /root/lab/m08/task && cd /root/lab/m08/task
+  rm -rf /home/learner/lab/m08/task && mkdir -p /home/learner/lab/m08/task && cd /home/learner/lab/m08/task
   printf 'name: shop\nservices:\n  web:\n    image: busybox:1.37\n    command: sh -c "mkdir -p /srv && exec httpd -f -p 8080 -h /srv"\n    ports:\n      - "8080"\n    deploy:\n      replicas: 2\n' > compose.yaml
   printf '<h1>shop</h1>\n' > index.html
   docker compose up -d >/dev/null 2>&1
@@ -2124,7 +2124,7 @@ checks:
     run: "for i in 1 2; do docker exec shop-web-$i cat /srv/index.html 2>&1; done | sort | uniq -c | sed 's/^ *//'"
     expect: 2 <h1>shop</h1>
   - name: port2.txt holds the second container's address
-    run: cd /root/lab/m08/task && test "$(cat port2.txt 2>/dev/null)" = "$(docker compose port --index 2 web 8080)" && echo match
+    run: cd /home/learner/lab/m08/task && test "$(cat port2.txt 2>/dev/null)" = "$(docker compose port --index 2 web 8080)" && echo match
     expect: match
   - name: shop-web:snap has the message and the page
     run: "docker image inspect shop-web:snap --format '{{.Comment}}' 2>&1 && docker run --rm shop-web:snap cat /srv/index.html 2>&1"
@@ -2132,7 +2132,7 @@ checks:
       snapshot
       <h1>shop</h1>
 solution: |
-  cd /root/lab/m08/task
+  cd /home/learner/lab/m08/task
   docker compose cp index.html web:/srv/index.html
   docker compose port --index 2 web 8080 > port2.txt
   docker compose commit -m snapshot web shop-web:snap
@@ -2143,7 +2143,7 @@ id: scalable-web
 title: Make a service scalable
 prompt: |
   The checks bring this project up and run `docker compose scale web=3`, which fails as it is. Change the file so that `web` can run three containers, each publishing container port 80 on its own host port. Keep the image and the command.
-file: /root/lab/m08/ex/compose.yaml
+file: /home/learner/lab/m08/ex/compose.yaml
 lang: yaml
 starter: |
   name: scaled
@@ -2156,16 +2156,16 @@ starter: |
         - "8081:80"
 before: |
   docker compose -p scaled down -v >/dev/null 2>&1
-  mkdir -p /root/lab/m08/ex
+  mkdir -p /home/learner/lab/m08/ex
 checks:
   - name: scale web=3 succeeds
-    run: cd /root/lab/m08/ex && docker compose down -v >/dev/null 2>&1; docker compose up -d >/dev/null 2>&1 && docker compose scale web=3 >/dev/null 2>&1; echo "exit status $?"
+    run: cd /home/learner/lab/m08/ex && docker compose down -v >/dev/null 2>&1; docker compose up -d >/dev/null 2>&1 && docker compose scale web=3 >/dev/null 2>&1; echo "exit status $?"
     expect: exit status 0
   - name: Three web containers run
-    run: cd /root/lab/m08/ex && docker compose ps -q web | wc -l
+    run: cd /home/learner/lab/m08/ex && docker compose ps -q web | wc -l
     expect: "3"
   - name: The third container publishes port 80
-    run: cd /root/lab/m08/ex && docker compose port --index 3 web 80 | grep -c '^0.0.0.0:'
+    run: cd /home/learner/lab/m08/ex && docker compose port --index 3 web 80 | grep -c '^0.0.0.0:'
     expect: "1"
 solution: |
   name: scaled

@@ -399,6 +399,7 @@ modules:
     part: Multi-container apps
     title: "Docker Compose"
     outcome: "Define, run, and operate multi-service applications with Compose files, including networks, volumes, healthchecks, profiles, and builds."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: compose-application-model
         title: "The Compose application model"

@@ -44,7 +44,7 @@ resources:
 
 ### A first healthcheck
 
-`/root/lab/m08/hc` has one service that becomes ready after five seconds, when it creates `/tmp/ready`:
+`~/lab/m08/hc` has one service that becomes ready after five seconds, when it creates `/tmp/ready`:
 
 ```console runnable
 $ cat compose.yaml
@@ -180,7 +180,7 @@ $ docker events --since 1790749177 --until 1790749196 --filter container=hc-web-
       3 health_status
       1 start
 $ docker events --since 1790749177 --until 1790749196 --filter container=hc-web-1 --format '{{.Action}} {{json .Actor.Attributes}}' | grep -m1 exec_start
-exec_start: test -f /tmp/ready {"com.docker.compose.config-hash":"804d36550c52e33eb80920140591941b6550f6a0bae9705177b94f8bf7219511","com.docker.compose.container-number":"1","com.docker.compose.depends_on":"","com.docker.compose.image":"sha256:d82c2ab94640ded77cf76514ce6a84870761105058a4a9e51b05a8a79be97a6c","com.docker.compose.oneoff":"False","com.docker.compose.project":"hc","com.docker.compose.project.config_files":"/root/lab/m08/hc/compose.yaml","com.docker.compose.project.working_dir":"/root/lab/m08/hc","com.docker.compose.service":"web","com.docker.compose.version":"5.5.1","execID":"a3f9d6781c626c4b74462b853680295cf93833d0987de82b126b9a3abfc5a2eb","image":"busybox:1.37","name":"hc-web-1"}
+exec_start: test -f /tmp/ready {"com.docker.compose.config-hash":"804d36550c52e33eb80920140591941b6550f6a0bae9705177b94f8bf7219511","com.docker.compose.container-number":"1","com.docker.compose.depends_on":"","com.docker.compose.image":"sha256:d82c2ab94640ded77cf76514ce6a84870761105058a4a9e51b05a8a79be97a6c","com.docker.compose.oneoff":"False","com.docker.compose.project":"hc","com.docker.compose.project.config_files":"/home/learner/lab/m08/hc/compose.yaml","com.docker.compose.project.working_dir":"/home/learner/lab/m08/hc","com.docker.compose.service":"web","com.docker.compose.version":"5.5.1","execID":"a3f9d6781c626c4b74462b853680295cf93833d0987de82b126b9a3abfc5a2eb","image":"busybox:1.37","name":"hc-web-1"}
 ```
 
 - (from the Dockerfile reference) "When the health status of a container changes, a `health_status` event is generated with the new status." Three changes in the 19 seconds shown, not one per check.
@@ -221,7 +221,7 @@ $ docker compose config | grep -A6 healthcheck
     image: lab/hcimg
     networks:
 $ docker compose config; echo "exit $?"
-validating /root/lab/m08/forms/compose.yaml: services.a.healthcheck.interval must be a string
+validating /home/learner/lab/m08/forms/compose.yaml: services.a.healthcheck.interval must be a string
 exit 1
 ```
 
@@ -573,7 +573,7 @@ The short syntax is a list of names. It means (from the reference) "Compose guar
 - `restart`: `true` restarts this service when Compose restarts or updates the dependency.
 - `required`: `false` turns a missing or failed dependency into a warning.
 
-`/root/lab/m08/order` uses all three conditions:
+`~/lab/m08/order` uses all three conditions:
 
 ```console runnable
 $ cat compose.yaml
@@ -1526,7 +1526,7 @@ pattern: '^docker (container )?inspect (--format|-f) ''\{\{json \.State\.Health\
 id: ordered
 title: Wait for the database, then migrate, then start
 goal: |
-  In `/root/lab/m08/ordered`, write the project `ordered` from this lesson:
+  In `~/lab/m08/ordered`, write the project `ordered` from this lesson:
 
   - `db`: `postgres:16-alpine` with `POSTGRES_PASSWORD: example` and a `pg_isready` healthcheck over TCP
   - `migrate`: `alpine:3.22` running `echo migrated`, after `db` is healthy
@@ -1534,7 +1534,7 @@ goal: |
 
   Start it with `docker compose up -d --wait`.
 setup: |
-  mkdir -p /root/lab/m08/ordered
+  mkdir -p /home/learner/lab/m08/ordered
 hints:
   - "`restart: true` goes next to `condition` in the long syntax."
   - "Compose writes the dependencies on the container as the label `com.docker.compose.depends_on`, one `service:condition:restart` per dependency."
@@ -1554,7 +1554,7 @@ checks:
       db:service_healthy:true
       migrate:service_completed_successfully:false
 solution: |
-  mkdir -p /root/lab/m08/ordered && cd /root/lab/m08/ordered
+  mkdir -p /home/learner/lab/m08/ordered && cd /home/learner/lab/m08/ordered
   cat > compose.yaml <<'EOF'
   name: ordered
   services:
@@ -1584,7 +1584,7 @@ solution: |
           condition: service_completed_successfully
   EOF
   docker compose up -d --wait
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -1604,7 +1604,7 @@ prompt: |
   - `app` starts only when `db` is healthy and `init` **completed successfully**
 
   The checker runs `docker compose up -d --wait` and looks for the table.
-file: /root/lab/m08/waiter/compose.yaml
+file: /home/learner/lab/m08/waiter/compose.yaml
 lang: yaml
 starter: |
   name: waiter
@@ -1628,10 +1628,10 @@ lint:
     match: 'condition: service_healthy'
   - name: Waits for init to finish
     match: 'condition: service_completed_successfully'
-before: cd /root/lab/m08/waiter 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
+before: cd /home/learner/lab/m08/waiter 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: up --wait succeeds
-    run: cd /root/lab/m08/waiter && timeout 120 docker compose up -d --wait >/dev/null 2>&1 && echo up || echo failed
+    run: cd /home/learner/lab/m08/waiter && timeout 120 docker compose up -d --wait >/dev/null 2>&1 && echo up || echo failed
     expect: up
   - name: init completed and created the table
     run: docker inspect -f '{{.State.ExitCode}}' waiter-init-1; docker exec waiter-db-1 psql -U shop -tAc "select to_regclass('items')"
