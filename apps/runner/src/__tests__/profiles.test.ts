@@ -84,7 +84,8 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.editor).toEqual({ port: 8090 })
   expect(p.nodes).toEqual({ default: 1, max: 3 })
   expect(p.resources).toEqual({ memory: 2048, cpus: 2 })
-  expect(p.ports).toEqual(Array.from({ length: 10 }, (_, i) => 8080 + i))
+  // 9090 too, where the Docker course's lessons publish Prometheus and the like
+  expect(p.ports).toEqual([...Array.from({ length: 10 }, (_, i) => 8080 + i), 9090])
   expect(p.ready.run).toStartWith("sandbox-ready && ")
   expect(p.reset).toBe("sandbox-reset")
   // the NFS containers go before the node, and a node without Docker skips it

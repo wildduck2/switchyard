@@ -75,8 +75,12 @@ for (const u of USERS) {
     } finally {
       fs.rmSync(home, { recursive: true, force: true })
     }
-    // root shows as learner, as in the Docker sandbox, where the terminal is root's, and ends in #
-    expect(text(u.profile, u.theme)).toContain("%(!.learner.%n)@%m")
+    // the Linux prompt names whoever is logged in, root too; the Docker sandbox's terminal is
+    // root's, shown as learner. Both end in # for root
+    if (u.profile === "linux") {
+      expect(text(u.profile, u.theme)).toContain("%n@%m")
+      expect(text(u.profile, u.theme)).not.toContain("learner.%n")
+    } else expect(text(u.profile, u.theme)).toContain("%(!.learner.%n)@%m")
     expect(text(u.profile, u.theme)).toContain("%(!.#.$) '")
     expect(text(u.profile, u.rc)).toContain('ZSH_THEME="switchyard"\n')
   })
