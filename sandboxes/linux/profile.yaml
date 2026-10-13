@@ -133,3 +133,11 @@ ready:
   run: sandbox-ready && . /etc/os-release && echo "Ubuntu $VERSION_ID"
   timeout: 90
 reset: sandbox-reset
+# before a node is removed, which kills every process in it at once, NFS servers and their
+# clients alike: the containers that use NFS volumes first, while the servers they mount still
+# answer. A process that exits once its hard-mounted server is gone waits for it forever
+stop: |
+  command -v docker >/dev/null || exit 0
+  for v in $(docker volume ls -q 2>/dev/null); do
+    case "$(docker volume inspect -f '{{.Options.type}}' "$v" 2>/dev/null)" in nfs*) docker ps -q --filter volume="$v" ;; esac
+  done | sort -u | xargs -r docker rm -f >/dev/null 2>&1

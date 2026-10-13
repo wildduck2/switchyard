@@ -87,7 +87,8 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.ports).toEqual(Array.from({ length: 10 }, (_, i) => 8080 + i))
   expect(p.ready.run).toStartWith("sandbox-ready && ")
   expect(p.reset).toBe("sandbox-reset")
-  expect(p.stop).toBeUndefined()
+  // the NFS containers go before the node, and a node without Docker skips it
+  expect(p.stop).toStartWith("command -v docker >/dev/null || exit 0\n")
 })
 
 it("builds the linux base without Docker, which its add-on installs, and says so when a Docker command runs", () => {

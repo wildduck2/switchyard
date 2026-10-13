@@ -183,14 +183,17 @@ it("starts its services as it installs, for the nodes already running, and stops
   )
 })
 
-/** install's lines from the one that starts with `from` up to the one before `to` */
-const block = (from: string, to: string) => {
-  const lines = tools().addon.install.split("\n")
-  const i = lines.findIndex((l) => l.startsWith(from))
-  const j = lines.findIndex((l, n) => n > i && l.startsWith(to))
-  if (i < 0 || j < 0) throw new Error(`install has no lines from "${from}" to "${to}"`)
-  return lines.slice(i, j).join("\n")
+/** the lines of a script from the one that starts with `from` up to the one before `to` */
+const lines = (script: string, from: string, to: string) => {
+  const all = script.split("\n")
+  const i = all.findIndex((l) => l.startsWith(from))
+  const j = all.findIndex((l, n) => n > i && l.startsWith(to))
+  if (i < 0 || j < 0) throw new Error(`no lines from "${from}" to "${to}"`)
+  return all.slice(i, j).join("\n")
 }
+
+/** install's lines from the one that starts with `from` up to the one before `to` */
+const block = (from: string, to: string) => lines(tools().addon.install, from, to)
 
 it("gives every node the same ssh key pair and host key, made once in the add-on's cache, when two install at once", async () => {
   const d = scratch("a/etc/ssh", "a/home/learner", "b/etc/ssh", "b/home/learner", "cache")
@@ -235,4 +238,78 @@ it("takes the keys off the node as it is removed, and leaves them in the cache f
   const r = tools().addon.remove
   expect(r).toContain("rm -rf /home/learner/.ssh /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub\n")
   expect(r).not.toContain("SANDBOX_CACHE")
+})
+
+it("ends an authorization plugin and the NFS clients first in the Docker add-on's reset, before it removes the rest", () => {
+  const r = linux().addons.find((x) => x.addon.name === "docker")?.addon.reset ?? ""
+  const auth = r.indexOf(`jq -e '."authorization-plugins" // empty' /etc/docker/daemon.json`)
+  const nfs = r.indexOf("nfs*) docker ps -q --filter volume=")
+  expect(auth).toBeGreaterThan(-1)
+  expect(nfs).toBeGreaterThan(auth)
+  expect(r.indexOf("docker ps -aq | xargs -r docker rm -f")).toBeGreaterThan(nfs)
+})
+
+it("removes the containers that use NFS before a node goes, when the node has Docker", () => {
+  const stop = linux().profile.stop ?? ""
+  expect(stop.startsWith("command -v docker >/dev/null || exit 0\n")).toBe(true)
+  expect(stop).toContain("nfs*) docker ps -q --filter volume=")
+})
+
+it("resets what the Docker course's lessons make beyond Docker's objects, in the learner's home and root's", () => {
+  const r = tools().addon.reset ?? ""
+  for (const p of [
+    "/home/learner/.docker",
+    "/home/learner/.kube",
+    "/home/learner/.cache/act",
+    "/home/learner/.local/share/docker",
+    "/root/.docker",
+    "/root/.kube",
+  ])
+    expect(`${p} ${r.includes(p)}`).toBe(`${p} true`)
+  // mounts in ~/lab, /mnt and other users' homes; the base's reset empties ~/lab and /tmp, kills
+  // what is left of the lessons' processes, and starts the services again, after this
+  expect(r).toContain(`awk '$2 ~ "^/(home/learner/lab|mnt)(/|$)" || ($2 ~ "^/home/" && $2 !~ "^/home/learner(/|$)") {print $2}' /proc/mounts`)
+  expect(r).not.toContain("/root/lab")
+  expect(r).not.toContain("github-api")
+  expect(r).not.toContain("pgrep -v -u 0")
+  // the accounts as the install found them, and never the learner's home
+  expect(tools().addon.install).toContain("cp /etc/passwd /etc/group /etc/shadow /etc/subuid /etc/subgid /usr/local/share/sandbox/docker-tools/\n")
+  expect(r).toContain('[ "$h" = /home/learner ] || grep -qxF')
+  expect(tools().addon.remove).toContain("rm -rf /usr/local/share/sandbox/docker-tools\n")
+})
+
+it("kills the processes of users the lessons added and the learner's rootless daemons, and no one else's", () => {
+  const d = scratch("proc")
+  try {
+    const procs: [number, number, string][] = [
+      [1, 0, "/sbin/docker-init"],
+      [10, 0, "/usr/bin/dockerd"],
+      [20, 1000, "/usr/bin/zsh"],
+      [21, 1000, "/usr/local/bin/rootlesskit"],
+      [22, 1000, "/usr/bin/dockerd"],
+      [23, 1000, "/usr/bin/containerd-shim-runc-v2"],
+      [24, 1000, "/usr/bin/node"],
+      [30, 1001, "/usr/bin/sleep"],
+      [31, 100000, "/usr/sbin/nginx"],
+    ]
+    for (const [pid, uid, exe] of procs) {
+      fs.mkdirSync(`${d}/proc/${pid}`)
+      fs.writeFileSync(`${d}/proc/${pid}/status`, `Name:\tx\nUid:\t${uid}\t${uid}\t${uid}\t${uid}\n`)
+      fs.symlinkSync(exe, `${d}/proc/${pid}/exe`)
+    }
+    const block = lines(tools().addon.reset ?? "", "# every process of a user a lesson added", "for ns in ")
+    fs.writeFileSync(`${d}/kills`, `kill() { shift; echo "$@" >>"${d}/killed"; }\n${block}\n`)
+    const script = moved(`${d}/kills`, d, ["/proc/"])
+    const r = Bun.spawnSync(["/bin/sh", script], { env: { PATH: "/usr/bin:/bin" }, stderr: "pipe" })
+    expect(r.stderr.toString()).toBe("")
+    expect(
+      read(`${d}/killed`)
+        .split("\n")
+        .filter(Boolean)
+        .map(Number)
+        .sort((a, b) => a - b),
+    ).toEqual([21, 22, 23, 30, 31])
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true })
+  }
 })
