@@ -1,8 +1,8 @@
 # the plugin from "Authorization plugins": the server, and the first policy when there is none
-mkdir -p /root/lab/authz
-cat > /root/lab/authz/plugin.py <<'PLUGIN'
+mkdir -p /home/learner/lab/authz
+cat > /home/learner/lab/authz/plugin.py <<'PLUGIN'
 @include plugin.py
 PLUGIN
-[ -f /root/lab/authz/policy.py ] || cat > /root/lab/authz/policy.py <<'POLICY'
+[ -f /home/learner/lab/authz/policy.py ] || cat > /home/learner/lab/authz/policy.py <<'POLICY'
 @include policy.py
 POLICY

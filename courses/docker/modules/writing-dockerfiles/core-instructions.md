@@ -551,7 +551,7 @@ app.tar.gz
 id: py-web
 title: A small web image
 goal: |
-  In `/root/lab/m04/pyweb`, write a Dockerfile and build it as `py-web:1.0`:
+  In `~/lab/m04/pyweb`, write a Dockerfile and build it as `py-web:1.0`:
 
   - start from `python:3.12-alpine`, working directory `/srv`
   - at build time, create `index.html` containing `served by python`
@@ -575,7 +575,7 @@ checks:
     expect: served by python
     within: 20
 solution: |
-  mkdir -p /root/lab/m04/pyweb && cd /root/lab/m04/pyweb
+  mkdir -p /home/learner/lab/m04/pyweb && cd /home/learner/lab/m04/pyweb
   cat > Dockerfile <<'EOF'
   FROM python:3.12-alpine
   WORKDIR /srv
@@ -587,7 +587,7 @@ solution: |
   EOF
   docker build -t py-web:1.0 .
   docker run -d --name py-web -p 8084:8000 py-web:1.0
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -597,7 +597,7 @@ prompt: |
   Write a Dockerfile, based on `alpine:3.22`, with a build argument `APP_VERSION` that defaults to `1.0`. The value must be available **in the running container** as the environment variable `APP_VERSION`, and the image's default command must print `version <value>`.
 
   The checker builds it twice: once without build arguments, once with `--build-arg APP_VERSION=2.5`.
-file: /root/lab/m04/version/Dockerfile
+file: /home/learner/lab/m04/version/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -608,10 +608,10 @@ lint:
     match: '^ENV APP_VERSION'
 checks:
   - name: Default build prints version 1.0
-    run: cd /root/lab/m04/version && docker build -q -t version-check:default . >/dev/null && docker run --rm version-check:default
+    run: cd /home/learner/lab/m04/version && docker build -q -t version-check:default . >/dev/null && docker run --rm version-check:default
     expect: version 1.0
   - name: --build-arg APP_VERSION=2.5 prints version 2.5
-    run: cd /root/lab/m04/version && docker build -q --build-arg APP_VERSION=2.5 -t version-check:2.5 . >/dev/null && docker run --rm version-check:2.5
+    run: cd /home/learner/lab/m04/version && docker build -q --build-arg APP_VERSION=2.5 -t version-check:2.5 . >/dev/null && docker run --rm version-check:2.5
     expect: version 2.5
   - name: APP_VERSION is in the container's environment
     run: docker run --rm version-check:2.5 printenv APP_VERSION
@@ -627,11 +627,11 @@ solution: |
 id: build-only-variable
 title: A variable for the build only
 goal: |
-  `/root/lab/m04/frontend/Dockerfile` sets `DEBIAN_FRONTEND=noninteractive` with `ENV`, so every container of the image has it. Change it so that the `RUN` step still sees the value and containers don't, and build it as **frontend:1**.
+  `~/lab/m04/frontend/Dockerfile` sets `DEBIAN_FRONTEND=noninteractive` with `ENV`, so every container of the image has it. Change it so that the `RUN` step still sees the value and containers don't, and build it as **frontend:1**.
 hints:
   - "`ARG` values exist only while the image builds."
 setup: |
-  mkdir -p /root/lab/m04/frontend && cd /root/lab/m04/frontend
+  mkdir -p /home/learner/lab/m04/frontend && cd /home/learner/lab/m04/frontend
   printf 'FROM alpine:3.22\nENV DEBIAN_FRONTEND=noninteractive\nRUN echo "frontend=$DEBIAN_FRONTEND" > /seen\nCMD ["cat", "/seen"]\n' > Dockerfile
   docker image rm frontend:1 >/dev/null 2>&1; true
 checks:
@@ -642,7 +642,7 @@ checks:
     run: docker run --rm frontend:1 sh -c 'echo "[${DEBIAN_FRONTEND-unset}]"'
     expect: "[unset]"
 solution: |
-  cd /root/lab/m04/frontend
+  cd /home/learner/lab/m04/frontend
   printf 'FROM alpine:3.22\nARG DEBIAN_FRONTEND=noninteractive\nRUN echo "frontend=$DEBIAN_FRONTEND" > /seen\nCMD ["cat", "/seen"]\n' > Dockerfile
   docker build -t frontend:1 .
 ```

@@ -174,7 +174,7 @@ seeing once. Neither message mentions Compose, a service, or the rule it broke:
 
 ```console runnable
 $ docker compose config
-failed to parse /root/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L3.C5: map merge requires map or sequence of maps as the value
+failed to parse /home/learner/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L3.C5: map merge requires map or sequence of maps as the value
 ```
 
 That is `<<: *ports` where `ports` anchors a list. "map merge requires map or sequence of maps" is
@@ -183,7 +183,7 @@ maps" half is a feature rather than a consolation. A scalar fails the same way:
 
 ```console runnable
 $ docker compose config
-failed to parse /root/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L1.C12: map merge requires map or sequence of maps as the value
+failed to parse /home/learner/lab/cid/frag/compose.yaml: yaml: construct errors: line 1: go-yaml load error in constructor at L1.C12: map merge requires map or sequence of maps as the value
 ```
 
 That one is `<<: *restart` where `restart` anchors the string `unless-stopped`. The same anchor
@@ -271,9 +271,9 @@ value. Drop it and the identical key is rejected by validation:
 
 ```console runnable
 $ docker compose config
-validating /root/lab/cid/frag/compose.yaml: services.web additional properties 'my-tool' not allowed
+validating /home/learner/lab/cid/frag/compose.yaml: services.web additional properties 'my-tool' not allowed
 $ docker compose config   # the same key at the top level
-validating /root/lab/cid/frag/compose.yaml:  additional properties 'my-top' not allowed
+validating /home/learner/lab/cid/frag/compose.yaml:  additional properties 'my-top' not allowed
 ```
 
 Both are validation errors rather than parser ones, so they name the path: `services.web` for the
@@ -297,14 +297,14 @@ placeholder: docker compose …
 id: dry-stack
 title: One definition of the defaults
 goal: |
-  `/root/lab/cid/dry/compose.yaml` repeats the same `logging`, `restart` and `environment` in three services. Rewrite it so the shared values are defined once, in `x-` extension fields with anchors, and merged into each service. The model Compose runs must not change: the checker compares `docker compose config` before and after. Start the project.
+  `~/lab/cid/dry/compose.yaml` repeats the same `logging`, `restart` and `environment` in three services. Rewrite it so the shared values are defined once, in `x-` extension fields with anchors, and merged into each service. The model Compose runs must not change: the checker compares `docker compose config` before and after. Start the project.
 hints:
   - "Put the shared logging mapping under `x-logging: &logging` and use `logging: *logging`."
   - "For environment, merge the shared part with `<<: *env` and keep each service's own `ROLE`."
   - "`restart: unless-stopped` is a scalar; an anchor on it works too, but a fragment holding it and the logging is neater."
 setup: |
   docker compose -p dry down >/dev/null 2>&1
-  rm -rf /root/lab/cid/dry && mkdir -p /root/lab/cid/dry && cd /root/lab/cid/dry
+  rm -rf /home/learner/lab/cid/dry && mkdir -p /home/learner/lab/cid/dry && cd /home/learner/lab/cid/dry
   cat > compose.yaml <<'EOF'
   name: dry
   services:
@@ -347,20 +347,20 @@ setup: |
         LOG_FORMAT: json
         ROLE: worker
   EOF
-  docker compose config --format json | jq -S .services > /root/lab/cid/.dry-before.json
+  docker compose config --format json | jq -S .services > /home/learner/lab/cid/.dry-before.json
 checks:
   - name: The file uses x- fields, anchors and merges
     run: |-
-      cd /root/lab/cid/dry && grep -Eq '^x-[a-z-]+: *&' compose.yaml && grep -q '<<: \*' compose.yaml && [ "$(grep -c 'max-size' compose.yaml)" -eq 1 ] && echo dry
+      cd /home/learner/lab/cid/dry && grep -Eq '^x-[a-z-]+: *&' compose.yaml && grep -q '<<: \*' compose.yaml && [ "$(grep -c 'max-size' compose.yaml)" -eq 1 ] && echo dry
     expect: dry
   - name: The model is the same as before
-    run: cd /root/lab/cid/dry && docker compose config --format json | jq -S .services | cmp -s - /root/lab/cid/.dry-before.json && echo same
+    run: cd /home/learner/lab/cid/dry && docker compose config --format json | jq -S .services | cmp -s - /home/learner/lab/cid/.dry-before.json && echo same
     expect: same
   - name: All three services run with the shared logging
     run: for s in web api worker; do docker inspect dry-$s-1 -f '{{.HostConfig.LogConfig.Config}} {{.HostConfig.RestartPolicy.Name}}'; done | sort -u
     expect: map[max-file:3 max-size:10m] unless-stopped
 solution: |
-  cd /root/lab/cid/dry
+  cd /home/learner/lab/cid/dry
   cat > compose.yaml <<'EOF'
   name: dry
   x-defaults: &defaults
@@ -396,7 +396,7 @@ solution: |
         ROLE: worker
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes

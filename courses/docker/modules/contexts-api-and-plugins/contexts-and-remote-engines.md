@@ -30,13 +30,13 @@ The client only needs an address to talk to. `-H`, or the `DOCKER_HOST` variable
 | Address | Reaches |
 | --- | --- |
 | `unix:///var/run/docker.sock` | the local socket, the default |
-| `ssh://root@node2` | node2's socket, through SSH |
+| `ssh://node2` | node2's socket, through SSH |
 | `tcp://node2:2376` | a daemon listening on TCP, which must use TLS, as the next lesson shows |
 
 ```console runnable
 $ docker -H ssh://node2 info -f '{{.Name}}'
 node2
-$ DOCKER_HOST=ssh://root@node2 docker ps --format '{{.Names}}'
+$ DOCKER_HOST=ssh://node2 docker ps --format '{{.Names}}'
 on-node2
 ```
 
@@ -65,13 +65,13 @@ About 80ms a command on a connection to a container on the same machine. Across 
 Typing `-H ssh://…` every time gets old, and a TLS endpoint needs three certificate paths too. A **context** saves an endpoint under a name:
 
 ```console runnable
-$ docker context create node2 --description "the second node" --docker host=ssh://root@node2
+$ docker context create node2 --description "the second node" --docker host=ssh://node2
 node2
 Successfully created context "node2"
 $ docker context ls
 NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
 default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
-node2       the second node                           ssh://root@node2
+node2       the second node                           ssh://node2
 $ docker --context node2 ps --format '{{.Names}}'
 on-node2
 $ docker context use node2
@@ -95,9 +95,9 @@ Contexts live in `~/.docker/contexts/meta/<sha256 of the name>/meta.json`, and t
 
 ```console runnable
 $ docker context inspect node2 | jq -c '.[0] | {Name, Metadata, Endpoints, TLSMaterial: (.TLSMaterial|keys), Storage}'
-{"Name":"node2","Metadata":{"Description":"the second node"},"Endpoints":{"docker":{"Host":"ssh://root@node2","SkipTLSVerify":false}},"TLSMaterial":[],"Storage":{"MetadataPath":"/root/.docker/contexts/meta/15b18a72…","TLSPath":"/root/.docker/contexts/tls/15b18a72…"}}
+{"Name":"node2","Metadata":{"Description":"the second node"},"Endpoints":{"docker":{"Host":"ssh://node2","SkipTLSVerify":false}},"TLSMaterial":[],"Storage":{"MetadataPath":"/home/learner/.docker/contexts/meta/15b18a72…","TLSPath":"/home/learner/.docker/contexts/tls/15b18a72…"}}
 $ cat $(docker context inspect node2 -f '{{.Storage.MetadataPath}}')/meta.json
-{"Name":"node2","Metadata":{"Description":"the second node"},"Endpoints":{"docker":{"Host":"ssh://root@node2","SkipTLSVerify":false}}}
+{"Name":"node2","Metadata":{"Description":"the second node"},"Endpoints":{"docker":{"Host":"ssh://node2","SkipTLSVerify":false}}}
 ```
 
 An `ssh://` context is that one line of JSON - no secret in it, because the secret is your SSH key, which stays where it is. `TLSMaterial` is empty, and the `TLSPath` directory is not created until something puts certificates there. That is why the next section's TLS export is a different matter entirely.
@@ -120,8 +120,8 @@ $ docker context create node2b --from node2 --description "a copy"
 node2b
 $ docker context ls --format '{{.Name}}	{{.Description}}	{{.DockerEndpoint}}'
 default  Current DOCKER_HOST based configuration  unix:///var/run/docker.sock
-node2    node two, over ssh                       ssh://root@node2
-node2b   a copy                                   ssh://root@node2
+node2    node two, over ssh                       ssh://node2
+node2b   a copy                                   ssh://node2
 ```
 
 "TLS files included" is the row worth proving, because it decides whether an exported context is
@@ -129,9 +129,9 @@ something you can email or something you have to treat as a secret. Exporting a 
 context of the kind the socket lesson builds later in this module:
 
 ```sh runnable
-docker context export node2-tls /root/lab/tls/ctx.tar
-tar -tvf /root/lab/tls/ctx.tar | awk '{print "   " $1, $3, $NF}'
-docker context import node2-copy /root/lab/tls/ctx.tar
+docker context export node2-tls /home/learner/lab/tls/ctx.tar
+tar -tvf /home/learner/lab/tls/ctx.tar | awk '{print "   " $1, $3, $NF}'
+docker context import node2-copy /home/learner/lab/tls/ctx.tar
 docker context inspect node2-copy -f '{{.Endpoints.docker.Host}}'
 docker --context node2-copy info -f '{{.Name}}'
 docker context inspect node2-copy -f '{{.Storage.TLSPath}}'
@@ -147,7 +147,7 @@ docker context inspect node2-copy -f '{{.Storage.TLSPath}}'
 Successfully imported context "node2-copy"
 tcp://node2:2376
 node2
-/root/.docker/contexts/tls/477ec386bc27f0bac09e9319acdc4d8fe661423b522dc7f6d3798c09f3e5555f
+/home/learner/.docker/contexts/tls/477ec386bc27f0bac09e9319acdc4d8fe661423b522dc7f6d3798c09f3e5555f
 ```
 
 The archive is `meta.json` plus a `tls/docker/` directory, and the third file in it is
@@ -188,7 +188,7 @@ $ DOCKER_HOST=unix:///var/run/docker.sock DOCKER_CONTEXT=node2 docker info -f '{
 node1
 $ DOCKER_HOST=unix:///var/run/docker.sock DOCKER_CONTEXT=node2 docker --context node2 info -f '{{.Name}}'
 node2
-$ DOCKER_HOST=unix:///var/run/docker.sock docker -H ssh://root@node2 info -f '{{.Name}}'
+$ DOCKER_HOST=unix:///var/run/docker.sock docker -H ssh://node2 info -f '{{.Name}}'
 node2
 ```
 
@@ -197,7 +197,7 @@ Three different engines from the same command, decided entirely by what was set.
 `--context` and `-H` are the two that cannot be combined, and the client refuses rather than choosing:
 
 ```console runnable
-$ docker --context node2 -H ssh://root@node2 ps
+$ docker --context node2 -H ssh://node2 ps
 conflicting options: cannot specify both --host and --context
 ```
 
@@ -213,7 +213,7 @@ With `DOCKER_HOST` set it prints `default`, not `staging` - the context is not b
 
 ```console runnable
 $ DOCKER_CONTEXT=nosuch docker info
-Failed to initialize: unable to resolve docker endpoint: context "nosuch": context not found: open /root/.docker/contexts/meta/9e62f93e…/meta.json: no such file or directory
+Failed to initialize: unable to resolve docker endpoint: context "nosuch": context not found: open /home/learner/.docker/contexts/meta/9e62f93e…/meta.json: no such file or directory
 ```
 
 `DOCKER_HOST` beats the current context, and the client says so when you switch:
@@ -261,14 +261,14 @@ from-node1.txt
 $ docker --context node2 compose up -d
  Container ctxdemo-web-1 Started
 $ docker --context node2 compose logs web        # the container ran `ls /data`
-$ ssh node2 ls -a /root/lab/ctx/proj/data
+$ ssh node2 ls -a /home/learner/lab/ctx/proj/data
 .  ..
 $ ssh node2 docker ps --format '{{.Names}}'
 ctxdemo-web-1
 $ docker ps --format '{{.Names}}'
 ```
 
-The container's `ls /data` printed nothing, because node2's daemon created `/root/lab/ctx/proj/data` as an empty directory at that same path on node2 and mounted that. The compose file was read on node1; the path in it was resolved on node1 into an absolute path, and then used on node2. Nothing failed, nothing warned, and the file the service was supposed to read is still sitting on the other machine.
+The container's `ls /data` printed nothing, because node2's daemon created `~/lab/ctx/proj/data` as an empty directory at that same path on node2 and mounted that. The compose file was read on node1; the path in it was resolved on node1 into an absolute path, and then used on node2. Nothing failed, nothing warned, and the file the service was supposed to read is still sitting on the other machine.
 
 Relative paths are the trap because they look local. A named volume, or a path you have deliberately created on the remote host, is what works.
 
@@ -288,7 +288,7 @@ title: A context for node2
 goal: |
   From node1, create a context named **node2** that reaches node2's engine over SSH, and use it to run **remote-web** (nginx:alpine, detached) on node2. Leave node1's current context as `default`.
 hints:
-  - "`docker context create node2 --docker host=ssh://root@node2`"
+  - "`docker context create node2 --docker host=ssh://node2`"
   - "`docker --context node2 run …` uses a context for one command without switching."
 setup: |
   docker context use default >/dev/null 2>&1
@@ -299,7 +299,7 @@ setup: |
 checks:
   - name: Context node2 reaches node2 over SSH
     run: docker context inspect node2 -f '{{.Endpoints.docker.Host}}' && docker --context node2 info -f '{{.Name}}'
-    match: 'ssh://(root@)?node2\s+node2'
+    match: 'ssh://(learner@)?node2\s+node2'
   - name: remote-web runs on node2
     node: 2
     run: docker inspect -f '{{.Config.Image}} {{.State.Running}}' remote-web
@@ -311,7 +311,7 @@ checks:
     run: docker context show
     expect: default
 solution: |
-  docker context create node2 --docker host=ssh://root@node2
+  docker context create node2 --docker host=ssh://node2
   docker --context node2 run -d --name remote-web nginx:alpine
 ```
 
@@ -319,13 +319,13 @@ solution: |
 id: remote-compose
 title: Deploy to node2 from node1
 goal: |
-  `/root/lab/remote/compose.yaml` on node1 describes a small web project, **shop**, publishing port 8082. Run it on node2, without copying the file there, so that `curl node2:8082` from node1 answers. Nothing of it may run on node1.
+  `~/lab/remote/compose.yaml` on node1 describes a small web project, **shop**, publishing port 8082. Run it on node2, without copying the file there, so that `curl node2:8082` from node1 answers. Nothing of it may run on node1.
 hints:
   - "The context from the previous task, or `-H ssh://node2`, works for `docker compose` too."
   - "`-p shop` or `name: shop` sets the project name; the file already has it."
 setup: |
-  mkdir -p /root/lab/remote
-  cat > /root/lab/remote/compose.yaml <<'EOF'
+  mkdir -p /home/learner/lab/remote
+  cat > /home/learner/lab/remote/compose.yaml <<'EOF'
   name: shop
   services:
     web:
@@ -333,13 +333,13 @@ setup: |
       ports:
         - "8082:80"
   EOF
-  docker compose -f /root/lab/remote/compose.yaml down >/dev/null 2>&1
+  docker compose -f /home/learner/lab/remote/compose.yaml down >/dev/null 2>&1
   ssh node2 'docker ps -aq -f label=com.docker.compose.project=shop | xargs -r docker rm -f' >/dev/null 2>&1
-  ssh node2 rm -rf /root/lab/remote
+  ssh node2 rm -rf /home/learner/lab/remote
   true
 checks:
   - name: compose reads the file as project shop
-    run: docker compose -f /root/lab/remote/compose.yaml config --format json 2>&1 | jq -r '.name' 2>&1
+    run: docker compose -f /home/learner/lab/remote/compose.yaml config --format json 2>&1 | jq -r '.name' 2>&1
     expect: shop
   - name: shop's web runs on node2
     node: 2
@@ -368,16 +368,16 @@ checks:
       curl -s --max-time 3 node2:8082 2>&1 | grep -o '<title>.*</title>' && exit 0
       curl -s -o /dev/null -w 'curl said %{http_code} after %{time_total}s\n' --max-time 3 node2:8082 2>&1
       echo "--- what the solution's own up -d printed:"
-      cat /root/lab/remote/up.log 2>&1 || echo "(no up.log: the solution line never ran)"
+      cat /home/learner/lab/remote/up.log 2>&1 || echo "(no up.log: the solution line never ran)"
     expect: <title>Welcome to nginx!</title>
     within: 10
   - name: Nothing of shop runs on node1, and node2 has no copy of the file
-    run: docker ps -aq -f label=com.docker.compose.project=shop | wc -l; ssh node2 ls /root/lab/remote/compose.yaml 2>&1 | grep -c 'No such file'
+    run: docker ps -aq -f label=com.docker.compose.project=shop | wc -l; ssh node2 ls /home/learner/lab/remote/compose.yaml 2>&1 | grep -c 'No such file'
     expect: |-
       0
       1
 solution: |
-  docker -H ssh://root@node2 compose -f /root/lab/remote/compose.yaml up -d > /root/lab/remote/up.log 2>&1; echo "up exit=$?" >> /root/lab/remote/up.log
+  docker -H ssh://node2 compose -f /home/learner/lab/remote/compose.yaml up -d > /home/learner/lab/remote/up.log 2>&1; echo "up exit=$?" >> /home/learner/lab/remote/up.log
 ```
 
 ```mistakes Common mistakes

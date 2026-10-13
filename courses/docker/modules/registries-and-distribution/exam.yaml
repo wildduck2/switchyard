@@ -548,7 +548,7 @@ questions:
     explain: "Digests identify content; a matching digest is the same manifest, and so the same config and layers."
 
 practical:
-  intro: Starting resets the sandbox. Work on node1; node2 is reachable over SSH as root. Check each task before you prepare the next.
+  intro: Starting resets the sandbox. Work on node1; node2 is reachable over SSH as you, the learner. Check each task before you prepare the next.
   tasks:
     - id: p-maintenance
       title: A registry in maintenance
@@ -579,57 +579,57 @@ practical:
     - id: p-reader
       title: A read-only login for node2
       goal: |
-        **secure** runs on node1, port 5443, with TLS from the lab CA (`/root/lab/reg/tls/ca.crt`) and the users of `/root/lab/reg/auth/htpasswd`. It holds `team/base:1`. Add the user **reader** with the password **read-only-19**, without recreating secure, and pull `node1:5443/team/base:1` on **node2** logged in as reader. node2's daemon must trust the CA for that registry only.
+        **secure** runs on node1, port 5443, with TLS from the lab CA (`~/lab/reg/tls/ca.crt`) and the users of `~/lab/reg/auth/htpasswd`. It holds `team/base:1`. Add the user **reader** with the password **read-only-19**, without recreating secure, and pull `node1:5443/team/base:1` on **node2** logged in as reader. node2's daemon must trust the CA for that registry only.
       setup: |
         @include shared/secure.sh
-        htpasswd -D /root/lab/reg/auth/htpasswd reader >/dev/null 2>&1
+        htpasswd -D /home/learner/lab/reg/auth/htpasswd reader >/dev/null 2>&1
         skopeo copy -q --src-tls-verify=false --dest-tls-verify=false --dest-creds ci:ship-it-19 docker://mirror:5000/library/alpine:3.22 docker://node1:5443/team/base:1
-        docker inspect -f '{{.Id}}' secure > /root/lab/reg/.secure-id
-        ssh node2 'rm -rf /etc/docker/certs.d/node1:5443; docker logout node1:5443; docker rmi -f node1:5443/team/base:1' >/dev/null 2>&1
+        docker inspect -f '{{.Id}}' secure > /home/learner/lab/reg/.secure-id
+        ssh node2 'sudo rm -rf /etc/docker/certs.d/node1:5443; docker logout node1:5443; docker rmi -f node1:5443/team/base:1' >/dev/null 2>&1
       checks:
         - name: reader's password is read-only-19, and secure was not recreated
-          run: htpasswd -vb /root/lab/reg/auth/htpasswd reader read-only-19 2>&1; [ "$(docker inspect -f '{{.Id}}' secure)" = "$(cat /root/lab/reg/.secure-id)" ] && echo same
+          run: htpasswd -vb /home/learner/lab/reg/auth/htpasswd reader read-only-19 2>&1; [ "$(docker inspect -f '{{.Id}}' secure)" = "$(cat /home/learner/lab/reg/.secure-id)" ] && echo same
           expect: |-
             Password for user reader correct.
             same
         - name: node2 trusts the lab CA for node1:5443
           node: 2
-          run: ssh node1 cat /root/lab/reg/tls/ca.crt | cmp -s - /etc/docker/certs.d/node1:5443/ca.crt && echo trusted; jq -r '."insecure-registries" // [] | map(select(. == "node1:5443")) | length' /etc/docker/daemon.json
+          run: ssh node1 cat /home/learner/lab/reg/tls/ca.crt | cmp -s - /etc/docker/certs.d/node1:5443/ca.crt && echo trusted; jq -r '."insecure-registries" // [] | map(select(. == "node1:5443")) | length' /etc/docker/daemon.json
           expect: |-
             trusted
             0
         - name: node2 is logged in as reader and has the image
           node: 2
           run: |-
-            jq -r '.auths["node1:5443"].auth' /root/.docker/config.json | base64 -d | cut -d: -f1
+            jq -r '.auths["node1:5443"].auth' /home/learner/.docker/config.json | base64 -d | cut -d: -f1
             docker image inspect -f '{{index .RepoTags 0}}' node1:5443/team/base:1
           expect: |-
             reader
             node1:5443/team/base:1
       solution: |
-        htpasswd -Bb /root/lab/reg/auth/htpasswd reader read-only-19
-        ssh node2 'mkdir -p /etc/docker/certs.d/node1:5443 && scp node1:/root/lab/reg/tls/ca.crt /etc/docker/certs.d/node1:5443/ca.crt && echo read-only-19 | docker login node1:5443 -u reader --password-stdin && docker pull node1:5443/team/base:1'
+        htpasswd -Bb /home/learner/lab/reg/auth/htpasswd reader read-only-19
+        ssh node2 'sudo mkdir -p /etc/docker/certs.d/node1:5443 && scp node1:/home/learner/lab/reg/tls/ca.crt /tmp/ca.crt && sudo cp /tmp/ca.crt /etc/docker/certs.d/node1:5443/ca.crt && echo read-only-19 | docker login node1:5443 -u reader --password-stdin && docker pull node1:5443/team/base:1'
 
     - id: p-prune
       title: Clean up the pull-request builds
       goal: |
         The registry **registry** on port 5000 holds `team/web:1`, `team/web:2`, `team/web:pr-7` and `team/web:pr-8`, each built with BuildKit, with attestations. Delete every **pr-** image and reclaim its space: their large layers must be gone from the volume **registry-data**. `team/web:1` and `team/web:2` must still pull, and the registry must be running and accepting pushes at the end.
       setup: |
-        mkdir -p /root/lab/reg/exam
+        mkdir -p /home/learner/lab/reg/exam
         docker rm -f registry >/dev/null 2>&1
         docker volume rm registry-data >/dev/null 2>&1
         docker run -d --name registry -p 5000:5000 -v registry-data:/var/lib/registry -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null
         docker pull -q alpine:3.22 >/dev/null
         for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
-        cd /root/lab/reg/exam
-        : > /root/lab/reg/exam/.pr-layers
+        cd /home/learner/lab/reg/exam
+        : > /home/learner/lab/reg/exam/.pr-layers
         for t in 1 2 pr-7 pr-8; do
           case $t in
             pr-*) printf 'FROM alpine:3.22\nRUN head -c 6000000 /dev/urandom > /%s\n' $t > Dockerfile ;;
             *) printf 'FROM alpine:3.22\nRUN echo %s > /version\n' $t > Dockerfile ;;
           esac
           docker build -q -t localhost:5000/team/web:$t . >/dev/null && docker push -q localhost:5000/team/web:$t >/dev/null
-          case $t in pr-*) crane manifest --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/web:$t | jq -r '.layers[-1].digest' >> /root/lab/reg/exam/.pr-layers ;; esac
+          case $t in pr-*) crane manifest --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/web:$t | jq -r '.layers[-1].digest' >> /home/learner/lab/reg/exam/.pr-layers ;; esac
           docker rmi localhost:5000/team/web:$t >/dev/null
         done
         rm -f Dockerfile
@@ -639,7 +639,7 @@ practical:
           expect: '{"name":"team/web","tags":["1","2"]}'
           within: 6
         - name: The pr- layers are gone from the volume
-          run: for d in $(cat /root/lab/reg/exam/.pr-layers); do h=${d#sha256:}; docker run --rm -v registry-data:/r alpine:3.22 test -e /r/docker/registry/v2/blobs/sha256/$(echo $h | cut -c1-2)/$h/data && echo "$d is still there"; done; echo checked
+          run: for d in $(cat /home/learner/lab/reg/exam/.pr-layers); do h=${d#sha256:}; docker run --rm -v registry-data:/r alpine:3.22 test -e /r/docker/registry/v2/blobs/sha256/$(echo $h | cut -c1-2)/$h/data && echo "$d is still there"; done; echo checked
           expect: checked
         - name: 1 and 2 still pull, layers included
           run: for t in 1 2; do rm -f /tmp/.web.tar && crane pull --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/web:$t /tmp/.web.tar && echo "$t pulled"; done
@@ -661,17 +661,17 @@ practical:
     - id: p-carry
       title: An image and its SBOM, as a file
       goal: |
-        The registry on node1's port 5000 has `team/api:1`, with an SBOM of type **application/spdx+json** attached. node2 plays an isolated site: its registry **inside** runs on node2's port 5000. Put `team/api:1` into inside with the **same digest** and its **SBOM**, by carrying a file: leave it on node2 as `/root/lab/reg/exam/carry.tar`, an OCI layout packed at its top level.
+        The registry on node1's port 5000 has `team/api:1`, with an SBOM of type **application/spdx+json** attached. node2 plays an isolated site: its registry **inside** runs on node2's port 5000. Put `team/api:1` into inside with the **same digest** and its **SBOM**, by carrying a file: leave it on node2 as `~/lab/reg/exam/carry.tar`, an OCI layout packed at its top level.
       setup: |
-        mkdir -p /root/lab/reg/exam
+        mkdir -p /home/learner/lab/reg/exam
         docker rm -f registry >/dev/null 2>&1
         docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker pull -q alpine:3.22 >/dev/null
         for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
         docker tag alpine:3.22 localhost:5000/team/api:1 && docker push -q localhost:5000/team/api:1 >/dev/null
-        printf '{"spdxVersion":"SPDX-2.3","name":"team/api"}\n' > /root/lab/reg/exam/sbom.spdx.json
-        (cd /root/lab/reg/exam && oras attach --plain-http localhost:5000/team/api:1 --artifact-type application/spdx+json sbom.spdx.json >/dev/null)
-        ssh node2 'docker rm -f inside; docker run -d --name inside -p 5000:5000 registry:3; rm -rf /root/lab/reg/exam; mkdir -p /root/lab/reg/exam' >/dev/null 2>&1
+        printf '{"spdxVersion":"SPDX-2.3","name":"team/api"}\n' > /home/learner/lab/reg/exam/sbom.spdx.json
+        (cd /home/learner/lab/reg/exam && oras attach --plain-http localhost:5000/team/api:1 --artifact-type application/spdx+json sbom.spdx.json >/dev/null)
+        ssh node2 'docker rm -f inside; docker run -d --name inside -p 5000:5000 registry:3; rm -rf /home/learner/lab/reg/exam; mkdir -p /home/learner/lab/reg/exam' >/dev/null 2>&1
       checks:
         - name: inside has team/api:1 with node1's digest
           node: 2
@@ -684,13 +684,13 @@ practical:
           expect: application/spdx+json
         - name: carry.tar is an OCI layout, at its top level
           node: 2
-          run: tar -tf /root/lab/reg/exam/carry.tar | sed 's|^\./||' | grep -x -e oci-layout -e index.json | sort
+          run: tar -tf /home/learner/lab/reg/exam/carry.tar | sed 's|^\./||' | grep -x -e oci-layout -e index.json | sort
           expect: |-
             index.json
             oci-layout
       solution: |
-        rm -rf /root/lab/reg/exam/layout
-        oras cp -r --from-plain-http localhost:5000/team/api:1 --to-oci-layout /root/lab/reg/exam/layout:api-1
-        tar -C /root/lab/reg/exam/layout -cf /root/lab/reg/exam/carry.tar .
-        scp /root/lab/reg/exam/carry.tar node2:/root/lab/reg/exam/carry.tar
-        ssh node2 'mkdir -p /root/lab/reg/exam/layout && tar -C /root/lab/reg/exam/layout -xf /root/lab/reg/exam/carry.tar && oras cp -r --from-oci-layout /root/lab/reg/exam/layout:api-1 --to-plain-http localhost:5000/team/api:1'
+        rm -rf /home/learner/lab/reg/exam/layout
+        oras cp -r --from-plain-http localhost:5000/team/api:1 --to-oci-layout /home/learner/lab/reg/exam/layout:api-1
+        tar -C /home/learner/lab/reg/exam/layout -cf /home/learner/lab/reg/exam/carry.tar .
+        scp /home/learner/lab/reg/exam/carry.tar node2:/home/learner/lab/reg/exam/carry.tar
+        ssh node2 'mkdir -p /home/learner/lab/reg/exam/layout && tar -C /home/learner/lab/reg/exam/layout -xf /home/learner/lab/reg/exam/carry.tar && oras cp -r --from-oci-layout /home/learner/lab/reg/exam/layout:api-1 --to-plain-http localhost:5000/team/api:1'

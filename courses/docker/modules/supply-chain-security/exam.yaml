@@ -856,24 +856,24 @@ questions:
     pattern: '^crane digest (docker\.io/(library/)?)?postgres:17\.6$'
 
 practical:
-  intro: Starting resets the sandbox. Each task writes its files under /root/lab/exam, beside a registry on port 5000.
+  intro: Starting resets the sandbox. Each task writes its files under ~/lab/exam, beside a registry on port 5000.
   tasks:
     - id: p-release
       title: A release with its evidence
       goal: |
-        `/root/lab/exam/api` holds a Dockerfile that reads a token from the secret **token**. Build it and push it as **localhost:5000/team/api:3**:
+        `~/lab/exam/api` holds a Dockerfile that reads a token from the secret **token**. Build it and push it as **localhost:5000/team/api:3**:
 
         - with the build argument `VERSION` set to `3.0.0`
-        - with the token in `/root/lab/exam/token.txt` as the secret `token`
+        - with the token in `~/lab/exam/token.txt` as the secret `token`
         - with an SBOM, and with provenance that records the build arguments and names the builder **https://ci.example.com/runs/7**
 
         The token must appear nowhere in the provenance.
       setup: |
-        mkdir -p /root/lab/exam/api && cd /root/lab/exam/api
+        mkdir -p /home/learner/lab/exam/api && cd /home/learner/lab/exam/api
         docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker start registry >/dev/null
         printf 'FROM alpine:3.22\nARG VERSION=dev\nRUN --mount=type=secret,id=token,env=TOKEN test -n "$TOKEN" && echo "$VERSION" > /version\nCMD ["cat", "/version"]\n' > Dockerfile
-        printf 'exam-token-7731\n' > /root/lab/exam/token.txt
+        printf 'exam-token-7731\n' > /home/learner/lab/exam/token.txt
         for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
       checks:
         - name: team/api:3 runs, built with VERSION 3.0.0
@@ -891,21 +891,21 @@ practical:
           run: p=$(docker buildx imagetools inspect localhost:5000/team/api:3 --format '{{json .Provenance}}') && [ -n "$p" ] && echo "$p" | grep -c exam-token-7731
           expect: "0"
       solution: |
-        docker buildx build --secret id=token,src=/root/lab/exam/token.txt --build-arg VERSION=3.0.0 \
+        docker buildx build --secret id=token,src=/home/learner/lab/exam/token.txt --build-arg VERSION=3.0.0 \
           --sbom=true --provenance=mode=max,builder-id=https://ci.example.com/runs/7 \
-          -t localhost:5000/team/api:3 --push /root/lab/exam/api
+          -t localhost:5000/team/api:3 --push /home/learner/lab/exam/api
 
     - id: p-gate
       title: Through the vulnerability gate
       goal: |
-        **localhost:5000/team/web:1**, built from `/root/lab/exam/web`, fails the release gate, `trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`.
+        **localhost:5000/team/web:1**, built from `~/lab/exam/web`, fails the release gate, `trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`.
 
         - push **localhost:5000/team/web:2**, which passes that gate with nothing ignored, runs the same script, and is built on an Alpine release that its distribution still supports
-        - save Trivy's report of `localhost:5000/team/web:2` as SARIF, in `/root/lab/exam/web/web-2.sarif`
+        - save Trivy's report of `localhost:5000/team/web:2` as SARIF, in `~/lab/exam/web/web-2.sarif`
 
         The button downloads Trivy's database, which takes about a minute.
       setup: |
-        mkdir -p /root/lab/exam/web && cd /root/lab/exam/web
+        mkdir -p /home/learner/lab/exam/web && cd /home/learner/lab/exam/web
         docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker start registry >/dev/null
         printf 'FROM alpine:3.19.0\nCOPY web.sh /usr/local/bin/web\nCMD ["web"]\n' > Dockerfile
@@ -925,26 +925,26 @@ practical:
           run: docker run --rm localhost:5000/team/web:2
           expect: web is up
         - name: web-2.sarif is Trivy's SARIF report of team/web:2
-          run: jq -r '"\(.version) \(.runs[0].tool.driver.name) \(.runs[0].properties.imageName)"' /root/lab/exam/web/web-2.sarif
+          run: jq -r '"\(.version) \(.runs[0].tool.driver.name) \(.runs[0].properties.imageName)"' /home/learner/lab/exam/web/web-2.sarif
           expect: 2.1.0 Trivy localhost:5000/team/web:2
       solution: |
-        cd /root/lab/exam/web
+        cd /home/learner/lab/exam/web
         sed -i 's/^FROM alpine:3.19.0$/FROM alpine:3.22/' Dockerfile
         docker build -t localhost:5000/team/web:2 --push .
-        trivy image --scanners vuln -f sarif -o /root/lab/exam/web/web-2.sarif localhost:5000/team/web:2
-        cd /root
+        trivy image --scanners vuln -f sarif -o /home/learner/lab/exam/web/web-2.sarif localhost:5000/team/web:2
+        cd /home/learner
 
     - id: p-promote
       title: Promote a signed image
       goal: |
-        CI built **localhost:5000/ci/app:1** and signed it with its own key, annotated `stage=ci`, without a transparency log. `/root/lab/exam/sign` holds CI's public key, `ci.pub`, and `offline.json`, a signing configuration with no services.
+        CI built **localhost:5000/ci/app:1** and signed it with its own key, annotated `stage=ci`, without a transparency log. `~/lab/exam/sign` holds CI's public key, `ci.pub`, and `offline.json`, a signing configuration with no services.
 
         - promote the image to **localhost:5000/prod/app:1**, with the same digest and with CI's signature, which must verify there against `ci.pub`
         - make a key pair in that folder, `prod.key` and `prod.pub`, with `lab-pass` as the password, and sign the promoted image with it, annotated `stage=prod`, without a transparency log
 
         CI's image must not carry the prod signature.
       setup: |
-        mkdir -p /root/lab/exam/sign && cd /root/lab/exam/sign
+        mkdir -p /home/learner/lab/exam/sign && cd /home/learner/lab/exam/sign
         docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker start registry >/dev/null
         for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
@@ -961,30 +961,30 @@ practical:
           run: '[ "$(crane digest localhost:5000/prod/app:1 2>/dev/null)" = "$(crane digest localhost:5000/ci/app:1)" ] && echo same || echo different'
           expect: same
         - name: CI's signature verifies on prod/app:1
-          run: cosign verify --key /root/lab/exam/sign/ci.pub --insecure-ignore-tlog=true -a stage=ci localhost:5000/prod/app:1 >/dev/null 2>&1 && echo verified || echo refused
+          run: cosign verify --key /home/learner/lab/exam/sign/ci.pub --insecure-ignore-tlog=true -a stage=ci localhost:5000/prod/app:1 >/dev/null 2>&1 && echo verified || echo refused
           expect: verified
         - name: lab-pass opens prod.key, and prod.pub is its public key
-          run: COSIGN_PASSWORD=lab-pass cosign public-key --key /root/lab/exam/sign/prod.key 2>/dev/null | cmp -s - /root/lab/exam/sign/prod.pub && echo "a pair" || echo "not a pair"
+          run: COSIGN_PASSWORD=lab-pass cosign public-key --key /home/learner/lab/exam/sign/prod.key 2>/dev/null | cmp -s - /home/learner/lab/exam/sign/prod.pub && echo "a pair" || echo "not a pair"
           expect: a pair
         - name: The prod signature verifies, annotated stage=prod
-          run: cosign verify --key /root/lab/exam/sign/prod.pub --insecure-ignore-tlog=true -a stage=prod localhost:5000/prod/app:1 >/dev/null 2>&1 && echo verified || echo refused
+          run: cosign verify --key /home/learner/lab/exam/sign/prod.pub --insecure-ignore-tlog=true -a stage=prod localhost:5000/prod/app:1 >/dev/null 2>&1 && echo verified || echo refused
           expect: verified
         - name: ci/app:1 does not carry the prod signature
-          run: '[ -f /root/lab/exam/sign/prod.pub ] || { echo "no prod.pub"; exit 0; }; cosign verify --key /root/lab/exam/sign/prod.pub --insecure-ignore-tlog=true localhost:5000/ci/app:1 >/dev/null 2>&1 && echo "signed for prod" || echo "ci only"'
+          run: '[ -f /home/learner/lab/exam/sign/prod.pub ] || { echo "no prod.pub"; exit 0; }; cosign verify --key /home/learner/lab/exam/sign/prod.pub --insecure-ignore-tlog=true localhost:5000/ci/app:1 >/dev/null 2>&1 && echo "signed for prod" || echo "ci only"'
           expect: ci only
       solution: |
-        cd /root/lab/exam/sign
+        cd /home/learner/lab/exam/sign
         oras cp -r --from-plain-http --to-plain-http localhost:5000/ci/app:1 localhost:5000/prod/app:1
         export COSIGN_PASSWORD=lab-pass
         cosign generate-key-pair --output-key-prefix prod
         digest=$(crane digest localhost:5000/prod/app:1)
         cosign sign --yes --key prod.key --signing-config offline.json -a stage=prod localhost:5000/prod/app@$digest
-        cd /root
+        cd /home/learner
 
     - id: p-policy
       title: A release policy the repository cannot weaken
       goal: |
-        The release pipeline builds `/root/lab/exam/release` with `docker buildx build --policy reset=true,filename=.policy/release.rego -t lab/app:release .`, and the repository's own `Dockerfile.rego` allows everything.
+        The release pipeline builds `~/lab/exam/release` with `docker buildx build --policy reset=true,filename=.policy/release.rego -t lab/app:release .`, and the repository's own `Dockerfile.rego` allows everything.
 
         Write `.policy/release.rego` in that folder, so that it allows:
 
@@ -993,7 +993,7 @@ practical:
 
         and refuses every other image with a message that names its reference. Then pin every image the Dockerfile names to the digest of the index its tag points to now, keeping each tag, so that the release build succeeds.
       setup: |
-        mkdir -p /root/lab/exam/release && cd /root/lab/exam/release
+        mkdir -p /home/learner/lab/exam/release && cd /home/learner/lab/exam/release
         rm -rf .policy
         cat > Dockerfile <<'EOF'
         # syntax=docker/dockerfile:1
@@ -1011,26 +1011,26 @@ practical:
         EOF
       checks:
         - name: The release build succeeds, and the image runs
-          run: 'cd /root/lab/exam/release && docker buildx build -q --policy reset=true,filename=.policy/release.rego -t lab/app:release . >/dev/null 2>&1 && docker run --rm lab/app:release || echo "build refused"'
+          run: 'cd /home/learner/lab/exam/release && docker buildx build -q --policy reset=true,filename=.policy/release.rego -t lab/app:release . >/dev/null 2>&1 && docker run --rm lab/app:release || echo "build refused"'
           expect: release
         - name: The Dockerfile's three images carry their tags and today's digests
-          run: 'cd /root/lab/exam/release && n=0; bad=""; for ref in $(grep -oE ''(docker/dockerfile:1|alpine:3\.22|busybox:1\.37-musl)@sha256:[0-9a-f]{64}'' Dockerfile); do n=$((n+1)); [ "$(crane digest "${ref%@*}" 2>/dev/null)" = "${ref#*@}" ] || bad="$bad ${ref%@*}"; done; echo "$n pinned, ${bad:-all current}"'
+          run: 'cd /home/learner/lab/exam/release && n=0; bad=""; for ref in $(grep -oE ''(docker/dockerfile:1|alpine:3\.22|busybox:1\.37-musl)@sha256:[0-9a-f]{64}'' Dockerfile); do n=$((n+1)); [ "$(crane digest "${ref%@*}" 2>/dev/null)" = "${ref#*@}" ] || bad="$bad ${ref%@*}"; done; echo "$n pinned, ${bad:-all current}"'
           expect: 3 pinned, all current
         - name: Images by tag alone are refused, the frontend's too
-          run: 'cd /root/lab/exam/release && [ -f .policy/release.rego ] || { echo "no policy"; exit 0; }; for s in alpine:3.22 docker/dockerfile:1; do docker buildx policy eval -f .policy/release docker-image://$s >/dev/null 2>&1 && echo "$s allowed"; done; echo checked'
+          run: 'cd /home/learner/lab/exam/release && [ -f .policy/release.rego ] || { echo "no policy"; exit 0; }; for s in alpine:3.22 docker/dockerfile:1; do docker buildx policy eval -f .policy/release docker-image://$s >/dev/null 2>&1 && echo "$s allowed"; done; echo checked'
           expect: checked
         - name: Pinned official images and the pinned frontend are allowed
-          run: 'cd /root/lab/exam/release && for s in "debian@$(crane digest debian:trixie-slim)" "docker/dockerfile@$(crane digest docker/dockerfile:1)"; do docker buildx policy eval -f .policy/release "docker-image://$s" >/dev/null 2>&1 && echo "${s%@*} allowed" || echo "${s%@*} refused"; done'
+          run: 'cd /home/learner/lab/exam/release && for s in "debian@$(crane digest debian:trixie-slim)" "docker/dockerfile@$(crane digest docker/dockerfile:1)"; do docker buildx policy eval -f .policy/release "docker-image://$s" >/dev/null 2>&1 && echo "${s%@*} allowed" || echo "${s%@*} refused"; done'
           expect: |-
             debian allowed
             docker/dockerfile allowed
         - name: Other pinned images are refused, by name
-          run: 'cd /root/lab/exam/release && for s in "ghcr.io/jqlang/jq@sha256:4f34c6d23f4b1372ac789752cc955dc67c2ae177eb1b5860b75cdc5091ce6f91" "docker.io/aquasec/trivy@$(crane digest aquasec/trivy:0.69.3)"; do n=${s%@*}; out=$(docker buildx policy eval -f .policy/release "docker-image://$s" 2>&1); case "$out" in *"policy denied: "*"$n"*) echo "$n refused, by name" ;; *) echo "$n: ${out:-allowed}" ;; esac; done'
+          run: 'cd /home/learner/lab/exam/release && for s in "ghcr.io/jqlang/jq@sha256:4f34c6d23f4b1372ac789752cc955dc67c2ae177eb1b5860b75cdc5091ce6f91" "docker.io/aquasec/trivy@$(crane digest aquasec/trivy:0.69.3)"; do n=${s%@*}; out=$(docker buildx policy eval -f .policy/release "docker-image://$s" 2>&1); case "$out" in *"policy denied: "*"$n"*) echo "$n refused, by name" ;; *) echo "$n: ${out:-allowed}" ;; esac; done'
           expect: |-
             ghcr.io/jqlang/jq refused, by name
             docker.io/aquasec/trivy refused, by name
       solution: |
-        cd /root/lab/exam/release
+        cd /home/learner/lab/exam/release
         mkdir -p .policy
         cat > .policy/release.rego <<'EOF'
         package docker
@@ -1064,4 +1064,4 @@ practical:
           -e "s|^FROM alpine:3.22\$|FROM $(pin alpine:3.22)|" \
           -e "s|--from=busybox:1.37-musl |--from=$(pin busybox:1.37-musl) |" Dockerfile
         docker buildx build --policy reset=true,filename=.policy/release.rego -t lab/app:release .
-        cd /root
+        cd /home/learner

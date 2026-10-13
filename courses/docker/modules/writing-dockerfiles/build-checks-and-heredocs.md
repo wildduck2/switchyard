@@ -1228,7 +1228,7 @@ id: lint-fix
 title: Make the checks pass
 prompt: |
   This Dockerfile works but triggers three build checks. Fix it until `docker build --check .` reports nothing, **keeping its behaviour**: the stage is still named `base`, the working directory is still `/app`, and the container still prints `lint me`.
-file: /root/lab/m04/lint/Dockerfile
+file: /home/learner/lab/m04/lint/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22 as base
@@ -1242,13 +1242,13 @@ lint:
     match: '^ENV APP_HOME=/app'
 checks:
   - name: docker build --check passes
-    run: cd /root/lab/m04/lint && docker build --check . >/dev/null 2>&1 && echo clean
+    run: cd /home/learner/lab/m04/lint && docker build --check . >/dev/null 2>&1 && echo clean
     expect: clean
   - name: The behaviour is unchanged
-    run: cd /root/lab/m04/lint && docker build -q -t lint-check . >/dev/null && echo "$(docker image inspect -f '{{.Config.WorkingDir}}' lint-check) $(docker run --rm lint-check)"
+    run: cd /home/learner/lab/m04/lint && docker build -q -t lint-check . >/dev/null && echo "$(docker image inspect -f '{{.Config.WorkingDir}}' lint-check) $(docker run --rm lint-check)"
     expect: /app lint me
   - name: The stage is still named base
-    run: grep -ciE '^FROM alpine:3\.22 AS base$' /root/lab/m04/lint/Dockerfile
+    run: grep -ciE '^FROM alpine:3\.22 AS base$' /home/learner/lab/m04/lint/Dockerfile
     expect: "1"
 solution: |
   FROM alpine:3.22 AS base
@@ -1261,7 +1261,7 @@ solution: |
 id: heredoc-demo
 title: A script from a heredoc
 goal: |
-  In `/root/lab/m04/heredoc`, write a Dockerfile based on `alpine:3.22` that creates `/app/hello.sh` **with a `COPY` heredoc**, containing a script that prints `hello from a heredoc`. The image runs that script by default. Build it as `heredoc-demo`, with no build check warnings.
+  In `~/lab/m04/heredoc`, write a Dockerfile based on `alpine:3.22` that creates `/app/hello.sh` **with a `COPY` heredoc**, containing a script that prints `hello from a heredoc`. The image runs that script by default. Build it as `heredoc-demo`, with no build check warnings.
 hints:
   - "`COPY <<EOF /app/hello.sh`, the script lines, then `EOF` on its own line."
   - "`CMD [\"sh\", \"/app/hello.sh\"]`"
@@ -1270,10 +1270,10 @@ checks:
     run: docker run --rm heredoc-demo
     expect: hello from a heredoc
   - name: The Dockerfile uses a COPY heredoc and passes the checks
-    run: cd /root/lab/m04/heredoc && grep -cE '^COPY .*<<' Dockerfile && docker build --check . >/dev/null 2>&1 && echo clean
+    run: cd /home/learner/lab/m04/heredoc && grep -cE '^COPY .*<<' Dockerfile && docker build --check . >/dev/null 2>&1 && echo clean
     match: '[1-9]\d*\nclean'
 solution: |
-  mkdir -p /root/lab/m04/heredoc && cd /root/lab/m04/heredoc
+  mkdir -p /home/learner/lab/m04/heredoc && cd /home/learner/lab/m04/heredoc
   cat > Dockerfile <<'OUTER'
   FROM alpine:3.22
   COPY <<EOF /app/hello.sh
@@ -1282,33 +1282,33 @@ solution: |
   CMD ["sh", "/app/hello.sh"]
   OUTER
   docker build -t heredoc-demo .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: rules-report
 title: A report a pipeline can read
 goal: |
-  The button below writes `/root/lab/m04/report/Dockerfile`, which breaks three build checks. Without building it, write the warnings to `/root/lab/m04/report/rules.txt`, one per line, as the line number, a space and the rule name, in the order the check reports them. The first line is `1 FromAsCasing`.
+  The button below writes `~/lab/m04/report/Dockerfile`, which breaks three build checks. Without building it, write the warnings to `~/lab/m04/report/rules.txt`, one per line, as the line number, a space and the rule name, in the order the check reports them. The first line is `1 FromAsCasing`.
 hints:
   - "`docker build --call=check,format=json .` prints the warnings as JSON on standard output."
   - "Each warning has `ruleName` and `location.ranges[0].start.line`."
   - "`jq -r '.warnings[] | \"\\(.location.ranges[0].start.line) \\(.ruleName)\"'`"
 setup: |
-  rm -rf /root/lab/m04/report && mkdir -p /root/lab/m04/report && cd /root/lab/m04/report
+  rm -rf /home/learner/lab/m04/report && mkdir -p /home/learner/lab/m04/report && cd /home/learner/lab/m04/report
   printf 'FROM alpine:3.22 as build\nENV MODE production\nCMD echo report\n' > Dockerfile
 checks:
   - name: rules.txt lists the three warnings
-    run: cat /root/lab/m04/report/rules.txt
+    run: cat /home/learner/lab/m04/report/rules.txt
     expect: |-
       1 FromAsCasing
       2 LegacyKeyValueFormat
       3 JSONArgsRecommended
   - name: The Dockerfile still breaks the same rules
-    run: cd /root/lab/m04/report && docker build --call=check,format=json . 2>/dev/null | jq -r '.warnings[] | "\(.location.ranges[0].start.line) \(.ruleName)"' | diff -q - rules.txt >/dev/null && echo same
+    run: cd /home/learner/lab/m04/report && docker build --call=check,format=json . 2>/dev/null | jq -r '.warnings[] | "\(.location.ranges[0].start.line) \(.ruleName)"' | diff -q - rules.txt >/dev/null && echo same
     expect: same
 solution: |
-  cd /root/lab/m04/report
+  cd /home/learner/lab/m04/report
   docker build --call=check,format=json . 2>/dev/null | jq -r '.warnings[] | "\(.location.ranges[0].start.line) \(.ruleName)"' > rules.txt
-  cd /root
+  cd ~
 ```

@@ -165,7 +165,7 @@ questions:
   - id: h-remap-bind
     question: "A remapped container's root must write a bind-mounted host folder. What is the right fix?"
     options:
-      - text: "`chown 165536:165536` the folder, giving it to the range's root"
+      - text: "`sudo chown 165536:165536` the folder, giving it to the range's root"
         correct: true
       - "`chmod 777` the folder"
       - "Run the container with `--user 0`"
@@ -212,15 +212,15 @@ questions:
       - "Maps container root to host root through a user namespace"
     explain: "An empty mapping turns the namespaces off, but the snapshotter switch and the data root only check that the key is set, and the root pair of an empty mapping is 0 and 0."
 
-  - id: h-remap-default-alpine
-    question: "On an Alpine host with no `dockremap` user, `\"userns-remap\": \"default\"` fails with `cannot add user; no useradd/adduser binary found`, although `/usr/sbin/adduser` exists. Why?"
+  - id: h-remap-default-range
+    question: "On node 1, with no `dockremap` user and `learner:100000:65536` in /etc/subuid, `\"userns-remap\": \"default\"` makes Docker create `dockremap`. Which range does Docker give it?"
     options:
-      - text: "It is a link to BusyBox, and Docker uses a binary only if its real name is `adduser` or `useradd`"
+      - text: "`100000:65536`, the learner's own range"
         correct: true
-      - "dockerd's PATH does not include /usr/sbin"
-      - "Only root may run adduser, and dockerd drops root first"
-      - "Docker needs `usermod` and reports it under the wrong name"
-    explain: "`resolveBinary` follows the link and compares the base name. Create `dockremap` and its ranges yourself on such hosts."
+      - "`165536:65536`, the first range after every other user's"
+      - "None: the daemon refuses to start until a range is added by hand"
+      - "`231072:65536`, after a gap of one range"
+    explain: "Docker takes the first block of 65,536 from 100000 up, avoiding only the ranges of root, the user that runs the daemon. Create `dockremap` yourself, with a range that overlaps no one's."
 
   - id: h-remap-exec
     question: "On a remapped daemon, which command runs a process in a container with the host's user IDs?"
@@ -605,15 +605,20 @@ questions:
     explain: "The kernel does not namespace `/proc/uptime`, so without ECI the container reports how long the Docker Desktop VM has been up. Sysbox emulates parts of /proc and /sys per container, which both hides VM information and lets workloads that write non-namespaced `/proc/sys` values run safely."
 
 practical:
-  intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under /root/lab.
+  intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under ~/lab.
   tasks:
     - id: p-remap
       title: Remapped containers, and one exception
       goal: |
-        Turn on user namespace remapping with the default user, keeping the node's other settings. Then run **web** from `nginx:alpine`, publishing container port 80 on host port 8083, and **probe** from `alpine:3.22` running `sleep infinity` in the node's network namespace.
+        Turn on user namespace remapping with the default user, keeping the node's other settings; the node has a `dockremap` user with the range `165536:65536`. Then run **web** from `nginx:alpine`, publishing container port 80 on host port 8083, and **probe** from `alpine:3.22` running `sleep infinity` in the node's network namespace.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        sandbox-dockerd start >/dev/null 2>&1
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
+        # dockremap with the range the lesson gives it: Docker's own pick would be the learner's
+        if ! id dockremap >/dev/null 2>&1; then
+          sudo adduser --system --shell /bin/false --no-create-home --disabled-login --disabled-password --group dockremap >/dev/null 2>&1
+          sudo usermod -v 165536-231071 -w 165536-231071 dockremap
+        fi
         docker rm -f web probe >/dev/null 2>&1; true
       checks:
         - name: The daemon remaps and keeps the mirror
@@ -629,8 +634,8 @@ practical:
           run: docker inspect -f '{{.State.Running}} {{.HostConfig.NetworkMode}} {{.HostConfig.UsernsMode}}' probe
           expect: true host host
       solution: |
-        jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-        sandbox-dockerd restart
+        jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+        sudo sandbox-dockerd restart
         docker run -d --name web -p 8083:80 nginx:alpine
         docker run -d --name probe --userns=host --network host alpine:3.22 sleep infinity
 
@@ -644,11 +649,11 @@ practical:
         - containers keep running while the daemon restarts
         - containers log with the `local` driver
 
-        Then save docker-bench-security's report of the daemon section as `/root/lab/cis/exam.log`, with `exam.log.json` beside it.
+        Then save docker-bench-security's report of the daemon section as `~/lab/cis/exam.log`, with `exam.log.json` beside it.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        sandbox-dockerd start >/dev/null 2>&1
-        rm -rf /root/lab/cis/exam.log /root/lab/cis/exam.log.json; true
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
+        rm -rf /home/learner/lab/cis/exam.log /home/learner/lab/cis/exam.log.json; true
       checks:
         - name: The running daemon has the defaults and keeps the mirror
           run: echo $(docker info -f '{{json .SecurityOptions}}' | grep -o name=no-new-privileges) $(docker info -f '{{.LiveRestoreEnabled}} {{.LoggingDriver}} {{.RegistryConfig.Mirrors}}')
@@ -657,30 +662,30 @@ practical:
           run: docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}} {{index .Options "com.docker.network.bridge.host_binding_ipv4"}}'
           expect: false 127.0.0.1
         - name: The report's only warnings are 2.9, 2.12 and 2.16
-          run: jq -r '[.tests[].results[] | select(.result == "WARN") | .id] | join(" ")' /root/lab/cis/exam.log.json
+          run: jq -r '[.tests[].results[] | select(.result == "WARN") | .id] | join(" ")' /home/learner/lab/cis/exam.log.json
           expect: 2.9 2.12 2.16
       solution: |
-        jq '. + {"no-new-privileges": true, "icc": false, "ip": "127.0.0.1", "live-restore": true, "log-driver": "local"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-        sandbox-dockerd restart
-        mkdir -p /root/lab/cis
-        cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c docker_daemon_configuration -l /root/lab/cis/exam.log
+        jq '. + {"no-new-privileges": true, "icc": false, "ip": "127.0.0.1", "live-restore": true, "log-driver": "local"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+        sudo sandbox-dockerd restart
+        mkdir -p /home/learner/lab/cis
+        cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c docker_daemon_configuration -l /home/learner/lab/cis/exam.log
 
     - id: p-authz
       title: A policy for the node's namespaces
       goal: |
-        The authorization plugin from "Authorization plugins" runs, with its policy in `/root/lab/authz/policy.py`, which refuses privileged containers. Extend `decide` so that it also refuses containers that share the node's network or its PID namespace. Containers on networks of their own, such as **appnet**, stay allowed, and privileged containers stay refused.
+        The authorization plugin from "Authorization plugins" runs, with its policy in `~/lab/authz/policy.py`, which refuses privileged containers. Extend `decide` so that it also refuses containers that share the node's network or its PID namespace. Containers on networks of their own, such as **appnet**, stay allowed, and privileged containers stay refused.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        sandbox-dockerd start >/dev/null 2>&1
-        rm -f /root/lab/authz/policy.py
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
+        rm -f /home/learner/lab/authz/policy.py
         @include shared/plugin.sh
-        cd /root/lab/authz
-        ss -xlpn | awk '$5 == "/run/docker/plugins/no-privileged.sock"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | xargs -r kill
-        rm -f /run/docker/plugins/no-privileged.sock
-        setsid nohup python3 plugin.py >> plugin.log 2>&1 </dev/null &
+        cd /home/learner/lab/authz
+        sudo ss -xlpn | awk '$5 == "/run/docker/plugins/no-privileged.sock"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | xargs -r sudo kill
+        sudo rm -f /run/docker/plugins/no-privileged.sock
+        sudo setsid nohup python3 plugin.py >> plugin.log 2>&1 </dev/null &
         for i in $(seq 1 25); do [ -S /run/docker/plugins/no-privileged.sock ] && break; sleep 0.2; done
-        jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-        sandbox-dockerd reload >/dev/null 2>&1
+        jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+        sudo sandbox-dockerd reload >/dev/null 2>&1
         docker network create appnet >/dev/null 2>&1; true
       checks:
         - name: Plain containers and containers on appnet are allowed
@@ -697,7 +702,7 @@ practical:
           run: docker run --rm --privileged alpine:3.22 true 2>&1 | grep -q 'authorization denied by plugin' && echo refused || echo allowed
           expect: refused
       solution: |
-        cat > /root/lab/authz/policy.py <<'EOF'
+        cat > /home/learner/lab/authz/policy.py <<'EOF'
         def decide(method, path, body):
             """None allows the request; a string refuses it, and is what the client sees"""
             if method == "POST" and path == "/containers/create":
@@ -714,8 +719,8 @@ practical:
       goal: |
         Run **api** with `docker run`, from `nginxinc/nginx-unprivileged:alpine`, serving on port 8084 of the node's loopback address only (the image listens on 8080), so that docker-bench-security's checks 4.1, 5.11, 5.12, 5.13, 5.14, 5.26, 5.27 and 5.29 pass for it. Its health check must pass, and it runs every 5 seconds.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        sandbox-dockerd start >/dev/null 2>&1
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
         docker rm -f api >/dev/null 2>&1; true
       checks:
         - name: api serves on 127.0.0.1:8084 only

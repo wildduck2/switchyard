@@ -39,7 +39,7 @@ resources:
     note: "The router advertisement daemon used for the SLAAC example."
 ---
 
-Every example below ran on the sandbox's two nodes: Docker 29.8.1 on Alpine, kernel 6.12.76-linuxkit. Commands run on node1 unless they start with `ssh node2`. Both nodes sit on the sandbox LAN `172.19.0.0/16`: node1 is `172.19.0.3`, node2 is `172.19.0.4`, and `172.19.0.1` is the LAN's gateway. Addresses and MAC addresses in your sandbox will differ.
+Every example below ran on the sandbox's two nodes: Docker 29.8.1 on Ubuntu 26.04, kernel 6.12.76-linuxkit. Commands run on node1 unless they start with `ssh node2`. Both nodes sit on the sandbox LAN `172.19.0.0/16`: node1 is `172.19.0.3`, node2 is `172.19.0.4`, and `172.19.0.1` is the LAN's gateway. Addresses and MAC addresses in your sandbox will differ.
 
 ## Machines of their own
 
@@ -281,10 +281,10 @@ static int macvlan_open(struct net_device *dev)
 
 The rest of the line: `veth` is the parent's own type, `minmtu 68 maxmtu 65535` its MTU limits, and the `gso`, `tso` and `gro` values its segmentation offload sizes. None of them change for macvlan.
 
-The container's link, seen with node1's own `ip` (iproute2) inside the container's network namespace:
+The container's link, seen with node1's own `ip` (iproute2) inside the container's network namespace (entering it is root's, so `nsenter` runs with `sudo`):
 
 ```console runnable
-$ nsenter -t $(docker inspect -f '{{.State.Pid}}' lanweb) -n ip -d link show eth0
+$ sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' lanweb) -n ip -d link show eth0
 36: eth0@if11: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default
     link/ether e6:da:0f:41:bd:53 brd ff:ff:ff:ff:ff:ff link-netnsid 0 promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
     macvlan mode bridge bcqueuelen 1000 usedbcqueuelen 1000 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536
@@ -381,7 +381,7 @@ Accept-Ranges: bytes
 $ ssh node2 ip neigh show dev eth0
 172.19.254.0 lladdr e6:da:0f:41:bd:53 REACHABLE
 172.19.0.3 lladdr 22:29:85:91:70:21 REACHABLE
-$ iptables -t nat -S | grep -c 172.19.254
+$ sudo iptables -t nat -S | grep -c 172.19.254
 0
 ```
 
@@ -450,13 +450,13 @@ round-trip min/avg/max = 0.213/0.221/0.229 ms
 node2 can tell the two containers apart. A capture ran on node2 in the background while each container pinged node2 once:
 
 ```bash runnable
-ssh node2 'rm -f /root/mvtd.txt; (timeout 6 tcpdump -eni eth0 -c 4 icmp > /root/mvtd.txt 2>&1 &)'
+ssh node2 'rm -f ~/mvtd.txt; (timeout 6 sudo tcpdump -eni eth0 -c 4 icmp > ~/mvtd.txt 2>&1 &)'
 docker exec lanweb ping -c 1 -W 1 172.19.0.4 >/dev/null
 docker exec lanb ping -c 1 -W 1 172.19.0.4 >/dev/null
 ```
 
 ```console runnable
-$ ssh node2 cat /root/mvtd.txt
+$ ssh node2 cat ~/mvtd.txt
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 21:00:58.922631 e6:da:0f:41:bd:53 > d2:9b:47:e7:4f:46, ethertype IPv4 (0x0800), length 98: 172.19.254.0 > 172.19.0.4: ICMP echo request, id 46, seq 0, length 64
@@ -534,18 +534,18 @@ On node1, it works anyway. A capture on node1's `eth0` ran in the background dur
 
 ```bash runnable
 ip neigh flush dev eth0
-(timeout 4 tcpdump -eni eth0 -c 8 'icmp or arp' > /root/t2.txt 2>&1 &)
+(timeout 4 sudo tcpdump -eni eth0 -c 8 'icmp or arp' > ~/t2.txt 2>&1 &)
 ```
 
 ```console runnable
 $ ping -c 1 -W 1 172.19.254.0
-PING 172.19.254.0 (172.19.254.0): 56 data bytes
-64 bytes from 172.19.254.0: seq=0 ttl=64 time=0.308 ms
+PING 172.19.254.0 (172.19.254.0) 56(84) bytes of data.
+64 bytes from 172.19.254.0: icmp_seq=1 ttl=64 time=0.308 ms
 
 --- 172.19.254.0 ping statistics ---
-1 packets transmitted, 1 packets received, 0% packet loss
-round-trip min/avg/max = 0.308/0.308/0.308 ms
-$ cat /root/t2.txt
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.308/0.308/0.308/0.000 ms
+$ cat ~/t2.txt
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 21:02:09.005177 22:29:85:91:70:21 > ff:ff:ff:ff:ff:ff, ethertype ARP (0x0806), length 42: Request who-has 172.19.254.0 tell 172.19.0.3, length 28
@@ -609,18 +609,18 @@ A link in bridge mode hands a frame to another bridge-mode link on the same pare
 To see the docs' case, build a small LAN on node1: a Linux bridge **hlan** as the switch, node1 plugged in through the veth pair **lanA**/**lanA-p** with `10.99.0.1`, and a second machine, the network namespace **other**, plugged in through **lanB**/**lanB-p** with `10.99.0.2`. lanA is the macvlan parent:
 
 ```console runnable
-$ ip link add hlan type bridge
-$ ip link set hlan up
-$ ip link add lanA type veth peer name lanA-p
-$ ip link set lanA-p master hlan up
-$ ip link set lanA up
-$ ip addr add 10.99.0.1/24 dev lanA
-$ ip netns add other
-$ ip link add lanB type veth peer name lanB-p
-$ ip link set lanB-p master hlan up
-$ ip link set lanB netns other
-$ ip -n other addr add 10.99.0.2/24 dev lanB
-$ ip -n other link set lanB up
+$ sudo ip link add hlan type bridge
+$ sudo ip link set hlan up
+$ sudo ip link add lanA type veth peer name lanA-p
+$ sudo ip link set lanA-p master hlan up
+$ sudo ip link set lanA up
+$ sudo ip addr add 10.99.0.1/24 dev lanA
+$ sudo ip netns add other
+$ sudo ip link add lanB type veth peer name lanB-p
+$ sudo ip link set lanB-p master hlan up
+$ sudo ip link set lanB netns other
+$ sudo ip -n other addr add 10.99.0.2/24 dev lanB
+$ sudo ip -n other link set lanB up
 ```
 
 The network reserves `10.99.0.20` for later with `--aux-address`, and hweb gets a fixed address:
@@ -640,7 +640,7 @@ $ docker run -d --name hweb --network hm --ip 10.99.0.10 nginx:alpine
 The other machine reaches hweb; node1 doesn't:
 
 ```console runnable
-$ ip netns exec other curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10
+$ sudo ip netns exec other curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10
 200
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10; echo exit $?
 000
@@ -671,12 +671,12 @@ hairpin off
 Turning hairpin on makes the lab bridge behave like the sandbox LAN:
 
 ```console runnable
-$ bridge link set dev lanA-p hairpin on
+$ sudo bridge link set dev lanA-p hairpin on
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10; echo exit $?
 200
 exit 0
-$ bridge link set dev lanA-p hairpin off
-$ ip neigh flush dev lanA
+$ sudo bridge link set dev lanA-p hairpin off
+$ sudo ip neigh flush dev lanA
 ```
 
 On a real network, that is a setting on the switch port, called hairpin or reflective relay, and many switches don't offer it. `ip neigh flush` removes the MAC address node1 learned while hairpin was on, so the next test starts clean.
@@ -686,16 +686,16 @@ On a real network, that is a setting on the switch port, called hairpin or refle
 The docs' second fix: "a macvlan interface on the host with the same parent interface". node1 gets a macvlan link of its own, **hshim**, with the reserved address and a route to hweb through it. First without a mode:
 
 ```console runnable
-$ ip link add hshim link lanA type macvlan
+$ sudo ip link add hshim link lanA type macvlan
 $ ip -d link show hshim | grep -o 'macvlan mode [a-z]*'
 macvlan mode vepa
-$ ip addr add 10.99.0.20/32 dev hshim
-$ ip link set hshim up
-$ ip route add 10.99.0.10/32 dev hshim
+$ sudo ip addr add 10.99.0.20/32 dev hshim
+$ sudo ip link set hshim up
+$ sudo ip route add 10.99.0.10/32 dev hshim
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10; echo exit $?
 000
 exit 28
-$ nsenter -t $(docker inspect -f '{{.State.Pid}}' hweb) -n ip -d link show eth0 | grep -o 'macvlan mode [a-z]*'
+$ sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' hweb) -n ip -d link show eth0 | grep -o 'macvlan mode [a-z]*'
 macvlan mode bridge
 ```
 
@@ -712,16 +712,16 @@ ip-link(8) says the same: "vepa … This is the default mode." Docker always pas
 With `mode bridge`, it works:
 
 ```console runnable
-$ ip link del hshim
-$ ip link add hshim link lanA type macvlan mode bridge
-$ ip addr add 10.99.0.20/32 dev hshim
-$ ip link set hshim up
-$ ip route add 10.99.0.10/32 dev hshim
+$ sudo ip link del hshim
+$ sudo ip link add hshim link lanA type macvlan mode bridge
+$ sudo ip addr add 10.99.0.20/32 dev hshim
+$ sudo ip link set hshim up
+$ sudo ip route add 10.99.0.10/32 dev hshim
 $ curl -s -m 3 -o /dev/null -w '%{http_code}\n' 10.99.0.10; echo exit $?
 200
 exit 0
 $ ip route get 10.99.0.10
-10.99.0.10 dev hshim src 10.99.0.20 uid 0
+10.99.0.10 dev hshim src 10.99.0.20 uid 1000
     cache
 $ cat /sys/class/net/hshim/address
 02:c5:02:af:4a:0a
@@ -742,7 +742,7 @@ $ docker run --rm --network hm --ip 10.99.0.20 alpine:3.22 true
 docker: Error response from daemon: failed to set up container networking: Address already in use
 
 Run 'docker run --help' for more information
-$ ip link del hshim
+$ sudo ip link del hshim
 ```
 
 The shim isn't Docker's: it disappears when the node reboots unless you add it to the node's network configuration, and Docker never removes it.
@@ -925,20 +925,20 @@ setup: |
     docker ps -aq -f network=$n | xargs -r docker rm -f -v >/dev/null
     docker network rm $n >/dev/null
   done
-  ip netns del other 2>/dev/null; ip link del lanA 2>/dev/null; ip link del hlan 2>/dev/null
-  ip -o link show type macvlan | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 ip link del 2>/dev/null
-  ip link add hlan type bridge && ip link set hlan up
-  ip link add lanA type veth peer name lanA-p && ip link set lanA-p master hlan up && ip link set lanA up
-  ip addr add 10.99.0.1/24 dev lanA
-  ip netns add other
-  ip link add lanB type veth peer name lanB-p && ip link set lanB-p master hlan up
-  ip link set lanB netns other && ip -n other addr add 10.99.0.2/24 dev lanB && ip -n other link set lanB up
+  sudo ip netns del other 2>/dev/null; sudo ip link del lanA 2>/dev/null; sudo ip link del hlan 2>/dev/null
+  ip -o link show type macvlan | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 sudo ip link del 2>/dev/null
+  sudo ip link add hlan type bridge && sudo ip link set hlan up
+  sudo ip link add lanA type veth peer name lanA-p && sudo ip link set lanA-p master hlan up && sudo ip link set lanA up
+  sudo ip addr add 10.99.0.1/24 dev lanA
+  sudo ip netns add other
+  sudo ip link add lanB type veth peer name lanB-p && sudo ip link set lanB-p master hlan up
+  sudo ip link set lanB netns other && ip -n other addr add 10.99.0.2/24 dev lanB && ip -n other link set lanB up
   docker network create -d macvlan --subnet 10.99.0.0/24 --aux-address shim=10.99.0.20 -o parent=lanA hm >/dev/null
   docker run -d --name hweb --network hm --ip 10.99.0.10 nginx:alpine >/dev/null
   true
 checks:
   - name: node1 and other both reach hweb
-    run: echo $(curl -s -o /dev/null -w '%{http_code}' --max-time 3 10.99.0.10) $(ip netns exec other curl -s -o /dev/null -w '%{http_code}' --max-time 3 10.99.0.10)
+    run: echo $(curl -s -o /dev/null -w '%{http_code}' --max-time 3 10.99.0.10) $(sudo ip netns exec other curl -s -o /dev/null -w '%{http_code}' --max-time 3 10.99.0.10)
     expect: 200 200
     within: 10
   - name: hairpin is still off, and node1's route to hweb uses a macvlan link in bridge mode
@@ -948,10 +948,10 @@ checks:
     run: ip route get 10.99.0.10 | grep -o 'src [0-9.]*'
     expect: src 10.99.0.20
 solution: |
-  ip link add hshim link lanA type macvlan mode bridge
-  ip addr add 10.99.0.20/32 dev hshim
-  ip link set hshim up
-  ip route add 10.99.0.10/32 dev hshim
+  sudo ip link add hshim link lanA type macvlan mode bridge
+  sudo ip addr add 10.99.0.20/32 dev hshim
+  sudo ip link set hshim up
+  sudo ip route add 10.99.0.10/32 dev hshim
 ```
 
 ```command
@@ -1619,7 +1619,7 @@ $ docker run -d --name p1 --network hp --ip 10.99.0.11 alpine:3.22 sleep 1d
 f9d1eea377242f6d158d63ac5a037991450c99f23cb207d29c22fb4ae0c1722d
 $ docker run -d --name p2 --network hp --ip 10.99.0.12 alpine:3.22 sleep 1d
 558172fc8e6e50f1a715bdd5cd835fe386f82cffe40c5e91fe31290c6c741e21
-$ nsenter -t $(docker inspect -f '{{.State.Pid}}' p1) -n ip -d link show eth0 | grep -o 'macvlan mode [a-z]*'
+$ sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' p1) -n ip -d link show eth0 | grep -o 'macvlan mode [a-z]*'
 macvlan mode private
 $ docker exec p1 ping -c 1 -W 1 p2
 PING p2 (10.99.0.12): 56 data bytes
@@ -1633,19 +1633,19 @@ PING 10.99.0.2 (10.99.0.2): 56 data bytes
 --- 10.99.0.2 ping statistics ---
 1 packets transmitted, 1 packets received, 0% packet loss
 round-trip min/avg/max = 0.187/0.187/0.187 ms
-$ ip netns exec other ping -c 1 -W 1 10.99.0.12
-PING 10.99.0.12 (10.99.0.12): 56 data bytes
-64 bytes from 10.99.0.12: seq=0 ttl=64 time=0.135 ms
+$ sudo ip netns exec other ping -c 1 -W 1 10.99.0.12
+PING 10.99.0.12 (10.99.0.12) 56(84) bytes of data.
+64 bytes from 10.99.0.12: icmp_seq=1 ttl=64 time=0.135 ms
 
 --- 10.99.0.12 ping statistics ---
-1 packets transmitted, 1 packets received, 0% packet loss
-round-trip min/avg/max = 0.135/0.135/0.135 ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.135/0.135/0.135/0.000 ms
 ```
 
 p1 and p2 can't reach each other, and both reach the rest of the LAN. The name `p2` still resolved: Docker's DNS server answers inside each container, whatever the mode. Hairpin on doesn't help, as ip-link(8) promises:
 
 ```console runnable
-$ bridge link set dev lanA-p hairpin on
+$ sudo bridge link set dev lanA-p hairpin on
 $ docker exec p1 ping -c 1 -W 1 p2
 PING p2 (10.99.0.12): 56 data bytes
 
@@ -1704,8 +1704,8 @@ The reason is ARP. p1's broadcast "who has 10.99.0.12" goes out to the bridge an
 `src` is the macvlan link whose MAC address the broadcast came from. If it's neither vepa nor bridge (so private or passthru), the frame goes to that link alone. The unicast path below it looks up the link by destination MAC address, with no check of the source's mode. p2 never hears the question, and p1 never learns p2's MAC address. Give both containers each other's MAC address by hand, from node1:
 
 ```console runnable
-$ nsenter -t $(docker inspect -f '{{.State.Pid}}' p1) -n ip neigh replace 10.99.0.12 lladdr fa:10:9f:57:fa:1d dev eth0 nud permanent
-$ nsenter -t $(docker inspect -f '{{.State.Pid}}' p2) -n ip neigh replace 10.99.0.11 lladdr c6:ae:64:73:b4:da dev eth0 nud permanent
+$ sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' p1) -n ip neigh replace 10.99.0.12 lladdr fa:10:9f:57:fa:1d dev eth0 nud permanent
+$ sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' p2) -n ip neigh replace 10.99.0.11 lladdr c6:ae:64:73:b4:da dev eth0 nud permanent
 $ docker exec p1 ping -c 1 -W 1 p2
 PING p2 (10.99.0.12): 56 data bytes
 64 bytes from 10.99.0.12: seq=0 ttl=64 time=0.045 ms
@@ -1713,7 +1713,7 @@ PING p2 (10.99.0.12): 56 data bytes
 --- p2 ping statistics ---
 1 packets transmitted, 1 packets received, 0% packet loss
 round-trip min/avg/max = 0.045/0.045/0.045 ms
-$ bridge link set dev lanA-p hairpin off
+$ sudo bridge link set dev lanA-p hairpin off
 $ docker exec p1 ping -c 1 -W 1 p2
 PING p2 (10.99.0.12): 56 data bytes
 
@@ -1737,7 +1737,7 @@ So private mode stops containers from finding each other; it doesn't filter fram
 vepa sends everything out through the parent, even to a link on the same parent, and relies on the switch to send it back:
 
 ```bash runnable
-(timeout 4 tcpdump -eni lanA -c 8 'icmp or arp' > /root/t4.txt 2>&1 &)
+(timeout 4 sudo tcpdump -eni lanA -c 8 'icmp or arp' > ~/t4.txt 2>&1 &)
 ```
 
 ```console runnable
@@ -1752,7 +1752,7 @@ PING v2 (10.99.0.12): 56 data bytes
 
 --- v2 ping statistics ---
 1 packets transmitted, 0 packets received, 100% packet loss
-$ bridge link set dev lanA-p hairpin on
+$ sudo bridge link set dev lanA-p hairpin on
 $ docker exec v1 ping -c 1 -W 1 v2
 PING v2 (10.99.0.12): 56 data bytes
 64 bytes from 10.99.0.12: seq=0 ttl=64 time=0.466 ms
@@ -1760,7 +1760,7 @@ PING v2 (10.99.0.12): 56 data bytes
 --- v2 ping statistics ---
 1 packets transmitted, 1 packets received, 0% packet loss
 round-trip min/avg/max = 0.466/0.466/0.466 ms
-$ cat /root/t4.txt
+$ cat ~/t4.txt
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on lanA, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 21:04:34.472519 f6:50:15:3e:51:d6 > ff:ff:ff:ff:ff:ff, ethertype ARP (0x0806), length 42: Request who-has 10.99.0.12 tell 10.99.0.11, length 28
@@ -1777,7 +1777,7 @@ listening on lanA, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 $ docker exec v1 cat /sys/class/net/eth0/address; docker exec v2 cat /sys/class/net/eth0/address
 f6:50:15:3e:51:d6
 aa:58:0d:bf:33:cc
-$ bridge link set dev lanA-p hairpin off
+$ sudo bridge link set dev lanA-p hairpin off
 $ docker rm -f -v v1 v2
 v1
 v2
@@ -1927,20 +1927,20 @@ $ docker run -d --name pt1 --network hpt --ip 10.99.0.11 alpine:3.22 sleep 1d
 $ docker exec pt1 ip link show eth0
 72: eth0@if43: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
     link/ether 66:be:67:a8:a9:33 brd ff:ff:ff:ff:ff:ff
-$ nsenter -t $(docker inspect -f '{{.State.Pid}}' pt1) -n ip -d link show eth0 | grep -o 'macvlan mode [a-z]*'
+$ sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' pt1) -n ip -d link show eth0 | grep -o 'macvlan mode [a-z]*'
 macvlan mode passthru
-$ ip netns exec other ping -c 1 -W 1 10.99.0.11
-PING 10.99.0.11 (10.99.0.11): 56 data bytes
-64 bytes from 10.99.0.11: seq=0 ttl=64 time=0.126 ms
+$ sudo ip netns exec other ping -c 1 -W 1 10.99.0.11
+PING 10.99.0.11 (10.99.0.11) 56(84) bytes of data.
+64 bytes from 10.99.0.11: icmp_seq=1 ttl=64 time=0.126 ms
 
 --- 10.99.0.11 ping statistics ---
-1 packets transmitted, 1 packets received, 0% packet loss
-round-trip min/avg/max = 0.126/0.126/0.126 ms
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.126/0.126/0.126/0.000 ms
 $ ping -c 1 -W 1 10.99.0.11
-PING 10.99.0.11 (10.99.0.11): 56 data bytes
+PING 10.99.0.11 (10.99.0.11) 56(84) bytes of data.
 
 --- 10.99.0.11 ping statistics ---
-1 packets transmitted, 0 packets received, 100% packet loss
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
 $ ip addr show lanA
 43: lanA@lanA-p: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
     link/ether 66:be:67:a8:a9:33 brd ff:ff:ff:ff:ff:ff
@@ -2050,9 +2050,9 @@ $ docker run -d --name tagged --network vlan30 --ip 10.30.0.10 nginx:alpine
 node2 joins VLAN 30 by hand, the same way Docker did on node1, and reaches tagged. The sandbox LAN carries tagged frames like a trunk:
 
 ```console runnable
-$ ssh node2 ip link add link eth0 name eth0.30 type vlan id 30
-$ ssh node2 ip addr add 10.30.0.99/24 dev eth0.30
-$ ssh node2 ip link set eth0.30 up
+$ ssh node2 sudo ip link add link eth0 name eth0.30 type vlan id 30
+$ ssh node2 sudo ip addr add 10.30.0.99/24 dev eth0.30
+$ ssh node2 sudo ip link set eth0.30 up
 $ ssh node2 curl -sI 10.30.0.10 | head -1
 HTTP/1.1 200 OK
 ```
@@ -2060,12 +2060,12 @@ HTTP/1.1 200 OK
 A capture on node2's `eth0`, the untagged interface under its VLAN link, ran during one ping from node2:
 
 ```bash runnable
-ssh node2 'rm -f /root/t5.txt; (timeout 5 tcpdump -eni eth0 -c 30 vlan > /root/t5.txt 2>&1 &)'
+ssh node2 'rm -f ~/t5.txt; (timeout 5 sudo tcpdump -eni eth0 -c 30 vlan > ~/t5.txt 2>&1 &)'
 ssh node2 ping -c 1 -W 1 10.30.0.10 > /dev/null
 ```
 
 ```console runnable
-$ ssh node2 "grep 'ICMP echo' /root/t5.txt"
+$ ssh node2 "grep 'ICMP echo' ~/t5.txt"
 21:05:28.959842 d2:9b:47:e7:4f:46 > e2:d9:cb:e8:85:2a, ethertype 802.1Q (0x8100), length 102: vlan 30, p 0, ethertype IPv4 (0x0800), 10.30.0.99 > 10.30.0.10: ICMP echo request, id 2947, seq 0, length 64
 21:05:28.959872 e2:d9:cb:e8:85:2a > d2:9b:47:e7:4f:46, ethertype 802.1Q (0x8100), length 102: vlan 30, p 0, ethertype IPv4 (0x0800), 10.30.0.10 > 10.30.0.99: ICMP echo reply, id 2947, seq 0, length 64
 $ docker exec tagged cat /sys/class/net/eth0/address
@@ -2150,8 +2150,8 @@ setup: |
     docker ps -aq -f network=$n | xargs -r docker rm -f -v >/dev/null
     docker network rm $n >/dev/null
   done
-  ip link del eth0.30 2>/dev/null
-  ssh node2 ip link del eth0.30 2>/dev/null
+  sudo ip link del eth0.30 2>/dev/null
+  ssh node2 sudo ip link del eth0.30 2>/dev/null
   true
 checks:
   - name: node1 has eth0.30 on VLAN 30
@@ -2174,9 +2174,9 @@ checks:
 solution: |
   docker network create -d macvlan --subnet 10.30.0.0/24 --gateway 10.30.0.1 -o parent=eth0.30 vlan30
   docker run -d --name tagged --network vlan30 alpine:3.22 sleep 1d
-  ssh node2 ip link add link eth0 name eth0.30 type vlan id 30
-  ssh node2 ip addr add 10.30.0.99/24 dev eth0.30
-  ssh node2 ip link set eth0.30 up
+  ssh node2 sudo ip link add link eth0 name eth0.30 type vlan id 30
+  ssh node2 sudo ip addr add 10.30.0.99/24 dev eth0.30
+  ssh node2 sudo ip link set eth0.30 up
 ```
 
 ### When the parent disappears
@@ -2188,7 +2188,7 @@ $ docker network create -d macvlan --subnet 10.30.0.0/24 --gateway 10.30.0.1 -o 
 97b03460b3079f911a1b4d31dd18a11fb836b86c83ba73657e44d162a39854fb
 $ docker run -d --name tagged --network vlan30 --ip 10.30.0.10 nginx:alpine
 f79f2f5957665fc3c66ee9651de4b8b5d1c3472bc361eec509f201293f619437
-$ ip link del eth0.30
+$ sudo ip link del eth0.30
 $ docker restart tagged
 Error response from daemon: Cannot restart container tagged: failed to set up container networking: the requested parent interface eth0.30 was not found on the Docker host
 $ docker inspect -f '{{.State.Status}} {{json .NetworkSettings.Networks}}' tagged
@@ -2224,12 +2224,12 @@ $ docker exec tagged ip -o link
 
 Only `lo`, and the kernel's fallback tunnel devices: with the IPIP, GRE, VTI, SIT and IPv6 tunnel modules loaded on the node, the kernel adds one of each (`tunl0`, `gre0`, `gretap0`, `erspan0`, `ip_vti0`, `ip6_vti0`, `sit0`, `ip6tnl0`, `ip6gre0`), down, to every new network namespace. They carry nothing. `@NONE` means they have no parent.
 
-To bring tagged back, the VLAN link must exist again. Restarting the daemon recreates it, because on start the driver restores each network from its store and runs `createNetwork`, which creates a missing VLAN link (lines 99 to 120 above). `sandbox-dockerd restart` is the sandbox's way of restarting the daemon (`systemctl restart docker` on a systemd host). Then reconnect tagged with its old address:
+To bring tagged back, the VLAN link must exist again. Restarting the daemon recreates it, because on start the driver restores each network from its store and runs `createNetwork`, which creates a missing VLAN link (lines 99 to 120 above). `sudo sandbox-dockerd restart` is the sandbox's way of restarting the daemon (`sudo systemctl restart docker` on a systemd host). Then reconnect tagged with its old address:
 
 ```console runnable
 $ docker stop tagged
 tagged
-$ sandbox-dockerd restart
+$ sudo sandbox-dockerd restart
 $ ip -o link show eth0.30
 83: eth0.30@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default \    link/ether 22:29:85:91:70:21 brd ff:ff:ff:ff:ff:ff
 $ docker network connect --ip 10.30.0.10 vlan30 tagged
@@ -2252,8 +2252,8 @@ Device "eth0.30" does not exist.
 A VLAN link you created, with any name, is used as it is and never deleted by Docker:
 
 ```console runnable
-$ ip link add link eth0 name foo type vlan id 40
-$ ip link set foo up
+$ sudo ip link add link eth0 name foo type vlan id 40
+$ sudo ip link set foo up
 $ docker network create -d macvlan --subnet 10.40.0.0/24 -o parent=foo mfoo
 08c1dc0a40b3f53788b6437eea8a039b078aac033403ba4d2397abea07c3106a
 $ docker run --rm --network mfoo alpine:3.22 ip -4 addr show eth0
@@ -2264,8 +2264,8 @@ $ docker network rm mfoo
 mfoo
 $ ip -o link show foo
 85: foo@eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000\    link/ether 22:29:85:91:70:21 brd ff:ff:ff:ff:ff:ff
-$ ip link del foo
-$ ssh node2 ip link del eth0.30
+$ sudo ip link del foo
+$ ssh node2 sudo ip link del eth0.30
 ```
 
 - foo existed, so `createNetwork` didn't mark mfoo as its owner, and `DeleteNetwork` left it.
@@ -2451,12 +2451,12 @@ my-container started on the default bridge (`eth0`), so the macvlan interface is
 node2 plays the router: it joins VLAN 35 and runs radvd, which advertises the prefix `2001:db8:35::/64`:
 
 ```console runnable
-$ ssh node2 apk add --no-cache radvd | tail -1
-OK: 465.1 MiB in 242 packages
-$ ssh node2 ip link add link eth0 name eth0.35 type vlan id 35
-$ ssh node2 ip link set eth0.35 up
-$ ssh node2 ip addr add 2001:db8:35::1/64 dev eth0.35
-$ ssh node2 cat /root/radvd.conf
+$ ssh node2 'sudo apt-get update -qq && sudo apt-get install -y -qq radvd >/dev/null 2>&1'; ssh node2 radvd --version | head -1
+Version: 2.20
+$ ssh node2 sudo ip link add link eth0 name eth0.35 type vlan id 35
+$ ssh node2 sudo ip link set eth0.35 up
+$ ssh node2 sudo ip addr add 2001:db8:35::1/64 dev eth0.35
+$ ssh node2 cat ~/radvd.conf
 interface eth0.35 {
   AdvSendAdvert on;
   MinRtrAdvInterval 3;
@@ -2466,12 +2466,12 @@ interface eth0.35 {
     AdvAutonomous on;
   };
 };
-$ ssh node2 sysctl -w net.ipv6.conf.all.forwarding=1
+$ ssh node2 sudo sysctl -w net.ipv6.conf.all.forwarding=1
 net.ipv6.conf.all.forwarding = 1
-$ ssh node2 radvd -C /root/radvd.conf -p /root/radvd.pid -m logfile -l /root/radvd.log
+$ ssh node2 sudo radvd -C ~/radvd.conf -p ~/radvd.pid -m logfile -l ~/radvd.log
 ```
 
-- `apk add --no-cache radvd` installs radvd on node2 (the nodes run Alpine); `tail -1` keeps apk's summary line.
+- `apt-get update` fetches the package lists, which the node doesn't keep, and `apt-get install -y radvd` installs radvd on node2 (the nodes run Ubuntu), both with `sudo`. `-qq` and the redirect keep them quiet; `radvd --version` shows it's there.
 - `AdvSendAdvert on` sends advertisements, every 3 to 4 seconds here instead of radvd's default of minutes.
 - `AdvOnLink on`: the prefix is on this link. `AdvAutonomous on`: hosts may build addresses in it themselves.
 - IPv6 forwarding goes on first, as on a router; the capture turned it off again at the end.
@@ -2517,13 +2517,13 @@ $ docker inspect -f '{{json .NetworkSettings.Networks.mv35}}' my-container | pyt
     ]
 }
 $ ssh node2 ping -c 2 2001:db8:35:0:588b:1bff:fe68:add
-PING 2001:db8:35:0:588b:1bff:fe68:add (2001:db8:35:0:588b:1bff:fe68:add): 56 data bytes
-64 bytes from 2001:db8:35:0:588b:1bff:fe68:add: seq=0 ttl=64 time=0.109 ms
-64 bytes from 2001:db8:35:0:588b:1bff:fe68:add: seq=1 ttl=64 time=0.198 ms
+PING 2001:db8:35:0:588b:1bff:fe68:add (2001:db8:35:0:588b:1bff:fe68:add) 56 data bytes
+64 bytes from 2001:db8:35:0:588b:1bff:fe68:add: icmp_seq=1 ttl=64 time=0.109 ms
+64 bytes from 2001:db8:35:0:588b:1bff:fe68:add: icmp_seq=2 ttl=64 time=0.198 ms
 
 --- 2001:db8:35:0:588b:1bff:fe68:add ping statistics ---
-2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.109/0.153/0.198 ms
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
+rtt min/avg/max/mdev = 0.109/0.153/0.198/0.045 ms
 $ ssh node2 ip -6 neigh show dev eth0.35
 2001:db8:35:0:588b:1bff:fe68:add lladdr 5a:8b:1b:68:0a:dd REACHABLE
 fe80::588b:1bff:fe68:add lladdr 5a:8b:1b:68:0a:dd REACHABLE
@@ -2563,7 +2563,7 @@ $ docker rm -f -v slaacfix
 slaacfix
 $ docker network rm mv35
 mv35
-$ ssh node2 'kill $(cat /root/radvd.pid); ip link del eth0.35; sysctl -w net.ipv6.conf.all.forwarding=0'
+$ ssh node2 'sudo kill $(cat ~/radvd.pid); sudo ip link del eth0.35; sudo sysctl -w net.ipv6.conf.all.forwarding=0'
 net.ipv6.conf.all.forwarding = 0
 ```
 
@@ -2572,12 +2572,12 @@ Both together, in `--network`'s long form, give a stable address:
 ```console runnable
 $ docker network create -d macvlan --subnet 10.35.0.0/24 -o parent=eth0.35 mv35
 0a59dec812d42e601755076b05f9aecb1835f64ec066b151fb37e3ee039c59ee
-$ ssh node2 ip link add link eth0 name eth0.35 type vlan id 35
-$ ssh node2 ip link set eth0.35 up
-$ ssh node2 ip addr add 2001:db8:35::1/64 dev eth0.35
-$ ssh node2 sysctl -w net.ipv6.conf.all.forwarding=1
+$ ssh node2 sudo ip link add link eth0 name eth0.35 type vlan id 35
+$ ssh node2 sudo ip link set eth0.35 up
+$ ssh node2 sudo ip addr add 2001:db8:35::1/64 dev eth0.35
+$ ssh node2 sudo sysctl -w net.ipv6.conf.all.forwarding=1
 net.ipv6.conf.all.forwarding = 1
-$ ssh node2 radvd -C /root/radvd.conf -p /root/radvd.pid -m logfile -l /root/radvd.log
+$ ssh node2 sudo radvd -C ~/radvd.conf -p ~/radvd.pid -m logfile -l ~/radvd.log
 $ docker run -d --name slaacfix --network name=mv35,mac-address=02:42:0a:23:00:05,driver-opt=com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.disable_ipv6=0 alpine:3.22 sleep 1d
 e0dd3b9c8b949a0eaeb962b256f39b521c1e66240538d31fca8fd47384460a5b
 $ docker exec slaacfix ip -6 addr show eth0 scope global
@@ -2594,7 +2594,7 @@ $ docker rm -f -v slaacfix
 slaacfix
 $ docker network rm mv35
 mv35
-$ ssh node2 'kill $(cat /root/radvd.pid); ip link del eth0.35; sysctl -w net.ipv6.conf.all.forwarding=0'
+$ ssh node2 'sudo kill $(cat ~/radvd.pid); sudo ip link del eth0.35; sudo sysctl -w net.ipv6.conf.all.forwarding=0'
 net.ipv6.conf.all.forwarding = 0
 ```
 
@@ -2632,9 +2632,9 @@ node1$ docker network create -d macvlan --scope swarm --config-from mv-config --
 On the sandbox LAN, both nodes share a subnet, so each gets half of `172.19.252.0/24` as its range. Otherwise both nodes would hand out the same addresses: each allocates on its own. First a swarm:
 
 ```console runnable
-$ docker swarm init --advertise-addr 172.19.0.3 >/dev/null; docker swarm join-token -q worker > /root/wtoken; echo ok
+$ docker swarm init --advertise-addr 172.19.0.3 >/dev/null; docker swarm join-token -q worker > ~/wtoken; echo ok
 ok
-$ ssh node2 docker swarm join --token $(cat /root/wtoken) 172.19.0.3:2377
+$ ssh node2 docker swarm join --token $(cat ~/wtoken) 172.19.0.3:2377
 This node joined a swarm as a worker.
 $ docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'
 node1 Ready Leader

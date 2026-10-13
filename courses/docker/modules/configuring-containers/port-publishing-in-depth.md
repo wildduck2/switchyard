@@ -275,7 +275,7 @@ exit 125
 The CLI docs: "You can also specify udp and sctp ports."
 
 ```console runnable
-$ docker run -d --name sctp -p 8085:9/sctp busybox sleep 1d > /dev/null; docker port sctp; ss -lnp -A sctp 2>/dev/null | grep -c 8085
+$ docker run -d --name sctp -p 8085:9/sctp busybox sleep 1d > /dev/null; docker port sctp; sudo ss -lnp -A sctp 2>/dev/null | grep -c 8085
 9/sctp -> 0.0.0.0:8085
 9/sctp -> [::]:8085
 2

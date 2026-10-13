@@ -418,7 +418,7 @@ Error response from daemon: No such image: team/api:1
 The containerd image store underneath, in the `moby` namespace, through containerd's own client:
 
 ```console runnable
-$ ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q
+$ sudo ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q
 b1
 docker.io/library/alpine:3.22
 docker.io/library/busybox:latest
@@ -445,7 +445,7 @@ The images are stored under the ref names exactly as the layouts gave them: **`b
 `reference.TagNameOnly` adds `:latest` to `b1`, and `FamiliarString` shortens the name for display, so the message names an image that doesn't exist. Remove the stray names with containerd's client, and the real one with Docker:
 
 ```console runnable
-$ ctr -a /var/run/docker/containerd/containerd.sock -n moby images rm b1 team/api:1; docker rmi team/api:2
+$ sudo ctr -a /var/run/docker/containerd/containerd.sock -n moby images rm b1 team/api:1; docker rmi team/api:2
 b1
 team/api:1
 Untagged: team/api:2
@@ -954,29 +954,29 @@ Record the digests you sent, and compare them on arrival: the transfer is correc
 id: export-bundle
 title: Pack an image for the air gap
 goal: |
-  The registry on port 5000 has **team/api:1**. Copy it into the OCI layout directory `/root/lab/reg/offline/layout` under the name **team/api:1**, with the same digest, and pack the layout into `/root/lab/reg/offline/bundle.tar`.
+  The registry on port 5000 has **team/api:1**. Copy it into the OCI layout directory `~/lab/reg/offline/layout` under the name **team/api:1**, with the same digest, and pack the layout into `~/lab/reg/offline/bundle.tar`.
 hints:
-  - "`skopeo copy --src-tls-verify=false docker://localhost:5000/team/api:1 oci:/root/lab/reg/offline/layout:team/api:1`."
+  - "`skopeo copy --src-tls-verify=false docker://localhost:5000/team/api:1 oci:/home/learner/lab/reg/offline/layout:team/api:1`."
   - "`tar -C DIR -cf FILE .` packs the directory's contents, not the directory."
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  rm -rf /root/lab/reg/offline && mkdir -p /root/lab/reg/offline
+  rm -rf /home/learner/lab/reg/offline && mkdir -p /home/learner/lab/reg/offline
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   crane digest --insecure localhost:5000/team/api:1 >/dev/null 2>&1 || { docker tag alpine:3.22 localhost:5000/team/api:1 && docker push -q localhost:5000/team/api:1 >/dev/null; }
 checks:
   - name: The layout has team/api:1 with the registry's digest
-    run: '[ "$(skopeo inspect oci:/root/lab/reg/offline/layout:team/api:1 | jq -r .Digest)" = "$(crane digest --insecure localhost:5000/team/api:1)" ] && echo same'
+    run: '[ "$(skopeo inspect oci:/home/learner/lab/reg/offline/layout:team/api:1 | jq -r .Digest)" = "$(crane digest --insecure localhost:5000/team/api:1)" ] && echo same'
     expect: same
   - name: bundle.tar is the layout, at its top level
-    run: tar -tf /root/lab/reg/offline/bundle.tar | sed 's|^\./||' | grep -x -e oci-layout -e index.json | sort
+    run: tar -tf /home/learner/lab/reg/offline/bundle.tar | sed 's|^\./||' | grep -x -e oci-layout -e index.json | sort
     expect: |-
       index.json
       oci-layout
 solution: |
-  skopeo copy --src-tls-verify=false docker://localhost:5000/team/api:1 oci:/root/lab/reg/offline/layout:team/api:1
-  tar -C /root/lab/reg/offline/layout -cf /root/lab/reg/offline/bundle.tar .
+  skopeo copy --src-tls-verify=false docker://localhost:5000/team/api:1 oci:/home/learner/lab/reg/offline/layout:team/api:1
+  tar -C /home/learner/lab/reg/offline/layout -cf /home/learner/lab/reg/offline/bundle.tar .
 ```
 
 ```task
@@ -984,53 +984,53 @@ id: import-bundle
 title: Unpack it on the other side
 node: 2
 goal: |
-  node2 plays the isolated site. Its registry, **inside**, runs on port 5000 of node2. Bring `/root/lab/reg/offline/bundle.tar` over from node1, and put **team/api:1** into node2's registry with the same digest it has on node1's, without pulling from node1's registry.
+  node2 plays the isolated site. Its registry, **inside**, runs on port 5000 of node2. Bring `~/lab/reg/offline/bundle.tar` over from node1, and put **team/api:1** into node2's registry with the same digest it has on node1's, without pulling from node1's registry.
 hints:
-  - "`scp node1:/root/lab/reg/offline/bundle.tar …`, then unpack it into a directory."
+  - "`scp node1:/home/learner/lab/reg/offline/bundle.tar …`, then unpack it into a directory."
   - "`skopeo copy --dest-tls-verify=false oci:DIR:team/api:1 docker://localhost:5000/team/api:1`."
 setup: |
   ssh node1 sh -s <<'EOF'
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/reg/offline
+  mkdir -p /home/learner/lab/reg/offline
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   crane digest --insecure localhost:5000/team/api:1 >/dev/null 2>&1 || { docker tag alpine:3.22 localhost:5000/team/api:1 && docker push -q localhost:5000/team/api:1 >/dev/null; }
-  if [ ! -f /root/lab/reg/offline/bundle.tar ]; then
-    skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/api:1 oci:/root/lab/reg/offline/layout:team/api:1
-    tar -C /root/lab/reg/offline/layout -cf /root/lab/reg/offline/bundle.tar .
+  if [ ! -f /home/learner/lab/reg/offline/bundle.tar ]; then
+    skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/api:1 oci:/home/learner/lab/reg/offline/layout:team/api:1
+    tar -C /home/learner/lab/reg/offline/layout -cf /home/learner/lab/reg/offline/bundle.tar .
   fi
   EOF
   docker rm -f inside >/dev/null 2>&1
   docker run -d --name inside -p 5000:5000 registry:3 >/dev/null
-  rm -rf /root/lab/reg/offline && mkdir -p /root/lab/reg/offline
+  rm -rf /home/learner/lab/reg/offline && mkdir -p /home/learner/lab/reg/offline
 checks:
   - name: inside has team/api:1 with node1's digest
     run: '[ "$(crane digest --insecure localhost:5000/team/api:1)" = "$(ssh node1 crane digest --insecure localhost:5000/team/api:1)" ] && echo same'
     expect: same
     within: 4
   - name: The bundle is on node2
-    run: tar -tf /root/lab/reg/offline/bundle.tar | sed 's|^\./||' | grep -cx oci-layout
+    run: tar -tf /home/learner/lab/reg/offline/bundle.tar | sed 's|^\./||' | grep -cx oci-layout
     expect: "1"
 solution: |
-  scp node1:/root/lab/reg/offline/bundle.tar /root/lab/reg/offline/bundle.tar
-  mkdir -p /root/lab/reg/offline/layout
-  tar -C /root/lab/reg/offline/layout -xf /root/lab/reg/offline/bundle.tar
-  skopeo copy --dest-tls-verify=false oci:/root/lab/reg/offline/layout:team/api:1 docker://localhost:5000/team/api:1
+  scp node1:/home/learner/lab/reg/offline/bundle.tar /home/learner/lab/reg/offline/bundle.tar
+  mkdir -p /home/learner/lab/reg/offline/layout
+  tar -C /home/learner/lab/reg/offline/layout -xf /home/learner/lab/reg/offline/bundle.tar
+  skopeo copy --dest-tls-verify=false oci:/home/learner/lab/reg/offline/layout:team/api:1 docker://localhost:5000/team/api:1
 ```
 
 ```exercise
 id: sync-list
 title: Copy a list of images
 prompt: |
-  Write `/root/lab/reg/offline/sync.sh`, which reads image names from `/root/lab/reg/offline/images.txt`, one per line, such as `team/api:1`, and copies each one from the registry at `localhost:5000` into the OCI layout `/root/lab/reg/offline/many`, under the same name, with every platform. The checks run it and compare digests.
-file: /root/lab/reg/offline/sync.sh
+  Write `~/lab/reg/offline/sync.sh`, which reads image names from `~/lab/reg/offline/images.txt`, one per line, such as `team/api:1`, and copies each one from the registry at `localhost:5000` into the OCI layout `~/lab/reg/offline/many`, under the same name, with every platform. The checks run it and compare digests.
+file: /home/learner/lab/reg/offline/sync.sh
 lang: shell
 starter: |
   #!/bin/sh
   # copies every image listed in images.txt into the layout "many"
   set -e
-  cd /root/lab/reg/offline
+  cd /home/learner/lab/reg/offline
 lint:
   - name: Reads images.txt
     match: '(<|cat)[^\n]*images\.txt'
@@ -1044,30 +1044,30 @@ before: |
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   docker tag alpine:3.22 localhost:5000/team/api:1 && docker push -q localhost:5000/team/api:1 >/dev/null
   docker tag busybox:1.36 localhost:5000/team/tools:2 && docker push -q localhost:5000/team/tools:2 >/dev/null
-  mkdir -p /root/lab/reg/offline/multi && printf 'FROM alpine:3.22\nRUN echo multi > /multi\n' > /root/lab/reg/offline/multi/Dockerfile
-  docker build -q -t localhost:5000/team/web:3 /root/lab/reg/offline/multi >/dev/null && docker push -q localhost:5000/team/web:3 >/dev/null
-  printf 'team/api:1\nteam/tools:2\nteam/web:3\n' > /root/lab/reg/offline/images.txt
-  rm -rf /root/lab/reg/offline/many
+  mkdir -p /home/learner/lab/reg/offline/multi && printf 'FROM alpine:3.22\nRUN echo multi > /multi\n' > /home/learner/lab/reg/offline/multi/Dockerfile
+  docker build -q -t localhost:5000/team/web:3 /home/learner/lab/reg/offline/multi >/dev/null && docker push -q localhost:5000/team/web:3 >/dev/null
+  printf 'team/api:1\nteam/tools:2\nteam/web:3\n' > /home/learner/lab/reg/offline/images.txt
+  rm -rf /home/learner/lab/reg/offline/many
 checks:
   - name: sync.sh copies every listed image with its digest
     run: |-
-      sh /root/lab/reg/offline/sync.sh >/dev/null 2>&1
+      sh /home/learner/lab/reg/offline/sync.sh >/dev/null 2>&1
       for i in team/api:1 team/tools:2 team/web:3; do
-        [ "$(skopeo inspect --raw oci:/root/lab/reg/offline/many:$i | sha256sum | cut -d' ' -f1)" = "$(crane digest --insecure localhost:5000/$i | cut -d: -f2)" ] && echo "$i same"
+        [ "$(skopeo inspect --raw oci:/home/learner/lab/reg/offline/many:$i | sha256sum | cut -d' ' -f1)" = "$(crane digest --insecure localhost:5000/$i | cut -d: -f2)" ] && echo "$i same"
       done
     expect: |-
       team/api:1 same
       team/tools:2 same
       team/web:3 same
-setup: mkdir -p /root/lab/reg/offline
+setup: mkdir -p /home/learner/lab/reg/offline
 solution: |
   #!/bin/sh
   # copies every image listed in images.txt into the layout "many"
   set -e
-  cd /root/lab/reg/offline
+  cd /home/learner/lab/reg/offline
   while read -r image; do
     [ -n "$image" ] || continue
-    skopeo copy --multi-arch all --src-tls-verify=false "docker://localhost:5000/$image" "oci:/root/lab/reg/offline/many:$image"
+    skopeo copy --multi-arch all --src-tls-verify=false "docker://localhost:5000/$image" "oci:/home/learner/lab/reg/offline/many:$image"
   done < images.txt
 ```
 
@@ -1075,36 +1075,36 @@ solution: |
 id: load-named
 title: Load an archive under a name Docker can see
 goal: |
-  `/root/lab/reg/offline/tools.tar` is an OCI archive of **team/tools:2** whose ref name is just `tools`. Load it into node1's Docker so that `docker image inspect registry.lab/team/tools:2` shows it with the archive's digest, and leave no image named plain `tools` in the containerd store.
+  `~/lab/reg/offline/tools.tar` is an OCI archive of **team/tools:2** whose ref name is just `tools`. Load it into node1's Docker so that `docker image inspect registry.lab/team/tools:2` shows it with the archive's digest, and leave no image named plain `tools` in the containerd store.
 hints:
   - "Loaded as it is, the image is stored under the bare name `tools`, which Docker never looks up."
   - "`skopeo copy oci-archive:IN oci-archive:OUT:registry.lab/team/tools:2` gives the archive a full name."
-  - "`ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q` lists the stored names, and `images rm tools` removes a stray one."
+  - "`sudo ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q` lists the stored names, and `images rm tools` removes a stray one: the socket is root's."
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/reg/offline && cd /root/lab/reg/offline
+  mkdir -p /home/learner/lab/reg/offline && cd /home/learner/lab/reg/offline
   docker pull -q busybox:1.36 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   docker tag busybox:1.36 localhost:5000/team/tools:2 && docker push -q localhost:5000/team/tools:2 >/dev/null
   docker rmi localhost:5000/team/tools:2 >/dev/null
-  ctr -a /var/run/docker/containerd/containerd.sock -n moby images rm tools >/dev/null 2>&1
+  sudo ctr -a /var/run/docker/containerd/containerd.sock -n moby images rm tools >/dev/null 2>&1
   docker rmi registry.lab/team/tools:2 >/dev/null 2>&1
   rm -f tools.tar tools-named.tar
   skopeo copy -q --src-tls-verify=false docker://localhost:5000/team/tools:2 oci-archive:tools.tar:tools
   skopeo inspect oci-archive:tools.tar | jq -r .Digest > .tools-digest
 checks:
   - name: registry.lab/team/tools:2 has the archive's digest
-    run: '[ "$(docker image inspect -f "{{.Id}}" registry.lab/team/tools:2 2>/dev/null)" = "$(cat /root/lab/reg/offline/.tools-digest)" ] && echo same'
+    run: '[ "$(docker image inspect -f "{{.Id}}" registry.lab/team/tools:2 2>/dev/null)" = "$(cat /home/learner/lab/reg/offline/.tools-digest)" ] && echo same'
     expect: same
   - name: No image is stored under the bare name tools
-    run: ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q | grep -cx tools
+    run: sudo ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q | grep -cx tools
     expect: "0"
 solution: |
-  cd /root/lab/reg/offline
+  cd /home/learner/lab/reg/offline
   skopeo copy oci-archive:tools.tar oci-archive:tools-named.tar:registry.lab/team/tools:2
   docker load -i tools-named.tar
-  ctr -a /var/run/docker/containerd/containerd.sock -n moby images rm tools 2>/dev/null || true
+  sudo ctr -a /var/run/docker/containerd/containerd.sock -n moby images rm tools 2>/dev/null || true
 ```
 
 ```mistakes Common mistakes

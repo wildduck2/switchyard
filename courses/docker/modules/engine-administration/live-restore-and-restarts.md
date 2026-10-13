@@ -35,7 +35,7 @@ resources:
     note: "restore(), Shutdown() and shutdownTimeout(): what the daemon does to containers when it starts and stops."
 ---
 
-Everything in this lesson ran on your node, where `sandbox-dockerd` stands in for systemd: `sandbox-dockerd restart` is `systemctl restart docker`, `stop` and `start` are `systemctl stop` and `start`, and `reload` sends dockerd SIGHUP like `systemctl reload docker`. The daemon writes its log to `/var/log/dockerd.log` (on a systemd host, `journalctl -u docker.service` shows the same lines). The lines quoted "(from the source)" are from Moby v29.8.1, the Engine on your node.
+Everything in this lesson ran on your node, where `sandbox-dockerd` stands in for systemd: `sudo sandbox-dockerd restart` is `sudo systemctl restart docker`, `stop` and `start` are `systemctl stop` and `start`, and `reload` sends dockerd SIGHUP like `systemctl reload docker`. The daemon writes its log to `/var/log/dockerd.log` (on a systemd host, `journalctl -u docker.service` shows the same lines). The lines quoted "(from the source)" are from Moby v29.8.1, the Engine on your node.
 
 ## What a stopping daemon does to containers
 
@@ -71,8 +71,8 @@ PID                 COMMAND
 Empty the daemon's log so only this restart is in it, and time the restart:
 
 ```console runnable
-$ : > /var/log/dockerd.log
-$ time sandbox-dockerd restart
+$ sudo truncate -s 0 /var/log/dockerd.log
+$ time sudo sandbox-dockerd restart
 
 real	0m12.641s
 user	0m0.307s
@@ -173,10 +173,10 @@ func (daemon *Daemon) shutdownTimeout(cfg *config.Config) int {
 
 The result is the larger of `shutdown-timeout` and the longest stop timeout plus 5 seconds, over every container the daemon has, running or not. A negative value anywhere, `shutdown-timeout` or a container's `--stop-timeout -1`, means `-1`, which the daemon's own comment calls waiting "indefinitely". When the time runs out, dockerd logs `Force shutdown daemon` and exits with containers still running; if it finishes in time it logs `Clean shutdown succeeded` at debug level (from the source).
 
-To see the computation, turn debug logging on and lower the minimum to 3 seconds. Both keys reload without a restart. `/root/daemon.json.bak` is a copy of the node's default file:
+To see the computation, turn debug logging on and lower the minimum to 3 seconds. Both keys reload without a restart. `~/daemon.json.bak` is a copy of the node's default file:
 
 ```bash runnable
-cp /etc/docker/daemon.json /root/daemon.json.bak
+cp /etc/docker/daemon.json /home/learner/daemon.json.bak
 ```
 
 ```console runnable
@@ -185,7 +185,7 @@ $ cat /etc/docker/daemon.json
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
 }
-$ jq ". + {\"debug\": true, \"shutdown-timeout\": 3}" /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd reload
+$ jq ". + {\"debug\": true, \"shutdown-timeout\": 3}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 $ grep "Reloaded configuration" /var/log/dockerd.log | tail -1 | grep -oE "shutdown-timeout[^,]+"; docker info --format "{{.Debug}}"
 shutdown-timeout\":3
 true
@@ -198,8 +198,8 @@ $ docker run -d --name web nginx:alpine
 2052c10723c9ac283100df43d386d240661fcc6fd3bf78864db599d46abcf616
 $ docker run -d --name db --stop-timeout 30 nginx:alpine
 7904cf2188e3eb0e4439f9536f0168eb783fbdcb6c4f1620237808cc99851058
-$ : > /var/log/dockerd.log
-$ time sandbox-dockerd restart
+$ sudo truncate -s 0 /var/log/dockerd.log
+$ time sudo sandbox-dockerd restart
 
 real	0m2.543s
 user	0m0.182s
@@ -218,30 +218,30 @@ The minimum was 3 seconds, but db's 30 plus 5 made it **35**. Both containers ex
 
 ### When the daemon crashes
 
-A crash is different: nothing stops the containers. Kill dockerd with SIGKILL. The node's supervisor restarts a dead dockerd by itself, so the `touch` first tells it to leave it stopped (the file is what `sandbox-dockerd stop` creates):
+A crash is different: nothing stops the containers. Kill dockerd with SIGKILL. The node's supervisor restarts a dead dockerd by itself, so the `touch` first tells it to leave it stopped (the file is what `sudo sandbox-dockerd stop` creates):
 
 ```console runnable
 $ docker run -d --name crash-no alpine sleep 1d
 cad068c1a292d10c2ebbfbd707dec99d50afd72cf5ad6e2d48d5f98546aa576f
 $ docker run -d --name crash-always --restart always alpine sleep 1d
 a00cd70b65c350e03ab66e787ed72679a9db2bd3d438b92f062b0691e9dbb9ff
-$ touch /run/sandbox-dockerd.stopped; kill -KILL $(cat /var/run/docker.pid)
+$ sudo touch /run/sandbox-dockerd.stopped; sudo kill -KILL $(cat /var/run/docker.pid)
 $ docker ps
 Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?
-$ ps -o pid,ppid,args | grep -E "dockerd|containerd|sleep 1d" | grep -v grep
-    1     0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-    7     1 /bin/sh /usr/local/bin/sandbox-dockerd supervise
- 7705     1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id cad068c1a292d10c2ebbfbd707dec99d50afd72cf5ad6e2d48d5f98546aa576f -address /var/run/docker/containerd/containerd.sock -debug
- 7729  7705 sleep 1d
- 7760     1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id a00cd70b65c350e03ab66e787ed72679a9db2bd3d438b92f062b0691e9dbb9ff -address /var/run/docker/containerd/containerd.sock -debug
- 7785  7760 sleep 1d
+$ ps -eo pid,ppid,args | grep -E "dockerd|containerd|sleep 1d" | grep -v grep
+      1       0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+      7       1 /bin/sh /usr/local/bin/sandbox-dockerd supervise
+   7705       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id cad068c1a292d10c2ebbfbd707dec99d50afd72cf5ad6e2d48d5f98546aa576f -address /var/run/docker/containerd/containerd.sock -debug
+   7729    7705 sleep 1d
+   7760       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id a00cd70b65c350e03ab66e787ed72679a9db2bd3d438b92f062b0691e9dbb9ff -address /var/run/docker/containerd/containerd.sock -debug
+   7785    7760 sleep 1d
 ```
 
 No dockerd, no containerd (the daemon ran containerd as its child, and it went too), yet both `sleep 1d` processes run. Each sits under a `containerd-shim-runc-v2`, whose parent is PID 1, not a daemon: the shim is what keeps a container running without dockerd ([[under-the-hood]]). PID 1 is the node's init and PID 7 its supervisor script; the shims were adopted by PID 1 when they detached from containerd. Start the daemon again:
 
 ```console runnable
-$ : > /var/log/dockerd.log
-$ time sandbox-dockerd start
+$ sudo truncate -s 0 /var/log/dockerd.log
+$ time sudo sandbox-dockerd start
 
 real	0m11.052s
 user	0m0.203s
@@ -250,7 +250,7 @@ $ docker ps -a --format "{{.Names}}  {{.Status}}"
 crash-always  Up Less than a second
 crash-no  Exited (137) Less than a second ago
 $ grep -E "Restoring containers|considered alive|restarting container|starting container|Loading containers" /var/log/dockerd.log | cut -c1-200
-time="2026-09-30T12:35:04.019604793Z" level=debug msg="starting containerd binary" binary=/usr/local/bin/containerd module=supervisor
+time="2026-09-30T12:35:04.019604793Z" level=debug msg="starting containerd binary" binary=/usr/bin/containerd module=supervisor
 time="2026-09-30T12:35:04.026098752Z" level=info msg="starting containerd" revision=1294c24a7da8e5a793ed378161673abe94118892 version=v2.3.5
 time="2026-09-30T12:35:04.048434543Z" level=info msg="Loading containers: start."
 time="2026-09-30T12:35:04.050624793Z" level=info msg="Restoring containers: start."
@@ -325,7 +325,7 @@ no-sleep         Up 6 seconds
 Now restart the daemon, with live restore off:
 
 ```console runnable
-$ time sandbox-dockerd restart
+$ time sudo sandbox-dockerd restart
 
 real	0m12.728s
 user	0m0.305s
@@ -480,7 +480,7 @@ if executionDuration.Seconds() >= 10 {
 To see it, build an image whose sixth run is long. The script counts its runs in a file inside the container, which survives restarts because a restart reuses the container's filesystem:
 
 ```bash runnable
-mkdir -p /root/lab/flaky && cd /root/lab/flaky
+mkdir -p /home/learner/lab/flaky && cd /home/learner/lab/flaky
 ```
 
 ```console runnable
@@ -720,7 +720,7 @@ pattern: '^docker (container )?update --restart[ =]unless-stopped \$\(docker (ps
 The docs' example runs a container with a policy in the foreground. The script counts to five and exits 1:
 
 ```bash runnable
-mkdir -p /root/lab/ss && cd /root/lab/ss
+mkdir -p /home/learner/lab/ss && cd /home/learner/lab/ss
 ```
 
 ```console runnable
@@ -799,7 +799,7 @@ $ cat /etc/docker/daemon.json
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
 }
-$ jq ". + {\"live-restore\": true, \"debug\": true}" /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd reload
+$ jq ". + {\"live-restore\": true, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 $ grep "Reloaded configuration" /var/log/dockerd.log | tail -n 1 | grep -oE "live-restore[^,]+"
 live-restore\":true
 $ docker info --format "{{.LiveRestoreEnabled}}"
@@ -826,9 +826,9 @@ f7196d31b95fc664401d7615a7c65e9bb5dd3e1e0a43525a9eaa5d72b3e5b4ff
 Save a few values for later, the chatty container's PID, its shim's PID and nginx's address:
 
 ```bash runnable
-docker inspect -f "{{.State.Pid}}" lr-chatty > /root/chatty-pid
-awk '/PPid/ { print $2 }' /proc/$(cat /root/chatty-pid)/status > /root/chatty-shim
-docker inspect -f "{{.NetworkSettings.Networks.bridge.IPAddress}}" lr-web > /root/lr-ip
+docker inspect -f "{{.State.Pid}}" lr-chatty > /home/learner/chatty-pid
+awk '/PPid/ { print $2 }' /proc/$(cat /home/learner/chatty-pid)/status > /home/learner/chatty-shim
+docker inspect -f "{{.NetworkSettings.Networks.bridge.IPAddress}}" lr-web > /home/learner/lr-ip
 ```
 
 ```console runnable
@@ -843,18 +843,18 @@ $ docker inspect -f "{{.Name}} pid={{.State.Pid}} started={{.State.StartedAt}}" 
 /lr-web pid=12168 started=2026-09-30T12:51:16.751716216Z
 /lr-sleep pid=12271 started=2026-09-30T12:51:16.935547216Z
 /lr-chatty pid=12327 started=2026-09-30T12:51:17.059821799Z
-$ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|docker-proxy"
-  PID  PPID COMMAND
-    7     1 sandbox-dockerd
-11618 11602 dockerd
-11666 11618 containerd
-12144     1 containerd-shim
-12182 11618 docker-proxy
-12189 11618 docker-proxy
-12247     1 containerd-shim
-12303     1 containerd-shim
-12372     1 containerd-shim
-12465     1 containerd-shim
+$ ps -eo pid,ppid,comm | grep -wE "PID|dockerd|containerd|docker-proxy"
+    PID    PPID COMMAND
+      7       1 sandbox-dockerd
+  11618       7 dockerd
+  11666   11618 containerd
+  12144       1 containerd-shim
+  12182   11618 docker-proxy
+  12189   11618 docker-proxy
+  12247       1 containerd-shim
+  12303       1 containerd-shim
+  12372       1 containerd-shim
+  12465       1 containerd-shim
 ```
 
 dockerd (11618) runs containerd (11666) and two `docker-proxy` processes, which listen on port 8080 for IPv4 and IPv6. The five shims have PID 1 as their parent. PID 7 is the node's supervisor script, listed because its name contains `dockerd`. (`ps` shows a process name, cut to 15 characters: `containerd-shim` is `containerd-shim-runc-v2`.)
@@ -864,14 +864,14 @@ Where does the chatty container's output go? Each line is 128 bytes, and the con
 ```console runnable
 $ docker logs lr-chatty | tail -n 1 | wc -c
 128
-$ readlink /proc/$(cat /root/chatty-pid)/fd/1
+$ sudo readlink /proc/$(cat /home/learner/chatty-pid)/fd/1
 pipe:[282063]
 ```
 
-All the standard streams of a fresh container (`sleep 1d`, started with `docker run -d --name pipes alpine sleep 1d`; its PID is in `/root/pipes-pid`) show the whole path. The container's own file descriptors (the first, empty line is `ls`'s `total` line with its fields cut away):
+All the standard streams of a fresh container (`sleep 1d`, started with `docker run -d --name pipes alpine sleep 1d`; its PID is in `~/pipes-pid`) show the whole path. The container's own file descriptors (the first, empty line is `ls`'s `total` line with its fields cut away):
 
 ```console runnable
-$ ls -l /proc/$(cat /root/pipes-pid)/fd | awk "{ print \$9, \$10, \$11 }"
+$ sudo ls -l /proc/$(cat /home/learner/pipes-pid)/fd | awk "{ print \$9, \$10, \$11 }"
 
 0 -> /dev/null
 1 -> pipe:[430081]
@@ -881,7 +881,7 @@ $ ls -l /proc/$(cat /root/pipes-pid)/fd | awk "{ print \$9, \$10, \$11 }"
 Input is `/dev/null`, because it was run without `-i`; output (1) and error (2) are two pipes. Its shim, the container's parent process:
 
 ```console runnable
-$ ls -l /proc/$(awk "/PPid/ { print \$2 }" /proc/$(cat /root/pipes-pid)/status)/fd | grep -E "pipe|std" | awk "{ print \$9, \$10, \$11 }" | sed -E "s/([0-9a-f]{12})[0-9a-f]{52}/\1/g"
+$ sudo ls -l /proc/$(awk "/PPid/ { print \$2 }" /proc/$(cat /home/learner/pipes-pid)/status)/fd | grep -E "pipe|std" | awk "{ print \$9, \$10, \$11 }" | sed -E "s/([0-9a-f]{12})[0-9a-f]{52}/\1/g"
 12 -> /run/docker/containerd/63fde6689f5c/63fde6689f5c-stdout
 13 -> pipe:[430082]
 14 -> /run/docker/containerd/63fde6689f5c/63fde6689f5c-stdout
@@ -901,7 +901,7 @@ short() { sed -E -e "s/^time=\"[^\"]*T([0-9:.]{12})[0-9]*Z\"/\1/" -e "s/([0-9a-f
 ```
 
 ```console runnable
-$ ls -l /proc/$(cat /root/chatty-shim)/fd | grep -E "pipe|stdout" | short | awk "{ print \$9, \$10, \$11 }"
+$ sudo ls -l /proc/$(cat /home/learner/chatty-shim)/fd | grep -E "pipe|stdout" | short | awk "{ print \$9, \$10, \$11 }"
 12 -> /run/docker/containerd/32f73835188f/32f73835188f-stdout
 13 -> pipe:[282064]
 14 -> /run/docker/containerd/32f73835188f/32f73835188f-stdout
@@ -917,7 +917,7 @@ So a line the container writes goes into its pipe (282063), the shim copies it i
 Stop the daemon, and note the time:
 
 ```console runnable
-$ date +%s > /root/t-stop; time sandbox-dockerd stop
+$ date +%s > /home/learner/t-stop; time sudo sandbox-dockerd stop
 
 real	0m1.505s
 user	0m0.003s
@@ -927,7 +927,7 @@ $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= 
 12:51:20.539 level=debug msg="Clean shutdown succeeded"
 12:51:20.539 level=debug msg="cleaning up proxy network namespace pool"
 12:51:20.539 level=info msg="stopping event stream following graceful shutdown" error="context canceled"
-12:51:20.539 level=info msg="stopping containerd healthcheck following graceful shutdown" binary=/usr/local/bin/containerd
+12:51:20.539 level=info msg="stopping containerd healthcheck following graceful shutdown" binary=/usr/bin/containerd
 12:51:20.539 level=info msg="stopping event stream following graceful shutdown" error="context canceled"
 12:51:21.540 level=info msg="Daemon shutdown complete"
 ```
@@ -959,21 +959,21 @@ failed to connect to the docker API at unix:///var/run/docker.sock; check if the
 The error differs from the crash's `Cannot connect to the Docker daemon`: a daemon that stops cleanly removes its socket, so the CLI finds no file (`no such file or directory`); after SIGKILL the file stayed and nobody answered it. What still runs:
 
 ```console runnable
-$ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2|docker-proxy|nginx|sh|sleep"
-  PID  PPID COMMAND
-    7     1 sandbox-dockerd
-12144     1 containerd-shim
-12168 12144 nginx
-12247     1 containerd-shim
-12271 12247 sleep
-12303     1 containerd-shim
-12327 12303 sh
-12372     1 containerd-shim
-12400 12372 sh
-12423 12400 sleep
-12465     1 containerd-shim
-12491 12465 sleep
-13415     7 sleep
+$ ps -eo pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2|docker-proxy|nginx|sh|sleep"
+    PID    PPID COMMAND
+      7       1 sandbox-dockerd
+  12144       1 containerd-shim
+  12168   12144 nginx
+  12247       1 containerd-shim
+  12271   12247 sleep
+  12303       1 containerd-shim
+  12327   12303 sh
+  12372       1 containerd-shim
+  12400   12372 sh
+  12423   12400 sleep
+  12465       1 containerd-shim
+  12491   12465 sleep
+  13415       7 sleep
 ```
 
 Every container process, under its shim, and nothing of the daemon: no dockerd, no containerd, no docker-proxy. 12327 `sh` is lr-chatty; 12400 `sh` with its `sleep` 12423 is lr-exit, 12491 is lr-rm; 13415 `sleep` is the node supervisor's own. The network is half there:
@@ -985,9 +985,9 @@ $ hostname -i
 172.19.0.3
 $ curl -s -o /dev/null -w "%{http_code}\n" -m 2 http://$(hostname -i):8080/
 200
-$ curl -s -o /dev/null -w "%{http_code}\n" -m 2 http://$(cat /root/lr-ip)/
+$ curl -s -o /dev/null -w "%{http_code}\n" -m 2 http://$(cat /home/learner/lr-ip)/
 200
-$ iptables -t nat -S DOCKER | grep 8080
+$ sudo iptables -t nat -S DOCKER | grep 8080
 -A DOCKER ! -i docker0 -p tcp -m tcp --dport 8080 -j DNAT --to-destination 172.17.0.2:80
 ```
 
@@ -996,7 +996,7 @@ $ iptables -t nat -S DOCKER | grep 8080
 Logging stops next. After 18 more seconds, the chatty container's process is asleep in the kernel's `pipe_write`, waiting for room in a full pipe:
 
 ```console runnable
-$ cat /proc/$(cat /root/chatty-pid)/wchan; echo; grep State /proc/$(cat /root/chatty-pid)/status
+$ cat /proc/$(cat /home/learner/chatty-pid)/wchan; echo; grep State /proc/$(cat /home/learner/chatty-pid)/status
 pipe_write
 State:	S (sleeping)
 ```
@@ -1004,7 +1004,7 @@ State:	S (sleeping)
 ### The daemon is back
 
 ```console runnable
-$ date +%s > /root/t-start; time sandbox-dockerd start
+$ date +%s > /home/learner/t-start; time sudo sandbox-dockerd start
 
 real	0m1.405s
 user	0m0.271s
@@ -1028,24 +1028,24 @@ $ docker inspect -f "{{.RestartCount}} {{.State.StartedAt}}" lr-exit
 0 2026-09-30T12:51:41.125021421Z
 $ curl -s -o /dev/null -w "%{http_code}\n" -m 2 http://localhost:8080/
 200
-$ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|docker-proxy"
-  PID  PPID COMMAND
-    7     1 sandbox-dockerd
-12144     1 containerd-shim
-12247     1 containerd-shim
-12303     1 containerd-shim
-15467 15444 dockerd
-15507 15467 containerd
-15941 15467 docker-proxy
-15948 15467 docker-proxy
-16001     1 containerd-shim
+$ ps -eo pid,ppid,comm | grep -wE "PID|dockerd|containerd|docker-proxy"
+    PID    PPID COMMAND
+      7       1 sandbox-dockerd
+  12144       1 containerd-shim
+  12247       1 containerd-shim
+  12303       1 containerd-shim
+  15467       7 dockerd
+  15507   15467 containerd
+  15941   15467 docker-proxy
+  15948   15467 docker-proxy
+  16001       1 containerd-shim
 ```
 
 A new dockerd and containerd, new docker-proxy processes (localhost answers again), the three old shims, and one new shim, 16001, for lr-exit's new run. The restore, from the log (the first two lines are containerd starting again, caught by `starting container`):
 
 ```console runnable
 $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= NR; i++) print line[i] }" /var/log/dockerd.log | grep -E "Restoring containers|restoring container|cleaning up dead|setting stopped state|done restoring|starting container|Loading containers" | short
-12:51:40.180 level=debug msg="starting containerd binary" binary=/usr/local/bin/containerd
+12:51:40.180 level=debug msg="starting containerd binary" binary=/usr/bin/containerd
 12:51:40.192 level=info msg="starting containerd" revision=1294c24a7da8e5a793ed378161673abe94118892 version=v2.3.5
 12:51:40.213 level=info msg="cleaning up dead shim" id=4ab2e79bc9e9
 12:51:40.219 level=warning msg="warnings while cleaning up dead shim" id=4ab2e79bc9e9
@@ -1079,10 +1079,10 @@ $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= 
 The docs (from the docs): "If the daemon is down for a long time, running containers may fill up the FIFO log the daemon normally reads. A full log blocks containers from logging more data. The default buffer size is 64K." Count the chatty container's lines per second, from two seconds before the stop:
 
 ```console runnable
-$ cat /root/t-stop /root/t-start
+$ cat /home/learner/t-stop /home/learner/t-start
 1790772680
 1790772700
-$ docker logs lr-chatty | awk "{ print \$2 }" | uniq -c | awk -v a=$(cat /root/t-stop) "\$2 >= a - 2" | head -n 22
+$ docker logs lr-chatty | awk "{ print \$2 }" | uniq -c | awk -v a=$(cat /home/learner/t-stop) "\$2 >= a - 2" | head -n 22
      84 1790772678
      90 1790772679
      90 1790772680
@@ -1108,7 +1108,7 @@ $ docker logs lr-chatty | awk "{ print \$2 }" | uniq -c | awk -v a=$(cat /root/t
 The daemon stopped at …680. The container went on writing about 88 lines a second as if nothing had happened, for 13 seconds. Then, at …693, its writes blocked, and no lines at all carry the times …694 to …699. The daemon started at …700 and read the FIFO again, the write returned, and the lines went on at the full rate. How much fitted:
 
 ```console runnable
-$ docker logs lr-chatty | awk -v a=$(cat /root/t-stop) -v b=$(cat /root/t-start) "\$2 >= a && \$2 < b" | wc -lc
+$ docker logs lr-chatty | awk -v a=$(cat /home/learner/t-stop) -v b=$(cat /home/learner/t-start) "\$2 >= a && \$2 < b" | wc -lc
      1164    148992
 ```
 
@@ -1127,7 +1127,7 @@ $ getconf PAGESIZE; cat /proc/sys/fs/pipe-max-size
 Take the keys out of daemon.json again and reload:
 
 ```console runnable
-$ cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd reload
+$ sudo cp /home/learner/daemon.json.bak /etc/docker/daemon.json && sudo sandbox-dockerd reload
 $ docker info --format "live-restore={{.LiveRestoreEnabled}} debug={{.Debug}}"
 live-restore=true debug=true
 ```
@@ -1135,7 +1135,7 @@ live-restore=true debug=true
 Both stay on. A reload changes only the keys the file sets (from the source: `if conf.IsValueSet("live-restore") { newCfg.LiveRestoreEnabled = conf.LiveRestoreEnabled }`), so a missing key keeps its current value. To turn it off with a reload, write `"live-restore": false`. Now the other trap: change the file and **restart** instead of reloading. With `false` in the file, while the running daemon still has it on:
 
 ```console runnable
-$ jq ". + {\"live-restore\": false, \"debug\": true}" /root/daemon.json.bak > /etc/docker/daemon.json && time sandbox-dockerd restart
+$ jq ". + {\"live-restore\": false, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m12.967s
 user	0m0.094s
@@ -1150,7 +1150,7 @@ $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= 
 12:51:44.803 level=debug msg="Clean shutdown succeeded"
 12:51:44.803 level=info msg="stopping event stream following graceful shutdown" error="context canceled"
 12:51:44.803 level=info msg="stopping event stream following graceful shutdown" error="context canceled"
-12:51:44.803 level=info msg="stopping containerd healthcheck following graceful shutdown" binary=/usr/local/bin/containerd
+12:51:44.803 level=info msg="stopping containerd healthcheck following graceful shutdown" binary=/usr/bin/containerd
 12:51:45.804 level=info msg="Daemon shutdown complete"
 12:51:46.410 level=info msg="Loading containers: start."
 12:51:46.412 level=info msg="Restoring containers: start."
@@ -1167,7 +1167,7 @@ $ docker start lr-web lr-sleep lr-chatty
 lr-web
 lr-sleep
 lr-chatty
-$ jq ". + {\"live-restore\": true, \"debug\": true}" /root/daemon.json.bak > /etc/docker/daemon.json && time sandbox-dockerd restart
+$ jq ". + {\"live-restore\": true, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m13.806s
 user	0m0.377s
@@ -1190,7 +1190,7 @@ $ awk "/Processing signal/ { n = NR } { line[NR] = \$0 } END { for (i = n; i <= 
 12:52:08.860 level=debug msg="shut down container" container=516417d2cde8
 12:52:08.865 level=info msg="stopping event stream following graceful shutdown" error="<nil>"
 12:52:08.868 level=debug msg="Clean shutdown succeeded"
-12:52:08.872 level=info msg="stopping containerd healthcheck following graceful shutdown" binary=/usr/local/bin/containerd
+12:52:08.872 level=info msg="stopping containerd healthcheck following graceful shutdown" binary=/usr/bin/containerd
 12:52:08.872 level=info msg="stopping event stream following graceful shutdown" error="context canceled"
 12:52:09.873 level=info msg="Daemon shutdown complete"
 ```
@@ -1201,7 +1201,7 @@ Back to the defaults. The reload above showed that removing keys does not reset 
 
 ```bash runnable
 docker rm -f -v $(docker ps -aq)
-cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart
+sudo cp /home/learner/daemon.json.bak /etc/docker/daemon.json && sudo sandbox-dockerd restart
 ```
 
 ```console runnable
@@ -1216,7 +1216,7 @@ live-restore=false debug=false
 The docs (from the docs): "The live restore option only works to restore containers if the daemon options, such as bridge IP addresses and graph driver, didn't change. If any of these daemon-level configuration options have changed, the live restore may not work and you may need to manually stop the containers." Try the bridge address. Live restore goes on again, with a reload:
 
 ```bash runnable
-jq '. + {"live-restore": true}' /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd reload
+jq '. + {"live-restore": true}' /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 ```
 
 With it on, and one container on the default bridge:
@@ -1235,7 +1235,7 @@ docker0 172.17.0.1/16
 Move the default bridge to 10.99.0.1/24 with `bip` and restart:
 
 ```console runnable
-$ jq ". + {\"live-restore\": true, \"bip\": \"10.99.0.1/24\"}" /root/daemon.json.bak > /etc/docker/daemon.json && time sandbox-dockerd restart
+$ jq ". + {\"live-restore\": true, \"bip\": \"10.99.0.1/24\"}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m2.670s
 user	0m0.245s
@@ -1260,7 +1260,7 @@ eth0 172.17.0.3/16
 The daemon started and keep runs on, but the new `bip` did nothing: `docker0`, the bridge network and a brand-new container are all still on 172.17.0.0/16. The daemon restored the network its live containers use, and the file says something else. Only a restart with nothing to restore applies it:
 
 ```console runnable
-$ docker rm -f keep && time sandbox-dockerd restart
+$ docker rm -f keep && time sudo sandbox-dockerd restart
 keep
 
 real	0m2.711s
@@ -1277,7 +1277,7 @@ eth0 10.99.0.2/24
 Plan network and storage changes for a window when containers can stop. And removing `bip` again does not move the bridge back. Put the default file back and restart:
 
 ```bash runnable
-cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart
+sudo cp /home/learner/daemon.json.bak /etc/docker/daemon.json && sudo sandbox-dockerd restart
 ```
 
 ```console runnable
@@ -1295,9 +1295,9 @@ $ docker network inspect bridge -f "{{json .IPAM.Config}}"
 Without `bip`, the daemon kept the address `docker0` already had. Setting the old address explicitly moves it, and then the key can go:
 
 ```console runnable
-$ jq ". + {\"bip\": \"172.17.0.1/16\"}" /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
+$ jq ". + {\"bip\": \"172.17.0.1/16\"}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
 docker0 172.17.0.1/16
-$ cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
+$ sudo cp /home/learner/daemon.json.bak /etc/docker/daemon.json && sudo sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
 docker0 172.17.0.1/16
 ```
 
@@ -1312,7 +1312,7 @@ The docs also note that live restore "isn't supported for Windows containers, bu
 The docs (from the docs): "The live restore option only pertains to standalone containers, and not to Swarm services." On Linux it is stricter than that. Turn live restore on again:
 
 ```bash runnable
-jq '. + {"live-restore": true}' /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd reload
+jq '. + {"live-restore": true}' /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 ```
 
 ```console runnable
@@ -1334,7 +1334,7 @@ func (conf *Config) IsSwarmCompatible() error {
 It runs whenever the daemon starts its Swarm component: at `swarm init`, at `swarm join`, and at every daemon start on a node that is in a swarm. A reload does not run it. So the dangerous order is a swarm first, then live restore. Start from the default file, and widen `short` to cut the 25-character IDs Swarm uses as well:
 
 ```bash runnable
-cp /root/daemon.json.bak /etc/docker/daemon.json && sandbox-dockerd restart
+sudo cp /home/learner/daemon.json.bak /etc/docker/daemon.json && sudo sandbox-dockerd restart
 short() { sed -E -e "s/^time=\"[^\"]*T([0-9:.]{12})[0-9]*Z\"/\1/" -e "s/([0-9a-z]{12})[0-9a-z]{13,52}/\1/g" -e "s/ (paused|namespace|module)=.*//"; }
 ```
 
@@ -1348,12 +1348,12 @@ $ docker service ps svc --format "{{.Name}} {{.CurrentState}}"
 svc.1 Running 4 seconds ago
 ```
 
-`svc-name` holds the task container's name, from `docker ps --format "{{.Names}}" | grep '^svc' > /root/svc-name`:
+`svc-name` holds the task container's name, from `docker ps --format "{{.Names}}" | grep '^svc' > /home/learner/svc-name`:
 
 ```console runnable
-$ docker inspect -f "{{.Name}} pid={{.State.Pid}}" $(cat /root/svc-name) | short
+$ docker inspect -f "{{.Name}} pid={{.State.Pid}}" $(cat /home/learner/svc-name) | short
 /svc.1.p3na8vw80nfn pid=29230
-$ jq ". + {\"live-restore\": true}" /root/daemon.json.bak > /etc/docker/daemon.json && sandbox-dockerd reload
+$ jq ". + {\"live-restore\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 $ docker info --format "live-restore={{.LiveRestoreEnabled}} swarm={{.Swarm.LocalNodeState}}"
 live-restore=true swarm=active
 ```
@@ -1361,7 +1361,7 @@ live-restore=true swarm=active
 The reload was accepted. The next restart is not:
 
 ```console runnable
-$ time sandbox-dockerd restart
+$ time sudo sandbox-dockerd restart
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 
 real	0m8.039s
@@ -1377,18 +1377,18 @@ failed to start cluster component: --live-restore daemon configuration is incomp
 dockerd started, failed to start its Swarm component, and exited, three times, until the node's supervisor gave up (a systemd unit's start limit does the same). The stopping daemon had live restore on, so the service's task, 29230, is still running with no daemon at all (30216 is the supervisor's own `sleep`):
 
 ```console runnable
-$ ps -o pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2|sleep"
-  PID  PPID COMMAND
-    7     1 sandbox-dockerd
-29205     1 containerd-shim
-29230 29205 sleep
-30216     7 sleep
+$ ps -eo pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v2|sleep"
+    PID    PPID COMMAND
+      7       1 sandbox-dockerd
+  29205       1 containerd-shim
+  29230   29205 sleep
+  30216       7 sleep
 ```
 
 Setting it back to `false` and restarting fixes the daemon. The starting daemon, now without live restore, stops the task it finds (SIGTERM, 10 seconds, SIGKILL: most of the 13.9 seconds), and the swarm replaces it:
 
 ```console runnable
-$ jq ". + {\"live-restore\": false}" /root/daemon.json.bak > /etc/docker/daemon.json && time sandbox-dockerd restart
+$ jq ". + {\"live-restore\": false}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m13.944s
 user	0m0.205s
@@ -1466,24 +1466,24 @@ hints:
   - "`docker update --restart …` changes a policy in place."
   - "always restarts even a container stopped by hand when the daemon starts; unless-stopped does not. on-failure skips an nginx that exited 0."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/eng
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/eng
   docker rm -f api report >/dev/null 2>&1
   docker run -d --name api nginx:alpine >/dev/null
   docker run -d --name report --restart always alpine sleep 1d >/dev/null
   docker stop -t 1 report >/dev/null
-  docker inspect -f '{{.Id}}' api report > /root/lab/eng/.ids
+  docker inspect -f '{{.Id}}' api report > /home/learner/lab/eng/.ids
 checks:
   - name: api and report are the original containers
-    run: docker inspect -f '{{.Id}}' api report | cmp -s - /root/lab/eng/.ids && echo same containers
+    run: docker inspect -f '{{.Id}}' api report | cmp -s - /home/learner/lab/eng/.ids && echo same containers
     expect: same containers
   - name: api restarts after a crash
     run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' api
     match: 'always|unless-stopped'
   - name: After a daemon restart, api runs and report stays stopped
     run: |-
-      sandbox-dockerd restart >/dev/null 2>&1
+      sudo sandbox-dockerd restart >/dev/null 2>&1
       for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(docker inspect -f '{{.State.Running}}' api)" = true ] && break; sleep 1; done
       docker inspect -f '{{.Name}} {{.State.Running}}' api report
     expect: |-
@@ -1497,35 +1497,35 @@ solution: |
 id: keep-running
 title: Restart the daemon without stopping web
 goal: |
-  Container **web** serves traffic on the node. Configure the daemon so that `sandbox-dockerd restart` leaves web running: the same container, started only once, before and after the restart. The setting must be in /etc/docker/daemon.json, with the file's other keys kept, and web must not stop while you apply it.
+  Container **web** serves traffic on the node. Configure the daemon so that `sudo sandbox-dockerd restart` leaves web running: the same container, started only once, before and after the restart. The setting must be in /etc/docker/daemon.json, with the file's other keys kept, and web must not stop while you apply it.
 hints:
   - "`docker info --format '{{.LiveRestoreEnabled}}'` shows what the running daemon uses."
   - "`jq '. + {\"live-restore\": true}' /etc/docker/daemon.json` prints the file with one key added; write it to another file first, then move it over the original."
-  - "The stopping daemon decides. Apply the setting with `sandbox-dockerd reload`, not a restart."
+  - "The stopping daemon decides. Apply the setting with `sudo sandbox-dockerd reload`, not a restart."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null 2>&1
-  mkdir -p /root/lab/lr
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null 2>&1
+  mkdir -p /home/learner/lab/lr
   docker rm -f web >/dev/null 2>&1
   docker run -d --name web nginx:alpine >/dev/null
-  docker inspect -f '{{.State.StartedAt}}' web > /root/lab/lr/.started
+  docker inspect -f '{{.State.StartedAt}}' web > /home/learner/lab/lr/.started
 checks:
   - name: daemon.json turns live restore on and keeps the mirror
     run: jq -c '[."live-restore", ."registry-mirrors"]' /etc/docker/daemon.json
     expect: '[true,["http://mirror:5000"]]'
   - name: web was not restarted while you applied it
-    run: docker inspect -f '{{.State.StartedAt}}' web | cmp -s - /root/lab/lr/.started && echo same start
+    run: docker inspect -f '{{.State.StartedAt}}' web | cmp -s - /home/learner/lab/lr/.started && echo same start
     expect: same start
   - name: web keeps running through a daemon restart
     run: |-
       for i in 1 2 3 4 5; do [ "$(docker info -f '{{.LiveRestoreEnabled}}')" = true ] && break; sleep 1; done
-      sandbox-dockerd restart >/dev/null 2>&1
-      [ "$(docker inspect -f '{{.State.Running}} {{.State.StartedAt}}' web)" = "true $(cat /root/lab/lr/.started)" ] && echo still running
+      sudo sandbox-dockerd restart >/dev/null 2>&1
+      [ "$(docker inspect -f '{{.State.Running}} {{.State.StartedAt}}' web)" = "true $(cat /home/learner/lab/lr/.started)" ] && echo still running
     expect: still running
 solution: |
   jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/daemon.json
-  mv /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd reload
+  sudo cp /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd reload
 ```
 
 ```checklist

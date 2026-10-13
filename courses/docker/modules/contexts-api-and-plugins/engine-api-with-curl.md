@@ -511,7 +511,7 @@ hints:
   - "Ports go in `HostConfig.PortBindings`: `{\"80/tcp\": [{\"HostPort\": \"8081\"}]}`."
   - "Create with `?name=api-web`, then `POST /containers/api-web/start`."
 setup: |
-  mkdir -p /root/lab/api
+  mkdir -p /home/learner/lab/api
   docker rm -f api-web >/dev/null 2>&1
   docker pull -q nginx:alpine >/dev/null
 checks:
@@ -533,13 +533,13 @@ solution: |
 id: api-job
 title: Run a job and collect its result
 goal: |
-  Container **job** exists but has not run. Through the API, start it and wait for it, then write its exit code to `/root/lab/api/exit.txt` and only what it printed on **standard error**, without the frame header, to `/root/lab/api/stderr.txt`.
+  Container **job** exists but has not run. Through the API, start it and wait for it, then write its exit code to `~/lab/api/exit.txt` and only what it printed on **standard error**, without the frame header, to `~/lab/api/stderr.txt`.
 hints:
   - "`POST /containers/job/start`, then `POST /containers/job/wait` returns `{\"StatusCode\": …}`."
   - "`GET /containers/job/logs?stderr=1` gives one short frame; `tail -c +9` drops its 8-byte header."
 setup: |
-  mkdir -p /root/lab/api
-  rm -f /root/lab/api/exit.txt /root/lab/api/stderr.txt
+  mkdir -p /home/learner/lab/api
+  rm -f /home/learner/lab/api/exit.txt /home/learner/lab/api/stderr.txt
   docker rm -f job >/dev/null 2>&1
   docker create --name job alpine sh -c 'echo working; echo "disk full" >&2; exit 4' >/dev/null
 checks:
@@ -547,16 +547,16 @@ checks:
     run: docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' job
     expect: exited 4
   - name: exit.txt has the exit code
-    run: cat /root/lab/api/exit.txt
+    run: cat /home/learner/lab/api/exit.txt
     expect: "4"
   - name: stderr.txt has only standard error, without a header
-    run: cat /root/lab/api/stderr.txt
+    run: cat /home/learner/lab/api/stderr.txt
     expect: disk full
 solution: |
   S=/var/run/docker.sock
   curl -s --unix-socket $S -X POST http://localhost/v1.56/containers/job/start
-  curl -s --unix-socket $S -X POST http://localhost/v1.56/containers/job/wait | jq -r .StatusCode > /root/lab/api/exit.txt
-  curl -s --unix-socket $S 'http://localhost/v1.56/containers/job/logs?stderr=1' | tail -c +9 > /root/lab/api/stderr.txt
+  curl -s --unix-socket $S -X POST http://localhost/v1.56/containers/job/wait | jq -r .StatusCode > /home/learner/lab/api/exit.txt
+  curl -s --unix-socket $S 'http://localhost/v1.56/containers/job/logs?stderr=1' | tail -c +9 > /home/learner/lab/api/stderr.txt
 ```
 
 ```mistakes Common mistakes

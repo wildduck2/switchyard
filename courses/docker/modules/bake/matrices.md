@@ -357,7 +357,7 @@ pattern: '^docker (buildx )?bake app-prod$'
 id: alpine-versions
 title: Two bases, one target
 goal: |
-  The button below creates `/root/lab/bake/mx` with the project `app`, whose Dockerfile takes the build arguments `ALPINE` and `MODE` and prints both. Write `/root/lab/bake/mx/docker-bake.hcl` with **one** target block, `app`, whose matrix builds it on Alpine **3.21 and 3.22**:
+  The button below creates `~/lab/bake/mx` with the project `app`, whose Dockerfile takes the build arguments `ALPINE` and `MODE` and prints both. Write `~/lab/bake/mx/docker-bake.hcl` with **one** target block, `app`, whose matrix builds it on Alpine **3.21 and 3.22**:
 
   - the targets are named `app-3-21` and `app-3-22`
   - the images are tagged `mx/app:3.21` and `mx/app:3.22`
@@ -368,16 +368,16 @@ hints:
   - "`matrix = { alpine = [\"3.21\", \"3.22\"] }`, and `args = { ALPINE = alpine, MODE = \"prod\" }`."
   - "`name = \"app-${replace(alpine, \".\", \"-\")}\"` and `tags = [\"mx/app:${alpine}\"]`."
 setup: |
-  mkdir -p /root/lab/bake/mx/app && cd /root/lab/bake/mx
+  mkdir -p /home/learner/lab/bake/mx/app && cd /home/learner/lab/bake/mx
   rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
   printf 'ARG ALPINE=3.22\nFROM alpine:${ALPINE}\nARG MODE=none\nRUN echo "$MODE on $(cut -d. -f1,2 /etc/alpine-release)" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   docker rmi mx/app:3.21 mx/app:3.22 >/dev/null 2>&1; true
 checks:
   - name: The file has one target block
-    run: grep -c '^target' /root/lab/bake/mx/docker-bake.hcl
+    run: grep -c '^target' /home/learner/lab/bake/mx/docker-bake.hcl
     expect: "1"
   - name: app is a group of app-3-21 and app-3-22
-    run: cd /root/lab/bake/mx && docker buildx bake --print app 2>/dev/null | jq -r '.group.app.targets | sort | join(" ")'
+    run: cd /home/learner/lab/bake/mx && docker buildx bake --print app 2>/dev/null | jq -r '.group.app.targets | sort | join(" ")'
     expect: app-3-21 app-3-22
   - name: mx/app:3.21 and mx/app:3.22 run prod on their Alpine version
     run: docker run --rm mx/app:3.21 && docker run --rm mx/app:3.22
@@ -385,7 +385,7 @@ checks:
       prod on 3.21
       prod on 3.22
 solution: |
-  cd /root/lab/bake/mx
+  cd /home/learner/lab/bake/mx
   cat > docker-bake.hcl <<'EOF'
   target "app" {
     name = "app-${replace(alpine, ".", "-")}"
@@ -401,7 +401,7 @@ solution: |
   }
   EOF
   docker buildx bake app
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -414,7 +414,7 @@ prompt: |
   - `lts`: `ALPINE` 3.21, `MODE` legacy, tagged `mxo/app:lts`
 
   The generated targets are named `app-edge` and `app-lts`, and `docker buildx bake app` builds both. The checker prints the targets, builds them and runs both images.
-file: /root/lab/bake/mxo/docker-bake.hcl
+file: /home/learner/lab/bake/mxo/docker-bake.hcl
 lang: hcl
 starter: |
   target "app" {
@@ -429,20 +429,20 @@ lint:
   - name: The target has a matrix
     match: 'matrix\s*='
 before: |
-  mkdir -p /root/lab/bake/mxo/app
-  printf 'ARG ALPINE=3.22\nFROM alpine:${ALPINE}\nARG MODE=none\nRUN echo "$MODE on $(cut -d. -f1,2 /etc/alpine-release)" > /msg\nCMD ["cat","/msg"]\n' > /root/lab/bake/mxo/app/Dockerfile
+  mkdir -p /home/learner/lab/bake/mxo/app
+  printf 'ARG ALPINE=3.22\nFROM alpine:${ALPINE}\nARG MODE=none\nRUN echo "$MODE on $(cut -d. -f1,2 /etc/alpine-release)" > /msg\nCMD ["cat","/msg"]\n' > /home/learner/lab/bake/mxo/app/Dockerfile
   docker rmi mxo/app:edge mxo/app:lts >/dev/null 2>&1; true
 checks:
   - name: app is a group of app-edge and app-lts, and nothing else
-    run: cd /root/lab/bake/mxo && docker buildx bake --print app 2>/dev/null | jq -r '.group.app.targets | sort | join(" ")'
+    run: cd /home/learner/lab/bake/mxo && docker buildx bake --print app 2>/dev/null | jq -r '.group.app.targets | sort | join(" ")'
     expect: app-edge app-lts
   - name: Each variant has its own ALPINE, MODE and tag
-    run: cd /root/lab/bake/mxo && docker buildx bake --print app 2>/dev/null | jq -r '.target["app-edge"], .target["app-lts"] | [.args.ALPINE, .args.MODE, (.tags | join(","))] | join(" ")'
+    run: cd /home/learner/lab/bake/mxo && docker buildx bake --print app 2>/dev/null | jq -r '.target["app-edge"], .target["app-lts"] | [.args.ALPINE, .args.MODE, (.tags | join(","))] | join(" ")'
     expect: |-
       3.22 current mxo/app:edge
       3.21 legacy mxo/app:lts
   - name: Both images build and run
-    run: cd /root/lab/bake/mxo && docker buildx bake app >/dev/null 2>&1 && docker run --rm mxo/app:edge && docker run --rm mxo/app:lts
+    run: cd /home/learner/lab/bake/mxo && docker buildx bake app >/dev/null 2>&1 && docker run --rm mxo/app:edge && docker run --rm mxo/app:lts
     expect: |-
       current on 3.22
       legacy on 3.21

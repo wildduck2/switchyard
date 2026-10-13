@@ -27,7 +27,7 @@ resources:
 ```console runnable
 $ docker info -f '{{.DockerRootDir}}'
 /var/lib/docker
-$ ls /var/lib/docker
+$ sudo ls /var/lib/docker
 buildkit    engine-id  network  rootfs    swarm  volumes
 containerd  image      plugins  runtimes  tmp
 containers
@@ -46,7 +46,7 @@ containers
 Two of those are worth opening. A container's directory is named by its full ID, and holds the files the engine generates for it rather than anything from the image:
 
 ```console runnable
-$ ls /var/lib/docker/containers/63ae1486458914fc5baa3a26a21f5b464aec82bb67b6b4bf877cb6a0653b2056
+$ sudo ls /var/lib/docker/containers/63ae1486458914fc5baa3a26a21f5b464aec82bb67b6b4bf877cb6a0653b2056
 63ae1486458914fc5baa3a26a21f5b464aec82bb67b6b4bf877cb6a0653b2056-json.log
 checkpoints
 config.v2.json
@@ -63,9 +63,9 @@ resolv.conf.hash
 A named volume is just a directory, with the data one level down in `_data`:
 
 ```console runnable
-$ ls -a /var/lib/docker/volumes/probevol
+$ sudo ls -a /var/lib/docker/volumes/probevol
 .  ..  _data
-$ ls /var/lib/docker/volumes
+$ sudo ls /var/lib/docker/volumes
 backingFsBlockDev  metadata.db  myshop_data  probevol
 ```
 
@@ -75,8 +75,8 @@ Image layers and container filesystems are where the image store keeps them. Sin
 
 ```console runnable
 $ ps -o args= -C containerd
-/usr/local/bin/containerd --config /var/run/docker/containerd/containerd.toml
-$ du -sh /var/lib/docker/containerd /var/lib/docker/rootfs
+/usr/bin/containerd --config /var/run/docker/containerd/containerd.toml
+$ sudo du -sh /var/lib/docker/containerd /var/lib/docker/rootfs
 188.4M	/var/lib/docker/containerd
 332.8M	/var/lib/docker/rootfs
 ```
@@ -115,9 +115,9 @@ $ docker info -f '{{.DockerRootDir}} / {{.Images}} images / {{.Containers}} cont
 /var/lib/docker / 1 images / 1 containers
 $ docker run --rm -v notes:/n alpine:3.22 cat /n/f
 kept
-$ du -sh /var/lib/docker
+$ sudo du -sh /var/lib/docker
 25.6M	/var/lib/docker
-$ sandbox-dockerd stop
+$ sudo sandbox-dockerd stop
 $ docker inspect -f '{{.State.Status}}' ledger
 failed to connect to the docker API at unix:///var/run/docker.sock; …
 ```
@@ -125,7 +125,7 @@ failed to connect to the docker API at unix:///var/run/docker.sock; …
 The daemon being down is the point: copying a data root while the daemon is writing to it gives you a copy of a half-written database. Now the copy, with its exit status read rather than piped into something:
 
 ```console runnable
-$ rsync -aHAX /var/lib/docker/ /mnt/docker-data/ > /tmp/r.log 2>&1; echo $?
+$ sudo rsync -aHAX /var/lib/docker/ /mnt/docker-data/ > /tmp/r.log 2>&1; echo $?
 23
 $ head -1 /tmp/r.log
 rsync: [generator] mknod "/mnt/docker-data/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/771/work/work/#74900" failed: Operation not permitted (1)
@@ -138,7 +138,7 @@ rsync: [generator] mknod "/mnt/docker-data/containerd/daemon/io.containerd.snaps
 The failing path is under the snapshotter, and the snapshotter sounds like a cache, so the tempting move is to leave it out:
 
 ```console runnable
-$ rsync -aHAX --exclude 'containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots' /var/lib/docker/ /mnt/docker-data/; echo $?
+$ sudo rsync -aHAX --exclude 'containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots' /var/lib/docker/ /mnt/docker-data/; echo $?
 0
 ```
 
@@ -158,7 +158,7 @@ Then nothing runs:
 ```console runnable
 $ docker run --rm alpine:3.22 echo ok
 docker: Error response from daemon: failed to stat parent: stat /mnt/docker-data/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/778/fs: no such file or directory
-$ du -sh /var/lib/docker /mnt/docker-data
+$ sudo du -sh /var/lib/docker /mnt/docker-data
 16.7M	/var/lib/docker
 9.8M	/mnt/docker-data
 ```
@@ -263,7 +263,7 @@ One container per network. That error, with `bridge` in place of `tiny`, is what
 ```console runnable
 $ dockerd --validate --config-file /etc/docker/daemon.json
 configuration OK
-$ sandbox-dockerd restart; sandbox-dockerd status
+$ sudo sandbox-dockerd restart; sandbox-dockerd status
 failed: dockerd exited as it started. See: sandbox-dockerd logs
 ```
 
@@ -313,10 +313,10 @@ Error response from daemon: bridge is a pre-defined network and cannot be remove
 Deleting the interface is not enough either. Stop the daemon, `ip link del docker0`, start it again, and the bridge comes back on the pool's subnet - because the subnet is recorded in the daemon's own network store, and the daemon rebuilds `docker0` from it. Nor is clearing the store enough on its own: with `docker0` still present, a daemon starting on an empty store adopts the address it finds on the interface and writes it back. The two have to go together:
 
 ```console runnable
-$ sandbox-dockerd stop
-$ ip link del docker0
-$ mv /var/lib/docker/network/files/local-kv.db /root/kv-pool.db
-$ sandbox-dockerd start
+$ sudo sandbox-dockerd stop
+$ sudo ip link del docker0
+$ sudo mv /var/lib/docker/network/files/local-kv.db /home/learner/kv-pool.db
+$ sudo sandbox-dockerd start
 $ docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}'
 172.17.0.0/16
 $ ip -4 addr show docker0 | grep -o 'inet [0-9./]*'
@@ -348,14 +348,14 @@ title: Move the data root to a new disk
 goal: |
   A new disk is mounted at `/mnt/docker-data`. Move Docker's data root there, keeping what the daemon has: the **alpine** image, the volume **notes** with its file, and the container **ledger**.
 hints:
-  - "Stop the daemon first: `sandbox-dockerd stop`."
-  - "`rsync -aHAX /var/lib/docker/ /mnt/docker-data/`: the trailing slashes copy the contents, not the directory."
-  - "Then `data-root` in daemon.json, and `sandbox-dockerd start`."
+  - "Stop the daemon first: `sudo sandbox-dockerd stop`."
+  - "`sudo rsync -aHAX /var/lib/docker/ /mnt/docker-data/`: the trailing slashes copy the contents, not the directory."
+  - "Then `data-root` in daemon.json, and `sudo sandbox-dockerd start`."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/eng
-  rm -f /root/lab/eng/trace /root/lab/eng/rsync.err
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/eng
+  rm -f /home/learner/lab/eng/trace /home/learner/lab/eng/rsync.err
   docker rm -f ledger >/dev/null 2>&1
   docker volume rm -f notes >/dev/null 2>&1
   docker image prune -af >/dev/null 2>&1
@@ -364,8 +364,8 @@ setup: |
   docker run --rm -v notes:/n alpine sh -c 'echo remember > /n/note.txt'
   docker create --name ledger alpine echo balanced >/dev/null
   # a disk with room for what the daemon holds now, and some to spare
-  umount -l /mnt/docker-data 2>/dev/null
-  mkdir -p /mnt/docker-data && mount -t tmpfs -o size=$(( $(du -sm /var/lib/docker | cut -f1) + 512 ))m tmpfs /mnt/docker-data
+  sudo umount -l /mnt/docker-data 2>/dev/null
+  sudo mkdir -p /mnt/docker-data && sudo mount -t tmpfs -o size=$(( $(sudo du -sm /var/lib/docker | cut -f1) + 512 ))m tmpfs /mnt/docker-data
 checks:
   - name: The daemon uses /mnt/docker-data
     run: docker info -f '{{.DockerRootDir}}'
@@ -384,12 +384,12 @@ checks:
         *"image ok"*) : ;;
         *)
           echo "--- the new data root, $(docker info -f '{{.DockerRootDir}}' 2>&1):"
-          ls /mnt/docker-data 2>&1 | head -12
+          sudo ls /mnt/docker-data 2>&1 | head -12
           df -TPh /mnt/docker-data 2>&1 | tail -1
-          du -sm /mnt/docker-data 2>/dev/null | cut -f1 | sed 's/^/total MB: /'
+          sudo du -sm /mnt/docker-data 2>/dev/null | cut -f1 | sed 's/^/total MB: /'
           echo "--- and the old /var/lib/docker:"
-          ls /var/lib/docker 2>&1 | head -12
-          du -sm /var/lib/docker 2>/dev/null | cut -f1 | sed 's/^/total MB: /'
+          sudo ls /var/lib/docker 2>&1 | head -12
+          sudo du -sm /var/lib/docker 2>/dev/null | cut -f1 | sed 's/^/total MB: /'
           # Run 5 showed check 1 PASSING (data-root moved) with a new root of 176K that lacks
           # `policy` and `rootfs`, i.e. a tree the daemon created from nothing: the rsync
           # contributed not even a directory entry, while the `jq` line two lines later clearly
@@ -400,13 +400,13 @@ checks:
           # trace with "stopped" and no "rsync=" line, means the line was swallowed and the
           # defect is in the harness, not the lesson.
           echo "--- which lines of the solution actually ran:"
-          cat /root/lab/eng/trace 2>&1 || echo "(no trace file at all)"
+          cat /home/learner/lab/eng/trace 2>&1 || echo "(no trace file at all)"
           # and what rsync itself said, which a bare `rsync=3` does not tell anyone. Exit 3 is
           # "errors selecting input/output files, dirs", and one way to get it with two absolute
           # paths is a working directory that was deleted under the shell: rsync calls getcwd()
           # whatever paths it was given, and fails before copying anything.
           echo "--- and what rsync said, if anything:"
-          cat /root/lab/eng/rsync.err 2>/dev/null || echo "(nothing on rsync's stderr)"
+          cat /home/learner/lab/eng/rsync.err 2>/dev/null || echo "(nothing on rsync's stderr)"
           ;;
       esac
     expect: |-
@@ -422,13 +422,13 @@ checks:
       esac
     expect: remember
 solution: |
-  sandbox-dockerd stop
-  echo "stopped" >> /root/lab/eng/trace
-  rsync -aHAX /var/lib/docker/ /mnt/docker-data/ 2>> /root/lab/eng/rsync.err
-  echo "rsync=$? newroot=$(du -sm /mnt/docker-data 2>/dev/null | cut -f1)MB" >> /root/lab/eng/trace
-  jq '. + {"data-root": "/mnt/docker-data"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  echo "daemon.json edited" >> /root/lab/eng/trace
-  sandbox-dockerd start
+  sudo sandbox-dockerd stop
+  echo "stopped" >> /home/learner/lab/eng/trace
+  sudo rsync -aHAX /var/lib/docker/ /mnt/docker-data/ 2>> /home/learner/lab/eng/rsync.err
+  echo "rsync=$? newroot=$(sudo du -sm /mnt/docker-data 2>/dev/null | cut -f1)MB" >> /home/learner/lab/eng/trace
+  jq '. + {"data-root": "/mnt/docker-data"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
+  echo "daemon.json edited" >> /home/learner/lab/eng/trace
+  sudo sandbox-dockerd start
 ```
 
 ```task
@@ -440,9 +440,9 @@ hints:
   - "`default-address-pools`, with a `base` and a `size`. It needs a restart."
   - "Existing networks keep their subnets: remove backend and create it again."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/eng
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/eng
   docker network rm backend >/dev/null 2>&1
   docker network create backend >/dev/null
 checks:
@@ -453,8 +453,8 @@ checks:
     run: docker network inspect bridge backend -f '{{(index .IPAM.Config 0).Subnet}}'
     match: '10\.201\.[0-9]+\.0/24\s+10\.201\.[0-9]+\.0/24'
 solution: |
-  jq '. + {"default-address-pools": [{"base": "10.201.0.0/16", "size": 24}]}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '. + {"default-address-pools": [{"base": "10.201.0.0/16", "size": 24}]}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
   docker network rm backend
   docker network create backend
 ```

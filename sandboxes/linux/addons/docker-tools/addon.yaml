@@ -45,7 +45,7 @@ install: |
   gh=https://github.com
   echo "Installing the packages the course uses"
   # skopeo publishes no binaries, so it is Ubuntu's, held so an upgrade in a node keeps its version
-  packages install openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap \
+  packages install openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
     slirp4netns skopeo=1.21.0~pre1-2build1 python3-docker python3-paramiko python3-pytest python3-dotenv \
     python3-wrapt python3-typing-extensions python3-pip nodejs
   apt-mark hold skopeo >/dev/null
@@ -83,10 +83,12 @@ install: |
   kind completion bash >/usr/share/bash-completion/completions/kind
   kubectl completion bash >/usr/share/bash-completion/completions/kubectl
   # rootless mode: rootlesskit and dockerd-rootless.sh, from the static release of the Engine the
-  # Docker add-on installs
+  # Docker add-on installs. They go in /usr/bin, where Docker's docker-ce-rootless-extras puts them:
+  # the setup tool runs the docker CLI from its own folder. That package itself needs
+  # dbus-user-session, which brings systemd-sysv and libpam-systemd
   echo "Installing rootless mode"
   f=$(get "https://download.docker.com/linux/static/stable/$m/docker-rootless-extras-29.8.1.tgz" $rl)
-  tar -xzof "$f" --strip-components=1 -C /usr/local/bin
+  tar -xzof "$f" --strip-components=1 -C /usr/bin
   # docker-bench-security, the CIS Docker Benchmark's checks as a shell script, from one pinned commit
   echo "Installing docker-bench-security"
   f=$(get https://github.com/docker/docker-bench-security/archive/154869da6418089decf7e1ab0cfca0e1cdfc5c49.tar.gz \
@@ -191,8 +193,8 @@ remove: |
   # what install put in place; pip's own while pip is still there; then the packages
   rm -f /usr/local/bin/trivy /usr/local/bin/cosign /usr/local/bin/notation /usr/local/bin/crane \
     /usr/local/bin/oras /usr/local/bin/yq /usr/local/bin/act /usr/local/bin/actionlint /usr/local/bin/kind \
-    /usr/local/bin/kubectl /usr/local/bin/rootlesskit /usr/local/bin/dockerd-rootless.sh \
-    /usr/local/bin/dockerd-rootless-setuptool.sh /usr/local/bin/devcontainer /usr/local/bin/kit-tck \
+    /usr/local/bin/kubectl /usr/bin/rootlesskit /usr/bin/dockerd-rootless.sh \
+    /usr/bin/dockerd-rootless-setuptool.sh /usr/local/bin/devcontainer /usr/local/bin/kit-tck \
     /usr/local/libexec/docker/cli-plugins/docker-model /usr/local/libexec/docker/cli-plugins/docker-mcp \
     /usr/local/libexec/docker/cli-plugins/docker-agent \
     /usr/share/bash-completion/completions/kind /usr/share/bash-completion/completions/kubectl
@@ -203,7 +205,7 @@ remove: |
   if command -v pip >/dev/null; then
     pip uninstall -q -y --no-cache-dir --disable-pip-version-check --break-system-packages --root-user-action=ignore testcontainers
   fi
-  packages remove openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap \
+  packages remove openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
     slirp4netns skopeo python3-docker python3-paramiko python3-pytest python3-dotenv \
     python3-wrapt python3-typing-extensions python3-pip nodejs
 reset: |
@@ -310,12 +312,13 @@ reset: |
   # config.json, contexts, builders, certificates or CLI plugins; no kubeconfig, act workspaces
   # or cache server, Compose's cache of the files it pulled as OCI artifacts, or Docker Agent's
   # sessions and settings; Notation's keys, skopeo's logins and registries.conf; a rootless
-  # daemon's data and configuration and its runtime folders; no credential helpers, no TLS
-  # certificates or anything else in /etc/docker but daemon.json, and no CDI specs
+  # daemon's data, the default and the lesson's own, and its configuration and runtime folders; no
+  # credential helpers, no TLS certificates or anything else in /etc/docker but daemon.json, and no
+  # CDI specs
   rm -rf /home/learner/.docker /home/learner/.kube /home/learner/.cache/act /home/learner/.cache/actcache \
     /home/learner/.cache/docker-compose /home/learner/.cagent /home/learner/.config/cagent \
     /home/learner/.config/notation /home/learner/.config/containers /home/learner/.local/share/docker \
-    /home/learner/.config/docker \
+    /home/learner/.local/share/docker-data /home/learner/.config/docker \
     /root/.docker /root/.kube /root/.cache/act /root/.cache/actcache /root/.cache/docker-compose /root/.cagent \
     /root/.config/cagent /root/.config/notation /root/.config/containers \
     /run/user /run/containers /opt/docker-bench-security/log /etc/cdi /var/run/cdi

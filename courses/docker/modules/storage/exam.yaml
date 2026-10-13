@@ -698,7 +698,7 @@ questions:
     explain: "A name that is not a registered graph driver is taken as a snapshotter; docker info still shows driver-type io.containerd.snapshotter.v1."
 
 practical:
-  intro: Starting resets the sandbox, so earlier containers and volumes do not get in the way. Work under /root/lab/m06/exam.
+  intro: Starting resets the sandbox, so earlier containers and volumes do not get in the way. Work under ~/lab/m06/exam.
   tasks:
     - id: p-counter
       title: A counter that survives its containers
@@ -722,13 +722,13 @@ practical:
     - id: p-migrate
       title: Move data to a new volume
       goal: |
-        The button below creates the volume `exam-data` with `a.txt` and `logs/b.txt`. Back it up into `/root/lab/m06/exam/exam-data.tar`, with paths relative to the volume root, restore it into a new volume `exam-data-v2`, and then delete `exam-data`.
+        The button below creates the volume `exam-data` with `a.txt` and `logs/b.txt`. Back it up into `~/lab/m06/exam/exam-data.tar`, with paths relative to the volume root, restore it into a new volume `exam-data-v2`, and then delete `exam-data`.
       setup: |
-        mkdir -p /root/lab/m06/exam
+        mkdir -p /home/learner/lab/m06/exam
         docker run --rm -v exam-data:/d alpine:3.22 sh -c 'mkdir -p /d/logs && echo one > /d/a.txt && echo two > /d/logs/b.txt'
       checks:
         - name: The archive holds both files at its root
-          run: tar tf /root/lab/m06/exam/exam-data.tar | grep -xE '\./a\.txt|\./logs/b\.txt' | sort | tr '\n' ' '
+          run: tar tf /home/learner/lab/m06/exam/exam-data.tar | grep -xE '\./a\.txt|\./logs/b\.txt' | sort | tr '\n' ' '
           expect: ./a.txt ./logs/b.txt
         - name: exam-data-v2 has the data
           run: docker run --rm -v exam-data-v2:/d alpine:3.22 sh -c 'cat /d/a.txt /d/logs/b.txt' | tr '\n' ' '
@@ -737,25 +737,25 @@ practical:
           run: docker volume inspect exam-data >/dev/null 2>&1 && echo still-there || echo deleted
           expect: deleted
       solution: |
-        mkdir -p /root/lab/m06/exam
-        docker run --rm -v exam-data:/data:ro -v /root/lab/m06/exam:/backup alpine:3.22 tar cf /backup/exam-data.tar -C /data .
+        mkdir -p /home/learner/lab/m06/exam
+        docker run --rm -v exam-data:/data:ro -v /home/learner/lab/m06/exam:/backup alpine:3.22 tar cf /backup/exam-data.tar -C /data .
         docker volume create exam-data-v2
-        docker run --rm -v exam-data-v2:/data -v /root/lab/m06/exam:/backup:ro alpine:3.22 tar xf /backup/exam-data.tar -C /data
+        docker run --rm -v exam-data-v2:/data -v /home/learner/lab/m06/exam:/backup:ro alpine:3.22 tar xf /backup/exam-data.tar -C /data
         docker volume rm exam-data
 
     - id: p-worker
       title: Three kinds of storage in one container
       goal: |
-        The button below creates `/root/lab/m06/exam/input/data.csv`. Run `alpine:3.22` in the background as `worker`, running `sleep 1d`, with:
+        The button below creates `~/lab/m06/exam/input/data.csv`. Run `alpine:3.22` in the background as `worker`, running `sleep 1d`, with:
 
-        - `/root/lab/m06/exam/input` bind-mounted **read-only** at `/input`
+        - `~/lab/m06/exam/input` bind-mounted **read-only** at `/input`
         - a named volume `worker-out` at `/output`
         - a **32 MB** tmpfs at `/tmp/scratch`
 
         Then, inside `worker`, copy `/input/data.csv` to `/output/`.
       setup: |
-        mkdir -p /root/lab/m06/exam/input
-        echo 'a,b' > /root/lab/m06/exam/input/data.csv
+        mkdir -p /home/learner/lab/m06/exam/input
+        echo 'a,b' > /home/learner/lab/m06/exam/input/data.csv
       checks:
         - name: The bind mount is read-only and the volume writable
           run: docker inspect -f '{{range .Mounts}}{{if ne .Type "tmpfs"}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}} {{end}}{{end}}' worker | tr ' ' '\n' | grep . | sort | tr '\n' ' '
@@ -768,7 +768,7 @@ practical:
           expect: a,b
       solution: |
         docker run -d --name worker \
-          --mount type=bind,src=/root/lab/m06/exam/input,dst=/input,ro \
+          --mount type=bind,src=/home/learner/lab/m06/exam/input,dst=/input,ro \
           --mount type=volume,src=worker-out,dst=/output \
           --tmpfs /tmp/scratch:size=32m \
           alpine:3.22 sleep 1d

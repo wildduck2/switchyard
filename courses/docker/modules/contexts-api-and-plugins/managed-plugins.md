@@ -65,10 +65,10 @@ Host networking, a host directory, the FUSE device and `CAP_SYS_ADMIN`: this plu
 Two more install options come up often:
 
 - `--alias sshfs` gives the plugin a short local name to use as the driver, instead of `vieux/sshfs`.
-- Settings go after the name, such as `sshkey.source=/root/.ssh/` to give the plugin a host directory of SSH keys, or `DEBUG=1`.
+- Settings go after the name, such as `sshkey.source=/home/learner/.ssh/` to give the plugin a host directory of SSH keys, or `DEBUG=1`.
 
 ```console runnable
-$ docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/root/.ssh/
+$ docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/home/learner/.ssh/
 $ docker plugin ls
 ID             NAME           DESCRIPTION               ENABLED
 af37907db1b5   sshfs:latest   sshFS plugin for Docker   true
@@ -89,7 +89,7 @@ placeholder: docker plugin install …
 A volume plugin is a volume driver. Options go to the plugin, which decides what they mean; sshfs wants `sshcmd`, the remote directory:
 
 ```console runnable
-$ docker volume create -d sshfs -o sshcmd=root@node2:/root/lab/share shared
+$ docker volume create -d sshfs -o sshcmd=learner@node2:/home/learner/lab/share shared
 shared
 $ docker volume ls
 DRIVER         VOLUME NAME
@@ -106,13 +106,13 @@ docker: Error response from daemon: error while mounting volume '': VolumeDriver
 )
 ```
 
-`VolumeDriver.Mount:` says the plugin failed, not the daemon; the rest is the plugin's own message. With curl you can make the same calls:
+`VolumeDriver.Mount:` says the plugin failed, not the daemon; the rest is the plugin's own message. With curl you can make the same calls. `/run/docker/plugins` belongs to root with mode `700`, so they take `sudo`:
 
 ```console runnable
 $ id=$(docker plugin inspect sshfs -f '{{.Id}}')
-$ curl -s --unix-socket /run/docker/plugins/$id/sshfs.sock -X POST http://localhost/Plugin.Activate
+$ sudo curl -s --unix-socket /run/docker/plugins/$id/sshfs.sock -X POST http://localhost/Plugin.Activate
 {"Implements": ["VolumeDriver"]}
-$ curl -s --unix-socket /run/docker/plugins/$id/sshfs.sock -X POST -d '{}' http://localhost/VolumeDriver.List
+$ sudo curl -s --unix-socket /run/docker/plugins/$id/sshfs.sock -X POST -d '{}' http://localhost/VolumeDriver.List
 {"Volumes":[{"Name":"shared","Mountpoint":"/mnt/volumes/08fad5da583ef09a7b0d733095f87d44","Status":null}]}
 ```
 
@@ -266,16 +266,16 @@ $ docker run --rm -v v1:/data alpine:3.22 ls -l /data
 The `Mountpoint` is a path inside the **plugin's** filesystem. On the node it lives under the plugin's propagated mount, which is how to find the bytes when something goes wrong:
 
 ```console runnable
-$ ls /var/lib/docker/plugins/$id/propagated-mount/
+$ sudo ls /var/lib/docker/plugins/$id/propagated-mount/
 v1
-$ cat /var/lib/docker/plugins/$id/propagated-mount/v1/f
+$ sudo cat /var/lib/docker/plugins/$id/propagated-mount/v1/f
 written by a container
 ```
 
 ### Three files, and only one of them is a socket
 
 ```console runnable
-$ ls -l /run/docker/plugins/$id/
+$ sudo ls -l /run/docker/plugins/$id/
 prwx------ …-stderr
 prwx------ …-stdout
 srwxr-xr-x labvol.sock
@@ -286,11 +286,11 @@ srwxr-xr-x labvol.sock
 The socket answers the same calls by hand:
 
 ```console runnable
-$ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST http://localhost/Plugin.Activate
+$ sudo curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST http://localhost/Plugin.Activate
 {"Implements": ["VolumeDriver"]}
-$ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST -d '{}' http://localhost/VolumeDriver.List
+$ sudo curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST -d '{}' http://localhost/VolumeDriver.List
 {"Volumes": [{"Name": "v1", "Mountpoint": "/mnt/volumes/v1"}], "Err": ""}
-$ curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST -d '{"Name":"nope"}' http://localhost/VolumeDriver.Get
+$ sudo curl -s --unix-socket /run/docker/plugins/$id/labvol.sock -X POST -d '{"Name":"nope"}' http://localhost/VolumeDriver.Get
 {"Err": "no such volume: nope"}
 ```
 
@@ -393,31 +393,31 @@ Plugins belong to one daemon. Each engine, whether node2 through a context or ev
 id: sshfs-volume
 title: A volume on another machine
 goal: |
-  node2 keeps shared files in `/root/lab/share`. On node1, install the **vieux/sshfs** plugin under the alias **sshfs**, giving it node1's SSH keys in `/root/.ssh/`, and create a volume **shared** that mounts `root@node2:/root/lab/share`. Then, through the volume and a container, write `hello from node1` to `from-node1.txt` in it.
+  node2 keeps shared files in `~/lab/share`. On node1, install the **vieux/sshfs** plugin under the alias **sshfs**, giving it node1's SSH keys in `~/.ssh/`, and create a volume **shared** that mounts `learner@node2:/home/learner/lab/share`. Then, through the volume and a container, write `hello from node1` to `from-node1.txt` in it.
 hints:
-  - "`docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/root/.ssh/`"
-  - "`docker volume create -d sshfs -o sshcmd=root@node2:/root/lab/share shared`"
+  - "`docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/home/learner/.ssh/`"
+  - "`docker volume create -d sshfs -o sshcmd=learner@node2:/home/learner/lab/share shared`"
 setup: |
   docker plugin rm -f sshfs >/dev/null 2>&1
   docker volume rm -f shared >/dev/null 2>&1
-  rm -f /var/lib/docker/plugins/sshfs-state.json
-  ssh node2 'rm -rf /root/lab/share && mkdir -p /root/lab/share && head -c 6 /dev/urandom | od -An -tx1 | tr -d " \n" > /root/lab/share/token.txt'
+  sudo rm -f /var/lib/docker/plugins/sshfs-state.json
+  ssh node2 'rm -rf /home/learner/lab/share && mkdir -p /home/learner/lab/share && head -c 6 /dev/urandom | od -An -tx1 | tr -d " \n" > /home/learner/lab/share/token.txt'
 checks:
   - name: The sshfs plugin is installed and enabled
     run: docker plugin inspect sshfs -f '{{.PluginReference}} {{.Enabled}}'
     expect: docker.io/vieux/sshfs:latest true
   - name: Volume shared uses it
     run: docker volume inspect shared -f '{{.Driver}} {{.Options.sshcmd}}'
-    expect: sshfs:latest root@node2:/root/lab/share
+    expect: sshfs:latest learner@node2:/home/learner/lab/share
   - name: A container reads node2's token through the volume
-    run: a=$(docker run --rm -v shared:/data alpine cat /data/token.txt); b=$(ssh node2 cat /root/lab/share/token.txt); [ -n "$a" ] && [ "$a" = "$b" ] && echo same
+    run: a=$(docker run --rm -v shared:/data alpine cat /data/token.txt); b=$(ssh node2 cat /home/learner/lab/share/token.txt); [ -n "$a" ] && [ "$a" = "$b" ] && echo same
     expect: same
   - name: node2 has from-node1.txt
-    run: ssh node2 cat /root/lab/share/from-node1.txt
+    run: ssh node2 cat /home/learner/lab/share/from-node1.txt
     expect: hello from node1
 solution: |
-  docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/root/.ssh/
-  docker volume create -d sshfs -o sshcmd=root@node2:/root/lab/share shared
+  docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/home/learner/.ssh/
+  docker volume create -d sshfs -o sshcmd=learner@node2:/home/learner/lab/share shared
   docker run --rm -v shared:/data alpine sh -c 'echo hello from node1 > /data/from-node1.txt'
 ```
 
@@ -433,10 +433,10 @@ setup: |
   docker rm -f reader >/dev/null 2>&1
   docker plugin rm -f sshfs >/dev/null 2>&1
   docker volume rm -f shared >/dev/null 2>&1
-  rm -f /var/lib/docker/plugins/sshfs-state.json
-  ssh node2 'mkdir -p /root/lab/share && echo "debug me" > /root/lab/share/notes.txt'
-  docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/root/.ssh/ >/dev/null
-  docker volume create -d sshfs -o sshcmd=root@node2:/root/lab/share shared >/dev/null
+  sudo rm -f /var/lib/docker/plugins/sshfs-state.json
+  ssh node2 'mkdir -p /home/learner/lab/share && echo "debug me" > /home/learner/lab/share/notes.txt'
+  docker plugin install --grant-all-permissions --alias sshfs vieux/sshfs sshkey.source=/home/learner/.ssh/ >/dev/null
+  docker volume create -d sshfs -o sshcmd=learner@node2:/home/learner/lab/share shared >/dev/null
   docker run -d --name reader -v shared:/data alpine sleep 1d >/dev/null
 checks:
   - name: The plugin is enabled with DEBUG=1
@@ -454,7 +454,7 @@ solution: |
   docker plugin disable sshfs
   docker plugin set sshfs DEBUG=1
   docker plugin enable sshfs
-  docker volume create -d sshfs -o sshcmd=root@node2:/root/lab/share shared
+  docker volume create -d sshfs -o sshcmd=learner@node2:/home/learner/lab/share shared
   docker run -d --name reader -v shared:/data alpine sleep 1d
 ```
 

@@ -340,11 +340,11 @@ pattern: '^docker buildx imagetools inspect (alpine:3\.22 --format(=| )(''|")\{\
 id: pin-everything
 title: Every image, pinned
 goal: |
-  The button below writes a small app to `/root/lab/updates`: a `Dockerfile` that uses three images, and a `compose.yaml` that runs it beside PostgreSQL.
+  The button below writes a small app to `~/lab/updates`: a `Dockerfile` that uses three images, and a `compose.yaml` that runs it beside PostgreSQL.
 
   Pin every image the two files name to the digest of the index its tag points to now, and keep each tag. The image must still build.
 setup: |
-  mkdir -p /root/lab/updates && cd /root/lab/updates
+  mkdir -p /home/learner/lab/updates && cd /home/learner/lab/updates
   cat > Dockerfile <<'EOF'
   # syntax=docker/dockerfile:1
   FROM alpine:3.22
@@ -365,33 +365,33 @@ hints:
   - "The Dockerfile names three images: the frontend in the `# syntax` line, the `FROM` and the `COPY --from`."
 checks:
   - name: Four images carry a tag and a digest
-    run: 'cd /root/lab/updates && n=0; grep -qE ''^# syntax=docker/dockerfile:1@sha256:[0-9a-f]{64}$'' Dockerfile && n=$((n+1)); grep -qE ''^FROM alpine:3\.22@sha256:[0-9a-f]{64}$'' Dockerfile && n=$((n+1)); grep -qE -- ''--from=ghcr\.io/jqlang/jq:1\.8\.1@sha256:[0-9a-f]{64} '' Dockerfile && n=$((n+1)); yq ''.services.db.image'' compose.yaml | grep -qE ''^postgres:17\.6@sha256:[0-9a-f]{64}$'' && n=$((n+1)); echo "$n of 4 pinned"'
+    run: 'cd /home/learner/lab/updates && n=0; grep -qE ''^# syntax=docker/dockerfile:1@sha256:[0-9a-f]{64}$'' Dockerfile && n=$((n+1)); grep -qE ''^FROM alpine:3\.22@sha256:[0-9a-f]{64}$'' Dockerfile && n=$((n+1)); grep -qE -- ''--from=ghcr\.io/jqlang/jq:1\.8\.1@sha256:[0-9a-f]{64} '' Dockerfile && n=$((n+1)); yq ''.services.db.image'' compose.yaml | grep -qE ''^postgres:17\.6@sha256:[0-9a-f]{64}$'' && n=$((n+1)); echo "$n of 4 pinned"'
     expect: 4 of 4 pinned
   - name: Each digest is its tag's index today
-    run: 'cd /root/lab/updates && bad=""; for ref in $(grep -oE ''(docker/dockerfile:1|alpine:3\.22|ghcr\.io/jqlang/jq:1\.8\.1)@sha256:[0-9a-f]{64}'' Dockerfile) $(yq ''.services.db.image'' compose.yaml); do [ "$(crane digest "${ref%@*}" 2>/dev/null)" = "${ref#*@}" ] || bad="$bad ${ref%@*}"; done; echo "${bad:-all current}"'
+    run: 'cd /home/learner/lab/updates && bad=""; for ref in $(grep -oE ''(docker/dockerfile:1|alpine:3\.22|ghcr\.io/jqlang/jq:1\.8\.1)@sha256:[0-9a-f]{64}'' Dockerfile) $(yq ''.services.db.image'' compose.yaml); do [ "$(crane digest "${ref%@*}" 2>/dev/null)" = "${ref#*@}" ] || bad="$bad ${ref%@*}"; done; echo "${bad:-all current}"'
     expect: all current
   - name: The Compose file is still valid
-    run: 'cd /root/lab/updates && docker compose config -q 2>&1 && echo valid'
+    run: 'cd /home/learner/lab/updates && docker compose config -q 2>&1 && echo valid'
     expect: valid
   - name: The image builds, with jq 1.8.1
-    run: 'cd /root/lab/updates && docker build -q -t lab/updates . >/dev/null 2>&1 && docker run --rm lab/updates'
+    run: 'cd /home/learner/lab/updates && docker build -q -t lab/updates . >/dev/null 2>&1 && docker run --rm lab/updates'
     expect: jq-1.8.1
 solution: |
-  cd /root/lab/updates
+  cd /home/learner/lab/updates
   pin() { printf '%s@%s' "$1" "$(crane digest "$1")"; }
   sed -i -e "s|^# syntax=docker/dockerfile:1\$|# syntax=$(pin docker/dockerfile:1)|" \
     -e "s|^FROM alpine:3.22\$|FROM $(pin alpine:3.22)|" \
     -e "s|--from=ghcr.io/jqlang/jq:1.8.1 |--from=$(pin ghcr.io/jqlang/jq:1.8.1) |" Dockerfile
   yq -i ".services.db.image = \"$(pin postgres:17.6)\"" compose.yaml
   cat Dockerfile compose.yaml
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
 id: renovate-config
 title: A Renovate configuration
 prompt: |
-  Write the `renovate.json` for the app in `/root/lab/updates`, so that Renovate:
+  Write the `renovate.json` for the app in `~/lab/updates`, so that Renovate:
 
   - starts from `config:recommended`, and pins every Docker image by digest
   - proposes a Docker update only once it is 3 days old
@@ -399,7 +399,7 @@ prompt: |
   - automerges digest updates and new digest pins, and nothing else
 
   The checks read the file with `jq`. To see what Renovate itself makes of it, run the dry run and the validator from the lesson in that folder.
-file: /root/lab/updates/renovate.json
+file: /home/learner/lab/updates/renovate.json
 lang: json
 starter: |
   {
@@ -411,24 +411,24 @@ hints:
   - "`docker:pinDigests` pins every Docker image. Each `packageRules` entry needs a `match…` key, such as `matchDatasources`, `matchPackageNames` or `matchUpdateTypes`."
   - "In `matchPackageNames`, `ghcr.io/**` selects every image from ghcr.io, and `minimumReleaseAgeBehaviour` decides what happens to a release with no date."
 setup: |
-  mkdir -p /root/lab/updates
+  mkdir -p /home/learner/lab/updates
 before: |
-  mkdir -p /root/lab/updates
+  mkdir -p /home/learner/lab/updates
 checks:
   - name: It starts from config:recommended
-    run: 'cd /root/lab/updates && jq -e ''(.extends // []) | index("config:recommended") or index("config:best-practices")'' renovate.json >/dev/null 2>&1 && echo recommended || echo missing'
+    run: 'cd /home/learner/lab/updates && jq -e ''(.extends // []) | index("config:recommended") or index("config:best-practices")'' renovate.json >/dev/null 2>&1 && echo recommended || echo missing'
     expect: recommended
   - name: Docker images are pinned by digest
-    run: 'cd /root/lab/updates && jq -e ''((.extends // []) | index("docker:pinDigests") or index("config:best-practices")) or .pinDigests == true or any(.packageRules[]?; .pinDigests == true and ((.matchDatasources // []) | index("docker")))'' renovate.json >/dev/null 2>&1 && echo pinned || echo "not pinned"'
+    run: 'cd /home/learner/lab/updates && jq -e ''((.extends // []) | index("docker:pinDigests") or index("config:best-practices")) or .pinDigests == true or any(.packageRules[]?; .pinDigests == true and ((.matchDatasources // []) | index("docker")))'' renovate.json >/dev/null 2>&1 && echo pinned || echo "not pinned"'
     expect: pinned
   - name: Docker updates wait 3 days
-    run: 'cd /root/lab/updates && jq -e ''def three: type == "string" and test("^\\s*(3\\s*(d|days?)|72\\s*(h|hours?))\\s*$"); (.minimumReleaseAge | three) or any(.packageRules[]?; (.minimumReleaseAge | three) and ((.matchDatasources // []) | index("docker")))'' renovate.json >/dev/null 2>&1 && echo "3 days" || echo "no wait"'
+    run: 'cd /home/learner/lab/updates && jq -e ''def three: type == "string" and test("^\\s*(3\\s*(d|days?)|72\\s*(h|hours?))\\s*$"); (.minimumReleaseAge | three) or any(.packageRules[]?; (.minimumReleaseAge | three) and ((.matchDatasources // []) | index("docker")))'' renovate.json >/dev/null 2>&1 && echo "3 days" || echo "no wait"'
     expect: 3 days
   - name: Only ghcr.io images skip the wait
-    run: 'cd /root/lab/updates && jq -r ''def re: if startswith("/") then (.[1:] | sub("/[a-z]*$"; "")) else "^" + (gsub("\\."; "\\.") | gsub("\\*\\*"; "\u0001") | gsub("\\*"; "[^/]*") | gsub("\u0001"; ".*")) + "$" end; def selects($n): (.matchPackageNames // []) + (.matchDepNames // []) | any(.[]; re as $r | $n | test($r)); def ghcr: selects("ghcr.io/jqlang/jq") and (selects("alpine") | not) and (selects("postgres") | not); [.packageRules[]? | select(.minimumReleaseAgeBehaviour == "timestamp-optional")] as $o | if .minimumReleaseAgeBehaviour == "timestamp-optional" then "every registry" elif ($o | length) == 0 then "not set" elif all($o[]; ghcr) then "only ghcr.io" else "not only ghcr.io" end'' renovate.json 2>&1'
+    run: 'cd /home/learner/lab/updates && jq -r ''def re: if startswith("/") then (.[1:] | sub("/[a-z]*$"; "")) else "^" + (gsub("\\."; "\\.") | gsub("\\*\\*"; "\u0001") | gsub("\\*"; "[^/]*") | gsub("\u0001"; ".*")) + "$" end; def selects($n): (.matchPackageNames // []) + (.matchDepNames // []) | any(.[]; re as $r | $n | test($r)); def ghcr: selects("ghcr.io/jqlang/jq") and (selects("alpine") | not) and (selects("postgres") | not); [.packageRules[]? | select(.minimumReleaseAgeBehaviour == "timestamp-optional")] as $o | if .minimumReleaseAgeBehaviour == "timestamp-optional" then "every registry" elif ($o | length) == 0 then "not set" elif all($o[]; ghcr) then "only ghcr.io" else "not only ghcr.io" end'' renovate.json 2>&1'
     expect: only ghcr.io
   - name: Only digest updates are automerged
-    run: 'cd /root/lab/updates && jq -r ''(.extends // []) as $e | [.packageRules[]? | select(.automerge == true)] as $r | ([$r[].matchUpdateTypes[]?] + (if .digest.automerge == true or ($e | index("default:automergeDigest") or index(":automergeDigest")) then ["digest"] else [] end) + (if .pinDigest.automerge == true then ["pinDigest"] else [] end)) as $got | if .automerge == true or any($e[]; test("automerge") and (test("[Dd]igest") | not)) then "automerges more" elif any($r[]; ((.matchUpdateTypes // []) | length) == 0 or ((.matchUpdateTypes - ["digest", "pinDigest"]) | length) > 0) then "automerges more" elif ($got | index("digest")) and ($got | index("pinDigest")) then "digests only" else "not automerged" end'' renovate.json 2>&1'
+    run: 'cd /home/learner/lab/updates && jq -r ''(.extends // []) as $e | [.packageRules[]? | select(.automerge == true)] as $r | ([$r[].matchUpdateTypes[]?] + (if .digest.automerge == true or ($e | index("default:automergeDigest") or index(":automergeDigest")) then ["digest"] else [] end) + (if .pinDigest.automerge == true then ["pinDigest"] else [] end)) as $got | if .automerge == true or any($e[]; test("automerge") and (test("[Dd]igest") | not)) then "automerges more" elif any($r[]; ((.matchUpdateTypes // []) | length) == 0 or ((.matchUpdateTypes - ["digest", "pinDigest"]) | length) > 0) then "automerges more" elif ($got | index("digest")) and ($got | index("pinDigest")) then "digests only" else "not automerged" end'' renovate.json 2>&1'
     expect: digests only
 solution: |
   {
@@ -466,7 +466,7 @@ prompt: |
   - proposes a new version only once it is 7 days old
   - puts all of the Dockerfile's updates in one pull request
   - never proposes a new major version of `postgres`
-file: /root/lab/updates/.github/dependabot.yml
+file: /home/learner/lab/updates/.github/dependabot.yml
 lang: yaml
 starter: |
   version: 2
@@ -475,21 +475,21 @@ hints:
   - "One entry for `docker` and one for `docker-compose`, each with `directory: /`."
   - "`cooldown` takes `default-days`; `ignore` takes a `dependency-name` and `update-types`, such as `version-update:semver-major`."
 setup: |
-  mkdir -p /root/lab/updates/.github
+  mkdir -p /home/learner/lab/updates/.github
 before: |
-  mkdir -p /root/lab/updates/.github
+  mkdir -p /home/learner/lab/updates/.github
 checks:
   - name: Dockerfile and Compose images, at the root
-    run: 'cd /root/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''def at_root: .directory == "/" or ((.directories // []) | index("/")); if .version != 2 then "not version 2" elif ([.updates[]? | select(.["package-ecosystem"] == "docker" and at_root)] | length) == 1 and ([.updates[]? | select(.["package-ecosystem"] == "docker-compose" and at_root)] | length) == 1 then "both" else "not both" end'''
+    run: 'cd /home/learner/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''def at_root: .directory == "/" or ((.directories // []) | index("/")); if .version != 2 then "not version 2" elif ([.updates[]? | select(.["package-ecosystem"] == "docker" and at_root)] | length) == 1 and ([.updates[]? | select(.["package-ecosystem"] == "docker-compose" and at_root)] | length) == 1 then "both" else "not both" end'''
     expect: both
   - name: Every entry checks weekly and waits 7 days
-    run: 'cd /root/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''if (.updates | length) > 0 and all(.updates[]; .schedule.interval == "weekly" and .cooldown["default-days"] == 7) then "weekly, 7 days" else "not every entry" end'''
+    run: 'cd /home/learner/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''if (.updates | length) > 0 and all(.updates[]; .schedule.interval == "weekly" and .cooldown["default-days"] == 7) then "weekly, 7 days" else "not every entry" end'''
     expect: weekly, 7 days
   - name: The Dockerfile's updates are grouped
-    run: 'cd /root/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''if any(.updates[]? | select(.["package-ecosystem"] == "docker"); (.groups // {}) | to_entries | any(.[]; (.value.patterns // []) | index("*"))) then "grouped" else "not grouped" end'''
+    run: 'cd /home/learner/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''if any(.updates[]? | select(.["package-ecosystem"] == "docker"); (.groups // {}) | to_entries | any(.[]; (.value.patterns // []) | index("*"))) then "grouped" else "not grouped" end'''
     expect: grouped
   - name: No major postgres updates from Compose
-    run: 'cd /root/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''if any(.updates[]? | select(.["package-ecosystem"] == "docker-compose"); any(.ignore[]?; .["dependency-name"] == "postgres" and ((.["update-types"] // []) | index("version-update:semver-major")))) then "ignored" else "not ignored" end'''
+    run: 'cd /home/learner/lab/updates && yq -o=json . .github/dependabot.yml 2>/dev/null | jq -r ''if any(.updates[]? | select(.["package-ecosystem"] == "docker-compose"); any(.ignore[]?; .["dependency-name"] == "postgres" and ((.["update-types"] // []) | index("version-update:semver-major")))) then "ignored" else "not ignored" end'''
     expect: ignored
 solution: |
   version: 2

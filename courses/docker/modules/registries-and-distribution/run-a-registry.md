@@ -454,7 +454,7 @@ Under `docker/registry/v2`, the content is kept apart from the names:
 The volume is a directory on the node, so `find` can list every file in the repository:
 
 ```console runnable
-$ cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/repositories/lab/b; find . -type f | sort
+$ sudo sh -c 'cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/repositories/lab/b; find . -type f | sort'
 ./_layers/sha256/55d2dadd4bbc7132e31b89f47d8f7cc517cac013563328b707c933d42c4a2c07/link
 ./_layers/sha256/d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927/link
 ./_manifests/revisions/sha256/365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83/link
@@ -474,14 +474,14 @@ Seven files, all called `link`:
 A tag is a small file:
 
 ```console runnable
-$ cat /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/repositories/lab/b/_manifests/tags/1/current/link; echo
+$ sudo cat /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/repositories/lab/b/_manifests/tags/1/current/link; echo
 sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83
 ```
 
 One line, the manifest's digest. The content itself:
 
 ```console runnable
-$ cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs; find . -name data | sort; find . -name data | wc -l
+$ sudo sh -c 'cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs; find . -name data | sort; find . -name data | wc -l'
 ./sha256/36/365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83/data
 ./sha256/55/55d2dadd4bbc7132e31b89f47d8f7cc517cac013563328b707c933d42c4a2c07/data
 ./sha256/d2/d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927/data
@@ -491,7 +491,7 @@ $ cd /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs; find 
 Three blobs, each in **`blobs/sha256/<first two characters>/<digest>/data`**: the manifest `365a0…`, the layer `55d2d…`, and the config `d2482…`. Two tags of one image are three blobs, not six. Push the same image to another repository:
 
 ```console runnable
-$ docker tag busybox localhost:5000/lab/copy:1; docker push localhost:5000/lab/copy:1 | grep -v -i digest; find /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs -name data | wc -l
+$ docker tag busybox localhost:5000/lab/copy:1; docker push localhost:5000/lab/copy:1 | grep -v -i digest; sudo find /var/lib/docker/volumes/registry-data/_data/docker/registry/v2/blobs -name data | wc -l
 The push refers to repository [localhost:5000/lab/copy]
 55d2dadd4bbc: Mounted from lab/b
 
@@ -698,7 +698,7 @@ hints:
   - "`docker run --rm --volumes-from registry -v registry-data:/new alpine cp -a /var/lib/registry/. /new/` copies the data while the old container is stopped."
   - "Then remove the old container, and run the new one with `-v registry-data:/var/lib/registry --restart unless-stopped`."
 setup: |
-  mkdir -p /root/lab/reg
+  mkdir -p /home/learner/lab/reg
   docker rm -f registry >/dev/null 2>&1
   docker volume rm registry-data >/dev/null 2>&1
   docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
@@ -757,8 +757,8 @@ solution: |
 id: registry-config
 title: A configuration of your own
 prompt: |
-  Write `/root/lab/reg/config.yml` for `registry:3`. It must listen on port 5000, log at level **info**, store images under **/data**, allow deletes, use the HTTP secret **lab-secret-19**, and add the response header **X-Served-By: lab-registry** to every response. The checks start it as **cfg-registry** on port 5002 and push to it.
-file: /root/lab/reg/config.yml
+  Write `~/lab/reg/config.yml` for `registry:3`. It must listen on port 5000, log at level **info**, store images under **/data**, allow deletes, use the HTTP secret **lab-secret-19**, and add the response header **X-Served-By: lab-registry** to every response. The checks start it as **cfg-registry** on port 5002 and push to it.
+file: /home/learner/lab/reg/config.yml
 lang: yaml
 starter: |
   version: 0.1
@@ -773,8 +773,8 @@ before: |
   docker rm -f cfg-registry >/dev/null 2>&1
   # a bind mount whose source does not exist makes Docker create a DIRECTORY at that path, and
   # the learner's own `cat > config.yml` would then fail with "Is a directory". Stop first.
-  [ -f /root/lab/reg/config.yml ] || { echo "there is no /root/lab/reg/config.yml to serve yet"; exit 0; }
-  docker run -d --name cfg-registry -p 5002:5000 -v /root/lab/reg/config.yml:/etc/distribution/config.yml:ro registry:3 >/dev/null
+  [ -f /home/learner/lab/reg/config.yml ] || { echo "there is no /home/learner/lab/reg/config.yml to serve yet"; exit 0; }
+  docker run -d --name cfg-registry -p 5002:5000 -v /home/learner/lab/reg/config.yml:/etc/distribution/config.yml:ro registry:3 >/dev/null
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5002/v2/ && break; sleep 1; done
   docker tag alpine:3.22 localhost:5002/check/alpine:1
@@ -795,9 +795,9 @@ checks:
     run: docker logs cfg-registry 2>&1 | grep -e 'level=debug' -e 'No HTTP secret' | wc -l
     expect: "0"
   - name: The secret is lab-secret-19
-    run: grep -Eq '^[[:space:]]+secret:[[:space:]]*"?lab-secret-19"?[[:space:]]*$' /root/lab/reg/config.yml && echo set
+    run: grep -Eq '^[[:space:]]+secret:[[:space:]]*"?lab-secret-19"?[[:space:]]*$' /home/learner/lab/reg/config.yml && echo set
     expect: set
-setup: mkdir -p /root/lab/reg
+setup: mkdir -p /home/learner/lab/reg
 solution: |
   version: 0.1
   log:

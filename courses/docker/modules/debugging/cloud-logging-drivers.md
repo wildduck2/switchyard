@@ -123,7 +123,7 @@ Run 'docker run --help' for more information
 This took 12 seconds, and nothing reached the stand-in: requests are signed before they are sent, so without credentials there is no request. A credentials file for the root user, whose home the daemon uses:
 
 ```console runnable
-$ cat /root/.aws/credentials | sed 's/= .*secret.*/= <secret>/'
+$ sudo cat /root/.aws/credentials | sed 's/= .*secret.*/= <secret>/'
 [default]
 aws_access_key_id = LABKEYID0000000001
 aws_secret_access_key = <secret>
@@ -164,7 +164,7 @@ $ cat cw.log
 $ docker logs a1
 to stdout
 to stderr
-$ ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' a1)/ | grep cached
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' a1)/ | grep cached
 container-cached.log
 $ docker inspect -f '{{json .HostConfig.LogConfig}}' a1
 {"Type":"awslogs","Config":{"awslogs-endpoint":"http://127.0.0.1:4566","awslogs-group":"lab-logs","awslogs-region":"eu-west-1"}}
@@ -380,7 +380,7 @@ echo "[May 01, 2017 19:00:04] Another multi-line message was logged"
 echo "Some random message"
 echo "with some random words"
 echo "[May 01, 2017 19:01:32] Another message was logged"
-$ docker run --rm -v /root/lab/rl/stack.sh:/stack.sh --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-datetime-format='\[%b %d, %Y %H:%M:%S\]' busybox:1.37 sh /stack.sh > /dev/null
+$ docker run --rm -v /home/learner/lab/rl/stack.sh:/stack.sh --log-driver awslogs --log-opt awslogs-region=eu-west-1 --log-opt awslogs-endpoint=http://127.0.0.1:4566 --log-opt awslogs-group=lab-logs --log-opt awslogs-datetime-format='\[%b %d, %Y %H:%M:%S\]' busybox:1.37 sh /stack.sh > /dev/null
 $ grep event cw.log
   event timestamp=1790724563046 message="[May 01, 2017 19:00:01] A message was logged\n"
   event timestamp=1790724563046 message="[May 01, 2017 19:00:04] Another multi-line message was logged\nSome random message\nwith some random words\n"
@@ -688,7 +688,7 @@ echo to stdout
 echo to stderr >&2
 echo
 echo '{"level":"info","msg":"a json line"}'
-$ docker run --rm --name sp1 -v /root/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --label team=web --log-opt labels=team -e REGION=eu --log-opt env=REGION busybox:1.37 sh /lines.sh
+$ docker run --rm --name sp1 -v /home/learner/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --label team=web --log-opt labels=team -e REGION=eu --log-opt env=REGION busybox:1.37 sh /lines.sh
 to stderr
 to stdout
 
@@ -766,7 +766,7 @@ node1
 `splunk-format=json` sends a line that parses as JSON as an object, and any other line as a string:
 
 ```console runnable
-$ docker run --rm --name sp2 -v /root/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-format=json busybox:1.37 sh /lines.sh
+$ docker run --rm --name sp2 -v /home/learner/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-format=json busybox:1.37 sh /lines.sh
 to stderr
 to stdout
 
@@ -795,7 +795,7 @@ Splunk can then search `line.level` as a field.
 `splunk-format=raw` sends each event as plain text: the tag, then each attribute as `key=value`, then the line:
 
 ```console runnable
-$ docker run --rm --name sp3 -v /root/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-format=raw --label team=web --log-opt labels=team -e REGION=eu --log-opt env=REGION --log-opt tag='{{.Name}}' busybox:1.37 sh /lines.sh
+$ docker run --rm --name sp3 -v /home/learner/lab/rl/lines.sh:/lines.sh --log-driver splunk --log-opt splunk-url=http://127.0.0.1:8088 --log-opt splunk-token=labtoken --log-opt splunk-format=raw --label team=web --log-opt labels=team -e REGION=eu --log-opt env=REGION --log-opt tag='{{.Name}}' busybox:1.37 sh /lines.sh
 to stderr
 to stdout
 
@@ -995,16 +995,16 @@ $ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:808
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: Options "https://127.0.0.1:8089/services/collector/event/1.0": tls: failed to verify certificate: x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs
 
 Run 'docker run --help' for more information
-$ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken --log-opt splunk-capath=/root/lab/rl/tls/ca.pem busybox:1.37 echo ca only
+$ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken --log-opt splunk-capath=/home/learner/lab/rl/tls/ca.pem busybox:1.37 echo ca only
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: Options "https://127.0.0.1:8089/services/collector/event/1.0": tls: failed to verify certificate: x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs
 
 Run 'docker run --help' for more information
-$ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken --log-opt splunk-capath=/root/lab/rl/tls/ca.pem --log-opt splunk-caname=SplunkServerDefaultCert busybox:1.37 echo ca and name
+$ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken --log-opt splunk-capath=/home/learner/lab/rl/tls/ca.pem --log-opt splunk-caname=SplunkServerDefaultCert busybox:1.37 echo ca and name
 ca and name
 $ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken --log-opt splunk-insecureskipverify=true busybox:1.37 echo skip verify
 skip verify
-$ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken --log-opt splunk-capath=/root/lab/rl/tls/nope.pem busybox:1.37 true
-docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: open /root/lab/rl/tls/nope.pem: no such file or directory
+$ docker run --rm --log-driver splunk --log-opt splunk-url=https://127.0.0.1:8089 --log-opt splunk-token=labtoken --log-opt splunk-capath=/home/learner/lab/rl/tls/nope.pem busybox:1.37 true
+docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: open /home/learner/lab/rl/tls/nope.pem: no such file or directory
 
 Run 'docker run --help' for more information
 ```
@@ -1253,15 +1253,15 @@ prompt: |
   - `web`: `splunk` to `http://127.0.0.1:8088` with the token `labtoken`, in the `raw` format, without verifying the connection
 
   Neither service exists here, so both must start without it. Log option values are strings: quote `true` and `false`.
-file: /root/lab/m09/cloudlog/compose.yaml
+file: /home/learner/lab/m09/cloudlog/compose.yaml
 lang: yaml
 starter: |
   name: cloudlog
   services:
-before: cd /root/lab/m09/cloudlog 2>/dev/null && docker compose down >/dev/null 2>&1; true
+before: cd /home/learner/lab/m09/cloudlog 2>/dev/null && docker compose down >/dev/null 2>&1; true
 checks:
   - name: The project starts
-    run: cd /root/lab/m09/cloudlog && docker compose up -d >/dev/null 2>&1 && echo started
+    run: cd /home/learner/lab/m09/cloudlog && docker compose up -d >/dev/null 2>&1 && echo started
     expect: started
   - name: api uses awslogs, non-blocking, with the name as tag
     run: docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "awslogs-group"}} {{index .HostConfig.LogConfig.Config "awslogs-create-group"}} {{index .HostConfig.LogConfig.Config "mode"}} {{index .HostConfig.LogConfig.Config "tag"}} {{.State.Running}}' cloudlog-api-1

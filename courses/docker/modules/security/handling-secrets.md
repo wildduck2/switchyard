@@ -85,7 +85,7 @@ hunter2
 Two different results. A process running as user 1000 can't read PID 1's `/proc/1/environ`: "Permission to access this file is governed by a ptrace access mode PTRACE_MODE_READ_FSCREDS check" (from the man page, *proc_pid_environ(5)*), and that check denies access unless "the real, effective, and saved-set user IDs of the target match the caller's user ID... [or] the caller has the CAP_SYS_PTRACE capability in the user namespace of the target" (from the man page, *ptrace(2)*). But `docker exec -u 1000` doesn't need PID 1: every exec process starts with the container's `Config.Env`, so the variable is in its own environment.
 
 ```console runnable
-$ P=$(docker inspect -f '{{.State.Pid}}' leaky); echo "pid on the node: $P"; tr '\0' '\n' < /proc/$P/environ | grep DB_
+$ P=$(docker inspect -f '{{.State.Pid}}' leaky); echo "pid on the node: $P"; sudo cat /proc/$P/environ | tr '\0' '\n' | grep DB_
 pid on the node: 40407
 DB_PASSWORD=hunter2
 ```
@@ -104,20 +104,20 @@ hunter2
 
 ```console runnable
 $ (docker run --rm -e DB_PASSWORD=hunter2 alpine:3.22 sleep 3 &) ; sleep 1; ps -o pid,args | grep -E '^ *[0-9]+ docker run'; sleep 3
-40664 docker run --rm -e DB_PASSWORD=hunter2 alpine:3.22 sleep 3
+  40664 docker run --rm -e DB_PASSWORD=hunter2 alpine:3.22 sleep 3
 ```
 
 While `docker run` runs, its arguments are in the host's process table: anyone on the machine with `ps` sees `-e DB_PASSWORD=hunter2`. They're also in the shell's history file.
 
 ```console runnable
 $ export DB_PASSWORD=hunter2; (docker run --rm -e DB_PASSWORD alpine:3.22 sleep 3 &) ; sleep 1; ps -o pid,args | grep -E '^ *[0-9]+ docker run'; sleep 3
-40746 docker run --rm -e DB_PASSWORD alpine:3.22 sleep 3
+  40746 docker run --rm -e DB_PASSWORD alpine:3.22 sleep 3
 ```
 
 `-e NAME` without `=value` takes the value from the client's own environment, so the command line shows only the name. "The Docker CLI client checks the value the variable has in your local environment and passes it to the container. If no `=` is provided and that variable isn't exported in your local environment, the variable is unset in the container" (from the docs).
 
 ```console runnable
-$ printf 'DB_PASSWORD=hunter2\n' > /root/lab/db.env; chmod 600 /root/lab/db.env; docker run -d --name envfile --env-file /root/lab/db.env alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{json .Config.Env}}' envfile; docker rm -f envfile >/dev/null
+$ printf 'DB_PASSWORD=hunter2\n' > /home/learner/lab/db.env; chmod 600 /home/learner/lab/db.env; docker run -d --name envfile --env-file /home/learner/lab/db.env alpine:3.22 sleep 1d >/dev/null; docker inspect -f '{{json .Config.Env}}' envfile; docker rm -f envfile >/dev/null
 ["DB_PASSWORD=hunter2","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
 
@@ -126,7 +126,7 @@ $ printf 'DB_PASSWORD=hunter2\n' > /root/lab/db.env; chmod 600 /root/lab/db.env;
 ### In logs and events
 
 ```console runnable
-$ docker run --name chatty -e API_KEY=key-42 alpine:3.22 sh -c 'echo starting with key $API_KEY'; docker logs chatty; ID=$(docker inspect -f '{{.Id}}' chatty); grep -c key-42 /var/lib/docker/containers/$ID/$ID-json.log; ls -l /var/lib/docker/containers/$ID/$ID-json.log | awk '{print $1, $3}'
+$ docker run --name chatty -e API_KEY=key-42 alpine:3.22 sh -c 'echo starting with key $API_KEY'; docker logs chatty; ID=$(docker inspect -f '{{.Id}}' chatty); sudo grep -c key-42 /var/lib/docker/containers/$ID/$ID-json.log; sudo ls -l /var/lib/docker/containers/$ID/$ID-json.log | awk '{print $1, $3}'
 starting with key key-42
 starting with key key-42
 1
@@ -147,7 +147,7 @@ exec_create: sh -c echo hunter2 > /dev/null d22bbdc09269
 Everything in an image goes everywhere the image goes: every registry, every machine that pulls it, every layer cache. *Build secrets* in [[buildkit-builds]] shows each case in depth; the four most common:
 
 ```console runnable
-$ cd /root/lab/hs/app && ls -A && cat Dockerfile
+$ cd /home/learner/lab/hs/app && ls -A && cat Dockerfile
 .env
 Dockerfile
 app.py
@@ -161,7 +161,7 @@ RUN rm deploy.pem
 A build context with an `.env` file and a key, and a Dockerfile that copies everything, then deletes the key.
 
 ```console runnable
-$ cd /root/lab/hs/app && docker build -q -t leaky-app . >/dev/null && docker run --rm leaky-app sh -c 'ls -A; cat .env'
+$ cd /home/learner/lab/hs/app && docker build -q -t leaky-app . >/dev/null && docker run --rm leaky-app sh -c 'ls -A; cat .env'
 .env
 Dockerfile
 app.py
@@ -171,7 +171,7 @@ API_TOKEN=tok-from-dotenv
 `COPY . .` copied `.env`, values included, into the image.
 
 ```console runnable
-$ cd /root/lab/hs/app && rm -rf saved && mkdir saved && docker save leaky-app -o saved/img.tar && tar -xf saved/img.tar -C saved && for b in saved/blobs/sha256/*; do tar -tzf $b 2>/dev/null | grep -q '^app/deploy.pem$' && { echo "in layer ${b##*/}" | cut -c1-21; tar -xzOf $b app/deploy.pem; }; done
+$ cd /home/learner/lab/hs/app && rm -rf saved && mkdir saved && docker save leaky-app -o saved/img.tar && tar -xf saved/img.tar -C saved && for b in saved/blobs/sha256/*; do tar -tzf $b 2>/dev/null | grep -q '^app/deploy.pem$' && { echo "in layer ${b##*/}" | cut -c1-21; tar -xzOf $b app/deploy.pem; }; done
 in layer 8d59dcc9a5b5
 -----BEGIN LAB KEY-----
 not-a-real-key
@@ -181,7 +181,7 @@ not-a-real-key
 And the key is still in it. `docker save` writes the image as an OCI layout: `blobs/sha256/` holds the index, manifests, configuration and one gzipped tar per layer. One layer, `8d59dcc9a5b5`, the `COPY` step's, still contains `app/deploy.pem`: `RUN rm` only adds a newer layer that hides it.
 
 ```console runnable
-$ cd /root/lab/hs/app && docker history --format '{{.CreatedBy}}' leaky-app | head -3
+$ cd /home/learner/lab/hs/app && docker history --format '{{.CreatedBy}}' leaky-app | head -3
 RUN /bin/sh -c rm deploy.pem # buildkit
 COPY . . # buildkit
 WORKDIR /app
@@ -190,7 +190,7 @@ WORKDIR /app
 The history shows both steps, the `COPY` and the `rm`, so anyone curious knows where to look.
 
 ```console runnable
-$ cd /root/lab/hs/app && cat .dockerignore && sed -i '/rm deploy.pem/d' Dockerfile && docker build -q -t leaky-app . >/dev/null && docker run --rm leaky-app ls -A
+$ cd /home/learner/lab/hs/app && cat .dockerignore && sed -i '/rm deploy.pem/d' Dockerfile && docker build -q -t leaky-app . >/dev/null && docker run --rm leaky-app ls -A
 .env
 *.pem
 saved
@@ -202,7 +202,7 @@ app.py
 A `.dockerignore` keeps files out of the build context entirely, so no `COPY` can reach them (*Build context and .dockerignore* in [[writing-dockerfiles]]). Now the image has only the code.
 
 ```console runnable
-$ cd /root/lab/hs/args && cat Dockerfile && docker build --check . 2>&1 | grep -v '^#'
+$ cd /home/learner/lab/hs/args && cat Dockerfile && docker build --check . 2>&1 | grep -v '^#'
 FROM alpine:3.22
 ARG API_TOKEN
 ENV DB_PASSWORD=hunter2
@@ -237,7 +237,7 @@ Dockerfile:3
 A build argument and an `ENV` with secret-looking names. `docker build --check` runs the build checks without building: `SecretsUsedInArgOrEnv` warns about both, with the line. It looks only at names: a variable called `CONFIG` holding a password passes.
 
 ```console runnable
-$ cd /root/lab/hs/args && docker build -q --build-arg API_TOKEN=tok-123 -t args-img . >/dev/null && docker history --no-trunc --format '{{.CreatedBy}}' args-img | head -2; docker image inspect -f '{{json .Config.Env}}' args-img
+$ cd /home/learner/lab/hs/args && docker build -q --build-arg API_TOKEN=tok-123 -t args-img . >/dev/null && docker history --no-trunc --format '{{.CreatedBy}}' args-img | head -2; docker image inspect -f '{{json .Config.Env}}' args-img
 RUN |1 API_TOKEN=tok-123 /bin/sh -c echo "token has ${#API_TOKEN} characters" # buildkit
 ENV DB_PASSWORD=hunter2
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","DB_PASSWORD=hunter2"]
@@ -246,7 +246,7 @@ ENV DB_PASSWORD=hunter2
 What they leak. The build argument used by a `RUN` step is recorded in the image's history: `RUN |1 API_TOKEN=tok-123`, one argument, with its value. `ENV` puts the value in the image's configuration, where every container inherits it as well.
 
 ```console runnable
-$ cd /root/lab/hs/mount && cat Dockerfile && export API_TOKEN=tok-123 && docker build -q --secret id=api_token,env=API_TOKEN -t mount-img . >/dev/null && docker run --rm mount-img cat /result.txt && docker history --no-trunc --format '{{.CreatedBy}}' mount-img | head -1 && docker save mount-img | grep -a -c tok-123
+$ cd /home/learner/lab/hs/mount && cat Dockerfile && export API_TOKEN=tok-123 && docker build -q --secret id=api_token,env=API_TOKEN -t mount-img . >/dev/null && docker run --rm mount-img cat /result.txt && docker history --no-trunc --format '{{.CreatedBy}}' mount-img | head -1 && docker save mount-img | grep -a -c tok-123
 FROM alpine:3.22
 RUN --mount=type=secret,id=api_token,env=API_TOKEN \
     echo "token has ${#API_TOKEN} characters" > /result.txt
@@ -266,7 +266,7 @@ With plain `docker run`, a secret file is a read-only bind mount: `-v ./api_key.
 ### Compose secrets
 
 ```console runnable
-$ docker compose version; cd /root/lab/hs/cs && ls -l db_password.txt | awk '{print $1, $3, $NF}' && cat compose.yaml
+$ docker compose version; cd /home/learner/lab/hs/cs && ls -l db_password.txt | awk '{print $1, $3, $NF}' && cat compose.yaml
 Docker Compose version v5.5.1
 -rw------- root db_password.txt
 name: cs
@@ -289,7 +289,7 @@ secrets:
 Two secrets, one from each kind of source. "`file`: The secret is created with the contents of the file at the specified path. `environment`: The secret is created with the value of an environment variable on the host" (from the docs). The service lists the secrets it gets: `db_password` with the short syntax, and `api_key` with the long syntax, as the file `api.key` with mode `0440`. "Defining a secret in the top-level `secrets` must not imply granting any service access to it. Such grant must be explicit" (from the docs). The host file is mode `600`, owned by root.
 
 ```console runnable
-$ cd /root/lab/hs/cs && export API_KEY=key-42 && docker compose up -d 2>&1 | tail -1 && docker exec cs-app-1 ls -ln /run/secrets && docker exec cs-app-1 sh -c 'cat /run/secrets/db_password; echo; cat /run/secrets/api.key; echo'
+$ cd /home/learner/lab/hs/cs && export API_KEY=key-42 && docker compose up -d 2>&1 | tail -1 && docker exec cs-app-1 ls -ln /run/secrets && docker exec cs-app-1 sh -c 'cat /run/secrets/db_password; echo; cat /run/secrets/api.key; echo'
  Container cs-app-1 Started
 total 8
 -r--r-----    1 0        0                6 Oct  5 02:00 api.key
@@ -302,7 +302,7 @@ Both appear in `/run/secrets/` and the program reads them like any file. Note th
 
 ```console runnable
 $ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}} rw={{.RW}}{{println}}{{end}}' cs-app-1; docker exec cs-app-1 sh -c 'grep /run/secrets /proc/mounts' | awk '{print $2, substr($4, 1, 2)}'; docker diff cs-app-1
-bind /root/lab/hs/cs/db_password.txt -> /run/secrets/db_password rw=false
+bind /home/learner/lab/hs/cs/db_password.txt -> /run/secrets/db_password rw=false
 
 /run/secrets/db_password ro
 C /run
@@ -322,14 +322,14 @@ $ docker inspect -f '{{json .Config.Env}}' cs-app-1; docker inspect cs-app-1 | g
 The values are nowhere in the container's configuration: `Config.Env` holds only `PATH`, and the whole `docker inspect` output contains neither value.
 
 ```console runnable
-$ cd /root/lab/hs/cs && API_KEY=key-42 docker compose config | sed -n '/^secrets:/,$p'
+$ cd /home/learner/lab/hs/cs && API_KEY=key-42 docker compose config | sed -n '/^secrets:/,$p'
 secrets:
   api_key:
     name: cs_api_key
     environment: API_KEY
   db_password:
     name: cs_db_password
-    file: /root/lab/hs/cs/db_password.txt
+    file: /home/learner/lab/hs/cs/db_password.txt
 ```
 
 `docker compose config` shows the secrets' sources, never their values. Each gets a name with the project's prefix, `cs_api_key` and `cs_db_password`, and the file path is made absolute. The Compose file itself contains no secret, so it can go into Git; `db_password.txt` goes into `.gitignore`.
@@ -342,18 +342,18 @@ sh: can't create /run/secrets/db_password: Read-only file system
 The bind mount is read-only. `/run/secrets` itself is an ordinary folder in the container's writable layer: `touch /run/secrets/new` worked, silently.
 
 ```console runnable
-$ printf 'NewS3cret' > /root/lab/hs/cs/db_password.txt; docker exec cs-app-1 cat /run/secrets/db_password; echo; printf 'Sup3rS3cret' > /root/lab/hs/cs/db_password.txt
+$ printf 'NewS3cret' | sudo tee /home/learner/lab/hs/cs/db_password.txt >/dev/null; docker exec cs-app-1 cat /run/secrets/db_password; echo; printf 'Sup3rS3cret' | sudo tee /home/learner/lab/hs/cs/db_password.txt >/dev/null
 NewS3cret
 ```
 
-A bind mount shows the host file as it is now: `printf` rewrote `db_password.txt` in place, and the running container reads the new value at once, no restart. A program that reads the file once at start keeps the old value, though.
+A bind mount shows the host file as it is now: `sudo tee` (the file is root's) rewrote `db_password.txt` in place, and the running container reads the new value at once, no restart. A program that reads the file once at start keeps the old value, though.
 
 ### Owner and mode
 
 The trap: a service that doesn't run as root.
 
 ```console runnable
-$ cd /root/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | tail -1 && docker exec cs-app-1 sh -c 'id; cat /run/secrets/db_password 2>&1; cat /run/secrets/api.key 2>&1'
+$ cd /home/learner/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | tail -1 && docker exec cs-app-1 sh -c 'id; cat /run/secrets/db_password 2>&1; cat /run/secrets/api.key 2>&1'
 services:
   app:
     user: "1000:1000"
@@ -366,7 +366,7 @@ cat: can't open '/run/secrets/api.key': Permission denied
 The same project, with an override file setting `user: "1000:1000"`. User 1000 can read neither file: `db_password` is the host's `600 root`, and `api.key` is `0440` root.
 
 ```console runnable
-$ cd /root/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | tail -1 && docker exec cs-app-1 sh -c 'ls -ln /run/secrets; cat /run/secrets/api.key; echo'
+$ cd /home/learner/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | tail -1 && docker exec cs-app-1 sh -c 'ls -ln /run/secrets; cat /run/secrets/api.key; echo'
 services:
   app:
     user: "1000:1000"
@@ -386,7 +386,7 @@ key-42
 For an `environment` secret, `uid`, `gid` and `mode` in the long syntax set the file's owner and mode: `api.key` is now `400`, owned by 1000:1000, and readable.
 
 ```console runnable
-$ cd /root/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | grep -i -E 'warn|ignor'; docker exec cs-app-1 ls -ln /run/secrets/db_password
+$ cd /home/learner/lab/hs/cs && cat compose.user.yaml && API_KEY=key-42 docker compose -f compose.yaml -f compose.user.yaml up -d 2>&1 | grep -i -E 'warn|ignor'; docker exec cs-app-1 ls -ln /run/secrets/db_password
 services:
   app:
     user: "1000:1000"
@@ -401,16 +401,16 @@ time="2026-10-05T02:00:55Z" level=warning msg="secrets `uid`, `gid` and `mode` a
 For a `file` secret, they have no effect: `db_password` is still `600 root`. "Support for `uid`, `gid`, and `mode` attributes are only implemented in Docker Compose when the source of the secret is `environment`. When the source is a `file`, Compose uses a bind-mount under the hood which doesn't allow `uid` remapping, and these attributes are silently ignored" (from the docs). Not quite silently: Compose v5.5.1 prints a warning.
 
 ```console runnable
-$ cd /root/lab/hs/cs && chown 1000:1000 db_password.txt && docker exec cs-app-1 sh -c 'cat /run/secrets/db_password; echo'; chown 0:0 db_password.txt
+$ cd /home/learner/lab/hs/cs && sudo chown 1000:1000 db_password.txt && docker exec cs-app-1 sh -c 'cat /run/secrets/db_password; echo'; sudo chown 0:0 db_password.txt
 Sup3rS3cret
 ```
 
-A bind mount shows the host file's owner, so the fix for a `file` secret is on the host: `chown 1000:1000 db_password.txt` (here undone right after). Or use an `environment` secret with `uid`, `gid` and `mode`.
+A bind mount shows the host file's owner, so the fix for a `file` secret is on the host: `sudo chown 1000:1000 db_password.txt` (here undone right after). Or use an `environment` secret with `uid`, `gid` and `mode`.
 
 ### What files don't hide
 
 ```console runnable
-$ P=$(docker inspect -f '{{.State.Pid}}' cs-app-1); cat /proc/$P/root/run/secrets/api.key; echo
+$ P=$(docker inspect -f '{{.State.Pid}}' cs-app-1); sudo cat /proc/$P/root/run/secrets/api.key; echo
 key-42
 ```
 
@@ -426,7 +426,7 @@ key-42
 And because an `environment` secret is written into the writable layer, `docker commit` copies it into the image: `api.key`, mode `0440`, 6 bytes, `key-42`. The `file` secret was a mount, so the image only has the empty file it sat on, 0 bytes. Don't commit containers that hold secrets.
 
 ```console runnable
-$ cd /root/lab/hs/cs && docker compose -f compose.ext.yaml up -d 2>&1 | tail -1; echo "exit ${PIPESTATUS[0]}"; docker compose -f compose.ext.yaml down >/dev/null 2>&1
+$ cd /home/learner/lab/hs/cs && docker compose -f compose.ext.yaml up -d 2>&1 | tail -1; echo "exit ${PIPESTATUS[0]}"; docker compose -f compose.ext.yaml down >/dev/null 2>&1
 unsupported external secret vault_token
 exit 1
 ```
@@ -487,7 +487,7 @@ exit 1
 Both set: the error from `file_env`, exit status 1.
 
 ```console runnable
-$ cd /root/lab/hs/pg && docker compose up -d --wait 2>&1 | tail -1; docker inspect -f '{{json .Config.Env}}' pgsecret-db-1 | tr ',' '\n' | grep POSTGRES
+$ cd /home/learner/lab/hs/pg && docker compose up -d --wait 2>&1 | tail -1; docker inspect -f '{{json .Config.Env}}' pgsecret-db-1 | tr ',' '\n' | grep POSTGRES
  Container pgsecret-db-1 Healthy
 ["POSTGRES_PASSWORD_FILE=/run/secrets/db_password"
 ```
@@ -548,7 +548,7 @@ And the password from the secret works.
 ### In your own programs
 
 ```console runnable
-$ cd /root/lab/hs/own && cat app.py
+$ cd /home/learner/lab/hs/own && cat app.py
 import os
 
 
@@ -568,7 +568,7 @@ print("API_KEY in my environment:", "API_KEY" in os.environ)
 Add the same logic to your own code: read `NAME_FILE` if it's set, else `NAME`. The key never needs to enter the process's environment.
 
 ```console runnable
-$ cd /root/lab/hs/own && docker run --rm -v $PWD/app.py:/app.py:ro -v $PWD/api_key.txt:/run/secrets/api_key:ro -e API_KEY_FILE=/run/secrets/api_key python:3.12-alpine python /app.py; docker run --rm -v $PWD/app.py:/app.py:ro -e API_KEY=key-42 python:3.12-alpine python /app.py
+$ cd /home/learner/lab/hs/own && docker run --rm -v $PWD/app.py:/app.py:ro -v $PWD/api_key.txt:/run/secrets/api_key:ro -e API_KEY_FILE=/run/secrets/api_key python:3.12-alpine python /app.py; docker run --rm -v $PWD/app.py:/app.py:ro -e API_KEY=key-42 python:3.12-alpine python /app.py
 API key loaded, 6 characters
 API_KEY in my environment: False
 API key loaded, 6 characters
@@ -794,11 +794,11 @@ pattern: '^docker (container )?run ((-e|--env)[ =]DB_PASSWORD --rm|--rm (-e|--en
 
 ```command
 id: secret-file-cmd
-question: Run a throwaway `alpine:3.22` container that prints `/run/secrets/token`, mounting the file `/root/token.txt` there read-only.
+question: Run a throwaway `alpine:3.22` container that prints `/run/secrets/token`, mounting the file `~/token.txt` there read-only.
 accept:
-  - docker run --rm -v /root/token.txt:/run/secrets/token:ro alpine:3.22 cat /run/secrets/token
-  - docker run --rm --mount type=bind,src=/root/token.txt,dst=/run/secrets/token,readonly alpine:3.22 cat /run/secrets/token
-pattern: '^docker (container )?run --rm ((-v|--volume)[ =]/root/token\.txt:/run/secrets/token:ro|--mount[ =]type=bind,(src|source)=/root/token\.txt,(dst|destination|target)=/run/secrets/token,(readonly|ro)) alpine:3\.22 cat /run/secrets/token$'
+  - docker run --rm -v /home/learner/token.txt:/run/secrets/token:ro alpine:3.22 cat /run/secrets/token
+  - docker run --rm --mount type=bind,src=/home/learner/token.txt,dst=/run/secrets/token,readonly alpine:3.22 cat /run/secrets/token
+pattern: '^docker (container )?run --rm ((-v|--volume)[ =](~|/home/learner)/token\.txt:/run/secrets/token:ro|--mount[ =]type=bind,(src|source)=/home/learner/token\.txt,(dst|destination|target)=/run/secrets/token,(readonly|ro)) alpine:3\.22 cat /run/secrets/token$'
 ```
 
 ```command
@@ -830,7 +830,7 @@ pattern: '^docker (buildx )?build (--secret[ =]id=npmrc,(src|source)=npmrc\.txt 
 id: secretdemo
 title: A database password as a Compose secret
 goal: |
-  In `/root/lab/m10/secret`, create `db_password.txt` containing `Sup3rS3cret` (without a trailing newline) and a Compose file for the project `secretdemo`: a service `db` from `postgres:16-alpine` that gets the password as the secret `db_password` through `POSTGRES_PASSWORD_FILE`. Start it.
+  In `~/lab/m10/secret`, create `db_password.txt` containing `Sup3rS3cret` (without a trailing newline) and a Compose file for the project `secretdemo`: a service `db` from `postgres:16-alpine` that gets the password as the secret `db_password` through `POSTGRES_PASSWORD_FILE`. Start it.
 checks:
   - name: The secret file is in the container
     run: docker exec secretdemo-db-1 cat /run/secrets/db_password
@@ -844,7 +844,7 @@ checks:
     expect: "1"
     within: 30
 solution: |
-  mkdir -p /root/lab/m10/secret && cd /root/lab/m10/secret
+  mkdir -p /home/learner/lab/m10/secret && cd /home/learner/lab/m10/secret
   printf 'Sup3rS3cret' > db_password.txt
   cat > compose.yaml <<'EOF'
   name: secretdemo
@@ -860,20 +860,21 @@ solution: |
       file: ./db_password.txt
   EOF
   docker compose up -d
-  cd /root
+  cd /home/learner
 ```
 
 ```task
 id: reader
 title: A secret for a non-root service
 goal: |
-  The button below creates the project `reader` in `/root/lab/m10/reader`: a service `app` running as `1000:1000`, with the secret `token` from `token.txt` (mode 600, owned by root). The service can't read its secret.
+  The button below creates the project `reader` in `~/lab/m10/reader`: a service `app` running as `1000:1000`, with the secret `token` from `token.txt` (mode 600, owned by root). The service can't read its secret.
 
   Make `/run/secrets/token` readable by the service, keeping it as user 1000 and keeping the file closed to other users.
 setup: |
-  mkdir -p /root/lab/m10/reader && cd /root/lab/m10/reader
+  mkdir -p /home/learner/lab/m10/reader && cd /home/learner/lab/m10/reader
+  sudo rm -f token.txt
   printf 'tok-reader-1' > token.txt
-  chown 0:0 token.txt && chmod 600 token.txt
+  sudo chown 0:0 token.txt && sudo chmod 600 token.txt
   cat > compose.yaml <<'EOF'
   name: reader
   services:
@@ -888,9 +889,10 @@ setup: |
       file: ./token.txt
   EOF
   docker compose up -d >/dev/null 2>&1
-  cd /root
+  cd /home/learner
 hints:
   - "Compose ignores `uid`, `gid` and `mode` for a `file` secret: it's a bind mount of the host file."
+  - "`token.txt` belongs to root, so changing its owner takes `sudo`."
 checks:
   - name: The service runs as 1000:1000
     run: docker inspect -f '{{.Config.User}} {{.State.Status}}' reader-app-1
@@ -902,11 +904,11 @@ checks:
     run: docker exec reader-app-1 stat -L -c '%a' /run/secrets/token
     match: '[4-7][0-7]0'
 solution: |
-  cd /root/lab/m10/reader
-  chown 1000:1000 token.txt
+  cd /home/learner/lab/m10/reader
+  sudo chown 1000:1000 token.txt
   docker compose up -d
   docker exec reader-app-1 cat /run/secrets/token
-  cd /root
+  cd /home/learner
 ```
 
 ```task
@@ -915,20 +917,20 @@ title: Find a leaked token, then rebuild without it
 goal: |
   The button below builds `legacy:1` from a Dockerfile that passed a deploy token as a build argument, then deletes the Dockerfile.
 
-  1. Find the token's value from the image alone, and write it to `/root/lab/m10/leak/token.txt`.
-  2. In `/root/lab/m10/leak`, write a Dockerfile `FROM alpine:3.22` that writes `configured with N characters` to `/configured`, where N is the token's length, using the token as a **secret** with the id `deploy`, and build it as `legacy:2`.
+  1. Find the token's value from the image alone, and write it to `~/lab/m10/leak/token.txt`.
+  2. In `~/lab/m10/leak`, write a Dockerfile `FROM alpine:3.22` that writes `configured with N characters` to `/configured`, where N is the token's length, using the token as a **secret** with the id `deploy`, and build it as `legacy:2`.
 setup: |
-  mkdir -p /root/lab/m10/leak && cd /root/lab/m10/leak
+  mkdir -p /home/learner/lab/m10/leak && cd /home/learner/lab/m10/leak
   printf 'FROM alpine:3.22\nARG DEPLOY_TOKEN\nRUN echo "configured with ${#DEPLOY_TOKEN} characters" > /configured\n' > Dockerfile
   docker build -q --build-arg DEPLOY_TOKEN=tok-legacy-77 -t legacy:1 . >/dev/null 2>&1
   rm -f Dockerfile token.txt
-  cd /root
+  cd /home/learner
 hints:
   - "`docker history --no-trunc` shows each step's command, with the build arguments it used."
   - "`RUN --mount=type=secret,id=deploy,env=DEPLOY_TOKEN` makes the secret a variable of that step; `docker build --secret id=deploy,env=DEPLOY_TOKEN` passes it."
 checks:
   - name: token.txt holds the leaked token
-    run: tr -d '\n' < /root/lab/m10/leak/token.txt
+    run: tr -d '\n' < /home/learner/lab/m10/leak/token.txt
     expect: tok-legacy-77
   - name: legacy:2 used the token
     run: docker run --rm legacy:2 cat /configured
@@ -939,7 +941,7 @@ checks:
       0
       0
 solution: |
-  cd /root/lab/m10/leak
+  cd /home/learner/lab/m10/leak
   docker history --no-trunc --format '{{.CreatedBy}}' legacy:1 | grep -o 'DEPLOY_TOKEN=[^ ]*' | head -1 | cut -d= -f2 > token.txt
   cat token.txt
   cat > Dockerfile <<'EOF'
@@ -948,7 +950,7 @@ solution: |
       echo "configured with ${#DEPLOY_TOKEN} characters" > /configured
   EOF
   DEPLOY_TOKEN=$(cat token.txt) docker build --secret id=deploy,env=DEPLOY_TOKEN -t legacy:2 .
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
@@ -962,7 +964,7 @@ prompt: |
   - no password or key appears in either container's environment
 
   The checker creates `db_password.txt` with `vault-pass-1`, sets `API_KEY=key-42` and starts the project. `worker` prints the size of both secret files.
-file: /root/lab/m10/vault/compose.yaml
+file: /home/learner/lab/m10/vault/compose.yaml
 lang: yaml
 starter: |
   name: vault
@@ -981,11 +983,11 @@ lint:
   - name: Declares top-level secrets
     match: '^secrets:'
 before: |
-  mkdir -p /root/lab/m10/vault && printf 'vault-pass-1' > /root/lab/m10/vault/db_password.txt
-  cd /root/lab/m10/vault && docker compose down -v >/dev/null 2>&1; true
+  mkdir -p /home/learner/lab/m10/vault && printf 'vault-pass-1' > /home/learner/lab/m10/vault/db_password.txt
+  cd /home/learner/lab/m10/vault && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: The project starts
-    run: cd /root/lab/m10/vault && API_KEY=key-42 docker compose up -d >/dev/null 2>&1; sleep 4; docker inspect -f '{{.State.Status}}' vault-db-1 vault-worker-1
+    run: cd /home/learner/lab/m10/vault && API_KEY=key-42 docker compose up -d >/dev/null 2>&1; sleep 4; docker inspect -f '{{.State.Status}}' vault-db-1 vault-worker-1
     expect: |-
       running
       running

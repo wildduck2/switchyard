@@ -378,7 +378,7 @@ Then decide who may run `docker` without `sudo`. The socket belongs to root and 
 
 ```console runnable
 $ ls -l /var/run/docker.sock
-srw-rw----    1 root     docker           0 Sep 28 04:31 /var/run/docker.sock
+srw-rw---- 1 root docker 0 Sep 28 04:31 /var/run/docker.sock
 ```
 
 The package creates the group; adding a user to it lets them use the socket:
@@ -403,7 +403,7 @@ alice$ docker run --rm -v /:/host alpine head -1 /host/etc/shadow
 root:*::0:::::
 ```
 
-The same `-v /:/host` could write a key to `/root/.ssh/authorized_keys` or a line to `/etc/sudoers`. Put someone in the docker group only when you would give them `sudo` without a password. Where that is too much, run Docker in rootless mode, where the daemon runs as the user and cannot reach more than they can, or keep `docker` behind `sudo`.
+The same `-v /:/host` could write a key to `~/.ssh/authorized_keys` or a line to `/etc/sudoers`. Put someone in the docker group only when you would give them `sudo` without a password. Where that is too much, run Docker in rootless mode, where the daemon runs as the user and cannot reach more than they can, or keep `docker` behind `sudo`.
 
 ```diagram daemon-socket
 The group gives access to the socket, and the socket gives commands to a daemon that runs as root.
@@ -437,7 +437,7 @@ placeholder: sudo …
 
 ## Practice
 
-Your sandbox node runs Alpine Linux, whose tools have other names: `adduser -D alice` creates a user without a password, and `addgroup alice docker` adds alice to a group, as `usermod -aG docker alice` does elsewhere. `su alice -c '…'` runs a command as alice.
+Your sandbox node runs Ubuntu. `sudo useradd -m alice` creates a user with a home folder and no password, and `sudo usermod -aG docker alice` adds alice to the docker group. `sudo -u alice …` runs one command as alice.
 
 ```task
 id: docker-users
@@ -445,13 +445,13 @@ title: Who may use Docker
 goal: |
   Create two users on the node, **alice** and **bob**. alice may run `docker` commands without sudo; bob may not.
 hints:
-  - "`adduser -D alice` and `adduser -D bob`."
-  - "`addgroup alice docker`, then try `su alice -c 'docker ps'` and `su bob -c 'docker ps'`."
+  - "`sudo useradd -m alice` and `sudo useradd -m bob`."
+  - "`sudo usermod -aG docker alice`, then try `sudo -u alice docker ps` and `sudo -u bob docker ps`."
 setup: |
-  mkdir -p /root/lab/eng
-  # deluser exits non-zero for a user that is not there, and this loop is the setup's last
+  mkdir -p /home/learner/lab/eng
+  # userdel exits non-zero for a user that is not there, and this loop is the setup's last
   # command, so without the guard a first run reports a setup failure that means nothing
-  for u in alice bob; do deluser --remove-home $u 2>/dev/null || true; done
+  for u in alice bob; do sudo userdel -r $u 2>/dev/null || true; done
 checks:
   - name: alice and bob exist
     run: id -un alice && id -un bob
@@ -459,14 +459,14 @@ checks:
       alice
       bob
   - name: alice reaches the daemon and bob is refused
-    run: su alice -c 'docker info -f {{.ServerVersion}}' >/dev/null 2>&1 && echo alice ok; su bob -c 'docker info -f {{.ServerVersion}}' 2>&1 | grep -o 'permission denied'
+    run: sudo -u alice docker info -f '{{.ServerVersion}}' >/dev/null 2>&1 && echo alice ok; sudo -u bob docker info -f '{{.ServerVersion}}' 2>&1 | grep -o 'permission denied'
     expect: |-
       alice ok
       permission denied
 solution: |
-  adduser -D alice
-  adduser -D bob
-  addgroup alice docker
+  sudo useradd -m alice
+  sudo useradd -m bob
+  sudo usermod -aG docker alice
 ```
 
 ```checklist

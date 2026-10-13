@@ -63,9 +63,9 @@ while True:
 It is started in the background for each transport:
 
 ```sh runnable
-python3 /root/recv.py udp 127.0.0.1:5514 /root/lab/rl/udp.log &
-python3 /root/recv.py tcp 127.0.0.1:5515 /root/lab/rl/tcp.log &
-python3 /root/recv.py unixgram /root/lab/rl/log.sock /root/lab/rl/unix.log &
+python3 ~/recv.py udp 127.0.0.1:5514 /home/learner/lab/rl/udp.log &
+python3 ~/recv.py tcp 127.0.0.1:5515 /home/learner/lab/rl/tcp.log &
+python3 ~/recv.py unixgram /home/learner/lab/rl/log.sock /home/learner/lab/rl/unix.log &
 ```
 
 On a real system, the receiver is rsyslog, syslog-ng, journald, Graylog, Fluentd or Fluent Bit. The bytes are the same.
@@ -293,10 +293,10 @@ $ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: tls: failed to verify certificate: x509: certificate signed by unknown authority
 
 Run 'docker run --help' for more information
-$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6514 --log-opt syslog-tls-ca-cert=/root/lab/rl/tls/ca.pem busybox:1.37 sh -c "echo trusted one; echo trusted two"
+$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6514 --log-opt syslog-tls-ca-cert=/home/learner/lab/rl/tls/ca.pem busybox:1.37 sh -c "echo trusted one; echo trusted two"
 trusted one
 trusted two
-$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6514 --log-opt syslog-tls-ca-cert=/root/lab/rl/tls/ca.pem --log-opt syslog-format=rfc5424 busybox:1.37 sh -c "echo framed one; echo framed two"
+$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6514 --log-opt syslog-tls-ca-cert=/home/learner/lab/rl/tls/ca.pem --log-opt syslog-format=rfc5424 busybox:1.37 sh -c "echo framed one; echo framed two"
 framed one
 framed two
 ```
@@ -333,10 +333,10 @@ None of these three had a CA, and all three connected: `=false` skips verificati
 A server that requires client certificates (mutual TLS) listens on port 6515. `syslog-tls-cert` and `syslog-tls-key` give the daemon one:
 
 ```console runnable
-$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/root/lab/rl/tls/ca.pem busybox:1.37 echo no client cert; echo "exit $?"
+$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/home/learner/lab/rl/tls/ca.pem busybox:1.37 echo no client cert; echo "exit $?"
 no client cert
 exit 0
-$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/root/lab/rl/tls/ca.pem --log-opt syslog-tls-cert=/root/lab/rl/tls/cli.pem --log-opt syslog-tls-key=/root/lab/rl/tls/cli.key busybox:1.37 echo with client cert
+$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/home/learner/lab/rl/tls/ca.pem --log-opt syslog-tls-cert=/home/learner/lab/rl/tls/cli.pem --log-opt syslog-tls-key=/home/learner/lab/rl/tls/cli.key busybox:1.37 echo with client cert
 with client cert
 $ cat mtls.log
 [tls error: [SSL: PEER_DID_NOT_RETURN_A_CERTIFICATE] peer did not return a certificate (_ssl.c:1082)]
@@ -347,8 +347,8 @@ $ cat mtls.log
 The first container started and exited 0, but the server refused the connection and `no client cert` never arrived. In TLS 1.3 the server checks the client certificate after the client considers the handshake done, so the daemon found out too late and wrote nothing to its own log. Test mutual TLS by looking at the server, not at the container. (`[tls error: …]` lines are what `recv.py` writes when a handshake fails.) A missing file fails at start:
 
 ```console runnable
-$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/root/lab/rl/tls/nope.pem busybox:1.37 true
-docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: could not read CA certificate "/root/lab/rl/tls/nope.pem": open /root/lab/rl/tls/nope.pem: no such file or directory
+$ docker run --rm --log-driver syslog --log-opt syslog-address=tcp+tls://127.0.0.1:6515 --log-opt syslog-tls-ca-cert=/home/learner/lab/rl/tls/nope.pem busybox:1.37 true
+docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: could not read CA certificate "/home/learner/lab/rl/tls/nope.pem": open /home/learner/lab/rl/tls/nope.pem: no such file or directory
 
 Run 'docker run --help' for more information
 ```
@@ -584,7 +584,7 @@ sudo journalctl -b CONTAINER_NAME=webserver --all
 $ docker logs j1
 to stdout
 to stderr
-$ ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" j1)/ | grep -c cached
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" j1)/ | grep -c cached
 1
 ```
 
@@ -927,7 +927,7 @@ $ docker pull -q fluent/fluentd:latest
 docker.io/fluent/fluentd:latest
 $ docker image ls fluent/fluentd:latest --format "{{.Repository}}:{{.Tag}} {{.Size}}"
 fluent/fluentd:latest 309MB
-$ docker run -d --name fluentd -p 24224:24224 -v /root/lab/rl/fluentd/test.conf:/fluentd/etc/test.conf -e FLUENTD_CONF=test.conf fluent/fluentd:latest
+$ docker run -d --name fluentd -p 24224:24224 -v /home/learner/lab/rl/fluentd/test.conf:/fluentd/etc/test.conf -e FLUENTD_CONF=test.conf fluent/fluentd:latest
 2f0eacfffddc3a827f7144567c22aee71a453b29c09883e21e1e15a493e86847
 $ docker logs fluentd 2>&1 | tail -4
 2026-09-29 23:10:18 +0000 [info]: adding source type="forward"
@@ -1052,7 +1052,7 @@ None of the four drivers above can be read back by Docker (journald only in some
 $ docker logs s1
 to stderr
 to stdout
-$ ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" s1)/
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" s1)/
 checkpoints
 config.v2.json
 container-cached.log
@@ -1062,11 +1062,11 @@ hosts
 mounts
 resolv.conf
 resolv.conf.hash
-$ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" s1)/container-cached.log | awk "{print \$1, \$5, \$9}" | sed "s|/var/lib/docker/containers/[0-9a-f]*/||"
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" s1)/container-cached.log | awk "{print \$1, \$5, \$9}" | sed "s|/var/lib/docker/containers/[0-9a-f]*/||"
 -rw-r----- 74 container-cached.log
 $ docker inspect -f "{{json .HostConfig.LogConfig}} [{{.LogPath}}]" s1
 {"Type":"syslog","Config":{"syslog-address":"udp://127.0.0.1:5514"}} []
-$ sandbox-dockerd logs 40 | grep -i "does not support reads"
+$ sudo sandbox-dockerd logs 40 | grep -i "does not support reads"
 time="2026-09-29T21:19:53.610504093Z" level=info msg="Configured log driver does not support reads, enabling local file cache for container logs" container=7c91243178cfd8e26fd7ab5a1bd38b598787d781cf2b4613c77131def65eee07 driver=syslog
 ```
 
@@ -1092,7 +1092,7 @@ The docs list four options, the `local` driver's with a `cache-` prefix: `cache-
 ```console runnable
 $ docker run -d --name c1 --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt cache-max-size=1k --log-opt cache-max-file=2 --log-opt cache-compress=false busybox:1.37 sh -c "i=0; while [ \$i -lt 200 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 8b3403c8247c454e35ee56f41ef5b6677c37b9430700a45be610d3d0f30b04ee
-$ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" c1)/ | grep cached | awk "{print \$5, \$9}"
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" c1)/ | grep cached | awk "{print \$5, \$9}"
 7092 container-cached.log
 $ docker logs c1 | wc -l
 200
@@ -1108,7 +1108,7 @@ $ docker run -d --name c2 --log-driver syslog --log-opt syslog-address=udp://127
 69c45b686f741c28ecd060f798b8fedcf4ac4d88df8b6504a043f3a3627fb4ce
 $ docker logs c2
 Error response from daemon: configured logging driver does not support reading
-$ ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" c2)/ | grep -c cached
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" c2)/ | grep -c cached
 0
 $ docker run --rm --log-driver syslog --log-opt syslog-address=udp://127.0.0.1:5514 --log-opt cache-disabled=maybe busybox:1.37 true
 docker: Error response from daemon: invalid value for option cache-disabled: maybe
@@ -1377,7 +1377,7 @@ checks:
     run: docker logs quiet 2>&1 | grep -o 'does not support reading'
     expect: does not support reading
   - name: No cache file exists
-    run: id=$(docker inspect -f '{{.Id}}' quiet) && ls /var/lib/docker/containers/$id/ | grep -c cached
+    run: id=$(docker inspect -f '{{.Id}}' quiet) && sudo ls /var/lib/docker/containers/$id/ | grep -c cached
     expect: "0"
 solution: |
   docker run -d --name quiet --log-driver gelf \
@@ -1396,15 +1396,15 @@ prompt: |
   - `worker`: `busybox` running `sleep 1d`, logging to Fluentd at `127.0.0.1:24224` in the background (no Fluentd runs here)
 
   Remember that a Compose file needs `$$` for a literal `$`, but `{{` needs no escaping.
-file: /root/lab/m09/remotelog/compose.yaml
+file: /home/learner/lab/m09/remotelog/compose.yaml
 lang: yaml
 starter: |
   name: remotelog
   services:
-before: cd /root/lab/m09/remotelog 2>/dev/null && docker compose down >/dev/null 2>&1; true
+before: cd /home/learner/lab/m09/remotelog 2>/dev/null && docker compose down >/dev/null 2>&1; true
 checks:
   - name: The project starts
-    run: cd /root/lab/m09/remotelog && docker compose up -d >/dev/null 2>&1 && echo started
+    run: cd /home/learner/lab/m09/remotelog && docker compose up -d >/dev/null 2>&1 && echo started
     expect: started
   - name: web logs to syslog in rfc5424 with the name tag
     run: docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "syslog-address"}} {{index .HostConfig.LogConfig.Config "syslog-format"}} {{index .HostConfig.LogConfig.Config "tag"}}' remotelog-web-1

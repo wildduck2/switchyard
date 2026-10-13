@@ -84,15 +84,15 @@ Since Engine 29.8, `apparmor-profile` in `daemon.json` points the daemon at a te
 ```sh runnable
 f=/etc/docker/apparmor/docker-default
 src=https://raw.githubusercontent.com/moby/profiles/61eaf32614c7/apparmor
-mkdir -p /etc/docker/apparmor
+sudo mkdir -p /etc/docker/apparmor
 curl -fsSL $src/template.go | sed -n '/^const baseTemplate = `/,/^`$/p' \
-  | sed '1s/^const baseTemplate = `//; $d' > $f
+  | sed '1s/^const baseTemplate = `//; $d' | sudo tee $f >/dev/null
 # two rules after the one that refuses VM sockets, raw first
-sed -i '/deny network vsock,/a \  deny network packet,' $f
-sed -i '/deny network vsock,/a \  deny network raw,' $f
+sudo sed -i '/deny network vsock,/a \  deny network packet,' $f
+sudo sed -i '/deny network vsock,/a \  deny network raw,' $f
 jq '. + {"apparmor-profile": "/etc/docker/apparmor/docker-default"}' \
   /etc/docker/daemon.json > /tmp/daemon.json
-cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart
+sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart
 ```
 
 `61eaf32614c7` is the commit of `moby/profiles` that Engine 29.8.1 is built with, as its `go.mod` says. The template on `main` already uses a field, `.PeerName`, that this Engine does not provide, and a template that fails to render leaves the daemon logging `Failed to load default apparmor profile` and running with the profile it loaded before. Keep the file outside `/etc/apparmor.d`, where the host's AppArmor service would try to load it as it is. On a host with AppArmor, `docker info` then shows `name=apparmor,profile=/etc/docker/apparmor/docker-default`.
@@ -231,9 +231,9 @@ On a host with AppArmor that prints `docker-default (enforce)`, and under SELinu
 
 ```console runnable
 $ sandbox-dockerd status
-running, pid 755322
+running, pid 195735
 $ sandbox-dockerd logs | grep -i selinux
-level=warning msg="Docker could not enable SELinux on the host system"
+time="2026-10-13T12:07:53.726500465Z" level=warning msg="Docker could not enable SELinux on the host system"
 $ docker info -f '{{json .SecurityOptions}}'
 ["name=seccomp,profile=builtin","name=cgroupns"]
 $ docker inspect -f 'ProcessLabel=[{{.ProcessLabel}}] MountLabel=[{{.MountLabel}}]' sel
@@ -289,7 +289,7 @@ goal: |
   The sandbox has no AppArmor, so the checks read the file and the daemon's configuration; the daemon itself refuses to start on a missing or unparsable template.
 hints:
   - "The template is the text between the backticks of `baseTemplate` in `apparmor/template.go`; the lesson's `sed` lines cut it out."
-  - "Merge `\"apparmor-profile\": \"/etc/docker/apparmor/docker-default\"` into `daemon.json` with jq, then `sandbox-dockerd restart`."
+  - "Merge `\"apparmor-profile\": \"/etc/docker/apparmor/docker-default\"` into `daemon.json` with jq, then `sudo sandbox-dockerd restart`."
 checks:
   - name: daemon.json names the template and keeps the mirror
     run: echo $(jq -r '."apparmor-profile"' /etc/docker/daemon.json) $(docker info -f '{{.RegistryConfig.Mirrors}}')
@@ -308,14 +308,14 @@ checks:
 solution: |
   f=/etc/docker/apparmor/docker-default
   src=https://raw.githubusercontent.com/moby/profiles/61eaf32614c7/apparmor
-  mkdir -p /etc/docker/apparmor
+  sudo mkdir -p /etc/docker/apparmor
   curl -fsSL $src/template.go | sed -n '/^const baseTemplate = `/,/^`$/p' \
-    | sed '1s/^const baseTemplate = `//; $d' > $f
-  sed -i '/deny network vsock,/a \  deny network packet,' $f
-  sed -i '/deny network vsock,/a \  deny network raw,' $f
+    | sed '1s/^const baseTemplate = `//; $d' | sudo tee $f >/dev/null
+  sudo sed -i '/deny network vsock,/a \  deny network packet,' $f
+  sudo sed -i '/deny network vsock,/a \  deny network raw,' $f
   jq '. + {"apparmor-profile": "/etc/docker/apparmor/docker-default"}' \
     /etc/docker/daemon.json > /tmp/daemon.json
-  cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart
+  sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart
 ```
 
 ```exercise
@@ -329,7 +329,7 @@ prompt: |
   - `monitor`, from `alpine:3.22` running `sleep infinity`, mounts `/var/run/docker.sock` read-only at the same path; the socket keeps its label, so `monitor` runs without SELinux labels, and it is the only service that does
 
   The sandbox has no SELinux: the checker starts the stack with `docker compose up -d` in the file's folder and reads what Docker recorded.
-file: /root/lab/selinux/compose.yaml
+file: /home/learner/lab/selinux/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -342,26 +342,26 @@ starter: |
       image: alpine:3.22
       command: sleep infinity
 before: |
-  mkdir -p /root/lab/selinux/site /root/lab/selinux/shared
-  echo '<h1>site</h1>' > /root/lab/selinux/site/index.html
-  cd /root/lab/selinux && docker compose down >/dev/null 2>&1; true
+  mkdir -p /home/learner/lab/selinux/site /home/learner/lab/selinux/shared
+  echo '<h1>site</h1>' > /home/learner/lab/selinux/site/index.html
+  cd /home/learner/lab/selinux && docker compose down >/dev/null 2>&1; true
 checks:
   - name: All three services run
-    run: cd /root/lab/selinux && docker compose up -d >/dev/null 2>&1; sleep 2; docker compose ps -a --format '{{.Service}} {{.State}}' | sort
+    run: cd /home/learner/lab/selinux && docker compose up -d >/dev/null 2>&1; sleep 2; docker compose ps -a --format '{{.Service}} {{.State}}' | sort
     expect: |-
       backup running
       monitor running
       web running
   - name: web mounts the site for itself, read-only, and the shared folder for everyone
-    run: cd /root/lab/selinux && docker inspect -f '{{range .Mounts}}{{.Destination}} {{.Mode}}{{"\n"}}{{end}}' $(docker compose ps -q web) | grep . | sort
+    run: cd /home/learner/lab/selinux && docker inspect -f '{{range .Mounts}}{{.Destination}} {{.Mode}}{{"\n"}}{{end}}' $(docker compose ps -q web) | grep . | sort
     expect: |-
       /shared rw,z
       /usr/share/nginx/html ro,Z
   - name: backup mounts the shared folder for everyone
-    run: cd /root/lab/selinux && docker inspect -f '{{range .Mounts}}{{.Destination}} {{.Mode}}{{"\n"}}{{end}}' $(docker compose ps -q backup) | grep .
+    run: cd /home/learner/lab/selinux && docker inspect -f '{{range .Mounts}}{{.Destination}} {{.Mode}}{{"\n"}}{{end}}' $(docker compose ps -q backup) | grep .
     expect: /shared rw,z
   - name: Only monitor runs without labels, and its socket is not relabeled
-    run: cd /root/lab/selinux && for s in web backup monitor; do id=$(docker compose ps -q $s); l=$(docker inspect -f '{{json .HostConfig.SecurityOpt}}' $id | grep -q 'label[=:]disable' && echo unlabeled || echo labeled); m=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/run/docker.sock"}}{{.Mode}}{{end}}{{end}}' $id); echo "$s $l ${m:-no-socket}"; done
+    run: cd /home/learner/lab/selinux && for s in web backup monitor; do id=$(docker compose ps -q $s); l=$(docker inspect -f '{{json .HostConfig.SecurityOpt}}' $id | grep -q 'label[=:]disable' && echo unlabeled || echo labeled); m=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/run/docker.sock"}}{{.Mode}}{{end}}{{end}}' $id); echo "$s $l ${m:-no-socket}"; done
     expect: |-
       web labeled no-socket
       backup labeled no-socket

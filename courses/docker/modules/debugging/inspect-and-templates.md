@@ -625,7 +625,7 @@ Name Id Created
 A container (`Id Created Path`), an image (`Id RepoTags RepoDigests`), a volume (`CreatedAt Driver Labels`) and a network (`Name Id Created`), in the order given, in one array. A name that doesn't exist:
 
 ```console runnable
-$ docker inspect probe nosuch > /root/lab/out.json; echo exit $?; jq length /root/lab/out.json
+$ docker inspect probe nosuch > /home/learner/lab/out.json; echo exit $?; jq length /home/learner/lab/out.json
 error: no such object: nosuch
 exit 1
 1
@@ -809,12 +809,12 @@ $ docker run -d --name same busybox sleep 1d >/dev/null; docker inspect --type v
 
 ### The API calls
 
-To see the calls, a small proxy written for this lesson listens on `/tmp/tap.sock`, writes each request line to `/root/lab/tap.log`, and passes everything to the daemon's socket:
+To see the calls, a small proxy written for this lesson listens on `/tmp/tap.sock`, writes each request line to `~/lab/tap.log`, and passes everything to the daemon's socket:
 
 ```python
 import socket, threading, os
 P = '/tmp/tap.sock'
-L = open('/root/lab/tap.log', 'a', buffering=1)
+L = open('/home/learner/lab/tap.log', 'a', buffering=1)
 try:
     os.unlink(P)
 except FileNotFoundError:
@@ -849,7 +849,7 @@ while True:
 `docker -H unix:///tmp/tap.sock` sends the CLI through it. A name that is nothing:
 
 ```console runnable
-$ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect nosuch >/dev/null 2>&1; cat /root/lab/tap.log
+$ : > /home/learner/lab/tap.log; docker -H unix:///tmp/tap.sock inspect nosuch >/dev/null 2>&1; cat /home/learner/lab/tap.log
 HEAD /_ping HTTP/1.1
 GET /v1.56/containers/nosuch/json HTTP/1.1
 GET /v1.56/images/nosuch/json HTTP/1.1
@@ -862,13 +862,13 @@ GET /v1.56/plugins/nosuch/json HTTP/1.1
 `HEAD /_ping` first, to learn the API version. Then the container, image, network and volume endpoints, all 404. Then `GET /info`: the next types are swarm types, and `isSwarmManager` asks whether this daemon is a manager. It isn't, so services, tasks and nodes are skipped without a call, then plugins, then secrets and configs skipped again. A name that is a container costs one call; with `--type`, one call to the right endpoint:
 
 ```console runnable
-$ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect same >/dev/null; cat /root/lab/tap.log
+$ : > /home/learner/lab/tap.log; docker -H unix:///tmp/tap.sock inspect same >/dev/null; cat /home/learner/lab/tap.log
 HEAD /_ping HTTP/1.1
 GET /v1.56/containers/same/json HTTP/1.1
 ```
 
 ```console runnable
-$ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect --type volume same >/dev/null; cat /root/lab/tap.log
+$ : > /home/learner/lab/tap.log; docker -H unix:///tmp/tap.sock inspect --type volume same >/dev/null; cat /home/learner/lab/tap.log
 HEAD /_ping HTTP/1.1
 GET /v1.56/volumes/same HTTP/1.1
 ```
@@ -876,7 +876,7 @@ GET /v1.56/volumes/same HTTP/1.1
 Image names can't have capital letters:
 
 ```console runnable
-$ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock inspect Same; echo exit $?; cat /root/lab/tap.log
+$ : > /home/learner/lab/tap.log; docker -H unix:///tmp/tap.sock inspect Same; echo exit $?; cat /home/learner/lab/tap.log
 []
 error: no such object: Same
 exit 1
@@ -2009,7 +2009,7 @@ Every exported method without arguments becomes a key: that's why `Label`, which
 `"Size":"0B"` above is wrong: `probe` had written 8.19kB. The docs' hint, `--format='{{json .}}'`, and `--format json` look the same, but:
 
 ```console runnable
-$ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock ps --filter name=probe --format json | jq -r .Size; docker -H unix:///tmp/tap.sock ps --filter name=probe --format '{{json .}}' | jq -r .Size; docker -H unix:///tmp/tap.sock ps -s --filter name=probe --format json | jq -r .Size; cat /root/lab/tap.log | grep -v _ping
+$ : > /home/learner/lab/tap.log; docker -H unix:///tmp/tap.sock ps --filter name=probe --format json | jq -r .Size; docker -H unix:///tmp/tap.sock ps --filter name=probe --format '{{json .}}' | jq -r .Size; docker -H unix:///tmp/tap.sock ps -s --filter name=probe --format json | jq -r .Size; cat /home/learner/lab/tap.log | grep -v _ping
 0B
 8.19kB (virtual 4.34MB)
 8.19kB (virtual 4.34MB)
@@ -2060,7 +2060,7 @@ $ docker container ls --format='{{json .}}' --filter name=bare
 `{{json .}}` calls every method, `Size` among them, so the size is requested. The word `json` isn't a template at that point, nothing is called, and `Size` prints as `0B`. Sizes are slow to compute on a busy node; ask for them on purpose:
 
 ```console runnable
-$ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock ps --format '{{.Names}}' >/dev/null; docker -H unix:///tmp/tap.sock ps --format '{{.Names}} {{.Size}}' --filter name=probe; docker -H unix:///tmp/tap.sock ps --size=false --format '{{.Names}} {{.Size}}' --filter name=probe; cat /root/lab/tap.log
+$ : > /home/learner/lab/tap.log; docker -H unix:///tmp/tap.sock ps --format '{{.Names}}' >/dev/null; docker -H unix:///tmp/tap.sock ps --format '{{.Names}} {{.Size}}' --filter name=probe; docker -H unix:///tmp/tap.sock ps --size=false --format '{{.Names}} {{.Size}}' --filter name=probe; cat /home/learner/lab/tap.log
 probe 8.19kB (virtual 4.34MB)
 probe 0B
 HEAD /_ping HTTP/1.1
@@ -2124,7 +2124,7 @@ A placeholder that doesn't exist and a template that can't be parsed both fail b
 ### A default format in config.json
 
 ```console runnable
-$ mkdir -p /root/lab/cfg; echo '{"psFormat": "table {{.Names}}\\t{{.State}}", "imagesFormat": "{{.Repository}}:{{.Tag}}"}' > /root/lab/cfg/config.json; cat /root/lab/cfg/config.json; DOCKER_CONFIG=/root/lab/cfg docker ps; DOCKER_CONFIG=/root/lab/cfg docker images; DOCKER_CONFIG=/root/lab/cfg docker ps --format '{{.ID}}' --filter name=probe
+$ mkdir -p /home/learner/lab/cfg; echo '{"psFormat": "table {{.Names}}\\t{{.State}}", "imagesFormat": "{{.Repository}}:{{.Tag}}"}' > /home/learner/lab/cfg/config.json; cat /home/learner/lab/cfg/config.json; DOCKER_CONFIG=/home/learner/lab/cfg docker ps; DOCKER_CONFIG=/home/learner/lab/cfg docker images; DOCKER_CONFIG=/home/learner/lab/cfg docker ps --format '{{.ID}}' --filter name=probe
 {"psFormat": "table {{.Names}}\\t{{.State}}", "imagesFormat": "{{.Repository}}:{{.Tag}}"}
 NAMES       STATE
 longmount   running
@@ -2272,7 +2272,7 @@ api
 `NAME=api` worked as `name=api`, and `' label = team=a '` as `label=team=a`. There is no separate `!=` operator in the CLI: `label!=foo` is cut at the `=` into the key `label!` and the value `foo`, and the daemon decides whether it knows a key called `label!`. On the wire, each key carries a set of values:
 
 ```console runnable
-$ : > /root/lab/tap.log; docker -H unix:///tmp/tap.sock ps --filter name=web --filter name=api --filter label=team=a --format '{{.Names}}' >/dev/null; grep containers /root/lab/tap.log | sed 's/.*filters=//; s/ HTTP.*//' | python3 -c 'import sys,urllib.parse; print(urllib.parse.unquote(sys.stdin.read().strip()))'
+$ : > /home/learner/lab/tap.log; docker -H unix:///tmp/tap.sock ps --filter name=web --filter name=api --filter label=team=a --format '{{.Names}}' >/dev/null; grep containers /home/learner/lab/tap.log | sed 's/.*filters=//; s/ HTTP.*//' | python3 -c 'import sys,urllib.parse; print(urllib.parse.unquote(sys.stdin.read().strip()))'
 {"label":{"team=a":true},"name":{"api":true,"web":true}}
 ```
 
@@ -2785,16 +2785,16 @@ pattern: '^docker (ps|container (ls|ps|list)) ((--filter|-f)[ =](''|")name=\^/?w
 id: web-report
 title: A report of labeled containers
 goal: |
-  Run two `nginx:alpine` containers in the background labeled `tier=web`, named `web-a` and `web-b`, published on host ports **8122** and **8123**, and one `busybox` container `batch` (`sleep 1d`) labeled `tier=jobs`. Then write the **names and ports** of the running `tier=web` containers, one per line as `NAME PORTS`, sorted by name, into `/root/lab/m09/web.txt`.
+  Run two `nginx:alpine` containers in the background labeled `tier=web`, named `web-a` and `web-b`, published on host ports **8122** and **8123**, and one `busybox` container `batch` (`sleep 1d`) labeled `tier=jobs`. Then write the **names and ports** of the running `tier=web` containers, one per line as `NAME PORTS`, sorted by name, into `~/lab/m09/web.txt`.
 hints:
   - "`docker ps --filter label=tier=web --format '{{.Names}} {{.Ports}}' | sort`"
 setup: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker rm -f web-a web-b batch >/dev/null 2>&1
-  rm -f /root/lab/m09/web.txt
+  rm -f /home/learner/lab/m09/web.txt
 checks:
   - name: web.txt lists exactly web-a and web-b with their ports
-    run: sed -E 's/, \[::\]:[0-9]+->80\/tcp//' /root/lab/m09/web.txt
+    run: sed -E 's/, \[::\]:[0-9]+->80\/tcp//' /home/learner/lab/m09/web.txt
     expect: |-
       web-a 0.0.0.0:8122->80/tcp
       web-b 0.0.0.0:8123->80/tcp
@@ -2802,25 +2802,25 @@ checks:
     run: docker ps --filter label=tier=jobs --format '{{.Names}}'
     expect: batch
 solution: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker run -d --name web-a -l tier=web -p 8122:80 nginx:alpine
   docker run -d --name web-b -l tier=web -p 8123:80 nginx:alpine
   docker run -d --name batch -l tier=jobs busybox sleep 1d
-  docker ps --filter label=tier=web --format '{{.Names}} {{.Ports}}' | sort > /root/lab/m09/web.txt
+  docker ps --filter label=tier=web --format '{{.Names}} {{.Ports}}' | sort > /home/learner/lab/m09/web.txt
 ```
 
 ```task
 id: same-name
 title: Three objects, one name
 goal: |
-  The button below creates a container, a network and a volume, all named `data`. Write the **volume's** mount point into `/root/lab/m09/mount.txt` and the **network's** subnet into `/root/lab/m09/subnet.txt`, one value each and nothing else.
+  The button below creates a container, a network and a volume, all named `data`. Write the **volume's** mount point into `~/lab/m09/mount.txt` and the **network's** subnet into `~/lab/m09/subnet.txt`, one value each and nothing else.
 hints:
   - "`docker inspect data` alone finds the container."
   - "`--type volume`, or `docker volume inspect`, with `{{.Mountpoint}}`."
   - "The subnet is in `.IPAM.Config`, a list: `{{range .IPAM.Config}}{{.Subnet}}{{end}}`."
 setup: |
-  mkdir -p /root/lab/m09
-  rm -f /root/lab/m09/mount.txt /root/lab/m09/subnet.txt
+  mkdir -p /home/learner/lab/m09
+  rm -f /home/learner/lab/m09/mount.txt /home/learner/lab/m09/subnet.txt
   docker rm -f data >/dev/null 2>&1
   docker network rm data >/dev/null 2>&1
   docker volume rm data >/dev/null 2>&1
@@ -2829,14 +2829,14 @@ setup: |
   docker run -d --name data busybox sleep 1d >/dev/null
 checks:
   - name: mount.txt holds the volume's mount point
-    run: test "$(cat /root/lab/m09/mount.txt)" = "$(docker volume inspect -f '{{.Mountpoint}}' data)" && echo same
+    run: test "$(cat /home/learner/lab/m09/mount.txt)" = "$(docker volume inspect -f '{{.Mountpoint}}' data)" && echo same
     expect: same
   - name: subnet.txt holds the network's subnet
-    run: cat /root/lab/m09/subnet.txt
+    run: cat /home/learner/lab/m09/subnet.txt
     expect: 10.77.0.0/24
 solution: |
-  docker inspect --type volume -f '{{.Mountpoint}}' data > /root/lab/m09/mount.txt
-  docker inspect --type network -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' data > /root/lab/m09/subnet.txt
+  docker inspect --type volume -f '{{.Mountpoint}}' data > /home/learner/lab/m09/mount.txt
+  docker inspect --type network -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' data > /home/learner/lab/m09/subnet.txt
 ```
 
 ```task
@@ -2868,7 +2868,7 @@ prompt: |
   Write `describe.sh NAME`, printing `NAME STATUS IMAGE` for the container given as the first argument, without the leading `/` of `.Name`. For a stopped container the status is `exited`. For a container that does not exist, print `NAME missing` and exit with code 1.
 
   The checker runs it against a running nginx, a stopped busybox and a name that does not exist.
-file: /root/lab/m09/describe.sh
+file: /home/learner/lab/m09/describe.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -2882,13 +2882,13 @@ before: |
   docker create --name probe-stop busybox true >/dev/null && docker start -a probe-stop >/dev/null
 checks:
   - name: A running container
-    run: sh /root/lab/m09/describe.sh probe-run
+    run: sh /home/learner/lab/m09/describe.sh probe-run
     expect: probe-run running nginx:alpine
   - name: A stopped container
-    run: sh /root/lab/m09/describe.sh probe-stop
+    run: sh /home/learner/lab/m09/describe.sh probe-stop
     expect: probe-stop exited busybox
   - name: A missing container, exit code 1
-    run: sh /root/lab/m09/describe.sh nosuch; echo "exit $?"
+    run: sh /home/learner/lab/m09/describe.sh nosuch; echo "exit $?"
     expect: |-
       nosuch missing
       exit 1

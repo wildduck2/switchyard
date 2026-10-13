@@ -48,7 +48,7 @@ resources:
 
 The builder is a separate program, BuildKit, which may run on another machine. It cannot read your disk; it sees only the files it receives from the context. This lesson builds one project folder with each kind of context and reads what reached the image.
 
-The project, in `/root/lab/m04/proj`, is a small app with the usual extras: a 30 MB `node_modules`, a `.git` folder, an `.env` file with a password, a second `.env` file in `config/`, logs, and a few files named for the docs' pattern examples. Its Dockerfile copies the whole context into `/ctx` and lists it:
+The project, in `~/lab/m04/proj`, is a small app with the usual extras: a 30 MB `node_modules`, a `.git` folder, an `.env` file with a password, a second `.env` file in `config/`, logs, and a few files named for the docs' pattern examples. Its Dockerfile copies the whole context into `/ctx` and lists it:
 
 ```console runnable
 $ cat Dockerfile; du -sh .; find . -type f | wc -l
@@ -56,11 +56,11 @@ FROM busybox
 COPY . /ctx
 WORKDIR /ctx
 CMD ["sh", "-c", "find . -type f | sort"]
-28.7M	.
+29M	.
 16
 ```
 
-- **`28.7M`**: `du -sh .` reports the folder's size in mebibytes. 30,000,000 random bytes are 28.6 MiB, and the other files add a few KB.
+- **`29M`**: `du -sh .` reports the folder's size in mebibytes, rounded up. 30,000,000 random bytes are 28.6 MiB, and the other files add a few KB.
 - **`16`**: the regular files in the folder, which `find . -type f | wc -l` counted.
 
 ```console runnable
@@ -414,7 +414,7 @@ pattern: '^\*\*/\*\.env$'
 `-` as the context reads standard input. A Dockerfile on stdin gives a build with no files at all, as *Your first Dockerfile* showed. A tar archive on stdin is a whole context: "When you pipe a tarball to the build command, the build uses the contents of the tarball as a filesystem context" (from the docs). `node_modules` and the ignore file are deleted first, and a `test.Dockerfile` is added that lists `/ctx`:
 
 ```console runnable
-$ tar czf /root/lab/m04/foo.tar.gz . && tar tzf /root/lab/m04/foo.tar.gz | head -4; docker build -q -t tarctx - < /root/lab/m04/foo.tar.gz >/dev/null && docker run --rm tarctx | head -3
+$ tar czf /home/learner/lab/m04/foo.tar.gz . && tar tzf /home/learner/lab/m04/foo.tar.gz | head -4; docker build -q -t tarctx - < /home/learner/lab/m04/foo.tar.gz >/dev/null && docker run --rm tarctx | head -3
 ./
 ./tempa
 ./docs/
@@ -430,7 +430,7 @@ $ tar czf /root/lab/m04/foo.tar.gz . && tar tzf /root/lab/m04/foo.tar.gz | head 
 "You can use the `--file` flag to specify the name and location of the Dockerfile relative to the root of the tarball" (from the docs):
 
 ```console runnable
-$ docker build -q --file test.Dockerfile -t tarctx - < /root/lab/m04/foo.tar.gz >/dev/null && docker run --rm tarctx | tr '\n' ' '; echo
+$ docker build -q --file test.Dockerfile -t tarctx - < /home/learner/lab/m04/foo.tar.gz >/dev/null && docker run --rm tarctx | tr '\n' ' '; echo
 .env .git Dockerfile README-secret.md README.md config docs keep.log logs somedir src temp tempa tempb test.Dockerfile
 ```
 
@@ -470,7 +470,7 @@ refs
 nginx serves the folder `srv` as its web root, read-only:
 
 ```bash runnable
-docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /root/lab/m04/git/srv:/usr/share/nginx/html:ro nginx:alpine
+docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /home/learner/lab/m04/git/srv:/usr/share/nginx/html:ro nginx:alpine
 ```
 
 The URL alone builds the default branch:
@@ -667,7 +667,7 @@ alpine:3.22
 busybox:latest
 ```
 
-Only the three base images of the module are left: the test images, the `gitweb` container, the build cache and the folders under `/root/lab/m04` were removed.
+Only the three base images of the module are left: the test images, the `gitweb` container, the build cache and the folders under `~/lab/m04` were removed.
 
 ```mistakes
 - **Using `*.env` and assuming it is recursive.** A pattern is matched against the whole path from the root, and `*` stops at `/`. Use `**/*.env`.
@@ -687,35 +687,35 @@ Only the three base images of the module are left: the test images, the `gitweb`
 id: ctx-demo
 title: Keep secrets and logs out
 goal: |
-  In `/root/lab/m04/ctx`, create `app.txt`, `secret.env` and `logs/debug.log`. Write a `.dockerignore` that excludes `.env` files and the `logs` folder, and a Dockerfile based on `alpine:3.22` that copies the whole context to `/ctx/`. Build it as `ctx-demo`.
+  In `~/lab/m04/ctx`, create `app.txt`, `secret.env` and `logs/debug.log`. Write a `.dockerignore` that excludes `.env` files and the `logs` folder, and a Dockerfile based on `alpine:3.22` that copies the whole context to `/ctx/`. Build it as `ctx-demo`.
 hints:
-  - "`mkdir -p /root/lab/m04/ctx/logs`, then `touch` the three files."
+  - "`mkdir -p ~/lab/m04/ctx/logs`, then `touch` the three files."
 checks:
   - name: app.txt is in the image, secret.env and logs are not
     run: docker run --rm ctx-demo sh -c 'test -f /ctx/app.txt && test ! -e /ctx/secret.env && test ! -e /ctx/logs && echo ok'
     expect: ok
   - name: The files were ignored, not deleted from the project
-    run: test -f /root/lab/m04/ctx/secret.env && test -f /root/lab/m04/ctx/logs/debug.log && echo still-there
+    run: test -f /home/learner/lab/m04/ctx/secret.env && test -f /home/learner/lab/m04/ctx/logs/debug.log && echo still-there
     expect: still-there
 solution: |
-  mkdir -p /root/lab/m04/ctx/logs && cd /root/lab/m04/ctx
+  mkdir -p /home/learner/lab/m04/ctx/logs && cd /home/learner/lab/m04/ctx
   touch app.txt secret.env logs/debug.log
   printf '*.env\nlogs/\n' > .dockerignore
   printf 'FROM alpine:3.22\nCOPY . /ctx/\n' > Dockerfile
   docker build -t ctx-demo .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: git-subdir
 title: A tag and a folder from Git
 goal: |
-  The button below starts `gitweb`, an nginx server on `127.0.0.1:8088` that serves the repository `http://127.0.0.1:8088/site.git`. Its default branch prints `version 2`, and the tag `v1.0` prints `version 1`. The Dockerfile lives in the folder `web`. Build the folder `web` of the tag `v1.0`, straight from the URL, into the image `git-site`, and make the build check that `v1.0` still points to the commit whose hash starts with the contents of `/root/lab/m04/gitsite/commit.txt`.
+  The button below starts `gitweb`, an nginx server on `127.0.0.1:8088` that serves the repository `http://127.0.0.1:8088/site.git`. Its default branch prints `version 2`, and the tag `v1.0` prints `version 1`. The Dockerfile lives in the folder `web`. Build the folder `web` of the tag `v1.0`, straight from the URL, into the image `git-site`, and make the build check that `v1.0` still points to the commit whose hash starts with the contents of `~/lab/m04/gitsite/commit.txt`.
 hints:
   - "A fragment is `#ref:dir`, and a query is `?tag=…&subdir=…`. Only the query form can carry a checksum."
-  - "`docker build -t git-site \"http://127.0.0.1:8088/site.git?tag=v1.0&subdir=web&checksum=$(cat /root/lab/m04/gitsite/commit.txt)\"`"
+  - "`docker build -t git-site \"http://127.0.0.1:8088/site.git?tag=v1.0&subdir=web&checksum=$(cat ~/lab/m04/gitsite/commit.txt)\"`"
 setup: |
-  rm -rf /root/lab/m04/gitsite && mkdir -p /root/lab/m04/gitsite/srv && cd /root/lab/m04/gitsite
+  rm -rf /home/learner/lab/m04/gitsite && mkdir -p /home/learner/lab/m04/gitsite/srv && cd /home/learner/lab/m04/gitsite
   git init -q -b main work
   cd work
   mkdir web
@@ -731,7 +731,7 @@ setup: |
   git -C srv/site.git update-server-info
   docker buildx history ls --format '{{.Ref}} {{.Name}}' | awk '/site.git/ {print $1}' | xargs -r docker buildx history rm
   docker rm -f -v gitweb >/dev/null 2>&1
-  docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /root/lab/m04/gitsite/srv:/usr/share/nginx/html:ro nginx:alpine >/dev/null
+  docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /home/learner/lab/m04/gitsite/srv:/usr/share/nginx/html:ro nginx:alpine >/dev/null
   for i in $(seq 50); do curl -s -o /dev/null 127.0.0.1:8088/site.git/HEAD && break; sleep 0.2; done
 checks:
   - name: The image prints the tagged version
@@ -744,16 +744,16 @@ checks:
     run: docker buildx history ls --format '{{.Name}}' | grep -c 'site\.git?.*checksum=' | awk '{if ($1 > 0) print "checked"; else print "none"}'
     expect: checked
 solution: |
-  cd /root/lab/m04/gitsite
+  cd /home/learner/lab/m04/gitsite
   docker build -t git-site "http://127.0.0.1:8088/site.git?tag=v1.0&subdir=web&checksum=$(cat commit.txt)"
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: ignore-file
 title: Write a thorough .dockerignore
 prompt: |
-  `/root/lab/m04/project` holds a small app. Write its `.dockerignore` so that the builder receives **only** what the image needs:
+  `~/lab/m04/project` holds a small app. Write its `.dockerignore` so that the builder receives **only** what the image needs:
 
   - no `node_modules` folder
   - no `.env` files, at any depth
@@ -761,7 +761,7 @@ prompt: |
   - no `dist` folder
 
   The checker builds an image that copies the whole context and lists what arrived.
-file: /root/lab/m04/project/.dockerignore
+file: /home/learner/lab/m04/project/.dockerignore
 lang: shell
 starter: |
   # keep the build context small and free of secrets
@@ -771,7 +771,7 @@ lint:
   - name: Has an exception for keep.log
     match: '^!\s*/?keep\.log'
 before: |
-  cd /root/lab/m04/project
+  cd /home/learner/lab/m04/project
   mkdir -p src config node_modules/left-pad dist logs
   touch src/index.js package.json config/prod.env .env node_modules/left-pad/index.js dist/bundle.js logs/app.log src/debug.log keep.log
   printf 'FROM alpine:3.22\nCOPY . /ctx/\nCMD ["find", "/ctx", "-type", "f"]\n' > Dockerfile

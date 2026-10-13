@@ -113,7 +113,7 @@ $ docker run -d --name ns1 busybox sleep 1d
 ```
 
 ```console runnable
-$ docker run -d --name ns1 busybox sleep 1d >/dev/null; PID=$(docker inspect -f '{{.State.Pid}}' ns1); ls -l /proc/$PID/ns | awk 'NR>1 {print $9, $10, $11}'
+$ docker run -d --name ns1 busybox sleep 1d >/dev/null; PID=$(docker inspect -f '{{.State.Pid}}' ns1); sudo ls -l /proc/$PID/ns | awk 'NR>1 {print $9, $10, $11}'
 cgroup -> cgroup:[4026533514]
 ipc -> ipc:[4026533512]
 mnt -> mnt:[4026533510]
@@ -126,10 +126,10 @@ user -> user:[4026531837]
 uts -> uts:[4026533511]
 ```
 
-`docker inspect -f '{{.State.Pid}}'` gives the PID of the container's first process **as the node sees it**. `/proc/PID/ns` holds one link per namespace: the kind and a number, the namespace's inode, which identifies it. (`pid_for_children` and `time_for_children` are where that process's future children go: the same here.)
+`docker inspect -f '{{.State.Pid}}'` gives the PID of the container's first process **as the node sees it**. `/proc/PID/ns` holds one link per namespace (only root may read them for another user's process, hence `sudo`): the kind and a number, the namespace's inode, which identifies it. (`pid_for_children` and `time_for_children` are where that process's future children go: the same here.)
 
 ```console runnable
-$ PID=$(docker inspect -f '{{.State.Pid}}' ns1); for n in cgroup ipc mnt net pid time user uts; do a=$(readlink /proc/self/ns/$n); b=$(readlink /proc/$PID/ns/$n); [ "$a" = "$b" ] && s=shared || s=own; printf '%-7s %-22s %-22s %s\n' $n $a $b $s; done
+$ PID=$(docker inspect -f '{{.State.Pid}}' ns1); for n in cgroup ipc mnt net pid time user uts; do a=$(readlink /proc/self/ns/$n); b=$(sudo readlink /proc/$PID/ns/$n); [ "$a" = "$b" ] && s=shared || s=own; printf '%-7s %-22s %-22s %s\n' $n $a $b $s; done
 cgroup  cgroup:[4026533377]    cgroup:[4026533514]    own
 ipc     ipc:[4026533375]       ipc:[4026533512]       own
 mnt     mnt:[4026533373]       mnt:[4026533510]       own
@@ -165,19 +165,19 @@ CapEff:	00000000a80425fb
 The node sees the same process through `/proc/21841/status`. `NSpid: 21841	1` lists its PID in each PID namespace it belongs to, from the outermost: 21841 on the node, 1 in the container. `Uid` and `Gid` are four zeros each (real, effective, saved, filesystem): root. `CapEff` is the default fourteen (*Capabilities and privileges*).
 
 ```console runnable
-$ ps -o pid,user,args | grep '[s]leep 1d'
-21841 root     sleep 1d
+$ ps -e -o pid,user,args | grep '[s]leep 1d'
+  21841 root     sleep 1d
 ```
 
-The node's `ps`: PID 21841, user `root`, `sleep 1d`. A container's processes are ordinary processes of the host, visible, signalable and traceable by the host's root. (The brackets in `[s]leep` keep `grep` from matching its own command line.)
+The node's `ps` (`-e` lists every process, not only yours): PID 21841, user `root`, `sleep 1d`. A container's processes are ordinary processes of the host, visible, signalable and traceable by the host's root. (The brackets in `[s]leep` keep `grep` from matching its own command line.)
 
 ```console runnable
 $ docker run --rm --pid host busybox sh -c 'ps | wc -l; ps | grep -c dockerd'
-17
-7
+15
+6
 ```
 
-`--pid host` drops the PID namespace: the container's `ps` lists the node's processes, 17 lines with its header, and 7 of them mention `dockerd`, the daemon among them. Everything running on the node is now visible from the container.
+`--pid host` drops the PID namespace: the container's `ps` lists the node's processes, 15 lines with its header, and 6 of them mention `dockerd`, the daemon among them. Everything running on the node is now visible from the container.
 
 ### UTS and network
 
@@ -205,7 +205,7 @@ The container's hostname is its short ID, `45c618cd0038`; the node's is `node1`.
 ### Sharing the host's namespaces
 
 ```console runnable
-$ docker run -d --name hostns --pid host --network host --uts host --ipc host busybox sleep 1d >/dev/null; PID=$(docker inspect -f '{{.State.Pid}}' hostns); for n in cgroup ipc mnt net pid time user uts; do a=$(readlink /proc/self/ns/$n); b=$(readlink /proc/$PID/ns/$n); [ "$a" = "$b" ] && s=shared || s=own; printf '%-7s %s\n' $n $s; done
+$ docker run -d --name hostns --pid host --network host --uts host --ipc host busybox sleep 1d >/dev/null; PID=$(docker inspect -f '{{.State.Pid}}' hostns); for n in cgroup ipc mnt net pid time user uts; do a=$(readlink /proc/self/ns/$n); b=$(sudo readlink /proc/$PID/ns/$n); [ "$a" = "$b" ] && s=shared || s=own; printf '%-7s %s\n' $n $s; done
 cgroup  own
 ipc     shared
 mnt     own
@@ -221,12 +221,12 @@ uts     shared
 ```console runnable
 $ docker exec hostns sh -c 'hostname; ps | grep -c .; ip addr | grep -c "^[0-9]"'; ip addr | grep -c '^[0-9]'
 node1
-37
+16
 13
 13
 ```
 
-The container's `hostname` is `node1`, it counts the node's 37 processes, and it sees the node's 13 interfaces, the same count as the node's own `ip addr`. Every `host` mode takes one wall away. `--network host` is common for performance or for tools that watch the host's network; each one should be a decision, not a default.
+The container's `hostname` is `node1`, it counts the node's 16 processes, and it sees the node's 13 interfaces, the same count as the node's own `ip addr`. Every `host` mode takes one wall away. `--network host` is common for performance or for tools that watch the host's network; each one should be a decision, not a default.
 
 ### Cgroup namespace
 
@@ -252,9 +252,9 @@ The node, a `busybox` container and an `alpine:3.22` container report the same k
 ## Root in a container is root
 
 ```console runnable
-$ docker run --rm busybox id; docker run --rm -v /root/lab/sm:/data busybox sh -c 'echo from-container > /data/made-by-root'; ls -ln /root/lab/sm/made-by-root
+$ docker run --rm busybox id; docker run --rm -v /home/learner/lab/sm:/data busybox sh -c 'echo from-container > /data/made-by-root'; ls -ln /home/learner/lab/sm/made-by-root
 uid=0(root) gid=0(root) groups=0(root),10(wheel)
--rw-r--r--    1 0        0               15 Oct  5 01:30 /root/lab/sm/made-by-root
+-rw-r--r-- 1 0 0 15 Oct  5 01:30 /home/learner/lab/sm/made-by-root
 ```
 
 The default user is root (`uid=0`). The file it wrote into a bind-mounted folder belongs to UID 0 on the node: `ls -ln` shows `0 0`. The user namespace is shared, so nothing translates the ID on the way out.
@@ -328,18 +328,18 @@ forky
 The reason is the API itself: "Docker allows you to share a directory between the Docker host and a guest container; and it allows you to do so without limiting the access rights of the container. This means that you can start a container where the `/host` directory is the `/` directory on your host; and the container can alter your host filesystem without any restriction" (from the docs).
 
 ```console runnable
-$ docker run --rm -v /:/host busybox chroot /host sh -c 'id; hostname; cat /etc/hostname; ls /root/lab'
-uid=0(root) gid=0(root) groups=0(root),10(wheel)
+$ docker run --rm -v /:/host busybox chroot /host sh -c 'id; hostname; cat /etc/hostname; ls /home/learner/lab'
+uid=0(root) gid=0(root) groups=0(root),10(uucp)
 604484506dd4
 node1
 sm
 ```
 
-`-v /:/host` mounts the node's whole filesystem at `/host`, and `chroot /host` makes it the root directory. The shell is now `uid=0` in the node's files: `/etc/hostname` says `node1`, and `/root/lab` is the node's. `hostname` still prints the container's ID: chroot changes the files a process sees, not its namespaces.
+`-v /:/host` mounts the node's whole filesystem at `/host`, and `chroot /host` makes it the root directory. The shell is now `uid=0` in the node's files: `/etc/hostname` says `node1`, and `~/lab` is the node's. `hostname` still prints the container's ID: chroot changes the files a process sees, not its namespaces.
 
 ```console runnable
-$ docker run --rm -v /:/host busybox sh -c 'echo planted-by-a-container > /host/root/lab/sm/planted'; ls -l /root/lab/sm/planted; cat /root/lab/sm/planted
--rw-r--r--    1 root     root            23 Oct  5 01:31 /root/lab/sm/planted
+$ docker run --rm -v /:/host busybox sh -c 'echo planted-by-a-container > /host/home/learner/lab/sm/planted'; ls -l /home/learner/lab/sm/planted; cat /home/learner/lab/sm/planted
+-rw-r--r-- 1 root root 23 Oct  5 01:31 /home/learner/lab/sm/planted
 planted-by-a-container
 ```
 
@@ -354,11 +354,11 @@ Writing works too: a file planted from a container appears on the node, owned by
 
 ```console runnable
 $ ls -l /var/run/docker.sock; grep '^docker:' /etc/group
-srw-rw----    1 root     docker           0 Oct  5 01:30 /var/run/docker.sock
-docker:x:2375:
+srw-rw---- 1 root docker 0 Oct 13 11:04 /var/run/docker.sock
+docker:x:999:learner
 ```
 
-The socket belongs to `root` and the group `docker`, mode `rw-rw----`: root and members of `docker` can connect, nobody else. The `docker` group (GID 2375 on this node) has no members. On a host, adding a user to it with `usermod -aG docker USER` is how they get to run `docker` without `sudo`, and it is the same as giving them root: they can run the `-v /:/host` container above.
+The socket belongs to `root` and the group `docker`, mode `rw-rw----`: root and members of `docker` can connect, nobody else. The `docker` group (GID 999 on this node) has one member, `learner`, which is why your `docker` commands need no `sudo`. On a host, adding a user to it with `usermod -aG docker USER` is how they get to run `docker` without `sudo`, and it is the same as giving them root: they can run the `-v /:/host` container above.
 
 ### The socket inside a container
 
@@ -395,12 +395,12 @@ What does stop it is the socket's permissions, for a non-root user: user 1000 go
 
 ```console runnable
 $ docker run --rm --user 1000 --group-add $(stat -c %g /var/run/docker.sock) -v /var/run/docker.sock:/var/run/docker.sock docker:cli sh -c 'id; docker ps --format {{.Names}}'
-uid=1000 gid=0(root) groups=0(root),2375(docker)
+uid=1000 gid=0(root) groups=0(root),999(ping)
 trusting_ellis
 ns1
 ```
 
-Until the container adds the socket's group, `2375(docker)`, with `--group-add`: then `docker ps` works. *The API socket inside a container* in [[contexts-api-and-plugins]] goes further into what a container with the socket can do.
+Until the container adds the socket's group, 999, with `--group-add`: then `docker ps` works. (The image's own `/etc/group` calls 999 `ping`; only the number counts.) *The API socket inside a container* in [[contexts-api-and-plugins]] goes further into what a container with the socket can do.
 
 ### The API on TCP
 
@@ -553,27 +553,27 @@ pattern: '^docker (container )?inspect (-f|--format)[ =](''|")\{\{ ?\.State\.Pid
 id: secopts
 title: Look at the defaults
 goal: |
-  Save the daemon's security options, as JSON, into `/root/lab/m10/secopts.json`. Save the UID that a default `alpine:3.22` container runs as into `/root/lab/m10/default-uid.txt`.
+  Save the daemon's security options, as JSON, into `~/lab/m10/secopts.json`. Save the UID that a default `alpine:3.22` container runs as into `~/lab/m10/default-uid.txt`.
 checks:
   - name: secopts.json matches the daemon and lists seccomp
-    run: test "$(cat /root/lab/m10/secopts.json)" = "$(docker info --format '{{json .SecurityOptions}}')" && echo match; grep -o 'name=seccomp' /root/lab/m10/secopts.json
+    run: test "$(cat /home/learner/lab/m10/secopts.json)" = "$(docker info --format '{{json .SecurityOptions}}')" && echo match; grep -o 'name=seccomp' /home/learner/lab/m10/secopts.json
     expect: |-
       match
       name=seccomp
   - name: The default UID is 0
-    run: cat /root/lab/m10/default-uid.txt
+    run: cat /home/learner/lab/m10/default-uid.txt
     expect: "0"
 solution: |
-  mkdir -p /root/lab/m10
-  docker info --format '{{json .SecurityOptions}}' > /root/lab/m10/secopts.json
-  docker run --rm alpine:3.22 id -u > /root/lab/m10/default-uid.txt
+  mkdir -p /home/learner/lab/m10
+  docker info --format '{{json .SecurityOptions}}' > /home/learner/lab/m10/secopts.json
+  docker run --rm alpine:3.22 id -u > /home/learner/lab/m10/default-uid.txt
 ```
 
 ```task
 id: ns-report
 title: Which namespaces are shared?
 goal: |
-  The button below starts `probe` with some of the node's namespaces. Compare its namespaces with the node's own, and write the **shared** ones, one name per line, sorted, into `/root/lab/m10/shared.txt`. Consider the kinds `cgroup`, `ipc`, `mnt`, `net`, `pid`, `time`, `user` and `uts`.
+  The button below starts `probe` with some of the node's namespaces. Compare its namespaces with the node's own, and write the **shared** ones, one name per line, sorted, into `~/lab/m10/shared.txt`. Consider the kinds `cgroup`, `ipc`, `mnt`, `net`, `pid`, `time`, `user` and `uts`.
 hints:
   - "`docker inspect -f '{{.State.Pid}}' probe` gives the PID; `readlink /proc/PID/ns/net` gives its network namespace."
   - "Compare each with `readlink /proc/self/ns/net` on the node."
@@ -582,17 +582,17 @@ setup: |
   docker run -d --name probe --network host --pid host busybox sleep 1d >/dev/null
 checks:
   - name: shared.txt lists the shared namespaces
-    run: cat /root/lab/m10/shared.txt
+    run: cat /home/learner/lab/m10/shared.txt
     expect: |-
       net
       pid
       user
 solution: |
-  mkdir -p /root/lab/m10
+  mkdir -p /home/learner/lab/m10
   PID=$(docker inspect -f '{{.State.Pid}}' probe)
   for n in cgroup ipc mnt net pid time user uts; do
     [ "$(readlink /proc/self/ns/$n)" = "$(readlink /proc/$PID/ns/$n)" ] && echo $n
-  done > /root/lab/m10/shared.txt
+  done > /home/learner/lab/m10/shared.txt
 ```
 
 ```task
@@ -624,7 +624,7 @@ prompt: |
   - `root-user` when it runs as root (no user set, or `root`, `0` or `0:0`)
 
   Print `ok` when none apply. The checker audits three containers.
-file: /root/lab/m10/audit.sh
+file: /home/learner/lab/m10/audit.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -636,13 +636,13 @@ before: |
   docker run -d --name a-tight --user 1000:1000 -m 64m alpine:3.22 sleep 1d >/dev/null
 checks:
   - name: A default container
-    run: sh /root/lab/m10/audit.sh a-plain | paste -sd ' '
+    run: sh /home/learner/lab/m10/audit.sh a-plain | paste -sd ' '
     expect: no-memory-limit root-user
   - name: A risky container
-    run: sh /root/lab/m10/audit.sh a-risky | paste -sd ' '
+    run: sh /home/learner/lab/m10/audit.sh a-risky | paste -sd ' '
     expect: docker-socket host-pid no-memory-limit privileged root-user
   - name: A hardened container
-    run: sh /root/lab/m10/audit.sh a-tight
+    run: sh /home/learner/lab/m10/audit.sh a-tight
     expect: ok
 solution: |
   #!/bin/sh

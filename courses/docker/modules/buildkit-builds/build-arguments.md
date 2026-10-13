@@ -1089,7 +1089,7 @@ pattern: '^docker (buildx )?build --build-arg[ =]BUILDKIT_CONTEXT_KEEP_GIT_DIR=(
 id: args-demo
 title: Parameterize the base image and the version
 goal: |
-  In `/root/lab/m05/args`, write a Dockerfile that:
+  In `~/lab/m05/args`, write a Dockerfile that:
 
   - takes `ALPINE_VERSION` (default `3.22`) before `FROM` and uses it for `alpine:${ALPINE_VERSION}`
   - takes `APP_VERSION` (default `dev`) and exposes it to containers as the environment variable `APP_VERSION`
@@ -1104,7 +1104,7 @@ checks:
     run: docker run --rm args-demo:1.2.3 sh -c 'echo $APP_VERSION; cut -d. -f1,2 /etc/alpine-release; cat /arch'
     match: '1\.2\.3\n3\.21\n(amd64|arm64|arm|386|ppc64le|s390x|riscv64)'
 solution: |
-  mkdir -p /root/lab/m05/args && cd /root/lab/m05/args
+  mkdir -p /home/learner/lab/m05/args && cd /home/learner/lab/m05/args
   cat > Dockerfile <<'EOF'
   ARG ALPINE_VERSION=3.22
   FROM alpine:${ALPINE_VERSION}
@@ -1114,14 +1114,14 @@ solution: |
   RUN echo "$TARGETARCH" > /arch
   EOF
   docker build --build-arg APP_VERSION=1.2.3 --build-arg ALPINE_VERSION=3.21 -t args-demo:1.2.3 .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: named-sandbox
 title: A named build on a named host
 goal: |
-  `/root/lab/m05/named` holds a Dockerfile that records the hostname its `RUN` step sees in `/built-on`. Do not change it.
+  `~/lab/m05/named` holds a Dockerfile that records the hostname its `RUN` step sees in `/built-on`. Do not change it.
 
   Build it as `named:1` so that:
 
@@ -1131,23 +1131,23 @@ hints:
   - "Both are BuildKit built-in arguments, passed with `--build-arg`."
   - "`BUILDKIT_SANDBOX_HOSTNAME` sets the hostname; `BUILDKIT_BUILD_NAME` names the record."
 setup: |
-  rm -rf /root/lab/m05/named && mkdir -p /root/lab/m05/named
-  printf 'FROM alpine:3.22\nRUN hostname > /built-on\n' > /root/lab/m05/named/Dockerfile
+  rm -rf /home/learner/lab/m05/named && mkdir -p /home/learner/lab/m05/named
+  printf 'FROM alpine:3.22\nRUN hostname > /built-on\n' > /home/learner/lab/m05/named/Dockerfile
   docker image rm -f named:1 >/dev/null 2>&1 || true
 checks:
   - name: The RUN step saw the hostname ci-runner-7
     run: docker run --rm named:1 cat /built-on
     expect: ci-runner-7
   - name: The Dockerfile is unchanged
-    run: cat /root/lab/m05/named/Dockerfile
+    run: cat /home/learner/lab/m05/named/Dockerfile
     expect: "FROM alpine:3.22\nRUN hostname > /built-on"
   - name: A completed build is named release-candidate
     run: docker buildx history ls --filter status=completed --format '{{.Name}}' | grep -x release-candidate | head -1
     expect: release-candidate
 solution: |
-  cd /root/lab/m05/named
+  cd /home/learner/lab/m05/named
   docker build --build-arg BUILDKIT_SANDBOX_HOSTNAME=ci-runner-7 --build-arg BUILDKIT_BUILD_NAME=release-candidate -t named:1 .
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -1155,7 +1155,7 @@ id: scope-fix
 title: Fix the empty version
 prompt: |
   This Dockerfile should print `version: 1.0` by default and `version: 2.0` when built with `--build-arg APP_VERSION=2.0`, but it prints `version: ` with nothing after it. Fix it, keeping `ARG APP_VERSION=1.0` as the first line.
-file: /root/lab/m05/scope/Dockerfile
+file: /home/learner/lab/m05/scope/Dockerfile
 lang: dockerfile
 starter: |
   ARG APP_VERSION=1.0
@@ -1167,10 +1167,10 @@ lint:
     match: '^ARG APP_VERSION=1\.0'
 checks:
   - name: The default build prints version 1.0
-    run: cd /root/lab/m05/scope && docker build -q -t scope-check:default . >/dev/null && docker run --rm scope-check:default
+    run: cd /home/learner/lab/m05/scope && docker build -q -t scope-check:default . >/dev/null && docker run --rm scope-check:default
     expect: "version: 1.0"
   - name: --build-arg APP_VERSION=2.0 prints version 2.0
-    run: cd /root/lab/m05/scope && docker build -q --build-arg APP_VERSION=2.0 -t scope-check:2 . >/dev/null && docker run --rm scope-check:2
+    run: cd /home/learner/lab/m05/scope && docker build -q --build-arg APP_VERSION=2.0 -t scope-check:2 . >/dev/null && docker run --rm scope-check:2
     expect: "version: 2.0"
 solution: |
   ARG APP_VERSION=1.0
@@ -1185,7 +1185,7 @@ id: cache-friendly-arg
 title: Stop the build number from rerunning everything
 prompt: |
   CI builds this Dockerfile with a new `--build-arg BUILD_NUMBER=…` every time, and the slow `apk add` step reruns on every build, though it does not use the number. Move one line so that a new build number reruns only the step that writes `/build-number`. Keep every instruction.
-file: /root/lab/m05/buildno/Dockerfile
+file: /home/learner/lab/m05/buildno/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -1198,7 +1198,7 @@ lint:
   - name: Still installs jq
     match: 'apk add --no-cache jq'
 before: |
-  cd /root/lab/m05/buildno
+  cd /home/learner/lab/m05/buildno
   # Both checks below build this Dockerfile, and its `apk add` fetches from the Alpine CDN. A
   # check gets 30 seconds, and a cold fetch has run past that and timed out both of them. Warm
   # the layer here instead, where the budget is five minutes: BuildKit keys a RUN by its command
@@ -1211,10 +1211,10 @@ before: |
   true
 checks:
   - name: A new build number reuses the apk step
-    run: cd /root/lab/m05/buildno && n=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') && docker build -q --build-arg BUILD_NUMBER=$n -t buildno:a . >/dev/null && BUILDKIT_PROGRESS=plain docker build --build-arg BUILD_NUMBER=$((n+1)) -t buildno:b . 2>&1 | grep -A1 'apk add' | grep -c CACHED
+    run: cd /home/learner/lab/m05/buildno && n=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ') && docker build -q --build-arg BUILD_NUMBER=$n -t buildno:a . >/dev/null && BUILDKIT_PROGRESS=plain docker build --build-arg BUILD_NUMBER=$((n+1)) -t buildno:b . 2>&1 | grep -A1 'apk add' | grep -c CACHED
     expect: "1"
   - name: The image records the build number
-    run: cd /root/lab/m05/buildno && docker build -q --build-arg BUILD_NUMBER=2 -t buildno:2 . >/dev/null && docker run --rm buildno:2 cat /build-number
+    run: cd /home/learner/lab/m05/buildno && docker build -q --build-arg BUILD_NUMBER=2 -t buildno:2 . >/dev/null && docker run --rm buildno:2 cat /build-number
     expect: "2"
 solution: |
   FROM alpine:3.22

@@ -119,24 +119,24 @@ $ docker exec dn-web grep -E ' /etc/(hostname|hosts|resolv.conf) ' /proc/self/mo
 367 356 254:1 /docker/volumes/c9d5c1de2161bbd04c951949b96a7ea2100882523535dcd4cc7f058b809fcbcc/_data/containers/879cceddf3b65fad67502dc68aca217e50aa845224ef9f3c119504dec7c6cc3c/resolv.conf /etc/resolv.conf rw,relatime - ext4 /dev/vda1 rw,discard
 ```
 
-Each line is one mount: two IDs, the device (`254:1`), the path of the source inside that device's filesystem, the mount point in the container, and the options (`rw`). In this lab the Engine's `/var/lib/docker` is itself a volume on the Docker Desktop VM's disk, which is why the source path starts with `/docker/volumes/.../_data`. The rest, `containers/<ID>/hostname`, is the part to recognize. `docker inspect` gives the paths as the Engine sees them:
+Each line is one mount: two IDs, the device (`254:1`), the path of the source inside that device's filesystem, the mount point in the container, and the options (`rw`). In this lab the Engine's `/var/lib/docker` is itself a volume on the Docker Desktop VM's disk, which is why the source path starts with `/docker/volumes/.../_data`. The rest, `containers/<ID>/hostname`, is the part to recognize. `docker inspect` gives the paths as the Engine sees them. The folder is root's, so `ls` runs with `sudo`:
 
 ```console runnable
 $ docker inspect -f '{{.HostnamePath}}{{println}}{{.HostsPath}}{{println}}{{.ResolvConfPath}}' dn-web
 /var/lib/docker/containers/879cceddf3b65fad67502dc68aca217e50aa845224ef9f3c119504dec7c6cc3c/hostname
 /var/lib/docker/containers/879cceddf3b65fad67502dc68aca217e50aa845224ef9f3c119504dec7c6cc3c/hosts
 /var/lib/docker/containers/879cceddf3b65fad67502dc68aca217e50aa845224ef9f3c119504dec7c6cc3c/resolv.conf
-$ cd /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' dn-web) && ls -l
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' dn-web)
 total 32
--rw-r-----    1 root     root             0 Sep 30 17:28 879cceddf3b65fad67502dc68aca217e50aa845224ef9f3c119504dec7c6cc3c-json.log
-drwx------    2 root     root          4096 Sep 30 17:28 checkpoints
--rw-------    1 root     root          3249 Sep 30 17:28 config.v2.json
--rw-------    1 root     root          1481 Sep 30 17:28 hostconfig.json
--rw-r--r--    1 root     root            13 Sep 30 17:28 hostname
--rw-r--r--    1 root     root           172 Sep 30 17:28 hosts
-drwx--x---    2 root     root          4096 Sep 30 17:28 mounts
--rw-r--r--    1 root     root           306 Sep 30 17:28 resolv.conf
--rw-r--r--    1 root     root            71 Sep 30 17:28 resolv.conf.hash
+-rw-r----- 1 root root    0 Sep 30 17:28 879cceddf3b65fad67502dc68aca217e50aa845224ef9f3c119504dec7c6cc3c-json.log
+drwx------ 2 root root 4096 Sep 30 17:28 checkpoints
+-rw------- 1 root root 3249 Sep 30 17:28 config.v2.json
+-rw------- 1 root root 1481 Sep 30 17:28 hostconfig.json
+-rw-r--r-- 1 root root   13 Sep 30 17:28 hostname
+-rw-r--r-- 1 root root  172 Sep 30 17:28 hosts
+drwx--x--- 2 root root 4096 Sep 30 17:28 mounts
+-rw-r--r-- 1 root root  306 Sep 30 17:28 resolv.conf
+-rw-r--r-- 1 root root   71 Sep 30 17:28 resolv.conf.hash
 ```
 
 The container's folder holds its log, its configuration (`config.v2.json`, `hostconfig.json`) and the three generated files: `hostname` (13 bytes: 12 characters and a newline), `hosts` and `resolv.conf`. `resolv.conf.hash` is a checksum Docker uses to notice edits, covered below.
@@ -148,8 +148,8 @@ $ docker diff dn-web
 $ docker create --name dn-img alpine:3.22
 2cb2dd312ec0f212ae034eb5544d806a540b9cf240c41c1c4173a12eabaa1463
 $ docker cp dn-img:/etc/hosts - | tar -tv; docker cp dn-img:/etc/hostname - | tar -tv
--rwxr-xr-x 0/0         0 2026-09-30 17:28:26 hosts
--rwxr-xr-x 0/0         0 2026-09-30 17:28:26 hostname
+-rwxr-xr-x 0/0               0 2026-09-30 17:28 hosts
+-rwxr-xr-x 0/0               0 2026-09-30 17:28 hostname
 $ docker cp dn-web:/etc/hosts - | tar -xO | tail -1
 172.18.0.2	879cceddf3b6
 ```
@@ -727,7 +727,7 @@ $ docker run --rm --add-host gw=host-gateway --add-host other.name:host-gateway 
 A web server on the host shows the connection working. This one serves a folder whose `index.html` says `hello from the Docker host`, on port 8000 of every address:
 
 ```bash runnable
-python3 -m http.server 8000 --bind 0.0.0.0 --directory /root/lab/dn/www
+python3 -m http.server 8000 --bind 0.0.0.0 --directory /home/learner/lab/dn/www
 ```
 
 ```console runnable
@@ -1377,10 +1377,10 @@ nameserver 127.0.0.11
 Docker notices the edit with the checksum in `resolv.conf.hash`. Before the edit, the lab compared it with the file for `dn-e` and for `dn-web`:
 
 ```console runnable
-$ cd /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' dn-e) && cat resolv.conf.hash; echo; sha256sum resolv.conf
+$ sudo sh -c "cd /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' dn-e) && cat resolv.conf.hash; echo; sha256sum resolv.conf"
 sha256:7b294769a61bb8fb8177bf4fbcbcaa0483d1730a8c02a31ec3b9c9cd222fde72
 7b294769a61bb8fb8177bf4fbcbcaa0483d1730a8c02a31ec3b9c9cd222fde72  resolv.conf
-$ cd /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' dn-web) && cat resolv.conf.hash; echo; sha256sum resolv.conf
+$ sudo sh -c "cd /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' dn-web) && cat resolv.conf.hash; echo; sha256sum resolv.conf"
 sha256:72e9231860c3e2e3dc31f92e68edc7c9972e9c0f6b08fb40184ac5260b448e81
 71d3b7febb0080ff850111b01a428df798263465d9045bd8e33afb80ba72ea2b  resolv.conf
 ```
@@ -1441,23 +1441,23 @@ With `--read-only` the three mounts are read-only too. *Read-only root filesyste
 A bind mount of your own file at one of the three paths replaces Docker's:
 
 ```console runnable
-$ cat /root/lab/dn/myhosts
+$ cat /home/learner/lab/dn/myhosts
 127.0.0.1	localhost
 10.2.2.2	fromfile
-$ docker run --rm -v /root/lab/dn/myhosts:/etc/hosts:ro --add-host extra:10.3.3.3 alpine:3.22 cat /etc/hosts
+$ docker run --rm -v /home/learner/lab/dn/myhosts:/etc/hosts:ro --add-host extra:10.3.3.3 alpine:3.22 cat /etc/hosts
 127.0.0.1	localhost
 10.2.2.2	fromfile
-$ docker run -d --name dn-d -v /root/lab/dn/myhosts:/etc/hosts --add-host extra:10.3.3.3 --network appnet alpine:3.22 sleep 1d
+$ docker run -d --name dn-d -v /home/learner/lab/dn/myhosts:/etc/hosts --add-host extra:10.3.3.3 --network appnet alpine:3.22 sleep 1d
 6443847d973e035e67a771f7fd031be0b3bfce946800a97771132aafb6392876
-$ docker exec dn-d cat /etc/hosts; echo -----; cat /root/lab/dn/myhosts; echo -----; docker inspect -f '{{.HostsPath}}' dn-d
+$ docker exec dn-d cat /etc/hosts; echo -----; cat /home/learner/lab/dn/myhosts; echo -----; docker inspect -f '{{.HostsPath}}' dn-d
 127.0.0.1	localhost
 10.2.2.2	fromfile
 -----
 127.0.0.1	localhost
 10.2.2.2	fromfile
 -----
-/root/lab/dn/myhosts
-$ docker network connect othernet dn-d; docker exec dn-d cat /etc/hosts; echo -----; cat /root/lab/dn/myhosts
+/home/learner/lab/dn/myhosts
+$ docker network connect othernet dn-d; docker exec dn-d cat /etc/hosts; echo -----; cat /home/learner/lab/dn/myhosts
 127.0.0.1	localhost
 10.2.2.2	fromfile
 -----
@@ -1696,20 +1696,20 @@ solution: |
 id: host-gateway
 title: Call a port on the Docker host
 goal: |
-  The button below publishes an nginx container on the host's port **8094**. From a throwaway `busybox` container on the default bridge, fetch that page through the name `host.docker.internal`, and save it on the host as `/root/lab/m07/via-host.html`.
+  The button below publishes an nginx container on the host's port **8094**. From a throwaway `busybox` container on the default bridge, fetch that page through the name `host.docker.internal`, and save it on the host as `~/lab/m07/via-host.html`.
 hints:
   - "`--add-host host.docker.internal:host-gateway`, then `wget -qO- http://host.docker.internal:8094`."
 setup: |
-  mkdir -p /root/lab/m07
+  mkdir -p /home/learner/lab/m07
   docker rm -f host-web >/dev/null 2>&1
   docker run -d --name host-web -p 8094:80 nginx:alpine >/dev/null
   sleep 1
 checks:
   - name: via-host.html has the nginx page
-    run: grep -o 'Welcome to nginx!' /root/lab/m07/via-host.html | head -1
+    run: grep -o 'Welcome to nginx!' /home/learner/lab/m07/via-host.html | head -1
     expect: Welcome to nginx!
 solution: |
-  docker run --rm --add-host host.docker.internal:host-gateway busybox wget -qO- http://host.docker.internal:8094 > /root/lab/m07/via-host.html
+  docker run --rm --add-host host.docker.internal:host-gateway busybox wget -qO- http://host.docker.internal:8094 > /home/learner/lab/m07/via-host.html
 ```
 
 ```task

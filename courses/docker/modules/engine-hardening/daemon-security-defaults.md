@@ -41,7 +41,7 @@ Three things hold for all four:
 
 - **A container can opt out** with a flag of its own, so they are defaults, not a policy; the next lesson, on authorization plugins, turns to enforcing one.
 - **Builds do not get them.** BuildKit runs `RUN` steps itself: a build on a daemon with `no-new-privileges` and a profile that forbids `mkdir` still runs setuid programs and creates folders.
-- **Only a restart applies them.** On `SIGHUP` the daemon logs `Reloaded configuration`, but `docker info` keeps the old values until `sandbox-dockerd restart`.
+- **Only a restart applies them.** On `SIGHUP` the daemon logs `Reloaded configuration`, but `docker info` keeps the old values until `sudo sandbox-dockerd restart`.
 
 Other daemon settings with a security side have their own lessons: `userns-remap` in this module, `default-ulimits` in [[configuring-containers]], `userland-proxy` in [[advanced-networking]], TLS on `hosts` in [[contexts-api-and-plugins]], and `insecure-registries`, which production hosts leave empty, in [[registries-and-distribution]].
 
@@ -69,7 +69,7 @@ $ docker info -f '{{json .SecurityOptions}}'; cat /etc/docker/daemon.json
 Merge the key in with `jq` — keeping the sandbox's socket and mirror, never replacing the file — and restart:
 
 ```console runnable
-$ jq '. + {"no-new-privileges": true, "icc": false}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
+$ jq '. + {"no-new-privileges": true, "icc": false}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -80,7 +80,7 @@ $ jq '. + {"no-new-privileges": true, "icc": false}' /etc/docker/daemon.json > /
   "no-new-privileges": true,
   "icc": false
 }
-$ sandbox-dockerd restart && docker info -f '{{json .SecurityOptions}}'
+$ sudo sandbox-dockerd restart && docker info -f '{{json .SecurityOptions}}'
 ["name=seccomp,profile=builtin","name=cgroupns","name=no-new-privileges"]
 ```
 
@@ -148,7 +148,7 @@ The setting lives on the default bridge, and shows there as a driver option. Und
 ```console runnable
 $ docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
 false
-$ iptables -S DOCKER-FORWARD | grep docker0
+$ sudo iptables -S DOCKER-FORWARD | grep docker0
 -A DOCKER-FORWARD -i docker0 -o docker0 -j DROP
 -A DOCKER-FORWARD -i docker0 ! -o docker0 -j ACCEPT
 ```
@@ -200,7 +200,7 @@ explain: "`icc` drops only traffic from one container on docker0 to another. Pub
 `-p 8081:80` publishes on every address of the host, `0.0.0.0` and `[::]`. `"ip": "127.0.0.1"` changes that default for the default bridge, so forgetting the address fails safe. It shows up as the bridge's `host_binding_ipv4` option:
 
 ```console runnable
-$ jq '. + {"ip": "127.0.0.1"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}'
+$ jq '. + {"ip": "127.0.0.1"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}'
 127.0.0.1
 ```
 
@@ -249,7 +249,7 @@ In the sandbox, a port on `127.0.0.1` answers on the node but not in your browse
 `"seccomp-profile"` replaces the profile every container gets. Start from Docker's own, an allowlist that denies by default — `SCMP_ACT_ERRNO` — and allows the calls ordinary programs need, then take away what your workloads never use. Download it and count the names it allows:
 
 ```console runnable
-$ mkdir -p /etc/docker/seccomp && cd /etc/docker/seccomp && curl -fsSLo default.json https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json && jq '.defaultAction' default.json && jq '[.syscalls[].names[]] | length' default.json
+$ sudo mkdir -p /etc/docker/seccomp && cd /etc/docker/seccomp && sudo curl -fsSLo default.json https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json && jq '.defaultAction' default.json && jq '[.syscalls[].names[]] | length' default.json
 "SCMP_ACT_ERRNO"
 469
 ```
@@ -257,7 +257,7 @@ $ mkdir -p /etc/docker/seccomp && cd /etc/docker/seccomp && curl -fsSLo default.
 Here `mkdir` goes, as in [[security]], only because the effect is easy to see — two names leave the allowlist:
 
 ```console runnable
-$ cd /etc/docker/seccomp && jq '(.syscalls[].names) -= ["mkdir", "mkdirat"]' default.json > strict.json && jq '[.syscalls[].names[]] | length' strict.json && grep -c '"mkdir"' default.json strict.json
+$ cd /etc/docker/seccomp && jq '(.syscalls[].names) -= ["mkdir", "mkdirat"]' default.json | sudo tee strict.json >/dev/null && jq '[.syscalls[].names[]] | length' strict.json && grep -c '"mkdir"' default.json strict.json
 467
 default.json:1
 strict.json:0
@@ -266,8 +266,8 @@ strict.json:0
 Point the daemon at the file and restart. The profile path, not `builtin`, now shows in the security options:
 
 ```console runnable
-$ jq '. + {"seccomp-profile": "/etc/docker/seccomp/strict.json"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && docker info -f '{{json .SecurityOptions}}'
-["name=seccomp,profile=/etc/docker/seccomp/strict.json","name=cgroupns"]
+$ jq '. + {"seccomp-profile": "/etc/docker/seccomp/strict.json"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && docker info -f '{{json .SecurityOptions}}'
+["name=seccomp,profile=/etc/docker/seccomp/strict.json","name=cgroupns","name=no-new-privileges"]
 ```
 
 Every container gets it. `mkdir` is refused; everything else the default allowed still works:
@@ -320,7 +320,7 @@ The daemon reads the file once, when it starts, and parses those bytes into a fi
 - **A missing file** stops the daemon from starting at all. Pointed at a path that does not exist, it logs the reason and exits:
 
 ```console runnable
-$ sandbox-dockerd stop && dockerd
+$ sudo sandbox-dockerd stop && sudo dockerd
 failed to start daemon: opening seccomp profile (/etc/docker/seccomp/nope.json) failed: open /etc/docker/seccomp/nope.json: no such file or directory
 ```
 
@@ -379,7 +379,7 @@ goal: |
   - run `web` from `nginx:alpine` on the default bridge, publishing container port 80 on host port 8081 without writing an address
   - run `admin` from `alpine:3.22` running `sleep infinity`, the one container allowed to gain privileges through setuid programs
 hints:
-  - "The keys are `no-new-privileges`, `icc` and `ip`; merge them in with `jq '. + {...}'` and run `sandbox-dockerd restart`."
+  - "The keys are `no-new-privileges`, `icc` and `ip`; merge them in with `jq '. + {...}'` and run `sudo sandbox-dockerd restart`."
   - "`--security-opt no-new-privileges=false` opts a single container out."
 checks:
   - name: The daemon sets no-new-privileges
@@ -401,8 +401,8 @@ checks:
     run: echo $(docker exec web awk '/^NoNewPrivs/{print $2}' /proc/1/status) $(docker exec admin awk '/^NoNewPrivs/{print $2}' /proc/1/status)
     expect: 1 0
 solution: |
-  jq '. + {"no-new-privileges": true, "icc": false, "ip": "127.0.0.1"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '. + {"no-new-privileges": true, "icc": false, "ip": "127.0.0.1"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
   docker run -d --name web -p 8081:80 nginx:alpine
   docker run -d --name admin --security-opt no-new-privileges=false alpine:3.22 sleep infinity
 ```
@@ -417,7 +417,7 @@ prompt: |
   - `tools`, from `alpine:3.22` running `sleep infinity`, which must be able to gain privileges through setuid programs, and keeps the daemon's seccomp profile
 
   The checker sets up the daemon, then runs `docker compose up -d` in the file's folder.
-file: /root/lab/defaults/compose.yaml
+file: /home/learner/lab/defaults/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -432,27 +432,27 @@ lint:
   - name: One service turns off no-new-privileges
     match: 'no-new-privileges[:=]false'
 before: |
-  mkdir -p /etc/docker/seccomp
-  printf '{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdir","mkdirat"],"action":"SCMP_ACT_ERRNO"}]}' > /etc/docker/seccomp/no-mkdir.json
+  sudo mkdir -p /etc/docker/seccomp
+  printf '{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdir","mkdirat"],"action":"SCMP_ACT_ERRNO"}]}' | sudo tee /etc/docker/seccomp/no-mkdir.json >/dev/null
   opts=$(docker info -f '{{json .SecurityOptions}}' 2>/dev/null)
   case $opts in
     *profile=/etc/docker/seccomp/no-mkdir.json*name=no-new-privileges*) ;;
-    *) jq '. + {"no-new-privileges": true, "seccomp-profile": "/etc/docker/seccomp/no-mkdir.json"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart >/dev/null ;;
+    *) jq '. + {"no-new-privileges": true, "seccomp-profile": "/etc/docker/seccomp/no-mkdir.json"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart >/dev/null ;;
   esac
-  cd /root/lab/defaults && docker compose down >/dev/null 2>&1; true
+  cd /home/learner/lab/defaults && docker compose down >/dev/null 2>&1; true
 checks:
   - name: Both services run
-    run: cd /root/lab/defaults && docker compose up -d >/dev/null 2>&1; sleep 2; docker compose ps -a --format '{{.Service}} {{.State}}' | sort
+    run: cd /home/learner/lab/defaults && docker compose up -d >/dev/null 2>&1; sleep 2; docker compose ps -a --format '{{.Service}} {{.State}}' | sort
     expect: |-
       tools running
       web running
   - name: web keeps no-new-privileges and a seccomp filter
-    run: cd /root/lab/defaults && docker compose exec -T web awk '/^(NoNewPrivs|Seccomp):/{print $1, $2}' /proc/1/status
+    run: cd /home/learner/lab/defaults && docker compose exec -T web awk '/^(NoNewPrivs|Seccomp):/{print $1, $2}' /proc/1/status
     expect: |-
       NoNewPrivs: 1
       Seccomp: 2
   - name: tools can gain privileges, and still cannot create folders
-    run: cd /root/lab/defaults && docker compose exec -T tools awk '/^NoNewPrivs/{print $2}' /proc/1/status && docker compose exec -T tools mkdir /tmp/x 2>/dev/null && echo made || echo refused
+    run: cd /home/learner/lab/defaults && docker compose exec -T tools awk '/^NoNewPrivs/{print $2}' /proc/1/status && docker compose exec -T tools mkdir /tmp/x 2>/dev/null && echo made || echo refused
     expect: |-
       0
       refused

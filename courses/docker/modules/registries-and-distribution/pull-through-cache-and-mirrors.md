@@ -138,7 +138,7 @@ With `--restart unless-stopped`, a cache whose upstream is down at boot restarts
 The daemon setting is **`registry-mirrors`** in `daemon.json`, a list of URLs. Add the cache before the mirror the lab's nodes already use, and reload:
 
 ```console runnable
-$ jq '."registry-mirrors" = ["http://node1:5100"] + ."registry-mirrors"' /etc/docker/daemon.json > d.json && mv d.json /etc/docker/daemon.json; cat /etc/docker/daemon.json; sandbox-dockerd reload
+$ jq '."registry-mirrors" = ["http://node1:5100"] + ."registry-mirrors"' /etc/docker/daemon.json > d.json && sudo cp d.json /etc/docker/daemon.json; cat /etc/docker/daemon.json; sudo sandbox-dockerd reload
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -217,7 +217,7 @@ $ docker run -d --name hubcache --network hubnet -p 5100:5000 -e REGISTRY_PROXY_
 **`404`** at `/v2/`, **`200`** at `/cache/v2/`. Point the daemon at `http://node1:5100/cache`:
 
 ```console runnable
-$ jq '."registry-mirrors" = ["http://node1:5100/cache"] + ."registry-mirrors"' /etc/docker/daemon.json > d.json && mv d.json /etc/docker/daemon.json; sandbox-dockerd reload; docker info 2>/dev/null | sed -n '/Registry Mirrors/,/Live Restore/p'
+$ jq '."registry-mirrors" = ["http://node1:5100/cache"] + ."registry-mirrors"' /etc/docker/daemon.json > d.json && sudo cp d.json /etc/docker/daemon.json; sudo sandbox-dockerd reload; docker info 2>/dev/null | sed -n '/Registry Mirrors/,/Live Restore/p'
  Registry Mirrors:
   http://node1:5100/cache/
   http://mirror:5000/
@@ -765,7 +765,7 @@ printf '{"ServerURL":"%s","Username":"cacheuser","Secret":"hub-pass-19"}\n' "$ho
 ```
 
 ```console runnable
-$ docker run -d --name execcache --network hubnet -p 5106:5000 -v /root/lab/cache/helper:/helper:ro -e REGISTRY_PROXY_REMOTEURL=http://privhub:5000 -e REGISTRY_PROXY_EXEC_COMMAND=/helper/creds.sh -e REGISTRY_PROXY_EXEC_LIFETIME=1h registry:3 >/dev/null; sleep 2; docker pull -q localhost:5106/team/secret:1; curl -s localhost:5106/v2/team/secret/tags/list; docker exec execcache cat /tmp/calls.log
+$ docker run -d --name execcache --network hubnet -p 5106:5000 -v /home/learner/lab/cache/helper:/helper:ro -e REGISTRY_PROXY_REMOTEURL=http://privhub:5000 -e REGISTRY_PROXY_EXEC_COMMAND=/helper/creds.sh -e REGISTRY_PROXY_EXEC_LIFETIME=1h registry:3 >/dev/null; sleep 2; docker pull -q localhost:5106/team/secret:1; curl -s localhost:5106/v2/team/secret/tags/list; docker exec execcache cat /tmp/calls.log
 localhost:5106/team/secret:1
 {"name":"team/secret","tags":["1"]}
 get privhub:5000
@@ -887,11 +887,11 @@ goal: |
   Run **hubcache** on node1 from `registry:3`, on port **5100**, as a pull-through cache of Docker Hub, **https://registry-1.docker.io**, with its data in the volume **hubcache**. Then point node2's daemon at it, before its current mirror, without restarting node2's daemon, and pull `busybox:1.36` on node2 through it.
 hints:
   - "`-e REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io`."
-  - "On node2: prepend `http://node1:5100` to `registry-mirrors` in `/etc/docker/daemon.json`, then `sandbox-dockerd reload`."
+  - "On node2: prepend `http://node1:5100` to `registry-mirrors` in `/etc/docker/daemon.json`, then `sudo sandbox-dockerd reload`."
 setup: |
   docker rm -f hubcache >/dev/null 2>&1
   docker volume rm hubcache >/dev/null 2>&1
-  ssh node2 'sandbox-dockerd config-reset >/dev/null 2>&1; sandbox-dockerd reload >/dev/null 2>&1; docker rmi -f busybox:1.36 >/dev/null 2>&1; true'
+  ssh node2 'sudo sandbox-dockerd config-reset >/dev/null 2>&1; sudo sandbox-dockerd reload >/dev/null 2>&1; docker rmi -f busybox:1.36 >/dev/null 2>&1; true'
 checks:
   - name: hubcache caches Docker Hub on port 5100, in the hubcache volume
     run: docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}{{range .Mounts}}{{.Name}}{{end}} {{(index (index .HostConfig.PortBindings "5000/tcp") 0).HostPort}}' hubcache | grep -e REGISTRY_PROXY_REMOTEURL -e ' 5100'
@@ -911,7 +911,7 @@ checks:
     expect: '{"repositories":["library/busybox"]}'
 solution: |
   docker run -d --name hubcache --restart unless-stopped -p 5100:5000 -v hubcache:/var/lib/registry -e REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io registry:3
-  ssh node2 'jq ".\"registry-mirrors\" = [\"http://node1:5100\"] + .\"registry-mirrors\"" /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd reload && docker pull -q busybox:1.36'
+  ssh node2 'jq ".\"registry-mirrors\" = [\"http://node1:5100\"] + .\"registry-mirrors\"" /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload && docker pull -q busybox:1.36'
 ```
 
 ```task

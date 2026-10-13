@@ -66,7 +66,7 @@ Options:
 …
 ```
 
-Most of them have a `COMPOSE_*` variable that does the same job when the flag is absent. The earlier lessons used `-p` and `COMPOSE_PROJECT_NAME` (in *Projects and instances*), `--profile`, `COMPOSE_PROFILES`, `-f` and `COMPOSE_FILE` (in *Profiles and multiple files*) and `--env-file` once (in *Environment and interpolation*). This lesson covers the rest. Everything below was run with Compose v5.5.1 and the Docker 29.8.1 CLI, in folders under `/root/lab/m08/opts`.
+Most of them have a `COMPOSE_*` variable that does the same job when the flag is absent. The earlier lessons used `-p` and `COMPOSE_PROJECT_NAME` (in *Projects and instances*), `--profile`, `COMPOSE_PROFILES`, `-f` and `COMPOSE_FILE` (in *Profiles and multiple files*) and `--env-file` once (in *Environment and interpolation*). This lesson covers the rest. Everything below was run with Compose v5.5.1 and the Docker 29.8.1 CLI, in folders under `~/lab/m08/opts`.
 
 ```diagram compose-option-sources
 A flag wins over the variable of the same name, a variable set in the shell wins over the same key in .env, and the defaults come last: the first Compose file found by the search up the folder tree, and the project folder's name.
@@ -76,7 +76,7 @@ A flag wins over the variable of the same name, a variable set in the shell wins
 
 ### The search up the folder tree
 
-With no `-f` and no `COMPOSE_FILE`, Compose looks for a Compose file in the current folder, then in its parent, and so on up to `/`. `/root/lab/m08/opts/find` has this `compose.yaml`:
+With no `-f` and no `COMPOSE_FILE`, Compose looks for a Compose file in the current folder, then in its parent, and so on up to `/`. `~/lab/m08/opts/find` has this `compose.yaml`:
 
 ```yaml
 services:
@@ -90,7 +90,7 @@ Run `config` two folders below it:
 
 ```console runnable
 $ pwd
-/root/lab/m08/opts/find/sub/deeper
+/home/learner/lab/m08/opts/find/sub/deeper
 $ docker compose config
 name: find
 services:
@@ -100,7 +100,7 @@ services:
       default: null
     volumes:
       - type: bind
-        source: /root/lab/m08/opts/find/site
+        source: /home/learner/lab/m08/opts/find/site
         target: /srv
         bind: {}
 networks:
@@ -109,7 +109,7 @@ networks:
 ```
 
 - **`name: find`**: the project is named after the folder that holds the file, not the current folder `deeper`.
-- **`source: /root/lab/m08/opts/find/site`**: `./site` is relative to the file's folder too. That folder is the *project directory*, and everything relative in the file is resolved from it.
+- **`source: ~/lab/m08/opts/find/site`**: `./site` is relative to the file's folder too. That folder is the *project directory*, and everything relative in the file is resolved from it.
 
 So `docker compose ps`, `logs` or `down` work from any sub-folder of a project.
 
@@ -121,16 +121,16 @@ Compose accepts four names. With several of them in one folder, it warns and pic
 $ docker compose config --services
 old-yml
 $ docker compose config --services
-time="2026-09-30T03:14:54Z" level=warning msg="Found multiple config files with supported names: /root/lab/m08/opts/names/docker-compose.yml, /root/lab/m08/opts/names/docker-compose.yaml"
-time="2026-09-30T03:14:54Z" level=warning msg="Using /root/lab/m08/opts/names/docker-compose.yml"
+time="2026-09-30T03:14:54Z" level=warning msg="Found multiple config files with supported names: /home/learner/lab/m08/opts/names/docker-compose.yml, /home/learner/lab/m08/opts/names/docker-compose.yaml"
+time="2026-09-30T03:14:54Z" level=warning msg="Using /home/learner/lab/m08/opts/names/docker-compose.yml"
 old-yml
 $ docker compose config --services
-time="2026-09-30T03:14:54Z" level=warning msg="Found multiple config files with supported names: /root/lab/m08/opts/names/compose.yml, /root/lab/m08/opts/names/docker-compose.yml, /root/lab/m08/opts/names/docker-compose.yaml"
-time="2026-09-30T03:14:54Z" level=warning msg="Using /root/lab/m08/opts/names/compose.yml"
+time="2026-09-30T03:14:54Z" level=warning msg="Found multiple config files with supported names: /home/learner/lab/m08/opts/names/compose.yml, /home/learner/lab/m08/opts/names/docker-compose.yml, /home/learner/lab/m08/opts/names/docker-compose.yaml"
+time="2026-09-30T03:14:54Z" level=warning msg="Using /home/learner/lab/m08/opts/names/compose.yml"
 new-yml
 $ docker compose config --services
-time="2026-09-30T03:14:54Z" level=warning msg="Found multiple config files with supported names: /root/lab/m08/opts/names/compose.yaml, /root/lab/m08/opts/names/compose.yml, /root/lab/m08/opts/names/docker-compose.yml, /root/lab/m08/opts/names/docker-compose.yaml"
-time="2026-09-30T03:14:54Z" level=warning msg="Using /root/lab/m08/opts/names/compose.yaml"
+time="2026-09-30T03:14:54Z" level=warning msg="Found multiple config files with supported names: /home/learner/lab/m08/opts/names/compose.yaml, /home/learner/lab/m08/opts/names/compose.yml, /home/learner/lab/m08/opts/names/docker-compose.yml, /home/learner/lab/m08/opts/names/docker-compose.yaml"
+time="2026-09-30T03:14:54Z" level=warning msg="Using /home/learner/lab/m08/opts/names/compose.yaml"
 new-yaml
 $ ls
 compose.yaml
@@ -141,12 +141,12 @@ docker-compose.yml
 
 The order is `compose.yaml`, `compose.yml`, `docker-compose.yml`, `docker-compose.yaml`. The warning lists every match in that order and the file used is the first one. Note the last two: for the old name, `.yml` wins over `.yaml`. The warning goes to stderr, so `config --services` still prints only the services on stdout.
 
-Override files have their own four names, and they are picked separately. In `/root/lab/m08/opts/mix` the main file is `docker-compose.yml`, and there are two override files:
+Override files have their own four names, and they are picked separately. In `~/lab/m08/opts/mix` the main file is `docker-compose.yml`, and there are two override files:
 
 ```console runnable
 $ docker compose config
-time="2026-09-30T03:14:54Z" level=warning msg="Found multiple override files with supported names: /root/lab/m08/opts/mix/compose.override.yaml, /root/lab/m08/opts/mix/docker-compose.override.yml"
-time="2026-09-30T03:14:54Z" level=warning msg="Using /root/lab/m08/opts/mix/compose.override.yaml"
+time="2026-09-30T03:14:54Z" level=warning msg="Found multiple override files with supported names: /home/learner/lab/m08/opts/mix/compose.override.yaml, /home/learner/lab/m08/opts/mix/docker-compose.override.yml"
+time="2026-09-30T03:14:54Z" level=warning msg="Using /home/learner/lab/m08/opts/mix/compose.override.yaml"
 name: mix
 services:
   web:
@@ -205,7 +205,7 @@ services:
       default: null
     volumes:
       - type: bind
-        source: /root/lab/m08/opts/stdin/site
+        source: /home/learner/lab/m08/opts/stdin/site
         target: /srv
         bind: {}
 networks:
@@ -218,11 +218,11 @@ empty compose file
 exit 1
 ```
 
-It is the same file as in `find`, but a file read from stdin has no folder. So the current folder, `/root/lab/m08/opts/stdin`, becomes the project directory: it names the project `stdin`, and `./site` now points into it. The reference says the same (from the reference): "When stdin is used all paths in the configuration are relative to the current working directory."
+It is the same file as in `find`, but a file read from stdin has no folder. So the current folder, `~/lab/m08/opts/stdin`, becomes the project directory: it names the project `stdin`, and `./site` now points into it. The reference says the same (from the reference): "When stdin is used all paths in the configuration are relative to the current working directory."
 
 ### `--project-directory`
 
-`/root/lab/m08/opts/pd` has two sub-folders:
+`~/lab/m08/opts/pd` has two sub-folders:
 
 - `files/compose.yaml` uses `image: busybox:${TAG:-none}` and the bind mount `./site:/srv`;
 - `files/.env` sets `TAG=from-files`, and `work/.env` sets `TAG=from-work`.
@@ -239,7 +239,7 @@ services:
       default: null
     volumes:
       - type: bind
-        source: /root/lab/m08/opts/pd/files/site
+        source: /home/learner/lab/m08/opts/pd/files/site
         target: /srv
         bind: {}
 networks:
@@ -254,7 +254,7 @@ services:
       default: null
     volumes:
       - type: bind
-        source: /root/lab/m08/opts/pd/work/site
+        source: /home/learner/lab/m08/opts/pd/work/site
         target: /srv
         bind: {}
 networks:
@@ -350,7 +350,7 @@ explain: "Without `-f`, the search starts at the project directory and goes up t
 
 ### Which `.env` file
 
-With `-f` or `--project-directory`, only the project directory's `.env` is read, as above. Without them, there can be two. `/root/lab/m08/opts/dotfind` has a `compose.yaml` that uses `${TAG}` and `${ONLY_CWD}`, and a `.env`; its sub-folder `sub` has another `.env`:
+With `-f` or `--project-directory`, only the project directory's `.env` is read, as above. Without them, there can be two. `~/lab/m08/opts/dotfind` has a `compose.yaml` that uses `${TAG}` and `${ONLY_CWD}`, and a `.env`; its sub-folder `sub` has another `.env`:
 
 ```console runnable
 $ cat .env ../.env
@@ -428,7 +428,7 @@ Both files were read. `TAG` is in both, and the current folder's value won; `ONL
 - The first `cli.WithDotEnv` runs before `cli.WithConfigFileEnv` and `cli.WithDefaultConfigPath` have chosen a file. With no `-f` and no `--project-directory`, the only folder known then is the current one.
 - The second pair runs after the file is chosen, from the project directory. `WithDotEnv` adds the file's keys with compose-go's `Mapping.Merge`, which skips every key that is already set.
 
-`COMPOSE_FILE` behaves like the search: in `/root/lab/m08/opts/dotb`, `.env` sets `COMPOSE_FILE=conf/compose.yaml` and `TAG=from-cwd`, and `conf/.env` sets `TAG=from-conf` and `ONLY_CONF=yes`:
+`COMPOSE_FILE` behaves like the search: in `~/lab/m08/opts/dotb`, `.env` sets `COMPOSE_FILE=conf/compose.yaml` and `TAG=from-cwd`, and `conf/.env` sets `TAG=from-conf` and `ONLY_CONF=yes`:
 
 ```console runnable
 $ printf "ONLY_CONF=yes\n" >> conf/.env; printf "services:\n  web:\n    image: busybox:\${TAG:-none}\n    environment:\n      ONLY_CONF: \${ONLY_CONF:-unset}\n" > conf/compose.yaml; docker compose config | grep -E "^name|image|ONLY"
@@ -463,7 +463,7 @@ explain: "Compose reads `.env` once before it knows which file it uses (from the
 
 ### `COMPOSE_FILE` and `COMPOSE_PATH_SEPARATOR`
 
-`COMPOSE_FILE` lists files like repeated `-f` flags, separated by `:` on Linux and macOS and by `;` on Windows. `/root/lab/m08/opts/cf/conf` holds `base.yaml`, with the service `web`, and `extra.yaml`, which adds the variable `EXTRA` to it:
+`COMPOSE_FILE` lists files like repeated `-f` flags, separated by `:` on Linux and macOS and by `;` on Windows. `~/lab/m08/opts/cf/conf` holds `base.yaml`, with the service `web`, and `extra.yaml`, which adds the variable `EXTRA` to it:
 
 ```console runnable
 $ COMPOSE_FILE=conf/base.yaml:conf/extra.yaml docker compose config
@@ -490,7 +490,7 @@ COMPOSE_PROJECT_NAME=conf
     environment:
       EXTRA: 'yes'
 $ COMPOSE_FILE='conf/base.yaml;conf/extra.yaml' docker compose config; echo "exit $?"
-compose file "conf/base.yaml;conf/extra.yaml" set by COMPOSE_FILE environment variable is invalid: stat /root/lab/m08/opts/cf/conf/base.yaml;conf/extra.yaml: no such file or directory
+compose file "conf/base.yaml;conf/extra.yaml" set by COMPOSE_FILE environment variable is invalid: stat /home/learner/lab/m08/opts/cf/conf/base.yaml;conf/extra.yaml: no such file or directory
 exit 1
 ```
 
@@ -514,9 +514,8 @@ Here `.env` held `COMPOSE_FILE=conf/base.yaml:conf/extra.yaml`. With `-f conf/ba
 `-f` also takes the address of a git repository. Compose clones it and reads the Compose file inside. To try it without a hosting service, serve a repository from the lab machine with `git daemon`, git's own read-only server on port 9418:
 
 ```bash runnable
-apk add git-daemon
-mkdir -p /root/lab/m08/opts/git/src /root/lab/m08/opts/git/srv
-cd /root/lab/m08/opts/git/src
+mkdir -p /home/learner/lab/m08/opts/git/src /home/learner/lab/m08/opts/git/srv
+cd /home/learner/lab/m08/opts/git/src
 git init -q -b main . ; git config user.email lab@example.com; git config user.name lab
 cat > compose.yaml <<'EOF'
 services:
@@ -535,11 +534,11 @@ services:
 EOF
 git add -A; git commit -q -m one; git tag v1
 git checkout -q -b next; sed -i 's/from main/from next/' compose.yaml; git commit -qam two; git checkout -q main
-git clone -q --bare /root/lab/m08/opts/git/src /root/lab/m08/opts/git/srv/app.git
-git daemon --base-path=/root/lab/m08/opts/git/srv --export-all --reuseaddr --listen=127.0.0.1 --detach --pid-file=/root/lab/m08/opts/git/daemon.pid
+git clone -q --bare /home/learner/lab/m08/opts/git/src /home/learner/lab/m08/opts/git/srv/app.git
+git daemon --base-path=/home/learner/lab/m08/opts/git/srv --export-all --reuseaddr --listen=127.0.0.1 --detach --pid-file=/home/learner/lab/m08/opts/git/daemon.pid
 ```
 
-- `apk add git-daemon`: on Alpine, `git daemon` is a separate package.
+- Ubuntu's `git` package includes `git daemon`, so there is nothing to install first.
 - The repository has a `compose.yaml` that reads `web.env`, a second project in `deploy/`, the tag `v1`, and a branch `next` whose file says `from next`.
 - `git clone --bare` makes the copy the server shares. `--base-path` maps `git://127.0.0.1/app.git` to `srv/app.git`, `--export-all` serves it without a `git-daemon-export-ok` file, `--listen=127.0.0.1` keeps it off the network, and `--detach` puts it in the background.
 
@@ -553,7 +552,7 @@ $ git ls-remote git://127.0.0.1/app.git
 
 ### Loading it, and the cache
 
-From an empty folder, `/root/lab/m08/opts/git/use`:
+From an empty folder, `~/lab/m08/opts/git/use`:
 
 ```console runnable
 $ docker compose -f git://127.0.0.1/app.git config
@@ -658,7 +657,7 @@ exit 1
 
 ```console runnable
 $ COMPOSE_EXPERIMENTAL_GIT_REMOTE=false docker compose -f https://example.com/x.git@main config; echo "exit $?"
-compose file "/root/lab/m08/opts/git/use/https:/example.com/x.git@main" is invalid: open /root/lab/m08/opts/git/use/https:/example.com/x.git@main: no such file or directory
+compose file "/home/learner/lab/m08/opts/git/use/https:/example.com/x.git@main" is invalid: open /home/learner/lab/m08/opts/git/use/https:/example.com/x.git@main: no such file or directory
 exit 1
 $ COMPOSE_EXPERIMENTAL_GIT_REMOTE=false docker compose -f "https://example.com/x.git#main" config; echo "exit $?"
 git remote resource is disabled by "COMPOSE_EXPERIMENTAL_GIT_REMOTE"
@@ -673,7 +672,7 @@ $ COMPOSE_EXPERIMENTAL_GIT_REMOTE=false docker compose -f git://example.com/user
 git remote resource is disabled by "COMPOSE_EXPERIMENTAL_GIT_REMOTE"
 exit 1
 $ docker compose -f https://example.com/x config; echo "exit $?"
-compose file "/root/lab/m08/opts/git/use/https:/example.com/x" is invalid: open /root/lab/m08/opts/git/use/https:/example.com/x: no such file or directory
+compose file "/home/learner/lab/m08/opts/git/use/https:/example.com/x" is invalid: open /home/learner/lab/m08/opts/git/use/https:/example.com/x: no such file or directory
 exit 1
 ```
 
@@ -693,7 +692,7 @@ $ docker compose -f git://127.0.0.1/app.git#nope config; echo "exit $?"
 repository does not contain ref git://127.0.0.1/app.git#nope, output: "": exit status 2
 exit 1
 $ docker compose -f "git://127.0.0.1/app.git#main:../x" config; echo "exit $?"
-stat /root/.cache/docker-compose/1252a8ece9ca9aaf85bbebaec6c245bb1439eca8/x: no such file or directory
+stat /home/learner/.cache/docker-compose/1252a8ece9ca9aaf85bbebaec6c245bb1439eca8/x: no such file or directory
 exit 1
 $ docker compose -f git://127.0.0.1/missing.git config; echo "exit $?"
 failed to access repository at git://127.0.0.1/missing.git:
@@ -714,7 +713,7 @@ exit 0
 
 ```quiz
 id: git-at-ref
-question: "`docker compose -f https://example.com/shop.git@main config` fails with `open /root/app/https:/example.com/shop.git@main: no such file or directory`. Why?"
+question: "`docker compose -f https://example.com/shop.git@main config` fails with `open /home/learner/app/https:/example.com/shop.git@main: no such file or directory`. Why?"
 options:
   - text: "An `https://` address is git only when its path ends in `.git`. This one ends in `.git@main`, so Compose read it as a local path; the ref goes after `#`"
     correct: true
@@ -746,7 +745,7 @@ exit 1
 $ COMPOSE_EXPERIMENTAL_GIT_REMOTE=nope docker compose -f git://127.0.0.1/app.git config; echo "exit $?"
 COMPOSE_EXPERIMENTAL_GIT_REMOTE environment variable expects boolean value: strconv.ParseBool: parsing "nope": invalid syntax
 exit 1
-$ XDG_CACHE_HOME=/root/lab/m08/opts/git/xdg docker compose -f git://127.0.0.1/app.git config --services && ls /root/lab/m08/opts/git/xdg/docker-compose
+$ XDG_CACHE_HOME=/home/learner/lab/m08/opts/git/xdg docker compose -f git://127.0.0.1/app.git config --services && ls /home/learner/lab/m08/opts/git/xdg/docker-compose
 web
 1252a8ece9ca9aaf85bbebaec6c245bb1439eca8
 ```
@@ -769,7 +768,7 @@ exit 0
 
 A short commit ID is sent to `git ls-remote` as a ref name, and no ref has that name. The full 40-character ID skips `ls-remote`. Its folder already existed here, from `#next`, so nothing was fetched.
 
-Now change `compose.yaml` in `src` (the command prints `second`, and a bind mount `./site:/srv` is added), commit, and push to the server's copy with `git push -q /root/lab/m08/opts/git/srv/app.git main`. Then load the default branch again:
+Now change `compose.yaml` in `src` (the command prints `second`, and a bind mount `./site:/srv` is added), commit, and push to the server's copy with `git push -q ~/lab/m08/opts/git/srv/app.git main`. Then load the default branch again:
 
 ```console runnable
 $ git ls-remote git://127.0.0.1/app.git main
@@ -805,7 +804,7 @@ services:
       default: null
     volumes:
       - type: bind
-        source: /root/.cache/docker-compose/adb2754d3fbee3c5ccff16df2baa811c632fb9ef/site
+        source: /home/learner/.cache/docker-compose/adb2754d3fbee3c5ccff16df2baa811c632fb9ef/site
         target: /srv
         bind: {}
 networks:
@@ -815,7 +814,7 @@ networks:
 
 A bind mount from a git file mounts a folder of the clone, and a different folder after every commit.
 
-Stop the server (`kill $(cat /root/lab/m08/opts/git/daemon.pid)`):
+Stop the server (`kill $(cat ~/lab/m08/opts/git/daemon.pid)`):
 
 ```console runnable
 $ docker compose -f git://127.0.0.1/app.git config --services; echo "exit $?"
@@ -848,7 +847,7 @@ Compose still tried to reach the server: the `false` in `.env` was not seen. Set
 
 ## Environment files
 
-`/root/lab/m08/opts/envs/compose.yaml` interpolates three variables:
+`~/lab/m08/opts/envs/compose.yaml` interpolates three variables:
 
 ```yaml
 services:
@@ -962,7 +961,7 @@ Compose copies the `COMPOSE_*` keys of `.env` into its environment before loadin
 $ A=shell docker compose --env-file one.env config | grep -E 'A:'
       A: shell
 $ docker compose --env-file nope.env config; echo "exit $?"
-couldn't find env file: /root/lab/m08/opts/envs/nope.env
+couldn't find env file: /home/learner/lab/m08/opts/envs/nope.env
 exit 1
 $ docker compose config --environment | grep -E '^(TAG|A|B|COMPOSE_[A-Z_]*)='
 A=dotenv
@@ -991,7 +990,7 @@ $ docker ps -a --filter label=com.docker.compose.project=other -q | wc -l
 
 ### `COMPOSE_*` keys in `.env`
 
-A `.env` file can hold Compose's own variables. `/root/lab/m08/opts/dot/.env` sets five of them, for a project with a service `web` and a service `debug` in the profile `debug`:
+A `.env` file can hold Compose's own variables. `~/lab/m08/opts/dot/.env` sets five of them, for a project with a service `web` and a service `debug` in the profile `debug`:
 
 ```console runnable
 $ cat .env
@@ -1055,7 +1054,7 @@ explain: "`.env` keys are copied into Compose's environment just before the comm
 
 ## Progress output
 
-Compose reports what it does (creating a network, starting a container) as progress events. `--progress` picks how they are shown. The project in `/root/lab/m08/opts/prog` has one service, `web`, running `sleep infinity` with `init: true`.
+Compose reports what it does (creating a network, starting a container) as progress events. `--progress` picks how they are shown. The project in `~/lab/m08/opts/prog` has one service, `web`, running `sleep infinity` with `init: true`.
 
 ### `plain`, the default when stderr is not a terminal
 
@@ -1205,7 +1204,7 @@ $ script -q -c 'docker compose --ansi never down' /dev/null | cat -v
  Network prog_default Removed ^M
 ```
 
-On a terminal, `--ansi never` switches the display to `plain`. Its other job is colour in `logs` and in attached `up`: the coloured `web-1  |` prefix. With `/root/lab/m08/opts/menu` running (one service, `web`, that prints `ready`):
+On a terminal, `--ansi never` switches the display to `plain`. Its other job is colour in `logs` and in attached `up`: the coloured `web-1  |` prefix. With `~/lab/m08/opts/menu` running (one service, `web`, that prints `ready`):
 
 ```console runnable
 $ docker compose logs | cat -v
@@ -1292,7 +1291,7 @@ and the `tty` display (the only one given that writer) uses it here:
 		}
 ```
 
-Events with the ID `Compose` are about the whole project, and v5.5.1 has two: `Gracefully Stopping... press Ctrl+C again to force` and `Aborting on container exit...`, both from an attached `up`. `/root/lab/m08/opts/abort` has a `job` that prints a line and exits after one second, and a `web` that runs forever. With `--abort-on-container-exit`, `up` stops everything when `job` exits:
+Events with the ID `Compose` are about the whole project, and v5.5.1 has two: `Gracefully Stopping... press Ctrl+C again to force` and `Aborting on container exit...`, both from an attached `up`. `~/lab/m08/opts/abort` has a `job` that prints a line and exits after one second, and a `web` that runs forever. With `--abort-on-container-exit`, `up` stops everything when `job` exits:
 
 ```console runnable
 $ docker compose up --abort-on-container-exit >out.txt 2>err.txt; echo "exit $?"; echo "--- stdout"; cat out.txt; echo "--- stderr"; cat err.txt
@@ -1372,7 +1371,7 @@ explain: "`COMPOSE_STATUS_STDOUT` sends the `Compose` events (`Aborting on conta
 
 ## Parallelism: `--parallel` and `COMPOSE_PARALLEL_LIMIT`
 
-`--parallel` caps how many operations Compose runs at once. `-1`, the default, means no cap. The project in `/root/lab/m08/opts/par` has three services, `a`, `b` and `c`, each running `sleep infinity` without an init, so `SIGTERM` is ignored and each stop takes the whole `stop_grace_period: 2s`:
+`--parallel` caps how many operations Compose runs at once. `-1`, the default, means no cap. The project in `~/lab/m08/opts/par` has three services, `a`, `b` and `c`, each running `sleep infinity` without an init, so `SIGTERM` is ignored and each stop takes the whole `stop_grace_period: 2s`:
 
 ```console runnable
 $ time docker compose stop
@@ -1585,7 +1584,7 @@ par-c-1   busybox:1.37   "sleep infinity"   c         Less than a second ago   U
 exit 0
 $ docker compose --dry-run ls; echo "exit $?"
 NAME                STATUS              CONFIG FILES
-par                 running(3)          /root/lab/m08/opts/par/compose.yaml
+par                 running(3)          /home/learner/lab/m08/opts/par/compose.yaml
 exit 0
 $ docker compose --dry-run logs; echo "exit $?"
 exit 0
@@ -1624,7 +1623,7 @@ explain: "The dry run reads the real state and pretends every change. A step tha
 
 ## Orphan containers
 
-An *orphan* is a container that has the project's label but belongs to a service that is no longer in the file, usually after a service was renamed or deleted. `/root/lab/m08/opts/orph` started with two services, `web` and `old`; then `old` was deleted from `compose.yaml`:
+An *orphan* is a container that has the project's label but belongs to a service that is no longer in the file, usually after a service was renamed or deleted. `~/lab/m08/opts/orph` started with two services, `web` and `old`; then `old` was deleted from `compose.yaml`:
 
 ```console runnable
 $ docker compose up -d
@@ -1728,7 +1727,7 @@ Put `COMPOSE_REMOVE_ORPHANS` in the shell, not in `.env`, if `down` should use i
 
 ## `--all-resources`
 
-By default Compose only creates the networks and volumes that some *selected* service uses. `/root/lab/m08/opts/allres` has `web`; `tools`, in the profile `tools`, which uses the network `backoffice` and the volume `archive`; and a network `spare` and a volume `scratch` that nothing uses:
+By default Compose only creates the networks and volumes that some *selected* service uses. `~/lab/m08/opts/allres` has `web`; `tools`, in the profile `tools`, which uses the network `backoffice` and the volume `archive`; and a network `spare` and a volume `scratch` that nothing uses:
 
 ```yaml
 services:
@@ -1942,7 +1941,7 @@ explain: "Compose finds its containers by label, so a plain `up` keeps `shop_web
 An attached `up` on a terminal shows a one-line menu at the bottom of the screen. Driven here through a pseudo-terminal of 24 lines by 100 columns, with `TERM=xterm` (without `TERM`, the menu fails to start with `could not start menu, an error occurred while starting: Error while reading terminfo data:terminfo: TERM environment variable not set`), and the key `d` pressed after 4 seconds:
 
 ```console runnable
-$ python3 /root/ptydrive.py 'TERM=xterm docker compose up' d 4 20 | cat -v
+$ python3 ~/ptydrive.py 'TERM=xterm docker compose up' d 4 20 | cat -v
 ^[[?25l^[[0G[+] up 2/2^M
  ^[[32mM-bM-^\M-^T^[[0m Network menu_default ^[[32mCreated^[[0m                                                                 ^[[34m0.0s^[[0m^M
  ^[[32mM-bM-^\M-^T^[[0m Container menu-web-1 ^[[32mCreated^[[0m                                                                 ^[[34m0.0s^[[0m^M
@@ -1970,7 +1969,7 @@ The menu's entries, from the source (`cmd/formatter/shortcut.go`):
 This lab has no Docker Desktop, so only `w` and `d` appeared. The docs also mention Docker Debug in the menu; v5.5.1 has no such entry. `w` on a project without `develop.watch` prints an error:
 
 ```console runnable
-$ python3 /root/ptydrive.py 'TERM=xterm docker compose up' w 4 8 | cat -v | grep -o 'watch is not yet configured[^^]*' | head -1
+$ python3 ~/ptydrive.py 'TERM=xterm docker compose up' w 4 8 | cat -v | grep -o 'watch is not yet configured[^^]*' | head -1
 watch is not yet configured. Learn more: 
 ```
 
@@ -1979,13 +1978,13 @@ watch is not yet configured. Learn more:
 Turning it off:
 
 ```console runnable
-$ python3 /root/ptydrive.py 'TERM=xterm COMPOSE_MENU=0 docker compose up' d 4 8 | cat -v
+$ python3 ~/ptydrive.py 'TERM=xterm COMPOSE_MENU=0 docker compose up' d 4 8 | cat -v
 ^[[?25l^[[0G[+] up 1/1^M
  ^[[32mM-bM-^\M-^T^[[0m Container menu-web-1 ^[[32mRunning^[[0m                                                                 ^[[34m0.0s^[[0m^M
 ^[[?25hAttaching to web-1^M
 d
 [pty.py: killed after timeout]
-$ python3 /root/ptydrive.py 'TERM=xterm docker compose up --menu=false' d 4 8 | cat -v
+$ python3 ~/ptydrive.py 'TERM=xterm docker compose up --menu=false' d 4 8 | cat -v
 ^[[?25l^[[0G[+] up 1/1^M
  ^[[32mM-bM-^\M-^T^[[0m Container menu-web-1 ^[[32mRunning^[[0m                                                                 ^[[34m0.0s^[[0m^M
 ^[[?25hAttaching to web-1^M
@@ -2000,7 +1999,7 @@ exit 0
 - `--menu` with `-d` is accepted and ignored.
 - The docs say the default is on only for Compose installed with Docker Desktop. In v5.5.1 (the source's `resolveNavigationMenu`), the menu is off when stdout is not a terminal; otherwise `--menu` decides, then `COMPOSE_MENU`, and the default is on. This lab's Compose is a plain Linux install, and the menu was on. `up` then adds two more conditions (`display.Mode != display.ModePlain && dockerCli.In().IsTerminal()` in `runUp`): the menu is also off with `--progress plain` and when stdin is not a terminal, as the lesson on `up` and `down` shows.
 
-`ptydrive.py` is a small Python script that runs a command on a pseudo-terminal of 24 × 100, presses one key after a delay, prints everything the command wrote, and kills it after a time limit (`python3 /root/ptydrive.py '<command>' <key> <delay> <limit>`). It is only a way to show a terminal feature in a lesson; on your own machine, run `docker compose up` in a terminal.
+`ptydrive.py` is a small Python script that runs a command on a pseudo-terminal of 24 × 100, presses one key after a delay, prints everything the command wrote, and kills it after a time limit (`python3 ~/ptydrive.py '<command>' <key> <delay> <limit>`). It is only a way to show a terminal feature in a lesson; on your own machine, run `docker compose up` in a terminal.
 
 ```quiz
 id: menu-off
@@ -2018,7 +2017,7 @@ explain: "`resolveNavigationMenu` checks stdout first. When stdout is a terminal
 
 ### `COMPOSE_CONVERT_WINDOWS_PATHS`
 
-The docs: (from the docs) "When enabled, Compose performs path conversion from Windows-style to Unix-style in volume definitions." `/root/lab/m08/opts/win` mounts `C:\Users\lab\site` and `D:\data`:
+The docs: (from the docs) "When enabled, Compose performs path conversion from Windows-style to Unix-style in volume definitions." `~/lab/m08/opts/win` mounts `C:\Users\lab\site` and `D:\data`:
 
 ```console runnable
 $ docker compose config
@@ -2118,7 +2117,7 @@ $ docker context ls
 NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
 default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock   
 $ DOCKER_CONTEXT=nope docker compose ls; echo "exit $?"
-Failed to initialize: unable to resolve docker endpoint: context "nope": context not found: open /root/.docker/contexts/meta/ca3704aa0b06f5954c79ee837faa152d84d6b2d42838f0637a15eda8337dbdce/meta.json: no such file or directory
+Failed to initialize: unable to resolve docker endpoint: context "nope": context not found: open /home/learner/.docker/contexts/meta/ca3704aa0b06f5954c79ee837faa152d84d6b2d42838f0637a15eda8337dbdce/meta.json: no such file or directory
 exit 1
 $ docker context create lab --docker host=unix:///var/run/docker.sock && docker --context lab compose up -d 2>&1 | tail -1 && DOCKER_CONTEXT=lab docker compose ps --format "{{.Name}}"; docker compose down 2>&1 | tail -1; docker context rm lab
 lab
@@ -2173,32 +2172,32 @@ pattern: '^docker compose (-f|--file)[ =]"?https://git\.example\.com/shop\.git#r
 id: env-driven-project
 title: Configure a project with `.env` alone
 goal: |
-  `/root/lab/m08/cfg` has no `compose.yaml`. The project's files are `conf/base.yaml` (service `web`) and `conf/extra.yaml` (service `worker`). A container from an older version of the project, `billing-legacy-1`, is still running.
+  `~/lab/m08/cfg` has no `compose.yaml`. The project's files are `conf/base.yaml` (service `web`) and `conf/extra.yaml` (service `worker`). A container from an older version of the project, `billing-legacy-1`, is still running.
 
-  1. Create `/root/lab/m08/cfg/.env` so that `docker compose` run in `/root/lab/m08/cfg` **with no flags** reads both files and names the project **`billing`**.
+  1. Create `~/lab/m08/cfg/.env` so that `docker compose` run in `~/lab/m08/cfg` **with no flags** reads both files and names the project **`billing`**.
   2. Start `web` and `worker`, and remove the `legacy` container, with one `docker compose up`.
 setup: |
   docker compose -p billing down -v --remove-orphans >/dev/null 2>&1
-  rm -rf /root/lab/m08/cfg /root/lab/m08/cfg-old && mkdir -p /root/lab/m08/cfg/conf /root/lab/m08/cfg-old
-  printf 'services:\n  web:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /root/lab/m08/cfg/conf/base.yaml
-  printf 'services:\n  worker:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /root/lab/m08/cfg/conf/extra.yaml
-  printf 'services:\n  legacy:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /root/lab/m08/cfg-old/compose.yaml
-  docker compose -p billing -f /root/lab/m08/cfg-old/compose.yaml up -d >/dev/null 2>&1
+  rm -rf /home/learner/lab/m08/cfg /home/learner/lab/m08/cfg-old && mkdir -p /home/learner/lab/m08/cfg/conf /home/learner/lab/m08/cfg-old
+  printf 'services:\n  web:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /home/learner/lab/m08/cfg/conf/base.yaml
+  printf 'services:\n  worker:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /home/learner/lab/m08/cfg/conf/extra.yaml
+  printf 'services:\n  legacy:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /home/learner/lab/m08/cfg-old/compose.yaml
+  docker compose -p billing -f /home/learner/lab/m08/cfg-old/compose.yaml up -d >/dev/null 2>&1
 hints:
   - "`COMPOSE_FILE` lists the files, separated by `:` on Linux. `COMPOSE_PROJECT_NAME` names the project. Both work from `.env` in the current folder."
   - "`legacy` is an orphan of project `billing`: `up --remove-orphans` removes it."
 checks:
   - name: "`docker compose config` names the project billing"
-    run: cd /root/lab/m08/cfg && docker compose config 2>&1 | head -1
+    run: cd /home/learner/lab/m08/cfg && docker compose config 2>&1 | head -1
     expect: "name: billing"
   - name: Both files are read
-    run: cd /root/lab/m08/cfg && docker compose config --services 2>&1 | sort | xargs
+    run: cd /home/learner/lab/m08/cfg && docker compose config --services 2>&1 | sort | xargs
     expect: web worker
   - name: web and worker run, and legacy is gone
     run: "docker ps -a --filter label=com.docker.compose.project=billing --format '{{.Label \"com.docker.compose.service\"}} {{.State}}' | sort | xargs"
     expect: web running worker running
 solution: |
-  cd /root/lab/m08/cfg
+  cd /home/learner/lab/m08/cfg
   printf 'COMPOSE_FILE=conf/base.yaml:conf/extra.yaml\nCOMPOSE_PROJECT_NAME=billing\n' > .env
   docker compose up -d --remove-orphans
 ```
@@ -2207,28 +2206,28 @@ solution: |
 id: fix-compose-dotenv
 title: Fix a project's `.env`
 prompt: |
-  With this `.env`, every `docker compose` command in `/root/lab/m08/ex2` fails. Fix the file so that, with no flags, Compose reads `compose.yaml` and `jobs.yaml`, names the project `reports`, and `docker compose up` does not warn about `reports-legacy-1`, a container left by an older version, which must keep running.
-file: /root/lab/m08/ex2/.env
+  With this `.env`, every `docker compose` command in `~/lab/m08/ex2` fails. Fix the file so that, with no flags, Compose reads `compose.yaml` and `jobs.yaml`, names the project `reports`, and `docker compose up` does not warn about `reports-legacy-1`, a container left by an older version, which must keep running.
+file: /home/learner/lab/m08/ex2/.env
 lang: shell
 starter: |
   COMPOSE_PROJECT_NAME=Reports
   COMPOSE_FILE=compose.yaml;jobs.yaml
 before: |
   docker compose -p reports down -v --remove-orphans >/dev/null 2>&1
-  mkdir -p /root/lab/m08/ex2 /root/lab/m08/ex2-old
-  printf 'services:\n  api:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /root/lab/m08/ex2/compose.yaml
-  printf 'services:\n  jobs:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /root/lab/m08/ex2/jobs.yaml
-  printf 'services:\n  legacy:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /root/lab/m08/ex2-old/compose.yaml
-  docker compose -p reports -f /root/lab/m08/ex2-old/compose.yaml up -d >/dev/null 2>&1
+  mkdir -p /home/learner/lab/m08/ex2 /home/learner/lab/m08/ex2-old
+  printf 'services:\n  api:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /home/learner/lab/m08/ex2/compose.yaml
+  printf 'services:\n  jobs:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /home/learner/lab/m08/ex2/jobs.yaml
+  printf 'services:\n  legacy:\n    image: busybox:1.37\n    command: ["sleep", "infinity"]\n    init: true\n' > /home/learner/lab/m08/ex2-old/compose.yaml
+  docker compose -p reports -f /home/learner/lab/m08/ex2-old/compose.yaml up -d >/dev/null 2>&1
 checks:
   - name: The project is named reports
-    run: cd /root/lab/m08/ex2 && docker compose config 2>&1 | head -1
+    run: cd /home/learner/lab/m08/ex2 && docker compose config 2>&1 | head -1
     expect: "name: reports"
   - name: Both files are read
-    run: cd /root/lab/m08/ex2 && docker compose config --services 2>&1 | sort | xargs
+    run: cd /home/learner/lab/m08/ex2 && docker compose config --services 2>&1 | sort | xargs
     expect: api jobs
   - name: up succeeds without an orphan warning
-    run: 'cd /root/lab/m08/ex2 && out=$(docker compose up -d 2>&1); echo "exit $? orphan warnings $(echo "$out" | grep -c orphan)"'
+    run: 'cd /home/learner/lab/m08/ex2 && out=$(docker compose up -d 2>&1); echo "exit $? orphan warnings $(echo "$out" | grep -c orphan)"'
     expect: exit 0 orphan warnings 0
   - name: reports-legacy-1 still runs
     run: "docker inspect -f '{{.State.Status}}' reports-legacy-1 2>&1"

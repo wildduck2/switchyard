@@ -240,7 +240,7 @@ explain: "The first start created `/cache` in the writable layer with `755`. Lat
 A tmpfs covers the directory it is mounted on, and tools that work on the container's filesystem from outside see that directory, not the tmpfs. Copy a file into `/scratch` while `tm1` is stopped:
 
 ```console runnable
-$ docker stop tm1 >/dev/null; echo from-cp > /root/cp.txt; docker cp /root/cp.txt tm1:/scratch/cp.txt; docker start tm1 >/dev/null; docker exec tm1 ls -A /scratch | wc -l
+$ docker stop tm1 >/dev/null; echo from-cp > ~/cp.txt; docker cp ~/cp.txt tm1:/scratch/cp.txt; docker start tm1 >/dev/null; docker exec tm1 ls -A /scratch | wc -l
 0
 ```
 
@@ -951,7 +951,7 @@ $ grep -A2 "tmpfs:" compose.yaml; docker compose config 2>&1 | head -n 3
         tmpfs:
           size: 8m
           exec: true
-validating /root/lab/tm/compose.yaml: services.app.volumes.0.tmpfs additional properties 'exec' not allowed
+validating /home/learner/lab/tm/compose.yaml: services.app.volumes.0.tmpfs additional properties 'exec' not allowed
 ```
 
 `exec` is not a field of Compose's `tmpfs:` block (only `size` and `mode` are), and the schema refuses it before anything runs. For an executable tmpfs in Compose, use the `tmpfs:` key: `tmpfs: ["/work:exec,size=64m"]`.

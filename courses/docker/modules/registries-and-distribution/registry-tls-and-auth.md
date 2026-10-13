@@ -110,7 +110,7 @@ $ getent hosts node1
 Two variables turn TLS on: `http.tls.certificate` and `http.tls.key`. The registry still listens on 5000 inside the container; publish it on 5443:
 
 ```console runnable
-$ docker run -d --name secure -p 5443:5000 -v /root/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; docker logs secure 2>&1 | grep -o 'msg="[^"]*"'
+$ docker run -d --name secure -p 5443:5000 -v /home/learner/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; docker logs secure 2>&1 | grep -o 'msg="[^"]*"'
 msg="No HTTP secret provided - generated random secret. This may cause problems with uploads if multiple registries are behind a load-balancer. To provide a shared secret, fill in http.secret in the configuration file or set the REGISTRY_HTTP_SECRET environment variable."
 msg="redis not configured"
 msg="using inmemory blob descriptor cache"
@@ -205,14 +205,14 @@ failed to do request: Head "https://node1:5443/v2/team/base/blobs/sha256:d248286
 On Linux, the certificate root is `/etc/docker/certs.d/`. Rootless Docker uses `~/.config/docker/certs.d`, and Docker Desktop takes client certificates from `~/.docker/certs.d` on your computer and copies them into its VM. Name the directory after the host alone:
 
 ```console runnable
-$ mkdir -p /etc/docker/certs.d/node1; cp ca.crt /etc/docker/certs.d/node1/; docker push -q node1:5443/team/base:1
+$ sudo mkdir -p /etc/docker/certs.d/node1; sudo cp ca.crt /etc/docker/certs.d/node1/; docker push -q node1:5443/team/base:1
 failed to do request: Head "https://node1:5443/v2/team/base/blobs/sha256:d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927": tls: failed to verify certificate: x509: certificate signed by unknown authority
 ```
 
 The same error. The registry's name is `node1:5443`, port included, so the directory must be too:
 
 ```console runnable
-$ mv /etc/docker/certs.d/node1 /etc/docker/certs.d/node1:5443; ls /etc/docker/certs.d/node1:5443; docker push -q node1:5443/team/base:1
+$ sudo mv /etc/docker/certs.d/node1 /etc/docker/certs.d/node1:5443; ls /etc/docker/certs.d/node1:5443; docker push -q node1:5443/team/base:1
 ca.crt
 node1:5443/team/base:1
 
@@ -223,7 +223,7 @@ node1:5443/team/base:1
 That push worked, with no reload and no restart: the daemon reads the directory when it connects. Any name ending in `.crt` counts:
 
 ```console runnable
-$ mv /etc/docker/certs.d/node1:5443/ca.crt /etc/docker/certs.d/node1:5443/lab-ca.crt; docker push -q node1:5443/team/base:1
+$ sudo mv /etc/docker/certs.d/node1:5443/ca.crt /etc/docker/certs.d/node1:5443/lab-ca.crt; docker push -q node1:5443/team/base:1
 node1:5443/team/base:1
 
  Info -> Not all multiplatform-content is present and only the available single-platform image was pushed
@@ -233,7 +233,7 @@ node1:5443/team/base:1
 A CA named `.cert` doesn't:
 
 ```console runnable
-$ mv /etc/docker/certs.d/node1:5443/lab-ca.crt /etc/docker/certs.d/node1:5443/ca.cert; docker push -q node1:5443/team/base:1
+$ sudo mv /etc/docker/certs.d/node1:5443/lab-ca.crt /etc/docker/certs.d/node1:5443/ca.cert; docker push -q node1:5443/team/base:1
 failed to load X509 key pair: tls: found a certificate rather than a key in the PEM for the private key
 ```
 
@@ -258,7 +258,7 @@ X509v3 Extended Key Usage:
 The setting is `http.tls.clientcas`, a list of CA files. The docs' rule for lists is to put the index in the variable name, as in `REGISTRY_HTTP_TLS_LETSENCRYPT_HOSTS_0`:
 
 ```console runnable
-$ docker run -d --name mtls0 -v /root/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_HTTP_TLS_CLIENTCAS_0=/certs/ca.crt registry:3 >/dev/null; sleep 2; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' mtls0; docker logs mtls0 2>&1 | tail -1 | grep -o 'level=.*msg="[^"]*"'
+$ docker run -d --name mtls0 -v /home/learner/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_HTTP_TLS_CLIENTCAS_0=/certs/ca.crt registry:3 >/dev/null; sleep 2; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' mtls0; docker logs mtls0 2>&1 | tail -1 | grep -o 'level=.*msg="[^"]*"'
 exited 1
 level=fatal msg="open : no such file or directory"
 ```
@@ -290,7 +290,7 @@ The registry **exited with 1**: `open : no such file or directory`, an empty pat
 For a list of plain strings there is no rest of the path: `path[1:]` is empty, and nothing in `overwriteFields` handles a string with an empty path, so the new element stays `""`. A whole list as a YAML value works, because the parser unmarshals the value into the field:
 
 ```console runnable
-$ docker rm -f secure >/dev/null; docker run -d --name secure -p 5443:5000 -v /root/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e 'REGISTRY_HTTP_TLS_CLIENTCAS=[/certs/ca.crt]' -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; curl -sS --cacert ca.crt https://node1:5443/v2/; echo "exit $?"; curl -s --cacert ca.crt --cert client.cert --key client.key https://node1:5443/v2/; echo
+$ docker rm -f secure >/dev/null; docker run -d --name secure -p 5443:5000 -v /home/learner/lab/reg/tls:/certs:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e 'REGISTRY_HTTP_TLS_CLIENTCAS=[/certs/ca.crt]' -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; curl -sS --cacert ca.crt https://node1:5443/v2/; echo "exit $?"; curl -s --cacert ca.crt --cert client.cert --key client.key https://node1:5443/v2/; echo
 curl: (55) OpenSSL SSL_read: OpenSSL/3.5.8: error:0A00045C:SSL routines::tlsv13 alert certificate required, errno 0
 exit 55
 {}
@@ -299,14 +299,14 @@ exit 55
 `'REGISTRY_HTTP_TLS_CLIENTCAS=[/certs/ca.crt]'` started the registry. `curl` without a certificate gets **`tlsv13 alert certificate required`** (exit 55); with `--cert client.cert --key client.key` it gets `{}`. The daemon needs the pair too:
 
 ```console runnable
-$ mv /etc/docker/certs.d/node1:5443/ca.cert /etc/docker/certs.d/node1:5443/ca.crt; docker push -q node1:5443/team/base:1
+$ sudo mv /etc/docker/certs.d/node1:5443/ca.cert /etc/docker/certs.d/node1:5443/ca.crt; docker push -q node1:5443/team/base:1
 failed to do request: Head "https://node1:5443/v2/team/base/blobs/sha256:55d2dadd4bbc7132e31b89f47d8f7cc517cac013563328b707c933d42c4a2c07": remote error: tls: certificate required
 ```
 
 **`remote error: tls: certificate required`**. Put the client pair in the registry's `certs.d` directory, as `client.cert` and `client.key`:
 
 ```console runnable
-$ cp client.cert client.key /etc/docker/certs.d/node1:5443/; ls /etc/docker/certs.d/node1:5443; docker push -q node1:5443/team/base:1
+$ sudo cp client.cert client.key /etc/docker/certs.d/node1:5443/; ls /etc/docker/certs.d/node1:5443; docker push -q node1:5443/team/base:1
 ca.crt
 client.cert
 client.key
@@ -373,7 +373,7 @@ ci:$2y$05$HbHTpBGF9MOVYNyIXUXN3uLbp5gon6IS3IY7JONgNp0GixwT77ogu
 Three more variables name the method, the **realm** the client is told about, and the file. Mount the directory, read-only:
 
 ```console runnable
-$ docker run -d --name secure --restart unless-stopped -p 5443:5000 -v /root/lab/reg/tls:/certs:ro -v /root/lab/reg/auth:/auth:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; curl -si --cacert tls/ca.crt https://node1:5443/v2/ | tr -d '\r'; echo
+$ docker run -d --name secure --restart unless-stopped -p 5443:5000 -v /home/learner/lab/reg/tls:/certs:ro -v /home/learner/lab/reg/auth:/auth:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null; sleep 2; curl -si --cacert tls/ca.crt https://node1:5443/v2/ | tr -d '\r'; echo
 HTTP/2 401
 content-type: application/json
 docker-distribution-api-version: registry/2.0
@@ -461,7 +461,7 @@ The right one:
 ```console runnable
 $ echo ship-it-19 | docker login node1:5443 -u ci --password-stdin
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
@@ -566,7 +566,7 @@ htpasswd knows who you are, not what you may do:
 ```console runnable
 $ echo read-only-19 | docker login node1:5443 -u reader --password-stdin >/dev/null; docker tag busybox node1:5443/reader/was-here:1; docker push -q node1:5443/reader/was-here:1 >/dev/null && echo pushed; curl -s --cacert tls/ca.crt -u reader:read-only-19 https://node1:5443/v2/_catalog; echo
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
@@ -611,7 +611,7 @@ $ htpasswd -Bbn ci ship-it-19 > auth/htpasswd; curl -s -w ' %{http_code}\n' --ca
 A **missing** file is different: "the file will be created and provisioned with a default user and automatically generated password" (from the docs):
 
 ```console runnable
-$ mkdir prov; docker run -d --name prov -v /root/lab/reg/prov:/auth -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null; sleep 2; docker logs prov 2>&1 | grep 'htpasswd is missing' | sed 's/password=[^ ]*/password=<random>/' | grep -o 'level=.*user=docker'; cut -c1-11 prov/htpasswd; echo
+$ mkdir prov; docker run -d --name prov -v /home/learner/lab/reg/prov:/auth -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null; sleep 2; docker logs prov 2>&1 | grep 'htpasswd is missing' | sed 's/password=[^ ]*/password=<random>/' | grep -o 'level=.*user=docker'; cut -c1-11 prov/htpasswd; echo
 level=warning msg="htpasswd is missing, provisioning with default user" environment=development go.version=go1.26.8 instance.id=01a10a33-84cd-702c-a771-c25efd463489 password=<random> service=registry user=docker
 docker:$2a$
 ```
@@ -633,7 +633,7 @@ explain: "htpasswd authenticates; it does not authorize."
 
 ```quiz
 id: htpasswd-reload
-question: "You run `htpasswd -Bb /root/lab/reg/auth/htpasswd grace pw-19` while the registry runs, with the directory mounted. When can grace log in?"
+question: "You run `htpasswd -Bb ~/lab/reg/auth/htpasswd grace pw-19` while the registry runs, with the directory mounted. When can grace log in?"
 options:
   - text: "At once: the registry rereads the file when its modification time changes"
     correct: true
@@ -663,8 +663,8 @@ $ cat /usr/local/bin/docker-credential-lab
 #!/usr/bin/env python3
 # docker-credential-lab: keeps logins in a JSON file, and logs every call
 import json, os, sys
-STORE = '/root/lab/reg/creds.json'
-LOG = '/root/lab/reg/helper.log'
+STORE = '/home/learner/lab/reg/creds.json'
+LOG = '/home/learner/lab/reg/helper.log'
 action = sys.argv[1] if len(sys.argv) > 1 else ''
 data = sys.stdin.read().strip() if action in ('store', 'get', 'erase') else ''
 with open(LOG, 'a') as f:
@@ -857,14 +857,14 @@ So the CLI looks for the program **`pass`**, and then needs **`docker-credential
 ```console runnable
 $ docker logout node1:5443 >/dev/null; rm ~/.docker/config.json; command -v pass docker-credential-pass docker-credential-secretservice; echo ship-it-19 | docker login node1:5443 -u ci --password-stdin 2>&1 | head -2; jq -c . ~/.docker/config.json; docker logout node1:5443 >/dev/null; rm ~/.docker/config.json
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 {"auths":{"node1:5443":{"auth":"Y2k6c2hpcC1pdC0xOQ=="}}}
 ```
 
 `command -v` printed nothing, and the login wrote `auth` into `config.json`. Install `pass` and the helper from the `docker-credential-helpers` releases ("You can download the helpers from the `docker-credential-helpers` releases page", from the docs):
 
 ```console runnable
-$ apk add -q --no-cache pass; A=$(docker version -f '{{.Server.Arch}}'); curl -fsSL -o /usr/local/bin/docker-credential-pass https://github.com/docker/docker-credential-helpers/releases/download/v0.9.9/docker-credential-pass-v0.9.9.linux-$A; chmod +x /usr/local/bin/docker-credential-pass; docker-credential-pass version; command -v pass
+$ sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pass >/dev/null 2>&1; A=$(docker version -f '{{.Server.Arch}}'); sudo curl -fsSL -o /usr/local/bin/docker-credential-pass https://github.com/docker/docker-credential-helpers/releases/download/v0.9.9/docker-credential-pass-v0.9.9.linux-$A; sudo chmod +x /usr/local/bin/docker-credential-pass; docker-credential-pass version; command -v pass
 docker-credential-pass (github.com/docker/docker-credential-helpers) v0.9.9
 /usr/bin/pass
 ```
@@ -873,11 +873,12 @@ docker-credential-pass (github.com/docker/docker-credential-helpers) v0.9.9
 
 ```console runnable
 $ gpg --batch --passphrase '' --quick-gen-key lab-user default default never 2>&1; pass init lab-user
-gpg: directory '/root/.gnupg' created
-gpg: /root/.gnupg/trustdb.gpg: trustdb created
-gpg: directory '/root/.gnupg/openpgp-revocs.d' created
-gpg: revocation certificate stored as '/root/.gnupg/openpgp-revocs.d/255F252091E4BC0265BB361A53D833010FA83F98.rev'
-created directory: '/root/.password-store/'
+gpg: directory '/home/learner/.gnupg' created
+gpg: keybox '/home/learner/.gnupg/pubring.kbx' created
+gpg: /home/learner/.gnupg/trustdb.gpg: trustdb created
+gpg: directory '/home/learner/.gnupg/openpgp-revocs.d' created
+gpg: revocation certificate stored as '/home/learner/.gnupg/openpgp-revocs.d/81C9B8F8DA8270FA49135CE33099A07F0C033162.rev'
+mkdir: created directory '/home/learner/.password-store/'
 Password store initialized for lab-user
 ```
 
@@ -909,7 +910,7 @@ Where the secret went:
 
 ```console runnable
 $ find ~/.password-store -name '*.gpg'; echo bm9kZTE6NTQ0Mw== | base64 -d; echo
-/root/.password-store/docker-credential-helpers/bm9kZTE6NTQ0Mw==/ci.gpg
+/home/learner/.password-store/docker-credential-helpers/bm9kZTE6NTQ0Mw==/ci.gpg
 node1:5443
 ```
 
@@ -921,7 +922,7 @@ ship-it-19
 {"node1:5443":"ci"}
 ```
 
-`pass show` decrypts it with the GPG key, and `docker-credential-pass list` answers like any helper. The password is encrypted on disk, but anyone who can use the GPG key, here root with no passphrase, can read it. Pushes work as before:
+`pass show` decrypts it with the GPG key, and `docker-credential-pass list` answers like any helper. The password is encrypted on disk, but anyone who can use the GPG key, here the learner's with no passphrase, can read it. Pushes work as before:
 
 ```console runnable
 $ docker push -q node1:5443/team/base:1
@@ -1031,35 +1032,35 @@ explain: "DetectDefaultStore picks pass when both `pass` and `docker-credential-
 id: secure-registry
 title: TLS and a password
 goal: |
-  The lab CA is in `/root/lab/reg/tls`: `ca.crt` and `ca.key`. Issue the registry a key and certificate for the name **node1**, signed by it, in the same directory. Create the password file `/root/lab/reg/auth/htpasswd` with the user **ci** and the password **ship-it-19**. Then run **secure** from `registry:3` on port **5443** of the node, with TLS and htpasswd, mounting the two directories.
+  The lab CA is in `~/lab/reg/tls`: `ca.crt` and `ca.key`. Issue the registry a key and certificate for the name **node1**, signed by it, in the same directory. Create the password file `~/lab/reg/auth/htpasswd` with the user **ci** and the password **ship-it-19**. Then run **secure** from `registry:3` on port **5443** of the node, with TLS and htpasswd, mounting the two directories.
 hints:
   - "The certificate needs `subjectAltName=DNS:node1`, given to `openssl x509 -req` in an `-extfile`."
   - "`htpasswd -Bbn ci ship-it-19`: registry:3 accepts bcrypt only."
   - "`REGISTRY_HTTP_TLS_CERTIFICATE`, `REGISTRY_HTTP_TLS_KEY`, `REGISTRY_AUTH=htpasswd`, `REGISTRY_AUTH_HTPASSWD_REALM` and `REGISTRY_AUTH_HTPASSWD_PATH`."
 setup: |
   docker rm -f secure >/dev/null 2>&1
-  rm -rf /root/lab/reg/tls /root/lab/reg/auth
-  mkdir -p /root/lab/reg/tls && cd /root/lab/reg/tls
+  rm -rf /home/learner/lab/reg/tls /home/learner/lab/reg/auth
+  mkdir -p /home/learner/lab/reg/tls && cd /home/learner/lab/reg/tls
   openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout ca.key -out ca.crt -subj '/CN=Lab Registry CA' 2>/dev/null
 checks:
   - name: secure answers over TLS that the lab CA verifies, to ci
-    run: curl -s --max-time 3 --cacert /root/lab/reg/tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/
+    run: curl -s --max-time 3 --cacert /home/learner/lab/reg/tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/
     expect: "{}"
     within: 8
   - name: It refuses requests without a password
-    run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 --cacert /root/lab/reg/tls/ca.crt https://node1:5443/v2/
+    run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 --cacert /home/learner/lab/reg/tls/ca.crt https://node1:5443/v2/
     expect: "401"
   - name: It refuses a wrong password
-    run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 --cacert /root/lab/reg/tls/ca.crt -u ci:wrong https://node1:5443/v2/
+    run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 --cacert /home/learner/lab/reg/tls/ca.crt -u ci:wrong https://node1:5443/v2/
     expect: "401"
 solution: |
-  cd /root/lab/reg/tls
+  cd /home/learner/lab/reg/tls
   openssl req -newkey rsa:2048 -nodes -keyout registry.key -out registry.csr -subj '/CN=node1'
   printf 'subjectAltName=DNS:node1,DNS:localhost\n' > san.ext
   openssl x509 -req -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out registry.crt -extfile san.ext
-  mkdir -p /root/lab/reg/auth
-  htpasswd -Bbn ci ship-it-19 > /root/lab/reg/auth/htpasswd
-  docker run -d --name secure --restart unless-stopped -p 5443:5000 -v /root/lab/reg/tls:/certs:ro -v /root/lab/reg/auth:/auth:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3
+  mkdir -p /home/learner/lab/reg/auth
+  htpasswd -Bbn ci ship-it-19 > /home/learner/lab/reg/auth/htpasswd
+  docker run -d --name secure --restart unless-stopped -p 5443:5000 -v /home/learner/lab/reg/tls:/certs:ro -v /home/learner/lab/reg/auth:/auth:ro -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3
 ```
 
 ```task
@@ -1067,21 +1068,21 @@ id: push-from-node2
 title: Push from node2
 node: 2
 goal: |
-  On **node2**, the image `node1:5443/team/base:1` is tagged. Push it to **secure** on node1, which uses a certificate from the lab CA (`/root/lab/reg/tls/ca.crt` on node1) and accepts **ci** with the password **ship-it-19**. Make node2's daemon trust the CA for that registry only, without `insecure-registries`.
+  On **node2**, the image `node1:5443/team/base:1` is tagged. Push it to **secure** on node1, which uses a certificate from the lab CA (`~/lab/reg/tls/ca.crt` on node1) and accepts **ci** with the password **ship-it-19**. Make node2's daemon trust the CA for that registry only, without `insecure-registries`.
 hints:
-  - "`/etc/docker/certs.d/node1:5443/ca.crt`, copied with `scp node1:…`."
+  - "`/etc/docker/certs.d/node1:5443/ca.crt`, copied with `scp node1:…` and put there with `sudo`: `/etc/docker` is root's."
   - "`docker login node1:5443 -u ci --password-stdin`."
 setup: |
   ssh node1 sh -s <<'EOF'
   @include shared/secure.sh
   EOF
-  rm -rf /etc/docker/certs.d/node1:5443
+  sudo rm -rf /etc/docker/certs.d/node1:5443
   docker logout node1:5443 >/dev/null 2>&1
   docker pull -q alpine:3.22 >/dev/null
   docker tag alpine:3.22 node1:5443/team/base:1
 checks:
   - name: node2's daemon trusts the lab CA for node1:5443
-    run: ssh node1 cat /root/lab/reg/tls/ca.crt | cmp -s - /etc/docker/certs.d/node1:5443/ca.crt && echo trusted
+    run: ssh node1 cat /home/learner/lab/reg/tls/ca.crt | cmp -s - /etc/docker/certs.d/node1:5443/ca.crt && echo trusted
     expect: trusted
   - name: node1:5443 is not an insecure registry
     run: jq -r '."insecure-registries" // [] | map(select(. == "node1:5443")) | length' /etc/docker/daemon.json
@@ -1093,8 +1094,8 @@ checks:
     run: curl -s --max-time 3 --cacert /etc/docker/certs.d/node1:5443/ca.crt -u ci:ship-it-19 https://node1:5443/v2/team/base/tags/list
     expect: '{"name":"team/base","tags":["1"]}'
 solution: |
-  mkdir -p /etc/docker/certs.d/node1:5443
-  scp node1:/root/lab/reg/tls/ca.crt /etc/docker/certs.d/node1:5443/ca.crt
+  sudo mkdir -p /etc/docker/certs.d/node1:5443
+  scp node1:/home/learner/lab/reg/tls/ca.crt /tmp/ca.crt && sudo cp /tmp/ca.crt /etc/docker/certs.d/node1:5443/ca.crt
   echo ship-it-19 | docker login node1:5443 -u ci --password-stdin
   docker push node1:5443/team/base:1
 ```
@@ -1109,40 +1110,40 @@ hints:
   - "The registry notices the changed file by itself."
 setup: |
   @include shared/secure.sh
-  htpasswd -D /root/lab/reg/auth/htpasswd reader >/dev/null 2>&1
-  docker inspect -f '{{.Id}} {{.State.StartedAt}}' secure > /root/lab/reg/.secure-started
+  htpasswd -D /home/learner/lab/reg/auth/htpasswd reader >/dev/null 2>&1
+  docker inspect -f '{{.Id}} {{.State.StartedAt}}' secure > /home/learner/lab/reg/.secure-started
 checks:
   - name: reader logs in with read-only-19
-    run: curl -s --max-time 3 --cacert /root/lab/reg/tls/ca.crt -u reader:read-only-19 https://node1:5443/v2/
+    run: curl -s --max-time 3 --cacert /home/learner/lab/reg/tls/ca.crt -u reader:read-only-19 https://node1:5443/v2/
     expect: "{}"
     within: 4
   - name: ci still logs in
-    run: curl -s --max-time 3 --cacert /root/lab/reg/tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/
+    run: curl -s --max-time 3 --cacert /home/learner/lab/reg/tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/
     expect: "{}"
   - name: secure was neither restarted nor recreated
-    run: '[ "$(docker inspect -f "{{.Id}} {{.State.StartedAt}}" secure)" = "$(cat /root/lab/reg/.secure-started)" ] && echo same'
+    run: '[ "$(docker inspect -f "{{.Id}} {{.State.StartedAt}}" secure)" = "$(cat /home/learner/lab/reg/.secure-started)" ] && echo same'
     expect: same
 solution: |
-  htpasswd -Bb /root/lab/reg/auth/htpasswd reader read-only-19
+  htpasswd -Bb /home/learner/lab/reg/auth/htpasswd reader read-only-19
 ```
 
 ```task
 id: no-plain-password
 title: A login that stays out of config.json
 goal: |
-  **secure** runs on this node at `node1:5443`, and the daemon already trusts its CA. The helper `docker-credential-lab` is installed: it keeps logins in `/root/lab/reg/creds.json`. Configure the CLI to use it **for node1:5443 only**, log in as **ci** with the password **ship-it-19**, and push `node1:5443/team/base:1`, which is tagged. `~/.docker/config.json` must not contain the password in any form.
+  **secure** runs on this node at `node1:5443`, and the daemon already trusts its CA. The helper `docker-credential-lab` is installed: it keeps logins in `~/lab/reg/creds.json`. Configure the CLI to use it **for node1:5443 only**, log in as **ci** with the password **ship-it-19**, and push `node1:5443/team/base:1`, which is tagged. `~/.docker/config.json` must not contain the password in any form.
 hints:
   - "`credHelpers` maps one registry to a helper: `{\"credHelpers\": {\"node1:5443\": \"lab\"}}`."
   - "Log in after writing config.json, so the login goes to the helper."
 setup: |
   @include shared/secure.sh
-  mkdir -p /etc/docker/certs.d/node1:5443
-  cp /root/lab/reg/tls/ca.crt /etc/docker/certs.d/node1:5443/ca.crt
-  cat > /usr/local/bin/docker-credential-lab <<'EOF'
+  sudo mkdir -p /etc/docker/certs.d/node1:5443
+  sudo cp /home/learner/lab/reg/tls/ca.crt /etc/docker/certs.d/node1:5443/ca.crt
+  sudo tee /usr/local/bin/docker-credential-lab >/dev/null <<'EOF'
   @include shared/docker-credential-lab
   EOF
-  chmod +x /usr/local/bin/docker-credential-lab
-  rm -f /root/lab/reg/creds.json /root/lab/reg/helper.log
+  sudo chmod +x /usr/local/bin/docker-credential-lab
+  rm -f /home/learner/lab/reg/creds.json /home/learner/lab/reg/helper.log
   docker logout node1:5443 >/dev/null 2>&1
   mkdir -p ~/.docker && rm -f ~/.docker/config.json
   docker pull -q busybox >/dev/null
@@ -1155,10 +1156,10 @@ checks:
     run: jq '[.. | objects | select(has("auth"))] | length' ~/.docker/config.json
     expect: "0"
   - name: The helper holds ci's login for node1:5443
-    run: jq -r '.["node1:5443"].Username' /root/lab/reg/creds.json
+    run: jq -r '.["node1:5443"].Username' /home/learner/lab/reg/creds.json
     expect: ci
   - name: secure has team/base:1
-    run: curl -s --max-time 3 --cacert /root/lab/reg/tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/team/base/tags/list
+    run: curl -s --max-time 3 --cacert /home/learner/lab/reg/tls/ca.crt -u ci:ship-it-19 https://node1:5443/v2/team/base/tags/list
     expect: '{"name":"team/base","tags":["1"]}'
 solution: |
   echo '{"credHelpers": {"node1:5443": "lab"}}' > ~/.docker/config.json

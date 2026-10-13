@@ -48,7 +48,7 @@ The client's half of `docker info` lists the plugins it found. It's worked out b
 
 ```console runnable
 $ docker info | sed -n '1,/^Server:/p'
-Client:
+Client: Docker Engine - Community
  Version:    29.8.1
  Context:    default
  Debug Mode: false
@@ -58,10 +58,10 @@ Client:
     Path:     /usr/local/libexec/docker/cli-plugins/docker-agent
   buildx: Docker Buildx (Docker Inc.)
     Version:  v0.37.1
-    Path:     /usr/local/libexec/docker/cli-plugins/docker-buildx
+    Path:     /usr/libexec/docker/cli-plugins/docker-buildx
   compose: Docker Compose (Docker Inc.)
     Version:  v5.5.1
-    Path:     /usr/local/libexec/docker/cli-plugins/docker-compose
+    Path:     /usr/libexec/docker/cli-plugins/docker-compose
   mcp: Docker MCP Plugin (Docker Inc.)
     Version:  v0.44.1
     Path:     /usr/local/libexec/docker/cli-plugins/docker-mcp
@@ -72,6 +72,7 @@ Client:
 Server:
 ```
 
+- `Docker Engine - Community` names the package the client came from, Docker's own `docker-ce-cli`.
 - **Version**, **Context** and **Debug Mode** describe the client: version 29.8.1, the context it will use, and whether `-D` is on.
 - **Plugins** has up to three lines per plugin. The first is `name: short description (vendor)`, then its version (left out when the plugin gives none) and the file that runs. Your nodes have five: `agent`, `buildx`, `compose`, `mcp` and `model`, all from Docker Inc.
 - The last line is where the server's half starts, which `sed` cut off.
@@ -97,32 +98,35 @@ The client prints this with `prettyPrintClientInfo` (from the source). A plugin 
 	}
 ```
 
-The five files are in one folder:
+The five files are in two folders. `buildx` and `compose` came with Docker's own packages, `docker-buildx-plugin` and `docker-compose-plugin`, which put them in `/usr/libexec`; the other three were installed on their own, into `/usr/local/libexec`:
 
 ```console runnable
-$ ls -l /usr/local/libexec/docker/cli-plugins
-total 291936
--rwxr-xr-x    1 root     root     137472392 Sep 29 14:50 docker-agent
--rwxr-xr-x    1 root     root      61407394 Sep 17 21:14 docker-buildx
--rwxr-xr-x    1 root     root      30241338 Sep 17 21:14 docker-compose
--rwxr-xr-x    1 root     root      43909304 Sep 23 16:45 docker-mcp
--rwxr-xr-x    1 root     root      25886904 Sep 29 14:42 docker-model
+$ ls -l /usr/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
+/usr/libexec/docker/cli-plugins:
+total 96580
+-rwxr-xr-x 1 root root 68646151 Sep 11 15:42 docker-buildx
+-rwxr-xr-x 1 root root 30241338 Sep  3 16:02 docker-compose
+
+/usr/local/libexec/docker/cli-plugins:
+total 202424
+-rwxr-xr-x 1 root root 137472392 Oct 13 07:15 docker-agent
+-rwxr-xr-x 1 root root  43909304 Sep 23 16:45 docker-mcp
+-rwxr-xr-x 1 root root  25886904 Oct 13 07:14 docker-model
 ```
 
-They're ordinary executables owned by root, from 25 MB (`docker-model`) to 137 MB (`docker-agent`). The client searches three more system folders and your own `~/.docker/cli-plugins`; on a fresh node none of them exist:
+They're ordinary executables owned by root, from 25 MB (`docker-model`) to 137 MB (`docker-agent`). The client searches two more system folders and your own `~/.docker/cli-plugins`; on a fresh node none of them exist:
 
 ```console runnable
-$ ls -d /usr/local/lib/docker/cli-plugins /usr/lib/docker/cli-plugins /usr/libexec/docker/cli-plugins ~/.docker/cli-plugins
-ls: /usr/local/lib/docker/cli-plugins: No such file or directory
-ls: /usr/lib/docker/cli-plugins: No such file or directory
-ls: /usr/libexec/docker/cli-plugins: No such file or directory
-ls: /root/.docker/cli-plugins: No such file or directory
+$ ls -d /usr/local/lib/docker/cli-plugins /usr/lib/docker/cli-plugins ~/.docker/cli-plugins
+ls: cannot access '/usr/local/lib/docker/cli-plugins': No such file or directory
+ls: cannot access '/usr/lib/docker/cli-plugins': No such file or directory
+ls: cannot access '/home/learner/.docker/cli-plugins': No such file or directory
 ```
 
 A missing folder isn't an error: the client skips folders it can't read. `docker-compose` is a compiled program, not a script. `od -c` shows its first four bytes, the ELF signature every Linux executable starts with (byte 0x7f, octal `177`, then `E`, `L`, `F`):
 
 ```console runnable
-$ head -c 4 /usr/local/libexec/docker/cli-plugins/docker-compose | od -c | head -n 1
+$ head -c 4 /usr/libexec/docker/cli-plugins/docker-compose | od -c | head -n 1
 0000000 177   E   L   F
 ```
 
@@ -154,10 +158,10 @@ Swarm Commands:
 Most plugins also work as programs of their own. Compose and buildx print the same thing either way:
 
 ```console runnable
-$ docker compose version; /usr/local/libexec/docker/cli-plugins/docker-compose version
+$ docker compose version; /usr/libexec/docker/cli-plugins/docker-compose version
 Docker Compose version v5.5.1
 Docker Compose version v5.5.1
-$ docker buildx version; /usr/local/libexec/docker/cli-plugins/docker-buildx version
+$ docker buildx version; /usr/libexec/docker/cli-plugins/docker-buildx version
 github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
 github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
 ```
@@ -179,14 +183,14 @@ Before printing that, the client looked for a file `docker-nosuch` in every plug
 Before the client lists or runs a plugin, it runs it once with a single argument, `docker-cli-plugin-metadata`, and reads the JSON the plugin prints on stdout. You can make the same call yourself:
 
 ```console runnable
-$ /usr/local/libexec/docker/cli-plugins/docker-compose docker-cli-plugin-metadata
+$ /usr/libexec/docker/cli-plugins/docker-compose docker-cli-plugin-metadata
 {
      "SchemaVersion": "0.1.0",
      "Vendor": "Docker Inc.",
      "Version": "v5.5.1",
      "ShortDescription": "Docker Compose"
 }
-$ /usr/local/libexec/docker/cli-plugins/docker-buildx docker-cli-plugin-metadata
+$ /usr/libexec/docker/cli-plugins/docker-buildx docker-cli-plugin-metadata
 {
      "SchemaVersion": "0.1.0",
      "Vendor": "Docker Inc.",
@@ -270,7 +274,7 @@ $ docker info -f '{{json .ClientInfo.Plugins}}' | jq '.[1]'
   "Version": "v0.37.1",
   "ShortDescription": "Docker Buildx",
   "Name": "buildx",
-  "Path": "/usr/local/libexec/docker/cli-plugins/docker-buildx"
+  "Path": "/usr/libexec/docker/cli-plugins/docker-buildx"
 }
 ```
 
@@ -297,8 +301,8 @@ A template can list every plugin, one per line. The last `{{println}}` and the n
 ```console runnable
 $ docker info -f '{{range .ClientInfo.Plugins}}{{.Name}} {{.Version}} {{.Path}}{{println}}{{end}}'
 agent v1.145.0 /usr/local/libexec/docker/cli-plugins/docker-agent
-buildx v0.37.1 /usr/local/libexec/docker/cli-plugins/docker-buildx
-compose v5.5.1 /usr/local/libexec/docker/cli-plugins/docker-compose
+buildx v0.37.1 /usr/libexec/docker/cli-plugins/docker-buildx
+compose v5.5.1 /usr/libexec/docker/cli-plugins/docker-compose
 mcp v0.44.1 /usr/local/libexec/docker/cli-plugins/docker-mcp
 model v1.2.6 /usr/local/libexec/docker/cli-plugins/docker-model
 ```
@@ -337,19 +341,19 @@ Written with a redirect, the file isn't executable yet:
 ```console runnable
 $ ls -l ~/.docker/cli-plugins
 total 4
--rw-r--r--    1 root     root           231 Sep 30 19:14 docker-hello
+-rw-r--r-- 1 learner learner 231 Sep 30 19:14 docker-hello
 $ docker hello; echo rc=$?
 docker: unknown command: docker hello
 
 Run 'docker --help' for more information
 rc=1
 $ docker info 2>&1 | grep -E 'hello|WARNING: Plugin'
-WARNING: Plugin "/root/.docker/cli-plugins/docker-hello" is not valid: failed to fetch metadata: fork/exec /root/.docker/cli-plugins/docker-hello: permission denied
+WARNING: Plugin "/home/learner/.docker/cli-plugins/docker-hello" is not valid: failed to fetch metadata: fork/exec /home/learner/.docker/cli-plugins/docker-hello: permission denied
 $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{json .}}{{end}}{{end}}' | jq
 {
   "Name": "hello",
-  "Path": "/root/.docker/cli-plugins/docker-hello",
-  "Err": "failed to fetch metadata: fork/exec /root/.docker/cli-plugins/docker-hello: permission denied"
+  "Path": "/home/learner/.docker/cli-plugins/docker-hello",
+  "Err": "failed to fetch metadata: fork/exec /home/learner/.docker/cli-plugins/docker-hello: permission denied"
 }
 ```
 
@@ -365,7 +369,7 @@ args: hello world
 $ docker info | sed -n '/^  hello/,/Path/p'
   hello: Say hello (Switchyard)
     Version:  1.0.0
-    Path:     /root/.docker/cli-plugins/docker-hello
+    Path:     /home/learner/.docker/cli-plugins/docker-hello
 $ docker --help | grep -E '^  (hello|image|compose)'
   images      List images
   compose*    Docker Compose
@@ -443,18 +447,14 @@ env | grep -E '^(DOCKER|OTEL)' | sort
 echo "parent: $(tr '\0' ' ' < /proc/$PPID/cmdline)"
 grep -o '@docker_cli_[0-9a-f]*' /proc/net/unix | sort | uniq -c
 $ docker env
-DOCKER_BUILDX_VERSION=0.37.1
 DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker
 DOCKER_CLI_PLUGIN_SOCKET=@docker_cli_eb23bc581b79ce346b73f945edd89ffa
-DOCKER_COMPOSE_VERSION=5.5.1
-DOCKER_TLS_CERTDIR=/certs
-DOCKER_VERSION=29.8.1
 OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker%20env
 parent: docker env
       1 @docker_cli_eb23bc581b79ce346b73f945edd89ffa
 ```
 
-- `DOCKER_BUILDX_VERSION`, `DOCKER_COMPOSE_VERSION`, `DOCKER_TLS_CERTDIR` and `DOCKER_VERSION` are in the node's own environment; the plugin inherits everything the client has.
+- The plugin inherits everything the client has. The node's own environment has no `DOCKER` or `OTEL` variables, so every line here came from the client.
 - `DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker` is the name the client was started with. Its purpose, from the source: "Assuming $PATH and $CWD remain unchanged this should allow the plugin to re-execute the original CLI."
 - `DOCKER_CLI_PLUGIN_SOCKET=@docker_cli_…` is a socket the client listens on while the plugin runs. The `@` means an *abstract* Unix socket, one with a name but no file. `/proc/net/unix` lists one socket with that name: the client's listener. The section on signals shows what it's for.
 - `OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker%20env` is an OpenTelemetry attribute naming the command, `docker env`, with the space written `%20`. Plugins that send telemetry label their data with it.
@@ -464,12 +464,8 @@ The socket gets a new random name each time:
 
 ```console runnable
 $ docker env
-DOCKER_BUILDX_VERSION=0.37.1
 DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker
 DOCKER_CLI_PLUGIN_SOCKET=@docker_cli_130e812b3f8e2ac8d74d019d0175dcbb
-DOCKER_COMPOSE_VERSION=5.5.1
-DOCKER_TLS_CERTDIR=/certs
-DOCKER_VERSION=29.8.1
 OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker%20env
 parent: docker env
       1 @docker_cli_130e812b3f8e2ac8d74d019d0175dcbb
@@ -478,24 +474,16 @@ parent: docker env
 `DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND` is exactly the client's first word, so a full path stays a full path. Variables you set yourself pass through, and an `OTEL_RESOURCE_ATTRIBUTES` of your own gets the client's attribute added after a comma:
 
 ```console runnable
-$ /usr/local/bin/docker --context default env
-DOCKER_BUILDX_VERSION=0.37.1
-DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=/usr/local/bin/docker
+$ /usr/bin/docker --context default env
+DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=/usr/bin/docker
 DOCKER_CLI_PLUGIN_SOCKET=@docker_cli_45dbae997409fdc722428056fd1395cf
-DOCKER_COMPOSE_VERSION=5.5.1
-DOCKER_TLS_CERTDIR=/certs
-DOCKER_VERSION=29.8.1
 OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker%20env
-parent: /usr/local/bin/docker --context default env
+parent: /usr/bin/docker --context default env
       1 @docker_cli_45dbae997409fdc722428056fd1395cf
 $ DOCKER_CONTEXT=node2 OTEL_RESOURCE_ATTRIBUTES=team=platform docker env
-DOCKER_BUILDX_VERSION=0.37.1
 DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker
 DOCKER_CLI_PLUGIN_SOCKET=@docker_cli_e997957e992a7d7afb61cc1011f7865c
-DOCKER_COMPOSE_VERSION=5.5.1
 DOCKER_CONTEXT=node2
-DOCKER_TLS_CERTDIR=/certs
-DOCKER_VERSION=29.8.1
 OTEL_RESOURCE_ATTRIBUTES=team=platform,docker.cli.cobra.command_path=docker%20env
 parent: docker env
       1 @docker_cli_e997957e992a7d7afb61cc1011f7865c
@@ -616,10 +604,10 @@ explain: "The plugin gets os.Args[1:], so docker's global options arrive before 
 A shell plugin that calls `docker` itself starts a new client. That client knows only its own arguments and environment:
 
 ```console runnable
-$ docker context create node2 --docker host=ssh://root@node2 >/dev/null; docker context ls --format '{{.Name}} {{.DockerEndpoint}}'
+$ docker context create node2 --docker host=ssh://node2 >/dev/null; docker context ls --format '{{.Name}} {{.DockerEndpoint}}'
 Successfully created context "node2"
 default unix:///var/run/docker.sock
-node2 ssh://root@node2
+node2 ssh://node2
 $ cat ~/.docker/cli-plugins/docker-hello
 #!/bin/sh
 # docker-hello: which engine does it reach?
@@ -638,8 +626,8 @@ engine: node1
 $ DOCKER_CONTEXT=node2 docker hello
 args: hello
 engine: node2
-$ docker -H ssh://root@node2 hello
-args: -H ssh://root@node2 hello
+$ docker -H ssh://node2 hello
+args: -H ssh://node2 hello
 engine: node1
 $ docker context use node2 >/dev/null; docker hello; docker context use default >/dev/null
 Current context is now "node2"
@@ -649,7 +637,7 @@ Current context is now "default"
 ```
 
 - `docker --context node2 hello` reached node1. `--context node2` arrived as the plugin's first two arguments, and the inner `docker info` never saw them.
-- `-H ssh://root@node2` fails the same way.
+- `-H ssh://node2` fails the same way.
 - `DOCKER_CONTEXT=node2` works, because the inner client inherits the variable.
 - `docker context use node2` works, because it writes the current context into `~/.docker/config.json`, which the inner client reads. `Current context is now …` went to stderr, so `>/dev/null` didn't hide it.
 
@@ -692,7 +680,7 @@ $ docker -l nosuch env; echo rc=$?
 Unable to parse logging level: nosuch
 rc=1
 $ docker --context nosuch env | head -n 1; echo rc=$?
-DOCKER_BUILDX_VERSION=0.37.1
+DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND=docker
 rc=0
 ```
 
@@ -796,19 +784,19 @@ func getPluginDirs(cfg *configfile.ConfigFile) []string {
 The comment says your config folder's `cli-plugins` comes first and `cliPluginsExtraDirs` second. The code appends `cliPluginsExtraDirs` first. The same comment sits above `defaultSystemPluginDirs`. Which one is right? Put three copies of a plugin in three places and ask:
 
 ```console runnable
-$ cat /root/lab/team/docker-hello
+$ cat /home/learner/lab/team/docker-hello
 #!/bin/sh
 if [ "$1" = docker-cli-plugin-metadata ]; then
   echo '{"SchemaVersion":"0.1.0","Vendor":"Switchyard","Version":"team","ShortDescription":"Say hello"}'
   exit 0
 fi
 echo "team copy: $*"
-$ ls /root/lab/team /root/.docker/cli-plugins /usr/local/lib/docker/cli-plugins
-/root/.docker/cli-plugins:
+$ ls /home/learner/lab/team /home/learner/.docker/cli-plugins /usr/local/lib/docker/cli-plugins
+/home/learner/.docker/cli-plugins:
 docker-env
 docker-hello
 
-/root/lab/team:
+/home/learner/lab/team:
 docker-hello
 
 /usr/local/lib/docker/cli-plugins:
@@ -817,10 +805,10 @@ $ docker hello
 user copy: hello
 ```
 
-Each copy prints where it came from. Without any setting, the copy in `~/.docker/cli-plugins` wins over the one in the system folder. Now add `/root/lab/team` to `cliPluginsExtraDirs`, the setting in `~/.docker/config.json` that lists extra folders:
+Each copy prints where it came from. Without any setting, the copy in `~/.docker/cli-plugins` wins over the one in the system folder. Now add `~/lab/team` to `cliPluginsExtraDirs`, the setting in `~/.docker/config.json` that lists extra folders:
 
 ```console runnable
-$ echo '{"cliPluginsExtraDirs": ["/root/lab/team"]}' > ~/.docker/config.json; docker hello
+$ echo '{"cliPluginsExtraDirs": ["/home/learner/lab/team"]}' > ~/.docker/config.json; docker hello
 team copy: hello
 $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{json .}}{{end}}{{end}}' | jq
 {
@@ -829,23 +817,23 @@ $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{json .}}
   "Version": "team",
   "ShortDescription": "Say hello",
   "Name": "hello",
-  "Path": "/root/lab/team/docker-hello",
+  "Path": "/home/learner/lab/team/docker-hello",
   "ShadowedPaths": [
-    "/root/.docker/cli-plugins/docker-hello",
+    "/home/learner/.docker/cli-plugins/docker-hello",
     "/usr/local/lib/docker/cli-plugins/docker-hello"
   ]
 }
 $ docker info | sed -n '/^  hello/,/Path/p'
   hello: Say hello (Switchyard)
     Version:  team
-    Path:     /root/lab/team/docker-hello
+    Path:     /home/learner/lab/team/docker-hello
 ```
 
 The code is right: the team's folder beat the user's own. `ShadowedPaths` lists the copies it hides, in search order. The plain `docker info` output doesn't mention them. Remove the setting, then the user's copy:
 
 ```console runnable
 $ rm ~/.docker/config.json; docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{.Path}} {{.ShadowedPaths}}{{end}}{{end}}'
-/root/.docker/cli-plugins/docker-hello [/usr/local/lib/docker/cli-plugins/docker-hello]
+/home/learner/.docker/cli-plugins/docker-hello [/usr/local/lib/docker/cli-plugins/docker-hello]
 $ rm ~/.docker/cli-plugins/docker-hello; docker hello
 system copy: hello
 ```
@@ -865,7 +853,7 @@ $ cat ~/.docker/cli-plugins/docker-compose
 #!/bin/sh
 # my wrapper around the system's compose
 [ "$1" = docker-cli-plugin-metadata ] || echo "wrapper: $*" >&2
-exec /usr/local/libexec/docker/cli-plugins/docker-compose "$@"
+exec /usr/libexec/docker/cli-plugins/docker-compose "$@"
 $ docker compose version
 wrapper: compose version
 Docker Compose version v5.5.1
@@ -876,9 +864,9 @@ $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "compose"}}{{json .
   "Version": "v5.5.1",
   "ShortDescription": "Docker Compose",
   "Name": "compose",
-  "Path": "/root/.docker/cli-plugins/docker-compose",
+  "Path": "/home/learner/.docker/cli-plugins/docker-compose",
   "ShadowedPaths": [
-    "/usr/local/libexec/docker/cli-plugins/docker-compose"
+    "/usr/libexec/docker/cli-plugins/docker-compose"
   ]
 }
 $ rm ~/.docker/cli-plugins/docker-compose
@@ -904,9 +892,9 @@ docker: unknown command: docker hello
 Run 'docker --help' for more information
 rc=1
 $ docker info 2>&1 | grep -E 'hello'
-WARNING: Plugin "/root/.docker/cli-plugins/docker-hello" is not valid: plugin metadata does not define a vendor
+WARNING: Plugin "/home/learner/.docker/cli-plugins/docker-hello" is not valid: plugin metadata does not define a vendor
 $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{json .}}{{end}}{{end}}' | jq -c
-{"SchemaVersion":"0.1.0","Version":"broken","Name":"hello","Path":"/root/.docker/cli-plugins/docker-hello","Err":"plugin metadata does not define a vendor","ShadowedPaths":["/usr/local/lib/docker/cli-plugins/docker-hello"]}
+{"SchemaVersion":"0.1.0","Version":"broken","Name":"hello","Path":"/home/learner/.docker/cli-plugins/docker-hello","Err":"plugin metadata does not define a vendor","ShadowedPaths":["/usr/local/lib/docker/cli-plugins/docker-hello"]}
 $ rm ~/.docker/cli-plugins/docker-hello; docker hello
 system copy: hello
 ```
@@ -943,46 +931,46 @@ The code's own comment asks the question you'd ask: "why are we not returning pl
 `DOCKER_CONFIG` and `--config` choose the client's config folder. The plugin folder is inside it, and so is the `config.json` that holds `cliPluginsExtraDirs`:
 
 ```console runnable
-$ echo '{"cliPluginsExtraDirs": ["/root/lab/team"]}' > ~/.docker/config.json; ls /root/alt /root/alt/cli-plugins
-/root/alt:
+$ echo '{"cliPluginsExtraDirs": ["/home/learner/lab/team"]}' > ~/.docker/config.json; ls /home/learner/alt /home/learner/alt/cli-plugins
+/home/learner/alt:
 cli-plugins
 
-/root/alt/cli-plugins:
+/home/learner/alt/cli-plugins:
 docker-hello
-$ docker hello; DOCKER_CONFIG=/root/alt docker hello; docker --config /root/alt hello
+$ docker hello; DOCKER_CONFIG=/home/learner/alt docker hello; docker --config /home/learner/alt hello
 team copy: hello
 alt copy: hello
-alt copy: --config /root/alt hello
-$ DOCKER_CONFIG=/root/alt docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{.Path}} {{.ShadowedPaths}}{{end}}{{end}}'
-/root/alt/cli-plugins/docker-hello [/usr/local/lib/docker/cli-plugins/docker-hello]
-$ DOCKER_CONFIG=/root/alt docker info -f '{{range .ClientInfo.Plugins}}{{.Name}} {{end}}'
+alt copy: --config /home/learner/alt hello
+$ DOCKER_CONFIG=/home/learner/alt docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{.Path}} {{.ShadowedPaths}}{{end}}{{end}}'
+/home/learner/alt/cli-plugins/docker-hello [/usr/local/lib/docker/cli-plugins/docker-hello]
+$ DOCKER_CONFIG=/home/learner/alt docker info -f '{{range .ClientInfo.Plugins}}{{.Name}} {{end}}'
 agent buildx compose hello mcp model
-$ rm -r /root/alt
+$ rm -r /home/learner/alt
 ```
 
 - Without `DOCKER_CONFIG`, the team copy wins, as before.
-- `DOCKER_CONFIG=/root/alt` and `--config /root/alt` both ran the `alt` copy. With `--config`, the plugin also got `--config /root/alt` as arguments, like any global option.
-- With `/root/alt` as the config folder, the client read `/root/alt/config.json` (there is none, so no extra folders) and searched `/root/alt/cli-plugins`. The team folder dropped out, and the `alt` copy shadows only the system one.
-- `env`, which lives in `/root/.docker/cli-plugins`, is gone from the list.
+- `DOCKER_CONFIG=/home/learner/alt` and `--config /home/learner/alt` both ran the `alt` copy. With `--config`, the plugin also got `--config /home/learner/alt` as arguments, like any global option.
+- With `/home/learner/alt` as the config folder, the client read `/home/learner/alt/config.json` (there is none, so no extra folders) and searched `/home/learner/alt/cli-plugins`. The team folder dropped out, and the `alt` copy shadows only the system one.
+- `env`, which lives in `~/.docker/cli-plugins`, is gone from the list.
 
 ### How the folder list is read
 
 ```console runnable
-$ echo '{"cliPluginsExtraDirs": ["lab/team", "~/lab/team", "/root/lab/missing"]}' > ~/.docker/config.json; cd /root && docker hello; cd /root/lab && docker hello; cd /tmp && docker hello
+$ echo '{"cliPluginsExtraDirs": ["lab/team", "~/lab/team", "/home/learner/lab/missing"]}' > ~/.docker/config.json; cd ~ && docker hello; cd /home/learner/lab && docker hello; cd /tmp && docker hello
 team copy: hello
 system copy: hello
 system copy: hello
 $ cd /tmp && docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "hello"}}{{.Path}} {{.ShadowedPaths}}{{end}}{{end}}'
 ~/lab/team/docker-hello [/usr/local/lib/docker/cli-plugins/docker-hello]
-$ echo '{"cliPluginsExtraDirs": "/root/lab/team"}' > ~/.docker/config.json; docker hello; echo rc=$?
-WARNING: Error parsing config file (/root/.docker/config.json): json: cannot unmarshal string into Go struct field ConfigFile.cliPluginsExtraDirs of type []string
+$ echo '{"cliPluginsExtraDirs": "/home/learner/lab/team"}' > ~/.docker/config.json; docker hello; echo rc=$?
+WARNING: Error parsing config file (/home/learner/.docker/config.json): json: cannot unmarshal string into Go struct field ConfigFile.cliPluginsExtraDirs of type []string
 system copy: hello
 rc=0
 ```
 
-- A relative path is relative to the folder you run `docker` in. From `/root`, `lab/team` is the team folder; from `/root/lab` and `/tmp` it isn't, so the system copy ran.
+- A relative path is relative to the folder you run `docker` in. From `~`, `lab/team` is the team folder; from `~/lab` and `/tmp` it isn't, so the system copy ran.
 - `~` isn't expanded. The second command ran in `/tmp`, where the capture had made a folder literally named `~` holding a copy of the team folder, and the client used `~/lab/team/docker-hello` relative to `/tmp`.
-- A folder that doesn't exist, `/root/lab/missing`, is skipped without a word.
+- A folder that doesn't exist, `~/lab/missing`, is skipped without a word.
 - The value must be a list. A plain string gives a warning that the config file couldn't be parsed; the client carries on without the extra folders, and the system copy runs with status 0.
 
 Use absolute paths.
@@ -1032,32 +1020,32 @@ func addPluginCandidatesFromDir(res map[string][]string, d string) {
 It keeps regular files and symbolic links whose names start with `docker-`, and skips everything else, including folders. A link's own name is the plugin's name:
 
 ```console runnable
-$ echo '{"cliPluginsExtraDirs": ["/root/lab/team"]}' > ~/.docker/config.json; ln -s /root/lab/team/docker-hello ~/.docker/cli-plugins/docker-hi; docker hi there
+$ echo '{"cliPluginsExtraDirs": ["/home/learner/lab/team"]}' > ~/.docker/config.json; ln -s /home/learner/lab/team/docker-hello ~/.docker/cli-plugins/docker-hi; docker hi there
 team copy: hi there
-$ ln -s /root/lab/gone ~/.docker/cli-plugins/docker-gone; ls -l ~/.docker/cli-plugins
+$ ln -s /home/learner/lab/gone ~/.docker/cli-plugins/docker-gone; ls -l ~/.docker/cli-plugins
 total 4
--rwxr-xr-x    1 root     root           325 Sep 30 19:14 docker-env
-lrwxrwxrwx    1 root     root            14 Sep 30 19:15 docker-gone -> /root/lab/gone
-lrwxrwxrwx    1 root     root            27 Sep 30 19:15 docker-hi -> /root/lab/team/docker-hello
+-rwxr-xr-x 1 learner learner 325 Sep 30 19:14 docker-env
+lrwxrwxrwx 1 learner learner  22 Sep 30 19:15 docker-gone -> /home/learner/lab/gone
+lrwxrwxrwx 1 learner learner  35 Sep 30 19:15 docker-hi -> /home/learner/lab/team/docker-hello
 ```
 
 `docker hi` ran the team's `docker-hello` through the link, with `hi there` as arguments. `docker-gone` points to nothing. A broken link is skipped unless debug mode is on:
 
 ```console runnable
 $ docker info 2>&1 | grep -E 'gone|WARNING: Plugin'; docker -D info 2>&1 | grep -E 'gone'
-WARNING: Plugin "/root/.docker/cli-plugins/docker-gone" is not valid: failed to fetch metadata: fork/exec /root/.docker/cli-plugins/docker-gone: no such file or directory
+WARNING: Plugin "/home/learner/.docker/cli-plugins/docker-gone" is not valid: failed to fetch metadata: fork/exec /home/learner/.docker/cli-plugins/docker-gone: no such file or directory
 $ DEBUG=1 docker info 2>&1 | grep -E 'gone'
-WARNING: Plugin "/root/.docker/cli-plugins/docker-gone" is not valid: failed to fetch metadata: fork/exec /root/.docker/cli-plugins/docker-gone: no such file or directory
+WARNING: Plugin "/home/learner/.docker/cli-plugins/docker-gone" is not valid: failed to fetch metadata: fork/exec /home/learner/.docker/cli-plugins/docker-gone: no such file or directory
 ```
 
 The first `grep` found nothing: without debug mode the broken link is skipped before any check. The one line came from `docker -D info`. On a fresh node the same link gives the same result, counted, and `docker -D --help` lists it among the invalid plugins:
 
 ```console runnable
-$ ln -s /root/lab/gone ~/.docker/cli-plugins/docker-gone; docker info 2>&1 | grep -c gone
+$ ln -s /home/learner/lab/gone ~/.docker/cli-plugins/docker-gone; docker info 2>&1 | grep -c gone
 0
 $ docker -D --help | grep -A2 '^Invalid Plugins'
 Invalid Plugins:
-  gone        failed to fetch metadata: fork/exec /root/.docker/cli-plugins/docker-gone: no such file or directory
+  gone        failed to fetch metadata: fork/exec /home/learner/.docker/cli-plugins/docker-gone: no such file or directory
 ```
 
 With `-D` or `DEBUG=1`, the link is kept, fails its metadata call (`no such file or directory` is the error for starting a missing file), and shows up as a warning. Use this when a plugin you installed through a link doesn't appear. A folder named like a plugin is ignored even then:
@@ -1181,7 +1169,7 @@ func validateSchemaVersion(version string) error {
 To see every failure at once, a separate config folder holds twenty candidates, one broken per way. Each is a script like this one, with different JSON or a different name:
 
 ```console runnable
-$ ls /root/v/cli-plugins
+$ ls /home/learner/v/cli-plugins
 docker-1up
 docker-Where
 docker-badinterp
@@ -1202,7 +1190,7 @@ docker-schemazero
 docker-stderr
 docker-tool.sh
 docker-wrongtype
-$ cat /root/v/cli-plugins/docker-novendor
+$ cat /home/learner/v/cli-plugins/docker-novendor
 #!/bin/sh
 if [ "$1" = docker-cli-plugin-metadata ]; then
   echo '{"SchemaVersion":"0.1.0"}'
@@ -1232,17 +1220,17 @@ What they print for the metadata call, or how they're broken:
 | `docker-badinterp` | the single line `#!/bin/nosuchshell` |
 
 ```console runnable
-$ DOCKER_CONFIG=/root/v docker info 2>&1 | grep '^WARNING: Plugin' | sed 's|/root/v/cli-plugins/||'
+$ DOCKER_CONFIG=/home/learner/v docker info 2>&1 | grep '^WARNING: Plugin' | sed 's|/home/learner/v/cli-plugins/||'
 WARNING: Plugin "docker-1up" is not valid: plugin candidate "1up" did not match "^[a-z][a-z0-9]*$"
 WARNING: Plugin "docker-Where" is not valid: plugin candidate "Where" did not match "^[a-z][a-z0-9]*$"
-WARNING: Plugin "docker-badinterp" is not valid: failed to fetch metadata: fork/exec /root/v/cli-plugins/docker-badinterp: no such file or directory
+WARNING: Plugin "docker-badinterp" is not valid: failed to fetch metadata: fork/exec /home/learner/v/cli-plugins/docker-badinterp: no such file or directory
 WARNING: Plugin "docker-badschema" is not valid: plugin SchemaVersion "v1" has wrong format: must be <major>.<minor>.<patch>
 WARNING: Plugin "docker-builder" is not valid: plugin "builder" duplicates builtin command
 WARNING: Plugin "docker-fails" is not valid: failed to fetch metadata: exit status 3
 WARNING: Plugin "docker-image" is not valid: plugin "image" duplicates builtin command
 WARNING: Plugin "docker-my-tool" is not valid: plugin candidate "my-tool" did not match "^[a-z][a-z0-9]*$"
 WARNING: Plugin "docker-noschema" is not valid: plugin SchemaVersion version cannot be empty
-WARNING: Plugin "docker-noshebang" is not valid: failed to fetch metadata: fork/exec /root/v/cli-plugins/docker-noshebang: exec format error
+WARNING: Plugin "docker-noshebang" is not valid: failed to fetch metadata: fork/exec /home/learner/v/cli-plugins/docker-noshebang: exec format error
 WARNING: Plugin "docker-notjson" is not valid: invalid metadata: invalid character 'h' looking for beginning of value
 WARNING: Plugin "docker-novendor" is not valid: plugin metadata does not define a vendor
 WARNING: Plugin "docker-ps" is not valid: plugin "ps" duplicates builtin command
@@ -1267,12 +1255,12 @@ Line by line:
 Which ones passed:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/v docker info -f '{{range .ClientInfo.Plugins}}{{if not .Err}}{{.Name}} {{end}}{{end}}'
+$ DOCKER_CONFIG=/home/learner/v docker info -f '{{range .ClientInfo.Plugins}}{{if not .Err}}{{.Name}} {{end}}{{end}}'
 agent buildx compose extra mcp model schemaone schemazero
-$ DOCKER_CONFIG=/root/v docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "extra" "schemaone" "schemazero"}}{{json .}}{{println}}{{end}}{{end}}'
-{"SchemaVersion":"0.1.0","Vendor":"x","Name":"extra","Path":"/root/v/cli-plugins/docker-extra"}
-{"SchemaVersion":"1.9.9","Vendor":"x","Name":"schemaone","Path":"/root/v/cli-plugins/docker-schemaone"}
-{"SchemaVersion":"0.2","Vendor":"x","Name":"schemazero","Path":"/root/v/cli-plugins/docker-schemazero"}
+$ DOCKER_CONFIG=/home/learner/v docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "extra" "schemaone" "schemazero"}}{{json .}}{{println}}{{end}}{{end}}'
+{"SchemaVersion":"0.1.0","Vendor":"x","Name":"extra","Path":"/home/learner/v/cli-plugins/docker-extra"}
+{"SchemaVersion":"1.9.9","Vendor":"x","Name":"schemaone","Path":"/home/learner/v/cli-plugins/docker-schemaone"}
+{"SchemaVersion":"0.2","Vendor":"x","Name":"schemazero","Path":"/home/learner/v/cli-plugins/docker-schemazero"}
 ```
 
 `extra` passed, and its `Colour` is simply dropped. `1.9.9` and `0.2` passed, because only the major version is checked, and `0.2` isn't even three numbers. The source comment warns that "CLI versions before 28.4.1 may not support these versions as they were hard-coded to only accept "0.1.0"": use `0.1.0`.
@@ -1280,18 +1268,18 @@ $ DOCKER_CONFIG=/root/v docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Na
 `docker --help` lists the invalid ones in a section of their own, with the same reasons:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/v docker --help | sed -n '/^Invalid Plugins:/,/^$/p'
+$ DOCKER_CONFIG=/home/learner/v docker --help | sed -n '/^Invalid Plugins:/,/^$/p'
 Invalid Plugins:
   1up         plugin candidate "1up" did not match "^[a-z][a-z0-9]*$"
   Where       plugin candidate "Where" did not match "^[a-z][a-z0-9]*$"
-  badinterp   failed to fetch metadata: fork/exec /root/v/cli-plugins/docker-badinterp: no such file or directory
+  badinterp   failed to fetch metadata: fork/exec /home/learner/v/cli-plugins/docker-badinterp: no such file or directory
   badschema   plugin SchemaVersion "v1" has wrong format: must be <major>.<minor>.<patch>
   builder     plugin "builder" duplicates builtin command
   fails       failed to fetch metadata: exit status 3
   image       plugin "image" duplicates builtin command
   my-tool     plugin candidate "my-tool" did not match "^[a-z][a-z0-9]*$"
   noschema    plugin SchemaVersion version cannot be empty
-  noshebang   failed to fetch metadata: fork/exec /root/v/cli-plugins/docker-noshebang: exec format error
+  noshebang   failed to fetch metadata: fork/exec /home/learner/v/cli-plugins/docker-noshebang: exec format error
   notjson     invalid metadata: invalid character 'h' looking for beginning of value
   novendor    plugin metadata does not define a vendor
   ps          plugin "ps" duplicates builtin command
@@ -1304,26 +1292,26 @@ Invalid Plugins:
 Running an invalid plugin gives the plain "unknown command", and a built-in name runs the built-in:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/v docker novendor; echo rc=$?
+$ DOCKER_CONFIG=/home/learner/v docker novendor; echo rc=$?
 docker: unknown command: docker novendor
 
 Run 'docker --help' for more information
 rc=1
-$ DOCKER_CONFIG=/root/v docker Where; echo rc=$?
+$ DOCKER_CONFIG=/home/learner/v docker Where; echo rc=$?
 docker: unknown command: docker Where
 
 Run 'docker --help' for more information
 rc=1
-$ DOCKER_CONFIG=/root/v docker my-tool; echo rc=$?
+$ DOCKER_CONFIG=/home/learner/v docker my-tool; echo rc=$?
 docker: unknown command: docker my-tool
 
 Run 'docker --help' for more information
 rc=1
-$ DOCKER_CONFIG=/root/v docker ps --format '{{.Names}}' | head -n 1; echo rc=$?
+$ DOCKER_CONFIG=/home/learner/v docker ps --format '{{.Names}}' | head -n 1; echo rc=$?
 rc=0
-$ DOCKER_CONFIG=/root/v docker schemaone; DOCKER_CONFIG=/root/v docker extra
-/root/v/cli-plugins/docker-schemaone ran
-/root/v/cli-plugins/docker-extra ran
+$ DOCKER_CONFIG=/home/learner/v docker schemaone; DOCKER_CONFIG=/home/learner/v docker extra
+/home/learner/v/cli-plugins/docker-schemaone ran
+/home/learner/v/cli-plugins/docker-extra ran
 ```
 
 `docker ps` printed no containers and exited 0: it's the built-in, and there are no containers. A name you thought was free can be taken. `secret` is a Swarm command:
@@ -1342,11 +1330,11 @@ Commands:
 
 Run 'docker secret COMMAND --help' for more information on a command.
 $ docker info | sed -n '/^  secret/,/Path/p'
-WARNING: Plugin "/root/.docker/cli-plugins/docker-secret" is not valid: plugin "secret" duplicates builtin command
+WARNING: Plugin "/home/learner/.docker/cli-plugins/docker-secret" is not valid: plugin "secret" duplicates builtin command
 $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "secret"}}{{json .}}{{end}}{{end}}' | jq
 {
   "Name": "secret",
-  "Path": "/root/.docker/cli-plugins/docker-secret",
+  "Path": "/home/learner/.docker/cli-plugins/docker-secret",
   "Err": "plugin \"secret\" duplicates builtin command"
 }
 ```
@@ -1354,8 +1342,8 @@ $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "secret"}}{{json .}
 `docker secret` printed the built-in's help, and `docker info`'s `sed` found no `secret` plugin, only the warning on stderr. A rejected plugin is still an ordinary program you can run by its path:
 
 ```console runnable
-$ /root/v/cli-plugins/docker-my-tool; echo rc=$?
-/root/v/cli-plugins/docker-my-tool ran
+$ /home/learner/v/cli-plugins/docker-my-tool; echo rc=$?
+/home/learner/v/cli-plugins/docker-my-tool ran
 rc=0
 ```
 
@@ -1386,7 +1374,7 @@ $ docker --help | grep -c -E '^  quiet'
 $ docker info | sed -n '/^  quiet/,/Path/p'
   quiet: Not in the help (Switchyard)
     Version:  0.1.0
-    Path:     /root/.docker/cli-plugins/docker-quiet
+    Path:     /home/learner/.docker/cli-plugins/docker-quiet
 $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "quiet"}}{{json .}}{{end}}{{end}}' | jq
 {
   "SchemaVersion": "0.1.0",
@@ -1396,7 +1384,7 @@ $ docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "quiet"}}{{json .}}
   "URL": "https://example.com/quiet",
   "Hidden": true,
   "Name": "quiet",
-  "Path": "/root/.docker/cli-plugins/docker-quiet"
+  "Path": "/home/learner/.docker/cli-plugins/docker-quiet"
 }
 ```
 
@@ -1600,17 +1588,17 @@ config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
 greeting=$(jq -r '.plugins.greet.greeting // "hello"' "$config" 2>/dev/null || echo hello)
 echo "$greeting from $config"
 $ docker greet
-hello from /root/.docker/config.json
+hello from /home/learner/.docker/config.json
 $ echo '{"plugins": {"greet": {"greeting": "good morning"}}}' > ~/.docker/config.json; docker greet
-good morning from /root/.docker/config.json
+good morning from /home/learner/.docker/config.json
 ```
 
 The script finds the file from `DOCKER_CONFIG`, like the client. But the client doesn't export `DOCKER_CONFIG` when you use `--config`:
 
 ```console runnable
-$ docker --config /root/.docker env | grep -c DOCKER_CONFIG
+$ docker --config /home/learner/.docker env | grep -c DOCKER_CONFIG
 0
-$ mkdir -p /root/other && echo '{"plugins": {"greet": {"greeting": "hi from other"}}}' > /root/other/config.json; DOCKER_CONFIG=/root/other docker greet; docker --config /root/other greet
+$ mkdir -p /home/learner/other && echo '{"plugins": {"greet": {"greeting": "hi from other"}}}' > /home/learner/other/config.json; DOCKER_CONFIG=/home/learner/other docker greet; docker --config /home/learner/other greet
 docker: unknown command: docker greet
 
 Run 'docker --help' for more information
@@ -1619,15 +1607,15 @@ docker: unknown command: docker greet
 Run 'docker --help' for more information
 ```
 
-Both commands failed, and for the reason seen earlier: `greet` was in `/root/.docker/cli-plugins`, and a different config folder means a different plugin folder. With `greet` moved to a system folder, it runs both ways:
+Both commands failed, and for the reason seen earlier: `greet` was in `~/.docker/cli-plugins`, and a different config folder means a different plugin folder. With `greet` moved to a system folder, it runs both ways:
 
 ```console runnable
-$ mkdir -p /root/other && echo '{"plugins": {"greet": {"greeting": "hi from other"}}}' > /root/other/config.json; DOCKER_CONFIG=/root/other docker greet; docker --config /root/other greet
-hi from other from /root/other/config.json
-good morning from /root/.docker/config.json
+$ mkdir -p /home/learner/other && echo '{"plugins": {"greet": {"greeting": "hi from other"}}}' > /home/learner/other/config.json; DOCKER_CONFIG=/home/learner/other docker greet; docker --config /home/learner/other greet
+hi from other from /home/learner/other/config.json
+good morning from /home/learner/.docker/config.json
 ```
 
-With `DOCKER_CONFIG` it read `/root/other/config.json`. With `--config` it read the default file, because `--config /root/other` was only in its arguments. A shell plugin that reads its settings should look for `--config` among the arguments before its name, as it does for `--context`.
+With `DOCKER_CONFIG` it read `/home/learner/other/config.json`. With `--config` it read the default file, because `--config /home/learner/other` was only in its arguments. A shell plugin that reads its settings should look for `--config` among the arguments before its name, as it does for `--context`.
 
 The same `plugins` map holds the hook settings in the next section.
 
@@ -1741,7 +1729,7 @@ type Response struct {
 
 ### A hook plugin
 
-This plugin logs each request and answers with whatever `/root/lab/hint.json` holds, so the tests below only change that file:
+This plugin logs each request and answers with whatever `~/lab/hint.json` holds, so the tests below only change that file:
 
 ```console runnable
 $ cat ~/.docker/cli-plugins/docker-hint
@@ -1753,11 +1741,11 @@ if [ "$1" = docker-cli-plugin-metadata ]; then
 fi
 if [ "$2" = docker-cli-plugin-hooks ]; then
   echo "$3" >> /tmp/hint.log
-  cat /root/lab/hint.json
+  cat /home/learner/lab/hint.json
   exit 0
 fi
 echo "hint: nothing to run"
-$ cat /root/lab/hint.json
+$ cat /home/learner/lab/hint.json
 {"Type":0,"Template":"Mount it: docker run -v {{argValue 0}}:/data alpine"}
 ```
 
@@ -1786,9 +1774,9 @@ sys.exit(os.waitstatus_to_exitcode(st))
 A hook for `volume create`, first without the feature, then with it:
 
 ```console runnable
-$ echo '{"plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; python3 /root/ptyrun.py docker volume create v1
+$ echo '{"plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; python3 ~/ptyrun.py docker volume create v1
 v1
-$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; python3 /root/ptyrun.py docker volume create v1
+$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; python3 ~/ptyrun.py docker volume create v1
 v1
 
 What's next:
@@ -1805,13 +1793,13 @@ v1
 The flags come with names but not values:
 
 ```console runnable
-$ python3 /root/ptyrun.py docker volume create --label team=a --driver local v2; tail -n 1 /tmp/hint.log
+$ python3 ~/ptyrun.py docker volume create --label team=a --driver local v2; tail -n 1 /tmp/hint.log
 v2
 
 What's next:
     Mount it: docker run -v v2:/data alpine
 {"RootCmd":"volume create","Flags":{"driver":"","label":""}}
-$ python3 /root/ptyrun.py docker volume ls -q
+$ python3 ~/ptyrun.py docker volume ls -q
 v1
 v2
 ```
@@ -1881,13 +1869,13 @@ func (cli *DockerCli) HooksEnabled() bool {
 `DOCKER_CLI_HOOKS` wins if set, then the older `DOCKER_CLI_HINTS`, then `features.hooks` in `config.json`. Each is parsed as a boolean, and a value that isn't one means off:
 
 ```console runnable
-$ DOCKER_CLI_HOOKS=0 python3 /root/ptyrun.py docker volume create v1
+$ DOCKER_CLI_HOOKS=0 python3 ~/ptyrun.py docker volume create v1
 v1
-$ DOCKER_CLI_HOOKS=maybe python3 /root/ptyrun.py docker volume create v1
+$ DOCKER_CLI_HOOKS=maybe python3 ~/ptyrun.py docker volume create v1
 v1
-$ DOCKER_CLI_HINTS=false python3 /root/ptyrun.py docker volume create v1
+$ DOCKER_CLI_HINTS=false python3 ~/ptyrun.py docker volume create v1
 v1
-$ echo '{"plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; DOCKER_CLI_HOOKS=1 python3 /root/ptyrun.py docker volume create v1
+$ echo '{"plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; DOCKER_CLI_HOOKS=1 python3 ~/ptyrun.py docker volume create v1
 v1
 
 What's next:
@@ -1962,7 +1950,7 @@ func hookMatch(hookCmd, subCmd string) bool {
 ```
 
 ```console runnable
-$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "network,vol,image ls"}}}' > ~/.docker/config.json; rm /tmp/hint.log; python3 /root/ptyrun.py docker network ls -q --no-trunc | wc -l; python3 /root/ptyrun.py docker volume ls -q; python3 /root/ptyrun.py docker image ls -q | wc -l; cat /tmp/hint.log
+$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "network,vol,image ls"}}}' > ~/.docker/config.json; rm /tmp/hint.log; python3 ~/ptyrun.py docker network ls -q --no-trunc | wc -l; python3 ~/ptyrun.py docker volume ls -q; python3 ~/ptyrun.py docker image ls -q | wc -l; cat /tmp/hint.log
 3
 v1
 v2
@@ -2019,7 +2007,7 @@ func ParseTemplate(hookTemplate string, cmd *cobra.Command) ([]string, error) {
 ```
 
 ```console runnable
-$ cat /root/lab/hint.json; echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; python3 /root/ptyrun.py docker volume create --driver local v3
+$ cat /home/learner/lab/hint.json; echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "volume create"}}}' > ~/.docker/config.json; python3 ~/ptyrun.py docker volume create --driver local v3
 {"Type":0,"Template":"command={{command}} driver={{flagValue \"driver\"}} first={{argValue 0}}\nold: {{.Name}} {{flag . \"driver\"}} {{arg . 0}}"}
 v3
 
@@ -2033,17 +2021,17 @@ What's next:
 A hook that goes wrong is skipped without a word. `-D` shows why, as debug lines on stderr:
 
 ```console runnable
-$ cat /root/lab/hint.json; python3 /root/ptyrun.py docker volume create v3
+$ cat /home/learner/lab/hint.json; python3 ~/ptyrun.py docker volume create v3
 {"Type":0,"Template":"label={{flagValue \"nosuch\"}}"}
 v3
-$ python3 /root/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
+$ python3 ~/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
 time="2026-09-30T19:17:05Z" level=debug msg="Plugin hook invocation failed" error="template: :1:8: executing \"\" at <flagValue \"nosuch\">: error calling flagValue: failed to parse hook template: flagValue: no flags found" plugin=hint
 ```
 
 `nosuch` isn't a flag of `volume create`, so the template failed. The other failures:
 
 ```console runnable
-$ cat /root/lab/hint.json; python3 /root/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
+$ cat /home/learner/lab/hint.json; python3 ~/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
 {"Type":0,"Template":"1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11"}
 
 What's next:
@@ -2058,13 +2046,13 @@ What's next:
     9
     10
 11
-$ cat /root/lab/hint.json; python3 /root/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
+$ cat /home/learner/lab/hint.json; python3 ~/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
 {"Type":1,"Template":"hi"}
 time="2026-09-30T19:17:05Z" level=debug msg="Plugin hook invocation failed" error="unexpected hook response type: 1" plugin=hint
-$ cat /root/lab/hint.json; python3 /root/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
+$ cat /home/learner/lab/hint.json; python3 ~/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
 {"Type":0,"Template":"  "}
 time="2026-09-30T19:17:05Z" level=debug msg="Plugin responded with an empty hook message; ignoring" plugin=hint
-$ cat /root/lab/hint.json; python3 /root/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
+$ cat /home/learner/lab/hint.json; python3 ~/ptyrun.py docker -D volume create v3 | grep -v -E '^v3$'
 not json
 time="2026-09-30T19:17:05Z" level=debug msg="Plugin hook invocation failed" error="failed to unmarshal hook response (\"not json\\n\"): invalid character 'o' in literal null (expecting 'u')" plugin=hint
 ```
@@ -2077,7 +2065,7 @@ time="2026-09-30T19:17:05Z" level=debug msg="Plugin hook invocation failed" erro
 Twelve lines, eleven newlines, is over the limit:
 
 ```console runnable
-$ cat /root/lab/hint.json; python3 /root/ptyrun.py docker -D version -f '{{.Client.Version}}'
+$ cat /home/learner/lab/hint.json; python3 ~/ptyrun.py docker -D version -f '{{.Client.Version}}'
 {"Type":0,"Template":"1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"}
 29.8.1
 time="2026-09-30T19:18:39Z" level=debug msg="Plugin hook invocation failed" error="hook template contains too many messages (11): maximum is 10" plugin=hint
@@ -2086,7 +2074,7 @@ time="2026-09-30T19:18:39Z" level=debug msg="Plugin hook invocation failed" erro
 The heading's bold comes from terminal escape codes; `cat -A` shows them, and shows that an empty line inside a template is kept:
 
 ```console runnable
-$ cat /root/lab/hint.json; python3 /root/ptyrun.py docker volume create v3 | cat -A
+$ cat /home/learner/lab/hint.json; python3 ~/ptyrun.py docker volume create v3 | cat -A
 {"Type":0,"Template":"First line\n\nThird line after an empty one"}
 v3$
 $
@@ -2134,16 +2122,16 @@ func runHooks(ctx context.Context, cfg *configfile.ConfigFile, rootCmd, subComma
 `error-hooks` fire only when the command failed, and the request carries the error. `hint.json` now holds `{"Type":0,"Template":"Command failed: {{command}}"}`:
 
 ```console runnable
-$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"error-hooks": "volume rm,run"}}}' > ~/.docker/config.json; rm /tmp/hint.log; python3 /root/ptyrun.py docker volume rm v3; echo rc=$?
+$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"error-hooks": "volume rm,run"}}}' > ~/.docker/config.json; rm /tmp/hint.log; python3 ~/ptyrun.py docker volume rm v3; echo rc=$?
 v3
 rc=0
-$ python3 /root/ptyrun.py docker volume rm nosuch; echo rc=$?
+$ python3 ~/ptyrun.py docker volume rm nosuch; echo rc=$?
 Error response from daemon: get nosuch: no such volume
 
 What's next:
     Command failed: rm
 rc=1
-$ python3 /root/ptyrun.py docker run --rm alpine:3.22 sh -c 'exit 3'; echo rc=$?
+$ python3 ~/ptyrun.py docker run --rm alpine:3.22 sh -c 'exit 3'; echo rc=$?
 
 What's next:
     Command failed: run
@@ -2182,13 +2170,13 @@ func getNaiveFlags(args []string) map[string]string {
 ```
 
 ```console runnable
-$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "hello"}}}' > ~/.docker/config.json; rm /tmp/hint.log; python3 /root/ptyrun.py docker hello --name x -v world; cat /tmp/hint.log
+$ echo '{"features": {"hooks": "true"}, "plugins": {"hint": {"hooks": "hello"}}}' > ~/.docker/config.json; rm /tmp/hint.log; python3 ~/ptyrun.py docker hello --name x -v world; cat /tmp/hint.log
 args: hello --name x -v world
 
 What's next:
     after the plugin
 {"RootCmd":"hello","Flags":{"name":"","v":""}}
-$ HELLO_EXIT=4 python3 /root/ptyrun.py docker --context default hello; echo rc=$?; tail -n 1 /tmp/hint.log
+$ HELLO_EXIT=4 python3 ~/ptyrun.py docker --context default hello; echo rc=$?; tail -n 1 /tmp/hint.log
 args: --context default hello
 
 What's next:
@@ -2238,23 +2226,23 @@ $ cat ~/.docker/cli-plugins/docker-buildx
 #!/bin/sh
 # a stand-in for buildx that shows what it receives
 if [ "$1" = docker-cli-plugin-metadata ]; then
-  exec /usr/local/libexec/docker/cli-plugins/docker-buildx "$@"
+  exec /usr/libexec/docker/cli-plugins/docker-buildx "$@"
 fi
 echo "args: $*"
 env | grep -E '^(BUILDX_BUILDER|OTEL_RESOURCE_ATTRIBUTES)='
-$ docker build -t demo /root/lab/ctx
-args: buildx build -t demo /root/lab/ctx
+$ docker build -t demo /home/learner/lab/ctx
+args: buildx build -t demo /home/learner/lab/ctx
 BUILDX_BUILDER=default
 OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker
-$ docker image build /root/lab/ctx
-args: buildx build /root/lab/ctx
+$ docker image build /home/learner/lab/ctx
+args: buildx build /home/learner/lab/ctx
 BUILDX_BUILDER=default
 OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker%20image
-$ docker --context default build --builder mine /root/lab/ctx
-args: --context default buildx build --builder mine /root/lab/ctx
+$ docker --context default build --builder mine /home/learner/lab/ctx
+args: --context default buildx build --builder mine /home/learner/lab/ctx
 OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker
-$ BUILDX_BUILDER=other docker build /root/lab/ctx
-args: buildx build /root/lab/ctx
+$ BUILDX_BUILDER=other docker build /home/learner/lab/ctx
+args: buildx build /home/learner/lab/ctx
 BUILDX_BUILDER=other
 OTEL_RESOURCE_ATTRIBUTES=docker.cli.cobra.command_path=docker
 $ docker builder prune -f
@@ -2333,10 +2321,10 @@ And the variable:
 `DOCKER_BUILDKIT` is read first. It must be a boolean, and `0` keeps the old builder, with a warning:
 
 ```console runnable
-$ DOCKER_BUILDKIT=maybe docker build /root/lab/ctx; echo rc=$?
+$ DOCKER_BUILDKIT=maybe docker build /home/learner/lab/ctx; echo rc=$?
 DOCKER_BUILDKIT environment variable expects boolean value: strconv.ParseBool: parsing "maybe": invalid syntax
 rc=1
-$ DOCKER_BUILDKIT=0 docker build -q -t legacy /root/lab/ctx; echo rc=$?; docker rmi legacy
+$ DOCKER_BUILDKIT=0 docker build -q -t legacy /home/learner/lab/ctx; echo rc=$?; docker rmi legacy
 DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
             BuildKit is currently disabled; enable it by removing the DOCKER_BUILDKIT=0
             environment-variable.
@@ -2352,8 +2340,8 @@ Deleted: sha256:1a078de216960e8f3ee78fac49560a23ba91fcd7e4d9e684aa455cc590300f2b
 `config.json` has an `aliases` map, and `builder` is the only name it may set. Pointing it at a plugin sends `build` and `builder` there instead of buildx:
 
 ```console runnable
-$ echo '{"aliases": {"builder": "hello"}}' > ~/.docker/config.json; docker build -t demo /root/lab/ctx; docker builder ls
-args: hello build -t demo /root/lab/ctx
+$ echo '{"aliases": {"builder": "hello"}}' > ~/.docker/config.json; docker build -t demo /home/learner/lab/ctx; docker builder ls
+args: hello build -t demo /home/learner/lab/ctx
 args: hello ls
 $ echo '{"aliases": {"ps": "hello"}}' > ~/.docker/config.json; docker version -f '{{.Client.Version}}'; echo rc=$?
 not allowed to alias "ps" (allowed: map[string]struct {}{"builder":struct {}{}})
@@ -2361,7 +2349,7 @@ rc=1
 $ echo '{"aliases": {"builder": "image"}}' > ~/.docker/config.json; docker version -f '{{.Client.Version}}'; echo rc=$?
 not allowed to alias with builtin "image" as target
 rc=1
-$ echo '{"aliases": {"builder": "nosuch"}}' > ~/.docker/config.json; docker build /root/lab/ctx; echo rc=$?; docker version -f '{{.Client.Version}}'
+$ echo '{"aliases": {"builder": "nosuch"}}' > ~/.docker/config.json; docker build /home/learner/lab/ctx; echo rc=$?; docker version -f '{{.Client.Version}}'
 ERROR: BuildKit is enabled but the buildx component is missing or broken.
        Install the buildx component to build images with BuildKit:
        https://docs.docker.com/go/buildx/
@@ -2426,7 +2414,7 @@ Note the empty `auths` map left behind: in the config file type, `auths` has no 
 With an invalid `docker-buildx` in front of the real one:
 
 ```console runnable
-$ docker build -q -t legacy /root/lab/ctx; echo rc=$?; docker rmi -f legacy >/dev/null
+$ docker build -q -t legacy /home/learner/lab/ctx; echo rc=$?; docker rmi -f legacy >/dev/null
 plugin metadata does not define a vendor
 
 DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
@@ -2442,7 +2430,7 @@ ERROR: docker bake requires the buildx component but it is missing or broken.
        Install the buildx component to use bake:
        https://docs.docker.com/go/buildx/
 rc=1
-$ DOCKER_BUILDKIT=1 docker build /root/lab/ctx; echo rc=$?
+$ DOCKER_BUILDKIT=1 docker build /home/learner/lab/ctx; echo rc=$?
 plugin metadata does not define a vendor
 
 ERROR: BuildKit is enabled but the buildx component is missing or broken.
@@ -2502,7 +2490,7 @@ trap 'echo "plugin got SIGTERM"' TERM
 echo "plugin started"
 i=0; while [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
 echo "plugin finished"
-$ python3 /root/ctrlc.py docker sleeper; echo rc=$?
+$ python3 ~/ctrlc.py docker sleeper; echo rc=$?
 plugin started
 ^Cplugin got SIGINT
 rc=130
@@ -2527,9 +2515,9 @@ rc=130
 Without a terminal nothing signals the whole group: a supervisor or `kill` sends a signal to one process ID, usually the client's. The plugin is a separate process, the client's child. Here with a copy of `docker-sleeper` that only runs `sleep 3`:
 
 ```console runnable
-$ docker sleeper & sleep 1; ps -o pid,ppid,args | grep -E '^ *[0-9]+ +[0-9]+ (docker |/bin/sh /root/.docker/cli-plugins/docker-)sleeper'; wait
-10441 10440 docker sleeper
-10453 10441 /bin/sh /root/.docker/cli-plugins/docker-sleeper sleeper
+$ docker sleeper & sleep 1; ps -o pid,ppid,args | grep -E '^ *[0-9]+ +[0-9]+ (docker |/bin/sh /home/learner/.docker/cli-plugins/docker-)sleeper'; wait
+  10441   10440 docker sleeper
+  10453   10441 /bin/sh /home/learner/.docker/cli-plugins/docker-sleeper sleeper
 ```
 
 Here the client does act. One `SIGTERM` to the client, then three:
@@ -2620,13 +2608,13 @@ func ConnectAndWait(cb func()) {
 Compose connects, so it stops cleanly on one signal to the client:
 
 ```console runnable
-$ cat /root/lab/sig/compose.yaml
+$ cat /home/learner/lab/sig/compose.yaml
 services:
   app:
     image: alpine:3.22
     command: ["sleep", "300"]
     init: true
-$ docker compose -f /root/lab/sig/compose.yaml up > /tmp/up.log 2>&1 & cli=$!; sleep 4; grep -o '@docker_cli_[0-9a-f]*' /proc/net/unix | sort | uniq -c; kill -TERM $cli; wait $cli; echo rc=$?; cat /tmp/up.log
+$ docker compose -f /home/learner/lab/sig/compose.yaml up > /tmp/up.log 2>&1 & cli=$!; sleep 4; grep -o '@docker_cli_[0-9a-f]*' /proc/net/unix | sort | uniq -c; kill -TERM $cli; wait $cli; echo rc=$?; cat /tmp/up.log
       2 @docker_cli_d6e6afcd6421d0d8e704efea2f29603a
 rc=130
  Network sig_default Creating
@@ -2641,7 +2629,7 @@ Attaching to app-1
  Compose Stopping Gracefully Stopping... press Ctrl+C again to force
  Container sig-app-1 Stopping
  Container sig-app-1 Stopped
-$ docker compose -f /root/lab/sig/compose.yaml ps -a --format '{{.Name}} {{.Status}}'
+$ docker compose -f /home/learner/lab/sig/compose.yaml ps -a --format '{{.Name}} {{.Status}}'
 sig-app-1 Exited (143) Less than a second ago
 ```
 
@@ -2655,20 +2643,18 @@ sig-app-1 Exited (143) Less than a second ago
 A Go plugin normally opens its own connection to the engine. With `DOCKER_CLI_PLUGIN_USE_DIAL_STDIO` set, it starts the client instead, as `docker system dial-stdio`, and speaks the API through its standard input and output:
 
 ```console runnable
-$ DOCKER_CLI_PLUGIN_USE_DIAL_STDIO=1 docker compose -f /root/lab/sig/compose.yaml up > /tmp/up.log 2>&1 & cli=$!; sleep 4; ps -o pid,ppid,args | grep -E '^ *[0-9]+ +[0-9]+ (docker|/usr/local/libexec)'; kill -TERM $cli; wait $cli; echo rc=$?
-   27     7 docker-init -- dockerd
-   65    27 dockerd
-10248 10247 docker compose -f /root/lab/sig/compose.yaml up
-10265 10248 /usr/local/libexec/docker/cli-plugins/docker-compose compose -f /root/lab/sig/compose.yaml up
-10276 10265 docker system dial-stdio
-10284 10265 docker system dial-stdio
-10292 10265 docker system dial-stdio
+$ DOCKER_CLI_PLUGIN_USE_DIAL_STDIO=1 docker compose -f /home/learner/lab/sig/compose.yaml up > /tmp/up.log 2>&1 & cli=$!; sleep 4; ps -o pid,ppid,args | grep -E '^ *[0-9]+ +[0-9]+ (docker|/usr/libexec)'; kill -TERM $cli; wait $cli; echo rc=$?
+  10248   10247 docker compose -f /home/learner/lab/sig/compose.yaml up
+  10265   10248 /usr/libexec/docker/cli-plugins/docker-compose compose -f /home/learner/lab/sig/compose.yaml up
+  10276   10265 docker system dial-stdio
+  10284   10265 docker system dial-stdio
+  10292   10265 docker system dial-stdio
 rc=130
-$ docker compose -f /root/lab/sig/compose.yaml down 2>&1 | tail -n 1; rm -r /root/lab/sig /tmp/up.log
+$ docker compose -f /home/learner/lab/sig/compose.yaml down 2>&1 | tail -n 1; rm -r /home/learner/lab/sig /tmp/up.log
  Network sig_default Removed
 ```
 
-The `grep` also caught the daemon's own processes, `docker-init` and `dockerd`. Below them: the client (10248), Compose as its child (10265), and three `docker system dial-stdio` processes started by Compose, one per connection it opened. The Go package builds that command from `DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND` and the global options before the plugin's name:
+`ps` without `-e` lists only your own processes, so the daemon's aren't there. The client (10248), Compose as its child (10265), and three `docker system dial-stdio` processes started by Compose, one per connection it opened. The Go package builds that command from `DOCKER_CLI_PLUGIN_ORIGINAL_CLI_COMMAND` and the global options before the plugin's name:
 
 ```go
 func withPluginClientConn(name string) command.CLIOption {
@@ -2875,7 +2861,7 @@ id: whereami
 title: A plugin that knows where it is
 prompt: |
   Write the CLI plugin **docker whereami**. It prints the current context's name, then the engine's name and server version, on one line: `docker whereami` prints `default node1 29.8.1`, and `docker --context node2 whereami` prints `node2 node2 29.8.1`. Give it a vendor and a short description.
-file: /root/.docker/cli-plugins/docker-whereami
+file: /home/learner/.docker/cli-plugins/docker-whereami
 lang: shell
 starter: |
   #!/bin/sh
@@ -2888,7 +2874,7 @@ lint:
     match: 'docker-cli-plugin-metadata'
 before: |
   docker context rm -f node2 >/dev/null 2>&1
-  docker context create node2 --docker host=ssh://root@node2 >/dev/null
+  docker context create node2 --docker host=ssh://node2 >/dev/null
   docker context use default >/dev/null
 checks:
   - name: docker info lists whereami with a vendor and a description
@@ -2918,31 +2904,31 @@ solution: |
 id: team-plugins
 title: The team's plugin folder
 goal: |
-  Your team keeps its CLI plugins in `/root/lab/plugins`, which has `docker-stamp` version 0.3.0. An old copy, version 0.1.0, sits in `~/.docker/cli-plugins`, and another tool manages that folder, so leave the old copy where it is. Make `docker stamp` run the team's copy, without copying or linking it anywhere.
+  Your team keeps its CLI plugins in `~/lab/plugins`, which has `docker-stamp` version 0.3.0. An old copy, version 0.1.0, sits in `~/.docker/cli-plugins`, and another tool manages that folder, so leave the old copy where it is. Make `docker stamp` run the team's copy, without copying or linking it anywhere.
 hints:
   - "`cliPluginsExtraDirs` in `~/.docker/config.json` lists extra folders to search."
   - "Which is searched first, those folders or `~/.docker/cli-plugins`? `docker info`'s JSON has `ShadowedPaths`."
 setup: |
-  mkdir -p /root/lab/plugins /root/.docker/cli-plugins
-  rm -f /root/.docker/config.json
+  mkdir -p /home/learner/lab/plugins /home/learner/.docker/cli-plugins
+  rm -f /home/learner/.docker/config.json
   for v in 0.1.0 0.3.0; do
-    printf '#!/bin/sh\nif [ "$1" = docker-cli-plugin-metadata ]; then\n  echo %s\n  exit 0\nfi\necho "stamp %s: $(docker info -f "{{.Name}}") $(date -u +%%Y)"\n' "'{\"SchemaVersion\":\"0.1.0\",\"Vendor\":\"Platform team\",\"Version\":\"$v\",\"ShortDescription\":\"Print a build stamp\"}'" "$v" > /root/lab/stamp-$v
-    chmod +x /root/lab/stamp-$v
+    printf '#!/bin/sh\nif [ "$1" = docker-cli-plugin-metadata ]; then\n  echo %s\n  exit 0\nfi\necho "stamp %s: $(docker info -f "{{.Name}}") $(date -u +%%Y)"\n' "'{\"SchemaVersion\":\"0.1.0\",\"Vendor\":\"Platform team\",\"Version\":\"$v\",\"ShortDescription\":\"Print a build stamp\"}'" "$v" > /home/learner/lab/stamp-$v
+    chmod +x /home/learner/lab/stamp-$v
   done
-  mv /root/lab/stamp-0.1.0 /root/.docker/cli-plugins/docker-stamp
-  mv /root/lab/stamp-0.3.0 /root/lab/plugins/docker-stamp
+  mv /home/learner/lab/stamp-0.1.0 /home/learner/.docker/cli-plugins/docker-stamp
+  mv /home/learner/lab/stamp-0.3.0 /home/learner/lab/plugins/docker-stamp
 checks:
   - name: docker stamp runs the team's copy
     run: docker stamp
     match: 'stamp 0\.3\.0: node1 [0-9]{4}'
-  - name: It comes from /root/lab/plugins and shadows the old copy
+  - name: It comes from ~/lab/plugins and shadows the old copy
     run: docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "stamp"}}{{.Path}} {{.ShadowedPaths}}{{end}}{{end}}'
-    expect: /root/lab/plugins/docker-stamp [/root/.docker/cli-plugins/docker-stamp]
+    expect: /home/learner/lab/plugins/docker-stamp [/home/learner/.docker/cli-plugins/docker-stamp]
   - name: The old copy is still there
-    run: /root/.docker/cli-plugins/docker-stamp docker-cli-plugin-metadata | jq -r .Version
+    run: /home/learner/.docker/cli-plugins/docker-stamp docker-cli-plugin-metadata | jq -r .Version
     expect: 0.1.0
 solution: |
-  echo '{"cliPluginsExtraDirs": ["/root/lab/plugins"]}' > ~/.docker/config.json
+  echo '{"cliPluginsExtraDirs": ["/home/learner/lab/plugins"]}' > ~/.docker/config.json
   docker stamp
 ```
 
@@ -2950,14 +2936,14 @@ solution: |
 id: fix-plugin
 title: A plugin that does not run
 goal: |
-  `/root/lab/report/docker-Report` is a colleague's plugin that should add `docker report`, printing how many containers are running. The client ignores it. Install a fixed copy for root, so that `docker report` prints `running: N` and `docker info` lists `report` with its vendor and no warning about it. Leave the colleague's file as it is.
+  `~/lab/report/docker-Report` is a colleague's plugin that should add `docker report`, printing how many containers are running. The client ignores it. Install a fixed copy for root, so that `docker report` prints `running: N` and `docker info` lists `report` with its vendor and no warning about it. Leave the colleague's file as it is.
 hints:
   - "`docker info` and `docker --help` both say why a plugin is invalid, once the client can find it."
   - "Check the name, the file's mode and the JSON it prints for `docker-cli-plugin-metadata`."
 setup: |
-  mkdir -p /root/lab/report /root/.docker/cli-plugins
-  rm -f /root/.docker/cli-plugins/docker-report /root/.docker/cli-plugins/docker-Report
-  cat > /root/lab/report/docker-Report <<'EOF'
+  mkdir -p /home/learner/lab/report /home/learner/.docker/cli-plugins
+  rm -f /home/learner/.docker/cli-plugins/docker-report /home/learner/.docker/cli-plugins/docker-Report
+  cat > /home/learner/lab/report/docker-Report <<'EOF'
   #!/bin/sh
   if [ "$1" = docker-cli-plugin-metadata ]; then
     echo '{"SchemaVersion":"1","Vendor":"Platform team","Version":"0.2.0","ShortDescription":"Count running containers"}'
@@ -2965,7 +2951,7 @@ setup: |
   fi
   echo "running: $(docker ps -q | wc -l)"
   EOF
-  chmod 644 /root/lab/report/docker-Report
+  chmod 644 /home/learner/lab/report/docker-Report
 checks:
   - name: docker report prints the count
     run: docker report
@@ -2977,11 +2963,11 @@ checks:
     run: docker info 2>&1 >/dev/null | grep -c -i 'report'
     expect: "0"
   - name: The colleague's file is unchanged
-    run: grep -c '"SchemaVersion":"1"' /root/lab/report/docker-Report
+    run: grep -c '"SchemaVersion":"1"' /home/learner/lab/report/docker-Report
     expect: "1"
 solution: |
   mkdir -p ~/.docker/cli-plugins
-  sed 's/"SchemaVersion":"1"/"SchemaVersion":"0.1.0"/' /root/lab/report/docker-Report > ~/.docker/cli-plugins/docker-report
+  sed 's/"SchemaVersion":"1"/"SchemaVersion":"0.1.0"/' /home/learner/lab/report/docker-Report > ~/.docker/cli-plugins/docker-report
   chmod +x ~/.docker/cli-plugins/docker-report
   docker report
 ```
@@ -2990,16 +2976,16 @@ solution: |
 id: volume-hint
 title: A hint after volume create
 goal: |
-  After `docker volume create NAME` in a terminal, the team wants the hint `Mount it with: docker run -v NAME:/data IMAGE`, with the real name in place of NAME. Write a plugin `docker-voltip` in `~/.docker/cli-plugins` that answers the hook call, and configure the client so the hint appears after `docker volume create` and after no other command. `python3 /root/lab/ptyrun.py docker volume create demo` runs a command on a terminal for testing.
+  After `docker volume create NAME` in a terminal, the team wants the hint `Mount it with: docker run -v NAME:/data IMAGE`, with the real name in place of NAME. Write a plugin `docker-voltip` in `~/.docker/cli-plugins` that answers the hook call, and configure the client so the hint appears after `docker volume create` and after no other command. `python3 ~/lab/ptyrun.py docker volume create demo` runs a command on a terminal for testing.
 hints:
   - "The client runs the plugin as `docker-voltip voltip docker-cli-plugin-hooks '<json>'` and reads `{\"Type\":0,\"Template\":\"…\"}`."
   - "`{{argValue 0}}` in the template is the command's first argument."
   - "Hooks need `features.hooks` set to `\"true\"` and a `hooks` entry for the plugin under `plugins`."
 setup: |
-  mkdir -p /root/lab /root/.docker/cli-plugins
-  rm -f /root/.docker/config.json /root/.docker/cli-plugins/docker-voltip
+  mkdir -p /home/learner/lab /home/learner/.docker/cli-plugins
+  rm -f /home/learner/.docker/config.json /home/learner/.docker/cli-plugins/docker-voltip
   docker volume rm -f vt-check vt-pipe >/dev/null 2>&1
-  cat > /root/lab/ptyrun.py <<'EOF'
+  cat > /home/learner/lab/ptyrun.py <<'EOF'
   # ptyrun.py: run a command with a pseudo-terminal as its stdin, stdout and stderr
   import os, pty, sys
   pid, fd = pty.fork()
@@ -3023,10 +3009,10 @@ checks:
     run: docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "voltip"}}{{.Name}}{{if .Err}} {{.Err}}{{end}}{{end}}{{end}}'
     expect: voltip
   - name: The hint follows docker volume create on a terminal
-    run: python3 /root/lab/ptyrun.py docker volume create vt-check; docker volume rm vt-check >/dev/null
+    run: python3 /home/learner/lab/ptyrun.py docker volume create vt-check; docker volume rm vt-check >/dev/null
     match: 'vt-check\s+\S*What''s next:\S*\s+Mount it with: docker run -v vt-check:/data IMAGE'
   - name: No hint after other commands
-    run: python3 /root/lab/ptyrun.py docker volume ls -q | grep -c 'Mount it'; python3 /root/lab/ptyrun.py docker network ls -q | grep -c 'Mount it'
+    run: python3 /home/learner/lab/ptyrun.py docker volume ls -q | grep -c 'Mount it'; python3 /home/learner/lab/ptyrun.py docker network ls -q | grep -c 'Mount it'
     expect: |-
       0
       0
@@ -3045,7 +3031,7 @@ solution: |
   EOF
   chmod +x ~/.docker/cli-plugins/docker-voltip
   echo '{"features": {"hooks": "true"}, "plugins": {"voltip": {"hooks": "volume create"}}}' > ~/.docker/config.json
-  python3 /root/lab/ptyrun.py docker volume create demo
+  python3 /home/learner/lab/ptyrun.py docker volume create demo
 ```
 
 ```mistakes Common mistakes

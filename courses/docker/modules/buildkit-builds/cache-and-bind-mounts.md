@@ -217,7 +217,7 @@ explain: Cache mounts persist on the builder as `exec.cachemount` records and ne
 
 ### A real package manager: pip
 
-Here pip installs `requests` with its download cache in a cache mount. `/root/.cache/pip` is where pip keeps downloads when it runs as root:
+Here pip installs `requests` with its download cache in a cache mount. `~/.cache/pip` is where pip keeps downloads when it runs as root:
 
 ```console runnable
 $ cat requirements.txt Dockerfile
@@ -292,8 +292,8 @@ $ docker build --progress=plain -t pipcache . 2>&1 | grep -E "^#8 [0-9]" | grep 
 The cache is not in the image. Without the mount, it is:
 
 ```console runnable
-$ docker run --rm pipcache sh -c 'ls /root/.cache/pip 2>&1; pip list 2>/dev/null | grep -iE "^(requests|six|idna) "'
-ls: /root/.cache/pip: No such file or directory
+$ docker run --rm pipcache sh -c 'ls /home/learner/.cache/pip 2>&1; pip list 2>/dev/null | grep -iE "^(requests|six|idna) "'
+ls: /home/learner/.cache/pip: No such file or directory
 idna               3.10
 requests           2.32.3
 six                1.17.0
@@ -303,8 +303,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 $ docker build -q -f Dockerfile.nomount -t pipnomount . > /dev/null
-$ docker run --rm pipnomount du -sh /root/.cache/pip
-1.5M	/root/.cache/pip
+$ docker run --rm pipnomount du -sh /home/learner/.cache/pip
+1.5M	/home/learner/.cache/pip
 $ docker image ls --format '{{.Repository}} {{.Size}}' | grep '^pip'
 pipnomount 99.6MB
 pipcache 97MB
@@ -315,7 +315,7 @@ Without the mount, pip's 1.5 MB of downloads became part of a layer, and the ima
 ```console runnable
 $ docker buildx du --verbose --filter type=exec.cachemount | grep -E "^(Description|Size)"
 Size:         1.708MB
-Description:  cached mount /root/.cache/pip from exec /bin/sh -c pip install -r requirements.txt with id "//root/.cache/pip"
+Description:  cached mount /home/learner/.cache/pip from exec /bin/sh -c pip install -r requirements.txt with id "//root/.cache/pip"
 ```
 
 ### Where each tool keeps its cache
@@ -324,9 +324,9 @@ Every package manager keeps its cache in a different place. These are the docs' 
 
 | Tool | Mounts and command |
 | --- | --- |
-| Go | `--mount=type=cache,target=/go/pkg/mod` and `--mount=type=cache,target=/root/.cache/go-build` for `go build` |
+| Go | `--mount=type=cache,target=/go/pkg/mod` and `--mount=type=cache,target=/home/learner/.cache/go-build` for `go build` |
 | Apt | `--mount=type=cache,target=/var/cache/apt,sharing=locked` and `--mount=type=cache,target=/var/lib/apt,sharing=locked` for `apt-get install` |
-| Python | `--mount=type=cache,target=/root/.cache/pip` for `pip install` |
+| Python | `--mount=type=cache,target=/home/learner/.cache/pip` for `pip install` |
 | Ruby | `--mount=type=cache,target=/root/.gem` for `bundle install` |
 | Rust | `--mount=type=cache,target=/app/target/` and `--mount=type=cache,target=/var/cache/cargo` for `CARGO_HOME=/var/cache/cargo cargo build` |
 | .NET | `--mount=type=cache,target=/root/.nuget/packages` for `dotnet restore` |
@@ -888,21 +888,21 @@ With the same `BUST`, the step was `CACHED`. After only its cache mount was remo
 ```console runnable
 $ docker buildx create --name cmtest --driver docker-container --bootstrap 2>&1 | tail -1
 cmtest
-$ docker buildx build --builder cmtest -q --build-arg BUST=1 --cache-to type=local,dest=/root/lab/cm/c10/exported,mode=max -o type=cacheonly .
+$ docker buildx build --builder cmtest -q --build-arg BUST=1 --cache-to type=local,dest=/home/learner/lab/cm/c10/exported,mode=max -o type=cacheonly .
 
-$ docker buildx build --builder cmtest -q --build-arg BUST=2 --cache-to type=local,dest=/root/lab/cm/c10/exported,mode=max -o type=cacheonly .
+$ docker buildx build --builder cmtest -q --build-arg BUST=2 --cache-to type=local,dest=/home/learner/lab/cm/c10/exported,mode=max -o type=cacheonly .
 
 $ docker buildx rm cmtest
 cmtest removed
 $ docker buildx create --name cmtest --driver docker-container --bootstrap 2>&1 | tail -1
 cmtest
-$ docker buildx build --builder cmtest --progress=plain --build-arg BUST=2 --cache-from type=local,src=/root/lab/cm/c10/exported --load -t counter . 2>&1 | grep -E "^#[0-9]+ (CACHED|\[stage)"
+$ docker buildx build --builder cmtest --progress=plain --build-arg BUST=2 --cache-from type=local,src=/home/learner/lab/cm/c10/exported --load -t counter . 2>&1 | grep -E "^#[0-9]+ (CACHED|\[stage)"
 #5 [stage-0 1/2] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 #6 [stage-0 2/2] RUN --mount=type=cache,target=/cache echo "2" >> /cache/runs.log && wc -l < /cache/runs.log > /runs-count
 #6 CACHED
 $ docker run --rm counter cat /runs-count
 2
-$ docker buildx build --builder cmtest --progress=plain --build-arg BUST=3 --cache-from type=local,src=/root/lab/cm/c10/exported --load -t counter . 2>&1 | grep -E "^#[0-9]+ (CACHED|\[stage)"
+$ docker buildx build --builder cmtest --progress=plain --build-arg BUST=3 --cache-from type=local,src=/home/learner/lab/cm/c10/exported --load -t counter . 2>&1 | grep -E "^#[0-9]+ (CACHED|\[stage)"
 #5 [stage-0 1/2] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 #6 [stage-0 2/2] RUN --mount=type=cache,target=/cache echo "3" >> /cache/runs.log && wc -l < /cache/runs.log > /runs-count
 $ docker run --rm counter cat /runs-count
@@ -1061,9 +1061,9 @@ b() { docker build --progress=plain -t bindcache . 2>&1 | grep -E "transferring 
 ```console runnable
 $ ls -l
 total 19540
--rw-r--r--    1 root     root            94 Sep 29 18:35 Dockerfile
--rw-r--r--    1 root     root      20000000 Sep 29 18:35 big.bin
--rw-r--r--    1 root     root             3 Sep 29 18:35 input.txt
+-rw-r--r-- 1 learner learner       94 Oct 13 09:00 Dockerfile
+-rw-r--r-- 1 learner learner 20000000 Oct 13 09:00 big.bin
+-rw-r--r-- 1 learner learner        3 Oct 13 09:00 input.txt
 $ cat Dockerfile
 FROM alpine:3.22
 RUN --mount=type=bind,source=input.txt,target=/in.txt cat /in.txt > /out.txt
@@ -1268,7 +1268,7 @@ ERROR: failed to build: failed to solve: failed to compute cache key: failed to 
 
 ```command
 id: cache-mount-cmd
-question: Write the RUN instruction that runs `pip install -r requirements.txt` with a cache mount at `/root/.cache/pip`.
+question: Write the RUN instruction that runs `pip install -r requirements.txt` with a cache mount at `~/.cache/pip`.
 accept:
   - RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
   - RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked pip install -r requirements.txt
@@ -1281,7 +1281,7 @@ pattern: '^RUN --mount=type=cache,target=/root/\.cache/pip(,[a-z]+=[a-z]+)* pip 
 id: cachemount
 title: A cache that survives builds
 goal: |
-  In `/root/lab/m05/cachemount`, write the counter Dockerfile shown above (a `BUST` build argument and a cache mount at `/cache`). Build it as `cachemount` **twice**, with two different `BUST` values, and check that the second image counts at least 2 runs.
+  In `~/lab/m05/cachemount`, write the counter Dockerfile shown above (a `BUST` build argument and a cache mount at `/cache`). Build it as `cachemount` **twice**, with two different `BUST` values, and check that the second image counts at least 2 runs.
 hints:
   - Do not use `--no-cache`. It gives the cache mount a new, empty folder.
 checks:
@@ -1292,7 +1292,7 @@ checks:
     run: docker run --rm cachemount sh -c 'test ! -e /cache/runs.log && echo not-in-image'
     expect: not-in-image
 solution: |
-  mkdir -p /root/lab/m05/cachemount && cd /root/lab/m05/cachemount
+  mkdir -p /home/learner/lab/m05/cachemount && cd /home/learner/lab/m05/cachemount
   cat > Dockerfile <<'EOF'
   FROM alpine:3.22
   ARG BUST
@@ -1300,14 +1300,14 @@ solution: |
   EOF
   docker build --build-arg BUST=1 -t cachemount .
   docker build --build-arg BUST=2 -t cachemount .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: aptcache
 title: An apt cache that keeps its packages
 goal: |
-  In `/root/lab/m05/aptcache`, write a Dockerfile based on `debian:trixie-slim` that installs `jq` with `apt-get`. It needs cache mounts at `/var/cache/apt` and `/var/lib/apt` with `sharing=locked`. Before that, it must remove `/etc/apt/apt.conf.d/docker-clean` and turn on `Keep-Downloaded-Packages`, so the downloaded `.deb` files stay in the cache. Build it as `aptcache`.
+  In `~/lab/m05/aptcache`, write a Dockerfile based on `debian:trixie-slim` that installs `jq` with `apt-get`. It needs cache mounts at `/var/cache/apt` and `/var/lib/apt` with `sharing=locked`. Before that, it must remove `/etc/apt/apt.conf.d/docker-clean` and turn on `Keep-Downloaded-Packages`, so the downloaded `.deb` files stay in the cache. Build it as `aptcache`.
 hints:
   - The reference's recipe is two `RUN` lines. The first changes apt's settings, and the second installs.
   - "`rm -f /etc/apt/apt.conf.d/docker-clean; echo 'Binary::apt::APT::Keep-Downloaded-Packages \"true\";' > /etc/apt/apt.conf.d/keep-cache`"
@@ -1322,7 +1322,7 @@ checks:
     run: printf 'FROM debian:trixie-slim\nARG X\nRUN --mount=type=cache,target=/var/cache/apt,sharing=locked ls /var/cache/apt/archives\n' | docker build --progress=plain --build-arg X=$(cat /proc/sys/kernel/random/uuid) -o type=cacheonly - 2>&1 | grep -cE ' jq_[^ ]*\.deb$'
     expect: "1"
 solution: |
-  mkdir -p /root/lab/m05/aptcache && cd /root/lab/m05/aptcache
+  mkdir -p /home/learner/lab/m05/aptcache && cd /home/learner/lab/m05/aptcache
   cat > Dockerfile <<'EOF'
   FROM debian:trixie-slim
   RUN rm -f /etc/apt/apt.conf.d/docker-clean; \
@@ -1332,14 +1332,14 @@ solution: |
       apt-get update && apt-get install -y --no-install-recommends jq
   EOF
   docker build -t aptcache .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: cacheowner
 title: A cache for a user who is not root
 goal: |
-  In `/root/lab/m05/cacheowner`, write a Dockerfile based on `alpine:3.22` that:
+  In `~/lab/m05/cacheowner`, write a Dockerfile based on `alpine:3.22` that:
 
   - adds a user `app` with UID 1000 (`adduser -D -u 1000 app`) and switches to it with `USER app`
   - in one `RUN` step, mounts a cache at `/home/app/.cache` that `app` can write to, writes a file into it, and saves the cache folder's owner as `uid:gid` to `/home/app/owner` (for example with `stat -c %u:%g /home/app/.cache`)
@@ -1359,7 +1359,7 @@ checks:
     run: docker run --rm cacheowner sh -c 'ls -A /home/app/.cache 2>/dev/null | wc -l'
     expect: "0"
 solution: |
-  mkdir -p /root/lab/m05/cacheowner && cd /root/lab/m05/cacheowner
+  mkdir -p /home/learner/lab/m05/cacheowner && cd /home/learner/lab/m05/cacheowner
   cat > Dockerfile <<'EOF'
   FROM alpine:3.22
   RUN adduser -D -u 1000 app
@@ -1368,14 +1368,14 @@ solution: |
       touch /home/app/.cache/used && stat -c %u:%g /home/app/.cache > /home/app/owner
   EOF
   docker build -t cacheowner .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: bindmount
 title: Read a big file without keeping it
 goal: |
-  In `/root/lab/m05/bindmount`, create a 1 MiB file `big.txt` (for example with `head -c 1048576 /dev/zero > big.txt`). Write a Dockerfile based on `alpine:3.22` that bind-mounts `big.txt` at `/tmp/big.txt` in one `RUN` step and writes its size in bytes to `/size`. Build it as `bindmount`.
+  In `~/lab/m05/bindmount`, create a 1 MiB file `big.txt` (for example with `head -c 1048576 /dev/zero > big.txt`). Write a Dockerfile based on `alpine:3.22` that bind-mounts `big.txt` at `/tmp/big.txt` in one `RUN` step and writes its size in bytes to `/size`. Build it as `bindmount`.
 hints:
   - "`RUN --mount=type=bind,source=big.txt,target=/tmp/big.txt wc -c < /tmp/big.txt > /size`"
 checks:
@@ -1389,9 +1389,9 @@ checks:
     run: docker image history --no-trunc --format '{{.CreatedBy}}' bindmount | awk 'NR==1{top=$1} /^COPY/{c++} END{print top, c+0}'
     expect: RUN 0
 solution: |
-  mkdir -p /root/lab/m05/bindmount && cd /root/lab/m05/bindmount
+  mkdir -p /home/learner/lab/m05/bindmount && cd /home/learner/lab/m05/bindmount
   head -c 1048576 /dev/zero > big.txt
   printf 'FROM alpine:3.22\nRUN --mount=type=bind,source=big.txt,target=/tmp/big.txt wc -c < /tmp/big.txt > /size\n' > Dockerfile
   docker build -t bindmount .
-  cd /root
+  cd ~
 ```

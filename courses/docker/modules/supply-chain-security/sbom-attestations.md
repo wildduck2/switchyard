@@ -345,10 +345,10 @@ tmp
 usr
 var
 $ ls -l out/sbom.spdx.json
--rw-------    1 root     root        168586 Oct  8 12:53 out/sbom.spdx.json
+-rw------- 1 learner learner 168586 Oct 13 12:41 out/sbom.spdx.json
 ```
 
-Root-owned and mode 600, sitting beside `usr` and `var` as though it were part of the root filesystem. Nothing writes `provenance.json` next to it — the local exporter takes the attestation you asked for and no more.
+Mode 600 and yours, since the client writes every file as the user who ran the build, sitting beside `usr` and `var` as though it were part of the root filesystem. Nothing writes `provenance.json` next to it — the local exporter takes the attestation you asked for and no more.
 
 It is the whole in-toto statement, not the SPDX document, which is the thing that trips up a first read:
 
@@ -446,15 +446,15 @@ So a tool reporting "no attestations" may simply be asking the wrong question: a
 id: sbom-inventory
 title: An inventory from the registry
 goal: |
-  The button below writes `/root/lab/app`, an image with curl and a script, and starts `registry:3` on port 5000.
+  The button below writes `~/lab/app`, an image with curl and a script, and starts `registry:3` on port 5000.
 
   - build it with an SBOM attestation and push it as `localhost:5000/app:1`
-  - from the SBOM in the registry, write `/root/lab/app/packages.txt`: one line per package, its name and version separated by a space, without the document's root entry `sbom`
+  - from the SBOM in the registry, write `~/lab/app/packages.txt`: one line per package, its name and version separated by a space, without the document's root entry `sbom`
 hints:
   - "`docker buildx imagetools inspect localhost:5000/app:1 --format '{{json .SBOM.SPDX}}'` prints the SPDX document."
   - "`jq -r '.packages[] | select(.name != \"sbom\") | \"\\(.name) \\(.versionInfo)\"'` prints the lines."
 setup: |
-  mkdir -p /root/lab/app && cd /root/lab/app
+  mkdir -p /home/learner/lab/app && cd /home/learner/lab/app
   [ -f Dockerfile ] || printf 'FROM alpine:3.22\nRUN apk add --no-cache curl\nCOPY hello.sh /usr/local/bin/hello\nCMD ["hello"]\n' > Dockerfile
   [ -f hello.sh ] || { printf '#!/bin/sh\necho hello\n' > hello.sh && chmod +x hello.sh; }
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
@@ -470,14 +470,14 @@ checks:
       curl
       libcurl
   - name: packages.txt has every package in the SBOM, and nothing else
-    run: docker buildx imagetools inspect localhost:5000/app:1 --format '{{json .SBOM.SPDX}}' | jq -r '.packages[] | select(.name != "sbom") | "\(.name) \(.versionInfo)"' | sort > /tmp/.packages; [ -s /tmp/.packages ] && sort /root/lab/app/packages.txt | cmp -s /tmp/.packages - && echo same
+    run: docker buildx imagetools inspect localhost:5000/app:1 --format '{{json .SBOM.SPDX}}' | jq -r '.packages[] | select(.name != "sbom") | "\(.name) \(.versionInfo)"' | sort > /tmp/.packages; [ -s /tmp/.packages ] && sort /home/learner/lab/app/packages.txt | cmp -s /tmp/.packages - && echo same
     expect: same
 solution: |
-  cd /root/lab/app
+  cd /home/learner/lab/app
   docker build --sbom=true -t localhost:5000/app:1 --push .
   docker buildx imagetools inspect localhost:5000/app:1 --format '{{json .SBOM.SPDX}}' |
     jq -r '.packages[] | select(.name != "sbom") | "\(.name) \(.versionInfo)"' > packages.txt
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
@@ -487,7 +487,7 @@ prompt: |
   This Dockerfile copies jq and the libraries it loads out of a `tools` stage, among them oniguruma, a regular expression library that Alpine packages on its own. The SBOM of the image lists jq, recognized from its binary, and nothing about oniguruma.
 
   Change it so that the SBOM also describes the `tools` stage, with oniguruma in it. The final image stays as it is, and jq still runs in it. The checker builds the file's folder with `--sbom=true` and pushes it as `localhost:5000/ms:1`.
-file: /root/lab/ms/Dockerfile
+file: /home/learner/lab/ms/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22 AS tools
@@ -505,7 +505,7 @@ before: |
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
 checks:
   - name: It builds and pushes with an SBOM
-    run: cd /root/lab/ms && docker buildx build -q --sbom=true -t localhost:5000/ms:1 --push . >/dev/null 2>&1 && echo pushed
+    run: cd /home/learner/lab/ms && docker buildx build -q --sbom=true -t localhost:5000/ms:1 --push . >/dev/null 2>&1 && echo pushed
     expect: pushed
   - name: The SBOM has a document for the tools stage, listing oniguruma
     run: docker buildx imagetools inspect localhost:5000/ms:1 --format '{{json .SBOM}}' | jq -r '.AdditionalSPDXs[]? | select(.name == "sbom-tools") | .packages[] | select(.name == "oniguruma") | .name'

@@ -498,7 +498,7 @@ questions:
     explain: Keep the tag honest, as a note for humans.
 
 practical:
-  intro: Starting resets the sandbox. Work under /root/lab/m10/exam.
+  intro: Starting resets the sandbox. Work under ~/lab/m10/exam.
   tasks:
     - id: p-locked-down
       title: Lock down a running service
@@ -531,7 +531,7 @@ practical:
     - id: p-image
       title: An image that runs as a user
       goal: |
-        In `/root/lab/m10/exam/image`, write a Dockerfile based on `alpine:3.22` and build it as `exam-image:1`. It must:
+        In `~/lab/m10/exam/image`, write a Dockerfile based on `alpine:3.22` and build it as `exam-image:1`. It must:
 
         - create a user `svc` with UID **20002**, and run as that user
         - own **only** `/srv/data`, which the user can write to, while `/srv` itself stays root's
@@ -547,10 +547,10 @@ practical:
           run: docker run --rm exam-image:1 sh -c 'touch /srv/x 2>/dev/null && echo writable || echo protected'
           expect: protected
         - name: The build checks pass
-          run: cd /root/lab/m10/exam/image && docker build --check . >/dev/null 2>&1 && echo clean
+          run: cd /home/learner/lab/m10/exam/image && docker build --check . >/dev/null 2>&1 && echo clean
           expect: clean
       solution: |
-        mkdir -p /root/lab/m10/exam/image && cd /root/lab/m10/exam/image
+        mkdir -p /home/learner/lab/m10/exam/image && cd /home/learner/lab/m10/exam/image
         cat > Dockerfile <<'EOF'
         FROM alpine:3.22
         RUN adduser -D -u 20002 svc && mkdir -p /srv/data && chown svc:svc /srv/data
@@ -558,26 +558,26 @@ practical:
         CMD ["sh", "-c", "date > /srv/data/last-run && cat /srv/data/last-run"]
         EOF
         docker build -t exam-image:1 .
-        cd /root
+        cd /home/learner
 
     - id: p-compose
       title: A project without plain-text secrets
       goal: |
-        The button below creates `/root/lab/m10/exam/stack/db_password.txt`. In that folder, write a Compose project `exam10` with:
+        The button below creates `~/lab/m10/exam/stack/db_password.txt`. In that folder, write a Compose project `exam10` with:
 
         - `db`: `postgres:16-alpine` reading its password from that file as the secret `db_password`, through `POSTGRES_PASSWORD_FILE`
         - `app`: `busybox` running `sleep 1d`, with a read-only root filesystem and every capability dropped
 
         Start it.
       setup: |
-        mkdir -p /root/lab/m10/exam/stack && printf 'exam-10-pass' > /root/lab/m10/exam/stack/db_password.txt
+        mkdir -p /home/learner/lab/m10/exam/stack && printf 'exam-10-pass' > /home/learner/lab/m10/exam/stack/db_password.txt
       checks:
         - name: db accepts the password from the file
           run: docker run --rm --network exam10_default -e PGPASSWORD=exam-10-pass postgres:16-alpine psql -h db -U postgres -tAc 'select 1'
           expect: "1"
           within: 20
         - name: The password is in no environment and no Compose config
-          run: docker inspect -f '{{json .Config.Env}}' exam10-db-1 exam10-app-1 | grep -c exam-10-pass; grep -c exam-10-pass /root/lab/m10/exam/stack/compose.yaml
+          run: docker inspect -f '{{json .Config.Env}}' exam10-db-1 exam10-app-1 | grep -c exam-10-pass; grep -c exam-10-pass /home/learner/lab/m10/exam/stack/compose.yaml
           expect: |-
             0
             0
@@ -585,7 +585,7 @@ practical:
           run: docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' exam10-app-1; docker exec exam10-app-1 grep '^CapEff:' /proc/1/status
           match: 'true\nCapEff:\s+0000000000000000'
       solution: |
-        cd /root/lab/m10/exam/stack
+        cd /home/learner/lab/m10/exam/stack
         cat > compose.yaml <<'EOF'
         name: exam10
         services:
@@ -606,4 +606,4 @@ practical:
         EOF
         docker compose up -d
         sleep 4
-        cd /root
+        cd /home/learner

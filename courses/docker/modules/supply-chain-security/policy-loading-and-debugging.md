@@ -206,7 +206,7 @@ $ docker buildx build --progress=plain --policy reset=true,filename=policy/stric
 ERROR: failed to build: failed to solve: alpine:3.22: failed to resolve source metadata for docker.io/library/alpine:3.22: could not resolve image due to policy: source "docker-image://docker.io/library/alpine:3.22" not allowed by policy: action DENY
 ```
 
-`policy/strict.rego` allows only Git and local sources, so it refused alpine. To judge a remote repository with a policy that you keep, and not with one inside the repository, point to a file on your machine with `cwd://` (below). `/root/lab/dp/Dockerfile.rego` allows only local inputs and images:
+`policy/strict.rego` allows only Git and local sources, so it refused alpine. To judge a remote repository with a policy that you keep, and not with one inside the repository, point to a file on your machine with `cwd://` (below). `~/lab/dp/Dockerfile.rego` allows only local inputs and images:
 
 ```console runnable
 $ docker buildx build --progress=plain --policy reset=true,filename=cwd://dp/Dockerfile.rego git://localhost/ctx.git#v2 2>&1 | grep -E "loading policies|DENY|^ERROR"
@@ -299,8 +299,8 @@ $ docker buildx build --policy filename=missing.rego . 2>&1 | tail -n 1
 ERROR: failed to build: policy file missing.rego not found
 $ docker buildx build --policy filename=../extra.rego . 2>&1 | tail -n 1
 ERROR: failed to build: failed to stat policy file ../extra.rego: stat ../extra.rego: invalid argument
-$ docker buildx build --policy filename=/root/lab/pol/extra.rego . 2>&1 | tail -n 1
-ERROR: failed to build: failed to stat policy file /root/lab/pol/extra.rego: stat /root/lab/pol/extra.rego: invalid argument
+$ docker buildx build --policy filename=/home/learner/lab/pol/extra.rego . 2>&1 | tail -n 1
+ERROR: failed to build: failed to stat policy file /home/learner/lab/pol/extra.rego: stat /home/learner/lab/pol/extra.rego: invalid argument
 $ docker buildx build --policy filename=extra . 2>&1 | tail -n 1
 ERROR: failed to build: policy file extra not found
 ```
@@ -308,9 +308,9 @@ ERROR: failed to build: policy file extra not found
 `invalid argument` is what Go's `os.Root` returns for a path that leaves its folder. The last command shows that `.rego` is not added for you. The absolute path failed because the context was given as `.`; Buildx turns an absolute path into one relative to the context only when the context is absolute too (`normalizeLocalPolicyPath`, from the source):
 
 ```console runnable
-$ docker buildx build --progress=plain --policy reset=true,filename=/root/lab/cw/app/release.rego /root/lab/cw/app 2>&1 | grep -E "loading policies|^ERROR"
-#1 loading policies /root/lab/cw/app/release.rego
- > loading policies /root/lab/cw/app/release.rego:
+$ docker buildx build --progress=plain --policy reset=true,filename=/home/learner/lab/cw/app/release.rego /home/learner/lab/cw/app 2>&1 | grep -E "loading policies|^ERROR"
+#1 loading policies /home/learner/lab/cw/app/release.rego
+ > loading policies /home/learner/lab/cw/app/release.rego:
 ERROR: failed to build: failed to solve: alpine:3.22: failed to resolve source metadata for docker.io/library/alpine:3.22: could not resolve image due to policy: source "docker-image://docker.io/library/alpine:3.22" not allowed by policy: action DENY
 ```
 
@@ -1602,8 +1602,8 @@ exit=1
 `Dockerfile_test.rego` uses `deny_msg`, which `app.Dockerfile.rego` does not define, so nothing ran, not even the one test `--run` selected. Keep the tests of each policy in a folder of their own. An absolute `PATH` is refused, because the runner reads from the current folder:
 
 ```console runnable
-$ mkdir -p /root/lab/empty && docker buildx policy test /root/lab/empty; echo "exit=$?"
-ERROR: stat /root/lab/empty: stat /root/lab/empty: invalid argument
+$ mkdir -p /home/learner/lab/empty && docker buildx policy test /home/learner/lab/empty; echo "exit=$?"
+ERROR: stat /home/learner/lab/empty: stat /home/learner/lab/empty: invalid argument
 exit=1
 ```
 
@@ -1964,7 +1964,7 @@ pattern: '^docker (buildx )?build --policy(=| )(reset=true,filename=cwd://ci/rel
 id: proxy-allowlist
 title: Only Alpine's CDN for RUN
 prompt: |
-  `/root/lab/policy/proxy/Dockerfile` installs a package in a `RUN` step:
+  `~/lab/policy/proxy/Dockerfile` installs a package in a `RUN` step:
 
   ```dockerfile
   FROM alpine:3.22
@@ -1978,7 +1978,7 @@ prompt: |
   - allows a proxied request only over HTTPS, to `dl-cdn.alpinelinux.org` on port 443, for paths under `/alpine/v3.22/`
 
   The checks build a copy of the folder to see that the proxy is on, and run `docker buildx policy test` with requests to other hosts and paths. They do not need network access.
-file: /root/lab/policy/proxy/Dockerfile.rego
+file: /home/learner/lab/policy/proxy/Dockerfile.rego
 lang: rego
 starter: |
   package docker
@@ -1997,23 +1997,23 @@ hints:
   - "Through the proxy, `input.http.host` is `dl-cdn.alpinelinux.org:443`, with the port."
   - "`startswith(input.http.path, \"/alpine/v3.22/\")` checks the path."
 setup: |
-  mkdir -p /root/lab/policy/proxy && cd /root/lab/policy/proxy
+  mkdir -p /home/learner/lab/policy/proxy && cd /home/learner/lab/policy/proxy
   [ -f Dockerfile ] || printf 'FROM alpine:3.22\nRUN apk add --no-cache jq\n' > Dockerfile
 before: |
-  mkdir -p /root/lab/policy/proxy && cd /root/lab/policy/proxy
+  mkdir -p /home/learner/lab/policy/proxy && cd /home/learner/lab/policy/proxy
   [ -f Dockerfile ] || printf 'FROM alpine:3.22\nRUN apk add --no-cache jq\n' > Dockerfile
 checks:
   - name: RUN steps get the proxy
-    run: 't=$(mktemp -d) && cp /root/lab/policy/proxy/Dockerfile.rego "$t/" && printf ''FROM alpine:3.22\nRUN test -n "$HTTPS_PROXY"\n'' > "$t/Dockerfile" && { docker build --no-cache -q "$t" >/dev/null 2>&1 && echo "proxy on" || echo "no proxy"; }; rm -rf "$t"'
+    run: 't=$(mktemp -d) && cp /home/learner/lab/policy/proxy/Dockerfile.rego "$t/" && printf ''FROM alpine:3.22\nRUN test -n "$HTTPS_PROXY"\n'' > "$t/Dockerfile" && { docker build --no-cache -q "$t" >/dev/null 2>&1 && echo "proxy on" || echo "no proxy"; }; rm -rf "$t"'
     expect: proxy on
   - name: Alpine 3.22 packages are allowed
-    run: 't=$(mktemp -d) && cp /root/lab/policy/proxy/Dockerfile.rego "$t/" && printf ''package docker\n\ntest_cdn if {\n  decision.allow with input as {"http": {"url": "https://dl-cdn.alpinelinux.org:443/alpine/v3.22/main/aarch64/APKINDEX.tar.gz", "schema": "https", "host": "dl-cdn.alpinelinux.org:443", "path": "/alpine/v3.22/main/aarch64/APKINDEX.tar.gz"}}\n}\n'' > "$t/Dockerfile_test.rego" && cd "$t" && { docker buildx policy test . >/dev/null 2>&1 && echo allowed || echo refused; }; rm -rf "$t"'
+    run: 't=$(mktemp -d) && cp /home/learner/lab/policy/proxy/Dockerfile.rego "$t/" && printf ''package docker\n\ntest_cdn if {\n  decision.allow with input as {"http": {"url": "https://dl-cdn.alpinelinux.org:443/alpine/v3.22/main/aarch64/APKINDEX.tar.gz", "schema": "https", "host": "dl-cdn.alpinelinux.org:443", "path": "/alpine/v3.22/main/aarch64/APKINDEX.tar.gz"}}\n}\n'' > "$t/Dockerfile_test.rego" && cd "$t" && { docker buildx policy test . >/dev/null 2>&1 && echo allowed || echo refused; }; rm -rf "$t"'
     expect: allowed
   - name: Other hosts, versions and plain HTTP are refused
-    run: 't=$(mktemp -d) && cp /root/lab/policy/proxy/Dockerfile.rego "$t/" && printf ''package docker\n\ntest_other_host if {\n  not decision.allow with input as {"http": {"url": "https://evil.example:443/alpine/v3.22/main/x.apk", "schema": "https", "host": "evil.example:443", "path": "/alpine/v3.22/main/x.apk"}}\n}\n\ntest_edge if {\n  not decision.allow with input as {"http": {"url": "https://dl-cdn.alpinelinux.org:443/alpine/edge/main/x.apk", "schema": "https", "host": "dl-cdn.alpinelinux.org:443", "path": "/alpine/edge/main/x.apk"}}\n}\n\ntest_plain_http if {\n  not decision.allow with input as {"http": {"url": "http://dl-cdn.alpinelinux.org:80/alpine/v3.22/main/x.apk", "schema": "http", "host": "dl-cdn.alpinelinux.org:80", "path": "/alpine/v3.22/main/x.apk"}}\n}\n'' > "$t/Dockerfile_test.rego" && cd "$t" && { docker buildx policy test . >/dev/null 2>&1 && echo refused || echo "allowed too much"; }; rm -rf "$t"'
+    run: 't=$(mktemp -d) && cp /home/learner/lab/policy/proxy/Dockerfile.rego "$t/" && printf ''package docker\n\ntest_other_host if {\n  not decision.allow with input as {"http": {"url": "https://evil.example:443/alpine/v3.22/main/x.apk", "schema": "https", "host": "evil.example:443", "path": "/alpine/v3.22/main/x.apk"}}\n}\n\ntest_edge if {\n  not decision.allow with input as {"http": {"url": "https://dl-cdn.alpinelinux.org:443/alpine/edge/main/x.apk", "schema": "https", "host": "dl-cdn.alpinelinux.org:443", "path": "/alpine/edge/main/x.apk"}}\n}\n\ntest_plain_http if {\n  not decision.allow with input as {"http": {"url": "http://dl-cdn.alpinelinux.org:80/alpine/v3.22/main/x.apk", "schema": "http", "host": "dl-cdn.alpinelinux.org:80", "path": "/alpine/v3.22/main/x.apk"}}\n}\n'' > "$t/Dockerfile_test.rego" && cd "$t" && { docker buildx policy test . >/dev/null 2>&1 && echo refused || echo "allowed too much"; }; rm -rf "$t"'
     expect: refused
   - name: alpine is still allowed
-    run: 'cd /root/lab/policy/proxy && docker buildx policy eval docker-image://alpine:3.22 >/dev/null 2>&1 && echo allowed || echo refused'
+    run: 'cd /home/learner/lab/policy/proxy && docker buildx policy eval docker-image://alpine:3.22 >/dev/null 2>&1 && echo allowed || echo refused'
     expect: allowed
 solution: |
   package docker
@@ -2037,7 +2037,7 @@ solution: |
 id: bake-release-policy
 title: A release target that ignores the repository's policy
 goal: |
-  The button below writes `/root/lab/policy/bake` with a `Dockerfile` (`FROM alpine:3.22`), a `Dockerfile.rego` that allows every image, and `policies/release.rego`, which allows only images pinned by digest.
+  The button below writes `~/lab/policy/bake` with a `Dockerfile` (`FROM alpine:3.22`), a `Dockerfile.rego` that allows every image, and `policies/release.rego`, which allows only images pinned by digest.
 
   Write `docker-bake.hcl` in that folder with two targets for the `Dockerfile`:
 
@@ -2046,7 +2046,7 @@ goal: |
 
   Put the policy settings in the Bake file, not on the command line. `docker buildx bake dev` then builds, and `docker buildx bake release` is refused, since alpine is not pinned.
 setup: |
-  mkdir -p /root/lab/policy/bake/policies && cd /root/lab/policy/bake
+  mkdir -p /home/learner/lab/policy/bake/policies && cd /home/learner/lab/policy/bake
   printf 'FROM alpine:3.22\n' > Dockerfile
   printf 'package docker\n\ndefault allow := false\n\nallow if input.local\nallow if input.image\n\ndecision := {"allow": allow}\n' > Dockerfile.rego
   printf 'package docker\n\ndefault allow := false\n\nallow if input.local\nallow if input.image.isCanonical\n\ndecision := {"allow": allow}\n' > policies/release.rego
@@ -2056,19 +2056,19 @@ hints:
   - "`docker buildx bake --print release` shows what Bake made of the attribute."
 checks:
   - name: dev builds with the repository's policy
-    run: 'cd /root/lab/policy/bake && out=$(docker buildx bake --progress=plain dev 2>&1); if [ $? -eq 0 ] && printf ''%s\n'' "$out" | grep -q "loading policies Dockerfile.rego$"; then echo "dev builds"; else echo "dev: $(printf ''%s\n'' "$out" | grep -m1 -E "loading policies|ERROR")"; fi'
+    run: 'cd /home/learner/lab/policy/bake && out=$(docker buildx bake --progress=plain dev 2>&1); if [ $? -eq 0 ] && printf ''%s\n'' "$out" | grep -q "loading policies Dockerfile.rego$"; then echo "dev builds"; else echo "dev: $(printf ''%s\n'' "$out" | grep -m1 -E "loading policies|ERROR")"; fi'
     expect: dev builds
   - name: release loads only policies/release.rego
-    run: 'cd /root/lab/policy/bake && docker buildx bake --progress=plain release 2>&1 | grep -m1 -o "loading policies .*" | sed "s/:$//"'
+    run: 'cd /home/learner/lab/policy/bake && docker buildx bake --progress=plain release 2>&1 | grep -m1 -o "loading policies .*" | sed "s/:$//"'
     expect: loading policies policies/release.rego
   - name: release refuses the unpinned alpine
-    run: 'cd /root/lab/policy/bake && docker buildx bake release >/dev/null 2>&1 && echo built || echo refused'
+    run: 'cd /home/learner/lab/policy/bake && docker buildx bake release >/dev/null 2>&1 && echo built || echo refused'
     expect: refused
   - name: The settings are in the Bake file
-    run: 'cd /root/lab/policy/bake && grep -Eq "reset *= *true" docker-bake.hcl && echo "in the file" || echo "no reset in docker-bake.hcl"'
+    run: 'cd /home/learner/lab/policy/bake && grep -Eq "reset *= *true" docker-bake.hcl && echo "in the file" || echo "no reset in docker-bake.hcl"'
     expect: in the file
 solution: |
-  cd /root/lab/policy/bake
+  cd /home/learner/lab/policy/bake
   cat > docker-bake.hcl <<'EOF'
   target "dev" {
     dockerfile = "Dockerfile"
@@ -2083,5 +2083,5 @@ solution: |
   EOF
   docker buildx bake dev
   docker buildx bake release || true
-  cd /root
+  cd /home/learner
 ```

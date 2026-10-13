@@ -838,12 +838,12 @@ questions:
     explain: "Use a name and tag, or pin with a digest: `alpine:3.22@sha256:…`. Without the prefix, 64 hex characters are refused as a repository name."
 
 practical:
-  intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m05/exam.
+  intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under ~/lab/m05/exam.
   tasks:
     - id: p-publish
       title: Test, build and publish
       goal: |
-        The button below creates `/root/lab/m05/exam/app` with `app.sh` and `test.sh`, and starts `registry:3` as `registry` on port 5000. Write a multi-stage Dockerfile based on `alpine:3.22` with:
+        The button below creates `~/lab/m05/exam/app` with `app.sh` and `test.sh`, and starts `registry:3` as `registry` on port 5000. Write a multi-stage Dockerfile based on `alpine:3.22` with:
 
         - a stage `test` that runs `sh test.sh` on the two scripts
         - a final stage with `app.sh` in `/app`, run by default with `sh app.sh`, that **depends on the test stage** so a plain build cannot skip it, and that does not contain `test.sh`
@@ -851,7 +851,7 @@ practical:
 
         Build it with `APP_VERSION=1.0.0` and push it as `localhost:5000/m05/app:1.0.0` in one command.
       setup: |
-        mkdir -p /root/lab/m05/exam/app && cd /root/lab/m05/exam/app
+        mkdir -p /home/learner/lab/m05/exam/app && cd /home/learner/lab/m05/exam/app
         printf 'echo "app $APP_VERSION"\n' > app.sh
         printf '[ "$(APP_VERSION=t sh app.sh)" = "app t" ] && echo pass > /tests-passed\n' > test.sh
         docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
@@ -864,10 +864,10 @@ practical:
           run: docker run --rm localhost:5000/m05/app:1.0.0 sh -c 'find / -name test.sh -not -path "/proc/*" 2>/dev/null | wc -l'
           expect: "0"
         - name: Breaking app.sh makes a plain build fail
-          run: cd /root/lab/m05/exam/app && cp app.sh app.sh.bak && printf 'echo "broken"\n' > app.sh && if docker build -q -t m05-app:broken . >/dev/null 2>&1; then r=built-anyway; else r=failed; fi; mv app.sh.bak app.sh; echo $r
+          run: cd /home/learner/lab/m05/exam/app && cp app.sh app.sh.bak && printf 'echo "broken"\n' > app.sh && if docker build -q -t m05-app:broken . >/dev/null 2>&1; then r=built-anyway; else r=failed; fi; mv app.sh.bak app.sh; echo $r
           expect: failed
       solution: |
-        cd /root/lab/m05/exam/app
+        cd /home/learner/lab/m05/exam/app
         cat > Dockerfile <<'EOF'
         FROM alpine:3.22 AS test
         WORKDIR /src
@@ -883,25 +883,25 @@ practical:
         CMD ["sh", "app.sh"]
         EOF
         docker build --build-arg APP_VERSION=1.0.0 -t localhost:5000/m05/app:1.0.0 --push .
-        cd /root
+        cd ~
 
     - id: p-crossbuild
       title: Files for two platforms, no emulation
       goal: |
-        In `/root/lab/m05/exam/cross`, write a Dockerfile whose stage `gen` writes the **target** architecture into `/arch` with a `RUN` step, and a `FROM scratch` stage `dist` that holds only `/arch`. Build `dist` for **linux/amd64 and linux/arm64** in one command and export it with the local exporter into `/root/lab/m05/exam/cross/dist`.
+        In `~/lab/m05/exam/cross`, write a Dockerfile whose stage `gen` writes the **target** architecture into `/arch` with a `RUN` step, and a `FROM scratch` stage `dist` that holds only `/arch`. Build `dist` for **linux/amd64 and linux/arm64** in one command and export it with the local exporter into `~/lab/m05/exam/cross/dist`.
 
         The sandbox has no emulation for arm64, so the `RUN` step must not run as arm64.
       hints:
         - "`FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen` and `ARG TARGETARCH`."
       checks:
         - name: Each platform folder names its architecture
-          run: cat /root/lab/m05/exam/cross/dist/linux_amd64/arch /root/lab/m05/exam/cross/dist/linux_arm64/arch | tr '\n' ' '
+          run: cat /home/learner/lab/m05/exam/cross/dist/linux_amd64/arch /home/learner/lab/m05/exam/cross/dist/linux_arm64/arch | tr '\n' ' '
           expect: amd64 arm64
         - name: The export holds only the arch file
-          run: find /root/lab/m05/exam/cross/dist -type f | sort | tr '\n' ' '
-          expect: /root/lab/m05/exam/cross/dist/linux_amd64/arch /root/lab/m05/exam/cross/dist/linux_arm64/arch
+          run: find /home/learner/lab/m05/exam/cross/dist -type f | sort | tr '\n' ' '
+          expect: /home/learner/lab/m05/exam/cross/dist/linux_amd64/arch /home/learner/lab/m05/exam/cross/dist/linux_arm64/arch
       solution: |
-        mkdir -p /root/lab/m05/exam/cross && cd /root/lab/m05/exam/cross
+        mkdir -p /home/learner/lab/m05/exam/cross && cd /home/learner/lab/m05/exam/cross
         cat > Dockerfile <<'EOF'
         FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen
         ARG TARGETARCH
@@ -911,30 +911,30 @@ practical:
         COPY --from=gen /arch /
         EOF
         docker build --platform linux/amd64,linux/arm64 --target dist -o dist .
-        cd /root
+        cd ~
 
     - id: p-secret
       title: A fingerprint, not the secret
       goal: |
-        The button below creates `/root/lab/m05/exam/secret/creds.txt`. In that folder, write a Dockerfile based on `alpine:3.22` whose `RUN` step receives `creds.txt` as the secret `creds`, **fails the build when the secret is missing**, and writes the SHA-256 hash of the secret (the hash only, 64 hex characters) to `/creds.sha`. Build it as `m05-secret:1`.
+        The button below creates `~/lab/m05/exam/secret/creds.txt`. In that folder, write a Dockerfile based on `alpine:3.22` whose `RUN` step receives `creds.txt` as the secret `creds`, **fails the build when the secret is missing**, and writes the SHA-256 hash of the secret (the hash only, 64 hex characters) to `/creds.sha`. Build it as `m05-secret:1`.
       hints:
         - "`sha256sum < /run/secrets/creds | cut -d' ' -f1 > /creds.sha`"
         - "`required=true` on the mount."
       setup: |
-        mkdir -p /root/lab/m05/exam/secret && cd /root/lab/m05/exam/secret
+        mkdir -p /home/learner/lab/m05/exam/secret && cd /home/learner/lab/m05/exam/secret
         printf 'exam-token-9f8e7d6c5b' > creds.txt
       checks:
         - name: /creds.sha matches the hash of creds.txt
-          run: '[ "$(docker run --rm m05-secret:1 cat /creds.sha)" = "$(sha256sum < /root/lab/m05/exam/secret/creds.txt | cut -d" " -f1)" ] && echo match'
+          run: '[ "$(docker run --rm m05-secret:1 cat /creds.sha)" = "$(sha256sum < /home/learner/lab/m05/exam/secret/creds.txt | cut -d" " -f1)" ] && echo match'
           expect: match
         - name: The token is not in the history or configuration
           run: docker image inspect m05-secret:1 >/dev/null && (docker image history --no-trunc m05-secret:1; docker image inspect m05-secret:1) | grep -c exam-token
           expect: "0"
         - name: Without the secret, the build fails
-          run: cd /root/lab/m05/exam/secret && if docker build -q --no-cache -t m05-secret:nosecret . >/dev/null 2>&1; then echo built-anyway; else echo failed; fi
+          run: cd /home/learner/lab/m05/exam/secret && if docker build -q --no-cache -t m05-secret:nosecret . >/dev/null 2>&1; then echo built-anyway; else echo failed; fi
           expect: failed
       solution: |
-        cd /root/lab/m05/exam/secret
+        cd /home/learner/lab/m05/exam/secret
         printf '%s\n' 'FROM alpine:3.22' "RUN --mount=type=secret,id=creds,required=true sha256sum < /run/secrets/creds | cut -d' ' -f1 > /creds.sha" > Dockerfile
         docker build --secret id=creds,src=creds.txt -t m05-secret:1 .
-        cd /root
+        cd ~

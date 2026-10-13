@@ -96,12 +96,12 @@ placeholder: dockerd …
 Keys whose spelling differs from the flag by a letter are the sharp edge. Two settings for containerd sit beside each other in the documentation, and only one of them tolerates the obvious spelling:
 
 ```console runnable
-$ cd /root/djv
-$ dockerd --validate --config-file /root/djv/plugin-singular.json
-unable to configure the Docker daemon with file /root/djv/plugin-singular.json: the following directives don't match any configuration option: containerd-plugin-namespace
-$ dockerd --validate --config-file /root/djv/plugin-plural.json
+$ cd /home/learner/djv
+$ dockerd --validate --config-file /home/learner/djv/plugin-singular.json
+unable to configure the Docker daemon with file /home/learner/djv/plugin-singular.json: the following directives don't match any configuration option: containerd-plugin-namespace
+$ dockerd --validate --config-file /home/learner/djv/plugin-plural.json
 configuration OK
-$ dockerd --validate --config-file /root/djv/ns.json
+$ dockerd --validate --config-file /home/learner/djv/ns.json
 configuration OK
 ```
 
@@ -110,13 +110,13 @@ configuration OK
 Some keys answer to both spellings, because the flag was registered as a named option with an alias:
 
 ```console runnable
-$ dockerd --validate --config-file /root/djv/labels.json
+$ dockerd --validate --config-file /home/learner/djv/labels.json
 configuration OK
-$ dockerd --validate --config-file /root/djv/label-singular.json
+$ dockerd --validate --config-file /home/learner/djv/label-singular.json
 configuration OK
-$ dockerd --validate --config-file /root/djv/ngr.json
+$ dockerd --validate --config-file /home/learner/djv/ngr.json
 configuration OK
-$ dockerd --validate --config-file /root/djv/ngr-singular.json
+$ dockerd --validate --config-file /home/learner/djv/ngr-singular.json
 configuration OK
 ```
 
@@ -125,11 +125,11 @@ configuration OK
 And some keys are never checked at all, because no flag corresponds to them:
 
 ```console runnable
-$ dockerd --validate --config-file /root/djv/features.json
+$ dockerd --validate --config-file /home/learner/djv/features.json
 configuration OK
-$ dockerd --validate --config-file /root/djv/minapi.json
+$ dockerd --validate --config-file /home/learner/djv/minapi.json
 configuration OK
-$ dockerd --validate --config-file /root/djv/builder.json
+$ dockerd --validate --config-file /home/learner/djv/builder.json
 configuration OK
 ```
 
@@ -138,7 +138,7 @@ configuration OK
 A key the daemon has stopped using is still a key it recognises:
 
 ```console runnable
-$ dockerd --validate --config-file /root/djv/nondist.json
+$ dockerd --validate --config-file /home/learner/djv/nondist.json
 configuration OK
 ```
 
@@ -147,10 +147,10 @@ configuration OK
 What it does catch, it catches completely, listing every offender rather than stopping at the first:
 
 ```console runnable
-$ dockerd --validate --config-file /root/djv/nosuch.json
-unable to configure the Docker daemon with file /root/djv/nosuch.json: the following directives don't match any configuration option: nosuchkey
-$ dockerd --validate --config-file /root/djv/two.json
-unable to configure the Docker daemon with file /root/djv/two.json: the following directives don't match any configuration option: nosuchkey, alsowrong
+$ dockerd --validate --config-file /home/learner/djv/nosuch.json
+unable to configure the Docker daemon with file /home/learner/djv/nosuch.json: the following directives don't match any configuration option: nosuchkey
+$ dockerd --validate --config-file /home/learner/djv/two.json
+unable to configure the Docker daemon with file /home/learner/djv/two.json: the following directives don't match any configuration option: nosuchkey, alsowrong
 ```
 
 So the check earns its place for the mistake it was built for, a key that does not exist, and it is worth running every time. Just do not read `configuration OK` as "this file does what I meant". It means the daemon will start.
@@ -188,12 +188,12 @@ A reload applies a short list of options in place; everything else waits for a r
 
 | Sandbox | systemd host |
 | --- | --- |
-| `sandbox-dockerd reload` | `sudo systemctl reload docker` |
-| `sandbox-dockerd restart` | `sudo systemctl restart docker` |
+| `sudo sandbox-dockerd reload` | `sudo systemctl reload docker` |
+| `sudo sandbox-dockerd restart` | `sudo systemctl restart docker` |
 
 ```console runnable
-$ jq '. + {"labels": ["env=lab"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-$ sandbox-dockerd reload
+$ jq '. + {"labels": ["env=lab"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
+$ sudo sandbox-dockerd reload
 $ sandbox-dockerd logs 2
 time="…" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
 time="…" level=info msg="Reloaded configuration" config="{…\"debug\":true,…\"labels\":[\"env=lab\"],…}"
@@ -206,7 +206,7 @@ Three details a reload hides. Each one is worth doing once, because none of them
 **Options outside the list are ignored without a word.** `log-opts` changed from `5m` to `77m`, then a reload:
 
 ```console runnable
-$ sandbox-dockerd reload
+$ sudo sandbox-dockerd reload
 $ sandbox-dockerd logs 3
 time="…" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
 time="…" level=info msg="Reloaded configuration" config="{\"labels\":[\"env=lab\"],\"pidfile\":…"
@@ -218,7 +218,7 @@ $ docker inspect -f '{{json .HostConfig.LogConfig}}' lt
 A container started *after* the reload still gets `5m`. Only a restart moves it:
 
 ```console runnable
-$ sandbox-dockerd restart
+$ sudo sandbox-dockerd restart
 $ docker run -d --name lt alpine:3.22 sleep 30 >/dev/null
 $ docker inspect -f '{{json .HostConfig.LogConfig}}' lt
 {"Type":"json-file","Config":{"max-size":"77m"}}
@@ -231,7 +231,7 @@ The one useful thing the log does give you is the whole merged configuration on 
 ```console runnable
 $ grep -cE 'debug|labels' /etc/docker/daemon.json
 0
-$ sandbox-dockerd reload
+$ sudo sandbox-dockerd reload
 $ docker info -f '{{.Debug}} {{.Labels}}'
 true [env=lab]
 ```
@@ -239,7 +239,7 @@ true [env=lab]
 Both are still set, from the file that no longer mentions them. A reload applies what the file says and does not undo what it stopped saying. Writing the values out works:
 
 ```console runnable
-$ sandbox-dockerd reload                       # with "debug": false, "labels": []
+$ sudo sandbox-dockerd reload                       # with "debug": false, "labels": []
 $ docker info -f '{{.Debug}} {{.Labels}}'
 false []
 ```
@@ -249,7 +249,7 @@ So does a restart with the file that merely omits them - `false []` - which is t
 **A broken file changes nothing, and says so only in the log.**
 
 ```console runnable
-$ sandbox-dockerd reload; echo $?
+$ sudo sandbox-dockerd reload; echo $?
 0
 $ sandbox-dockerd logs
 time="…" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
@@ -265,7 +265,7 @@ And the list is real: `registry-mirrors` is on it, so the same change through a 
 ```console runnable
 $ docker info -f '{{json .RegistryConfig.Mirrors}}'
 ["http://mirror:5000/"]
-$ sandbox-dockerd reload                       # after adding a second mirror
+$ sudo sandbox-dockerd reload                       # after adding a second mirror
 $ docker info -f '{{json .RegistryConfig.Mirrors}}'
 ["http://mirror:5000/","http://127.0.0.1:5999/"]
 ```
@@ -296,7 +296,7 @@ See "systemctl status docker.service" and "journalctl -xeu docker.service" for d
 The sandbox does the same, and its log has the reason on its last line:
 
 ```console runnable
-$ sandbox-dockerd restart
+$ sudo sandbox-dockerd restart
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 $ sandbox-dockerd logs 1
 unable to configure the Docker daemon with file /etc/docker/daemon.json: the following directives don't match any configuration option: debgu
@@ -309,7 +309,7 @@ $ docker ps
 failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
 ```
 
-Fix the file, run `dockerd --validate` until it says `configuration OK`, then start the daemon: `sandbox-dockerd start`, or `systemctl start docker` on a host. systemd may first need `systemctl reset-failed docker` if you tried too often.
+Fix the file, run `dockerd --validate` until it says `configuration OK`, then start the daemon: `sudo sandbox-dockerd start`, or `systemctl start docker` on a host. systemd may first need `systemctl reset-failed docker` if you tried too often.
 
 ## Practice
 
@@ -320,12 +320,12 @@ goal: |
   Give the daemon the labels **env=lab** and **rack=r7** and turn on **debug** mode, in `/etc/docker/daemon.json`, keeping the settings already there. Apply the change without restarting dockerd.
 hints:
   - "`jq '. + {\"labels\": [\"env=lab\", \"rack=r7\"], \"debug\": true}'` adds both keys and keeps the rest."
-  - "Both options are applied by a reload: `sandbox-dockerd reload`."
+  - "Both options are applied by a reload: `sudo sandbox-dockerd reload`."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/eng
-  cat /var/run/docker.pid > /root/lab/eng/.dockerd.pid
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/eng
+  cat /var/run/docker.pid > /home/learner/lab/eng/.dockerd.pid
 checks:
   - name: daemon.json is valid and keeps the mirror
     run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1 && jq -r '."registry-mirrors"[0]' /etc/docker/daemon.json
@@ -339,11 +339,11 @@ checks:
       rack=r7
       true
   - name: dockerd was not restarted
-    run: '[ "$(cat /var/run/docker.pid)" = "$(cat /root/lab/eng/.dockerd.pid)" ] && echo same process'
+    run: '[ "$(cat /var/run/docker.pid)" = "$(cat /home/learner/lab/eng/.dockerd.pid)" ] && echo same process'
     expect: same process
 solution: |
-  jq '. + {"labels": ["env=lab", "rack=r7"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd reload
+  jq '. + {"labels": ["env=lab", "rack=r7"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd reload
 ```
 
 ```task
@@ -356,9 +356,9 @@ hints:
   - "There is more than one mistake: validate again after each fix."
   - "Every value in `log-opts` is a string."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  mkdir -p /root/lab/eng
-  cat > /etc/docker/daemon.json <<'EOF'
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  mkdir -p /home/learner/lab/eng
+  sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
   {
     "hosts": ["unix:///var/run/docker.sock"],
     "registry-mirrors": ["http://mirror:5000"],
@@ -367,7 +367,7 @@ setup: |
     "debgu": true,
   }
   EOF
-  sandbox-dockerd restart >/dev/null 2>&1 || true
+  sudo sandbox-dockerd restart >/dev/null 2>&1 || true
 checks:
   - name: daemon.json is valid
     run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1
@@ -379,7 +379,7 @@ checks:
     run: docker rm -f eng-probe >/dev/null 2>&1; docker create --name eng-probe alpine >/dev/null && docker inspect -f '{{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' eng-probe; docker rm eng-probe >/dev/null
     expect: 10m 3
 solution: |
-  cat > /etc/docker/daemon.json <<'EOF'
+  sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
   {
     "hosts": ["unix:///var/run/docker.sock"],
     "registry-mirrors": ["http://mirror:5000"],
@@ -388,7 +388,7 @@ solution: |
     "debug": true
   }
   EOF
-  sandbox-dockerd start
+  sudo sandbox-dockerd start
 ```
 
 ```mistakes Common mistakes

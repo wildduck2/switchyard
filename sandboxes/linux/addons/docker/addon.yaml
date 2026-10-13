@@ -66,6 +66,8 @@ reset: |
   # Docker's default configuration first, so what follows cleans the default data root, and a
   # daemon that a broken daemon.json kept from starting comes back
   sandbox-dockerd config-reset >/dev/null 2>&1
+  # config-reset copies over the file and keeps its owner, and a copy moved in with sudo mv is the learner's
+  chown root:root /etc/docker/daemon.json
   sandbox-dockerd start >/dev/null
   docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
   docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1

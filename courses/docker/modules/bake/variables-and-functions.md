@@ -139,9 +139,9 @@ target "app" {
   args    = { WHERE = HOME }
 }
 $ docker buildx bake -f home.hcl --print app | jq -c .target.app.args
-{"WHERE":"/root"}
+{"WHERE":"/home/learner"}
 $ echo "$HOME"
-/root
+/home/learner
 ```
 
 The default `unset` never appears. Give variables names no shell uses — a prefix is enough.
@@ -461,7 +461,7 @@ pattern: '^docker (buildx )?bake --var VERSION=2\.0\.0$'
 id: versioned
 title: One version, every tag
 goal: |
-  The button below creates `/root/lab/bake/vars` with the project `app`. Write `/root/lab/bake/vars/docker-bake.hcl` with a variable `VERSION`, default `1.0.0`, and a target `app` that:
+  The button below creates `~/lab/bake/vars` with the project `app`. Write `~/lab/bake/vars/docker-bake.hcl` with a variable `VERSION`, default `1.0.0`, and a target `app` that:
 
   - tags `vars/app:<VERSION>` and `vars/app:<major>`, where major is the part before the first dot: `vars/app:1.0.0` and `vars/app:1` by default
   - sets the build argument `MSG` to `version <VERSION>`
@@ -473,16 +473,16 @@ hints:
   - "`tags = [\"vars/app:${VERSION}\", \"vars/app:${split(\".\", VERSION)[0]}\"]`"
   - "`docker buildx bake --var VERSION=3.1.0 app`"
 setup: |
-  mkdir -p /root/lab/bake/vars/app && cd /root/lab/bake/vars
+  mkdir -p /home/learner/lab/bake/vars/app && cd /home/learner/lab/bake/vars
   rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
   printf 'FROM alpine:3.22\nARG MSG=app\nRUN echo "$MSG" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   docker rmi vars/app:3 vars/app:3.1.0 >/dev/null 2>&1; true
 checks:
   - name: By default app is tagged vars/app:1 and vars/app:1.0.0
-    run: cd /root/lab/bake/vars && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+    run: cd /home/learner/lab/bake/vars && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
     expect: vars/app:1 vars/app:1.0.0
   - name: VERSION=2.3.4 in the environment gives vars/app:2 and vars/app:2.3.4, with MSG and the label
-    run: cd /root/lab/bake/vars && VERSION=2.3.4 docker buildx bake --print app 2>/dev/null | jq -r '(.target.app.tags | sort | join(" ")), .target.app.args.MSG, .target.app.labels["org.opencontainers.image.version"]'
+    run: cd /home/learner/lab/bake/vars && VERSION=2.3.4 docker buildx bake --print app 2>/dev/null | jq -r '(.target.app.tags | sort | join(" ")), .target.app.args.MSG, .target.app.labels["org.opencontainers.image.version"]'
     expect: |-
       vars/app:2 vars/app:2.3.4
       version 2.3.4
@@ -493,7 +493,7 @@ checks:
       version 3.1.0
       3.1.0
 solution: |
-  cd /root/lab/bake/vars
+  cd /home/learner/lab/bake/vars
   cat > docker-bake.hcl <<'EOF'
   variable "VERSION" {
     default = "1.0.0"
@@ -511,7 +511,7 @@ solution: |
   }
   EOF
   docker buildx bake --var VERSION=3.1.0 app
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -524,7 +524,7 @@ prompt: |
   2. When `LATEST` is `true`, `app` is also tagged `guard/app:latest`. `concat` and a condition do it.
 
   The checker runs `--print` with several values of `VERSION` and `LATEST`, and builds `app` once.
-file: /root/lab/bake/guard/docker-bake.hcl
+file: /home/learner/lab/bake/guard/docker-bake.hcl
 lang: hcl
 starter: |
   variable "VERSION" {
@@ -544,21 +544,21 @@ lint:
   - name: VERSION has a validation block
     match: 'validation\s*\{'
 before: |
-  mkdir -p /root/lab/bake/guard/app
-  printf 'FROM alpine:3.22\nCMD ["echo","guard"]\n' > /root/lab/bake/guard/app/Dockerfile
+  mkdir -p /home/learner/lab/bake/guard/app
+  printf 'FROM alpine:3.22\nCMD ["echo","guard"]\n' > /home/learner/lab/bake/guard/app/Dockerfile
   docker rmi guard/app:4.5.6 guard/app:latest >/dev/null 2>&1; true
 checks:
   - name: main, 1.2 and v1.2.3 fail the validation
-    run: cd /root/lab/bake/guard && for v in main 1.2 v1.2.3; do VERSION=$v docker buildx bake --print app 2>&1 | grep -q 'Validation failed' && echo rejected || echo accepted; done | paste -sd' '
+    run: cd /home/learner/lab/bake/guard && for v in main 1.2 v1.2.3; do VERSION=$v docker buildx bake --print app 2>&1 | grep -q 'Validation failed' && echo rejected || echo accepted; done | paste -sd' '
     expect: rejected rejected rejected
   - name: VERSION=1.2.3 is tagged guard/app:1.2.3 only
-    run: cd /root/lab/bake/guard && VERSION=1.2.3 docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+    run: cd /home/learner/lab/bake/guard && VERSION=1.2.3 docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
     expect: guard/app:1.2.3
   - name: With LATEST=true it is also tagged guard/app:latest
-    run: cd /root/lab/bake/guard && VERSION=1.2.3 LATEST=true docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+    run: cd /home/learner/lab/bake/guard && VERSION=1.2.3 LATEST=true docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
     expect: guard/app:1.2.3 guard/app:latest
   - name: The build gives guard/app:4.5.6 and guard/app:latest as one image
-    run: 'cd /root/lab/bake/guard && VERSION=4.5.6 LATEST=true docker buildx bake app >/dev/null 2>&1 && ids=$(docker image inspect guard/app:4.5.6 guard/app:latest --format ''{{.Id}}'' 2>/dev/null); printf "%s %s\n" "$(printf ''%s\n'' "$ids" | grep -c .)" "$(printf ''%s\n'' "$ids" | sort -u | grep -c .)"'
+    run: 'cd /home/learner/lab/bake/guard && VERSION=4.5.6 LATEST=true docker buildx bake app >/dev/null 2>&1 && ids=$(docker image inspect guard/app:4.5.6 guard/app:latest --format ''{{.Id}}'' 2>/dev/null); printf "%s %s\n" "$(printf ''%s\n'' "$ids" | grep -c .)" "$(printf ''%s\n'' "$ids" | sort -u | grep -c .)"'
     expect: "2 1"
 solution: |
   variable "VERSION" {

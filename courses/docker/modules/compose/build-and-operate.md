@@ -215,7 +215,7 @@ SERVICE  #   UID   PID      PPID     C   STIME  TTY  TIME      CMD
 api      1   root  2680985  2680961  0   13:35  ?    00:00:00  python -m http.server 8000
 $ docker compose ls
 NAME                STATUS              CONFIG FILES
-builddemo           running(4)          /root/lab/compose/bo/compose.yaml
+builddemo           running(4)          /home/learner/lab/compose/bo/compose.yaml
 ```
 
 A container's hostname is its own ID, so `hostname` is how you prove which replica answered: with no `--index` it is replica **1**, and an index that does not exist is refused by number. `logs` prefixes each line with `<service>-<index>` and interleaves the replicas in the order lines arrive, not by replica. `top` is a table per service with the host's PIDs - `docker compose top` with no service does every container in the project. And `compose ls` carries a `CONFIG FILES` column, which is how you find the file a project you did not start was built from.
@@ -344,7 +344,7 @@ pattern: '^docker compose up (?=.*(-d|--detach)( |$))(?=.*--build( |$))(?=.*--sc
 id: builddemo
 title: Build, run and scale
 goal: |
-  In `/root/lab/m08/build`, create `api/index.html` containing `compose build ok` and `api/Dockerfile` based on `python:3.12-alpine` that serves it with `python -m http.server 8000` from its working directory. Write the `builddemo` Compose file from this lesson and start it with the image built and **3** worker containers.
+  In `~/lab/m08/build`, create `api/index.html` containing `compose build ok` and `api/Dockerfile` based on `python:3.12-alpine` that serves it with `python -m http.server 8000` from its working directory. Write the `builddemo` Compose file from this lesson and start it with the image built and **3** worker containers.
 checks:
   - name: The built api serves the page on 8113
     run: curl -s localhost:8113/
@@ -357,7 +357,7 @@ checks:
     run: docker ps -q --filter label=com.docker.compose.project=builddemo --filter label=com.docker.compose.service=worker | wc -l
     expect: "3"
 solution: |
-  mkdir -p /root/lab/m08/build/api && cd /root/lab/m08/build
+  mkdir -p /home/learner/lab/m08/build/api && cd /home/learner/lab/m08/build
   echo 'compose build ok' > api/index.html
   printf 'FROM python:3.12-alpine\nWORKDIR /srv\nCOPY index.html .\nCMD ["python", "-m", "http.server", "8000"]\n' > api/Dockerfile
   cat > compose.yaml <<'EOF'
@@ -372,20 +372,20 @@ solution: |
       command: ["sh", "-c", "while true; do echo working; sleep 5; done"]
   EOF
   docker compose up -d --build --scale worker=3
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: buildlab
 title: Target, arguments and a fixed scale
 prompt: |
-  `/root/lab/m08/buildlab/app/Dockerfile` has a `dev` and a `prod` stage and a build argument `APP_VERSION`. Write `compose.yaml` for the project `buildlab`:
+  `~/lab/m08/buildlab/app/Dockerfile` has a `dev` and a `prod` stage and a build argument `APP_VERSION`. Write `compose.yaml` for the project `buildlab`:
 
   - `app` builds `./app`, stage **prod**, with `APP_VERSION` set to `2.0.0`, and names the image `buildlab-app:2.0.0`
   - `worker` from `busybox` running `sleep 1d`, with **2** containers set in the file, so that a plain `up -d` keeps two
 
   The checker builds and starts the project with a plain `docker compose up -d --build`.
-file: /root/lab/m08/buildlab/compose.yaml
+file: /home/learner/lab/m08/buildlab/compose.yaml
 lang: yaml
 starter: |
   name: buildlab
@@ -394,7 +394,7 @@ lint:
   - name: Picks the build target
     match: 'target: prod'
 before: |
-  mkdir -p /root/lab/m08/buildlab/app && cd /root/lab/m08/buildlab
+  mkdir -p /home/learner/lab/m08/buildlab/app && cd /home/learner/lab/m08/buildlab
   cat > app/Dockerfile <<'EOF'
   FROM alpine:3.22 AS base
   ARG APP_VERSION=dev
@@ -407,7 +407,7 @@ before: |
   docker compose down --rmi local >/dev/null 2>&1; true
 checks:
   - name: The project builds and starts
-    run: cd /root/lab/m08/buildlab && docker compose up -d --build >/dev/null 2>&1 && echo started
+    run: cd /home/learner/lab/m08/buildlab && docker compose up -d --build >/dev/null 2>&1 && echo started
     expect: started
   - name: app runs the prod stage of version 2.0.0
     run: sleep 1; docker logs buildlab-app-1
@@ -416,7 +416,7 @@ checks:
     run: docker inspect -f '{{.Config.Image}}' buildlab-app-1
     expect: buildlab-app:2.0.0
   - name: Two workers run after a plain up
-    run: cd /root/lab/m08/buildlab && docker compose up -d >/dev/null 2>&1; docker ps -q --filter label=com.docker.compose.project=buildlab --filter label=com.docker.compose.service=worker | wc -l
+    run: cd /home/learner/lab/m08/buildlab && docker compose up -d >/dev/null 2>&1; docker ps -q --filter label=com.docker.compose.project=buildlab --filter label=com.docker.compose.service=worker | wc -l
     expect: "2"
 solution: |
   name: buildlab

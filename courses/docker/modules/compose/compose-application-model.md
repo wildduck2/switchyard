@@ -46,7 +46,7 @@ resources:
 Here is a web server as a Compose application:
 
 ```yaml
-# /root/lab/m08/hello/compose.yaml
+# /home/learner/lab/m08/hello/compose.yaml
 name: hello
 services:
   web:
@@ -56,7 +56,7 @@ services:
 ```
 
 ```console runnable
-$ cd /root/lab/m08/hello
+$ cd /home/learner/lab/m08/hello
 $ docker compose up -d
  Network hello_default Created
  Container hello-web-1 Created
@@ -142,7 +142,7 @@ $ docker compose ps --format '{{.Name}}'
 shop-web-1
 ```
 
-No `name:` key, so the folder `/root/lab/m08/shop` named it. Set the environment variable and the folder stops mattering:
+No `name:` key, so the folder `~/lab/m08/shop` named it. Set the environment variable and the folder stops mattering:
 
 ```console runnable
 $ COMPOSE_PROJECT_NAME=fromenv docker compose up -d
@@ -185,8 +185,8 @@ com.docker.compose.container-number=1
 com.docker.compose.depends_on=
 com.docker.compose.image=sha256:84dd96a0337ae0f15be81afa8c6bd99d06a514a2ab71a1503aba91ce4392ecc2
 com.docker.compose.oneoff=False
-com.docker.compose.project.config_files=/root/lab/m08/hello/compose.yaml
-com.docker.compose.project.working_dir=/root/lab/m08/hello
+com.docker.compose.project.config_files=/home/learner/lab/m08/hello/compose.yaml
+com.docker.compose.project.working_dir=/home/learner/lab/m08/hello
 com.docker.compose.project=hello
 com.docker.compose.replace=web-1
 com.docker.compose.service=web
@@ -238,7 +238,7 @@ explain: The order is `-p`, then `COMPOSE_PROJECT_NAME`, then `name:`, then the 
 
 ```console runnable
 $ pwd
-/root/lab/m08/hello/src/deep
+/home/learner/lab/m08/hello/src/deep
 $ docker compose ps
 NAME          IMAGE          COMMAND                  SERVICE   CREATED        STATUS                  PORTS
 hello-web-1   nginx:alpine   "/docker-entrypoint.…"   web       1 second ago   Up Less than a second   0.0.0.0:8110->80/tcp, [::]:8110->80/tcp
@@ -248,8 +248,8 @@ The older name `docker-compose.yml` still works. If both are present, Compose sa
 
 ```console runnable
 $ docker compose config
-time="2026-10-08T11:24:45Z" level=warning msg="Found multiple config files with supported names: /root/lab/m08/both/compose.yaml, /root/lab/m08/both/docker-compose.yml"
-time="2026-10-08T11:24:45Z" level=warning msg="Using /root/lab/m08/both/compose.yaml"
+time="2026-10-08T11:24:45Z" level=warning msg="Found multiple config files with supported names: /home/learner/lab/m08/both/compose.yaml, /home/learner/lab/m08/both/docker-compose.yml"
+time="2026-10-08T11:24:45Z" level=warning msg="Using /home/learner/lab/m08/both/compose.yaml"
 name: fromcomposeyaml
 ```
 
@@ -271,8 +271,8 @@ name: fromcomposeyaml
 ```console runnable
 $ docker compose ls
 NAME                STATUS              CONFIG FILES
-hello               running(1)          /root/lab/m08/hello/compose.yaml
-shop                running(2)          /root/lab/m08/shop/compose.yaml
+hello               running(1)          /home/learner/lab/m08/hello/compose.yaml
+shop                running(2)          /home/learner/lab/m08/shop/compose.yaml
 ```
 
 `running(2)` is the number of containers, not services — a scaled service counts once per replica. Stopped projects are hidden unless asked for, which is how a project you forgot about goes unnoticed:
@@ -281,8 +281,8 @@ shop                running(2)          /root/lab/m08/shop/compose.yaml
 $ docker compose stop
 $ docker compose ls --all
 NAME                STATUS              CONFIG FILES
-hello               running(1)          /root/lab/m08/hello/compose.yaml
-shop                exited(2)           /root/lab/m08/shop/compose.yaml
+hello               running(1)          /home/learner/lab/m08/hello/compose.yaml
+shop                exited(2)           /home/learner/lab/m08/shop/compose.yaml
 ```
 
 `logs` prefixes every line with the service it came from, so one command can follow a whole application:
@@ -358,7 +358,7 @@ pattern: '^docker compose logs ((-f|--follow) api|api (-f|--follow))$'
 id: hello-up
 title: Your first Compose project
 goal: |
-  In `/root/lab/m08/hello`, write a `compose.yaml` with the project name `hello` and one service `web` from `nginx:alpine`, published on host port **8110**. Start it in the background.
+  In `~/lab/m08/hello`, write a `compose.yaml` with the project name `hello` and one service `web` from `nginx:alpine`, published on host port **8110**. Start it in the background.
 checks:
   - name: The web service of project hello is running
     run: docker ps --filter label=com.docker.compose.project=hello --format '{{.Label "com.docker.compose.service"}} {{.State}}'
@@ -368,10 +368,10 @@ checks:
     expect: Welcome to nginx!
     within: 20
 solution: |
-  mkdir -p /root/lab/m08/hello && cd /root/lab/m08/hello
+  mkdir -p /home/learner/lab/m08/hello && cd /home/learner/lab/m08/hello
   printf 'name: hello\nservices:\n  web:\n    image: nginx:alpine\n    ports:\n      - "8110:80"\n' > compose.yaml
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```task
@@ -380,7 +380,7 @@ title: Tear it down
 goal: |
   Remove the `hello` project with Compose, containers and network included. The button below starts it if it is not running.
 setup: |
-  mkdir -p /root/lab/m08/hello && cd /root/lab/m08/hello
+  mkdir -p /home/learner/lab/m08/hello && cd /home/learner/lab/m08/hello
   [ -f compose.yaml ] || printf 'name: hello\nservices:\n  web:\n    image: nginx:alpine\n    ports:\n      - "8110:80"\n' > compose.yaml
   docker compose up -d >/dev/null 2>&1
 checks:
@@ -391,8 +391,8 @@ checks:
     run: docker network inspect hello_default >/dev/null 2>&1 && echo still-there || echo removed
     expect: removed
 solution: |
-  cd /root/lab/m08/hello && docker compose down
-  cd /root
+  cd /home/learner/lab/m08/hello && docker compose down
+  cd ~
 ```
 
 ```exercise
@@ -405,7 +405,7 @@ prompt: |
   - `docker run -d --name cache -v cache-data:/data redis:alpine`
 
   The checker starts your file with `docker compose up -d` and inspects the result.
-file: /root/lab/m08/translate/compose.yaml
+file: /home/learner/lab/m08/translate/compose.yaml
 lang: yaml
 starter: |
   name: translate
@@ -415,10 +415,10 @@ lint:
     match: '^volumes:'
 checks:
   - name: The file is valid and has web and cache
-    run: cd /root/lab/m08/translate && docker compose config --services | sort | tr '\n' ' '
+    run: cd /home/learner/lab/m08/translate && docker compose config --services | sort | tr '\n' ' '
     expect: cache web
   - name: Both services start
-    run: cd /root/lab/m08/translate && docker compose up -d >/dev/null 2>&1; docker ps --filter label=com.docker.compose.project=translate --format '{{.Label "com.docker.compose.service"}}' | sort | tr '\n' ' '
+    run: cd /home/learner/lab/m08/translate && docker compose up -d >/dev/null 2>&1; docker ps --filter label=com.docker.compose.project=translate --format '{{.Label "com.docker.compose.service"}}' | sort | tr '\n' ' '
     expect: cache web
   - name: web is published on 8114
     run: docker port translate-web-1 80/tcp | grep -c '^0\.0\.0\.0:8114$'

@@ -42,8 +42,8 @@ Metrics come from two places: the Engine counts its containers and what it does 
 ```console runnable
 $ curl -s localhost:9323/metrics; echo $?
 7
-$ jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
-$ sandbox-dockerd restart
+$ jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+$ sudo sandbox-dockerd restart
 $ curl -s localhost:9323/metrics | grep '^engine_daemon_container_states'
 engine_daemon_container_states_containers{state="paused"} 0
 engine_daemon_container_states_containers{state="running"} 0
@@ -89,7 +89,7 @@ The eleventh is pure labels:
 
 ```console runnable
 $ curl -s localhost:9323/metrics | grep '^engine_daemon_engine_info'
-engine_daemon_engine_info{architecture="aarch64",commit="464cd50",daemon_id="2898e619-d566-4e28-bbca-caefe5df38ab",graphdriver="overlayfs",kernel="6.12.76-linuxkit",os="Alpine Linux v3.24 (containerized)",os_type="linux",os_version="3.24.2",version="29.8.1"} 1
+engine_daemon_engine_info{architecture="aarch64",commit="464cd50",daemon_id="2898e619-d566-4e28-bbca-caefe5df38ab",graphdriver="overlayfs",kernel="6.12.76-linuxkit",os="Ubuntu 26.04.1 LTS (containerized)",os_type="linux",os_version="26.04",version="29.8.1"} 1
 ```
 
 A constant 1 whose labels carry the version, kernel and storage driver. Graphing it is pointless; joining to it tells you which daemons in a fleet are behind on a release, and `daemon_id` distinguishes two daemons that were given the same hostname.
@@ -332,11 +332,11 @@ goal: |
   Turn on the Engine's metrics endpoint on port **9323**, on the loopback address only. Keep the rest of `/etc/docker/daemon.json`, and restart the daemon so it takes effect.
 hints:
   - "`metrics-addr` in daemon.json; `jq '. + {...}'` adds a key and keeps the others."
-  - "A reload leaves it off: `sandbox-dockerd restart`."
+  - "A reload leaves it off: `sudo sandbox-dockerd restart`."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/m09/metrics
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/m09/metrics
 checks:
   - name: daemon.json is valid and keeps the mirror
     run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1 && jq -r '."registry-mirrors"[0]' /etc/docker/daemon.json
@@ -350,8 +350,8 @@ checks:
     run: ss -ltnH 'sport = :9323' | awk '{print $4}'
     expect: 127.0.0.1:9323
 solution: |
-  jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
 ```
 
 ```task
@@ -364,11 +364,11 @@ hints:
   - "`docker update` changes a running container's memory, and asks for `--memory-swap` too when one was set."
 setup: |
   docker rm -f api cache queue >/dev/null 2>&1
-  mkdir -p /root/lab/m09/metrics
+  mkdir -p /home/learner/lab/m09/metrics
   for c in api:16 cache:8 queue:40; do
     docker run -d --name ${c%:*} -m 32m --memory-swap 32m alpine:3.22 sh -c "while true; do dd if=/dev/zero of=/dev/null bs=${c#*:}M count=1 2>/dev/null; sleep 2; done" >/dev/null
   done
-  docker inspect -f '{{.State.StartedAt}}' queue > /root/lab/m09/metrics/.queue-started
+  docker inspect -f '{{.State.StartedAt}}' queue > /home/learner/lab/m09/metrics/.queue-started
 checks:
   - name: queue has 128 MiB
     run: docker inspect -f '{{.HostConfig.Memory}}' queue
@@ -379,7 +379,7 @@ checks:
       33554432
       33554432
   - name: queue was neither restarted nor recreated
-    run: '[ "$(docker inspect -f "{{.State.StartedAt}}" queue)" = "$(cat /root/lab/m09/metrics/.queue-started)" ] && echo same'
+    run: '[ "$(docker inspect -f "{{.State.StartedAt}}" queue)" = "$(cat /home/learner/lab/m09/metrics/.queue-started)" ] && echo same'
     expect: same
   - name: No more OOM kills in queue
     run: |-
@@ -396,15 +396,15 @@ solution: |
 id: scrape-both
 title: Prometheus for the host
 goal: |
-  The Engine serves its metrics on 127.0.0.1:9323, and **web** runs. Run cAdvisor `ghcr.io/google/cadvisor:v0.60.6` as **cadvisor**, published on port **8088**, and `prom/prometheus:v3.15.0` as **prom**, answering on port **9090**. Its configuration, `/root/lab/m09/metrics/prometheus.yml`, scrapes the Engine as the job `docker` and cAdvisor as the job `cadvisor`, every **5 s**.
+  The Engine serves its metrics on 127.0.0.1:9323, and **web** runs. Run cAdvisor `ghcr.io/google/cadvisor:v0.60.6` as **cadvisor**, published on port **8088**, and `prom/prometheus:v3.15.0` as **prom**, answering on port **9090**. Its configuration, `~/lab/m09/metrics/prometheus.yml`, scrapes the Engine as the job `docker` and cAdvisor as the job `cadvisor`, every **5 s**.
 hints:
   - "The cAdvisor command is in the lesson, `--containerd` flag included."
   - "Prometheus reaches the Engine's 127.0.0.1 only on the host's network: `--network host`."
 setup: |
   docker rm -f prom cadvisor web >/dev/null 2>&1
   jq '. + {"metrics-addr": "127.0.0.1:9323"}' /etc/docker/daemon.default.json > /tmp/daemon.json
-  if cmp -s /tmp/daemon.json /etc/docker/daemon.json; then sandbox-dockerd start >/dev/null; else mv /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart >/dev/null; fi
-  mkdir -p /root/lab/m09/metrics && rm -f /root/lab/m09/metrics/prometheus.yml
+  if cmp -s /tmp/daemon.json /etc/docker/daemon.json; then sudo sandbox-dockerd start >/dev/null; else sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart >/dev/null; fi
+  mkdir -p /home/learner/lab/m09/metrics && rm -f /home/learner/lab/m09/metrics/prometheus.yml
   docker run -d --name web nginx:alpine >/dev/null
 checks:
   - name: Prometheus scrapes both jobs every 5 s, and both are up
@@ -420,7 +420,7 @@ checks:
     run: docker inspect -f '{{.Config.Image}} {{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostPort}}' cadvisor
     expect: ghcr.io/google/cadvisor:v0.60.6 8088
 solution: |
-  cd /root/lab/m09/metrics
+  cd /home/learner/lab/m09/metrics
   cat > prometheus.yml <<'EOF'
   global:
     scrape_interval: 5s

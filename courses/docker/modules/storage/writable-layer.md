@@ -250,10 +250,10 @@ workdir=/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
 - **`upperdir`** is `14/fs`. This is the writable layer: every write goes into this folder.
 - **`workdir`** is `14/work`, a scratch folder the kernel needs for its own bookkeeping. The kernel's overlayfs documentation (from the docs): "The "workdir" needs to be an empty directory on the same filesystem as upperdir."
 
-The numbers are folder names that containerd's `overlayfs` snapshotter chose. containerd calls each layer a **snapshot**, and its `ctr` tool lists them, in the `moby` namespace that Docker uses. The `cut` keeps the first 40 characters of each line and everything after the 64th, so the long IDs fit:
+The numbers are folder names that containerd's `overlayfs` snapshotter chose. containerd calls each layer a **snapshot**, and its `ctr` tool lists them, in the `moby` namespace that Docker uses (`ctr` talks to containerd's root-only socket, so it runs with `sudo`). The `cut` keeps the first 40 characters of each line and everything after the 64th, so the long IDs fit:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); ctr -n moby snapshots ls | grep -E "^KEY|$id" | cut -c1-40,65-
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); sudo ctr -n moby snapshots ls | grep -E "^KEY|$id" | cut -c1-40,65-
 KEY                                             PARENT                                                                  KIND
 ed804a3b48904c6d63a982a20028ac18a5b3c76e        ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d-init   Active
 ed804a3b48904c6d63a982a20028ac18a5b3c76e-init   sha256:9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500 Committed
@@ -268,13 +268,13 @@ ed804a3b48904c6d63a982a20028ac18a5b3c76e-init   sha256:9fd9b3248f2fb670edfab1393
 List the upper folder:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); cd $upper && find . | sort
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); sudo sh -c "cd $upper && find . | sort"
 .
 ./etc
 ./etc/motd
 ./root
 ./root/note.txt
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); cd $upper && stat -c '%n: %F, device %t,%T, %s bytes, %b blocks' . etc root etc/motd root/note.txt
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); sudo sh -c "cd $upper && stat -c '%n: %F, device %t,%T, %s bytes, %b blocks' . etc root etc/motd root/note.txt"
 .: directory, device 0,0, 4096 bytes, 8 blocks
 etc: directory, device 0,0, 4096 bytes, 8 blocks
 root: directory, device 0,0, 4096 bytes, 8 blocks
@@ -362,7 +362,7 @@ func diskUsage(ctx context.Context, roots ...string) (Usage, error) {
 `ctr` shows the same number, in binary units, with the count of entries:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); ctr -n moby snapshots usage $id; ctr -n moby snapshots usage $id-init
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); sudo ctr -n moby snapshots usage $id; sudo ctr -n moby snapshots usage $id-init
 KEY                                                              SIZE     INODES
 ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d 16.0 KiB 5
 KEY                                                                   SIZE     INODES
@@ -385,7 +385,7 @@ The classic store, which this lesson compares with further down, fills in `Graph
 Between the image and the writable layer sits `<id>-init`. It is the first folder in `lowerdir`:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); init=$(grep $id /proc/mounts | grep -o 'lowerdir=[^:]*' | cut -d= -f2); cd $init && find . | sort
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); init=$(grep $id /proc/mounts | grep -o 'lowerdir=[^:]*' | cut -d= -f2); sudo sh -c "cd $init && find . | sort"
 .
 ./.dockerenv
 ./dev
@@ -397,7 +397,7 @@ $ id=$(docker inspect -f '{{.Id}}' scratchpad); init=$(grep $id /proc/mounts | g
 ./etc/hosts
 ./etc/mtab
 ./etc/resolv.conf
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); init=$(grep $id /proc/mounts | grep -o 'lowerdir=[^:]*' | cut -d= -f2); cd $init && stat -c '%n: %F, %a, %s bytes' .dockerenv etc/hosts etc/hostname etc/resolv.conf dev/console dev/pts dev/shm proc sys && ls -l etc/mtab | cut -d' ' -f9-
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); init=$(grep $id /proc/mounts | grep -o 'lowerdir=[^:]*' | cut -d= -f2); sudo sh -c "cd $init && stat -c '%n: %F, %a, %s bytes' .dockerenv etc/hosts etc/hostname etc/resolv.conf dev/console dev/pts dev/shm proc sys && ls -l etc/mtab | cut -d' ' -f9-"
 .dockerenv: regular empty file, 755, 0 bytes
 etc/hosts: regular empty file, 755, 0 bytes
 etc/hostname: regular empty file, 755, 0 bytes
@@ -405,8 +405,8 @@ etc/resolv.conf: regular empty file, 755, 0 bytes
 dev/console: regular empty file, 755, 0 bytes
 dev/pts: directory, 755, 4096 bytes
 dev/shm: directory, 755, 4096 bytes
-stat: can't stat 'proc': No such file or directory
-stat: can't stat 'sys': No such file or directory
+stat: cannot statx 'proc': No such file or directory
+stat: cannot statx 'sys': No such file or directory
 ```
 
 Docker fills it when it creates the container, with this list (from the source, `daemon/initlayer/setup_unix.go`):
@@ -821,8 +821,8 @@ The copy keeps the original's metadata, which is why `c-open` has no diff line. 
 $ docker exec c-read ls -l /usr/lib/libcrypto.so.3; docker exec c-open ls -l /usr/lib/libcrypto.so.3
 -rwxr-xr-x    1 root     root       4598680 Aug 25 21:01 /usr/lib/libcrypto.so.3
 -rwxr-xr-x    1 root     root       4598680 Aug 25 21:01 /usr/lib/libcrypto.so.3
-$ id=$(docker inspect -f '{{.Id}}' c-open); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); cd $upper && find . -type f -exec ls -l {} \;
--rwxr-xr-x    1 root     root       4598680 Aug 25 21:01 ./usr/lib/libcrypto.so.3
+$ id=$(docker inspect -f '{{.Id}}' c-open); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); sudo sh -c "cd $upper && find . -type f -exec ls -l {} \;"
+-rwxr-xr-x 1 root root 4598680 Aug 25 21:01 ./usr/lib/libcrypto.so.3
 ```
 
 The kernel (from the docs): "It then creates the object with the same metadata (owner, mode, mtime, symlink-target etc.) and then if the object is a file, the data is copied from the lower to the upper filesystem."
@@ -855,7 +855,7 @@ The OverlayFS driver page warns about this case (from the docs):
 A small Python script tries it, and also three renames. It runs in `python:3.13-alpine`, whose `/etc/alpine-release` says `3.24.2`:
 
 ```console runnable
-$ cat /root/lab/ow.py
+$ cat /home/learner/lab/ow.py
 # ow.py: two opens of one image file, then renames
 import os
 f1 = open("/etc/alpine-release")         # read-only: no copy-up yet
@@ -872,7 +872,7 @@ for src, dst in [("/etc/apk", "/etc/apk2"), ("/etc/issue", "/etc/issue2")]:
 os.mkdir("/made-here")
 os.rename("/made-here", "/moved-here")
 print("rename /made-here ok")
-$ docker run --rm -v /root/lab/ow.py:/ow.py:ro python:3.13-alpine python3 /ow.py
+$ docker run --rm -v /home/learner/lab/ow.py:/ow.py:ro python:3.13-alpine python3 /ow.py
 read through the first open: 'X.24.2\n'
 rename /etc/apk failed: [Errno 18] Cross-device link: '/etc/apk' -> '/etc/apk2'
 rename /etc/issue ok
@@ -962,7 +962,7 @@ D /etc/motd
 `/etc/apk` exists on both sides again, with the same mode and owner, so it gets `C` only for its contents (rule 2). The image's `arch`, `keys`, `protected_paths.d` and `repositories` are `D`, and `world`, which the image also has, is `C`: 74 bytes then, 5 now. On disk:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' opaque); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); cd $upper && find . | sort && stat -c '%n: %F, device %t,%T' etc/motd && getfattr -d -m - etc etc/apk
+$ id=$(docker inspect -f '{{.Id}}' opaque); upper=$(grep $id /proc/mounts | grep -o 'upperdir=[^,]*' | cut -d= -f2); sudo sh -c "cd $upper && find . | sort && stat -c '%n: %F, device %t,%T' etc/motd && getfattr -d -m - etc etc/apk"
 .
 ./etc
 ./etc/apk
@@ -1104,7 +1104,7 @@ The node went back to the containerd store afterwards. That took more than remov
 Back on the containerd store. For `c-read`, the container that only read a file, `ctr` measured the three layers:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' c-read); p=$(ctr -n moby snapshots info $id-init | jq -r .Parent); ctr -n moby snapshots usage $id; ctr -n moby snapshots usage $id-init; ctr -n moby snapshots usage $p
+$ id=$(docker inspect -f '{{.Id}}' c-read); p=$(sudo ctr -n moby snapshots info $id-init | jq -r .Parent); sudo ctr -n moby snapshots usage $id; sudo ctr -n moby snapshots usage $id-init; sudo ctr -n moby snapshots usage $p
 KEY                                                              SIZE    INODES
 ac431a499c57ab3337f48485e7e7d8b2ed71a69390e10df1676d32742903376e 4.0 KiB 1
 KEY                                                                   SIZE     INODES
@@ -1176,23 +1176,23 @@ Adding up the virtual sizes of five containers counts `1/fs` five times. The doc
 The docs list more places a container uses disk (from the docs): "Disk space used for log files stored by the logging-driver", "Volumes and bind mounts used by the container", "Disk space used for the container's configuration files, which are typically small", "Memory written to disk (if swapping is enabled)" and "Checkpoints". The configuration files are in the container's own folder:
 
 ```console runnable
-$ du -sh /var/lib/docker/containers/*
-36.0K	/var/lib/docker/containers/05d400b1ce44b5311bc46509036487c1d1d637fb5fe3cf9db4c2fa57b08722af
-36.0K	/var/lib/docker/containers/0c67620f675286cb65f7d258232063123d24d6885650fcf4c7595cb611e89758
-36.0K	/var/lib/docker/containers/11bb9f7ed36bebc8fe7e345228d3667c35074bb17e9fac5018c5eff93853283f
-36.0K	/var/lib/docker/containers/4a8273ea7ba048cbfb77f50aae224c674fea0de041d04d1d247827e4b8f7237b
-36.0K	/var/lib/docker/containers/5184016d9d25d803b0c82d97389ee988d88a955f31b49630affcb666a24ff845
-$ id=$(docker inspect -f '{{.Id}}' my_container_1); ls -l /var/lib/docker/containers/$id | cut -c1-10,32-
+$ sudo sh -c 'du -sh /var/lib/docker/containers/*'
+36K	/var/lib/docker/containers/05d400b1ce44b5311bc46509036487c1d1d637fb5fe3cf9db4c2fa57b08722af
+36K	/var/lib/docker/containers/0c67620f675286cb65f7d258232063123d24d6885650fcf4c7595cb611e89758
+36K	/var/lib/docker/containers/11bb9f7ed36bebc8fe7e345228d3667c35074bb17e9fac5018c5eff93853283f
+36K	/var/lib/docker/containers/4a8273ea7ba048cbfb77f50aae224c674fea0de041d04d1d247827e4b8f7237b
+36K	/var/lib/docker/containers/5184016d9d25d803b0c82d97389ee988d88a955f31b49630affcb666a24ff845
+$ id=$(docker inspect -f '{{.Id}}' my_container_1); sudo ls -go /var/lib/docker/containers/$id
 total 32
--rw-r-----           0 Sep 30 19:50 4a8273ea7ba048cbfb77f50aae224c674fea0de041d04d1d247827e4b8f7237b-json.log
-drwx------        4096 Sep 30 19:50 checkpoints
--rw-------        3219 Sep 30 19:50 config.v2.json
--rw-------        1481 Sep 30 19:50 hostconfig.json
--rw-r--r--          13 Sep 30 19:50 hostname
--rw-r--r--         172 Sep 30 19:50 hosts
-drwx--x---        4096 Sep 30 19:50 mounts
--rw-r--r--         306 Sep 30 19:50 resolv.conf
--rw-r--r--          71 Sep 30 19:50 resolv.conf.hash
+-rw-r----- 1    0 Sep 30 19:50 4a8273ea7ba048cbfb77f50aae224c674fea0de041d04d1d247827e4b8f7237b-json.log
+drwx------ 2 4096 Sep 30 19:50 checkpoints
+-rw------- 1 3219 Sep 30 19:50 config.v2.json
+-rw------- 1 1481 Sep 30 19:50 hostconfig.json
+-rw-r--r-- 1   13 Sep 30 19:50 hostname
+-rw-r--r-- 1  172 Sep 30 19:50 hosts
+drwx--x--- 2 4096 Sep 30 19:50 mounts
+-rw-r--r-- 1  306 Sep 30 19:50 resolv.conf
+-rw-r--r-- 1   71 Sep 30 19:50 resolv.conf.hash
 ```
 
 36 kB per container, the same as the docs' `36K`:
@@ -1219,12 +1219,12 @@ A container that prints a lot grows its log, not its layer:
 ```console runnable
 $ docker run -d --name chatty alpine:3.22 sh -c 'seq 1 200000; sleep 1d' | cut -c1-12
 19cc6a3410e3
-$ docker ps -s --format '{{.Names}} {{.Size}}' -f name=chatty; id=$(docker inspect -f '{{.Id}}' chatty); du -h /var/lib/docker/containers/$id/$id-json.log
+$ docker ps -s --format '{{.Names}} {{.Size}}' -f name=chatty; id=$(docker inspect -f '{{.Id}}' chatty); sudo du -h /var/lib/docker/containers/$id/$id-json.log
 chatty 4.1kB (virtual 9.23MB)
-14.6M	/var/lib/docker/containers/19cc6a3410e3650a525fb3e36d8bf79e04f45fc1cd057320c53b9728eed7e0de/19cc6a3410e3650a525fb3e36d8bf79e04f45fc1cd057320c53b9728eed7e0de-json.log
+15M	/var/lib/docker/containers/19cc6a3410e3650a525fb3e36d8bf79e04f45fc1cd057320c53b9728eed7e0de/19cc6a3410e3650a525fb3e36d8bf79e04f45fc1cd057320c53b9728eed7e0de-json.log
 ```
 
-200,000 short lines made a 14.6 MB log, and SIZE stayed at 4.1 kB. A container that writes to a volume grows the volume:
+200,000 short lines made a 15 MB log, and SIZE stayed at 4.1 kB. A container that writes to a volume grows the volume:
 
 ```console runnable
 $ docker run -d --name keeper -v keeper-data:/data alpine:3.22 sh -c 'head -c 10000000 /dev/urandom > /data/blob; sleep 1d' | cut -c1-12
@@ -1254,7 +1254,7 @@ keeper-data   1         10MB
 Build cache usage: 0B
 ```
 
-- **Containers**, 12.29 kB, is the sum of the two writable layers, 8.19 kB + 4.1 kB. The 14.6 MB log appears nowhere.
+- **Containers**, 12.29 kB, is the sum of the two writable layers, 8.19 kB + 4.1 kB. The 15 MB log appears nowhere.
 - **Local Volumes**, 10 MB, is `keeper-data`. The per-container table shows the volume only as a count in LOCAL VOLUMES.
 - **Images**, 168.2 MB, is the three images on the node.
 
@@ -1296,7 +1296,7 @@ C /root
 A /root/note.txt
 NAMES        STATUS                                SIZE
 scratchpad   Exited (137) Less than a second ago   16.4kB (virtual 9.24MB)
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); grep -c $id /proc/mounts; ctr -n moby snapshots usage $id
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); grep -c $id /proc/mounts; sudo ctr -n moby snapshots usage $id
 0
 KEY                                                              SIZE     INODES
 ed804a3b48904c6d63a982a20028ac18a5b3c76e3df9c9b96a1b756bc2d31f8d 16.0 KiB 5
@@ -1315,7 +1315,7 @@ note
 Removing the container deletes its layers and its folder for good:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' scratchpad); docker rm -f scratchpad >/dev/null; docker diff scratchpad; ctr -n moby snapshots ls | grep -c $id; ls /var/lib/docker/containers | grep -c $id
+$ id=$(docker inspect -f '{{.Id}}' scratchpad); docker rm -f scratchpad >/dev/null; docker diff scratchpad; sudo ctr -n moby snapshots ls | grep -c $id; sudo ls /var/lib/docker/containers | grep -c $id
 Error response from daemon: No such container: scratchpad
 0
 0
@@ -1333,7 +1333,7 @@ $ docker create --name made alpine:3.22 | cut -c1-12; docker diff made | wc -l; 
 0
 NAMES     STATUS    SIZE
 made      Created   4.1kB (virtual 9.23MB)
-$ id=$(docker inspect -f '{{.Id}}' made); ctr -n moby snapshots ls | grep -c $id; grep -c $id /proc/mounts
+$ id=$(docker inspect -f '{{.Id}}' made); sudo ctr -n moby snapshots ls | grep -c $id; grep -c $id /proc/mounts
 2
 0
 ```
@@ -1557,23 +1557,23 @@ solution: |
 id: rescue-note
 title: Rescue a file before removing the container
 goal: |
-  Copy `/root/note.txt` out of `scratchpad` into `/root/lab/m06/note.txt`, then remove the container. The button below recreates `scratchpad` if it is gone.
+  Copy `/root/note.txt` out of `scratchpad` into `~/lab/m06/note.txt`, then remove the container. The button below recreates `scratchpad` if it is gone.
 hints:
-  - "`docker cp scratchpad:/root/note.txt /root/lab/m06/note.txt`"
+  - "`docker cp scratchpad:/root/note.txt ~/lab/m06/note.txt`"
 setup: |
-  mkdir -p /root/lab/m06
+  mkdir -p /home/learner/lab/m06
   docker inspect scratchpad >/dev/null 2>&1 || docker run -d --name scratchpad alpine:3.22 sh -c 'echo note > /root/note.txt; rm /etc/motd; sleep 1d' >/dev/null
   sleep 1
 checks:
   - name: The note was copied to the host
-    run: cat /root/lab/m06/note.txt
+    run: cat /home/learner/lab/m06/note.txt
     expect: note
   - name: scratchpad is removed
     run: docker ps -aq --filter name='^scratchpad$' | wc -l
     expect: "0"
 solution: |
-  mkdir -p /root/lab/m06
-  docker cp scratchpad:/root/note.txt /root/lab/m06/note.txt
+  mkdir -p /home/learner/lab/m06
+  docker cp scratchpad:/root/note.txt /home/learner/lab/m06/note.txt
   docker rm -f scratchpad
 ```
 
@@ -1581,20 +1581,20 @@ solution: |
 id: find-growth
 title: Find what grew the layer
 goal: |
-  The button below starts `grower`, whose writable layer is about 30 MB. Find the file responsible and write its full path, and nothing else, into `/root/lab/m06/culprit.txt`. Then delete that file inside the running container so that its writable layer drops below 100 kB. Keep `grower` running.
+  The button below starts `grower`, whose writable layer is about 30 MB. Find the file responsible and write its full path, and nothing else, into `~/lab/m06/culprit.txt`. Then delete that file inside the running container so that its writable layer drops below 100 kB. Keep `grower` running.
 hints:
   - "`docker ps -s -f name=grower` shows the size, and `docker diff grower | sort -k2` lists what the container added."
   - "The `A` lines are candidates. `docker exec grower ls -l <folder>` shows their sizes."
   - "A file the container added lives only in its writable layer, so deleting it frees the space. That is not true of files that came with the image."
 setup: |
-  mkdir -p /root/lab/m06
-  rm -f /root/lab/m06/culprit.txt
+  mkdir -p /home/learner/lab/m06
+  rm -f /home/learner/lab/m06/culprit.txt
   docker rm -f -v grower >/dev/null 2>&1
   docker run -d --name grower alpine:3.22 sh -c 'mkdir -p /var/cache/app /srv/in; head -c 30000000 /dev/zero > /var/cache/app/blob.bin; echo ok > /srv/in/done; sleep 1d' >/dev/null
   sleep 2
 checks:
   - name: culprit.txt names the big file
-    run: cat /root/lab/m06/culprit.txt
+    run: cat /home/learner/lab/m06/culprit.txt
     expect: /var/cache/app/blob.bin
   - name: grower's writable layer is below 100 kB
     run: s=$(docker inspect -s -f '{{.SizeRw}}' grower); [ "$s" -lt 100000 ] && echo small || echo "$s"
@@ -1606,7 +1606,7 @@ solution: |
   docker ps -s -f name=grower
   docker diff grower | sort -k2
   docker exec grower ls -l /var/cache/app /srv/in
-  echo /var/cache/app/blob.bin > /root/lab/m06/culprit.txt
+  echo /var/cache/app/blob.bin > /home/learner/lab/m06/culprit.txt
   docker exec grower rm /var/cache/app/blob.bin
 ```
 

@@ -197,6 +197,7 @@ modules:
     part: Building images
     title: "Writing Dockerfiles"
     outcome: "Write Dockerfiles that build correct, lint-clean, cache-efficient images from a controlled build context."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: first-dockerfile
         title: "Your first Dockerfile"
@@ -224,6 +225,7 @@ modules:
     part: Building images
     title: "Advanced builds with BuildKit"
     outcome: "Use Buildx and BuildKit features: builders, multi-stage builds, build arguments, cache and bind mounts, build secrets, exporters, the build tool's environment variables, and reproducible builds."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: buildx-and-builders
         title: "Buildx, BuildKit, and builders"
@@ -256,6 +258,7 @@ modules:
     part: Building images
     title: "Multi-platform builds and cache"
     outcome: "Build and publish images for several platforms, and make builds fast with the right driver and cache backend."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: platforms-and-manifest-lists
         title: "Platforms and image indexes"
@@ -285,6 +288,7 @@ modules:
     part: Building images
     title: "Bake"
     outcome: "Describe a project's builds declaratively with Bake and run them locally and in CI."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: bake-files-and-targets
         title: "Bake files, targets and groups"
@@ -309,6 +313,7 @@ modules:
     part: Data and networks
     title: "Storage"
     outcome: "Choose and use volumes, bind mounts, and tmpfs mounts to persist, share, back up, and protect container data, and find where Docker keeps image and container layers."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: writable-layer
         title: "The container writable layer"
@@ -342,7 +347,7 @@ modules:
     part: Data and networks
     title: "Networking"
     outcome: "Connect containers through bridge, user-defined, internal, host, and none networks and control what is reachable from where."
-    sandbox: { nodes: 2 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
     lessons:
       - id: default-bridge
         title: "The default bridge network"
@@ -366,7 +371,7 @@ modules:
     part: Data and networks
     title: "Advanced networking"
     outcome: "Explain how Docker networking works in the kernel and use the advanced drivers and firewall integration deliberately."
-    sandbox: { nodes: 2 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
     lessons:
       - id: how-publishing-works
         title: "How publishing works"
@@ -394,6 +399,7 @@ modules:
     part: Multi-container apps
     title: "Docker Compose"
     outcome: "Define, run, and operate multi-service applications with Compose files, including networks, volumes, healthchecks, profiles, and builds."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: compose-application-model
         title: "The Compose application model"
@@ -429,6 +435,7 @@ modules:
     part: Multi-container apps
     title: "Compose in depth"
     outcome: "Structure, compose and run large multi-service applications with the full Compose specification."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: merge-include-extends
         title: "Merging, include and extends"
@@ -471,6 +478,7 @@ modules:
     part: Operating the Engine
     title: "Debugging and observability"
     outcome: "Diagnose containers with logs, logging drivers, inspect templates, exec, events, stats, metrics, and exit codes."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: logs-deep-dive
         title: "Logs in depth"
@@ -512,6 +520,7 @@ modules:
     part: Operating the Engine
     title: "Engine administration"
     outcome: "Install, configure, restart and upgrade a Docker Engine safely."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: installing-on-linux
         title: "Installing Docker Engine on Linux"
@@ -541,7 +550,7 @@ modules:
     part: Operating the Engine
     title: "Contexts, the API and plugins"
     outcome: "Drive local and remote engines from the CLI, the API and the SDKs, and extend Docker with plugins."
-    sandbox: { nodes: 2 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
     lessons:
       - id: cli-config-and-credentials
         title: "The client's configuration and credentials"
@@ -572,6 +581,7 @@ modules:
     part: Security and supply chain
     title: "Security"
     outcome: "Reduce a container's privileges and exposure with non-root users, capabilities, read-only filesystems, seccomp, secrets handling, and supply-chain checks."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: security-model
         title: "The Docker security model"
@@ -598,6 +608,7 @@ modules:
     part: Security and supply chain
     title: "Engine hardening"
     outcome: "Harden the Engine itself, not just individual containers: run it without root, remap container users, set safe daemon defaults, and check a host against the CIS benchmark."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: rootless-mode
         title: "Rootless mode"
@@ -624,7 +635,7 @@ modules:
     part: Security and supply chain
     title: "Registries and distribution"
     outcome: "Operate registries and move images between them, online and offline."
-    sandbox: { nodes: 2 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
     lessons:
       - id: docker-hub-in-depth
         title: "Docker Hub in depth"
@@ -654,6 +665,7 @@ modules:
     part: Security and supply chain
     title: "Supply chain security"
     outcome: "Know what is in an image, where it came from, whether it is vulnerable and who signed it, and refuse images and sources that fail those checks."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: sbom-attestations
         title: "SBOM attestations"

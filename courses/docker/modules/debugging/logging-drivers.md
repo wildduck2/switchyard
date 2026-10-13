@@ -77,7 +77,7 @@ $ docker inspect -f "{{.LogPath}}" chatty
 The folder holds the container's configuration next to its log:
 
 ```console runnable
-$ id=$(docker inspect -f "{{.Id}}" chatty); ls -l /var/lib/docker/containers/$id/ | awk "{print \$1, \$5, \$9}"
+$ id=$(docker inspect -f "{{.Id}}" chatty); sudo ls -l /var/lib/docker/containers/$id/ | awk "{print \$1, \$5, \$9}"
 total  
 drwx------ 4096 checkpoints
 -rw------- 3386 config.v2.json
@@ -147,7 +147,7 @@ The 20,000-character line became an entry of 16,384 characters and one of 3,617 
 ```console runnable
 $ docker run -d --name rot --log-opt max-size=1k --log-opt max-file=3 busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 1f61bdc85d4d902808a9572521c133718313a3db25d040324b79268bbbacac2f
-$ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" rot)/ | grep json | awk "{print \$5, \$9}" | sed "s/[0-9a-f]\{64\}/<id>/"
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" rot)/ | grep json | awk "{print \$5, \$9}" | sed "s/[0-9a-f]\{64\}/<id>/"
 625 <id>-json.log
 1010 <id>-json.log.1
 1012 <id>-json.log.2
@@ -157,7 +157,7 @@ $ docker logs rot | head -2; docker logs rot | wc -l
 line 67
 line 68
 34
-$ head -c 200 /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" rot)/$(docker inspect -f "{{.Id}}" rot)-json.log.2; echo
+$ sudo head -c 200 /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" rot)/$(docker inspect -f "{{.Id}}" rot)-json.log.2; echo
 {"log":"line 67\n","stream":"stdout","time":"2026-09-29T21:05:51.256101967Z"}
 {"log":"line 68\n","stream":"stdout","time":"2026-09-29T21:05:51.256202884Z"}
 {"log":"line 69\n","stream":"stdout","time":
@@ -176,7 +176,7 @@ Each entry here takes about 78 bytes for a 7-character line: the JSON around a l
 ```console runnable
 $ docker run -d --name norot --log-opt max-file=3 busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 539d24a3bcb4699dca5a8a6772e28a89b76f6bd3c22bacd058ef9ccbbec2531d
-$ ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" norot)/ | grep json | sed "s/[0-9a-f]\{64\}/<id>/"
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" norot)/ | grep json | sed "s/[0-9a-f]\{64\}/<id>/"
 <id>-json.log
 config.v2.json
 hostconfig.json
@@ -189,7 +189,7 @@ hostconfig.json
 ```console runnable
 $ docker run -d --name gz --log-opt max-size=1k --log-opt max-file=3 --log-opt compress=true busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 5edc6332cfb8035793a48debfeb2858582599a5efadbd023e381eb16401758a7
-$ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" gz)/ | grep json | awk "{print \$5, \$9}" | sed "s/[0-9a-f]\{64\}/<id>/"
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" gz)/ | grep json | awk "{print \$5, \$9}" | sed "s/[0-9a-f]\{64\}/<id>/"
 703 <id>-json.log
 240 <id>-json.log.1.gz
 240 <id>-json.log.2.gz
@@ -210,11 +210,11 @@ $ docker run -d --name loc --log-driver local busybox:1.37 sh -c "echo hello loc
 1d8d426a17684f6a3ca28fa2c7df8a2e6a7479abcf6addc6f2f03af9c418f5ee
 $ docker inspect -f "{{json .HostConfig.LogConfig}} [{{.LogPath}}]" loc
 {"Type":"local","Config":{}} []
-$ ls -la /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" loc)/local-logs/
+$ sudo ls -la /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" loc)/local-logs/
 total 12
-drwx------    2 root     root          4096 Sep 29 21:06 .
-drwx--x---    5 root     root          4096 Sep 29 21:06 ..
--rw-r-----    1 root     root            71 Sep 29 21:06 container.log
+drwx------ 2 root root 4096 Sep 29 21:06 .
+drwx--x--- 5 root root 4096 Sep 29 21:06 ..
+-rw-r----- 1 root root   71 Sep 29 21:06 container.log
 $ docker logs loc
 hello local
 oops
@@ -225,14 +225,14 @@ oops
 Its 71 bytes hold both lines:
 
 ```console runnable
-$ od -A d -t x1 -v /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" loc)/local-logs/container.log | head -6
+$ sudo od -A d -t x1 -v /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" loc)/local-logs/container.log | head -6
 0000000 00 00 00 1f 0a 06 73 74 64 6f 75 74 10 89 82 e6
 0000016 e6 f9 d6 f9 ec 18 1a 0b 68 65 6c 6c 6f 20 6c 6f
 0000032 63 61 6c 00 00 00 1f 00 00 00 18 0a 06 73 74 64
 0000048 65 72 72 10 cf c4 e1 e7 f9 d6 f9 ec 18 1a 04 6f
 0000064 6f 70 73 00 00 00 18
 0000071
-$ od -A d -c -v /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" loc)/local-logs/container.log | head -6
+$ sudo od -A d -c -v /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" loc)/local-logs/container.log | head -6
 0000000  \0  \0  \0 037  \n 006   s   t   d   o   u   t 020 211 202 346
 0000016 346 371 326 371 354 030 032  \v   h   e   l   l   o       l   o
 0000032   c   a   l  \0  \0  \0 037  \0  \0  \0 030  \n 006   s   t   d
@@ -258,7 +258,7 @@ With the same 1 KB and three files as before, `local` keeps twice as much:
 ```console runnable
 $ docker run -d --name locrot --log-driver local --log-opt max-size=1k --log-opt max-file=3 busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 8dc3950842d96eb1fb38b712efcabadc35a99f0877379251f5b3e44f86b79269
-$ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" locrot)/local-logs/ | awk "{print \$5, \$9}"
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" locrot)/local-logs/ | awk "{print \$5, \$9}"
  
 456 container.log
 303 container.log.1.gz
@@ -268,7 +268,7 @@ line 30
 71
 $ docker run -d --name locnc --log-driver local --log-opt max-size=1k --log-opt max-file=3 --log-opt compress=false busybox:1.37 sh -c "i=0; while [ \$i -lt 100 ]; do i=\$((i+1)); echo line \$i; done; sleep 1d"
 d64ab204c9030faa5a9597ff84e53afa89c57a0a31e343702d679f094ce41ff3
-$ ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" locnc)/local-logs/ | awk "{print \$5, \$9}"
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" locnc)/local-logs/ | awk "{print \$5, \$9}"
  
 456 container.log
 1015 container.log.1
@@ -434,7 +434,7 @@ $ docker logs silent
 Error response from daemon: configured logging driver does not support reading
 $ docker inspect -f "{{json .HostConfig.LogConfig}} [{{.LogPath}}]" silent
 {"Type":"none","Config":{}} []
-$ ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" silent)/
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" silent)/
 checkpoints
 config.v2.json
 hostconfig.json
@@ -728,15 +728,15 @@ prompt: |
   - `worker`: `busybox` running `sleep 1d`, with logging turned off entirely
 
   The checker starts the project and inspects the containers.
-file: /root/lab/m09/logcfg/compose.yaml
+file: /home/learner/lab/m09/logcfg/compose.yaml
 lang: yaml
 starter: |
   name: logcfg
   services:
-before: cd /root/lab/m09/logcfg 2>/dev/null && docker compose down >/dev/null 2>&1; true
+before: cd /home/learner/lab/m09/logcfg 2>/dev/null && docker compose down >/dev/null 2>&1; true
 checks:
   - name: The project starts
-    run: cd /root/lab/m09/logcfg && docker compose up -d >/dev/null 2>&1 && echo started
+    run: cd /home/learner/lab/m09/logcfg && docker compose up -d >/dev/null 2>&1 && echo started
     expect: started
   - name: api rotates with local, 5m, 2 files
     run: docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' logcfg-api-1

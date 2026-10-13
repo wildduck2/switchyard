@@ -314,7 +314,7 @@ explain: "With a command that sleeps and then exits 7, `RestartCount` reaches 3 
 id: boot-order
 title: Seed, start, drain
 goal: |
-  In `/root/lab/cid/boot`, run a project with two services sharing a named volume **site**:
+  In `~/lab/cid/boot`, run a project with two services sharing a named volume **site**:
 
   - **seed** (`alpine`) writes `seeded` to `index.html` in the volume and exits 0;
   - **web** (`nginx:alpine`) serves the volume from `/usr/share/nginx/html` on port **8160**, starts only after **seed** has completed successfully, writes `up` to `started.txt` in the volume right after it starts, and writes `draining` to `stopped.txt` in the volume just before Compose stops it.
@@ -323,10 +323,10 @@ hints:
   - "`post_start` and `pre_stop`, each a list of hooks with a `command`."
 setup: |
   docker compose -p boot down -v >/dev/null 2>&1
-  rm -rf /root/lab/cid/boot && mkdir -p /root/lab/cid/boot
+  rm -rf /home/learner/lab/cid/boot && mkdir -p /home/learner/lab/cid/boot
 checks:
   - name: seed ran to completion and web waits for it
-    run: cd /root/lab/cid/boot && docker compose config --format json | jq -r '.services.web.depends_on.seed.condition' && docker inspect boot-seed-1 -f '{{.State.Status}} {{.State.ExitCode}}'
+    run: cd /home/learner/lab/cid/boot && docker compose config --format json | jq -r '.services.web.depends_on.seed.condition' && docker inspect boot-seed-1 -f '{{.State.Status}} {{.State.ExitCode}}'
     expect: |-
       service_completed_successfully
       exited 0
@@ -339,11 +339,11 @@ checks:
     expect: up
     within: 15
   - name: A restart runs the pre_stop hook
-    run: cd /root/lab/cid/boot && docker compose restart web >/dev/null 2>&1 && docker compose exec -T web cat /usr/share/nginx/html/stopped.txt
+    run: cd /home/learner/lab/cid/boot && docker compose restart web >/dev/null 2>&1 && docker compose exec -T web cat /usr/share/nginx/html/stopped.txt
     expect: draining
     within: 20
 solution: |
-  cd /root/lab/cid/boot
+  cd /home/learner/lab/cid/boot
   cat > compose.yaml <<'EOF'
   services:
     seed:
@@ -365,7 +365,7 @@ solution: |
     site:
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes

@@ -303,7 +303,7 @@ through, the same way `docker buildx`'s help refers to `buildx`.
 id: static-runtime
 title: Onto a static runtime
 prompt: |
-  The service in `/root/lab/dhi/app` is a Go web server that answers with the UID it runs as, on the address in `-addr`, `:8080` by default. Its Dockerfile builds and runs it in one `golang` image, as root, on port 80.
+  The service in `~/lab/dhi/app` is a Go web server that answers with the UID it runs as, on the address in `-addr`, `:8080` by default. Its Dockerfile builds and runs it in one `golang` image, as root, on port 80.
 
   DHI images need a login, so two local images stand in for them:
 
@@ -311,7 +311,7 @@ prompt: |
   - `lab/static`, which the button below builds to match `dhi.io/static`: CA certificates and time zones, the user `nonroot` with UID 65532, no shell
 
   Rewrite the Dockerfile into two stages, building in the first and running on `lab/static` in the second, listening on 8080. The checker builds it as `lab/hello:check`.
-file: /root/lab/dhi/app/Dockerfile
+file: /home/learner/lab/dhi/app/Dockerfile
 lang: dockerfile
 starter: |
   FROM golang:1.27-alpine
@@ -325,7 +325,7 @@ lint:
   - name: The final stage is built on lab/static
     match: '^FROM\s+lab/static(:\S+)?\s*$'
 setup: |
-  mkdir -p /root/lab/dhi/app /root/lab/dhi/static && cd /root/lab/dhi/app
+  mkdir -p /home/learner/lab/dhi/app /home/learner/lab/dhi/static && cd /home/learner/lab/dhi/app
   [ -f main.go ] || cat > main.go <<'EOF'
   package main
 
@@ -347,7 +347,7 @@ setup: |
   }
   EOF
   [ -f go.mod ] || printf 'module example.com/hello\n\ngo 1.27\n' > go.mod
-  cd /root/lab/dhi/static
+  cd /home/learner/lab/dhi/static
   cat > Dockerfile <<'EOF'
   # a stand-in for dhi.io/static: CA certificates, time zones and a nonroot user, nothing else
   FROM alpine:3.22 AS files
@@ -366,7 +366,7 @@ setup: |
   docker image inspect lab/static >/dev/null 2>&1 || docker build -q -t lab/static . >/dev/null
   docker pull -q golang:1.27-alpine >/dev/null
 before: |
-  mkdir -p /root/lab/dhi/app /root/lab/dhi/static && cd /root/lab/dhi/app
+  mkdir -p /home/learner/lab/dhi/app /home/learner/lab/dhi/static && cd /home/learner/lab/dhi/app
   [ -f main.go ] || cat > main.go <<'EOF'
   package main
 
@@ -388,7 +388,7 @@ before: |
   }
   EOF
   [ -f go.mod ] || printf 'module example.com/hello\n\ngo 1.27\n' > go.mod
-  cd /root/lab/dhi/static
+  cd /home/learner/lab/dhi/static
   cat > Dockerfile <<'EOF'
   # a stand-in for dhi.io/static: CA certificates, time zones and a nonroot user, nothing else
   FROM alpine:3.22 AS files
@@ -406,7 +406,7 @@ before: |
   EOF
   docker image inspect lab/static >/dev/null 2>&1 || docker build -q -t lab/static . >/dev/null
   docker rm -f -v hello-check >/dev/null 2>&1
-  docker build -q -t lab/hello:check /root/lab/dhi/app >/dev/null
+  docker build -q -t lab/hello:check /home/learner/lab/dhi/app >/dev/null
 checks:
   - name: The image has no shell
     run: docker run --rm --entrypoint /bin/sh lab/hello:check -c true >/dev/null 2>&1 && echo "has a shell" || echo "no shell"
@@ -438,28 +438,28 @@ solution: |
 id: dhi-vex
 title: What Docker is still investigating
 goal: |
-  Without an account, in `/root/lab/dhi`:
+  Without an account, in `~/lab/dhi`:
 
   - download Docker's DHI public key as `dhi.pub`, and the static image's VEX document with its bundle, `dhi-static.vex.json` and `dhi-static.vex.json.sig`, from the advisories repository
   - verify the document with cosign
   - write the IDs of the vulnerabilities it marks `under_investigation` to `investigating.txt`, one per line
 setup: |
-  mkdir -p /root/lab/dhi
+  mkdir -p /home/learner/lab/dhi
 hints:
   - "The files are under `https://raw.githubusercontent.com/docker-hardened-images/advisories/main/pkg/oci/dhi.io/static/`."
   - "`jq -r '.statements[] | select(.status == \"under_investigation\") | .vulnerability.name'`"
 checks:
   - name: dhi.pub is Docker's DHI key
-    run: curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors https://registry.scout.docker.com/keyring/dhi/latest.pub | cmp -s - /root/lab/dhi/dhi.pub && echo docker
+    run: curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors https://registry.scout.docker.com/keyring/dhi/latest.pub | cmp -s - /home/learner/lab/dhi/dhi.pub && echo docker
     expect: docker
   - name: The document verifies with it
-    run: cosign verify-blob --key /root/lab/dhi/dhi.pub --bundle /root/lab/dhi/dhi-static.vex.json.sig /root/lab/dhi/dhi-static.vex.json >/dev/null 2>&1 && echo verified
+    run: cosign verify-blob --key /home/learner/lab/dhi/dhi.pub --bundle /home/learner/lab/dhi/dhi-static.vex.json.sig /home/learner/lab/dhi/dhi-static.vex.json >/dev/null 2>&1 && echo verified
     expect: verified
   - name: investigating.txt lists the statements under investigation
-    run: cd /root/lab/dhi && [ -f investigating.txt ] && [ "$(sort -u investigating.txt)" = "$(jq -r '.statements[] | select(.status == "under_investigation") | .vulnerability.name' dhi-static.vex.json | sort -u)" ] && echo matches
+    run: cd /home/learner/lab/dhi && [ -f investigating.txt ] && [ "$(sort -u investigating.txt)" = "$(jq -r '.statements[] | select(.status == "under_investigation") | .vulnerability.name' dhi-static.vex.json | sort -u)" ] && echo matches
     expect: matches
 solution: |
-  cd /root/lab/dhi
+  cd /home/learner/lab/dhi
   curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o dhi.pub https://registry.scout.docker.com/keyring/dhi/latest.pub
   B=https://raw.githubusercontent.com/docker-hardened-images/advisories/main/pkg/oci/dhi.io/static
   curl -fsSLO --retry 5 --retry-delay 2 --retry-all-errors $B/dhi-static.vex.json
@@ -467,7 +467,7 @@ solution: |
   cosign verify-blob --key dhi.pub --bundle dhi-static.vex.json.sig dhi-static.vex.json
   jq -r '.statements[] | select(.status == "under_investigation") | .vulnerability.name' dhi-static.vex.json | sort -u > investigating.txt
   cat investigating.txt
-  cd /root
+  cd /home/learner
 ```
 
 ```task
@@ -475,7 +475,7 @@ id: dhi-first-pull
 title: An image with no shell to start
 goal: |
   `dhi.io` needs an account, so the subject is `lab/static`, the stand-in for `dhi.io/static`
-  that the exercise above builds. In `/root/lab/dhi`:
+  that the exercise above builds. In `~/lab/dhi`:
 
   - write the user the image runs as, from `docker image inspect`, to `user.txt`
   - try to start a shell in it **two ways**, as the bare name `sh` and as the absolute path
@@ -489,7 +489,7 @@ goal: |
   `dhi.io/python:3.13`, and `docker run --rm --entrypoint sh dhi.io/python:3.13` has no shell to
   start either.
 setup: |
-  mkdir -p /root/lab/dhi/static && cd /root/lab/dhi/static
+  mkdir -p /home/learner/lab/dhi/static && cd /home/learner/lab/dhi/static
   cat > Dockerfile <<'DF'
   # a stand-in for dhi.io/static: CA certificates, time zones and a nonroot user, nothing else
   FROM alpine:3.22 AS files
@@ -512,24 +512,24 @@ hints:
   - "`docker run --rm --entrypoint sh lab/static` and `docker run --rm lab/static /bin/sh`, keeping stderr."
 checks:
   - name: user.txt names the user the image declares
-    run: u=$(docker image inspect -f '{{.Config.User}}' lab/static 2>/dev/null) && [ -n "$u" ] && [ "$(cat /root/lab/dhi/user.txt)" = "$u" ] && echo matches
+    run: u=$(docker image inspect -f '{{.Config.User}}' lab/static 2>/dev/null) && [ -n "$u" ] && [ "$(cat /home/learner/lab/dhi/user.txt)" = "$u" ] && echo matches
     expect: matches
   - name: noshell.txt records the PATH lookup that found nothing
-    run: grep -qF 'executable file not found in $PATH' /root/lab/dhi/noshell.txt && echo found
+    run: grep -qF 'executable file not found in $PATH' /home/learner/lab/dhi/noshell.txt && echo found
     expect: found
   - name: noshell.txt records the absolute path that does not exist
-    run: "grep -qE 'stat /bin/sh: no such file or directory' /root/lab/dhi/noshell.txt && echo found"
+    run: "grep -qE 'stat /bin/sh: no such file or directory' /home/learner/lab/dhi/noshell.txt && echo found"
     expect: found
   - name: the image really has no shell
     run: docker run --rm --entrypoint sh lab/static -c true >/dev/null 2>&1; [ $? -eq 127 ] && echo noshell
     expect: noshell
 solution: |
-  cd /root/lab/dhi
+  cd /home/learner/lab/dhi
   docker image inspect -f '{{.Config.User}}' lab/static > user.txt
   cat user.txt
   : > noshell.txt
   docker run --rm --entrypoint sh lab/static -c 'echo hi' >> noshell.txt 2>&1 || true
   docker run --rm lab/static /bin/sh -c 'echo hi' >> noshell.txt 2>&1 || true
   cat noshell.txt
-  cd /root
+  cd /home/learner
 ```

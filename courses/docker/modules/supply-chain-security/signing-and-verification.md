@@ -359,13 +359,13 @@ pattern: '^cosign verify(?=.* --key(=| )release\.pub( |$))(?=.* (-a|--annotation
 id: sign-release
 title: Sign a release, and its VEX
 goal: |
-  The button below starts `registry:3`, pushes `localhost:5000/lab/web:1`, and writes `vex.json` in `/root/lab/sign`. There:
+  The button below starts `registry:3`, pushes `localhost:5000/lab/web:1`, and writes `vex.json` in `~/lab/sign`. There:
 
   - make a cosign key pair, with `lab-pass` as the private key's password
   - sign the image **by digest**, with the annotation `stage=release`, and no transparency log
   - attest `vex.json` to the same digest as an OpenVEX attestation
 setup: |
-  mkdir -p /root/lab/sign && cd /root/lab/sign
+  mkdir -p /home/learner/lab/sign && cd /home/learner/lab/sign
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
   printf 'FROM alpine:3.22\nCMD ["echo", "release 1"]\n' > Dockerfile
@@ -394,33 +394,33 @@ hints:
   - "A signing config without services: `cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json`, then `--signing-config offline.json`."
 checks:
   - name: cosign.key is an encrypted private key
-    run: head -1 /root/lab/sign/cosign.key
+    run: head -1 /home/learner/lab/sign/cosign.key
     expect: "-----BEGIN ENCRYPTED SIGSTORE PRIVATE KEY-----"
   - name: The image verifies with cosign.pub and stage=release
-    run: cosign verify --key /root/lab/sign/cosign.pub --insecure-ignore-tlog=true -a stage=release localhost:5000/lab/web:1 >/dev/null 2>&1 && echo verified
+    run: cosign verify --key /home/learner/lab/sign/cosign.pub --insecure-ignore-tlog=true -a stage=release localhost:5000/lab/web:1 >/dev/null 2>&1 && echo verified
     expect: verified
   - name: The signed OpenVEX attestation says not_affected
-    run: cosign verify-attestation --key /root/lab/sign/cosign.pub --insecure-ignore-tlog=true --type openvex localhost:5000/lab/web:1 2>/dev/null | head -1 | jq -r .payload | base64 -d | jq -r '.predicate.statements[0].status'
+    run: cosign verify-attestation --key /home/learner/lab/sign/cosign.pub --insecure-ignore-tlog=true --type openvex localhost:5000/lab/web:1 2>/dev/null | head -1 | jq -r .payload | base64 -d | jq -r '.predicate.statements[0].status'
     expect: not_affected
 solution: |
-  cd /root/lab/sign
+  cd /home/learner/lab/sign
   export COSIGN_PASSWORD=lab-pass
   cosign generate-key-pair
   cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json
   digest=$(crane digest localhost:5000/lab/web:1)
   cosign sign --yes --key cosign.key --signing-config offline.json -a stage=release localhost:5000/lab/web@$digest
   cosign attest --yes --key cosign.key --signing-config offline.json --type openvex --predicate vex.json localhost:5000/lab/web@$digest
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
 id: verify-then-run
 title: Run only what verifies
 prompt: |
-  Write `deploy.sh`, run as `sh deploy.sh IMAGE`. It must start a container named `web` from IMAGE only when a signature on it verifies against `/root/lab/sign/release.pub`, and otherwise fail without starting anything. It must run the **digest it verified**, so that a tag moved in between cannot slip in another image. The signatures were made without a transparency log.
+  Write `deploy.sh`, run as `sh deploy.sh IMAGE`. It must start a container named `web` from IMAGE only when a signature on it verifies against `~/lab/sign/release.pub`, and otherwise fail without starting anything. It must run the **digest it verified**, so that a tag moved in between cannot slip in another image. The signatures were made without a transparency log.
 
   The checker has pushed three images: `localhost:5000/lab/app:1`, signed with the release key; `:2`, unsigned; and `:3`, signed with another key.
-file: /root/lab/sign/deploy.sh
+file: /home/learner/lab/sign/deploy.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -432,31 +432,31 @@ lint:
   - name: The script verifies with cosign
     match: 'cosign\s+verify'
 before: |
-  mkdir -p /root/lab/sign/app && cd /root/lab/sign/app
+  mkdir -p /home/learner/lab/sign/app && cd /home/learner/lab/sign/app
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
-  if [ ! -f /root/lab/sign/release.pub ]; then
+  if [ ! -f /home/learner/lab/sign/release.pub ]; then
     export COSIGN_PASSWORD=lab-pass
-    cosign generate-key-pair --output-key-prefix /root/lab/sign/release >/dev/null 2>&1
+    cosign generate-key-pair --output-key-prefix /home/learner/lab/sign/release >/dev/null 2>&1
     cosign generate-key-pair --output-key-prefix rogue >/dev/null 2>&1
     cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json
     for n in 1 2 3; do
       printf 'FROM alpine:3.22\nLABEL build=%s\nCMD ["sleep", "infinity"]\n' $n > Dockerfile
       docker build -q -t localhost:5000/lab/app:$n --push . >/dev/null
     done
-    cosign sign -y --key /root/lab/sign/release.key --signing-config offline.json localhost:5000/lab/app@$(crane digest localhost:5000/lab/app:1) >/dev/null 2>&1
+    cosign sign -y --key /home/learner/lab/sign/release.key --signing-config offline.json localhost:5000/lab/app@$(crane digest localhost:5000/lab/app:1) >/dev/null 2>&1
     cosign sign -y --key rogue.key --signing-config offline.json localhost:5000/lab/app@$(crane digest localhost:5000/lab/app:3) >/dev/null 2>&1
   fi
   docker rm -f -v web >/dev/null 2>&1 || true
 checks:
   - name: The unsigned image is refused
-    run: docker rm -f -v web >/dev/null 2>&1; if sh /root/lab/sign/deploy.sh localhost:5000/lab/app:2 >/dev/null 2>&1; then echo started; elif docker inspect web >/dev/null 2>&1; then echo "failed, but created web"; else echo refused; fi
+    run: docker rm -f -v web >/dev/null 2>&1; if sh /home/learner/lab/sign/deploy.sh localhost:5000/lab/app:2 >/dev/null 2>&1; then echo started; elif docker inspect web >/dev/null 2>&1; then echo "failed, but created web"; else echo refused; fi
     expect: refused
   - name: The image signed with another key is refused
-    run: docker rm -f -v web >/dev/null 2>&1; if sh /root/lab/sign/deploy.sh localhost:5000/lab/app:3 >/dev/null 2>&1; then echo started; elif docker inspect web >/dev/null 2>&1; then echo "failed, but created web"; else echo refused; fi
+    run: docker rm -f -v web >/dev/null 2>&1; if sh /home/learner/lab/sign/deploy.sh localhost:5000/lab/app:3 >/dev/null 2>&1; then echo started; elif docker inspect web >/dev/null 2>&1; then echo "failed, but created web"; else echo refused; fi
     expect: refused
   - name: The signed image runs
-    run: docker rm -f -v web >/dev/null 2>&1; sh /root/lab/sign/deploy.sh localhost:5000/lab/app:1 >/dev/null 2>&1; docker inspect web --format '{{.State.Running}}'
+    run: docker rm -f -v web >/dev/null 2>&1; sh /home/learner/lab/sign/deploy.sh localhost:5000/lab/app:1 >/dev/null 2>&1; docker inspect web --format '{{.State.Running}}'
     expect: "true"
   - name: It runs by the digest that was verified
     run: '[ "$(docker inspect web --format "{{.Config.Image}}")" = "localhost:5000/lab/app@$(crane digest localhost:5000/lab/app:1)" ] && echo "by digest" || docker inspect web --format "{{.Config.Image}}"'
@@ -468,7 +468,7 @@ solution: |
   image=$1
   digest=$(crane digest "$image")
   ref="${image%:*}@$digest"
-  cosign verify --key /root/lab/sign/release.pub --insecure-ignore-tlog=true "$ref" >/dev/null
+  cosign verify --key /home/learner/lab/sign/release.pub --insecure-ignore-tlog=true "$ref" >/dev/null
   docker run -d --name web "$ref"
 ```
 
@@ -479,7 +479,7 @@ prompt: |
   Notation is set up with two signing keys, `lab.example` and `rogue.example`, and **both** certificates are in the trust store `lab.example`. `localhost:5000/lab/api:1` is signed by `lab.example`, `localhost:5000/lab/api:2` by `rogue.example`, and `localhost:5000/other/api:1` is a copy of `lab/api:1` with its signature.
 
   The starter is the quickstart's policy, which trusts everything. Change it so that only `lab/api:1` verifies: images in `localhost:5000/lab/api`, signed by the certificate whose subject is `C=US, ST=WA, L=Seattle, O=Notary, CN=lab.example`, with strict verification. The checker imports your file with `notation policy import --force`.
-file: /root/lab/sign/trustpolicy.json
+file: /home/learner/lab/sign/trustpolicy.json
 lang: json
 starter: |
   {
@@ -498,13 +498,13 @@ lint:
   - name: No wildcard identity
     not: '"trustedIdentities"\s*:\s*\[\s*"\*"'
 before: |
-  mkdir -p /root/lab/sign/notation && cd /root/lab/sign/notation
+  mkdir -p /home/learner/lab/sign/notation && cd /home/learner/lab/sign/notation
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
   if ! notation key ls 2>/dev/null | grep -q rogue.example; then
     notation cert generate-test --default lab.example >/dev/null
     notation cert generate-test rogue.example >/dev/null
-    notation cert add --type ca --store lab.example /root/.config/notation/localkeys/rogue.example.crt >/dev/null
+    notation cert add --type ca --store lab.example /home/learner/.config/notation/localkeys/rogue.example.crt >/dev/null
     for n in 1 2; do
       printf 'FROM alpine:3.22\nLABEL build=%s\n' $n > Dockerfile
       docker build -q -t localhost:5000/lab/api:$n --push . >/dev/null
@@ -515,7 +515,7 @@ before: |
   fi
 checks:
   - name: The policy imports
-    run: notation policy import --force /root/lab/sign/trustpolicy.json >/dev/null 2>&1 && echo imported
+    run: notation policy import --force /home/learner/lab/sign/trustpolicy.json >/dev/null 2>&1 && echo imported
     expect: imported
   - name: lab/api:1, signed by lab.example, verifies
     run: notation verify --insecure-registry localhost:5000/lab/api@$(crane digest localhost:5000/lab/api:1) >/dev/null 2>&1 && echo verified || echo refused
@@ -545,7 +545,7 @@ solution: |
 id: keyless-commit
 title: Who built it, and from which commit
 goal: |
-  Verify `cgr.dev/chainguard/static:latest` keylessly, accepting only a signature from the `release.yaml` workflow of the `chainguard-images/images` repository, on its `main` branch, issued by GitHub Actions. Then write the commit that the signing workflow ran at to `/root/lab/sign/commit.txt`, 40 hexadecimal characters and nothing else.
+  Verify `cgr.dev/chainguard/static:latest` keylessly, accepting only a signature from the `release.yaml` workflow of the `chainguard-images/images` repository, on its `main` branch, issued by GitHub Actions. Then write the commit that the signing workflow ran at to `~/lab/sign/commit.txt`, 40 hexadecimal characters and nothing else.
 
   This needs the internet: cosign asks Chainguard's registry for the signature and Sigstore for its trusted root.
 hints:
@@ -553,10 +553,10 @@ hints:
   - "The certificate's fields are in `.[0].optional` of cosign verify's output."
 checks:
   - name: commit.txt holds the commit of a verified signature
-    run: c=$(cat /root/lab/sign/commit.txt 2>/dev/null); [ -n "$c" ] && cosign verify cgr.dev/chainguard/static:latest --certificate-identity=https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main --certificate-oidc-issuer=https://token.actions.githubusercontent.com 2>/dev/null | jq -r '.[].optional.githubWorkflowSha' | grep -qxF "$c" && echo matches
+    run: c=$(cat /home/learner/lab/sign/commit.txt 2>/dev/null); [ -n "$c" ] && cosign verify cgr.dev/chainguard/static:latest --certificate-identity=https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main --certificate-oidc-issuer=https://token.actions.githubusercontent.com 2>/dev/null | jq -r '.[].optional.githubWorkflowSha' | grep -qxF "$c" && echo matches
     expect: matches
 solution: |
-  mkdir -p /root/lab/sign
-  cosign verify cgr.dev/chainguard/static:latest --certificate-identity=https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main --certificate-oidc-issuer=https://token.actions.githubusercontent.com | jq -r '.[0].optional.githubWorkflowSha' > /root/lab/sign/commit.txt
-  cat /root/lab/sign/commit.txt
+  mkdir -p /home/learner/lab/sign
+  cosign verify cgr.dev/chainguard/static:latest --certificate-identity=https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main --certificate-oidc-issuer=https://token.actions.githubusercontent.com | jq -r '.[0].optional.githubWorkflowSha' > /home/learner/lab/sign/commit.txt
+  cat /home/learner/lab/sign/commit.txt
 ```

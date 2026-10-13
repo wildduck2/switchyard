@@ -325,12 +325,12 @@ pattern: '^docker (buildx )?bake (--push --metadata-file md\.json|--metadata-fil
 id: ship
 title: Push and keep the receipts
 goal: |
-  The button below starts a new, empty registry on `localhost:5000` and creates `/root/lab/bake/ship`, whose `docker-bake.hcl` builds `app` and `api` as `localhost:5000/ship/app:${TAG}` and `localhost:5000/ship/api:${TAG}`.
+  The button below starts a new, empty registry on `localhost:5000` and creates `~/lab/bake/ship`, whose `docker-bake.hcl` builds `app` and `api` as `localhost:5000/ship/app:${TAG}` and `localhost:5000/ship/api:${TAG}`.
 
-  Without editing any file, run **one** Bake command in `/root/lab/bake/ship` that:
+  Without editing any file, run **one** Bake command in `~/lab/bake/ship` that:
 
   - pushes both with `TAG` set to `1.0.0`
-  - writes the build results to `/root/lab/bake/ship/md.json`
+  - writes the build results to `~/lab/bake/ship/md.json`
   - exports `app`'s cache, with `mode=max`, to `localhost:5000/ship/cache:app`
 hints:
   - "`--var TAG=1.0.0 --push --metadata-file md.json`"
@@ -338,7 +338,7 @@ hints:
 setup: |
   docker rm -f registry >/dev/null 2>&1; docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
-  mkdir -p /root/lab/bake/ship/app /root/lab/bake/ship/api && cd /root/lab/bake/ship
+  mkdir -p /home/learner/lab/bake/ship/app /home/learner/lab/bake/ship/api && cd /home/learner/lab/bake/ship
   rm -f md.json docker-bake.override.hcl docker-bake.json compose.yaml
   printf 'FROM alpine:3.22\nRUN echo ship > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   cp app/Dockerfile api/Dockerfile
@@ -350,7 +350,7 @@ checks:
       1.0.0
       1.0.0
   - name: md.json names both images, and app's digest is the one in the registry
-    run: cd /root/lab/bake/ship && jq -r '.app["image.name"], .api["image.name"]' md.json && d=$(curl -sI -H 'Accept:application/vnd.oci.image.index.v1+json' -H 'Accept:application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/ship/app/manifests/1.0.0 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:"{print $2}') && [ "$d" = "$(jq -r '.app["containerimage.digest"]' md.json)" ] && echo same digest
+    run: cd /home/learner/lab/bake/ship && jq -r '.app["image.name"], .api["image.name"]' md.json && d=$(curl -sI -H 'Accept:application/vnd.oci.image.index.v1+json' -H 'Accept:application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/ship/app/manifests/1.0.0 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:"{print $2}') && [ "$d" = "$(jq -r '.app["containerimage.digest"]' md.json)" ] && echo same digest
     expect: |-
       localhost:5000/ship/app:1.0.0
       localhost:5000/ship/api:1.0.0
@@ -359,9 +359,9 @@ checks:
     run: curl -s localhost:5000/v2/ship/cache/tags/list | jq -r '.tags // [] | join(" ")'
     expect: app
 solution: |
-  cd /root/lab/bake/ship
+  cd /home/learner/lab/bake/ship
   docker buildx bake --var TAG=1.0.0 --push --metadata-file md.json --set 'app.cache-to=type=registry,ref=localhost:5000/ship/cache:app,mode=max'
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -375,7 +375,7 @@ prompt: |
   - in CI, with the action's file passed after this one, `app` takes the action's tags and labels, and **only** those tags
 
   The checker prints `app` without and with a `meta.json` like the action's, which tags `metax/app:1.2.3` and `metax/app:latest` and sets the label `org.opencontainers.image.version` to `1.2.3`. Then it builds with it.
-file: /root/lab/bake/metax/docker-bake.hcl
+file: /home/learner/lab/bake/metax/docker-bake.hcl
 lang: hcl
 starter: |
   target "app" {
@@ -386,21 +386,21 @@ lint:
   - name: app inherits the placeholder
     match: 'inherits\s*=\s*\[\s*"docker-metadata-action"\s*\]'
 before: |
-  mkdir -p /root/lab/bake/metax/app && cd /root/lab/bake/metax
+  mkdir -p /home/learner/lab/bake/metax/app && cd /home/learner/lab/bake/metax
   printf 'FROM alpine:3.22\nCMD ["echo","metax"]\n' > app/Dockerfile
   printf '{\n  "target": {\n    "docker-metadata-action": {\n      "tags": ["metax/app:1.2.3", "metax/app:latest"],\n      "labels": {\n        "org.opencontainers.image.version": "1.2.3"\n      }\n    }\n  }\n}\n' > meta.json
   docker rmi metax/app:1.2.3 metax/app:latest >/dev/null 2>&1; true
 checks:
   - name: Without meta.json, app is tagged metax/app:dev
-    run: cd /root/lab/bake/metax && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | join(" ")'
+    run: cd /home/learner/lab/bake/metax && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | join(" ")'
     expect: metax/app:dev
   - name: With meta.json, app has only the action's tags, and its label
-    run: cd /root/lab/bake/metax && docker buildx bake -f docker-bake.hcl -f meta.json --print app 2>/dev/null | jq -r '(.target.app.tags | sort | join(" ")), .target.app.labels["org.opencontainers.image.version"]'
+    run: cd /home/learner/lab/bake/metax && docker buildx bake -f docker-bake.hcl -f meta.json --print app 2>/dev/null | jq -r '(.target.app.tags | sort | join(" ")), .target.app.labels["org.opencontainers.image.version"]'
     expect: |-
       metax/app:1.2.3 metax/app:latest
       1.2.3
   - name: The CI build gives metax/app:1.2.3 with the version label
-    run: cd /root/lab/bake/metax && docker buildx bake -f docker-bake.hcl -f meta.json app >/dev/null 2>&1 && docker image inspect metax/app:1.2.3 --format '{{index .Config.Labels "org.opencontainers.image.version"}}'
+    run: cd /home/learner/lab/bake/metax && docker buildx bake -f docker-bake.hcl -f meta.json app >/dev/null 2>&1 && docker image inspect metax/app:1.2.3 --format '{{index .Config.Labels "org.opencontainers.image.version"}}'
     expect: 1.2.3
 solution: |
   target "docker-metadata-action" {

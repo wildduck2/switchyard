@@ -680,8 +680,10 @@ exit 1
 
 `bad address 'catalog'`: probe's DNS server only knows the names on othernet, and the name doesn't exist anywhere else, so the lookup failed.
 
+By address, with the counters of the raw table's rules. The firewall is root's, so `iptables` runs with `sudo`:
+
 ```console runnable
-$ iptables -t raw -Z PREROUTING; docker exec probe wget -qO- -T 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' catalog); echo exit $?; iptables -t raw -L PREROUTING -v -n
+$ sudo iptables -t raw -Z PREROUTING; docker exec probe wget -qO- -T 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' catalog); echo exit $?; sudo iptables -t raw -L PREROUTING -v -n
 wget: download timed out
 exit 1
 Chain PREROUTING (policy ACCEPT 0 packets, 0 bytes)
@@ -697,7 +699,7 @@ By address the connection timed out. `iptables -t raw -Z PREROUTING` first set t
 A container on the default bridge fares the same:
 
 ```console runnable
-$ docker run -d --name outsider alpine sleep 1d >/dev/null; docker exec outsider wget -qO- -T 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' catalog); echo exit $?; iptables -t raw -L PREROUTING -v -n | grep 172.18
+$ docker run -d --name outsider alpine sleep 1d >/dev/null; docker exec outsider wget -qO- -T 3 http://$(docker inspect -f '{{.NetworkSettings.Networks.appnet.IPAddress}}' catalog); echo exit $?; sudo iptables -t raw -L PREROUTING -v -n | grep 172.18
 wget: download timed out
 exit 1
     6   360 DROP       all  --  !br-a329c2338f3b *       0.0.0.0/0            172.18.0.2
@@ -708,7 +710,7 @@ exit 1
 The counter went from 3 to 6. Behind the raw table there is a second barrier in the filter table:
 
 ```console runnable
-$ iptables -S DOCKER | grep DROP
+$ sudo iptables -S DOCKER | grep DROP
 -A DOCKER ! -i docker0 -o docker0 -j DROP
 -A DOCKER ! -i br-a329c2338f3b -o br-a329c2338f3b -j DROP
 -A DOCKER ! -i br-3254d5dca9b7 -o br-3254d5dca9b7 -j DROP
@@ -886,7 +888,7 @@ The second error is the kernel's: `numerical result out of range` is how Linux r
 If a bridge with that name already exists, Docker uses it instead of making one:
 
 ```console runnable
-$ ip link add mybr0 type bridge; ip link set mybr0 up; docker network create -o com.docker.network.bridge.name=mybr0 usernet >/dev/null; ip -br addr show mybr0; docker network rm usernet >/dev/null; ip -br addr show mybr0
+$ sudo ip link add mybr0 type bridge; sudo ip link set mybr0 up; docker network create -o com.docker.network.bridge.name=mybr0 usernet >/dev/null; ip -br addr show mybr0; docker network rm usernet >/dev/null; ip -br addr show mybr0
 mybr0            UNKNOWN        172.20.0.1/16 fe80::948f:3fff:fe17:4983/64
 mybr0            UNKNOWN        172.20.0.1/16 fe80::948f:3fff:fe17:4983/64
 ```
@@ -905,7 +907,7 @@ exit 1
 n2 could still **resolve** n1, because the DNS server answers from the daemon, but the connection to it timed out. The rule that does it:
 
 ```console runnable
-$ b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noicc); iptables -S | grep -- "-i $b -o $b"; curl -s -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.noicc.IPAddress}}' n1)
+$ b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noicc); sudo iptables -S | grep -- "-i $b -o $b"; curl -s -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.noicc.IPAddress}}' n1)
 -A DOCKER ! -i br-f66fab8d396a -o br-f66fab8d396a -j DROP
 -A DOCKER-FORWARD -i br-f66fab8d396a -o br-f66fab8d396a -j DROP
 200
@@ -935,7 +937,7 @@ explain: "The option adds one rule that drops traffic entering and leaving the s
 ### enable_ip_masquerade=false: no source NAT
 
 ```console runnable
-$ docker network create -o com.docker.network.bridge.enable_ip_masquerade=false nomasq >/dev/null; docker network create plain >/dev/null; iptables -t nat -S POSTROUTING
+$ docker network create -o com.docker.network.bridge.enable_ip_masquerade=false nomasq >/dev/null; docker network create plain >/dev/null; sudo iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.22.0.0/16 ! -o br-9d8ea351326c -j MASQUERADE
 -A POSTROUTING -s 172.20.0.0/16 ! -o br-f66fab8d396a -j MASQUERADE
@@ -956,7 +958,7 @@ exit 1
 From plain, the mirror answered `{}`. From nomasq, the request timed out. What left the node:
 
 ```console runnable
-$ (timeout 6 tcpdump -lni eth0 -c 2 'tcp port 5000 and tcp[tcpflags] & tcp-syn != 0' 2>/dev/null &) ; sleep 1; docker run --rm --network nomasq alpine wget -qO- -T 2 http://172.19.0.2:5000/v2/ >/dev/null 2>&1; sleep 3
+$ (timeout 6 sudo tcpdump -lni eth0 -c 2 'tcp port 5000 and tcp[tcpflags] & tcp-syn != 0' 2>/dev/null &) ; sleep 1; docker run --rm --network nomasq alpine wget -qO- -T 2 http://172.19.0.2:5000/v2/ >/dev/null 2>&1; sleep 3
 10:27:49.577843 IP 172.21.0.2.58840 > 172.19.0.2.5000: Flags [S], seq 3156338196, win 64240, options [mss 1460,sackOK,TS val 3983122612 ecr 0,nop,wscale 7], length 0
 10:27:50.629810 IP 172.21.0.2.58840 > 172.19.0.2.5000: Flags [S], seq 3156338196, win 64240, options [mss 1460,sackOK,TS val 3983123664 ecr 0,nop,wscale 7], length 0
 ```
@@ -1031,7 +1033,7 @@ exit 28
 `curl` gave up after 3 seconds (`-m 3`) with status 28, a timeout. The option is for setups where something else provides the gateway, for example a physical interface you added to the bridge. Giving the bridge the address by hand makes it work:
 
 ```console runnable
-$ b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noaddr); ip addr add 172.27.0.1/16 dev $b; curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.noaddr.IPAddress}}' na)
+$ b=br-$(docker network inspect -f '{{slice .Id 0 12}}' noaddr); sudo ip addr add 172.27.0.1/16 dev $b; curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://$(docker inspect -f '{{.NetworkSettings.Networks.noaddr.IPAddress}}' na)
 200
 ```
 
@@ -1456,10 +1458,10 @@ Once live was removed, a plain prune took shop-prod. The predefined networks are
 `docker network create` fails when the network exists, which stops scripts with `set -e` on their second run. Check first:
 
 ```console runnable
-$ docker network prune -f >/dev/null; cat > /root/up.sh <<'X'
+$ docker network prune -f >/dev/null; cat > ~/up.sh <<'X'
 docker network inspect shopnet >/dev/null 2>&1 || docker network create shopnet
 X
-sh /root/up.sh; echo exit $?; sh /root/up.sh; echo exit $?
+sh ~/up.sh; echo exit $?; sh ~/up.sh; echo exit $?
 3020f96c34217f2d515b89bfc945498c43cf1d2b7c14ac6af1fd858f7e550f9f
 exit 0
 exit 0
@@ -1639,17 +1641,17 @@ hints:
 setup: |
   docker rm -f -v report >/dev/null 2>&1
   docker network rm reports >/dev/null 2>&1
-  mkdir -p /root/lab
+  mkdir -p /home/learner/lab
   docker network create reports >/dev/null
   docker run --name report --network reports alpine echo report-done >/dev/null
-  docker inspect -f '{{.Id}}' report > /root/lab/.report-id
+  docker inspect -f '{{.Id}}' report > /home/learner/lab/.report-id
   docker network rm reports >/dev/null
 checks:
   - name: report starts and runs to the end
     run: docker start -a report
     expect: report-done
   - name: It is the same container
-    run: '[ "$(docker inspect -f "{{.Id}}" report)" = "$(cat /root/lab/.report-id)" ] && echo same'
+    run: '[ "$(docker inspect -f "{{.Id}}" report)" = "$(cat /home/learner/lab/.report-id)" ] && echo same'
     expect: same
   - name: It is connected to the reports network that exists now
     run: '[ "$(docker inspect -f "{{.NetworkSettings.Networks.reports.NetworkID}}" report)" = "$(docker network inspect -f "{{.Id}}" reports)" ] && echo current'
@@ -1671,7 +1673,7 @@ prompt: |
   - `storefront`: `nginx:alpine` on shopnet, published on host port **8093**
 
   Each run replaces the two containers. The checker runs the script twice and then looks around.
-file: /root/lab/m07/up.sh
+file: /home/learner/lab/m07/up.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1686,7 +1688,7 @@ before: |
   true
 checks:
   - name: The script runs twice without errors
-    run: sh /root/lab/m07/up.sh >/dev/null 2>&1 && sh /root/lab/m07/up.sh >/dev/null 2>&1 && echo twice-ok
+    run: sh /home/learner/lab/m07/up.sh >/dev/null 2>&1 && sh /home/learner/lab/m07/up.sh >/dev/null 2>&1 && echo twice-ok
     expect: twice-ok
   - name: storefront reaches catalog as products
     run: docker exec storefront wget -qO- -T 3 http://products

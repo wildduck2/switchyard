@@ -1134,15 +1134,15 @@ Promote images between registries this way, or with tools that do the same, such
 id: push-policy
 title: Push a policy file
 goal: |
-  Push `/root/lab/reg/art/policy.json` to the registry on port 5000 as **lab/policy:v1**, an artifact of type **application/vnd.lab.policy.v1+json**, with the file's media type **application/json**. `oras pull` must give back `policy.json`.
+  Push `~/lab/reg/art/policy.json` to the registry on port 5000 as **lab/policy:v1**, an artifact of type **application/vnd.lab.policy.v1+json**, with the file's media type **application/json**. `oras pull` must give back `policy.json`.
 hints:
   - "`oras push --plain-http REF --artifact-type TYPE FILE:MEDIATYPE`."
   - "Run it from the file's directory, so the title annotation is just the file name."
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/reg/art
-  printf '{"deny":["privileged","host-network"]}\n' > /root/lab/reg/art/policy.json
+  mkdir -p /home/learner/lab/reg/art
+  printf '{"deny":["privileged","host-network"]}\n' > /home/learner/lab/reg/art/policy.json
 checks:
   - name: lab/policy:v1 has the artifact type
     run: oras manifest fetch --plain-http localhost:5000/lab/policy:v1 | jq -r .artifactType
@@ -1157,7 +1157,7 @@ checks:
     run: rm -rf /tmp/.policy && oras pull --plain-http -o /tmp/.policy localhost:5000/lab/policy:v1 >/dev/null && cat /tmp/.policy/policy.json
     expect: '{"deny":["privileged","host-network"]}'
 solution: |
-  cd /root/lab/reg/art
+  cd /home/learner/lab/reg/art
   oras push --plain-http localhost:5000/lab/policy:v1 --artifact-type application/vnd.lab.policy.v1+json policy.json:application/json
 ```
 
@@ -1165,20 +1165,20 @@ solution: |
 id: attach-reports
 title: Attach an SBOM and a scan report
 goal: |
-  In `/root/lab/reg/art`, `sbom.spdx.json` and `scan.txt` describe the image **team/api:1** on the registry at port 5000. Attach them to it: the SBOM as type **application/spdx+json**, the report as type **application/vnd.lab.scan.v1**. The image's digest must not change.
+  In `~/lab/reg/art`, `sbom.spdx.json` and `scan.txt` describe the image **team/api:1** on the registry at port 5000. Attach them to it: the SBOM as type **application/spdx+json**, the report as type **application/vnd.lab.scan.v1**. The image's digest must not change.
 hints:
   - "`oras attach --plain-http localhost:5000/team/api:1 --artifact-type TYPE FILE`."
   - "`oras discover --plain-http localhost:5000/team/api:1` shows what is attached."
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/reg/art
+  mkdir -p /home/learner/lab/reg/art
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   docker tag alpine:3.22 localhost:5000/team/api:1 && docker push -q localhost:5000/team/api:1 >/dev/null
-  crane digest --insecure localhost:5000/team/api:1 > /root/lab/reg/art/.api-digest
-  printf '{"spdxVersion":"SPDX-2.3","name":"team/api"}\n' > /root/lab/reg/art/sbom.spdx.json
-  printf 'critical: 0\nhigh: 1\n' > /root/lab/reg/art/scan.txt
+  crane digest --insecure localhost:5000/team/api:1 > /home/learner/lab/reg/art/.api-digest
+  printf '{"spdxVersion":"SPDX-2.3","name":"team/api"}\n' > /home/learner/lab/reg/art/sbom.spdx.json
+  printf 'critical: 0\nhigh: 1\n' > /home/learner/lab/reg/art/scan.txt
 checks:
   - name: team/api:1 has both referrers
     run: oras discover --plain-http --format json localhost:5000/team/api:1 | jq -r '[.referrers[].artifactType] | sort | .[]'
@@ -1186,10 +1186,10 @@ checks:
       application/spdx+json
       application/vnd.lab.scan.v1
   - name: The image's digest did not change
-    run: '[ "$(crane digest --insecure localhost:5000/team/api:1)" = "$(cat /root/lab/reg/art/.api-digest)" ] && echo same'
+    run: '[ "$(crane digest --insecure localhost:5000/team/api:1)" = "$(cat /home/learner/lab/reg/art/.api-digest)" ] && echo same'
     expect: same
 solution: |
-  cd /root/lab/reg/art
+  cd /home/learner/lab/reg/art
   oras attach --plain-http localhost:5000/team/api:1 --artifact-type application/spdx+json sbom.spdx.json
   oras attach --plain-http localhost:5000/team/api:1 --artifact-type application/vnd.lab.scan.v1 scan.txt
 ```
@@ -1204,7 +1204,7 @@ hints:
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/reg/art && cd /root/lab/reg/art
+  mkdir -p /home/learner/lab/reg/art && cd /home/learner/lab/reg/art
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   if [ "$(oras discover --plain-http --format json localhost:5000/team/api:1 2>/dev/null | jq '.referrers | length')" != 2 ]; then
@@ -1239,7 +1239,7 @@ hints:
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/reg/art && cd /root/lab/reg/art
+  mkdir -p /home/learner/lab/reg/art && cd /home/learner/lab/reg/art
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   docker tag alpine:3.22 localhost:5000/team/web:1 && docker push -q localhost:5000/team/web:1 >/dev/null
@@ -1256,10 +1256,10 @@ checks:
     run: oras discover --plain-http --format json localhost:5000/team/web:1 | jq -r '[.referrers[].artifactType] | join(",")'
     expect: application/spdx+json
   - name: The report's manifest is gone from the registry
-    run: "curl -s -o /dev/null -w '%{http_code}\\n' -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/team/web/manifests/$(cat /root/lab/reg/art/.scan-digest)"
+    run: "curl -s -o /dev/null -w '%{http_code}\\n' -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/team/web/manifests/$(cat /home/learner/lab/reg/art/.scan-digest)"
     expect: "404"
   - name: The image's digest did not change
-    run: '[ "$(crane digest --insecure localhost:5000/team/web:1)" = "$(cat /root/lab/reg/art/.web-digest)" ] && echo same'
+    run: '[ "$(crane digest --insecure localhost:5000/team/web:1)" = "$(cat /home/learner/lab/reg/art/.web-digest)" ] && echo same'
     expect: same
 solution: |
   S=$(oras discover --plain-http --format json localhost:5000/team/web:1 | jq -r '.referrers[] | select(.artifactType == "application/vnd.lab.scan.v1") | .digest')

@@ -302,11 +302,11 @@ $ docker compose config --format json | jq -c '.services.app.build.additional_co
 id: two-contexts
 title: Build with two named contexts
 goal: |
-  The button below creates `/root/lab/mp/ctx`, with `app/Dockerfile` as shown in this lesson, and the directories `docs` and `scripts` next to `app`. From `/root/lab/mp/ctx`, build `app` as `ctx:1`, giving it the contexts `docs` and `scripts`.
+  The button below creates `~/lab/mp/ctx`, with `app/Dockerfile` as shown in this lesson, and the directories `docs` and `scripts` next to `app`. From `~/lab/mp/ctx`, build `app` as `ctx:1`, giving it the contexts `docs` and `scripts`.
 hints:
   - "`--build-context docs=./docs --build-context scripts=./scripts`, and `app` as the main context."
 setup: |
-  rm -rf /root/lab/mp/ctx && mkdir -p /root/lab/mp/ctx/app /root/lab/mp/ctx/docs /root/lab/mp/ctx/scripts && cd /root/lab/mp/ctx
+  rm -rf /home/learner/lab/mp/ctx && mkdir -p /home/learner/lab/mp/ctx/app /home/learner/lab/mp/ctx/docs /home/learner/lab/mp/ctx/scripts && cd /home/learner/lab/mp/ctx
   echo "# Manual" > docs/manual.md
   printf '#!/bin/sh\necho "script ran on $(cat /etc/alpine-release)"\n' > scripts/run.sh; chmod +x scripts/run.sh
   printf 'FROM alpine:3.22\nCOPY --from=docs . /usr/share/doc/app/\nRUN --mount=from=scripts,target=/scripts /scripts/run.sh > /ran.txt\nCMD ["sh", "-c", "cat /etc/alpine-release /ran.txt; ls /usr/share/doc/app"]\n' > app/Dockerfile
@@ -322,9 +322,9 @@ checks:
     run: docker run --rm ctx:1 sh -c 'ls /scripts 2>/dev/null | wc -l'
     expect: "0"
 solution: |
-  cd /root/lab/mp/ctx
+  cd /home/learner/lab/mp/ctx
   docker build --build-context docs=./docs --build-context scripts=./scripts -t ctx:1 app
-  cd /root
+  cd ~
 ```
 
 ```task
@@ -336,14 +336,14 @@ hints:
   - A context can be named after an image.
   - "`--build-context alpine:3.22=docker-image://alpine:3.21`"
 setup: |
-  mkdir -p /root/lab/mp/ctx/app /root/lab/mp/ctx/docs /root/lab/mp/ctx/scripts && cd /root/lab/mp/ctx
+  mkdir -p /home/learner/lab/mp/ctx/app /home/learner/lab/mp/ctx/docs /home/learner/lab/mp/ctx/scripts && cd /home/learner/lab/mp/ctx
   [ -f docs/manual.md ] || echo "# Manual" > docs/manual.md
   [ -f scripts/run.sh ] || { printf '#!/bin/sh\necho "script ran on $(cat /etc/alpine-release)"\n' > scripts/run.sh; chmod +x scripts/run.sh; }
   printf 'FROM alpine:3.22\nCOPY --from=docs . /usr/share/doc/app/\nRUN --mount=from=scripts,target=/scripts /scripts/run.sh > /ran.txt\nCMD ["sh", "-c", "cat /etc/alpine-release /ran.txt; ls /usr/share/doc/app"]\n' > app/Dockerfile
   docker rmi ctx:old >/dev/null 2>&1; true
 checks:
   - name: app/Dockerfile still starts FROM alpine:3.22
-    run: head -1 /root/lab/mp/ctx/app/Dockerfile
+    run: head -1 /home/learner/lab/mp/ctx/app/Dockerfile
     expect: FROM alpine:3.22
   - name: ctx:old runs Alpine 3.21, and its build step ran on 3.21 too
     run: docker run --rm ctx:old sh -c "cut -d. -f1,2 /etc/alpine-release; cut -d' ' -f4 /ran.txt | cut -d. -f1,2"
@@ -351,10 +351,10 @@ checks:
       3.21
       3.21
 solution: |
-  cd /root/lab/mp/ctx
+  cd /home/learner/lab/mp/ctx
   docker build --build-context docs=./docs --build-context scripts=./scripts \
     --build-context alpine:3.22=docker-image://alpine:3.21 -t ctx:old app
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -363,8 +363,8 @@ title: Named contexts in Compose
 prompt: |
   `docker compose build` fails for this project: `app/Dockerfile` needs the contexts `docs` and `scripts`, both directories next to `app`. Add them, and build on `alpine:3.21` instead of `alpine:3.22`, still without editing the Dockerfile.
 
-  The checker runs `docker compose build` in `/root/lab/mp/ctx` and runs `ctx:compose`.
-file: /root/lab/mp/ctx/compose.yaml
+  The checker runs `docker compose build` in `~/lab/mp/ctx` and runs `ctx:compose`.
+file: /home/learner/lab/mp/ctx/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -376,14 +376,14 @@ lint:
   - name: The build has additional contexts
     match: '^\s+additional_contexts:'
 before: |
-  mkdir -p /root/lab/mp/ctx/app /root/lab/mp/ctx/docs /root/lab/mp/ctx/scripts && cd /root/lab/mp/ctx
+  mkdir -p /home/learner/lab/mp/ctx/app /home/learner/lab/mp/ctx/docs /home/learner/lab/mp/ctx/scripts && cd /home/learner/lab/mp/ctx
   echo "# Manual" > docs/manual.md
   printf '#!/bin/sh\necho "script ran on $(cat /etc/alpine-release)"\n' > scripts/run.sh; chmod +x scripts/run.sh
   printf 'FROM alpine:3.22\nCOPY --from=docs . /usr/share/doc/app/\nRUN --mount=from=scripts,target=/scripts /scripts/run.sh > /ran.txt\nCMD ["sh", "-c", "cat /etc/alpine-release /ran.txt; ls /usr/share/doc/app"]\n' > app/Dockerfile
   docker rmi ctx:compose >/dev/null 2>&1; true
 checks:
   - name: docker compose build succeeds
-    run: cd /root/lab/mp/ctx && docker compose build -q >/dev/null 2>&1 && echo built
+    run: cd /home/learner/lab/mp/ctx && docker compose build -q >/dev/null 2>&1 && echo built
     expect: built
   - name: ctx:compose has the manual and runs Alpine 3.21
     run: docker run --rm ctx:compose sh -c "ls /usr/share/doc/app; cut -d. -f1,2 /etc/alpine-release"

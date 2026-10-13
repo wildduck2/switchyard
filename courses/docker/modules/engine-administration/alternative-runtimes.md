@@ -57,7 +57,7 @@ $ docker info 2>/dev/null | grep -E 'Runtimes|Default Runtime|containerd version
  Runtimes: io.containerd.runc.v2 runc
  Default Runtime: runc
  containerd version: 1294c24a7da8e5a793ed378161673abe94118892
- runc version: v1.5.1-0-g8f2685a
+ runc version: v1.5.1-0-g8f2685a4
  init version: de40ad0
 ```
 
@@ -82,7 +82,7 @@ $ docker info --format '{{json .Runtimes}}' | jq -r '.runc.status["org.openconta
 ```console runnable
 $ runc --version
 runc version 1.5.1
-commit: v1.5.1-0-g8f2685a
+commit: v1.5.1-0-g8f2685a4
 spec: 1.3.0
 go: go1.26.8
 libseccomp: 2.6.0
@@ -94,23 +94,22 @@ Start a container and look at the process tree of the node:
 
 ```console runnable
 $ docker run -d --name r0 busybox:1.37 sleep 1d
-4a4b5beddfe0640e9a4708f85841df48d977316abc1815034810b0fbebd17512
+f0745d172f0301f0a969c2044cc49f8460b69754c9586584685a4d5364a7869e
 $ docker inspect -f '{{.HostConfig.Runtime}}' r0
 runc
-$ ps -o pid,ppid,args | grep -E '[d]ockerd|[c]ontainerd|[s]leep 1d' | cut -c1-170
+$ ps -eo pid,ppid,args | grep -E '[d]ockerd|[c]ontainerd|[s]leep 1d' | cut -c1-170
       1       0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
       7       1 /bin/sh /usr/local/bin/sandbox-dockerd supervise
-   8682       7 docker-init -- dockerd
-   8703    8682 dockerd
-   8751    8703 /usr/local/bin/containerd --config /var/run/docker/containerd/containerd.toml
-   9472       1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id 4a4b5beddfe0640e9a4708f85841df48d977316abc1815034810b0fbebd17512 -address /var/run/docker/conta
-   9497    9472 sleep 1d
+  80066       7 dockerd
+  80075   80066 /usr/bin/containerd --config /var/run/docker/containerd/containerd.toml
+  80599       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id f0745d172f0301f0a969c2044cc49f8460b69754c9586584685a4d5364a7869e -address /var/run/docker/containerd/
+  80623   80599 sleep 1d
 ```
 
 - **`HostConfig.Runtime`** is stored with the container when it is created: `runc`, the default.
-- **`dockerd`** (8703) started **`containerd`** (8751) as its child, with a configuration file it wrote in `/var/run/docker/containerd`. On a host with a system containerd, dockerd connects to that one instead; the sandbox's dockerd runs its own.
-- **`containerd-shim-runc-v2`** (9472) is the shim: one process per container, whose parent is PID 1, not containerd. `-namespace moby` is the containerd namespace every Docker container lives in, `-id` the container's full ID, `-address` containerd's socket.
-- **`sleep 1d`** (9497) is the container's process, a child of the shim.
+- **`dockerd`** (80066) started **`containerd`** (80075) as its child, with a configuration file it wrote in `/var/run/docker/containerd`. On a host with a system containerd, dockerd connects to that one instead; the sandbox's dockerd runs its own.
+- **`containerd-shim-runc-v2`** (80599) is the shim: one process per container, whose parent is PID 1, not containerd. `-namespace moby` is the containerd namespace every Docker container lives in, `-id` the container's full ID, `-address` containerd's socket.
+- **`sleep 1d`** (80623) is the container's process, a child of the shim.
 - **runc is not in the list.** The shim runs `runc create` and `runc start`, and runc exits once the process runs. It is started again for each later action: `exec`, `pause`, `kill`, `delete`.
 
 ### The files
@@ -118,7 +117,7 @@ $ ps -o pid,ppid,args | grep -E '[d]ockerd|[c]ontainerd|[s]leep 1d' | cut -c1-17
 containerd gives each container a *bundle* folder, the folder an OCI runtime works from:
 
 ```console runnable
-$ cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" r0) && ls
+$ sudo sh -c "cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' r0) && ls"
 bootstrap.json
 config.json
 init.pid
@@ -134,7 +133,7 @@ work
 
 - **`config.json`**: the OCI runtime spec dockerd built for this container: the process, mounts, namespaces, cgroups, capabilities, seccomp. This file is all a runtime gets.
 - **`rootfs`**: the container's root filesystem, mounted from the image's layers.
-- **`init.pid`**: the PID of the container's first process, 9497.
+- **`init.pid`**: the PID of the container's first process, 80623.
 - **`log.json`**: where runc writes its own messages, in JSON (`--log` and `--log-format json` below).
 - **`shim-binary-path`**, **`options.json`**, **`runtime`**: which shim runs this container, with which options.
 - **`bootstrap.json`**, **`log`**, **`s`**, **`work`**: the shim's address, its log pipe and scratch space.
@@ -142,8 +141,8 @@ work
 Three of them, printed:
 
 ```console runnable
-$ cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" r0) && cat shim-binary-path; echo; cat options.json; echo; jq -c .linux.namespaces config.json
-/usr/local/bin/containerd-shim-runc-v2
+$ sudo sh -c "cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' r0) && cat shim-binary-path; echo; cat options.json; echo; jq -c .linux.namespaces config.json"
+/usr/bin/containerd-shim-runc-v2
 {"binary_name":"runc","root":"/var/run/docker/runtime-runc"}
 [{"type":"mount"},{"type":"network"},{"type":"time"},{"type":"uts"},{"type":"pid"},{"type":"ipc"},{"type":"cgroup"}]
 ```
@@ -156,16 +155,16 @@ $ cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker i
 runc's state is where `options.json` says:
 
 ```console runnable
-$ ls /run/docker/runtime-runc/moby/
+$ sudo ls /run/docker/runtime-runc/moby/
 4a4b5beddfe0640e9a4708f85841df48d977316abc1815034810b0fbebd17512
-$ runc list
+$ sudo runc list
 ID          PID         STATUS      BUNDLE      CREATED     OWNER
-$ runc --root /run/docker/runtime-runc/moby list
+$ sudo runc --root /run/docker/runtime-runc/moby list
 ID                                                                 PID         STATUS      BUNDLE                                                                                                                              CREATED                          OWNER
 4a4b5beddfe0640e9a4708f85841df48d977316abc1815034810b0fbebd17512   9497        running     /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/4a4b5beddfe0640e9a4708f85841df48d977316abc1815034810b0fbebd17512   2026-09-30T00:50:41.735600803Z   root
 ```
 
-`runc list` on its own reads runc's default root, `/run/runc`, and finds nothing: Docker's containers are only visible with `--root /run/docker/runtime-runc/moby`. The same holds for every runc command you run by hand against a Docker container.
+`sudo runc list` on its own reads runc's default root, `/run/runc`, and finds nothing: Docker's containers are only visible with `--root /run/docker/runtime-runc/moby`. The same holds for every runc command you run by hand against a Docker container.
 
 ## Choosing a runtime for one container
 
@@ -185,8 +184,8 @@ $ docker run --rm --runtime nope busybox:1.37 true
 docker: Error response from daemon: unknown or invalid runtime name: nope
 
 Run 'docker run --help' for more information
-$ docker run --rm --runtime /usr/local/bin/containerd-shim-runc-v2 busybox:1.37 true
-docker: Error response from daemon: unknown or invalid runtime name: /usr/local/bin/containerd-shim-runc-v2
+$ docker run --rm --runtime /usr/bin/containerd-shim-runc-v2 busybox:1.37 true
+docker: Error response from daemon: unknown or invalid runtime name: /usr/bin/containerd-shim-runc-v2
 
 Run 'docker run --help' for more information
 $ docker run --rm --runtime .runc.v2 busybox:1.37 true
@@ -229,16 +228,16 @@ A bad name is refused by `docker create`; a missing shim is only found by `docke
 containerd searches its own `PATH`, the one dockerd gave it:
 
 ```console runnable
-$ tr '\0' '\n' < /proc/$(pgrep -x containerd)/environ | grep ^PATH
+$ sudo cat /proc/$(pgrep -x containerd)/environ | tr '\0' '\n' | grep ^PATH
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-$ ls /usr/local/bin | grep containerd-shim
+$ ls /usr/bin | grep containerd-shim
 containerd-shim-runc-v2
 ```
 
 To see the rule work without installing anything new, copy the runc shim under another name. `containerd-shim-lab-v1` answers to any runtime name that ends in `lab.v1`:
 
 ```console runnable
-$ cp /usr/local/bin/containerd-shim-runc-v2 /usr/local/bin/containerd-shim-lab-v1
+$ sudo cp /usr/bin/containerd-shim-runc-v2 /usr/local/bin/containerd-shim-lab-v1
 $ docker run --rm --runtime io.containerd.lab.v1 busybox:1.37 echo via the lab shim
 via the lab shim
 $ docker run --rm --runtime lab.v1 busybox:1.37 echo lab.v1 finds it too
@@ -254,10 +253,10 @@ $ docker run -d --name r1 --runtime io.containerd.lab.v1 busybox:1.37 sleep 1d
 ebbf54e69ddaba51cd077ac536447bc61c6e63a4d9897683df4aa3f3cc2e4a11
 $ docker inspect -f '{{.HostConfig.Runtime}}' r1
 io.containerd.lab.v1
-$ ps -o pid,ppid,args | grep -E '[c]ontainerd-shim|[s]leep 1d' | cut -c1-170
+$ ps -eo pid,ppid,args | grep -E '[c]ontainerd-shim|[s]leep 1d' | cut -c1-170
    9962       1 /usr/local/bin/containerd-shim-lab-v1 -namespace moby -id ebbf54e69ddaba51cd077ac536447bc61c6e63a4d9897683df4aa3f3cc2e4a11 -address /var/run/docker/contai
    9986    9962 sleep 1d
-$ ls /run/docker/runtime-runc/moby/ /run/containerd/runc/moby/
+$ sudo ls /run/docker/runtime-runc/moby/ /run/containerd/runc/moby/
 /run/containerd/runc/moby/:
 ebbf54e69ddaba51cd077ac536447bc61c6e63a4d9897683df4aa3f3cc2e4a11
 
@@ -287,8 +286,8 @@ To see exactly what the shim asks of such a runtime, register a runtime that wri
 $ cat /usr/local/bin/runc-logger
 #!/bin/sh
 # write down how the shim calls the runtime, then run runc with the same arguments
-echo "runc-logger $*" >> /root/lab/rt/calls.log
-exec /usr/local/bin/runc "$@"
+echo "runc-logger $*" >> /home/learner/lab/rt/calls.log
+exec /usr/bin/runc "$@"
 ```
 
 Register it under `runtimes` in `daemon.json`, with a name and a `path`:
@@ -308,7 +307,7 @@ $ cat /etc/docker/daemon.json
     }
   }
 }
-$ sandbox-dockerd reload
+$ sudo sandbox-dockerd reload
 $ docker info 2>/dev/null | grep -E 'Runtimes|Default Runtime'
  Runtimes: io.containerd.runc.v2 logger runc
  Default Runtime: runc
@@ -318,7 +317,7 @@ $ docker info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
 
 - **`logger`** is the name you give `--runtime`. Any name works except `runc`, which is taken (see [Entries that stop the daemon](#entries-that-stop-the-daemon)).
 - **`path`** is the binary: an absolute path, or a name the daemon finds on its `PATH`, like the stock `runc` entries.
-- **`sandbox-dockerd reload`** sends dockerd `SIGHUP`, like `systemctl reload docker` on a systemd host. The docs (from the reference): "After changing the runtimes configuration in the configuration file, you must reload or restart the daemon for changes to take effect". A reload is enough; no container stops.
+- **`sudo sandbox-dockerd reload`** sends dockerd `SIGHUP`, like `systemctl reload docker` on a systemd host. The docs (from the reference): "After changing the runtimes configuration in the configuration file, you must reload or restart the daemon for changes to take effect". A reload is enough; no container stops.
 
 The daemon's log shows the reload, and the first call the new runtime gets is not for a container at all:
 
@@ -337,7 +336,7 @@ runc-logger features
 Run a container on `logger`, then print its calls with the container's ID replaced by `<id>`:
 
 ```console runnable
-$ : > calls.log; docker run --name l1 --runtime logger busybox:1.37 echo via logger
+$ sudo truncate -s 0 calls.log; docker run --name l1 --runtime logger busybox:1.37 echo via logger
 via logger
 $ id=$(docker inspect -f "{{.Id}}" l1); sed "s/$id/<id>/g" calls.log
 runc-logger --root /var/run/docker/runtime-runc/moby --log /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>/log.json --log-format json create --bundle /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id> --pid-file /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>/init.pid <id>
@@ -363,7 +362,7 @@ Every call starts with the same three global options, then a command:
 A container that lives longer meets more commands:
 
 ```console runnable
-$ : > calls.log; docker run -d --name r2 --runtime logger busybox:1.37 sleep 1d
+$ sudo truncate -s 0 calls.log; docker run -d --name r2 --runtime logger busybox:1.37 sleep 1d
 f1cf67a2aa4c81cabf6d33d27dbf4f947b7cb90d30fab99ce5e9ab7769901386
 $ docker exec r2 echo exec works
 exec works
@@ -403,7 +402,7 @@ This list is the contract a drop-in has to keep: accept runc's global options an
 The runtime got no folder of its own. Its state is in `runtime-runc`, next to runc's:
 
 ```console runnable
-$ ls /run/docker/
+$ sudo ls /run/docker/
 containerd
 libnetwork
 metrics.sock
@@ -421,10 +420,10 @@ A drop-in entry may also have `runtimeArgs`, a list of arguments for the runtime
 ```console runnable
 $ jq -c .runtimes /etc/docker/daemon.json
 {"logger":{"path":"/usr/local/bin/runc-logger","runtimeArgs":["--debug","--root","/run/lab-root"]}}
-$ sandbox-dockerd reload; sleep 1; ls -l /var/lib/docker/runtimes/
+$ sudo sandbox-dockerd reload; sleep 1; sudo ls -l /var/lib/docker/runtimes/
 total 4
--rwx------    1 root     root            69 Sep 30 01:13 logger.7NMMGF0L6YZFWGBGS832B-PZX5MD7X32NHTMYL7C61KV320W5W70====
-$ cat /var/lib/docker/runtimes/logger.*
+-rwx------ 1 root root 69 Sep 30 01:13 logger.7NMMGF0L6YZFWGBGS832B-PZX5MD7X32NHTMYL7C61KV320W5W70====
+$ sudo sh -c 'cat /var/lib/docker/runtimes/logger.*'
 #!/bin/sh
 /usr/local/bin/runc-logger --debug --root /run/lab-root $@
 ```
@@ -442,14 +441,14 @@ $ tail -1 calls.log
 runc-logger --debug --root /run/lab-root features
 $ docker info --format '{{json .Runtimes.logger}}' | jq -c 'del(.status)'
 {"path":"/usr/local/bin/runc-logger","runtimeArgs":["--debug","--root","/run/lab-root"]}
-$ : > calls.log; docker run -d --name r3 --runtime logger busybox:1.37 sleep 1d
+$ sudo truncate -s 0 calls.log; docker run -d --name r3 --runtime logger busybox:1.37 sleep 1d
 b6068533583f6925f5fa6db08894c37b8f3bb4ad9a3da1703b54e0a0a06399b6
 $ id=$(docker inspect -f "{{.Id}}" r3); sed "s/$id/<id>/g" calls.log | cut -c1-140
 runc-logger --debug --root /run/lab-root --root /var/run/docker/runtime-runc/moby --log /var/run/docker/containerd/daemon/io.containerd.runt
 runc-logger --debug --root /run/lab-root --root /var/run/docker/runtime-runc/moby --log /var/run/docker/containerd/daemon/io.containerd.runt
-$ ls /run/lab-root
+$ sudo ls /run/lab-root
 ls: /run/lab-root: No such file or directory
-$ cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" r3) && cat options.json; echo; head -2 log.json | cut -c1-200
+$ sudo sh -c "cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' r3) && cat options.json; echo; head -2 log.json | cut -c1-200"
 {"binary_name":"/var/lib/docker/runtimes/logger.7NMMGF0L6YZFWGBGS832B-PZX5MD7X32NHTMYL7C61KV320W5W70====","root":"/var/run/docker/runtime-runc"}
 {"file":"github.com/opencontainers/runc/libcontainer/exeseal/cloned_binary_linux.go:207","func":"github.com/opencontainers/runc/libcontainer/exeseal.IsCloned","level":"debug","msg":"F_GET_SEALS on /pr
 {"file":"github.com/opencontainers/runc/libcontainer/exeseal/cloned_binary_linux.go:232","func":"github.com/opencontainers/runc/libcontainer/exeseal.CloneSelfExe","level":"debug","msg":"runc exeseal: 
@@ -466,10 +465,10 @@ Change `runtimeArgs` while `r3` runs, and reload:
 ```console runnable
 $ jq -c .runtimes /etc/docker/daemon.json
 {"logger":{"path":"/usr/local/bin/runc-logger","runtimeArgs":["--debug"]}}
-$ sandbox-dockerd reload; sleep 1; ls /var/lib/docker/runtimes/
+$ sudo sandbox-dockerd reload; sleep 1; sudo ls /var/lib/docker/runtimes/
 logger.7NMMGF0L6YZFWGBGS832B-PZX5MD7X32NHTMYL7C61KV320W5W70====
 logger.CZ9WGH5WYWFF4T37YF94HJ377HH-1JFWWV4JXSGFWX008ZMM7QCJ====
-$ : > calls.log; docker exec r3 true; docker run --rm --runtime logger busybox:1.37 true
+$ sudo truncate -s 0 calls.log; docker exec r3 true; docker run --rm --runtime logger busybox:1.37 true
 $ cut -c1-60 calls.log
 runc-logger --debug --root /run/lab-root --root /var/run/doc
 runc-logger --debug --root /var/run/docker/runtime-runc/moby
@@ -489,7 +488,7 @@ Remove the `runtimes` key and reload:
 ```console runnable
 $ jq -c .runtimes /etc/docker/daemon.json
 null
-$ sandbox-dockerd reload; sleep 1; docker info --format '{{json .Runtimes}}' | jq -c keys; ls /var/lib/docker/runtimes/
+$ sudo sandbox-dockerd reload; sleep 1; docker info --format '{{json .Runtimes}}' | jq -c keys; sudo ls /var/lib/docker/runtimes/
 ["io.containerd.runc.v2","logger","runc"]
 logger.7NMMGF0L6YZFWGBGS832B-PZX5MD7X32NHTMYL7C61KV320W5W70====
 logger.CZ9WGH5WYWFF4T37YF94HJ377HH-1JFWWV4JXSGFWX008ZMM7QCJ====
@@ -498,7 +497,7 @@ logger.CZ9WGH5WYWFF4T37YF94HJ377HH-1JFWWV4JXSGFWX008ZMM7QCJ====
 **`logger` is still there.** A reload changes the runtimes only when the file has a `runtimes` key; a file without one leaves the daemon's list as it was. The running container carries on as before, and new containers can still use the name:
 
 ```console runnable
-$ : > calls.log; docker exec r3 echo still running on logger
+$ sudo truncate -s 0 calls.log; docker exec r3 echo still running on logger
 still running on logger
 $ docker stop -t 1 r3
 r3
@@ -524,14 +523,14 @@ To remove a runtime with a reload, write the key with the runtimes you keep, `{}
 ```console runnable
 $ jq -c .runtimes /etc/docker/daemon.json
 {}
-$ sandbox-dockerd reload; sleep 1; docker info --format '{{json .Runtimes}}' | jq -c keys
+$ sudo sandbox-dockerd reload; sleep 1; docker info --format '{{json .Runtimes}}' | jq -c keys
 ["io.containerd.runc.v2","runc"]
 ```
 
 A restart also drops it, and empties the wrapper folder (from the source, `initRuntimesDir`: it "creates a fresh directory where we'll store the runtime scripts", after `os.RemoveAll`):
 
 ```console runnable
-$ sandbox-dockerd restart >/dev/null; ls -A /var/lib/docker/runtimes/
+$ sudo sandbox-dockerd restart >/dev/null; sudo ls -A /var/lib/docker/runtimes/
 ```
 
 What happens to a container whose runtime is gone? `o1` runs on `logger` with `--restart always`, `o2` was only created. Remove `logger` and restart the daemon:
@@ -541,7 +540,7 @@ $ docker run -d --name o1 --runtime logger --restart always busybox:1.37 sleep 1
 48d5d369a45d80e01bf59e2ba947a4b5c914656fdeb6ffa48518f6a78a11b1c0
 $ docker create --name o2 --runtime logger busybox:1.37 sleep 1d
 18614e6217ddbe810a14dfd5aec8c3802fb581836a89ce7dd2535d0f614129c7
-$ jq -c .runtimes /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker info --format '{{json .Runtimes}}' | jq -c keys
+$ jq -c .runtimes /etc/docker/daemon.json; sudo sandbox-dockerd restart >/dev/null; docker info --format '{{json .Runtimes}}' | jq -c keys
 null
 ["io.containerd.runc.v2","runc"]
 $ docker ps -a --format '{{.Names}} {{.Status}}'
@@ -572,7 +571,7 @@ The daemon does not check `path` when it loads the file. Two runtimes point at a
 ```console runnable
 $ cat /etc/docker/daemon.json | jq -c .runtimes
 {"missing":{"path":"/usr/local/bin/nothing-here"},"missingargs":{"path":"/usr/local/bin/nothing-here","runtimeArgs":["--debug"]}}
-$ sandbox-dockerd reload >/dev/null; docker info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
+$ sudo sandbox-dockerd reload >/dev/null; docker info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
 {"io.containerd.runc.v2":{"path":"runc"},"missing":{"path":"/usr/local/bin/nothing-here"},"missingargs":{"path":"/usr/local/bin/nothing-here","runtimeArgs":["--debug"]},"runc":{"path":"runc"}}
 $ docker run --rm --runtime missing busybox:1.37 true
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: unable to retrieve OCI runtime error (open /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/660f20e613aabe14b44052558ded28b4d9a72850a424ddaeb8e569a3de83cb53/log.json: no such file or directory): fork/exec /usr/local/bin/nothing-here: no such file or directory
@@ -602,12 +601,12 @@ A shim on containerd's `PATH` needs no registration, as you saw. You register on
 > - A fully qualified name of a containerd shim. […]
 > - The path of a containerd shim binary.
 
-Five entries, each testing one thing. `/opt/shims/containerd-shim-foobar-v1` is a copy of the runc shim (8061090 bytes, the same size as `containerd-shim-runc-v2`) in a folder that is not on `PATH`, like the docs' `foo` example:
+Five entries, each testing one thing. `/opt/shims/containerd-shim-foobar-v1` is a copy of the runc shim (8015736 bytes, the same size as `containerd-shim-runc-v2`) in a folder that is not on `PATH`, like the docs' `foo` example:
 
 ```console runnable
 $ ls -l /opt/shims/
-total 7876
--rwxr-xr-x    1 root     root       8061090 Sep 30 00:51 containerd-shim-foobar-v1
+total 7828
+-rwxr-xr-x 1 root root 8015736 Sep 30 00:51 containerd-shim-foobar-v1
 $ cat /etc/docker/daemon.json
 {
   "hosts": [
@@ -646,7 +645,7 @@ $ cat /etc/docker/daemon.json
 }
 $ dockerd --validate
 configuration OK
-$ sandbox-dockerd restart
+$ sudo sandbox-dockerd restart
 $ docker info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
 {"binname":{},"foo":{},"io.containerd.runc.v2":{"path":"runc"},"plain":{},"runc":{"path":"runc"},"typo":{},"withroot":{}}
 ```
@@ -658,7 +657,7 @@ $ docker info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
 ```console runnable
 $ docker run -d --name f1 --runtime foo busybox:1.37 sleep 1d
 b2a48c18325f18f22cf5ff418e552e2b2f0bff177fb411b454d7162774d94b50
-$ ps -o pid,ppid,args | grep -E '[c]ontainerd-shim|[s]leep 1d' | cut -c1-170
+$ ps -eo pid,ppid,args | grep -E '[c]ontainerd-shim|[s]leep 1d' | cut -c1-170
   15856       1 /opt/shims/containerd-shim-foobar-v1 -namespace moby -id b2a48c18325f18f22cf5ff418e552e2b2f0bff177fb411b454d7162774d94b50 -address /var/run/docker/contain
   15881   15856 sleep 1d
 $ docker rm -f -v f1
@@ -672,21 +671,21 @@ containerd starts the path as given. Paths are refused by `--runtime` (the rule 
 ```console runnable
 $ docker run --rm --runtime plain busybox:1.37 echo via plain
 via plain
-$ : > calls.log; docker run --rm --runtime binname busybox:1.37 echo via BinaryName
+$ sudo truncate -s 0 calls.log; docker run --rm --runtime binname busybox:1.37 echo via BinaryName
 via BinaryName
 $ cut -c1-60 calls.log
 runc-logger --root /run/containerd/runc/moby --log /var/run/
 runc-logger --root /run/containerd/runc/moby --log /var/run/
 runc-logger --root /run/containerd/runc/moby --log /var/run/
 runc-logger --root /run/containerd/runc/moby --log /run/dock
-$ : > calls.log; docker run --rm --runtime withroot busybox:1.37 echo via BinaryName and Root
+$ sudo truncate -s 0 calls.log; docker run --rm --runtime withroot busybox:1.37 echo via BinaryName and Root
 via BinaryName and Root
 $ cut -c1-60 calls.log
 runc-logger --root /var/run/docker/runtime-runc/moby --log /
 runc-logger --root /var/run/docker/runtime-runc/moby --log /
 runc-logger --root /var/run/docker/runtime-runc/moby --log /
 runc-logger --root /var/run/docker/runtime-runc/moby --log /
-$ : > calls.log; docker run --rm --runtime typo busybox:1.37 echo via typo
+$ sudo truncate -s 0 calls.log; docker run --rm --runtime typo busybox:1.37 echo via typo
 via typo
 $ wc -l < calls.log
 0
@@ -736,7 +735,7 @@ $ cat /etc/docker/daemon.json | jq -c .
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"],"runtimes":{"runc":{"path":"runc"}}}
 $ dockerd --validate
 configuration OK
-$ sandbox-dockerd restart
+$ sudo sandbox-dockerd restart
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 $ sandbox-dockerd logs 30 | grep -o 'failed to start daemon.*' | tail -1
 failed to start daemon: runtime name 'runc' is reserved
@@ -764,7 +763,7 @@ The same `runc` file sent as a **reload** does not stop anything. The daemon log
 ```console runnable
 $ jq -c .runtimes /etc/docker/daemon.json
 {"runc":{"path":"runc"}}
-$ sandbox-dockerd reload; sleep 1; grep -E 'signal to reload|Reloaded configuration|reconfiguring' /var/log/dockerd.log | tail -3 | cut -c1-140
+$ sudo sandbox-dockerd reload; sleep 1; grep -E 'signal to reload|Reloaded configuration|reconfiguring' /var/log/dockerd.log | tail -3 | cut -c1-140
 time="2026-09-30T01:14:08.095113801Z" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
 time="2026-09-30T01:14:08.095577634Z" level=error msg="Error reconfiguring the daemon" error="runtime name 'runc' is reserved"
 time="2026-09-30T01:14:08.095648676Z" level=info msg="Reloaded configuration" config="{\"pidfile\":\"/var/run/docker.pid\",\"data-root\":\"/
@@ -781,9 +780,9 @@ $ docker info --format '{{json .Runtimes}}' | jq -c keys
 ```console runnable
 $ jq -c '{runtimes, "default-runtime"}' /etc/docker/daemon.json
 {"runtimes":{"logger":{"path":"/usr/local/bin/runc-logger"}},"default-runtime":"logger"}
-$ sandbox-dockerd reload; sleep 1; docker info --format '{{.DefaultRuntime}}'
+$ sudo sandbox-dockerd reload; sleep 1; docker info --format '{{.DefaultRuntime}}'
 logger
-$ : > calls.log; docker run -d --name d1 busybox:1.37 sleep 1d
+$ sudo truncate -s 0 calls.log; docker run -d --name d1 busybox:1.37 sleep 1d
 e6761b7d784ecc5238c855e2d8d45f3fb9d0d7dcac8dacb567d6b31dfce2802f
 $ docker inspect -f '{{.HostConfig.Runtime}}' d1
 logger
@@ -797,17 +796,17 @@ start <id>
 ```console runnable
 $ jq -c '{runtimes, "default-runtime"}' /etc/docker/daemon.json
 {"runtimes":{"logger":{"path":"/usr/local/bin/runc-logger"}},"default-runtime":null}
-$ sandbox-dockerd reload; sleep 1; docker info --format '{{.DefaultRuntime}}'
+$ sudo sandbox-dockerd reload; sleep 1; docker info --format '{{.DefaultRuntime}}'
 logger
-$ sandbox-dockerd restart >/dev/null; docker info --format '{{.DefaultRuntime}}'
+$ sudo sandbox-dockerd restart >/dev/null; docker info --format '{{.DefaultRuntime}}'
 runc
-$ : > calls.log; docker restart -t 1 d1 && docker inspect -f '{{.HostConfig.Runtime}}' d1
+$ sudo truncate -s 0 calls.log; docker restart -t 1 d1 && docker inspect -f '{{.HostConfig.Runtime}}' d1
 d1
 logger
 $ sed -E 's/.*--log-format json //; s/[0-9a-f]{64}/<id>/g; s/runc-process[0-9]+/runc-process…/' calls.log | cut -c1-90
 create --bundle /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id> 
 start <id>
-$ : > calls.log; docker run --rm busybox:1.37 echo new containers use runc; wc -l < calls.log
+$ sudo truncate -s 0 calls.log; docker run --rm busybox:1.37 echo new containers use runc; wc -l < calls.log
 new containers use runc
 0
 $ docker rm -f -v d1
@@ -823,7 +822,7 @@ To change the default with a reload, write the value you want:
 ```console runnable
 $ jq -c '{runtimes, "default-runtime"}' /etc/docker/daemon.json
 {"runtimes":{"logger":{"path":"/usr/local/bin/runc-logger"}},"default-runtime":"runc"}
-$ sandbox-dockerd reload; sleep 1; docker info --format '{{.DefaultRuntime}}'
+$ sudo sandbox-dockerd reload; sleep 1; docker info --format '{{.DefaultRuntime}}'
 runc
 ```
 
@@ -832,13 +831,13 @@ A shim name works as the default too, with or without a registration. The lab sh
 ```console runnable
 $ cat /etc/docker/daemon.json | jq -c '{"default-runtime"}'
 {"default-runtime":"io.containerd.lab.v1"}
-$ sandbox-dockerd restart >/dev/null; docker info --format '{{.DefaultRuntime}}'
+$ sudo sandbox-dockerd restart >/dev/null; docker info --format '{{.DefaultRuntime}}'
 io.containerd.lab.v1
 $ docker run -d --name d2 busybox:1.37 sleep 1d
 113ab71995eef425317f3204de4307ef64d5b7adea93e3c49a746893f3d08107
 $ docker inspect -f '{{.HostConfig.Runtime}}' d2
 io.containerd.lab.v1
-$ ps -o pid,ppid,args | grep -E '[c]ontainerd-shim' | cut -c1-120
+$ ps -eo pid,ppid,args | grep -E '[c]ontainerd-shim' | cut -c1-120
   17002       1 /usr/local/bin/containerd-shim-lab-v1 -namespace moby -id 113ab71995eef425317f3204de4307ef64d5b7adea93e3
 $ docker rm -f -v d2
 d2
@@ -851,7 +850,7 @@ $ cat /etc/docker/daemon.json | jq -c '{"default-runtime"}'
 {"default-runtime":"io.containerd.nothing.v1"}
 $ dockerd --validate
 configuration OK
-$ sandbox-dockerd restart; docker info --format '{{.DefaultRuntime}}'
+$ sudo sandbox-dockerd restart; docker info --format '{{.DefaultRuntime}}'
 io.containerd.nothing.v1
 $ docker run --rm busybox:1.37 echo hello
 docker: Error response from daemon: failed to create task for container: failed to start shim: failed to resolve runtime path: runtime "io.containerd.nothing.v1" binary not installed "containerd-shim-nothing-v1": file does not exist
@@ -879,7 +878,7 @@ $ echo '{"runtimes": {"fromfile": {"path": "runc"}}}' > d3.json && dockerd --val
 configuration OK
 $ docker -H unix:///run/d2.sock info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
 {"fromfile":{"path":"runc"},"io.containerd.runc.v2":{"path":"runc"},"lab":{"path":"/usr/local/bin/runc-logger"},"runc":{"path":"runc"},"spaced":{"path":"runc --debug"}}
-$ : > calls.log; docker -H unix:///run/d2.sock run --rm --network none --runtime lab busybox:1.37 echo via --add-runtime; cut -c1-50 calls.log
+$ sudo truncate -s 0 calls.log; docker -H unix:///run/d2.sock run --rm --network none --runtime lab busybox:1.37 echo via --add-runtime; cut -c1-50 calls.log
 via --add-runtime
 runc-logger --root /run/d2/runtime-runc/moby --log
 runc-logger --root /run/d2/runtime-runc/moby --log
@@ -924,14 +923,14 @@ youki is an OCI runtime written in Rust, and a drop-in for runc (from the docs):
 
 > youki is a container runtime written in Rust. youki claims to be faster and use less memory than runc, making it a good choice for resource-constrained environments.
 
-The docs send you to youki's setup guide to install it. The project publishes static builds; the node is `aarch64` with musl (Alpine), so:
+The docs send you to youki's setup guide to install it. The project publishes static builds; the node is `aarch64`, and a static build runs on its Ubuntu as on any Linux, so:
 
 ```console runnable
 $ curl -sSLO https://github.com/youki-dev/youki/releases/download/v0.7.0/youki-0.7.0-aarch64-musl.tar.gz && tar -tzvf youki-0.7.0-aarch64-musl.tar.gz
 -rwxr-xr-x runner/runner   6811568 2026-07-25 14:24:08 youki
 -rw-r--r-- runner/runner     11173 2026-07-25 14:20:52 README.md
 -rw-r--r-- runner/runner     11344 2026-07-25 14:20:52 LICENSE
-$ tar -xzf youki-0.7.0-aarch64-musl.tar.gz youki && install -m 755 youki /usr/local/bin/youki && youki --version
+$ tar -xzf youki-0.7.0-aarch64-musl.tar.gz youki && sudo install -m 755 youki /usr/local/bin/youki && youki --version
 youki version: 0.7.0
 commit: 0.7.0-94ba653efbb180ce04650f6ae01a8e6bc8f96d92
 spec: 1.1.0
@@ -940,14 +939,14 @@ $ youki info | sed -n '5,12p'
 Kernel-Release    6.12.76-linuxkit
 Kernel-Version    #1 SMP Sat Jul 11 11:18:11 UTC 2026
 Architecture      aarch64
-Operating System  Alpine Linux v3.24
+Operating System  Ubuntu 26.04.1 LTS
 Cores             4
 Total Memory      1972
 Cgroup setup      unified
 Cgroup mounts
 ```
 
-- **One binary**, 6.8 MB, built for musl like the node's Alpine.
+- **One binary**, 6.8 MB, linked statically against musl, so it needs nothing from the node's own C library.
 - **`spec: 1.1.0`**: youki implements OCI runtime spec 1.1.0; runc says 1.3.0.
 - **`youki info`** checks the host: kernel, cgroup setup (`unified` is cgroup v2), and further down, capabilities.
 
@@ -968,7 +967,7 @@ $ cat /etc/docker/daemon.json
     }
   }
 }
-$ sandbox-dockerd reload >/dev/null; docker info 2>/dev/null | grep -E 'Runtimes|Default Runtime'
+$ sudo sandbox-dockerd reload >/dev/null; docker info 2>/dev/null | grep -E 'Runtimes|Default Runtime'
  Runtimes: io.containerd.runc.v2 runc youki
  Default Runtime: runc
 $ docker info --format '{{json .Runtimes.youki}}' | jq -r '.status["org.opencontainers.runtime-spec.features"]' | jq -c '{ociVersionMin, ociVersionMax, namespaces: .linux.namespaces}'
@@ -1005,19 +1004,19 @@ A running container, from outside:
 ```console runnable
 $ docker run -d --name y1 --runtime youki busybox:1.37 sleep 1d
 f84fb6b196c3b502516d4582806120dd7a54a038e61fad2d2089f60580ac8067
-$ ps -o pid,ppid,args | grep -E '[c]ontainerd-shim|[s]leep 1d' | cut -c1-120
-  18777       1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id f84fb6b196c3b502516d4582806120dd7a54a038e61fa
+$ ps -eo pid,ppid,args | grep -E '[c]ontainerd-shim|[s]leep 1d' | cut -c1-120
+  18777       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id f84fb6b196c3b502516d4582806120dd7a54a038e61fad2d208
   18789   18777 sleep 1d
-$ cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" y1) && cat options.json; echo
+$ sudo sh -c "cd /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' y1) && cat options.json; echo"
 {"binary_name":"/usr/local/bin/youki","root":"/var/run/docker/runtime-runc"}
-$ ls /run/docker/runtime-runc/moby/$(docker inspect -f '{{.Id}}' y1)/
+$ sudo ls /run/docker/runtime-runc/moby/$(docker inspect -f '{{.Id}}' y1)/
 notify.sock
 state.json
 youki_config.json
-$ youki --root /run/docker/runtime-runc/moby list | cut -c1-12,65-90
+$ sudo youki --root /run/docker/runtime-runc/moby list | cut -c1-12,65-90
 ID            PID    STATUS   BUNDLE  
 f84fb6b196c3  18789  Running  /run/doc
-$ runc --root /run/docker/runtime-runc/moby list 2>&1 | head -3
+$ sudo runc --root /run/docker/runtime-runc/moby list 2>&1 | head -3
 panic: runtime error: invalid memory address or nil pointer dereference
 [signal SIGSEGV: segmentation violation code=0x1 addr=0x40 pc=0xffff86621f2c]
 ```
@@ -1072,8 +1071,8 @@ The single-binary download URL from older instructions is gone for this architec
 $ curl -sSLO https://storage.googleapis.com/gvisor/releases/release/latest/aarch64/runsc; head -c 200 runsc; echo
 <?xml version='1.0' encoding='UTF-8'?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message><Details>No such object: gvisor/releases/release/latest/aarch64/runsc</Details></
 $ curl -sSLO https://storage.googleapis.com/gvisor/releases/release/latest/aarch64/gvisor.tar.bz2 && curl -sSLO https://storage.googleapis.com/gvisor/releases/release/latest/aarch64/gvisor.tar.bz2.sha512 && ls -l gvisor.tar.bz2*
--rw-r--r--    1 root     root     153453797 Sep 30 00:53 gvisor.tar.bz2
--rw-r--r--    1 root     root           145 Sep 30 00:53 gvisor.tar.bz2.sha512
+-rw-r--r-- 1 learner learner 153453797 Sep 30 00:53 gvisor.tar.bz2
+-rw-r--r-- 1 learner learner       145 Sep 30 00:53 gvisor.tar.bz2.sha512
 $ sha512sum -c gvisor.tar.bz2.sha512
 gvisor.tar.bz2: OK
 $ tar -tjvf gvisor.tar.bz2
@@ -1085,7 +1084,7 @@ drwxr-xr-x 0/0         0 2000-01-01 00:00:00 gvisor-bin/
 -rwxr-xr-x 0/0  49180874 2000-01-01 00:00:00 gvisor-bin/gvisor_sentry
 -rwxr-xr-x 0/0      1104 2000-01-01 00:00:00 gvisor-bin/runsc-fd-parking
 -rwxr-xr-x 0/0  49873320 2000-01-01 00:00:00 gvisor-bin/runsc-metric-server
-$ tar -xjf gvisor.tar.bz2 -C /usr/local/bin && runsc --version
+$ sudo tar -xjf gvisor.tar.bz2 -C /usr/local/bin && runsc --version
 runsc version release-20260921.0
 spec: 1.2.1
 ```
@@ -1152,8 +1151,8 @@ Linux 0cf3841a0314 6.12.76-linuxkit #1 SMP Sat Jul 11 11:18:11 UTC 2026 aarch64 
 ```console runnable
 $ docker run -d --name g1 --runtime runsc busybox:1.37 sleep 1d
 3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a2f99eeeda8
-$ ps -o pid,ppid,args | grep -E '[r]unsc|[c]ontainerd-shim|[s]leep 1d' | cut -c1-200
-  19465       1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id 3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a2f99eeeda8 -address /var/run/docker/containerd/containerd.sock
+$ ps -eo pid,ppid,args | grep -E '[r]unsc|[c]ontainerd-shim|[s]leep 1d' | cut -c1-200
+  19465       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id 3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a2f99eeeda8 -address /var/run/docker/containerd/containerd.sock
   19484   19465 runsc-gofer --log=/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a2f99eeeda8/log.json --log-format=json --roo
   19489   19465 runsc-sandbox --root=/var/run/docker/runtime-runc/moby --log=/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a
   19490   19465 /usr/local/bin/gvisor-bin/runsc-fd-parking
@@ -1182,7 +1181,7 @@ $ docker exec g1 cat /proc/self/cgroup
 3:cpuset:/3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a2f99eeeda8
 2:cpuacct:/3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a2f99eeeda8
 1:cpu:/3a4eb20d85d3d8fe3549dc1b41217a52d54f0df27703329724b94a2f99eeeda8
-$ runsc --root /run/docker/runtime-runc/moby list | cut -c1-12,65-120
+$ sudo runsc --root /run/docker/runtime-runc/moby list | cut -c1-12,65-120
 ID             PID         STATUS      BUNDLE                       
 3a4eb20d85d3   19489       running     /var/run/docker/containerd/da
 $ docker rm -f -v g1
@@ -1214,21 +1213,21 @@ g2
 `runsc install` takes runsc flags after `--` and writes them as `runtimeArgs`, under a name you choose with `--runtime`:
 
 ```console runnable
-$ runsc install && runsc install --runtime runsc-debug -- --debug --debug-log=/root/lab/rt/runsc-debug/ --strace
+$ runsc install && runsc install --runtime runsc-debug -- --debug --debug-log=/home/learner/lab/rt/runsc-debug/ --strace
 2026/09/30 00:57:08 Runtime runsc not found: adding
 2026/09/30 00:57:08 Successfully updated config.
 2026/09/30 00:57:08 Runtime runsc-debug not found: adding
 2026/09/30 00:57:08 Successfully updated config.
 $ jq -c .runtimes /etc/docker/daemon.json
-{"runsc":{"path":"/usr/local/bin/runsc"},"runsc-debug":{"path":"/usr/local/bin/runsc","runtimeArgs":["--debug","--debug-log=/root/lab/rt/runsc-debug/","--strace"]}}
-$ sandbox-dockerd reload; sleep 1; ls /var/lib/docker/runtimes/
+{"runsc":{"path":"/usr/local/bin/runsc"},"runsc-debug":{"path":"/usr/local/bin/runsc","runtimeArgs":["--debug","--debug-log=/home/learner/lab/rt/runsc-debug/","--strace"]}}
+$ sudo sandbox-dockerd reload; sleep 1; sudo ls /var/lib/docker/runtimes/
 runsc-debug.BR0JS60424056PC1WB6R70S6KFL4KKRFDQRTB2NDQCJTBWP14Q40====
 runsc-debug.YZS5MZ87P-Z5NDZ064WL1SVKCZCW0-GF--W5LP6JR5Z49BWD5V9J====
-$ cat /var/lib/docker/runtimes/runsc-debug.*
+$ sudo sh -c 'cat /var/lib/docker/runtimes/runsc-debug.*'
 #!/bin/sh
-/usr/local/bin/runsc --debug --debug-log=/root/lab/rt/runsc-debug/ $@
+/usr/local/bin/runsc --debug --debug-log=/home/learner/lab/rt/runsc-debug/ $@
 #!/bin/sh
-/usr/local/bin/runsc --debug --debug-log=/root/lab/rt/runsc-debug/ --strace $@
+/usr/local/bin/runsc --debug --debug-log=/home/learner/lab/rt/runsc-debug/ --strace $@
 ```
 
 Two wrappers: an earlier `runsc-debug` without `--strace` was registered in this daemon's lifetime, and a reload never deletes a wrapper. New containers use the newest one.
@@ -1236,7 +1235,7 @@ Two wrappers: an earlier `runsc-debug` without `--strace` was registered in this
 ```console runnable
 $ docker run --name gd --runtime runsc-debug busybox:1.37 echo with debug logs
 with debug logs
-$ id=$(docker inspect -f "{{.Id}}" gd); ls /root/lab/rt/runsc-debug/ | sed "s/$id/<id>/"
+$ id=$(docker inspect -f "{{.Id}}" gd); ls /home/learner/lab/rt/runsc-debug/ | sed "s/$id/<id>/"
 runsc.log.20260930-005708.169841.features.txt
 runsc.log.20260930-005709.265841.boot.txt
 runsc.log.20260930-005709.265841.create.txt
@@ -1244,8 +1243,8 @@ runsc.log.20260930-005709.265841.gofer.txt
 runsc.log.20260930-005709.332841.start.txt
 runsc.log.20260930-005709.380841.delete.txt
 runsc.log.20260930-005709.389841.delete.txt
-$ grep -h -o 'Args: .*' /root/lab/rt/runsc-debug/*.boot.txt | head -1 | cut -c1-160
-Args: [runsc-sandbox --log-format=json --debug-log=/root/lab/rt/runsc-debug/ --strace=true --root=/var/run/docker/runtime-runc/moby --debug=true --log=/var/run/
+$ grep -h -o 'Args: .*' /home/learner/lab/rt/runsc-debug/*.boot.txt | head -1 | cut -c1-160
+Args: [runsc-sandbox --log-format=json --debug-log=/home/learner/lab/rt/runsc-debug/ --strace=true --root=/var/run/docker/runtime-runc/moby --debug=true --log=/var/run/
 $ docker rm gd
 gd
 ```
@@ -1271,18 +1270,18 @@ exit 137
 `docker run -d` printed the ID (the container was created) and then never returned: `timeout` killed it after 15 s. The container stays `Created`, and `docker inspect` on it hangs too, because the start still holds the container. Look underneath, with the ID from `docker ps`, which does not wait:
 
 ```console runnable
-$ b=/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker ps -aq --no-trunc -f name=g3); cat $b/shim-binary-path; echo; cat $b/options.json 2>&1
+$ b=/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker ps -aq --no-trunc -f name=g3); sudo cat $b/shim-binary-path; echo; sudo cat $b/options.json 2>&1
 /usr/local/bin/containerd-shim-runsc-v1
-cat: can't open '/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/82635b9bf4c799726272ee6cba97aac00042157d835e98b60e3ef8970201140b/options.json': No such file or directory
-$ ls /run/containerd/runsc/moby/ | sed -E 's/[0-9a-f]{64}/<id>/g'
+cat: /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/82635b9bf4c799726272ee6cba97aac00042157d835e98b60e3ef8970201140b/options.json: No such file or directory
+$ sudo ls /run/containerd/runsc/moby/ | sed -E 's/[0-9a-f]{64}/<id>/g'
 <id>_sandbox:<id>.lock
 <id>_sandbox:<id>.state
 null-netns
 runsc-<id>.sock
-$ runsc --root /run/containerd/runsc/moby list | cut -c1-12,65-100
+$ sudo runsc --root /run/containerd/runsc/moby list | cut -c1-12,65-100
 ID             PID         STATUS      BUNDLE   
 82635b9bf4c7   20535       created     /var/run/
-$ ps -o pid,ppid,args | grep -E '[c]ontainerd-shim|[r]unsc' | cut -c1-110
+$ ps -eo pid,ppid,args | grep -E '[c]ontainerd-shim|[r]unsc' | cut -c1-110
   20514       1 /usr/local/bin/containerd-shim-runsc-v1 -namespace moby -address /var/run/docker/containerd/co
   20531   20514 runsc-gofer --root=/run/containerd/runsc/moby --log=/var/run/docker/containerd/daemon/io.conta
   20535   20514 runsc-sandbox --root=/run/containerd/runsc/moby --log=/var/run/docker/containerd/daemon/io.con
@@ -1295,7 +1294,7 @@ $ ps -o pid,ppid,args | grep -E '[c]ontainerd-shim|[r]unsc' | cut -c1-110
 A Go program such as this shim prints the stack of every goroutine when it gets `SIGUSR1`; containerd copies the shim's output into the daemon's log:
 
 ```console runnable
-$ kill -USR1 $(cat /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker ps -aq --no-trunc -f name=g3)/shim.pid); sleep 1; grep 'BEGIN goroutine stack dump' /var/log/dockerd.log | tail -1 | grep -o -E 'runsccmd\.\(\*Runsc\)\.Create|os/exec\.\(\*Cmd\)\.awaitGoroutines|runsccmd\.cmdOutput' | sort -u
+$ sudo kill -USR1 $(sudo cat /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker ps -aq --no-trunc -f name=g3)/shim.pid); sleep 1; grep 'BEGIN goroutine stack dump' /var/log/dockerd.log | tail -1 | grep -o -E 'runsccmd\.\(\*Runsc\)\.Create|os/exec\.\(\*Cmd\)\.awaitGoroutines|runsccmd\.cmdOutput' | sort -u
 os/exec.(*Cmd).awaitGoroutines
 runsccmd.(*Runsc).Create
 runsccmd.cmdOutput
@@ -1307,31 +1306,31 @@ The shim is inside its `Create`, which runs `runsc create` and collects its outp
 $ timeout -s KILL 10 docker rm -f g3; echo exit $?
 bash: line 1: 20640 Killed                     timeout -s KILL 10 docker rm -f g3
 exit 137
-$ b=/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker ps -aq --no-trunc -f name=g3); kill -9 $(pgrep -P $(cat $b/shim.pid)) $(cat $b/shim.pid); sleep 1; docker rm -f -v g3
+$ b=/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker ps -aq --no-trunc -f name=g3); sudo kill -9 $(pgrep -P $(sudo cat $b/shim.pid)) $(sudo cat $b/shim.pid); sleep 1; docker rm -f -v g3
 ```
 
 The same happens with `--network none`, and with the docs' configured example, which adds options for the shim. The docs' `runsc.toml` is not shown in the docs; this one turns on the shim's and runsc's debug logs, with `%ID%` and `%COMMAND%` filled in by runsc:
 
 ```console runnable
 $ cat /etc/containerd/runsc.toml
-log_path = "/root/lab/rt/runsc-shim/%ID%/shim.log"
+log_path = "/home/learner/lab/rt/runsc-shim/%ID%/shim.log"
 log_level = "debug"
 [runsc_config]
   debug = "true"
-  debug-log = "/root/lab/rt/runsc-shim/%ID%/gvisor.%COMMAND%.log"
+  debug-log = "/home/learner/lab/rt/runsc-shim/%ID%/gvisor.%COMMAND%.log"
 $ jq -c .runtimes /etc/docker/daemon.json
 {"gvisor":{"runtimeType":"io.containerd.runsc.v1","options":{"TypeUrl":"io.containerd.runsc.v1.options","ConfigPath":"/etc/containerd/runsc.toml"}}}
-$ sandbox-dockerd reload; sleep 1; docker info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
+$ sudo sandbox-dockerd reload; sleep 1; docker info --format '{{json .Runtimes}}' | jq -c 'map_values(del(.status))'
 {"gvisor":{},"io.containerd.runc.v2":{"path":"runc"},"runc":{"path":"runc"}}
 $ timeout -s KILL 15 docker run -d --name g5 --runtime gvisor busybox:1.37 sleep 1d; echo exit $?
 1ad89369884c792340eb9446ca084b01e94c32b6efc90ab44b894d4f1adb7d83
 bash: line 1: 20871 Killed                     timeout -s KILL 15 docker run -d --name g5 --runtime gvisor busybox:1.37 sleep 1d
 exit 137
-$ ls /root/lab/rt/runsc-shim/$(docker ps -aq --no-trunc -f name=g5)/
+$ ls /home/learner/lab/rt/runsc-shim/$(docker ps -aq --no-trunc -f name=g5)/
 gvisor.boot.log
 gvisor.create.log
 gvisor.gofer.log
-$ tail -3 /root/lab/rt/runsc-shim/$(docker ps -aq --no-trunc -f name=g5)/gvisor.create.log | cut -c1-200
+$ tail -3 /home/learner/lab/rt/runsc-shim/$(docker ps -aq --no-trunc -f name=g5)/gvisor.create.log | cut -c1-200
 D0930 00:59:37.650529   20900 urpc.go:435] urpc: unregistering client with FD 18
 D0930 00:59:37.698275   20900 container.go:1330] Save container, cid: 1ad89369884c792340eb9446ca084b01e94c32b6efc90ab44b894d4f1adb7d83
 I0930 00:59:37.699140   20900 cli.go:317] Exiting with status: 0
@@ -1385,7 +1384,7 @@ drwxr-xr-x runner/runner         0 2026-06-12 16:28:48 ./
 -rwxr-xr-x runner/runner  24680016 2026-06-12 16:28:42 ./containerd-shim-wasmtime-v1
 -rw------- runner/runner      3344 2026-06-12 16:28:48 ./containerd-shim-wasmtime-v1.pem
 -rw------- runner/runner        96 2026-06-12 16:28:48 ./containerd-shim-wasmtime-v1.sig
-$ tar -xzf containerd-shim-wasmtime-aarch64-linux-musl.tar.gz ./containerd-shim-wasmtime-v1 && install -m 755 containerd-shim-wasmtime-v1 /usr/local/bin/
+$ tar -xzf containerd-shim-wasmtime-aarch64-linux-musl.tar.gz ./containerd-shim-wasmtime-v1 && sudo install -m 755 containerd-shim-wasmtime-v1 /usr/local/bin/
 $ containerd-shim-wasmtime-v1 -v
 containerd-shim-wasmtime-v1:
   Runtime: wasmtime
@@ -1398,7 +1397,7 @@ containerd-shim-wasmtime-v1:
 - **`-v`** prints the version. There is no `version` flag, and instead of an error message the shim panics:
 
 ```console runnable
-$ cp ./containerd-shim-wasmtime-v1 /usr/local/bin/ && containerd-shim-wasmtime-v1 --version
+$ sudo cp ./containerd-shim-wasmtime-v1 /usr/local/bin/ && containerd-shim-wasmtime-v1 --version
 
 thread 'main' (8132) panicked at /project/crates/containerd-shimkit/src/sandbox/cli.rs:229:38:
 called `Result::unwrap()` on an `Err` value: InvalidArgument("flag provided but not defined: -version")
@@ -1502,10 +1501,10 @@ and the user namespace setup, which runs for every container, reads all of the n
 So "invalid spec for new user namespace container" means "this spec has a namespace I do not support", and that namespace is `time`, which Docker Engine 29 now puts in every container's spec, as you saw at the start of this lesson. The node's kernel has time namespaces, and a container gets its own:
 
 ```console runnable
-$ ls -l /proc/self/ns/time | cut -c44-
- Sep 30 01:13 /proc/self/ns/time -> time:[4026533507]
-$ docker run --rm busybox:1.37 ls -l /proc/self/ns/time | cut -c44-
- Sep 30 01:13 /proc/self/ns/time -> time:[4026534189]
+$ readlink /proc/self/ns/time
+time:[4026533781]
+$ docker run --rm busybox:1.37 readlink /proc/self/ns/time
+time:[4026533918]
 $ docker run --rm busybox:1.37 cat /proc/self/timens_offsets
 monotonic           0         0
 boottime            0         0
@@ -1522,7 +1521,7 @@ $ cat /usr/local/bin/containerd-shim-wasmfix-v1
 #!/bin/sh
 # lab only: drop the time namespace that Docker 29 asks for and libcontainer 0.6 cannot make.
 # containerd starts a shim in the bundle folder, after it has written config.json there
-echo "$(pwd) $*" >> /root/lab/rt/wasmfix.log
+echo "$(pwd) $*" >> /home/learner/lab/rt/wasmfix.log
 case " $* " in
   *" start "*) jq '.linux.namespaces |= map(select(.type != "time"))' config.json > config.json.new && mv config.json.new config.json ;;
 esac
@@ -1530,7 +1529,7 @@ exec /usr/local/bin/containerd-shim-wasmtime-v1 "$@"
 $ timeout -s KILL 30 docker run --rm --runtime io.containerd.wasmfix.v1 --platform wasi/wasm32 michaelirwin244/wasm-example
 $ sed -E 's/[0-9a-f]{64}/<id>/g; s/[0-9a-f]{64}/<hash>/g' wasmfix.log | cut -c1-200
 /root -info
-/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id> -namespace moby -address /var/run/docker/containerd/containerd.sock -publish-binary /usr/local/bin/containerd -id <id> start
+/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id> -namespace moby -address /var/run/docker/containerd/containerd.sock -publish-binary /usr/bin/containerd -id <id> start
 ```
 
 - **The log shows how containerd starts a shim**: first `-info`, from containerd's working folder, to ask what the shim is; then `start`, from the bundle folder, with the containerd namespace, containerd's address, the binary to publish events with, and the container ID.
@@ -1549,12 +1548,12 @@ While it hangs:
 ```console runnable
 $ docker ps -a --format '{{.ID}} {{.Status}} {{.Command}}'
 033ac3d15304 Created "/hello_world.wasm"
-$ ps -o pid,ppid,args | grep '[c]ontainerd-shim-wasmtime' | cut -c1-100
+$ ps -eo pid,ppid,args | grep '[c]ontainerd-shim-wasmtime' | cut -c1-100
   21985       1 /usr/local/bin/containerd-shim-wasmtime-v1 -namespace moby -id 033ac3d1530426577706d
   21986   21985 /usr/local/bin/containerd-shim-wasmtime-v1 -namespace moby -id 033ac3d1530426577706d
   22000   21985 /usr/local/bin/containerd-shim-wasmtime-v1 -namespace moby -id 033ac3d1530426577706d
   22002   21985 /usr/local/bin/containerd-shim-wasmtime-v1 -namespace moby -id 033ac3d1530426577706d
-$ ls /run/containerd/wasmtime/moby/*/
+$ sudo sh -c 'ls /run/containerd/wasmtime/moby/*/'
 /run/containerd/wasmtime/moby/033ac3d1530426577706d7c7b1111585ec4850766394ee5e44af00b80c20248d/:
 notify.sock
 state.json
@@ -1569,7 +1568,7 @@ youki_config.json
 notify.sock
 state.json
 youki_config.json
-$ jq -c '{status, pid, created}' /run/containerd/wasmtime/moby/*/state.json
+$ sudo sh -c "jq -c '{status, pid, created}' /run/containerd/wasmtime/moby/*/state.json"
 {"status":"created","pid":22002,"created":"2026-09-30T01:05:35.516670342Z"}
 {"status":"created","pid":21826,"created":"2026-09-30T01:01:05.507984758Z"}
 {"status":"created","pid":21771,"created":"2026-09-30T01:00:35.402209092Z"}
@@ -1583,7 +1582,7 @@ $ jq -c '{status, pid, created}' /run/containerd/wasmtime/moby/*/state.json
 Killing the shim processes ends the wait; the failed start and `--rm` remove the container:
 
 ```console runnable
-$ kill -9 $(pgrep -f '^/usr/local/bin/containerd-shim-wasmtime-v1'); sleep 2; docker ps -a --format '{{.ID}} {{.Status}}'
+$ sudo kill -9 $(pgrep -f '^/usr/local/bin/containerd-shim-wasmtime-v1'); sleep 2; docker ps -a --format '{{.ID}} {{.Status}}'
 ```
 
 With Docker Engine 29.8.1 and runwasi's Wasmtime shim v0.6.1, the docs' example does not run. It needs a runwasi built on a libcontainer that supports time namespaces, and whatever makes the create hang fixed.
@@ -1595,7 +1594,7 @@ The docs make the containerd image store step 1. With the classic store, the ima
 ```console runnable
 $ jq -c .features /etc/docker/daemon.json
 {"containerd-snapshotter":false}
-$ sandbox-dockerd restart >/dev/null; docker info --format '{{.Driver}}'
+$ sudo sandbox-dockerd restart >/dev/null; docker info --format '{{.Driver}}'
 overlay2
 $ docker pull --platform wasi/wasm32 michaelirwin244/wasm-example
 Using default tag: latest
@@ -1735,50 +1734,50 @@ placeholder: docker run …
 id: audit-runtime
 title: Make every new container go through an audit runtime
 goal: |
-  `/root/lab/eng/runc-audit` writes down each call it gets in `/root/lab/eng/audit.log`, then runs runc with the same arguments. Register it as a runtime named **audit** and make it the daemon's **default runtime**, in `/etc/docker/daemon.json`, keeping the settings already there. Apply the change without restarting dockerd.
+  `~/lab/eng/runc-audit` writes down each call it gets in `~/lab/eng/audit.log`, then runs runc with the same arguments. Register it as a runtime named **audit** and make it the daemon's **default runtime**, in `/etc/docker/daemon.json`, keeping the settings already there. Apply the change without restarting dockerd.
 
   Then run `busybox:1.37` in the background as **audited**, with the command `sleep 1d` and no `--runtime` flag.
 hints:
-  - "A drop-in replacement for runc is registered with `path`: `\"runtimes\": {\"audit\": {\"path\": \"/root/lab/eng/runc-audit\"}}`."
+  - "A drop-in replacement for runc is registered with `path`: `\"runtimes\": {\"audit\": {\"path\": \"~/lab/eng/runc-audit\"}}`."
   - "`default-runtime` is a top-level key, next to `runtimes`."
-  - "Both are applied by a reload: `sandbox-dockerd reload`, then wait a second."
+  - "Both are applied by a reload: `sudo sandbox-dockerd reload`, then wait a second."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/eng
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/eng
   docker rm -f -v audited >/dev/null 2>&1
-  rm -f /root/lab/eng/audit.log
-  cat > /root/lab/eng/runc-audit <<'EOF'
+  rm -f /home/learner/lab/eng/audit.log
+  cat > /home/learner/lab/eng/runc-audit <<'EOF'
   #!/bin/sh
   # runc-audit: write down each call, then run runc with the same arguments
-  echo "$*" >> /root/lab/eng/audit.log
-  exec /usr/local/bin/runc "$@"
+  echo "$*" >> /home/learner/lab/eng/audit.log
+  exec /usr/bin/runc "$@"
   EOF
-  chmod 755 /root/lab/eng/runc-audit
-  cat /var/run/docker.pid > /root/lab/eng/.dockerd.pid
+  chmod 755 /home/learner/lab/eng/runc-audit
+  cat /var/run/docker.pid > /home/learner/lab/eng/.dockerd.pid
 checks:
   - name: daemon.json is valid, keeps the mirror and makes audit the default
     run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1 && jq -r '."registry-mirrors"[0], .runtimes.audit.path, ."default-runtime"' /etc/docker/daemon.json
     expect: |-
       configuration OK
       http://mirror:5000
-      /root/lab/eng/runc-audit
+      /home/learner/lab/eng/runc-audit
       audit
   - name: The running daemon has audit as its default
     run: docker info -f '{{.DefaultRuntime}} {{with index .Runtimes "audit"}}{{.Path}}{{end}}'
-    expect: audit /root/lab/eng/runc-audit
+    expect: audit /home/learner/lab/eng/runc-audit
   - name: dockerd was not restarted
-    run: '[ "$(cat /var/run/docker.pid)" = "$(cat /root/lab/eng/.dockerd.pid)" ] && echo same process'
+    run: '[ "$(cat /var/run/docker.pid)" = "$(cat /home/learner/lab/eng/.dockerd.pid)" ] && echo same process'
     expect: same process
   - name: audited runs, on audit
     run: docker inspect -f '{{.State.Running}} {{.HostConfig.Runtime}}' audited
     expect: true audit
   - name: runc-audit created it
-    run: grep -c "create --bundle .*$(docker inspect -f '{{.Id}}' audited)" /root/lab/eng/audit.log
+    run: grep -c "create --bundle .*$(docker inspect -f '{{.Id}}' audited)" /home/learner/lab/eng/audit.log
     expect: "1"
 solution: |
-  jq '. + {"runtimes": {"audit": {"path": "/root/lab/eng/runc-audit"}}, "default-runtime": "audit"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd reload
+  jq '. + {"runtimes": {"audit": {"path": "/home/learner/lab/eng/runc-audit"}}, "default-runtime": "audit"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd reload
   sleep 1
   docker run -d --name audited busybox:1.37 sleep 1d
 ```
@@ -1791,7 +1790,7 @@ prompt: |
 
   - the node's `hosts` and `registry-mirrors` are kept
   - a runtime named **debug-runc** runs `runc` with its `--debug` flag
-  - a runtime named **labshim** runs containers with the containerd shim `/root/lab/eng/shims/containerd-shim-labshim-v1`, which is not on containerd's `PATH`
+  - a runtime named **labshim** runs containers with the containerd shim `~/lab/eng/shims/containerd-shim-labshim-v1`, which is not on containerd's `PATH`
   - `runc` stays the default runtime
 
   The checks restart the daemon and run a container on each runtime.
@@ -1803,8 +1802,8 @@ starter: |
     "registry-mirrors": ["http://mirror:5000"]
   }
 before: |
-  mkdir -p /root/lab/eng/shims
-  cp /usr/local/bin/containerd-shim-runc-v2 /root/lab/eng/shims/containerd-shim-labshim-v1
+  mkdir -p /home/learner/lab/eng/shims
+  cp /usr/bin/containerd-shim-runc-v2 /home/learner/lab/eng/shims/containerd-shim-labshim-v1
 checks:
   - name: The file is valid and keeps the node's settings
     run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1 && jq -r '.hosts[0], ."registry-mirrors"[0]' /etc/docker/daemon.json
@@ -1813,18 +1812,18 @@ checks:
       unix:///var/run/docker.sock
       http://mirror:5000
   - name: The daemon starts with both runtimes, and runc as the default
-    run: sandbox-dockerd restart >/dev/null 2>&1; docker info -f '{{.DefaultRuntime}}' && docker info -f '{{json .Runtimes}}' | jq -c keys
+    run: sudo sandbox-dockerd restart >/dev/null 2>&1; docker info -f '{{.DefaultRuntime}}' && docker info -f '{{json .Runtimes}}' | jq -c keys
     expect: |-
       runc
       ["debug-runc","io.containerd.runc.v2","labshim","runc"]
   - name: debug-runc runs containers through a wrapper that adds --debug
-    run: docker run --rm --runtime debug-runc busybox:1.37 echo debug-runc works && sed -n 2p /var/lib/docker/runtimes/debug-runc.* | sed 's|^/usr/local/bin/||'
+    run: docker run --rm --runtime debug-runc busybox:1.37 echo debug-runc works && sudo sh -c 'sed -n 2p /var/lib/docker/runtimes/debug-runc.*'
     expect: |-
       debug-runc works
       runc --debug $@
-  - name: labshim runs containers with the shim in /root/lab/eng/shims
-    run: docker rm -f -v ex-shim >/dev/null 2>&1; docker run -d --name ex-shim --runtime labshim busybox:1.37 sleep 1d >/dev/null && cat /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' ex-shim)/shim-binary-path
-    expect: /root/lab/eng/shims/containerd-shim-labshim-v1
+  - name: labshim runs containers with the shim in ~/lab/eng/shims
+    run: docker rm -f -v ex-shim >/dev/null 2>&1; docker run -d --name ex-shim --runtime labshim busybox:1.37 sleep 1d >/dev/null && sudo cat /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' ex-shim)/shim-binary-path
+    expect: /home/learner/lab/eng/shims/containerd-shim-labshim-v1
 solution: |
   {
     "hosts": ["unix:///var/run/docker.sock"],
@@ -1835,7 +1834,7 @@ solution: |
         "runtimeArgs": ["--debug"]
       },
       "labshim": {
-        "runtimeType": "/root/lab/eng/shims/containerd-shim-labshim-v1"
+        "runtimeType": "/home/learner/lab/eng/shims/containerd-shim-labshim-v1"
       }
     }
   }

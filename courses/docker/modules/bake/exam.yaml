@@ -368,12 +368,12 @@ questions:
     explain: "A `tags` line on the real target wins over inherited ones, so the metadata tags would be silently ignored while its labels still arrived. Putting the default in the placeholder keeps the real target free of tags."
 
 practical:
-  intro: Four tasks, each in its own directory under `/root/lab/bake/exam`. Build with the default builder.
+  intro: Four tasks, each in its own directory under `~/lab/bake/exam`. Build with the default builder.
   tasks:
     - id: p-version
       title: Versions that make sense
       goal: |
-        The button below creates `/root/lab/bake/exam/ver`, whose `app` prints its `VERSION` build argument. Write `/root/lab/bake/exam/ver/docker-bake.hcl` with:
+        The button below creates `~/lab/bake/exam/ver`, whose `app` prints its `VERSION` build argument. Write `~/lab/bake/exam/ver/docker-bake.hcl` with:
 
         - a variable `VERSION`, default `0.1.0`, that stops Bake with a validation error unless it is three numbers joined by dots
         - a target `app` tagged `exam/ver:<VERSION>` and `exam/ver:<major>.<minor>`, with the build argument `VERSION`
@@ -383,16 +383,16 @@ practical:
         - "`can(regex(\"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\", VERSION))`"
         - "`join(\".\", slice(split(\".\", VERSION), 0, 2))` is the major and minor."
       setup: |
-        mkdir -p /root/lab/bake/exam/ver/app && cd /root/lab/bake/exam/ver
+        mkdir -p /home/learner/lab/bake/exam/ver/app && cd /home/learner/lab/bake/exam/ver
         rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
         printf 'FROM alpine:3.22\nARG VERSION=none\nRUN echo "$VERSION" > /v\nCMD ["cat","/v"]\n' > app/Dockerfile
         docker rmi exam/ver:2.4 exam/ver:2.4.1 >/dev/null 2>&1; true
       checks:
         - name: By default app is tagged exam/ver:0.1 and exam/ver:0.1.0
-          run: cd /root/lab/bake/exam/ver && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
+          run: cd /home/learner/lab/bake/exam/ver && docker buildx bake --print app 2>/dev/null | jq -r '.target.app.tags | sort | join(" ")'
           expect: exam/ver:0.1 exam/ver:0.1.0
         - name: latest, 1.2 and v1.2.3 fail the validation
-          run: cd /root/lab/bake/exam/ver && for v in latest 1.2 v1.2.3; do VERSION=$v docker buildx bake --print app 2>&1 | grep -q 'Validation failed' && echo rejected || echo accepted; done | paste -sd' '
+          run: cd /home/learner/lab/bake/exam/ver && for v in latest 1.2 v1.2.3; do VERSION=$v docker buildx bake --print app 2>&1 | grep -q 'Validation failed' && echo rejected || echo accepted; done | paste -sd' '
           expect: rejected rejected rejected
         - name: exam/ver:2.4 was built from version 2.4.1
           run: docker run --rm exam/ver:2.4 && docker image inspect -f '{{.Id}}' exam/ver:2.4 exam/ver:2.4.1 | uniq | wc -l
@@ -400,7 +400,7 @@ practical:
             2.4.1
             1
       solution: |
-        cd /root/lab/bake/exam/ver
+        cd /home/learner/lab/bake/exam/ver
         cat > docker-bake.hcl <<'EOF'
         variable "VERSION" {
           default = "0.1.0"
@@ -419,14 +419,14 @@ practical:
         }
         EOF
         docker buildx bake --var VERSION=2.4.1 app
-        cd /root
+        cd ~
 
     - id: p-matrix
       title: Two modes on one base
       goal: |
-        The button below creates `/root/lab/bake/exam/mx`. `base/Dockerfile` writes `/base.txt`, and `app/Dockerfile` starts with `FROM base` and prints `/base.txt` and its `MODE` build argument.
+        The button below creates `~/lab/bake/exam/mx`. `base/Dockerfile` writes `/base.txt`, and `app/Dockerfile` starts with `FROM base` and prints `/base.txt` and its `MODE` build argument.
 
-        Write `/root/lab/bake/exam/mx/docker-bake.hcl` with exactly **two** target blocks:
+        Write `~/lab/bake/exam/mx/docker-bake.hcl` with exactly **two** target blocks:
 
         - `base`, for the `base` directory
         - `app`, a matrix over the modes `dev` and `prod` that makes the targets `app-dev` and `app-prod`, tagged `exam/mx:dev` and `exam/mx:prod`, each built on the result of `base`
@@ -436,14 +436,14 @@ practical:
         - "`name = \"app-${mode}\"`, `matrix = { mode = [\"dev\", \"prod\"] }`"
         - "`contexts = { base = \"target:base\" }`, and `targets = [\"app\"]` in the default group."
       setup: |
-        mkdir -p /root/lab/bake/exam/mx/base /root/lab/bake/exam/mx/app && cd /root/lab/bake/exam/mx
+        mkdir -p /home/learner/lab/bake/exam/mx/base /home/learner/lab/bake/exam/mx/app && cd /home/learner/lab/bake/exam/mx
         rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
         printf 'FROM alpine:3.22\nRUN echo base > /base.txt\n' > base/Dockerfile
         printf 'FROM base\nARG MODE=none\nRUN echo "$MODE" > /mode.txt\nCMD ["sh","-c","cat /base.txt /mode.txt"]\n' > app/Dockerfile
         docker rmi exam/mx:dev exam/mx:prod base >/dev/null 2>&1; true
       checks:
         - name: Two target blocks; the default group makes app-dev and app-prod, both on target:base
-          run: cd /root/lab/bake/exam/mx && grep -c '^target' docker-bake.hcl && docker buildx bake --print 2>/dev/null | jq -r '(.group.app.targets | sort | join(" ")), ([.target["app-dev"].contexts.base, .target["app-prod"].contexts.base] | join(" "))'
+          run: cd /home/learner/lab/bake/exam/mx && grep -c '^target' docker-bake.hcl && docker buildx bake --print 2>/dev/null | jq -r '(.group.app.targets | sort | join(" ")), ([.target["app-dev"].contexts.base, .target["app-prod"].contexts.base] | join(" "))'
           expect: |-
             2
             app-dev app-prod
@@ -459,7 +459,7 @@ practical:
           run: docker image ls --format '{{.Repository}}' | grep -cx base
           expect: "0"
       solution: |
-        cd /root/lab/bake/exam/mx
+        cd /home/learner/lab/bake/exam/mx
         cat > docker-bake.hcl <<'EOF'
         group "default" {
           targets = ["app"]
@@ -485,38 +485,38 @@ practical:
         }
         EOF
         docker buildx bake
-        cd /root
+        cd ~
 
     - id: p-ci
       title: A CI file that pushes
       goal: |
-        The button below starts a new, empty registry on `localhost:5000` and creates `/root/lab/bake/exam/ci`. Its `docker-bake.hcl` has a `_common` target that sets `MODE` to `prod`, and `app` and `api`, which inherit it and are tagged `exam/app:dev` and `exam/api:dev`. It stays as it is.
+        The button below starts a new, empty registry on `localhost:5000` and creates `~/lab/bake/exam/ci`. Its `docker-bake.hcl` has a `_common` target that sets `MODE` to `prod`, and `app` and `api`, which inherit it and are tagged `exam/app:dev` and `exam/api:dev`. It stays as it is.
 
-        Write `/root/lab/bake/exam/ci/ci.hcl` so that `docker buildx bake -f docker-bake.hcl -f ci.hcl`:
+        Write `~/lab/bake/exam/ci/ci.hcl` so that `docker buildx bake -f docker-bake.hcl -f ci.hcl`:
 
         - builds every target that inherits `_common` with `MODE` set to `ci`
         - tags `app` as `localhost:5000/exam/app:<SHA>` and `api` as `localhost:5000/exam/api:<SHA>`, where `SHA` is a variable with the default `unknown`
 
-        Then run it once with `SHA` set to `abc123`, pushing both and writing the results to `/root/lab/bake/exam/ci/md.json`.
+        Then run it once with `SHA` set to `abc123`, pushing both and writing the results to `~/lab/bake/exam/ci/md.json`.
       hints:
         - "Redefine `_common` with `args = { MODE = \"ci\" }`, and `app` and `api` with only `tags`."
         - "`SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --push --metadata-file md.json`"
       setup: |
         docker rm -f registry >/dev/null 2>&1; docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
-        mkdir -p /root/lab/bake/exam/ci/app /root/lab/bake/exam/ci/api && cd /root/lab/bake/exam/ci
+        mkdir -p /home/learner/lab/bake/exam/ci/app /home/learner/lab/bake/exam/ci/api && cd /home/learner/lab/bake/exam/ci
         rm -f ci.hcl md.json docker-bake.override.hcl docker-bake.json compose.yaml
         printf 'FROM alpine:3.22\nARG MODE=none\nRUN echo "$MODE" > /mode.txt\nCMD ["cat","/mode.txt"]\n' > app/Dockerfile
         cp app/Dockerfile api/Dockerfile
         printf 'group "default" {\n  targets = ["app", "api"]\n}\n\ntarget "_common" {\n  args = {\n    MODE = "prod"\n  }\n}\n\ntarget "app" {\n  inherits = ["_common"]\n  context  = "app"\n  tags     = ["exam/app:dev"]\n}\n\ntarget "api" {\n  inherits = ["_common"]\n  context  = "api"\n  tags     = ["exam/api:dev"]\n}\n' > docker-bake.hcl
       checks:
         - name: Without ci.hcl nothing changed, and with it SHA defaults to unknown
-          run: cd /root/lab/bake/exam/ci && docker buildx bake --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.app.tags[0]] | join(" ")' && docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.api.args.MODE, .target.app.tags[0], .target.api.tags[0]] | join(" ")'
+          run: cd /home/learner/lab/bake/exam/ci && docker buildx bake --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.app.tags[0]] | join(" ")' && docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.api.args.MODE, .target.app.tags[0], .target.api.tags[0]] | join(" ")'
           expect: |-
             prod exam/app:dev
             ci ci localhost:5000/exam/app:unknown localhost:5000/exam/api:unknown
         - name: md.json records both images as abc123
-          run: jq -r '.app["image.name"], .api["image.name"]' /root/lab/bake/exam/ci/md.json
+          run: jq -r '.app["image.name"], .api["image.name"]' /home/learner/lab/bake/exam/ci/md.json
           expect: |-
             localhost:5000/exam/app:abc123
             localhost:5000/exam/api:abc123
@@ -526,7 +526,7 @@ practical:
             ci
             ci
       solution: |
-        cd /root/lab/bake/exam/ci
+        cd /home/learner/lab/bake/exam/ci
         cat > ci.hcl <<'EOF'
         variable "SHA" {
           default = "unknown"
@@ -547,27 +547,27 @@ practical:
         }
         EOF
         SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --push --metadata-file md.json
-        cd /root
+        cd ~
 
     - id: p-set
       title: Only from the command line
       goal: |
-        The button below creates `/root/lab/bake/exam/set`. Its `docker-bake.hcl` has a matrix target `svc` that makes `svc-a` and `svc-b`, tagged `exam/svc:a` and `exam/svc:b`, which print their name and the build argument `LEVEL`, `info` by default. It stays as it is: no file may be added or changed.
+        The button below creates `~/lab/bake/exam/set`. Its `docker-bake.hcl` has a matrix target `svc` that makes `svc-a` and `svc-b`, tagged `exam/svc:a` and `exam/svc:b`, which print their name and the build argument `LEVEL`, `info` by default. It stays as it is: no file may be added or changed.
 
         With **one** Bake command, build both variants with `LEVEL` set to `debug`, and give `svc-a` the extra tag `exam/svc:a-debug`.
       hints:
         - "`--set 'svc-*.args.LEVEL=debug'` reaches every variant."
         - "`--set svc-a.tags+=exam/svc:a-debug`"
       setup: |
-        mkdir -p /root/lab/bake/exam/set/svc && cd /root/lab/bake/exam/set
+        mkdir -p /home/learner/lab/bake/exam/set/svc && cd /home/learner/lab/bake/exam/set
         rm -f docker-bake.override.hcl docker-bake.json compose.yaml
         printf 'FROM alpine:3.22\nARG NAME=none\nARG LEVEL=none\nRUN echo "$NAME $LEVEL" > /out.txt\nCMD ["cat","/out.txt"]\n' > svc/Dockerfile
         printf 'group "default" {\n  targets = ["svc"]\n}\n\ntarget "_common" {\n  args = {\n    LEVEL = "info"\n  }\n}\n\ntarget "svc" {\n  inherits = ["_common"]\n  name     = "svc-${n}"\n  matrix = {\n    n = ["a", "b"]\n  }\n  context = "svc"\n  args = {\n    NAME = n\n  }\n  tags = ["exam/svc:${n}"]\n}\n' > docker-bake.hcl
-        md5sum docker-bake.hcl > /root/.bake-set.md5
+        md5sum docker-bake.hcl > /home/learner/.bake-set.md5
         docker rmi exam/svc:a exam/svc:b exam/svc:a-debug >/dev/null 2>&1; true
       checks:
         - name: docker-bake.hcl is unchanged and no other Bake file was added
-          run: cd /root/lab/bake/exam/set && md5sum -c -s /root/.bake-set.md5 && ls | sort | paste -sd' '
+          run: cd /home/learner/lab/bake/exam/set && md5sum -c --status /home/learner/.bake-set.md5 && ls | sort | paste -sd' '
           expect: docker-bake.hcl svc
         - name: exam/svc:a and exam/svc:b run at debug level
           run: docker run --rm exam/svc:a && docker run --rm exam/svc:b
@@ -578,6 +578,6 @@ practical:
           run: docker image inspect -f '{{.Id}}' exam/svc:a exam/svc:a-debug | uniq | wc -l
           expect: "1"
       solution: |
-        cd /root/lab/bake/exam/set
+        cd /home/learner/lab/bake/exam/set
         docker buildx bake --set 'svc-*.args.LEVEL=debug' --set svc-a.tags+=exam/svc:a-debug
-        cd /root
+        cd ~

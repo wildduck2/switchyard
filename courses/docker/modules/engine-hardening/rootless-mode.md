@@ -47,7 +47,7 @@ From [[security]]: `dockerd` runs as root, so whoever can talk to it is root on 
 
 The next lesson's `userns-remap` also maps container users to unprivileged ones, but keeps the daemon itself as root. The docs: "This is similar to `userns-remap` mode, except that with `userns-remap` mode, the daemon itself is running with root privileges, whereas in rootless mode, both the daemon and the container are running without root privileges."
 
-This lesson gives a new user, `dev`, a daemon of their own on node1, next to node1's own daemon, which keeps running as root. Everything below was captured on node1, with Docker 29.8.1, RootlessKit 3.1.0, slirp4netns 1.3.3 and kernel 6.12; a few requests come from node2, a second machine on the same network.
+This lesson gives you, the `learner` account, a daemon of your own on node1, next to node1's own daemon, which keeps running as root. Everything below was captured as `learner` on node1, with Docker 29.8.1, RootlessKit 3.1.0, slirp4netns 1.3.3 and kernel 6.12.
 
 ## How it works
 
@@ -59,10 +59,10 @@ The trick is a **user namespace**. Inside one, a process can be UID 0 while the 
 One UID is not enough for containers: image files belong to other users, and nginx drops to UID 101. The other IDs come from a **subordinate ID range** that root gives the user in `/etc/subuid`, and for groups in `/etc/subgid`:
 
 ```plaintext
-dev:100000:65536
+learner:100000:65536
 ```
 
-This line lets `dev` map 65,536 IDs, starting at host UID 100000. The docs spell out the rule:
+This line lets `learner` map 65,536 IDs, starting at host UID 100000. The docs spell out the rule:
 
 > In rootless mode, container UID `0` is mapped to the host UID of the user running rootless Docker (the result of `id -u`); container UID `n` (for `n >= 1`) is mapped to `subuid + (n - 1)`.
 
@@ -93,78 +93,79 @@ The docs list two prerequisites: "You must install `newuidmap` and `newgidmap` o
 
 ### The two helpers
 
-As root on node1:
+On node1:
 
 ```console runnable
-$ ls -l /usr/bin/newuidmap /usr/bin/newgidmap; python3 /root/caps.py /usr/bin/newuidmap /usr/bin/newgidmap /usr/local/bin/rootlesskit /usr/local/bin/dockerd
--rwxr-xr-x    1 root     root         71136 Apr  9 19:19 /usr/bin/newgidmap
--rwxr-xr-x    1 root     root         71136 Apr  9 19:19 /usr/bin/newuidmap
-/usr/bin/newuidmap cap_setuid=ep
-/usr/bin/newgidmap cap_setgid=ep
-/usr/local/bin/rootlesskit no file capabilities
-/usr/local/bin/dockerd no file capabilities
+$ ls -l /usr/bin/newuidmap /usr/bin/newgidmap; getcap -v /usr/bin/newuidmap /usr/bin/newgidmap /usr/bin/rootlesskit /usr/bin/dockerd
+-rwsr-xr-x 1 root root 70544 Feb  2  2026 /usr/bin/newgidmap
+-rwsr-xr-x 1 root root 70536 Feb  2  2026 /usr/bin/newuidmap
+/usr/bin/newuidmap
+/usr/bin/newgidmap
+/usr/bin/rootlesskit
+/usr/bin/dockerd
 ```
 
-- **`-rwxr-xr-x … root root`**: no setuid bit. On node1 they come from Alpine's `shadow-subids` package.
-- **`/usr/bin/newuidmap cap_setuid=ep`**, **`/usr/bin/newgidmap cap_setgid=ep`**: what they have instead, **file capabilities**: whoever runs `newuidmap` gets `CAP_SETUID` for that program only, permitted (`p`) and effective (`e`) from its first instruction. That is enough to write another process's UID map.
-- **`rootlesskit no file capabilities`**, **`dockerd no file capabilities`**: the daemon side gets no privilege at all.
+- **`-rwsr-xr-x … root root`**: the setuid bit, the `s` in place of the owner's `x`: whoever runs them runs them as root. On node1 they come from Ubuntu's `uidmap` package. That is enough to write another process's UID map, after checking `/etc/subuid`.
+- **`/usr/bin/newuidmap`**, **`/usr/bin/newgidmap`**: `getcap -v` prints a file's **file capabilities** after its name, and here there are none. Some distributions ship the two helpers with file capabilities instead of the setuid bit: then `getcap` prints `/usr/bin/newuidmap cap_setuid=ep`, and whoever runs `newuidmap` gets only `CAP_SETUID`, for that program only, permitted (`p`) and effective (`e`) from its first instruction.
+- **`/usr/bin/rootlesskit`**, **`/usr/bin/dockerd`**: no file capabilities, and no setuid bit (`ls -l` shows `-rwxr-xr-x` for both): the daemon side gets no privilege at all.
 
 The docs: "Rootless mode does not use binaries with `SETUID` bits or file capabilities, except `newuidmap` and `newgidmap`, which are needed to allow multiple UIDs/GIDs to be used in the user namespace."
 
-`getcap` is not installed on node1, so `/root/caps.py` reads the capabilities straight from the file's `security.capability` extended attribute:
-
-```python
-import os, sys
-names = {6: 'cap_setgid', 7: 'cap_setuid', 10: 'cap_net_bind_service'}
-for path in sys.argv[1:]:
-    try:
-        raw = os.getxattr(path, 'security.capability')
-    except OSError:
-        print(path, 'no file capabilities'); continue
-    magic = int.from_bytes(raw[0:4], 'little')
-    permitted = int.from_bytes(raw[4:8], 'little')
-    caps = [names.get(i, str(i)) for i in range(32) if permitted >> i & 1]
-    print(path, ','.join(caps) + ('=ep' if magic & 1 else '=p'))
-```
-
-- **`raw[0:4]`**: the format version, plus bit 0, set when the capabilities are effective at once.
-- **`raw[4:8]`**: the permitted set, one bit per capability: bit 6 is `CAP_SETGID`, bit 7 `CAP_SETUID`.
-- No attribute at all means no file capabilities.
-
-### Namespaces allowed, and a range for dev
+### Namespaces allowed, and a range for you
 
 ```console runnable
 $ cat /proc/sys/user/max_user_namespaces; cat /proc/sys/kernel/unprivileged_userns_clone
 7881
-cat: can't open '/proc/sys/kernel/unprivileged_userns_clone': No such file or directory
+cat: /proc/sys/kernel/unprivileged_userns_clone: No such file or directory
 ```
 
 - **`7881`**: from namespaces(7), "a per-user limit on the number of user namespaces that may be created in the user namespace". The setup tool below asks you to raise it only when it is `0`, as RHEL/CentOS 7 shipped it. Too small a value shows up when the daemon starts, as `[rootlesskit:parent] error: failed to start the child: fork/exec /proc/self/exe: no space left on device` (from the docs' troubleshooting page, which suggests `user.max_user_namespaces=28633`).
 - **`unprivileged_userns_clone: No such file or directory`**: a switch that only Debian's and Arch's kernels add. Where it exists, it must be `1`.
 
-Now the user:
+Now you:
 
 ```console runnable
-$ adduser -D dev && id dev && cat /etc/subuid
-uid=1000(dev) gid=1000(dev) groups=1000(dev)
-dockremap:165536:65536
+$ id; cat /etc/subuid
+uid=1000(learner) gid=1000(learner) groups=1000(learner),27(sudo),999(docker)
+learner:100000:65536
 ```
 
-- **`adduser -D dev`**: BusyBox's `adduser`; `-D` sets no password. dev gets UID and GID 1000.
-- **`dockremap:165536:65536`**: `/etc/subuid` has a range for `dockremap`, the user the next lesson's `userns-remap` uses, and none for dev yet.
+- **`uid=1000(learner)`**: an ordinary user. **`27(sudo)`** lets you run commands as root with `sudo`; **`999(docker)`** matters in a moment.
+- **`learner:100000:65536`**: your range, 65,536 IDs from host UID 100000. `useradd` gave it when node1 was built: for every new user who is not a system user, it takes the next free range of `SUB_UID_COUNT` IDs (65,536 by default, in `/etc/login.defs`). `/etc/subgid` has the same line for groups.
 
 ## The setup tool
 
-Docker ships two scripts for rootless mode: **`dockerd-rootless-setuptool.sh`** checks the host and sets things up, and **`dockerd-rootless.sh`** starts the daemon. With Docker's RPM and DEB packages they are in `/usr/bin`, from the `docker-ce-rootless-extras` package; on node1 they are in `/usr/local/bin`, next to `rootlesskit`.
+Docker ships two scripts for rootless mode: **`dockerd-rootless-setuptool.sh`** checks the host and sets things up, and **`dockerd-rootless.sh`** starts the daemon. With Docker's RPM and DEB packages they are in `/usr/bin`, from the `docker-ce-rootless-extras` package, next to `rootlesskit`. On node1 they came from the same files, Docker's static `docker-rootless-extras` archive, in the same place.
 
-`check` looks at the host for the user who runs it. As root, run it as dev:
+`check` looks at the host for the user who runs it:
 
 ```console runnable
-$ su - dev -c 'dockerd-rootless-setuptool.sh check'
-Switchyard sandbox: a private Docker host.
-Nothing here touches your machine.
-Work in /root/lab. Reset it from the app.
+$ dockerd-rootless-setuptool.sh check
+[ERROR] Aborting because rootful Docker (/var/run/docker.sock) is running and accessible. Set --force to ignore.
+```
 
+- **`Aborting because rootful Docker (/var/run/docker.sock) is running and accessible`**: you can write the rootful daemon's socket, so you can already do anything as root through it. The tool wants you to notice before it gives you a second daemon. **`Set --force to ignore`**: the way past it.
+
+From the source:
+
+```sh
+	# Existing rootful docker verification
+	if [ -w /var/run/docker.sock ] && [ -z "$OPT_FORCE" ]; then
+		ERROR "Aborting because rootful Docker (/var/run/docker.sock) is running and accessible. Set --force to ignore."
+		exit 1
+	fi
+```
+
+- **`[ -w /var/run/docker.sock ]`**: the socket is writable for you. It is mode `srw-rw----`, owner `root`, group `docker`, and you are in `docker`.
+
+The docs suggest turning the rootful daemon off first, with `sudo systemctl disable --now docker.service docker.socket` and `sudo rm /var/run/docker.sock`: "Should you choose not to shut down the `docker` service and socket, you will need to use the `--force` parameter in the next section." node1 keeps its rootful daemon, so every setup command below takes `--force`.
+
+Your ranges, read the way the helpers read them, and the check again, with `--force`:
+
+```console runnable
+$ getsubids learner; getsubids -g learner; dockerd-rootless-setuptool.sh check --force
+0: learner 100000 65536
+0: learner 100000 65536
 [ERROR] Missing system requirements. Run the following commands to
 [ERROR] install the requirements and run this tool again.
 [ERROR] Alternatively iptables checks can be disabled with --skip-iptables .
@@ -173,20 +174,15 @@ Work in /root/lab. Reset it from the app.
 sudo sh -eux <<EOF
 # Load nf_tables module
 modprobe nf_tables
-# Add subuid entry for dev
-echo "dev:100000:65536" >> /etc/subuid
-# Add subgid entry for dev
-echo "dev:100000:65536" >> /etc/subgid
 EOF
 ########## END ##########
 ```
 
-- The first lines are node1's login banner: `su -` starts a login shell, which prints it. It comes back every time below.
-- **`Missing system requirements`**: three, each with the command root would run.
-- **`# Add subuid entry for dev`**, **`# Add subgid entry for dev`**: the missing ranges, with a suggested start of `100000`.
+- **`getsubids learner`**, **`getsubids -g learner`**: entry `0`, user `learner`, start `100000`, count `65536`, for UIDs and for GIDs.
+- **`Missing system requirements`**: one, with the command root would run.
 - **`# Load nf_tables module`**, **`modprobe nf_tables`**: a false alarm on node1. Do not run it (the sandbox shares its kernel with the machine Docker runs on).
 
-Where the iptables line comes from (from the source, `dockerd-rootless-setuptool.sh`):
+Where that line comes from (from the source, `dockerd-rootless-setuptool.sh`):
 
 ```sh
 	# instruction: ip_tables module dependency check
@@ -212,38 +208,12 @@ Where the iptables line comes from (from the source, `dockerd-rootless-setuptool
 - **`grep -q $iptables_module /proc/modules`**: loaded modules. **`/lib/modules/$(uname -r)/modules.builtin`**: modules built into the kernel. node1's kernel has `nf_tables` built in, but node1 has no `/lib/modules` to say so, and the check fails. The iptables rules the daemon writes later work.
 - **`--skip-iptables`**: drops this instruction, and **`--iptables=false`**: what the tool then suggests passing to the daemon. You do not need it here.
 
-Give dev the ranges, as root, and check again:
+The tool refuses one more situation, being run as root:
 
 ```console runnable
-$ echo dev:100000:65536 >> /etc/subuid; echo dev:100000:65536 >> /etc/subgid; getsubids dev; getsubids -g dev; su - dev -c 'dockerd-rootless-setuptool.sh check --skip-iptables'
-0: dev 100000 65536
-0: dev 100000 65536
-Switchyard sandbox: a private Docker host.
-Nothing here touches your machine.
-Work in /root/lab. Reset it from the app.
-
-[INFO] Requirements are satisfied
-```
-
-- **`getsubids dev`**, **`getsubids -g dev`**: read the ranges the way the helpers do: entry `0`, user `dev`, start `100000`, count `65536`.
-- **`[INFO] Requirements are satisfied`**.
-
-The tool refuses two more situations. Run as root:
-
-```console runnable
-$ dockerd-rootless-setuptool.sh check
+$ sudo dockerd-rootless-setuptool.sh check
 [ERROR] Refusing to install rootless Docker as the root user
 ```
-
-And run by a user who can write the rootful daemon's socket, here dev added to the `docker` group for a moment:
-
-```console runnable
-$ addgroup dev docker; su dev -c 'dockerd-rootless-setuptool.sh check --skip-iptables'; delgroup dev docker
-[ERROR] Aborting because rootful Docker (/var/run/docker.sock) is running and accessible. Set --force to ignore.
-```
-
-- **`addgroup dev docker`** … **`delgroup dev docker`**: dev joins the group that owns `/var/run/docker.sock` (mode `srw-rw----`, `root:docker`), and leaves it again.
-- **`Aborting because rootful Docker (/var/run/docker.sock) is running and accessible. Set --force to ignore.`**: a member of `docker` is already root by another door, and the tool wants you to notice.
 
 From the source:
 
@@ -255,27 +225,25 @@ From the source:
 	fi
 ```
 
-```sh
-	# Existing rootful docker verification
-	if [ -w /var/run/docker.sock ] && [ -z "$OPT_FORCE" ]; then
-		ERROR "Aborting because rootful Docker (/var/run/docker.sock) is running and accessible. Set --force to ignore."
-		exit 1
-	fi
+With both flags, as you:
+
+```console runnable
+$ ls -l /var/run/docker.sock; id -nG; dockerd-rootless-setuptool.sh check --force --skip-iptables
+srw-rw---- 1 root docker 0 Oct 13 11:16 /var/run/docker.sock
+learner sudo docker
+[INFO] Requirements are satisfied
 ```
 
-The docs suggest turning the rootful daemon off first, with `sudo systemctl disable --now docker.service docker.socket` and `sudo rm /var/run/docker.sock`: "Should you choose not to shut down the `docker` service and socket, you will need to use the `--force` parameter in the next section." node1 keeps its rootful daemon, and dev cannot write its socket, so no `--force` is needed.
+- **`srw-rw---- 1 root docker`**, **`learner sudo docker`**: the socket the first check found, and the group that opens it.
+- **`[INFO] Requirements are satisfied`**: nothing else is missing.
 
 ### install
 
 ```console runnable
-$ su - dev -c 'dockerd-rootless-setuptool.sh install --skip-iptables'; ls -la /home/dev/.docker /home/dev/.docker/run
-Switchyard sandbox: a private Docker host.
-Nothing here touches your machine.
-Work in /root/lab. Reset it from the app.
-
+$ dockerd-rootless-setuptool.sh install --force --skip-iptables; ls -la ~/.docker ~/.docker/run
 [INFO] systemd not detected, dockerd-rootless.sh needs to be started manually:
 
-PATH=/usr/local/bin:/sbin:/usr/sbin:$PATH dockerd-rootless.sh  --iptables=false
+PATH=/usr/bin:/sbin:/usr/sbin:$PATH dockerd-rootless.sh  --iptables=false
 
 [INFO] Creating CLI context "rootless"
 Successfully created context "rootless"
@@ -284,31 +252,32 @@ Current context is now "rootless"
 
 [INFO] Make sure the following environment variable(s) are set (or add them to ~/.bashrc):
 # WARNING: systemd not found. You have to remove XDG_RUNTIME_DIR manually on every logout.
-export XDG_RUNTIME_DIR=/home/dev/.docker/run
-export PATH=/usr/local/bin:$PATH
+export XDG_RUNTIME_DIR=/home/learner/.docker/run
+export PATH=/usr/bin:$PATH
 
 [INFO] Some applications may require the following environment variable too:
-export DOCKER_HOST=unix:///home/dev/.docker/run/docker.sock
+export DOCKER_HOST=unix:///home/learner/.docker/run/docker.sock
 
-/home/dev/.docker:
-total 4
-drwxr-sr-x    4 dev      dev            100 Oct  5 23:04 .
-drwxr-sr-x    3 dev      dev             60 Oct  5 23:04 ..
--rw-------    1 dev      dev             47 Oct  5 23:04 config.json
-drwxr-sr-x    3 dev      dev             60 Oct  5 23:04 contexts
-drwx------    2 dev      dev             40 Oct  5 23:04 run
+/home/learner/.docker:
+total 24
+drwxr-xr-x 4 learner learner 4096 Oct 13 11:39 .
+drwxr-x--- 1 learner learner 4096 Oct 13 11:39 ..
+-rw------- 1 learner learner   47 Oct 13 11:39 config.json
+drwxr-xr-x 3 learner learner 4096 Oct 13 11:39 contexts
+drwx------ 2 learner learner 4096 Oct 13 11:39 run
 
-/home/dev/.docker/run:
-total 0
-drwx------    2 dev      dev             40 Oct  5 23:04 .
-drwxr-sr-x    4 dev      dev            100 Oct  5 23:04 ..
+/home/learner/.docker/run:
+total 8
+drwx------ 2 learner learner 4096 Oct 13 11:39 .
+drwxr-xr-x 4 learner learner 4096 Oct 13 11:39 ..
 ```
 
-- **`systemd not detected, dockerd-rootless.sh needs to be started manually`**: node1 has no systemd. The line under it is how: put `/usr/local/bin` first in `PATH` and run `dockerd-rootless.sh`, with **`--iptables=false`** because the iptables check failed and `--skip-iptables` was given.
-- **`Creating CLI context "rootless"`**, **`Using CLI context "rootless"`**: a context for dev's CLI, made the current one.
-- **`export XDG_RUNTIME_DIR=/home/dev/.docker/run`**: the directory for the daemon's socket and state, and a warning that dev must clear it themselves.
-- **`export DOCKER_HOST=unix:///home/dev/.docker/run/docker.sock`**: for programs that do not read contexts.
-- **`config.json`**: dev's CLI configuration, which now names the current context. **`contexts`**: the context's endpoint. **`run`**: the new runtime directory, mode `700`, empty.
+- **`install --force --skip-iptables`**: the same two flags as the last `check`, which `install` runs first.
+- **`systemd not detected, dockerd-rootless.sh needs to be started manually`**: node1 has no systemd. The line under it is how: put `/usr/bin` first in `PATH` and run `dockerd-rootless.sh`, with **`--iptables=false`** because the iptables check failed and `--skip-iptables` was given.
+- **`Creating CLI context "rootless"`**, **`Using CLI context "rootless"`**: a context for your CLI, made the current one.
+- **`export XDG_RUNTIME_DIR=/home/learner/.docker/run`**: the directory for the daemon's socket and state, and a warning that you must clear it yourself.
+- **`export DOCKER_HOST=unix:///home/learner/.docker/run/docker.sock`**: for programs that do not read contexts.
+- **`config.json`**: your CLI configuration, which now names the current context. **`contexts`**: the context's endpoint. **`run`**: the new runtime directory, mode `700`, empty.
 
 `XDG_RUNTIME_DIR` normally comes from systemd's login session, which creates `/run/user/<uid>`. With no systemd, the tool makes its own (from the source):
 
@@ -348,22 +317,18 @@ Without packages, the docs point to Docker's script at `https://get.docker.com/r
 
 ## Start the daemon
 
-Run as `su - dev` would, with nothing else set up:
+In your terminal, with nothing else set up:
 
 ```console runnable
-$ su - dev -c 'dockerd-rootless.sh'
-Switchyard sandbox: a private Docker host.
-Nothing here touches your machine.
-Work in /root/lab. Reset it from the app.
-
-+ '[' -w  ]
-+ echo 'XDG_RUNTIME_DIR needs to be set and writable'
+$ dockerd-rootless.sh
++ [ -w  ]
++ echo XDG_RUNTIME_DIR needs to be set and writable
 XDG_RUNTIME_DIR needs to be set and writable
 + exit 1
 ```
 
-- **`+ '[' -w  ]`**: `dockerd-rootless.sh` runs with `set -e -x`, so every command it runs is printed with a `+`. This one tests whether `XDG_RUNTIME_DIR` is writable, and the variable is empty.
-- **`XDG_RUNTIME_DIR needs to be set and writable`**: a login shell from `su` has no `XDG_RUNTIME_DIR`. Export the one `install` printed.
+- **`+ [ -w  ]`**: `dockerd-rootless.sh` runs with `set -e -x`, so every command it runs is printed with a `+`. This one tests whether `XDG_RUNTIME_DIR` is writable, and the variable is empty.
+- **`XDG_RUNTIME_DIR needs to be set and writable`**: your terminal has no `XDG_RUNTIME_DIR`; no systemd login session made one. Export the one `install` printed.
 
 The script's own checks (from the source, `dockerd-rootless.sh`):
 
@@ -378,33 +343,26 @@ if ! [ -d "$HOME" ]; then
 fi
 ```
 
-The daemon reads its configuration from `~/.config/docker/daemon.json`, not `/etc/docker/daemon.json`. The docs: "The daemon config dir is set to `~/.config/docker` by default. This directory is different from `~/.docker` that is used by the client." Give it the sandbox's mirror, as root:
+The daemon reads its configuration from `~/.config/docker/daemon.json`, not `/etc/docker/daemon.json`. The docs: "The daemon config dir is set to `~/.config/docker` by default. This directory is different from `~/.docker` that is used by the client." Give it the sandbox's mirror:
 
 ```console runnable
-$ mkdir -p /home/dev/.config/docker; echo '{"registry-mirrors": ["http://mirror:5000"]}' > /home/dev/.config/docker/daemon.json; chown -R dev: /home/dev/.config; cat /home/dev/.config/docker/daemon.json
+$ mkdir -p ~/.config/docker; echo '{"registry-mirrors": ["http://mirror:5000"]}' > ~/.config/docker/daemon.json; cat ~/.config/docker/daemon.json
 {"registry-mirrors": ["http://mirror:5000"]}
 ```
 
-Then start it as dev, in the background, and wait for it to answer:
+Then start it in the background, and wait for it to answer:
 
 ```console runnable
-$ su - dev -c 'export XDG_RUNTIME_DIR=$HOME/.docker/run; nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 &'; su - dev -c 'for i in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; echo "up after $i s"'; grep '^+ exec' /home/dev/dockerd.log
-Switchyard sandbox: a private Docker host.
-Nothing here touches your machine.
-Work in /root/lab. Reset it from the app.
-
-Switchyard sandbox: a private Docker host.
-Nothing here touches your machine.
-Work in /root/lab. Reset it from the app.
-
+$ export XDG_RUNTIME_DIR=$HOME/.docker/run; nohup dockerd-rootless.sh > ~/lab/dockerd.log 2>&1 & for i in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; echo "up after $i s"; grep '^+ exec' ~/lab/dockerd.log
 up after 2 s
-+ exec rootlesskit '--state-dir=/home/dev/.docker/run/dockerd-rootless' '--net=slirp4netns' '--mtu=65520' '--slirp4netns-sandbox=auto' '--slirp4netns-seccomp=auto' --disable-host-loopback '--port-driver=builtin' '--copy-up=/etc' '--copy-up=/run' '--propagation=rslave' --detach-netns /usr/local/bin/dockerd-rootless.sh
++ exec rootlesskit --state-dir=/home/learner/.docker/run/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=auto --slirp4netns-seccomp=auto --disable-host-loopback --port-driver=builtin --copy-up=/etc --copy-up=/run --propagation=rslave --detach-netns /usr/bin/dockerd-rootless.sh
 + exec dockerd
 ```
 
-- **`nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 &`**: keeps the daemon running after the `su` session ends, with its output in a file.
-- **`for i in $(seq 60); do docker info … && break; sleep 1; done`**: a second session waits until the daemon answers. **`up after 2 s`**.
-- **`grep '^+ exec' /home/dev/dockerd.log`**: the two `exec` lines from the script's trace.
+- **`export XDG_RUNTIME_DIR=$HOME/.docker/run`**: for this terminal, for the script and for every `docker` command after it.
+- **`nohup dockerd-rootless.sh > ~/lab/dockerd.log 2>&1 &`**: keeps the daemon running after the terminal closes, with its output in a file.
+- **`for i in $(seq 60); do docker info … && break; sleep 1; done`**: waits until the daemon answers. **`up after 2 s`**.
+- **`grep '^+ exec' ~/lab/dockerd.log`**: the two `exec` lines from the script's trace.
 
 The first `exec` is the script starting RootlessKit and handing it the script itself. Every flag, from the source:
 
@@ -481,7 +439,7 @@ fi
 
 | Flag | From | What it does |
 |:--|:--|:--|
-| `--state-dir=/home/dev/.docker/run/dockerd-rootless` | `$XDG_RUNTIME_DIR/dockerd-rootless` | RootlessKit's own files, read below |
+| `--state-dir=/home/learner/.docker/run/dockerd-rootless` | `$XDG_RUNTIME_DIR/dockerd-rootless` | RootlessKit's own files, read below |
 | `--net=slirp4netns` | slirp4netns is installed | a network namespace whose traffic slirp4netns carries in user space. Without slirp4netns, the script tries `pasta`, then `vpnkit`, then `gvisor-tap-vsock` |
 | `--mtu=65520` | the default for slirp4netns, pasta and gvisor-tap-vsock | a large MTU, fewer packets through the user-space stack |
 | `--slirp4netns-sandbox=auto`, `--slirp4netns-seccomp=auto` | the script's defaults | confine slirp4netns with its sandbox and a seccomp filter when the host supports them; `rootlesskit --help` calls both experimental, and the `ps` line below shows `--enable-seccomp` |
@@ -490,7 +448,7 @@ fi
 | `--copy-up=/etc`, `--copy-up=/run` | always | writable copies of `/etc` and `/run` in the daemon's mount namespace, read below |
 | `--propagation=rslave` | always | mounts made on the host later still reach the daemon's mount namespace |
 | `--detach-netns` | `DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS`, `true` by default | the daemon stays in the host's network namespace, and the containers get one of their own, below |
-| `/usr/local/bin/dockerd-rootless.sh` | `"$0" "$@"` | the script again, run inside the namespaces |
+| `/usr/bin/dockerd-rootless.sh` | `"$0" "$@"` | the script again, run inside the namespaces |
 
 Each one can be changed with the environment variable in the second column, or with extra flags in `DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS`. The second `exec` is the script inside RootlessKit, now as root of the new user namespace (from the source):
 
@@ -518,49 +476,47 @@ Each one can be changed with the environment variable in the second column, or w
 ## What runs, and where
 
 ```console runnable
-$ ps -u dev -o user,pid,ppid,args | cut -c1-150
-USER       PID  PPID COMMAND
-dev       6443     1 rootlesskit --state-dir=/home/dev/.docker/run/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=auto --slirp4n
-dev       6469  6443 /proc/self/exe --state-dir=/home/dev/.docker/run/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=auto --slir
-dev       6535  6443 slirp4netns --mtu 65520 -r 3 --disable-host-loopback --enable-seccomp --userns-path=/proc/6469/ns/user --netns-type=path /proc/64
-dev       6545  6469 dockerd
-dev       6570  6545 /usr/local/bin/containerd --config /home/dev/.docker/run/docker/containerd/containerd.toml
+$ ps -o user,pid,ppid,args -p $(pgrep -d, -u learner -x 'rootlesskit|exe|slirp4netns|dockerd|containerd') | cut -c1-150
+USER         PID    PPID COMMAND
+learner   175278  175129 rootlesskit --state-dir=/home/learner/.docker/run/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=auto -
+learner   175300  175278 /proc/self/exe --state-dir=/home/learner/.docker/run/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=aut
+learner   175364  175278 slirp4netns --mtu 65520 -r 3 --disable-host-loopback --enable-seccomp --userns-path=/proc/175300/ns/user --netns-type=path /p
+learner   175374  175300 dockerd
+learner   175401  175374 /usr/bin/containerd --config /home/learner/.docker/run/docker/containerd/containerd.toml
 ```
 
-- **`rootlesskit` (6443)**: the parent, adopted by PID 1 once the `su` session ended. It runs in node1's namespaces.
-- **`/proc/self/exe` (6469)**: RootlessKit's child, the same binary run again, in the new namespaces. Its process ID is in the state directory as `child_pid`.
-- **`slirp4netns` (6535)**: started by the parent, and handed the child's user and network namespaces (`--userns-path=/proc/6469/ns/user`, `--netns-type=path`), where it creates the interface `tap0`. The process itself stays in node1's namespaces, and turns the packets that reach `tap0` into ordinary sockets on node1.
-- **`dockerd` (6545)**, **`containerd` (6570)**: the daemon, with its own containerd and a config in the runtime directory.
+- **`rootlesskit` (175278)**: the parent, started from your shell (175129). It runs in node1's namespaces.
+- **`/proc/self/exe` (175300)**: RootlessKit's child, the same binary run again, in the new namespaces. Its process ID is in the state directory as `child_pid`.
+- **`slirp4netns` (175364)**: started by the parent, and handed the child's user and network namespaces (`--userns-path=/proc/175300/ns/user`, `--netns-type=path`), where it creates the interface `tap0`. The process itself stays in node1's namespaces, and turns the packets that reach `tap0` into ordinary sockets on node1.
+- **`dockerd` (175374)**, **`containerd` (175401)**: the daemon, with its own containerd and a config in the runtime directory.
 
-All of them run as `dev`. Their namespaces, against node1's own (PID 1 in the node):
+All of them run as `learner`, you. Their namespaces, against node1's own (PID 1 in the node, which takes `sudo` to read):
 
 ```console runnable
-$ c=$(cat /home/dev/.docker/run/dockerd-rootless/child_pid); for ns in user mnt net; do echo "$ns: node $(readlink /proc/1/ns/$ns) child $(readlink /proc/$c/ns/$ns)"; done; cat /proc/$c/uid_map /proc/$c/gid_map
-user: node user:[4026531837] child user:[4026533784]
-mnt: node mnt:[4026533373] child mnt:[4026533785]
-net: node net:[4026533378] child net:[4026533786]
+$ c=$(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid); for ns in user mnt net; do echo "$ns: node $(sudo readlink /proc/1/ns/$ns) child $(readlink /proc/$c/ns/$ns)"; done; cat /proc/$c/uid_map /proc/$c/gid_map
+user: node user:[4026531837] child user:[4026533785]
+mnt: node mnt:[4026533647] child mnt:[4026533786]
+net: node net:[4026533653] child net:[4026533787]
          0       1000          1
          1     100000      65536
          0       1000          1
          1     100000      65536
 ```
 
-- **`user:[4026533784]`**, **`mnt:[4026533785]`**, **`net:[4026533786]`**: the child has a user, mount and network namespace of its own.
-- **`0 1000 1`**: UID 0 in the namespace is UID 1000, dev, outside; one ID. **`1 100000 65536`**: UIDs 1 to 65536 are 100000 to 165535. The same for groups. The docs' rule, written out by `newuidmap` and `newgidmap`.
+- **`user:[4026533785]`**, **`mnt:[4026533786]`**, **`net:[4026533787]`**: the child has a user, mount and network namespace of its own.
+- **`0 1000 1`**: UID 0 in the namespace is UID 1000, you, outside; one ID. **`1 100000 65536`**: UIDs 1 to 65536 are 100000 to 165535. The same for groups. The docs' rule, written out by `newuidmap` and `newgidmap`.
 
-Now the network namespace of each process, as dev:
+Now the network namespace of each process:
 
 ```console runnable
-$ for p in $(pgrep -u dev docker-proxy) $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) $(cat $XDG_RUNTIME_DIR/docker.pid) $$; do echo "$p $(cat /proc/$p/comm) $(readlink /proc/$p/ns/net)"; done
-7498 docker-proxy net:[4026533786]
-7504 docker-proxy net:[4026533786]
-6469 exe net:[4026533786]
-6545 dockerd net:[4026533378]
-10107 sh net:[4026533378]
+$ for p in $(pgrep -u learner docker-proxy) $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) $(cat $XDG_RUNTIME_DIR/docker.pid) $$; do echo "$p $(cat /proc/$p/comm) $(readlink /proc/$p/ns/net)"; done
+175300 exe net:[4026533787]
+175374 dockerd net:[4026533653]
+175129 zsh net:[4026533653]
 ```
 
-- **`docker-proxy`** (two of them, below) and **`exe`**, the child: `net:[4026533786]`, the new namespace.
-- **`dockerd`**: **`net:[4026533378]`**, node1's own, the same as PID 1 above, and as dev's shell (**`sh`**).
+- **`exe`**, the child: `net:[4026533787]`, the new namespace. No `docker-proxy` yet: no container publishes a port. Below, they run in the same namespace.
+- **`dockerd`**: **`net:[4026533653]`**, node1's own, the same as PID 1 above, and as your shell (**`zsh`**, `$$`).
 
 That is `--detach-netns`. The daemon keeps node1's network, so pulls, pushes and builds do not go through slirp4netns, and the containers get the detached namespace. The script's comment (from the source):
 
@@ -584,33 +540,33 @@ The docs' troubleshooting page still says "The `dockerd-rootless.sh` script exec
 func RunInNetNS(nsPath string, f func() error) error {
 ```
 
-- **`setns back to the host network namespace fails with EPERM`**: once a thread is in the detached namespace, it cannot come back: node1's network namespace belongs to the initial user namespace, where dev has no privilege. The thread is thrown away instead. The same rule breaks a debugging command from the docs, below.
+- **`setns back to the host network namespace fails with EPERM`**: once a thread is in the detached namespace, it cannot come back: node1's network namespace belongs to the initial user namespace, where your daemon has no privilege. The thread is thrown away instead. The same rule breaks a debugging command from the docs, below.
 
 ### The runtime directory
 
 ```console runnable
-$ ls -l /home/dev/.docker/run /home/dev/.docker/run/dockerd-rootless
-/home/dev/.docker/run:
-total 4
-drwx-----T    4 dev      dev            100 Oct  5 23:04 docker
--rw-r--r-T    1 dev      dev              4 Oct  5 23:04 docker.pid
-srw-rw---T    1 dev      102374           0 Oct  5 23:04 docker.sock
-drwxr-xr-x    2 dev      dev            200 Oct  5 23:04 dockerd-rootless
-drwx-----T    2 dev      dev             40 Oct  5 23:04 runc
+$ ls -l $XDG_RUNTIME_DIR $XDG_RUNTIME_DIR/dockerd-rootless
+/home/learner/.docker/run:
+total 16
+drwx-----T 4 learner learner 4096 Oct 13 11:39 docker
+-rw-r--r-T 1 learner learner    6 Oct 13 11:39 docker.pid
+srw-rw---T 1 learner  100998    0 Oct 13 11:39 docker.sock
+drwxr-xr-x 2 learner learner 4096 Oct 13 11:39 dockerd-rootless
+drwx-----T 2 learner learner 4096 Oct 13 11:39 runc
 
-/home/dev/.docker/run/dockerd-rootless:
+/home/learner/.docker/run/dockerd-rootless:
 total 12
-srwxr-xr-x    1 dev      dev              0 Oct  5 23:04 api.sock
--r--r--r--    1 dev      dev              4 Oct  5 23:04 child_pid
--rw-r--r--    1 dev      dev            192 Oct  5 23:04 hosts
--rw-------    1 dev      dev              0 Oct  5 23:04 lock
--r--------    1 dev      dev              0 Oct  5 23:04 netns
--rw-r--r--    1 dev      dev             20 Oct  5 23:04 resolv.conf
+srwxr-xr-x 1 learner learner   0 Oct 13 11:39 api.sock
+-r--r--r-- 1 learner learner   6 Oct 13 11:39 child_pid
+-rw-r--r-- 1 learner learner 192 Oct 13 11:39 hosts
+-rw------- 1 learner learner   0 Oct 13 11:39 lock
+-r-------- 1 learner learner   0 Oct 13 11:39 netns
+-rw-r--r-- 1 learner learner  20 Oct 13 11:39 resolv.conf
 ```
 
 - **`docker`**: the daemon's exec root, the runtime state Docker keeps in `/var/run/docker` when rootful. **`runc`**: runc's state.
-- **`docker.pid`**: the daemon's process ID, `6545`.
-- **`docker.sock`**: the API socket, owned by dev and group **`102374`**. The daemon gives its socket to the group `docker`, as a rootful daemon does. node1's `/etc/group` has `docker` as GID 2375, and inside dev's namespace GID 2375 is node1's 100000 + 2375 − 1 = 102374. Mode `rw-rw----` keeps everyone else out.
+- **`docker.pid`**: the daemon's process ID, `175374`.
+- **`docker.sock`**: the API socket, owned by you and group **`100998`**. The daemon gives its socket to the group `docker`, as a rootful daemon does. node1's `/etc/group` has `docker` as GID 999, and inside your namespace GID 999 is node1's 100000 + 999 − 1 = 100998. Mode `rw-rw----` keeps everyone else out.
 - **`T`**, the sticky bit, on everything the daemon created. The XDG Base Directory specification lets the system clean up files in a runtime directory unless they are touched regularly or have the sticky bit, so the daemon sets it (from the source, moby `daemon/command/daemon.go`):
 
 ```go
@@ -628,7 +584,7 @@ srwxr-xr-x    1 dev      dev              0 Oct  5 23:04 api.sock
 	}
 ```
 
-- **`dockerd-rootless`**: RootlessKit's state directory. **`api.sock`**: its own API, used below. **`child_pid`**: `6469`. **`hosts`** and **`resolv.conf`**: files it made for the namespace. **`lock`**: one RootlessKit per directory. **`netns`**: the detached network namespace is mounted on this file inside the daemon's mount namespace; from node1's mount namespace it is an empty file.
+- **`dockerd-rootless`**: RootlessKit's state directory. **`api.sock`**: its own API, used below. **`child_pid`**: `175300`. **`hosts`** and **`resolv.conf`**: files it made for the namespace. **`lock`**: one RootlessKit per directory. **`netns`**: the detached network namespace is mounted on this file inside the daemon's mount namespace; from node1's mount namespace it is an empty file.
 
 ## What docker info says
 
@@ -642,43 +598,39 @@ $ docker info 2>&1 | awk '/^ [A-Z]/{keep=/^ (Server Version|Storage Driver|Cgrou
  CDI spec directories:
   /etc/cdi
   /var/run/cdi
-  /home/dev/.config/cdi
-  /home/dev/.docker/run/cdi
+  /home/learner/.config/cdi
+  /home/learner/.docker/run/cdi
  Security Options:
   seccomp
    Profile: builtin
   rootless
   cgroupns
- Docker Root Dir: /home/dev/.local/share/docker
+ Docker Root Dir: /home/learner/.local/share/docker
  Registry Mirrors:
   http://mirror:5000/
  Firewall Backend: iptables
   EnableUserlandProxy: true
-  UserlandProxyPath: /usr/local/bin/docker-proxy
+  UserlandProxyPath: /usr/bin/docker-proxy
 
 WARNING: Running in rootless-mode without cgroups. Systemd is required to enable cgroups in rootless-mode.
 ```
 
 - **`Storage Driver: overlayfs`**, **`driver-type: io.containerd.snapshotter.v1`**: containerd's overlay snapshotter, as on a rootful daemon. The docs list the drivers rootless mode supports: "`overlay2` (only if running with kernel 5.11 or later)", `fuse-overlayfs`, `btrfs` and `vfs`. node1's kernel is 6.12.
 - **`Cgroup Driver: none`**: no resource limits, below.
-- **`CDI spec directories`**: two of dev's own, `~/.config/cdi` and `$XDG_RUNTIME_DIR/cdi`, after the system ones.
+- **`CDI spec directories`**: two of your own, `~/.config/cdi` and `$XDG_RUNTIME_DIR/cdi`, after the system ones.
 - **`Security Options: … rootless … cgroupns`**: the daemon knows it is rootless, and gives each container a cgroup namespace. The docs' example shows the same list.
-- **`Docker Root Dir: /home/dev/.local/share/docker`**: images, containers and volumes. The docs: "The data dir is set to `~/.local/share/docker` by default. The data dir should not be on NFS."
+- **`Docker Root Dir: /home/learner/.local/share/docker`**: images, containers and volumes. The docs: "The data dir is set to `~/.local/share/docker` by default. The data dir should not be on NFS."
 - **`Registry Mirrors: http://mirror:5000/`**: from `~/.config/docker/daemon.json`.
 - **`EnableUserlandProxy: true`**: `docker-proxy` handles published ports; that matters below.
 - **`WARNING: Running in rootless-mode without cgroups. Systemd is required to enable cgroups in rootless-mode.`**
 
-dev's contexts, and the data directory:
+Your contexts, and the data directory:
 
 ```console runnable
-$ su - dev -c 'docker context ls'; ls /home/dev/.local/share/docker
-Switchyard sandbox: a private Docker host.
-Nothing here touches your machine.
-Work in /root/lab. Reset it from the app.
-
-NAME         DESCRIPTION                               DOCKER ENDPOINT                            ERROR
-default      Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
-rootless *   Rootless mode                             unix:///home/dev/.docker/run/docker.sock
+$ docker context ls; ls ~/.local/share/docker
+NAME         DESCRIPTION                               DOCKER ENDPOINT                                ERROR
+default      Current DOCKER_HOST based configuration   unix:///var/run/docker.sock                    
+rootless *   Rootless mode                             unix:///home/learner/.docker/run/docker.sock   
 buildkit
 containerd
 containers
@@ -692,14 +644,14 @@ tmp
 volumes
 ```
 
-- **`rootless *`**: the current context, at dev's socket. **`default`** still points at `/var/run/docker.sock`: `docker --context default` reaches node1's rootful daemon, which dev may not use.
-- **`buildkit`**, **`containerd`**, **`containers`**, **`image`**, **`volumes`** …: the layout of `/var/lib/docker`, in dev's home.
+- **`rootless *`**: the current context, at your socket. **`default`** still points at `/var/run/docker.sock`: `docker --context default` reaches node1's rootful daemon, which you can still use through the `docker` group.
+- **`buildkit`**, **`containerd`**, **`containers`**, **`image`**, **`volumes`** …: the layout of `/var/lib/docker`, in your home.
 
 ## Root in a container
 
-From here on, commands marked as dev's run in dev's login shell (`su - dev`), with `export XDG_RUNTIME_DIR=$HOME/.docker/run`. dev's CLI uses the `rootless` context, so plain `docker` reaches dev's daemon. The images came through the mirror with `docker pull`.
+From here on, every command runs in your terminal, with `XDG_RUNTIME_DIR` exported as above. Your CLI uses the `rootless` context, so plain `docker` reaches your daemon. The images came through the mirror with `docker pull`.
 
-A container, as dev:
+A container:
 
 ```console runnable
 $ docker run --rm alpine:3.22 sh -c 'id; cat /proc/self/uid_map /proc/self/gid_map'
@@ -711,107 +663,107 @@ uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(
 ```
 
 - **`uid=0(root) gid=0(root)`**: root, as in any container.
-- **`0 1000 1`**, **`1 100000 65536`**: the same map as RootlessKit's child. The containers run in that user namespace, so container root is dev.
+- **`0 1000 1`**, **`1 100000 65536`**: the same map as RootlessKit's child. The containers run in that user namespace, so container root is you.
 
-nginx, as dev, and the first difference from a rootful daemon:
+nginx, and the first difference from a rootful daemon:
 
 ```console runnable
 $ docker run -d --name web -p 8081:80 nginx:alpine; sleep 1; docker top web -o user,pid,args
-072cf8938c92714f892580656c3ec76e309f68974e1e91d1ed720ea265483874
-Error response from daemon: runc did not terminate successfully: exit status 1: unable to get all container pids: lstat /sys/fs/cgroup/072cf8938c92714f892580656c3ec76e309f68974e1e91d1ed720ea265483874: no such file or directory
+d986c9177c69b3d8e3f1b0955c715d9f4f67396948907071796c3a66474f7de4
+Error response from daemon: runc did not terminate successfully: exit status 1: unable to get all container pids: lstat /sys/fs/cgroup/d986c9177c69b3d8e3f1b0955c715d9f4f67396948907071796c3a66474f7de4: no such file or directory
 ```
 
 - The container ID: `web` is running.
-- **`unable to get all container pids: lstat /sys/fs/cgroup/072cf893…: no such file or directory`**: `docker top` asks runc for the container's processes, and runc looks for them in the container's cgroup. Without cgroups (below), there is none.
+- **`unable to get all container pids: lstat /sys/fs/cgroup/d986c917…: no such file or directory`**: `docker top` asks runc for the container's processes, and runc looks for them in the container's cgroup. Without cgroups (below), there is none.
 
-`ps` on node1 sees them, as root:
+`ps` on node1 sees them:
 
 ```console runnable
 $ ps -eo user,pid,ppid,args | grep -E '[n]ginx|[c]ontainerd-shim' | cut -c1-110
-dev       7451     1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id 072cf8938c92714f892580656c3ec7
-dev       7473  7451 nginx: master process nginx -g daemon off;
-100100    7544  7473 nginx: worker process
-100100    7545  7473 nginx: worker process
-100100    7546  7473 nginx: worker process
-100100    7547  7473 nginx: worker process
+learner   175857       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id d986c9177c69b3d8e3f1b0955c715d9f
+learner   175883  175857 nginx: master process nginx -g daemon off;
+100100    175952  175883 nginx: worker process
+100100    175953  175883 nginx: worker process
+100100    175954  175883 nginx: worker process
+100100    175955  175883 nginx: worker process
 ```
 
-- **`dev … containerd-shim-runc-v2`**: the shim, dev's.
-- **`dev … nginx: master process`**: container root, as dev.
+- **`learner … containerd-shim-runc-v2`**: the shim, yours.
+- **`learner … nginx: master process`**: container root, as you.
 - **`100100 … nginx: worker process`**: nginx's workers run as UID 101 in the container: 100000 + 101 − 1. No user on node1 has that UID, so `ps` prints the number.
 
 ### Files in a bind mount
 
-dev makes a directory and a file, and a container writes two more, one as root and one handed to UID 1000:
+You make a directory and a file, and a container writes two more, one as root and one handed to UID 1000:
 
 ```console runnable
-$ mkdir share; touch share/by-dev; docker run --rm -v ~/share:/share alpine:3.22 sh -c 'touch /share/by-root; touch /share/by-1000; chown 1000:1000 /share/by-1000; ls -ln /share'
+$ mkdir ~/lab/share; touch ~/lab/share/by-learner; docker run --rm -v ~/lab/share:/share alpine:3.22 sh -c 'touch /share/by-root; touch /share/by-1000; chown 1000:1000 /share/by-1000; ls -ln /share'
 total 0
--rw-r--r--    1 1000     1000             0 Oct  5 23:10 by-1000
--rw-r--r--    1 0        0                0 Oct  5 23:10 by-dev
--rw-r--r--    1 0        0                0 Oct  5 23:10 by-root
+-rw-r--r--    1 1000     1000             0 Oct 13 11:39 by-1000
+-rw-r--r--    1 0        0                0 Oct 13 11:39 by-learner
+-rw-r--r--    1 0        0                0 Oct 13 11:39 by-root
 ```
 
-- **`by-dev`**, owned by dev on the host: **`0 0`** in the container. The docs: "in rootless mode, files owned by your host user appear as owned by `root` inside the container."
+- **`by-learner`**, owned by you on the host: **`0 0`** in the container. The docs: "in rootless mode, files owned by your host user appear as owned by `root` inside the container."
 - **`by-root`**: made by container root, `0 0`.
 - **`by-1000`**: `chown 1000:1000` worked, because container root has `CAP_CHOWN` over the IDs the namespace maps.
 
-The same directory from node1, as dev:
+The same directory from node1:
 
 ```console runnable
-$ ls -ln share; echo hi >> share/by-1000
+$ ls -ln ~/lab/share; echo hi >> ~/lab/share/by-1000
 total 0
--rw-r--r--    1 100999   100999           0 Oct  5 23:10 by-1000
--rw-r--r--    1 1000     1000             0 Oct  5 23:10 by-dev
--rw-r--r--    1 1000     1000             0 Oct  5 23:10 by-root
-sh: can't create share/by-1000: Permission denied
+-rw-r--r-- 1 100999 100999 0 Oct 13 11:39 by-1000
+-rw-r--r-- 1   1000   1000 0 Oct 13 11:39 by-learner
+-rw-r--r-- 1   1000   1000 0 Oct 13 11:39 by-root
+zsh: permission denied: /home/learner/lab/share/by-1000
 ```
 
-- **`by-root`**: **`1000`**, dev's own file. What container root writes, dev owns.
-- **`by-1000`**: **`100999`**, 100000 + 1000 − 1, a UID dev does not have outside the namespace.
-- **`can't create share/by-1000: Permission denied`**: so dev cannot write it. A container that runs as a non-root user leaves files like this in every bind mount and volume.
+- **`by-root`**: **`1000`**, your own file. What container root writes, you own.
+- **`by-1000`**: **`100999`**, 100000 + 1000 − 1, a UID you do not have outside the namespace.
+- **`zsh: permission denied: /home/learner/lab/share/by-1000`**: so you cannot write it. A container that runs as a non-root user leaves files like this in every bind mount and volume.
 
 The view from inside the namespace, without starting a container:
 
 ```console runnable
-$ nsenter -U --preserve-credentials -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) ls -ln share
+$ nsenter -U --preserve-credentials -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) ls -ln ~/lab/share
 total 0
--rw-r--r--    1 1000     1000             0 Oct  5 23:10 by-1000
--rw-r--r--    1 0        0                0 Oct  5 23:10 by-dev
--rw-r--r--    1 0        0                0 Oct  5 23:10 by-root
+-rw-r--r-- 1 1000 1000 0 Oct 13 11:39 by-1000
+-rw-r--r-- 1    0    0 0 Oct 13 11:39 by-learner
+-rw-r--r-- 1    0    0 0 Oct 13 11:39 by-root
 ```
 
-- **`nsenter -U --preserve-credentials -t <child_pid>`**: join only the user namespace of RootlessKit's child. **`--preserve-credentials`** keeps dev's own IDs instead of switching to 0 in the namespace; dev is UID 0 there anyway.
-- The daemon's view: **`by-1000`** is `1000`, and dev's files are `0`.
+- **`nsenter -U --preserve-credentials -t <child_pid>`**: join only the user namespace of RootlessKit's child. **`--preserve-credentials`** keeps your own IDs instead of switching to 0 in the namespace; you are UID 0 there anyway.
+- The daemon's view: **`by-1000`** is `1000`, and your files are `0`.
 
 ### node1's own files
 
-Mount node1's `/etc` into a container, as dev:
+Mount node1's `/etc` into a container:
 
 ```console runnable
 $ docker run --rm -v /etc:/hostetc:ro alpine:3.22 sh -c 'ls -ln /hostetc/shadow /hostetc/passwd; head -c 40 /hostetc/shadow'
-lrwxrwxrwx    1 0        0               20 Oct  5 23:04 /hostetc/passwd -> .ro2737290364/passwd
-lrwxrwxrwx    1 0        0               20 Oct  5 23:04 /hostetc/shadow -> .ro2737290364/shadow
+lrwxrwxrwx    1 0        0               19 Oct 13 11:39 /hostetc/passwd -> .ro417016307/passwd
+lrwxrwxrwx    1 0        0               19 Oct 13 11:39 /hostetc/shadow -> .ro417016307/shadow
 head: /hostetc/shadow: Permission denied
 ```
 
-- **`passwd -> .ro2737290364/passwd`**: symlinks. The daemon resolved `/etc` in its own mount namespace, where RootlessKit's `--copy-up=/etc` replaced it.
+- **`passwd -> .ro417016307/passwd`**: symlinks. The daemon resolved `/etc` in its own mount namespace, where RootlessKit's `--copy-up=/etc` replaced it.
 - **`head: /hostetc/shadow: Permission denied`**: read below.
 
-The daemon's `/etc`, as dev, by joining its user and mount namespaces:
+The daemon's `/etc`, by joining its user and mount namespaces:
 
 ```console runnable
 $ nsenter -U --preserve-credentials -m -t $(cat $XDG_RUNTIME_DIR/docker.pid) ls -la /etc | head -5
 total 16
-drwxrwxrwt    4 root     root          1320 Oct  5 23:04 .
-drwxr-xr-x    1 nobody   nobody        4096 Oct  5 23:13 ..
-drwxr-xr-x    1 nobody   nobody        4096 Oct  5 23:04 .ro2737290364
-lrwxrwxrwx    1 root     root            28 Oct  5 23:04 alpine-release -> .ro2737290364/alpine-release
+drwxrwxrwt 4 root   root    2720 Oct 13 11:39 .
+drwxr-xr-x 1 nobody nogroup 4096 Oct 13 11:39 ..
+lrwxrwxrwx 1 root   root      22 Oct 13 11:39 .pwd.lock -> .ro417016307/.pwd.lock
+drwxr-xr-x 1 nobody nogroup 4096 Oct 13 10:40 .ro417016307
 ```
 
-- **`drwxrwxrwt root root … .`**: a fresh `tmpfs`, owned by dev (root in the namespace).
-- **`.ro2737290364`**, owned by **`nobody`**: node1's real `/etc`, bind-mounted read-only. Its owner, node1's root, is not mapped in the namespace, and an unmapped ID shows as the overflow ID, 65534.
-- **`alpine-release -> .ro2737290364/alpine-release`**: one symlink per entry. The daemon can delete or replace any of them without touching node1's files. From `rootlesskit --help`: `--copy-up` will "mount a filesystem and copy-up the contents. e.g. "--copy-up=/etc" (typically required for non-host network)", in the mode `tmpfs+symlink`.
+- **`drwxrwxrwt root root … .`**: a fresh `tmpfs`, owned by you (root in the namespace).
+- **`.ro417016307`**, owned by **`nobody`**: node1's real `/etc`, bind-mounted read-only. Its owner, node1's root, is not mapped in the namespace, and an unmapped ID shows as the overflow ID, 65534.
+- **`.pwd.lock -> .ro417016307/.pwd.lock`**: one symlink per entry. The daemon can delete or replace any of them without touching node1's files. From `rootlesskit --help`: `--copy-up` will "mount a filesystem and copy-up the contents. e.g. "--copy-up=/etc" (typically required for non-host network)", in the mode `tmpfs+symlink`.
 
 Why the script copies up `/etc` and `/run` (from the source, `dockerd-rootless.sh`):
 
@@ -825,21 +777,21 @@ Why the script copies up `/etc` and `/run` (from the source, `dockerd-rootless.s
 	# * /run: copy-up is required so that we can create /run/docker (hardcoded for plugins) in our namespace
 ```
 
-Following the symlinks (`ls -L`), as dev:
+Following the symlinks (`ls -L`):
 
 ```console runnable
 $ docker run --rm -v /etc:/hostetc:ro alpine:3.22 sh -c 'ls -lnL /hostetc/shadow /hostetc/passwd; head -c 40 /hostetc/shadow'
--rw-r--r--    1 65534    65534          788 Oct  5 23:04 /hostetc/passwd
--rw-r-----    1 65534    65534          316 Oct  5 23:04 /hostetc/shadow
+-rw-r--r--    1 65534    65534         1075 Oct 13 10:40 /hostetc/passwd
+-rw-r-----    1 65534    65534          579 Oct 13 10:40 /hostetc/shadow
 head: /hostetc/shadow: Permission denied
 ```
 
 - **`65534 65534`**: root's files, owned by the overflow ID. user_namespaces(7): "an unmapped user ID is converted to the overflow user ID (group ID); the default value for the overflow user ID (group ID) is 65534."
-- **`head: /hostetc/shadow: Permission denied`**: `shadow` is `rw-r-----`, owner and group node1's root (`0 0` there). Container root is dev, and dev may not read it. Capabilities do not help either: user_namespaces(7) lets a capability bypass file permissions only when "the file's user ID and group ID both have valid mappings in the user namespace", and node1's 0 has none in dev's.
+- **`head: /hostetc/shadow: Permission denied`**: `shadow` is `rw-r-----`, owner and group node1's root (`0 0` there). Container root is you, and you may not read it. Capabilities do not help either: user_namespaces(7) lets a capability bypass file permissions only when "the file's user ID and group ID both have valid mappings in the user namespace", and node1's 0 has none in yours.
 
 ### Capabilities, and what they cannot reach
 
-`--privileged`, as dev:
+`--privileged`:
 
 ```console runnable
 $ docker run --rm --privileged alpine:3.22 sh -c 'grep CapEff /proc/self/status; mount -t tmpfs lab /mnt && echo tmpfs mounted; mknod /tmp/null c 1 3 && echo mknod worked'
@@ -849,10 +801,10 @@ mknod: /tmp/null: Operation not permitted
 ```
 
 - **`CapEff: 000001ffffffffff`**: all 41 capabilities, bits 0 to 40.
-- **`tmpfs mounted`**: the container's mount namespace belongs to dev's user namespace, so `CAP_SYS_ADMIN` there allows mounting a `tmpfs`.
+- **`tmpfs mounted`**: the container's mount namespace belongs to your daemon's user namespace, so `CAP_SYS_ADMIN` there allows mounting a `tmpfs`.
 - **`mknod: /tmp/null: Operation not permitted`**: a device node is not. user_namespaces(7): "there are many privileged operations that affect resources that are not associated with any namespace type, for example, changing the system (i.e., calendar) time (governed by CAP_SYS_TIME), loading a kernel module (governed by CAP_SYS_MODULE), and creating a device (governed by CAP_MKNOD). Only a process with privileges in the initial user namespace can perform such operations."
 
-A smaller case: a negative nice value, which needs `CAP_SYS_NICE`. As dev:
+A smaller case: a negative nice value, which needs `CAP_SYS_NICE`:
 
 ```console runnable
 $ docker run --rm --cap-add SYS_NICE alpine:3.22 nice -n -5 true; docker run --rm --cap-add SYS_NICE alpine:3.22 nice -n 5 true && echo nice 5 worked
@@ -863,28 +815,28 @@ nice 5 worked
 - **`nice: setpriority(-5): Permission denied`**: with `--cap-add SYS_NICE`. Raising a process's priority affects every process on the machine, so the kernel checks the capability against the initial user namespace.
 - **`nice 5 worked`**: lowering the priority needs nothing.
 
-The same command on node1's rootful daemon, as root:
+The same command on node1's rootful daemon, through the `default` context:
 
 ```console runnable
-$ docker run --rm --cap-add SYS_NICE alpine:3.22 sh -c 'nice -n -5 true && echo nice -5 worked as rootful root'
-nice -5 worked as rootful root
+$ docker --context default run --rm --cap-add SYS_NICE alpine:3.22 sh -c 'nice -n -5 true && echo nice -5 worked on the rootful daemon'
+nice -5 worked on the rootful daemon
 ```
 
 The docs: "Capabilities added with `--cap-add` apply only to resources governed by the container's user namespace. They don't grant privileges over host or other global resources. As a result, operations that require capabilities in the initial user namespace can still fail."
 
-## Who can reach dev's daemon
+## Who can reach your daemon
 
-As root on node1:
+Both daemons, the second through `sudo`, as root:
 
 ```console runnable
-$ docker ps --format '{{.Names}}'; DOCKER_HOST=unix:///home/dev/.docker/run/docker.sock docker ps --format '{{.Names}} {{.Ports}}'
+$ docker --context default ps --format '{{.Names}}'; sudo docker -H unix:///home/learner/.docker/run/docker.sock ps --format '{{.Names}} {{.Ports}}'
 web 0.0.0.0:8081->80/tcp, [::]:8081->80/tcp
 ```
 
-- **`docker ps`**: node1's rootful daemon. It prints nothing: `web` is not there.
-- **`DOCKER_HOST=unix:///home/dev/.docker/run/docker.sock docker ps`**: dev's daemon, and **`web`**. Root can open any socket.
+- **`docker --context default ps`**: node1's rootful daemon. It prints nothing: `web` is not there.
+- **`sudo docker -H unix:///home/learner/.docker/run/docker.sock ps`**: your daemon, as root, and **`web`**. Root can open any socket.
 
-Rootless mode limits what dev's daemon can do to the host. It does nothing about who can use dev's daemon: dev, and root. Anyone who gets dev's account gets every container, image and volume of dev's, and container root is dev, so a container can do whatever dev can: read dev's files, use dev's SSH keys, reach dev's other sockets. Protect the account like any other.
+Rootless mode limits what your daemon can do to the host. It does nothing about who can use your daemon: you, and root. Anyone who gets your account gets every container, image and volume of yours, and container root is you, so a container can do whatever you can: read your files, use your SSH keys, reach your other sockets. Protect the account like any other.
 
 ### Over TCP
 
@@ -900,11 +852,11 @@ DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS="-p 0.0.0.0:2376:2376/tcp" \
 - **`DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS`**: extra flags the script passes to `rootlesskit`. **`-p 0.0.0.0:2376:2376/tcp`**: RootlessKit listens on the host's port 2376 and delivers into the namespace.
 - **`-H tcp://0.0.0.0:2376`**, **`--tlsverify`** and the three files: the daemon's own TCP socket, with TLS client certificates, as [[contexts-api-and-plugins]] sets up for a rootful daemon.
 
-The same on node1's loopback address, without TLS for the test, as dev:
+The same on node1's loopback address, without TLS for the test:
 
 ```console runnable
-$ DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS='-p 127.0.0.1:2376:2376/tcp' nohup dockerd-rootless.sh -H unix:///home/dev/.docker/run/docker.sock -H tcp://127.0.0.1:2376 --tls=false > ~/dockerd.log 2>&1 & sleep 20; grep -E 'level=(error|fatal)|address already in use' ~/dockerd.log | cut -c1-260 | head -5; pgrep -u dev -l 'rootlesskit|dockerd' || echo 'nothing running'
-time="2026-10-06T00:04:38.420682587Z" level=info msg="Daemon shutdown complete" error="failed to load listeners: listen tcp 127.0.0.1:2376: bind: address already in use"
+$ kill $(cat $XDG_RUNTIME_DIR/docker.pid); while pgrep -u learner -x rootlesskit >/dev/null; do sleep 1; done; DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS='-p 127.0.0.1:2376:2376/tcp' nohup dockerd-rootless.sh -H unix:///home/learner/.docker/run/docker.sock -H tcp://127.0.0.1:2376 --tls=false > ~/lab/dockerd.log 2>&1 & sleep 20; grep -E 'level=(error|fatal)|address already in use' ~/lab/dockerd.log | cut -c1-260 | head -5; pgrep -u learner -l 'rootlesskit|dockerd' || echo 'nothing running'
+time="2026-10-13T11:39:12.444517168Z" level=info msg="Daemon shutdown complete" error="failed to load listeners: listen tcp 127.0.0.1:2376: bind: address already in use"
 failed to load listeners: listen tcp 127.0.0.1:2376: bind: address already in use
 nothing running
 ```
@@ -920,57 +872,35 @@ nothing on 2376
 Without the RootlessKit flag:
 
 ```console runnable
-$ kill $(cat $XDG_RUNTIME_DIR/docker.pid) 2>/dev/null; pkill -u dev rootlesskit; sleep 3; nohup dockerd-rootless.sh -H unix:///home/dev/.docker/run/docker.sock -H tcp://127.0.0.1:2376 --tls=false > ~/dockerd.log 2>&1 & for i in $(seq 60); do docker -H tcp://127.0.0.1:2376 info >/dev/null 2>&1 && break; sleep 1; done; docker -H tcp://127.0.0.1:2376 info -f '{{.SecurityOptions}}'; grep -o 'Binding to IP address without --tlsverify is insecure[^"]*' ~/dockerd.log | head -1
-cat: can't open '/home/dev/.docker/run/docker.pid': No such file or directory
+$ kill $(cat $XDG_RUNTIME_DIR/docker.pid) 2>/dev/null; pkill -u learner rootlesskit; sleep 3; nohup dockerd-rootless.sh -H unix:///home/learner/.docker/run/docker.sock -H tcp://127.0.0.1:2376 --tls=false > ~/lab/dockerd.log 2>&1 & for i in $(seq 60); do docker -H tcp://127.0.0.1:2376 info >/dev/null 2>&1 && break; sleep 1; done; docker -H tcp://127.0.0.1:2376 info -f '{{.SecurityOptions}}'; grep -o 'Binding to IP address without --tlsverify is insecure[^"]*' ~/lab/dockerd.log | head -1
+cat: /home/learner/.docker/run/docker.pid: No such file or directory
 [name=seccomp,profile=builtin name=rootless name=cgroupns]
 Binding to IP address without --tlsverify is insecure and gives root access on this machine to everyone who has access to your network.
 ```
 
-- **`cat: can't open '/home/dev/.docker/run/docker.pid'`**: the first daemon left nothing to kill.
-- **`name=rootless`**: dev's daemon answers on `tcp://127.0.0.1:2376`.
-- **`Binding to IP address without --tlsverify is insecure and gives root access on this machine to everyone who has access to your network.`**: the daemon's warning, from its log. Here, "root access" means dev's access: everything dev's account can reach.
+- **`cat: /home/learner/.docker/run/docker.pid: No such file or directory`**: the first daemon left nothing to kill.
+- **`name=rootless`**: your daemon answers on `tcp://127.0.0.1:2376`.
+- **`Binding to IP address without --tlsverify is insecure and gives root access on this machine to everyone who has access to your network.`**: the daemon's warning, from its log. Here, "root access" means your access: everything your account can reach.
 
 ```console runnable
 $ ss -ltnp | grep ':2376 '
-LISTEN 0      4096       127.0.0.1:2376       0.0.0.0:*    users:(("dockerd",pid=16117,fd=5))
+LISTEN 0      4096       127.0.0.1:2376       0.0.0.0:*    users:(("dockerd",pid=176805,fd=5))
 ```
 
-- **`users:(("dockerd",pid=16117,fd=5))`**: dockerd itself listens, in node1's namespace. The docs' `DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS` belongs to daemons running without `--detach-netns`, as before Docker Engine 29.5.
+- **`users:(("dockerd",pid=176805,fd=5))`**: dockerd itself listens, in node1's namespace. The docs' `DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS` belongs to daemons running without `--detach-netns`, as before Docker Engine 29.5.
 
 ### Over SSH
 
-The docs' other way: "To expose the Docker API socket through SSH, you need to make sure `$DOCKER_HOST` is set on the remote host." The client runs `docker system dial-stdio` on the remote host over `ssh`, as dev. dev needs a key; root on node1 copies its `authorized_keys`, which node2's root key opens, as root:
+The docs' other way: "To expose the Docker API socket through SSH, you need to make sure `$DOCKER_HOST` is set on the remote host." The client runs `docker system dial-stdio` on the remote host over `ssh`, as the user it logs in as. Your key already opens your account on the nodes; here the remote host is node1 itself:
 
 ```console runnable
-$ mkdir -p /home/dev/.ssh && cp /root/.ssh/authorized_keys /home/dev/.ssh/ && chown -R dev: /home/dev/.ssh && chmod 700 /home/dev/.ssh; grep '^dev:' /etc/shadow | cut -d: -f1,2; ssh -n node2 'ssh -o BatchMode=yes -n dev@node1 id'
-dev:!
-dev@node1: Permission denied (publickey).
-```
-
-- **`dev:!`**: the password field in `/etc/shadow`. BusyBox's `adduser -D` leaves the account locked.
-- **`Permission denied (publickey)`**: node1's sshd refuses a locked account, key or not.
-
-`*` means no password, without the lock:
-
-```console runnable
-$ sed -i 's/^dev:!:/dev:*:/' /etc/shadow; grep '^dev:' /etc/shadow | cut -d: -f1,2; ssh -n node2 "ssh -o BatchMode=yes -n dev@node1 'id; echo DOCKER_HOST=\$DOCKER_HOST; echo PATH=\$PATH'"
-dev:*
-uid=1000(dev) gid=1000(dev) groups=1000(dev)
+$ ssh -o BatchMode=yes -n learner@node1 'echo DOCKER_HOST=$DOCKER_HOST'; docker -H ssh://learner@node1 info -f '{{.SecurityOptions}}'
 DOCKER_HOST=
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-```
-
-- **`uid=1000(dev)`**: logged in.
-- **`DOCKER_HOST=`**: not set, against the docs' advice. **`PATH`** has `/usr/local/bin`, where `docker` is.
-
-From node2, as root:
-
-```console runnable
-$ ssh -n node2 docker -H ssh://dev@node1 info -f '{{.SecurityOptions}}'
 [name=seccomp,profile=builtin name=rootless name=cgroupns]
 ```
 
-- **`name=rootless`**: dev's daemon, with no `DOCKER_HOST`. `dial-stdio` runs dev's CLI, which uses dev's current context, `rootless`, the one `install` made. `DOCKER_HOST` matters for setups without that context, as before Docker Engine 23.0.
+- **`DOCKER_HOST=`**: not set in an SSH session, against the docs' advice.
+- **`name=rootless`**: your daemon all the same. `dial-stdio` runs your CLI on node1, which uses your current context, `rootless`, the one `install` made. `DOCKER_HOST` matters for setups without that context, as before Docker Engine 23.0.
 
 ## Rootless Docker in Docker
 
@@ -984,27 +914,27 @@ docker run -d --name dind-rootless --privileged docker:25.0-dind-rootless
 
 ## Published ports
 
-`web` was started with `-p 8081:80`. Who listens on 8081 in node1, as root:
+`web` was started with `-p 8081:80`. Who listens on 8081 in node1:
 
 ```console runnable
-$ ss -ltnp | grep -E ':8081 '; curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8081/
-LISTEN 0      4096         0.0.0.0:8081       0.0.0.0:*    users:(("rootlesskit",pid=6443,fd=13))
-LISTEN 0      4096            [::]:8081          [::]:*    users:(("rootlesskit",pid=6443,fd=15))
+$ docker start web >/dev/null; ss -ltnp | grep -E ':8081 '; curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8081/
+LISTEN 0      4096         0.0.0.0:8081       0.0.0.0:*    users:(("rootlesskit",pid=176726,fd=13))
+LISTEN 0      4096            [::]:8081          [::]:*    users:(("rootlesskit",pid=176726,fd=15))
 200
 ```
 
-- **`users:(("rootlesskit",pid=6443,fd=13))`**: RootlessKit's parent, in node1's network namespace, on `0.0.0.0:8081` and `[::]:8081`. Ports from 1024 up need no privilege, so dev may bind them on any host.
+- **`users:(("rootlesskit",pid=176726,fd=13))`**: RootlessKit's parent, in node1's network namespace, on `0.0.0.0:8081` and `[::]:8081`. Ports from 1024 up need no privilege, so you may bind them on any host.
 - **`200`**: nginx answers through it.
 
-dockerd asked RootlessKit for those two listeners through RootlessKit's API socket. The same API, as dev:
+dockerd asked RootlessKit for those two listeners through RootlessKit's API socket. The same API:
 
 ```console runnable
 $ curl -s --unix-socket $XDG_RUNTIME_DIR/dockerd-rootless/api.sock http://rootlesskit/v1/info; echo; curl -s --unix-socket $XDG_RUNTIME_DIR/dockerd-rootless/api.sock http://rootlesskit/v1/ports; echo
-{"apiVersion":"1.1.2","version":"3.1.0","stateDir":"/home/dev/.docker/run/dockerd-rootless","childPID":6469,"networkDriver":{"driver":"slirp4netns","dns":["10.0.2.3"],"childIP":"10.0.2.100"},"portDriver":{"driver":"builtin","protos":["tcp","tcp4","tcp6","udp","udp4","udp6"]}}
+{"apiVersion":"1.1.2","version":"3.1.0","stateDir":"/home/learner/.docker/run/dockerd-rootless","childPID":176744,"networkDriver":{"driver":"slirp4netns","dns":["10.0.2.3"],"childIP":"10.0.2.100"},"portDriver":{"driver":"builtin","protos":["tcp","tcp4","tcp6","udp","udp4","udp6"]}}
 [{"id":1,"spec":{"proto":"tcp4","parentIP":"0.0.0.0","parentPort":8081,"childPort":8081,"childIP":"127.0.0.1"}},{"id":2,"spec":{"proto":"tcp6","parentIP":"::","parentPort":8081,"childPort":8081,"childIP":"::1"}}]
 ```
 
-- **`/v1/info`**: RootlessKit **`3.1.0`**, the child **`6469`**, the network driver **`slirp4netns`** with its DNS server **`10.0.2.3`** and the namespace's own address **`childIP` `10.0.2.100`**, and the port driver **`builtin`**, which can forward **`tcp`** and **`udp`** only.
+- **`/v1/info`**: RootlessKit **`3.1.0`**, the child **`176744`**, the network driver **`slirp4netns`** with its DNS server **`10.0.2.3`** and the namespace's own address **`childIP` `10.0.2.100`**, and the port driver **`builtin`**, which can forward **`tcp`** and **`udp`** only.
 - **`/v1/ports`**: one entry per listener. **`"parentIP":"0.0.0.0","parentPort":8081`**: where RootlessKit listens on node1. **`"childIP":"127.0.0.1","childPort":8081`**: where it delivers each connection inside the detached namespace. The IPv6 listener delivers to **`::1`**.
 
 The daemon picked `127.0.0.1` itself. A host address, like `0.0.0.0`, means nothing inside the namespace, so the daemon replaces it with a child address before it reserves the port or writes a rule (from the source, moby `daemon/libnetwork/internal/rlkclient/rootlesskit_client_linux.go`):
@@ -1045,17 +975,17 @@ func (c *PortDriverClient) ChildHostIP(proto string, hostIP netip.Addr) netip.Ad
 - **`c.protos[c.proto(proto, hostIP)]`**: the port driver's list of protocols from `/v1/info`. A protocol not on it gets no address.
 - **`Child namespaces only listen on loopback addresses`**: `0.0.0.0` becomes `127.0.0.1`, an IPv6 address `::1`.
 
-Inside the namespace, two things wait on `127.0.0.1:8081`. The proxies, as root on node1:
+Inside the namespace, two things wait on `127.0.0.1:8081`. The proxies:
 
 ```console runnable
-$ ps -o pid,args -u dev | grep -E '[d]ocker-proxy' | cut -c1-140
- 7498 /usr/local/bin/docker-proxy -proto tcp -host-ip 127.0.0.1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
- 7504 /usr/local/bin/docker-proxy -proto tcp -host-ip ::1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
+$ ps -o pid,args -u learner | grep -E '[d]ocker-proxy' | cut -c1-140
+ 177339 /usr/bin/docker-proxy -proto tcp -host-ip 127.0.0.1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
+ 177346 /usr/bin/docker-proxy -proto tcp -host-ip ::1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
 ```
 
-- **`docker-proxy -proto tcp -host-ip 127.0.0.1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80`**: the userland proxy, one per address family, listening on the child address and running in the detached namespace (it showed there in the namespace listing above).
+- **`docker-proxy -proto tcp -host-ip 127.0.0.1 -host-port 8081 -container-ip 172.17.0.2 -container-port 80`**: the userland proxy, one per address family, listening on the child address, in the detached namespace.
 
-And a NAT rule, read as dev by entering the child's user and network namespaces:
+And a NAT rule, read by entering the child's user and network namespaces:
 
 ```console runnable
 $ nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) iptables -t nat -S DOCKER
@@ -1067,31 +997,31 @@ $ nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootles
 
 ### The client's address
 
-Request the page from node2 and read nginx's log, as root on node1:
+Request the page at node1's name and read nginx's log:
 
 ```console runnable
-$ ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1:8081/; echo; su dev -c 'docker logs web 2>/dev/null' | grep 'GET / ' | cut -d' ' -f1-9
+$ curl -s -o /dev/null -w '%{http_code}\n' http://node1:8081/; docker logs web 2>/dev/null | grep 'GET / ' | cut -d' ' -f1-9
 200
-172.17.0.1 - - [05/Oct/2026:23:10:18 +0000] "GET / HTTP/1.1" 200
-172.17.0.1 - - [05/Oct/2026:23:10:18 +0000] "GET / HTTP/1.1" 200
+172.17.0.1 - - [13/Oct/2026:11:39:36 +0000] "GET / HTTP/1.1" 200
+172.17.0.1 - - [13/Oct/2026:11:39:36 +0000] "GET / HTTP/1.1" 200
 ```
 
-- **`172.17.0.1`**, twice: once for the request from node1 above, once for node2's. RootlessKit's connection to `127.0.0.1:8081` reaches `docker-proxy`, which opens a new connection to nginx from the bridge's address. nginx never learns who asked.
+- **`172.17.0.1`**, twice: once for the `localhost` request above, once for this one. RootlessKit's connection to `127.0.0.1:8081` reaches `docker-proxy`, which opens a new connection to nginx from the bridge's address. nginx never learns who asked.
 
-The docs: "This is because Docker Engine's `userland-proxy` is incompatible with RootlessKit's source IP propagation." Turn it off in dev's `daemon.json` and restart the daemon. Stopping it first, as dev:
+The docs: "This is because Docker Engine's `userland-proxy` is incompatible with RootlessKit's source IP propagation." Turn it off in your `daemon.json` and restart the daemon. Stopping it first:
 
 ```console runnable
-$ kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u dev rootlesskit >/dev/null || break; sleep 1; done; pgrep -u dev -l 'rootlesskit|dockerd|containerd|slirp4netns' || echo 'nothing left'
+$ kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u learner rootlesskit >/dev/null || break; sleep 1; done; pgrep -u learner -l 'rootlesskit|dockerd|containerd|slirp4netns' || echo 'nothing left'
 nothing left
 ```
 
 - **`kill $(cat $XDG_RUNTIME_DIR/docker.pid)`**: `SIGTERM` to dockerd. When it exits, RootlessKit's child and parent exit too; the loop waits for them.
-- **`nothing left`**: no RootlessKit, dockerd, containerd or slirp4netns runs as dev.
+- **`nothing left`**: no RootlessKit, dockerd, containerd or slirp4netns runs as you.
 
 Then the new file, and a fresh start:
 
 ```console runnable
-$ echo '{"registry-mirrors": ["http://mirror:5000"], "userland-proxy": false}' > ~/.config/docker/daemon.json; nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 & for i in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; docker start web; docker info 2>/dev/null | grep -A2 'Firewall Backend'
+$ echo '{"registry-mirrors": ["http://mirror:5000"], "userland-proxy": false}' > ~/.config/docker/daemon.json; nohup dockerd-rootless.sh > ~/lab/dockerd.log 2>&1 & for i in $(seq 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; docker start web; docker info 2>/dev/null | grep -A2 'Firewall Backend'
 web
  Firewall Backend: iptables
 ```
@@ -1100,20 +1030,18 @@ web
 - **`docker start web`**: `web` stopped with the daemon.
 - **`Firewall Backend: iptables`**, and nothing under it: `EnableUserlandProxy` and `UserlandProxyPath` are gone from `docker info`.
 
-The same two requests, from node2 and from node1's own address:
+The request again, to node1's own address:
 
 ```console runnable
-$ ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1:8081/; echo; curl -s -o /dev/null -w '%{http_code}\n' http://172.19.0.3:8081/; su dev -c 'docker logs web 2>/dev/null' | grep 'GET / ' | tail -2 | cut -d' ' -f1-9
+$ curl -s -o /dev/null -w '%{http_code}\n' http://172.19.0.3:8081/; docker logs web 2>/dev/null | grep 'GET / ' | tail -1 | cut -d' ' -f1-9
 200
-200
-172.19.0.4 - - [05/Oct/2026:23:13:52 +0000] "GET / HTTP/1.1" 200
-172.19.0.3 - - [05/Oct/2026:23:13:52 +0000] "GET / HTTP/1.1" 200
+172.19.0.3 - - [13/Oct/2026:11:39:39 +0000] "GET / HTTP/1.1" 200
 ```
 
-- **`172.19.0.4`**: node2. **`172.19.0.3`**: node1. nginx sees the real clients.
+- **`172.19.0.3`**: node1's address, where the request came from. nginx sees the real client.
 
 ```console runnable
-$ pgrep -u dev -l docker-proxy || echo 'no docker-proxy'; nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) iptables -t nat -S DOCKER
+$ pgrep -u learner -l docker-proxy || echo 'no docker-proxy'; nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) iptables -t nat -S DOCKER
 no docker-proxy
 -N DOCKER
 -A DOCKER -d 127.0.0.1/32 -p tcp -m tcp --dport 8081 -j DNAT --to-destination 172.17.0.2:80
@@ -1152,26 +1080,26 @@ then `systemctl --user daemon-reload` and `systemctl --user restart docker`.
 
 ### Ports below 1024
 
-node1 is itself a container, so Docker set its `ip_unprivileged_port_start` to `0`, and anyone can bind any port. A normal host has `1024`. Set that for a moment, as root:
+node1 is itself a container, so Docker set its `ip_unprivileged_port_start` to `0`, and anyone can bind any port. A normal host has `1024`. Set that for a moment, with `sudo`:
 
 ```console runnable
-$ sysctl net.ipv4.ip_unprivileged_port_start; sysctl -w net.ipv4.ip_unprivileged_port_start=1024
+$ sysctl net.ipv4.ip_unprivileged_port_start; sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024
 net.ipv4.ip_unprivileged_port_start = 0
 net.ipv4.ip_unprivileged_port_start = 1024
 ```
 
-Then, as dev:
+Then, on your daemon:
 
 ```console runnable
 $ docker run -d --name web80 -p 80:80 nginx:alpine
-740d28181c8f40811a2e8eb14f2b6377837e6a281bedccfcdc89d48766763339
-docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint web80 (b0787212d34f30b9333184fc18ae8c208f9bc3ee2b7f4c6828631e8cc5e8b1f0): error while calling RootlessKit PortManager.AddPort(): cannot expose privileged port 80, you can add 'net.ipv4.ip_unprivileged_port_start=80' to /etc/sysctl.conf (currently 1024), or set CAP_NET_BIND_SERVICE on rootlesskit binary, or choose a larger port number (>= 1024): listen tcp4 0.0.0.0:80: bind: permission denied
+ac1167a499aa744d8df68a931bcf9d3d221bdaa83849f8b435122ed7116130a7
+docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint web80 (310eda912001fddf212bb84c3e85ca7a8b7e3fa88df2db0c3287cf50a4ef991c): error while calling RootlessKit PortManager.AddPort(): cannot expose privileged port 80, you can add 'net.ipv4.ip_unprivileged_port_start=80' to /etc/sysctl.conf (currently 1024), or set CAP_NET_BIND_SERVICE on rootlesskit binary, or choose a larger port number (>= 1024): listen tcp4 0.0.0.0:80: bind: permission denied
 
 Run 'docker run --help' for more information
 ```
 
 - The container ID: the container was created. Only its start failed, and it stays `Created`.
-- **`error while calling RootlessKit PortManager.AddPort(): cannot expose privileged port 80`**: dev may not bind 80 in node1's namespace.
+- **`error while calling RootlessKit PortManager.AddPort(): cannot expose privileged port 80`**: you may not bind 80 in node1's namespace.
 - **`you can add 'net.ipv4.ip_unprivileged_port_start=80' to /etc/sysctl.conf (currently 1024)`**: RootlessKit fills in the port you asked for. The docs show an older message, "you might need to add "net.ipv4.ip_unprivileged_port_start=0" (currently 1024)".
 - **`or set CAP_NET_BIND_SERVICE on rootlesskit binary`**: the other way. From the docs:
 
@@ -1182,10 +1110,10 @@ systemctl --user restart docker
 
 - **`listen tcp4 0.0.0.0:80: bind: permission denied`**: the kernel's answer to RootlessKit's `listen`.
 
-Put node1 back, as root:
+Put node1 back:
 
 ```console runnable
-$ sysctl -w net.ipv4.ip_unprivileged_port_start=0; su dev -c 'docker rm -f web80' >/dev/null
+$ sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0; docker rm -f web80 >/dev/null
 net.ipv4.ip_unprivileged_port_start = 0
 ```
 
@@ -1214,7 +1142,7 @@ Inside a container, low ports need nothing: Docker sets two sysctls in every con
 - **`net.ipv4.ip_unprivileged_port_start`** = `0`: always.
 - **`net.ipv4.ping_group_range`** = `0 2147483647`: only when the daemon is **not** in a user namespace: `!userns.RunningInUserNS()`.
 
-On dev's daemon, as dev:
+On your daemon:
 
 ```console runnable
 $ docker run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start /proc/sys/net/ipv4/ping_group_range
@@ -1222,32 +1150,32 @@ $ docker run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start 
 65534	65534
 ```
 
-The same on node1's rootful daemon, as root:
+The same on node1's rootful daemon:
 
 ```console runnable
-$ docker run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start /proc/sys/net/ipv4/ping_group_range
+$ docker --context default run --rm alpine:3.22 cat /proc/sys/net/ipv4/ip_unprivileged_port_start /proc/sys/net/ipv4/ping_group_range
 0
 0	2147483647
 ```
 
 - **`0`** on both.
-- **`65534	65534`** against **`0	2147483647`**: dev's daemon is in a user namespace, so it leaves `ping_group_range` alone, and the container's namespace keeps the kernel default. A new network namespace, made as root on node1:
+- **`65534	65534`** against **`0	2147483647`**: your daemon is in a user namespace, so it leaves `ping_group_range` alone, and the container's namespace keeps the kernel default. A new network namespace, made as root with `sudo`:
 
 ```console runnable
-$ unshare -n cat /proc/sys/net/ipv4/ping_group_range
+$ sudo unshare -n cat /proc/sys/net/ipv4/ping_group_range
 1	0
 ```
 
-- **`1	0`**: icmp(7): "The default is "1 0", which means no group is allowed to create ICMP Echo sockets." The values are group IDs, read through the reader's user namespace: host GIDs 1 and 0 are not mapped in dev's, so the container shows the overflow ID twice.
+- **`1	0`**: icmp(7): "The default is "1 0", which means no group is allowed to create ICMP Echo sockets." The values are group IDs, read through the reader's user namespace: host GIDs 1 and 0 are not mapped in yours, so the container shows the overflow ID twice.
 
 ### SCTP
 
-As dev:
+On your daemon:
 
 ```console runnable
 $ docker run -d --name sctp -p 8082:80/sctp nginx:alpine
-f5133c1db97a64c5fe832df4e76c57b5177b35a0f8b379ff310c62326ef52e4e
-docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint sctp (309792fa1f890534d6b4c4f64f3a88458a3452de7202023dcedd42f8187f9b98): no IP addresses specified
+7b74b7074eb98b8f8daf2c47efe710eb462c16fce6cefa07a7c25ee4119186b1
+docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint sctp (e4561229273811441197274701325beadf96b0ad473012af68b6fe8f6843b3fa): no IP addresses specified
 
 Run 'docker run --help' for more information
 ```
@@ -1294,19 +1222,19 @@ The allocator then gets an empty list of addresses (from the source, moby `daemo
 
 ## Container addresses
 
-`web`'s address, as dev:
+`web`'s address:
 
 ```console runnable
 $ docker rm -f sctp >/dev/null; docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' web
 172.17.0.2
 ```
 
-From node1, as root:
+From node1's own network:
 
 ```console runnable
 $ ip route get 172.17.0.2; curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://172.17.0.2/; echo exit $?
-172.17.0.2 dev docker0 src 172.17.0.1 uid 0
-    cache
+172.17.0.2 dev docker0 src 172.17.0.1 uid 1000 
+    cache 
 000
 exit 28
 ```
@@ -1314,7 +1242,7 @@ exit 28
 - **`172.17.0.2 dev docker0 src 172.17.0.1`**: node1 has a `docker0` of its own, the rootful daemon's, on the same subnet. The route leads there.
 - **`000`**, **`exit 28`**: curl's timeout. No container has that address on node1's bridge.
 
-The docs: "`IPAddress` shown in `docker inspect` is namespaced inside RootlessKit's network namespace. This means the IP address is not reachable from the host without `nsenter`-ing into the network namespace." The docs' debugging command does that, "`nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/docker.pid)`". As dev:
+The docs: "`IPAddress` shown in `docker inspect` is namespaced inside RootlessKit's network namespace. This means the IP address is not reachable from the host without `nsenter`-ing into the network namespace." The docs' debugging command does that, "`nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/docker.pid)`":
 
 ```console runnable
 $ nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/docker.pid) ip -br -4 addr
@@ -1327,24 +1255,24 @@ The namespaces to join are the child's:
 
 ```console runnable
 $ nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) sh -c 'ip -br -4 addr; curl -s -o /dev/null -w "%{http_code}\n" http://172.17.0.2/'
-lo               UNKNOWN        127.0.0.1/8
-tap0             UP             10.0.2.100/24
-docker0          UP             172.17.0.1/16
+lo               UNKNOWN        127.0.0.1/8 
+tap0             UP             10.0.2.100/24 
+docker0          UP             172.17.0.1/16 
 200
 ```
 
 - **`tap0`** **`10.0.2.100/24`**: slirp4netns's interface, RootlessKit's `childIP`.
-- **`docker0`** **`172.17.0.1/16`**: dev's bridge, `UP`, with `web` on it.
+- **`docker0`** **`172.17.0.1/16`**: your daemon's bridge, `UP`, with `web` on it.
 - **`200`**: `web` answers at `172.17.0.2`.
 
 The setup tool has a subcommand for this, `nsenter`:
 
 ```console runnable
 $ dockerd-rootless-setuptool.sh nsenter ip -br -4 addr
-/usr/local/bin/dockerd-rootless-setuptool.sh: unrecognized option: b
-/usr/local/bin/dockerd-rootless-setuptool.sh: unrecognized option: r
-/usr/local/bin/dockerd-rootless-setuptool.sh: unrecognized option: 4
-Usage: /usr/local/bin/dockerd-rootless-setuptool.sh [OPTIONS] COMMAND
+/usr/bin/dockerd-rootless-setuptool.sh: invalid option -- 'b'
+/usr/bin/dockerd-rootless-setuptool.sh: invalid option -- 'r'
+/usr/bin/dockerd-rootless-setuptool.sh: invalid option -- '4'
+Usage: /usr/bin/dockerd-rootless-setuptool.sh [OPTIONS] COMMAND
 
 A setup tool for Rootless Docker (dockerd-rootless.sh).
 
@@ -1361,16 +1289,16 @@ Commands:
   uninstall    Uninstall systemd unit
 ```
 
-- **`unrecognized option: b`**, **`r`**, **`4`**: the tool parses its own options with `getopt`, which takes `-br` and `-4` for options of its own. Put `--` before the command.
+- **`invalid option -- 'b'`**, **`'r'`**, **`'4'`**, then the usage: the tool parses its own options with `getopt`, which takes `-br` and `-4` for options of its own. Put `--` before the command.
 
 ```console runnable
 $ dockerd-rootless-setuptool.sh nsenter -- ip -br -4 addr
-lo               UNKNOWN        127.0.0.1/8
-eth0@if159       UP             172.19.0.3/16
-docker0          DOWN           172.17.0.1/16
+lo               UNKNOWN        127.0.0.1/8 
+eth0@if643       UP             172.19.0.3/16 
+docker0          DOWN           172.17.0.1/16 
 ```
 
-- **`eth0@if159`** **`172.19.0.3/16`**: node1's own interface, and **`docker0`** `DOWN`: node1's rootful bridge. The tool did not enter the detached namespace. From the source, `dockerd-rootless-setuptool.sh`:
+- **`eth0@if643`** **`172.19.0.3/16`**: node1's own interface, and **`docker0`** `DOWN`: node1's rootful bridge. The tool did not enter the detached namespace. From the source, `dockerd-rootless-setuptool.sh`:
 
 ```sh
 # CLI subcommand: "nsenter"
@@ -1390,7 +1318,7 @@ cmd_entrypoint_nsenter() {
 
 ## The host's network: --net=host
 
-Until Docker Engine 29.5, `--net=host` on a rootless daemon meant RootlessKit's namespace, not the host's. The docs, under "Historical limitations": "Host network (`docker run --net=host`) was namespaced inside RootlessKit. This meant that ports listened by containers with `--net=host` were not reachable from the real host network namespace." With `--detach-netns`, dockerd's own network namespace is the host's, and that is what `--net=host` gives. As dev:
+Until Docker Engine 29.5, `--net=host` on a rootless daemon meant RootlessKit's namespace, not the host's. The docs, under "Historical limitations": "Host network (`docker run --net=host`) was namespaced inside RootlessKit. This meant that ports listened by containers with `--net=host` were not reachable from the real host network namespace." With `--detach-netns`, dockerd's own network namespace is the host's, and that is what `--net=host` gives:
 
 ```console runnable
 $ docker run -d --name hostweb --net=host nginx:alpine >/dev/null; docker run --rm --net=host alpine:3.22 sh -c 'ip -4 -o addr show eth0; ls /sys; ls /sys/fs'
@@ -1403,24 +1331,24 @@ cgroup
 - **`eth0`** **`172.19.0.3/16`**: node1's own interface, in the second container.
 - **`ls /sys`**: **`fs`**, and **`ls /sys/fs`**: **`cgroup`**. Nothing else of `/sys`.
 
-As root on node1, and from node2:
+Who listens, and a request to node1's own address:
 
 ```console runnable
-$ ss -ltnp | grep -E ':80 '; ssh -n node2 curl -s -o /dev/null -w '%{http_code}' http://node1/; echo
-LISTEN 0      511          0.0.0.0:80         0.0.0.0:*    users:(("nginx",pid=13036,fd=6),("nginx",pid=13035,fd=6),("nginx",pid=13034,fd=6),("nginx",pid=13033,fd=6),("nginx",pid=12990,fd=6))
-LISTEN 0      511             [::]:80            [::]:*    users:(("nginx",pid=13036,fd=7),("nginx",pid=13035,fd=7),("nginx",pid=13034,fd=7),("nginx",pid=13033,fd=7),("nginx",pid=12990,fd=7))
+$ ss -ltnp | grep -E ':80 '; curl -s -o /dev/null -w '%{http_code}\n' http://172.19.0.3/
+LISTEN 0      511          0.0.0.0:80         0.0.0.0:*    users:(("nginx",pid=178473,fd=6))       
+LISTEN 0      511             [::]:80            [::]:*    users:(("nginx",pid=178473,fd=7))       
 200
 ```
 
-- **`0.0.0.0:80`**, **`[::]:80`**: nginx, in node1's own namespace. No RootlessKit, no proxy. Binding 80 works here only because node1's `ip_unprivileged_port_start` is `0`: container root's `CAP_NET_BIND_SERVICE` belongs to dev's user namespace, which does not own node1's network namespace.
-- **`200`** from node2.
+- **`0.0.0.0:80`**, **`[::]:80`**: nginx, in node1's own namespace. No RootlessKit, no proxy. Binding 80 works here only because node1's `ip_unprivileged_port_start` is `0`: container root's `CAP_NET_BIND_SERVICE` belongs to your daemon's user namespace, which does not own node1's network namespace.
+- **`200`**: nginx answers at node1's address.
 
 ```console runnable
 $ docker logs hostweb 2>/dev/null | grep 'GET / ' | cut -d' ' -f1-9
-172.19.0.4 - - [05/Oct/2026:23:51:38 +0000] "GET / HTTP/1.1" 200
+172.19.0.3 - - [13/Oct/2026:11:39:43 +0000] "GET / HTTP/1.1" 200
 ```
 
-- **`172.19.0.4`**: node2's real address, with nothing in between.
+- **`172.19.0.3`**: the client's real address, with nothing in between.
 
 The docs suggest it for speed, under "Network is slow": "Use `docker run --net=host` to bypass the user-mode TCP/IP stack. This is applicable since Docker Engine v29.5. However, this requires the container to share the host network namespace, which may not be desirable for security reasons."
 
@@ -1489,7 +1417,7 @@ func removeSysfs(s *specs.Spec) error {
 - **`For rootless + host netns, we can't mount sysfs.`**: mounting `sysfs` requires the network namespace to be owned by the container's user namespace, as the second comment says. node1's belongs to the initial user namespace.
 - **`if strings.HasPrefix(mount.Destination, "/sys")`**: every mount under `/sys` goes, except **`/sys/fs/cgroup`** on cgroup v2, which has no such requirement, so the container can still read its limits.
 
-A container on dev's bridge, for comparison:
+A container on your daemon's bridge, for comparison:
 
 ```console runnable
 $ docker rm -f hostweb >/dev/null; docker run --rm alpine:3.22 ls /sys
@@ -1506,32 +1434,32 @@ module
 
 ## Ping
 
-As dev:
+To node1's own address:
 
 ```console runnable
-$ docker run --rm alpine:3.22 ping -c 1 -W 2 172.19.0.4 | grep -E 'bytes from|packets'
-64 bytes from 172.19.0.4: seq=0 ttl=254 time=0.592 ms
+$ docker run --rm alpine:3.22 ping -c 1 -W 2 172.19.0.3 | grep -E 'bytes from|packets'
+64 bytes from 172.19.0.3: seq=0 ttl=254 time=1.554 ms
 1 packets transmitted, 1 packets received, 0% packet loss
 ```
 
-- **`64 bytes from 172.19.0.4`**: ping works from a container. The container's ping uses its own namespace; slirp4netns sends the echo on from node1, as dev.
+- **`64 bytes from 172.19.0.3`**: ping works from a container. The container's ping uses its own namespace; slirp4netns sends the echo on from node1, as you.
 
-The docs, under "Routing ping packets": "On some distributions, `ping` does not work by default." Make node1 one of them, as root, and try again, then put it back:
+The docs, under "Routing ping packets": "On some distributions, `ping` does not work by default." Make node1 one of them, with `sudo`, and try again, then put it back:
 
 ```console runnable
-$ sysctl -w net.ipv4.ping_group_range='1 0'; su dev -c 'docker run --rm alpine:3.22 ping -c 1 -W 2 172.19.0.4' | grep -E 'bytes from|packets'; sysctl -w net.ipv4.ping_group_range='0 2147483647'
+$ sudo sysctl -w net.ipv4.ping_group_range='1 0'; docker run --rm alpine:3.22 ping -c 1 -W 2 172.19.0.3 | grep -E 'bytes from|packets'; sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
 net.ipv4.ping_group_range = 1 0
 1 packets transmitted, 0 packets received, 100% packet loss
 net.ipv4.ping_group_range = 0 2147483647
 ```
 
-- **`net.ipv4.ping_group_range = 1 0`**: no group may create ICMP Echo sockets in node1's namespace, dev's included.
+- **`net.ipv4.ping_group_range = 1 0`**: no group may create ICMP Echo sockets in node1's namespace, yours included.
 - **`100% packet loss`**: the container's own setting did not change; node1's did.
 - The fix the docs give: "Add `net.ipv4.ping_group_range = 0   2147483647` to `/etc/sysctl.conf` (or `/etc/sysctl.d`) and run `sudo sysctl --system` to allow using `ping`."
 
 ## Resource limits
 
-`docker info` above said `Cgroup Driver: none`. The docs: "Limiting resources with cgroup-related `docker run` flags such as `--cpus`, `--memory`, `--pids-limit` is supported only when running with cgroup v2 and systemd." and "When these conditions are not satisfied, rootless mode ignores the cgroup-related `docker run` flags." node1 has cgroup v2 and no systemd. As dev:
+`docker info` above said `Cgroup Driver: none`. The docs: "Limiting resources with cgroup-related `docker run` flags such as `--cpus`, `--memory`, `--pids-limit` is supported only when running with cgroup v2 and systemd." and "When these conditions are not satisfied, rootless mode ignores the cgroup-related `docker run` flags." node1 has cgroup v2 and no systemd:
 
 ```console runnable
 $ docker run --rm --memory 64m --cpus 0.5 --pids-limit 20 alpine:3.22 sh -c 'cat /proc/self/cgroup; cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max'
@@ -1562,41 +1490,41 @@ What Docker still says about it:
 
 ```console runnable
 $ docker run -d --name limited --memory 64m alpine:3.22 sleep 300; docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' limited; docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' limited
-4d50484ecbada7c1de655b992270adb2583d2d4157cb54880b08816569e4afe6
+2903eb001681fb6d35e7dde667aa9be29d68f241c5963c613dc22ca68210477d
 67108864 0
-limited 423.5MiB / 1.926GiB 0.67%
+limited 312.9MiB / 1.926GiB 0.56%
 ```
 
 - **`67108864 0`**: `docker inspect` keeps the 64 MiB as asked. `NanoCpus` is `0` because this run set no `--cpus`.
-- **`423.5MiB / 1.926GiB`**: not the container's numbers.
+- **`312.9MiB / 1.926GiB`**: not the container's numbers.
 
-Where the processes really are, as dev, and node1's own cgroup, as root:
+Where the processes really are, and node1's own cgroup:
 
 ```console runnable
-$ docker run -d --name limited --memory 64m alpine:3.22 sleep 300 >/dev/null; cat /proc/$(docker inspect -f '{{.State.Pid}}' limited)/cgroup; docker stats --no-stream --format '{{.MemUsage}}' limited
+$ cat /proc/$(docker inspect -f '{{.State.Pid}}' limited)/cgroup; docker stats --no-stream --format '{{.MemUsage}}' limited
 0::/init
-423.6MiB / 1.926GiB
+313.5MiB / 1.926GiB
 ```
 
 ```console runnable
 $ echo $(( ($(cat /sys/fs/cgroup/memory.current) - $(awk '/^inactive_file /{print $2}' /sys/fs/cgroup/memory.stat)) / 1048576 ))MiB; cat /sys/fs/cgroup/memory.max; grep MemTotal /proc/meminfo
-417MiB
-2147483648
+309MiB
+3221225472
 MemTotal:        2019912 kB
 ```
 
 - **`0::/init`**: from node1's view, the container's `sleep` is in node1's own cgroup `/init`, with the daemon and everything else on node1.
-- **`423.6MiB`** against **`417MiB`**: `docker stats` reports about what all of node1 uses (node1's `memory.current` minus `inactive_file`, the way `docker stats` counts).
-- **`1.926GiB`**: node1's `MemTotal`, 2019912 kB, not node1's `memory.max` (`2147483648`, 2 GiB) and not 64 MiB.
+- **`313.5MiB`** against **`309MiB`**: `docker stats` reports about what all of node1 uses (node1's `memory.current` minus `inactive_file`, the way `docker stats` counts).
+- **`1.926GiB`**: node1's `MemTotal`, 2019912 kB, not node1's `memory.max` (`3221225472`, 3 GiB) and not 64 MiB.
 
 `docker top` failed earlier for the same reason, and so does `docker update`:
 
 ```console runnable
 $ docker update --memory 128m limited; docker rm -f limited >/dev/null
-Error response from daemon: Cannot update container 4d50484ecbada7c1de655b992270adb2583d2d4157cb54880b08816569e4afe6: runc did not terminate successfully: exit status 1: openat2 /sys/fs/cgroup/4d50484ecbada7c1de655b992270adb2583d2d4157cb54880b08816569e4afe6/memory.max: no such file or directory
+Error response from daemon: Cannot update container 2903eb001681fb6d35e7dde667aa9be29d68f241c5963c613dc22ca68210477d: runc did not terminate successfully: exit status 1: openat2 /sys/fs/cgroup/2903eb001681fb6d35e7dde667aa9be29d68f241c5963c613dc22ca68210477d/memory.max: no such file or directory
 ```
 
-- **`openat2 /sys/fs/cgroup/4d50484e…/memory.max: no such file or directory`**: runc looks for the cgroup that was never made.
+- **`openat2 /sys/fs/cgroup/2903eb00…/memory.max: no such file or directory`**: runc looks for the cgroup that was never made.
 
 With systemd and cgroup v2, `docker info` shows `Cgroup Driver: systemd` and the flags work, for the controllers systemd delegates to the user. The docs: "typically, only `memory` and `pids` controllers are delegated to non-root users by default." They are listed in the user's cgroup:
 
@@ -1631,7 +1559,7 @@ explain: "Without cgroup v2 and systemd, the daemon sets the spec's `Resources` 
 
 ### Limits without cgroups
 
-The docs offer per-process limits instead: "`ulimit` and `cpulimit`, though they work in process-granularity rather than in container-granularity, and can be arbitrarily disabled by the container process." For memory, "To limit max VSZ to 64MiB (similar to `docker run --memory 64m`)", as dev:
+The docs offer per-process limits instead: "`ulimit` and `cpulimit`, though they work in process-granularity rather than in container-granularity, and can be arbitrarily disabled by the container process." For memory, "To limit max VSZ to 64MiB (similar to `docker run --memory 64m`)":
 
 ```console runnable
 $ docker run --rm alpine:3.22 sh -c 'ulimit -v 65536; dd if=/dev/zero of=/dev/null bs=100M count=1'
@@ -1641,11 +1569,11 @@ dd: out of memory
 - **`ulimit -v 65536`**: the shell and its children may map at most 65536 KiB of virtual memory.
 - **`dd: out of memory`**: `bs=100M` asks for a 100 MiB buffer. A limit on address space, not on memory used: a program that maps more than it touches fails too.
 
-For processes, "To limit max number of processes to 100 per namespaced UID 2000 (similar to `docker run --pids-limit=100`): `docker run --user 2000 --ulimit nproc=100 <IMAGE> <COMMAND>`". The `--user` matters. As dev:
+For processes, "To limit max number of processes to 100 per namespaced UID 2000 (similar to `docker run --pids-limit=100`): `docker run --user 2000 --ulimit nproc=100 <IMAGE> <COMMAND>`". The `--user` matters. Your processes' threads, and a limit of 3 as container root:
 
 ```console runnable
-$ ps -L -u dev --no-headers | wc -l
-69
+$ ps -L -u learner --no-headers | wc -l
+57
 ```
 
 ```console runnable
@@ -1653,10 +1581,10 @@ $ docker run --rm --ulimit nproc=3 alpine:3.22 sh -c 'sleep 1 & wait; echo forke
 sh: can't fork: Resource temporarily unavailable
 ```
 
-- **`69`**: threads of dev's processes: RootlessKit, slirp4netns, dockerd, containerd, the shims, and the containers' root processes, such as `web`'s nginx master.
-- **`sh: can't fork: Resource temporarily unavailable`**: with `nproc=3`, as container root. getrlimit(2): "This is a limit on the number of extant process (or, more precisely on Linux, threads) for the real user ID of the calling process. So long as the current number of processes belonging to this process's real user ID is greater than or equal to this limit, fork(2) fails with the error EAGAIN." Container root's real user ID is dev, with 69.
+- **`57`**: threads of your processes: RootlessKit, slirp4netns, dockerd, containerd, the shims, and the containers' root processes, such as `web`'s nginx master.
+- **`sh: can't fork: Resource temporarily unavailable`**: with `nproc=3`, as container root. getrlimit(2): "This is a limit on the number of extant process (or, more precisely on Linux, threads) for the real user ID of the calling process. So long as the current number of processes belonging to this process's real user ID is greater than or equal to this limit, fork(2) fails with the error EAGAIN." Container root's real user ID is yours, with 57.
 
-The same man page: "The RLIMIT_NPROC limit is not enforced for processes that have either the CAP_SYS_ADMIN or the CAP_SYS_RESOURCE capability, or run with real user ID 0." That means the host's UID 0; container root here is dev.
+The same man page: "The RLIMIT_NPROC limit is not enforced for processes that have either the CAP_SYS_ADMIN or the CAP_SYS_RESOURCE capability, or run with real user ID 0." That means the host's UID 0; container root here is you.
 
 With `--user 2000`, which is host UID 101999 and runs nothing else:
 
@@ -1686,98 +1614,89 @@ exec /bin/sh: resource temporarily unavailable
 
 - **`exec /bin/sh: resource temporarily unavailable`**: `nproc=3`, the same failure.
 
-The limit is per host UID: every container of dev's that runs as UID 2000 shares the same count.
+The limit is per host UID: every container of yours that runs as UID 2000 shares the same count.
 
 ## What does not work
 
-The docs list four features rootless mode does not support: "AppArmor", "Checkpoint", "Overlay network" and "Exposing SCTP ports". SCTP failed above. An overlay network needs a swarm; `docker swarm init` itself works, as dev:
+The docs list four features rootless mode does not support: "AppArmor", "Checkpoint", "Overlay network" and "Exposing SCTP ports". SCTP failed above. An overlay network needs a swarm; `docker swarm init` itself works:
 
 ```console runnable
 $ timeout 60 docker swarm init 2>&1 | head -2; docker network create -d overlay ov; docker service create -d --name s --network ov nginx:alpine; sleep 15; docker service ps s --no-trunc --format '{{.CurrentState}} | {{.Error}}' | head -3
-Swarm initialized: current node (oohzwa6r81hfndu4dllhtregi) is now a manager.
+Swarm initialized: current node (9lgkuw74irl8xj36fs02exkir) is now a manager.
 
-wksfslg4yuybwg4k558y0pj71
-yc1nk1jem8jav5xt4b33rxqkd
+tviggdhgwaz2d9vy1iucnfwvv
+8znvd0murn7qdkek9cs870enh
 Rejected 4 seconds ago | "mkdir /var/lib/docker/network: permission denied"
 Rejected 9 seconds ago | "mkdir /var/lib/docker/network: permission denied"
 Rejected 14 seconds ago | "mkdir /var/lib/docker/network: permission denied"
 ```
 
 - **`Swarm initialized: current node (…) is now a manager.`**, and the network and service IDs: accepted. (The rest of the `init` output, with the join token, is cut by `head -2`.)
-- **`Rejected`** … **`"mkdir /var/lib/docker/network: permission denied"`**: every task fails. The path is node1's rootful data root, not dev's `~/.local/share/docker`, and dev may not write there.
+- **`Rejected`** … **`"mkdir /var/lib/docker/network: permission denied"`**: every task fails. The path is node1's rootful data root, not your `~/.local/share/docker`, and you may not write there.
 
 ```console runnable
 $ docker service rm s >/dev/null; docker network rm ov >/dev/null; docker swarm leave --force
 Node left the swarm.
 ```
 
-AppArmor needs a host with AppArmor; node1 has none, and dev's `docker info` above lists no `apparmor` under `Security Options`.
+AppArmor needs a host with AppArmor; node1 has none, and your `docker info` above lists no `apparmor` under `Security Options`.
 
 ## Stop and uninstall
 
-As dev, removing `web` and stopping the daemon:
+Removing `web` and stopping the daemon:
 
 ```console runnable
-$ docker rm -f web >/dev/null; kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u dev rootlesskit >/dev/null || break; sleep 1; done; dockerd-rootless-setuptool.sh uninstall
-[ERROR] Missing system requirements. Run the following commands to
-[ERROR] install the requirements and run this tool again.
-[ERROR] Alternatively iptables checks can be disabled with --skip-iptables .
-
-########## BEGIN ##########
-sudo sh -eux <<EOF
-# Load nf_tables module
-modprobe nf_tables
-EOF
-########## END ##########
+$ docker rm -f web >/dev/null; kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u learner rootlesskit >/dev/null || break; sleep 1; done; dockerd-rootless-setuptool.sh uninstall
+[ERROR] Aborting because rootful Docker (/var/run/docker.sock) is running and accessible. Set --force to ignore.
 ```
 
 - **`kill $(cat $XDG_RUNTIME_DIR/docker.pid)`**: stops the daemon. With systemd, `systemctl --user stop docker`.
-- **`uninstall`**: refuses, for the same false `nf_tables` alarm as `check`. `uninstall` checks the host first. Its context is still there:
+- **`uninstall`**: refuses, for the rootful daemon's socket, as `check` did: `uninstall` checks the host first, and takes the same flags. Its context is still there:
 
 ```console runnable
 $ docker context ls; docker ps 2>&1 | head -2
-NAME         DESCRIPTION                               DOCKER ENDPOINT                            ERROR
-default      Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
-rootless *   Rootless mode                             unix:///home/dev/.docker/run/docker.sock
-failed to connect to the docker API at unix:///home/dev/.docker/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /home/dev/.docker/run/docker.sock: connect: no such file or directory
+NAME         DESCRIPTION                               DOCKER ENDPOINT                                ERROR
+default      Current DOCKER_HOST based configuration   unix:///var/run/docker.sock                    
+rootless *   Rootless mode                             unix:///home/learner/.docker/run/docker.sock   
+failed to connect to the docker API at unix:///home/learner/.docker/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /home/learner/.docker/run/docker.sock: connect: no such file or directory
 ```
 
 - **`rootless *`**: still current.
-- **`failed to connect to the docker API at unix:///home/dev/.docker/run/docker.sock`** … **`connect: no such file or directory`**: the daemon removed its socket when it stopped.
+- **`failed to connect to the docker API at unix:///home/learner/.docker/run/docker.sock`** … **`connect: no such file or directory`**: the daemon removed its socket when it stopped.
 
-Data in a volume makes the last step harder. On a fresh daemon, a container leaves files owned by a container user, as dev:
+Data in a volume makes the last step harder. On a fresh daemon, a container leaves files owned by a container user:
 
 ```console runnable
 $ docker run --rm -v data:/data alpine:3.22 sh -c 'mkdir /data/app && touch /data/app/db && chown -R 1000:1000 /data/app'; ls -ln ~/.local/share/docker/volumes/data/_data ~/.local/share/docker/volumes/data/_data/app
-/home/dev/.local/share/docker/volumes/data/_data:
-total 0
-drwxr-xr-x    2 100999   100999          60 Oct  5 23:14 app
+/home/learner/.local/share/docker/volumes/data/_data:
+total 4
+drwxr-xr-x 2 100999 100999 4096 Oct 13 11:40 app
 
-/home/dev/.local/share/docker/volumes/data/_data/app:
+/home/learner/.local/share/docker/volumes/data/_data/app:
 total 0
--rw-r--r--    1 100999   100999           0 Oct  5 23:14 db
+-rw-r--r-- 1 100999 100999 0 Oct 13 11:40 db
 ```
 
 - **`100999   100999`**: container UID 1000, as in the bind mount above.
 
-Stop it, and uninstall with `--skip-iptables`:
+Stop it, and uninstall with both flags:
 
 ```console runnable
-$ kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u dev rootlesskit >/dev/null || break; sleep 1; done; dockerd-rootless-setuptool.sh uninstall --skip-iptables
+$ kill $(cat $XDG_RUNTIME_DIR/docker.pid); for i in $(seq 30); do pgrep -u learner rootlesskit >/dev/null || break; sleep 1; done; dockerd-rootless-setuptool.sh uninstall --force --skip-iptables
 [INFO] systemd not detected, dockerd-rootless.sh needs to be stopped manually:
 [INFO] Deleted CLI context "rootless"
 Current context is now "default"
 [INFO] Configured CLI to use the "default" context.
-[INFO]
+[INFO] 
 [INFO] Make sure to unset or update the environment PATH, DOCKER_HOST, and DOCKER_CONTEXT environment variables if you have added them to `~/.bashrc`.
 [INFO] This uninstallation tool does NOT remove Docker binaries and data.
-[INFO] To remove data, run: `/usr/local/bin/rootlesskit rm -rf /home/dev/.local/share/docker`
+[INFO] To remove data, run: `/usr/bin/rootlesskit rm -rf /home/learner/.local/share/docker`
 ```
 
 - **`systemd not detected, dockerd-rootless.sh needs to be stopped manually:`**: on a systemd host, the tool stops and disables the unit and deletes its file. Here it can only remind you.
 - **`Deleted CLI context "rootless"`**, **`Current context is now "default"`**.
 - **`This uninstallation tool does NOT remove Docker binaries and data.`**
-- **`To remove data, run: `/usr/local/bin/rootlesskit rm -rf /home/dev/.local/share/docker``**.
+- **`To remove data, run: `/usr/bin/rootlesskit rm -rf /home/learner/.local/share/docker``**.
 
 From the source:
 
@@ -1818,7 +1737,7 @@ cmd_entrypoint_uninstall() {
 ```console runnable
 $ docker context ls; cat ~/.docker/config.json
 NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
-default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock
+default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock   
 {
 	"auths": {}
 }
@@ -1827,14 +1746,17 @@ default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.soc
 - **`default *`**: the only context.
 - **`"auths": {}`**: `config.json` no longer names a current context.
 
-Now the data, as dev, the plain way:
+Now the data, the plain way:
 
 ```console runnable
 $ rm -rf ~/.local/share/docker
-rm: can't remove '/home/dev/.local/share/docker/volumes/data/_data/app/db': Permission denied
+rm: cannot remove '/home/learner/.local/share/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/12/work/work': Permission denied
+rm: cannot remove '/home/learner/.local/share/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/6/work/work': Permission denied
+rm: cannot remove '/home/learner/.local/share/docker/volumes/data/_data/app/db': Permission denied
 ```
 
-- **`can't remove '/home/dev/.local/share/docker/volumes/data/_data/app/db': Permission denied`**: the file belongs to 100999. dev cannot delete it, and cannot delete its directory, `app`, also 100999's.
+- **`cannot remove '…/snapshots/12/work/work': Permission denied`**, and `6`: overlayfs's own work directories, mode `d---------`. They are yours, but with no permission bits `rm` cannot read them to empty them.
+- **`cannot remove '…/volumes/data/_data/app/db': Permission denied`**: the file belongs to 100999. You cannot delete it, and cannot delete its directory, `app`, also 100999's.
 
 The way the tool said:
 
@@ -1843,8 +1765,8 @@ $ rootlesskit rm -rf ~/.local/share/docker; ls -A ~/.local/share; echo exit $?
 exit 0
 ```
 
-- **`rootlesskit rm -rf`**: RootlessKit runs `rm` as root of a new user namespace with dev's mapping, where 100999 is UID 1000 and root may delete it.
-- `ls -A` prints nothing, and exits `0`: `~/.local/share` is empty. dev's ranges in `/etc/subuid` and `/etc/subgid` stay until root removes them.
+- **`rootlesskit rm -rf`**: RootlessKit runs `rm` as root of a new user namespace with your mapping, where 100999 is UID 1000 and root may delete it, and root of the namespace ignores permission bits on your own files.
+- `ls -A` prints nothing, and exits `0`: `~/.local/share` is empty. Your ranges in `/etc/subuid` and `/etc/subgid` stay: they belong to your account, not to Docker.
 
 ## When it goes wrong
 
@@ -1864,22 +1786,22 @@ The docs' troubleshooting page, error by error, with the cause each one names:
 
 ```quiz
 id: reach-container
-question: "dev's container `web` has the address 172.17.0.2 on a rootless daemon started by `dockerd-rootless.sh` with its defaults. Which command, run as dev, gets nginx's page from that address?"
+question: "Your container `web` has the address 172.17.0.2 on your rootless daemon, started by `dockerd-rootless.sh` with its defaults. Which command gets nginx's page from that address?"
 options:
   - text: "`curl http://172.17.0.2/`"
     why: "The address is inside RootlessKit's detached namespace. On the host, the route leads to the host's own `docker0`, if it has one, and the request times out."
   - text: "`nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/docker.pid) curl http://172.17.0.2/`"
-    why: "The docs' debugging command. With `--detach-netns`, dockerd runs in the host's network namespace, and joining it from dev's user namespace fails with `Operation not permitted`."
+    why: "The docs' debugging command. With `--detach-netns`, dockerd runs in the host's network namespace, and joining it from your daemon's user namespace fails with `Operation not permitted`."
   - text: "`nsenter -U --preserve-credentials -n -m -t $(cat $XDG_RUNTIME_DIR/dockerd-rootless/child_pid) curl http://172.17.0.2/`"
     correct: true
   - text: "`dockerd-rootless-setuptool.sh nsenter -- curl http://172.17.0.2/`"
     why: "With `--detach-netns`, the tool joins only the user and mount namespaces and leaves you in the host's network."
-explain: "The containers' network is the detached namespace of RootlessKit's child, whose PID is in `child_pid`. Joining the child's user namespace first gives dev the right to join its network namespace."
+explain: "The containers' network is the detached namespace of RootlessKit's child, whose PID is in `child_pid`. Joining the child's user namespace first gives you the right to join its network namespace."
 ```
 
 ```quiz
 id: client-address
-question: "nginx runs on a rootless daemon with `-p 8081:80`, and dev's `daemon.json` sets only a registry mirror. A client at 192.168.1.50 requests the page. Which address does nginx log?"
+question: "nginx runs on a rootless daemon with `-p 8081:80`, and your `daemon.json` sets only a registry mirror. A client at 192.168.1.50 requests the page. Which address does nginx log?"
 options:
   - text: "192.168.1.50"
     why: "Only with `\"userland-proxy\": false`. Then a DNAT rule takes the connection, and RootlessKit's builtin port driver keeps the client's address."
@@ -1894,25 +1816,24 @@ explain: "RootlessKit hands each connection to 127.0.0.1:8081 in the detached na
 
 ```command
 id: rootless-context
-question: "Create a CLI context called `rootless` for the daemon listening on `unix:///home/dev/.docker/run/docker.sock`."
+question: "Create a CLI context called `rootless` for the daemon listening on `unix:///home/learner/.docker/run/docker.sock`."
 accept:
-  - docker context create rootless --docker host=unix:///home/dev/.docker/run/docker.sock
-  - docker context create rootless --docker "host=unix:///home/dev/.docker/run/docker.sock"
-pattern: '^docker context create rootless --docker ["'']?host=unix:///home/dev/\.docker/run/docker\.sock["'']?$'
+  - docker context create rootless --docker host=unix:///home/learner/.docker/run/docker.sock
+  - docker context create rootless --docker "host=unix:///home/learner/.docker/run/docker.sock"
+pattern: '^docker context create rootless --docker ["'']?host=unix:///home/learner/\.docker/run/docker\.sock["'']?$'
 ```
 
 ```mistakes
 - **Running the setup tool or `dockerd-rootless.sh` as root, or with `sudo`.** They run as the user. The tool refuses root, and refuses a user who can write `/var/run/docker.sock`, as a member of the `docker` group can, unless you add `--force`.
-- **Starting `dockerd-rootless.sh` without `XDG_RUNTIME_DIR`.** A shell from `su` or `sudo` has none. On a host without systemd, export the directory `install` printed.
+- **Starting `dockerd-rootless.sh` without `XDG_RUNTIME_DIR`.** A terminal with no systemd login session, or a shell from `su` or `sudo`, has none. On a host without systemd, export the directory `install` printed.
 - **Editing `/etc/docker/daemon.json` for a rootless daemon.** It reads `~/.config/docker/daemon.json`.
-- **Becoming the user with `su` or `sudo` on a systemd host.** `systemctl --user` needs a login through `pam_systemd`: `ssh`, or `machinectl shell dev@`.
+- **Becoming the user with `su` or `sudo` on a systemd host.** `systemctl --user` needs a login through `pam_systemd`: `ssh`, or `machinectl shell <user>@`.
 - **Trusting `--memory`, `--cpus` and `--pids-limit` without checking `Cgroup Driver`.** With `none`, they are dropped without a warning, and `docker inspect` still shows them.
 - **`--ulimit nproc` with no `--user`.** Container root is the user who runs the daemon, whose own processes already count.
 - **Running the check's `modprobe` line in the sandbox.** The sandbox shares its kernel with the machine Docker runs on.
 - **Reaching for a container's IP address from the host.** It is inside RootlessKit's namespace: publish a port, or `nsenter` into `child_pid`'s namespaces, not `docker.pid`'s.
 - **Expecting client addresses behind `-p` with the userland proxy on.** Every request comes from the bridge. Set `"userland-proxy": false`.
 - **Adding RootlessKit's `-p` for the daemon's own TCP socket.** With `--detach-netns`, dockerd listens on the host itself, and the two collide: `address already in use`. `-H tcp://` alone is enough, with TLS.
-- **Logging in over SSH as a user whose account is locked.** sshd refuses `!` in `/etc/shadow` even with a valid key.
 - **Deleting the data directory with plain `rm -rf`.** Files owned by container users belong to subordinate IDs. Use `rootlesskit rm -rf ~/.local/share/docker`.
 ```
 
@@ -1920,80 +1841,74 @@ pattern: '^docker context create rootless --docker ["'']?host=unix:///home/dev/\
 
 ```task
 id: rootless-dev
-title: A rootless daemon for dev
+title: A rootless daemon of your own
 goal: |
-  Set up rootless Docker for a new user on node 1, with Docker's setup tool:
+  Set up rootless Docker for yourself on node 1, with Docker's setup tool:
 
-  - a user `dev`, with the subordinate UID and GID range `100000:65536`
-  - `dev`'s own daemon, running as `dev`, pulling through `http://mirror:5000`
-  - `dev`'s CLI using the context `rootless` that the setup tool creates
+  - your own daemon, running as you, pulling through `http://mirror:5000`
+  - your CLI using the context `rootless` that the setup tool creates
   - on that daemon, a container `web` from `nginx:alpine`, published on port 8081
 
-  The node's own daemon must not run `web`. node1 has no systemd, and its iptables check fails falsely: give the tool `--skip-iptables`.
+  The node's own daemon must not run `web`. node1 has no systemd, its iptables check fails falsely, and you are in the `docker` group: give the tool `--skip-iptables` and `--force`.
 hints:
-  - "As root: `adduser -D dev`, and a line `dev:100000:65536` in both `/etc/subuid` and `/etc/subgid`."
-  - "As dev, after `su - dev`: `dockerd-rootless-setuptool.sh install --skip-iptables`, then write `~/.config/docker/daemon.json`."
-  - "Still as dev: `export XDG_RUNTIME_DIR=$HOME/.docker/run`, then `nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 &`, and wait until `docker info` answers."
+  - "Your range is already in `/etc/subuid` and `/etc/subgid`: `getsubids learner`."
+  - "`dockerd-rootless-setuptool.sh install --force --skip-iptables`, then write `~/.config/docker/daemon.json`."
+  - "`export XDG_RUNTIME_DIR=$HOME/.docker/run`, then `nohup dockerd-rootless.sh > ~/lab/dockerd.log 2>&1 &`, and wait until `docker info` answers."
 setup: |
-  if id dev >/dev/null 2>&1; then
-    pkill -u dev; sleep 2; pkill -9 -u dev
-    ps -eo pid=,uid= | awk '$2 >= 100000 && $2 < 165536 {print $1}' | xargs -r kill -9
-    deluser --remove-home dev 2>/dev/null; delgroup dev 2>/dev/null
-  fi
-  sed -i '/^dev:/d' /etc/subuid /etc/subgid
+  for p in $(pgrep -u learner); do
+    case "$(readlink /proc/$p/exe)" in
+      */rootlesskit | */dockerd | */containerd | */containerd-shim-runc-v2 | */slirp4netns | */docker-proxy) kill -9 $p ;;
+    esac
+  done 2>/dev/null
+  docker context use default >/dev/null 2>&1; docker context rm -f rootless >/dev/null 2>&1
+  docker -H unix:///var/run/docker.sock rm -f web >/dev/null 2>&1
+  sudo rm -rf /home/learner/.docker/run /home/learner/.local/share/docker /home/learner/.config/docker /home/learner/lab/dockerd.log
   true
 checks:
-  - name: dev's daemon runs as dev, in rootless mode
+  - name: Your daemon runs as you, in rootless mode
     run: |
-      pgrep -u dev -x dockerd >/dev/null && su dev -c "docker info -f '{{json .SecurityOptions}}'" | grep -o name=rootless
+      pgrep -u learner -x dockerd >/dev/null && docker info -f '{{json .SecurityOptions}}' | grep -o name=rootless
     expect: name=rootless
   - name: It pulls through the mirror
-    run: |
-      su dev -c "docker info -f '{{.RegistryConfig.Mirrors}}'"
+    run: docker info -f '{{.RegistryConfig.Mirrors}}'
     expect: "[http://mirror:5000/]"
-  - name: dev's CLI uses the context rootless, at dev's socket
-    run: |
-      su dev -c "docker context show; docker context inspect -f '{{.Endpoints.docker.Host}}' rootless"
+  - name: Your CLI uses the context rootless, at your socket
+    run: docker context show; docker context inspect -f '{{.Endpoints.docker.Host}}' rootless
     expect: |-
       rootless
-      unix:///home/dev/.docker/run/docker.sock
-  - name: web runs on dev's daemon, not the node's, and answers on 8081
+      unix:///home/learner/.docker/run/docker.sock
+  - name: web runs on your daemon, not the node's, and answers on 8081
     run: |
-      su dev -c "docker inspect -f '{{.State.Running}} {{.Config.Image}}' web" && docker ps -aq -f name=^web$ | wc -l && curl -s localhost:8081 | grep -o 'Welcome to nginx!' | head -1
+      docker inspect -f '{{.State.Running}} {{.Config.Image}}' web && docker --context default ps -aq -f name=^web$ | wc -l && curl -s localhost:8081 | grep -o 'Welcome to nginx!' | head -1
     expect: |-
       true nginx:alpine
       0
       Welcome to nginx!
-  - name: On the host, nginx runs as dev and its workers as 100100
+  - name: On the host, nginx runs as you and its workers as 100100
     run: ps -eo user=,comm= | awk '$2 == "nginx" {print $1}' | sort -u | paste -sd' '
-    expect: 100100 dev
+    expect: 100100 learner
 solution: |
-  adduser -D dev
-  echo dev:100000:65536 >> /etc/subuid
-  echo dev:100000:65536 >> /etc/subgid
-  su - dev
-  dockerd-rootless-setuptool.sh install --skip-iptables
+  dockerd-rootless-setuptool.sh install --force --skip-iptables
   mkdir -p ~/.config/docker
   echo '{"registry-mirrors": ["http://mirror:5000"]}' > ~/.config/docker/daemon.json
   export XDG_RUNTIME_DIR=$HOME/.docker/run
-  nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 &
+  nohup dockerd-rootless.sh > ~/lab/dockerd.log 2>&1 &
   until docker info >/dev/null 2>&1; do sleep 1; done
   docker run -d --name web -p 8081:80 nginx:alpine
-  exit
 ```
 
 ```exercise
 id: rootless-config
-title: Where dev's daemon keeps its data
+title: Where your daemon keeps its data
 prompt: |
-  Write `dev`'s rootless `daemon.json` so that its daemon:
+  Write your rootless `daemon.json` so that your daemon:
 
-  - keeps its data in `/home/dev/docker-data` instead of `~/.local/share/docker`
+  - keeps its data in `~/.local/share/docker-data` instead of `~/.local/share/docker`
   - lets apps behind its published ports see the real client address
   - still pulls through `http://mirror:5000`
 
-  The checker creates `dev` if needed, restarts `dev`'s daemon with your file (its socket is `/home/dev/.docker/run/docker.sock`), then runs nginx on port 8089 and requests it through the node's own address. A data root must be on a filesystem overlayfs can use: in the sandbox, keep it under `/home`.
-file: /home/dev/.config/docker/daemon.json
+  The checker restarts your rootless daemon with your file (its socket is `/home/learner/.docker/run/docker.sock`), then runs nginx on port 8089 and requests it through the node's own address. A data root must be on a filesystem overlayfs can use: in the sandbox, keep it in `~/.local/share`, a volume of its own.
+file: /home/learner/.config/docker/daemon.json
 lang: json
 starter: |
   {
@@ -2005,31 +1920,33 @@ lint:
   - name: Turns the userland proxy off
     match: '"userland-proxy"\s*:\s*false'
 before: |
-  id dev >/dev/null 2>&1 || adduser -D dev
-  grep -q '^dev:' /etc/subuid || echo dev:100000:65536 >> /etc/subuid
-  grep -q '^dev:' /etc/subgid || echo dev:100000:65536 >> /etc/subgid
-  install -d -m 700 -o dev -g dev /home/dev/.docker /home/dev/.docker/run
-  chown -R dev:dev /home/dev/.config
-  pkill -u dev; for i in $(seq 1 20); do pgrep -u dev >/dev/null || break; sleep 1; done; pkill -9 -u dev
-  su dev -c 'cd; export XDG_RUNTIME_DIR=$HOME/.docker/run; nohup dockerd-rootless.sh > ~/dockerd.log 2>&1 &'
-  for i in $(seq 1 30); do docker -H unix:///home/dev/.docker/run/docker.sock info >/dev/null 2>&1 && break; sleep 1; done
+  for p in $(pgrep -u learner); do
+    case "$(readlink /proc/$p/exe)" in
+      */rootlesskit | */dockerd) kill $p ;;
+    esac
+  done 2>/dev/null
+  for i in $(seq 1 20); do pgrep -u learner -x rootlesskit >/dev/null || break; sleep 1; done
+  pkill -9 -u learner -x rootlesskit
+  install -d -m 700 /home/learner/.docker /home/learner/.docker/run
+  (cd; export XDG_RUNTIME_DIR=$HOME/.docker/run; nohup dockerd-rootless.sh > ~/lab/dockerd.log 2>&1 &)
+  for i in $(seq 1 30); do docker -H unix:///home/learner/.docker/run/docker.sock info >/dev/null 2>&1 && break; sleep 1; done
 checks:
-  - name: dev's daemon keeps its data in /home/dev/docker-data and uses the mirror
-    run: docker -H unix:///home/dev/.docker/run/docker.sock info -f '{{.DockerRootDir}} {{.RegistryConfig.Mirrors}}'
-    expect: /home/dev/docker-data [http://mirror:5000/]
+  - name: Your daemon keeps its data in ~/.local/share/docker-data and uses the mirror
+    run: docker -H unix:///home/learner/.docker/run/docker.sock info -f '{{.DockerRootDir}} {{.RegistryConfig.Mirrors}}'
+    expect: /home/learner/.local/share/docker-data [http://mirror:5000/]
   - name: nginx behind a published port logs the node's own address
     run: |
-      H=unix:///home/dev/.docker/run/docker.sock
+      H=unix:///home/learner/.docker/run/docker.sock
       docker -H $H rm -f probe >/dev/null 2>&1
       docker -H $H run -d --name probe -p 8089:80 nginx:alpine >/dev/null
-      a=$(ip -o -4 addr show eth0 | awk '{print $4}' | cut -d/ -f1)
+      a=$(ip -o -4 addr show eth0 | awk '{print $4}' | cut -d/ -f1 | head -1)
       for i in $(seq 1 20); do curl -s "http://$a:8089" >/dev/null && break; sleep 1; done
       docker -H $H logs probe 2>/dev/null | grep -c "^$a "
     expect: "1"
 solution: |
   {
     "registry-mirrors": ["http://mirror:5000"],
-    "data-root": "/home/dev/docker-data",
+    "data-root": "/home/learner/.local/share/docker-data",
     "userland-proxy": false
   }
 ```

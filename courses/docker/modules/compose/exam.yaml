@@ -598,12 +598,12 @@ questions:
     explain: "`down SERVICE` removes only the named services' containers, then tries to remove their networks, reporting `Resource is still in use` for networks other containers use."
 
 practical:
-  intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/m08/exam.
+  intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under ~/lab/m08/exam.
   tasks:
     - id: p-stack
       title: A three-tier stack that starts in order
       goal: |
-        In `/root/lab/m08/exam/stack`, write a Compose project `exam8` with:
+        In `~/lab/m08/exam/stack`, write a Compose project `exam8` with:
 
         - `db`: `postgres:16-alpine`, `POSTGRES_PASSWORD: example`, data in a named volume `db-data` at `/var/lib/postgresql/data`, a `pg_isready` healthcheck, on the network `back` only
         - `api`: `httpd:alpine`, on `front` and `back`, started only when `db` is healthy
@@ -626,12 +626,12 @@ practical:
             web-blocked
             api-db
         - name: back is internal, and api waits for a healthy db
-          run: docker network inspect -f '{{.Internal}}' exam8_back; cd /root/lab/m08/exam/stack && docker compose config --format json | jq -r '.services.api.depends_on.db.condition'
+          run: docker network inspect -f '{{.Internal}}' exam8_back; cd /home/learner/lab/m08/exam/stack && docker compose config --format json | jq -r '.services.api.depends_on.db.condition'
           expect: |-
             true
             service_healthy
       solution: |
-        mkdir -p /root/lab/m08/exam/stack && cd /root/lab/m08/exam/stack
+        mkdir -p /home/learner/lab/m08/exam/stack && cd /home/learner/lab/m08/exam/stack
         cat > compose.yaml <<'EOF'
         name: exam8
         services:
@@ -665,29 +665,29 @@ practical:
           db-data:
         EOF
         docker compose up -d --wait
-        cd /root
+        cd ~
 
     - id: p-config
       title: Configuration and an optional tool
       goal: |
-        The button below creates `/root/lab/m08/exam/config/.env` with `MODE=exam`. In that folder, write a Compose project `exam8cfg`:
+        The button below creates `~/lab/m08/exam/config/.env` with `MODE=exam`. In that folder, write a Compose project `exam8cfg`:
 
         - `app`: `busybox` running `sleep 1d`, with the container variables `MODE` taken from `.env` through interpolation, and `LEVEL` set to `${LEVEL:-info}`
         - `tools`: `busybox` running `sleep 1d`, only in the profile `tools`
 
         Start it **without** the profile.
-      setup: mkdir -p /root/lab/m08/exam/config && printf 'MODE=exam\n' > /root/lab/m08/exam/config/.env
+      setup: mkdir -p /home/learner/lab/m08/exam/config && printf 'MODE=exam\n' > /home/learner/lab/m08/exam/config/.env
       checks:
         - name: app sees MODE and LEVEL
           run: docker exec exam8cfg-app-1 sh -c 'echo $MODE $LEVEL'
           expect: exam info
         - name: tools is only in the tools profile, and not running
-          run: cd /root/lab/m08/exam/config && docker compose config --profiles; docker ps -q --filter label=com.docker.compose.project=exam8cfg --filter label=com.docker.compose.service=tools | wc -l
+          run: cd /home/learner/lab/m08/exam/config && docker compose config --profiles; docker ps -q --filter label=com.docker.compose.project=exam8cfg --filter label=com.docker.compose.service=tools | wc -l
           expect: |-
             tools
             0
       solution: |
-        cd /root/lab/m08/exam/config
+        cd /home/learner/lab/m08/exam/config
         cat > compose.yaml <<'EOF'
         name: exam8cfg
         services:
@@ -703,14 +703,14 @@ practical:
             profiles: [tools]
         EOF
         docker compose up -d
-        cd /root
+        cd ~
 
     - id: p-build
       title: Build a target and keep two replicas
       goal: |
-        The button below creates `/root/lab/m08/exam/build/app/Dockerfile` with the stages `test` and `release`. In `/root/lab/m08/exam/build`, write a Compose project `exam8build` whose service `app` builds `./app` at stage **release**, names the image `exam8-app:1.0`, and always runs **2** containers. Build and start it.
+        The button below creates `~/lab/m08/exam/build/app/Dockerfile` with the stages `test` and `release`. In `~/lab/m08/exam/build`, write a Compose project `exam8build` whose service `app` builds `./app` at stage **release**, names the image `exam8-app:1.0`, and always runs **2** containers. Build and start it.
       setup: |
-        mkdir -p /root/lab/m08/exam/build/app && cd /root/lab/m08/exam/build/app
+        mkdir -p /home/learner/lab/m08/exam/build/app && cd /home/learner/lab/m08/exam/build/app
         printf 'FROM alpine:3.22 AS test\nRUN echo testing\nCMD ["sh", "-c", "echo test image; sleep 1d"]\nFROM alpine:3.22 AS release\nCMD ["sh", "-c", "echo release image; sleep 1d"]\n' > Dockerfile
       checks:
         - name: Two app containers run the release image
@@ -720,10 +720,10 @@ practical:
           run: sleep 1; docker logs exam8build-app-1
           expect: release image
         - name: The scale is in the file
-          run: cd /root/lab/m08/exam/build && docker compose config --format json | jq -r '.services.app.scale // .services.app.deploy.replicas'
+          run: cd /home/learner/lab/m08/exam/build && docker compose config --format json | jq -r '.services.app.scale // .services.app.deploy.replicas'
           expect: "2"
       solution: |
-        cd /root/lab/m08/exam/build
+        cd /home/learner/lab/m08/exam/build
         cat > compose.yaml <<'EOF'
         name: exam8build
         services:
@@ -735,4 +735,4 @@ practical:
             scale: 2
         EOF
         docker compose up -d --build
-        cd /root
+        cd ~

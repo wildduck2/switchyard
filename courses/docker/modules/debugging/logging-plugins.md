@@ -72,29 +72,29 @@ Both speak the same protocol, so this lesson starts with a legacy plugin, which 
 Before anything listens, a container that asks for `lablog` waits, then fails:
 
 ```console runnable
-$ ls /run/docker/plugins/
+$ sudo ls /run/docker/plugins/
 $ docker run --rm --log-driver lablog busybox:1.37 true
 docker: Error response from daemon: error looking up logging plugin lablog: plugin "lablog" not found
 
 Run 'docker run --help' for more information
 (took 15.0 s)
-$ ls /run/docker/logging/ 2>&1
+$ sudo ls /run/docker/logging/ 2>&1
 ```
 
 `lablog` is not a built-in driver, so the daemon looks for a plugin of that name, and keeps looking. The docs say calls to a plugin "are retried with an exponential backoff for up to 30 seconds". The source waits 1, 2, 4 and 8 seconds between tries, and gives up when the next wait would pass 30 seconds, so in practice a name that nothing answers costs **15 seconds**. A typo in `--log-driver` therefore looks like a hang, not an error. Nothing was created for the container: `/run/docker/logging`, the folder for its stream, is empty.
 
 ## Starting the plugin and the first container
 
-The plugin takes the socket to listen on and the file to log to. Started in the background, it creates its socket:
+The plugin takes the socket to listen on and the file to log to. `/run/docker/plugins` is root's, so it runs with `sudo`. Started in the background, it creates its socket:
 
 ```sh runnable
-python3 lablog.py /run/docker/plugins/lablog.sock plugin.log &
+sudo python3 lablog.py /run/docker/plugins/lablog.sock plugin.log &
 ```
 
 ```console runnable
-$ ls -l /run/docker/plugins/
+$ sudo ls -l /run/docker/plugins/
 total 0
-srwxr-xr-x    1 root     root             0 Sep 29 23:51 lablog.sock
+srwxr-xr-x 1 root root 0 Sep 29 23:51 lablog.sock
 ```
 
 The `s` at the start of the mode says it is a socket. Now a container with a label, a variable, and a line on each stream:
@@ -183,7 +183,7 @@ Then the **entries** arrive through the FIFO, not over HTTP. The plugin prints e
 The container's folder has no log file of any kind: every line went to the plugin.
 
 ```console runnable
-$ ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' l1)/
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' l1)/
 checkpoints
 config.v2.json
 hostconfig.json
@@ -456,11 +456,11 @@ docs capabilities
 `docker logs` worked, yet `ReadLogs` was never called. For a driver that cannot read, the daemon keeps its own copy of the lines, the **dual logging cache** from the remote logging drivers lesson, in the container's folder:
 
 ```console runnable
-$ ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' l2)/ | grep cached
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' l2)/ | grep cached
 container-cached.log
 $ docker run --name l2b --log-driver lablog busybox:1.37 echo no capabilities
 no capabilities
-$ ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' l2b)/ | grep cached
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' l2b)/ | grep cached
 container-cached.log
 ```
 
@@ -477,7 +477,7 @@ $ docker run --rm --log-driver lablog --log-opt colour=blue busybox:1.37 echo re
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: error creating logger: unknown log opt 'colour' for lablog
 
 Run 'docker run --help' for more information
-$ ls /run/docker/logging/
+$ sudo ls /run/docker/logging/
 af9b0d807bd144f3b4b78c43d503065c55b0c02272a7e04c848862bd194dac14
 ```
 
@@ -513,17 +513,17 @@ Every start gets a new FIFO, and every stop removes it:
 ```console runnable
 $ docker run -d --name l5 --log-driver lablog busybox:1.37 sleep 1d
 4624f43a034b3b33ee8de698a0db86d5a05f334083505f0caaa8d9d62f8bc188
-$ ls /run/docker/logging/
+$ sudo ls /run/docker/logging/
 3aa7ece9f77eb497e8302a544e0b0e4223e9a8d4b533fdaf8c90a5c9bf8b552b
 af9b0d807bd144f3b4b78c43d503065c55b0c02272a7e04c848862bd194dac14
 $ docker restart -t 1 l5
 l5
-$ ls /run/docker/logging/
+$ sudo ls /run/docker/logging/
 af9b0d807bd144f3b4b78c43d503065c55b0c02272a7e04c848862bd194dac14
 e2d59c7f8d05d48a6f6e9211e5667dd39afd2a039abd88b53f654d14aebc51fd
 $ docker rm -f -v l5
 l5
-$ ls /run/docker/logging/
+$ sudo ls /run/docker/logging/
 af9b0d807bd144f3b4b78c43d503065c55b0c02272a7e04c848862bd194dac14
 ```
 
@@ -566,7 +566,7 @@ A plugin started with `STALL=20` reads nothing for 20 seconds. `pipesz.py` asks 
 ```console runnable
 $ docker run -d --name s1 --log-driver lablog busybox:1.37 sh -c 'seq 1 500000; echo finished > /tmp/done; sleep 1d'
 2dca6f58b3b76216070385d0d46cf8e7f5119bfdf3e59ecea2ac974df821e82b
-$ python3 pipesz.py /run/docker/logging/$(ls /run/docker/logging/)
+$ sudo python3 pipesz.py /run/docker/logging/$(sudo ls /run/docker/logging/)
 capacity 65536 bytes, waiting 65337 bytes
 $ docker exec s1 cat /tmp/done
 cat: can't open '/tmp/done': No such file or directory
@@ -665,7 +665,7 @@ $ docker run -d --name w1 --log-driver lablog busybox:1.37 sh -c 'echo before; s
 816010a54c14db49f50ddbcfb67fb92fedaee71bb6c45a7e7a9b0ebca3f693b6
 $ docker exec w1 cat /tmp/done
 finished
-$ python3 pipesz.py /run/docker/logging/$(ls /run/docker/logging/)
+$ sudo python3 pipesz.py /run/docker/logging/$(sudo ls /run/docker/logging/)
 capacity 65536 bytes, waiting 65337 bytes
 ```
 
@@ -705,7 +705,7 @@ w1 Up 44 seconds
 `timeout` killed `docker rm` after 20 seconds (exit 143 is 128 + 15, killed by `SIGTERM`), and the container is still up. The driver writes each entry while holding a lock, and the write that is waiting on the full FIFO holds it. To close the driver, the daemon needs the same lock, so `rm`, `stop` and `kill` all wait for a reader that is never coming back. Draining the FIFO by hand releases it:
 
 ```console runnable
-$ timeout 30 cat /run/docker/logging/71bcf1496eeb720dbbe42f13bd64c741094d63a26bcd5f83490d27809add48b5 | wc -c
+$ sudo timeout 30 cat /run/docker/logging/71bcf1496eeb720dbbe42f13bd64c741094d63a26bcd5f83490d27809add48b5 | wc -c
 2888895
 (took 30.0 s)
 $ docker ps -a --format '{{.Names}} {{.Status}}'
@@ -720,7 +720,7 @@ time="2026-09-30T00:03:51.210859710Z" level=warning msg="error closing log drive
 ```
 
 ```console runnable
-$ ls /run/docker/logging/
+$ sudo ls /run/docker/logging/
 71bcf1496eeb720dbbe42f13bd64c741094d63a26bcd5f83490d27809add48b5
 ```
 
@@ -731,14 +731,14 @@ $ ls /run/docker/logging/
 With the dead plugin's socket file still in `/run/docker/plugins`:
 
 ```console runnable
-$ ls /run/docker/plugins/
+$ sudo ls /run/docker/plugins/
 lablog.sock
 $ docker run --rm --log-driver lablog busybox:1.37 echo hi
 docker: Error response from daemon: failed to create task for container: failed to initialize logging driver: error creating logger: Post "http://plugin.moby.localhost/LogDriver.StartLogging": dial unix /run/docker/plugins/lablog.sock: connect: connection refused
 
 Run 'docker run --help' for more information
 (took 30.1 s)
-$ ls /run/docker/logging/ | wc -l
+$ sudo ls /run/docker/logging/ | wc -l
 1
 ```
 
@@ -774,7 +774,7 @@ time="2026-09-30T00:05:22.443389752Z" level=warning msg="error closing log drive
 The daemon retried after a second, as promised, but the retry had an **empty body**. The client writes the request's JSON into a buffer and sends that buffer; the first try read it to the end, and the retry sends the same, now empty, buffer (from the source, `callWithRetry`). The plugin cannot tell which FIFO to close and says so, the daemon logs `error closing log driver`, and the FIFO leaks again:
 
 ```console runnable
-$ ls /run/docker/logging/
+$ sudo ls /run/docker/logging/
 795495dace3409d5b8d295ac53c9df85dc74cc0ebcb002d95456d870222bf5c4
 ```
 
@@ -924,14 +924,14 @@ The socket is in a folder named after the plugin's full ID, next to two FIFOs fo
 ```console runnable
 $ docker plugin inspect -f '{{.Id}}' lab/lablog
 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234
-$ ls -l /run/docker/plugins/
+$ sudo ls -l /run/docker/plugins/
 total 4
-drwx------    2 root     root          4096 Sep 30 00:07 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234
-$ ls -l /run/docker/plugins/$(docker plugin inspect -f '{{.Id}}' lab/lablog)/
+drwx------ 2 root root 4096 Sep 30 00:07 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234
+$ sudo ls -l /run/docker/plugins/$(docker plugin inspect -f '{{.Id}}' lab/lablog)/
 total 0
-prwx------    1 root     root             0 Sep 30 00:07 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234-stderr
-prwx------    1 root     root             0 Sep 30 00:07 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234-stdout
-srwxr-xr-x    1 root     root             0 Sep 30 00:07 lablog.sock
+prwx------ 1 root root 0 Sep 30 00:07 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234-stderr
+prwx------ 1 root root 0 Sep 30 00:07 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234-stdout
+srwxr-xr-x 1 root root 0 Sep 30 00:07 lablog.sock
 ```
 
 The daemon mounts this folder at `/run/docker/plugins` inside the plugin. The docs' note that "The `/run/docker/plugins` directory is mandatory inside of the plugin's filesystem" is not true of this daemon. The `rootfs` exported from `python:3.14-alpine` has no such folder, and a plugin made from it, `lab/nodir`, enables and works:
@@ -945,10 +945,10 @@ $ docker plugin enable lab/nodir
 lab/nodir
 $ docker run --rm --log-driver lab/nodir busybox:1.37 echo no directory needed
 no directory needed
-$ ls -l /var/lib/docker/plugins/$(docker plugin inspect -f '{{.Id}}' lab/nodir)/rootfs/run/docker/
+$ sudo ls -l /var/lib/docker/plugins/$(docker plugin inspect -f '{{.Id}}' lab/nodir)/rootfs/run/docker/
 total 8
-drwx------    2 root     root          4096 Sep 30 00:14 logging
-drwxr-xr-x    2 root     root          4096 Sep 30 00:14 plugins
+drwx------ 2 root root 4096 Sep 30 00:14 logging
+drwxr-xr-x 2 root root 4096 Sep 30 00:14 plugins
 ```
 
 The daemon made both folders in the plugin's copy of the `rootfs`, `plugins` for the socket and `logging` for the FIFOs (next section). `/var/lib/docker/plugins/<ID>` is where the daemon keeps each plugin.
@@ -995,14 +995,14 @@ The driver's name is the plugin's name, `lab/lablog`, with or without `:latest`.
 ```console runnable
 $ docker run -d --name m2 --log-driver lab/lablog busybox:1.37 sh -c 'echo waiting; sleep 1d'
 829459b96fca82a2cc4299feedb077c33db7ea8867fbaf5c6308c449563146fe
-$ ls /run/docker/logging/
-$ ls /var/lib/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/rootfs/run/docker/logging/
+$ sudo ls /run/docker/logging/
+$ sudo ls /var/lib/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/rootfs/run/docker/logging/
 a5171627bfb47331fab3061133477f8ba9dbfe485cc5a55c1473b9302c5c14ba
-$ ls /var/lib/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/rootfs/var/lib/lablog/
+$ sudo ls /var/lib/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/rootfs/var/lib/lablog/
 5e0c6ccefd73435d6f8828a91c89bbad0f92510e424907fb635935f3613e9298.jsonl
 829459b96fca82a2cc4299feedb077c33db7ea8867fbaf5c6308c449563146fe.jsonl
 cd1a08fc17b9e277446732e5d37cabca320fe9d1dc807f08c1aa02c705107cd9.jsonl
-$ ls /var/lib/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/
+$ sudo ls /var/lib/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/
 config.json
 rootfs
 ```
@@ -1045,27 +1045,27 @@ A script that reads a container's logs and then disables the plugin needs a paus
 The docs suggest three ways in. The socket answers `curl` directly, at its path on the host:
 
 ```console runnable
-$ curl -s -X POST --unix-socket /run/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/lablog.sock http://localhost/LogDriver.Capabilities
+$ sudo curl -s -X POST --unix-socket /run/docker/plugins/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234/lablog.sock http://localhost/LogDriver.Capabilities
 {"Cap": {"ReadLogs": true}}
 ```
 
 The plugin's container is a runc container with a state folder of its own, and a containerd task in the `plugins.moby` namespace:
 
 ```console runnable
-$ which runc; runc --root /run/docker/runtime-runc/plugins.moby list
-/usr/local/bin/runc
+$ which runc; sudo runc --root /run/docker/runtime-runc/plugins.moby list
+/usr/bin/runc
 ID                                                                 PID         STATUS      BUNDLE                                                                                                                                      CREATED                          OWNER
 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234   10655       running     /run/docker/containerd/daemon/io.containerd.runtime.v2.task/plugins.moby/14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234   2026-09-30T00:07:41.887899678Z   root
-$ ls /run/docker/runtime-runc/
+$ sudo ls /run/docker/runtime-runc/
 moby
 plugins.moby
-$ ctr -n plugins.moby containers ls
+$ sudo ctr -n plugins.moby containers ls
 CONTAINER                                                           IMAGE    RUNTIME                  
 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234    -        io.containerd.runc.v2    
-$ ctr -n plugins.moby tasks ls
+$ sudo ctr -n plugins.moby tasks ls
 TASK                                                                PID      STATUS    
 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234    10655    RUNNING
-$ ctr -n plugins.moby tasks exec --exec-id dbg 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234 ls /var/lib/lablog
+$ sudo ctr -n plugins.moby tasks exec --exec-id dbg 14e830a8209d8b8b52f364d40a8e5003f37eceb3237e27e1f13ea13fa3504234 ls /var/lib/lablog
 5e0c6ccefd73435d6f8828a91c89bbad0f92510e424907fb635935f3613e9298.jsonl
 829459b96fca82a2cc4299feedb077c33db7ea8867fbaf5c6308c449563146fe.jsonl
 cd1a08fc17b9e277446732e5d37cabca320fe9d1dc807f08c1aa02c705107cd9.jsonl
@@ -1088,7 +1088,7 @@ $ docker plugin enable lab/lablog
 lab/lablog
 $ docker run --name m3 --log-driver lab/lablog busybox:1.37 echo docs caps
 docs caps
-$ ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' m3)/ | grep cached
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' m3)/ | grep cached
 container-cached.log
 ```
 
@@ -1235,7 +1235,7 @@ $ docker run --name a1 --log-driver shipper busybox:1.37 echo through the alias
 through the alias
 $ docker inspect -f '{{json .HostConfig.LogConfig}}' a1
 {"Type":"shipper","Config":{}}
-$ ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' a1)/ | grep cached
+$ sudo ls /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' a1)/ | grep cached
 container-cached.log
 $ docker logs a1
 through the alias
@@ -1402,34 +1402,34 @@ A plugin for real use would also send each line somewhere, batch and retry, and 
 id: legacy-lablog
 title: Ship a container's logs through a plugin
 goal: |
-  `lablog.py` is in `/root/lab/m09/lablog`. Run it as a **legacy logging plugin** named `lablog`:
+  `lablog.py` is in `~/lab/m09/lablog`. Run it as a **legacy logging plugin** named `lablog`:
 
-  - it listens on the socket that gives it that name, and logs to `/root/lab/m09/lablog/plugin.log`
+  - it listens on the socket that gives it that name, and logs to `~/lab/m09/lablog/plugin.log`
   - it keeps running after your command returns
 
   Then run `busybox` as `shipped`, not removed when it exits, with that plugin as its driver and the plugin's option `lab-prefix` set to `web`, running `echo shipped by a plugin`. Check that `docker logs shipped` prints the line.
 setup: |
   @include shared/lablog.sh
 hints:
-  - "The plugin's arguments are the socket and the log file: `python3 lablog.py SOCKET LOGFILE`."
+  - "The plugin's arguments are the socket and the log file: `sudo python3 lablog.py SOCKET LOGFILE`, with `sudo` because `/run/docker/plugins` is root's."
   - "A legacy plugin named `lablog` listens on `/run/docker/plugins/lablog.sock`."
   - "`nohup … > /dev/null 2>&1 &` keeps it running."
 checks:
   - name: The plugin listens on lablog.sock
-    run: test -S /run/docker/plugins/lablog.sock && curl -s -X POST --unix-socket /run/docker/plugins/lablog.sock http://localhost/LogDriver.Capabilities
+    run: sudo test -S /run/docker/plugins/lablog.sock && sudo curl -s -X POST --unix-socket /run/docker/plugins/lablog.sock http://localhost/LogDriver.Capabilities
     expect: '{"Cap": {"ReadLogs": true}}'
   - name: shipped uses lablog with lab-prefix=web
     run: docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "lab-prefix"}}' shipped
     expect: lablog web
   - name: The plugin received the line
-    run: grep -q 'line="shipped by a plugin"' /root/lab/m09/lablog/plugin.log && echo received
+    run: grep -q 'line="shipped by a plugin"' /home/learner/lab/m09/lablog/plugin.log && echo received
     expect: received
   - name: docker logs reads it back
     run: docker logs shipped
     expect: shipped by a plugin
 solution: |
-  cd /root/lab/m09/lablog
-  nohup python3 lablog.py /run/docker/plugins/lablog.sock /root/lab/m09/lablog/plugin.log > /dev/null 2>&1 &
+  cd /home/learner/lab/m09/lablog
+  sudo nohup python3 lablog.py /run/docker/plugins/lablog.sock /home/learner/lab/m09/lablog/plugin.log > /dev/null 2>&1 &
   sleep 1
   docker run --name shipped --log-driver lablog --log-opt lab-prefix=web busybox echo shipped by a plugin
   docker logs shipped
@@ -1439,7 +1439,7 @@ solution: |
 id: managed-lablog
 title: Package lablog as a managed plugin
 prompt: |
-  `/root/lab/m09/managed/rootfs` holds Python's Alpine image with `lablog.py` at `/lablog.py`. Write the `config.json` beside it so that `docker plugin create lab/shipper /root/lab/m09/managed` makes a working logging plugin:
+  `~/lab/m09/managed/rootfs` holds Python's Alpine image with `lablog.py` at `/lablog.py`. Write the `config.json` beside it so that `docker plugin create lab/shipper ~/lab/m09/managed` makes a working logging plugin:
 
   - it runs `python3 /lablog.py /run/docker/plugins/lablog.sock /dev/stdout`
   - it is a logging driver, and its socket is `lablog.sock`
@@ -1447,7 +1447,7 @@ prompt: |
   - it has a variable `CAPS`, default `source`, that `docker plugin set` can change
 
   The checks create, enable and use the plugin.
-file: /root/lab/m09/managed/config.json
+file: /home/learner/lab/m09/managed/config.json
 lang: json
 starter: |
   {
@@ -1463,7 +1463,7 @@ before: |
   @include shared/lablog-rootfs.sh
 checks:
   - name: The plugin is created and enabled
-    run: docker plugin create lab/shipper /root/lab/m09/managed >/dev/null && docker plugin enable lab/shipper >/dev/null && docker plugin inspect -f '{{.Enabled}}' lab/shipper
+    run: docker plugin create lab/shipper /home/learner/lab/m09/managed >/dev/null && docker plugin enable lab/shipper >/dev/null && docker plugin inspect -f '{{.Enabled}}' lab/shipper
     expect: "true"
   - name: It is a logging driver with no network
     run: docker plugin inspect -f '{{json .Config.Interface.Types}} {{.Config.Network.Type}}' lab/shipper

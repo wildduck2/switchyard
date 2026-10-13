@@ -962,8 +962,8 @@ explain: "Follow `Link` until there is none. On `registry:3`, an `n` above `maxe
 id: digest-of
 title: Resolve a tag to a digest
 prompt: |
-  Write `/root/lab/reg/digest-of.sh`, which takes a repository and a tag, and prints the digest the registry at `localhost:5000` has for it, such as `sha256:2e1a…`. It must work for single manifests and for indexes, and must not download the manifest. The checks compare it with `crane digest`.
-file: /root/lab/reg/digest-of.sh
+  Write `~/lab/reg/digest-of.sh`, which takes a repository and a tag, and prints the digest the registry at `localhost:5000` has for it, such as `sha256:2e1a…`. It must work for single manifests and for indexes, and must not download the manifest. The checks compare it with `crane digest`.
+file: /home/learner/lab/reg/digest-of.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -980,16 +980,16 @@ before: |
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
   docker tag alpine:3.22 localhost:5000/team/api:1 && docker push -q localhost:5000/team/api:1 >/dev/null
-  mkdir -p /root/lab/reg/multi && printf 'FROM alpine:3.22\nRUN echo multi > /multi\n' > /root/lab/reg/multi/Dockerfile
-  docker build -q -t localhost:5000/team/multi:1 /root/lab/reg/multi >/dev/null && docker push -q localhost:5000/team/multi:1 >/dev/null
+  mkdir -p /home/learner/lab/reg/multi && printf 'FROM alpine:3.22\nRUN echo multi > /multi\n' > /home/learner/lab/reg/multi/Dockerfile
+  docker build -q -t localhost:5000/team/multi:1 /home/learner/lab/reg/multi >/dev/null && docker push -q localhost:5000/team/multi:1 >/dev/null
 checks:
   - name: The digest of team/api:1, a manifest
-    run: '[ "$(sh /root/lab/reg/digest-of.sh team/api 1)" = "$(crane digest --insecure localhost:5000/team/api:1)" ] && echo same'
+    run: '[ "$(sh /home/learner/lab/reg/digest-of.sh team/api 1)" = "$(crane digest --insecure localhost:5000/team/api:1)" ] && echo same'
     expect: same
   - name: The digest of team/multi:1, an index
-    run: '[ "$(sh /root/lab/reg/digest-of.sh team/multi 1)" = "$(crane digest --insecure localhost:5000/team/multi:1)" ] && echo same'
+    run: '[ "$(sh /home/learner/lab/reg/digest-of.sh team/multi 1)" = "$(crane digest --insecure localhost:5000/team/multi:1)" ] && echo same'
     expect: same
-setup: mkdir -p /root/lab/reg
+setup: mkdir -p /home/learner/lab/reg
 solution: |
   #!/bin/sh
   # usage: digest-of.sh REPOSITORY TAG
@@ -1007,8 +1007,8 @@ solution: |
 id: every-repository
 title: List every repository, two at a time
 prompt: |
-  Write `/root/lab/reg/catalog.sh`, which prints every repository on the registry at `localhost:5000`, one per line. It must ask for pages of two (`n=2`) and follow the `Link` header until a response has none. The check compares its output with one request for up to 1000 names.
-file: /root/lab/reg/catalog.sh
+  Write `~/lab/reg/catalog.sh`, which prints every repository on the registry at `localhost:5000`, one per line. It must ask for pages of two (`n=2`) and follow the `Link` header until a response has none. The check compares its output with one request for up to 1000 names.
+file: /home/learner/lab/reg/catalog.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1027,12 +1027,12 @@ before: |
   for r in a b c d e; do docker tag alpine:3.22 localhost:5000/page/$r:1 && docker push -q localhost:5000/page/$r:1 >/dev/null; done
 checks:
   - name: It prints every repository, in order
-    run: '[ "$(sh /root/lab/reg/catalog.sh)" = "$(curl -s "localhost:5000/v2/_catalog?n=1000" | jq -r ".repositories[]")" ] && echo same'
+    run: '[ "$(sh /home/learner/lab/reg/catalog.sh)" = "$(curl -s "localhost:5000/v2/_catalog?n=1000" | jq -r ".repositories[]")" ] && echo same'
     expect: same
   - name: It printed more than one page
-    run: '[ "$(sh /root/lab/reg/catalog.sh | wc -l)" -gt 2 ] && echo pages'
+    run: '[ "$(sh /home/learner/lab/reg/catalog.sh | wc -l)" -gt 2 ] && echo pages'
     expect: pages
-setup: mkdir -p /root/lab/reg
+setup: mkdir -p /home/learner/lab/reg
 solution: |
   #!/bin/sh
   # usage: catalog.sh
@@ -1048,7 +1048,7 @@ solution: |
 id: hand-push
 title: Push an artifact with curl
 goal: |
-  Push `/root/lab/reg/note.txt` to the registry on port 5000 as **notes/readme:v1**, with curl only. The manifest is an OCI manifest with the artifactType **text/markdown**, the empty config (`application/vnd.oci.empty.v1+json`, the 2 bytes `{}`), and one layer: the file, with the media type **text/markdown** and the annotation `org.opencontainers.image.title` set to **note.txt**.
+  Push `~/lab/reg/note.txt` to the registry on port 5000 as **notes/readme:v1**, with curl only. The manifest is an OCI manifest with the artifactType **text/markdown**, the empty config (`application/vnd.oci.empty.v1+json`, the 2 bytes `{}`), and one layer: the file, with the media type **text/markdown** and the annotation `org.opencontainers.image.title` set to **note.txt**.
 hints:
   - "Each blob: `POST /v2/notes/readme/blobs/uploads/`, then PUT the bytes to the Location with `&digest=sha256:…` and `Content-Type: application/octet-stream`."
   - "`printf '{}'` makes the empty config without a newline."
@@ -1056,8 +1056,8 @@ hints:
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/reg
-  printf 'Deploy with docker compose up -d.\n' > /root/lab/reg/note.txt
+  mkdir -p /home/learner/lab/reg
+  printf 'Deploy with docker compose up -d.\n' > /home/learner/lab/reg/note.txt
 checks:
   - name: notes/readme:v1 is a text/markdown artifact
     run: oras manifest fetch --plain-http localhost:5000/notes/readme:v1 | jq -r '.artifactType, .config.mediaType'
@@ -1065,13 +1065,13 @@ checks:
       text/markdown
       application/vnd.oci.empty.v1+json
   - name: Its layer is note.txt
-    run: '[ "$(oras manifest fetch --plain-http localhost:5000/notes/readme:v1 | jq -r ".layers[0].digest")" = "sha256:$(sha256sum /root/lab/reg/note.txt | cut -d" " -f1)" ] && echo same'
+    run: '[ "$(oras manifest fetch --plain-http localhost:5000/notes/readme:v1 | jq -r ".layers[0].digest")" = "sha256:$(sha256sum /home/learner/lab/reg/note.txt | cut -d" " -f1)" ] && echo same'
     expect: same
   - name: oras pulls it back as note.txt
     run: rm -rf /tmp/.notes && oras pull --plain-http -o /tmp/.notes localhost:5000/notes/readme:v1 >/dev/null && cat /tmp/.notes/note.txt
     expect: Deploy with docker compose up -d.
 solution: |
-  cd /root/lab/reg
+  cd /home/learner/lab/reg
   R=localhost:5000/v2/notes/readme
   upload() {
     loc=$(curl -si -X POST $R/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}')
@@ -1090,32 +1090,32 @@ solution: |
 id: resume-upload
 title: Finish an upload someone started
 goal: |
-  An upload of `/root/lab/reg/blob.bin`, 25 bytes, to the repository **notes/chunks** was started and stopped partway. Its session URL is in `/root/lab/reg/upload.url`. Finish **that** session: find out how many bytes the registry has, send the rest with a `PATCH`, and close it with a `PUT` and the digest of the whole file. Do not start a new upload.
+  An upload of `~/lab/reg/blob.bin`, 25 bytes, to the repository **notes/chunks** was started and stopped partway. Its session URL is in `~/lab/reg/upload.url`. Finish **that** session: find out how many bytes the registry has, send the rest with a `PATCH`, and close it with a `PUT` and the digest of the whole file. Do not start a new upload.
 hints:
-  - "`curl -si \"$(cat /root/lab/reg/upload.url)\"` answers `204` with `Range: 0-<last byte>` and the current Location."
+  - "`curl -si \"$(cat ~/lab/reg/upload.url)\"` answers `204` with `Range: 0-<last byte>` and the current Location."
   - "Send the remaining bytes with `Content-Type: application/octet-stream` and `Content-Range: <first>-24` to that Location; `tail -c` cuts the end of a file."
   - "Close it with `PUT` to the Location from the PATCH, plus `&digest=sha256:` and the file's hash."
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
-  mkdir -p /root/lab/reg && cd /root/lab/reg
+  mkdir -p /home/learner/lab/reg && cd /home/learner/lab/reg
   head -c 25 /dev/urandom > blob.bin
   loc=$(curl -si -X POST localhost:5000/v2/notes/chunks/blobs/uploads/ | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}')
   echo "$loc" > upload.url
   head -c 10 blob.bin | curl -s -o /dev/null -X PATCH -H 'Content-Type: application/octet-stream' -H 'Content-Range: 0-9' --data-binary @- "$loc"
 checks:
   - name: notes/chunks has blob.bin
-    run: curl -s -o /dev/null -w '%{http_code}\n' -I localhost:5000/v2/notes/chunks/blobs/sha256:$(sha256sum /root/lab/reg/blob.bin | cut -d' ' -f1)
+    run: curl -s -o /dev/null -w '%{http_code}\n' -I localhost:5000/v2/notes/chunks/blobs/sha256:$(sha256sum /home/learner/lab/reg/blob.bin | cut -d' ' -f1)
     expect: "200"
   - name: The session in upload.url is closed
-    run: curl -s -o /dev/null -w '%{http_code}\n' "$(cat /root/lab/reg/upload.url)"
+    run: curl -s -o /dev/null -w '%{http_code}\n' "$(cat /home/learner/lab/reg/upload.url)"
     expect: "404"
   - name: It was closed with a PUT, not cancelled
-    run: id=$(sed 's|.*/uploads/||; s|?.*||' /root/lab/reg/upload.url); docker logs registry 2>&1 | grep -qE "http.request.method=PUT http.request.remoteaddr=[^ ]* http.request.uri=\"?/v2/notes/chunks/blobs/uploads/$id" && echo closed
+    run: id=$(sed 's|.*/uploads/||; s|?.*||' /home/learner/lab/reg/upload.url); docker logs registry 2>&1 | grep -qE "http.request.method=PUT http.request.remoteaddr=[^ ]* http.request.uri=\"?/v2/notes/chunks/blobs/uploads/$id" && echo closed
     expect: closed
 solution: |
-  cd /root/lab/reg
+  cd /home/learner/lab/reg
   answer=$(curl -si "$(cat upload.url)" | tr -d '\r')
   loc=$(echo "$answer" | awk 'tolower($1) == "location:" {print $2}')
   have=$(echo "$answer" | awk 'tolower($1) == "range:" {split($2, r, "-"); print r[2] + 1}')

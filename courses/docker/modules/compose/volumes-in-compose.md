@@ -93,7 +93,7 @@ services:
         protocol: tcp
     volumes:
       - type: bind
-        source: /root/lab/m08/vol/html
+        source: /home/learner/lab/m08/vol/html
         target: /usr/share/nginx/html
         read_only: true
         bind: {}
@@ -108,7 +108,7 @@ volumes:
 Four things to read off it:
 
 - **`volumes:` → `redis-data:` → `name: voldemo_redis-data`.** The `<project>_<name>` rule is not a guess you have to make — it is printed. The key stays `redis-data`, which is what services refer to; `name` is what the daemon will call it.
-- **`source: /root/lab/m08/vol/html`.** The relative bind was resolved against the folder holding the Compose file, not the shell's working directory. `docker compose -f /root/lab/m08/vol/compose.yaml up` from anywhere on the machine mounts the same folder.
+- **`source: ~/lab/m08/vol/html`.** The relative bind was resolved against the folder holding the Compose file, not the shell's working directory. `docker compose -f ~/lab/m08/vol/compose.yaml up` from anywhere on the machine mounts the same folder.
 - **`read_only: true`.** This is what `:ro` became. Every short entry has turned into a long one, which is why the two syntaxes below are not two features.
 - **`networks: default: name: voldemo_default`.** Volumes are not special: the same `<project>_` prefix is applied to the network.
 
@@ -156,7 +156,7 @@ The bind mount is not a volume and does not appear in `docker volume ls` at all.
 
 ```console runnable
 $ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}} rw={{.RW}}{{println}}{{end}}' voldemo-web-1
-bind /root/lab/m08/vol/html -> /usr/share/nginx/html rw=false
+bind /home/learner/lab/m08/vol/html -> /usr/share/nginx/html rw=false
 ```
 
 `rw=false` is the `:ro` arriving where it matters.
@@ -186,7 +186,7 @@ One difference from plain `docker run --mount` matters: Compose **creates a miss
 
 ```console runnable
 $ docker compose up -d
-Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /root/lab/m08/notes/nope
+Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /home/learner/lab/m08/notes/nope
 ```
 
 Without it, a typo is silent. Here the file asks for `./confg`, and `up` succeeds:
@@ -459,7 +459,7 @@ pattern: '^docker compose down (-v|--volumes)$'
 id: voldemo
 title: Data that survives down and up
 goal: |
-  In `/root/lab/m08/vol`, create `html/index.html` containing `compose bind mount`, and the `voldemo` Compose file from this lesson. Start it, store the key `course` with the value `docker` in Redis, then run `docker compose down` and `docker compose up -d` again.
+  In `~/lab/m08/vol`, create `html/index.html` containing `compose bind mount`, and the `voldemo` Compose file from this lesson. Start it, store the key `course` with the value `docker` in Redis, then run `docker compose down` and `docker compose up -d` again.
 checks:
   - name: The bind-mounted page is served
     run: curl -s localhost:8111
@@ -469,7 +469,7 @@ checks:
     run: docker exec voldemo-db-1 redis-cli get course
     expect: docker
 solution: |
-  mkdir -p /root/lab/m08/vol/html && cd /root/lab/m08/vol
+  mkdir -p /home/learner/lab/m08/vol/html && cd /home/learner/lab/m08/vol
   echo 'compose bind mount' > html/index.html
   cat > compose.yaml <<'EOF'
   name: voldemo
@@ -493,7 +493,7 @@ solution: |
   docker compose down
   sleep 1
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```task
@@ -502,7 +502,7 @@ title: Remove the project and its data
 goal: |
   Remove the `voldemo` project together with its volumes. The button below starts it if needed.
 setup: |
-  mkdir -p /root/lab/m08/vol/html && cd /root/lab/m08/vol
+  mkdir -p /home/learner/lab/m08/vol/html && cd /home/learner/lab/m08/vol
   [ -f html/index.html ] || echo 'compose bind mount' > html/index.html
   [ -f compose.yaml ] || printf 'name: voldemo\nservices:\n  db:\n    image: redis:alpine\n    volumes:\n      - redis-data:/data\nvolumes:\n  redis-data:\n' > compose.yaml
   docker compose up -d >/dev/null 2>&1
@@ -514,8 +514,8 @@ checks:
     run: docker ps -aq --filter label=com.docker.compose.project=voldemo | wc -l
     expect: "0"
 solution: |
-  cd /root/lab/m08/vol && docker compose down -v
-  cd /root
+  cd /home/learner/lab/m08/vol && docker compose down -v
+  cd ~
 ```
 
 ```exercise
@@ -529,7 +529,7 @@ prompt: |
   - an **8 MB** tmpfs at `/tmp/cache`
 
   The checker creates `config/app.conf` and starts the project.
-file: /root/lab/m08/notes/compose.yaml
+file: /home/learner/lab/m08/notes/compose.yaml
 lang: yaml
 starter: |
   name: notes
@@ -543,11 +543,11 @@ lint:
   - name: Does not create a missing config folder
     match: 'create_host_path: false'
 before: |
-  mkdir -p /root/lab/m08/notes/config && echo 'color=blue' > /root/lab/m08/notes/config/app.conf
-  cd /root/lab/m08/notes && docker compose down -v >/dev/null 2>&1; true
+  mkdir -p /home/learner/lab/m08/notes/config && echo 'color=blue' > /home/learner/lab/m08/notes/config/app.conf
+  cd /home/learner/lab/m08/notes && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: The project starts with the three mounts
-    run: cd /root/lab/m08/notes && docker compose up -d >/dev/null 2>&1; docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}} {{end}}' notes-app-1 | tr ' ' '\n' | grep . | sort | tr '\n' ' '
+    run: cd /home/learner/lab/m08/notes && docker compose up -d >/dev/null 2>&1; docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}} {{end}}' notes-app-1 | tr ' ' '\n' | grep . | sort | tr '\n' ' '
     expect: bind::/etc/notes:false tmpfs::/tmp/cache:true volume:notes_notes-data:/data:true
   - name: The config is readable and the tmpfs is 8 MB
     run: docker exec notes-app-1 sh -c "cat /etc/notes/app.conf; grep ' /tmp/cache ' /proc/mounts | grep -o 'size=[0-9]*k'"

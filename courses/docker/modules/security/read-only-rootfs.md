@@ -188,7 +188,7 @@ tmpfs /tmp tmpfs rw,nosuid,nodev,noexec,relatime 0 0
 ### docker cp, docker diff and the workdir
 
 ```console runnable
-$ docker cp /root/lab/ro/f.txt ro1:/etc/; echo "exit $?"
+$ docker cp /home/learner/lab/ro/f.txt ro1:/etc/; echo "exit $?"
 Error response from daemon: container rootfs is marked read-only
 exit 1
 ```
@@ -196,7 +196,7 @@ exit 1
 `docker cp` refuses to write into the root filesystem: `container rootfs is marked read-only`, with exit status 1.
 
 ```console runnable
-$ docker cp /root/lab/ro/f.txt ro1:/dev/shm/; echo "exit $?"
+$ docker cp /home/learner/lab/ro/f.txt ro1:/dev/shm/; echo "exit $?"
 Error response from daemon: container rootfs is marked read-only
 exit 1
 ```
@@ -228,14 +228,14 @@ func checkWritablePath(ctr *container.Container, absPath string) error {
 A path inside one of the container's own mounts (`MountPoints`: volumes, bind mounts) follows that mount's `RW`. Everything else, `/dev/shm` included, is "the rootfs", which is read-only.
 
 ```console runnable
-$ docker run -d --name ro3 --read-only -v rodata:/data alpine:3.22 sleep 1d >/dev/null; docker cp /root/lab/ro/f.txt ro3:/data/ && docker exec ro3 cat /data/f.txt
+$ docker run -d --name ro3 --read-only -v rodata:/data alpine:3.22 sleep 1d >/dev/null; docker cp /home/learner/lab/ro/f.txt ro3:/data/ && docker exec ro3 cat /data/f.txt
 hello
 ```
 
 Into a volume at `/data`, `docker cp` works.
 
 ```console runnable
-$ docker cp ro1:/etc/alpine-release /root/lab/ro/ && cat /root/lab/ro/alpine-release
+$ docker cp ro1:/etc/alpine-release /home/learner/lab/ro/ && cat /home/learner/lab/ro/alpine-release
 3.22.6
 ```
 
@@ -272,7 +272,7 @@ touch: /data/ok2: Read-only file system
 A named volume keeps its own mode in a read-only container: writable. Add `:ro` to make it read-only too.
 
 ```console runnable
-$ cat /root/lab/ro/vimg/Dockerfile; docker run -d --name rv --read-only ro-vol sleep 1d >/dev/null; docker exec rv sh -c 'touch /data/ok && echo /data writable'; docker inspect -f '{{range .Mounts}}{{.Type}} {{.Destination}} RW={{.RW}}{{end}}' rv
+$ cat /home/learner/lab/ro/vimg/Dockerfile; docker run -d --name rv --read-only ro-vol sleep 1d >/dev/null; docker exec rv sh -c 'touch /data/ok && echo /data writable'; docker inspect -f '{{range .Mounts}}{{.Type}} {{.Destination}} RW={{.RW}}{{end}}' rv
 FROM alpine:3.22
 VOLUME /data
 /data writable
@@ -413,7 +413,7 @@ The entrypoint's notice, harmless, and the site's own files can't be changed: de
 ## In Compose
 
 ```console runnable
-$ cd /root/lab/ro/cmp && cat compose.yaml && docker compose -p roc up -d 2>&1 | tail -1; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' localhost:8133/
+$ cd /home/learner/lab/ro/cmp && cat compose.yaml && docker compose -p roc up -d 2>&1 | tail -1; sleep 2; curl -s -o /dev/null -w '%{http_code}\n' localhost:8133/
 services:
   web:
     image: nginx:alpine
@@ -441,7 +441,7 @@ tmpfs                     1.0M      4.0K   1020.0K   0% /run
 The container records the same `ReadonlyRootfs` and `Tmpfs` map as `docker run` would, and `/run` is 1 MB.
 
 ```console runnable
-$ cd /root/lab/ro/cmp && docker compose -p roc down 2>&1 | tail -1
+$ cd /home/learner/lab/ro/cmp && docker compose -p roc down 2>&1 | tail -1
  Network roc_default Removed
 ```
 
@@ -595,15 +595,15 @@ prompt: |
   - `app`: `busybox`, read-only root filesystem, running `sh -c 'date > /data/started; sleep 1d'`, with a named volume `app-data` at `/data`
 
   The checker starts the project and tries to write where it shouldn't.
-file: /root/lab/m10/hardened/compose.yaml
+file: /home/learner/lab/m10/hardened/compose.yaml
 lang: yaml
 starter: |
   name: hardened
   services:
-before: cd /root/lab/m10/hardened 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
+before: cd /home/learner/lab/m10/hardened 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: Both services start with read-only root filesystems
-    run: cd /root/lab/m10/hardened && docker compose up -d >/dev/null 2>&1; sleep 2; docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.State.Status}}' hardened-web-1 hardened-app-1
+    run: cd /home/learner/lab/m10/hardened && docker compose up -d >/dev/null 2>&1; sleep 2; docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.State.Status}}' hardened-web-1 hardened-app-1
     expect: |-
       true running
       true running

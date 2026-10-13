@@ -151,22 +151,14 @@ To see what was left behind, build the first stage on its own. `--target` needs 
 
 ```console runnable
 $ diff Dockerfile Dockerfile.named
---- Dockerfile
-+++ Dockerfile.named
-@@ -1,5 +1,5 @@
- # syntax=docker/dockerfile:1
--FROM golang:1.25-alpine
-+FROM golang:1.25-alpine AS build
- WORKDIR /src
- COPY <<EOT ./main.go
- package main
-@@ -13,5 +13,5 @@
- RUN go build -o /bin/hello ./main.go
- 
- FROM scratch
--COPY --from=0 /bin/hello /bin/hello
-+COPY --from=build /bin/hello /bin/hello
- CMD ["/bin/hello"]
+2c2
+< FROM golang:1.25-alpine
+---
+> FROM golang:1.25-alpine AS build
+16c16
+< COPY --from=0 /bin/hello /bin/hello
+---
+> COPY --from=build /bin/hello /bin/hello
 $ docker build -q -f Dockerfile.named --target build -t hello:build . >/dev/null; docker run --rm hello:build go version
 go version go1.25.14 linux/arm64
 $ docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' hello
@@ -1075,7 +1067,7 @@ $ docker build --target export -o out . 2>&1 | tail -4
 #12 DONE 0.0s
 $ ls -l out; ./out/hello
 total 2240
--rwxr-xr-x    1 root     root       2291871 Sep 29 20:00 hello
+-rwxr-xr-x 1 learner learner 2291871 Oct 13 08:59 hello
 hello, world
 $ docker build --target export -o type=tar,dest=hello.tar . >/dev/null 2>&1; tar -tvf hello.tar
 -rwxr-xr-x 0/0   2291871 2026-09-29 20:00:55 hello
@@ -1342,7 +1334,7 @@ explain: "`--from` does not expand variables (\"variable expansion is not suppor
 id: node-site
 title: Build with node, serve with nginx
 goal: |
-  In `/root/lab/m05/site`, write a two-stage Dockerfile:
+  In `~/lab/m05/site`, write a two-stage Dockerfile:
 
   1. a stage named `build` from `node:22-alpine` that writes `/out/index.html` containing `<h1>built by node ` followed by node's version and `</h1>`, using `node -e` (create `/out` first)
   2. a final stage from `nginx:alpine` that copies that file to `/usr/share/nginx/html/`
@@ -1360,7 +1352,7 @@ checks:
     run: docker run --rm site:1.0 sh -c 'command -v node || echo no-node'
     expect: no-node
 solution: |
-  mkdir -p /root/lab/m05/site && cd /root/lab/m05/site
+  mkdir -p /home/learner/lab/m05/site && cd /home/learner/lab/m05/site
   cat > Dockerfile <<'EOF'
   FROM node:22-alpine AS build
   RUN mkdir /out && node -e "require('fs').writeFileSync('/out/index.html', '<h1>built by node ' + process.version + '</h1>\n')"
@@ -1369,14 +1361,14 @@ solution: |
   EOF
   docker build -t site:1.0 .
   docker run -d --name site -p 8085:80 site:1.0
-  cd /root
+  cd ~
 ```
 
 ```task
 id: tiny
 title: An image from scratch
 goal: |
-  In `/root/lab/m05/tiny`, build `tiny:1.0` from `scratch`, containing only the static `busybox` binary copied from the `busybox:musl` image to `/busybox`, with the entrypoint `/busybox echo from scratch`. It must be smaller than 5 MB.
+  In `~/lab/m05/tiny`, build `tiny:1.0` from `scratch`, containing only the static `busybox` binary copied from the `busybox:musl` image to `/busybox`, with the entrypoint `/busybox echo from scratch`. It must be smaller than 5 MB.
 hints:
   - "`COPY --from=busybox:musl /bin/busybox /busybox`"
 checks:
@@ -1390,38 +1382,38 @@ checks:
     run: docker image inspect -f '{{len .RootFS.Layers}}' tiny:1.0
     expect: "1"
 solution: |
-  mkdir -p /root/lab/m05/tiny && cd /root/lab/m05/tiny
+  mkdir -p /home/learner/lab/m05/tiny && cd /home/learner/lab/m05/tiny
   printf 'FROM scratch\nCOPY --from=busybox:musl /bin/busybox /busybox\nENTRYPOINT ["/busybox", "echo", "from scratch"]\n' > Dockerfile
   docker build -t tiny:1.0 .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: export-report
 title: Export a stage's files instead of an image
 goal: |
-  In `/root/lab/m05/report`, write a Dockerfile with two stages:
+  In `~/lab/m05/report`, write a Dockerfile with two stages:
 
   1. `build`, from `alpine:3.22`, that writes `/out/report.txt` containing `alpine ` followed by the content of `/etc/alpine-release` (for example `alpine 3.22.2`)
   2. `export`, from `scratch`, that contains only `report.txt`, at its root
 
-  Then build the `export` stage so that its files land in `/root/lab/m05/report/out`, with no image created.
+  Then build the `export` stage so that its files land in `~/lab/m05/report/out`, with no image created.
 hints:
   - "`RUN mkdir /out && echo \"alpine $(cat /etc/alpine-release)\" > /out/report.txt`"
   - "`FROM scratch AS export` and `COPY --from=build /out/report.txt /`"
   - "`docker build --target export -o out .`"
 checks:
   - name: out/report.txt names the Alpine release
-    run: cat /root/lab/m05/report/out/report.txt
+    run: cat /home/learner/lab/m05/report/out/report.txt
     match: '^alpine 3\.22\.\d+$'
   - name: out holds only report.txt
-    run: ls -A /root/lab/m05/report/out
+    run: ls -A /home/learner/lab/m05/report/out
     expect: report.txt
   - name: The Dockerfile has the stages build and export
-    run: docker build --call targets,format=json /root/lab/m05/report 2>/dev/null | jq -r '.targets[].name' | grep -cxE 'build|export'
+    run: docker build --call targets,format=json /home/learner/lab/m05/report 2>/dev/null | jq -r '.targets[].name' | grep -cxE 'build|export'
     expect: "2"
 solution: |
-  mkdir -p /root/lab/m05/report && cd /root/lab/m05/report
+  mkdir -p /home/learner/lab/m05/report && cd /home/learner/lab/m05/report
   cat > Dockerfile <<'EOF'
   FROM alpine:3.22 AS build
   RUN mkdir /out && echo "alpine $(cat /etc/alpine-release)" > /out/report.txt
@@ -1430,20 +1422,20 @@ solution: |
   COPY --from=build /out/report.txt /
   EOF
   docker build --target export -o out .
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: test-stage
 title: A test stage that always runs
 prompt: |
-  `/root/lab/m05/tested` contains `app.sh` and `test.sh`. Write a multi-stage Dockerfile based on `alpine:3.22` with:
+  `~/lab/m05/tested` contains `app.sh` and `test.sh`. Write a multi-stage Dockerfile based on `alpine:3.22` with:
 
   - a stage `test` that copies both scripts and runs `sh test.sh`, which fails if `app.sh` is broken
   - a final stage that contains **only** `app.sh` in `/app`, runs it by default, and **depends on the test stage**, so a plain `docker build .` cannot skip the tests
 
   The checker builds it once as it is, then breaks `app.sh` and expects the build to fail.
-file: /root/lab/m05/tested/Dockerfile
+file: /home/learner/lab/m05/tested/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22 AS test
@@ -1453,18 +1445,18 @@ lint:
   - name: The final stage copies from the test stage
     match: 'COPY --from=test'
 before: |
-  mkdir -p /root/lab/m05/tested && cd /root/lab/m05/tested
+  mkdir -p /home/learner/lab/m05/tested && cd /home/learner/lab/m05/tested
   printf 'echo "app ok"\n' > app.sh
   printf 'out=$(sh app.sh) && [ "$out" = "app ok" ] && echo pass > /tests-passed\n' > test.sh
 checks:
   - name: A plain build succeeds and runs the app
-    run: cd /root/lab/m05/tested && docker build -q -t tested:ok . >/dev/null && docker run --rm tested:ok
+    run: cd /home/learner/lab/m05/tested && docker build -q -t tested:ok . >/dev/null && docker run --rm tested:ok
     expect: app ok
   - name: The final image does not contain test.sh
     run: docker run --rm tested:ok sh -c 'find / -name test.sh -not -path "/proc/*" 2>/dev/null | wc -l'
     expect: "0"
   - name: Breaking app.sh makes a plain build fail
-    run: cd /root/lab/m05/tested && cp app.sh app.sh.bak && printf 'echo "broken"\n' > app.sh && if docker build -q -t tested:broken . >/dev/null 2>&1; then r=built-anyway; else r=failed; fi; mv app.sh.bak app.sh; echo $r
+    run: cd /home/learner/lab/m05/tested && cp app.sh app.sh.bak && printf 'echo "broken"\n' > app.sh && if docker build -q -t tested:broken . >/dev/null 2>&1; then r=built-anyway; else r=failed; fi; mv app.sh.bak app.sh; echo $r
     expect: failed
 solution: |
   FROM alpine:3.22 AS test

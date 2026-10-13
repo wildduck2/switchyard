@@ -524,7 +524,7 @@ The service got `10.77.0.128`, and the containers after it `.129`, `.130`, `.131
 id: netdemo
 title: A three-tier project
 goal: |
-  In `/root/lab/m08/net`, write the `netdemo` Compose file from this lesson: `proxy` (nginx) on `front`, `api` (httpd) on `front` and `back`, `cache` (redis) on `back`, with `back` internal. Start it in the background.
+  In `~/lab/m08/net`, write the `netdemo` Compose file from this lesson: `proxy` (nginx) on `front`, `api` (httpd) on `front` and `back`, `cache` (redis) on `back`, with `back` internal. Start it in the background.
 checks:
   - name: back is internal
     run: docker network inspect -f '{{.Internal}}' netdemo_back
@@ -539,7 +539,7 @@ checks:
       proxy-blocked
       api-reached
 solution: |
-  mkdir -p /root/lab/m08/net && cd /root/lab/m08/net
+  mkdir -p /home/learner/lab/m08/net && cd /home/learner/lab/m08/net
   cat > compose.yaml <<'EOF'
   name: netdemo
   services:
@@ -558,7 +558,7 @@ solution: |
       internal: true
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -573,7 +573,7 @@ prompt: |
   - `back` is internal
 
   The checker starts the project and tests who reaches whom.
-file: /root/lab/m08/netlab/compose.yaml
+file: /home/learner/lab/m08/netlab/compose.yaml
 lang: yaml
 starter: |
   name: netlab
@@ -583,7 +583,7 @@ lint:
     match: 'aliases:'
 checks:
   - name: The project starts
-    run: cd /root/lab/m08/netlab && docker compose up -d >/dev/null 2>&1; docker compose ps --format '{{.Service}}' | sort | tr '\n' ' '
+    run: cd /home/learner/lab/m08/netlab && docker compose up -d >/dev/null 2>&1; docker compose ps --format '{{.Service}}' | sort | tr '\n' ' '
     expect: api db proxy
   - name: proxy reaches the API as backend
     run: sleep 2; docker exec netlab-proxy-1 wget -qO- -T 3 http://backend

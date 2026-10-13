@@ -165,7 +165,7 @@ Both settings in this lesson are edits to `daemon.json`, and a daemon that fails
 ```
 
 ```console runnable
-$ dockerd --validate --config-file /root/cfgtest/daemon.json
+$ dockerd --validate --config-file /home/learner/cfgtest/daemon.json
 configuration OK
 ```
 
@@ -178,8 +178,8 @@ It checks types, not just whether the JSON parses. Here the same setting is give
 ```
 
 ```console runnable
-$ dockerd --validate --config-file /root/cfgtest/bad.json
-unable to configure the Docker daemon with file /root/cfgtest/bad.json: invalid JSON: json: cannot unmarshal string into Go struct field Config.CommonConfig.ServiceOptions.registry-mirrors of type []string
+$ dockerd --validate --config-file /home/learner/cfgtest/bad.json
+unable to configure the Docker daemon with file /home/learner/cfgtest/bad.json: invalid JSON: json: cannot unmarshal string into Go struct field Config.CommonConfig.ServiceOptions.registry-mirrors of type []string
 ```
 
 `of type []string` is the whole answer: the field wants a list. That is more than a failed daemon start will tell you, and it costs nothing to ask before replacing the real file.
@@ -273,16 +273,16 @@ goal: |
   A registry runs on the node at **node1:5000**, over plain HTTP. Push the image `node1:5000/tools/alpine:1`, which is already tagged. Do it without restarting dockerd, and keep the node's Docker Hub mirror.
 hints:
   - "The push fails with `http: server gave HTTP response to HTTPS client`: the daemon needs to accept HTTP for that registry."
-  - "`insecure-registries` in daemon.json, applied with `sandbox-dockerd reload`."
+  - "`insecure-registries` in daemon.json, applied with `sudo sandbox-dockerd reload`."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/eng
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/eng
   docker rm -f registry >/dev/null 2>&1
   docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker pull -q alpine >/dev/null
   docker tag alpine node1:5000/tools/alpine:1
-  cat /var/run/docker.pid > /root/lab/eng/.dockerd.pid
+  cat /var/run/docker.pid > /home/learner/lab/eng/.dockerd.pid
 checks:
   - name: The daemon treats node1:5000 as insecure and keeps the mirror
     run: docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -r '.["node1:5000"].Secure, .["docker.io"].Mirrors[0]'
@@ -293,11 +293,11 @@ checks:
     run: curl -s --max-time 3 node1:5000/v2/tools/alpine/tags/list
     expect: '{"name":"tools/alpine","tags":["1"]}'
   - name: dockerd was not restarted
-    run: '[ "$(cat /var/run/docker.pid)" = "$(cat /root/lab/eng/.dockerd.pid)" ] && echo same process'
+    run: '[ "$(cat /var/run/docker.pid)" = "$(cat /home/learner/lab/eng/.dockerd.pid)" ] && echo same process'
     expect: same process
 solution: |
-  jq '. + {"insecure-registries": ["node1:5000"]}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd reload
+  jq '. + {"insecure-registries": ["node1:5000"]}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd reload
   docker push node1:5000/tools/alpine:1
 ```
 
@@ -313,13 +313,13 @@ goal: |
   There is no real proxy in the sandbox; only the settings are checked.
 hints:
   - "The daemon: `proxies` with `http-proxy`, `https-proxy` and `no-proxy` in daemon.json, then a restart."
-  - "Containers: `proxies.default` with `httpProxy`, `httpsProxy` and `noProxy` in `/root/.docker/config.json`."
+  - "Containers: `proxies.default` with `httpProxy`, `httpsProxy` and `noProxy` in `~/.docker/config.json`."
   - "Write no-proxy as `localhost,127.0.0.0/8,mirror` in both places."
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  mkdir -p /root/lab/eng
-  rm -f /root/.docker/config.json
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  mkdir -p /home/learner/lab/eng
+  rm -f /home/learner/.docker/config.json
 checks:
   - name: The daemon uses the proxy, except for the mirror
     run: docker info -f '{{.HTTPProxy}} {{.HTTPSProxy}} {{.NoProxy}}'
@@ -328,10 +328,10 @@ checks:
     run: docker run --rm alpine sh -c 'echo "$HTTP_PROXY $HTTPS_PROXY $NO_PROXY"'
     expect: http://proxy.lab:3128 http://proxy.lab:3128 localhost,127.0.0.0/8,mirror
 solution: |
-  jq '. + {"proxies": {"http-proxy": "http://proxy.lab:3128", "https-proxy": "http://proxy.lab:3128", "no-proxy": "localhost,127.0.0.0/8,mirror"}}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd restart
-  mkdir -p /root/.docker
-  echo '{"proxies": {"default": {"httpProxy": "http://proxy.lab:3128", "httpsProxy": "http://proxy.lab:3128", "noProxy": "localhost,127.0.0.0/8,mirror"}}}' > /root/.docker/config.json
+  jq '. + {"proxies": {"http-proxy": "http://proxy.lab:3128", "https-proxy": "http://proxy.lab:3128", "no-proxy": "localhost,127.0.0.0/8,mirror"}}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
+  mkdir -p /home/learner/.docker
+  echo '{"proxies": {"default": {"httpProxy": "http://proxy.lab:3128", "httpsProxy": "http://proxy.lab:3128", "noProxy": "localhost,127.0.0.0/8,mirror"}}}' > /home/learner/.docker/config.json
 ```
 
 ```mistakes Common mistakes

@@ -50,7 +50,7 @@ services:
         GIT_COMMIT: cdc3b19
 ```
 
-Every capture below ran in a folder under `/root/lab/cb`, so the project name is the folder's name, with Docker CLI 29.8.1, Compose v5.5.1 and Buildx v0.37.1. The builder is the default one: the `docker` driver, BuildKit v0.33.0 inside the Engine, with the containerd image store. A registry for the captures that push and pull runs at `localhost:5000`.
+Every capture below ran in a folder under `~/lab/cb`, so the project name is the folder's name, with Docker CLI 29.8.1, Compose v5.5.1 and Buildx v0.37.1. The builder is the default one: the `docker` driver, BuildKit v0.33.0 inside the Engine, with the containerd image store. A registry for the captures that push and pull runs at `localhost:5000`.
 
 Lines that start with a space, such as ` Image shop-web Building `, are Compose's progress events. Lines that start with `#` and a number come from BuildKit, one number per step.
 
@@ -91,8 +91,8 @@ $ docker compose build --print
   },
   "target": {
     "backend": {
-      "context": "/root/lab/cb/shop/backend",
-      "dockerfile": "/root/lab/cb/shop/backend.Dockerfile",
+      "context": "/home/learner/lab/cb/shop/backend",
+      "dockerfile": "/home/learner/lab/cb/shop/backend.Dockerfile",
       "labels": {
         "com.docker.compose.project": "shop",
         "com.docker.compose.service": "backend",
@@ -106,7 +106,7 @@ $ docker compose build --print
       ]
     },
     "tool_cli": {
-      "context": "/root/lab/cb/shop",
+      "context": "/home/learner/lab/cb/shop",
       "dockerfile-inline": "FROM busybox:1.37\nRUN echo tool \u003e /id\n",
       "labels": {
         "com.docker.compose.project": "shop",
@@ -121,8 +121,8 @@ $ docker compose build --print
       ]
     },
     "web": {
-      "context": "/root/lab/cb/shop/web",
-      "dockerfile": "/root/lab/cb/shop/web/Dockerfile",
+      "context": "/home/learner/lab/cb/shop/web",
+      "dockerfile": "/home/learner/lab/cb/shop/web/Dockerfile",
       "labels": {
         "com.docker.compose.project": "shop",
         "com.docker.compose.service": "web",
@@ -143,7 +143,7 @@ time="2026-09-30T04:37:42Z" level=warning msg="No services to build"
 - `group.default.targets`: the targets Bake builds when it is given no names. Compose puts every service it is about to build here.
 - `target`: one entry per service with a `build` section. The name is the service's name with every `.` turned into `_`, because Bake target names cannot contain dots: `tool.cli` becomes `tool_cli`. If two services end up with the same name, Compose adds `_` to the second.
 - `context`: always an absolute path. `web`'s `./web` and `backend`'s `backend` are resolved from the project folder, and `tool.cli`, which sets no context, gets the project folder itself: a missing `context` means `.`.
-- `dockerfile`: resolved from the context, not from the project folder. `backend`'s `../backend.Dockerfile` goes up from `/root/lab/cb/shop/backend` to `/root/lab/cb/shop/backend.Dockerfile`. `web` sets no `dockerfile`, so Compose fills in `Dockerfile`, and it is resolved the same way.
+- `dockerfile`: resolved from the context, not from the project folder. `backend`'s `../backend.Dockerfile` goes up from `~/lab/cb/shop/backend` to `~/lab/cb/shop/backend.Dockerfile`. `web` sets no `dockerfile`, so Compose fills in `Dockerfile`, and it is resolved the same way.
 - `dockerfile-inline`: the text of `dockerfile_inline`. `\u003e` is the `>` of `> /id`: Go's JSON encoder writes `<`, `>` and `&` as `\u003c`, `\u003e` and `\u0026`, and any JSON reader, such as `jq -r`, turns them back.
 - `labels`: three labels Compose adds to every image it builds, naming the project, the service and the Compose version.
 - `tags`: the image name. `backend` sets `image`, so its tag is `example/database`. The others have no `image`, and Compose names their images `<project>-<service>`: `shop-web` and `shop-tool.cli`. The dot is fine in an image name.
@@ -210,7 +210,7 @@ $ docker image inspect -f '{{json .Config.Labels}}' shop-web
 The whole Bake command line shows up in an error message later in this lesson. It is:
 
 ```text
-/usr/local/libexec/docker/cli-plugins/docker-buildx bake --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-….json --allow fs.read=<each local context> --progress=quiet
+/usr/libexec/docker/cli-plugins/docker-buildx bake --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-….json --allow fs.read=<each local context> --progress=quiet
 ```
 
 - `--file -`: the Bake file comes from standard input.
@@ -256,15 +256,15 @@ The classic builder gets its own section at the end.
 Two settings in the docs no longer do anything. The "Build dependent images" page says to "run Compose with the `COMPOSE_BAKE=true` variable set in your environment", or to set `"build": "bake"` under `plugins.compose` in `~/.docker/config.json`. Compose v5.5.1 reads neither: `COMPOSE_BAKE` appears nowhere in its code, and its build code reads no `plugins` setting. With both set against Bake, it still loads a Bake definition:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/dcfg docker compose --progress plain build 2>&1 | sed -n 1,2p
+$ DOCKER_CONFIG=/home/learner/dcfg docker compose --progress plain build 2>&1 | sed -n 1,2p
  Image args-app Building 
 #1 [internal] load local bake definitions
-$ DOCKER_CONFIG=/root/dcfg COMPOSE_BAKE=false docker compose --progress plain build 2>&1 | sed -n 1,2p
+$ DOCKER_CONFIG=/home/learner/dcfg COMPOSE_BAKE=false docker compose --progress plain build 2>&1 | sed -n 1,2p
  Image args-app Building 
 #1 [internal] load local bake definitions
 ```
 
-Here `/root/dcfg/config.json` held `{"plugins": {"compose": {"build": "classic"}}}`, and `DOCKER_CONFIG` points the CLI at that folder.
+Here `~/dcfg/config.json` held `{"plugins": {"compose": {"build": "classic"}}}`, and `DOCKER_CONFIG` points the CLI at that folder.
 
 ```diagram compose-build-bake
 Compose writes one Bake target per service with a build section, runs docker buildx bake with the file on standard input, and reads the image digests back from the metadata file. The classic builder is used only when BuildKit is off or buildx is missing.
@@ -301,7 +301,7 @@ $ docker compose build; echo "exit $?"
 #1 [internal] load local bake definitions
 #1 reading from stdin 472B done
 #1 DONE 0.0s
-unable to prepare context: path "/root/lab/cb/abs/nothere" not found
+unable to prepare context: path "/home/learner/lab/cb/abs/nothere" not found
 
 exit 1
 ```
@@ -310,7 +310,7 @@ That project had `build: ./nothere`.
 
 ### Absolute paths and `~`
 
-The docs say twice that an absolute path makes Compose warn. For the context: "Compose warns you about the absolute path used to define the build context as those prevent the Compose file from being portable." Compose v5.5.1 does not. `config` and `build` ran without a word on `build: /root/lab/cb/abs/ctx`:
+The docs say twice that an absolute path makes Compose warn. For the context: "Compose warns you about the absolute path used to define the build context as those prevent the Compose file from being portable." Compose v5.5.1 does not. `config` and `build` ran without a word on `build: ~/lab/cb/abs/ctx`:
 
 ```console runnable
 $ docker compose config
@@ -318,7 +318,7 @@ name: abs
 services:
   a:
     build:
-      context: /root/lab/cb/abs/ctx
+      context: /home/learner/lab/cb/abs/ctx
       dockerfile: Dockerfile
     networks:
       default: null
@@ -339,7 +339,7 @@ services:
   custom:
     build: ~/custom
 $ docker compose config --format json | jq -c .services.custom.build
-{"context":"/root/custom","dockerfile":"Dockerfile"}
+{"context":"/home/learner/custom","dockerfile":"Dockerfile"}
 $ docker compose build 2>&1 | grep -i -E "warn|Image"; echo "exit ${PIPESTATUS[0]}"
  Image proj-custom Building 
 #8 exporting to image
@@ -359,7 +359,7 @@ Bake guards what it reads from your disk: it reads files under the folder it run
 $ cat compose.yaml
 services:
   app:
-    build: /root/lab/cb/files
+    build: /home/learner/lab/cb/files
 $ docker compose build -q; echo "exit $?"
  Image proj-app Building 
  Image proj-app Built 
@@ -389,22 +389,22 @@ services:
   app:
     build:
       context: ./app
-      dockerfile: /root/lab/cb/files/abs.Dockerfile
+      dockerfile: /home/learner/lab/cb/files/abs.Dockerfile
 $ docker compose build -q; echo "exit $?"
  Image proj-app Building 
 Your build is requesting privileges for following possibly insecure capabilities:
  - Read access to path ../files/abs.Dockerfile
 Pass "--allow=fs.read=../files/abs.Dockerfile" to grant requested privileges.
 Your full command with requested privileges:
-/usr/local/libexec/docker/cli-plugins/docker-buildx bake --allow=fs.read=../files/abs.Dockerfile --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-f9c3b007-a83b-4b1b-8ac6-a3edde08163e.json --allow fs.read=/root/lab/cb/proj/app --progress=quiet
+/usr/libexec/docker/cli-plugins/docker-buildx bake --allow=fs.read=../files/abs.Dockerfile --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-f9c3b007-a83b-4b1b-8ac6-a3edde08163e.json --allow fs.read=/home/learner/lab/cb/proj/app --progress=quiet
 To disable filesystem entitlements checks, you can set BUILDX_BAKE_ENTITLEMENTS_FS=0 .
 additional privileges requested
 exit 1
 ```
 
-- `Read access to path ../files/abs.Dockerfile`: the path relative to the project folder, `/root/lab/cb/proj`.
+- `Read access to path ../files/abs.Dockerfile`: the path relative to the project folder, `~/lab/cb/proj`.
 - `Your full command with requested privileges`: the command Compose ran, with the missing `--allow` added. You cannot add it yourself, because `docker compose build` has no flag that passes options to Bake.
-- `--allow fs.read=/root/lab/cb/proj/app`: the one permission Compose did add, for the context.
+- `--allow fs.read=/home/learner/lab/cb/proj/app`: the one permission Compose did add, for the context.
 - `BUILDX_BAKE_ENTITLEMENTS_FS=0`: turns the check off. Compose runs Bake with its own environment, so the variable reaches it:
 
 ```console runnable
@@ -421,7 +421,7 @@ The same check stops a build secret whose file is outside the project folder; th
 `context` can be the address of a git repository. The builder clones it; nothing is cloned on your side. To try it without a hosting service, the lab machine serves a repository with `git daemon`, git's read-only server on port 9418, as in the global options lesson (`apk add git-daemon` installs it on Alpine):
 
 ```text
-git daemon --base-path=/root/lab/cb/git --export-all --reuseaddr --listen=127.0.0.1 --detach --pid-file=/root/lab/cb/gd.pid
+git daemon --base-path=/home/learner/lab/cb/git --export-all --reuseaddr --listen=127.0.0.1 --detach --pid-file=/home/learner/lab/cb/gd.pid
 ```
 
 The repository `tools` has two commits on `main`, and the tag `v1` on the first. Its folder `sub` holds a Dockerfile and `tool.txt`, which says `from git main` in the first commit and `from git main, second commit` in the second. The Dockerfile:
@@ -694,7 +694,7 @@ func resolveAndMergeBuildArgs(proxyConfig map[string]*string, project *types.Pro
 - `Resolve(envResolver(project.Environment))`: fills in the arguments listed without a value, from the shell and `.env`.
 - The proxy loop: adds each proxy variable only if no argument of that name exists yet.
 
-The proxy comes from `proxies` in the CLI's `config.json`. Here `DOCKER_CONFIG=/root/dcfg` points the CLI at a folder whose `config.json` is:
+The proxy comes from `proxies` in the CLI's `config.json`. Here `DOCKER_CONFIG=/home/learner/dcfg` points the CLI at a folder whose `config.json` is:
 
 ```json
 {"proxies": {"default": {"httpProxy": "http://proxy.example.com:3128", "noProxy": "localhost"}}}
@@ -704,7 +704,7 @@ The proxy comes from `proxies` in the CLI's `config.json`. Here `DOCKER_CONFIG=/
 $ docker compose build --print | jq -c .target.app.args
 time="2026-09-30T04:38:16Z" level=warning msg="No services to build"
 {"FROM_ENV":"from-dotenv","GIT_COMMIT":"cdc3b19","LITERAL":"$${HOME}"}
-$ DOCKER_CONFIG=/root/dcfg docker compose build --print | jq -c .target.app.args
+$ DOCKER_CONFIG=/home/learner/dcfg docker compose build --print | jq -c .target.app.args
 time="2026-09-30T04:38:16Z" level=warning msg="No services to build"
 {"FROM_ENV":"from-dotenv","GIT_COMMIT":"cdc3b19","HTTP_PROXY":"http://proxy.example.com:3128","LITERAL":"$${HOME}","NO_PROXY":"localhost","http_proxy":"http://proxy.example.com:3128","no_proxy":"localhost"}
 ```
@@ -715,12 +715,12 @@ time="2026-09-30T04:38:16Z" level=warning msg="No services to build"
 Now build with the proxy. The image built a moment ago, without a proxy, is in the cache:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/dcfg docker compose --progress plain build 2>&1 | grep -E "^#[0-9]+ \[2/2\]|CACHED"
+$ DOCKER_CONFIG=/home/learner/dcfg docker compose --progress plain build 2>&1 | grep -E "^#[0-9]+ \[2/2\]|CACHED"
 #6 [2/2] RUN echo "GIT_COMMIT=cdc3b19 STAGE=from-dockerfile FROM_ENV=from-dotenv LITERAL=${HOME} UNSET=${UNSET-unset} HTTP_PROXY=$HTTP_PROXY" > /args
 #6 CACHED
 $ docker compose run --rm -q app
 GIT_COMMIT=cdc3b19 STAGE=from-dockerfile FROM_ENV=from-dotenv LITERAL=${HOME} UNSET=unset HTTP_PROXY=
-$ DOCKER_CONFIG=/root/dcfg docker compose build -q --no-cache && docker compose run --rm -q app
+$ DOCKER_CONFIG=/home/learner/dcfg docker compose build -q --no-cache && docker compose run --rm -q app
  Image args-app Building 
  Image args-app Built 
 GIT_COMMIT=cdc3b19 STAGE=from-dockerfile FROM_ENV=from-dotenv LITERAL=${HOME} UNSET=unset HTTP_PROXY=http://proxy.example.com:3128
@@ -744,7 +744,7 @@ That is what you want from a proxy: it changes how a step downloads, not what it
 The history of an image built with the proxy has no trace of it, which keeps a proxy password out of the image. Here `config.json` held the proxy, and `--no-cache` made the step run with it:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/dcfg docker compose build -q --no-cache
+$ DOCKER_CONFIG=/home/learner/dcfg docker compose build -q --no-cache
  Image args-app Building 
  Image args-app Built 
 $ docker image history --no-trunc --format "{{.CreatedBy}}" args-app | sed -n 2p
@@ -1183,7 +1183,7 @@ how Compose treats a key it does not know, which a control shows:
 
 ```console runnable
 $ docker compose config          # with totally_bogus_key: 42 on the service
-validating /root/lab/cid/pk/compose.yaml: services.app additional properties 'totally_bogus_key' not allowed
+validating /home/learner/lab/cid/pk/compose.yaml: services.app additional properties 'totally_bogus_key' not allowed
 ```
 
 An unrecognised key is a validation error, so `pull_refresh_after` is in this version's schema and
@@ -1376,7 +1376,7 @@ services:
 
 ```console runnable
 $ docker compose config --format json | jq -c .services.app.build
-{"context":"/root/lab/cb/ncf","dockerfile":"Dockerfile","no_cache_filter":["app"]}
+{"context":"/home/learner/lab/cb/ncf","dockerfile":"Dockerfile","no_cache_filter":["app"]}
 $ docker compose build -q && docker compose run --rm -q app
  Image ncf-app Building 
  Image ncf-app Built 
@@ -1722,7 +1722,7 @@ placeholder: docker compose …
 id: shop-build
 title: Describe the api build in compose.yaml
 goal: |
-  In `/root/lab/cbk/shop`, the Dockerfile has three stages, `base`, `prod` and `dev`, and reads the build argument `VERSION`. `.env` sets `VERSION=2.1`. `compose.yaml` only says `build: .` for the service **api**.
+  In `~/lab/cbk/shop`, the Dockerfile has three stages, `base`, `prod` and `dev`, and reads the build argument `VERSION`. `.env` sets `VERSION=2.1`. `compose.yaml` only says `build: .` for the service **api**.
 
   Change **api** so that `docker compose build`:
 
@@ -1735,8 +1735,8 @@ goal: |
   Then build it.
 setup: |
   docker rmi -f lab/shop-api:prod lab/shop-api:latest shop-api >/dev/null 2>&1
-  rm -rf /root/lab/cbk/shop && mkdir -p /root/lab/cbk/shop
-  cat > /root/lab/cbk/shop/Dockerfile <<'EOF'
+  rm -rf /home/learner/lab/cbk/shop && mkdir -p /home/learner/lab/cbk/shop
+  cat > /home/learner/lab/cbk/shop/Dockerfile <<'EOF'
   FROM busybox:1.37 AS base
   ARG VERSION=dev
   RUN echo "version $VERSION" > /version
@@ -1748,8 +1748,8 @@ setup: |
   FROM base AS dev
   CMD ["sh", "-c", "cat /version; echo stage dev"]
   EOF
-  printf 'VERSION=2.1\n' > /root/lab/cbk/shop/.env
-  printf 'services:\n  api:\n    build: .\n' > /root/lab/cbk/shop/compose.yaml
+  printf 'VERSION=2.1\n' > /home/learner/lab/cbk/shop/.env
+  printf 'services:\n  api:\n    build: .\n' > /home/learner/lab/cbk/shop/compose.yaml
 hints:
   - "Without `target`, the builder builds the last stage of the Dockerfile, here `dev`."
   - "`image` names the built image, and `build.tags` adds more names for the same image."
@@ -1767,13 +1767,13 @@ checks:
     run: echo "$(docker image inspect -f '{{index .Config.Labels "com.example.team"}}' lab/shop-api:latest 2>&1) $([ "$(docker image inspect -f '{{.Id}}' lab/shop-api:prod 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' lab/shop-api:latest 2>/dev/null)" ] && echo same || echo different)"
     expect: shop same
   - name: The version comes from the environment, not from compose.yaml
-    run: cd /root/lab/cbk/shop && echo "$(grep -c '2\.1' compose.yaml) $(VERSION=9.9 docker compose build --print 2>/dev/null | jq -r '.target.api.args.VERSION')"
+    run: cd /home/learner/lab/cbk/shop && echo "$(grep -c '2\.1' compose.yaml) $(VERSION=9.9 docker compose build --print 2>/dev/null | jq -r '.target.api.args.VERSION')"
     expect: 0 9.9
   - name: The build section sets target, tags, labels and shm_size
-    run: cd /root/lab/cbk/shop && docker compose config --format json | jq -c '.services.api | [.image, .build.target, .build.tags, .build.labels, .build.shm_size]'
+    run: cd /home/learner/lab/cbk/shop && docker compose config --format json | jq -c '.services.api | [.image, .build.target, .build.tags, .build.labels, .build.shm_size]'
     expect: '["lab/shop-api:prod","prod",["lab/shop-api:latest"],{"com.example.team":"shop"},"268435456"]'
 solution: |
-  cd /root/lab/cbk/shop
+  cd /home/learner/lab/cbk/shop
   cat > compose.yaml <<'EOF'
   services:
     api:
@@ -1790,15 +1790,15 @@ solution: |
         shm_size: 256m
   EOF
   docker compose build
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: inline-dollar
 title: Let the build argument reach the inline Dockerfile
 prompt: |
-  In `/root/lab/cbk/inline`, the service **hello** builds from `dockerfile_inline` and passes `GREETING: hi` as a build argument. `docker compose run --rm hello` should print `greeting: hi`, but it prints `greeting: `, and every command warns that `GREETING` is not set. Fix `compose.yaml` so that the Dockerfile reads the build argument. Keep `image`, `args` and the Dockerfile inline.
-file: /root/lab/cbk/inline/compose.yaml
+  In `~/lab/cbk/inline`, the service **hello** builds from `dockerfile_inline` and passes `GREETING: hi` as a build argument. `docker compose run --rm hello` should print `greeting: hi`, but it prints `greeting: `, and every command warns that `GREETING` is not set. Fix `compose.yaml` so that the Dockerfile reads the build argument. Keep `image`, `args` and the Dockerfile inline.
+file: /home/learner/lab/cbk/inline/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -1814,19 +1814,19 @@ starter: |
           GREETING: hi
 before: |
   docker rmi -f lab/inline-hello >/dev/null 2>&1
-  mkdir -p /root/lab/cbk/inline
+  mkdir -p /home/learner/lab/cbk/inline
 checks:
   - name: Compose no longer warns about GREETING
-    run: 'cd /root/lab/cbk/inline && docker compose config -q 2>&1; echo "exit $?"'
+    run: 'cd /home/learner/lab/cbk/inline && docker compose config -q 2>&1; echo "exit $?"'
     expect: exit 0
   - name: "The image prints `greeting: hi`"
-    run: cd /root/lab/cbk/inline && docker compose build -q >/dev/null 2>&1 && docker compose run --rm -q hello
+    run: cd /home/learner/lab/cbk/inline && docker compose build -q >/dev/null 2>&1 && docker compose run --rm -q hello
     expect: 'greeting: hi'
   - name: The greeting comes from the build argument
-    run: 'cd /root/lab/cbk/inline && docker compose build -q --build-arg GREETING=hey >/dev/null 2>&1 && docker compose run --rm -q hello; docker compose build -q >/dev/null 2>&1'
+    run: 'cd /home/learner/lab/cbk/inline && docker compose build -q --build-arg GREETING=hey >/dev/null 2>&1 && docker compose run --rm -q hello; docker compose build -q >/dev/null 2>&1'
     expect: 'greeting: hey'
   - name: image, args and dockerfile_inline are kept
-    run: cd /root/lab/cbk/inline && docker compose config --format json | jq -c '[.services.hello.image, .services.hello.build.args, (.services.hello.build | has("dockerfile_inline"))]'
+    run: cd /home/learner/lab/cbk/inline && docker compose config --format json | jq -c '[.services.hello.image, .services.hello.build.args, (.services.hello.build | has("dockerfile_inline"))]'
     expect: '["lab/inline-hello",{"GREETING":"hi"},true]'
 solution: |
   services:

@@ -640,22 +640,22 @@ pattern: '^docker volume prune (-af|-fa|-a -f|-f -a|--all --force|--force --all|
 id: anon-volume
 title: Remove a container with its anonymous volume
 goal: |
-  Run `registry:3` in the background as `reg-anon`. Save the name of its anonymous volume into `/root/lab/m06/anon.txt`, then remove the container **together with** that volume in one command.
+  Run `registry:3` in the background as `reg-anon`. Save the name of its anonymous volume into `~/lab/m06/anon.txt`, then remove the container **together with** that volume in one command.
 hints:
-  - "`docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' reg-anon > /root/lab/m06/anon.txt`"
+  - "`docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' reg-anon > ~/lab/m06/anon.txt`"
   - "`docker rm -fv reg-anon`"
-setup: mkdir -p /root/lab/m06
+setup: mkdir -p /home/learner/lab/m06
 checks:
   - name: anon.txt holds a volume name
-    run: grep -cxE '[0-9a-f]{64}' /root/lab/m06/anon.txt
+    run: grep -cxE '[0-9a-f]{64}' /home/learner/lab/m06/anon.txt
     expect: "1"
   - name: That volume is gone, and so is the container
-    run: '! docker volume inspect "$(cat /root/lab/m06/anon.txt)" >/dev/null 2>&1 && ! docker inspect reg-anon >/dev/null 2>&1 && echo removed'
+    run: '! docker volume inspect "$(cat /home/learner/lab/m06/anon.txt)" >/dev/null 2>&1 && ! docker inspect reg-anon >/dev/null 2>&1 && echo removed'
     expect: removed
 solution: |
-  mkdir -p /root/lab/m06
+  mkdir -p /home/learner/lab/m06
   docker run -d --name reg-anon registry:3
-  docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' reg-anon > /root/lab/m06/anon.txt
+  docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' reg-anon > /home/learner/lab/m06/anon.txt
   docker rm -fv reg-anon
 ```
 
@@ -719,7 +719,7 @@ prompt: |
   - every unused volume labeled `project=demo`, named or not,
 
   and nothing else. It must not ask for confirmation. The checker creates an unused anonymous volume, an unused and a **used** `project=demo` volume, and an unused unlabeled volume `keep-data`, then runs your script.
-file: /root/lab/m06/cleanup-volumes.sh
+file: /home/learner/lab/m06/cleanup-volumes.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -740,7 +740,7 @@ before: |
   docker rm anon-maker >/dev/null
 checks:
   - name: Your script runs
-    run: sh /root/lab/m06/cleanup-volumes.sh >/dev/null 2>&1; echo done
+    run: sh /home/learner/lab/m06/cleanup-volumes.sh >/dev/null 2>&1; echo done
     expect: done
   - name: The unused anonymous volume is gone
     run: docker volume inspect "$(cat /tmp/anon-name)" >/dev/null 2>&1 && echo still-there || echo gone

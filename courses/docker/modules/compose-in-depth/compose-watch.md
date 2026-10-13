@@ -40,7 +40,7 @@ The usual way to see edits without rebuilding is to bind-mount the source over t
 
 ## A project to watch
 
-The project in `/root/lab/cw/web` serves a small site with nginx. The Dockerfile bakes the configuration, a version file and the site into the image:
+The project in `~/lab/cw/web` serves a small site with nginx. The Dockerfile bakes the configuration, a version file and the site into the image:
 
 ```console runnable
 $ find . -type f | sort
@@ -98,13 +98,13 @@ The reference also gives each action's minimum Compose version: `develop` itself
 $ docker compose config | sed -n "/develop:/,/networks:/p"
     develop:
       watch:
-        - path: /root/lab/cw/web/site
+        - path: /home/learner/lab/cw/web/site
           action: sync
           target: /usr/share/nginx/html
           ignore:
             - '*.tmp'
             - drafts/
-        - path: /root/lab/cw/web/nginx.conf
+        - path: /home/learner/lab/cw/web/nginx.conf
           action: sync+exec
           target: /etc/nginx/conf.d/default.conf
           exec:
@@ -112,7 +112,7 @@ $ docker compose config | sed -n "/develop:/,/networks:/p"
               - nginx
               - -s
               - reload
-        - path: /root/lab/cw/web/version.txt
+        - path: /home/learner/lab/cw/web/version.txt
           action: rebuild
     networks:
 ```
@@ -149,19 +149,19 @@ For a service with both `build` and `develop`, watch sets `pull_policy: build` b
 Two processes run it:
 
 ```console runnable
-$ ps -o pid,ppid,args | grep "[c]ompose watch"
+$ ps -eo pid,ppid,args | grep "[c]ompose watch"
 16303     1 docker compose watch
-16322 16303 /usr/local/libexec/docker/cli-plugins/docker-compose compose watch
+16322 16303 /usr/libexec/docker/cli-plugins/docker-compose compose watch
 ```
 
-`docker compose watch` is the Docker CLI. Compose is a CLI plugin, and the CLI runs the plugin binary `/usr/local/libexec/docker/cli-plugins/docker-compose` as its child, which does the work. The CLI's parent is PID 1 because the shell that started it in the background has exited.
+`docker compose watch` is the Docker CLI. Compose is a CLI plugin, and the CLI runs the plugin binary `/usr/libexec/docker/cli-plugins/docker-compose` as its child, which does the work. The CLI's parent is PID 1 because the shell that started it in the background has exited.
 
 Watch also takes a lock, so that two sessions do not act on the same project at once. The lock is a file named after the project, holding the plugin's PID. `XDG_RUNTIME_DIR` is not set on your node, so the file is in `~/.docker/docker-compose/`. It has no newline at the end, hence the `echo`:
 
 ```console runnable
 $ ls -l ~/.docker/docker-compose/; cat ~/.docker/docker-compose/cw.pid; echo
 total 4
--rw-r--r--    1 root     root             5 Sep 30 13:38 cw.pid
+-rw-r--r-- 1 learner learner 5 Sep 30 13:38 cw.pid
 16322
 ```
 
@@ -197,13 +197,13 @@ The log line is all a sync prints: the service and the number of changes in the 
 $ docker compose exec web ls -ln --full-time /usr/share/nginx/html
 total 12
 -rw-r--r--    1 0        0              497 2026-09-15 14:18:52 +0000 50x.html
--rw-r--r--    1 0        0                9 2026-09-30 13:38:49 +0000 index.html
+-rw-r--r--    1 1000     1000             9 2026-09-30 13:38:49 +0000 index.html
 -rw-r--r--    1 0        0                4 2026-09-30 13:16:19 +0000 version.txt
 $ ls -ln --full-time site/index.html
--rw-r--r--    1 0        0                9 2026-09-30 13:38:49 +0000 site/index.html
+-rw-r--r-- 1 1000 1000 9 2026-09-30 13:38:49.114169013 +0000 site/index.html
 ```
 
-`index.html` in the container has the same size and the same modification time as yours, to the second. (`version.txt` shows 13:16:19 because an earlier run of this capture built the same content; BuildKit reused that cached `COPY` layer, times and all. `50x.html` comes from the nginx image.)
+`index.html` in the container has the same size and the same modification time as yours, to the second (GNU `ls` on your node also prints the nanoseconds; BusyBox `ls` in the container stops at seconds). (`version.txt` shows 13:16:19 because an earlier run of this capture built the same content; BuildKit reused that cached `COPY` layer, times and all. `50x.html` comes from the nginx image.)
 
 The times match because of how the copy works. For each container of the service, Compose's syncer packs the changed files in a tar archive and sends it through the Engine's archive API, the same endpoint `docker cp` uses, to be unpacked at `/`. A tar entry carries its file's time, so the time survives. It also passes `CopyUIDGID: true` (from the source, `pkg/compose/watch.go`):
 
@@ -215,27 +215,27 @@ The times match because of how the copy works. For each container of the service
 	})
 ```
 
-With it, the Engine gives the new files to the container's user, which is root here, so `0 0`. A later section shows a container with another user.
+With it, the Engine gives the new files to the container's user when the image sets one. This image sets none, so the files keep the IDs they have on your node: the learner's, `1000 1000`. A later section shows a container with a user.
 
 A new directory with a file in it is two changes, the directory and the file:
 
 ```console runnable
 $ mkdir site/blog && echo post > site/blog/post.html && sleep 2 && docker compose exec web ls -ln /usr/share/nginx/html/blog && tail -n 1 watch.log
 total 4
--rw-r--r--    1 0        0                5 Sep 30 13:38 post.html
+-rw-r--r--    1 1000     1000             5 Sep 30 13:38 post.html
 Syncing service "web" after 2 changes were detected
 ```
 
 A deleted file cannot be copied. Save the time first, to read the Engine's events afterwards:
 
 ```bash runnable
-date +%s > /root/cw-t
+date +%s > ~/cw-t
 ```
 
 ```console runnable
 $ rm site/blog/post.html && sleep 2 && docker compose exec web ls /usr/share/nginx/html/blog && tail -n 1 watch.log
 Syncing service "web" after 1 changes were detected
-$ docker events --since $(cat /root/cw-t) --until $(date +%s) --format "{{.Action}}" | grep -v "ls /usr"
+$ docker events --since $(cat ~/cw-t) --until $(date +%s) --format "{{.Action}}" | grep -v "ls /usr"
 exec_create: ls -ln /usr/share/nginx/html/blog
 exec_start: ls -ln /usr/share/nginx/html/blog
 exec_die
@@ -284,7 +284,7 @@ $ docker compose exec web find /usr/share/nginx/html -newer /usr/share/nginx/htm
 
 **The editor list** is built in (from the source, `pkg/watch/ephemeral.go`): JetBrains' `**/*___jb_old___`, `**/*___jb_tmp___` and `**/.idea/**`; Emacs' `**/.#*` and `**/#*#`; Vim's `**/4913`, `**/*~`, `**/.*.swp`, `**/.*.swx`, `**/.*.swo` and `**/.*.swn`; Kate's `**/.*.kate-swp`; and Go's `**/*-go-tmp-umask`. Vim writes `4913` to test whether it may create files in a directory.
 
-Two different things let `sub/y.tmp` and `.git/HEAD` through. To separate them, the project `pat` in `/root/lab/cw4` has the same `*.tmp` rule, and `site/sub` and `site/.git` exist before watch starts:
+Two different things let `sub/y.tmp` and `.git/HEAD` through. To separate them, the project `pat` in `~/lab/cw4` has the same `*.tmp` rule, and `site/sub` and `site/.git` exist before watch starts:
 
 ```console runnable
 $ cat compose.yaml; find site | sort
@@ -313,7 +313,7 @@ Syncing service "web" after 2 changes were detected
 
 Both synced again, in directories that already existed.
 
-**`*.tmp` matches only at the top of `site`.** "The `ignore` patterns are relative to the `path` defined in the current `watch` action" (from the docs). Compose makes each pattern absolute by putting the rule's path in front, so `*.tmp` became `/root/lab/cw4/site/*.tmp`, and `*` never matches across a `/`. To skip `.tmp` files at any depth, write `**/*.tmp`; `**` "matches an arbitrary number of nested folders" (from the reference), including none.
+**`*.tmp` matches only at the top of `site`.** "The `ignore` patterns are relative to the `path` defined in the current `watch` action" (from the docs). Compose makes each pattern absolute by putting the rule's path in front, so `*.tmp` became `~/lab/cw4/site/*.tmp`, and `*` never matches across a `/`. To skip `.tmp` files at any depth, write `**/*.tmp`; `**` "matches an arbitrary number of nested folders" (from the reference), including none.
 
 **The built-in `.git` rule matches only `/.git`.** The docs say "`.git` directories are ignored automatically" (from the docs), but the rule is anchored at the root of the file system (from the source):
 
@@ -410,7 +410,7 @@ The second log line is not from Compose: it is what `nginx -s reload` itself pri
 Now save a broken configuration, with the `;` after the header removed. Save the time again first:
 
 ```bash runnable
-date +%s > /root/cw-t
+date +%s > ~/cw-t
 ```
 
 ```console runnable
@@ -420,7 +420,7 @@ Syncing service "web" after 1 changes were detected
 2026/09/30 13:39:14 [emerg] 87#87: unexpected "}" in /etc/nginx/conf.d/default.conf:5
 nginx: [emerg] unexpected "}" in /etc/nginx/conf.d/default.conf:5
 time="2026-09-30T13:39:14Z" level=warning msg="Error handling changed files: "
-$ docker events --since $(cat /root/cw-t) --until $(date +%s) --filter event=exec_die --format "{{.Action}} exitCode={{.Actor.Attributes.exitCode}}"
+$ docker events --since $(cat ~/cw-t) --until $(date +%s) --filter event=exec_die --format "{{.Action}} exitCode={{.Actor.Attributes.exitCode}}"
 exec_die exitCode=1
 $ docker compose exec web cat /etc/nginx/conf.d/default.conf
 server {
@@ -444,14 +444,14 @@ Syncing service "web" after 1 changes were detected
 Note the container and the image before changing `version.txt`, and save the image ID to a file. Also save the log's current length, to read only the new lines afterwards:
 
 ```console runnable
-$ docker compose ps --format "{{.Name}} {{.ID}} {{.Image}}"; docker image inspect -f "{{.Id}}" cw-web | tee /root/cw-old
+$ docker compose ps --format "{{.Name}} {{.ID}} {{.Image}}"; docker image inspect -f "{{.Id}}" cw-web | tee ~/cw-old
 cw-web-1 470b90ae709a cw-web
 sha256:5f52385bed5ea597ae770accc83b04379438057a819a6c0c29b2141e44e034ca
 ```
 
 ```bash runnable
 lines=$(wc -l < watch.log)
-echo $lines > /root/cw-lines
+echo $lines > ~/cw-lines
 ```
 
 ```console runnable
@@ -461,7 +461,7 @@ $ echo 2.0 > version.txt
 The capture waited for `Container cw-web-1 Started` in the log:
 
 ```console runnable
-$ tail -n +$(cat /root/cw-lines) watch.log | grep -v "^#" | grep -v "^$"
+$ tail -n +$(cat ~/cw-lines) watch.log | grep -v "^#" | grep -v "^$"
 2026/09/30 13:39:17 [notice] 99#99: signal process started
 Rebuilding service(s) ["web"] after changes were detected...
  Image cw-web Building
@@ -476,7 +476,7 @@ service(s) ["web"] successfully built
 The first line is the last line of the previous step. Then the rebuild: Compose builds the image and replaces the container: `Recreate`, `Recreated`, then the new one starts. Between `Building` and `Built`, BuildKit's own step lines went into the log, because a rebuild always uses the plain progress output (from the source, `buildOpts.Progress = string(progressui.PlainMode)`). The last of them:
 
 ```console runnable
-$ tail -n +$(cat /root/cw-lines) watch.log | grep "^#" | tail -n 5
+$ tail -n +$(cat ~/cw-lines) watch.log | grep "^#" | tail -n 5
 #10 unpacking to docker.io/library/cw-web:latest
 #10 unpacking to docker.io/library/cw-web:latest 0.0s done
 #10 DONE 0.0s
@@ -502,7 +502,7 @@ The docs warn about old images (from the docs): "When a service is rebuilt, the 
 ```console runnable
 $ docker images --filter dangling=true --format "{{.ID}}" | wc -l
 0
-$ docker image inspect "$(cat /root/cw-old)"
+$ docker image inspect "$(cat ~/cw-old)"
 []
 Error response from daemon: No such image: sha256:5f52385bed5ea597ae770accc83b04379438057a819a6c0c29b2141e44e034ca
 ```
@@ -514,7 +514,7 @@ None, and the old image is gone (`[]` is inspect's empty result list before the 
 Stop watch with a signal to the PID in the lock file:
 
 ```console runnable
-$ kill $(cat ~/.docker/docker-compose/cw.pid); sleep 2; tail -n 2 watch.log; ps -o pid,args | grep "[c]ompose watch"; ls ~/.docker/docker-compose/
+$ kill $(cat ~/.docker/docker-compose/cw.pid); sleep 2; tail -n 2 watch.log; ps -eo pid,args | grep "[c]ompose watch"; ls ~/.docker/docker-compose/
  Container cw-web-1 Started
 
 cw.pid
@@ -657,7 +657,7 @@ services:
 
 ```console runnable
 $ timeout 8 docker compose watch --no-up
-time="2026-09-30T13:39:35Z" level=warning msg="path '/root/lab/cw2/site' also declared by a bind mount volume, this path won't be monitored!\n"
+time="2026-09-30T13:39:35Z" level=warning msg="path '/home/learner/lab/cw2/site' also declared by a bind mount volume, this path won't be monitored!\n"
 none of the selected services is configured for watch, consider setting a 'develop' section
 ```
 
@@ -772,10 +772,10 @@ static-1  | 172.18.0.1 - - [30/Sep/2026:13:39:46 +0000] "GET / HTTP/1.1" 200 10 
 Everything goes to one stream: Compose's progress, the container's log lines prefixed with `static-1  |`, and watch's lines marked with `⦿`. The two access-log lines are the two `curl`s, before the sync (896 bytes, nginx's page) and after it (10 bytes, `static v2` and a newline). The docs' reason to prefer the `watch` command (from the docs): "if you don't want to get the application logs mixed with the (re)build logs and filesystem sync events."
 
 ```console runnable
-$ ps -o pid,args | grep "[c]ompose up"; ls -A ~/.docker/docker-compose/ 2>&1
+$ ps -eo pid,args | grep "[c]ompose up"; ls -A ~/.docker/docker-compose/ 2>&1
 18334 docker compose up --watch
-18353 /usr/local/libexec/docker/cli-plugins/docker-compose compose up --watch
-ls: /root/.docker/docker-compose/: No such file or directory
+18353 /usr/libexec/docker/cli-plugins/docker-compose compose up --watch
+ls: /home/learner/.docker/docker-compose/: No such file or directory
 ```
 
 No lock file: only the `watch` command takes the lock (it is the one caller of `locker.NewPidfile` in the source), so nothing stops two `up --watch` sessions on the same project. Stop it the same way as watch. The `[c]` keeps `pgrep` from matching the shell that runs this very command line:
@@ -975,7 +975,7 @@ RUN mkdir /app
 USER 1000
 CMD ["sleep", "infinity"]
 $ docker compose watch > watch.log 2>&1 &
-$ echo a > src/a.txt; echo b > src/b.txt; chown 1234:1234 src/b.txt; sleep 3; tail -n 1 watch.log; docker compose exec app sh -c "id; ls -ln /app"
+$ echo a > src/a.txt; echo b > src/b.txt; sudo chown 1234:1234 src/b.txt; sleep 3; tail -n 1 watch.log; docker compose exec app sh -c "id; ls -ln /app"
 Syncing service "app" after 2 changes were detected
 uid=1000 gid=0(root) groups=0(root)
 total 8
@@ -1026,7 +1026,7 @@ $ docker compose watch > watch.log 2>&1 &
 $ echo one > data/a.txt; sleep 3; tail -n 1 watch.log; docker compose exec app ls -l /data
 Syncing service "app" after 1 changes were detected
 total 4
--rw-r--r--    1 root     root             4 Sep 30 13:39 a.txt
+-rw-r--r--    1 1000     1000             4 Sep 30 13:39 a.txt
 $ rm data/a.txt; sleep 3; tail -n 2 watch.log | cat -v; docker compose exec app ls /data
 ^A^@^@^@^@^@^@yOCI runtime exec failed: exec failed: unable to start container process: exec: "rm": executable file not found in $PATH^M
 time="2026-09-30T13:39:55Z" level=warning msg="Error handling changed files: deleting paths in 11a48c3b9ad6a560b45aa55bd5b99b6cba57299c2c87ccff285c594dde2fabd3: exit code 127"
@@ -1090,7 +1090,7 @@ Watch enabled
 host copy
 host keep
 $ docker compose exec web ls -l --full-time /usr/share/nginx/html/keep.html
--rw-r--r--    1 root     root            10 2020-01-01 00:00:00 +0000 /usr/share/nginx/html/keep.html
+-rw-r--r--    1 1000     1000            10 2020-01-01 00:00:00 +0000 /usr/share/nginx/html/keep.html
 ```
 
 No log line for the initial sync, and more happened than the docs suggest:
@@ -1334,34 +1334,34 @@ placeholder: docker compose watch …
 id: live-site
 title: Edit, and see it live
 goal: |
-  `/root/lab/cid/live` builds **web** from its Dockerfile, which copies `version.txt` and the `site` folder into nginx's web root, and publishes it on port **8140**. Add watch rules so that a change under `site/` is copied to `/usr/share/nginx/html` without a rebuild, and a change to `version.txt` rebuilds the image. Start the project and leave `docker compose watch` running in the background.
+  `~/lab/cid/live` builds **web** from its Dockerfile, which copies `version.txt` and the `site` folder into nginx's web root, and publishes it on port **8140**. Add watch rules so that a change under `site/` is copied to `/usr/share/nginx/html` without a rebuild, and a change to `version.txt` rebuilds the image. Start the project and leave `docker compose watch` running in the background.
 hints:
   - "`sync` for `./site` with `target: /usr/share/nginx/html`, and `rebuild` for `version.txt`."
   - "`docker compose up -d --build`, then `docker compose watch --no-up > watch.log 2>&1 &`."
 setup: |
   pkill -f '[c]ompose watch' 2>/dev/null
   docker compose -p live down >/dev/null 2>&1
-  rm -rf /root/lab/cid/live && mkdir -p /root/lab/cid/live/site && cd /root/lab/cid/live
+  rm -rf /home/learner/lab/cid/live && mkdir -p /home/learner/lab/cid/live/site && cd /home/learner/lab/cid/live
   echo 'live site' > site/index.html
   echo '1.0' > version.txt
   printf 'FROM nginx:alpine\nCOPY version.txt /usr/share/nginx/html/version.txt\nCOPY site /usr/share/nginx/html\n' > Dockerfile
   printf 'name: live\nservices:\n  web:\n    build: .\n    ports: ["8140:80"]\n' > compose.yaml
 checks:
   - name: web has a sync rule for site and a rebuild rule for version.txt
-    run: cd /root/lab/cid/live && docker compose config --format json | jq -r '.services.web.develop.watch[] | "\(.action) \(.path) \(.target // "")"' | sort
+    run: cd /home/learner/lab/cid/live && docker compose config --format json | jq -r '.services.web.develop.watch[] | "\(.action) \(.path) \(.target // "")"' | sort
     expect: |-
-      rebuild /root/lab/cid/live/version.txt
-      sync /root/lab/cid/live/site /usr/share/nginx/html
+      rebuild /home/learner/lab/cid/live/version.txt
+      sync /home/learner/lab/cid/live/site /usr/share/nginx/html
   - name: A new file under site/ shows up without a rebuild
-    run: cd /root/lab/cid/live && echo synced > site/probe.html && curl -s --max-time 3 localhost:8140/probe.html
+    run: cd /home/learner/lab/cid/live && echo synced > site/probe.html && curl -s --max-time 3 localhost:8140/probe.html
     expect: synced
     within: 20
   - name: Changing version.txt rebuilds the image
-    run: cd /root/lab/cid/live && echo 2.0 > version.txt && curl -s --max-time 3 localhost:8140/version.txt
+    run: cd /home/learner/lab/cid/live && echo 2.0 > version.txt && curl -s --max-time 3 localhost:8140/version.txt
     expect: "2.0"
     within: 120
 solution: |
-  cd /root/lab/cid/live
+  cd /home/learner/lab/cid/live
   cat > compose.yaml <<'EOF'
   name: live
   services:
@@ -1379,14 +1379,14 @@ solution: |
   docker compose up -d --build
   nohup docker compose watch --no-up > watch.log 2>&1 &
   sleep 3
-  cd /root
+  cd ~
 ```
 
 ```task
 id: reload-conf
 title: Reload nginx without restarting it
 goal: |
-  `/root/lab/cid/reload` builds **web** from nginx with its own `nginx.conf` and `site/`, published on port **8141**. Add two watch rules. Changes to `nginx.conf` go to `/etc/nginx/conf.d/default.conf` and nginx reloads them with `nginx -s reload`, without restarting the container. Changes under `site/` go to `/usr/share/nginx/html`, except `.tmp` files at any depth (`site/deep` already exists). Start the project and leave watch running in the background.
+  `~/lab/cid/reload` builds **web** from nginx with its own `nginx.conf` and `site/`, published on port **8141**. Add two watch rules. Changes to `nginx.conf` go to `/etc/nginx/conf.d/default.conf` and nginx reloads them with `nginx -s reload`, without restarting the container. Changes under `site/` go to `/usr/share/nginx/html`, except `.tmp` files at any depth (`site/deep` already exists). Start the project and leave watch running in the background.
 hints:
   - "`sync+exec` for `./nginx.conf` with `exec.command: nginx -s reload`."
   - "`ignore: [\"*.tmp\"]` only skips `.tmp` files directly in `site/`; you need `**/*.tmp`."
@@ -1394,28 +1394,28 @@ hints:
 setup: |
   pkill -f '[c]ompose watch' 2>/dev/null
   docker compose -p reload down >/dev/null 2>&1
-  rm -rf /root/lab/cid/reload && mkdir -p /root/lab/cid/reload/site/deep && cd /root/lab/cid/reload
+  rm -rf /home/learner/lab/cid/reload && mkdir -p /home/learner/lab/cid/reload/site/deep && cd /home/learner/lab/cid/reload
   echo 'reload lab' > site/index.html
   printf 'server {\n    listen 80;\n    root /usr/share/nginx/html;\n    add_header X-Lab one;\n}\n' > nginx.conf
   printf 'FROM nginx:alpine\nCOPY nginx.conf /etc/nginx/conf.d/default.conf\nCOPY site /usr/share/nginx/html\n' > Dockerfile
   printf 'name: reload\nservices:\n  web:\n    build: .\n    ports: ["8141:80"]\n' > compose.yaml
 checks:
   - name: nginx.conf is synced to the conf.d file and followed by nginx -s reload
-    run: cd /root/lab/cid/reload && docker compose config --format json | jq -r '.services.web.develop.watch[] | select(.action == "sync+exec") | "\(.path) \(.target) \(.exec.command | join(" "))"'
-    expect: /root/lab/cid/reload/nginx.conf /etc/nginx/conf.d/default.conf nginx -s reload
+    run: cd /home/learner/lab/cid/reload && docker compose config --format json | jq -r '.services.web.develop.watch[] | select(.action == "sync+exec") | "\(.path) \(.target) \(.exec.command | join(" "))"'
+    expect: /home/learner/lab/cid/reload/nginx.conf /etc/nginx/conf.d/default.conf nginx -s reload
   - name: A change to nginx.conf is served
-    run: "cd /root/lab/cid/reload && sed -i 's/X-Lab one/X-Lab two/' nginx.conf && curl -sI --max-time 3 localhost:8141/ | grep -o 'X-Lab: two'"
+    run: "cd /home/learner/lab/cid/reload && sed -i 's/X-Lab one/X-Lab two/' nginx.conf && curl -sI --max-time 3 localhost:8141/ | grep -o 'X-Lab: two'"
     expect: "X-Lab: two"
     within: 20
   - name: nginx reloaded its configuration instead of restarting
-    run: cd /root/lab/cid/reload && docker compose logs web | grep -c 'reconfiguring'
+    run: cd /home/learner/lab/cid/reload && docker compose logs web | grep -c 'reconfiguring'
     match: '[1-9][0-9]*'
     within: 10
   - name: A nested .tmp file is skipped while a nested page is synced
-    run: cd /root/lab/cid/reload && echo t > site/deep/x.tmp && echo y > site/deep/y.html && sleep 3 && docker compose exec -T web ls /usr/share/nginx/html/deep
+    run: cd /home/learner/lab/cid/reload && echo t > site/deep/x.tmp && echo y > site/deep/y.html && sleep 3 && docker compose exec -T web ls /usr/share/nginx/html/deep
     expect: y.html
 solution: |
-  cd /root/lab/cid/reload
+  cd /home/learner/lab/cid/reload
   cat > compose.yaml <<'EOF'
   name: reload
   services:
@@ -1437,7 +1437,7 @@ solution: |
   docker compose up -d --build
   nohup docker compose watch --no-up > watch.log 2>&1 &
   sleep 3
-  cd /root
+  cd ~
 ```
 
 ```checklist
