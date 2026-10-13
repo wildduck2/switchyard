@@ -15,8 +15,9 @@ install: |
     'Signed-By: /etc/apt/keyrings/docker.asc' >/etc/apt/sources.list.d/docker.sources
   echo "Installing Docker Engine 29.8.1"
   v=1~ubuntu.26.04~resolute
+  # util-linux-extra has pivot_root, which the lessons that build a container by hand run
   packages install docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v \
-    docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v
+    docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v util-linux-extra
   # held, so an upgrade in a node keeps the versions the lessons were written with
   apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
   case $(uname -m) in
@@ -33,7 +34,7 @@ install: |
 remove: |
   # dockerd stops while its command is still there; an install that failed early left none
   if command -v dockerd >/dev/null; then sandbox-dockerd stop; fi
-  packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin util-linux-extra
   rm -f /etc/apt/keyrings/docker.asc /etc/apt/sources.list.d/docker.sources
   # what dockerd and containerd mounted, the deepest first, and then their state (containerd's
   # among it in /opt, where it makes folders for its plugins), sockets and log.

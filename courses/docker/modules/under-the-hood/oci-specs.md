@@ -82,10 +82,10 @@ Docker turns the first into the second. It unpacks an image into a root filesyst
 
 ## The image spec on disk
 
-`docker save` writes an image as an OCI **image layout**. `alpine:3.22` saved and unpacked in `/root/lab/oci/alpine`:
+`docker save` writes an image as an OCI **image layout**. `alpine:3.22` saved and unpacked in `~/lab/oci/alpine`:
 
 ```console runnable
-$ cd /root/lab/oci/alpine && ls && cat oci-layout; echo; jq . index.json
+$ cd /home/learner/lab/oci/alpine && ls && cat oci-layout; echo; jq . index.json
 blobs
 index.json
 manifest.json
@@ -124,7 +124,7 @@ oci-layout
 The digest it points to is alpine's own image index, the multi-platform list a registry serves:
 
 ```console runnable
-$ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.mediaType, (.manifests[] | "\(.digest[7:19])  \(.size)  \(.platform.os)/\(.platform.architecture)\(if .platform.variant then "/" + .platform.variant else "" end)  \(.annotations["vnd.docker.reference.type"] // "")")' blobs/sha256/$I
+$ cd /home/learner/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.mediaType, (.manifests[] | "\(.digest[7:19])  \(.size)  \(.platform.os)/\(.platform.architecture)\(if .platform.variant then "/" + .platform.variant else "" end)  \(.annotations["vnd.docker.reference.type"] // "")")' blobs/sha256/$I
 application/vnd.oci.image.index.v1+json
 3e9b4b680bfc  1022  linux/amd64
 136a7e91b81e  838  unknown/unknown  attestation-manifest
@@ -151,7 +151,7 @@ One manifest per platform, each followed by an `unknown/unknown` **attestation m
 Every file in `blobs/sha256` must be named by the SHA-256 of its own bytes. Each file, its size, and whether the hash matches the name:
 
 ```console runnable
-$ cd /root/lab/oci/alpine/blobs/sha256 && for f in *; do h=$(sha256sum $f | cut -c1-64); echo "$(echo $f | cut -c1-12)  $(stat -c %s $f)  $( [ $h = $f ] && echo name=hash || echo DIFFERENT)"; done
+$ cd /home/learner/lab/oci/alpine/blobs/sha256 && for f in *; do h=$(sha256sum $f | cut -c1-64); echo "$(echo $f | cut -c1-12)  $(stat -c %s $f)  $( [ $h = $f ] && echo name=hash || echo DIFFERENT)"; done
 16fc4f52163f  4123084  name=hash
 237cf59f8e65  80407  name=hash
 2e1a7aa4cbc4  1025  name=hash
@@ -168,7 +168,7 @@ Every name is its hash. Change a byte and the hash no longer matches the name, o
 Nine blobs, for an index that names sixteen manifests. Which of them are here:
 
 ```console runnable
-$ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.manifests[].digest' blobs/sha256/$I | while read d; do f=blobs/sha256/${d#sha256:}; echo "$(echo ${d#sha256:} | cut -c1-12)  $( [ -f $f ] && echo present || echo missing)"; done
+$ cd /home/learner/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); jq -r '.manifests[].digest' blobs/sha256/$I | while read d; do f=blobs/sha256/${d#sha256:}; echo "$(echo ${d#sha256:} | cut -c1-12)  $( [ -f $f ] && echo present || echo missing)"; done
 3e9b4b680bfc  present
 136a7e91b81e  missing
 450c744b1ef4  missing
@@ -194,7 +194,7 @@ The node is `linux/arm64`, so **`2e1a7aa4cbc4`** (arm64) and **`5c31d5314188`** 
 The arm64 manifest:
 
 ```console runnable
-$ cd /root/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2); ls blobs/sha256/$M && jq . blobs/sha256/$M
+$ cd /home/learner/lab/oci/alpine && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2); M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2); ls blobs/sha256/$M && jq . blobs/sha256/$M
 blobs/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 {
   "schemaVersion": 2,
@@ -230,7 +230,7 @@ blobs/sha256/2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f
 The config:
 
 ```console runnable
-$ cd /root/lab/oci/alpine && C=$(jq -r '.config.digest' blobs/sha256/$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) | cut -d: -f2) | cut -d: -f2); jq -c 'keys' blobs/sha256/$C; jq -c '{architecture, os, variant, created, rootfs}' blobs/sha256/$C; jq -c '.config' blobs/sha256/$C; jq -c '.history[]' blobs/sha256/$C
+$ cd /home/learner/lab/oci/alpine && C=$(jq -r '.config.digest' blobs/sha256/$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) | cut -d: -f2) | cut -d: -f2); jq -c 'keys' blobs/sha256/$C; jq -c '{architecture, os, variant, created, rootfs}' blobs/sha256/$C; jq -c '.config' blobs/sha256/$C; jq -c '.history[]' blobs/sha256/$C
 ["architecture","config","created","history","os","rootfs","variant"]
 {"architecture":"arm64","os":"linux","variant":"v8","created":"2026-09-17T20:37:30.780047516Z","rootfs":{"type":"layers","diff_ids":["sha256:9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500"]}}
 {"Env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],"Cmd":["/bin/sh"],"WorkingDir":"/"}
@@ -247,7 +247,7 @@ $ cd /root/lab/oci/alpine && C=$(jq -r '.config.digest' blobs/sha256/$(jq -r '.m
 A layer has two hashes. The manifest's digest covers the compressed bytes; the config's diff ID covers the uncompressed tar: "A layer DiffID is the digest over the layer's uncompressed tar archive" (from the spec). Both, computed:
 
 ```console runnable
-$ cd /root/lab/oci/alpine && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) | cut -d: -f2); L=$(jq -r '.layers[0].digest' blobs/sha256/$M | cut -d: -f2); C=$(jq -r '.config.digest' blobs/sha256/$M | cut -d: -f2); echo "layer digest  sha256:$(sha256sum blobs/sha256/$L | cut -c1-64)"; echo "diff ID       sha256:$(zcat blobs/sha256/$L | sha256sum | cut -c1-64)"; echo "config says   $(jq -r '.rootfs.diff_ids[0]' blobs/sha256/$C)"; head -c 2 blobs/sha256/$L | od -An -tx1; zcat blobs/sha256/$L | tar -t | head -5
+$ cd /home/learner/lab/oci/alpine && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) | cut -d: -f2); L=$(jq -r '.layers[0].digest' blobs/sha256/$M | cut -d: -f2); C=$(jq -r '.config.digest' blobs/sha256/$M | cut -d: -f2); echo "layer digest  sha256:$(sha256sum blobs/sha256/$L | cut -c1-64)"; echo "diff ID       sha256:$(zcat blobs/sha256/$L | sha256sum | cut -c1-64)"; echo "config says   $(jq -r '.rootfs.diff_ids[0]' blobs/sha256/$C)"; head -c 2 blobs/sha256/$L | od -An -tx1; zcat blobs/sha256/$L | tar -t | head -5
 layer digest  sha256:16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
 diff ID       sha256:9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500
 config says   sha256:9fd9b3248f2fb670edfab1393d1d1e8cd828eb9c65de376b2fcc23268a45d500
@@ -324,49 +324,49 @@ explain: The digest covers the compressed bytes. The diff ID covers what is insi
 ```task
 id: platform-manifest
 title: Find your platform's manifest
-goal: "Save `nginx:alpine` with `docker save` and read the layout. Write the digest of the manifest for this node's platform, in the form `sha256:…`, to `/root/lab/oci/manifest-digest`."
+goal: "Save `nginx:alpine` with `docker save` and read the layout. Write the digest of the manifest for this node's platform, in the form `sha256:…`, to `~/lab/oci/manifest-digest`."
 hints:
   - "`docker version -f '{{.Server.Os}}/{{.Server.Arch}}'` names the platform."
   - "index.json points to the image index; its `manifests` list has a `platform` on each entry."
 setup: |
-  mkdir -p /root/lab/oci
+  mkdir -p /home/learner/lab/oci
   docker pull -q nginx:alpine >/dev/null
 checks:
   - name: The file holds the manifest digest for this platform
-    run: '[ "$(cat /root/lab/oci/manifest-digest)" = "$(docker image inspect --platform "$(docker version -f "{{.Server.Os}}/{{.Server.Arch}}")" -f "{{.Descriptor.Digest}}" nginx:alpine)" ] && echo match'
+    run: '[ "$(cat /home/learner/lab/oci/manifest-digest)" = "$(docker image inspect --platform "$(docker version -f "{{.Server.Os}}/{{.Server.Arch}}")" -f "{{.Descriptor.Digest}}" nginx:alpine)" ] && echo match'
     expect: match
 solution: |
-  mkdir -p /root/lab/oci/nginx && cd /root/lab/oci
+  mkdir -p /home/learner/lab/oci/nginx && cd /home/learner/lab/oci
   docker save -o nginx.tar nginx:alpine && tar -xf nginx.tar -C nginx
   idx=$(jq -r '.manifests[0].digest' nginx/index.json | cut -d: -f2)
   arch=$(docker version -f '{{.Server.Arch}}')
   jq -r --arg a "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $a) | .digest' nginx/blobs/sha256/$idx > manifest-digest
-  cd /root/lab
+  cd /home/learner/lab
 ```
 
 ```task
 id: config-blob
 title: Copy the config, byte for byte
-goal: "Copy this platform's image config blob for `nginx:alpine` to `/root/lab/oci/config.json`, unchanged. Its SHA-256 must be the digest the manifest gives it."
+goal: "Copy this platform's image config blob for `nginx:alpine` to `~/lab/oci/config.json`, unchanged. Its SHA-256 must be the digest the manifest gives it."
 hints:
   - "The manifest's `.config.digest` names the config blob."
   - "`cp`, not `jq . > file`: reformatting changes the bytes, and so the hash."
 setup: |
-  mkdir -p /root/lab/oci
+  mkdir -p /home/learner/lab/oci
   docker pull -q nginx:alpine >/dev/null
 checks:
   - name: config.json is the config blob, unchanged
-    run: 'm=$(docker image inspect --platform "$(docker version -f "{{.Server.Os}}/{{.Server.Arch}}")" -f "{{.Descriptor.Digest}}" nginx:alpine); [ "sha256:$(sha256sum /root/lab/oci/config.json | cut -d" " -f1)" = "$(ctr -n moby content get "$m" | jq -r .config.digest)" ] && echo match'
+    run: 'm=$(docker image inspect --platform "$(docker version -f "{{.Server.Os}}/{{.Server.Arch}}")" -f "{{.Descriptor.Digest}}" nginx:alpine); [ "sha256:$(sha256sum /home/learner/lab/oci/config.json | cut -d" " -f1)" = "$(sudo ctr -n moby content get "$m" | jq -r .config.digest)" ] && echo match'
     expect: match
   - name: It says the image runs nginx
-    run: jq -r '.config.Cmd | join(" ")' /root/lab/oci/config.json
+    run: jq -r '.config.Cmd | join(" ")' /home/learner/lab/oci/config.json
     expect: nginx -g daemon off;
 solution: |
-  cd /root/lab/oci
+  cd /home/learner/lab/oci
   [ -d nginx ] || { docker save -o nginx.tar nginx:alpine && mkdir -p nginx && tar -xf nginx.tar -C nginx; }
   m=$(docker image inspect --platform "$(docker version -f '{{.Server.Os}}/{{.Server.Arch}}')" -f '{{.Descriptor.Digest}}' nginx:alpine | cut -d: -f2)
   cp nginx/blobs/sha256/$(jq -r '.config.digest' nginx/blobs/sha256/$m | cut -d: -f2) config.json
-  cd /root/lab
+  cd /home/learner/lab
 ```
 
 ## From image config to runtime config
@@ -386,7 +386,7 @@ The image spec has a page on turning an image config into a runtime `config.json
 An image that uses each of these fields:
 
 ```console runnable
-$ cat /root/lab/oci/conv/Dockerfile
+$ cat /home/learner/lab/oci/conv/Dockerfile
 FROM alpine:3.22
 ENV GREETING=hello
 WORKDIR /srv
@@ -407,7 +407,7 @@ $ docker image inspect conv | jq -c '.[0] | {Os, Architecture, Variant, Created:
 {"User":"guest","Env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","GREETING=hello"],"WorkingDir":"/srv","Entrypoint":["sleep"],"Cmd":["3000"],"StopSignal":"SIGINT","Labels":{"team":"lab"},"ExposedPorts":{"8080/tcp":{}},"Volumes":{"/data":{}}}
 ```
 
-A container from it, and the `process` section of its `config.json`. A helper, `cfg`, prints the path of a container's `config.json`:
+A container from it, and the `process` section of its `config.json`. A helper, `cfg`, prints the path of a container's `config.json`. The file is root's (`/run/docker` is mode 0700), so `jq` reads it under `sudo`:
 
 ```bash
 #!/bin/sh
@@ -415,7 +415,7 @@ echo /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker i
 ```
 
 ```console runnable
-$ docker run -d --name conv conv | cut -c1-12; jq -c '.process | {user, args, cwd, env}' $(cfg conv)
+$ docker run -d --name conv conv | cut -c1-12; sudo jq -c '.process | {user, args, cwd, env}' $(cfg conv)
 c8d13d3530f9
 {"user":{"uid":405,"gid":100,"additionalGids":[100]},"args":["sleep","3000"],"cwd":"/srv","env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=c8d13d3530f9","GREETING=hello"]}
 ```
@@ -447,7 +447,7 @@ exit 125
 The annotations, and the mount for `VOLUME /data`:
 
 ```console runnable
-$ jq -c '.annotations' $(cfg conv); jq -r '.mounts[] | select(.destination == "/data") | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $(cfg conv) | sed -E 's/[0-9a-f]{64}/<volume>/g'
+$ sudo jq -c '.annotations' $(cfg conv); sudo jq -r '.mounts[] | select(.destination == "/data") | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $(cfg conv) | sed -E 's/[0-9a-f]{64}/<volume>/g'
 null
 /data  bind  /var/lib/docker/volumes/<volume>/_data  rbind
 ```
@@ -467,7 +467,7 @@ SIGINT {"team":"lab"} {"8080/tcp":{}}
 What you pass to `docker run` counts as an input the converter may apply: "Externally provided inputs are considered to be a modification of the `application/vnd.oci.image.config.v1+json` used as a source" (from the spec). `-u`, `-e` and `--entrypoint`:
 
 ```console runnable
-$ docker run -d --name conv2 -u 1000 -e GREETING=bye --entrypoint sh conv -c 'sleep 3000' | cut -c1-12; jq -c '.process | {user, args, cwd, env}' $(cfg conv2)
+$ docker run -d --name conv2 -u 1000 -e GREETING=bye --entrypoint sh conv -c 'sleep 3000' | cut -c1-12; sudo jq -c '.process | {user, args, cwd, env}' $(cfg conv2)
 15d8878f4f1d
 {"user":{"uid":1000,"gid":0,"additionalGids":[0]},"args":["sh","-c","sleep 3000"],"cwd":"/srv","env":["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=15d8878f4f1d","GREETING=bye"]}
 ```
@@ -480,7 +480,7 @@ $ docker run -d --name conv2 -u 1000 -e GREETING=bye --entrypoint sh conv -c 'sl
 A user with an explicit group:
 
 ```console runnable
-$ docker run -d --name conv3 -u guest:wheel conv | cut -c1-12; jq -c '.process.user' $(cfg conv3); docker exec conv3 id
+$ docker run -d --name conv3 -u guest:wheel conv | cut -c1-12; sudo jq -c '.process.user' $(cfg conv3); docker exec conv3 id
 e12925cb7dc7
 {"uid":405,"gid":10,"additionalGids":[10]}
 uid=405(guest) gid=10(wheel) groups=10(wheel)
@@ -490,38 +490,38 @@ uid=405(guest) gid=10(wheel) groups=10(wheel)
 
 ## The bundle Docker writes
 
-containerd's shim keeps one bundle per running container. For a container `plain` running `alpine:3.22 sleep 3000`, the bundle path was saved in `/root/lab/oci/b`:
+containerd's shim keeps one bundle per running container. For a container `plain` running `alpine:3.22 sleep 3000`, the bundle path was saved in `~/lab/oci/b`:
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); ls -l $B | sed -E 's/[0-9a-f]{64}/<id>/g'
+$ B=$(cat /home/learner/lab/oci/b); sudo ls -l $B | sed -E 's/[0-9a-f]{64}/<id>/g'
 total 40
--rw-r--r--    1 root     root           134 Oct  5 16:48 bootstrap.json
--rw-rw-rw-    1 root     root          9939 Oct  5 16:48 config.json
--rw-rw-rw-    1 root     root             5 Oct  5 16:48 init.pid
-prwx------    1 root     root             0 Oct  5 16:48 log
--rw-r--r--    1 root     root             0 Oct  5 16:48 log.json
--rw-------    1 root     root            60 Oct  5 16:48 options.json
-drwx--x--x    2 root     root          4096 Oct  5 16:48 rootfs
--rw-------    1 root     root             4 Oct  5 16:48 runtime
-lrwxrwxrwx    1 root     root            17 Oct  5 16:48 s -> /run/containerd/s
--rw-------    1 root     root            38 Oct  5 16:48 shim-binary-path
-lrwxrwxrwx    1 root     root           133 Oct  5 16:48 work -> /var/lib/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>
+-rw-r--r-- 1 root root  134 Oct  5 16:48 bootstrap.json
+-rw-rw-rw- 1 root root 9939 Oct  5 16:48 config.json
+-rw-rw-rw- 1 root root    5 Oct  5 16:48 init.pid
+prwx------ 1 root root    0 Oct  5 16:48 log
+-rw-r--r-- 1 root root    0 Oct  5 16:48 log.json
+-rw------- 1 root root   60 Oct  5 16:48 options.json
+drwx--x--x 2 root root 4096 Oct  5 16:48 rootfs
+-rw------- 1 root root    4 Oct  5 16:48 runtime
+lrwxrwxrwx 1 root root   17 Oct  5 16:48 s -> /run/containerd/s
+-rw------- 1 root root   32 Oct  5 16:48 shim-binary-path
+lrwxrwxrwx 1 root root  133 Oct  5 16:48 work -> /var/lib/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>
 ```
 
 The runtime spec needs only `config.json` and a root filesystem. The rest belongs to containerd and its shim:
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); for f in init.pid options.json runtime shim-binary-path; do echo "$f: $(cat $B/$f)"; done; echo "log.json: $(wc -c < $B/log.json) bytes"; ls -A $B/rootfs | wc -l
+$ B=$(cat /home/learner/lab/oci/b); for f in init.pid options.json runtime shim-binary-path; do echo "$f: $(sudo cat $B/$f)"; done; echo "log.json: $(sudo cat $B/log.json | wc -c) bytes"; sudo ls -A $B/rootfs | wc -l
 init.pid: 12096
 options.json: {"binary_name":"runc","root":"/var/run/docker/runtime-runc"}
 runtime: runc
-shim-binary-path: /usr/local/bin/containerd-shim-runc-v2
+shim-binary-path: /usr/bin/containerd-shim-runc-v2
 log.json: 0 bytes
 0
 ```
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); readlink $B/work | sed -E 's/[0-9a-f]{64}/<id>/g'; ls -l $B/log | cut -c1-10
+$ B=$(cat /home/learner/lab/oci/b); sudo readlink $B/work | sed -E 's/[0-9a-f]{64}/<id>/g'; sudo ls -l $B/log | cut -c1-10
 /var/lib/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>
 prwx------
 ```
@@ -530,7 +530,7 @@ prwx------
 - **`rootfs`**: an empty folder, **0** entries. Docker mounted the real root filesystem elsewhere and gives that path in `config.json`'s `root.path`; the spec allows a `root.path` anywhere.
 - **`init.pid`**: **12096**, the container's first process as the node sees it.
 - **`options.json`**: **`"binary_name":"runc"`** and **`"root":"/var/run/docker/runtime-runc"`**: which runtime binary the shim runs, and the state folder it passes as `--root`. The shim adds the namespace, `moby`, which gives `/run/docker/runtime-runc/moby`.
-- **`runtime`**: **`runc`**. **`shim-binary-path`**: **`/usr/local/bin/containerd-shim-runc-v2`**, the binary containerd started for this bundle.
+- **`runtime`**: **`runc`**. **`shim-binary-path`**: **`/usr/bin/containerd-shim-runc-v2`**, the binary containerd started for this bundle.
 - **`bootstrap.json`**: the shim's socket address, read in *The Engine's moving parts*. **`s`** links to `/run/containerd/s`, the folder of shim sockets.
 - **`log`**: **`prwx------`**, a named pipe for the shim's own log. **`log.json`**: **0 bytes**, the log runc writes as JSON, empty while nothing went wrong.
 - **`work`**: a link to the task's folder under containerd's `root`, `/var/lib/docker/containerd/daemon`, on disk rather than in `/run`.
@@ -540,7 +540,7 @@ prwx------
 The runtime spec defines every field of `config.json` (*Configuration* and *Linux Container Configuration*). Docker's, for `plain`:
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c 'keys' $B/config.json; jq -r .ociVersion $B/config.json; wc -c < $B/config.json
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c 'keys' $B/config.json; sudo jq -r .ociVersion $B/config.json; sudo cat $B/config.json | wc -c
 ["hostname","linux","mounts","ociVersion","process","root"]
 1.3.0
 9939
@@ -551,7 +551,7 @@ Six top-level fields: `ociVersion`, `process`, `root`, `hostname`, `mounts` and 
 ### process
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq '.process | del(.capabilities)' $B/config.json
+$ B=$(cat /home/learner/lab/oci/b); sudo jq '.process | del(.capabilities)' $B/config.json
 {
   "user": {
     "uid": 0,
@@ -603,7 +603,7 @@ uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(
 ["name=seccomp,profile=builtin","name=cgroupns"]
 integrity
 lsm
-cat: can't open '/sys/module/apparmor/parameters/enabled': No such file or directory
+cat: /sys/module/apparmor/parameters/enabled: No such file or directory
 ```
 
 **`["/bin/sh"]`**, the `PATH` and **`"/"`** are the image's `Cmd`, `Env` and `WorkingDir`; its `User` is **`""`**, none. `id` names the groups: **`0(root)`** twice, then `bin`, `daemon`, `sys`, `adm`, `disk`, `wheel`, `floppy`, `dialout`, `tape` and `video`, the GIDs in `additionalGids`. The rest of that output is read under *From flags to fields*.
@@ -611,7 +611,7 @@ cat: can't open '/sys/module/apparmor/parameters/enabled': No such file or direc
 Capabilities, as counts and then the list:
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c '.process.capabilities | map_values(length)' $B/config.json; jq -r '.process.capabilities.bounding | join(" ")' $B/config.json
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c '.process.capabilities | map_values(length)' $B/config.json; sudo jq -r '.process.capabilities.bounding | join(" ")' $B/config.json
 {"bounding":14,"effective":14,"permitted":14}
 CAP_CHOWN CAP_DAC_OVERRIDE CAP_FSETID CAP_FOWNER CAP_MKNOD CAP_NET_RAW CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_SETPCAP CAP_NET_BIND_SERVICE CAP_SYS_CHROOT CAP_KILL CAP_AUDIT_WRITE
 ```
@@ -622,7 +622,7 @@ CAP_CHOWN CAP_DAC_OVERRIDE CAP_FSETID CAP_FOWNER CAP_MKNOD CAP_NET_RAW CAP_SETGI
 ### root, hostname, annotations
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c '{root, hostname, domainname, annotations}' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c '{root, hostname, domainname, annotations}' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
 {"root":{"path":"/var/lib/docker/rootfs/overlayfs/<id>"},"hostname":"1c5be3d0478f","domainname":null,"annotations":null}
 ```
 
@@ -635,7 +635,7 @@ $ B=$(cat /root/lab/oci/b); jq -c '{root, hostname, domainname, annotations}' $B
 One line per mount: destination, type, source, options.
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -r '.mounts[] | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -r '.mounts[] | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
 /proc  proc  proc  nosuid,noexec,nodev
 /dev  tmpfs  tmpfs  nosuid,strictatime,mode=755,size=65536k
 /dev/pts  devpts  devpts  nosuid,noexec,newinstance,ptmxmode=0666,mode=0620,gid=5
@@ -659,7 +659,7 @@ $ B=$(cat /root/lab/oci/b); jq -r '.mounts[] | "\(.destination)  \(.type)  \(.so
 ### hooks and linux
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c '.hooks' $B/config.json; jq -c '.linux | keys' $B/config.json
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c '.hooks' $B/config.json; sudo jq -c '.linux | keys' $B/config.json
 null
 ["cgroupsPath","maskedPaths","namespaces","readonlyPaths","resources","seccomp","sysctl"]
 ```
@@ -667,7 +667,7 @@ null
 **`null`**: Docker uses no hooks. The `linux` section has seven fields.
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c '.linux | {cgroupsPath, namespaces}' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c '.linux | {cgroupsPath, namespaces}' $B/config.json | sed -E 's/[0-9a-f]{64}/<id>/g'
 {"cgroupsPath":"/docker/<id>","namespaces":[{"type":"mount"},{"type":"network"},{"type":"time"},{"type":"uts"},{"type":"pid"},{"type":"ipc"},{"type":"cgroup"}]}
 ```
 
@@ -705,7 +705,7 @@ How does the container get its network, with a new empty network namespace and n
 ### resources
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c '.linux.resources | keys' $B/config.json; jq -c '.linux.resources.devices[]' $B/config.json
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c '.linux.resources | keys' $B/config.json; sudo jq -c '.linux.resources.devices[]' $B/config.json
 ["blockIO","devices"]
 {"allow":false,"access":"rwm"}
 {"allow":true,"type":"c","major":1,"minor":5,"access":"rwm"}
@@ -750,7 +750,7 @@ The list appears **twice**, the same eight rules. The source shows why (from the
 ### sysctl, masked and read-only paths
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c '.linux | {sysctl, maskedPaths, readonlyPaths}' $B/config.json
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c '.linux | {sysctl, maskedPaths, readonlyPaths}' $B/config.json
 {"sysctl":{"net.ipv4.ip_unprivileged_port_start":"0","net.ipv4.ping_group_range":"0 2147483647"},"maskedPaths":["/proc/acpi","/proc/asound","/proc/interrupts","/proc/kcore","/proc/keys","/proc/latency_stats","/proc/sched_debug","/proc/scsi","/proc/timer_list","/proc/timer_stats","/sys/devices/virtual/powercap","/sys/firmware"],"readonlyPaths":["/proc/bus","/proc/fs","/proc/irq","/proc/sys","/proc/sysrq-trigger"]}
 ```
 
@@ -778,7 +778,7 @@ $ B=$(cat /root/lab/oci/b); jq -c '.linux | {sysctl, maskedPaths, readonlyPaths}
 ### seccomp
 
 ```console runnable
-$ B=$(cat /root/lab/oci/b); jq -c '.linux.seccomp | {defaultAction, defaultErrnoRet, architectures, rules: (.syscalls | length)}' $B/config.json; jq -c '.linux.seccomp.syscalls[0] | {names: (.names | length), action}' $B/config.json; jq -c '.linux.seccomp.syscalls[] | select(.names | index("clone")) | {names, action, args}' $B/config.json
+$ B=$(cat /home/learner/lab/oci/b); sudo jq -c '.linux.seccomp | {defaultAction, defaultErrnoRet, architectures, rules: (.syscalls | length)}' $B/config.json; sudo jq -c '.linux.seccomp.syscalls[0] | {names: (.names | length), action}' $B/config.json; sudo jq -c '.linux.seccomp.syscalls[] | select(.names | index("clone")) | {names, action, args}' $B/config.json
 {"defaultAction":"SCMP_ACT_ERRNO","defaultErrnoRet":1,"architectures":["SCMP_ARCH_AARCH64","SCMP_ARCH_ARM"],"rules":14}
 {"names":361,"action":"SCMP_ACT_ALLOW"}
 {"names":["clone"],"action":"SCMP_ACT_ALLOW","args":[{"index":0,"value":2114060288,"op":"SCMP_CMP_MASKED_EQ"}]}
@@ -799,7 +799,7 @@ a49e3f384ac8
 ```
 
 ```console runnable
-$ jq '.process | del(.env)' $(cfg flags)
+$ sudo jq '.process | del(.env)' $(cfg flags)
 {
   "user": {
     "uid": 1000,
@@ -847,7 +847,7 @@ $ jq '.process | del(.env)' $(cfg flags)
 - **`--oom-score-adj 100`** is **`oomScoreAdj`**.
 
 ```console runnable
-$ jq -c '{root, annotations}' $(cfg flags) | sed -E 's/[0-9a-f]{64}/<id>/g'; jq -c '.process.env' $(cfg flags)
+$ sudo jq -c '{root, annotations}' $(cfg flags) | sed -E 's/[0-9a-f]{64}/<id>/g'; sudo jq -c '.process.env' $(cfg flags)
 {"root":{"path":"/var/lib/docker/rootfs/overlayfs/<id>","readonly":true},"annotations":{"org.example.team":"lab"}}
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=a49e3f384ac8","GREETING=hi"]
 ```
@@ -855,12 +855,12 @@ $ jq -c '{root, annotations}' $(cfg flags) | sed -E 's/[0-9a-f]{64}/<id>/g'; jq 
 **`--read-only`** is **`"readonly":true`** on `root`. **`--annotation org.example.team=lab`** is the one way to put something in `annotations`. **`-e GREETING=hi`** comes after `HOSTNAME`.
 
 ```console runnable
-$ jq -r '.mounts[] | select(.destination | test("init|shm")) | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $(cfg flags)
+$ sudo jq -r '.mounts[] | select(.destination | test("init|shm")) | "\(.destination)  \(.type)  \(.source)  \(.options | join(","))"' $(cfg flags)
 /dev/shm  tmpfs  shm  nosuid,noexec,nodev,mode=1777,size=67108864
-/sbin/docker-init  bind  /usr/local/bin/docker-init  bind,ro
+/sbin/docker-init  bind  /usr/libexec/docker/docker-init  bind,ro
 ```
 
-`--init` also added a mount: **`/usr/local/bin/docker-init`** from the node, bound read-only at **`/sbin/docker-init`**, so it works in any image.
+`--init` also added a mount: **`/usr/libexec/docker/docker-init`** from the node, bound read-only at **`/sbin/docker-init`**, so it works in any image.
 
 Resource flags:
 
@@ -870,7 +870,7 @@ cec5268eba03
 ```
 
 ```console runnable
-$ jq -c '.linux.resources | del(.devices)' $(cfg limits); jq -c '.linux.sysctl' $(cfg limits)
+$ sudo jq -c '.linux.resources | del(.devices)' $(cfg limits); sudo jq -c '.linux.sysctl' $(cfg limits)
 {"memory":{"limit":67108864,"reservation":33554432,"swap":134217728},"cpu":{"shares":512,"quota":50000,"period":100000},"pids":{"limit":50},"blockIO":{}}
 {"net.ipv4.ip_unprivileged_port_start":"0","net.ipv4.ping_group_range":"0 2147483647","net.ipv4.tcp_syncookies":"0"}
 ```
@@ -882,7 +882,7 @@ $ jq -c '.linux.resources | del(.devices)' $(cfg limits); jq -c '.linux.sysctl' 
 - **`--sysctl net.ipv4.tcp_syncookies=0`**: added to the two defaults.
 
 ```console runnable
-$ jq -r '.mounts[] | select(.destination == "/run" or .destination == "/dev/shm") | "\(.destination)  \(.type)  \(.options | join(","))"' $(cfg limits)
+$ sudo jq -r '.mounts[] | select(.destination == "/run" or .destination == "/dev/shm") | "\(.destination)  \(.type)  \(.options | join(","))"' $(cfg limits)
 /dev/shm  tmpfs  nosuid,noexec,nodev,mode=1777,size=16777216
 /run  tmpfs  noexec,nosuid,nodev,rprivate,size=8m
 ```
@@ -892,7 +892,7 @@ $ jq -r '.mounts[] | select(.destination == "/run" or .destination == "/dev/shm"
 Namespace flags change the `namespaces` list:
 
 ```console runnable
-$ docker run -d --name hostnet --network host --pid host --ipc host --uts host alpine:3.22 sleep 3000 >/dev/null; docker run -d --name nonet --network none alpine:3.22 sleep 3000 >/dev/null; docker run -d --name joined --network container:nonet --pid container:nonet alpine:3.22 sleep 3000 >/dev/null; for c in hostnet nonet joined; do echo "$c: $(jq -c '[.linux.namespaces[] | if .path then "\(.type)=\(.path)" else .type end]' $(cfg $c))"; done
+$ docker run -d --name hostnet --network host --pid host --ipc host --uts host alpine:3.22 sleep 3000 >/dev/null; docker run -d --name nonet --network none alpine:3.22 sleep 3000 >/dev/null; docker run -d --name joined --network container:nonet --pid container:nonet alpine:3.22 sleep 3000 >/dev/null; for c in hostnet nonet joined; do echo "$c: $(sudo jq -c '[.linux.namespaces[] | if .path then "\(.type)=\(.path)" else .type end]' $(cfg $c))"; done
 hostnet: ["mount","time","cgroup"]
 nonet: ["mount","network","time","uts","pid","ipc","cgroup"]
 joined: ["mount","network=/proc/13563/ns/net","time","uts","pid=/proc/13563/ns/pid","ipc","cgroup"]
@@ -910,7 +910,7 @@ $ docker inspect -f '{{.State.Pid}}' nonet
 `--privileged`, against the container with flags:
 
 ```console runnable
-$ docker run -d --name priv --privileged alpine:3.22 sleep 3000 >/dev/null; for c in flags priv; do echo "$c: $(jq -c '{caps: (.process.capabilities.bounding | length), devices: (.linux.devices // [] | length), rules: (.linux.resources.devices | length), last: .linux.resources.devices[-1], masked: (.linux.maskedPaths // [] | length), readonly: (.linux.readonlyPaths // [] | length), seccomp: (.linux.seccomp != null), apparmor: .process.apparmorProfile}' $(cfg $c))"; done
+$ docker run -d --name priv --privileged alpine:3.22 sleep 3000 >/dev/null; for c in flags priv; do echo "$c: $(sudo jq -c '{caps: (.process.capabilities.bounding | length), devices: (.linux.devices // [] | length), rules: (.linux.resources.devices | length), last: .linux.resources.devices[-1], masked: (.linux.maskedPaths // [] | length), readonly: (.linux.readonlyPaths // [] | length), seccomp: (.linux.seccomp != null), apparmor: .process.apparmorProfile}' $(cfg $c))"; done
 flags: {"caps":1,"devices":0,"rules":16,"last":{"allow":false,"type":"c","major":10,"minor":229,"access":"rwm"},"masked":12,"readonly":5,"seccomp":true,"apparmor":null}
 priv: {"caps":41,"devices":159,"rules":9,"last":{"allow":true,"access":"rwm"},"masked":0,"readonly":0,"seccomp":false,"apparmor":null}
 ```
@@ -947,7 +947,7 @@ A privileged container keeps its namespaces, and nothing else separates it from 
 `-it`:
 
 ```console runnable
-$ docker run -d --name tty -it alpine:3.22 >/dev/null; jq -c '.process | {terminal, consoleSize, args}' $(cfg tty)
+$ docker run -d --name tty -it alpine:3.22 >/dev/null; sudo jq -c '.process | {terminal, consoleSize, args}' $(cfg tty)
 {"terminal":true,"consoleSize":null,"args":["/bin/sh"]}
 ```
 
@@ -983,26 +983,26 @@ explain: A path tells runc to join that namespace instead of creating one.
 ```task
 id: runtime-config
 title: Keep a copy of what runc was told
-goal: "Run a container **limited** from `alpine:3.22` running `sleep 3000`, with a 64 MiB memory limit, a limit of 100 processes and the hostname `oci-lab`. Copy its bundle's `config.json` to `/root/lab/oci/runtime.json`."
+goal: "Run a container **limited** from `alpine:3.22` running `sleep 3000`, with a 64 MiB memory limit, a limit of 100 processes and the hostname `oci-lab`. Copy its bundle's `config.json` to `~/lab/oci/runtime.json`."
 hints:
   - "`--memory 64m --pids-limit 100 --hostname oci-lab`"
-  - "The bundle is `/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<full container id>`."
+  - "The bundle is `/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<full container id>`. It is root's: read it with `sudo`."
 setup: |
-  mkdir -p /root/lab/oci
+  mkdir -p /home/learner/lab/oci
   docker rm -f limited >/dev/null 2>&1
 checks:
   - name: limited runs with those limits and that hostname
     run: docker inspect -f '{{.State.Running}} {{.HostConfig.Memory}} {{.HostConfig.PidsLimit}} {{.Config.Hostname}}' limited
     expect: true 67108864 100 oci-lab
   - name: runtime.json is the config.json from limited's bundle
-    run: cmp -s /root/lab/oci/runtime.json /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' limited)/config.json && echo same
+    run: sudo cmp -s /home/learner/lab/oci/runtime.json /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' limited)/config.json && echo same
     expect: same
   - name: It holds the limits
-    run: jq -c '[.linux.resources.memory.limit, .linux.resources.pids.limit, .hostname]' /root/lab/oci/runtime.json
+    run: jq -c '[.linux.resources.memory.limit, .linux.resources.pids.limit, .hostname]' /home/learner/lab/oci/runtime.json
     expect: '[67108864,100,"oci-lab"]'
 solution: |
   docker run -d --name limited --memory 64m --pids-limit 100 --hostname oci-lab alpine:3.22 sleep 3000
-  cp /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' limited)/config.json /root/lab/oci/runtime.json
+  sudo cat /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' limited)/config.json > /home/learner/lab/oci/runtime.json
 ```
 
 ```task
@@ -1017,10 +1017,10 @@ setup: |
   docker run -d --name base alpine:3.22 sleep 3000 >/dev/null
 checks:
   - name: side's config.json joins base's network namespace
-    run: 'jq -r ''.linux.namespaces[] | select(.type == "network") | .path'' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" side)/config.json | sed "s|/proc/$(docker inspect -f "{{.State.Pid}}" base)/|/proc/BASE/|"'
+    run: 'sudo jq -r ''.linux.namespaces[] | select(.type == "network") | .path'' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" side)/config.json | sed "s|/proc/$(docker inspect -f "{{.State.Pid}}" base)/|/proc/BASE/|"'
     expect: /proc/BASE/ns/net
   - name: Both see the same namespace
-    run: '[ "$(readlink /proc/$(docker inspect -f "{{.State.Pid}}" side)/ns/net)" = "$(readlink /proc/$(docker inspect -f "{{.State.Pid}}" base)/ns/net)" ] && echo same'
+    run: '[ "$(sudo readlink /proc/$(docker inspect -f "{{.State.Pid}}" side)/ns/net)" = "$(sudo readlink /proc/$(docker inspect -f "{{.State.Pid}}" base)/ns/net)" ] && echo same'
     expect: same
 solution: |
   docker run -d --name side --network container:base alpine:3.22 sleep 3000
@@ -1028,10 +1028,10 @@ solution: |
 
 ## The runtime lifecycle, by hand
 
-The runtime spec's operations, with runc and a bundle of your own. `/root/lab/oci/demo/rootfs` holds an exported `alpine:3.22` filesystem, and `runc spec` writes a default `config.json` next to it:
+The runtime spec's operations, with runc and a bundle of your own. `~/lab/oci/demo/rootfs` holds an exported `alpine:3.22` filesystem, and `runc spec` writes a default `config.json` next to it. runc itself needs root, so `create`, `start`, `kill` and the rest run under `sudo`; `runc spec` only writes a file and runs as you:
 
 ```console runnable
-$ cd /root/lab/oci/demo && runc spec && ls && jq -c '{ociVersion, terminal: .process.terminal, args: .process.args, user: .process.user, cwd: .process.cwd, root, hostname, cgroupsPath: .linux.cgroupsPath, namespaces: [.linux.namespaces[].type]}' config.json
+$ cd /home/learner/lab/oci/demo && runc spec && ls && jq -c '{ociVersion, terminal: .process.terminal, args: .process.args, user: .process.user, cwd: .process.cwd, root, hostname, cgroupsPath: .linux.cgroupsPath, namespaces: [.linux.namespaces[].type]}' config.json
 config.json
 rootfs
 {"ociVersion":"1.3.0","terminal":true,"args":["sh"],"user":{"uid":0,"gid":0},"cwd":"/","root":{"path":"rootfs","readonly":true},"hostname":"runc","cgroupsPath":null,"namespaces":["pid","network","ipc","uts","mount","cgroup"]}
@@ -1045,42 +1045,42 @@ rootfs
 *A container from scratch* builds and runs such a bundle. Here the point is the lifecycle, so the config gets one hook of each kind. Each hook is `/bin/sh` appending its name and its standard input to a log; the spec says "The state of the container MUST be passed to hooks over stdin" (from the spec). The `jq` program that edits the config:
 
 ```console runnable
-$ cat /root/lab/oci/hooks.jq
+$ cat /home/learner/lab/oci/hooks.jq
 def hook(name; file): {path: "/bin/sh", args: ["sh", "-c", "echo \"" + name + " $(cat)\" >> " + file]};
 .process.terminal = false
 | .process.args = ["sleep", "300"]
 | .root.readonly = false
 | .hostname = "demo"
 | .hooks = {
-    prestart: [hook("prestart"; "/root/lab/oci/hooks.log")],
-    createRuntime: [hook("createRuntime"; "/root/lab/oci/hooks.log")],
-    createContainer: [hook("createContainer"; "/root/lab/oci/hooks.log")],
+    prestart: [hook("prestart"; "/home/learner/lab/oci/hooks.log")],
+    createRuntime: [hook("createRuntime"; "/home/learner/lab/oci/hooks.log")],
+    createContainer: [hook("createContainer"; "/home/learner/lab/oci/hooks.log")],
     startContainer: [hook("startContainer"; "/hooks.log")],
-    poststart: [hook("poststart"; "/root/lab/oci/hooks.log")],
-    poststop: [hook("poststop"; "/root/lab/oci/hooks.log")]
+    poststart: [hook("poststart"; "/home/learner/lab/oci/hooks.log")],
+    poststop: [hook("poststop"; "/home/learner/lab/oci/hooks.log")]
   }
 ```
 
-The `startContainer` hook writes to `/hooks.log`, not to `/root/lab/...`, because its path is resolved inside the container: "The value of `path` MUST resolve in the container namespace" (from the spec). The others resolve on the node.
+The `startContainer` hook writes to `/hooks.log`, not to `~/lab/...`, because its path is resolved inside the container: "The value of `path` MUST resolve in the container namespace" (from the spec). The others resolve on the node.
 
 ```console runnable
-$ cd /root/lab/oci/demo && jq -f ../hooks.jq config.json > c.json && mv c.json config.json && jq -c '.hooks.createRuntime[0], .hooks.startContainer[0]' config.json
-{"path":"/bin/sh","args":["sh","-c","echo \"createRuntime $(cat)\" >> /root/lab/oci/hooks.log"]}
+$ cd /home/learner/lab/oci/demo && jq -f ../hooks.jq config.json > c.json && mv c.json config.json && jq -c '.hooks.createRuntime[0], .hooks.startContainer[0]' config.json
+{"path":"/bin/sh","args":["sh","-c","echo \"createRuntime $(cat)\" >> /home/learner/lab/oci/hooks.log"]}
 {"path":"/bin/sh","args":["sh","-c","echo \"startContainer $(cat)\" >> /hooks.log"]}
 ```
 
 ### create
 
 ```console runnable
-$ runc create -b /root/lab/oci/demo demo < /dev/null > /root/lab/oci/demo.out 2>&1; echo "create: $?"; runc state demo; echo
+$ sudo runc create -b /home/learner/lab/oci/demo demo < /dev/null > /home/learner/lab/oci/demo.out 2>&1; echo "create: $?"; sudo runc state demo; echo
 create: 0
 {
   "ociVersion": "1.3.0",
   "id": "demo",
   "pid": 16614,
   "status": "created",
-  "bundle": "/root/lab/oci/demo",
-  "rootfs": "/root/lab/oci/demo/rootfs",
+  "bundle": "/home/learner/lab/oci/demo",
+  "rootfs": "/home/learner/lab/oci/demo/rootfs",
   "created": "2026-10-05T16:55:23.080618458Z",
   "owner": ""
 }
@@ -1091,11 +1091,11 @@ create: 0
 - **`"pid": 16614`**: a process already exists. `ociVersion`, `id`, `status`, `pid` and `bundle` are the spec's fields; `rootfs`, `created` and `owner` are runc's additions, which the spec allows.
 
 ```console runnable
-$ P=$(runc state demo | jq .pid); ps -o pid,ppid,stat,args | grep -E "^ *$P "; ls -l /run/runc/demo/; cat /proc/$P/cgroup
-16614     1 Ssl  runc init
+$ P=$(sudo runc state demo | jq .pid); ps -e -o pid,ppid,stat,args | grep -E "^ *$P "; sudo ls -l /run/runc/demo/; cat /proc/$P/cgroup
+  16614       1 Ssl  runc init
 total 8
-prw--w--w-    1 root     root             0 Oct  5 16:55 exec.fifo
--rw-------    1 root     root          4302 Oct  5 16:55 state.json
+prw--w--w- 1 root root    0 Oct  5 16:55 exec.fifo
+-rw------- 1 root root 4374 Oct  5 16:55 state.json
 0::/demo
 ```
 
@@ -1107,11 +1107,11 @@ prw--w--w-    1 root     root             0 Oct  5 16:55 exec.fifo
 The hooks that ran:
 
 ```console runnable
-$ cut -c1-230 /root/lab/oci/hooks.log
-prestart {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":16614,"bundle":"/root/lab/oci/demo"}
-createRuntime {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":16614,"bundle":"/root/lab/oci/demo"}
-createContainer {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":1,"bundle":"/root/lab/oci/demo"}
-poststart {"ociVersion":"1.3.0","id":"demo","status":"created","pid":16614,"bundle":"/root/lab/oci/demo"}
+$ cut -c1-230 /home/learner/lab/oci/hooks.log
+prestart {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":16614,"bundle":"/home/learner/lab/oci/demo"}
+createRuntime {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":16614,"bundle":"/home/learner/lab/oci/demo"}
+createContainer {"ociVersion":"1.3.0","id":"demo","status":"creating","pid":1,"bundle":"/home/learner/lab/oci/demo"}
+poststart {"ociVersion":"1.3.0","id":"demo","status":"created","pid":16614,"bundle":"/home/learner/lab/oci/demo"}
 ```
 
 - **`prestart`** and **`createRuntime`**, status **`creating`**, pid **16614**: run on the node, in order, during create.
@@ -1141,19 +1141,19 @@ poststart {"ociVersion":"1.3.0","id":"demo","status":"created","pid":16614,"bund
 ### start
 
 ```console runnable
-$ runc start demo; echo "start: $?"; runc state demo | jq -c '{status, pid}'; ps -o pid,ppid,stat,args | grep -E '[s]leep 300'; ls /run/runc/demo/
+$ sudo runc start demo; echo "start: $?"; sudo runc state demo | jq -c '{status, pid}'; ps -e -o pid,ppid,stat,args | grep -E '[s]leep 300$'; sudo ls /run/runc/demo/
 start: 0
 {"status":"running","pid":16614}
-16614     1 Ss   sleep 300
+  16614       1 Ss   sleep 300
 state.json
 ```
 
 **`start: 0`**, **`"status":"running"`**, and the same PID **16614** is now **`sleep 300`**: `runc init` replaced itself with the program, so the PID does not change. `exec.fifo` is gone.
 
 ```console runnable
-$ tail -n 1 /root/lab/oci/hooks.log | cut -c1-230; cut -c1-230 /root/lab/oci/demo/rootfs/hooks.log
-poststart {"ociVersion":"1.3.0","id":"demo","status":"created","pid":16614,"bundle":"/root/lab/oci/demo"}
-startContainer {"ociVersion":"1.3.0","id":"demo","status":"created","pid":1,"bundle":"/root/lab/oci/demo"}
+$ tail -n 1 /home/learner/lab/oci/hooks.log | cut -c1-230; cut -c1-230 /home/learner/lab/oci/demo/rootfs/hooks.log
+poststart {"ociVersion":"1.3.0","id":"demo","status":"created","pid":16614,"bundle":"/home/learner/lab/oci/demo"}
+startContainer {"ociVersion":"1.3.0","id":"demo","status":"created","pid":1,"bundle":"/home/learner/lab/oci/demo"}
 ```
 
 **`startContainer`**, from `rootfs/hooks.log`: it ran inside the container, as PID 1, just before `sleep` started. No new line in the node's log: `poststart` ran already.
@@ -1161,7 +1161,7 @@ startContainer {"ociVersion":"1.3.0","id":"demo","status":"created","pid":1,"bun
 ### What the spec forbids
 
 ```console runnable
-$ runc start demo; echo "start again: $?"; runc delete demo; echo "delete: $?"
+$ sudo runc start demo; echo "start again: $?"; sudo runc delete demo; echo "delete: $?"
 time="2026-10-05T16:55:23Z" level=error msg="cannot start an already running container"
 start again: 1
 time="2026-10-05T16:55:23Z" level=error msg="cannot delete container demo that is not stopped: running"
@@ -1174,16 +1174,16 @@ delete: 1
 ### kill and delete
 
 ```console runnable
-$ runc kill demo KILL; sleep 1; runc state demo | jq -c '{status, pid}'; runc list
+$ sudo runc kill demo KILL; sleep 1; sudo runc state demo | jq -c '{status, pid}'; sudo runc list
 {"status":"stopped","pid":0}
-ID          PID         STATUS      BUNDLE               CREATED                          OWNER
-demo        0           stopped     /root/lab/oci/demo   2026-10-05T16:55:23.080618458Z   root
+ID          PID         STATUS      BUNDLE                       CREATED                          OWNER
+demo        0           stopped     /home/learner/lab/oci/demo   2026-10-05T16:55:23.080618458Z   root
 ```
 
 **`"status":"stopped","pid":0`**: `kill` sent `SIGKILL`, the program ended, and the container stays in the list as **`stopped`** until it is deleted.
 
 ```console runnable
-$ runc kill demo TERM; echo "kill: $?"; runc start demo; echo "start: $?"
+$ sudo runc kill demo TERM; echo "kill: $?"; sudo runc start demo; echo "start: $?"
 time="2026-10-05T16:55:24Z" level=error msg="container not running"
 kill: 1
 time="2026-10-05T16:55:24Z" level=error msg="cannot start a container that has stopped"
@@ -1193,12 +1193,12 @@ start: 1
 **`container not running`** for `kill`, **`cannot start a container that has stopped`** for `start`: both MUST errors.
 
 ```console runnable
-$ runc delete demo; echo "delete: $?"; tail -n 1 /root/lab/oci/hooks.log | cut -c1-230; runc state demo; echo "state: $?"; ls /sys/fs/cgroup/demo 2>&1 | head -1
+$ sudo runc delete demo; echo "delete: $?"; tail -n 1 /home/learner/lab/oci/hooks.log | cut -c1-230; sudo runc state demo; echo "state: $?"; ls /sys/fs/cgroup/demo 2>&1 | head -1
 delete: 0
-poststop {"ociVersion":"1.3.0","id":"demo","status":"stopped","bundle":"/root/lab/oci/demo"}
+poststop {"ociVersion":"1.3.0","id":"demo","status":"stopped","bundle":"/home/learner/lab/oci/demo"}
 time="2026-10-05T16:55:24Z" level=error msg="container does not exist"
 state: 1
-ls: /sys/fs/cgroup/demo: No such file or directory
+ls: cannot access '/sys/fs/cgroup/demo': No such file or directory
 ```
 
 - **`delete: 0`**: the container is gone.
@@ -1226,29 +1226,29 @@ explain: The created state has every namespace, mount and cgroup in place around
 ```task
 id: created-not-started
 title: Create without starting
-goal: "A bundle is ready in `/root/lab/oci/demo`: an Alpine root filesystem and a `config.json` that runs `sleep 3000`. With runc and its default root, create a container **lab** from it without starting it. Then write the PID of its waiting process to `/root/lab/oci/lab.pid`."
+goal: "A bundle is ready in `~/lab/oci/demo`: an Alpine root filesystem and a `config.json` that runs `sleep 3000`. With runc and its default root, create a container **lab** from it without starting it. Then write the PID of its waiting process to `~/lab/oci/lab.pid`."
 hints:
-  - "`runc create -b <bundle> <id>`. Redirect its input and output, `< /dev/null > /root/lab/oci/lab.out 2>&1`: the container keeps them open."
-  - "`runc state lab` prints the status and the PID."
+  - "`sudo runc create -b <bundle> <id>`. Redirect its input and output, `< /dev/null > ~/lab/oci/lab.out 2>&1`: the container keeps them open."
+  - "`sudo runc state lab` prints the status and the PID."
 setup: |
-  runc delete -f lab >/dev/null 2>&1
-  rm -rf /root/lab/oci/demo
-  mkdir -p /root/lab/oci/demo/rootfs
+  sudo runc delete -f lab >/dev/null 2>&1
+  sudo rm -rf /home/learner/lab/oci/demo
+  mkdir -p /home/learner/lab/oci/demo/rootfs
   C=$(docker create alpine:3.22)
-  docker export $C | tar -x -C /root/lab/oci/demo/rootfs
+  docker export $C | sudo tar -x -C /home/learner/lab/oci/demo/rootfs
   docker rm -v $C >/dev/null
-  cd /root/lab/oci/demo && runc spec
+  cd /home/learner/lab/oci/demo && runc spec
   jq '.process.terminal = false | .process.args = ["sleep", "3000"]' config.json > c.json && mv c.json config.json
 checks:
   - name: lab exists and is created, not running
-    run: runc state lab | jq -r .status
+    run: sudo runc state lab | jq -r .status
     expect: created
   - name: lab.pid holds its waiting runc init
-    run: '[ "$(cat /root/lab/oci/lab.pid)" = "$(runc state lab | jq .pid)" ] && tr "\0" " " < /proc/$(cat /root/lab/oci/lab.pid)/cmdline'
+    run: '[ "$(cat /home/learner/lab/oci/lab.pid)" = "$(sudo runc state lab | jq .pid)" ] && tr "\0" " " < /proc/$(cat /home/learner/lab/oci/lab.pid)/cmdline'
     match: 'runc init ?'
 solution: |
-  runc create -b /root/lab/oci/demo lab < /dev/null > /root/lab/oci/lab.out 2>&1
-  runc state lab | jq .pid > /root/lab/oci/lab.pid
+  sudo runc create -b /home/learner/lab/oci/demo lab < /dev/null > /home/learner/lab/oci/lab.out 2>&1
+  sudo runc state lab | jq .pid > /home/learner/lab/oci/lab.pid
 ```
 ```mistakes Common mistakes
 - **Pretty-printing a blob and expecting the same digest.** The digest covers the exact bytes. Copy blobs; do not rewrite them.

@@ -83,13 +83,13 @@ cpuset cpu io memory hugetlb pids rdma
 - **`11`** processes in `init`, **`0`** in the root itself. That is not a choice:
 
 ```console runnable
-$ sh -c 'echo $$ > /sys/fs/cgroup/cgroup.procs'; echo "exit $?"; cat /sys/fs/cgroup/docker/cgroup.subtree_control
-sh: write error: Resource busy
+$ sudo bash -c 'echo $$ > /sys/fs/cgroup/cgroup.procs'; echo "exit $?"; cat /sys/fs/cgroup/docker/cgroup.subtree_control
+bash: line 1: echo: write error: Device or resource busy
 exit 1
 cpuset cpu io memory hugetlb pids rdma
 ```
 
-**`write error: Resource busy`**: the root here refuses processes, because it hands controllers down. "Non-root cgroups can distribute domain resources to their children only when they don't have any processes of their own" (from the docs, `cgroup-v2.rst`, *No Internal Process Constraint*). The machine's real root is exempt, but this is only the node's view of a cgroup deeper in the tree, so the rule applies, and the node's processes sit in `init`. `docker/` hands down all seven controllers too, so it holds no processes either; each container is a leaf below it.
+**`write error: Device or resource busy`** (`EBUSY`; `bash -c` rather than `sh -c`, because the node's `sh`, dash, reports any failed `echo` as `I/O error`): the root here refuses processes, because it hands controllers down. "Non-root cgroups can distribute domain resources to their children only when they don't have any processes of their own" (from the docs, `cgroup-v2.rst`, *No Internal Process Constraint*). The machine's real root is exempt, but this is only the node's view of a cgroup deeper in the tree, so the rule applies, and the node's processes sit in `init`. `docker/` hands down all seven controllers too, so it holds no processes either; each container is a leaf below it.
 
 ```console runnable
 $ ls /sys/fs/cgroup/init | wc -l; ls /sys/fs/cgroup/init | sed 's/\..*//' | sort | uniq -c | sort -rn
@@ -347,23 +347,23 @@ explain: "`ConvertMemorySwapToCgroupV2Value` returns `memorySwap - memory`."
 ```task
 id: read-limits
 title: Read the limits from the files
-goal: "Container **mystery** was started with some limits. Without `docker inspect`, read them from its cgroup directory and write `/root/lab/cg/mystery.txt` with three lines: the contents of its `memory.max`, `cpu.max` and `pids.max`, in that order."
+goal: "Container **mystery** was started with some limits. Without `docker inspect`, read them from its cgroup directory and write `~/lab/cg/mystery.txt` with three lines: the contents of its `memory.max`, `cpu.max` and `pids.max`, in that order."
 hints:
   - "The directory is `/sys/fs/cgroup/docker/<full container id>`."
   - "`cat` with three files prints them in order, one per line."
 setup: |
-  mkdir -p /root/lab/cg
+  mkdir -p /home/learner/lab/cg
   docker rm -f -v mystery >/dev/null 2>&1
   docker run -d --name mystery --memory 96m --cpus 0.25 --pids-limit 42 alpine:3.22 sleep 3000 >/dev/null
 checks:
   - name: The file holds memory.max, cpu.max and pids.max
-    run: cat /root/lab/cg/mystery.txt
+    run: cat /home/learner/lab/cg/mystery.txt
     expect: |-
       100663296
       25000 100000
       42
 solution: |
-  cd /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' mystery) && cat memory.max cpu.max pids.max > /root/lab/cg/mystery.txt; cd /root/lab
+  cd /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' mystery) && cat memory.max cpu.max pids.max > /home/learner/lab/cg/mystery.txt; cd /home/learner/lab
 ```
 
 ## Changing limits on a running container
@@ -417,10 +417,10 @@ hints:
   - "`docker update --memory … --cpus …`"
   - "Read the error: memory plus swap has to grow too, with `--memory-swap`."
 setup: |
-  mkdir -p /root/lab/cg
+  mkdir -p /home/learner/lab/cg
   docker rm -f -v limited >/dev/null 2>&1
   docker run -d --name limited --memory 64m alpine:3.22 sleep 3000 >/dev/null
-  docker inspect -f '{{.State.StartedAt}}' limited > /root/lab/cg/limited-started
+  docker inspect -f '{{.State.StartedAt}}' limited > /home/learner/lab/cg/limited-started
 checks:
   - name: memory.max is 256 MiB
     run: cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' limited)/memory.max
@@ -429,7 +429,7 @@ checks:
     run: cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' limited)/cpu.max
     expect: 50000 100000
   - name: limited was not restarted
-    run: '[ "$(docker inspect -f "{{.State.StartedAt}}" limited)" = "$(cat /root/lab/cg/limited-started)" ] && echo same'
+    run: '[ "$(docker inspect -f "{{.State.StartedAt}}" limited)" = "$(cat /home/learner/lab/cg/limited-started)" ] && echo same'
     expect: same
 solution: docker update --memory 256m --memory-swap 512m --cpus 0.5 limited
 ```
@@ -627,10 +627,10 @@ explain: "137 is 128 + 9, SIGKILL. \"The process number controller is used to al
 
 ## A cgroup of your own
 
-Nothing about these files is Docker's. Make a directory and the kernel fills it:
+Nothing about these files is Docker's. Make a directory and the kernel fills it. The tree is root's, so `mkdir` and every write in it take `sudo`:
 
 ```console runnable
-$ mkdir /sys/fs/cgroup/demo; cd /sys/fs/cgroup/demo; ls | wc -l; ls | grep -E '^(memory|cpu|pids)\.(max|current|events|stat|peak|weight)$' | tr '\n' ' '; echo; grep -H . memory.max cpu.max cpu.weight pids.max cgroup.controllers cgroup.subtree_control cgroup.type
+$ sudo mkdir /sys/fs/cgroup/demo; cd /sys/fs/cgroup/demo; ls | wc -l; ls | grep -E '^(memory|cpu|pids)\.(max|current|events|stat|peak|weight)$' | tr '\n' ' '; echo; grep -H . memory.max cpu.max cpu.weight pids.max cgroup.controllers cgroup.subtree_control cgroup.type
 85
 cpu.max cpu.stat cpu.weight memory.current memory.events memory.max memory.peak memory.stat pids.current pids.events pids.max pids.peak
 memory.max:max
@@ -646,27 +646,27 @@ cgroup.type:domain
 - **`cgroup.controllers`**: all seven, offered by the parent. **`cgroup.subtree_control`** is empty (not printed): nothing is handed down to children of `demo`.
 - **`cgroup.type: domain`**: an ordinary cgroup (the other types are for threaded subtrees).
 
-Set limits by writing to the files:
+Set limits by writing to the files. `sudo tee` writes as root what a plain `>` would write as you:
 
 ```console runnable
-$ cd /sys/fs/cgroup/demo; echo 50M > memory.max; echo '20000 100000' > cpu.max; echo 20 > pids.max; grep -H . memory.max cpu.max pids.max; echo 50Q > memory.max; echo 50000 > cpu.max; grep -H . cpu.max; echo '20000 100000' > cpu.max
+$ cd /sys/fs/cgroup/demo; echo 50M | sudo tee memory.max >/dev/null; echo '20000 100000' | sudo tee cpu.max >/dev/null; echo 20 | sudo tee pids.max >/dev/null; grep -H . memory.max cpu.max pids.max; echo 50Q | sudo tee memory.max >/dev/null; echo 50000 | sudo tee cpu.max >/dev/null; grep -H . cpu.max; echo '20000 100000' | sudo tee cpu.max >/dev/null
 memory.max:52428800
 cpu.max:20000 100000
 pids.max:20
-bash: line 1: echo: write error: Invalid argument
+tee: memory.max: Invalid argument
 cpu.max:50000 100000
 ```
 
 - **`memory.max: 52428800`**: `50M` was accepted and stored in bytes.
 - **`cpu.max: 20000 100000`**: 20% of one CPU.
-- **`write error: Invalid argument`**: `50Q` is not a size.
+- **`tee: memory.max: Invalid argument`**: `50Q` is not a size.
 - **`cpu.max: 50000 100000`**: writing one number changed only the quota: "If only one number is written, $MAX is updated" (from the docs). The script then set it back to `20000 100000`.
 
-A process joins by writing its PID to `cgroup.procs`. A shell that moves itself in and then `exec`s the real command keeps the same PID, so the command runs inside:
+A process joins by writing its PID to `cgroup.procs`. A shell that moves itself in and then `exec`s the real command keeps the same PID, so the command runs inside. `sudo sh -c` makes that shell root's, so it may write the file:
 
 ```console runnable
-$ sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; exec tail /dev/zero'; echo "exit $?"; cd /sys/fs/cgroup/demo; grep -H . memory.events memory.peak cgroup.procs
-bash: line 1: 25540 Killed                     sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; exec tail /dev/zero'
+$ sudo sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; exec tail /dev/zero'; echo "exit $?"; cd /sys/fs/cgroup/demo; grep -H . memory.events memory.peak cgroup.procs
+bash: line 1: 25540 Killed                     sudo sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; exec tail /dev/zero'
 exit 137
 memory.events:low 0
 memory.events:high 0
@@ -685,10 +685,9 @@ memory.peak:52428800
 CPU is throttled, not killed:
 
 ```console runnable
-$ grep -E '^(usage_usec|nr_periods|nr_throttled|throttled_usec) ' /sys/fs/cgroup/demo/cpu.stat | tr '\n' ' '; echo; sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; exec timeout 3 sh -c "while :; do :; done"'; echo "exit $?"; grep -E '^(usage_usec|nr_periods|nr_throttled|throttled_usec) ' /sys/fs/cgroup/demo/cpu.stat
+$ grep -E '^(usage_usec|nr_periods|nr_throttled|throttled_usec) ' /sys/fs/cgroup/demo/cpu.stat | tr '\n' ' '; echo; sudo sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; exec timeout 3 sh -c "while :; do :; done"'; echo "exit $?"; grep -E '^(usage_usec|nr_periods|nr_throttled|throttled_usec) ' /sys/fs/cgroup/demo/cpu.stat
 usage_usec 1868295 nr_periods 93 nr_throttled 93 throttled_usec 7366447
-Terminated                 sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; exec timeout 3 sh -c "while :; do :; done"'
-exit 143
+exit 124
 usage_usec 2480249
 nr_periods 124
 nr_throttled 124
@@ -696,32 +695,32 @@ throttled_usec 9814959
 ```
 
 - The first line is the counter **before**: the cgroup had already used 1.87 s of CPU and been throttled in 93 periods, while `tail` ran.
-- **`Terminated`**, exit **143**: `timeout` ended the loop after 3 seconds.
+- Exit **124**: `timeout` ended the loop after 3 seconds, and 124 is the code it gives when the time runs out.
 - After: `usage_usec` grew by 611954, **0.61 s of CPU in 3 s**, 20%. `nr_periods` and `nr_throttled` both grew by **31**: in every 100 ms period the loop ran out of its 20 ms and was paused. `throttled_usec` grew by 2.45 s, the time spent paused.
 
 ```console runnable
-$ echo 3 > /sys/fs/cgroup/demo/pids.max; sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; sleep 1 & sleep 1 & sleep 1 & wait'; echo "exit $?"; grep -H . /sys/fs/cgroup/demo/pids.events
-sh: can't fork: Resource temporarily unavailable
+$ echo 3 | sudo tee /sys/fs/cgroup/demo/pids.max >/dev/null; sudo sh -c 'echo $$ > /sys/fs/cgroup/demo/cgroup.procs; sleep 1 & sleep 1 & sleep 1 & wait'; echo "exit $?"; grep -H . /sys/fs/cgroup/demo/pids.events
+sh: 0: Cannot fork
 exit 2
 /sys/fs/cgroup/demo/pids.events:max 1
 ```
 
-With `pids.max` 3, the shell and two `sleep`s fill the cgroup, and the third fork fails: **`can't fork`**, and **`pids.events: max 1`**.
+With `pids.max` 3, the shell and two `sleep`s fill the cgroup, and the third fork fails: **`Cannot fork`**, and **`pids.events: max 1`**.
 
 ### The no-internal-process rule, by hand
 
 ```console runnable
-$ cd /sys/fs/cgroup/demo; sh -c 'echo $$ > cgroup.procs; exec sleep 3000' & sleep 1; mkdir child; cat child/cgroup.controllers; echo; echo +memory > cgroup.subtree_control; echo "exit $?"; cat cgroup.subtree_control; echo
+$ cd /sys/fs/cgroup/demo; sudo sh -c 'echo $$ > cgroup.procs; exec sleep 3000' & sleep 1; sudo mkdir child; cat child/cgroup.controllers; echo; echo +memory | sudo tee cgroup.subtree_control >/dev/null; echo "exit $?"; cat cgroup.subtree_control; echo
 
-bash: line 1: echo: write error: Resource busy
+tee: cgroup.subtree_control: Device or resource busy
 exit 1
 ```
 
 - An empty line: `child/cgroup.controllers` is empty, because `demo` hands nothing down.
-- **`write error: Resource busy`**: `demo` holds a `sleep`, so it may not hand the memory controller to children.
+- **`Device or resource busy`**: `demo` holds a `sleep`, so it may not hand the memory controller to children.
 
 ```console runnable
-$ cd /sys/fs/cgroup/demo; for p in $(cat cgroup.procs); do echo $p > child/cgroup.procs; done; echo +memory +pids > cgroup.subtree_control; echo "exit $?"; cat cgroup.subtree_control; cat child/cgroup.controllers; ls child | grep -c '^memory\.'
+$ cd /sys/fs/cgroup/demo; for p in $(cat cgroup.procs); do echo $p | sudo tee child/cgroup.procs >/dev/null; done; echo +memory +pids | sudo tee cgroup.subtree_control >/dev/null; echo "exit $?"; cat cgroup.subtree_control; cat child/cgroup.controllers; ls child | grep -c '^memory\.'
 exit 0
 memory pids
 memory pids
@@ -733,18 +732,18 @@ Move the processes into `child` first, and it works: **`exit 0`**, `demo` hands 
 ### Removing a cgroup
 
 ```console runnable
-$ cd /sys/fs/cgroup; rmdir demo/child; echo "exit $?"; cat demo/child/cgroup.events; echo 1 > demo/child/cgroup.kill; sleep 0.5; cat demo/child/cgroup.events; rmdir demo/child demo; echo "exit $?"; ls -d demo; echo
-rmdir: 'demo/child': Resource busy
+$ cd /sys/fs/cgroup; sudo rmdir demo/child; echo "exit $?"; cat demo/child/cgroup.events; echo 1 | sudo tee demo/child/cgroup.kill >/dev/null; sleep 0.5; cat demo/child/cgroup.events; sudo rmdir demo/child demo; echo "exit $?"; ls -d demo; echo
+rmdir: failed to remove 'demo/child': Device or resource busy
 exit 1
 populated 1
 frozen 0
 populated 0
 frozen 0
 exit 0
-ls: demo: No such file or directory
+ls: cannot access 'demo': No such file or directory
 ```
 
-- **`rmdir: 'demo/child': Resource busy`**: "A cgroup which doesn't have any children or live processes can be destroyed by removing the directory" (from the docs), and `child` still has the `sleep`.
+- **`rmdir: failed to remove 'demo/child': Device or resource busy`**: "A cgroup which doesn't have any children or live processes can be destroyed by removing the directory" (from the docs), and `child` still has the `sleep`.
 - **`populated 1`**, then after `cgroup.kill` **`populated 0`**: "Writing "1" to the file causes the cgroup and all descendant cgroups to be killed. This means that all processes located in the affected cgroup tree will be killed via SIGKILL" (from the docs).
 - **`exit 0`**, **`No such file or directory`**: both directories are gone.
 
@@ -753,8 +752,9 @@ id: capped
 title: Build a cgroup
 goal: "Create the cgroup `/sys/fs/cgroup/capped` with a memory limit of **50M** and **20%** of one CPU, and leave `sleep 3000` running in it in the background."
 hints:
+  - "The tree is root's: `sudo mkdir`, and `echo … | sudo tee <file>` to write."
   - "`echo \"20000 100000\"` is 20 ms per 100 ms."
-  - "`sh -c 'echo $$ > …/cgroup.procs; exec sleep 3000' &`"
+  - "`sudo sh -c 'echo $$ > …/cgroup.procs; exec sleep 3000' &`"
 checks:
   - name: memory.max is 50M
     run: cat /sys/fs/cgroup/capped/memory.max
@@ -766,18 +766,18 @@ checks:
     run: for p in $(cat /sys/fs/cgroup/capped/cgroup.procs); do tr '\0' ' ' < /proc/$p/cmdline; echo; done | grep -c '^sleep 3000 $'
     match: '[1-9][0-9]*'
 solution: |
-  mkdir /sys/fs/cgroup/capped
-  echo 50M > /sys/fs/cgroup/capped/memory.max
-  echo "20000 100000" > /sys/fs/cgroup/capped/cpu.max
-  sh -c 'echo $$ > /sys/fs/cgroup/capped/cgroup.procs; exec sleep 3000' &
+  sudo mkdir /sys/fs/cgroup/capped
+  echo 50M | sudo tee /sys/fs/cgroup/capped/memory.max >/dev/null
+  echo "20000 100000" | sudo tee /sys/fs/cgroup/capped/cpu.max >/dev/null
+  sudo sh -c 'echo $$ > /sys/fs/cgroup/capped/cgroup.procs; exec sleep 3000' &
 ```
 
 ```mistakes Common mistakes
-- **Writing a PID into a cgroup that hands controllers down.** "Resource busy": processes may live only in leaves. Make a child cgroup and use that.
+- **Writing a PID into a cgroup that hands controllers down.** "Device or resource busy": processes may live only in leaves. Make a child cgroup and use that.
 - **Reading `memory.swap.max` as Docker's `--memory-swap`.** The file is swap alone; Docker's flag is memory and swap together, and a memory raise with no `--memory-swap` can leave the file at 0.
 - **Expecting `--cpu-shares 512` to be weight 50.** runc maps shares onto weights with a curve that keeps 1024 → 100; 512 is 59.
 - **Trusting `memory.current` as the container's usage.** It includes page cache; `docker stats` subtracts `inactive_file`.
 - **A tiny `--pids-limit`.** The controller counts threads, and `docker exec` needs several for runc's own setup; with `--pids-limit 5`, exec fails with "procReady not received".
 - **`--security-opt writable-cgroups=true` (or `--privileged`) on a limited container.** The cgroup filesystem becomes writable, and root inside can raise its own limits.
-- **`rmdir` on a busy cgroup.** "Resource busy" means processes or child cgroups are still in it. Write 1 to `cgroup.kill`, then remove children before parents.
+- **`rmdir` on a busy cgroup.** "Device or resource busy" means processes or child cgroups are still in it. Write 1 to `cgroup.kill`, then remove children before parents.
 ```

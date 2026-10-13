@@ -169,6 +169,7 @@ modules:
     part: Foundations
     title: "Under the hood"
     outcome: "Explain and reproduce by hand what Docker does to run a container: the component chain, the OCI specs, namespaces, cgroups and overlay filesystems."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: engine-architecture
         title: "The Engine's moving parts"

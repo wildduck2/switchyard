@@ -97,7 +97,7 @@ uts -> uts:[4026533374]
 Start nginx and compare its main process with the node, type by type:
 
 ```console runnable
-$ P=$(docker inspect -f '{{.State.Pid}}' web); for t in cgroup ipc mnt net pid pid_for_children time time_for_children user uts; do a=$(readlink /proc/$$/ns/$t); b=$(readlink /proc/$P/ns/$t); printf '%-18s %-22s %-22s %s\n' $t $a $b $( [ $a = $b ] && echo shared || echo own); done
+$ P=$(docker inspect -f '{{.State.Pid}}' web); for t in cgroup ipc mnt net pid pid_for_children time time_for_children user uts; do a=$(readlink /proc/$$/ns/$t); b=$(sudo readlink /proc/$P/ns/$t); printf '%-18s %-22s %-22s %s\n' $t $a $b $( [ $a = $b ] && echo shared || echo own); done
 cgroup             cgroup:[4026533377]    cgroup:[4026533518]    own
 ipc                ipc:[4026533375]       ipc:[4026533516]       own
 mnt                mnt:[4026533373]       mnt:[4026533513]       own
@@ -115,7 +115,7 @@ Every row says **`own`** except **`user`**. The container got a new namespace of
 `lsns` lists namespaces from all processes. `-t net` keeps one type, `-p` one process:
 
 ```console runnable
-$ lsns -t net; lsns -p $(docker inspect -f '{{.State.Pid}}' web)
+$ sudo lsns -t net; sudo lsns -p $(docker inspect -f '{{.State.Pid}}' web)
         NS TYPE NPROCS   PID USER    NETNSID NSFS                           COMMAND
 4026533378 net      16     1 root unassigned /run/docker/netns/default      /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
 4026533519 net       5 20077 root          1 /run/docker/netns/245b6bada736 nginx: master process nginx -g daemon off;
@@ -139,11 +139,11 @@ $ lsns -t net; lsns -p $(docker inspect -f '{{.State.Pid}}' web)
 Docker records that file as the container's **`SandboxKey`**:
 
 ```console runnable
-$ docker inspect -f '{{.NetworkSettings.SandboxKey}}' web; ls -l /run/docker/netns/; grep -E 'docker/netns' /proc/self/mountinfo | cut -d' ' -f4,5,9,10
+$ docker inspect -f '{{.NetworkSettings.SandboxKey}}' web; sudo ls -l /run/docker/netns/; grep -E 'docker/netns' /proc/self/mountinfo | cut -d' ' -f4,5,9,10
 /var/run/docker/netns/245b6bada736
 total 0
--r--r--r--    1 root     root             0 Oct  5 17:01 245b6bada736
--r--r--r--    1 root     root             0 Oct  5 02:14 default
+-r--r--r-- 1 root root 0 Oct  5 17:01 245b6bada736
+-r--r--r-- 1 root root 0 Oct  5 02:14 default
 net:[4026533378] /run/docker/netns/default nsfs nsfs
 net:[4026533519] /run/docker/netns/245b6bada736 nsfs nsfs
 ```
@@ -155,7 +155,7 @@ net:[4026533519] /run/docker/netns/245b6bada736 nsfs nsfs
 Entering through the file or through the process lands in the same place:
 
 ```console runnable
-$ readlink /proc/$(docker inspect -f '{{.State.Pid}}' web)/ns/net; nsenter --net=$(docker inspect -f '{{.NetworkSettings.SandboxKey}}' web) readlink /proc/self/ns/net
+$ sudo readlink /proc/$(docker inspect -f '{{.State.Pid}}' web)/ns/net; sudo nsenter --net=$(docker inspect -f '{{.NetworkSettings.SandboxKey}}' web) readlink /proc/self/ns/net
 net:[4026533519]
 net:[4026533519]
 ```
@@ -208,7 +208,7 @@ explain: "Docker leaves the user namespace alone unless the daemon runs with `us
 `unshare` runs a command in new namespaces of the types you name. UTS is the gentlest start:
 
 ```console runnable
-$ hostname; unshare --uts sh -c 'hostname lab; hostname'; hostname
+$ hostname; sudo unshare --uts sh -c 'hostname lab; hostname'; hostname
 node1
 lab
 node1
@@ -221,11 +221,11 @@ node1
 A new PID namespace needs two more options:
 
 ```console runnable
-$ unshare --pid --fork --mount-proc sh -c 'echo "I am PID $$"; ps -o pid,ppid,args; true'
+$ sudo unshare --pid --fork --mount-proc sh -c 'echo "I am PID $$"; ps -o pid,ppid,args; true'
 I am PID 1
-  PID  PPID COMMAND
-    1     0 sh -c echo "I am PID $$"; ps -o pid,ppid,args; true
-    2     1 ps -o pid,ppid,args
+    PID    PPID COMMAND
+      1       0 sh -c echo "I am PID $$"; ps -o pid,ppid,args; true
+      2       1 ps -o pid,ppid,args
 ```
 
 - **`I am PID 1`**: `sh` is the first process of the new namespace, so it is its PID 1, its init.
@@ -236,10 +236,10 @@ I am PID 1
 The node still sees both processes, under its own numbers:
 
 ```console runnable
-$ unshare --pid --fork --mount-proc sleep 300 > /dev/null 2>&1 & sleep 1; S=$(pgrep -x sleep -n); U=$(ps -o ppid= -p $S | tr -d ' '); ps -o pid,ppid,args -p $U,$S; grep NSpid /proc/$U/status /proc/$S/status
-  PID  PPID COMMAND
-18592 18591 unshare --pid --fork --mount-proc sleep 300
-18594 18592 sleep 300
+$ sudo unshare --pid --fork --mount-proc sleep 300 > /dev/null 2>&1 & sleep 1; S=$(pgrep -x sleep -n); U=$(ps -o ppid= -p $S | tr -d ' '); ps -o pid,ppid,args -p $U,$S; grep NSpid /proc/$U/status /proc/$S/status
+    PID    PPID COMMAND
+  18592   18591 unshare --pid --fork --mount-proc sleep 300
+  18594   18592 sleep 300
 /proc/18592/status:NSpid:	18592
 /proc/18594/status:NSpid:	18594	1
 ```
@@ -252,7 +252,7 @@ $ unshare --pid --fork --mount-proc sleep 300 > /dev/null 2>&1 & sleep 1; S=$(pg
 Without `--fork`, the first child becomes PID 1, and the namespace dies with it:
 
 ```console runnable
-$ unshare --pid sh -c 'echo "sh: $$ on the node"; sh -c "echo first child: \$\$"; sh -c "echo second child: \$\$"; echo "exit $?"'
+$ sudo unshare --pid sh -c 'echo "sh: $$ on the node"; sh -c "echo first child: \$\$"; sh -c "echo second child: \$\$"; echo "exit $?"'
 sh: 18600 on the node
 first child: 1
 sh: can't fork: Out of memory
@@ -265,7 +265,7 @@ sh: can't fork: Out of memory
 With `--fork` but without `--mount-proc`, `/proc` is still the node's:
 
 ```console runnable
-$ unshare --pid --fork sh -c 'echo "I am PID $$"; readlink /proc/self; ls /proc | grep -c "^[0-9]"; ps -o pid,args | head -3'
+$ sudo unshare --pid --fork sh -c 'echo "I am PID $$"; readlink /proc/self; ls /proc | grep -c "^[0-9]"; ps -o pid,args | head -3'
 I am PID 1
 18605
 17
@@ -301,7 +301,7 @@ checks:
   - name: sleep 4242 is PID 1 in its own PID namespace
     run: 'for p in $(pgrep -x sleep); do [ "$(tr "\0" " " < /proc/$p/cmdline)" = "sleep 4242 " ] && awk "/^NSpid/ {print \$NF}" /proc/$p/status; done'
     expect: "1"
-solution: unshare --pid --fork --mount-proc sleep 4242 &
+solution: sudo unshare --pid --fork --mount-proc sleep 4242 &
 ```
 
 ## Mount: a mount table of your own
@@ -309,15 +309,15 @@ solution: unshare --pid --fork --mount-proc sleep 4242 &
 A mount made in a new mount namespace stays there:
 
 ```console runnable
-$ unshare --mount sh -c 'mount -t tmpfs lab /root/lab/ns/m; touch /root/lab/ns/m/inside; grep /root/lab/ns/m /proc/self/mountinfo | cut -d" " -f5,7,9,10; ls /root/lab/ns/m'; echo outside:; grep -c /root/lab/ns/m /proc/self/mountinfo; ls -A /root/lab/ns/m | wc -l
-/root/lab/ns/m - lab rw
+$ sudo unshare --mount sh -c 'mount -t tmpfs lab /home/learner/lab/ns/m; touch /home/learner/lab/ns/m/inside; grep /home/learner/lab/ns/m /proc/self/mountinfo | cut -d" " -f5,7,9,10; ls /home/learner/lab/ns/m'; echo outside:; grep -c /home/learner/lab/ns/m /proc/self/mountinfo; ls -A /home/learner/lab/ns/m | wc -l
+/home/learner/lab/ns/m - lab rw
 inside
 outside:
 0
 0
 ```
 
-- **`/root/lab/ns/m - lab rw`**: inside, a tmpfs named `lab` is mounted on `/root/lab/ns/m`; **`inside`** is the file just created in it.
+- **`~/lab/ns/m - lab rw`**: inside, a tmpfs named `lab` is mounted on `~/lab/ns/m`; **`inside`** is the file just created in it.
 - **`outside:`** **`0`** and **`0`**: back on the node, `mountinfo` has no such mount, and the folder is empty. The file was in the tmpfs, and the tmpfs went away with the namespace.
 
 The mount did not leak out because `unshare` makes every mount in the new namespace **private**: "The default is to set the propagation to private" (from the docs, `unshare(1)`). runc does the same for containers, which is why a mount made inside a container never appears on the node, and why bind propagation (`rshared`, in *Bind mounts* in [[storage]]) is something you ask for.
@@ -325,23 +325,23 @@ The mount did not leak out because `unshare` makes every mount in the new namesp
 ## IPC: message queues of your own
 
 ```console runnable
-$ ipcmk -Q; ipcs -q | tail -n +3; echo inside:; unshare --ipc ipcs -q | tail -n +3; ipcrm --all=msg
+$ ipcmk -Q; ipcs -q | tail -n +3; echo inside:; sudo unshare --ipc ipcs -q | tail -n +3; ipcrm --all=msg
 Message queue id: 1
-key        msqid      owner      perms      used-bytes   messages
-0xdecd1846 1          root       644        0            0
+key        msqid      owner      perms      used-bytes   messages    
+0x01802582 1          learner    644        0            0           
 
 inside:
-key        msqid      owner      perms      used-bytes   messages
+key        msqid      owner      perms      used-bytes   messages    
 ```
 
 - **`Message queue id: 1`**: `ipcmk -Q` created a System V message queue on the node.
-- **`0xdecd1846 1 root 644`**: `ipcs -q` lists it: its key, ID, owner and permissions.
+- **`0x01802582 1 learner 644`**: `ipcs -q` lists it: its key, ID, owner and permissions.
 - **`inside:`**: in a new IPC namespace, the list is empty. Programs that use shared memory or queues to talk (some databases do) must share the namespace: `--ipc container:<name>` joins another container's, and `--ipc shareable` lets others join this one's.
 
 ## Time: clocks with an offset
 
 ```console runnable
-$ cut -d' ' -f1 /proc/uptime; unshare --time --fork --boottime 86400 sh -c 'cut -d" " -f1 /proc/uptime; cat /proc/self/timens_offsets'
+$ cut -d' ' -f1 /proc/uptime; sudo unshare --time --fork --boottime 86400 sh -c 'cut -d" " -f1 /proc/uptime; cat /proc/self/timens_offsets'
 259557.25
 345957.26
 monotonic           0         0
@@ -358,7 +358,7 @@ A new user namespace with no mapping:
 
 ```console runnable
 $ unshare --user sh -c 'id; cat /proc/self/uid_map | wc -l'
-uid=65534(nobody) gid=65534(nobody) groups=65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody)
+uid=65534(nobody) gid=65534(nogroup) groups=65534(nogroup)
 0
 ```
 
@@ -369,17 +369,17 @@ uid=65534(nobody) gid=65534(nobody) groups=65534(nobody),65534(nobody),65534(nob
 
 ```console runnable
 $ unshare --user --map-root-user sh -c 'id; cat /proc/self/uid_map; grep CapEff /proc/self/status; hostname x; echo "hostname: $?"'
-uid=0(root) gid=0(root) groups=0(root),0(root),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody),65534(nobody)
-         0          0          1
+uid=0(root) gid=0(root) groups=0(root),65534(nogroup)
+         0       1000          1
 CapEff:	000001ffffffffff
-hostname: sethostname: Operation not permitted
+hostname: you must be root to change the host name
 hostname: 1
 ```
 
 - **`uid=0(root)`**: root inside the namespace.
-- **`0 0 1`**: the map: ID **0** inside is ID **0** outside, for **1** ID.
+- **`0 1000 1`**: the map: ID **0** inside is ID **1000** outside, yours, for **1** ID.
 - **`CapEff: 000001ffffffffff`**: every capability, within this user namespace.
-- **`sethostname: Operation not permitted`**: yet `hostname` fails. The UTS namespace still belongs to the node's user namespace, where this process has nothing new: "Privileged operations on resources governed by the nonuser namespace require that the process has the necessary capabilities in the user namespace that owns the nonuser namespace" (from the docs, `user_namespaces(7)`).
+- **`you must be root to change the host name`**: yet `hostname` fails, with `EPERM`. The UTS namespace still belongs to the node's user namespace, where this process has nothing new: "Privileged operations on resources governed by the nonuser namespace require that the process has the necessary capabilities in the user namespace that owns the nonuser namespace" (from the docs, `user_namespaces(7)`).
 
 Create the UTS namespace in the same call, and the new user namespace owns it:
 
@@ -394,7 +394,7 @@ node1
 ## Cgroup: a cgroup root of your own
 
 ```console runnable
-$ unshare --cgroup cat /proc/self/cgroup; cat /proc/self/cgroup
+$ sudo unshare --cgroup cat /proc/self/cgroup; cat /proc/self/cgroup
 0::/
 0::/init
 ```
@@ -407,7 +407,7 @@ $ unshare --cgroup cat /proc/self/cgroup; cat /proc/self/cgroup
 "Absent any other factors, a namespace is automatically torn down when the last process in the namespace terminates or leaves the namespace" (from the docs, `namespaces(7)`). One factor that keeps it: "An open file descriptor or a bind mount exists for the corresponding /proc/pid/ns/* file". Give `unshare` a file after the namespace option and it makes that bind mount:
 
 ```console runnable
-$ touch /root/lab/ns/uts; unshare --uts=/root/lab/ns/uts hostname lab-box; echo "exit $?"; hostname; nsenter --uts=/root/lab/ns/uts hostname
+$ touch /home/learner/lab/ns/uts; sudo unshare --uts=/home/learner/lab/ns/uts hostname lab-box; echo "exit $?"; hostname; sudo nsenter --uts=/home/learner/lab/ns/uts hostname
 exit 0
 node1
 lab-box
@@ -418,20 +418,20 @@ lab-box
 - **`lab-box`**: `nsenter --uts=<file>` entered the namespace through the file, and the hostname is still there.
 
 ```console runnable
-$ grep /root/lab/ns/uts /proc/self/mountinfo | cut -d' ' -f4,5,9; stat -c '%s bytes, inode %i' /root/lab/ns/uts; readlink /proc/self/ns/uts
-uts:[4026533513] /root/lab/ns/uts nsfs
+$ grep /home/learner/lab/ns/uts /proc/self/mountinfo | cut -d' ' -f4,5,9; stat -c '%s bytes, inode %i' /home/learner/lab/ns/uts; readlink /proc/self/ns/uts
+uts:[4026533513] /home/learner/lab/ns/uts nsfs
 0 bytes, inode 4026533513
 uts:[4026533374]
 ```
 
-- **`uts:[4026533513] /root/lab/ns/uts nsfs`**: the namespace is mounted on the file, as dockerd's are on `/run/docker/netns/`.
+- **`uts:[4026533513] ~/lab/ns/uts nsfs`**: the namespace is mounted on the file, as dockerd's are on `/run/docker/netns/`.
 - **`0 bytes, inode 4026533513`**: `stat` on the file reports the namespace's own inode.
 - **`uts:[4026533374]`**: the shell's own UTS namespace, a different one.
 
 Unmount it, and with no process and no mount left, the namespace is gone:
 
 ```console runnable
-$ umount /root/lab/ns/uts; nsenter --uts=/root/lab/ns/uts hostname; echo "exit $?"
+$ sudo umount /home/learner/lab/ns/uts; sudo nsenter --uts=/home/learner/lab/ns/uts hostname; echo "exit $?"
 nsenter: reassociate to namespace 'ns/uts' failed: Invalid argument
 exit 1
 ```
@@ -441,21 +441,21 @@ exit 1
 ```task
 id: persistent-uts
 title: A hostname with no process
-goal: "Create a UTS namespace that persists at `/root/lab/ns/uts`, with the hostname **lab-box**. The node's own hostname must not change."
+goal: "Create a UTS namespace that persists at `~/lab/ns/uts`, with the hostname **lab-box**. The node's own hostname must not change."
 hints:
   - "The file must exist before unshare can bind the namespace onto it."
   - "`unshare --uts=<file> <command>`"
-setup: mkdir -p /root/lab/ns
+setup: mkdir -p /home/learner/lab/ns
 checks:
-  - name: The namespace at /root/lab/ns/uts has hostname lab-box
-    run: nsenter --uts=/root/lab/ns/uts hostname
+  - name: The namespace at ~/lab/ns/uts has hostname lab-box
+    run: sudo nsenter --uts=/home/learner/lab/ns/uts hostname
     expect: lab-box
   - name: The node keeps its hostname
     run: '[ "$(hostname)" = "$(cat /etc/hostname)" ] && echo unchanged'
     expect: unchanged
 solution: |
-  touch /root/lab/ns/uts
-  unshare --uts=/root/lab/ns/uts hostname lab-box
+  touch /home/learner/lab/ns/uts
+  sudo unshare --uts=/home/learner/lab/ns/uts hostname lab-box
 ```
 
 ## A network namespace, wired by hand
@@ -463,10 +463,10 @@ solution: |
 `ip netns` manages persistent network namespaces the same way, with files in `/run/netns`:
 
 ```console runnable
-$ ip netns add lab; ip netns list; ls -l /run/netns; ip netns exec lab ip -br link
+$ sudo ip netns add lab; sudo ip netns list; ls -l /run/netns; sudo ip netns exec lab ip -br link
 lab
 total 0
--r--r--r--    1 root     root             0 Oct  5 16:59 lab
+-r--r--r-- 1 root root 0 Oct  5 16:59 lab
 lo               DOWN           00:00:00:00:00:00 <LOOPBACK>
 tunl0@NONE       DOWN           0.0.0.0 <NOARP>
 gre0@NONE        DOWN           0.0.0.0 <NOARP>
@@ -486,7 +486,7 @@ ip6gre0@NONE     DOWN           :: <NOARP>
 A **veth pair** is two interfaces joined like the ends of a cable: what goes in one comes out of the other. "A virtual network (veth(4)) device pair provides a pipe-like abstraction that can be used to create tunnels between network namespaces" (from the docs, `network_namespaces(7)`).
 
 ```console runnable
-$ ip link add veth-host type veth peer name veth-lab; ip -br link show type veth | grep veth-
+$ sudo ip link add veth-host type veth peer name veth-lab; ip -br link show type veth | grep veth-
 veth-lab@veth-host DOWN           66:65:18:cf:95:f9 <BROADCAST,MULTICAST,M-DOWN>
 veth-host@veth-lab DOWN           fe:e1:0c:4a:8a:c4 <BROADCAST,MULTICAST,M-DOWN>
 ```
@@ -497,7 +497,7 @@ veth-host@veth-lab DOWN           fe:e1:0c:4a:8a:c4 <BROADCAST,MULTICAST,M-DOWN>
 Move one end into `lab`:
 
 ```console runnable
-$ ip link set veth-lab netns lab; ip -br link show veth-host; ip netns exec lab ip -br link show veth-lab
+$ sudo ip link set veth-lab netns lab; ip -br link show veth-host; sudo ip netns exec lab ip -br link show veth-lab
 veth-host@if2240 DOWN           fe:e1:0c:4a:8a:c4 <BROADCAST,MULTICAST>
 veth-lab@if2241  DOWN           66:65:18:cf:95:f9 <BROADCAST,MULTICAST>
 ```
@@ -508,7 +508,7 @@ veth-lab@if2241  DOWN           66:65:18:cf:95:f9 <BROADCAST,MULTICAST>
 Give each end an address and bring it up:
 
 ```console runnable
-$ ip addr add 10.200.0.1/24 dev veth-host; ip link set veth-host up; ip netns exec lab ip addr add 10.200.0.2/24 dev veth-lab; ip netns exec lab ip link set veth-lab up; ip -br addr show veth-host; ip netns exec lab ip -br addr
+$ sudo ip addr add 10.200.0.1/24 dev veth-host; sudo ip link set veth-host up; sudo ip netns exec lab ip addr add 10.200.0.2/24 dev veth-lab; sudo ip netns exec lab ip link set veth-lab up; ip -br addr show veth-host; sudo ip netns exec lab ip -br addr
 veth-host@if2240 UP             10.200.0.1/24 fe80::fce1:cff:fe4a:8ac4/64
 lo               DOWN
 tunl0@NONE       DOWN
@@ -527,35 +527,35 @@ veth-lab@if2241  UP             10.200.0.2/24 fe80::6465:18ff:fecf:95f9/64
 - Inside: **`lo DOWN`** still, and **`veth-lab@if2241 UP 10.200.0.2/24`**.
 
 ```console runnable
-$ ping -c 1 -W 2 10.200.0.2 | head -2; ip netns exec lab ping -c 1 -W 2 10.200.0.2 | tail -2; ip netns exec lab ip link set lo up; ip netns exec lab ping -c 1 -W 2 10.200.0.2 | head -2
-PING 10.200.0.2 (10.200.0.2): 56 data bytes
-64 bytes from 10.200.0.2: seq=0 ttl=64 time=1.777 ms
---- 10.200.0.2 ping statistics ---
-1 packets transmitted, 0 packets received, 100% packet loss
-PING 10.200.0.2 (10.200.0.2): 56 data bytes
-64 bytes from 10.200.0.2: seq=0 ttl=64 time=0.107 ms
+$ ping -c 1 -W 2 10.200.0.2 | head -2; sudo ip netns exec lab ping -c 1 -W 2 10.200.0.2 | tail -2; sudo ip netns exec lab ip link set lo up; sudo ip netns exec lab ping -c 1 -W 2 10.200.0.2 | head -2
+PING 10.200.0.2 (10.200.0.2) 56(84) bytes of data.
+64 bytes from 10.200.0.2: icmp_seq=1 ttl=64 time=1.05 ms
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+PING 10.200.0.2 (10.200.0.2) 56(84) bytes of data.
+64 bytes from 10.200.0.2: icmp_seq=1 ttl=64 time=0.051 ms
 ```
 
 - **`64 bytes from 10.200.0.2`**: the node reaches the namespace through the pair.
 - **`100% packet loss`**: inside `lab`, pinging its own address fails. Traffic to a local address goes through `lo`, which is down.
-- After **`ip link set lo up`**, the same ping answers in **`0.107 ms`**. runc brings `lo` up in every container with a network namespace of its own: for a private network namespace it adds `configs.Network{Type: "loopback"}` (from the source, runc `libcontainer/specconv/spec_linux.go`).
+- After **`ip link set lo up`**, the same ping answers in **`0.051 ms`**. runc brings `lo` up in every container with a network namespace of its own: for a private network namespace it adds `configs.Network{Type: "loopback"}` (from the source, runc `libcontainer/specconv/spec_linux.go`).
 
 ```console runnable
-$ ip route get 10.200.0.2; ip netns exec lab ip route; ip netns exec lab ping -c 1 -W 2 172.17.0.1 2>&1 | tail -1
-10.200.0.2 dev veth-host src 10.200.0.1 uid 0
+$ ip route get 10.200.0.2; sudo ip netns exec lab ip route; sudo ip netns exec lab ping -c 1 -W 2 172.17.0.1 2>&1 | tail -1
+10.200.0.2 dev veth-host src 10.200.0.1 uid 1000
     cache
 10.200.0.0/24 dev veth-lab proto kernel scope link src 10.200.0.2
-ping: sendto: Network unreachable
+ping: connect: Network is unreachable
 ```
 
 - **`10.200.0.2 dev veth-host src 10.200.0.1`**: the node's route to the namespace goes out of `veth-host`, from the route the kernel added with the address.
 - **`10.200.0.0/24 dev veth-lab proto kernel scope link`**: the namespace's only route, also added with the address.
-- **`ping: sendto: Network unreachable`**: `172.17.0.1`, Docker's bridge address on the node, is outside `10.200.0.0/24`, and the namespace has no default route.
+- **`ping: connect: Network is unreachable`**: `172.17.0.1`, Docker's bridge address on the node, is outside `10.200.0.0/24`, and the namespace has no default route.
 
 ```console runnable
-$ ip netns exec lab ip route add default via 10.200.0.1; ip netns exec lab ping -c 1 -W 2 172.17.0.1 | head -2
-PING 172.17.0.1 (172.17.0.1): 56 data bytes
-64 bytes from 172.17.0.1: seq=0 ttl=64 time=0.283 ms
+$ sudo ip netns exec lab ip route add default via 10.200.0.1; sudo ip netns exec lab ping -c 1 -W 2 172.17.0.1 | head -2
+PING 172.17.0.1 (172.17.0.1) 56(84) bytes of data.
+64 bytes from 172.17.0.1: icmp_seq=1 ttl=64 time=0.103 ms
 ```
 
 With **`default via 10.200.0.1`**, the namespace sends everything else to the node, and the node answers for `172.17.0.1`, one of its own addresses. Docker's bridge driver does the same for every container: one end of a veth is the container's `eth0`, the other is attached to the `docker0` bridge, and the container's default route points at the bridge's address ([[networking]]).
@@ -563,7 +563,7 @@ With **`default via 10.200.0.1`**, the namespace sends everything else to the no
 Deleting the namespace destroys the veth inside it, and the pair with it:
 
 ```console runnable
-$ ip netns delete lab; ip -br link show veth-host; sleep 1; ip -br link show veth-host; echo "exit $?"
+$ sudo ip netns delete lab; ip -br link show veth-host; sleep 1; ip -br link show veth-host; echo "exit $?"
 veth-host@if2240 UP             fe:e1:0c:4a:8a:c4 <BROADCAST,MULTICAST,UP,LOWER_UP>
 Device "veth-host" does not exist.
 exit 1
@@ -580,12 +580,12 @@ hints:
   - "`ip link add veth-host type veth peer name veth-lab`, then move veth-lab with `ip link set … netns lab`."
   - "Both ends have to be up."
 setup: |
-  ip netns delete lab 2>/dev/null
-  ip link delete veth-host 2>/dev/null
+  sudo ip netns delete lab 2>/dev/null
+  sudo ip link delete veth-host 2>/dev/null
   true
 checks:
   - name: veth-lab has 10.200.0.2/24 inside lab
-    run: ip netns exec lab ip -4 -o addr show veth-lab | awk '{print $4}'
+    run: sudo ip netns exec lab ip -4 -o addr show veth-lab | awk '{print $4}'
     expect: 10.200.0.2/24
   - name: veth-host has 10.200.0.1/24 on the node
     run: ip -4 -o addr show veth-host | awk '{print $4}'
@@ -594,13 +594,13 @@ checks:
     run: ping -c 1 -W 2 10.200.0.2 >/dev/null && echo reachable
     expect: reachable
 solution: |
-  ip netns add lab
-  ip link add veth-host type veth peer name veth-lab
-  ip link set veth-lab netns lab
-  ip addr add 10.200.0.1/24 dev veth-host
-  ip link set veth-host up
-  ip netns exec lab ip addr add 10.200.0.2/24 dev veth-lab
-  ip netns exec lab ip link set veth-lab up
+  sudo ip netns add lab
+  sudo ip link add veth-host type veth peer name veth-lab
+  sudo ip link set veth-lab netns lab
+  sudo ip addr add 10.200.0.1/24 dev veth-host
+  sudo ip link set veth-host up
+  sudo ip netns exec lab ip addr add 10.200.0.2/24 dev veth-lab
+  sudo ip netns exec lab ip link set veth-lab up
 ```
 
 ## nsenter: step into a container
@@ -608,7 +608,7 @@ solution: |
 `nsenter` runs a command in the namespaces of an existing process. `-t` names the process, and one option per type picks which of its namespaces to enter:
 
 ```console runnable
-$ pid=$(docker inspect -f '{{.State.Pid}}' web); echo $pid; nsenter -t $pid -u hostname; nsenter -t $pid -n ss -ltn
+$ pid=$(docker inspect -f '{{.State.Pid}}' web); echo $pid; sudo nsenter -t $pid -u hostname; sudo nsenter -t $pid -n ss -ltn
 19234
 cbcce8554b51
 State  Recv-Q Send-Q Local Address:Port Peer Address:Port
@@ -631,7 +631,7 @@ exit 127
 **`executable file not found in $PATH`**, exit **127**: `docker exec` runs inside every namespace of the container, mount namespace included, so it can use only the image's programs. That is the everyday use of `nsenter -n`: debug a container's network with the node's tools.
 
 ```console runnable
-$ pid=$(docker inspect -f '{{.State.Pid}}' web); nsenter -t $pid -n ip -br addr show eth0; ip -br link show master docker0
+$ pid=$(docker inspect -f '{{.State.Pid}}' web); sudo nsenter -t $pid -n ip -br addr show eth0; ip -br link show master docker0
 eth0@if2242      UP             172.17.0.2/16
 vethb90b28e@if11 UP             e2:08:e3:62:d8:4c <BROADCAST,MULTICAST,UP,LOWER_UP>
 ```
@@ -642,7 +642,7 @@ vethb90b28e@if11 UP             e2:08:e3:62:d8:4c <BROADCAST,MULTICAST,UP,LOWER_
 `nsenter` from the node also keeps the node's privileges:
 
 ```console runnable
-$ docker exec web hostname renamed; echo "exit $?"; pid=$(docker inspect -f '{{.State.Pid}}' web); nsenter -t $pid -u hostname renamed; docker exec web hostname; docker exec web cat /etc/hostname
+$ docker exec web hostname renamed; echo "exit $?"; pid=$(docker inspect -f '{{.State.Pid}}' web); sudo nsenter -t $pid -u hostname renamed; docker exec web hostname; docker exec web cat /etc/hostname
 hostname: sethostname: Operation not permitted
 exit 1
 renamed
@@ -654,7 +654,7 @@ cbcce8554b51
 - **`cbcce8554b51`**: `/etc/hostname` still holds the old name. It is a file Docker bind-mounts from the container's folder, and `hostname` does not write it.
 
 ```console runnable
-$ pid=$(docker inspect -f '{{.State.Pid}}' web); docker exec web grep -E 'CapEff|Seccomp:' /proc/self/status; nsenter -t $pid -a grep -E 'CapEff|Seccomp:' /proc/self/status
+$ pid=$(docker inspect -f '{{.State.Pid}}' web); docker exec web grep -E 'CapEff|Seccomp:' /proc/self/status; sudo nsenter -t $pid -a grep -E 'CapEff|Seccomp:' /proc/self/status
 CapEff:	00000000a80425fb
 Seccomp:	2
 CapEff:	000001ffffffffff
@@ -665,7 +665,7 @@ Seccomp:	0
 - **`CapEff: 000001ffffffffff`** and **`Seccomp: 0`**: the same check through `nsenter -a`, in every namespace of the container, has all capabilities and no filter. Namespaces decide what a process sees; capabilities and seccomp decide what it may do, and `nsenter` adds none of them.
 
 ```console runnable
-$ pid=$(docker inspect -f '{{.State.Pid}}' web); nsenter -t $pid -a ps -o pid,user,args; nsenter -t $pid -a cat /proc/self/cgroup
+$ pid=$(docker inspect -f '{{.State.Pid}}' web); sudo nsenter -t $pid -a ps -o pid,user,args; sudo nsenter -t $pid -a cat /proc/self/cgroup
 PID   USER     COMMAND
     1 root     nginx: master process nginx -g daemon off;
    30 nginx    nginx: worker process
@@ -680,7 +680,7 @@ PID   USER     COMMAND
 - **`0::/../../init`**: the cgroup namespace was entered, but the process did not move into the container's cgroup. It is still in the node's `/init`, which, seen from the container's cgroup root `/docker/<id>`, is two levels up and across.
 
 ```console runnable
-$ pid=$(docker inspect -f '{{.State.Pid}}' web); nsenter -t $pid -a sh -c 'cat /proc/self/cgroup; echo $$' & sleep 1; wait; cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' web)/cgroup.procs
+$ pid=$(docker inspect -f '{{.State.Pid}}' web); sudo nsenter -t $pid -a sh -c 'cat /proc/self/cgroup; echo $$' & sleep 1; wait; cat /sys/fs/cgroup/docker/$(docker inspect -f '{{.Id}}' web)/cgroup.procs
 0::/../../init
 67
 19234
@@ -711,15 +711,15 @@ hints:
 setup: |
   docker rm -f web >/dev/null 2>&1
   docker run -d --name web nginx:alpine >/dev/null
-  docker inspect -f '{{.State.StartedAt}}' web > /root/lab/web-started
+  docker inspect -f '{{.State.StartedAt}}' web > /home/learner/lab/web-started
 checks:
   - name: web sees the hostname renamed
     run: docker exec web hostname
     expect: renamed
   - name: web was not restarted
-    run: '[ "$(docker inspect -f "{{.State.StartedAt}}" web)" = "$(cat /root/lab/web-started)" ] && echo same'
+    run: '[ "$(docker inspect -f "{{.State.StartedAt}}" web)" = "$(cat /home/learner/lab/web-started)" ] && echo same'
     expect: same
-solution: nsenter -t $(docker inspect -f '{{.State.Pid}}' web) -u hostname renamed
+solution: sudo nsenter -t $(docker inspect -f '{{.State.Pid}}' web) -u hostname renamed
 ```
 
 ## Sharing namespaces between containers

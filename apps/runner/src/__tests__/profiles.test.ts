@@ -220,10 +220,11 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
   expect(d.addon.ready).toEqual({ run: "docker version --format '{{.Server.Version}}'", timeout: 90 })
   expect(d.addon.memory).toBeUndefined()
   expect(d.addon.install).toContain("docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v")
-  expect(d.addon.install).toContain("docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v")
+  expect(d.addon.install).toContain("docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v util-linux-extra")
   expect(d.addon.install).toContain("apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
   expect(d.addon.install).toContain("/0.18.0/file/docker.docker-0.18.0@linux-$a.vsix")
-  expect(d.addon.remove).toContain("packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
+  // pivot_root, for the lessons that build a container by hand: Ubuntu ships it apart from util-linux
+  expect(d.addon.remove).toContain("packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin util-linux-extra")
   expect(d.addon.remove).toContain("vsix remove docker.docker")
   // the learner's client settings go with root's, and the group docker stays: it is the base's
   expect(d.addon.remove).toContain(" /root/.docker /home/learner/.docker")
