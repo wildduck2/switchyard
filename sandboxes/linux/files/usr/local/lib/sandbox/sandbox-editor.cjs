@@ -146,6 +146,15 @@ function withFont(html) {
   return html.replace("</head>", `${preload}<style id="switchyard-font">${faces}</style></head>`)
 }
 
+/**
+ * the workbench page with the explorer's files at 15 px, where VS Code's 13 read as small beside
+ * code at 16, and a browser has no setting for it. VS Code places the explorer's rows 22 px apart,
+ * which 15 px fits with its icons; at 16 an icon meets its name
+ */
+function withExplorer(html) {
+  return html.replace("</head>", '<style id="switchyard-explorer">.explorer-folders-view .monaco-list-row{font-size:15px}</style></head>')
+}
+
 /** an HTTP server that lets through to VS Code only what is under /<token>/ */
 function createGate({ token, upstream, fonts = FONTS }) {
   // where the workbench has loaded since this gate started: a tab, and a frame, whose storage is its own
@@ -186,7 +195,7 @@ function createGate({ token, upstream, fonts = FONTS }) {
       const chunks = []
       r.on("data", (c) => chunks.push(c))
       r.on("end", () => {
-        const body = Buffer.from(withFont(withToken(Buffer.concat(chunks).toString("utf8"), token)))
+        const body = Buffer.from(withExplorer(withFont(withToken(Buffer.concat(chunks).toString("utf8"), token))))
         res.writeHead(r.statusCode ?? 502, { ...respond(r.headers), "content-length": String(body.length) })
         res.end(body)
       })
@@ -262,5 +271,5 @@ function main() {
   server.listen(PORT, "0.0.0.0", () => console.log(`sandbox-editor: the gate listens on ${PORT}`))
 }
 
-module.exports = { createGate, strip, forward, respond, redact, withToken, withFont, vscode: VSCODE }
+module.exports = { createGate, strip, forward, respond, redact, withToken, withFont, withExplorer, vscode: VSCODE }
 if (require.main === module) main()
