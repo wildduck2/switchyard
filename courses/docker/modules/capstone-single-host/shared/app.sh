@@ -1,5 +1,5 @@
 # the API code from "Brief and scaffold" (only written when missing)
-mkdir -p /root/lab/m12/api && cd /root/lab/m12
+mkdir -p /home/learner/lab/m12/api && cd /home/learner/lab/m12
 [ -f api/app.py ] || cat > api/app.py <<'EOF'
 import json
 import os

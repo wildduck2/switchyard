@@ -957,6 +957,7 @@ modules:
     part: Capstones
     title: "Capstone: ship a production-ready stack"
     outcome: "Build, harden, publish, operate and recover a three-service application end to end, using everything from [[containers-from-zero]] to [[production]]."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: brief-and-scaffold
         title: "Brief and scaffold"

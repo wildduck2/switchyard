@@ -69,7 +69,7 @@ name: capstone
 services:
   api:
     build:
-      context: /root/lab/m12/api
+      context: /home/learner/lab/m12/api
       dockerfile: Dockerfile
     cap_drop:
       - ALL
@@ -153,7 +153,7 @@ With the defaults alone it exits immediately, and the complaint is about writing
 
 ```console runnable
 $ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-  -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
+  -v /home/learner/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
   --add-host api:127.0.0.1 nginx:alpine
 2026/10/06 01:56:09 [emerg] 1#1: mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
 nginx: [emerg] mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)
@@ -164,7 +164,7 @@ That is `read_only: true` working as designed: nginx wants scratch directories f
 ```console runnable
 $ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   --tmpfs /var/cache/nginx --tmpfs /run \
-  -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
+  -v /home/learner/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro \
   --add-host api:127.0.0.1 nginx:alpine
 2026/10/06 01:56:09 [emerg] 1#1: chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
 nginx: [emerg] chown("/var/cache/nginx/client_temp", 101) failed (1: Operation not permitted)
@@ -365,7 +365,7 @@ pattern: '^docker compose top$'
 id: harden
 title: Harden the stack
 goal: |
-  The button below restores the files from Lessons 1 to 3 in `/root/lab/m12`. Harden `compose.yaml` and apply it with `docker compose up -d --wait`:
+  The button below restores the files from Lessons 1 to 3 in `~/lab/m12`. Harden `compose.yaml` and apply it with `docker compose up -d --wait`:
 
   - every service: read-only root filesystem, all capabilities dropped, `no-new-privileges`, a memory and a PID limit, the `local` log driver with a `max-size`, and restart unless stopped
   - `web` adds back exactly `CHOWN`, `SETGID` and `SETUID`, with tmpfs mounts for the paths nginx writes
@@ -401,12 +401,12 @@ checks:
       counting
       ok
 solution: |
-  cd /root/lab/m12
+  cd /home/learner/lab/m12
   cat > compose.yaml <<'EOF'
   @include shared/compose-hardened.yaml
   EOF
   docker compose up -d --wait
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
@@ -416,7 +416,7 @@ prompt: |
   This hardened Redis stops right after starting. Fix it without giving it any capability back: keep `cap_drop: [ALL]`, the read-only root filesystem and `no-new-privileges`, add no `cap_add`, and keep the data in the `data` volume.
 
   The checker starts the project, writes to Redis twice, and looks at who runs it.
-file: /root/lab/m12/redis-hard/compose.yaml
+file: /home/learner/lab/m12/redis-hard/compose.yaml
 lang: yaml
 starter: |
   name: redishard
@@ -437,10 +437,10 @@ lint:
     not: 'cap_add'
   - name: Keeps all capabilities dropped
     match: 'cap_drop: \[ALL\]'
-before: cd /root/lab/m12/redis-hard 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
+before: cd /home/learner/lab/m12/redis-hard 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: Redis accepts writes
-    run: cd /root/lab/m12/redis-hard && docker compose up -d >/dev/null 2>&1; sleep 2; docker exec redishard-cache-1 redis-cli incr visits; docker exec redishard-cache-1 redis-cli incr visits
+    run: cd /home/learner/lab/m12/redis-hard && docker compose up -d >/dev/null 2>&1; sleep 2; docker exec redishard-cache-1 redis-cli incr visits; docker exec redishard-cache-1 redis-cli incr visits
     expect: |-
       1
       2

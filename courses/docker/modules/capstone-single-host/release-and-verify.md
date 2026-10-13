@@ -344,7 +344,7 @@ checks:
     run: curl -s localhost:5000/v2/capstone/api/tags/list | jq -r '.tags | index("1.0.0") != null'
     expect: "true"
   - name: compose.yaml deploys exactly that digest and cannot build
-    run: cd /root/lab/m12 && d=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}') && docker compose config --images | grep -cxF "localhost:5000/capstone/api@$d"; docker compose config --format json | jq -r '.services.api.build // "no build"'
+    run: cd /home/learner/lab/m12 && d=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}') && docker compose config --images | grep -cxF "localhost:5000/capstone/api@$d"; docker compose config --format json | jq -r '.services.api.build // "no build"'
     expect: |-
       1
       no build
@@ -357,7 +357,7 @@ checks:
       recreated
       persisted
 solution: |
-  cd /root/lab/m12
+  cd /home/learner/lab/m12
   docker tag capstone/api:1.0.0 localhost:5000/capstone/api:1.0.0
   docker push localhost:5000/capstone/api:1.0.0
   digest=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}')
@@ -365,7 +365,7 @@ solution: |
   docker compose config --images
   docker compose down
   docker compose up -d --wait
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
@@ -380,7 +380,7 @@ prompt: |
   - never wait more than 5 seconds for any single request
 
   The checker runs it against the healthy stack, then with the cache stopped, the API stopped, and the token unreadable.
-file: /root/lab/m12/smoke.sh
+file: /home/learner/lab/m12/smoke.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -400,16 +400,16 @@ before: |
   true
 checks:
   - name: It passes on the healthy stack
-    run: out=$(sh /root/lab/m12/smoke.sh 2>&1); echo "$? $(echo "$out" | tail -1)"
+    run: out=$(sh /home/learner/lab/m12/smoke.sh 2>&1); echo "$? $(echo "$out" | tail -1)"
     expect: 0 PASS
   - name: It fails when the cache is down
-    run: cd /root/lab/m12 && docker compose stop cache >/dev/null 2>&1; sh smoke.sh >/dev/null 2>&1; echo $?; docker compose start cache >/dev/null 2>&1
+    run: cd /home/learner/lab/m12 && docker compose stop cache >/dev/null 2>&1; sh smoke.sh >/dev/null 2>&1; echo $?; docker compose start cache >/dev/null 2>&1
     match: '^[1-9][0-9]*$'
   - name: It fails when the API is down, within a few seconds
-    run: cd /root/lab/m12 && docker compose stop api >/dev/null 2>&1; s=$(date +%s); timeout 20 sh smoke.sh >/dev/null 2>&1; r=$?; e=$(( $(date +%s) - s )); echo "$([ $r -ne 0 ] && echo failed) $([ $e -le 12 ] && echo bounded)"; docker compose up -d --wait >/dev/null 2>&1
+    run: cd /home/learner/lab/m12 && docker compose stop api >/dev/null 2>&1; s=$(date +%s); timeout 20 sh smoke.sh >/dev/null 2>&1; r=$?; e=$(( $(date +%s) - s )); echo "$([ $r -ne 0 ] && echo failed) $([ $e -le 12 ] && echo bounded)"; docker compose up -d --wait >/dev/null 2>&1
     expect: failed bounded
   - name: It fails when the API cannot read its token
-    run: f=/root/lab/m12/secrets/api_token.txt; m=$(stat -c %a $f); chmod 000 $f; sh /root/lab/m12/smoke.sh >/dev/null 2>&1; echo $?; chmod $m $f
+    run: f=/home/learner/lab/m12/secrets/api_token.txt; m=$(stat -c %a $f); sudo chmod 000 $f; sh /home/learner/lab/m12/smoke.sh >/dev/null 2>&1; echo $?; sudo chmod $m $f
     match: '^[1-9][0-9]*$'
 solution: |
   #!/bin/sh
