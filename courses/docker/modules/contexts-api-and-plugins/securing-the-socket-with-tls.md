@@ -43,9 +43,9 @@ once configured for mutual TLS and once with a plain TCP address:
 
 ```sh
 # with tlsverify and tcp://0.0.0.0:2376 in daemon.json
-time sandbox-dockerd restart
+time sudo sandbox-dockerd restart
 # with tcp://0.0.0.0:2375 and no tlsverify
-time sandbox-dockerd restart
+time sudo sandbox-dockerd restart
 sandbox-dockerd logs 40 | grep -o 'msg="[^"]*"' | grep -i deprecat
 ```
 
@@ -93,7 +93,7 @@ explain: "The daemon cannot refuse to start without breaking existing setups, so
 Everything here is made on node1 with openssl. The CA's key signs certificates, so it stays where you made it; node2 gets the CA's certificate, never its key.
 
 ```sh runnable
-mkdir -p /root/lab/tls && cd /root/lab/tls
+mkdir -p /home/learner/lab/tls && cd /home/learner/lab/tls
 # the CA: a key, and a certificate that may sign others
 openssl genrsa -out ca-key.pem 4096
 openssl req -new -x509 -days 365 -sha256 -key ca-key.pem -out ca.pem -subj "/CN=lab CA" \
@@ -208,11 +208,11 @@ explain: "Three fields decide whether this setup works: `extendedKeyUsage` separ
 
 ## The daemon's side
 
-Copy the CA certificate and node2's certificate and key to node2, and tell the daemon to require client certificates:
+Copy the CA certificate and node2's certificate and key to node2, and tell the daemon to require client certificates. `/etc/docker` belongs to root, so the files land in your home on node2 first, and `sudo` moves them in and hands them to root:
 
 ```sh runnable
-ssh node2 mkdir -p /etc/docker/tls
-scp ca.pem server-cert.pem server-key.pem node2:/etc/docker/tls/
+scp ca.pem server-cert.pem server-key.pem node2:
+ssh node2 'sudo mkdir -p /etc/docker/tls && sudo mv ca.pem server-cert.pem server-key.pem /etc/docker/tls/ && sudo chown root:root /etc/docker/tls/*'
 ```
 
 ```json
@@ -253,11 +253,11 @@ docker -H tcp://node2:2376 --tlsverify --tlscacert ca.pem --tlscert cert.pem --t
 
 # variables; the files must be called ca.pem, cert.pem and key.pem,
 # in DOCKER_CERT_PATH or ~/.docker
-DOCKER_HOST=tcp://node2:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/root/lab/tls docker info
+DOCKER_HOST=tcp://node2:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/home/learner/lab/tls docker info
 
 # a context, which copies the files into ~/.docker/contexts/tls
 docker context create node2-tls \
-  --docker "host=tcp://node2:2376,ca=/root/lab/tls/ca.pem,cert=/root/lab/tls/cert.pem,key=/root/lab/tls/key.pem"
+  --docker "host=tcp://node2:2376,ca=/home/learner/lab/tls/ca.pem,cert=/home/learner/lab/tls/cert.pem,key=/home/learner/lab/tls/key.pem"
 ```
 
 All three work, and the lesson is more convincing once you have seen the successful call rather
@@ -266,7 +266,7 @@ than only the failures:
 ```sh runnable
 docker --context node2-tls info -f 'Name={{.Name}} ServerVersion={{.ServerVersion}} Containers={{.Containers}} Driver={{.Driver}}'
 docker -H tcp://node2:2376 --tlsverify --tlscacert ca.pem --tlscert cert.pem --tlskey key.pem info -f '{{.Name}}'
-DOCKER_HOST=tcp://node2:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/root/lab/tls docker info -f '{{.Name}}'
+DOCKER_HOST=tcp://node2:2376 DOCKER_TLS_VERIFY=1 DOCKER_CERT_PATH=/home/learner/lab/tls docker info -f '{{.Name}}'
 ```
 
 ```console
@@ -287,7 +287,7 @@ $ find ~/.docker/contexts/tls -type f
 ~/.docker/contexts/tls/9b90b955ae84.../docker/cert.pem
 ```
 
-The three files were **copied** there, not referenced - `md5sum` of the original `ca.pem` and the stored one gives one hash for both - so `/root/lab/tls` can be moved or deleted and the context keeps working. The directory is named for a hash of the context's name, and `docker context rm node2-tls` takes the copies with it. Since those copies include a key that is root on node2, `~/.docker` deserves the same care as the lab directory.
+The three files were **copied** there, not referenced - `md5sum` of the original `ca.pem` and the stored one gives one hash for both - so `~/lab/tls` can be moved or deleted and the context keeps working. The directory is named for a hash of the context's name, and `docker context rm node2-tls` takes the copies with it. Since those copies include a key that is root on node2, `~/.docker` deserves the same care as the lab directory.
 
 `Name=node2` is the whole point: this is node1's CLI reporting node2's daemon, over a socket that
 is open to the network and still refuses everyone without a certificate from the right CA. The
@@ -350,17 +350,17 @@ A client certificate is a key to root on node2 for as long as it is valid. Keep 
 id: tls-node2
 title: node2 over mutual TLS
 goal: |
-  Expose node2's daemon on **tcp port 2376** with mutual TLS. Make the CA in `/root/lab/tls` on node1, with its key in `ca-key.pem`, which must not be copied to node2. Then create a context named **node2-tls** on node1 that connects with a client certificate. node2's local socket must keep working.
+  Expose node2's daemon on **tcp port 2376** with mutual TLS. Make the CA in `~/lab/tls` on node1, with its key in `ca-key.pem`, which must not be copied to node2. Then create a context named **node2-tls** on node1 that connects with a client certificate. node2's local socket must keep working.
 hints:
   - "This lesson's openssl commands make every file you need."
-  - "Add the TCP address to `hosts`, keep the Unix socket, set `tlsverify`, `tlscacert`, `tlscert` and `tlskey`, then `sandbox-dockerd restart` on node2."
+  - "Add the TCP address to `hosts`, keep the Unix socket, set `tlsverify`, `tlscacert`, `tlscert` and `tlskey`, then `sudo sandbox-dockerd restart` on node2."
   - "`curl -k https://node2:2376/_ping` should fail without a client certificate."
 setup: |
   docker context use default >/dev/null 2>&1
   docker context rm -f node2-tls >/dev/null 2>&1
-  rm -rf /root/lab/tls
-  mkdir -p /root/lab/tls
-  ssh node2 'sandbox-dockerd config-reset >/dev/null 2>&1; sandbox-dockerd start >/dev/null; rm -rf /etc/docker/tls'
+  rm -rf /home/learner/lab/tls
+  mkdir -p /home/learner/lab/tls
+  ssh node2 'sudo sandbox-dockerd config-reset >/dev/null 2>&1; sudo sandbox-dockerd start >/dev/null; sudo rm -rf /etc/docker/tls'
 checks:
   - name: node2 listens on 2376 and refuses clients without a certificate
     run: curl -sk --max-time 5 -o /dev/null https://node2:2376/_ping; echo $?
@@ -373,10 +373,10 @@ checks:
     run: docker info -f '{{.Name}}'
     expect: node2
   - name: The CA's key is on node1 and nowhere on node2
-    run: test -s /root/lab/tls/ca-key.pem && ssh node2 "grep -rlF '$(sed -n 2p /root/lab/tls/ca-key.pem)' /etc /root 2>/dev/null | wc -l"
+    run: test -s /home/learner/lab/tls/ca-key.pem && ssh node2 "sudo grep -rlF '$(sed -n 2p /home/learner/lab/tls/ca-key.pem)' /etc /home/learner 2>/dev/null | wc -l"
     expect: "0"
 solution: |
-  cd /root/lab/tls
+  cd /home/learner/lab/tls
   openssl genrsa -out ca-key.pem 4096
   openssl req -new -x509 -days 365 -sha256 -key ca-key.pem -out ca.pem -subj "/CN=lab CA" -addext "keyUsage=critical,keyCertSign,cRLSign"
   openssl genrsa -out server-key.pem 4096
@@ -387,10 +387,10 @@ solution: |
   openssl req -new -sha256 -key key.pem -out client.csr -subj "/CN=node1"
   echo 'extendedKeyUsage = clientAuth' > client.cnf
   openssl x509 -req -days 365 -sha256 -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out cert.pem -extfile client.cnf
-  ssh node2 mkdir -p /etc/docker/tls
-  scp ca.pem server-cert.pem server-key.pem node2:/etc/docker/tls/
-  ssh node2 'jq ". + {tlsverify: true, tlscacert: \"/etc/docker/tls/ca.pem\", tlscert: \"/etc/docker/tls/server-cert.pem\", tlskey: \"/etc/docker/tls/server-key.pem\"} | .hosts += [\"tcp://0.0.0.0:2376\"]" /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart'
-  docker context create node2-tls --docker "host=tcp://node2:2376,ca=/root/lab/tls/ca.pem,cert=/root/lab/tls/cert.pem,key=/root/lab/tls/key.pem"
+  scp ca.pem server-cert.pem server-key.pem node2:
+  ssh node2 'sudo mkdir -p /etc/docker/tls && sudo mv ca.pem server-cert.pem server-key.pem /etc/docker/tls/ && sudo chown root:root /etc/docker/tls/*'
+  ssh node2 'jq ". + {tlsverify: true, tlscacert: \"/etc/docker/tls/ca.pem\", tlscert: \"/etc/docker/tls/server-cert.pem\", tlskey: \"/etc/docker/tls/server-key.pem\"} | .hosts += [\"tcp://0.0.0.0:2376\"]" /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart'
+  docker context create node2-tls --docker "host=tcp://node2:2376,ca=/home/learner/lab/tls/ca.pem,cert=/home/learner/lab/tls/cert.pem,key=/home/learner/lab/tls/key.pem"
 ```
 
 ```mistakes Common mistakes

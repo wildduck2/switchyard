@@ -71,13 +71,13 @@ A file that is not valid JSON is the other way round - it says so, on every comm
 $ cat ~/.docker/config.json
 { "psFormat":
 $ docker ps
-WARNING: Error parsing config file (/root/.docker/config.json): unexpected EOF
+WARNING: Error parsing config file (/home/learner/.docker/config.json): unexpected EOF
 CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS         PORTS     NAMES
 94453db29b11   nginx:alpine   "/docker-entrypoint.…"   3 seconds ago   Up 2 seconds   80/tcp    web
 $ echo $?
 0
 $ docker version -f '{{.Client.Version}}'
-WARNING: Error parsing config file (/root/.docker/config.json): unexpected EOF
+WARNING: Error parsing config file (/home/learner/.docker/config.json): unexpected EOF
 29.8.1
 ```
 
@@ -88,11 +88,11 @@ Exit `0`, the whole file ignored, defaults used, and the warning on **stderr** -
 ```console runnable
 $ docker ps | head -1                              # ~/.docker/config.json: psFormat {{.Names}}
 NAMES
-$ DOCKER_CONFIG=/root/lab/alt docker ps | head -1   # alt/config.json: {{.ID}}\t{{.Names}}
+$ DOCKER_CONFIG=/home/learner/lab/alt docker ps | head -1   # alt/config.json: {{.ID}}\t{{.Names}}
 CONTAINER ID   NAMES
-$ docker --config /root/lab/alt ps | head -1
+$ docker --config /home/learner/lab/alt ps | head -1
 CONTAINER ID   NAMES
-$ DOCKER_CONFIG=/root/lab/empty docker ps | head -1
+$ DOCKER_CONFIG=/home/learner/lab/empty docker ps | head -1
 CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS         PORTS     NAMES
 ```
 
@@ -205,7 +205,7 @@ Then the login, with the password on standard input so it stays out of your shel
 ```console runnable
 $ cat password.txt | docker login 127.0.0.1:5100 -u ada --password-stdin
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
@@ -280,12 +280,12 @@ The protocol is small enough to write a helper in shell. The client runs the hel
 | `erase` | the server | nothing |
 | `list` | nothing | `{"server": "username", …}` |
 
-This one keeps credentials in a file only root can read, which is no safer than config.json but shows every step; your node has it as `/usr/local/bin/docker-credential-file` in the practice task:
+This one keeps credentials in a file only its owner can read, which is no safer than config.json but shows every step; your node has it as `/usr/local/bin/docker-credential-file` in the practice task:
 
 ```sh
 #!/bin/sh
-# docker-credential-file: keeps credentials in a file only root can read
-f=/root/.docker/file-creds.json
+# docker-credential-file: keeps credentials in a file only its owner can read
+f=/home/learner/.docker/file-creds.json
 [ -f "$f" ] || { echo '{}' > "$f"; chmod 600 "$f"; }
 case "$1" in
   store) jq --argjson c "$(cat)" '.[$c.ServerURL] = $c' "$f" > "$f.new" && mv "$f.new" "$f" ;;
@@ -320,7 +320,7 @@ $ cat ~/.docker/file-creds.json
 
 There is the empty entry the text above promised: `"127.0.0.1:5100": {}` with no `auth` key. That entry is not decoration - it is how the client knows which registries you have logged in to, since it cannot ask a helper to enumerate them during a pull. And no warning was printed this time, because there is nothing unencrypted in `config.json` to warn about.
 
-Watching the helper's own arguments shows the protocol at work. Adding one line to the script - `echo "$(date +%T) called with: $1" >> /root/.docker/helper.log` - and then logging in, pushing, and logging out:
+Watching the helper's own arguments shows the protocol at work. Adding one line to the script - `echo "$(date +%T) called with: $1" >> ~/.docker/helper.log` - and then logging in, pushing, and logging out:
 
 ```console runnable
 $ docker push 127.0.0.1:5100/lab/n:1
@@ -339,14 +339,14 @@ $ cat ~/.docker/file-creds.json
 
 ### The mode this helper claims, and the mode it has
 
-That script's first line says "keeps credentials in a file only root can read", and it is wrong after the first store. Check it twice:
+That script's first line says "keeps credentials in a file only its owner can read", and it is wrong after the first store. Check it twice:
 
 ```console runnable
 $ ls -l ~/.docker/file-creds.json          # just created, before anything is stored
--rw-------  /root/.docker/file-creds.json
+-rw-------  /home/learner/.docker/file-creds.json
 $ echo '{"ServerURL":"127.0.0.1:5100","Username":"ada","Secret":"labpass"}' | docker-credential-file store
 $ ls -l ~/.docker/file-creds.json
--rw-r--r--  /root/.docker/file-creds.json
+-rw-r--r--  /home/learner/.docker/file-creds.json
 ```
 
 `600` became `644`, and nothing in the script changed a mode. The cause is the line that stores: `jq … "$f" > "$f.new" && mv "$f.new" "$f"`. The redirect creates `$f.new` fresh, with the shell's umask - `0022` here, so `666 & ~022` = `644` - and `mv` replaces the old inode with that new file, mode and all. The `chmod 600` ran once, on a file that no longer exists. Every password this helper has ever stored is world-readable.
@@ -363,7 +363,7 @@ store) jq --argjson c "$(cat)" '.[$c.ServerURL] = $c' "$f" > "$f.new" \
 ```console runnable
 $ echo '{"ServerURL":"x","Username":"u","Secret":"s"}' | docker-credential-file2 store
 $ ls -l ~/.docker/f2.json
--rw-------  /root/.docker/f2.json
+-rw-------  /home/learner/.docker/f2.json
 ```
 
 Which is the real lesson of writing your own helper: the protocol is four verbs and an afternoon, and the security is entirely in the part the protocol says nothing about.
@@ -433,18 +433,18 @@ explain: "Without a credential helper, config.json holds usable passwords."
 id: keep-secrets-out
 title: A login that stays out of config.json
 goal: |
-  A registry that requires a login runs on your node at `localhost:5000`; the user is **ada**, with the password in `/root/lab/cli/password.txt`. The helper from this lesson is installed as `docker-credential-file`. Make the client use that helper for `localhost:5000` only, log in as ada, and pull `localhost:5000/team/tools:1`. config.json must not contain the password.
+  A registry that requires a login runs on your node at `localhost:5000`; the user is **ada**, with the password in `~/lab/cli/password.txt`. The helper from this lesson is installed as `docker-credential-file`. Make the client use that helper for `localhost:5000` only, log in as ada, and pull `localhost:5000/team/tools:1`. config.json must not contain the password.
 hints:
   - "`credHelpers` maps one registry to a helper: `{\"credHelpers\": {\"localhost:5000\": \"file\"}}`."
   - "Log in after changing config.json, with `--password-stdin`."
 setup: |
-  mkdir -p /root/lab/cli
+  mkdir -p /home/learner/lab/cli
   docker rm -f registry >/dev/null 2>&1
-  rm -rf /root/.docker/config.json /root/.docker/file-creds.json
-  cat > /usr/local/bin/docker-credential-file <<'EOF'
+  rm -rf /home/learner/.docker/config.json /home/learner/.docker/file-creds.json
+  sudo tee /usr/local/bin/docker-credential-file >/dev/null <<'EOF'
   #!/bin/sh
-  # docker-credential-file: keeps credentials in a file only root can read
-  f=/root/.docker/file-creds.json
+  # docker-credential-file: keeps credentials in a file only its owner can read
+  f=/home/learner/.docker/file-creds.json
   [ -f "$f" ] || { echo '{}' > "$f"; chmod 600 "$f"; }
   case "$1" in
     store) jq --argjson c "$(cat)" '.[$c.ServerURL] = $c' "$f" > "$f.new" && mv "$f.new" "$f" ;;
@@ -454,25 +454,25 @@ setup: |
     *) exit 1 ;;
   esac
   EOF
-  chmod +x /usr/local/bin/docker-credential-file
-  echo correct-horse > /root/lab/cli/password.txt
-  htpasswd -Bbn ada correct-horse > /root/lab/cli/htpasswd
-  docker run -d --name registry -p 5000:5000 -v /root/lab/cli/htpasswd:/auth/htpasswd:ro -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null
+  sudo chmod +x /usr/local/bin/docker-credential-file
+  echo correct-horse > /home/learner/lab/cli/password.txt
+  htpasswd -Bbn ada correct-horse > /home/learner/lab/cli/htpasswd
+  docker run -d --name registry -p 5000:5000 -v /home/learner/lab/cli/htpasswd:/auth/htpasswd:ro -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null
   for i in $(seq 1 20); do [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:5000/v2/)" = 401 ] && break; sleep 0.5; done
   # an image in the registry, pushed with a throwaway client configuration
   docker pull -q alpine >/dev/null
   docker tag alpine localhost:5000/team/tools:1
   t=$(mktemp -d)
-  DOCKER_CONFIG=$t docker login localhost:5000 -u ada --password-stdin < /root/lab/cli/password.txt >/dev/null 2>&1
+  DOCKER_CONFIG=$t docker login localhost:5000 -u ada --password-stdin < /home/learner/lab/cli/password.txt >/dev/null 2>&1
   DOCKER_CONFIG=$t docker push -q localhost:5000/team/tools:1 >/dev/null
   rm -rf "$t"
   docker rmi localhost:5000/team/tools:1 >/dev/null
 checks:
   - name: config.json sends localhost:5000 to the file helper
-    run: jq -r '.credHelpers["localhost:5000"]' /root/.docker/config.json
+    run: jq -r '.credHelpers["localhost:5000"]' /home/learner/.docker/config.json
     expect: file
   - name: config.json holds no password
-    run: jq '[.. | .auth? | select(. != null)] | length' /root/.docker/config.json
+    run: jq '[.. | .auth? | select(. != null)] | length' /home/learner/.docker/config.json
     expect: "0"
   - name: The helper has ada's login
     run: echo localhost:5000 | docker-credential-file get | jq -r .Username
@@ -483,7 +483,7 @@ checks:
 solution: |
   mkdir -p ~/.docker
   echo '{"credHelpers": {"localhost:5000": "file"}}' > ~/.docker/config.json
-  docker login localhost:5000 -u ada --password-stdin < /root/lab/cli/password.txt
+  docker login localhost:5000 -u ada --password-stdin < /home/learner/lab/cli/password.txt
   docker pull localhost:5000/team/tools:1
 ```
 
@@ -491,20 +491,20 @@ solution: |
 id: missing-helper
 title: A configuration from someone's laptop
 goal: |
-  `/root/.docker/config.json` was copied from a laptop with Docker Desktop, and now `docker pull busybox` fails. Make pulls work again, and keep the file's `psFormat` and `detachKeys` settings.
+  `~/.docker/config.json` was copied from a laptop with Docker Desktop, and now `docker pull busybox` fails. Make pulls work again, and keep the file's `psFormat` and `detachKeys` settings.
 hints:
   - "Read the error: which program does the client try to run?"
   - "`jq 'del(.credsStore)'` removes one key and keeps the rest."
 setup: |
-  mkdir -p /root/.docker
-  printf '%s\n' '{' '  "credsStore": "desktop",' '  "psFormat": "table {{.Names}}\t{{.Status}}",' '  "detachKeys": "ctrl-x,x"' '}' > /root/.docker/config.json
+  mkdir -p /home/learner/.docker
+  printf '%s\n' '{' '  "credsStore": "desktop",' '  "psFormat": "table {{.Names}}\t{{.Status}}",' '  "detachKeys": "ctrl-x,x"' '}' > /home/learner/.docker/config.json
   docker rmi busybox >/dev/null 2>&1 || true
 checks:
   - name: docker pull busybox works
     run: docker pull -q busybox
     expect: docker.io/library/busybox:latest
   - name: psFormat and detachKeys are kept
-    run: jq -c '[.psFormat, .detachKeys]' /root/.docker/config.json
+    run: jq -c '[.psFormat, .detachKeys]' /home/learner/.docker/config.json
     expect: '["table {{.Names}}\t{{.Status}}","ctrl-x,x"]'
 solution: |
   jq 'del(.credsStore)' ~/.docker/config.json > /tmp/c.json && mv /tmp/c.json ~/.docker/config.json

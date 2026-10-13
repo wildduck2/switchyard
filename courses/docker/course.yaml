@@ -550,7 +550,7 @@ modules:
     part: Operating the Engine
     title: "Contexts, the API and plugins"
     outcome: "Drive local and remote engines from the CLI, the API and the SDKs, and extend Docker with plugins."
-    sandbox: { nodes: 2 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
     lessons:
       - id: cli-config-and-credentials
         title: "The client's configuration and credentials"

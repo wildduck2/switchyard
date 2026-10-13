@@ -41,7 +41,7 @@ A shell script that parses `docker` output breaks when a column moves, and curl 
 | Python | `docker` on PyPI | Docker |
 | C#, Java, Node.js, Ruby, Rust and more | community libraries | their authors, listed in the docs |
 
-Your nodes have the Python SDK installed; elsewhere, `pip install docker`. All the scripts below are in `/root/lab/sdk` on node1.
+Your nodes have the Python SDK installed; elsewhere, `pip install docker`. All the scripts below are in `~/lab/sdk` on node1.
 
 ## The Python SDK
 
@@ -302,10 +302,10 @@ b'old api\n'
 $ cat remote.py
 import docker
 
-node2 = docker.DockerClient(base_url="ssh://root@node2", use_ssh_client=True)
+node2 = docker.DockerClient(base_url="ssh://node2", use_ssh_client=True)
 print(node2.info()["Name"], len(node2.containers.list(all=True)))
 try:
-    docker.DockerClient(base_url="ssh://root@node2").info()
+    docker.DockerClient(base_url="ssh://node2").info()
 except Exception as e:
     print(type(e).__name__, e)
 $ python3 remote.py
@@ -318,7 +318,7 @@ SSHException Server 'node2' not found in known_hosts
 - Without it the SDK uses paramiko, an SSH library of its own, and paramiko looks up `known_hosts` by exact host name. Your nodes trust each other through one wildcard line:
 
 ```console runnable
-$ cut -d" " -f1,2 /root/.ssh/known_hosts
+$ cut -d" " -f1,2 /home/learner/.ssh/known_hosts
 node* ssh-ed25519
 ```
 
@@ -327,7 +327,7 @@ node* ssh-ed25519
 The SDK does not follow `docker context use`, but it can read the contexts:
 
 ```console runnable
-$ docker context create sdk-n2 --docker host=ssh://root@node2 >/dev/null && docker context use sdk-n2
+$ docker context create sdk-n2 --docker host=ssh://node2 >/dev/null && docker context use sdk-n2
 Successfully created context "sdk-n2"
 sdk-n2
 Current context is now "sdk-n2"
@@ -342,7 +342,7 @@ print(ctx.Name, ctx.Host)
 print(docker.DockerClient(base_url=ctx.Host, use_ssh_client=True).info()["Name"])
 $ python3 contexts.py
 node1
-sdk-n2 ssh://root@node2
+sdk-n2 ssh://node2
 node2
 $ docker context use default && docker context rm sdk-n2
 default
@@ -626,7 +626,7 @@ services:
     command: ["/nonexistent"]
     stop_grace_period: 1s
 $ docker compose --progress json up -d; echo "exit $?"
-{"level":"warning","msg":"/root/lab/sdk/compose/compose.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion","time":"2026-09-30T06:46:40Z"}
+{"level":"warning","msg":"/home/learner/lab/sdk/compose/compose.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion","time":"2026-09-30T06:46:40Z"}
 {"id":"Network sdkdemo_default","status":"Working","text":"Creating"}
 {"id":"Network sdkdemo_default","status":"Working","text":"Creating"}
 {"id":"Network sdkdemo_default","status":"Done","text":"Created"}
@@ -637,7 +637,7 @@ $ docker compose --progress json up -d; echo "exit $?"
 {"error":true,"message":"Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"/nonexistent\": stat /nonexistent: no such file or directory"}
 exit 1
 $ docker compose --progress plain up -d; echo "exit $?"
-time="2026-09-30T06:46:41Z" level=warning msg="/root/lab/sdk/compose/compose.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+time="2026-09-30T06:46:41Z" level=warning msg="/home/learner/lab/sdk/compose/compose.yaml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
  Container sdkdemo-web-1 Starting 
 Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/nonexistent": stat /nonexistent: no such file or directory
 exit 1
@@ -682,7 +682,7 @@ id: nightly-cleanup
 title: Clean up after the nightly jobs
 prompt: |
   Nightly jobs leave containers labelled `job=nightly`. Write a Python script that looks at every **exited** container with that label, in order of name: it removes the ones that exited with 0 and prints `removed <name>`, and keeps the others for inspection, printing `kept <name> <exit code>`. Running containers and containers without the label stay.
-file: /root/lab/api/cleanup.py
+file: /home/learner/lab/api/cleanup.py
 lang: python
 starter: |
   import docker
@@ -700,7 +700,7 @@ before: |
   docker run --name adhoc alpine true
 checks:
   - name: The script reports each exited nightly container, in order of name
-    run: python3 /root/lab/api/cleanup.py
+    run: python3 /home/learner/lab/api/cleanup.py
     expect: |-
       removed nightly-backup
       kept nightly-report 3
@@ -730,7 +730,7 @@ id: two-engines
 title: One report from two engines
 prompt: |
   Write a Python script that prints, for node1 and then node2, the node's name and how many **running** containers there carry the label `lab=report`, one line each, such as `node1 4`. It runs on node1 and reaches node2 over SSH.
-file: /root/lab/api/report.py
+file: /home/learner/lab/api/report.py
 lang: python
 starter: |
   import docker
@@ -750,7 +750,7 @@ before: |
   ssh node2 docker run -d --label lab=report alpine sleep 1d >/dev/null
 checks:
   - name: The script counts the running report containers on each node
-    run: python3 /root/lab/api/report.py
+    run: python3 /home/learner/lab/api/report.py
     expect: |-
       node1 2
       node2 1
@@ -759,7 +759,7 @@ solution: |
 
   engines = {
       "node1": docker.from_env(),
-      "node2": docker.DockerClient(base_url="ssh://root@node2", use_ssh_client=True),
+      "node2": docker.DockerClient(base_url="ssh://node2", use_ssh_client=True),
   }
   for name, client in engines.items():
       running = client.containers.list(filters={"label": "lab=report"})
@@ -776,7 +776,7 @@ prompt: |
   - `missing <name>` when there is no such container.
 
   Then, for the image `lab/absent:1`, which exists nowhere, try `client.containers.run` and print `no image` when it fails because the image is missing. The script must not crash.
-file: /root/lab/api/safeget.py
+file: /home/learner/lab/api/safeget.py
 lang: python
 starter: |
   import sys
@@ -799,7 +799,7 @@ before: |
   docker run --name sg-done alpine sh -c 'exit 5'; true
 checks:
   - name: Each name, then the missing image
-    run: python3 /root/lab/api/safeget.py sg-up sg-done sg-ghost 2>&1
+    run: python3 /home/learner/lab/api/safeget.py sg-up sg-done sg-ghost 2>&1
     expect: |-
       running sg-up
       stopped sg-done 5

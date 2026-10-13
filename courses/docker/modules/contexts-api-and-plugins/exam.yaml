@@ -148,7 +148,7 @@ questions:
     explain: "It writes currentContext into the user's config.json. `docker --context prod …` affects one command."
 
   - id: x-host-over-context
-    question: "`DOCKER_HOST=ssh://root@node2` is set, and the current context is `staging`. Where does `docker ps` go?"
+    question: "`DOCKER_HOST=ssh://node2` is set, and the current context is `staging`. Where does `docker ps` go?"
     options:
       - text: "node2"
         correct: true
@@ -698,20 +698,20 @@ questions:
     explain: "The writers are display.Full, Plain, JSON and Quiet; the Compose SDK page's progress.New… names do not exist in 5.5.1. Without an event processor, events are dropped."
 
 practical:
-  intro: Starting resets the sandbox. Work on node1 under /root/lab/ctx/exam; node2 is reachable over SSH as root. Check each task before you prepare the next.
+  intro: Starting resets the sandbox. Work on node1 under ~/lab/ctx/exam; node2 is reachable over SSH as you, the learner. Check each task before you prepare the next.
   tasks:
     - id: p-creds
       title: A configuration with a password in it
       goal: |
         node1's `~/.docker/config.json` came from someone's laptop: `docker pull busybox` fails, and the login for the registry at **localhost:5000** sits in the file. Make pulls from Docker Hub and from localhost:5000 work, keep the file's `psFormat`, and keep the localhost:5000 login with the **file** credential helper, which is installed, so that config.json holds no password. The login in the file is the right one.
       setup: |
-        mkdir -p /root/lab/ctx/exam
+        mkdir -p /home/learner/lab/ctx/exam
         docker rm -f registry >/dev/null 2>&1
-        rm -f /root/.docker/config.json /root/.docker/file-creds.json
-        cat > /usr/local/bin/docker-credential-file <<'EOF'
+        rm -f /home/learner/.docker/config.json /home/learner/.docker/file-creds.json
+        sudo tee /usr/local/bin/docker-credential-file >/dev/null <<'EOF'
         #!/bin/sh
-        # docker-credential-file: keeps credentials in a file only root can read
-        f=/root/.docker/file-creds.json
+        # docker-credential-file: keeps credentials in a file only its owner can read
+        f=/home/learner/.docker/file-creds.json
         [ -f "$f" ] || { echo '{}' > "$f"; chmod 600 "$f"; }
         case "$1" in
           store) jq --argjson c "$(cat)" '.[$c.ServerURL] = $c' "$f" > "$f.new" && mv "$f.new" "$f" ;;
@@ -721,9 +721,9 @@ practical:
           *) exit 1 ;;
         esac
         EOF
-        chmod +x /usr/local/bin/docker-credential-file
-        htpasswd -Bbn ada blue-otter > /root/lab/ctx/exam/htpasswd
-        docker run -d --name registry -p 5000:5000 -v /root/lab/ctx/exam/htpasswd:/auth/htpasswd:ro -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null
+        sudo chmod +x /usr/local/bin/docker-credential-file
+        htpasswd -Bbn ada blue-otter > /home/learner/lab/ctx/exam/htpasswd
+        docker run -d --name registry -p 5000:5000 -v /home/learner/lab/ctx/exam/htpasswd:/auth/htpasswd:ro -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null
         for i in $(seq 1 20); do [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:5000/v2/)" = 401 ] && break; sleep 0.5; done
         docker pull -q alpine >/dev/null
         docker tag alpine localhost:5000/team/app:2
@@ -733,15 +733,15 @@ practical:
         rm -rf "$t"
         docker rmi localhost:5000/team/app:2 >/dev/null
         docker rmi busybox >/dev/null 2>&1
-        mkdir -p /root/.docker
+        mkdir -p /home/learner/.docker
         auth=$(printf 'ada:blue-otter' | base64)
-        printf '%s\n' '{' "  \"auths\": {\"localhost:5000\": {\"auth\": \"$auth\"}}," '  "credsStore": "desktop",' '  "psFormat": "table {{.Names}}\t{{.Image}}"' '}' > /root/.docker/config.json
+        printf '%s\n' '{' "  \"auths\": {\"localhost:5000\": {\"auth\": \"$auth\"}}," '  "credsStore": "desktop",' '  "psFormat": "table {{.Names}}\t{{.Image}}"' '}' > /home/learner/.docker/config.json
       checks:
         - name: docker pull busybox works
           run: docker pull -q busybox
           expect: docker.io/library/busybox:latest
         - name: localhost:5000 goes to the file helper, psFormat stays, and no password is left
-          run: jq -c '[.credHelpers["localhost:5000"], .psFormat, ([.. | .auth? | select(. != null)] | length)]' /root/.docker/config.json
+          run: jq -c '[.credHelpers["localhost:5000"], .psFormat, ([.. | .auth? | select(. != null)] | length)]' /home/learner/.docker/config.json
           expect: '["file","table {{.Names}}\t{{.Image}}",0]'
         - name: The helper has ada's login, and it works
           run: echo localhost:5000 | docker-credential-file get | jq -r .Username && docker rmi localhost:5000/team/app:2 >/dev/null 2>&1; docker pull -q localhost:5000/team/app:2
@@ -758,24 +758,24 @@ practical:
     - id: p-remote
       title: Deploy to node2 through a context
       goal: |
-        On node1, create a context named **edge** that reaches node2 over SSH. Through it, run **edge-web** on node2 from `nginx:alpine`, publishing its port 80 on port **8083**, and make it serve `/root/lab/ctx/exam/index.html`, which exists only on node1, as its home page. node1's current context stays `default`, and nothing of it runs on node1.
+        On node1, create a context named **edge** that reaches node2 over SSH. Through it, run **edge-web** on node2 from `nginx:alpine`, publishing its port 80 on port **8083**, and make it serve `~/lab/ctx/exam/index.html`, which exists only on node1, as its home page. node1's current context stays `default`, and nothing of it runs on node1.
       setup: |
-        mkdir -p /root/lab/ctx/exam
+        mkdir -p /home/learner/lab/ctx/exam
         docker context use default >/dev/null 2>&1
         docker context rm -f edge >/dev/null 2>&1
         docker rm -f edge-web >/dev/null 2>&1
-        ssh node2 'docker rm -f edge-web; rm -rf /root/lab/ctx' >/dev/null 2>&1
-        echo "edge $(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /root/lab/ctx/exam/index.html
+        ssh node2 'docker rm -f edge-web; rm -rf /home/learner/lab/ctx' >/dev/null 2>&1
+        echo "edge $(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /home/learner/lab/ctx/exam/index.html
       checks:
         - name: Context edge reaches node2 over SSH
           run: docker context inspect edge -f '{{.Endpoints.docker.Host}}' && docker --context edge info -f '{{.Name}}'
-          match: 'ssh://(root@)?node2\s+node2'
+          match: 'ssh://(learner@)?node2\s+node2'
         - name: edge-web runs on node2, published on 8083
           node: 2
           run: docker inspect -f '{{.State.Running}} {{(index (index .HostConfig.PortBindings "80/tcp") 0).HostPort}}' edge-web
           expect: true 8083
         - name: node2:8083 serves node1's index.html
-          run: '[ "$(curl -s --max-time 3 node2:8083)" = "$(cat /root/lab/ctx/exam/index.html)" ] && echo same'
+          run: '[ "$(curl -s --max-time 3 node2:8083)" = "$(cat /home/learner/lab/ctx/exam/index.html)" ] && echo same'
           expect: same
           within: 10
         - name: node1 still uses the default context and runs no edge-web
@@ -784,17 +784,17 @@ practical:
             default
             0
       solution: |
-        docker context create edge --docker host=ssh://root@node2
+        docker context create edge --docker host=ssh://node2
         docker --context edge run -d --name edge-web -p 8083:80 nginx:alpine
-        docker --context edge cp /root/lab/ctx/exam/index.html edge-web:/usr/share/nginx/html/index.html
+        docker --context edge cp /home/learner/lab/ctx/exam/index.html edge-web:/usr/share/nginx/html/index.html
 
     - id: p-sdk
       title: Stop the batch jobs on both nodes
       goal: |
-        Write `/root/lab/ctx/exam/stop-batch.py`, a Python script that stops every running container labelled **tier=batch** on node1 and on node2, and prints how many it stopped on each, as `node1 2` and then `node2 1`. Containers with other labels keep running. The check starts fresh containers on both nodes, then runs your script.
+        Write `~/lab/ctx/exam/stop-batch.py`, a Python script that stops every running container labelled **tier=batch** on node1 and on node2, and prints how many it stopped on each, as `node1 2` and then `node2 1`. Containers with other labels keep running. The check starts fresh containers on both nodes, then runs your script.
       setup: |
-        mkdir -p /root/lab/ctx/exam
-        rm -f /root/lab/ctx/exam/stop-batch.py
+        mkdir -p /home/learner/lab/ctx/exam
+        rm -f /home/learner/lab/ctx/exam/stop-batch.py
       checks:
         - name: The script stops the batch containers and reports each node
           run: |-
@@ -802,7 +802,7 @@ practical:
             ssh node2 'docker ps -aq -f label=tier | xargs -r docker rm -f' >/dev/null
             for t in batch batch web; do docker run -d --init --label tier=$t alpine sleep 1d >/dev/null; done
             ssh node2 'for t in batch web; do docker run -d --init --label tier=$t alpine sleep 1d; done' >/dev/null
-            python3 /root/lab/ctx/exam/stop-batch.py
+            python3 /home/learner/lab/ctx/exam/stop-batch.py
           expect: |-
             node1 2
             node2 1
@@ -814,12 +814,12 @@ practical:
             1
             1
       solution: |
-        cat > /root/lab/ctx/exam/stop-batch.py <<'EOF'
+        cat > /home/learner/lab/ctx/exam/stop-batch.py <<'EOF'
         import docker
 
         engines = {
             "node1": docker.from_env(),
-            "node2": docker.DockerClient(base_url="ssh://root@node2", use_ssh_client=True),
+            "node2": docker.DockerClient(base_url="ssh://node2", use_ssh_client=True),
         }
         for name, client in engines.items():
             batch = client.containers.list(filters={"label": "tier=batch"})
@@ -831,17 +831,17 @@ practical:
     - id: p-plugin
       title: A plugin that does not run
       goal: |
-        `/root/lab/ctx/exam/docker-uptime` is a colleague's CLI plugin that should add `docker uptime`, listing running containers and how long they have run. The client does not run it. Install it for root, fixed, so that `docker uptime` works, `docker info` lists it without a warning, and `docker --context n2 uptime` lists node2's containers. The context n2 exists.
+        `~/lab/ctx/exam/docker-uptime` is a colleague's CLI plugin that should add `docker uptime`, listing running containers and how long they have run. The client does not run it. Install it for root, fixed, so that `docker uptime` works, `docker info` lists it without a warning, and `docker --context n2 uptime` lists node2's containers. The context n2 exists.
       setup: |
-        mkdir -p /root/lab/ctx/exam
-        rm -f /root/.docker/cli-plugins/docker-uptime
+        mkdir -p /home/learner/lab/ctx/exam
+        rm -f /home/learner/.docker/cli-plugins/docker-uptime
         docker context rm -f n2 >/dev/null 2>&1
-        docker context create n2 --docker host=ssh://root@node2 >/dev/null
+        docker context create n2 --docker host=ssh://node2 >/dev/null
         docker rm -f up-n1 >/dev/null 2>&1
         ssh node2 'docker rm -f up-n2' >/dev/null 2>&1
         docker run -d --init --name up-n1 alpine sleep 1d >/dev/null
         ssh node2 'docker run -d --init --name up-n2 alpine sleep 1d' >/dev/null
-        cat > /root/lab/ctx/exam/docker-uptime <<'EOF'
+        cat > /home/learner/lab/ctx/exam/docker-uptime <<'EOF'
         #!/bin/sh
         if [ "$1" = docker-cli-plugin-metadata ]; then
           echo '{"SchemaVersion":"0.1.0","Version":"0.1.0","ShortDescription":"How long containers have run"}'
@@ -849,7 +849,7 @@ practical:
         fi
         docker ps --format '{{.Names}} {{.RunningFor}}'
         EOF
-        chmod 644 /root/lab/ctx/exam/docker-uptime
+        chmod 644 /home/learner/lab/ctx/exam/docker-uptime
       checks:
         - name: docker info lists uptime without a warning
           run: docker info 2>&1 | grep -c 'uptime.*not valid'; docker info -f '{{range .ClientInfo.Plugins}}{{if eq .Name "uptime"}}{{.Name}}{{end}}{{end}}'

@@ -51,8 +51,8 @@ Everything below runs in the sandbox node. The socket a container gets is the no
 The node has no client configuration:
 
 ```console runnable
-$ ls -l /root/.docker/config.json
-ls: /root/.docker/config.json: No such file or directory
+$ ls -l /home/learner/.docker/config.json
+ls: cannot access '/home/learner/.docker/config.json': No such file or directory
 $ docker run --rm --use-api-socket docker:29.8.1-cli docker ps --format "{{.Image}} {{.Command}}"
 docker:29.8.1-cli "docker-entrypoint.s…"
 ```
@@ -61,12 +61,12 @@ docker:29.8.1-cli "docker-entrypoint.s…"
 
 ```console runnable
 $ docker run --rm --use-api-socket docker:29.8.1-cli sh -c "ls -l /var/run/docker.sock; echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls -la /run/secrets/docker"
-srw-rw----    1 root     docker           0 Sep 30 06:34 /var/run/docker.sock
+srw-rw----    1 root     ping             0 Oct 13 11:04 /var/run/docker.sock
 DOCKER_CONFIG=
 ls: /run/secrets/docker: No such file or directory
 ```
 
-- The socket is there: `s` for socket, owned by `root` and the group `docker`, mode `rw-rw----`.
+- The socket is there: `s` for socket, owned by `root` and group 999, mode `rw-rw----`. 999 is the node's `docker` group; the image's own `/etc/group` gives that number another name, `ping`, because names come from the container's files and only the number is shared.
 - With no credentials on the client, nothing else is added: no `DOCKER_CONFIG`, no `/run/secrets/docker`.
 
 What the flag added to the container:
@@ -141,7 +141,7 @@ $ cat cfg/config.json
     }
   }
 }
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker run --rm --use-api-socket docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls -l /run/secrets/docker; cat /run/secrets/docker/config.json"
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --rm --use-api-socket docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls -l /run/secrets/docker; cat /run/secrets/docker/config.json"
 DOCKER_CONFIG=/run/secrets/docker
 total 4
 -rw-------    1 root     root            93 Jan  1  1970 config.json
@@ -154,7 +154,7 @@ total 4
 }
 ```
 
-- `DOCKER_CONFIG=/root/lab/sock/cfg` points the node's CLI at that folder instead of `~/.docker`.
+- `DOCKER_CONFIG=/home/learner/lab/sock/cfg` points the node's CLI at that folder instead of `~/.docker`.
 - In the container, `DOCKER_CONFIG` is set to `/run/secrets/docker`, so the CLI inside reads `/run/secrets/docker/config.json`.
 - The file has only `auths`, the logins. The rest of your configuration (formats, proxies, plugins) is not copied.
 - It is `0600`, owned by `root`, with a zero timestamp: the CLI wrote it as a tar entry with only a name, a size and a mode.
@@ -166,7 +166,7 @@ total 4
 (from the source) "Ideally, we'd like to copy the config into a tmpfs but unfortunately, the mounts won't be in place until we start the container. This can leave around the config if the container doesn't get deleted." The CLI creates the container, then copies the file into it with the API's copy endpoint, the one `docker cp` uses. So the file is part of the container's **writable layer**:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
 $ docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' kept
 DOCKER_CONFIG=/run/secrets/docker
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -198,7 +198,7 @@ $ docker cp kept:/run/secrets/docker/config.json - | tar -xO
 Anything that saves the layer saves the credentials:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
 $ docker commit kept lab/leak | cut -c1-19
 sha256:b180bd756c8a
 $ docker run --rm lab/leak cat /run/secrets/docker/config.json
@@ -217,7 +217,7 @@ kept
 `docker commit` turned the writable layer into an image layer, and the image carries the login. Pushed, it hands the password to anyone who can pull it. `docker export` writes it into its tar file too:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --name kept --use-api-socket docker:29.8.1-cli true
 $ docker export kept | tar -t | grep secrets
 run/secrets/
 run/secrets/docker/
@@ -237,7 +237,7 @@ caption: "The CLI resolves the credentials before creating the container, bind-m
 (from the source) the CLI "resolves auth-config from the current environment": "If a valid "DOCKER_AUTH_CONFIG" env-var is found, and it contains credentials, it's value is used. If no "DOCKER_AUTH_CONFIG" env-var is found, or it does not contain credentials, it attempts to read from the CLI's credentials store." Engine 28.2 added `DOCKER_AUTH_CONFIG` for this flag. It holds the same JSON as `config.json`:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg DOCKER_AUTH_CONFIG="{\"auths\":{\"other.lab.example\":{\"auth\":\"$(printf lab-user:other | base64)\"}}}" docker run --rm --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg DOCKER_AUTH_CONFIG="{\"auths\":{\"other.lab.example\":{\"auth\":\"$(printf lab-user:other | base64)\"}}}" docker run --rm --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
 {
 	"auths": {
 		"other.lab.example": {
@@ -245,7 +245,7 @@ $ DOCKER_CONFIG=/root/lab/sock/cfg DOCKER_AUTH_CONFIG="{\"auths\":{\"other.lab.e
 		}
 	}
 }
-$ DOCKER_AUTH_CONFIG="{}" DOCKER_CONFIG=/root/lab/sock/cfg docker run --rm --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
+$ DOCKER_AUTH_CONFIG="{}" DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --rm --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
 {
 	"auths": {
 		"registry.lab.example:5000": {
@@ -277,7 +277,7 @@ case "$1" in
   get) read -r url; echo "{\"ServerURL\":\"$url\",\"Username\":\"lab-user\",\"Secret\":\"kept-in-the-helper\"}" ;;
   *) exit 1 ;;
 esac
-$ PATH=/root/lab/sock/helper/bin:$PATH DOCKER_CONFIG=/root/lab/sock/hcfg docker run --rm --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
+$ PATH=/home/learner/lab/sock/helper/bin:$PATH DOCKER_CONFIG=/home/learner/lab/sock/hcfg docker run --rm --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
 {
 	"auths": {
 		"https://registry.lab.example": {
@@ -285,7 +285,7 @@ $ PATH=/root/lab/sock/helper/bin:$PATH DOCKER_CONFIG=/root/lab/sock/hcfg docker 
 		}
 	}
 }
-$ PATH=/root/lab/sock/helper/bin:$PATH DOCKER_CONFIG=/root/lab/sock/hcfg docker run --rm --use-api-socket docker:29.8.1-cli sh -c "cat /run/secrets/docker/config.json | grep auth\\\" | cut -d\\\" -f4 | base64 -d; echo"
+$ PATH=/home/learner/lab/sock/helper/bin:$PATH DOCKER_CONFIG=/home/learner/lab/sock/hcfg docker run --rm --use-api-socket docker:29.8.1-cli sh -c "cat /run/secrets/docker/config.json | grep auth\\\" | cut -d\\\" -f4 | base64 -d; echo"
 lab-user:kept-in-the-helper
 ```
 
@@ -296,7 +296,7 @@ lab-user:kept-in-the-helper
 A helper that cannot run fails the whole command:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/hcfg2 docker run --rm --use-api-socket docker:29.8.1-cli true; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/hcfg2 docker run --rm --use-api-socket docker:29.8.1-cli true; echo "exit $?"
 docker: resolving credentials failed: resolving credentials failed: error listing credentials - err: exec: "docker-credential-missing": executable file not found in $PATH, out: ``
 
 Run 'docker run --help' for more information
@@ -310,7 +310,7 @@ exit 127
 (from the source) "If the DOCKER_CONFIG env var is already present, we assume the client knows what they're doing and don't inject the creds."
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker run --rm --use-api-socket -e DOCKER_CONFIG=/mine docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls /run/secrets/docker 2>&1"
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --rm --use-api-socket -e DOCKER_CONFIG=/mine docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls /run/secrets/docker 2>&1"
 DOCKER_CONFIG=/mine
 ls: /run/secrets/docker: No such file or directory
 ```
@@ -320,12 +320,12 @@ ls: /run/secrets/docker: No such file or directory
 ### When the copy fails or cannot be read
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker run --rm --read-only --use-api-socket docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls /run/secrets/docker"; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --rm --read-only --use-api-socket docker:29.8.1-cli sh -c "echo DOCKER_CONFIG=\$DOCKER_CONFIG; ls /run/secrets/docker"; echo "exit $?"
 WARNING: injecting docker config.json into container failed: copying config.json into container failed: Error response from daemon: container rootfs is marked read-only
 DOCKER_CONFIG=/run/secrets/docker
 ls: /run/secrets/docker: No such file or directory
 exit 1
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker run --rm --user 1000 --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker run --rm --user 1000 --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json; echo "exit $?"
 cat: can't open '/run/secrets/docker/config.json': Permission denied
 exit 1
 ```
@@ -336,7 +336,7 @@ exit 1
 `docker create` copies the file at create time too, so a later `docker start` finds it:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker create --name made --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker create --name made --use-api-socket docker:29.8.1-cli cat /run/secrets/docker/config.json
 b696ce4e7402b756e56a4f7f9c3e8dac3f790f43cffa2846ec17eb75b47af0ed
 $ docker start -a made; docker rm -v made
 {
@@ -412,7 +412,7 @@ networks:
 
 ```console runnable
 $ docker compose config; echo "exit $?"
-validating /root/lab/sock/proj/compose.yaml: services.tool.use_api_socket must be a boolean
+validating /home/learner/lab/sock/proj/compose.yaml: services.tool.use_api_socket must be a boolean
 exit 1
 ```
 
@@ -449,7 +449,7 @@ ls: /var/run/docker.sock: No such file or directory
 $ docker compose exec tool sh -c "ls -l /run/secrets/docker; cat /run/secrets/docker/config.json"
 ls: /run/secrets/docker: No such file or directory
 cat: can't open '/run/secrets/docker/config.json': No such file or directory
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker compose up -d --force-recreate 2>&1 | grep -E "Recreated|Started"
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker compose up -d --force-recreate 2>&1 | grep -E "Recreated|Started"
  Container sock-plain-1 Recreated 
  Container sock-tool-1 Recreated 
  Container sock-own-1 Recreated 
@@ -472,17 +472,17 @@ The source explains it. Compose turns the attribute into three things (from the 
 `up` still resolves the credentials, so a broken helper fails it, while `config` does not read them at all:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/hcfg2 docker compose up -d --force-recreate tool; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/hcfg2 docker compose up -d --force-recreate tool; echo "exit $?"
 resolving credentials failed: error listing credentials - err: exec: "docker-credential-missing": executable file not found in $PATH, out: ``
 exit 1
-$ DOCKER_CONFIG=/root/lab/sock/hcfg2 docker compose config -q; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/hcfg2 docker compose config -q; echo "exit $?"
 exit 0
 ```
 
 `docker compose create` followed by `docker compose start` is the same as `up`:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker compose create tool 2>&1 | grep Created; DOCKER_CONFIG=/root/lab/sock/cfg docker compose start tool 2>&1 | grep Started; docker diff sock-tool-1
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker compose create tool 2>&1 | grep Created; DOCKER_CONFIG=/home/learner/lab/sock/cfg docker compose start tool 2>&1 | grep Started; docker diff sock-tool-1
  Container sock-tool-1 Created 
  Container sock-tool-1 Started 
 C /run
@@ -494,14 +494,14 @@ A /run/docker.sock
 `docker compose run` rewrites the project once and uses it for the whole one-off container, so a broken helper fails it like `up`, and working credentials arrive:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/hcfg2 docker compose run --rm tool true; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/hcfg2 docker compose run --rm tool true; echo "exit $?"
 resolving credentials failed: error listing credentials - err: exec: "docker-credential-missing": executable file not found in $PATH, out: ``
 exit 1
 ```
 
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker compose run --rm --no-deps tool cat /run/secrets/docker/config.json
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker compose run --rm --no-deps tool cat /run/secrets/docker/config.json
  Container sock-tool-run-7463ccd106a9 Creating 
  Container sock-tool-run-7463ccd106a9 Created 
 {
@@ -539,12 +539,12 @@ $ docker compose run --rm tool cat /run/secrets/docker/config.json 2>&1 | grep -
 A `read_only` service cannot receive the file, and here Compose fails where the CLI only warned:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker compose run --rm locked true; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker compose run --rm locked true; echo "exit $?"
  Container sock-locked-run-c0aaa6d90799 Creating 
  Container sock-locked-run-c0aaa6d90799 Created 
 cannot create config "" in read-only service locked: `file` is the sole supported option
 exit 1
-$ DOCKER_CONFIG=/root/lab/sock/cfg docker compose up -d locked 2>&1 | grep -E "Started|Error|cannot"; echo "exit $?"
+$ DOCKER_CONFIG=/home/learner/lab/sock/cfg docker compose up -d locked 2>&1 | grep -E "Started|Error|cannot"; echo "exit $?"
  Container sock-locked-1 Started 
 exit 0
 ```
@@ -598,17 +598,17 @@ pattern: '^docker (container )?run (--rm --use-api-socket|--use-api-socket --rm)
 id: sock-delegate
 title: A client container with the socket and one login
 goal: |
-  `/root/lab/sockapi/cfg/config.json` holds one made-up login for `registry.lab.example:5000`.
+  `~/lab/sockapi/cfg/config.json` holds one made-up login for `registry.lab.example:5000`.
 
   Start a container named `sockcli` in the background from `docker:29.8.1-cli`, running `sleep 600`, that:
 
   - can use the node's daemon (`docker exec sockcli docker ps` works);
-  - received the login from `/root/lab/sockapi/cfg` as its credentials.
+  - received the login from `~/lab/sockapi/cfg` as its credentials.
 
   Do not write a `-v` or `--mount` for the socket yourself.
 setup: |
-  mkdir -p /root/lab/sockapi/cfg
-  printf '{\n  "auths": {\n    "registry.lab.example:5000": {\n      "auth": "%s"\n    }\n  }\n}\n' "$(printf lab-user:labpass | base64)" > /root/lab/sockapi/cfg/config.json
+  mkdir -p /home/learner/lab/sockapi/cfg
+  printf '{\n  "auths": {\n    "registry.lab.example:5000": {\n      "auth": "%s"\n    }\n  }\n}\n' "$(printf lab-user:labpass | base64)" > /home/learner/lab/sockapi/cfg/config.json
   docker rm -f -v sockcli >/dev/null 2>&1; true
 hints:
   - "`DOCKER_CONFIG` tells the node's CLI which folder holds its `config.json`."
@@ -627,7 +627,7 @@ checks:
     run: docker exec sockcli cat /run/secrets/docker/config.json | grep -c 'registry.lab.example:5000'
     expect: "1"
 solution: |
-  DOCKER_CONFIG=/root/lab/sockapi/cfg docker run -d --name sockcli --use-api-socket docker:29.8.1-cli sleep 600
+  DOCKER_CONFIG=/home/learner/lab/sockapi/cfg docker run -d --name sockcli --use-api-socket docker:29.8.1-cli sleep 600
 ```
 
 ```exercise
@@ -642,7 +642,7 @@ prompt: |
   - `ci` gets the socket through `use_api_socket`, with no `volumes` entry for it.
 
   The checker runs `docker compose up -d` and asks `ci` for the project's containers.
-file: /root/lab/sockex/compose.yaml
+file: /home/learner/lab/sockex/compose.yaml
 lang: yaml
 starter: |
   name: sockex
@@ -663,10 +663,10 @@ lint:
     match: 'use_api_socket: true'
   - name: Does not mount the socket by hand
     not: 'docker\.sock'
-before: cd /root/lab/sockex 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
+before: cd /home/learner/lab/sockex 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: up succeeds and ci sees web
-    run: cd /root/lab/sockex && docker compose up -d >/dev/null 2>&1 && docker exec sockex-ci-1 docker ps --filter name=sockex-web-1 --format '{{.Names}}'
+    run: cd /home/learner/lab/sockex && docker compose up -d >/dev/null 2>&1 && docker exec sockex-ci-1 docker ps --filter name=sockex-web-1 --format '{{.Names}}'
     expect: sockex-web-1
   - name: web has no socket
     run: docker inspect -f '{{len .Mounts}}' sockex-web-1
